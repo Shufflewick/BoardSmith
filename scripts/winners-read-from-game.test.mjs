@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { trackedFiles } from './tracked-tests.test-helper.mjs';
+import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/**/*.{ts,vue}', '!**/*.test.ts']);

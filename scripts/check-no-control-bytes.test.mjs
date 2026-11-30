@@ -17,10 +17,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 const PROJECT_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -61,9 +61,7 @@ const BINARY_EXTENSIONS = new Set([
 
 /** Every file git tracks that is meant to be read as text. */
 function trackedTextFiles() {
-  return execFileSync('git', ['ls-files', '-z'], { cwd: PROJECT_ROOT, encoding: 'utf-8' })
-    .split('\u0000')
-    .filter((path) => path.length > 0 && !BINARY_EXTENSIONS.has(extname(path).toLowerCase()));
+  return trackedFiles([]).filter((path) => !BINARY_EXTENSIONS.has(extname(path).toLowerCase()));
 }
 
 /** The offsets of the control bytes in a buffer, so a failure names the character. */
