@@ -1,5 +1,5 @@
 {
-  "revision": 570,
+  "revision": 571,
   "surfaceHash": "132b5583d247bdb8",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4503,6 +4503,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "UI only: drop unused FlyConfig.onPositionComplete/skipFadeOut, FlyOnAppearOptions.onStart, AutoWatchOptions.shouldFlip and WorldHostOptions.helloTimeoutMs/commandTimeoutMs, and share one hex bounds function (#1852)"
+    },
+    {
+      "revision": 571,
+      "date": "2026-11-30",
+      "surfaceHash": "132b5583d247bdb8",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "Removes BotConfig.uctC and raveK, WeightEvolverConfig.gameTimeout, and the boardsmith/testing re-exports of isAnimationTestModeEnabled and recordTrace; none had users (#1853)"
     }
   ]
 }
