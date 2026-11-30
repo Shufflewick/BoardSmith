@@ -5,6 +5,7 @@
  * All layout math uses the standalone closed-form functions from useHexGrid:
  *   hexToPixel — converts q/r coordinates to pixel position
  *   getHexPolygonPoints — generates SVG polygon points string
+ *   hexBounds — the SVG viewBox around every cell
  *
  * No hand-rolled trig: never re-implement the closed-form functions here.
  *
@@ -29,7 +30,7 @@
  */
 
 import { computed } from 'vue';
-import { hexToPixel, getHexPolygonPoints, hexCoordNames } from '../../../composables/useHexGrid.js';
+import { hexToPixel, getHexPolygonPoints, hexCoordNames, hexBounds } from '../../../composables/useHexGrid.js';
 import { tryUseBoardInteraction } from '../../../composables/useBoardInteraction.js';
 import ElementRenderer from './ElementRenderer.vue';
 import { usePresentationEntry } from '../../../composables/usePresentationEntry.js';
@@ -81,34 +82,7 @@ const hexPoints = computed(() =>
   getHexPolygonPoints(hexSize.value, orientation.value)
 );
 
-// ── SVG viewBox bounds using hexToPixel ────
-// Uses hexToPixel (not hand-rolled math) for consistency.
-const svgBounds = computed(() => {
-  const cells = hexCells.value;
-  if (!cells.length) return { minX: 0, minY: 0, width: 400, height: 400 };
-
-  const size = hexSize.value;
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  for (const cell of cells) {
-    const pos = placeOf(cell);
-    minX = Math.min(minX, pos.x - size);
-    maxX = Math.max(maxX, pos.x + size);
-    minY = Math.min(minY, pos.y - size);
-    maxY = Math.max(maxY, pos.y + size);
-  }
-
-  const padding = size;
-  return {
-    minX: minX - padding,
-    minY: minY - padding,
-    width: maxX - minX + padding * 2,
-    height: maxY - minY + padding * 2,
-  };
-});
+const svgBounds = computed(() => hexBounds(hexCells.value.map(placeOf), hexSize.value));
 
 /** The board's natural width, and how many hexes wide it is measured across their flats (√3 × size), for the tap floor. */
 const svgSize = computed(() => ({

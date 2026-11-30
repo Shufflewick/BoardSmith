@@ -570,18 +570,11 @@ export function useZoomPreview(): ZoomPreviewReturn {
     container.addEventListener('touchcancel', handleTouchEnd);
     container.addEventListener('contextmenu', handleContextMenu);
 
-    // Watch Alt key state to trigger preview when pressed while hovering
+    // Registered after attachGlobals, so the window handler has already set isAltPressed.
     const checkAlt = (e: KeyboardEvent) => {
-      if (e.key === 'Alt') {
-        if (e.type === 'keydown') {
-          // Small delay to ensure isAltPressed ref is updated first
-          requestAnimationFrame(() => {
-            handleAltKeyDown();
-          });
-        } else {
-          handleAltKeyUp();
-        }
-      }
+      if (e.key !== 'Alt') return;
+      if (e.type === 'keydown') handleAltKeyDown();
+      else handleAltKeyUp();
     };
 
     window.addEventListener('keydown', checkAlt);

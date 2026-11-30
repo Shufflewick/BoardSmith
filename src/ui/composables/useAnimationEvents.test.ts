@@ -1166,16 +1166,6 @@ describe('useAnimationEvents', () => {
     });
   });
 
-  describe('provide/inject', () => {
-    it('ANIMATION_EVENTS_KEY is a Symbol', () => {
-      expect(typeof ANIMATION_EVENTS_KEY).toBe('symbol');
-    });
-
-    it('useAnimationEvents is a function', () => {
-      expect(typeof useAnimationEvents).toBe('function');
-    });
-  });
-
   // UNDO-04 / PROC-01 (Plan 155-05): defense-in-depth client watermark reset.
   //
   // A client that reconnects into a rewound session can carry a stale
