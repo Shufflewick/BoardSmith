@@ -27,8 +27,7 @@ nothing accounts for, such as a signed chunk reworked without a reopen, voids th
 
 ### Chunks Verified Before the Gates
 
-A project may hold chunks verified before BoardSmith recorded sign-offs (#291) or tracked them file
-by file (#396). The sign-off check at close and `chunk-provenance-status` refuse those, and the
+A project may hold chunks verified before BoardSmith recorded sign-offs (#291). The sign-off check at close and `chunk-provenance-status` refuse those, and the
 refusal names the one-time transition the designer records for the whole project:
 
 ```
