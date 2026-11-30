@@ -32,14 +32,6 @@
       ]
     },
     {
-      "content": "83b7770015e558e7",
-      "lines": 16,
-      "files": [
-        "src/ui/components/auto-ui/renderers/HexBoardRenderer.vue",
-        "src/ui/composables/useHexGrid.ts"
-      ]
-    },
-    {
       "content": "a6bc93b823e5ca7a",
       "lines": 16,
       "files": [

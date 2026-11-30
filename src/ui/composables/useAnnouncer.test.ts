@@ -12,7 +12,6 @@ import { mount } from '@vue/test-utils';
 import {
   createAnnouncer,
   useAnnouncer,
-  ANNOUNCER_KEY,
   type UseAnnouncerReturn,
 } from './useAnnouncer.js';
 import { _clearShownWarnings } from '../../utils/dev.js';
@@ -34,17 +33,6 @@ function withSetup(composable: () => UseAnnouncerReturn) {
 }
 
 describe('useAnnouncer', () => {
-  describe('provide/inject shape', () => {
-    it('ANNOUNCER_KEY is a Symbol', () => {
-      expect(typeof ANNOUNCER_KEY).toBe('symbol');
-    });
-
-    it('useAnnouncer, createAnnouncer are functions', () => {
-      expect(typeof useAnnouncer).toBe('function');
-      expect(typeof createAnnouncer).toBe('function');
-    });
-  });
-
   describe('createAnnouncer routing', () => {
     it('announce(message) writes to politeMessage, not assertiveMessage', async () => {
       const politeMessage = ref('');

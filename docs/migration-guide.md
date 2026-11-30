@@ -1,5 +1,14 @@
 # Migration Guide
 
+## Flying-element and world-host options no caller passed are removed (#1852)
+
+Delete these from your code; each now behaves as its default did:
+
+- `fly()` / `flyMultiple()`: `onPositionComplete` (await the returned promise, which resolves after any hold) and `skipFadeOut` (a card with a `holdDuration` always fades out).
+- `flyOnAppear()`: `onStart` (watch the returned `isFlying`).
+- `autoWatch`: `shouldFlip`. A card flips when it turns face up or face down on the way.
+- `useWorldHost()`: `helloTimeoutMs` and `commandTimeoutMs`. Both windows are the 20 second constants in `worldProtocol.ts`; use fake timers in a test.
+
 ## `boardsmith validate` refuses a table game with no bot (#1832)
 
 Every seat no one has taken is played by a bot, so a game without one cannot be

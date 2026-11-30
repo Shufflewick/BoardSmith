@@ -321,6 +321,14 @@ describe('useZoomPreview', () => {
       wrapper.unmount();
     });
 
+    it('shows the card already hovered when Alt goes down', () => {
+      const { preview, wrapper } = withPreview();
+      hover(card((el) => { el.textContent = 'Queen of Spades'; }));
+      pressAlt();
+      expect(preview.previewState.clonedElement?.textContent).toBe('Queen of Spades');
+      wrapper.unmount();
+    });
+
     it('strips interactive state from the clone', async () => {
       const { preview, wrapper } = withPreview();
       pressAlt();

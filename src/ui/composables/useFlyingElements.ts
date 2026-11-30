@@ -78,8 +78,6 @@
  *       rank: el.attributes?.rank,
  *       suit: el.attributes?.suit,
  *     }),
- *     // Optional: control when to flip
- *     shouldFlip: (from, to, el) => from === 'hand' && to === 'crib',
  *   },
  *   duration: 400,
  * });
@@ -212,12 +210,6 @@ export interface FlyConfig {
   /** Hold duration at end position before removing (default: 0) */
   holdDuration?: number;
 
-  /** Callback when position animation completes (before hold) */
-  onPositionComplete?: () => void;
-
-  /** Skip fade-out during hold (for 3D flip compatibility) */
-  skipFadeOut?: boolean;
-
   /**
    * Container/anchor identity this element flies FROM, for animation-trace
    * assertions in test mode (ANIM-01..03). Optional — `autoWatch` supplies
@@ -270,9 +262,6 @@ export interface FlyOnAppearOptions<T> {
   /** Element dimensions (default: { width: 60, height: 84 }) */
   elementSize?: { width: number; height: number };
 
-  /** Callback when animation starts */
-  onStart?: () => void;
-
   /** Callback when animation completes */
   onComplete?: () => void;
 }
@@ -284,7 +273,7 @@ export interface AutoWatchContainer {
   /** Ref to the container DOM element */
   ref: Ref<HTMLElement | null>;
 
-  /** Unique name for this container (used for tracking and shouldFlip) */
+  /** Unique name for this container (used for tracking and routes) */
   name: string;
 
   /**
@@ -339,13 +328,6 @@ export interface AutoWatchOptions {
    * Called when an element moves between containers.
    */
   getElementData: (element: AutoWatchGameElement) => FlyingCardData;
-
-  /**
-   * Determine whether to flip during a transition.
-   * Receives source container name, destination container name, and element.
-   * Default: flip when visibility changes (hidden → visible or visible → hidden).
-   */
-  shouldFlip?: (from: string, to: string, element: AutoWatchGameElement) => boolean;
 
   /**
    * Routes for tracking elements that become hidden, or move between face-down piles.
@@ -526,8 +508,6 @@ export function useFlyingElements(
       zIndex = DEFAULT_Z_INDEX,
       elementSize = defaultElementSize,
       holdDuration = defaultHoldDuration,
-      onPositionComplete,
-      skipFadeOut = false,
       from: fromOverride,
       to: toOverride,
       element: elementOverride,
@@ -613,15 +593,19 @@ export function useFlyingElements(
       let animationFrameId: number;
       const startTime = performance.now();
 
+      const finish = () => {
+        flyingCards.value = flyingCards.value.filter((c) => c.id !== id);
+        activeAnimations.delete(id);
+        updateAnimatingState();
+        resolve();
+      };
+
       const cancel = () => {
         cancelled = true;
         if (animationFrameId) {
           cancelAnimationFrame(animationFrameId);
         }
-        flyingCards.value = flyingCards.value.filter((c) => c.id !== id);
-        activeAnimations.delete(id);
-        updateAnimatingState();
-        resolve();
+        finish();
       };
 
       activeAnimations.set(id, { cancel });
@@ -637,10 +621,7 @@ export function useFlyingElements(
         const end = resolveTarget(endTarget);
         if (!end) {
           // Target disappeared, complete the animation
-          flyingCards.value = flyingCards.value.filter((c) => c.id !== id);
-          activeAnimations.delete(id);
-          updateAnimatingState();
-          resolve();
+          finish();
           return;
         }
 
@@ -667,51 +648,32 @@ export function useFlyingElements(
         if (rawProgress < 1) {
           animationFrameId = requestAnimationFrame(animate);
         } else if (holdDuration > 0) {
-          // Position animation complete, notify caller
-          onPositionComplete?.();
+          // Start hold/fade-out phase
+          const holdStartTime = performance.now();
 
-          if (skipFadeOut) {
-            // Hide instantly - useful for 3D flip animations
-            flyingCards.value = flyingCards.value.filter((c) => c.id !== id);
-            activeAnimations.delete(id);
-            updateAnimatingState();
-            resolve();
-          } else {
-            // Start hold/fade-out phase
-            const holdStartTime = performance.now();
+          // `hold*` names throughout: this frame callback is nested inside
+          // `animate`, so reusing `currentTime` would shadow the
+          // position phase's own values and make the two phases hard to tell
+          // apart at a glance.
+          function animateHold(holdTime: number) {
+            if (cancelled) return;
 
-            // `hold*` names throughout: this frame callback is nested inside
-            // `animate`, so reusing `currentTime` would shadow the
-            // position phase's own values and make the two phases hard to tell
-            // apart at a glance.
-            function animateHold(holdTime: number) {
-              if (cancelled) return;
+            const holdElapsed = holdTime - holdStartTime;
+            const holdProgress = Math.min(holdElapsed / holdDuration, 1);
+            const opacity = 1 - holdProgress;
 
-              const holdElapsed = holdTime - holdStartTime;
-              const holdProgress = Math.min(holdElapsed / holdDuration, 1);
-              const opacity = 1 - holdProgress;
+            flyingCard.style = { ...flyingCard.style, opacity };
 
-              flyingCard.style = { ...flyingCard.style, opacity };
-
-              if (holdProgress < 1) {
-                animationFrameId = requestAnimationFrame(animateHold);
-              } else {
-                flyingCards.value = flyingCards.value.filter((c) => c.id !== id);
-                activeAnimations.delete(id);
-                updateAnimatingState();
-                resolve();
-              }
+            if (holdProgress < 1) {
+              animationFrameId = requestAnimationFrame(animateHold);
+            } else {
+              finish();
             }
-
-            animationFrameId = requestAnimationFrame(animateHold);
           }
+
+          animationFrameId = requestAnimationFrame(animateHold);
         } else {
-          // No hold, notify and remove immediately
-          onPositionComplete?.();
-          flyingCards.value = flyingCards.value.filter((c) => c.id !== id);
-          activeAnimations.delete(id);
-          updateAnimatingState();
-          resolve();
+          finish();
         }
       }
 
@@ -767,7 +729,6 @@ export function useFlyingElements(
       flip = true,
       duration = 500,
       elementSize = defaultElementSize,
-      onStart,
       onComplete,
     } = appearOptions;
 
@@ -795,7 +756,6 @@ export function useFlyingElements(
         const elementData = getElementData(newElement);
 
         isFlying.value = true;
-        onStart?.();
 
         await fly({
           id: `fly-appear-${++appearFlightCount}`,
@@ -839,7 +799,6 @@ export function useFlyingElements(
       gameView,
       containers,
       getElementData: autoWatchGetElementData,
-      shouldFlip,
       countBasedRoutes = [],
       duration: autoWatchDuration = defaultDuration,
       staggerMs = 50,
@@ -914,14 +873,8 @@ export function useFlyingElements(
       return container.element;
     }
 
-    /**
-     * Default shouldFlip: flip when visibility changes
-     */
-    function defaultShouldFlip(
-      _from: string,
-      _to: string,
-      element: AutoWatchGameElement
-    ): boolean {
+    /** Flip when visibility changed since the element was last seen. */
+    function visibilityChanged(element: AutoWatchGameElement): boolean {
       const cached = elementDataCache.get(element.id);
       const wasHidden = cached?.wasHidden ?? false;
       const isHidden = isHiddenPlaceholder(element);
@@ -1015,8 +968,7 @@ export function useFlyingElements(
             // move FROM that stale container — replaying the previous drag's
             // direction. So the move is recorded; only its animation is suppressed.
             if (lastDroppedElementId !== id) {
-              const flip = (shouldFlip ?? defaultShouldFlip)(oldContainer, newContainer, element);
-              const flight = flightBetween(oldContainer, newContainer, `${id}`, autoWatchGetElementData(element), flip, String(id));
+              const flight = flightBetween(oldContainer, newContainer, `${id}`, autoWatchGetElementData(element), visibilityChanged(element), String(id));
               if (flight) flyConfigs.push(flight);
             }
           }

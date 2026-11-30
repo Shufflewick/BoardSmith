@@ -39,9 +39,6 @@ export interface WorldHostOptions {
   /** Origins allowed to talk to this frame. Empty or unset means any, which is
    *  what `boardsmith dev` needs and what a deployed host overrides. */
   trustedOrigins?: string[];
-  /** Overridable for tests; the shipped windows live in `worldProtocol.ts`. */
-  helloTimeoutMs?: number;
-  commandTimeoutMs?: number;
   /**
    * WHERE THIS PAGE WRITES DOWN THE ORDERS IT HAS NOT HEARD BACK ABOUT (#195).
    *
@@ -284,8 +281,6 @@ function shownBy(
 export function useWorldHost(options: WorldHostOptions = {}): WorldHost {
   const post =
     options.post ?? ((message: WorldUiMessage) => window.parent.postMessage(message, '*'));
-  const helloTimeoutMs = options.helloTimeoutMs ?? WORLD_HELLO_TIMEOUT_MS;
-  const commandTimeoutMs = options.commandTimeoutMs ?? WORLD_COMMAND_TIMEOUT_MS;
 
   const phase = ref<WorldPhase>('attaching');
   /**
@@ -641,7 +636,7 @@ export function useWorldHost(options: WorldHostOptions = {}): WorldHost {
     const answered = new Promise<T>((resolve) => {
       const timer = setTimeout(() => {
         if (waiting.delete(requestId)) resolve(timedOut);
-      }, commandTimeoutMs);
+      }, WORLD_COMMAND_TIMEOUT_MS);
       waiting.set(requestId, { resolve, timer });
     });
     post(message(requestId));
@@ -743,7 +738,7 @@ export function useWorldHost(options: WorldHostOptions = {}): WorldHost {
               : 'This browser is not keeping a record of it, so a reload cannot check. Look at the ' +
                 'world before pressing again.'),
         });
-      }, commandTimeoutMs);
+      }, WORLD_COMMAND_TIMEOUT_MS);
       pending.set(requestId, { resolve, timer, orderId: order.id });
     });
     acting.value = true;
@@ -859,7 +854,7 @@ export function useWorldHost(options: WorldHostOptions = {}): WorldHost {
     helloTimer = setTimeout(() => {
       helloTimer = null;
       if (!heardFromHost.value) hostSilent.value = true;
-    }, helloTimeoutMs);
+    }, WORLD_HELLO_TIMEOUT_MS);
     // THE HOST PUSHES; THIS ASKS IT TO PUSH NOW. A world frame commonly mounts
     // after the host already holds a view (the socket opens while the iframe is
     // still loading), and without this the UI would sit blank until the world

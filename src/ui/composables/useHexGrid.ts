@@ -249,37 +249,14 @@ export function useHexGrid<TCell = GameViewElement>(
    * Calculate SVG viewBox bounds that contain all cells.
    */
   const hexGridBounds = computed<HexBounds>(() => {
-    const cellList = cells.value;
-    if (!cellList.length) {
-      return { minX: 0, minY: 0, width: 400, height: 400 };
-    }
-
-    const size = hexSize.value;
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-
     const { q: qAttr, r: rAttr } = coordAttrs.value;
-    for (const cell of cellList) {
-      const attrs = getAttrs(cell as unknown as GameViewElement);
-      const q = attrs[qAttr as keyof typeof attrs] as number;
-      const r = attrs[rAttr as keyof typeof attrs] as number;
-      const pos = getHexPosition(q, r);
-
-      minX = Math.min(minX, pos.x - size);
-      maxX = Math.max(maxX, pos.x + size);
-      minY = Math.min(minY, pos.y - size);
-      maxY = Math.max(maxY, pos.y + size);
-    }
-
-    const padding = size;
-    return {
-      minX: minX - padding,
-      minY: minY - padding,
-      width: maxX - minX + padding * 2,
-      height: maxY - minY + padding * 2,
-    };
+    return hexBounds(
+      cells.value.map((cell) => {
+        const attrs = getAttrs(cell as unknown as GameViewElement);
+        return getHexPosition(attrs[qAttr as keyof typeof attrs] as number, attrs[rAttr as keyof typeof attrs] as number);
+      }),
+      hexSize.value,
+    );
   });
 
   /**
@@ -356,6 +333,32 @@ export function hexToPixel(
       y: hexSize * ((Math.sqrt(3) / 2) * q + Math.sqrt(3) * r),
     };
   }
+}
+
+/**
+ * SVG viewBox bounds around hexes centred at `positions`, padded by one hex;
+ * a fixed 400x400 box when there are none.
+ */
+export function hexBounds(positions: readonly HexPosition[], size: number): HexBounds {
+  if (!positions.length) return { minX: 0, minY: 0, width: 400, height: 400 };
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const pos of positions) {
+    minX = Math.min(minX, pos.x - size);
+    maxX = Math.max(maxX, pos.x + size);
+    minY = Math.min(minY, pos.y - size);
+    maxY = Math.max(maxY, pos.y + size);
+  }
+
+  return {
+    minX: minX - size,
+    minY: minY - size,
+    width: maxX - minX + size * 2,
+    height: maxY - minY + size * 2,
+  };
 }
 
 /**
