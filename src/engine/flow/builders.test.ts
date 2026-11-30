@@ -97,3 +97,12 @@ describe('a step that still sets timeLimitMs is refused, not built untimed (#183
     );
   });
 });
+
+describe('an action step that still sets minMoves is refused (#1847)', () => {
+  it('names the step and points to repeatUntil', () => {
+    // @ts-expect-error -- minMoves is gone; a plain JavaScript game reaches the runtime check
+    expect(() => actionStep({ name: 'build', actions: ['build'], minMoves: 2 })).toThrow(
+      /actionStep "build" sets minMoves.*repeatUntil/s,
+    );
+  });
+});

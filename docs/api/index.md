@@ -90,7 +90,6 @@ import {
 - `ifThen()` - Conditional execution
 - `execute()` - Execute function
 - `setVar()` - Set flow variable
-- `TurnOrder` - Turn order utilities
 
 ### Balance Metrics
 

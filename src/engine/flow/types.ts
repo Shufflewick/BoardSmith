@@ -128,7 +128,7 @@ export interface EachPlayerConfig<G extends Game = Game> extends BaseFlowConfig 
   filter?: (player: PlayerOf<G>, context: FlowContext<G>) => boolean;
   /** Direction of rotation */
   direction?: 'forward' | 'backward';
-  /** Starting player (defaults to the first seat in `direction` order; `TurnOrder.CONTINUE` starts from the current player) */
+  /** Starting player (defaults to the first seat in `direction` order; `ctx => ctx.game.currentPlayer!` starts from the current player) */
   startingPlayer?: (context: FlowContext<G>) => PlayerOf<G>;
   /** Body to execute for each player */
   do: FlowNode<G>;
@@ -164,10 +164,8 @@ export interface ActionStepConfig<G extends Game = Game> extends BaseFlowConfig 
   actions: string[] | ((context: FlowContext<G>) => string[]);
   /** Continue until this returns true */
   repeatUntil?: (context: FlowContext<G>) => boolean;
-  /** Skip the step if this returns true. Asked once, on entry, so it never cuts a step short of `minMoves`. */
+  /** Skip the step if this returns true. Asked once, on entry, so a move never cuts the step short. */
   skipIf?: (context: FlowContext<G>) => boolean;
-  /** Minimum number of moves required before step can complete */
-  minMoves?: number;
   /** Maximum number of moves allowed (auto-completes after this many) */
   maxMoves?: number;
   /**
@@ -183,7 +181,7 @@ export interface ActionStepConfig<G extends Game = Game> extends BaseFlowConfig 
    *
    * - `'continue'` -- this entry continues the same turn. The frame starts
    *   with the run's move count already on it, so undo reaches back over the
-   *   whole run. `minMoves`/`maxMoves`, if declared, then bound the RUN rather
+   *   whole run. `maxMoves`, if declared, then bounds the RUN rather
    *   than the single entry, which is the same thing when the run is one turn.
    * - `'restart'` -- this entry is a new turn. The frame starts at 0 and undo
    *   does not reach behind it. This is what a closed turn boundary looks like.
@@ -458,7 +456,7 @@ export interface FlowState {
   /**
    * Number of actions committed in the CURRENTLY ACTIVE step frame, every link of a
    * follow-up chain counted (move limits count a chain once). Published
-   * for every action step (not only ones declaring minMoves/maxMoves) --
+   * for every action step (not only ones declaring maxMoves) --
    * `session/utils.ts`'s `computeUndoInfo` treats this as the sole
    * authoritative undo-boundary signal (UNDO-03): a MISSING value means "not
    * currently in an action step" and is treated as undo-unavailable, never as

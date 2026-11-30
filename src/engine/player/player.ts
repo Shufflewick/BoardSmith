@@ -6,8 +6,8 @@ import type { ElementContext, ElementClass, ElementFinder } from '../element/ind
 /**
  * Seat liveness, as the engine understands it.
  *
- * This is the ONLY seat-state vocabulary the engine acts on — `TurnOrder.ACTIVE_ONLY`
- * filters on it, and hosts/bot controllers can read it without knowing a game's rules.
+ * This is the ONLY seat-state vocabulary the engine defines — a flow skips
+ * non-active seats with `eachPlayer({ filter: (p) => p.isActive })`, and hosts/bot controllers can read it without knowing a game's rules.
  * Anything finer-grained (folded, stunned, passed-this-round) is game state and
  * belongs on your own `Player` subclass; do not overload these three.
  *
@@ -16,7 +16,7 @@ import type { ElementContext, ElementClass, ElementFinder } from '../element/ind
  *   pre-allocated seat, a character who has not arrived yet, a player on hold.
  * - `'eliminated'` — out of the game permanently.
  *
- * Both non-active states are skipped by {@link TurnOrder.ACTIVE_ONLY}; the
+ * Both non-active states fail {@link Player.isActive}; the
  * distinction is for the host and the UI, which treat "will return" and "gone"
  * differently.
  */
@@ -155,7 +155,7 @@ export class Player<G extends Game = any, P extends Player = any> extends GameEl
   /**
    * Seat liveness — `'active'` (default), `'dormant'`, or `'eliminated'`.
    *
-   * A first-class field, not a convention: `TurnOrder.ACTIVE_ONLY` filters on it,
+   * A first-class field, not a convention: {@link isActive} reads it,
    * it serializes with the rest of the tree, and it is visible to every seat
    * (who is still in the game is public information in every game that has the
    * concept). Set it directly from rule code:
@@ -165,11 +165,11 @@ export class Player<G extends Game = any, P extends Player = any> extends GameEl
    *   ctx.player.status = 'eliminated';
    * });
    *
-   * eachPlayer({ ...TurnOrder.ACTIVE_ONLY, do: actionStep({ actions: ['play'] }) })
+   * eachPlayer({ filter: (p) => p.isActive, do: actionStep({ actions: ['play'] }) })
    * ```
    *
    * Keep game-specific seat conditions (folded, passed, stunned) on your own
-   * `Player` subclass and filter with {@link TurnOrder.SKIP_IF} — this field is
+   * `Player` subclass and filter `eachPlayer` on those — this field is
    * the engine-wide vocabulary, deliberately narrow.
    *
    * @see {@link PlayerStatus}

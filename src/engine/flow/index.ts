@@ -18,8 +18,6 @@ export {
 } from './builders.js';
 
 // Turn order presets
-export { TurnOrder } from './turn-order.js';
-export type { TurnOrderConfig } from './turn-order.js';
 
 // Canonical "who can act now?" predicates
 export { dueSeats, canSeatAct, availableActionsForSeat, followUpForSeat, turnSequence, orderSeatsByTurn } from './seat-activity.js';

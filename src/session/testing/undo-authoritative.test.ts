@@ -126,7 +126,7 @@ describe('authoritative undo across a prior pending mutation (155-03 contract)',
 // complete after one action), so there is no in-fixture moment where undo is
 // offered mid-frame. `TwoMoveTurnGame` below is the minimal fixture that
 // actually has one: a `repeatUntil`-kept-open actionStep requiring exactly
-// two moves per turn (no minMoves/maxMoves declared -- repeatUntil is a
+// two moves per turn (no maxMoves declared -- repeatUntil is a
 // third, independent completion signal), so undo is genuinely available
 // after the FIRST of the two moves, proving the suite still covers a real
 // successful undo, not merely refusals.

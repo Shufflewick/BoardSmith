@@ -71,7 +71,7 @@ every test run:
   it records the name and, each with its kind: for a class or function, its prototype methods and
   accessors, statics, instance fields and symbol-keyed members such as
   `[Symbol.iterator]`, inherited ones included; for a plain object or an enum,
-  its own keys (`TurnOrder.REVERSE`, `ErrorCode.NOT_YOUR_TURN`) (#575).
+  its own keys (`ErrorCode.NOT_YOUR_TURN`) (#575).
   Instance fields exist only once a class is constructed, so they are read
   from the entrypoint's TypeScript source. Catches added, removed and renamed
   API, and a member that changed kind (a method turned into a getter, a field
@@ -155,7 +155,7 @@ surface keeps an older world runner alive for every world built before it.
 The cost is that a type change a running game can feel is caught only when it
 also changes a payload. Some do, and `payloadHash` sees them. **Input shapes
 carried only by types do not:** renaming an option key in
-`actionStep({ actions })` or in a `TurnOrderConfig`, or adding a parameter to a
+`actionStep({ actions })` or in `eachPlayer({ filter })`, or adding a parameter to a
 method, changes what a game must pass and moves neither hash. Changing an
 exported **type** (adding an optional field to `PlayerStateView`, say) is the
 same. Those changes are a judgement call. If you make one, extend the fixture

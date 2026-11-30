@@ -1903,7 +1903,7 @@ development the engine warns about it.
 
 Undo to the turn start reaches back over every action of a chain: the step's
 undo boundary counts actions, each link of a chain included, while move limits
-(`maxMoves`, `minMoves`) count a whole chain as one move.
+(`maxMoves`) count a whole chain as one move.
 
 A follow-up normally reaches the client in the result of the action that
 returned it. The seat's own published state carries it too
@@ -2255,8 +2255,8 @@ repeat(5, actionStep({ actions: ['deal'] }))
 
 #### `eachPlayer` - Iterate over players
 
-Always wraps around the FULL player list starting from `startingPlayer` (or the
-`TurnOrder` preset's equivalent) -- every player gets exactly one turn, in seat
+Always wraps around the FULL player list starting from `startingPlayer` --
+every player gets exactly one turn, in seat
 order, regardless of which player you start from. There is no truncating or
 "stop before wrapping" option.
 
@@ -2352,7 +2352,7 @@ Leave it out on an ambiguous step and the engine warns in dev naming the step,
 and any undo attempted there is refused with the reason rather than with the
 misleading "No actions to undo".
 
-On a `'continue'` step, `minMoves`/`maxMoves` bound the whole run rather than
+On a `'continue'` step, `maxMoves` bounds the whole run rather than
 the single entry -- which is the same thing when the run is one turn.
 
 ##### `undo` - take back one action at a time
@@ -2873,30 +2873,25 @@ sequence(
 
 ### Turn Order
 
-Control player order with `TurnOrder` presets. Use the spread operator to apply them:
+Control player order with `eachPlayer`'s `direction`, `filter` and
+`startingPlayer` options:
 
 ```typescript
-// TurnOrder, eachPlayer and actionStep come from 'boardsmith'
+// eachPlayer and actionStep come from 'boardsmith'; player seats are 1-indexed
 
 // Round-robin backward, from the last seat
-eachPlayer({
-  ...TurnOrder.REVERSE,
-  do: actionStep({ actions: ['play'] }),
-})
+eachPlayer({ direction: 'backward', do: actionStep({ actions: ['play'] }) })
 
-// Available presets (player seats are 1-indexed):
-TurnOrder.REVERSE           // Round-robin backward
-TurnOrder.CONTINUE          // Continue from current player
-TurnOrder.ACTIVE_ONLY       // Only non-eliminated players
-TurnOrder.START_FROM(n)     // Start from seat n (1-indexed)
-TurnOrder.ONLY([1, 3])      // Specific players only (seats 1 and 3)
-TurnOrder.LEFT_OF_DEALER(fn) // Common for card games (pass a dealer-seat getter)
-TurnOrder.SKIP_IF(fn)       // Skip players based on condition
-TurnOrder.combine(...)      // Combine multiple configs
+// Only seats still in the game, or only some seats
+eachPlayer({ filter: (p) => p.isActive, do: actionStep({ actions: ['play'] }) })
+eachPlayer({ filter: (p) => [1, 3].includes(p.seat), do: actionStep({ actions: ['bid'] }) })
 
-// Example with dealer rotation
+// Continue from the seat the flow last ran for
+eachPlayer({ startingPlayer: (ctx) => ctx.game.currentPlayer!, do: actionStep({ actions: ['play'] }) })
+
+// Start left of the dealer
 eachPlayer({
-  ...TurnOrder.LEFT_OF_DEALER(ctx => ctx.game.dealerSeat),
+  startingPlayer: (ctx) => ctx.game.nextAfter(ctx.game.getPlayerOrThrow(ctx.game.dealerSeat)),
   do: actionStep({ actions: ['playCard'] }),
 })
 ```

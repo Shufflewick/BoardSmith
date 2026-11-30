@@ -19,7 +19,6 @@ import {
   execute,
   setVar,
   phase,
-  TurnOrder,
 } from '../index.js';
 import type { FlowContext, FlowDefinition } from '../index.js';
 import { _clearShownWarnings } from '../../utils/dev.js';
@@ -1626,183 +1625,54 @@ describe('Move Limits', () => {
     expect(state.complete).toBe(true);
     expect(actionCount).toBe(4);
   });
-
-  it('should stay open past minMoves until maxMoves', () => {
-    game.registerAction(Action.create('count').execute(() => {}));
-
-    const engine = new FlowEngine(game, {
-      root: actionStep({ actions: ['count'], minMoves: 2, maxMoves: 3 }),
-    });
-    engine.start();
-    engine.resume('count', {});
-    const afterMin = engine.resume('count', {});
-    expect(afterMin.awaitingInput).toBe(true);
-
-    expect(engine.resume('count', {}).complete).toBe(true);
-  });
-
-  it('should not complete with repeatUntil if minMoves not met', () => {
-    let shouldEnd = false;
-    let actionCount = 0;
-
-    game.registerAction(
-      Action.create('count').execute(() => {
-        actionCount++;
-      })
-    );
-
-    const flow: FlowDefinition = {
-      root: actionStep({
-        actions: ['count'],
-        minMoves: 3,
-        repeatUntil: () => shouldEnd,
-      }),
-    };
-
-    const engine = new FlowEngine(game, flow);
-    let state = engine.start();
-
-    // Try to end early
-    shouldEnd = true;
-    state = engine.resume('count', {}); // 1 action
-    expect(state.awaitingInput).toBe(true); // Still waiting, minMoves not met
-
-    state = engine.resume('count', {}); // 2 actions
-    expect(state.awaitingInput).toBe(true); // Still waiting
-
-    state = engine.resume('count', {}); // 3 actions, minMoves met
-    expect(state.complete).toBe(true); // Now complete
-
-    expect(actionCount).toBe(3);
-  });
 });
 
-describe('Turn Order Presets', () => {
+describe('eachPlayer order options', () => {
   let game: TestGame;
 
   beforeEach(() => {
     game = new TestGame({ playerCount: 3 });
   });
 
-  it('should use REVERSE turn order', () => {
-    const visitedPlayers: number[] = [];
+  function visitOrder(onGame: TestGame, options: Omit<Parameters<typeof eachPlayer>[0], 'do'>): number[] {
+    const visited: number[] = [];
+    new FlowEngine(onGame, {
+      root: eachPlayer({ ...options, do: execute((ctx) => { visited.push(ctx.player!.seat); }) }),
+    }).start();
+    return visited;
+  }
 
-    const flow: FlowDefinition = {
-      root: eachPlayer({
-        ...TurnOrder.REVERSE,
-        do: execute((ctx) => {
-          visitedPlayers.push(ctx.player!.seat);
-        }),
-      }),
-    };
-
-    const engine = new FlowEngine(game, flow);
-    engine.start();
-
-    expect(visitedPlayers).toEqual([3, 2, 1]);
+  it('goes backward from the last seat', () => {
+    expect(visitOrder(game, { direction: 'backward' })).toEqual([3, 2, 1]);
   });
 
-  it('should use ONLY to filter players', () => {
-    const visitedPlayers: number[] = [];
-
-    const flow: FlowDefinition = {
-      root: eachPlayer({
-        ...TurnOrder.ONLY([1, 3]),  // 1-indexed: players at positions 1 and 3
-        do: execute((ctx) => {
-          visitedPlayers.push(ctx.player!.seat);
-        }),
-      }),
-    };
-
-    const engine = new FlowEngine(game, flow);
-    engine.start();
-
-    // Only players at positions 1 and 3
-    expect(visitedPlayers).toEqual([1, 3]);
+  it('visits only the seats the filter keeps', () => {
+    expect(visitOrder(game, { filter: (p) => [1, 3].includes(p.seat) })).toEqual([1, 3]);
   });
 
-  it('should use START_FROM with position (wraps around)', () => {
-    const visitedPlayers: number[] = [];
-
-    const flow: FlowDefinition = {
-      root: eachPlayer({
-        ...TurnOrder.START_FROM(2),  // 1-indexed: start from player at position 2
-        do: execute((ctx) => {
-          visitedPlayers.push(ctx.player!.seat);
-        }),
-      }),
-    };
-
-    const engine = new FlowEngine(game, flow);
-    engine.start();
-
-    // Starts from player at position 2, wraps back around to player 1
-    expect(visitedPlayers).toEqual([2, 3, 1]);
+  it('starts from startingPlayer and wraps around', () => {
+    expect(visitOrder(game, { startingPlayer: (ctx) => ctx.game.getPlayerOrThrow(2) })).toEqual([2, 3, 1]);
   });
 
   it.each([
     ['eliminated' as const],
     ['dormant' as const],
-  ])('should use ACTIVE_ONLY to skip %s players', (status) => {
+  ])('skips %s seats when filtering on isActive', (status) => {
     const activeOnlyGame = new TestGame({ playerCount: 3 });
     activeOnlyGame.getPlayerOrThrow(2).status = status;
 
-    const visitedPlayers: number[] = [];
-
-    const flow: FlowDefinition = {
-      root: eachPlayer({
-        ...TurnOrder.ACTIVE_ONLY,
-        do: execute((ctx) => {
-          visitedPlayers.push(ctx.player!.seat);
-        }),
-      }),
-    };
-
-    const engine = new FlowEngine(activeOnlyGame, flow);
-    engine.start();
-
-    // Seat 2 is not active, so it is skipped
-    expect(visitedPlayers).toEqual([1, 3]);
+    expect(visitOrder(activeOnlyGame, { filter: (p) => p.isActive })).toEqual([1, 3]);
   });
 
-  it('defaults every seat to active, so ACTIVE_ONLY visits everyone', () => {
-    const activeOnlyGame = new TestGame({ playerCount: 3 });
-    const visitedPlayers: number[] = [];
-
-    const flow: FlowDefinition = {
-      root: eachPlayer({
-        ...TurnOrder.ACTIVE_ONLY,
-        do: execute((ctx) => {
-          visitedPlayers.push(ctx.player!.seat);
-        }),
-      }),
-    };
-
-    new FlowEngine(activeOnlyGame, flow).start();
-
-    expect(visitedPlayers).toEqual([1, 2, 3]);
+  it('defaults every seat to active, so filtering on isActive visits everyone', () => {
+    expect(visitOrder(game, { filter: (p) => p.isActive })).toEqual([1, 2, 3]);
   });
 
   it.each([
-    ['ACTIVE_ONLY', TurnOrder.ACTIVE_ONLY, [3, 2, 1]],
-    ['SKIP_IF', TurnOrder.SKIP_IF(() => false), [3, 2, 1]],
-    ['ONLY', TurnOrder.ONLY([1, 3]), [3, 1]],
-    ['START_FROM', TurnOrder.START_FROM(2), [2, 1, 3]],
-  ])('keeps REVERSE when combined with %s after it', (_name, preset, expected) => {
-    const visitedPlayers: number[] = [];
-
-    const flow: FlowDefinition = {
-      root: eachPlayer({
-        ...TurnOrder.combine(TurnOrder.REVERSE, preset),
-        do: execute((ctx) => {
-          visitedPlayers.push(ctx.player!.seat);
-        }),
-      }),
-    };
-
-    new FlowEngine(game, flow).start();
-
-    expect(visitedPlayers).toEqual(expected);
+    ['a filter', { filter: (p: Player) => [1, 3].includes(p.seat) }, [3, 1]],
+    ['startingPlayer', { startingPlayer: (ctx: FlowContext) => ctx.game.getPlayerOrThrow(2) }, [2, 1, 3]],
+  ])('goes backward together with %s', (_name, options, expected) => {
+    expect(visitOrder(game, { direction: 'backward', ...options })).toEqual(expected);
   });
 });
 
@@ -2428,12 +2298,12 @@ describe('game.currentPlayer follows the flow (#780)', () => {
     expect(game.startFlow().currentPlayer).toBe(2);
   });
 
-  it('starts TurnOrder.CONTINUE from the seat the flow last ran for', () => {
+  it('starts from the current player, the seat the flow last ran for', () => {
     const visited: number[] = [];
     game.setFlow({
       root: sequence(
         eachPlayer({ filter: (p) => p.seat === 2, do: sequence() }),
-        eachPlayer({ ...TurnOrder.CONTINUE, do: execute((ctx) => { visited.push(ctx.player!.seat); }) }),
+        eachPlayer({ startingPlayer: (ctx) => ctx.game.currentPlayer!, do: execute((ctx) => { visited.push(ctx.player!.seat); }) }),
       ),
     });
     game.startFlow();

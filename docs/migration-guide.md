@@ -507,8 +507,9 @@ Replace a hand-set current player with the flow node that names the seat:
 +  actionStep({ player: (ctx) => ctx.game.getPlayer(2)!, actions: ['bid'] }),
 ```
 
-For a turn per seat, use `eachPlayer({ do: ... })` (with `TurnOrder.CONTINUE`
-to start from the seat the flow last ran for).
+For a turn per seat, use `eachPlayer({ do: ... })` (with
+`startingPlayer: (ctx) => ctx.game.currentPlayer!` to start from the seat the
+flow last ran for).
 
 ## Historical run logs keep their unrecorded routing facts (#710)
 

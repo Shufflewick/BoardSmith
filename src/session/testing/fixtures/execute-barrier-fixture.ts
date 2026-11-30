@@ -6,7 +6,7 @@
  * backward-scan fallback's "different player" boundary can never mask the
  * defect):
  *
- *  - `actionStep1` offers a single, plain (no `minMoves`/`maxMoves`) action
+ *  - `actionStep1` offers a single, plain (no `maxMoves`) action
  *    `act1`. A plain action step auto-completes after one move and clears
  *    `currentActionConfig`, so `FlowState` never reports `moveCount` for it
  *    (moveCount is only surfaced when the action-step config declares

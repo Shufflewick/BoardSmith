@@ -29,7 +29,7 @@ import { snapshotTree, type GameStateSnapshot } from '../../engine/utils/index.j
  * `SoloWipeGame`'s flow: two ordinary single-move `pass` turns (their own,
  * already-closed action-step frames -- history entries that a correct fix must
  * NEVER touch), followed by an OPEN-ENDED `act` step (`repeatUntil` never
- * returns true within this test's scope, and `minMoves`/`maxMoves` are BOTH
+ * returns true within this test's scope, and `maxMoves` is
  * undefined on it -- the precise "no move limits" precondition that routes
  * pre-fix undo through the deleted fallback).
  */
@@ -64,7 +64,7 @@ class SoloWipeGame extends Game<SoloWipeGame, Player> {
         // the engine asks rather than guessing.
         actionStep({ actions: ['pass'], player: p1, turnScope: 'restart' }),
         actionStep({ actions: ['pass'], player: p1, turnScope: 'restart' }),
-        // The open-ended step under test: NO minMoves/maxMoves declared.
+        // The open-ended step under test: NO maxMoves declared.
         // `repeatUntil` never becomes true within this test, so the step
         // (and therefore the SAME action-step frame) stays open across
         // repeated `act` moves -- the shape that makes moveCount meaningful

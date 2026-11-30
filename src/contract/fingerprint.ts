@@ -39,8 +39,8 @@
  *   `rules.js`, so a change to one (a new optional field on `PlayerStateView`,
  *   a parameter added to a method) moves neither hash unless it also changes a
  *   real payload. INPUT shapes carried only by types are the sharp end of
- *   this: a renamed option key in `actionStep({ actions })` or in a
- *   `TurnOrderConfig` changes what a game must pass and moves neither hash.
+ *   this: a renamed option key in `actionStep({ actions })` or in
+ *   `eachPlayer({ filter })` changes what a game must pass and moves neither hash.
  *   Such a change is a judgement call. See `describeExport` for why. A key a
  *   builder now REFUSES is not: it goes in `RETIRED_OPTIONS`, which the surface
  *   names (#1843).
@@ -713,8 +713,8 @@ const FUNCTION_OWN = new Set(['length', 'name', 'prototype', 'arguments', 'calle
  *   (`fieldsOf`), since none exists until the class is constructed;
  * - symbol-keyed members by name (`[Symbol.iterator]`): `for (const x of map)`
  *   calls one;
- * - the own keys of a plain object or a compiled enum (`TurnOrder.REVERSE`,
- *   `ErrorCode.NOT_YOUR_TURN`), the same way. Their values are not covered.
+ * - the own keys of a plain object or a compiled enum (`ErrorCode.NOT_YOUR_TURN`),
+ *   the same way. Their values are not covered.
  *
  * Built-in ancestors (`Object`, `Array`, `Error`, and the async and generator
  * function prototypes) are the language's, so their members are left out.
