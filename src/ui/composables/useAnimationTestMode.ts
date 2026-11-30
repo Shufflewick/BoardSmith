@@ -4,8 +4,8 @@
  * Animation test-mode + trace recorder (ANIM-01).
  *
  * This module is DELIBERATELY Vue-free — not even a type-only Vue import —
- * so it can be statically re-exported from both `boardsmith/ui` and
- * `boardsmith/testing` without pulling Vue into the testing subpath. The
+ * so it can be statically re-exported from `boardsmith/testing` without
+ * pulling Vue into the testing subpath. The
  * animation composables (`useFLIP`, `useFlyingElements`, and friends)
  * consult `isAnimationTestModeEnabled()` and call `recordTrace()` so an
  * agent/test can enable an instant/traced mode and assert "card X flew from A to B" headlessly, without a real DOM or

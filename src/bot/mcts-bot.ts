@@ -413,7 +413,6 @@ export class MCTSBot<G extends Game = Game> {
 
     // Cache UCT constant once per move (not per selectChild call)
     this.cachedUctC = this.uctConstant?.(this.searchGame, this.playerIndex)
-      ?? this.config.uctC
       ?? Math.sqrt(2);
 
     // Get every available move first (without sampling) for threat response
@@ -799,7 +798,7 @@ export class MCTSBot<G extends Game = Game> {
    */
   private selectChild(node: MCTSNode, candidates: MCTSNode[] = node.children): MCTSNode {
     const C = this.cachedUctC; // Exploration constant (cached per move)
-    const k = this.config.raveK ?? 500; // RAVE decay constant
+    const k = 500; // RAVE decay constant
     const usePNS = this.config.usePNS !== false;
 
     // Filter out proven/disproven children with sufficient visits (solver enhancement)

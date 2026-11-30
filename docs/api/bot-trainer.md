@@ -115,8 +115,8 @@ the same seed and settings give the same weights move for move, on any number
 of workers. From a script, `WeightEvolverConfig.seed` does the same. For one
 benchmark, `BenchmarkConfig.seed` chooses the games and `reproducible: true`
 also seeds every search from them. A reproducible run has no clock bound at
-all: `gameTimeout` with an evolver seed, or `timeout` with `reproducible`, is
-refused, and `maxActionsPerGame` (or `maxActions`) still bounds each game.
+all: `timeout` with `reproducible` is refused, and `maxActionsPerGame` (or
+`maxActions`) still bounds each game.
 
 ## From a Script
 

@@ -283,11 +283,6 @@ describe('WeightEvolver.evolve', () => {
     expect(JSON.stringify(benchmarkCalls[1])).not.toBe(first);
   });
 
-  it('refuses a game timeout on a seeded evolution, before benchmarking (#699)', async () => {
-    await expect(evolver({ seed: 'repeat', gameTimeout: 1000 }).evolve(objectives(5))).rejects.toThrow(/gameTimeout/);
-    expect(runParallelBenchmarks).not.toHaveBeenCalled();
-  });
-
   it('does no evolution at all when asked for zero generations', async () => {
     fitnessOf = () => 0.33;
     const result = await evolver({ evolutionGenerations: 0 }).evolve(objectives(5));

@@ -200,7 +200,6 @@ const bot = new MCTSBot(
   2,              // seat
   {
     iterations: 1000,
-    uctC: 1.5,           // static exploration constant (default sqrt(2))
     timeout: Infinity,   // bound by iterations only
     seed: 'fixture-7',   // reproducible together with timeout: Infinity
     useRAVE: true,
@@ -211,7 +210,7 @@ const bot = new MCTSBot(
 const move = await bot.play();
 ```
 
-`BotConfig` in full: `iterations`, `playoutDepth`, `seed`, `async`, `timeout`, `parallel`, `useRAVE`, `raveK`, `uctC`, `usePNS`, `debug`. See `src/bot/types.ts` for per-field defaults and semantics.
+`BotConfig` in full: `iterations`, `playoutDepth`, `seed`, `async`, `timeout`, `parallel`, `useRAVE`, `usePNS`, `debug`. See `src/bot/types.ts` for per-field defaults and semantics.
 
 ### Search Statistics (hints and heatmaps)
 

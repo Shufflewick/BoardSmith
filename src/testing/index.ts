@@ -138,8 +138,6 @@ export { ActionBuilder } from './action-builder.js';
 export {
   enableAnimationTestMode,
   disableAnimationTestMode,
-  isAnimationTestModeEnabled,
-  recordTrace,
   getAnimationTrace,
   clearAnimationTrace,
   type AnimationTrace,

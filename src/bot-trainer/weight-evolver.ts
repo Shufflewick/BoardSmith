@@ -26,8 +26,6 @@ export interface WeightEvolverConfig {
   evolutionBenchmarkGames?: number;
   /** MCTS iterations for benchmarking (default: 100) */
   benchmarkMCTSIterations?: number;
-  /** Game timeout in ms (default: 30000). Only for an unseeded evolution; refused with `seed`. */
-  gameTimeout?: number;
   /** Max actions per game (default: 1000) */
   maxActionsPerGame?: number;
   /**
@@ -94,7 +92,7 @@ function confirmsImprovement(originalWinRate: number, candidateWinRate: number, 
   return candidateWinRate - originalWinRate > Z_95 * Math.sqrt((2 * pooled * (1 - pooled)) / games);
 }
 
-type Defaulted = Required<Omit<WeightEvolverConfig, 'seed' | 'onProgress' | 'workerCount' | 'gameTimeout'>>;
+type Defaulted = Required<Omit<WeightEvolverConfig, 'seed' | 'onProgress' | 'workerCount'>>;
 
 const DEFAULT_CONFIG: Defaulted = {
   evolutionGenerations: 5,
@@ -147,13 +145,6 @@ export class WeightEvolver {
   async evolve(objectives: ObjectiveWeight[]): Promise<WeightEvolutionResult> {
     if (objectives.length === 0) {
       throw new Error('No objectives provided for evolution');
-    }
-    if (this.config.seed !== undefined && this.config.gameTimeout !== undefined) {
-      throw new Error(
-        `A seeded evolution (seed "${this.config.seed}") cannot also have a gameTimeout: a benchmark game cut ` +
-          'short by the clock would make the weights differ from run to run. Drop gameTimeout (maxActionsPerGame ' +
-          'still bounds each game), or drop the seed.',
-      );
     }
 
     // Every weight must name one of the game's objectives. Checked here, in
@@ -334,7 +325,7 @@ export class WeightEvolver {
       gameCount,
       mctsIterations: this.config.benchmarkMCTSIterations,
       maxActions: this.config.maxActionsPerGame,
-      ...(this.config.seed === undefined ? { seed, timeout: this.config.gameTimeout ?? 30000 } : { seed, reproducible: true }),
+      ...(this.config.seed === undefined ? { seed, timeout: 30000 } : { seed, reproducible: true }),
     };
   }
 }

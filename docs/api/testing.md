@@ -815,7 +815,6 @@ import {
   clearAnimationTrace,
   disableAnimationTestMode,
 } from 'boardsmith/testing';
-// (the animation functions are also exported from 'boardsmith/ui' — same module, either import path works)
 import { GoFishGame } from '../src/game.js';
 
 const testGame = createTestGame(GoFishGame, { playerCount: 2 });
