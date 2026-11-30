@@ -21,12 +21,12 @@
  *    required) so it reports a real, moveCount-based turn-start boundary
  *    WHILE it's still open:
  *      - Mid-step, after the FIRST of the two `act2` moves, `moveCount` is
- *        defined (`computeUndoEligibility` branch B) and bounds any undo to no
+ *        defined (`computeUndoEligibility`) and bounds any undo to no
  *        earlier than the barrier -- the negative control (undo succeeds,
  *        stops short of the barrier).
  *      - Once BOTH `act2` moves are made, the step auto-completes and
  *        `currentActionConfig` clears, so `flowState.moveCount` reverts to
- *        `undefined` for the NEXT undo attempt. `computeUndoEligibility` then falls
+ *        `undefined` for the NEXT undo attempt. The pre-fix undo boundary then fell
  *        back to its backward-scan branch, which knows nothing about the
  *        execute() node and scans all the way back to action index 0 (every
  *        action so far was the same player) -- pre-fix, this crosses the

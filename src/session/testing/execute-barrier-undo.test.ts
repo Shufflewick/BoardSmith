@@ -22,7 +22,7 @@ import { snapshotTree, type GameStateSnapshot } from '../../engine/utils/index.j
  * shape is what exposes the defect: FlowState.moveCount is only reported
  * while an action step declares maxMoves, so once the two-move
  * `act2` step fully completes, the NEXT undo has no moveCount to key off and
- * `computeUndoEligibility` falls back to a plain same-player backward scan -- which
+ * the pre-fix undo boundary fell back to a plain same-player backward scan -- which
  * knows nothing about the execute() barrier and walks straight past it.
  */
 
