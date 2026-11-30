@@ -234,24 +234,6 @@ export class ElementCollection<T extends GameElement = GameElement> extends Arra
   }
 
   /**
-   * Find an element in this collection by ID.
-   * Returns undefined if not found.
-   *
-   * @example
-   * const card = cards.findById(selectedCard.id);
-   */
-  findById(id: number): T | undefined {
-    return this.find(e => e.id === id);
-  }
-
-  /**
-   * Check if this collection contains an element with the given ID.
-   */
-  hasId(id: number): boolean {
-    return this.some(e => e.id === id);
-  }
-
-  /**
    * Get the index of an element by ID comparison.
    * Returns -1 if not found.
    *

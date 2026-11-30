@@ -1858,13 +1858,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     if (!other) return false;
     return this._t.id === other._t.id;
   }
-
-  /**
-   * Check if this element's ID matches a given ID
-   */
-  hasId(id: number): boolean {
-    return this._t.id === id;
-  }
 }
 
 /** Each element's last known place among its siblings: a hint, checked before it is trusted. */

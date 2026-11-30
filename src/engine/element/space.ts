@@ -496,15 +496,4 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
     }
     childrenChanged(this);
   }
-
-  // ============================================
-  // Type guard
-  // ============================================
-
-  /**
-   * Check if this element is a Space
-   */
-  isSpace(): boolean {
-    return true;
-  }
 }

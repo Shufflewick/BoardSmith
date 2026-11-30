@@ -3656,13 +3656,6 @@ export class Game<
   }
 
   /**
-   * Get available actions from flow (if awaiting input)
-   */
-  getFlowAvailableActions(): string[] {
-    return this._flowEngine?.getState().availableActions ?? [];
-  }
-
-  /**
    * Check if a player can act (either as current player or in simultaneous action)
    */
   canPlayerAct(playerIndex: number): boolean {

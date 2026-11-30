@@ -3109,7 +3109,7 @@ The log is not part of the element tree, so there is no per-seat copy of it in
 the state payload to redact. It is emitted at exactly two boundaries, and both
 apply the audience:
 
-- `createPlayerView(game, seat)` → `getFormattedMessages(seat)` — the broadcast
+- `createPlayerView(game, seat)` → `getFormattedMessageEntries(seat)` — the broadcast
   path, what the shell's log renders.
 - `createSeatSnapshot(game, …, { forSeat })` → `serializeMessageLog(forSeat)`, the
   redacted-clone path, used by the MCTS search sandbox so a bot cannot reason
