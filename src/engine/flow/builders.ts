@@ -224,7 +224,6 @@ export function forEach<
  * // With move limits (action points)
  * actionStep({
  *   actions: ['move', 'attack', 'heal'],
- *   minMoves: 1,  // Must take at least 1 action
  *   maxMoves: 3,  // Can take at most 3 actions
  * })
  * ```
@@ -239,7 +238,6 @@ export function actionStep<G extends Game = Game>(config: ActionStepConfig<G>): 
       actions: config.actions,
       repeatUntil: config.repeatUntil,
       skipIf: config.skipIf,
-      minMoves: config.minMoves,
       maxMoves: config.maxMoves,
       turnScope: config.turnScope,
       undo: config.undo,

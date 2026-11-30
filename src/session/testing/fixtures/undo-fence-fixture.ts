@@ -15,7 +15,7 @@
  *      - `endGame`-- calls `ctx.game.finish()`. Reaches `game.phase ===
  *                    'finished'` without ever hand-mutating `game.phase`.
  *  - `repeatUntil: () => false` keeps the SAME action-step frame open
- *    indefinitely (no `minMoves`/`maxMoves` declared -- matches the common
+ *    indefinitely (no `maxMoves` declared -- matches the common
  *    real-game "plain actionStep" shape), so `moveCount` is 1 immediately
  *    after taking the FIRST action -- the moment these tests exercise undo.
  *    None of this fixture's consumers ever take a second action, so the step

@@ -15,11 +15,11 @@ function gameWithMove(): TestGame {
 }
 
 describe('action step entry (#786)', () => {
-  it('skipIf turning true after a move does not end the step before minMoves', () => {
+  it('skipIf turning true after a move does not end the step', () => {
     const game = gameWithMove();
     let skip = false;
     const flow: FlowDefinition = {
-      root: actionStep({ actions: ['move'], minMoves: 2, maxMoves: 3, skipIf: () => skip }),
+      root: actionStep({ actions: ['move'], maxMoves: 3, skipIf: () => skip }),
     };
     const engine = new FlowEngine(game, flow);
     engine.start();

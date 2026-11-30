@@ -17,6 +17,8 @@ const TIME_LIMIT_MS_REMEDY =
 export const RETIRED_OPTIONS = {
   actionStep: {
     timeLimitMs: TIME_LIMIT_MS_REMEDY,
+    minMoves:
+      'Remove minMoves. To keep the step open until enough moves are taken, return false from repeatUntil until then.',
   },
   simultaneousActionStep: {
     timeLimitMs: TIME_LIMIT_MS_REMEDY,

@@ -20,7 +20,7 @@ import { snapshotTree, type GameStateSnapshot } from '../../engine/utils/index.j
  * maxMoves: 2))`, single player (`execute-barrier-fixture.ts`). See that
  * file's doc comment for exactly why the "same-player, plain-action-step"
  * shape is what exposes the defect: FlowState.moveCount is only reported
- * while an action step declares minMoves/maxMoves, so once the two-move
+ * while an action step declares maxMoves, so once the two-move
  * `act2` step fully completes, the NEXT undo has no moveCount to key off and
  * `computeUndoInfo` falls back to a plain same-player backward scan -- which
  * knows nothing about the execute() barrier and walks straight past it.

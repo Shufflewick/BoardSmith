@@ -343,7 +343,7 @@ describe('PendingActionManager', () => {
 
       // After completion, the multi-step action IS recorded -- it did not
       // vanish partway through selection. `TwoStepGame`'s root is a single,
-      // un-wrapped actionStep with no minMoves/maxMoves/repeatUntil, so the
+      // un-wrapped actionStep with no maxMoves/repeatUntil, so the
       // whole flow completes (game finishes) the instant this one action
       // does -- `moveCount` is genuinely undefined once there's no active
       // action-step frame left to report it for (155-03: that's undo-

@@ -1,6 +1,6 @@
 {
-  "revision": 564,
-  "surfaceHash": "193b1497d78e8f8b",
+  "revision": 565,
+  "surfaceHash": "975287362b9f7b7f",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -4455,6 +4455,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "A world clock action's returned result is now accepted the way a seated action's is: an engine-only flag it sets (rulesError) is dropped instead of coding its refusal rules-error, a { success: false } with no error is worded, and its execute may read game.stepOpenMs() (#1854)."
+    },
+    {
+      "revision": 565,
+      "date": "2026-11-30",
+      "surfaceHash": "975287362b9f7b7f",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "TurnOrder and its presets are removed (pass direction, filter and startingPlayer to eachPlayer instead), and actionStep refuses minMoves, which BoardSmith no longer reads (#1847)"
     }
   ]
 }

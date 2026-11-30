@@ -902,16 +902,13 @@ export class FlowEngine<G extends Game = Game> {
     if (config.maxMoves && newMoveCount >= config.maxMoves) {
       this.completeActionStep(currentFrame);
     } else if (config.repeatUntil) {
-      const minMovesMet = !config.minMoves || newMoveCount >= config.minMoves;
-      if (config.repeatUntil(this.createContext()) && minMovesMet) {
+      if (config.repeatUntil(this.createContext())) {
         this.completeActionStep(currentFrame);
       }
-    } else if (!config.minMoves && !config.maxMoves) {
+    } else if (!config.maxMoves) {
       // No repeatUntil and no maxMoves - complete after single action
       this.completeActionStep(currentFrame);
     }
-    // Has minMoves but no maxMoves and no repeatUntil - keep going
-    // The executeActionStep will check minMoves when re-entered
 
     return false;
   }
@@ -942,7 +939,7 @@ export class FlowEngine<G extends Game = Game> {
 
   /**
    * Restore move-limit tracking fields from the current stack frame.
-   * Used after state restore so maxMoves/minMoves remain correct.
+   * Used after state restore so maxMoves remains correct.
    */
   private restoreActionStepTracking(): void {
     const currentFrame = this.stack[this.stack.length - 1];
@@ -1362,7 +1359,7 @@ export class FlowEngine<G extends Game = Game> {
   /** Writes the move counts an active action or simultaneous step publishes into `state`. */
   private publishMoveCounts(state: FlowState): void {
     // Publish move count for ANY active action step, not just ones that
-    // declare minMoves/maxMoves (UNDO-03). moveCount is the sole authoritative
+    // declare maxMoves (UNDO-03). moveCount is the sole authoritative
     // input to computeUndoInfo's undo-boundary computation (session/utils.ts)
     // now that its backward-scan fallback is gone -- a step that never
     // reports moveCount is a step undo can never be offered for.
@@ -1954,8 +1951,8 @@ export class FlowEngine<G extends Game = Game> {
       }
 
       // Rotate to the starting player BEFORE filtering (WR-01): when the
-      // starting player is itself filtered out (e.g. LEFT_OF_DEALER combined
-      // with SKIP_IF and the player left of dealer has folded), the round
+      // starting player is itself filtered out (e.g. startingPlayer is left of
+      // the dealer and a filter skips folded seats, and that seat has folded), the round
       // must start from the next eligible seat AFTER the starting player —
       // not silently fall back to the first seat of the filtered list.
       let startIndex = 0;
@@ -2070,9 +2067,8 @@ export class FlowEngine<G extends Game = Game> {
    * Execute an action step - the primary player interaction point.
    *
    * Handles complex move counting logic:
-   * - minMoves: Minimum actions required before step can complete
    * - maxMoves: Maximum actions allowed (auto-completes when reached)
-   * - repeatUntil: Condition-based completion (only checked after minMoves met)
+   * - repeatUntil: Condition-based completion
    *
    * Move counting only increments when a full action chain completes (no followUp),
    * preventing followUp chains from counting against move limits.
@@ -2185,12 +2181,10 @@ export class FlowEngine<G extends Game = Game> {
     const [heldSeat] = Object.keys(this.heldFollowUps(frame)).map(Number);
     if (heldSeat !== undefined) return this.awaitHeldSeat(frame, config, context, heldSeat);
 
-    // skipIf is settled on entry only, so a later move cannot skip past minMoves.
+    // skipIf is settled on entry only, so a later move cannot skip the rest of the step.
     const entering = frame.data?.moveCount === undefined;
     if (entering && config.skipIf?.(context)) {
-      this.currentActionConfig = undefined;
-      this.moveCount = 0;
-      frame.completed = true;
+      this.completeActionStep(frame);
       return { awaitingInput: false };
     }
 
@@ -2217,14 +2211,9 @@ export class FlowEngine<G extends Game = Game> {
 
     // Check if maxMoves reached
     if (config.maxMoves && moveCount >= config.maxMoves) {
-      this.restorePlayerFromActionStep(frame);
-      this.currentActionConfig = undefined;
-      this.moveCount = 0;
-      frame.completed = true;
+      this.completeActionStep(frame);
       return { awaitingInput: false };
     }
-
-    const minMovesMet = !config.minMoves || moveCount >= config.minMoves;
 
     player ??= this.actionStepPlayer(config, context);
 
@@ -2233,18 +2222,9 @@ export class FlowEngine<G extends Game = Game> {
     this.openStepWindow(frame, config, context, 'action-step');
     const available = this.offeredSequentialActions(config, context, player);
 
-    // If no available actions and minMoves met, complete
-    if (available.length === 0 && minMovesMet) {
-      this.restorePlayerFromActionStep(frame);
-      this.currentActionConfig = undefined;
-      this.moveCount = 0;
-      frame.completed = true;
+    if (available.length === 0) {
+      this.completeActionStep(frame);
       return { awaitingInput: false };
-    }
-
-    // If no available actions but minMoves not met, this is an error state
-    if (available.length === 0 && !minMovesMet) {
-      throw new Error(`ActionStep requires ${config.minMoves} moves but only ${moveCount} were possible`);
     }
 
     // Store config for getState() move count tracking
