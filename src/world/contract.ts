@@ -45,11 +45,11 @@
  * engine mode is weeks of work" is not a useful thing to hand somebody. Two of
  * the four members below are nearly free and two are the actual work:
  *
- *   `viewsFor` -> `createPlayerView(game, player)` EXISTS
- *     (`engine/utils/snapshot.ts`). A resident `viewsFor` is close to a direct
- *     call; the per-player fog-of-war logic is already written and tested.
- *     THAT SURVEY WAS HALF RIGHT, and #126 is the other half: the fog of war
- *     (`toJSONForPlayer`) is reusable and the rest of that projection is not.
+ *   `viewsFor` -> the per-player fog of war EXISTS (`toJSONForPlayer`, and
+ *     the batched `toJSONForPlayers` a resident `viewsFor` is built on).
+ *     The survey first said `createPlayerView(game, player)` was close to a
+ *     direct call, and #126 is why it is not: the fog of war is reusable and
+ *     the rest of that projection is not.
  *     A table's view reports a TURN -- whose it is, which actions are open,
  *     why one is greyed -- and deciding that means evaluating every registered
  *     action against the whole tree, which a world does not have. See

@@ -263,8 +263,8 @@ class ReferenceWorldEngine implements WorldEngine {
     // pass to save and no two seats see the same thing -- its whole job is to
     // give two players DIFFERENT views. The contract does not ask for sharing;
     // it asks that the batch answer what each seat asked alone is answered, and
-    // the conformance suite is what holds the two together. An engine WITH a
-    // tree is where the saving lives.
+    // the conformance suite holds a batch to its seats asked alone. An engine
+    // WITH a tree is where the saving lives.
     const bodies: unknown[] = [];
     const seats: WorldAudienceSeat[] = [];
     for (const player of players) {
