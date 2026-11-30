@@ -88,9 +88,7 @@ describe('a join migration run by ResidentWorld (#787)', () => {
   it('reads each original as stored, even after its own root was rewritten in the same call', async () => {
     const { store, world } = await reopened(joining('source'));
 
-    const outcome = await world.start();
-
-    expect(outcome.migrated).toEqual({ from: 1, to: 2, partitions: 2, created: 0, events: 0 });
+    expect(await world.start()).toEqual({ from: 1, to: 2, partitions: 2, created: 0, events: 0 });
     expect(store.stateVersion()).toBe(2);
     expect((await attributesIn(store, 'source')).records).toEqual(['a', 'b', 'rewritten']);
     expect((await attributesIn(store, 'target')).rebuilt).toEqual(['a', 'b']);

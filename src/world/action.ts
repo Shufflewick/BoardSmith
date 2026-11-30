@@ -1626,7 +1626,7 @@ export function worldClockAction<G extends Game = Game>(name: string): WorldCloc
  * attach, so it is refused once rather than on whichever player first asked
  * what they could do here.
  *
- * Three of the four rules are the O(view) guarantee. `viewFor` argues at length
+ * Three of the four rules are the O(view) guarantee. `viewsFor` argues at length
  * that a world may never call `createPlayerView`, because that evaluates every
  * registered action's selections against a tree whose size is a function of
  * what every OTHER player recently touched. #169 deliberately reintroduces

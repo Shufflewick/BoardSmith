@@ -413,7 +413,7 @@ describe.each(REOPENABLE_STORES)('an ended world offered a new state version, on
     await first.world.close();
 
     const { world } = over(open());
-    await expect(world.start()).resolves.toEqual({ migrated: undefined });
+    await expect(world.start()).resolves.toBeUndefined();
     expect(world.completed).toBe(true);
     await world.close();
   });

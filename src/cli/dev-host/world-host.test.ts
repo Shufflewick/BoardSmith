@@ -1502,7 +1502,8 @@ describe('#167: wake from parked really drops residency', () => {
     // THE POINT OF THE CONTROL. Everything the genesis instance was holding is
     // gone, and what comes back came out of the store -- which is the path
     // that finds an `{ __elementId }` that never adopted.
-    expect(host.residencyBeforeLastWake()).toBeGreaterThan(0);
+    const notice = last(sent, 'c1', 'world_notice')?.message as string;
+    expect(Number(/(\d+) resident partition\(s\) dropped/.exec(notice)?.[1])).toBeGreaterThan(0);
     expect(JSON.stringify(last(sent, 'c1', 'world_state')?.view)).toContain('"logs":1');
     await host.handleMessage('c1', { type: 'action', order: nextOrder(), requestId: 'r2', action: 'chop', args: {} });
     expect(JSON.stringify(last(sent, 'c1', 'world_state')?.view)).toContain('"logs":2');
@@ -1904,9 +1905,7 @@ describe('#200: a world moving onto rules that read it differently', () => {
     await aPlayedVillage();
     const migrated = worldBlock({ stateVersion: 1, migration: { from: 0, partition: () => {} } });
     const opened = openHost({ dir, definition: bundle({ world: migrated }) });
-    expect(await opened.host.start()).toEqual({
-      migrated: { from: 0, to: 1, partitions: 1, created: 0, events: 1 },
-    });
+    expect(await opened.host.start()).toEqual({ from: 0, to: 1, partitions: 1, created: 0, events: 1 });
     await opened.host.close();
   });
 
@@ -2022,9 +2021,7 @@ describe('#218: adding durable partition roots to a world anybody is in', () => 
   it('reports how many roots it added, beside what it transformed', async () => {
     await aBankedVillage();
     const opened = openHost({ dir, definition: bundle({ world: withRegions() }) });
-    expect(await opened.host.start()).toEqual({
-      migrated: { from: 0, to: 1, partitions: 1, created: 2, events: 1 },
-    });
+    expect(await opened.host.start()).toEqual({ from: 0, to: 1, partitions: 1, created: 2, events: 1 });
     await opened.host.close();
   });
 
@@ -2048,9 +2045,7 @@ describe('#218: adding durable partition roots to a world anybody is in', () => 
           ),
       } }) }),
     });
-    expect(await again.host.start()).toEqual({
-      migrated: { from: 1, to: 2, partitions: 3, created: 1, events: 1 },
-    });
+    expect(await again.host.start()).toEqual({ from: 1, to: 2, partitions: 3, created: 1, events: 1 });
     await again.host.close();
     const store = onDisk();
     expect([...store.partitionNames()].sort()).toEqual([
@@ -2890,7 +2885,7 @@ describe('#379: a migration reads across roots, in one atomic step', () => {
     await first.host.close();
 
     const again = openHost({ dir, definition: bundle({ world: derivingUpgrade() }) });
-    expect((await again.host.start()).migrated).toBeUndefined();
+    expect(await again.host.start()).toBeUndefined();
     await again.host.close();
 
     expect(await burnsAndTally()).toEqual({ burns: 2, tally: 3 });

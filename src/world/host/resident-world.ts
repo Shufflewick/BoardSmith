@@ -208,19 +208,6 @@ export interface WorldMigrationOutcome {
   readonly events: number;
 }
 
-/**
- * WHAT STARTING A WORLD ANSWERED (#200).
- *
- * `migrated` is absent for the ordinary start -- a new world, or one whose
- * bytes already read as these rules read them -- and present when this start
- * moved the world forward a state version, with what it moved. A refusal is
- * thrown rather than reported: a world these rules cannot read is not a world a
- * host may serve.
- */
-export interface WorldStartOutcome {
-  readonly migrated?: WorldMigrationOutcome;
-}
-
 /** One player's view, or the reason there is not one. */
 interface WorldSeatProjections {
   /**
@@ -293,9 +280,6 @@ export class ResidentWorld {
    * the future would stamp commands that world has to refuse.
    */
   #skewMs: number;
-  /** How many partitions were resident immediately before the last `wake`, so
-   *  the control can say what it dropped rather than claim it. */
-  #droppedOnWake = 0;
   /**
    * WHICH COMMITTED STATE THIS WORLD IS PUBLISHING (#244).
    *
@@ -382,11 +366,6 @@ export class ResidentWorld {
   /** Which partitions are resident right now. The wake control's evidence. */
   residency(): readonly { readonly name: string; readonly lastUsed: number }[] {
     return this.#world.runner.residency();
-  }
-
-  /** How many partitions the last `wake` dropped. */
-  residencyBeforeLastWake(): number {
-    return this.#droppedOnWake;
   }
 
   /** Resolves once everything queued behind the world lock has run. */
@@ -539,9 +518,13 @@ export class ResidentWorld {
    * `fixture` launches a new world from that named `world.fixtures` entry
    * instead of genesis (#1825). It is refused for a world already launched,
    * whose state a fixture would not replace.
+   *
+   * Answers what an upgrade moved when this start moved the world forward a
+   * state version (#200), and undefined for a new world or one already current.
+   * A world these rules cannot read is refused by a throw, never reported.
    */
-  async start(fixture?: string): Promise<WorldStartOutcome> {
-    let migrated: WorldStartOutcome["migrated"] = undefined;
+  async start(fixture?: string): Promise<WorldMigrationOutcome | undefined> {
+    let migrated: WorldMigrationOutcome | undefined;
     await this.run(async () => {
       // A CRASH'S LEFTOVER MARKS (#730) describe a live tree that died with the
       // last host, and nothing here is resident to serialize for them; their
@@ -577,11 +560,11 @@ export class ResidentWorld {
       }
       this.rearm();
     });
-    return { migrated };
+    return migrated;
   }
 
   /** Upgrade this world's bytes to the rules that are about to run them (#200). */
-  async #migrateIfNeeded(): Promise<WorldStartOutcome["migrated"]> {
+  async #migrateIfNeeded(): Promise<WorldMigrationOutcome | undefined> {
     const declaration = readWorldDefinition(this.#definition);
     const plan = planMigration({
       stored: this.#store.stateVersion(),
@@ -1409,9 +1392,9 @@ export class ResidentWorld {
     if (dirty.length > 0) {
       await this.#store.writeCheckpoint(await this.#world.runner.serialize(dirty));
     }
-    this.#droppedOnWake = this.#world.runner.residency().length;
+    const dropped = this.#world.runner.residency().length;
     this.#world = this.#build();
-    return this.#droppedOnWake;
+    return dropped;
   }
 
   /**

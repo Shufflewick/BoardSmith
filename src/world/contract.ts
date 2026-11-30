@@ -23,7 +23,7 @@
  *     whole difference: an action ships ~100 bytes of command in and
  *     room-scoped events out, and the platform learns which subtrees changed
  *     instead of re-reading the world to find out.
- *   `viewFor` is PER PLAYER and computed from live objects, so a fan-out costs
+ *   `viewsFor` is PER PLAYER and computed from live objects, so a fan-out costs
  *     what a player can see rather than what the world contains.
  *   `serializePartitions` takes the dirty set, so a checkpoint writes what
  *     moved. A full re-serialisation per action is the 678ms this replaces.
@@ -45,15 +45,15 @@
  * engine mode is weeks of work" is not a useful thing to hand somebody. Two of
  * the four members below are nearly free and two are the actual work:
  *
- *   `viewFor` -> `createPlayerView(game, player)` EXISTS
- *     (`engine/utils/snapshot.ts`). A resident `viewFor` is close to a direct
- *     call; the per-player fog-of-war logic is already written and tested.
- *     THAT SURVEY WAS HALF RIGHT, and #126 is the other half: the fog of war
- *     (`toJSONForPlayer`) is reusable and the rest of that projection is not.
+ *   `viewsFor` -> the per-player fog of war EXISTS (`toJSONForPlayer`, and
+ *     the batched `toJSONForPlayers` a resident `viewsFor` is built on).
+ *     The survey first said `createPlayerView(game, player)` was close to a
+ *     direct call, and #126 is why it is not: the fog of war is reusable and
+ *     the rest of that projection is not.
  *     A table's view reports a TURN -- whose it is, which actions are open,
  *     why one is greyed -- and deciding that means evaluating every registered
  *     action against the whole tree, which a world does not have. See
- *     `viewFor` below.
+ *     `viewsFor` below.
  *   `onEvent` -> composes from the same action machinery `applyCommand` uses,
  *     so it costs whatever that costs and nothing extra.
  *
@@ -1044,7 +1044,7 @@ export interface WorldEngine {
    * is the state this was always answered in.
    *
    * Anything a game could only answer by looking at MORE than it declared is
-   * `viewFor`'s business, not this one's.
+   * `viewsFor`'s business, not this one's.
    *
    * EMPTY IS A LEGAL ANSWER and means a view that needs nothing loaded -- a
    * world whose whole state lives on the root is a real world. What is NOT
@@ -1326,7 +1326,8 @@ export interface WorldEngine {
   ): Record<string, StoredPartition>;
 
   /**
-   * One player's view of the world.
+   * EACH PLAYER'S VIEW OF THE WORLD, ASKED FOR A WHOLE AUDIENCE AT ONCE
+   * (ShufflewickPub #408).
    *
    * Per player and computed on demand, so a fan-out costs what each player can
    * see. Returning the whole world here would put the O(world) cost back in a
@@ -1350,12 +1351,6 @@ export interface WorldEngine {
    * A WORLD'S ACTIONS ARE `offersFor()`, which enumerates them under the
    * bounded contract `assertWorldAction` enforces. Its flow does not run. So
    * this returns STATE.
-   */
-  viewFor(player: string): Promise<unknown>;
-
-  /**
-   * THE SAME QUESTION, ASKED FOR A WHOLE AUDIENCE AT ONCE (ShufflewickPub
-   * #408).
    *
    * A world-scoped change is described to everybody who can see it, so a fan-
    * out is the shape a world spends its time in: 500 seats is 500 views, and
@@ -1369,10 +1364,7 @@ export interface WorldEngine {
    *
    * So the audience arrives in ONE CALL. What an engine may share across it is
    * exactly the part with no seat in it; the declaration, the residency it
-   * pulls in and the redaction stay per seat, and this returns the same view
-   * `viewFor` would have -- `engine-conformance.test-helper.ts` holds the two
-   * against each other, because a batch that answered a cheaper question would
-   * satisfy this type perfectly.
+   * pulls in and the redaction stay per seat.
    *
    * A BATCH RATHER THAN A CACHE, and the difference is the whole of why this
    * verb exists. Reusing work between separate calls means claiming nothing
@@ -1498,7 +1490,6 @@ export const WORLD_ENGINE_METHODS = Object.keys({
   seat: null,
   serializePartitions: null,
   surveyPartition: null,
-  viewFor: null,
   viewsFor: null,
   viewPartitions: null,
 } satisfies Record<keyof WorldEngine, null>) as readonly (keyof WorldEngine)[];

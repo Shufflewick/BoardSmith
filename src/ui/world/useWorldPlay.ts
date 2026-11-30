@@ -111,7 +111,7 @@ export interface WorldPlay {
   ) => Promise<ActionQuoteResult>;
 }
 
-/** The world's projection, as `viewFor` composes it. `state` is the pruned
+/** The world's projection, as `viewsFor` composes it. `state` is the pruned
  *  serialized tree; the other two the shell already knows from the frame. */
 interface WorldView {
   readonly state?: GameRootView | null;

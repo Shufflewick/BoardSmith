@@ -308,8 +308,8 @@ export class TestWorld {
       // tree is one field of it; a harness that handed a board the envelope
       // would be handing it something no board has ever received. A host
       // hands the body over as `unknown` (the world contract does not know the
-      // engine), and the engine's `viewFor` wrote this tree with
-      // `toJSONForPlayer`, so it is typed as that root here, once.
+      // engine), and the engine's `viewsFor` wrote this tree with
+      // `toJSONForPlayers`, so it is typed as that root here, once.
       const state = (view as { state?: unknown } | null)?.state as SeatViewJSON;
       // A frame with no tree is left unmarked; it fails as a missing tree wherever it is used.
       if (state !== null && typeof state === 'object') markEngineView(state);

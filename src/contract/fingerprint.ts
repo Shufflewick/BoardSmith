@@ -181,15 +181,12 @@ export const WORLD_FIXTURE_COVERAGE: Record<(typeof WORLD_ENGINE_METHODS)[number
   offerPartitions: true,
   offersFor: true,
   residency: true,
-  viewFor: true,
   // ShufflewickPub #408. The verb a FAN-OUT travels: every notice a world sends
   // is answered through this, and the platform never asks for one view where it
   // can ask for the audience. It is driven with two lookers whose declarations
   // differ, and the hash carries both answers -- so an engine that started
   // sharing something a seat decides moves the payload rather than passing a
-  // claim nobody checked. `viewFor` stays driven beside it because the two must
-  // agree, and a fixture that only asked the batch could not notice them
-  // parting.
+  // claim nobody checked.
   //
   // AND IT IS DRIVEN OVER A WORLD THAT DECLARES WHO MAY SEE WHAT (#414): the
   // commons holds a room granted to one looker and not the other, and a room
@@ -1475,7 +1472,7 @@ async function computeWorldFixture(): Promise<{
   offer: unknown;
 }> {
   const engine = await import('../engine/index.js');
-  const { BoardSmithWorldEngine, worldAction } = await import('../world/index.js');
+  const { BoardSmithWorldEngine, seatView, worldAction } = await import('../world/index.js');
   const { Game, Player, Space } = engine as any;
 
   const SEATS = 5;
@@ -1731,7 +1728,10 @@ async function computeWorldFixture(): Promise<{
   // coming back unrecorded.
   await world.hydrate([holdingPartition(4)]);
 
-  const view = (await world.viewFor(LOOKER)) as { state?: unknown };
+  const looked = await world.viewsFor([LOOKER]);
+  const lookerSeat = looked.seats[0]!;
+  if (lookerSeat.refused) throw lookerSeat.failure;
+  const view = seatView(looked.bodies[lookerSeat.at], lookerSeat.placeholders) as { state?: unknown };
   assertCoversWorldView(view, {
     seats: live.players.length,
     residentNames: world.residency().map((partition: { name: string }) => partition.name),
