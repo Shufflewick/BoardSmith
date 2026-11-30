@@ -1,6 +1,6 @@
 {
-  "revision": 566,
-  "surfaceHash": "d1a996ebc17b400b",
+  "revision": 567,
+  "surfaceHash": "132b5583d247bdb8",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -4471,6 +4471,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "GameElement.hasId, ElementCollection.findById and hasId, Space.isSpace and Game.getFlowAvailableActions are removed; compare ids directly, use collection.find(e => e.id === id), and read getFlowState().availableActions (#1848)"
+    },
+    {
+      "revision": 567,
+      "date": "2026-11-30",
+      "surfaceHash": "132b5583d247bdb8",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "WorldEngine.viewFor is removed; ask viewsFor([player]) and read seatView(bodies[at], placeholders). ResidentWorld.start answers the WorldMigrationOutcome (or undefined) directly instead of { migrated }, WorldStartOutcome and residencyBeforeLastWake are removed, and wake() still answers the dropped count (#1849)"
     }
   ]
 }
