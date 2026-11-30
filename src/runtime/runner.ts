@@ -661,7 +661,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * The oldest action count a seat's undo can still restore, which `'turn'`
    * history keeps nothing before; none when the host keeps full history. No
    * undo restores further back than the current action-step frame's start
-   * (`computeUndoInfo`, `simultaneousUndoBoundary` in session/utils.ts), and
+   * (`computeUndoEligibility`, `simultaneousUndoBoundary` in session/utils.ts), and
    * with no frame open no undo is possible at all. Nor does any undo cross a
    * `.notUndoable()` action or an irreversible `execute()` (`undoFloor`, which
    * `assertUndoAllowed` refuses by), so it starts after the last of those when

@@ -21,7 +21,7 @@ import { snapshotTree, type GameStateSnapshot } from '../utils/index.js';
  * this file they behaved completely differently for undo:
  *
  *  - `actionStep({ repeatUntil })` keeps ONE action-step frame open, so
- *    `frame.data.moveCount` accumulates and `computeUndoInfo`
+ *    `frame.data.moveCount` accumulates and `computeUndoEligibility`
  *    (`session/utils.ts`) anchors the rewind at the start of the run.
  *  - Anything that RE-ENTERS an action step -- a `loop` around it, or a
  *    `sequence` of several different steps -- creates a FRESH frame for each

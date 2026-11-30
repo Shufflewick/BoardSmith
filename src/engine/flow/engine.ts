@@ -1360,7 +1360,7 @@ export class FlowEngine<G extends Game = Game> {
   private publishMoveCounts(state: FlowState): void {
     // Publish move count for ANY active action step, not just ones that
     // declare maxMoves (UNDO-03). moveCount is the sole authoritative
-    // input to computeUndoInfo's undo-boundary computation (session/utils.ts)
+    // input to computeUndoEligibility's undo-boundary computation (session/utils.ts)
     // now that its backward-scan fallback is gone -- a step that never
     // reports moveCount is a step undo can never be offered for.
     //
@@ -2082,7 +2082,7 @@ export class FlowEngine<G extends Game = Game> {
    * Zero unless the seat about to be prompted is the same seat that committed
    * the immediately preceding action -- the one case where the frame boundary
    * and the turn boundary can disagree. `moveCount` is the sole input to undo's
-   * rewind anchor (`session/utils.ts` `computeUndoInfo`), so starting a
+   * rewind anchor (`session/utils.ts` `computeUndoEligibility`), so starting a
    * continuing turn's second entry at 0 means the seat cannot take back the
    * action it just took.
    *

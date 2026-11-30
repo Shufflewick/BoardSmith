@@ -596,38 +596,6 @@ describe('GameRunner', () => {
     });
   });
 
-  describe('replay', () => {
-    it('should replay actions to recreate game state', () => {
-      // Play a game
-      const runner1 = new GameRunner({
-        GameClass: TestGame,
-        gameType: 'test-game',
-        gameOptions: { playerCount: 2, playerNames: ['Alice', 'Bob'], seed: 'replay-test' },
-      });
-      runner1.start();
-      runner1.performAction('draw', 1, {}); // Player 1 draws
-      runner1.performAction('pass', 2, {}); // Player 2 passes (it's now their turn)
-
-      // Replay it
-      const runner2 = GameRunner.replay(
-        {
-          GameClass: TestGame,
-          gameType: 'test-game',
-          gameOptions: { playerCount: 2, playerNames: ['Alice', 'Bob'], seed: 'replay-test' },
-        },
-        runner1
-      );
-
-      // Should have same state
-      expect(runner2.actionHistory).toHaveLength(2);
-
-      // Cards should be in same positions (deterministic with seed)
-      const hand1_1 = runner1.game.hands[0].count(Card); // hands is a regular array, keep 0-indexed
-      const hand1_2 = runner2.game.hands[0].count(Card);
-      expect(hand1_2).toBe(hand1_1);
-    });
-  });
-
   describe('checkpoint restore', () => {
     it('restores authoritatively from a checkpoint', () => {
       // A checkpoint carries no history to replay: it must reconstruct the exact

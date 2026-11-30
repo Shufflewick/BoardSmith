@@ -2,7 +2,7 @@
  * Two-player variant of the collect fixture, used to prove authoritative undo.
  *
  * The point of this fixture vs. `collect-fixture.ts`:
- *  - It has REAL turn boundaries (eachPlayer), so `computeUndoInfo` yields a
+ *  - It has REAL turn boundaries (eachPlayer), so `computeUndoEligibility` yields a
  *    `turnStartActionIndex > 0` — the case where replay-based undo loses
  *    PRIOR-turn pending mutations.
  *  - Each turn is `sequence(actionStep, actionStep)` (two actions), so a player
