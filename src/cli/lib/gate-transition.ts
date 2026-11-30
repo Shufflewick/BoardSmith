@@ -22,25 +22,17 @@ export interface TransitionedSignoff {
   code: Record<string, string>;
 }
 
-/** A sign-off in the old whole-file form whose code still matched, rewritten file by file. */
-export interface KeptSignoff {
-  slug: string;
-  basis: string;
-}
-
 export interface GateTransition {
   /** When the designer recorded the transition. Every `transition` sign-off carries this time. */
   recorded: string;
   by: string;
   signoffs: TransitionedSignoff[];
-  kept: KeptSignoff[];
   /** Per chunk: each claim that had no quote, by number, with the hash of its text then. */
   claims: Record<string, Record<number, string>>;
 }
 
 const TITLE = '# Gate Transition';
 const SIGNOFFS = '## Transitioned Sign-offs';
-const KEPT = '## Kept Sign-offs';
 const CLAIMS = '## Claims Without Quotes';
 
 const HEADER = `${TITLE}
@@ -106,7 +98,6 @@ function parseGateTransition(text: string): GateTransition {
       reason: field(e.body, 'Reason'),
       code: parseCode(e.body),
     })),
-    kept: entries(text, KEPT).map((e) => ({ slug: e.slug, basis: field(e.body, 'Basis') })),
     claims: Object.fromEntries(entries(text, CLAIMS).map((e) => [e.slug, parseClaims(e.body)])),
   };
 }
@@ -128,7 +119,6 @@ export function renderGateTransition(t: GateTransition): string {
       SIGNOFFS,
       t.signoffs.map((s) => `### ${s.slug}\n- Status: ${s.status}\n- Reason: ${s.reason}\n${renderCode(s.code)}\n`),
     ),
-    ...section(KEPT, t.kept.map((k) => `### ${k.slug}\n- Basis: ${k.basis}\n`)),
     ...section(
       CLAIMS,
       Object.entries(t.claims).map(

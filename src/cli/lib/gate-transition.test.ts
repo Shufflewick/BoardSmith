@@ -21,7 +21,6 @@ describe('readGateTransition', () => {
       recorded: '2026-09-23T12:00:00.000Z',
       by: 'Jane Designer',
       signoffs: [{ slug: 'deal', status: 'verified', reason: 'played', code: { 'my file.ts': 'a'.repeat(64) } }],
-      kept: [],
       claims: {},
     };
     await fs.mkdir(designPath(project), { recursive: true });
@@ -35,7 +34,6 @@ describe('readGateTransition', () => {
       recorded: '2026-09-23T12:00:00.000Z',
       by: 'Jane Designer',
       signoffs: [{ slug: 'deal', status: 'verified', reason: 'played', code: { 'a.ts': 'a'.repeat(64) } }],
-      kept: [{ slug: 'shuffle', basis: 'recorded' }],
       claims: { deal: { 3: 'b'.repeat(64) } },
     };
     await fs.mkdir(designPath(project), { recursive: true });
@@ -49,7 +47,6 @@ describe('readGateTransition', () => {
       recorded: '2026-09-23T12:00:00.000Z',
       by: 'Jane Designer',
       signoffs: [{ slug: 'deal', status: 'verified', reason: 'played', code: { 'a.ts': 'a'.repeat(64) } }],
-      kept: [],
       claims: { deal: { 3: 'b'.repeat(64) } },
     };
     await fs.mkdir(designPath(project), { recursive: true });

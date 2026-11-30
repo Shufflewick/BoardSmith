@@ -44,8 +44,7 @@ the chunk's own fast checks from `npx boardsmith verify --chunk <slug>` (`state-
 Protocol").
 
 It gives every chunk whose CHUNK.md has no `## Sign-off` section a `transition` sign-off that keeps
-its verified Status, keeps a whole-file sign-off whose code still matches (rewritten file by file),
-transitions one whose code has moved, and records each of those chunks' unquoted claims for
+its verified Status, and records each of those chunks' unquoted claims for
 `claim-quote-check` (`build/investigate.md` "Chunks Verified Before Claims Carried Quotes"). A
 claim is any line starting with its number (`1. `), bold or not. If a full-ceremony chunk it would
 cover has no claim in that form (claims written as `Claim 1 — ...`, say), it refuses and writes

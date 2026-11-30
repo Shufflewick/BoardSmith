@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { promises as fs } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DESIGN_DIR, GATE_TRANSITION_MD } from '../lib/project-paths.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -52,25 +51,6 @@ const OLD_CLAIMS = [
   '1. **A player draws two cards each turn.** — cites rulebook/01-turn.md §"Draw"',
   '2. **Discards are public.** — cites rulebook/01-turn.md §"Discard"',
 ].join('\n');
-
-/** The whole-file hash every sign-off recorded before #396: one SHA-256 over path/hash lines. */
-function wholeFileHash(files: Record<string, string>): string {
-  const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-  const lines = Object.keys(files)
-    .sort()
-    .map((path) => `${path}\t${sha(files[path])}`);
-  return sha(lines.join('\n'));
-}
-
-/** Rewrites a recorded sign-off into the pre-#396 form: one `Code:` line holding `hash`. */
-async function makeWholeFileSignoff(project: string, slug: string, hash: string): Promise<void> {
-  const text = await readChunk(project, slug);
-  const withoutCode = text.replace(/^Code: .*\n/gm, '');
-  await fs.writeFile(
-    chunkPath(project, slug),
-    withoutCode.replace('<!-- boardsmith:signoff:end -->', `Code: ${hash}\n<!-- boardsmith:signoff:end -->`),
-  );
-}
 
 describe('before the transition, the refusals name it', () => {
   it('a verified chunk made before sign-offs existed is refused, naming chunk-gate-transition', async () => {
@@ -127,39 +107,6 @@ describe('recordGateTransition — the one-time transition', () => {
     expect(ledger).toContain('### shop');
     expect(ledger).not.toContain('### later');
     expect((await chunkProvenanceStatusCommand({ project, quiet: true })).verifiedWithoutSignoff).toEqual([]);
-  });
-
-  it('keeps a whole-file sign-off whose code still matches, file by file, with its basis unchanged', async () => {
-    const project = await makeProject([{ slug: 'deal', manifest: { 'src/deal.ts': 'v1' } }]);
-    await signOff('deal', { project, by: 'Jane Designer', observed: '1,2', now: SIGNED });
-    await makeWholeFileSignoff(project, 'deal', wholeFileHash({ 'src/deal.ts': 'v1' }));
-
-    const result = await transition({ project, by: 'Jane Designer', now: NOW });
-    expect(result.kept).toEqual([{ slug: 'deal', basis: 'designer' }]);
-    expect(result.transitioned).toEqual([]);
-    expect(parseSignoff(await readChunk(project, 'deal')).record).toMatchObject({
-      basis: 'designer',
-      by: 'Jane Designer',
-      when: SIGNED.toISOString(),
-      observed: [1, 2],
-      code: { 'src/deal.ts': expect.stringMatching(/^[0-9a-f]{64}$/) },
-    });
-    expect(await checkSignoff(project, 'deal')).toEqual([]);
-  });
-
-  it('records a whole-file sign-off whose code has moved as a transition, naming the earlier sign-off', async () => {
-    const project = await makeProject([
-      { slug: 'deal', ui: 'none', milestone: 'none', manifest: { 'src/deal.ts': 'v1' } },
-    ]);
-    await signOff('deal', { project, automated: 'sim pass', now: SIGNED });
-    await makeWholeFileSignoff(project, 'deal', wholeFileHash({ 'src/deal.ts': 'v0' }));
-
-    const result = await transition({ project, by: 'Jane Designer', now: NOW });
-    expect(result.transitioned).toEqual([
-      expect.objectContaining({ slug: 'deal', status: 'verified', reason: expect.stringContaining(SIGNED.toISOString()) }),
-    ]);
-    expect(parseSignoff(await readChunk(project, 'deal')).record).toMatchObject({ basis: 'transition' });
-    expect(await checkSignoff(project, 'deal')).toEqual([]);
   });
 
   it('does not excuse a chunk verified by hand under the gate', async () => {
@@ -258,7 +205,7 @@ describe('recordGateTransition — the one-time transition', () => {
   it('writes nothing when no chunk needs the transition', async () => {
     const project = await makeProject([{ slug: 'deal' }]);
     const result = await transition({ project, by: 'Jane Designer', now: NOW });
-    expect(result).toMatchObject({ transitioned: [], kept: [], claims: {} });
+    expect(result).toMatchObject({ transitioned: [], claims: {} });
     await expect(fs.access(join(project, DESIGN_DIR, GATE_TRANSITION_MD))).rejects.toThrow();
   });
 });
@@ -362,9 +309,7 @@ describe('recordGateTransition: the transition records chunks as done, so it nee
 
 describe('recordGateTransition — a file it cannot read is refused, never read as missing (#1049)', () => {
   it('refuses a Build Manifest file it cannot read, rather than hashing it as missing', async () => {
-    const project = await makeProject([{ slug: 'deal', manifest: { 'src/deal.ts': 'v1' } }]);
-    await signOff('deal', { project, by: 'Jane Designer', observed: '1,2', now: SIGNED });
-    await makeWholeFileSignoff(project, 'deal', wholeFileHash({ 'src/deal.ts': 'v1' }));
+    const project = await makeProject([{ slug: 'deal', status: 'verified', preGate: true, manifest: { 'src/deal.ts': 'v1' } }]);
     await fs.rm(join(project, 'src/deal.ts'));
     await fs.symlink('deal.ts', join(project, 'src/deal.ts'));
 

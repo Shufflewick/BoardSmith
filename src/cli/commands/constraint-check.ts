@@ -7,8 +7,8 @@ import {
   CONSTRAINTS_MD,
   DESIGN_DIR,
   RULINGS_MD,
-  chunkMdPath,
   designPath,
+  readChunkMdIfExists,
   relChunkMdPath,
 } from '../lib/project-paths.js';
 import { assertBareName } from '../lib/user-name.js';
@@ -166,22 +166,13 @@ function hardConstraintBullets(claudeMd: string | undefined): string[] {
   return bullets.map(normalize);
 }
 
-async function readOptional(path: string): Promise<string | undefined> {
-  try {
-    return await fs.readFile(path, 'utf-8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
-}
-
 // ---------------------------------------------------------------------------------------------
 // The checks
 // ---------------------------------------------------------------------------------------------
 
 /** True when `identifier` appears in the file as a whole word. */
 async function fileMentions(projectDir: string, file: string, identifier: string): Promise<boolean | undefined> {
-  const text = await readOptional(join(projectDir, file));
+  const text = await readIfExists(join(projectDir, file), (path) => fs.readFile(path, 'utf-8'));
   if (text === undefined) return undefined;
   return new RegExp(`(^|[^A-Za-z0-9_$])${escapeRegExp(identifier)}($|[^A-Za-z0-9_$])`).test(text);
 }
@@ -214,7 +205,7 @@ async function kindRefusal(projectDir: string, c: HardConstraint): Promise<strin
   if (!c.test) return `${c.id} is measured but names no "- Test:". Name the test file that proves it.`;
   const sim = simMeasurementRefusal(c.id, c.test);
   if (sim) return sim;
-  if ((await readOptional(join(projectDir, c.test))) !== undefined) return undefined;
+  if ((await readIfExists(join(projectDir, c.test), (path) => fs.readFile(path, 'utf-8'))) !== undefined) return undefined;
   return `${c.id} is measured by ${c.test}, which does not exist. Write the test, or fix the path.`;
 }
 
@@ -224,7 +215,7 @@ async function constraintRefusals(projectDir: string, constraints: HardConstrain
     if (!c.quote || !c.source) {
       refusals.push(`${c.id} needs both "- Quote:" and "- Source:" lines in design/${CONSTRAINTS_MD}.`);
     } else {
-      refusals.push(quoteRefusal(c, await readOptional(join(projectDir, c.source))));
+      refusals.push(quoteRefusal(c, await readIfExists(join(projectDir, c.source), (path) => fs.readFile(path, 'utf-8'))));
     }
     refusals.push(await kindRefusal(projectDir, c));
   }
@@ -260,7 +251,7 @@ function duplicateIdRefusals(entries: ReadonlyArray<{ id: string }>): string[] {
 }
 
 async function rulingNumbers(projectDir: string): Promise<Set<string>> {
-  const text = stripHtmlComments((await readOptional(designPath(projectDir, RULINGS_MD))) ?? '');
+  const text = stripHtmlComments((await readIfExists(designPath(projectDir, RULINGS_MD), (path) => fs.readFile(path, 'utf-8'))) ?? '');
   return new Set(parseRulings(text).map((r) => `Ruling ${r.id}`));
 }
 
@@ -368,7 +359,7 @@ function verdictRefusal(rel: string, c: HardConstraint, v: ReviewVerdict | undef
 /** The chunk's `## Constraints Review`: one verdict with a citation per ledger constraint. */
 async function reviewRefusals(projectDir: string, slug: string, constraints: HardConstraint[]): Promise<string[]> {
   const rel = relChunkMdPath(slug);
-  const text = await readOptional(chunkMdPath(projectDir, slug));
+  const text = await readChunkMdIfExists(projectDir, slug);
   if (text === undefined) return [`No CHUNK.md at design/${rel}. Check the slug.`];
   const section = extractSection(text, CONSTRAINTS_REVIEW_HEADING);
   if (section === undefined && constraints.length) {
@@ -473,7 +464,7 @@ export async function checkConstraints(
   options: ConstraintCheckOptions = {},
 ): Promise<ConstraintCheckResult> {
   const dir = resolve(projectDir);
-  const text = await readOptional(designPath(dir, CONSTRAINTS_MD));
+  const text = await readIfExists(designPath(dir, CONSTRAINTS_MD), (path) => fs.readFile(path, 'utf-8'));
   if (text === undefined) {
     return {
       constraints: [],
@@ -485,7 +476,7 @@ export async function checkConstraints(
   const { constraints, structures } = parseLedger(text);
   const refusals = [
     ...duplicateIdRefusals([...constraints, ...structures]),
-    ...coverageRefusals(await readOptional(join(dir, 'CLAUDE.md')), constraints),
+    ...coverageRefusals(await readIfExists(join(dir, 'CLAUDE.md'), (path) => fs.readFile(path, 'utf-8')), constraints),
     ...(await constraintRefusals(dir, constraints)),
     ...(await structureRefusals(dir, structures)),
     ...(options.slug === undefined ? [] : await reviewRefusals(dir, options.slug, constraints)),
