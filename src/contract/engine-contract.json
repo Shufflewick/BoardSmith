@@ -1,5 +1,5 @@
 {
-  "revision": 567,
+  "revision": 568,
   "surfaceHash": "132b5583d247bdb8",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4479,6 +4479,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "WorldEngine.viewFor is removed; ask viewsFor([player]) and read seatView(bodies[at], placeholders). ResidentWorld.start answers the WorldMigrationOutcome (or undefined) directly instead of { migrated }, WorldStartOutcome and residencyBeforeLastWake are removed, and wake() still answers the dropped count (#1849)"
+    },
+    {
+      "revision": 568,
+      "date": "2026-11-30",
+      "surfaceHash": "132b5583d247bdb8",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "Follow-up action metadata is built from the engine's shared base, and session's internal computeUndoInfo is inlined; no payload or API change (#1850)."
     }
   ]
 }
