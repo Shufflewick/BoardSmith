@@ -543,6 +543,13 @@ const clockRefuseInMessage = worldClockAction<WorldFixtureGame>("clockRefuseInMe
   .needs(() => [])
   .execute(() => ({ success: false, message: "The hearth is cold." }));
 
+/** A clock action reading the step clock, which only an `execute` may read (#1854). */
+const clockReadsStepClock = worldClockAction<WorldFixtureGame>("clockReadsStepClock")
+  .needs(() => [])
+  .execute((_args, ctx) => {
+    ctx.game.stepOpenMs();
+  });
+
 /**
  * Every verb the fixture world answers to, in the order it declares them --
  * which is the order `unknown-command` names them back in.
@@ -579,6 +586,7 @@ const ACTIONS: readonly ActionDefinition[] = [
   clockRefuseInWords,
   clockSmuggleCrash,
   clockRefuseInMessage,
+  clockReadsStepClock,
   leave,
 ];
 
@@ -2007,6 +2015,7 @@ describe("#191 — a refusal written for a player reaches one", () => {
       const smuggled = await fired("clockSmuggleCrash");
       expect(smuggled).not.toBeInstanceOf(WorldRefusal);
       expect((smuggled as Error).message).toBe("The hearth is cold.");
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("returned rulesError from execute()"));
 
       devThrow.enabled = false;
       try {
@@ -2015,9 +2024,23 @@ describe("#191 — a refusal written for a player reaches one", () => {
         expect((unworded as Error).message).toBe(
           'The "clockRefuseInMessage" action was refused by the game\'s rules, and they did not say why.',
         );
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining("The sentence it did carry was: The hearth is cold."));
       } finally {
         devThrow.enabled = true;
       }
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("runs a CLOCK action's execute as an execute, so it may read the step clock (#1854)", async () => {
+    const engine = newEngine();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await engine.onEvent({ name: "clockReadsStepClock", args: {} }, { due: 1_000, missedCount: 0 }, EVENT_STAMP).catch(() => {});
+      const threw = logged.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+      expect(threw).toContain("no step declared timed: true is open now");
+      expect(threw).not.toContain("read outside an action's execute");
     } finally {
       logged.mockRestore();
     }

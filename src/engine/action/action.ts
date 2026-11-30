@@ -144,7 +144,8 @@ function withoutEngineFlags(actionName: string, returned: ExecuteResult): Action
  * production-shaped states (#90).
  *
  * So a `{ success: false }` with nothing readable in `error` is refused HERE,
- * at the one boundary the author's return value crosses into the engine. The
+ * where the author's return value crosses into the engine: the seated road
+ * (`runExecute`) and the world's seatless one both call this. The
  * action still fails, which is what its author meant; what changes is that the
  * failure now carries the field everything downstream reads, and the author is
  * told at the log which field they wanted.
@@ -245,6 +246,11 @@ function asRule<T>(rule: 'execute' | 'offer', run: () => T): T {
 /** Whether the innermost action rule running is an `execute`, the one place `game.stepOpenMs()` may be read (#1550). */
 export function runningExecute(): boolean {
   return runningRule === 'execute' && !readingCondition();
+}
+
+/** Run an action's `execute`, where `game.stepOpenMs()` may be read (#1550). */
+export function executing<T>(run: () => T): T {
+  return asRule('execute', run);
 }
 
 /** Run rules that work out what a seat is offered (`disabled`, `validate`, candidates), where `game.stepOpenMs()` is refused (#1550). */
@@ -1411,7 +1417,7 @@ export class ActionExecutor {
   /** Run an action's `execute`, the one place it is called, as game code that changes the game (#631). */
   private runExecute(action: ActionDefinition, args: Record<string, unknown>, context: ActionContext): ActionResult {
     try {
-      const result = asRule('execute', () => actingFor(this.game._ctx, context.player.seat, () => action.execute(args, context)));
+      const result = executing(() => actingFor(this.game._ctx, context.player.seat, () => action.execute(args, context)));
       return result ? acceptExecuteResult(action.name, result) : { success: true };
     } catch (error) {
       return failedExecute(action.name, error);
