@@ -1,5 +1,5 @@
 {
-  "revision": 568,
+  "revision": 569,
   "surfaceHash": "132b5583d247bdb8",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4487,6 +4487,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "Follow-up action metadata is built from the engine's shared base, and session's internal computeUndoInfo is inlined; no payload or API change (#1850)."
+    },
+    {
+      "revision": 569,
+      "date": "2026-11-30",
+      "surfaceHash": "132b5583d247bdb8",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "CLI only: chunk sign-offs no longer accept the pre-#396 whole-file form, and parallel-check and constraint-check share readIfExists (#1851)"
     }
   ]
 }

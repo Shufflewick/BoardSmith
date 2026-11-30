@@ -30,7 +30,8 @@
 import { promises as fs } from 'node:fs';
 import { resolve } from 'node:path';
 import { styleText } from 'node:util';
-import { SKETCH_MD, chunkMdPath, designPath, designRulebookDir } from '../lib/project-paths.js';
+import { SKETCH_MD, designPath, designRulebookDir, readChunkMdIfExists } from '../lib/project-paths.js';
+import { readIfExists } from '../lib/read-if-exists.js';
 import { assertBareName } from '../lib/user-name.js';
 import { extractSection } from './build-manifest.js';
 import { resolveCitedSlices } from './chunk-provenance.js';
@@ -71,15 +72,6 @@ const ALONE: Record<string, string> = {
   'final-acceptance': 'is the final-acceptance chunk, which plays the whole finished game',
 };
 
-async function readOptional(path: string): Promise<string | undefined> {
-  try {
-    return await fs.readFile(path, 'utf-8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw err;
-  }
-}
-
 async function sliceFilenames(projectDir: string): Promise<string[]> {
   try {
     return (await fs.readdir(designRulebookDir(projectDir))).filter((n) => n.endsWith('.md'));
@@ -90,7 +82,7 @@ async function sliceFilenames(projectDir: string): Promise<string[]> {
 }
 
 export async function readSketchChunks(projectDir: string): Promise<SketchChunk[]> {
-  const sketch = await readOptional(designPath(projectDir, SKETCH_MD));
+  const sketch = await readIfExists(designPath(projectDir, SKETCH_MD), (path) => fs.readFile(path, 'utf-8'));
   if (sketch === undefined) {
     throw new Error(`No ${SKETCH_MD} in this project's design/ folder. Run this from the game project, or pass --project <dir>.`);
   }
@@ -170,7 +162,7 @@ async function chunkCitations(projectDir: string, chunk: SketchChunk): Promise<C
 
 /** The text a chunk's citations are read from: its sketch line, claims in force and discoveries. */
 async function citingText(projectDir: string, chunk: SketchChunk): Promise<string> {
-  const chunkText = (await readOptional(chunkMdPath(projectDir, chunk.slug))) ?? '';
+  const chunkText = (await readChunkMdIfExists(projectDir, chunk.slug)) ?? '';
   return [
     chunk.citations ?? '',
     interpretationTextInForce(chunkText) ?? '',

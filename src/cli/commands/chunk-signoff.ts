@@ -123,13 +123,10 @@ export type SignoffRecord = SignoffBasis & { code: CodeFiles };
 interface ParsedSignoff {
   /**
    * `absent`: no section. `empty`: scaffolded, never signed. `reopened`: signed once, then voided
-   * by `boardsmith chunk-reopen`. `malformed`: present but unreadable. `whole-file`: a sign-off
-   * recorded before #396, with one hash over all its files, which cannot say which file moved.
+   * by `boardsmith chunk-reopen`. `malformed`: present but unreadable.
    */
-  state: 'absent' | 'empty' | 'reopened' | 'malformed' | 'whole-file' | 'recorded';
+  state: 'absent' | 'empty' | 'reopened' | 'malformed' | 'recorded';
   record?: SignoffRecord;
-  /** A `whole-file` sign-off: its basis, and the one hash it recorded over all its files. */
-  wholeFile?: { basis: SignoffBasis; hash: string };
   reopened?: { when: string; reason: string };
 }
 
@@ -354,15 +351,9 @@ function buildBasis(basis: keyof typeof BASIS_FIELDS, f: Record<string, string>)
   return observed ? { basis, by: f.By, when: f.When, observed } : undefined;
 }
 
-const WHOLE_FILE_HASH = /^[0-9a-f]{64}$/;
-
-/**
- * The block's `Code:` lines. `whole-file` is the pre-#396 form, a single bare hash; anything else
- * that is not `none` or `<path> <content>` lines is unreadable (`undefined`).
- */
-function readCode(body: string): CodeFiles | 'whole-file' | undefined {
+/** The block's `Code:` lines: `none` or `<path> <content>` lines; anything else is unreadable (`undefined`). */
+function readCode(body: string): CodeFiles | undefined {
   const values = [...body.matchAll(/^Code:[ \t]*(.*)$/gm)].map((m) => m[1].trim());
-  if (values.length === 1 && WHOLE_FILE_HASH.test(values[0])) return 'whole-file';
   if (values.length === 1 && values[0] === 'none') return {};
   if (values.length === 0) return undefined;
   const code: CodeFiles = {};
@@ -401,9 +392,6 @@ function readRecordedSignoff(body: string, fields: Record<string, string>): Pars
   const basis = basisFromFields(fields);
   const code = readCode(body);
   if (!basis || code === undefined) return { state: 'malformed' };
-  if (code === 'whole-file') {
-    return { state: 'whole-file', wholeFile: { basis, hash: /^Code:[ \t]*(\S+)/m.exec(body)![1] } };
-  }
   return { state: 'recorded', record: { ...basis, code } };
 }
 
@@ -848,20 +836,6 @@ async function assessChunk(dir: string, self: ChunkState, project: ProjectState)
         `${rel} says "Status: ${status}" but it was reopened on ${parsed.reopened.when} ` +
           `(${parsed.reopened.reason}), which voided its sign-off. Nobody has signed off the ` +
           `reworked chunk. ${resign}`,
-      ],
-    };
-  }
-  if (parsed.state === 'whole-file') {
-    return {
-      ...none,
-      problems: [
-        `${rel}'s sign-off records one hash over all its files, the form used before a sign-off ` +
-          `was tracked file by file, so it cannot tell a later chunk's edit from a change to this ` +
-          `chunk. ` +
-          (transitioned
-            ? resign
-            : `Convert it with the one-time \`boardsmith chunk-gate-transition --by "<designer>"\`, ` +
-              `which keeps a sign-off whose code still matches it.`),
       ],
     };
   }
