@@ -2891,7 +2891,7 @@ eachPlayer({ startingPlayer: (ctx) => ctx.game.currentPlayer!, do: actionStep({ 
 
 // Start left of the dealer
 eachPlayer({
-  startingPlayer: (ctx) => ctx.game.nextAfter(ctx.game.getPlayerOrThrow(ctx.game.dealerSeat)),
+  startingPlayer: (ctx) => ctx.game.nextAfter(ctx.game.getPlayerOrThrow(ctx.game.dealerSeat))!,
   do: actionStep({ actions: ['playCard'] }),
 })
 ```

@@ -17,8 +17,6 @@ export {
   setVar,
 } from './builders.js';
 
-// Turn order presets
-
 // Canonical "who can act now?" predicates
 export { dueSeats, canSeatAct, availableActionsForSeat, followUpForSeat, turnSequence, orderSeatsByTurn } from './seat-activity.js';
 export type { SeatActivityState } from './seat-activity.js';

@@ -1951,8 +1951,8 @@ export class FlowEngine<G extends Game = Game> {
       }
 
       // Rotate to the starting player BEFORE filtering (WR-01): when the
-      // starting player is itself filtered out (e.g. LEFT_OF_DEALER combined
-      // with SKIP_IF and the player left of dealer has folded), the round
+      // starting player is itself filtered out (e.g. startingPlayer is left of
+      // the dealer and a filter skips folded seats, and that seat has folded), the round
       // must start from the next eligible seat AFTER the starting player —
       // not silently fall back to the first seat of the filtered list.
       let startIndex = 0;

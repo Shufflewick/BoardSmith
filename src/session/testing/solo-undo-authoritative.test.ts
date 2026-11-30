@@ -16,9 +16,9 @@ import { snapshotTree, type GameStateSnapshot } from '../../engine/utils/index.j
  * UNDO-03 regression: the solo-game "wipe" defect.
  *
  * Root cause (155-RESEARCH.md §B): `getState()` only publishes `FlowState.moveCount`
- * while the ACTIVE action-step config declares `minMoves`/`maxMoves`
+ * while the ACTIVE action-step config declares `maxMoves`
  * (`engine.ts:578-587`, pre-fix). A step that stays open across multiple moves via
- * `repeatUntil` (no `minMoves`/`maxMoves` declared -- the exact "no move limits"
+ * `repeatUntil` (no `maxMoves` declared -- the exact "no move limits"
  * shape RESEARCH.md's assumption A1 attributes to Doom Machine) therefore ALSO
  * reports `moveCount === undefined`, so `computeUndoInfo` (`session/utils.ts`)
  * falls into branch C: a backward scan for the nearest action by a DIFFERENT

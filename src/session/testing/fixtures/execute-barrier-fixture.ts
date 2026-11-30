@@ -10,7 +10,7 @@
  *    `act1`. A plain action step auto-completes after one move and clears
  *    `currentActionConfig`, so `FlowState` never reports `moveCount` for it
  *    (moveCount is only surfaced when the action-step config declares
- *    `minMoves`/`maxMoves` -- `engine.ts` `getState()`).
+ *    `maxMoves` -- `engine.ts` `getState()`).
  *  - `execute({ irreversible: true })` stands in for a real COMMITMENT (a
  *    dealt hand, a revealed role). The MARKER is what fences undo; the `score`
  *    increment is just an observable proxy so tests can read the effect

@@ -482,7 +482,7 @@ describe('FlowEngine', () => {
       });
 
       it('starts from the next eligible seat when startingPlayer is filtered out (WR-01)', () => {
-        // LEFT_OF_DEALER + SKIP_IF composition: the player left of the dealer
+        // startingPlayer left of the dealer plus a folded-seat filter: that seat
         // has folded. The round must start from the next eligible seat AFTER
         // the filtered-out starting player (wrap semantics), not silently
         // fall back to the first seat in the filtered list.
