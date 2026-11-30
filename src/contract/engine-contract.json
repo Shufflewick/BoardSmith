@@ -1,6 +1,6 @@
 {
-  "revision": 565,
-  "surfaceHash": "975287362b9f7b7f",
+  "revision": 566,
+  "surfaceHash": "d1a996ebc17b400b",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -4463,6 +4463,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "TurnOrder and its presets are removed (pass direction, filter and startingPlayer to eachPlayer instead), and actionStep refuses minMoves, which BoardSmith no longer reads (#1847)"
+    },
+    {
+      "revision": 566,
+      "date": "2026-11-30",
+      "surfaceHash": "d1a996ebc17b400b",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "GameElement.hasId, ElementCollection.findById and hasId, Space.isSpace and Game.getFlowAvailableActions are removed; compare ids directly, use collection.find(e => e.id === id), and read getFlowState().availableActions (#1848)"
     }
   ]
 }

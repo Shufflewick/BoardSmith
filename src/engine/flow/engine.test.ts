@@ -1345,19 +1345,6 @@ describe('Game Flow Integration', () => {
     expect(game.getCurrentFlowPlayer()).toBe(game.getPlayer(2)!);
   });
 
-  it('should get available flow actions', () => {
-    const flow: FlowDefinition = {
-      root: actionStep({ actions: ['draw', 'pass'] }),
-    };
-
-    game.setFlow(flow);
-    game.startFlow();
-
-    const actions = game.getFlowAvailableActions();
-    expect(actions).toContain('draw');
-    expect(actions).toContain('pass');
-  });
-
   it('should finish game when flow completes', () => {
     const flow: FlowDefinition = {
       root: actionStep({ actions: ['pass'] }),

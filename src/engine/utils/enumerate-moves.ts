@@ -251,7 +251,7 @@ function enumerateGatedSelections(
   const gated = !!actionDef.validate || actionDef.selections.some((s) => s.validate);
   const accepts = (args: Record<string, unknown>) =>
     !gated
-    || executor.validateAction(actionDef, player, argsCallbacksSee(actionDef, args), { followUp }).valid;
+    || executor.validateAction(actionDef, player, args, { followUp }).valid;
   try {
     return enumerateSelections(game, actionDef, player, start, { left: MAX_MULTISELECT_COMBINATIONS }).filter(accepts);
   } catch (error) {
