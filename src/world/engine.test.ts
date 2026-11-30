@@ -26,6 +26,7 @@ import { rulesErrorSentence } from "../engine/action/rules-error.js";
 import type { ActionDefinition, ElementJSON, ExecuteResult, GameOptions } from "../engine/index.js";
 import { assertWorldEngineConformance } from "./engine-conformance.test-helper.js";
 import { BoardSmithWorldEngine } from "./engine.js";
+import { viewOne } from "./view-one.test-helper.js";
 import { seatView } from "../engine/element/seat-placeholders.js";
 import { worldAction, worldClockAction } from "./action.js";
 import type { WorldFacilities } from "./action.js";
@@ -710,8 +711,8 @@ describe("BoardSmithWorldEngine — the properties the suite cannot see", () => 
     // that is the O(resident) cost #295 removed, arriving by the read path.
     const engine = newEngine();
     await engine.applyCommand("player-a", { name: "touchAll", args: {} }, STAMP);
-    await engine.viewFor("player-a");
-    await engine.viewFor("player-b");
+    await viewOne(engine, "player-a");
+    await viewOne(engine, "player-b");
 
     Room.serializations = 0;
     await engine.applyCommand("player-a", { name: "touch", args: {} }, STAMP);
@@ -946,7 +947,7 @@ describe("BoardSmithWorldEngine — the properties the suite cannot see", () => 
   it("refuses a player it does not seat", async () => {
     const engine = newEngine();
 
-    await expect(engine.viewFor("player-z")).rejects.toThrow(
+    await expect(viewOne(engine, "player-z")).rejects.toThrow(
       /not in this world/,
     );
   });
@@ -1049,7 +1050,7 @@ describe("#163 — a world has no message-log surface", () => {
     const { engine } = gossipWorld();
     await engine.applyCommand("player-a", { name: "gossip", args: {} }, STAMP);
 
-    const view = (await engine.viewFor("player-a")) as Record<string, unknown>;
+    const view = (await viewOne(engine, "player-a")) as Record<string, unknown>;
     // `player` left with ShufflewickPub #408: a view is what the world looks
     // like through a declaration, and who is looking is the attachment's fact.
     expect(Object.keys(view).sort()).toEqual(["phase", "state"]);
@@ -1175,8 +1176,8 @@ describe("#219 — a declaration reads, and cannot write", () => {
 
     // The first look has nothing resident, so the declaration reads undefined
     // and writes nothing; the second is the one that reaches a live room.
-    await engine.viewFor("player-a");
-    await expect(engine.viewFor("player-a")).rejects.toThrow(/view\(\)/);
+    await viewOne(engine, "player-a");
+    await expect(viewOne(engine, "player-a")).rejects.toThrow(/view\(\)/);
 
     expect(visitsIn(await engine.serializePartitions([ROOM_ONE]))).toBe(0);
   });
@@ -1545,7 +1546,7 @@ describe("#57 — the clock a handler can trust is the platform's", () => {
 });
 
 describe("#183 — a view is scoped to what the seat's declaration named", () => {
-  // The interface has said it from the start (`world-engine.ts:viewFor`):
+  // The interface has said it from the start (`contract.ts:viewsFor`):
   // "Returning the whole world here would put the O(world) cost back in a
   // different place", and "what `viewPartitions` named is the whole of what
   // this method is allowed to look at". The implementation serialized the
@@ -1574,7 +1575,7 @@ describe("#183 — a view is scoped to what the seat's declaration named", () =>
     // always in, because somebody recently loaded every popular room.
     await engine.applyCommand("player-a", { name: "touchAll", args: {} }, STAMP);
 
-    const view = JSON.stringify(await engine.viewFor("player-a"));
+    const view = JSON.stringify(await viewOne(engine, "player-a"));
     expect(view).toContain("room-one");
     // Room two is resident, visible, and NOT named by seat 1's declaration.
     // Before the fix it rode along in every one of seat 1's views.
@@ -1584,12 +1585,12 @@ describe("#183 — a view is scoped to what the seat's declaration named", () =>
   it("a view's bytes do not change when unrelated residency grows", async () => {
     const engine = scopedEngine();
     await engine.applyCommand("player-a", { name: "touch", args: {} }, STAMP);
-    const before = JSON.stringify(await engine.viewFor("player-a"));
+    const before = JSON.stringify(await viewOne(engine, "player-a"));
 
     // The platform hydrates room two -- another player looked at it. Nothing
     // seat 1's declaration names has changed, so seat 1's view must not.
     await engine.hydrate([ROOM_TWO]);
-    const after = JSON.stringify(await engine.viewFor("player-a"));
+    const after = JSON.stringify(await viewOne(engine, "player-a"));
 
     expect(after).toEqual(before);
   });
@@ -1601,7 +1602,7 @@ describe("#183 — a view is scoped to what the seat's declaration named", () =>
     const engine = newEngine();
     await engine.applyCommand("player-a", { name: "touchAll", args: {} }, STAMP);
 
-    const view = JSON.stringify(await engine.viewFor("player-a"));
+    const view = JSON.stringify(await viewOne(engine, "player-a"));
     expect(view).toContain("room-one");
     expect(view).toContain("room-two");
   });
@@ -1626,7 +1627,7 @@ describe("#181 — a view carries the seat it is for, not the world's roster", (
 
   async function villageView(seat: number): Promise<ElementJSON> {
     const { engine } = newVillageEngine([], worldBudgets(), POPULATION);
-    const view = (await engine.viewFor(`p${seat}`)) as { state: ElementJSON };
+    const view = (await viewOne(engine, `p${seat}`)) as { state: ElementJSON };
     return view.state;
   }
 
@@ -1647,7 +1648,7 @@ describe("#181 — a view carries the seat it is for, not the world's roster", (
     // The claim stated as a measurement rather than a number: two villages
     // whose only difference is population project the same root.
     const { engine: small } = newVillageEngine([], worldBudgets(), 6);
-    const smallView = (await small.viewFor("p1")) as { state: ElementJSON };
+    const smallView = (await viewOne(small, "p1")) as { state: ElementJSON };
     expect((await villageView(1)).children).toHaveLength(smallView.state.children?.length ?? 0);
   });
 
@@ -2617,11 +2618,11 @@ describe("#381 — a resident-root lookup is asked of the root table, not of the
       },
     });
 
-    await engine.viewFor("player-a");
-    await engine.viewFor("player-a");
+    await viewOne(engine, "player-a");
+    await viewOne(engine, "player-a");
     game.searches = 0;
 
-    await engine.viewFor("player-a");
+    await viewOne(engine, "player-a");
 
     expect(game.searches).toBe(0);
   });
@@ -2888,7 +2889,7 @@ describe("ShufflewickPub #408 -- a whole audience, one serialization", () => {
   it("answers each seat exactly what asking that seat alone answers", async () => {
     const apart = watchedWorld();
     const one: unknown[] = [];
-    for (const player of WATCHERS) one.push(await apart.viewFor(player));
+    for (const player of WATCHERS) one.push(await viewOne(apart, player));
 
     expect(await batched(watchedWorld(), WATCHERS)).toEqual(one);
   });
@@ -2900,13 +2901,13 @@ describe("ShufflewickPub #408 -- a whole audience, one serialization", () => {
     // in the tree, so one pass over a warm world is two calls whatever the
     // audience is.
     const apart = watchedWorld();
-    await apart.viewFor("player-a");
+    await viewOne(apart, "player-a");
     Room.serializations = 0;
-    for (const player of WATCHERS) await apart.viewFor(player);
+    for (const player of WATCHERS) await viewOne(apart, player);
     const seatAtATime = Room.serializations;
 
     const together = watchedWorld();
-    await together.viewFor("player-a");
+    await viewOne(together, "player-a");
     Room.serializations = 0;
     await together.viewsFor(WATCHERS);
     const audienceAtOnce = Room.serializations;
@@ -3336,7 +3337,7 @@ describe("#1170: a command cannot move a partition root", () => {
     expect((refusal as Error).message).toMatch(
       /"room-one" \(id: \d+\) is a world partition root, and a partition's root must stay directly under the game\. Move what is inside it instead/,
     );
-    const view = (await engine.viewFor("player-a")) as { state: ElementJSON };
+    const view = (await viewOne(engine, "player-a")) as { state: ElementJSON };
     expect(topLevelRooms(view.state)).toEqual(["room-one", "room-two"]);
     // The old bug showed at the checkpoint: room two written holding room one, which the next wake undid.
     const written = await engine.serializePartitions([ROOM_ONE, ROOM_TWO]);
@@ -3348,7 +3349,7 @@ describe("#1170: a command cannot move a partition root", () => {
 
     await engine.applyCommand("player-a", { name: "emptyRoom", args: {} }, STAMP);
 
-    const view = (await engine.viewFor("player-a")) as { state: ElementJSON };
+    const view = (await viewOne(engine, "player-a")) as { state: ElementJSON };
     const tokensIn = (room: string) =>
       view.state.children?.find((child) => child.name === room)?.children?.map((child) => child.name) ?? [];
     expect(tokensIn("room-one")).toEqual([]);

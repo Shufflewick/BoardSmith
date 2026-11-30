@@ -15,6 +15,7 @@
 import { expect, it } from "vitest";
 import type { WorldCommandStamp, WorldEngine, WorldEventStamp } from "./contract.js";
 import { seatView } from "../engine/element/seat-placeholders.js";
+import { viewOne } from "./view-one.test-helper.js";
 
 /** A SEAT'S ARRIVAL, as a declaration is told when it is happening (#271).
  *  The clock's road passes its whole occurrence instead. */
@@ -189,7 +190,7 @@ export function assertWorldEngineConformance(makeEngine: WorldEngineFactory): vo
     expect(() => engine.commandNeeds(null, command, arrival(STAMP.now), { declaredActivity: [], declaredNotices: [] }).partitions).toThrow(/no player/);
   });
 
-  // "viewFor is PER PLAYER" USED TO BE ASSERTED HERE, AND IS RETIRED
+  // "a view is PER PLAYER" USED TO BE ASSERTED HERE, AND IS RETIRED
   // (ShufflewickPub #408).
   //
   // It read: two players receiving the same object means the engine is handing
@@ -211,7 +212,7 @@ export function assertWorldEngineConformance(makeEngine: WorldEngineFactory): vo
   // it element by element, and the world contract's own claim -- that a view is
   // a function of what the seat DECLARED -- is the scoping case below.
 
-  it("viewsFor answers a whole audience what viewFor answers each of them (ShufflewickPub #408)", async () => {
+  it("viewsFor answers a whole audience what it answers each of them asked alone (ShufflewickPub #408)", async () => {
     // The batch exists to spend the seat-INDEPENDENT half of a projection once
     // for a fan-out, and to say which seats may be told in the same bytes. An
     // engine that shared a seat-DEPENDENT half as well would satisfy the type
@@ -219,8 +220,8 @@ export function assertWorldEngineConformance(makeEngine: WorldEngineFactory): vo
     // held against each other on the same world: whatever an engine saves, the
     // audience's answers are the answers asking one at a time gives.
     const apart = await makeEngine();
-    const one = JSON.stringify(await apart.viewFor(alice));
-    const two = JSON.stringify(await apart.viewFor(bob));
+    const one = JSON.stringify(await viewOne(apart, alice));
+    const two = JSON.stringify(await viewOne(apart, bob));
 
     const together = await makeEngine();
     const audience = await together.viewsFor([alice, bob]);
@@ -248,7 +249,7 @@ export function assertWorldEngineConformance(makeEngine: WorldEngineFactory): vo
     for (const seat of audience.seats) {
       if (seat.refused) continue;
       expect(
-        JSON.stringify(await engine.viewFor(seat.player)),
+        JSON.stringify(await viewOne(engine, seat.player)),
         `${seat.player} was pointed at the body they actually hold`,
       ).toEqual(JSON.stringify(seatView(audience.bodies[seat.at], seat.placeholders)));
     }
@@ -287,7 +288,7 @@ export function assertWorldEngineConformance(makeEngine: WorldEngineFactory): vo
     // names the first unmet round of every action the seat could be given, the
     // host supplies it, and the loop ends when nothing is left.
     const engine = await makeEngine();
-    const before = JSON.stringify(await engine.viewFor(alice));
+    const before = JSON.stringify(await viewOne(engine, alice));
 
     for (let round = 0; ; round++) {
       const needs = engine.offerPartitions(alice, STAMP.now);
@@ -344,7 +345,7 @@ export function assertWorldEngineConformance(makeEngine: WorldEngineFactory): vo
     expect(questionsAsked).toBeGreaterThan(0);
 
     // Asking is not acting.
-    expect(JSON.stringify(await engine.viewFor(alice))).toEqual(before);
+    expect(JSON.stringify(await viewOne(engine, alice))).toEqual(before);
   });
 
   it("onEvent runs at its SCHEDULED due, not the wall clock", async () => {
@@ -495,9 +496,9 @@ export function assertWorldEngineConformance(makeEngine: WorldEngineFactory): vo
     // The property the stateless executor cannot provide, and the one the
     // whole architecture replacement is for.
     const engine = await makeEngine();
-    const before = JSON.stringify(await engine.viewFor(alice));
+    const before = JSON.stringify(await viewOne(engine, alice));
     await engine.applyCommand(alice, { name: "touch", args: {} }, STAMP);
-    const after = JSON.stringify(await engine.viewFor(alice));
+    const after = JSON.stringify(await viewOne(engine, alice));
 
     expect(after).not.toEqual(before);
   });

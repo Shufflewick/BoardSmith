@@ -2640,7 +2640,7 @@ export class Game<
    * PUBLIC because a THIRD caller needs it (#169). A persistent world builds a
    * seat's offer one action at a time, hydrating each one's declaration as it
    * goes, so it cannot use `getDisabledActions` -- that reads the offer from a
-   * table's flow, which a world does not run (see `world/engine.ts:viewFor`).
+   * table's flow, which a world does not run (see `world/engine.ts:viewsFor`).
    * Reaching the shared evaluator is what stops the world growing a fourth
    * opinion about what "disabled" means.
    */

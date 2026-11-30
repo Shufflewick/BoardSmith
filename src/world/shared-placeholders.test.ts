@@ -15,6 +15,7 @@ import type { ElementJSON, GameOptions } from "../engine/index.js";
 import { TEST_WORLD_ELEMENT_ID_KEY } from "../engine/element/world-element-id-key.test-helper.js";
 import { sharePlaceholders } from "../engine/element/seat-placeholders.js";
 import { BoardSmithWorldEngine } from "./engine.js";
+import { viewOne } from "./view-one.test-helper.js";
 import { seatView } from "./index.js";
 import type { StoredPartition, WorldAudienceViews, WorldPartitionSource } from "./contract.js";
 import type { WorldViews } from "./runner.js";
@@ -119,7 +120,7 @@ describe("#1207 -- seats shown the same count-only pile share one body", () => {
     const together = await engine().viewsFor(players);
     const apart = engine();
     for (const player of ["p1", "p2", "p250", "p500"]) {
-      expect(viewOf(together, player), player).toEqual(await apart.viewFor(player));
+      expect(viewOf(together, player), player).toEqual(await viewOne(apart, player));
     }
   });
 
@@ -146,8 +147,8 @@ describe("#1207 -- seats shown the same count-only pile share one body", () => {
 
     expect(placeholdersOf(answered, "p1")).toHaveLength(CARDS);
     expect(placeholdersOf(answered, "p2")).toHaveLength(CARDS + 3);
-    expect(viewOf(answered, "p1")).toEqual(await world.viewFor("p1"));
-    expect(viewOf(answered, "p2")).toEqual(await world.viewFor("p2"));
+    expect(viewOf(answered, "p1")).toEqual(await viewOne(world, "p1"));
+    expect(viewOf(answered, "p2")).toEqual(await viewOne(world, "p2"));
     expect(answered.bodies, "p1 and p3 share; p2 named more").toHaveLength(2);
   });
 

@@ -3,7 +3,7 @@
 // The engine suite proves `static seatAttributes` against `toJSONForPlayer`.
 // This one crosses the layer boundary the issue is actually about: a
 // PERSISTENT WORLD, whose partitions come out of cold storage, whose view is
-// `BoardSmithWorldEngine.viewFor` (projection, prune, roster) and whose state
+// `BoardSmithWorldEngine.viewsFor` (projection, prune, roster) and whose state
 // changes through ANOTHER SEAT'S COMMAND -- the path that, with a write-time
 // gate, nobody remembers to re-derive from.
 //
@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { Game, Piece, Player, Space } from "../engine/index.js";
 import type { ElementJSON, GameOptions } from "../engine/index.js";
 import { BoardSmithWorldEngine } from "./engine.js";
+import { viewOne } from "./view-one.test-helper.js";
 import { worldAction } from "./action.js";
 import { worldBudgets } from "./budgets.js";
 import type { StoredPartition, WorldPartitionSource } from "./contract.js";
@@ -124,21 +125,21 @@ describe("seatAttributes in a persistent world (#269)", () => {
   it("stops serving the gated value once another seat takes the gate away", async () => {
     const { engine } = newCamp();
 
-    expect(coordinatesIn(await engine.viewFor("p1"), 1)).toBe("AB-2");
+    expect(coordinatesIn(await viewOne(engine, "p1"), 1)).toBe("AB-2");
 
     await applyThroughWalk(engine, "p2", { name: "steal", args: {} });
 
     // Nothing re-derived anything: seat 1's character was never written by the
     // command above, and the value is simply not computed any more.
-    expect(coordinatesIn(await engine.viewFor("p1"), 1)).toBeUndefined();
+    expect(coordinatesIn(await viewOne(engine, "p1"), 1)).toBeUndefined();
     // And it moved with the pack, for the seat that now holds it.
-    expect(coordinatesIn(await engine.viewFor("p2"), 2)).toBe("AB-2");
+    expect(coordinatesIn(await viewOne(engine, "p2"), 2)).toBe("AB-2");
   });
 
   it("keeps the derived value out of the bytes a partition is stored as", async () => {
     const { engine, game } = newCamp();
     await engine.hydrate([characterPartition(1)]);
-    await engine.viewFor("p1");
+    await viewOne(engine, "p1");
 
     // A checkpoint is `toJSON()`, not a per-seat projection: a derived
     // attribute has no business in storage, and cannot go stale there.

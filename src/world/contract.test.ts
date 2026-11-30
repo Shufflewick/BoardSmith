@@ -257,37 +257,29 @@ class ReferenceWorldEngine implements WorldEngine {
     return [PARTITIONS[0]];
   }
 
-  async viewFor(player: string): Promise<unknown> {
-    // A stranger is refused rather than described, exactly as `applyCommand`
-    // refuses one: a view is a seat's, and an engine that answered a player it
-    // does not hold would be inventing the seat it answered for.
-    if (!this.seats.has(player)) {
-      throw new Error(`"${player}" is not in this world.`);
-    }
-    // Per player, and it must genuinely differ -- a view keyed only on world
-    // state would pass the type and fail the contract.
-    return { you: player, acted: this.seen.get(player) ?? 0 };
-  }
-
   async viewsFor(players: readonly string[]): Promise<WorldAudienceViews> {
     // THE AUDIENCE, ANSWERED ONE SEAT AT A TIME (ShufflewickPub #408). This
     // reference world holds counters rather than a tree, so it has no shared
     // pass to save and no two seats see the same thing -- its whole job is to
     // give two players DIFFERENT views. The contract does not ask for sharing;
-    // it asks that the batch answer what `viewFor` answers, and the conformance
-    // suite is what holds the two together. An engine WITH a tree is where the
-    // saving lives.
+    // it asks that the batch answer what each seat asked alone is answered, and
+    // the conformance suite is what holds the two together. An engine WITH a
+    // tree is where the saving lives.
     const bodies: unknown[] = [];
     const seats: WorldAudienceSeat[] = [];
     for (const player of players) {
-      try {
-        const view = await this.viewFor(player);
-        // Counters hide nothing, so there is no placeholder to give an id.
-        seats.push({ player, refused: false, at: bodies.length, placeholders: [] });
-        bodies.push(view);
-      } catch (error) {
-        seats.push({ player, refused: true, failure: error });
+      // A stranger is refused rather than described, exactly as `applyCommand`
+      // refuses one: a view is a seat's, and an engine that answered a player it
+      // does not hold would be inventing the seat it answered for.
+      if (!this.seats.has(player)) {
+        seats.push({ player, refused: true, failure: new Error(`"${player}" is not in this world.`) });
+        continue;
       }
+      // Counters hide nothing, so there is no placeholder to give an id.
+      seats.push({ player, refused: false, at: bodies.length, placeholders: [] });
+      // Per player, and it must genuinely differ -- a view keyed only on world
+      // state would pass the type and fail the contract.
+      bodies.push({ you: player, acted: this.seen.get(player) ?? 0 });
     }
     return { bodies, seats };
   }

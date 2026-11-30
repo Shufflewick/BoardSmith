@@ -404,7 +404,7 @@ What the hook guarantees:
   goes through one serializer (`Game.toJSONForPlayer`, and the batched
   `toJSONForPlayers` under it), so a derivation runs for every view a seat can
   receive — a table's player view, a `createSeatSnapshot`, a bot's redacted
-  clone, and a world's `viewFor`.
+  clone, and a world's `viewsFor`.
 - **Never stored.** `toJSON()` (checkpoints, storage, a world's partitions)
   carries no derived attribute, and a restore of a per-seat view does not turn
   one back into a stored field. There is nothing to keep in step, so there is

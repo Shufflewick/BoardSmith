@@ -786,7 +786,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
    * `residentWorld` with the dispatch's clock on it (#375).
    *
    * Built fresh per declaration for the reason `residentWorld` is, and separate
-   * from it because the VIEW path has no stamp: `viewFor(player)` is answered
+   * from it because the VIEW path has no stamp: `viewsFor(players)` is answered
    * whenever a watcher asks, so a clock there would be the isolate's own and
    * therefore the wrong one. A view that wants the time takes it from the
    * partition it is projecting.
@@ -1191,9 +1191,9 @@ export class BoardSmithWorldEngine implements WorldEngine {
    * two to four neighbouring holdings that exist right now, as element IDs the
    * board bridge wires straight to a click.
    *
-   * ## Why this does not resurrect what `viewFor` refuses to do
+   * ## Why this does not resurrect what `viewsFor` refuses to do
    *
-   * `viewFor` argues at length that a world may never call `createPlayerView`,
+   * `viewsFor` argues at length that a world may never call `createPlayerView`,
    * because that reaches `getAvailableActions` and evaluates every registered
    * action's selections against a tree the world deliberately does not hold.
    * That argument is the CONSTRAINT this method satisfies, not an obsolete
@@ -1336,7 +1336,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
       if (!this.conditionHolds(definition, acting, project)) return null;
 
       // Deliberately NOT `isActionAvailable`, and the reason is the whole of
-      // why `viewFor` refuses `createPlayerView`: that helper enumerates every
+      // why `viewsFor` refuses `createPlayerView`: that helper enumerates every
       // selection of every registered action in one pass, against whatever
       // happens to be resident, and a world's partitions are absent until a
       // declaration names them. The first pick's candidates are evaluated with
@@ -2292,12 +2292,6 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return declaredOnce(this.game.readingOnly(() => this.view(seat, this.residentWorld(readOnlyScope()))));
   }
 
-  async viewFor(player: string): Promise<unknown> {
-    const seat = this.seatFor(player);
-    const named = await this.settleView(seat);
-    return this.projectView(this.game.toJSONForPlayer(seat), named);
-  }
-
   /**
    * A WHOLE AUDIENCE, OVER ONE SERIALIZATION (ShufflewickPub #408).
    *
@@ -2634,7 +2628,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     for (const name of named) this.lastUsed.set(name, this.useClock);
 
     // THE MESSAGE LOG IS CLEARED HERE (#163). Nothing platform-side reads
-    // it -- `viewFor` deliberately ships no messages -- so a `game.message()`
+    // it -- `viewsFor` deliberately ships no messages -- so a `game.message()`
     // an action emits is a write into resident memory nobody will ever see,
     // and left alone it grows for the life of the isolate. Clearing at each
     // dispatch bounds the log at one action's worth on both the success and
