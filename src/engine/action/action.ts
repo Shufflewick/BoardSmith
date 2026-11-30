@@ -155,7 +155,7 @@ function withoutEngineFlags(actionName: string, returned: ExecuteResult): Action
  * Not `partiallyApplied`. The author believed they were refusing cleanly, and a clean
  * refusal mutated nothing, so there is nothing for the runner to roll back.
  */
-function acceptExecuteResult(actionName: string, returned: ExecuteResult): ActionResult {
+export function acceptExecuteResult(actionName: string, returned: ExecuteResult): ActionResult {
   const result = withoutEngineFlags(actionName, returned);
   if (result.success) return result;
   if (typeof result.error === 'string' && result.error.trim() !== '') return result;

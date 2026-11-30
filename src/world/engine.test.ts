@@ -23,7 +23,7 @@ import { Game, Piece, Player, Space } from "../engine/index.js";
 import type { GameElement } from "../engine/index.js";
 import { PlayerFacingError } from "../engine/errors.js";
 import { rulesErrorSentence } from "../engine/action/rules-error.js";
-import type { ActionDefinition, ElementJSON, GameOptions } from "../engine/index.js";
+import type { ActionDefinition, ElementJSON, ExecuteResult, GameOptions } from "../engine/index.js";
 import { assertWorldEngineConformance } from "./engine-conformance.test-helper.js";
 import { BoardSmithWorldEngine } from "./engine.js";
 import { seatView } from "../engine/element/seat-placeholders.js";
@@ -533,6 +533,16 @@ const clockRefuseInWords = worldClockAction<WorldFixtureGame>("clockRefuseInWord
     throw new PlayerFacingError("The hearth is full: it holds 3 logs and you offered 14.");
   });
 
+/** A clock action that sets an engine-only flag the type forbids, as plain JS can (#1854). */
+const clockSmuggleCrash = worldClockAction<WorldFixtureGame>("clockSmuggleCrash")
+  .needs(() => [])
+  .execute(() => ({ success: false, error: "The hearth is cold.", rulesError: true }) as unknown as ExecuteResult);
+
+/** A clock action that refuses with `message`, the log line, instead of `error` (#1854). */
+const clockRefuseInMessage = worldClockAction<WorldFixtureGame>("clockRefuseInMessage")
+  .needs(() => [])
+  .execute(() => ({ success: false, message: "The hearth is cold." }));
+
 /**
  * Every verb the fixture world answers to, in the order it declares them --
  * which is the order `unknown-command` names them back in.
@@ -567,6 +577,8 @@ const ACTIONS: readonly ActionDefinition[] = [
   refuseInCrashWords,
   returnCrashWords,
   clockRefuseInWords,
+  clockSmuggleCrash,
+  clockRefuseInMessage,
   leave,
 ];
 
@@ -1984,6 +1996,31 @@ describe("#191 — a refusal written for a player reaches one", () => {
     expect(((await fired("clockTear")) as Error).message).toBe(
       `${rulesErrorSentence("clockTear")} (this handler fails halfway, deliberately)`,
     );
+  });
+
+  it("accepts a CLOCK action's returned result as the seated road does: a smuggled rulesError is dropped and an unworded refusal is worded (#1854)", async () => {
+    const engine = newEngine();
+    const fired = (name: string) =>
+      engine.onEvent({ name, args: {} }, { due: 1_000, missedCount: 0 }, EVENT_STAMP).then(() => null, (error: unknown) => error);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const smuggled = await fired("clockSmuggleCrash");
+      expect(smuggled).not.toBeInstanceOf(WorldRefusal);
+      expect((smuggled as Error).message).toBe("The hearth is cold.");
+
+      devThrow.enabled = false;
+      try {
+        const unworded = await fired("clockRefuseInMessage");
+        expect(unworded).not.toBeInstanceOf(WorldRefusal);
+        expect((unworded as Error).message).toBe(
+          'The "clockRefuseInMessage" action was refused by the game\'s rules, and they did not say why.',
+        );
+      } finally {
+        devThrow.enabled = true;
+      }
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("leaves the world unchanged either way, because a refusal is still a refusal", async () => {
