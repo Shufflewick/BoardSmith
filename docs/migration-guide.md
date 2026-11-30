@@ -1,5 +1,14 @@
 # Migration Guide
 
+## Bot, bot-trainer and testing options no caller passed are removed (#1853)
+
+Delete these from your code; each now behaves as its default did:
+
+- `BotConfig.uctC`: exploration is `Math.sqrt(2)` unless the bot's `uctConstant` returns one.
+- `BotConfig.raveK`: the RAVE decay constant is 500.
+- `WeightEvolverConfig.gameTimeout`: an unseeded evolution gives each benchmark game 30000 ms; a seeded one has no clock bound.
+- `isAnimationTestModeEnabled` and `recordTrace` are no longer exported from `boardsmith/testing`. A test turns trace mode on and off and reads the trace with `enableAnimationTestMode`, `disableAnimationTestMode`, `getAnimationTrace` and `clearAnimationTrace`.
+
 ## Flying-element and world-host options no caller passed are removed (#1852)
 
 Delete these from your code; each now behaves as its default did:

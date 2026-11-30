@@ -68,16 +68,6 @@ export interface BotConfig {
   parallel?: number;
   /** Enable RAVE (Rapid Action Value Estimation) for faster move learning. Default: true */
   useRAVE?: boolean;
-  /** RAVE beta decay constant - higher values trust RAVE longer. Default: 500 */
-  raveK?: number;
-  /**
-   * Static UCT exploration constant override.
-   * Default: Math.sqrt(2) ≈ 1.41, theoretically optimal for minimax.
-   * Higher values (e.g., 2.0) favor exploration - better for early game.
-   * Lower values (e.g., 0.5) favor exploitation - better for late game.
-   * Typical range: 0.5 (very exploitative) to 2.0 (very explorative).
-   */
-  uctC?: number;
   /**
    * Track proof and disproof numbers so the search recognises forced wins and
    * losses among the positions it reaches. Selection then skips a solved

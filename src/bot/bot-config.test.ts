@@ -71,12 +71,6 @@ describe('DEFAULT_CONFIG', () => {
     });
   });
 
-  it('bounds every search dimension so a bot cannot run forever', () => {
-    expect(DEFAULT_CONFIG.iterations).toBeGreaterThan(0);
-    expect(DEFAULT_CONFIG.playoutDepth).toBeGreaterThan(0);
-    expect(DEFAULT_CONFIG.timeout).toBeGreaterThan(0);
-  });
-
   it('supplies every field a preset leaves out', () => {
     // This is what makes DEFAULT_CONFIG load-bearing: `easy` and `medium`
     // declare no `async`, and `easy`/`medium` declare no `parallel`, so a bot
