@@ -468,7 +468,7 @@ export function useZoomPreview(): ZoomPreviewReturn {
 
   // Handle Alt key press while hovering
   function handleAltKeyDown() {
-    if (currentHoveredElement && currentMouseEvent && isAltPressed.value) {
+    if (currentHoveredElement && currentMouseEvent) {
       showPreviewFromElement(currentHoveredElement, currentMouseEvent);
     }
   }
@@ -570,7 +570,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
     container.addEventListener('touchcancel', handleTouchEnd);
     container.addEventListener('contextmenu', handleContextMenu);
 
-    // Registered after attachGlobals, so the window handler has already set isAltPressed.
     const checkAlt = (e: KeyboardEvent) => {
       if (e.key !== 'Alt') return;
       if (e.type === 'keydown') handleAltKeyDown();

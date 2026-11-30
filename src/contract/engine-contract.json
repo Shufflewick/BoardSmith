@@ -4502,7 +4502,7 @@
       "surfaceHash": "132b5583d247bdb8",
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
-      "summary": "Drop unused UI options: FlyConfig.onPositionComplete/skipFadeOut, FlyOnAppearOptions.onStart, AutoWatchOptions.shouldFlip, WorldHostOptions.helloTimeoutMs/commandTimeoutMs."
+      "summary": "UI only: drop unused FlyConfig.onPositionComplete/skipFadeOut, FlyOnAppearOptions.onStart, AutoWatchOptions.shouldFlip and WorldHostOptions.helloTimeoutMs/commandTimeoutMs, and share one hex bounds function (#1852)"
     }
   ]
 }
