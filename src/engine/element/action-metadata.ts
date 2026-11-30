@@ -97,10 +97,7 @@ function actionMetadataOf(
   ctx: ActionContext,
 ): ActionMetadata {
   return {
-    name: actionName,
-    prompt: evaluatePrompt(actionName, actionDef, ctx),
-    help: actionDef.help,
-    ...(actionDef.manual ? { manual: true } : {}),
+    ...baseActionMetadata(actionName, actionDef, selections, ctx),
     ...(actionDef.destructive ? { destructive: true } : {}),
     // The Action Panel's menu placement (#228). Absent unless the game declared
     // it, so a game with no hierarchy sends no hierarchy and the panel stays the
@@ -108,6 +105,25 @@ function actionMetadataOf(
     ...(actionDef.group === undefined ? {} : { group: actionDef.group }),
     ...(actionDef.order === undefined ? {} : { order: actionDef.order }),
     ...aboutOf(actionDef, ctx),
+  };
+}
+
+/**
+ * What an action says wherever it is walked: the whole of a `followUp`'s
+ * metadata, and the core of an offered action's, which {@link actionMetadataOf}
+ * adds its menu fields to (#1850).
+ */
+export function baseActionMetadata(
+  actionName: string,
+  actionDef: ActionDefinition,
+  selections: PickMetadata[],
+  ctx: ActionContext,
+): ActionMetadata {
+  return {
+    name: actionName,
+    prompt: evaluatePrompt(actionName, actionDef, ctx),
+    help: actionDef.help,
+    ...(actionDef.manual ? { manual: true } : {}),
     selections,
   };
 }

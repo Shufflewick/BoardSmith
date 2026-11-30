@@ -20,7 +20,7 @@ import { snapshotTree, type GameStateSnapshot } from '../../engine/utils/index.j
  * (`engine.ts:578-587`, pre-fix). A step that stays open across multiple moves via
  * `repeatUntil` (no `maxMoves` declared -- the exact "no move limits"
  * shape RESEARCH.md's assumption A1 attributes to Doom Machine) therefore ALSO
- * reports `moveCount === undefined`, so `computeUndoInfo` (`session/utils.ts`)
+ * reports `moveCount === undefined`, so the pre-fix undo boundary (`session/utils.ts`)
  * falls into branch C: a backward scan for the nearest action by a DIFFERENT
  * player. In a SOLO game there is no different player, so the scan walks to
  * action index 0 -- undo restores the game's initial checkpoint, discarding

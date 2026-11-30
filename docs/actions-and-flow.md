@@ -2302,7 +2302,7 @@ actionStep({
 
 Undo reach is measured per action-step **frame** (a simultaneous step declared
 `seatUndo: true` measures it per seat instead): `moveCount` lives on the frame,
-and `computeUndoInfo` anchors the rewind at the action count minus `moveCount`.
+and undo anchors the rewind at the action count minus `moveCount`.
 A step that stays open via `repeatUntil` keeps one frame, so the count
 accumulates. A step **re-entered** -- from a `loop` iteration, or as the next
 step of a `sequence` -- gets a NEW frame, and the count starts again.

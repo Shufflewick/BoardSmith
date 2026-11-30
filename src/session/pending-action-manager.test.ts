@@ -4,7 +4,6 @@ import { deserializeAction } from '../engine/utils/index.js';
 import { recordedAction } from './testing/history-labels.js';
 import { GameRunner } from '../runtime/index.js';
 import { PendingActionManager } from './pending-action-manager.js';
-import { computeUndoInfo } from './utils.js';
 import { ErrorCode } from './types.js';
 
 class Equipment extends Piece<EquipGame> {
@@ -332,10 +331,6 @@ describe('PendingActionManager', () => {
     it('records a completed multi-step action in actionHistory (not lost mid-selection)', async () => {
       const { manager, runner } = createManager();
 
-      // Before completion, computeUndoInfo sees nothing to undo (no moveCount
-      // passed here -- and, 155-03, an absent moveCount is undo-unavailable
-      // regardless of player/history contents; there's no fallback to reach).
-      expect(computeUndoInfo(runner, 1).actionsThisTurn).toBe(0);
       expect(runner.actionHistory).toHaveLength(0);
 
       await manager.processSelectionStep(1, 'color', 'red', 'pick');
@@ -349,7 +344,7 @@ describe('PendingActionManager', () => {
       // action-step frame left to report it for (155-03: that's undo-
       // unavailable, correctly, not a bug -- there is nothing left to undo
       // TO). The property this test protects (the action was actually
-      // counted) is `runner.actionHistory`, not `computeUndoInfo`'s
+      // counted) is `runner.actionHistory`, not the
       // undo-eligibility verdict for an already-finished game.
       expect(runner.actionHistory).toHaveLength(1);
       expect(runner.actionHistory[0]).toMatchObject({ name: 'pick' });

@@ -457,7 +457,7 @@ export interface FlowState {
    * Number of actions committed in the CURRENTLY ACTIVE step frame, every link of a
    * follow-up chain counted (move limits count a chain once). Published
    * for every action step (not only ones declaring maxMoves) --
-   * `session/utils.ts`'s `computeUndoInfo` treats this as the sole
+   * `session/utils.ts`'s `computeUndoEligibility` treats this as the sole
    * authoritative undo-boundary signal (UNDO-03): a MISSING value means "not
    * currently in an action step" and is treated as undo-unavailable, never as
    * "fall back to a heuristic" (no such fallback exists). Genuinely absent

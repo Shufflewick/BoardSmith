@@ -3,7 +3,7 @@
  */
 
 import { Player, canSeatAct, availableActionsForSeat, followUpForSeat, toPublicFlowState, isSeatUndo, type FlowState, type Game, type ActionDefinition, type ActionTrace, type PendingActionState, type FollowUpAction, type FollowUpOffer } from '../engine/index.js';
-import { buildActionMetadata, buildPickMetadata, evaluatePrompt } from '../engine/element/action-metadata.js';
+import { baseActionMetadata, buildActionMetadata, buildPickMetadata } from '../engine/element/action-metadata.js';
 import { formatElementCandidates, type AnnotatedCandidate } from '../engine/element/pick-candidates.js';
 import { getActiveTutorialStepView } from '../engine/tutorial/gate.js';
 import { devWarn } from '../utils/dev.js';
@@ -12,7 +12,7 @@ import { notUndoableMessage } from '../runtime/seat-undo.js';
 import { ErrorCode } from '../types/protocol.js';
 import type { GameRunner } from '../runtime/index.js';
 import type { HistoryEntry, SerializedSeatUndo } from '../engine/action/types.js';
-import type { PlayerGameState, ActionMetadata, PickMetadata, SerializedFlowDebugInfo, SerializedPendingActionState, SeatPendingAction } from './types.js';
+import type { PlayerGameState, ActionMetadata, SerializedFlowDebugInfo, SerializedPendingActionState, SeatPendingAction } from './types.js';
 import type { ElementJSON } from '../engine/index.js';
 
 // Re-exported for the session barrel
@@ -154,33 +154,16 @@ export function buildSingleActionMetadata(
   actionName: string,
   knownArgs?: Record<string, unknown>
 ): ActionMetadata | undefined {
-  const actions = (game as any)._actions as Map<string, ActionDefinition>;
-  const actionDef = actions?.get(actionName);
+  const actionDef = game.getAction(actionName);
 
   if (!actionDef) {
-    console.warn(`[buildSingleActionMetadata] Action "${actionName}" not found in game._actions`);
+    console.warn(`[buildSingleActionMetadata] Action "${actionName}" is not registered`);
     return undefined;
   }
 
-  const pickMetas: PickMetadata[] = [];
-
-  for (const selection of actionDef.selections) {
-    const pickMeta = buildPickMetadata(game, player, actionName, selection, knownArgs);
-    pickMetas.push(pickMeta);
-  }
-
-  // NO `group`/`order` HERE, AND THAT IS NOT AN OVERSIGHT (#228). Those place
-  // an action's START BUTTON in the Action Panel's menu, and this function
-  // builds metadata for a `followUp` -- an action the panel is already walking,
-  // reached by chaining rather than by a button. There is no button to place,
-  // so a placement here would be a field nothing could read.
-  return {
-    name: actionName,
-    prompt: evaluatePrompt(actionName, actionDef, { game, player, args: knownArgs ?? {} }),
-    help: actionDef.help,
-    ...(actionDef.manual ? { manual: true } : {}),
-    selections: pickMetas,
-  };
+  // No menu fields (#228): a followUp is reached by chaining, not by a button the panel places.
+  const pickMetas = actionDef.selections.map((selection) => buildPickMetadata(game, player, actionName, selection, knownArgs));
+  return baseActionMetadata(actionName, actionDef, pickMetas, { game, player, args: knownArgs ?? {} });
 }
 
 /**
@@ -224,46 +207,6 @@ export function offerFollowUp(game: Game, flowState: FlowState | undefined, seat
   // followUp.args reach the metadata so a dynamic prompt can read them (e.g. a room's name).
   const metadata = player ? buildSingleActionMetadata(game, player, followUp.action, followUp.args) : undefined;
   return { ...followUp, metadata };
-}
-
-/**
- * Compute turn start action index and actions this turn for a player.
- *
- * `moveCount` (from `FlowState`, published for every active action step --
- * `engine.ts` `getState()`) is the SOLE authoritative source (UNDO-03). There
- * is no fallback: a solo game (or any same-player-repeats shape) has no
- * "different player" boundary to scan backward for, so a history-scanning
- * heuristic silently rewinds the ENTIRE game on first undo -- the D5
- * game-erasing defect this function used to contain (deleted, not replaced).
- * `moveCount === undefined` means "not currently in an action step" and is
- * treated as undo-unavailable, per the project's no-backward-compatibility
- * rule -- never as "guess from history."
- *
- * This correctly handles games with phases where the same player can act at
- * the end of one phase and start of the next (e.g., an Outlaw player who
- * acts at the end of Day 1 and the start of Day 2): moveCount resets to 0 for the new
- * action-step frame, so undo is (correctly) bounded to that frame and cannot
- * reach back across the phase boundary into the prior one.
- *
- * Whether anything in that span cannot be undone is `GameRunner.undoFloor`'s
- * to decide, which {@link assertUndoAllowed} asks.
- *
- * @param history - The game's history as the runner keeps it; only its length counts
- * @param currentPlayer - The current player's position
- * @param moveCount - Move count from FlowState (actions taken in the current
- *   action-step frame). `undefined` means no action step is currently active.
- */
-export function computeUndoInfo(
-  history: KeptHistory,
-  currentPlayer: number | undefined,
-  moveCount?: number
-): { turnStartActionIndex: number; actionsThisTurn: number } {
-  const count = history.actionHistoryBase + history.actionHistory.length;
-  if (currentPlayer === undefined || count === 0 || moveCount === undefined) {
-    return { turnStartActionIndex: count, actionsThisTurn: 0 };
-  }
-  // moveCount is how many actions were taken in the current action-step frame.
-  return { turnStartActionIndex: Math.max(0, count - moveCount), actionsThisTurn: moveCount };
 }
 
 /**
@@ -338,7 +281,7 @@ function isSimultaneousParticipant(flowState: UndoFlowState | undefined, seat: n
 
 /**
  * Per-seat rewind boundary for a simultaneous-step undo (D4). Unlike
- * {@link computeUndoInfo} (sequential, single-actor turn boundary), a
+ * the sequential path of {@link computeUndoEligibility} (single-actor turn boundary), a
  * simultaneous step can have MULTIPLE seats acting independently within the
  * same step -- the boundary must come from the REQUESTING seat's own
  * action(s) in history, never from `moveCount` directly (moveCount is the
@@ -346,7 +289,7 @@ function isSimultaneousParticipant(flowState: UndoFlowState | undefined, seat: n
  *
  * **Step-window bound (load-bearing, D4 plan-check WARNING -- the
  * simultaneous analogue of the same-player-across-phases guard
- * `computeUndoInfo`'s doc comment calls out for the sequential path):** the
+ * `computeUndoEligibility`'s doc comment calls out for the sequential path):** the
  * search for the seat's own action is bounded to
  * `[actionHistory.length - moveCount, actionHistory.length)` -- the CURRENT
  * simultaneous step's action window (160-02 taught `FlowState.moveCount` to
@@ -410,10 +353,17 @@ export function simultaneousUndoBoundary(
  *
  * Branches on whether the flow is CURRENTLY in a simultaneous step
  * (`flowState.awaitingPlayers?.length > 0`): sequential undo keeps the
- * `computeUndoInfo`/`currentPlayer` contract (UNDO-03), restoring the point
+ * `moveCount`/`currentPlayer` contract (UNDO-03), restoring the point
  * before the last action alone in a step that undoes each action, while a
  * simultaneous step routes through {@link isSimultaneousParticipant} +
  * {@link simultaneousUndoBoundary} instead of the `currentPlayer` pin.
+ *
+ * Sequentially, `moveCount` (published for every active action step) is the
+ * SOLE source of the boundary, and an absent one means undo is unavailable.
+ * There is no fallback that scans history for a change of player: a solo game
+ * has no such change, so that scan rewound the whole game on first undo (D5).
+ * `moveCount` resets for each action-step frame, so a seat that ends one phase
+ * and starts the next cannot undo back across the phase boundary.
  *
  * `eligible` is deliberately the SEAT-IDENTITY check only (sequential:
  * `currentPlayer === seat`; simultaneous: seat is a participant of the
@@ -454,12 +404,9 @@ function computeUndoEligibility(
     return { eligible: true, ...boundary };
   }
 
-  // Sequential (UNDO-03): the seat-identity check stays separate from `actionsThisTurn`.
-  const { turnStartActionIndex, actionsThisTurn } = computeUndoInfo(
-    history,
-    flowState?.currentPlayer,
-    flowState?.moveCount,
-  );
+  // Sequential (UNDO-03): `moveCount` alone bounds the rewind, and its absence means no undo.
+  const actionsThisTurn = flowState?.currentPlayer === undefined || count === 0 ? 0 : flowState.moveCount ?? 0;
+  const turnStartActionIndex = Math.max(0, count - actionsThisTurn);
   const eligible = flowState?.currentPlayer === seat;
   // A step waiting on a seat that has not picked or acted lets the seat that acted last take that action back (#1788).
   if (!eligible && flowState?.handoffUndo && history.actionHistory.at(-1)?.player === seat) {
@@ -727,7 +674,7 @@ export function buildPlayerState(
   const availableActions = availableActionsForSeat(flowState, playerPosition);
 
   // Undo boundary -- awaiting-aware (D4/SIM-02): a sequential step keeps the
-  // exact `computeUndoInfo`/`currentPlayer` contract (UNDO-03); a
+  // exact `moveCount`/`currentPlayer` contract (UNDO-03); a
   // simultaneous step allows any awaiting-or-completed-this-step seat, with
   // the boundary from THAT seat's own action(s), not the turn-wide moveCount.
   // See computeUndoEligibility's doc comment.

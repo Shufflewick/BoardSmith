@@ -23,7 +23,7 @@
  *
  * 155-03 NOTE (why this changed from a two-actionStep-per-turn shape):
  * `moveCount` is now frame-scoped and authoritative with no fallback
- * (UNDO-03, `session/utils.ts` `computeUndoInfo`). The ORIGINAL shape put
+ * (UNDO-03, `session/utils.ts` `computeUndoEligibility`). The ORIGINAL shape put
  * `play`/`lock`/`endGame` in their own single-move actionStep, which
  * auto-completes after exactly one move and opens a FRESH `pass` actionStep
  * frame (`moveCount === 0` there) before any test could call undo -- so
