@@ -134,7 +134,7 @@ import {
   type WorldNoticeWrite,
 } from "./notices.js";
 import { devWarn, evaluateCondition, GameElement } from "../engine/index.js";
-import { failedExecute, gameCodeThrew } from "../engine/action/action.js";
+import { acceptExecuteResult, executing, failedExecute, gameCodeThrew } from "../engine/action/action.js";
 import type { AnnotatedChoice } from "../engine/action/types.js";
 import { readOnlyScope } from "./readonly.js";
 import { assertAnsweredAllocations, assertCreatedRoots } from "./migration.js";
@@ -3224,11 +3224,13 @@ export class BoardSmithWorldEngine implements WorldEngine {
     args: Readonly<Record<string, unknown>>,
   ): ActionResult {
     try {
-      const result = definition.execute({ ...args }, {
-        game: this.game,
-        args: { ...args },
-      } as unknown as ActionContext);
-      return result ?? { success: true };
+      const result = executing(() =>
+        definition.execute({ ...args }, {
+          game: this.game,
+          args: { ...args },
+        } as unknown as ActionContext),
+      );
+      return result ? acceptExecuteResult(definition.name, result) : { success: true };
     } catch (error) {
       // The seated road's crash handling, so a clock crash is coded and worded the same (#1045).
       return failedExecute(definition.name, error);
