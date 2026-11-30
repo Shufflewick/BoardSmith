@@ -43,7 +43,7 @@ import {
   messageOf,
   ResidentWorld,
   worldSeatPlayer,
-  type WorldStartOutcome,
+  type WorldMigrationOutcome,
 } from '../../world/host/index.js';
 import { createNodeWorldClock, type WorldHostClock } from './node-world-clock.js';
 import { runsAtOnce, type HostWorkGate } from '../../session/host-work-gate.js';
@@ -189,11 +189,6 @@ export class LocalWorldHost {
     return this.#world.residency();
   }
 
-  /** How many partitions the last `wake` dropped. */
-  residencyBeforeLastWake(): number {
-    return this.#world.residencyBeforeLastWake();
-  }
-
   /**
    * Which seat each page is looking through. A rules reload (#379) seats the
    * same pages in the host that replaces this one, so a move a page sent while
@@ -222,7 +217,7 @@ export class LocalWorldHost {
    * which has no page open yet (#339): see
    * {@link LocalWorldHost.#reconcilePresence}.
    */
-  async start(): Promise<WorldStartOutcome> {
+  async start(): Promise<WorldMigrationOutcome | undefined> {
     if (this.#world.presenceHooks !== undefined) this.#departGraceMs();
     const outcome = await this.#world.start();
     await this.#world.run(async () => {

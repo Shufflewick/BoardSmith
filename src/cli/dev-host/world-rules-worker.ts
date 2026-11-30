@@ -107,7 +107,7 @@ export function serveWorld(rules: GameDefinition | undefined): void {
         }
         let migrated: WorldMigrationOutcome | undefined;
         try {
-          ({ migrated } = await opened.start());
+          migrated = await opened.start();
         } catch (error) {
           await opened.close();
           throw error;

@@ -3,10 +3,10 @@
  *
  * The barrel was sixteen `export *` lines, so every helper in those modules
  * was public whether a host needed it or not. It now names each export, and
- * this test fails when a name is added to or removed from the public surface
- * without being added to or removed from the lists below -- so widening the
+ * this test fails when a type is added to or removed from the public surface
+ * without being added to or removed from the list below -- so widening the
  * surface is a decision somebody made, not a side effect of exporting a helper
- * for in-package use.
+ * for in-package use. Runtime names are pinned by the contract's surface hash.
  */
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
@@ -33,72 +33,11 @@ const isValue = (symbol: ts.Symbol): boolean =>
   ((symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol).flags &
     ts.SymbolFlags.Value) !==
   0;
-const names = (values: boolean): string[] =>
+const typeNames = (): string[] =>
   exported
-    .filter((symbol) => isValue(symbol) === values)
+    .filter((symbol) => !isValue(symbol))
     .map((symbol) => symbol.name)
     .sort();
-
-const VALUES = [
-  'BoardSmithWorldEngine',
-  'EMPTY_NOTICE_BOX',
-  'WORLD_ENGINE_METHODS',
-  'WORLD_OWNER',
-  'WORLD_PRESENCE_DEFAULT_GRACE_MS',
-  'WORLD_PRESENCE_MAX_GRACE_MS',
-  'WORLD_PRESENCE_MIN_GRACE_MS',
-  'WORLD_REFUSALS',
-  'WORLD_SCHEDULE_ACTION_MAX_BYTES',
-  'WORLD_SCHEDULE_ARGS_MAX_BYTES',
-  'WORLD_SCHEDULE_KEY_MAX_BYTES',
-  'WorldAction',
-  'WorldClockAction',
-  'WorldRefusal',
-  'applyNoticeWrite',
-  'applyNoticeWrites',
-  'assertPartitionWithinBudget',
-  'assertSeatWithinWorld',
-  'assertStorablePartitionName',
-  'assertWorldAction',
-  'assertWorldOrder',
-  'catchUpPlan',
-  'createWorld',
-  'dispatchStep',
-  'isEmptyNoticeBox',
-  'migratedArgs',
-  'mintWorldElementIdKey',
-  'nextDueBatch',
-  'occurrencesDue',
-  'ownerOf',
-  'partitionBytes',
-  'plainCopy',
-  'planEviction',
-  'planMigration',
-  'planSchedules',
-  'presenceDepartGraceMs',
-  'readWorldDefinition',
-  'rearmAt',
-  'receiptAt',
-  'receiptFloor',
-  'resolveOrder',
-  'resumeDueOf',
-  'runDueOccurrences',
-  'scheduleBudget',
-  'seatView',
-  'settleDeclaration',
-  'walkDeclaration',
-  'worldAction',
-  'worldBudgets',
-  'worldClockAction',
-  'worldColorPalette',
-  'worldIdAllocationOf',
-  'worldMigration',
-  'worldRefusal',
-  'worldSeatCount',
-  'worldStateUnreadable',
-  'worldStorageUnavailable',
-  'worldVacateAction',
-];
 
 const TYPES = [
   'BoardSmithWorldEngineOptions',
@@ -216,11 +155,7 @@ describe('boardsmith/world export list (#539)', () => {
     expect(fs.readFileSync(INDEX, 'utf8')).not.toMatch(/export \*/);
   });
 
-  it('exports exactly the pinned values', () => {
-    expect(names(true)).toEqual(VALUES);
-  });
-
   it('exports exactly the pinned types', () => {
-    expect(names(false)).toEqual(TYPES);
+    expect(typeNames()).toEqual(TYPES);
   });
 });
