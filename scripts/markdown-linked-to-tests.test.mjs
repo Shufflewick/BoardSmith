@@ -14,10 +14,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createVitest } from 'vitest/node';
-import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import policy from '../.agent-policy.json';
+import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 // Links this guard to the Markdown and the tests it checks, so `--changed` runs it when one changes; nothing loads.
 import.meta.glob(['/**/*.md', '/.planning/**/*.md', '/src/**/*.test.ts', '/docs/**/*.test.ts', '/scripts/**/*.test.mjs']);
@@ -26,11 +26,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { untested = [] } = policy;
 // agent-policy matches a pattern with no `/` against the file's name in any folder.
 const untestedPathspecs = untested.map((pattern) => `:(glob)${pattern.includes('/') ? '' : '**/'}${pattern}`);
-const gitFiles = (...pathspecs) =>
-  execFileSync('git', ['ls-files', '-z', '--', ...pathspecs], { cwd: ROOT, encoding: 'utf-8' }).split('\0').filter(Boolean);
 
-const markdown = gitFiles('*.md');
-const untestedMarkdown = new Set(untestedPathspecs.length ? gitFiles(...untestedPathspecs).filter((file) => file.endsWith('.md')) : []);
+const markdown = trackedFiles(['*.md']);
+const untestedMarkdown = new Set(untestedPathspecs.length ? trackedFiles(untestedPathspecs).filter((file) => file.endsWith('.md')) : []);
 
 // Walks every test's imports the way `--changed` does, here where no test timeout applies (#354).
 const vitest = await createVitest('test', { watch: false, related: markdown.map((file) => join(ROOT, file)) }, { root: ROOT });

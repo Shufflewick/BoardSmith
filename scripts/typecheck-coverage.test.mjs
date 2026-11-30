@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 // The compiler comes from where Node resolves this checkout's packages, which in
 // a worktree is the main checkout's install, not `<checkout>/node_modules` (#344).
 import { VUE_TSC } from '../src/contract/vue-tsc-run.test-helper.ts';
+import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -31,7 +32,7 @@ function lines(command, args) {
 
 describe('boardsmith typecheck covers the whole package (#312)', () => {
   it('compiles every tracked .ts and .vue file under src/ and docs/', () => {
-    const tracked = lines('git', ['ls-files', 'src/**.ts', 'src/**.vue', 'docs/**.ts']);
+    const tracked = trackedFiles(['src/**.ts', 'src/**.vue', 'docs/**.ts']);
     const compiled = new Set(
       lines(process.execPath, [VUE_TSC, '-p', 'tsconfig.json', '--listFilesOnly']).map((file) =>
         path.relative(PROJECT_ROOT, file),
