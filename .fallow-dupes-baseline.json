@@ -6,9 +6,8 @@
     "src/cli/commands/verify-enumerate.ts:1295-1302|src/cli/commands/verify-enumerate.ts:1418-1425",
     "src/session/testing/fixtures/collect-fixture.ts:65-82|src/session/testing/fixtures/collect-turns-fixture.ts:68-81",
     "src/session/testing/fixtures/simultaneous-fixture.ts:56-71|src/session/testing/fixtures/simultaneous-fixture.ts:83-93",
-    "src/engine/element/game-element.ts:1167-1173|src/engine/element/game-element.ts:1228-1234",
-    "src/cli/commands/verify-classify.ts:1567-1574|src/cli/commands/verify-classify.ts:784-791",
-    "src/engine/element/game.ts:3884-3888|src/engine/element/game.ts:3916-3920"
+    "src/engine/element/game-element.ts:1162-1168|src/engine/element/game-element.ts:1223-1229",
+    "src/cli/commands/verify-classify.ts:1567-1574|src/cli/commands/verify-classify.ts:784-791"
   ],
   "clone_fingerprints": [
     "dup:3551213f:2",
@@ -17,17 +16,15 @@
     "dup:55865142:2",
     "dup:e68013f8:2",
     "dup:56a4b332:2",
-    "dup:3647c322:2",
-    "dup:60e2d102:2"
+    "dup:3647c322:2"
   ],
   "normalized_clone_fingerprints": [
     "dup:c77b3abb6f87acd9-r3:2",
+    "dup:c77b3abb6f87acd9-r6:2",
     "dup:c77b3abb6f87acd9-r7:2",
-    "dup:c77b3abb6f87acd9-r8:2",
     "dup:c77b3abb6f87acd9-r1:2",
     "dup:c77b3abb6f87acd9-r2:2",
-    "dup:c77b3abb6f87acd9-r6:2",
-    "dup:c77b3abb6f87acd9-r4:2",
-    "dup:c77b3abb6f87acd9-r5:2"
+    "dup:c77b3abb6f87acd9-r5:2",
+    "dup:c77b3abb6f87acd9-r4:2"
   ]
 }

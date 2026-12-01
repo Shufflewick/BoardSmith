@@ -51,13 +51,6 @@
       "files": [
         "src/cli/commands/verify-classify.ts"
       ]
-    },
-    {
-      "content": "db1eb8419dc57e42",
-      "lines": 5,
-      "files": [
-        "src/engine/element/game.ts"
-      ]
     }
   ]
 }
