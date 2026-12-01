@@ -66,7 +66,7 @@ declare a type error (#1862). Without it Vue drops the value onto the root
 element as a DOM attribute, which is how ActionPanel carried a stale `:players`
 binding until #1860. An attribute a component means to take, such as a `title`
 or a `data-testid`, is declared as a prop or set inside the component. The
-option is added in `src/cli/lib/enforced-tsconfig.ts`, not read from
+option is added in `src/cli/lib/vue-tsc.ts`, not read from
 `tsconfig.json`, so it applies in a game as much as here (#1863), and a
 `tsconfig.json` that sets it to `false` is refused.
 

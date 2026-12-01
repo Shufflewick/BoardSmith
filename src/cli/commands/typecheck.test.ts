@@ -5,6 +5,7 @@ import { spawnCli } from '../spawn-cli.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 import { typeCheckProject } from './validate.js';
+import { commandBuildDirs } from '../lib/command-build-dirs.test-helper.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
@@ -58,10 +59,10 @@ async function workspace(files: Record<string, string>): Promise<string> {
 const CARD_VUE = '<script setup lang="ts">\ndefineProps<{ name: string }>();\n</script>\n\n<template><p>{{ name }}</p></template>\n';
 const BOARD_VUE = '<script setup lang="ts">\nimport Card from \'./Card.vue\';\n</script>\n\n<template><Card name="ace" role="button" /></template>\n';
 
-async function game(vueCompilerOptions?: Record<string, unknown>): Promise<string> {
+async function game(tsconfig: Record<string, unknown> = {}): Promise<string> {
   return writeTree(join(tempTree('bs-typecheck-game-'), 'game'), {
     'boardsmith.json': JSON.stringify({ name: 'game' }),
-    'tsconfig.json': JSON.stringify({ ...TSCONFIG, ...(vueCompilerOptions && { vueCompilerOptions }) }),
+    'tsconfig.json': JSON.stringify({ ...TSCONFIG, ...tsconfig }),
     'src/ui/Card.vue': CARD_VUE,
     'src/ui/Board.vue': BOARD_VUE,
   });
@@ -89,13 +90,22 @@ describe('boardsmith typecheck', () => {
 
 describe('boardsmith typecheck in a game', () => {
   it('fails on a prop the component does not declare, though the game tsconfig leaves the check off', async () => {
-    const run = await spawnCli(['typecheck'], await game());
+    const dir = await game();
+    const run = await spawnCli(['typecheck'], dir);
     expect(run.stdout + run.stderr).toMatch(/src\/ui\/Board\.vue.*error TS2353.*'role'/);
+    expect(run.code).not.toBe(0);
+    expect(commandBuildDirs(dir, 'typecheck')).toEqual([]);
+  });
+
+  it('names tsconfig.json, not the file it generates, in what the compiler says about the config', async () => {
+    const run = await spawnCli(['typecheck'], await game({ include: ['nothing/**/*.ts'] }));
+    expect(run.stdout).toContain("config file 'tsconfig.json'");
+    expect(run.stdout).not.toContain('.boardsmith');
     expect(run.code).not.toBe(0);
   });
 
   it('refuses a tsconfig that turns the check off, saying why', async () => {
-    const run = await spawnCli(['typecheck'], await game({ checkUnknownProps: false }));
+    const run = await spawnCli(['typecheck'], await game({ vueCompilerOptions: { checkUnknownProps: false } }));
     expect(run.stderr).toContain('checkUnknownProps');
     expect(run.stderr).toContain('Remove');
     expect(run.code).not.toBe(0);
