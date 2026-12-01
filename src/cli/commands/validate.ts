@@ -30,6 +30,7 @@ import { readDistDir, createZip, formatBytes } from '../lib/zip.js';
 import { requireGameProject, resolveRulesDir, tableUiState, TABLE_UI_ENTRY } from '../lib/game-project.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { runToolCapturingStdout } from '../lib/run-tool.js';
+import { withEnforcedTsconfig } from '../lib/enforced-tsconfig.js';
 import { resolveWorldMode, WORLD_AUTHORING_DOC } from '../lib/world-project.js';
 import { GAME_BACKENDS, capabilityContradictions, isGameBackend, maxWatchSecondsProblem, shipsBot, timePerTurnProblem } from '../../session/index.js';
 import { type TableBuild, constructBuild, describeBuild, tableBuilds } from '../../session/capabilities.js';
@@ -544,7 +545,7 @@ export async function typeCheckProject(projectDir: string): Promise<TypeCheckRun
   // `--listFiles` because the test-coverage check reads the program this compiled.
   let run: { code: number; stdout: string };
   try {
-    run = await runToolCapturingStdout('vue-tsc', ['--noEmit', '--listFiles', '-p', 'tsconfig.json'], { cwd });
+    run = await withEnforcedTsconfig(cwd, (project) => runToolCapturingStdout('vue-tsc', ['--noEmit', '--listFiles', '-p', project], { cwd }));
   } catch (error) {
     return {
       result: { name: 'TypeScript', passed: false, message: `Failed to run the TypeScript compiler: ${(error as Error).message}` },

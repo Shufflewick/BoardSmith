@@ -1,6 +1,6 @@
 {
   // THE ONE TYPECHECK CONFIG. `boardsmith typecheck` runs `vue-tsc --noEmit`
-  // against it, `boardsmith test` runs that before any test here, and
+  // against it (adding checkUnknownProps, see docs/typecheck.md), `boardsmith test` runs that before any test here, and
   // the repo's merge gate refuses a branch it fails on. See docs/typecheck.md.
   //
   // The options are a game's options (compare `generateTsConfig` in
@@ -24,10 +24,6 @@
     "verbatimModuleSyntax": true,
     "jsx": "preserve",
     "noEmit": true
-  },
-  // A prop a component does not declare is a type error, not a stray DOM attribute (#1862).
-  "vueCompilerOptions": {
-    "checkUnknownProps": true
   },
   // The whole package: every `.ts` and `.vue` under src/ (tests included), the
   // documentation tests, and the vitest config. `vue-tsc` checks `.vue` SFC

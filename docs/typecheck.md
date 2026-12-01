@@ -6,7 +6,7 @@ There is one command, and this file states what it covers.
 boardsmith typecheck     # from the repository root
 ```
 
-It runs `vue-tsc --noEmit -p tsconfig.json`. Exit code 0 means clean. `main`
+It runs `vue-tsc --noEmit` over `tsconfig.json`, plus the one option below. Exit code 0 means clean. `main`
 has been at **zero errors** since #312 (2026-09-24), and the gates below keep
 it there.
 
@@ -60,12 +60,15 @@ TypeScript source: `exports` points `types` and `import` straight at
 `boardsmith publish` requires) compiles these files. An error here is an error
 in every game.
 
-`vueCompilerOptions.checkUnknownProps` makes a prop a component does not
+`boardsmith typecheck` and `boardsmith validate` add
+`vueCompilerOptions.checkUnknownProps`, which makes a prop a component does not
 declare a type error (#1862). Without it Vue drops the value onto the root
 element as a DOM attribute, which is how ActionPanel carried a stale `:players`
 binding until #1860. An attribute a component means to take, such as a `title`
-or a `data-testid`, is declared as a prop or set inside the component. A game's
-tsconfig does not carry this option.
+or a `data-testid`, is declared as a prop or set inside the component. The
+option is added in `src/cli/lib/enforced-tsconfig.ts`, not read from
+`tsconfig.json`, so it applies in a game as much as here (#1863), and a
+`tsconfig.json` that sets it to `false` is refused.
 
 ## What it does NOT cover
 

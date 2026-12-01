@@ -1,10 +1,11 @@
 import { styleText } from 'node:util';
 import { requireBoardsmithWorkspace } from '../lib/project-context.js';
 import { runTool } from '../lib/run-tool.js';
+import { withEnforcedTsconfig } from '../lib/enforced-tsconfig.js';
 
 /**
- * Type-check the workspace with `vue-tsc --noEmit -p tsconfig.json` (#312) and
- * return its exit code.
+ * Type-check the workspace's tsconfig.json with `vue-tsc --noEmit` (#312), with
+ * the checks `withEnforcedTsconfig` adds, and return its exit code.
  *
  * `vue-tsc` rather than `tsc` because plain `tsc` cannot read a `.vue` file, so
  * it checks neither an SFC's script nor its template. In the BoardSmith
@@ -13,7 +14,7 @@ import { runTool } from '../lib/run-tool.js';
  */
 export async function runTypecheck(cwd: string): Promise<number> {
   console.log(styleText('cyan', '\nType-checking with vue-tsc...\n'));
-  const code = await runTool('vue-tsc', ['--noEmit', '-p', 'tsconfig.json'], { cwd });
+  const code = await withEnforcedTsconfig(cwd, (project) => runTool('vue-tsc', ['--noEmit', '-p', project], { cwd }));
   if (code !== 0) {
     console.error(styleText('red', '\nThe type check failed. Fix the errors above, then run `boardsmith typecheck` again.\n'));
   }

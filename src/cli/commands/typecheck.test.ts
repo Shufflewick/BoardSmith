@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { spawnCli } from '../spawn-cli.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
+import { typeCheckProject } from './validate.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
@@ -20,34 +21,50 @@ const BAD_TS = "export const answer: string = 42;\n";
 const CLEAN_VUE = '<script setup lang="ts">\nconst count: number = 1;\n</script>\n\n<template><p>{{ count }}</p></template>\n';
 const BAD_VUE = '<script setup lang="ts">\nconst count: number = \'one\';\n</script>\n\n<template><p>{{ count }}</p></template>\n';
 
-async function workspace(files: Record<string, string>): Promise<string> {
-  const tree = tempTree('bs-typecheck-');
-  const root = join(tree, 'boardsmith');
-  const all: Record<string, string> = {
-    'tsconfig.json': JSON.stringify({
-      compilerOptions: {
-        target: 'ES2022',
-        module: 'ESNext',
-        moduleResolution: 'bundler',
-        strict: true,
-        skipLibCheck: true,
-        noEmit: true,
-        types: [],
-      },
-      include: ['src/**/*.ts', 'src/**/*.vue'],
-    }),
-    'src/engine/answer.ts': CLEAN_TS,
-    'src/ui/Counter.vue': CLEAN_VUE,
-    'src/engine/answer.test.ts':
-      "import { it, expect } from 'vitest';\nimport { answer } from './answer.js';\nit('answers', () => { expect(answer).toBe(42); });\n",
-    ...files,
-  };
-  for (const [path, content] of Object.entries(all)) {
+const TSCONFIG = {
+  compilerOptions: {
+    target: 'ES2022',
+    module: 'ESNext',
+    moduleResolution: 'bundler',
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+    types: [],
+  },
+  include: ['src/**/*.ts', 'src/**/*.vue'],
+};
+
+async function writeTree(root: string, files: Record<string, string>): Promise<string> {
+  for (const [path, content] of Object.entries(files)) {
     await fs.mkdir(join(root, path, '..'), { recursive: true });
     await fs.writeFile(join(root, path), content);
   }
   await fs.symlink(INSTALLED_MODULES, join(root, 'node_modules'), 'dir');
   return root;
+}
+
+async function workspace(files: Record<string, string>): Promise<string> {
+  return writeTree(join(tempTree('bs-typecheck-'), 'boardsmith'), {
+    'tsconfig.json': JSON.stringify(TSCONFIG),
+    'src/engine/answer.ts': CLEAN_TS,
+    'src/ui/Counter.vue': CLEAN_VUE,
+    'src/engine/answer.test.ts':
+      "import { it, expect } from 'vitest';\nimport { answer } from './answer.js';\nit('answers', () => { expect(answer).toBe(42); });\n",
+    ...files,
+  });
+}
+
+/** A game whose board passes `role` to its own Card component, which declares only `name`. */
+const CARD_VUE = '<script setup lang="ts">\ndefineProps<{ name: string }>();\n</script>\n\n<template><p>{{ name }}</p></template>\n';
+const BOARD_VUE = '<script setup lang="ts">\nimport Card from \'./Card.vue\';\n</script>\n\n<template><Card name="ace" role="button" /></template>\n';
+
+async function game(vueCompilerOptions?: Record<string, unknown>): Promise<string> {
+  return writeTree(join(tempTree('bs-typecheck-game-'), 'game'), {
+    'boardsmith.json': JSON.stringify({ name: 'game' }),
+    'tsconfig.json': JSON.stringify({ ...TSCONFIG, ...(vueCompilerOptions && { vueCompilerOptions }) }),
+    'src/ui/Card.vue': CARD_VUE,
+    'src/ui/Board.vue': BOARD_VUE,
+  });
 }
 
 describe('boardsmith typecheck', () => {
@@ -67,6 +84,27 @@ describe('boardsmith typecheck', () => {
     const run = await spawnCli(['typecheck'], await workspace({ 'src/ui/Counter.vue': BAD_VUE }));
     expect(run.stdout + run.stderr).toMatch(/src\/ui\/Counter\.vue.*error TS2322/);
     expect(run.code).not.toBe(0);
+  });
+});
+
+describe('boardsmith typecheck in a game', () => {
+  it('fails on a prop the component does not declare, though the game tsconfig leaves the check off', async () => {
+    const run = await spawnCli(['typecheck'], await game());
+    expect(run.stdout + run.stderr).toMatch(/src\/ui\/Board\.vue.*error TS2353.*'role'/);
+    expect(run.code).not.toBe(0);
+  });
+
+  it('refuses a tsconfig that turns the check off, saying why', async () => {
+    const run = await spawnCli(['typecheck'], await game({ checkUnknownProps: false }));
+    expect(run.stderr).toContain('checkUnknownProps');
+    expect(run.stderr).toContain('Remove');
+    expect(run.code).not.toBe(0);
+  });
+
+  it('fails validate\'s type check on the same undeclared prop', async () => {
+    const { result } = await typeCheckProject(await game());
+    expect(result.passed).toBe(false);
+    expect(result.details?.join('\n')).toMatch(/Board\.vue.*'role'/);
   });
 });
 
