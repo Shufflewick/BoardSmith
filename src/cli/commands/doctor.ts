@@ -387,7 +387,7 @@ async function fix(projectDir: string, f: DoctorFinding): Promise<void> {
  * healthy project finds nothing. That is what lets every bs- skill open with it unconditionally.
  */
 export async function doctorCommand(
-  options: { project?: string; fix?: boolean; json?: boolean; quiet?: boolean } = {},
+  options: { project?: string; fix?: boolean; json?: boolean } = {},
 ): Promise<DoctorResult> {
   const projectDir = projectDirOption(options.project);
 
@@ -421,7 +421,7 @@ export async function doctorCommand(
     console.log(JSON.stringify(result, null, 2));
     return result;
   }
-  if (!options.quiet) printReport(result, options.fix === true);
+  printReport(result, options.fix === true);
   return result;
 }
 

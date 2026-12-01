@@ -10,7 +10,7 @@ import { promises as fs } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { styleText } from 'node:util';
 import { withLedgerLock } from '../lib/ledger-lock.js';
-import { readIfExists } from '../lib/read-if-exists.js';
+import { pathExists, readIfExists } from '../lib/read-if-exists.js';
 import {
   type VerificationScope,
   computeVerificationScope,
@@ -35,7 +35,6 @@ import {
   appendLedgerLine,
   ledgerFilePath,
   latestRunId,
-  exists,
   missingRunMessage,
   readLedgerOrThrow,
   readRunLedgerState,
@@ -47,7 +46,7 @@ import { projectDirOption } from '../lib/user-path.js';
 
 /**
  * `verify-classify.ts` — the mechanical, judgment-free half of VERIFY-03: enumerated codes, the
- * dual-schema presentation-exclusion filter, m:n page-overlap pairing, the staleness map, and
+ * presentation-exclusion filter, m:n page-overlap pairing, the staleness map, and
  * three-state provenance resolution.
  *
  * WHY THIS IS CODE AND NOT SKILL TEXT
@@ -92,63 +91,13 @@ export const RULE_DELTA_KINDS = Object.freeze([
 export type RuleDelta = (typeof RULE_DELTA_KINDS)[number];
 
 /**
- * Presentation-note detection, on EITHER schema (174-CONTEXT.md decision 12b) — a correctness
- * landmine, not a detail. `174-PROOF.md` section 1 measured the real archived fixtures directly:
- *
- *   - Zero `Visual (p.` lines exist on either reference game's LIVE side — both games' live
- *     slices predate Phase 170's `Derived`/`Visual` split entirely.
- *   - `one-two-punch`'s live side carries the pre-170 form instead: 5 `— diagram description`
- *     lines + 1 `— art` line out of 12 total `Derived (p.` lines. `seven`'s live side has 0 of
- *     either legacy qualifier out of 10 total `Derived (p.` lines.
- *   - The pass-2 (staged) side of BOTH games DOES carry real `Visual (p.N):` lines (10 in
- *     `seven`, 19 in `one-two-punch`) — confirming the two sides of every real pair are on
- *     DIFFERENT SCHEMAS.
- *   - A sweep for any third `— <qualifier>` form across all four fixture trees found only these
- *     two (`diagram description`, `art`) — no third legacy qualifier exists in the real data.
- *
- * A filter that knows only the new `Visual (p.N):` prefix reads the old side's diagram notes as
- * rule-bearing content, counts purely presentational differences as consequence differences, and
- * manufactures `sharper` verdicts from schema drift alone — landing directly on SC-2's 90%-
- * `cosmetic` bar as an apparent classifier failure when it is really this filter being wrong.
- *
- * Each entry is a regex SOURCE string (not a literal regex), driving `isPresentationLine` below
- * rather than being duplicated as an inline pattern at the call site.
- *
- * NOT DERIVED FROM `derived-line-pattern.ts`'s `ANNOTATION_CITATION_SOURCES` (177.1-01 finding,
- * recorded in that plan's SUMMARY): the two lists are shaped for genuinely different purposes and
- * are NOT element-wise equal. `ANNOTATION_CITATION_SOURCES` has exactly one bare entry per
- * annotation FAMILY (`Derived`, `Visual`, `Named-but-undefined`), citation body `\d+`, no
- * qualifier tolerance. This list instead has one entry per presentation-note SCHEMA VARIANT: two
- * of its three entries are both `Derived`-family (the pre-170 `— diagram description` / `— art`
- * qualifier forms), `Named-but-undefined` never appears at all (it is never a presentation note),
- * and every entry carries the `(?: \([^:]*\))?` qualifier-group tolerance WR-09 added. Deriving
- * this array mechanically from the family list would either drop the two `Derived` schema
- * variants or silently invent a `Named-but-undefined` presentation marker that has never existed
- * in real data — so this array keeps its own literal, on purpose, per 177.1-01 decision 8's
- * explicit "do not silently widen or narrow `isPresentationLine`'s behavior" instruction.
- *
- * SCHEMA-SYMMETRIC AND NESTING-TOLERANT (177-08, closing WR-09): the optional parenthetical
- * qualifier group is applied to all three markers identically — `^Visual \(p\.\d+\):` previously
- * lacked it, so `Visual (p.1) (Plan phase): ...` classified as rule-bearing while its `Derived`-
- * schema twin (`Derived (p.1) — art (Plan phase): ...`) correctly excluded, which is exactly the
- * dual-schema asymmetry this constant exists to eliminate. The qualifier body is also
- * `\([^:]*\)` rather than `\([^)]+\)`: a qualifier never contains the terminating colon, so this
- * tolerates a qualifier with its own nested parentheses (`— art (see fig. (a)):`), which `[^)]+`
- * could never match because it stops at the first `)`.
+ * A `Visual (p.N):` line, optionally qualified (`Visual (p.1) (Plan phase):`), describes a diagram
+ * or art, not a rule. The qualifier body is `[^:]*` so it may hold its own parentheses.
  */
-export const PRESENTATION_EXCLUSION_MARKERS = Object.freeze([
-  '^Visual \\(p\\.\\d+\\)(?: \\([^:]*\\))?:',
-  '^Derived \\(p\\.\\d+\\) — diagram description(?: \\([^:]*\\))?:',
-  '^Derived \\(p\\.\\d+\\) — art(?: \\([^:]*\\))?:',
-] as const);
+const VISUAL_NOTE_RE = /^Visual \(p\.\d+\)(?: \([^:]*\))?:/i;
 
-/**
- * True when `line` is a presentation note under EITHER schema (decision 12b). Driven entirely by
- * `PRESENTATION_EXCLUSION_MARKERS` — never a second, hand-written regex duplicating its shape.
- */
 export function isPresentationLine(line: string): boolean {
-  const trimmed = line.trim();
-  return PRESENTATION_EXCLUSION_MARKERS.some((source) => new RegExp(source, 'i').test(trimmed));
+  return VISUAL_NOTE_RE.test(line.trim());
 }
 
 /**
@@ -162,16 +111,11 @@ const CITATION_HEADER_RE = /^p\.\d+,.*:$/;
 
 /**
  * Returns `sliceText`'s content lines with blank lines, markdown headings (`#`), bare `p.N,`
- * citation headers, and presentation notes (either schema, per `isPresentationLine`) removed —
- * the rule-bearing content a caller counts or compares. `Derived (p.N):` lines that carry no
- * presentation qualifier remain and ARE counted (decision 12: `Derived` lines are rule-bearing
- * and compared; only the presentation-qualified subset is excluded).
+ * citation headers, and presentation notes (per `isPresentationLine`) removed — the
+ * rule-bearing content a caller counts or compares. `Derived (p.N):` lines remain and ARE counted.
  *
- * Line-based, not paragraph-based: this repo's transcription contract writes one rule-bearing
- * statement (a quoted sentence or a `Derived (p.N):` line) per raw line on the LIVE side, which is
- * what makes a plain per-line filter track the measured presentation-marker inventory (174-
- * PROOF.md section 1) — verified directly against `174-FIXTURES/one-two-punch/live/*.md` in this
- * file's test.
+ * Line-based, not paragraph-based: the transcription contract writes one rule-bearing statement
+ * (a quoted sentence or a `Derived (p.N):` line) per raw line.
  */
 export function ruleBearingLines(sliceText: string): string[] {
   return sliceText
@@ -655,7 +599,7 @@ async function resolveRunId(projectDir: string, runId?: string): Promise<string>
       );
     }
     // Only the named run: another run that cannot be read is no reason to refuse this one.
-    if (!(await exists(ledgerFilePath(projectDir, runId)))) throw new Error(await missingRunMessage(projectDir, runId));
+    if (!(await pathExists(ledgerFilePath(projectDir, runId)))) throw new Error(await missingRunMessage(projectDir, runId));
     return runId;
   }
   const latest = await latestRunId(projectDir);

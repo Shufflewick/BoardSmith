@@ -26,7 +26,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { SKILL_FILES, skillMarkdown } from '../skill-markdown.test-helper.js';
+import { SKILL_FILES, flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
 import.meta.glob(['../../../../scripts/ingest-harness/check.mjs', '../../cli.ts', '../../commands/dev.ts', '../../commands/ingest-archive.ts', '../../commands/init.ts']);
@@ -36,18 +36,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 /** Read a bs/ shared-reference file relative to this test file's directory. */
 function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
-}
-
-/**
- * Collapse all runs of whitespace to a single space.
- *
- * Skill text is hand-wrapped Markdown prose, so a canonical phrase like "legality, scoring,
- * or sequencing" legitimately wraps across a line break. Assert on the flattened text when
- * pinning a phrase, so the phrase stays pinned without pinning the line breaks around it —
- * otherwise a harmless re-wrap fails the suite and trains people to loosen the assertion.
- */
-function flat(text: string): string {
-  return text.replace(/\s+/g, ' ');
 }
 
 /**
@@ -867,16 +855,6 @@ describe('v4.9 INGEST-04 — INDEX.md header block (template fill)', () => {
     const ingestRules = read('ingest-rules.md');
     expect(ingestRules).not.toMatch(/^\s*-\s*`Edition:`/m);
     expect(ingestRules).not.toMatch(/^\s*-\s*`Source hash:`/m);
-  });
-
-  it('the command owns the header block, so no prose can drift it', () => {
-    // The four labels are emitted by src/cli/commands/ingest-archive.ts and pinned by its own
-    // test. Nothing here needs to instruct a session to type them correctly.
-    const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
-    for (const label of ['Edition:', 'Source:', 'Source hash:', 'Transcribed:']) {
-      expect(cmd, `ingest-archive must emit "${label}"`).toContain(label);
-    }
-    expect(cmd).toContain('not stated in the rulebook');
   });
 
   it('interview-fallback.md cites templates/INDEX.template.md and contains the same four header labels plus the interview-path not-applicable value', () => {

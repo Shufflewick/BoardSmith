@@ -110,8 +110,6 @@ export interface CatalogueOptions {
   tree: string;
   /** The folder holding one checkout per game. */
   catalogueRoot: string;
-  /** How many games validate at once. */
-  concurrency?: number;
   /**
    * Games not to run, each with the reason, which the report lists. Each must name a game the
    * catalogue would check, so a skip cannot outlive the game it was for.
@@ -550,8 +548,7 @@ async function runGames(
       }
       return exports.get(r.slug) as Promise<string>;
     };
-    const concurrency = options.concurrency ?? Math.max(1, Math.min(4, Math.floor(cpus().length / 2)));
-    await pooled(games, concurrency, async (game) => {
+    await pooled(games, Math.max(1, Math.min(4, Math.floor(cpus().length / 2))), async (game) => {
       let dir: string;
       try {
         // Settled, not all: a failed export must not let the work folder be removed under one still being written (#1801).

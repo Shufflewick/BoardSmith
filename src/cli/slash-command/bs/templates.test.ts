@@ -42,21 +42,13 @@ import {
 } from '../../commands/ledger-check.js';
 import { CHUNK_HEADINGS, chunkStructureProblems } from '../../commands/chunk-structure.js';
 import { tempTree } from '../../../testing/temp-tree.test-helper.js';
-import { skillMarkdown } from '../skill-markdown.test-helper.js';
+import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Read a bs/ shared-reference file relative to this test file's directory. */
 function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
-}
-
-/**
- * Collapse all runs of whitespace to a single space, so a pinned phrase stays pinned across a
- * hand-wrapped Markdown line break without also pinning where that break falls.
- */
-function flat(text: string): string {
-  return text.replace(/\s+/g, ' ');
 }
 
 /**

@@ -10,7 +10,7 @@ import {
 import { assertBareName } from '../lib/user-name.js';
 import { sha256Hex } from '../lib/hash.js';
 import { promises as fs } from 'node:fs';
-import { readIfExists } from '../lib/read-if-exists.js';
+import { pathExists, readIfExists } from '../lib/read-if-exists.js';
 import { basename, join, resolve } from 'node:path';
 import { styleText } from 'node:util';
 import { normalizeEdition } from './ingest-archive.js';
@@ -120,10 +120,6 @@ export interface VerificationScope {
   }>;
 }
 
-async function exists(path: string): Promise<boolean> {
-  return (await readIfExists(path, fs.stat)) !== undefined;
-}
-
 /**
  * Computes what scope a verification honestly has, from disk state alone.
  *
@@ -139,7 +135,7 @@ export async function computeVerificationScope(projectDir: string): Promise<Veri
   const dir = resolve(projectDir);
   const rulebookDir = designRulebookDir(dir);
 
-  if (!(await exists(rulebookDir))) {
+  if (!(await pathExists(rulebookDir))) {
     return { scope: SCOPE_CODE_ONLY, reason: 'no-rulebook-project' };
   }
 

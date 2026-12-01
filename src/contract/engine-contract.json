@@ -1,5 +1,5 @@
 {
-  "revision": 576,
+  "revision": 577,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4551,6 +4551,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/ui: useGameGrid and useHexGrid no longer return getChildrenAt, iterateCells, findCells, getKey or cellMap; useZoomPreview returns only previewState; ActionPanel no longer emits selectingElement or cancelSelection; FlyingCardsOverlay drops its getSuitSymbol and getSuitColor props (#1860)"
+    },
+    {
+      "revision": 577,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith CLI: the old 'Derived (p.N) — diagram description / — art' presentation form is no longer recognized, only 'Visual (p.N):'; doctor drops --quiet (#1861)"
     }
   ]
 }

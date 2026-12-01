@@ -512,7 +512,6 @@ export function createProgram(): Command {
     .option('--project <dir>', 'Project directory (defaults to cwd)')
     .option('--fix', 'Move misplaced files into place and install a missing or outdated ingest hook, instead of only reporting them')
     .option('--json', 'Emit JSON instead of human-readable output')
-    .option('--quiet', 'Suppress the human-readable report')
     .action(discardResult(doctorCommand));
 
   program

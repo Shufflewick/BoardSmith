@@ -1,4 +1,3 @@
-import { promises as fs } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import {
@@ -10,7 +9,7 @@ import {
 } from './verify-derive-check.js';
 import { DERIVED_LINE_RE } from './derived-line-pattern.js';
 import { isSameOrInside } from '../lib/path-inside.js';
-import { readIfExists } from '../lib/read-if-exists.js';
+import { isFile } from '../lib/read-if-exists.js';
 
 /**
  * `example-derivation.ts` — the ONE shared module both the build side (TEST-01, `build/test.md`)
@@ -297,14 +296,6 @@ const DIAGRAM_DESCRIPTION_HEADER_RE = /^Diagram description \(/i;
  * test through `annotationBody` (`verify-derive-check.ts`), never a second decoration-
  * normalization implementation.
  */
-/**
- * Whether an extraction line is a bare citation header: it names the page and section a quote
- * comes from and carries no content of its own, so it is never a worked example's own line.
- */
-export function isCitationHeaderLine(line: string): boolean {
-  return CITATION_HEADER_RE.test(annotationBody(line));
-}
-
 function isExtractionLine(line: string): boolean {
   const body = annotationBody(line);
   return (
@@ -515,10 +506,6 @@ type SpecifierTarget = { kind: 'rules'; file: ts.SourceFile } | { kind: 'package
 
 function toProjectRelativeModule(rules: RulesProgram, fileName: string): string {
   return relative(rules.projectDir, fileName).split(sep).join('/');
-}
-
-async function isFile(path: string): Promise<boolean> {
-  return (await readIfExists(path, fs.stat))?.isFile() ?? false;
 }
 
 /** The game's own compiler options, read from its `tsconfig.json` as `tsc` reads them. */

@@ -29,7 +29,6 @@ import {
   type EnumeratorReturn,
   type ReconcilerReturn,
 } from './verify-derive-check.js';
-import { PRESENTATION_EXCLUSION_MARKERS } from './verify-classify.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { archiveRulebookSource, designProjectFixtures } from './design-project.test-helper.js';
 
@@ -180,22 +179,10 @@ describe('VISUAL_LINE_RE is now exported (178-01 Task 3 — plan 178-02 needs it
   });
 });
 
-describe('PRESENTATION_EXCLUSION_MARKERS is unchanged by 178-01 (177.1-01 non-consolidation finding, source-assertion)', () => {
-  it('still has exactly the three pre-178 entries — Example is NOT folded into it', () => {
-    expect(PRESENTATION_EXCLUSION_MARKERS).toEqual([
-      '^Visual \\(p\\.\\d+\\)(?: \\([^:]*\\))?:',
-      '^Derived \\(p\\.\\d+\\) — diagram description(?: \\([^:]*\\))?:',
-      '^Derived \\(p\\.\\d+\\) — art(?: \\([^:]*\\))?:',
-    ]);
-  });
-});
-
 describe('enumerateDerivedLines — decoration tolerance (CR-01, silent-drop regression)', () => {
   it('never treats a Visual (p. line as a Derived line', () => {
     const slices = [{ path: 'rulebook/synthetic.md', text: 'Visual (p.5): some art description.' }];
-    const result = enumerateDerivedLines(slices);
-    expect(result.candidates).toHaveLength(0);
-    expect(result.excluded).toHaveLength(0);
+    expect(enumerateDerivedLines(slices)).toHaveLength(0);
   });
 
   it('a slice with three Derived lines — bare, blockquote-decorated, list-decorated — enumerates all three as candidates, not one', () => {
@@ -210,9 +197,7 @@ describe('enumerateDerivedLines — decoration tolerance (CR-01, silent-drop reg
         '- Derived (p.1): list-decorated, rule-bearing.',
       ].join('\n'),
     };
-    const { candidates, excluded } = enumerateDerivedLines([slice]);
-    expect(candidates.length + excluded.length).toBe(3);
-    expect(candidates).toHaveLength(3);
+    expect(enumerateDerivedLines([slice])).toHaveLength(3);
   });
 
   it('a `Derived (p.1, continues on p.2):` multi-page citation line is a candidate', () => {
@@ -221,7 +206,7 @@ describe('enumerateDerivedLines — decoration tolerance (CR-01, silent-drop reg
       path: 'rulebook/01-w.md',
       text: `p.1, X:\n"A real quoted sentence."\n\n${decoratedLine}`,
     };
-    const { candidates } = enumerateDerivedLines([slice]);
+    const candidates = enumerateDerivedLines([slice]);
     expect(candidates).toHaveLength(1);
     expect(candidates[0].text).toBe(decoratedLine);
   });

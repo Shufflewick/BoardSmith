@@ -6,9 +6,8 @@ Follow it exactly.
 
 This contract lives in its own file for the same reason
 `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/transcription-subagent.md` does: a paraphrase composed
-from memory silently drops the part that matters most. Here that part is the dual-schema
-exclusion rule below — omit it and every pre-Phase-170 diagram note on the live side gets read as
-a rule change. A summary of this contract is not a substitute for reading it — read this file
+from memory silently drops the part that matters most. Here that part is the presentation
+exclusion rule below — omit it and every `Visual` diagram note gets read as a rule change. A summary of this contract is not a substitute for reading it — read this file
 itself, in full, before classifying anything.
 
 ---
@@ -27,7 +26,7 @@ You composed this dispatch prompt instead of copying the pointer block from
 `${CLAUDE_SKILL_DIR}/../bs-shared/verify/classification-dispatch.md`. Re-read that file's
 "Dispatch" section and send the pointer block verbatim, including the token.
 
-A composed prompt cannot be trusted to carry the dual-schema exclusion rule or the
+A composed prompt cannot be trusted to carry the presentation exclusion rule or the
 consequence-vs-wording decision test intact — the token is proof this block was copied, not
 recalled, because it cannot be produced from memory.
 ```
@@ -54,43 +53,14 @@ given and nothing else — no other slice, no `INDEX.md`, no adjacent file in th
 
 ## What is rule-bearing, and what is excluded
 
-Not every line in a slice carries a rule. Before comparing anything, exclude presentation notes —
-on **either schema**:
+Not every line in a slice carries a rule. Before comparing anything, exclude presentation notes:
+lines starting `Visual (p.N):`, with or without a parenthetical qualifier naming which diagram
+they describe (`Visual (p.1) (Plan phase):`). They describe a diagram or art, not a rule. If the
+two sides describe the same diagram in entirely different wording, that is not a delta at all:
+both lines are excluded, and there is nothing left to compare at that point.
 
-- `Visual (p.N):` — the post-Phase-170 form.
-- `Derived (p.N) — diagram description:` — a pre-Phase-170 form.
-- `Derived (p.N) — art:` — the other pre-Phase-170 form.
-- `Derived (p.N) — diagram description (Plan phase):` — the same pre-Phase-170 form carrying a
-  parenthetical qualifier naming which diagram it describes. The qualifier's presence is what
-  makes the line presentation, not the exact wording after it — a real line reads:
-  `Derived (p.1) — diagram description (Plan phase): Two boxer cards are shown at top...`
-
-**Why both schemas are listed, not just the current one:** the two sides of a real pair are
-usually written under different contracts. The live side predates the Phase 170 `Derived`/`Visual`
-split entirely and writes every diagram or art observation as a qualified `Derived (p.N) —
-diagram description:` / `— art:` line, never as `Visual (p.N):`. The staged side, re-transcribed
-under the current contract, writes the same kind of observation as `Visual (p.N):`. A filter that
-only recognized `Visual (p.N):` would read the live side's diagram notes as rule-bearing content,
-compare them against the staged side's `Visual` line (which this filter would correctly exclude),
-and manufacture a `sharper` or `contradictory` verdict out of pure schema drift — a difference in
-which contract each pass was transcribed under, not a difference in what the rulebook says.
-
-**Worked example, quoted byte-identical from the real archived fixture**
-(`174-FIXTURES/one-two-punch/live/01-setup-and-round-structure.md`):
-
-```
-Derived (p.1) — diagram description: A layout diagram of the ring showing three dashed-outline areas in a row, labeled left-to-right with downward arrows: "blue corner", "center ring", "red corner". The blue Boxer card sits in the blue corner box; the red Boxer card sits in the center ring box; the red corner box is empty. Around the diagram, face-up card illustrations are scattered representing discards/hand cards — a blue "RETREAT" card at upper right area, blue numbered action cards (showing large numerals) at left and lower-left, and a red "RETREAT" card at lower right. The diagram visually restates setup steps 3 and 5 (blue boxer in blue corner, red boxer in center ring, discarded Retreat/Punch cards).
-```
-
-This line is excluded from the rule delta **identically to a `Visual (p.1):` line** — it describes
-a diagram, not a rule, and the fact that it happens to sit under a `Derived` prefix (because it was
-transcribed before the `Visual` prefix existed) does not make it rule-bearing. If the staged side's
-corresponding pass-2 slice describes the same diagram under `Visual (p.1):` with entirely different
-wording, that is not a delta at all — both lines are excluded, and there is nothing left to compare
-at that point.
-
-**An unqualified `Derived (p.N):` line — no ` — diagram description` or ` — art` qualifier — stays
-rule-bearing and IS compared.** Only the qualified forms above, and `Visual (p.N):`, are excluded.
+**A `Derived (p.N):` line stays rule-bearing and IS compared.** Only `Visual (p.N):` lines are
+excluded.
 
 ---
 

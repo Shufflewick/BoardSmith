@@ -4,7 +4,6 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ANNOTATION_CITATION_RE,
-  ANNOTATION_CITATION_SOURCES,
   ANNOTATION_FAMILIES,
   ANNOTATION_VOCABULARY_RE,
   DERIVED_LINE_RE,
@@ -152,18 +151,6 @@ describe('annotationLineStartRe', () => {
   });
 });
 
-describe('ANNOTATION_CITATION_SOURCES', () => {
-  it('is frozen and has one entry per family (now four, 178-01 Task 3 adds Example), in bare citation-body shape', () => {
-    expect(Object.isFrozen(ANNOTATION_CITATION_SOURCES)).toBe(true);
-    expect(ANNOTATION_CITATION_SOURCES).toEqual([
-      '^Derived \\(p\\.\\d+\\):',
-      '^Visual \\(p\\.\\d+\\):',
-      '^Named-but-undefined \\(p\\.\\d+\\):',
-      '^Example \\(p\\.\\d+\\):',
-    ]);
-  });
-});
-
 describe('derived-line-pattern.ts leaf-module constraint', () => {
   // A module that imports nothing cannot close a cycle, so this one may import only such modules.
   it('imports nothing but utils/regexp.ts, which itself imports nothing', async () => {
@@ -191,11 +178,8 @@ function stripComments(source: string): string {
 
 /**
  * Literal (non-regex, `.includes()`) signature snippets, one per hand-spelled shape this plan
- * eliminated. Deliberately NOT a substring check against `verify-classify.ts`'s
- * `PRESENTATION_EXCLUSION_MARKERS` — that array's citation body is `\d+` (not `[^)]*`) and every
- * entry carries a `(?: \([^:]*\))?` qualifier-group suffix the family-pattern shapes below never
- * have, so none of these three snippets appears in it (verified: 177.1-01 finding, recorded in
- * the plan SUMMARY as an intentional non-consolidation).
+ * eliminated. `verify-classify.ts`'s Visual note pattern has a `\d+` citation body and a
+ * qualifier group, a different shape, so none of these snippets appears in it.
  *
  * 1. The joint triple-alternation citation form (`ANY_ANNOTATION_LINE_RE`'s shape, formerly
  *    hand-spelled in both `verify-enumerate.ts` and the retired blind-derivation module).

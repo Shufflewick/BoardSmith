@@ -15,18 +15,13 @@ import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { SKILL_FILES, skillMarkdown } from '../skill-markdown.test-helper.js';
+import { SKILL_FILES, flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Read a bs/ file relative to this test file's directory. */
 function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
-}
-
-/** Collapse markdown line wrapping so a pinned phrase matches across a wrapped line. */
-function flat(text: string): string {
-  return text.replace(/\s+/g, ' ');
 }
 
 /**
