@@ -159,7 +159,7 @@ async function subSearchesOf(bot: MCTSBot<ChoiceGame>): Promise<SubSearch[]> {
 const ITERATIONS_PER_SUB_SEARCH = 8;
 const parallelBot = (seed?: string) => new MCTSBot(newGame(), ChoiceGame, 'choice', 1, {
   ...DIFFICULTY_PRESETS.hard,
-  iterations: DIFFICULTY_PRESETS.hard.parallel! * ITERATIONS_PER_SUB_SEARCH,
+  iterations: DIFFICULTY_PRESETS.hard.parallel * ITERATIONS_PER_SUB_SEARCH,
   timeout: Infinity,
   async: false,
   ...(seed === undefined ? {} : { seed }),
@@ -216,7 +216,7 @@ function newParityGame(): ParityGame {
 const PARITY_SEEDS = Array.from({ length: 20 }, (_, i) => `parity-${i}`);
 const parityConfig = {
   ...DIFFICULTY_PRESETS.hard,
-  iterations: DIFFICULTY_PRESETS.hard.parallel! * ITERATIONS_PER_SUB_SEARCH,
+  iterations: DIFFICULTY_PRESETS.hard.parallel * ITERATIONS_PER_SUB_SEARCH,
   timeout: Infinity,
   async: false,
 };
@@ -232,7 +232,7 @@ describe('parallel MCTS sub-search seeding (#329)', () => {
     const first = await subSearchesOf(parallelBot());
     const second = await subSearchesOf(parallelBot());
 
-    expect(first).toHaveLength(DIFFICULTY_PRESETS.hard.parallel!);
+    expect(first).toHaveLength(DIFFICULTY_PRESETS.hard.parallel);
     for (const sub of [...first, ...second]) expect(sub.seed).toBeUndefined();
 
     const states = [...first, ...second].map(sub => sub.rngState);
@@ -244,7 +244,7 @@ describe('parallel MCTS sub-search seeding (#329)', () => {
     const second = await subSearchesOf(parallelBot('fixture-7'));
     const other = await subSearchesOf(parallelBot('fixture-8'));
 
-    expect(first).toHaveLength(DIFFICULTY_PRESETS.hard.parallel!);
+    expect(first).toHaveLength(DIFFICULTY_PRESETS.hard.parallel);
     expect(second).toEqual(first);
     expect(new Set(first.map(sub => sub.rngState)).size).toBe(first.length);
     expect(other.map(sub => sub.rngState)).not.toEqual(first.map(sub => sub.rngState));
@@ -269,7 +269,7 @@ describe('parallel MCTS sub-search seeding (#329)', () => {
     for (const seed of PARITY_SEEDS) {
       // Each sub-search on its own, configured as playParallel configures it.
       const subs = await Promise.all(
-        Array.from({ length: DIFFICULTY_PRESETS.hard.parallel! }, (_, i) => new MCTSBot(
+        Array.from({ length: DIFFICULTY_PRESETS.hard.parallel }, (_, i) => new MCTSBot(
           newParityGame(), ParityGame, 'parity', 1,
           { ...parityConfig, iterations: ITERATIONS_PER_SUB_SEARCH, parallel: 1, seed: `${seed}-parallel-${i}` },
         ).playWithStats()),

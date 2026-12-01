@@ -363,11 +363,11 @@ export const DEFAULT_CONFIG: BotConfig = {
  * - Higher iterations explore more of the search space
  * - Timeout acts as safety net for large branching factors
  */
-export const DIFFICULTY_PRESETS: Record<string, Partial<BotConfig>> = {
+export const DIFFICULTY_PRESETS = {
   easy: { iterations: 100, playoutDepth: 2, timeout: 1000 },
   medium: { iterations: 300, playoutDepth: 3, timeout: 1500 },
   hard: { iterations: 500, playoutDepth: 4, timeout: 2000, parallel: 2 },
-};
+} satisfies Record<string, Partial<BotConfig>>;
 
 /**
  * Difficulty level type

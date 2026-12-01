@@ -6,7 +6,7 @@
  * runner is what owns seat handling and action history; `game.performAction`
  * takes a Player object rather than a seat and is not the seat-level API.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, expectTypeOf } from 'vitest';
 import {
   Game,
   Player,
@@ -93,6 +93,10 @@ describe('createBot', () => {
       expect(bot.config.iterations).toBe(DIFFICULTY_PRESETS[level].iterations);
       expect(bot.config.playoutDepth).toBe(DIFFICULTY_PRESETS[level].playoutDepth);
     }
+  });
+
+  it('names only the real presets as difficulty levels, so a misspelt one is a type error', () => {
+    expectTypeOf<Parameters<typeof createBot>[4]>().toEqualTypeOf<'easy' | 'medium' | 'hard' | number | undefined>();
   });
 
   it('defaults to the medium preset', () => {

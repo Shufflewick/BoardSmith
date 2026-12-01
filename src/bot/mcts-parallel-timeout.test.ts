@@ -46,7 +46,7 @@ describe('parallel MCTS time budget (#634)', () => {
   it('finishes a hard move within the preset\'s timeout', async () => {
     const step = 10;
     const clock = installFakeClock(step);
-    const timeout = DIFFICULTY_PRESETS.hard.timeout!;
+    const timeout = DIFFICULTY_PRESETS.hard.timeout;
     const bot = new MCTSBot(newGame(), ChoiceGame, 'choice', 1, { ...DIFFICULTY_PRESETS.hard, async: false });
 
     const start = clock.now();
