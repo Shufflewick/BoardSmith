@@ -38,7 +38,6 @@ function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
 }
 
-/** Collapse all runs of whitespace to a single space, so a pinned phrase survives hand-wrapping. */
 /** Strip HTML/Markdown comment lines before scanning for forbidden vocabulary, so a comment
  * mentioning a forbidden word in passing cannot self-invalidate the absence gate. */
 function stripComments(text: string): string {

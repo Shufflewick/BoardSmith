@@ -29,7 +29,6 @@
  * `trace-check.ts` pin.
  */
 
-import { promises as fs } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import {
   type Finding,
@@ -39,7 +38,7 @@ import {
 } from './build-manifest.js';
 import { readChunkMdIfExists, requireChunkSlugs } from '../lib/project-paths.js';
 import { gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
-import { pathExists, readIfExists } from '../lib/read-if-exists.js';
+import { pathExists } from '../lib/read-if-exists.js';
 import { projectDirOption } from '../lib/user-path.js';
 
 /**

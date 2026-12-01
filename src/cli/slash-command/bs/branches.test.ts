@@ -8,7 +8,7 @@
  * the next piece starts. This file pins that rule and that each point where a piece ends cites it.
  */
 import { describe, expect, it } from 'vitest';
-import { flat, says, section, skillMarkdown } from '../skill-markdown.test-helper.js';
+import { says, section, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const read = (file: string) => skillMarkdown(`bs/${file}`);
 const RULE = '"Branches and Landing"';

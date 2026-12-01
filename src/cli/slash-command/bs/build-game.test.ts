@@ -24,7 +24,6 @@ function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
 }
 
-/** Collapse markdown line wrapping so a pinned phrase matches across a wrapped line. */
 /**
  * The BoardSmith repository a filing is posted to. Pinned as a constant because it appears in
  * both the reference file's `gh` commands and its designer-facing fallback URL; a typo in either

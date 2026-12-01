@@ -78,7 +78,7 @@ import { NUMBERED_LEDGER_SPECS, provisionalHeadings, provisionalReferences } fro
 import { checkCrossChunkLedger } from './cross-chunk.js';
 import { type VerifyLookup, type VerifyOnFile, checkRunLogRoles, reviewRoundVerifies, runLogEntries } from '../lib/run-log-roles.js';
 import { readVerifyResult, verifyResultPath, verifyResultsDir } from '../lib/verify-result.js';
-import { isFile, readIfExists, readListedText } from '../lib/read-if-exists.js';
+import { isFile, readListedText } from '../lib/read-if-exists.js';
 import { readProjectConfig } from '../lib/agent-roles.js';
 import { projectDirOption } from '../lib/user-path.js';
 

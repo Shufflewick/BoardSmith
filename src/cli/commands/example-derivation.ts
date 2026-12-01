@@ -1,4 +1,3 @@
-import { promises as fs } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import {
@@ -10,7 +9,7 @@ import {
 } from './verify-derive-check.js';
 import { DERIVED_LINE_RE } from './derived-line-pattern.js';
 import { isSameOrInside } from '../lib/path-inside.js';
-import { isFile, readIfExists } from '../lib/read-if-exists.js';
+import { isFile } from '../lib/read-if-exists.js';
 
 /**
  * `example-derivation.ts` — the ONE shared module both the build side (TEST-01, `build/test.md`)

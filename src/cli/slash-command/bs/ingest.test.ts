@@ -39,14 +39,6 @@ function read(relativePath: string): string {
 }
 
 /**
- * Collapse all runs of whitespace to a single space.
- *
- * Skill text is hand-wrapped Markdown prose, so a canonical phrase like "legality, scoring,
- * or sequencing" legitimately wraps across a line break. Assert on the flattened text when
- * pinning a phrase, so the phrase stays pinned without pinning the line breaks around it —
- * otherwise a harmless re-wrap fails the suite and trains people to loosen the assertion.
- */
-/**
  * Sketch-level tail-entry marker (em-dash, not hyphen). Byte-identical across
  * state-machine.md, SKETCH.template.md, and any ingest reference file that
  * quotes it (e.g. sketch-derivation.md's 2-3-chunk detail cap explanation).

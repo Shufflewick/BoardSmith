@@ -52,10 +52,6 @@ function read(relativePath: string): string {
 }
 
 /**
- * Collapse all runs of whitespace to a single space, so a pinned phrase stays pinned across a
- * hand-wrapped Markdown line break without also pinning where that break falls.
- */
-/**
  * The status enum values, in order — single source of truth for this suite.
  * Both pinned lines below are derived from this array so the enum cannot
  * drift between state-machine.md and CHUNK.template.md without a test edit.
