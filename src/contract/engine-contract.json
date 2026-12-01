@@ -1,5 +1,5 @@
 {
-  "revision": 585,
+  "revision": 586,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4623,6 +4623,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "Bot difficulty is typed as the preset names (easy, medium, hard), so a misspelt level is a type error instead of a silent fallback to defaults (#1868)"
+    },
+    {
+      "revision": 586,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "The CLI refuses stray words after a command, and evolve-bot-weights points at npx boardsmith claude."
     }
   ]
 }
