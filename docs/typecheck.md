@@ -60,6 +60,13 @@ TypeScript source: `exports` points `types` and `import` straight at
 `boardsmith publish` requires) compiles these files. An error here is an error
 in every game.
 
+`vueCompilerOptions.checkUnknownProps` makes a prop a component does not
+declare a type error (#1862). Without it Vue drops the value onto the root
+element as a DOM attribute, which is how ActionPanel carried a stale `:players`
+binding until #1860. An attribute a component means to take, such as a `title`
+or a `data-testid`, is declared as a prop or set inside the component. A game's
+tsconfig does not carry this option.
+
 ## What it does NOT cover
 
 - **The `.mjs` scripts** under `scripts/` and `bin/`. They are JavaScript and

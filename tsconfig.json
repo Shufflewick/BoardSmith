@@ -25,6 +25,10 @@
     "jsx": "preserve",
     "noEmit": true
   },
+  // A prop a component does not declare is a type error, not a stray DOM attribute (#1862).
+  "vueCompilerOptions": {
+    "checkUnknownProps": true
+  },
   // The whole package: every `.ts` and `.vue` under src/ (tests included), the
   // documentation tests, and the vitest config. `vue-tsc` checks `.vue` SFC
   // scripts AND templates; plain `tsc` sees neither.

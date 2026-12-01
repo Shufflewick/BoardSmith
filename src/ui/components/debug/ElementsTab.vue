@@ -95,7 +95,7 @@ async function copyElementToClipboard(element: GroupedElement) {
           <DebugSearchInput
             v-model="elementSearchQuery"
             placeholder="Search elements..."
-            aria-label="Search elements"
+            label="Search elements"
           />
         </div>
 

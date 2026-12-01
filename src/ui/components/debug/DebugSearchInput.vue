@@ -12,7 +12,8 @@
 defineProps<{
   modelValue: string;
   placeholder?: string;
-  ariaLabel?: string;
+  /** The box's accessible name. */
+  label?: string;
 }>();
 
 defineEmits<{ 'update:modelValue': [value: string] }>();
@@ -24,7 +25,7 @@ defineEmits<{ 'update:modelValue': [value: string] }>();
     class="search-input"
     :value="modelValue"
     :placeholder="placeholder"
-    :aria-label="ariaLabel"
+    :aria-label="label"
     @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"
   />
 </template>

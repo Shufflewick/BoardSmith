@@ -289,7 +289,7 @@ defineExpose({ clearHistory, copyHistory, hasMessages, scrollToNewest });
 <template>
   <!-- Standing inline log inside the players panel. Always shown (no collapse);
        hide it by collapsing the sidebar rail / mobile strip. -->
-  <div class="game-history">
+  <div class="game-history" data-testid="bs-log">
     <!-- Header: minimal Slate seclabel (uppercase mono) + copy-entire-log button -->
     <div class="history-header">
       <span class="header-title">Log</span>

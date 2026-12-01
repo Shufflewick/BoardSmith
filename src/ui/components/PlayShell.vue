@@ -554,7 +554,6 @@ const mobileToggleLabel = computed(() => {
             :message-offset="messageOffset"
             :empty-text="logEmptyText"
             class="sidebar-history"
-            data-testid="bs-log"
           />
         </div>
       </aside>
@@ -686,7 +685,6 @@ const mobileToggleLabel = computed(() => {
                  operable control. -->
             <slot name="action-panel" :board-failed="boardFailed">
               <ActionPanel
-                data-testid="bs-action-panel"
                 :available-actions="availableActions"
                 :action-metadata="actionMetadata"
                 :is-action-help-visible="isActionHelpVisible"

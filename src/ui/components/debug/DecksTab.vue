@@ -153,7 +153,7 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
       <DebugSearchInput
         v-model="deckSearchQuery"
         placeholder="Search decks or cards..."
-        aria-label="Search decks or cards"
+        label="Search decks or cards"
       />
     </div>
 
@@ -205,10 +205,10 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
             <span class="deck-name">{{ deck.name }}</span>
             <span class="deck-count">[{{ deck.cards.length }} cards]</span>
             <div class="deck-actions" @click.stop>
-              <DebugButton size="small" class="deck-action-btn" @click="shuffleDeck(deck.id)" :disabled="editsOff" title="Shuffle deck" aria-label="Shuffle deck" >
+              <DebugButton size="small" class="deck-action-btn" @click="shuffleDeck(deck.id)" :disabled="editsOff" title="Shuffle deck" label="Shuffle deck" >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
               </DebugButton>
-              <DebugButton size="small" class="deck-action-btn" @click="copyDeckToClipboard(deck)" title="Copy deck JSON" aria-label="Copy deck JSON" >
+              <DebugButton size="small" class="deck-action-btn" @click="copyDeckToClipboard(deck)" title="Copy deck JSON" label="Copy deck JSON" >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
               </DebugButton>
             </div>
