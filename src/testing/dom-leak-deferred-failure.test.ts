@@ -24,6 +24,7 @@
  *      nothing -- so a fix that raises to the caller AND still leaks a stray
  *      rejection is caught too.
  */
+import { setImmediate } from 'node:timers/promises';
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, onMounted, type PropType } from 'vue';
 
@@ -53,10 +54,10 @@ function unhandledRejections(): { seen: unknown[]; stop: () => void } {
   return { seen, stop: () => process.off('unhandledRejection', onRejection) };
 }
 
-/** Let anything the mount deferred actually arrive, so a leak has a chance to
- *  be recorded before a case asserts that nothing leaked. */
+/** One event-loop turn: Node reports a microtask's unhandled rejection before
+ *  it ends, so a leak is recorded before a case asserts that nothing leaked. */
 async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await setImmediate();
 }
 
 /**
