@@ -31,7 +31,7 @@ import {
 ### Session Host
 
 - `SnapshotSessionHost` - Holds one game's snapshot, runs ops on it through an `executeOp` adapter, publishes views and drives bot seats
-- `SnapshotSessionAdapters` - What a host is built with: `playerCount`, `executeOp`, `record`, `push`, and optionally `persist`, `onPersistenceError`, `onBackgroundError`, `debug`, `teachingDisabled`, `hostWork`
+- `SnapshotSessionAdapters` - What a host is built with: `playerCount`, `executeOp`, `record`, `push`, and optionally `persist`, `onBackgroundError`, `debug`, `teachingDisabled`, `hostWork`
 - `SnapshotHostState` - The durable state a host hands `persist`: `snapshot` and `pendingStates`
 - `HostRestore` - What `SnapshotSessionHost.restore` takes: the durable state, the last views and the bot roster
 - `BotSeat` - A seat a bot plays, and how strongly: `{ seat, level? }`
@@ -60,10 +60,6 @@ Node, and `boardsmith/session` also runs on Workers and in browsers.
 - `parseGameOptionList()` - Reads `boardsmith.json`'s `gameOptions` list, the one place a game declares its options, into the declarations keyed by id that `selectGameOptions` takes. Refuses an entry with no `id`, an id declared twice, an option with no `default` or one its declaration refuses. A host reading a manifest's `gameOptions` uses it too
 
 The rules `boardsmith build` publishes carry the whole list on their `gameDefinition`, designer-only options included, so `executeOp`'s `start` fills every declared option the host did not pass with its default; that is how a designer-only option, which no manifest lists, reaches its default on a platform.
-
-### Player Colors
-
-- `createColorOption()` - Create a color player option; always the engine's `DEFAULT_COLOR_PALETTE` with its names, labelled "Color"; it takes no arguments. A game's own colours go only in `boardsmith.json`'s `colorPalette`, and `boardsmith dev` refuses a code-declared `color` option whose list differs from what the lobby offers
 
 ### Executor Op Contract
 

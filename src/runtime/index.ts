@@ -19,14 +19,10 @@ export {
 // Game runner (runtime-specific)
 export {
   GameRunner,
-  describeCheckpointAbsence,
-  restoreEarlierSnapshot,
   type GameRunnerOptions,
   type CheckpointPolicy,
   type RunnerCheckpointPolicy,
   type UndoPolicy,
-  type RandomnessPolicy,
-  type RestorePolicies,
   type ActionExecutionResult,
 } from './runner.js';
 

@@ -33,7 +33,6 @@ class AudioService {
   private volume: number = 0.5;
   private turnSoundUrl: string | null = null;
   private audioElement: HTMLAudioElement | null = null;
-  private initialized: boolean = false;
   private listeners = new Set<() => void>();
 
   /**
@@ -77,7 +76,6 @@ class AudioService {
       this.audioElement?.pause();
       this.audioElement = new Audio(url);
       this.audioElement.volume = this.volume;
-      this.initialized = true;
     }
   }
 
@@ -86,14 +84,7 @@ class AudioService {
    */
   async playTurnSound(): Promise<void> {
     if (!this.enabled) return;
-    if (!this.turnSoundUrl) return; // No sound URL configured
-
-    // Lazy init if not already done
-    if (!this.initialized && this.turnSoundUrl) {
-      this.setTurnSoundUrl(this.turnSoundUrl);
-    }
-
-    if (!this.audioElement) return;
+    if (!this.audioElement) return; // No sound URL configured
 
     try {
       // Reset to start if already playing

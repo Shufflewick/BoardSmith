@@ -224,22 +224,10 @@ const HOST_ONLY_OP_TYPES: ReadonlySet<Op['type']> = new Set(
   (Object.keys(OP_SENDER) as Op['type'][]).filter((type) => OP_SENDER[type] === 'host'),
 );
 
-/**
- * Consecutive persist() failures before `persistenceHealthy` flips false
- * (ERR-03).
- */
-const PERSISTENCE_UNHEALTHY_THRESHOLD = 3;
-
 /** What follows from a failure of the work a move started: the move itself stands. */
 const AFTER_MOVE_FAILURE =
   'That move was made and published. The bots and heatmaps are brought up to date again on the ' +
   'next move, roster change or resume.';
-
-/** A single captured persistence failure. Never carries a stack trace or file paths (T-126-05). */
-export interface PersistenceErrorEntry {
-  message: string;
-  timestamp: number;
-}
 
 /**
  * The engine's AUTHORITATIVE answer to "whose move is it, and in which turn?",
@@ -518,17 +506,6 @@ export interface SnapshotSessionAdapters {
    */
   persist?: (state: SnapshotHostState) => void | Promise<void>;
   /**
-   * Injectable hook invoked whenever `persist()` fails (ERR-03). Never
-   * rethrown — a throwing hook is swallowed and echoed via `console.error`
-   * so it can never crash gameplay (T-126-06).
-   *
-   * @param error Sanitized `{message, timestamp}` — never a stack trace (T-126-05).
-   * @param consecutiveFailures Running count of consecutive persist failures.
-   * @param healthy Current `persistenceHealthy` value, so consumers can
-   *   escalate severity without recomputing it themselves.
-   */
-  onPersistenceError?: (error: PersistenceErrorEntry, consecutiveFailures: number, healthy: boolean) => void;
-  /**
    * Called for a failure of the work a move starts and does not wait for
    * (#698): the bot run it wakes, the bots' moves, and the heatmap refresh
    * after them. The move itself was made, published and persisted, and its
@@ -657,10 +634,6 @@ export class SnapshotSessionHost {
    */
   private opChain: Promise<unknown> = Promise.resolve();
 
-  // Persistence health (ERR-03): see lastPersistenceError / persistenceHealthy.
-  private lastPersistenceErrorEntry: PersistenceErrorEntry | null = null;
-  private persistenceConsecutiveFailures = 0;
-
   // Transient teaching state — persists between ops, merged into every seat's
   // view after the executor built it (mergeTransientState).
   transientTeachingState = new Map<number, {
@@ -773,68 +746,6 @@ export class SnapshotSessionHost {
 
   constructor(private readonly adapters: SnapshotSessionAdapters) {
     this.hostWork = adapters.hostWork ?? runsAtOnce;
-  }
-
-  /**
-   * Most recent sanitized persist() failure (ERR-03), or `null` if no persist
-   * has ever failed. Never contains a stack trace or file paths (T-126-05).
-   */
-  get lastPersistenceError(): PersistenceErrorEntry | null {
-    return this.lastPersistenceErrorEntry;
-  }
-
-  /**
-   * `false` once `PERSISTENCE_UNHEALTHY_THRESHOLD` consecutive persist()
-   * calls have failed; recovers to `true` on the very next success. Stays
-   * `true` forever when no `persist` adapter is configured (the dev host's
-   * default — apply()'s guard makes persistSafely a no-op in that case).
-   *
-   * Best-effort under concurrent callers (WR-01): `persistenceConsecutiveFailures`
-   * is incremented/reset around an unguarded `await op()` with no serialization
-   * queue, so if two `persistSafely` calls are ever in flight concurrently for the
-   * same host, a failing save's increment can be raced by an overlapping
-   * successful save's reset (or vice versa). In practice every known call site
-   * awaits `persistSafely` sequentially within a single op, so this is a
-   * documented limitation rather than an observed bug — not exact under a
-   * hypothetical caller that overlaps saves for the same session.
-   */
-  get persistenceHealthy(): boolean {
-    return this.persistenceConsecutiveFailures < PERSISTENCE_UNHEALTHY_THRESHOLD;
-  }
-
-  /**
-   * Runs `adapters.persist()` without ever letting it crash the caller
-   * (ERR-03 / T-126-03).
-   * On success, resets the consecutive-failure counter. On failure,
-   * increments it, records a sanitized lastPersistenceError, echoes via
-   * console.error, and invokes onPersistenceError (itself guarded so a
-   * throwing hook can never crash gameplay — T-126-06). No-ops entirely
-   * when no persist adapter is configured.
-   */
-  // NOTE (WR-01): no serialization guard around the counter increment/reset —
-  // see the `persistenceHealthy` doc comment for the concurrency caveat.
-  private async persistSafely(op: () => void | Promise<void>): Promise<void> {
-    try {
-      await op();
-      this.persistenceConsecutiveFailures = 0;
-    } catch (error) {
-      this.persistenceConsecutiveFailures++;
-      const entry: PersistenceErrorEntry = {
-        message: error instanceof Error ? error.message : String(error),
-        timestamp: Date.now(),
-      };
-      this.lastPersistenceErrorEntry = entry;
-      console.error(
-        `[SnapshotSessionHost] persist failed (${this.persistenceConsecutiveFailures} consecutive): ${entry.message}`
-      );
-      try {
-        this.adapters.onPersistenceError?.(entry, this.persistenceConsecutiveFailures, this.persistenceHealthy);
-      } catch (hookError) {
-        console.error(
-          `[SnapshotSessionHost] onPersistenceError hook threw: ${hookError instanceof Error ? hookError.message : String(hookError)}`
-        );
-      }
-    }
   }
 
   /**
@@ -1176,16 +1087,16 @@ export class SnapshotSessionHost {
   }
 
   /**
-   * Hand the whole durable state to the `persist` adapter. Routed through
-   * persistSafely (ERR-03): a persist() failure must never throw out of an op
-   * and must be observable via onPersistenceError / lastPersistenceError /
-   * persistenceHealthy. No-op when no persist adapter is configured (the dev
-   * host's default today).
+   * Hand the whole durable state to the `persist` adapter. A failed save is the
+   * platform's to report: it is logged and never throws out of an op, since the
+   * move it failed to save has already happened.
    */
   private async persistDurableState(): Promise<void> {
-    if (this.adapters.persist) {
-      const persist = this.adapters.persist;
-      await this.persistSafely(() => persist(this.durableState()));
+    if (!this.adapters.persist) return;
+    try {
+      await this.adapters.persist(this.durableState());
+    } catch (error) {
+      console.error(`[SnapshotSessionHost] persist failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

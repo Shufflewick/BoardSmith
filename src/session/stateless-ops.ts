@@ -23,14 +23,12 @@ import { learnerSeatRefusal, startTutorial } from '../engine/tutorial/start.js';
 import { executeDebugCommand, type GameCommand } from './debug-command.js';
 import {
   GameRunner,
-  restoreEarlierSnapshot,
-  describeCheckpointAbsence,
   type GameStateSnapshot,
   type CheckpointPolicy,
   type RunnerCheckpointPolicy,
   type UndoPolicy,
-  type RandomnessPolicy,
 } from '../runtime/index.js';
+import { restoreEarlierSnapshot, describeCheckpointAbsence, type RandomnessPolicy } from '../runtime/runner.js';
 import { snapshotTree } from '../engine/utils/index.js';
 import { createBot, parseBotLevel } from '../bot/index.js';
 import { searchSeat } from '../bot/seat-move.js';

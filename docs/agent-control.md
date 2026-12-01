@@ -556,47 +556,10 @@ export async function step(
 }
 ```
 
-### Persistence health: `onPersistenceError` / `lastPersistenceError` / `persistenceHealthy`
-
-`SnapshotSessionHost`, which every host runs, surfaces storage failures as
-**observable state**, not just a console log an agent can't see:
-
-<!-- typecheck: game src/host.ts -->
-```typescript
-import { SnapshotSessionHost, type SnapshotHostState, type SnapshotSessionAdapters } from 'boardsmith/session';
-
-export function startHost(
-  { executeOp, record, push }: SnapshotSessionAdapters,
-  storage: { put(state: SnapshotHostState): Promise<void> },
-): SnapshotSessionHost {
-  const host = new SnapshotSessionHost({
-    playerCount: 2,
-    executeOp,
-    record,
-    push,
-    persist: (state) => storage.put(state),
-    onPersistenceError: (error, consecutiveFailures, healthy) => {
-      // error: { message, timestamp } — message never contains a stack trace
-      // consecutiveFailures: running count since the last successful save
-      // healthy: flips false after 3 consecutive failures
-    },
-  });
-
-  host.lastPersistenceError; // most recent error, or null
-  host.persistenceHealthy;   // false once 3 consecutive saves have failed
-  return host;
-}
-```
-
-`persistenceHealthy` recovers to `true` on the very next successful save.
-An agent driving a long-running session should poll (or subscribe to)
-`persistenceHealthy` rather than assume every action silently persisted.
-
 ### `debug:logs` ring buffer
 
 The dev host's `debug:logs` WS op returns the captured server-side error/warning
-ring buffer (capped at the most recent 300 entries) — persistence errors
-(health-escalated), `OpResult.warnings`, uncaught request-boundary errors, and
+ring buffer (capped at the most recent 300 entries) — `OpResult.warnings`, uncaught request-boundary errors, and
 failures of the bot run a move woke (source `bot`, #698) all feed it, sourced by originating op name. The `DebugPanel`'s "Logs" tab
 polls this same op for a human-visible view; an agent can poll it directly
 via `createDevHostClient`'s `serverRequest`/dev-host WS surface for the same

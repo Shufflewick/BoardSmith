@@ -59,7 +59,6 @@ export {
 // ============================================
 
 export {
-  createColorOption,
   type ColorChoice,
   type ColorOptionDefinition,
 } from './colors.js';

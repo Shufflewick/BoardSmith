@@ -26,7 +26,8 @@ import {
 } from './dev.js';
 import { describeTableReload, tableShapeChange } from './dev-table-runtime.js';
 import { resolveColorOption, resolveDevPlayerOptions } from '../lib/player-options.js';
-import { createColorOption, type GameDefinition, type OpSuccess } from '../../session/index.js';
+import type { GameDefinition, OpSuccess } from '../../session/index.js';
+import { createColorOption } from '../../session/colors.js';
 import { deriveManifest } from './build.js';
 import { Game, Player } from '../../engine/index.js';
 import { hostHoldings } from '../dev-host/shutdown.js';

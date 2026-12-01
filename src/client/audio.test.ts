@@ -58,13 +58,11 @@ beforeEach(() => {
     enabled: boolean;
     volume: number;
     audioElement: unknown;
-    initialized: boolean;
     turnSoundUrl: string | null;
   };
   internals.enabled = true;
   internals.volume = 0.5;
   internals.audioElement = null;
-  internals.initialized = false;
   internals.turnSoundUrl = null;
 });
 

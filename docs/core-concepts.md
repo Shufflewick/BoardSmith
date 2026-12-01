@@ -993,7 +993,7 @@ players. Declare it in `boardsmith.json` like any option and mark it
 
 #### Player Options
 
-Per-player settings that appear for each player slot in the lobby. They can be declared here or in your `gameDefinition.playerOptions`; `boardsmith dev` and the published manifest both offer the two sets merged by key. A key declared in both must be declared the same in both, or `boardsmith dev` and `boardsmith build` refuse it, naming the key and both declarations. An id declared twice here is refused. A `color` option is never published: the lobby builds colour from `colorPalette` below, so a code-side `createColorOption()` is left out and a `color` entry here is refused. Each option must be one the platform's lobby can show: type `number`, `select`, `boolean` or `exclusive`, with a `default`; a `select` or `exclusive` also needs `choices` as `{ "value", "label" }` pairs. Dev and build refuse any other, by name.
+Per-player settings that appear for each player slot in the lobby. They can be declared here or in your `gameDefinition.playerOptions`; `boardsmith dev` and the published manifest both offer the two sets merged by key. A key declared in both must be declared the same in both, or `boardsmith dev` and `boardsmith build` refuse it, naming the key and both declarations. An id declared twice here is refused. A `color` option is never published: the lobby builds colour from `colorPalette` below, so a code-side `color` option is left out and a `color` entry here is refused. Each option must be one the platform's lobby can show: type `number`, `select`, `boolean` or `exclusive`, with a `default`; a `select` or `exclusive` also needs `choices` as `{ "value", "label" }` pairs. Dev and build refuse any other, by name.
 
 ```json
 {
@@ -1014,7 +1014,7 @@ Per-player settings that appear for each player slot in the lobby. They can be d
 
 #### Color Palette
 
-Custom player colors for the color picker, each `{ "id", "hex", "label" }`. If omitted, the engine's 16 named colours (`DEFAULT_COLOR_PALETTE`) are used. `createTestGame`, `createHeadlessSession`, `boardsmith validate`, `boardsmith simulate`, `boardsmith build` and `boardsmith evolve-bot-weights` seat players in it too, as the lobby does. A colour list declared in code (a `color` player option such as `createColorOption()`, or `gameDefinition.colorPalette`) is never published, so `boardsmith dev` refuses to start unless it matches exactly what the lobby will offer; declare custom colours in `boardsmith.json`'s `colorPalette` instead.
+Custom player colors for the color picker, each `{ "id", "hex", "label" }`. If omitted, the engine's 16 named colours (`DEFAULT_COLOR_PALETTE`) are used. `createTestGame`, `createHeadlessSession`, `boardsmith validate`, `boardsmith simulate`, `boardsmith build` and `boardsmith evolve-bot-weights` seat players in it too, as the lobby does. A colour list declared in code (a `color` player option or `gameDefinition.colorPalette`) is never published, so `boardsmith dev` refuses to start unless it matches exactly what the lobby will offer; declare custom colours in `boardsmith.json`'s `colorPalette` instead.
 
 ```json
 {

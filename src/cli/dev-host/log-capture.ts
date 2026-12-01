@@ -6,7 +6,7 @@
  * This module is confined to `src/cli/dev-host/` — the session layer must
  * NEVER import it (T-126-10). Session-layer error/health signals are surfaced
  * here only via callbacks the dev host itself supplies (e.g. the
- * `onPersistenceError` adapter built in bridge.ts's `createDevSession`).
+ * `onBackgroundError` adapter built in bridge.ts's `createDevSession`).
  *
  * Deliberately a plain capped array behind two functions, not a class — no
  * circular-buffer machinery, no global console monkey-patching (RESEARCH

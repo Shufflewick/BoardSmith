@@ -458,37 +458,13 @@ describe('dev host bridge', () => {
   // ── log-capture wiring (ERR-04) ──────────────────────────────────────────
   //
   // The dev-host ring buffer (log-capture.ts) is fed by three real sites:
-  // (1) the onPersistenceError adapter supplied by createDevSession,
+  // (1) the onBackgroundError adapter supplied by createDevSession,
   // (2) OpResult.warnings on a resolved op (dual-channel — Plan 126-03),
-  // (3) the bridge.ts:325 catch when a server_request throws.
+  // (3) the bridge.ts catch when a server_request throws.
 
   describe('log-capture wiring', () => {
     beforeEach(() => {
       clearEntries();
-    });
-
-    it('a persist() failure is captured via onPersistenceError, severity escalates with health', async () => {
-      const session = createDevSession({
-        debug: () => false,
-        playerCount: 1,
-        persist: () => {
-          throw new Error('disk full');
-        },
-        executeOp: (snap, pend, op) =>
-          executeOp(simpleGameDef, op.type === 'start' ? { ...gameOptions, playerCount: 1 } : { playerCount: 1 }, snap, pend, op),
-        postGameState: () => {},
-        postServerResponse: () => {},
-      });
-
-      await session.start(); // failure 1 (healthy)
-      await session.handleServerRequest(1, 'a1', 'action', { actionName: 'pass', args: {}, boundaryKey: boundaryKeyOfHost(session.host) }); // failure 2 (healthy)
-      await session.handleServerRequest(1, 'a2', 'action', { actionName: 'pass', args: {}, boundaryKey: boundaryKeyOfHost(session.host) }); // failure 3 (unhealthy)
-
-      const persistenceEntries = getEntries().filter((e) => e.source === 'persistence');
-      expect(persistenceEntries).toHaveLength(3);
-      expect(persistenceEntries[0]).toMatchObject({ severity: 'warning', message: 'disk full' });
-      expect(persistenceEntries[1]).toMatchObject({ severity: 'warning' });
-      expect(persistenceEntries[2]).toMatchObject({ severity: 'error' });
     });
 
     it("a bot run that throws after a move is captured as a 'bot' error, and the move's own reply is a success (#698)", async () => {
