@@ -23,7 +23,8 @@ import { join } from 'node:path';
 /**
  * The CLI commands that bundle a project's rules into a build directory of their own, and the runs
  * that keep work files in one: `verify` for its suite's report, `mutate` and
- * `test-step-check` for the mutation checks' generated vitest config, mutants and reports.
+ * `test-step-check` for the mutation checks' generated vitest config, mutants and reports, and
+ * `typecheck` for the tsconfig every vue-tsc run compiles (src/cli/lib/vue-tsc.ts).
  */
 type BuildingCommand =
   | 'add-ui'
@@ -35,7 +36,8 @@ type BuildingCommand =
   | 'evolve-bot-weights'
   | 'verify'
   | 'mutate'
-  | 'test-step-check';
+  | 'test-step-check'
+  | 'typecheck';
 
 /**
  * The name every build directory of `command` starts with, inside `.boardsmith/`. Each run's

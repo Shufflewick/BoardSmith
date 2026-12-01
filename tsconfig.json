@@ -25,7 +25,7 @@
     "jsx": "preserve",
     "noEmit": true
   },
-  // A prop a component does not declare is a type error, not a stray DOM attribute (#1862).
+  // So editors flag an undeclared component prop too; boardsmith typecheck forces it either way (#1862, #1863).
   "vueCompilerOptions": {
     "checkUnknownProps": true
   },
