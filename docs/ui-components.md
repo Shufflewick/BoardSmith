@@ -93,6 +93,15 @@ and the action bar's turn indicator, and it does not change when the running
 order rotates. Shape is the identity that survives colour-blindness and
 colourless games; it is never positional.
 
+A game's own board draws the same token with `PlayerToken` from `boardsmith/ui`,
+so a seat keeps its shape on the board too. Pass `seat` and `name`; `color`,
+`size` (px) and `glyph` (text in place of the name's letter, such as the seat
+number) are optional.
+
+```vue
+<PlayerToken :seat="owner.seat" :name="owner.name" :color="gameView.players[owner.seat - 1].color" :glyph="String(owner.seat)" :size="14" />
+```
+
 #### Keeping seat cards short
 
 Each seat card is a two-column grid: the identity token, then a name row, the

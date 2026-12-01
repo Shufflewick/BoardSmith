@@ -4,6 +4,8 @@
 export { default as GameShell } from './components/GameShell.vue';
 export { default as GameHistory } from './components/GameHistory.vue';
 export { default as PlayersPanel } from './components/PlayersPanel.vue';
+// A seat's identity token, so a custom board draws the same seat shape the shell does.
+export { default as PlayerToken } from './components/PlayerToken.vue';
 export { default as Toast } from './components/Toast.vue';
 
 // The one sanctioned path for game art: a missing or broken asset always shows
