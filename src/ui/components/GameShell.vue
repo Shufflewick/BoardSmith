@@ -492,12 +492,14 @@ const displayedPlayerAt = (seat: number) => {
 /**
  * Narrow an untyped host response into the result type its caller expects.
  *
- * Only `success` is normalized, by the one reader of a host reply (#1046).
+ * `success` and `error` are normalized by the one reader of a host reply (#1046),
+ * so a reason that is not text never reaches the player (#1860).
  * Everything else is passed through untouched so `followUp` — which chains the
  * next action, e.g. explore -> take equipment — survives.
  */
-function hostResult<T extends { success: boolean }>(raw: Record<string, unknown>): T {
-  return { ...raw, success: readHostReply(raw).accepted } as T;
+function hostResult<T extends { success: boolean; error?: string }>(raw: Record<string, unknown>): T {
+  const reply = readHostReply(raw);
+  return { ...raw, success: reply.accepted, error: reply.accepted ? undefined : reply.error } as T;
 }
 
 
