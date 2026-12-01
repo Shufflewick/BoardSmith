@@ -1,5 +1,9 @@
 # Migration Guide
 
+## `WorldMigrationHooks` is no longer exported from `boardsmith/world` (#1858)
+
+- Nothing a game calls takes or returns it. Type a migration as `WorldMigration`, which `worldMigration()` returns.
+
 ## Engine members, `dependentFilter`, `not` and `uniqueTrack` no caller used are removed (#1857)
 
 - `Player.hasElement(X, ...)`: use `player.my(X, ...) !== undefined`.
