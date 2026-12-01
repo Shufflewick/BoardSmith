@@ -6,7 +6,7 @@ There is one command, and this file states what it covers.
 boardsmith typecheck     # from the repository root
 ```
 
-It runs `vue-tsc --noEmit` over `tsconfig.json`, plus the one option below. Exit code 0 means clean. `main`
+It runs `vue-tsc --noEmit` over `tsconfig.json`, with the one option below forced on. Exit code 0 means clean. `main`
 has been at **zero errors** since #312 (2026-09-24), and the gates below keep
 it there.
 
@@ -68,7 +68,8 @@ binding until #1860. An attribute a component means to take, such as a `title`
 or a `data-testid`, is declared as a prop or set inside the component. The
 option is added in `src/cli/lib/vue-tsc.ts`, not read from
 `tsconfig.json`, so it applies in a game as much as here (#1863), and a
-`tsconfig.json` that sets it to `false` is refused.
+`tsconfig.json` that sets it to `false` is refused. This repository's
+`tsconfig.json` also sets it, only so editors flag the error too.
 
 ## What it does NOT cover
 
