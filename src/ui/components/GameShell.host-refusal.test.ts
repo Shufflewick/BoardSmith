@@ -193,3 +193,39 @@ describe('GameShell shows the host\'s reason for refusing a hint or heatmap (#95
     expect(shownToasts()).toEqual([['error', stale]]);
   });
 });
+
+describe('GameShell reads a refused action\'s reason as text only (#1860 review F1)', () => {
+  /** Seat 1 on move with `go` and `pass`, so the panel waits for a click. */
+  async function mountOnMove() {
+    const posted = enterIframe();
+    const wrapper = mountPlatformShell();
+    mounted.push(wrapper);
+    await nextTick();
+    fromHost({ type: 'init', seat: 1 });
+    fromHost({
+      type: 'game_state',
+      view: {
+        flowState: { currentPlayer: 1, awaitingInput: true, availableActions: ['go', 'pass'] },
+        state: {
+          view: {},
+          players: [{ name: 'P1', seat: 1 }, { name: 'P2', seat: 2 }],
+          currentPlayer: 1,
+          isMyTurn: true,
+          availableActions: ['go', 'pass'],
+          actionMetadata: { go: { name: 'go', prompt: 'Go', selections: [] }, pass: { name: 'pass', prompt: 'Pass', selections: [] } },
+        },
+      },
+      winners: [],
+    });
+    await flushPromises();
+    return { wrapper, answer: answerer(posted) };
+  }
+
+  it('shows the generic failure, never the garbage, when the host\'s reason is not text', async () => {
+    const { wrapper, answer } = await mountOnMove();
+    await wrapper.find('#bs-actionbar .action-panel-root').findAll('button').find((b) => b.text().includes('Go'))!.trigger('click');
+    answer('action', { success: false, error: { code: 'X' } });
+    await flushPromises();
+    expect(shownToasts()).toEqual([['error', 'Action failed']]);
+  });
+});

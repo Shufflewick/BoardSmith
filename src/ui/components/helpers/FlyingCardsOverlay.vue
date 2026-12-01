@@ -34,7 +34,7 @@ import { DEFAULT_COLOR_PALETTE } from '../../../engine/element/seat-defaults.js'
 import { GAME_CONTEXT_KEYS } from '../../composables/useGameContext.js';
 import { seatDisplay } from '../../seat-display.js';
 import { isUrlImage, isSpriteImage, getImageSrc, getSpriteStyle } from '../../utils/image.js';
-import { getSuitSymbol as defaultSuitSymbol, getSuitColor as defaultSuitColor } from '../../composables/useCardDisplay.js';
+import { getSuitSymbol, getSuitColor } from '../../composables/useCardDisplay.js';
 import { syncReducedMotionClass } from '../../composables/reducedMotion.js';
 
 syncReducedMotionClass();
@@ -42,10 +42,6 @@ syncReducedMotionClass();
 defineProps<{
   /** Array of flying cards from useFlyingElements composable */
   flyingCards: readonly FlyingCard[];
-  /** Optional custom card renderer slot data */
-  getSuitSymbol?: (suit: string) => string;
-  /** Optional custom suit color */
-  getSuitColor?: (suit: string) => string;
 }>();
 
 // The shell's players, for each seat's resolved colour; none outside a shell.
@@ -107,7 +103,7 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
             <div
               class="card-face card-front"
               :class="{ 'has-image': card.cardData.faceImage }"
-              :style="{ color: (getSuitColor || defaultSuitColor)(card.cardData.suit || '') }"
+              :style="{ color: getSuitColor(card.cardData.suit || '') }"
             >
               <!-- URL image -->
               <img
@@ -124,7 +120,7 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
               ></div>
               <template v-else>
                 <span class="rank">{{ card.cardData.rank }}</span>
-                <span class="suit">{{ (getSuitSymbol || defaultSuitSymbol)(card.cardData.suit || '') }}</span>
+                <span class="suit">{{ getSuitSymbol(card.cardData.suit || '') }}</span>
               </template>
             </div>
             <!-- Back face -->

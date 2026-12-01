@@ -492,12 +492,14 @@ const displayedPlayerAt = (seat: number) => {
 /**
  * Narrow an untyped host response into the result type its caller expects.
  *
- * Only `success` is normalized, by the one reader of a host reply (#1046).
+ * `success` and `error` are normalized by the one reader of a host reply (#1046),
+ * so a reason that is not text never reaches the player (#1860).
  * Everything else is passed through untouched so `followUp` — which chains the
  * next action, e.g. explore -> take equipment — survives.
  */
-function hostResult<T extends { success: boolean }>(raw: Record<string, unknown>): T {
-  return { ...raw, success: readHostReply(raw).accepted } as T;
+function hostResult<T extends { success: boolean; error?: string }>(raw: Record<string, unknown>): T {
+  const reply = readHostReply(raw);
+  return { ...raw, success: reply.accepted, error: reply.accepted ? undefined : reply.error } as T;
 }
 
 
@@ -1298,16 +1300,11 @@ watch(
 // null-clear lastError between attempts, so a retried IDENTICAL failure leaves
 // the string unchanged and a watch on lastError would silently drop the retry's
 // toast. errorTick bumps on every failure; the message is read from lastError.
-// Never render undefined/[object Object]/.stack — lastError is always either
-// an engine/server error string or the UIX-01 fallback copy below.
 watch(actionController.errorTick, () => {
   const err = actionController.lastError.value;
   if (!err) return;
-  const text = typeof err === 'string' && err.length > 0
-    ? err
-    : `${actionController.currentAction.value ?? 'Action'} failed — try again or check the current selection.`;
-  toastError(text);
-  announcer.announce(text, { assertive: true });
+  toastError(err);
+  announcer.announce(err, { assertive: true });
 }, { immediate: false });
 
 // A hold cancelling the open action is this screen's own state, not a failure, so it is a notice (#1461).
@@ -1679,7 +1676,6 @@ defineExpose({
             :action-metadata="gatedActionMetadata"
             :is-action-help-visible="isActionHelpVisible"
             :disabled-actions="gatedDisabledActions"
-            :players="players"
             :is-my-turn="gatedIsMyTurn"
             :completed="myCompleted"
             :can-undo="gatedCanUndo"

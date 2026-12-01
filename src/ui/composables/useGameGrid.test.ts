@@ -141,7 +141,6 @@ describe('useGameGrid', () => {
 
   it('keys every cell by row and column', () => {
     const board = grid(gameView(SQUARES));
-    expect(board.getKey(1, 2)).toBe('1-2');
     expect(board.grid.value.size).toBe(4);
     expect(board.getCellAt(1, 0)?.name).toBe('1-0');
   });
@@ -179,15 +178,6 @@ describe('useGameGrid', () => {
     expect(grid(view).getChildAt(0, 1, 'Pawn')).toBeUndefined();
   });
 
-  it('finds every piece of a given class on a square', () => {
-    const view = gameView([square(0, 0, [piece('Chip', 1), piece('Chip', 2), piece('King', 3)])]);
-    expect(grid(view).getChildrenAt(0, 0, 'Chip').map((c) => c.id)).toEqual([1, 2]);
-  });
-
-  it('returns an empty child list for an empty square', () => {
-    expect(grid(gameView(SQUARES)).getChildrenAt(9, 9, 'Pawn')).toEqual([]);
-  });
-
   it('converts notation both ways using the board configuration', () => {
     const board = grid(gameView(SQUARES), { rows: 4, cols: 4, rowZeroAtTop: true });
     expect(board.toNotation(0, 0)).toBe('a4');
@@ -206,23 +196,6 @@ describe('useGameGrid', () => {
     expect(board.toNotation(0, 27)).toBe('ab4');
     expect(board.fromNotation('ab4')).toEqual({ row: 0, col: 27 });
     expect(board.fromNotation('a1zz')).toBeNull();
-  });
-
-  it('iterates every mapped cell with its key', () => {
-    expect([...grid(gameView(SQUARES)).iterateCells()].map(([key]) => key).sort())
-      .toEqual(['0-0', '0-1', '1-0', '1-1']);
-  });
-
-  it('finds cells matching a coordinate predicate', () => {
-    const board = grid(gameView(SQUARES));
-    expect(board.findCells((_cell, row) => row === 0)).toHaveLength(2);
-    expect(board.findCells(() => false)).toEqual([]);
-  });
-
-  it('hands the parsed coordinates to the predicate', () => {
-    const seen: Array<[number, number]> = [];
-    grid(gameView(SQUARES)).findCells((_c, row, col) => { seen.push([row, col]); return false; });
-    expect(seen.sort()).toEqual([[0, 0], [0, 1], [1, 0], [1, 1]]);
   });
 
   it('bounds-checks against the configured board size', () => {
@@ -244,6 +217,6 @@ describe('useGameGrid', () => {
     const board = grid(null);
     expect(board.grid.value.size).toBe(0);
     expect(board.getCellAt(0, 0)).toBeUndefined();
-    expect(board.getChildrenAt(0, 0, 'Pawn')).toEqual([]);
+    expect(board.getChildAt(0, 0, 'Pawn')).toBeUndefined();
   });
 });

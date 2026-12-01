@@ -266,30 +266,6 @@ describe('ActionPanel UIX-01 — no direct toast on rejected actions (GameShell 
     expect(executeMock).toHaveBeenCalledWith('testAction', {});
     expect(mockToast.error).not.toHaveBeenCalled();
   });
-
-  it('executeAction finally still emits cancelSelection on a rejected action (behavior preserved, no boardInteraction provider needed)', async () => {
-    const controller = stubActionController({
-      execute: vi.fn().mockResolvedValue({ success: false, error: 'Not your turn.' }),
-    });
-
-    const wrapper = mount(ActionPanel, {
-      global: { provide: { [GAME_CONTEXT_KEYS.actionController as symbol]: controller } },
-      props: {
-        availableActions: ['testAction'],
-        isMyTurn: true,
-      },
-    });
-
-    const actionBtn = wrapper.find('.action-btn');
-    await actionBtn.trigger('click');
-    await Promise.resolve();
-
-    // finally's boardInteraction?.clear() is a no-op with no provider (optional
-    // chaining), but emit('cancelSelection') must still fire — proving the
-    // finally block runs even though the empty catch swallows nothing here
-    // (execute() resolves, it doesn't throw).
-    expect(wrapper.emitted('cancelSelection')).toBeTruthy();
-  });
 });
 
 /** The panel with `testAction` open, so its action-config view (and cancel button) renders. */

@@ -244,7 +244,6 @@ describe('useHexGrid', () => {
 
   it('keys cells by their axial coordinates', () => {
     const hex = grid(gameView(cells));
-    expect(hex.getKey(1, 2)).toBe('1,2');
     expect(hex.getCellAt(1, 0)?.name).toBe('1,0');
   });
 
@@ -259,7 +258,7 @@ describe('useHexGrid', () => {
 
     it("reads the board's $qCoord/$rCoord, as AutoUI does", () => {
       const hex = grid(colRowView);
-      expect(hex.cellMap.value.size).toBe(3);
+      expect(hex.cells.value).toHaveLength(3);
       expect(hex.getCellAt(1, 0)?.name).toBe('1,0');
     });
 
@@ -280,7 +279,7 @@ describe('useHexGrid', () => {
 
     it('refuses a board whose coordinate system is not axial', () => {
       const offset = gameView(cells, { $coordSystem: 'offset' });
-      expect(() => grid(offset).cellMap.value).toThrow(/\$coordSystem 'offset'.*only 'axial'/s);
+      expect(() => grid(offset).cells.value).toThrow(/\$coordSystem 'offset'.*only 'axial'/s);
     });
   });
 
@@ -288,15 +287,6 @@ describe('useHexGrid', () => {
     const view = gameView([cell(0, 0, [piece('Stone', 11)]), cell(1, 0)]);
     expect(grid(view).getChildAt(0, 0, 'Stone')?.id).toBe(11);
     expect(grid(view).getChildAt(1, 0, 'Stone')).toBeUndefined();
-  });
-
-  it('finds every child of a given class at a coordinate', () => {
-    const view = gameView([cell(0, 0, [piece('Stone', 11), piece('Stone', 12), piece('Flag', 13)])]);
-    expect(grid(view).getChildrenAt(0, 0, 'Stone').map((c) => c.id)).toEqual([11, 12]);
-  });
-
-  it('returns an empty child list for an empty coordinate', () => {
-    expect(grid(gameView(cells)).getChildrenAt(5, 5, 'Stone')).toEqual([]);
   });
 
   it('positions hexes using the board hex size', () => {
@@ -346,27 +336,9 @@ describe('useHexGrid', () => {
     }
   });
 
-  it('iterates every mapped cell with its key', () => {
-    const entries = [...grid(gameView(cells)).iterateCells()];
-    expect(entries.map(([key]) => key).sort()).toEqual(['0,0', '0,1', '1,0']);
-  });
-
-  it('finds cells matching a coordinate predicate', () => {
-    const hex = grid(gameView(cells));
-    expect(hex.findCells((_c, q) => q === 0)).toHaveLength(2);
-    expect(hex.findCells(() => false)).toEqual([]);
-  });
-
-  it('hands the parsed coordinates to the predicate', () => {
-    const seen: Array<[number, number]> = [];
-    grid(gameView(cells)).findCells((_c, q, r) => { seen.push([q, r]); return false; });
-    expect(seen.sort()).toEqual([[0, 0], [0, 1], [1, 0]]);
-  });
-
   it('reports empty results for a missing game view rather than throwing', () => {
     const hex = grid(null);
     expect(hex.cells.value).toEqual([]);
-    expect(hex.cellMap.value.size).toBe(0);
     expect(hex.getCellAt(0, 0)).toBeUndefined();
     expect(hex.hexGridBounds.value.width).toBe(400);
   });

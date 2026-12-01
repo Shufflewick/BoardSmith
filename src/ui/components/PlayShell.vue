@@ -692,7 +692,6 @@ const mobileToggleLabel = computed(() => {
                 :is-action-help-visible="isActionHelpVisible"
                 :disabled-actions="disabledActions"
                 :actions-pending="actionsPending"
-                :players="players"
                 :is-my-turn="mayAct"
                 :completed="completed"
                 :can-undo="canUndo"

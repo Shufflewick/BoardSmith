@@ -28,7 +28,6 @@ import type {
   ChoiceWithRefs,
   EnrichedValidElement,
   ElementRef,
-  StartOptions,
 } from '../../composables/useActionController';
 import DoneButton from './DoneButton.vue';
 import {
@@ -186,8 +185,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'selectingElement', selectionName: string, elementClassName?: string): void;
-  (e: 'cancelSelection'): void;
   (e: 'undo'): void;
 }>();
 
@@ -1441,7 +1438,7 @@ const multiSelectCountDisplay = computed(() => {
 /**
  * The panel starts, executes and answers actions through the SAME mutators as
  * the board bridge (#513), handed the panel's view of the guards. What stays
- * here is the panel's own: its emits and the hover text it shows on the board.
+ * here is the panel's own: the hover text it shows on the board.
  */
 const mutators = createActionMutators(actionController, boardInteraction, {
   isViewingHistory: () => viewingHistory.value,
@@ -1451,43 +1448,25 @@ const mutators = createActionMutators(actionController, boardInteraction, {
   actionMetadata: (name) => actionsWithMetadata.value.find(a => a.name === name),
 });
 
-async function startAction(actionName: string, options?: StartOptions) {
-  const outcome = await mutators.startAction(actionName, options);
-  if (outcome === 'executed') {
-    emit('cancelSelection');
-    return;
-  }
-  const firstSel = actionsWithMetadata.value.find(a => a.name === actionName)?.selections[0];
-  if (outcome === 'started' && (firstSel?.type === 'element' || firstSel?.type === 'elements')) {
-    emit('selectingElement', firstSel.name, firstSel.elementClassName);
-  }
-}
-
 function cancelAction() {
   // Delegate cancel to controller (handles repeating selection + multiSelect draft cleanup)
   actionController.cancel();
 
   // Clear ActionPanel-specific state
   boardInteraction?.clear();
-  emit('cancelSelection');
 }
 
 /**
  * Answer the open pick through the shared mutator, then do the panel's own part:
- * keep the chosen move's text on the board, and emit for an element pick.
+ * keep the chosen move's text on the board.
  */
 async function setSelectionValue(name: string, value: unknown, display?: string) {
-  const selection = currentPick.value;
   // A refusal is in actionController.lastError, which GameShell surfaces as the
   // single failure toast (UIX-01).
   if (!(await mutators.setSelectionValue(name, value))) return;
 
   if (boardInteraction && display) {
     boardInteraction.setHoveredChoice({ value, display });
-  }
-
-  if (selection?.type === 'element' || selection?.type === 'elements') {
-    emit('selectingElement', selection.name, selection.elementClassName);
   }
 }
 
@@ -1675,7 +1654,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
           class="action-btn"
           data-bs-follow-up
           :data-bs-action="heldFollowUpButton.action"
-          @click="startAction(heldFollowUpButton.action)"
+          @click="mutators.startAction(heldFollowUpButton.action)"
         >
           {{ heldFollowUpButton.prompt }}
         </button>
@@ -1737,7 +1716,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
             :data-bs-answers="node.item.answers"
             :data-bs-answers-type="node.item.selections.find((pick) => pick.name === node.item.answers)?.type"
             v-disabled-reason="submissionInFlightReason"
-            @click="startAction(node.item.name, node.item.verbOf && { subject: node.item.verbOf })"
+            @click="mutators.startAction(node.item.name, node.item.verbOf && { subject: node.item.verbOf })"
           >
             <!-- #268: the emphasis on a destructive verb is carried FOUR ways,
                  only one of which is colour -- the plate, an inset ring (CSS),

@@ -72,16 +72,8 @@ export interface PreviewState {
 }
 
 export interface ZoomPreviewReturn {
-  /** Whether the Alt/Option key is currently pressed */
-  isAltPressed: Readonly<typeof isAltPressed>;
   /** The current preview state */
   previewState: PreviewState;
-  /** Show the preview for a card (for manual triggering) */
-  showPreview: (event: MouseEvent, cardData: CardPreviewData) => void;
-  /** Hide the preview */
-  hidePreview: () => void;
-  /** Update preview position (call on mousemove) */
-  updatePosition: (event: MouseEvent) => void;
 }
 
 /**
@@ -181,16 +173,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
   const TOUCH_MOVE_THRESHOLD = 10; // pixels - cancel if finger moves too far
 
   const PREVIEW_OFFSET = 20; // Pixels from cursor
-
-  function showPreview(event: MouseEvent, cardData: CardPreviewData) {
-    if (!isAltPressed.value) return;
-
-    previewState.cardData = cardData;
-    previewState.dieData = null;
-    previewState.clonedElement = null;
-    previewState.visible = true;
-    updatePosition(event);
-  }
 
   /**
    * Copy essential visual styles from computed styles to an element.
@@ -610,11 +592,5 @@ export function useZoomPreview(): ZoomPreviewReturn {
     currentMouseEvent = null;
   });
 
-  return {
-    isAltPressed,
-    previewState,
-    showPreview,
-    hidePreview,
-    updatePosition,
-  };
+  return { previewState };
 }
