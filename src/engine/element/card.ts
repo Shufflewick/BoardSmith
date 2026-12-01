@@ -52,18 +52,4 @@ export class Card<G extends Game = any, P extends Player = any> extends Piece<G,
   flip(): void {
     this.faceUp = !this.faceUp;
   }
-
-  /**
-   * Set the card face-up
-   */
-  showFace(): void {
-    this.faceUp = true;
-  }
-
-  /**
-   * Set the card face-down
-   */
-  hideFace(): void {
-    this.faceUp = false;
-  }
 }

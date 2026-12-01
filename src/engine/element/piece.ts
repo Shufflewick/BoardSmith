@@ -132,15 +132,4 @@ export class Piece<G extends Game = any, P extends Player = any> extends GameEle
     }
     return super.create(elementClass, name, attributes);
   }
-
-  // ============================================
-  // Type guard
-  // ============================================
-
-  /**
-   * Check if this element is a Piece
-   */
-  isPiece(): boolean {
-    return true;
-  }
 }

@@ -6,7 +6,6 @@
 
 export {
   monotonicTrack,
-  uniqueTrack,
   counterTrack,
   canAddToTrack,
   addToTrack,
@@ -19,10 +18,8 @@ export type {
   TrackEntry,
   TrackConfig,
   MonotonicTrackConfig,
-  UniqueTrackConfig,
   CounterTrackConfig,
   TrackState,
   MonotonicTrackState,
-  UniqueTrackState,
   CounterTrackState,
 } from './track.js';

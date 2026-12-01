@@ -1,6 +1,7 @@
 import { rulesErrorSentence, withDevDetail } from './rules-error.js';
 import type { GameElement } from '../element/game-element.js';
-import { forEachInSubtree, isElement, knownName } from '../element/game-element.js';
+import { forEachInSubtree, isElement } from '../element/game-element.js';
+import { knownName } from '../element/element-collection.js';
 import type { Player } from '../player/player.js';
 import type { Game } from '../element/game.js';
 import type {

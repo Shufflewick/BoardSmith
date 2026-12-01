@@ -62,7 +62,7 @@ export type PlayerStatus = 'active' | 'dormant' | 'eliminated';
  * }
  * ```
  *
- * **Ownership queries**: Use `allMy()`, `my()`, and `hasElement()` to find elements
+ * **Ownership queries**: Use `allMy()` and `my()` to find elements
  * owned by a player (elements with `player` property set to this player):
  *
  * ```typescript
@@ -71,9 +71,6 @@ export type PlayerStatus = 'active' | 'dormant' | 'eliminated';
  *
  * // Find first equipment owned by player
  * const weapon = player.my(Equipment, { type: 'weapon' });
- *
- * // Check if player owns any gold tokens
- * if (player.hasElement(GoldToken)) { ... }
  * ```
  *
  * **Anti-patterns to avoid:**
@@ -267,7 +264,6 @@ export class Player<G extends Game = any, P extends Player = any> extends GameEl
    * ```
    *
    * @see {@link my} - Find first matching element
-   * @see {@link hasElement} - Check if any matching elements exist
    */
   allMy<T extends GameElement>(
     className: ElementClass<T>,
@@ -299,50 +295,12 @@ export class Player<G extends Game = any, P extends Player = any> extends GameEl
    * ```
    *
    * @see {@link allMy} - Find all matching elements
-   * @see {@link hasElement} - Check existence without retrieving
    */
   my<T extends GameElement>(
     className: ElementClass<T>,
     ...finders: ElementFinder<T>[]
   ): T | undefined {
     return this.game.first(className, { player: this } as ElementFinder<T>, ...finders);
-  }
-
-  /**
-   * Check if this player owns any matching elements.
-   *
-   * More efficient than `allMy().length > 0` because it stops at the first match.
-   *
-   * @param className - Element class to search for
-   * @param finders - Additional filters (attribute objects or predicate functions)
-   * @returns `true` if at least one matching element is owned by this player
-   *
-   * @example
-   * ```typescript
-   * // Check if player has any cards
-   * if (player.hasElement(Card)) {
-   *   // Player can play a card
-   * }
-   *
-   * // Check if player has a specific type of card
-   * if (player.hasElement(Card, { type: 'attack' })) {
-   *   // Player can attack
-   * }
-   *
-   * // Use in action conditions
-   * Action.create('playCard')
-   *   .condition({ 'has a card': ctx => ctx.player.hasElement(Card) })
-   *   .execute(() => { ... })
-   * ```
-   *
-   * @see {@link my} - Get the actual element
-   * @see {@link allMy} - Get all matching elements
-   */
-  hasElement<T extends GameElement>(
-    className: ElementClass<T>,
-    ...finders: ElementFinder<T>[]
-  ): boolean {
-    return this.my(className, ...finders) !== undefined;
   }
 
   /** @internal */

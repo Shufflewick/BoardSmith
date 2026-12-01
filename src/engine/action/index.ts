@@ -40,13 +40,6 @@ export type {
   OnSelectContext,
 } from './types.js';
 
-// Filter helpers for multi-step selections
-export {
-  dependentFilter,
-  not,
-  type DependentFilterOptions,
-} from './helpers.js';
-
 // Action temp state helper (for choices → execute state persistence)
 export {
   actionTempState,

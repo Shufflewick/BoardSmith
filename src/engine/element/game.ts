@@ -3878,8 +3878,6 @@ export class Game<
    *   current = game.nextAfter(current)!;
    * }
    * ```
-   *
-   * @see {@link previousBefore} - Get player before any specific player
    */
   nextAfter(player: P): P | undefined {
     const players = this.players;
@@ -3887,38 +3885,6 @@ export class Game<
     if (idx === -1) return undefined;
     const nextIdx = (idx + 1) % players.length;
     return players[nextIdx] as P | undefined;
-  }
-
-  /**
-   * Get the previous player before a specific player (circular seat order).
-   *
-   * This is seat order, not turn order: it ignores `eachPlayer`'s direction,
-   * starting player and filter. For the order the flow will take, use
-   * `turnSequence(flowState)`.
-   *
-   * @param player - The reference player
-   * @returns The previous player before the given player, or `undefined` if player not found
-   *
-   * @example
-   * ```typescript
-   * // Find who's counter-clockwise from a specific player
-   * const rightNeighbor = game.previousBefore(player);
-   *
-   * // Pass cards to the right
-   * for (const player of game.all(Player)) {
-   *   const recipient = game.previousBefore(player);
-   *   player.hand.first(Card)?.putInto(recipient.incoming);
-   * }
-   * ```
-   *
-   * @see {@link nextAfter} - Get player after any specific player
-   */
-  previousBefore(player: P): P | undefined {
-    const players = this.players;
-    const idx = players.findIndex(p => p.seat === player.seat);
-    if (idx === -1) return undefined;
-    const prevIdx = (idx - 1 + players.length) % players.length;
-    return players[prevIdx] as P | undefined;
   }
 
   /**

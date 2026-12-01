@@ -29,7 +29,7 @@ export interface TrackEntry {
   value: number;
   /** Points earned for this entry */
   points: number;
-  /** Whether this was a "special" entry (e.g., poison allowing duplicates) */
+  /** Whether this was a "special" entry (e.g., poison allowing a repeated value) */
   isSpecial?: boolean;
 }
 
@@ -71,14 +71,6 @@ export interface MonotonicTrackConfig extends TrackConfig {
 }
 
 /**
- * Configuration for unique tracks
- */
-export interface UniqueTrackConfig extends TrackConfig {
-  /** Valid value range (inclusive) */
-  validRange?: { min: number; max: number };
-}
-
-/**
  * Configuration for counter tracks
  */
 export interface CounterTrackConfig extends TrackConfig {
@@ -103,19 +95,13 @@ export interface MonotonicTrackState extends TrackStateBase {
   allowEqual: boolean;
 }
 
-/** A track where each value may appear once. Make one with {@link uniqueTrack}. */
-export interface UniqueTrackState extends TrackStateBase {
-  kind: 'unique';
-  validRange?: { min: number; max: number };
-}
-
 /** A tally that scores the same points per mark. Make one with {@link counterTrack}. */
 export interface CounterTrackState extends TrackStateBase {
   kind: 'counter';
 }
 
 /** A scoring track as plain, serializable data. Store it on a Player like any other field. */
-export type TrackState = MonotonicTrackState | UniqueTrackState | CounterTrackState;
+export type TrackState = MonotonicTrackState | CounterTrackState;
 
 function trackBase(config: TrackConfig): TrackStateBase {
   return {
@@ -141,13 +127,6 @@ export function monotonicTrack(config: MonotonicTrackConfig): MonotonicTrackStat
   return { ...trackBase(config), kind: 'monotonic', direction: config.direction, allowEqual: config.allowEqual ?? false };
 }
 
-/** A new, empty track where each value may appear once, optionally only inside `validRange`. */
-export function uniqueTrack(config: UniqueTrackConfig): UniqueTrackState {
-  const track: UniqueTrackState = { ...trackBase(config), kind: 'unique' };
-  if (config.validRange) track.validRange = { ...config.validRange };
-  return track;
-}
-
 /** A new, empty tally where every mark scores `pointsPerCount`. */
 export function counterTrack(config: CounterTrackConfig): CounterTrackState {
   return {
@@ -164,15 +143,8 @@ export function counterTrack(config: CounterTrackConfig): CounterTrackState {
 export function canAddToTrack(track: TrackState, value: number, isSpecial: boolean = false): boolean {
   if (track.entries.length >= track.maxEntries) return false;
   const special = isSpecial && track.allowSpecialEntries;
-  if (track.kind === 'unique') return uniqueAccepts(track, value, special);
   if (track.kind === 'monotonic') return monotonicAccepts(track, value, special);
   return true;
-}
-
-function uniqueAccepts(track: UniqueTrackState, value: number, special: boolean): boolean {
-  const range = track.validRange;
-  if (range && (value < range.min || value > range.max)) return false;
-  return special || !track.entries.some((e) => e.value === value);
 }
 
 function monotonicAccepts(track: MonotonicTrackState, value: number, special: boolean): boolean {

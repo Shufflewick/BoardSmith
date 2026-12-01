@@ -20,6 +20,8 @@ import {
   WORLD_VERBS_THE_FIXTURE_DRIVES,
 } from './fingerprint.js';
 import { Game, GameElement } from '../engine/index.js';
+// @ts-expect-error -- FlowStepResult is internal to the flow engine and must stay unexported; the surface hash cannot see types (#500)
+import type { FlowStepResult as _FlowStepResult } from '../engine/index.js';
 import { BoardSmithWorldEngine, WORLD_ENGINE_METHODS } from '../world/index.js';
 import { SeededRandom } from '../utils/random.js';
 import { RETIRED_OPTIONS } from '../engine/flow/retired-options.js';

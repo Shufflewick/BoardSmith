@@ -538,7 +538,6 @@ describe('every player helper answers with the same set of players', () => {
     others: game.others(game.getPlayerOrThrow(1)).map(p => p.seat),
     choices: game.playerChoices().map(c => c.value),
     nextAfter: game.nextAfter(game.getPlayerOrThrow(3))?.seat,
-    previousBefore: game.previousBefore(game.getPlayerOrThrow(1))?.seat,
   });
 
   it('does not treat a nested Player element as a seated player', () => {
@@ -548,10 +547,8 @@ describe('every player helper answers with the same set of players', () => {
       players: [1, 2, 3],
       others: [2, 3],
       choices: [1, 2, 3],
-      // Seat order wraps within the seated players, so seat 3 is followed by
-      // seat 1 and seat 1 is preceded by seat 3.
+      // Seat order wraps within the seated players, so seat 3 is followed by seat 1.
       nextAfter: 1,
-      previousBefore: 3,
     });
   });
 });

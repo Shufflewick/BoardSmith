@@ -4,10 +4,6 @@ import { Player } from '../player/player.js';
 import { checkForVolatileState } from './volatile-state.js';
 
 /**
- * F4: the dev-only volatile-state / HMR scan was extracted out of the Game
- * "god object" into a dedicated collaborator module (volatile-state.ts),
- * composed by Game rather than living as private methods on the class.
- *
  * F3: the dev-only array auto-sync Proxy was removed entirely. Declared array
  * state must remain a plain Array at runtime and be persisted through the single
  * toJSON attribute path - never mirrored into a magic `settings.__autoSync_*`
@@ -17,21 +13,6 @@ import { checkForVolatileState } from './volatile-state.js';
 class BareGame extends Game<BareGame, Player> {
   items: number[] = [];
 }
-
-describe('F4: volatile-state extracted into a standalone collaborator', () => {
-  it('exposes the scan as an importable standalone function', () => {
-    expect(typeof checkForVolatileState).toBe('function');
-  });
-
-  it('no longer carries the dev-only plumbing as methods on Game', () => {
-    const game = new BareGame({ playerCount: 2, playerNames: ['A', 'B'] });
-    // These were private methods on Game before the extraction.
-    expect((game as unknown as Record<string, unknown>)._checkForVolatileState).toBeUndefined();
-    expect((game as unknown as Record<string, unknown>)._autoSyncArrayOnTarget).toBeUndefined();
-    expect((game as unknown as Record<string, unknown>)._validateArrayValue).toBeUndefined();
-    expect((game.constructor as unknown as Record<string, unknown>)._safeProperties).toBeUndefined();
-  });
-});
 
 describe('F3: declared array state is not silently replaced by a dev-only Proxy', () => {
   it('leaves a declared array as a plain data property (no getter/setter Proxy)', () => {

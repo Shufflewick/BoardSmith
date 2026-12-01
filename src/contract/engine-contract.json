@@ -1,6 +1,6 @@
 {
-  "revision": 572,
-  "surfaceHash": "d79068cca4b0e0a4",
+  "revision": 573,
+  "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -4519,6 +4519,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "Removes SnapshotSessionAdapters.onPersistenceError, SnapshotSessionHost.lastPersistenceError and persistenceHealthy, PersistenceErrorEntry, the boardsmith/session export of createColorOption, and the boardsmith/runtime exports of describeCheckpointAbsence, restoreEarlierSnapshot, RestorePolicies and RandomnessPolicy; a failed persist is now only logged (#1856)"
+    },
+    {
+      "revision": 573,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "Removed engine API nothing called: Piece.isPiece, Game.previousBefore, Player.hasElement, Card.showFace and hideFace, Die.getLabel, DicePool getDiceByType, rollByName, rollByType, getTotal, getValues and hasValue, the dependentFilter and not filter helpers, and uniqueTrack with its config and state types (#1857)."
     }
   ]
 }
