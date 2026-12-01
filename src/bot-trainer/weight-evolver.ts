@@ -95,7 +95,7 @@ function confirmsImprovement(originalWinRate: number, candidateWinRate: number, 
 type Defaulted = Required<Omit<WeightEvolverConfig, 'seed' | 'onProgress' | 'workerCount'>>;
 
 /** Each setting's value when the config leaves it out. */
-export const EVOLUTION_DEFAULTS: Defaulted = {
+export const EVOLUTION_DEFAULTS: Readonly<Defaulted> = {
   evolutionGenerations: 5,
   evolutionLambda: 20,
   evolutionMu: 5,

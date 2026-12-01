@@ -87,7 +87,7 @@ export type BenchmarkProgressCallback = (completed: number, total: number) => vo
  * @param jobs - Each weight set to benchmark, with its own benchmark configuration
  * @param options - Worker pool configuration
  * @param onProgress - Optional progress callback, once per game played
- * @returns Each job's win rate, over the games that finished as `benchmarkBot` scores it, in the order of `jobs`
+ * @returns Each job's win rate, its wins over the games it decided, in the order of `jobs`
  * @throws When a benchmark game fails or a worker stops unexpectedly; the
  *   remaining workers are terminated, so a failure is never scored as fitness 0.
  */

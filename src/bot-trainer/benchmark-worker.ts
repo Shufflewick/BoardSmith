@@ -6,7 +6,7 @@
  */
 import { parentPort } from 'worker_threads';
 import type { ObjectiveWeight } from './types.js';
-import type { BenchmarkConfig } from './benchmark.js';
+import type { BenchmarkConfig, BenchmarkResult } from './benchmark.js';
 import { loadTrainingBundle } from './training-bundle.js';
 
 if (!parentPort) {
@@ -29,19 +29,8 @@ export interface BenchmarkRequest {
   config: BenchmarkConfig;
 }
 
-/**
- * Message format for benchmark results
- */
-export interface BenchmarkResponse {
-  /** The piece of work this answers */
-  piece: number;
-  /** Number of wins */
-  wins: number;
-  /** Number of losses */
-  losses: number;
-  /** Number of draws */
-  draws: number;
-}
+/** The result of one piece of work, by its `piece`. */
+export type BenchmarkResponse = BenchmarkResult & { piece: number };
 
 /**
  * Error response format
@@ -72,12 +61,7 @@ parentPort.on('message', async (request: BenchmarkRequest) => {
     );
 
     // Post result back to parent
-    const response: BenchmarkResponse = {
-      piece,
-      wins: result.wins,
-      losses: result.losses,
-      draws: result.draws,
-    };
+    const response: BenchmarkResponse = { ...result, piece };
     parentPort!.postMessage(response);
   } catch (error) {
     // Post error back to parent
