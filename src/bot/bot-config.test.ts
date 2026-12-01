@@ -85,8 +85,8 @@ describe('DIFFICULTY_PRESETS', () => {
   });
 
   it('gets strictly stronger as the level rises', () => {
-    const iterations = ['easy', 'medium', 'hard'].map((l) => DIFFICULTY_PRESETS[l].iterations!);
-    const depths = ['easy', 'medium', 'hard'].map((l) => DIFFICULTY_PRESETS[l].playoutDepth!);
+    const iterations = (['easy', 'medium', 'hard'] as const).map((l) => DIFFICULTY_PRESETS[l].iterations);
+    const depths = (['easy', 'medium', 'hard'] as const).map((l) => DIFFICULTY_PRESETS[l].playoutDepth);
     expect(iterations).toEqual([...iterations].sort((a, b) => a - b));
     expect(depths).toEqual([...depths].sort((a, b) => a - b));
     expect(new Set(iterations).size).toBe(3);
@@ -115,7 +115,7 @@ describe('DIFFICULTY_PRESETS', () => {
 
   it('every preset name parseBotLevel can return is a real preset', () => {
     for (const name of Object.keys(DIFFICULTY_PRESETS)) {
-      expect(DIFFICULTY_PRESETS[parseBotLevel(name) as string]).toBeDefined();
+      expect(parseBotLevel(name)).toBe(name);
     }
   });
 });
