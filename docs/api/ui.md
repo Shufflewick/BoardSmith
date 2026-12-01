@@ -28,6 +28,7 @@ import {
 - `GameShell` - Main game container with panels and layout; runs inside a host's iframe
 - `GameHistory` - Action history display
 - `PlayersPanel` - Player list and scores
+- `PlayerToken` - A seat's identity token (seat shape, colour, letter or `glyph`), for drawing seat owners on a game's own board
 - `Toast` - Toast notification component
 - `definePlayerPreferences(game, declarations)` - A game's own player preferences, listed in GameShell's controls menu via its `preferences` prop and read with `preferences.use('key')`; saved per game in the browser (see ui-components.md, Player preferences)
 
