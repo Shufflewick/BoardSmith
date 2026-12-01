@@ -39,7 +39,7 @@ import {
 } from './build-manifest.js';
 import { readChunkMdIfExists, requireChunkSlugs } from '../lib/project-paths.js';
 import { gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
-import { readIfExists } from '../lib/read-if-exists.js';
+import { pathExists, readIfExists } from '../lib/read-if-exists.js';
 import { projectDirOption } from '../lib/user-path.js';
 
 /**
@@ -131,10 +131,6 @@ export interface DriftCheckResult {
   findings: Finding[];
   counts: { clean: number; drifted: number; unknown: number };
   head: string;
-}
-
-async function fileExists(absPath: string): Promise<boolean> {
-  return (await readIfExists(absPath, fs.stat)) !== undefined;
 }
 
 /**
@@ -263,7 +259,7 @@ export async function driftCheckCommand(
 
       // Decision 12: a manifest file absent from disk IS drift — the strongest signal, checked
       // regardless of whether the diff also names it.
-      if (!(await fileExists(resolved))) {
+      if (!(await pathExists(resolved))) {
         missingFiles.push(path);
         continue;
       }

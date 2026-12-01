@@ -4,7 +4,7 @@ import {
   designRulebookDir,
 } from '../lib/project-paths.js';
 import { promises as fs } from 'node:fs';
-import { readIfExists } from '../lib/read-if-exists.js';
+import { pathExists, readIfExists } from '../lib/read-if-exists.js';
 import { dirname, join, relative } from 'node:path';
 import { styleText } from 'node:util';
 import { parseRulings } from './build-manifest.js';
@@ -14,7 +14,6 @@ import { readFencedJsonLedger } from '../lib/fenced-json-ledger.js';
 import { withLedgerLock } from '../lib/ledger-lock.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
 import {
-  exists,
   ledgerFilePath,
   latestRunId,
   missingRunMessage,
@@ -263,7 +262,7 @@ export async function resolveFreshTranscription(
   } catch (err) {
     const missingPath = relative(projectDir, stagingDir);
     // A real run with no usable slices folder is not a missing run, and must never be called one (#1002).
-    if (!(await exists(ledgerFilePath(projectDir, resolvedRunId)))) {
+    if (!(await pathExists(ledgerFilePath(projectDir, resolvedRunId)))) {
       return { scopeLimited: true, reason: await missingRunMessage(projectDir, resolvedRunId), missingPath };
     }
     return { scopeLimited: true, reason: slicesUnusableMessage(resolvedRunId, missingPath, err), missingPath };

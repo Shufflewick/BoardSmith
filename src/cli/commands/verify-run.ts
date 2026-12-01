@@ -2,7 +2,7 @@ import {
   designRulebookDir,
 } from '../lib/project-paths.js';
 import { sha256Hex } from '../lib/hash.js';
-import { readIfExists } from '../lib/read-if-exists.js';
+import { pathExists, readIfExists } from '../lib/read-if-exists.js';
 import { withLedgerLock } from '../lib/ledger-lock.js';
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { promises as fs } from 'node:fs';
@@ -306,7 +306,7 @@ async function runIdFolders(projectDir: string): Promise<string[]> {
 export async function listRunIds(projectDir: string): Promise<string[]> {
   const runs: string[] = [];
   for (const id of await runIdFolders(projectDir)) {
-    if (await exists(ledgerFilePath(projectDir, id))) runs.push(id);
+    if (await pathExists(ledgerFilePath(projectDir, id))) runs.push(id);
   }
   return runs;
 }
@@ -1034,7 +1034,7 @@ async function present(path: string): Promise<boolean> {
  */
 export async function missingRunMessage(projectDir: string, runId: string): Promise<string> {
   // Throws, naming RUN.md, when something stands there that cannot be read: the message readLedgerOrThrow gives.
-  await exists(ledgerFilePath(projectDir, runId));
+  await pathExists(ledgerFilePath(projectDir, runId));
   const runDir = runRootDir(projectDir, runId);
   if (await present(runDir)) {
     const noRun = `${relative(projectDir, runDir)}/ has no RUN.md, so verify-run-init did not make it.\n`;
@@ -1056,11 +1056,6 @@ export async function missingRunMessage(projectDir: string, runId: string): Prom
       ? `Runs that do exist: ${existing.join(', ')}.`
       : `No verify runs exist yet. Run \`boardsmith verify-run-init\` first.`)
   );
-}
-
-/** Whether anything is at `path`; one that cannot be looked at (no permission, a link loop) is thrown, naming it. */
-export async function exists(path: string): Promise<boolean> {
-  return (await readIfExists(path, fs.stat)) !== undefined;
 }
 
 /** Reads the run's RUN.md, or throws `missingRunMessage` when the run does not exist. */

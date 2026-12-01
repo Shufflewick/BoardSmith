@@ -126,22 +126,3 @@ export const ANNOTATION_VOCABULARY_RE = new RegExp(
 export function annotationLineStartRe(family: AnnotationFamily): RegExp {
   return new RegExp(`^${escapeRegExp(family)} \\(p\\.[^)]*\\)`, 'i');
 }
-
-/**
- * Per-family regex SOURCE strings in `PRESENTATION_EXCLUSION_MARKERS` shape (a bare citation-body
- * form, `\d+` rather than `[^)]*`, no qualifier group) — offered for a future consumer that needs
- * the family list in that exact shape. `verify-classify.ts`'s actual
- * `PRESENTATION_EXCLUSION_MARKERS` was measured NOT to be element-wise derivable from this list
- * (177.1-01 finding): it carries a `(?: \([^:]*\))?` qualifier-group tolerance on every entry, and
- * lists `Derived` twice under two schema-specific suffixes (`— diagram description`, `— art`)
- * while never listing `Named-but-undefined` (or `Example`) at all — a fundamentally different
- * shape driven by presentation-schema history, not a re-spelling of the family list.
- * `verify-classify.ts` keeps its own literal for that reason; see the comment there.
- *
- * Now has FOUR entries (178-01 Task 3), one per `ANNOTATION_FAMILIES` name including `Example` —
- * `ANNOTATION_FAMILIES` is the citation-keyed list this array mirrors, and `Example (p.N):` is a
- * citation-keyed form like the other three.
- */
-export const ANNOTATION_CITATION_SOURCES = Object.freeze(
-  ANNOTATION_FAMILIES.map((family) => `^${escapeRegExp(family)} \\(p\\.\\d+\\):`),
-);

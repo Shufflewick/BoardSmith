@@ -8,25 +8,9 @@
  * the next piece starts. This file pins that rule and that each point where a piece ends cites it.
  */
 import { describe, expect, it } from 'vitest';
-import { skillMarkdown } from '../skill-markdown.test-helper.js';
+import { flat, says, section, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const read = (file: string) => skillMarkdown(`bs/${file}`);
-const flat = (text: string) => text.split(/\s+/).join(' ');
-
-/** The body of the heading that starts with `heading` (any level), up to the next heading of that level or higher. */
-function section(text: string, heading: string): string {
-  const match = new RegExp(`^(#+) ${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm').exec(text);
-  if (!match) return '';
-  const rest = text.slice(match.index + match[0].length);
-  const next = new RegExp(`^#{1,${match[1].length}} `, 'm').exec(rest);
-  return flat(match[0] + (next ? rest.slice(0, next.index) : rest));
-}
-
-/** Asserts `text` contains every one of `parts`. */
-function says(text: string, ...parts: string[]): void {
-  for (const part of parts) expect(text).toContain(part);
-}
-
 const RULE = '"Branches and Landing"';
 
 describe('every piece of work lands on main through the merge (#1675)', () => {

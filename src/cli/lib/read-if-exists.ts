@@ -22,6 +22,16 @@ export function readIfExistsSync<T>(path: string, read: (path: string) => T): T 
   }
 }
 
+/** Whether anything is at `path`; one that cannot be looked at is thrown as by {@link readIfExists}. */
+export async function pathExists(path: string): Promise<boolean> {
+  return (await readIfExists(path, fs.stat)) !== undefined;
+}
+
+/** Whether a file, not a folder, is at `path`; one that cannot be looked at is thrown as by {@link readIfExists}. */
+export async function isFile(path: string): Promise<boolean> {
+  return (await readIfExists(path, fs.stat))?.isFile() ?? false;
+}
+
 function absentOrThrow(path: string, error: unknown): undefined {
   const { code, message } = error as NodeJS.ErrnoException;
   if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;

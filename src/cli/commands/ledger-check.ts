@@ -78,7 +78,7 @@ import { NUMBERED_LEDGER_SPECS, provisionalHeadings, provisionalReferences } fro
 import { checkCrossChunkLedger } from './cross-chunk.js';
 import { type VerifyLookup, type VerifyOnFile, checkRunLogRoles, reviewRoundVerifies, runLogEntries } from '../lib/run-log-roles.js';
 import { readVerifyResult, verifyResultPath, verifyResultsDir } from '../lib/verify-result.js';
-import { readIfExists, readListedText } from '../lib/read-if-exists.js';
+import { isFile, readIfExists, readListedText } from '../lib/read-if-exists.js';
 import { readProjectConfig } from '../lib/agent-roles.js';
 import { projectDirOption } from '../lib/user-path.js';
 
@@ -754,10 +754,6 @@ function evidenceDetail(path: string, rel: string | undefined, problem: Evidence
   }
 }
 
-async function fileExists(path: string): Promise<boolean> {
-  return (await readIfExists(path, fs.stat))?.isFile() ?? false;
-}
-
 function isIgnored(projectDir: string, rel: string): Promise<boolean> {
   return gitSucceeds(projectDir, ['check-ignore', '-q', '--', rel]);
 }
@@ -804,9 +800,9 @@ async function problemOf(
 ): Promise<EvidenceProblem | undefined> {
   if (rel === undefined) return 'outside';
   if (installedBoardSmithPath(rel) !== undefined) {
-    return (await fileExists(pathJoin(projectDir, rel))) ? undefined : 'not-in-boardsmith';
+    return (await isFile(pathJoin(projectDir, rel))) ? undefined : 'not-in-boardsmith';
   }
-  if (!(await fileExists(pathJoin(projectDir, rel)))) {
+  if (!(await isFile(pathJoin(projectDir, rel)))) {
     return (await citedIn()) === null ? 'missing' : undefined;
   }
   if (tracked.has(rel)) return undefined;

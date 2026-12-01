@@ -42,7 +42,7 @@ import {
 } from '../../commands/ledger-check.js';
 import { CHUNK_HEADINGS, chunkStructureProblems } from '../../commands/chunk-structure.js';
 import { tempTree } from '../../../testing/temp-tree.test-helper.js';
-import { skillMarkdown } from '../skill-markdown.test-helper.js';
+import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -55,10 +55,6 @@ function read(relativePath: string): string {
  * Collapse all runs of whitespace to a single space, so a pinned phrase stays pinned across a
  * hand-wrapped Markdown line break without also pinning where that break falls.
  */
-function flat(text: string): string {
-  return text.replace(/\s+/g, ' ');
-}
-
 /**
  * The status enum values, in order — single source of truth for this suite.
  * Both pinned lines below are derived from this array so the enum cannot

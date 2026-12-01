@@ -23,11 +23,10 @@ import { dirname, join } from 'node:path';
 import { EXAMPLE_EXTRACTION_TOKEN, EXAMPLE_TRANSLATION_TOKEN } from '../../commands/example-derivation.js';
 import { GENERATED_TEST_SANDBOX_RULES } from '../../commands/example-test-emit.js';
 import { installClaudeCommand } from '../../commands/install-claude-command.js';
-import { PRESENTATION_EXCLUSION_MARKERS, isPresentationLine } from '../../commands/verify-classify.js';
 import { ENUMERATE_TOKEN } from '../../commands/verify-enumerate.js';
 import { VERIFY_PIPELINE_STEPS } from '../../commands/verify-source-free.js';
 import { installedSkillsTree } from '../../commands/installed-skills.test-helper.js';
-import { skillMarkdown } from '../skill-markdown.test-helper.js';
+import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
 import.meta.glob('../../cli.ts');
@@ -40,10 +39,6 @@ function read(relativePath: string): string {
 }
 
 /** Collapse all runs of whitespace to a single space, so a pinned phrase survives hand-wrapping. */
-function flat(text: string): string {
-  return text.replace(/\s+/g, ' ');
-}
-
 /** Strip HTML/Markdown comment lines before scanning for forbidden vocabulary, so a comment
  * mentioning a forbidden word in passing cannot self-invalidate the absence gate. */
 function stripComments(text: string): string {
@@ -450,14 +445,9 @@ describe('classification-subagent.md — the one judgment contract', () => {
     }
   });
 
-  it('carries the dual-schema exclusion worked example, quoted from the real fixture', () => {
+  it('names the Visual presentation marker it excludes', () => {
     const doc = read('verify/classification-subagent.md');
     expect(doc).toContain('Visual (p.N):');
-    expect(doc).toContain('Derived (p.N) — diagram description:');
-    expect(doc).toContain('Derived (p.N) — art:');
-    expect(doc).toContain(
-      'Derived (p.1) — diagram description: A layout diagram of the ring showing three dashed-outline areas in a row',
-    );
   });
 
   it('states the scope-limit sentence that it never computes staleness, with no other staleness vocabulary', () => {
@@ -515,52 +505,6 @@ describe('SC-4 — no skill file derives staleness in prose', () => {
         expect(text).not.toMatch(pattern);
       }
     }
-  });
-});
-
-describe('PRESENTATION_EXCLUSION_MARKERS — cross-file lexicon pin (decision 12b)', () => {
-  it('every marker declared in verify-classify.ts appears verbatim in classification-subagent.md', () => {
-    // Two representations exist for the same lexicon: a regex-source array in code, and its
-    // literal prefix forms quoted in skill prose. A divergence here would mean the classifier's
-    // code excludes a presentation form the prose never tells the subagent about, or vice versa.
-    //
-    // Read the constant through a real import rather than scraping the source text. A prior
-    // source-scrape found the array's closing `]` with `indexOf(']')`, which silently truncated
-    // to zero markers the moment a marker contained a `[^:]` character class — the pin passed
-    // vacuously instead of failing. Importing is also what the sibling ENUMERATE_TOKEN pin
-    // below already does.
-        const markers = [...PRESENTATION_EXCLUSION_MARKERS];
-    expect(markers.length).toBeGreaterThan(0);
-
-    // Each regex-source marker names a literal prefix once its regex escaping is undone — assert
-    // that literal prefix appears verbatim in the contract's prose. The source string itself
-    // carries doubled backslashes (a regex-source string embedded in a TS string literal), so
-    // every backslash is stripped outright before re-inserting the one non-literal token (`\d+`,
-    // which collapses to `N` after backslash-stripping becomes `d+`). 177-CONTEXT.md decision 13
-    // widened two markers with an optional `(?: \([^)]+\))?` parenthetical-qualifier group — that
-    // group is erased BEFORE the backslash-strip so the widened marker still normalizes to the
-    // same literal prefix the prose has always contained (the qualifier's presence is the rule;
-    // its exact wording is never quoted verbatim in the constant itself).
-    const literalPrefixes = markers.map((source) =>
-      source
-        .replace(/\(\?:[\s\S]*?\)\?/, '')
-        .replace(/\\/g, '')
-        .replace(/^\^/, '')
-        .replace(/d\+/g, 'N'),
-    );
-    const doc = read('verify/classification-subagent.md');
-    for (const literal of literalPrefixes) {
-      expect(doc).toContain(literal);
-    }
-  });
-
-  it('the qualified-parenthetical form named in the prose is itself matched by isPresentationLine (decision 13)', () => {
-        const doc = read('verify/classification-subagent.md');
-    expect(doc).toContain('Plan phase');
-    const line =
-      'Derived (p.1) — diagram description (Plan phase): Two boxer cards are shown at top...';
-    expect(doc).toContain(line);
-    expect(isPresentationLine(line)).toBe(true);
   });
 });
 

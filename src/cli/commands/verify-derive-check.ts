@@ -11,7 +11,6 @@ import { styleText } from 'node:util';
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { withLedgerLock } from '../lib/ledger-lock.js';
 import { readFencedJsonLedger } from '../lib/fenced-json-ledger.js';
-import { isPresentationLine } from './verify-classify.js';
 import { readLiveSlices } from './rulebook-sources.js';
 import { DERIVED_LINE_RE, annotationLineStartRe } from './derived-line-pattern.js';
 import {
@@ -204,13 +203,6 @@ export interface DerivedLineEntry {
   text: string;
 }
 
-export interface EnumerateDerivedLinesResult {
-  /** Every `Derived (p.` line surviving `isPresentationLine` exclusion — reaches the subagent. */
-  candidates: DerivedLineEntry[];
-  /** `Derived (p.` lines the mechanical presentation filter excluded, reported not dropped. */
-  excluded: DerivedLineEntry[];
-}
-
 /**
  * A `Derived (p.N):` occurrence whose citation body contains NO digit at all — the literal
  * annotation-convention LEGEND text some rulebooks (e.g. `doom-machine/rulebook/CARDS.md`) write
@@ -228,24 +220,15 @@ export interface EnumerateDerivedLinesResult {
 const DERIVED_CITATION_LEGEND_PLACEHOLDER_RE = /^Derived \(p\.[^0-9)]*\)/i;
 
 /**
- * Enumerates every `Derived (p.` line in the live tree, split into the mechanically-excluded
- * presentation subset and the surviving candidates a judgment subagent evaluates. The
- * annotation-convention legend placeholder (`Derived (p.N):`, no digit) is recognized and
- * excluded from BOTH `candidates` and `excluded` — it is not a real annotation of either kind, so
- * it is silently skipped from this function's accounting entirely, exactly as the real
- * `buildEnumeratorPayload`/`quoteLinesOnly` pipeline already treats it (it is never a quote line
- * either).
+ * Enumerates every `Derived (p.` line in the live tree: the candidates a judgment subagent
+ * evaluates. The annotation-convention legend placeholder (`Derived (p.N):`, no digit) is not a
+ * real annotation and is skipped, exactly as the `buildEnumeratorPayload`/`quoteLinesOnly`
+ * pipeline already treats it (it is never a quote line either).
  *
- * Does NOT decide rule-bearingness here — that is the reconciler's job. `isPresentationLine` only
- * catches the QUALIFIED presentation forms (`— diagram description:`, `— art:`, `Visual (p.N):`);
- * an unqualified presentation-shaped line reaches `candidates` by design, depending entirely on a
- * competent reconciler dispatch returning `uncorroborated`/similar for it.
+ * Does NOT decide rule-bearingness here — that is the reconciler's job.
  */
-export function enumerateDerivedLines(
-  slices: { path: string; text: string }[],
-): EnumerateDerivedLinesResult {
+export function enumerateDerivedLines(slices: { path: string; text: string }[]): DerivedLineEntry[] {
   const candidates: DerivedLineEntry[] = [];
-  const excluded: DerivedLineEntry[] = [];
 
   for (const slice of slices) {
     const rawLines = slice.text.split('\n');
@@ -254,20 +237,11 @@ export function enumerateDerivedLines(
       const body = annotationBody(line);
       if (!DERIVED_LINE_RE.test(body)) return;
       if (DERIVED_CITATION_LEGEND_PLACEHOLDER_RE.test(body)) return;
-      const entry: DerivedLineEntry = {
-        slicePath: slice.path,
-        lineNumber: index + 1,
-        text: line,
-      };
-      if (isPresentationLine(body)) {
-        excluded.push(entry);
-      } else {
-        candidates.push(entry);
-      }
+      candidates.push({ slicePath: slice.path, lineNumber: index + 1, text: line });
     });
   }
 
-  return { candidates, excluded };
+  return candidates;
 }
 
 // -------------------------------------------------------------------------------------------
@@ -583,7 +557,7 @@ export interface VerifyDeriveCheckOptions {
 
 export interface VerifyDeriveCheckSlice {
   slicePath: string;
-  /** Count of candidates surviving `isPresentationLine` exclusion in this slice. */
+  /** Count of `Derived (p.` candidates in this slice. */
   candidates: number;
   /**
    * Emitted ONLY when this slice has at least one pending candidate (not yet ledger-recorded, or
@@ -658,7 +632,7 @@ export async function verifyDeriveCheckCommand(
   const projectDir = projectDirOption(options.project);
 
   const liveSlices = await readLiveSlices(projectDir);
-  const { candidates } = enumerateDerivedLines(liveSlices);
+  const candidates = enumerateDerivedLines(liveSlices);
   const sliceTextByPath = new Map(liveSlices.map((s) => [s.path, s.text] as const));
 
   const recorded = await readDeriveCheckVerdicts(projectDir);

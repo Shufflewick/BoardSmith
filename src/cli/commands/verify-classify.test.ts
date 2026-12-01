@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import {
   PROVENANCE_KINDS,
   RULE_DELTA_KINDS,
-  PRESENTATION_EXCLUSION_MARKERS,
   PAIR_KINDS,
   RULE_DELTA_SEVERITY,
   CITATION_ANCHOR_RUNGS,
@@ -92,52 +91,7 @@ function sha256(buf: Buffer): string {
 // presentation (Task 1)
 // -------------------------------------------------------------------------------------------
 
-describe('presentation — dual-schema exclusion filter, over REAL archived fixtures', () => {
-  it('presentation-1: one-two-punch live rule slices — ruleBearingLines() equals total content lines minus citation headers minus legacy-qualified Derived lines', async () => {
-    const files = ['01-setup-and-round-structure.md', '02-action-cards-and-resolution.md'];
-    for (const file of files) {
-      const text = await readFixture(`one-two-punch/live/${file}`);
-      const rawLines = text.split('\n').map((l) => l.trim());
-      const contentLines = rawLines.filter((l) => l.length > 0 && !l.startsWith('#'));
-      const headerLines = contentLines.filter((l) => /^p\.\d+,.*:$/.test(l));
-      const legacyLines = contentLines.filter(
-        (l) =>
-          /^Derived \(p\.\d+\) — diagram description(?: \([^)]+\))?:/i.test(l) ||
-          /^Derived \(p\.\d+\) — art(?: \([^)]+\))?:/i.test(l),
-      );
-      const expectedCount = contentLines.length - headerLines.length - legacyLines.length;
-
-      const result = ruleBearingLines(text);
-      expect(result.length).toBe(expectedCount);
-      // Neither citation headers nor legacy-qualified lines survive into the rule-bearing set.
-      for (const excluded of [...headerLines, ...legacyLines]) {
-        expect(result).not.toContain(excluded);
-      }
-    }
-  });
-
-  it('presentation-1b: the measured legacy-qualifier counts match 174-PROOF.md section 1 exactly (5 diagram description + 1 art, 12 total Derived, one-two-punch live)', async () => {
-    const files = ['01-setup-and-round-structure.md', '02-action-cards-and-resolution.md'];
-    let totalDerived = 0;
-    let diagramCount = 0;
-    let artCount = 0;
-    let visualCount = 0;
-    for (const file of files) {
-      const text = await readFixture(`one-two-punch/live/${file}`);
-      const lines = text.split('\n');
-      totalDerived += lines.filter((l) => /^Derived \(p\.\d+\)/.test(l.trim())).length;
-      diagramCount += lines.filter((l) =>
-        /^Derived \(p\.\d+\) — diagram description/.test(l.trim()),
-      ).length;
-      artCount += lines.filter((l) => /^Derived \(p\.\d+\) — art/.test(l.trim())).length;
-      visualCount += lines.filter((l) => /^Visual \(p\.\d+\):/.test(l.trim())).length;
-    }
-    expect(totalDerived).toBe(12);
-    expect(diagramCount).toBe(5);
-    expect(artCount).toBe(1);
-    expect(visualCount).toBe(0);
-  });
-
+describe('presentation — Visual note exclusion filter', () => {
   it('presentation-2: seven staged units — Visual (p.N): lines are classified as presentation and excluded from ruleBearingLines()', async () => {
     const files = await listFixtureFiles('seven/staged');
     let sawAtLeastOneVisualLine = false;
@@ -167,117 +121,10 @@ describe('presentation — dual-schema exclusion filter, over REAL archived fixt
     expect(result).toContain(line);
   });
 
-  it('presentation-4 (pin): PRESENTATION_EXCLUSION_MARKERS is exactly the measured set, frozen', () => {
-    expect(Object.isFrozen(PRESENTATION_EXCLUSION_MARKERS)).toBe(true);
-    expect([...PRESENTATION_EXCLUSION_MARKERS]).toEqual([
-      '^Visual \\(p\\.\\d+\\)(?: \\([^:]*\\))?:',
-      '^Derived \\(p\\.\\d+\\) — diagram description(?: \\([^:]*\\))?:',
-      '^Derived \\(p\\.\\d+\\) — art(?: \\([^:]*\\))?:',
-    ]);
-  });
-
-  // 177-08 (closing WR-09): the qualifier group was applied to the two Derived markers but not
-  // to Visual, and `[^)]+` could never match a qualifier with its own nested parens. Both fixed
-  // symmetrically, pinned together with the 4 real decision-13 lines so neither fix regresses
-  // the other.
-  it('presentation-7: Visual (p.N) with a parenthetical qualifier is now recognized as presentation — the Visual/Derived asymmetry WR-09 named', () => {
-    expect(isPresentationLine('Visual (p.1) (Plan phase): A diagram of the play area.')).toBe(
+  it('presentation-7: Visual (p.N) with a parenthetical qualifier, itself holding parentheses, is presentation', () => {
+    expect(isPresentationLine('Visual (p.1) (Plan phase (a)): A diagram of the play area.')).toBe(
       true,
     );
-  });
-
-  it('presentation-8: a Derived — art qualifier containing its own nested parentheses is recognized as presentation — [^:]* is nesting-tolerant where [^)]+ was not', () => {
-    expect(
-      isPresentationLine(
-        'Derived (p.1) — art (see fig. (a)): A stylized illustration of the box.',
-      ),
-    ).toBe(true);
-  });
-
-  it('presentation-9: the 4 real decision-13 one-two-punch lines still match after the symmetry/nesting fix', async () => {
-    const setupText = await readFixture('one-two-punch/live/01-setup-and-round-structure.md');
-    const actionText = await readFixture('one-two-punch/live/02-action-cards-and-resolution.md');
-    const qualifiedLines = [...setupText.split('\n'), ...actionText.split('\n')]
-      .map((l) => l.trim())
-      .filter((l) => /^Derived \(p\.\d+\) — (?:diagram description|art) \([^)]+\):/.test(l));
-    expect(qualifiedLines).toHaveLength(4);
-    for (const line of qualifiedLines) {
-      expect(isPresentationLine(line)).toBe(true);
-    }
-  });
-
-  it('presentation-10: a genuinely rule-bearing Derived line is still not presentation after the fix', () => {
-    expect(
-      isPresentationLine(
-        'Derived (p.1): The box contains 2 Boxer Cards, 16 Action Cards, 6 Guard Cards, and 1 Rules Sheet.',
-      ),
-    ).toBe(false);
-  });
-
-  it('presentation-5: the 4 real one-two-punch lines carrying a parenthetical qualifier are recognized as presentation, read from the fixture not retyped', async () => {
-    const setupText = await readFixture('one-two-punch/live/01-setup-and-round-structure.md');
-    const actionText = await readFixture('one-two-punch/live/02-action-cards-and-resolution.md');
-    const qualifiedLines = [...setupText.split('\n'), ...actionText.split('\n')]
-      .map((l) => l.trim())
-      .filter(
-        (l) =>
-          /^Derived \(p\.\d+\) — (?:diagram description|art) \([^)]+\):/.test(l),
-      );
-    // 177-RESEARCH.md / 177-CONTEXT.md decision 13: exactly 4 real lines carry a parenthetical
-    // qualifier — (Plan phase), (Fight phase), (first Punch example), (second Punch example).
-    expect(qualifiedLines).toHaveLength(4);
-    for (const line of qualifiedLines) {
-      expect(isPresentationLine(line)).toBe(true);
-    }
-  });
-
-  it('presentation-6 (negative, no-over-exclusion): the widened constant newly excludes exactly the 4 real parenthetical-qualified lines and nothing else, across every Derived (p. line in both games\' live fixtures', async () => {
-    const OLD_MARKERS = [
-      '^Visual \\(p\\.\\d+\\):',
-      '^Derived \\(p\\.\\d+\\) — diagram description:',
-      '^Derived \\(p\\.\\d+\\) — art:',
-    ];
-    const oldIsPresentationLine = (line: string): boolean =>
-      OLD_MARKERS.some((source) => new RegExp(source, 'i').test(line));
-
-    const gameFiles: Record<string, string[]> = {
-      seven: await listFixtureFiles('seven/live'),
-      'one-two-punch': await listFixtureFiles('one-two-punch/live'),
-    };
-
-    const newlyExcluded: string[] = [];
-    let sevenDerivedCount = 0;
-    let sevenDerivedRemainNonPresentation = true;
-
-    for (const [game, files] of Object.entries(gameFiles)) {
-      for (const file of files) {
-        const text = await readFixture(`${game}/live/${file}`);
-        const derivedLines = text
-          .split('\n')
-          .map((l) => l.trim())
-          .filter((l) => /^Derived \(p\.\d+\)/.test(l));
-        for (const line of derivedLines) {
-          if (game === 'seven') {
-            sevenDerivedCount++;
-            if (isPresentationLine(line)) sevenDerivedRemainNonPresentation = false;
-          }
-          const wasExcluded = oldIsPresentationLine(line);
-          const nowExcluded = isPresentationLine(line);
-          if (nowExcluded && !wasExcluded) newlyExcluded.push(line);
-        }
-      }
-    }
-
-    expect(newlyExcluded).toHaveLength(4);
-    for (const line of newlyExcluded) {
-      expect(
-        /^Derived \(p\.\d+\) — (?:diagram description|art) \([^)]+\):/.test(line),
-      ).toBe(true);
-    }
-    // seven has zero dash-qualified lines (177-CONTEXT.md Measured Reality) — all 10 of its
-    // Derived lines remain non-presentation.
-    expect(sevenDerivedCount).toBe(10);
-    expect(sevenDerivedRemainNonPresentation).toBe(true);
   });
 });
 
@@ -491,7 +338,7 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
         path: 'rulebook/00-visual-only.md',
         text:
           'p.4, Cover:\n' +
-          'Derived (p.4) — diagram description: A purely decorative layout note.\n',
+          'Visual (p.4): A purely decorative layout note.\n',
       },
     ];
     const stagedUnits = [
@@ -1004,7 +851,7 @@ describe('verifyClassifyPairsCommand — enumerate pairs with provenance, over a
     await fs.writeFile(join(rulebookDir, '03-only-live.md'), 'p.3, Something:\n"A live-only rule."\n');
     await fs.writeFile(
       join(rulebookDir, '04-visual-only.md'),
-      'p.4, Cover:\nDerived (p.4) — diagram description: A purely decorative note.\n',
+      'p.4, Cover:\nVisual (p.4): A purely decorative note.\n',
     );
 
     const initResult = await verifyRunInitCommand({ project, json: true });
@@ -1320,7 +1167,7 @@ async function threeGroupProject(): Promise<{
   await fs.writeFile(join(rulebookDir, 'c.md'), 'p.3, C:\n"Rule C live text."\n');
   await fs.writeFile(
     join(rulebookDir, 'd.md'),
-    'p.4, D:\nDerived (p.4) — diagram description: A purely decorative note.\n',
+    'p.4, D:\nVisual (p.4): A purely decorative note.\n',
   );
   await fs.writeFile(join(rulebookDir, 'e.md'), 'p.5, E:\n"Rule E live text, unpaired."\n');
 

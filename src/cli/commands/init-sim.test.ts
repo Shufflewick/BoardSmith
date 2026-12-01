@@ -174,7 +174,7 @@ describe('boardsmith init --sim (#556)', () => {
   it('is a healthy project to boardsmith doctor', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      expect((await doctorCommand({ project: simDir, quiet: true })).findings).toEqual([]);
+      expect((await doctorCommand({ project: simDir })).findings).toEqual([]);
     } finally {
       log.mockRestore();
       process.exitCode = undefined;
