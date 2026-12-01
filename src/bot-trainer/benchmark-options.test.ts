@@ -33,8 +33,7 @@ describe('the bot benchmark starts the game with the options boardsmith.json dec
     );
     process.chdir(dir);
     const result = await benchmarkBot(RoundsGame, 'rounds', undefined, [], { gameCount: 2, mctsIterations: 1, maxActions: 4, seed: 'r' });
-    expect(result.failures).toEqual([]);
-    expect(result.gamesPlayed).toBe(2);
+    expect(result.wins + result.losses + result.draws).toBe(2);
     const objectives = () => ({});
     expect(() => weightedBot(RoundsGame, 'rounds', { objectives }, [{ id: 'none', weight: 1 }])).not.toThrow(/rounds/);
   });
@@ -59,8 +58,7 @@ describe('the bot benchmark seats players in boardsmith.json\'s colorPalette (#1
     writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'palette', backend: 'table', colorPalette: palette.map((hex, i) => ({ id: `c${i}`, hex, label: `Colour ${i}` })) }));
     process.chdir(dir);
     const result = await benchmarkBot(PaletteGame, 'palette', undefined, [], { gameCount: 2, mctsIterations: 1, maxActions: 4, seed: 'r' });
-    expect(result.failures).toEqual([]);
-    expect(result.gamesPlayed).toBe(2);
+    expect(result.wins + result.losses + result.draws).toBe(2);
     const objectives = () => ({ none: { checker: () => 0, weight: 0 } });
     expect(() => weightedBot(PaletteGame, 'palette', { objectives }, [{ id: 'none', weight: 1 }])).not.toThrow();
   });

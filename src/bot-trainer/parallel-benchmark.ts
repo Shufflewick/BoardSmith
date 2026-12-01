@@ -61,6 +61,11 @@ function tsxApiUrl(): string {
   }
 }
 
+/** Worker threads when none are configured: one per CPU, less one for the coordinator. */
+export function defaultWorkerCount(): number {
+  return Math.max(1, cpus().length - 1);
+}
+
 /** One benchmark to run: a weight set and the games it plays. */
 export interface BenchmarkJob {
   weights: ObjectiveWeight[];
@@ -105,8 +110,7 @@ export async function runParallelBenchmarks(
     return winRates();
   }
 
-  const cpuCount = cpus().length;
-  const workerCount = Math.max(1, Math.min(options?.workerCount ?? Math.max(1, cpuCount - 1), pieces.length));
+  const workerCount = Math.max(1, Math.min(options?.workerCount ?? defaultWorkerCount(), pieces.length));
   let completedCount = 0;
   const workQueue = pieces.map((_, index) => index);
 
