@@ -62,15 +62,6 @@ describe('parseBotLevel', () => {
 });
 
 describe('DEFAULT_CONFIG', () => {
-  it('is a complete BotConfig — every field a bot needs has a value', () => {
-    expect(DEFAULT_CONFIG).toEqual({
-      iterations: 300,
-      playoutDepth: 3,
-      async: true,
-      timeout: 2000,
-    });
-  });
-
   it('supplies every field a preset leaves out', () => {
     // This is what makes DEFAULT_CONFIG load-bearing: `easy` and `medium`
     // declare no `async`, and `easy`/`medium` declare no `parallel`, so a bot

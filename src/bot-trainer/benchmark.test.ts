@@ -206,66 +206,33 @@ const benchmark = (gameCount: number, outcome: typeof DecisiveGame.outcome) => {
   });
 };
 
-describe('benchmarkBot', () => {
-  it('plays the requested number of games', async () => {
-    const result = await benchmark(4, 'seat1');
-    expect(result.gamesPlayed).toBe(4);
-  });
+/** The games a benchmark decided: every game it played, since one that did not finish throws. */
+const decided = ({ wins, losses, draws }: { wins: number; losses: number; draws: number }) => wins + losses + draws;
 
-  it('splits the games evenly between both seats', async () => {
-    const result = await benchmark(4, 'seat1');
-    expect(result.gamesAsPlayer0).toBe(2);
-    expect(result.gamesAsPlayer1).toBe(2);
+describe('benchmarkBot', () => {
+  it('splits the games evenly between both seats, the trained bot winning only in the winning seat', async () => {
+    expect(await benchmark(4, 'seat1')).toEqual({ wins: 2, losses: 2, draws: 0 });
   });
 
   it('plays the odd game out as player 0', async () => {
-    const result = await benchmark(5, 'seat1');
-    expect(result.gamesPlayed).toBe(5);
-    expect(result.gamesAsPlayer0).toBe(3);
-    expect(result.gamesAsPlayer1).toBe(2);
-  });
-
-  it('counts wins, losses and draws so they add up to the games played', async () => {
-    const result = await benchmark(4, 'seat1');
-    expect(result.wins + result.losses + result.draws).toBe(result.gamesPlayed);
-  });
-
-  it('scores a seat-1-always-wins game as 100% for the trained bot in seat 1 only', async () => {
-    const result = await benchmark(4, 'seat1');
-    expect(result.winRateAsPlayer0).toBe(1);
-    expect(result.winRateAsPlayer1).toBe(0);
-  });
-
-  it('reports the overall win rate as wins over games played', async () => {
-    const result = await benchmark(4, 'seat1');
-    expect(result.winRate).toBeCloseTo(result.wins / result.gamesPlayed, 10);
-    expect(result.winRate).toBe(0.5);
+    expect(await benchmark(5, 'seat1')).toEqual({ wins: 3, losses: 2, draws: 0 });
   });
 
   it('mirrors the accounting when the other seat always wins', async () => {
-    const result = await benchmark(4, 'seat2');
-    expect(result.winRateAsPlayer0).toBe(0);
-    expect(result.winRateAsPlayer1).toBe(1);
-    expect(result.winRate).toBe(0.5);
+    expect(await benchmark(5, 'seat2')).toEqual({ wins: 2, losses: 3, draws: 0 });
   });
 
   it('counts a shared win as a draw, not a win', async () => {
-    const result = await benchmark(2, 'sharedWin');
-    expect(result.draws).toBe(2);
-    expect(result.wins).toBe(0);
-    expect(result.losses).toBe(0);
-    expect(result.winRate).toBe(0);
+    expect(await benchmark(2, 'sharedWin')).toEqual({ wins: 0, losses: 0, draws: 2 });
   });
 
   it('counts a declared draw as a draw', async () => {
-    const result = await benchmark(2, 'declaredDraw');
-    expect({ wins: result.wins, losses: result.losses, draws: result.draws }).toEqual({ wins: 0, losses: 0, draws: 2 });
+    expect(await benchmark(2, 'declaredDraw')).toEqual({ wins: 0, losses: 0, draws: 2 });
   });
 
   // #1665: a finish with no winners and no declared draw is a loss for everyone (#1625).
   it('counts a finish nobody wins as a loss, not a draw', async () => {
-    const result = await benchmark(2, 'noWinner');
-    expect({ wins: result.wins, losses: result.losses, draws: result.draws }).toEqual({ wins: 0, losses: 2, draws: 0 });
+    expect(await benchmark(2, 'noWinner')).toEqual({ wins: 0, losses: 2, draws: 0 });
   });
 
   it('is reproducible for the same seed', async () => {
@@ -275,22 +242,7 @@ describe('benchmarkBot', () => {
   });
 
   it('returns a zeroed result for a benchmark of no games', async () => {
-    const result = await benchmark(0, 'seat1');
-    expect(result).toEqual({
-      winRate: 0,
-      wins: 0,
-      losses: 0,
-      draws: 0,
-      incomplete: 0,
-      incompleteRate: 0,
-      failures: [],
-      gamesPlayed: 0,
-      gamesAttempted: 0,
-      gamesAsPlayer0: 0,
-      gamesAsPlayer1: 0,
-      winRateAsPlayer0: 0,
-      winRateAsPlayer1: 0,
-    });
+    expect(await benchmark(0, 'seat1')).toEqual({ wins: 0, losses: 0, draws: 0 });
   });
 
   it('counts a completed game with no winner as played, not incomplete', async () => {
@@ -303,9 +255,7 @@ describe('benchmarkBot', () => {
       maxActions: 4,
       seed: 'never-ends',
     });
-    expect(result.gamesPlayed).toBe(2);
-    expect(result.losses).toBe(2);
-    expect(result.incomplete).toBe(0);
+    expect(result).toEqual({ wins: 0, losses: 2, draws: 0 });
   });
 
   // #1535: the benchmark has no wall clock, so every move is made the instant its step opened.
@@ -316,8 +266,7 @@ describe('benchmarkBot', () => {
       maxActions: 20,
       seed: 'clock',
     });
-    expect(result.losses).toBe(2);
-    expect(result.incomplete).toBe(0);
+    expect(result).toEqual({ wins: 0, losses: 2, draws: 0 });
   });
 
   // #1541: a bot that waits for a timed refusal to lapse moves the benchmark's clock to the instant it waits for.
@@ -328,8 +277,7 @@ describe('benchmarkBot', () => {
       maxActions: 20,
       seed: 'wait',
     });
-    expect(result.failures).toEqual([]);
-    expect(result.incomplete).toBe(0);
+    expect(decided(result)).toBe(2);
   });
 
   it('lets the baseline move before it moves the clock for a trained bot that waits (#1541)', async () => {
@@ -361,20 +309,17 @@ describe('benchmarkBot', () => {
       maxActions: 20,
       seed: 'untimed',
     });
-    expect(result.failures).toEqual([]);
-    expect(result.incomplete).toBe(0);
+    expect(decided(result)).toBe(2);
   });
 
   it('reports a game where every seat that can move waits with no instant as incomplete (#1719)', async () => {
-    const result = await benchmarkBot(PlaybackTurnGame, 'playback', { candidateMoves: () => [] }, noWeights, {
+    const run = benchmarkBot(PlaybackTurnGame, 'playback', { candidateMoves: () => [] }, noWeights, {
       gameCount: 1,
       mctsIterations: 1,
       maxActions: 20,
       seed: 'untimed',
-      allowIncomplete: true,
     });
-    expect(result.failures).toHaveLength(1);
-    expect(result.failures[0]).toBe(
+    await expect(run).rejects.toThrow(
       "Every seat that can move waits until the game changes, and none of them will change it: seat 1 (The trained bot for seat 1). " +
         'A host would hold these seats forever, so the game stops here. Have one of them return the move it makes now.',
     );
@@ -387,29 +332,22 @@ describe('benchmarkBot', () => {
 
   it('scores the winner a game declares by overriding getWinners(), as players are shown it', async () => {
     const result = await benchmarkBot(OverrideDeclaredGame, 'override-declared', undefined, noWeights, {
-      gameCount: 4,
+      gameCount: 3,
       mctsIterations: 1,
       maxActions: 4,
       seed: 'override-declared',
     });
-    expect(result.failures).toEqual([]);
-    expect(result.draws).toBe(0);
-    expect(result.winRateAsPlayer0).toBe(1);
-    expect(result.winRateAsPlayer1).toBe(0);
+    expect(result).toEqual({ wins: 2, losses: 1, draws: 0 });
   });
 
   it('plays through a simultaneous step, acting for each seat that is due', async () => {
     const result = await benchmarkBot(ActThenAcknowledgeGame, 'act-then-acknowledge', undefined, noWeights, {
-      gameCount: 2,
+      gameCount: 3,
       mctsIterations: 1,
       maxActions: 10,
       seed: 'simultaneous',
     });
-    expect(result.failures).toEqual([]);
-    expect(result.incomplete).toBe(0);
-    expect(result.gamesPlayed).toBe(2);
-    expect(result.winRateAsPlayer0).toBe(1);
-    expect(result.winRateAsPlayer1).toBe(0);
+    expect(result).toEqual({ wins: 2, losses: 1, draws: 0 });
   });
 
   it('plays the due seat that can move when the first due seat is offered only disabled actions (#1133)', async () => {
@@ -419,17 +357,7 @@ describe('benchmarkBot', () => {
       maxActions: 10,
       seed: 'sit-out',
     });
-    expect(result.failures).toEqual([]);
-    expect(result.incomplete).toBe(0);
-    expect(result.gamesPlayed).toBe(2);
-  });
-
-  it('keeps every reported rate inside 0..1', async () => {
-    const result = await benchmark(4, 'seat1');
-    for (const rate of [result.winRate, result.winRateAsPlayer0, result.winRateAsPlayer1]) {
-      expect(rate).toBeGreaterThanOrEqual(0);
-      expect(rate).toBeLessThanOrEqual(1);
-    }
+    expect(decided(result)).toBe(2);
   });
 });
 
@@ -460,13 +388,12 @@ class ExplodingGame extends Game<ExplodingGame, Player> {
 }
 
 describe('benchmarkBot on a game that cannot finish (#37)', () => {
-  const runExploding = (overrides: Record<string, unknown> = {}) =>
+  const runExploding = () =>
     benchmarkBot(ExplodingGame, 'exploding', undefined, noWeights, {
       gameCount: 4,
       mctsIterations: 1,
       maxActions: 10,
       seed: 'explode',
-      ...overrides,
     });
 
   it('refuses to report a win rate built on games that never finished', async () => {
@@ -477,26 +404,8 @@ describe('benchmarkBot on a game that cannot finish (#37)', () => {
     await expect(runExploding()).rejects.toThrow(/4 of 4/);
   });
 
-  it('counts them as their own outcome rather than folding them into draws', async () => {
-    const result = await runExploding({ allowIncomplete: true });
-    expect(result.incomplete).toBe(4);
-    expect(result.draws).toBe(0);
-    expect(result.wins).toBe(0);
-    expect(result.losses).toBe(0);
-  });
-
-  it('keeps an unfinished game out of the win-rate denominator', async () => {
-    const result = await runExploding({ allowIncomplete: true });
-    // Nothing was decided, so there is no rate to report — not 0.5.
-    expect(result.gamesPlayed).toBe(0);
-    expect(result.winRate).toBe(0);
-    expect(result.incompleteRate).toBe(1);
-  });
-
-  it('records why, so the failure can be fixed rather than guessed at', async () => {
-    const result = await runExploding({ allowIncomplete: true });
-    expect(result.failures.length).toBeGreaterThan(0);
-    expect(result.failures.join('\n')).toMatch(/could not be completed|broken/i);
+  it('says why, so the failure can be fixed rather than guessed at', async () => {
+    await expect(runExploding()).rejects.toThrow(/could not be completed|broken/i);
   });
 });
 
@@ -518,31 +427,17 @@ class OneStallGame extends DecisiveGame {
   }
 }
 
-describe('per-seat win rates with an unfinished game (#736)', () => {
-  it('divide by finished games, agreeing with winRate', async () => {
+describe('a benchmark with one unfinished game (#37)', () => {
+  it('names the win rate over the finished games only', async () => {
     DecisiveGame.outcome = 'seat1';
-    const result = await benchmarkBot(OneStallGame, 'one-stall', undefined, noWeights, {
+    const run = benchmarkBot(OneStallGame, 'one-stall', undefined, noWeights, {
       gameCount: 4,
       mctsIterations: 1,
       maxActions: 10,
       seed: 'one-stall',
-      allowIncomplete: true,
     });
-    expect(result.incomplete).toBe(1);
     // Seat 0 finished one game and won it; seat 1 finished two and lost both.
-    expect(result.winRateAsPlayer0).toBe(1);
-    expect(result.winRateAsPlayer1).toBe(0);
-    expect(result.winRate).toBeCloseTo((1 * 1 + 0 * 2) / 3);
-  });
-});
-
-describe('a healthy benchmark reports no failures', () => {
-  it('leaves the failure counters empty', async () => {
-    const result = await benchmark(4, 'seat1');
-    expect(result.incomplete).toBe(0);
-    expect(result.incompleteRate).toBe(0);
-    expect(result.failures).toEqual([]);
-    expect(result.gamesPlayed).toBe(4);
+    await expect(run).rejects.toThrow('1 of 4 games did not finish, so the 33.3% win rate describes only the 3 that did.');
   });
 });
 
@@ -595,7 +490,7 @@ describe("benchmarkBot scores the game's own objectives (#523)", () => {
       { id: 'long-stride', weight: -1 },
     ], config);
 
-    expect(result.gamesPlayed).toBe(2);
+    expect(decided(result)).toBe(2);
     expect(calls.lead).toBeGreaterThan(0);
     expect(calls['long-stride']).toBeGreaterThan(0);
   });
@@ -715,7 +610,7 @@ describe('a reproducible benchmark is repeatable move for move (#699)', () => {
       return { result, moves: HiddenHandGame.moves };
     };
     const first = await run();
-    expect(first.result.gamesPlayed).toBe(4);
+    expect(decided(first.result)).toBe(4);
     expect(first.moves.length).toBeGreaterThan(16);
     expect(await run()).toEqual(first);
   });
@@ -751,7 +646,7 @@ describe('a reproducible benchmark is repeatable move for move (#699)', () => {
     const oneByOne: string[] = [];
     for (const game of [0, 1, 2]) oneByOne.push(...(await movesOf({ seed: 'shared', reproducible: true, gameCount: 3, game })));
     expect(oneByOne).toEqual(whole);
-    expect((await race({ seed: 'shared', reproducible: true, gameCount: 3, game: 2 })).gamesAttempted).toBe(1);
+    expect(decided(await race({ seed: 'shared', reproducible: true, gameCount: 3, game: 2 }))).toBe(1);
   });
 
   it.each([3, -1, 1.5])('refuses game %s of a 3-game benchmark, naming the games it has (#1307)', async (game) => {

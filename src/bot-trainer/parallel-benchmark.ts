@@ -61,6 +61,11 @@ function tsxApiUrl(): string {
   }
 }
 
+/** Worker threads when none are configured: one per CPU, less one for the coordinator. */
+export function defaultWorkerCount(): number {
+  return Math.max(1, cpus().length - 1);
+}
+
 /** One benchmark to run: a weight set and the games it plays. */
 export interface BenchmarkJob {
   weights: ObjectiveWeight[];
@@ -82,7 +87,7 @@ export type BenchmarkProgressCallback = (completed: number, total: number) => vo
  * @param jobs - Each weight set to benchmark, with its own benchmark configuration
  * @param options - Worker pool configuration
  * @param onProgress - Optional progress callback, once per game played
- * @returns Each job's win rate, over the games that finished as `benchmarkBot` scores it, in the order of `jobs`
+ * @returns Each job's win rate, its wins over the games it decided, in the order of `jobs`
  * @throws When a benchmark game fails or a worker stops unexpectedly; the
  *   remaining workers are terminated, so a failure is never scored as fitness 0.
  */
@@ -105,8 +110,7 @@ export async function runParallelBenchmarks(
     return winRates();
   }
 
-  const cpuCount = cpus().length;
-  const workerCount = Math.max(1, Math.min(options?.workerCount ?? Math.max(1, cpuCount - 1), pieces.length));
+  const workerCount = Math.max(1, Math.min(options?.workerCount ?? defaultWorkerCount(), pieces.length));
   let completedCount = 0;
   const workQueue = pieces.map((_, index) => index);
 

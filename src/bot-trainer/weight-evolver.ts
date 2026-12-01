@@ -94,7 +94,8 @@ function confirmsImprovement(originalWinRate: number, candidateWinRate: number, 
 
 type Defaulted = Required<Omit<WeightEvolverConfig, 'seed' | 'onProgress' | 'workerCount'>>;
 
-const DEFAULT_CONFIG: Defaulted = {
+/** Each setting's value when the config leaves it out. */
+export const EVOLUTION_DEFAULTS: Readonly<Defaulted> = {
   evolutionGenerations: 5,
   evolutionLambda: 20,
   evolutionMu: 5,
@@ -132,7 +133,7 @@ export class WeightEvolver {
     this.gameType = gameType;
     // A setting passed as undefined keeps its default, as an omitted one does.
     const given = Object.fromEntries(Object.entries(config).filter(([, value]) => value !== undefined));
-    this.config = { ...DEFAULT_CONFIG, ...given };
+    this.config = { ...EVOLUTION_DEFAULTS, ...given };
     this.evolutionSeed = config.seed ?? mintSeed();
   }
 

@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cpus } from 'node:os';
 import { styleText } from 'node:util';
 import ora from 'ora';
 import type { ObjectiveWeight, TrainingProgress, WeightEvolutionResult } from '../../bot-trainer/index.js';
@@ -8,6 +7,8 @@ import type { BotStrategy } from '../../bot/index.js';
 import { requireGameProject, resolveRulesDir, requireRulesIndex } from '../lib/game-project.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
+import { EVOLUTION_DEFAULTS } from '../../bot-trainer/weight-evolver.js';
+import { defaultWorkerCount } from '../../bot-trainer/parallel-benchmark.js';
 import { packageSourceFile, importRuntimeBundle, toPosix } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
 
@@ -179,10 +180,10 @@ function requireBotObjectives(bot: BotStrategy | undefined): void {
 /** The run's settings, from the flags or their defaults. */
 function evolutionSettings(options: EvolveBotWeightsOptions) {
   return {
-    workerCount: options.workers === undefined ? Math.max(1, cpus().length - 1) : parsePositiveWholeNumber('--workers', options.workers),
-    generations: options.generations === undefined ? 5 : parsePositiveWholeNumber('--generations', options.generations),
-    population: options.population === undefined ? 20 : parsePositiveWholeNumber('--population', options.population),
-    mctsIterations: options.mcts === undefined ? 100 : parsePositiveWholeNumber('--mcts', options.mcts),
+    workerCount: options.workers === undefined ? defaultWorkerCount() : parsePositiveWholeNumber('--workers', options.workers),
+    generations: options.generations === undefined ? EVOLUTION_DEFAULTS.evolutionGenerations : parsePositiveWholeNumber('--generations', options.generations),
+    population: options.population === undefined ? EVOLUTION_DEFAULTS.evolutionLambda : parsePositiveWholeNumber('--population', options.population),
+    mctsIterations: options.mcts === undefined ? EVOLUTION_DEFAULTS.benchmarkMCTSIterations : parsePositiveWholeNumber('--mcts', options.mcts),
   };
 }
 
