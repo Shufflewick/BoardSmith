@@ -107,7 +107,9 @@ export function createProgram(): Command {
     .version(readBoardsmithVersion())
     // A command's options stop at its subcommand, so a subcommand can reuse a
     // parent's option name and still receive it (`claude uninstall --local`, #348).
-    .enablePositionalOptions();
+    .enablePositionalOptions()
+    // A stray word is an error, so a hint naming a command that does not exist cannot pass as another one (#1870).
+    .allowExcessArguments(false);
 
   // Project initialization
   program

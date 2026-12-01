@@ -117,3 +117,14 @@ describe('boardsmith claude uninstall --local (#348)', () => {
     }
   });
 });
+
+describe('a word no command takes is an error (#1870)', () => {
+  it('refuses boardsmith claude install instead of running claude and dropping the stray word', async () => {
+    const claude = createProgram().commands.find((c) => c.name() === 'claude')!;
+    let ran = false;
+    claude.action(() => { ran = true; }).exitOverride().configureOutput({ writeErr: () => {} });
+
+    await expect(claude.parseAsync(['install'], { from: 'user' })).rejects.toMatchObject({ code: 'commander.excessArguments' });
+    expect(ran).toBe(false);
+  });
+});
