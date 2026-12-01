@@ -1,5 +1,5 @@
 {
-  "revision": 580,
+  "revision": 581,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4583,6 +4583,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/session: game-wide Undo no longer replays the restored checkpoint's buffered animations; its frame carries no animation events, and the next action animates above each seat's earlier ids (#1855)"
+    },
+    {
+      "revision": 581,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith/ui: exports PlayerToken, with a glyph prop, so a game's own board draws each seat's identity shape (#1864)"
     }
   ]
 }
