@@ -1,5 +1,5 @@
 {
-  "revision": 574,
+  "revision": 575,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4535,6 +4535,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/world no longer exports the WorldMigrationHooks type (#1858)"
+    },
+    {
+      "revision": 575,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "benchmarkBot returns only wins, losses and draws, drops the allowIncomplete option, and always throws when a game does not finish."
     }
   ]
 }
