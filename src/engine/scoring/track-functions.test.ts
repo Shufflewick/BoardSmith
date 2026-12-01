@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   monotonicTrack,
-  uniqueTrack,
   counterTrack,
   canAddToTrack,
   addToTrack,
@@ -37,7 +36,7 @@ describe('track functions (#779)', () => {
   });
 
   it('addToTrack scores 0 for a position past the end of pointsPerEntry', () => {
-    const track = uniqueTrack({ id: 'u', maxEntries: 3, pointsPerEntry: [4] });
+    const track = monotonicTrack({ id: 'f', direction: 'increasing', maxEntries: 3, pointsPerEntry: [4] });
     expect(addToTrack(track, 1)).toBe(4);
     expect(addToTrack(track, 2)).toBe(0);
   });
@@ -75,30 +74,6 @@ describe('track functions (#779)', () => {
     });
   });
 
-  describe('unique', () => {
-    it('accepts each value once and only inside the range', () => {
-      const track = uniqueTrack({ id: 'p', maxEntries: 5, validRange: { min: 1, max: 6 } });
-      expect(canAddToTrack(track, 0)).toBe(false);
-      expect(canAddToTrack(track, 7)).toBe(false);
-      addToTrack(track, 6);
-      expect(canAddToTrack(track, 6)).toBe(false);
-      expect(canAddToTrack(track, 1)).toBe(true);
-    });
-
-    it('a special entry may duplicate when the track allows it, but never leave the range', () => {
-      const track = uniqueTrack({ id: 'p', maxEntries: 5, validRange: { min: 1, max: 6 }, allowSpecialEntries: true });
-      addToTrack(track, 2);
-      expect(canAddToTrack(track, 2, true)).toBe(true);
-      expect(canAddToTrack(track, 9, true)).toBe(false);
-    });
-
-    it('a special entry may not duplicate on a track that does not allow special entries', () => {
-      const track = uniqueTrack({ id: 'p', maxEntries: 5 });
-      addToTrack(track, 2);
-      expect(canAddToTrack(track, 2, true)).toBe(false);
-    });
-  });
-
   describe('counter', () => {
     it('incrementCounter scores pointsPerCount per mark and refuses once full', () => {
       const track = counterTrack({ id: 'poison', maxEntries: 2, pointsPerCount: 2, completionBonus: 10 });
@@ -115,7 +90,6 @@ describe('track functions (#779)', () => {
   it('every kind refuses everything once full', () => {
     for (const track of [
       monotonicTrack({ id: 'm', direction: 'increasing', maxEntries: 1 }),
-      uniqueTrack({ id: 'u', maxEntries: 1 }),
       counterTrack({ id: 'c', maxEntries: 1 }),
     ]) {
       addToTrack(track, 1);
@@ -135,7 +109,6 @@ describe('track functions (#779)', () => {
 describe('track size (#786)', () => {
   const makers = {
     monotonicTrack: (maxEntries: number) => monotonicTrack({ id: 't', direction: 'increasing', maxEntries, completionBonus: 5 }),
-    uniqueTrack: (maxEntries: number) => uniqueTrack({ id: 't', maxEntries, completionBonus: 5 }),
     counterTrack: (maxEntries: number) => counterTrack({ id: 't', maxEntries, completionBonus: 5 }),
   };
 

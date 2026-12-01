@@ -107,7 +107,6 @@ export type { Ability, PlayerStatus } from './player/index.js';
 // Scoring system (tracks for dice/roll-and-write games)
 export {
   monotonicTrack,
-  uniqueTrack,
   counterTrack,
   canAddToTrack,
   addToTrack,
@@ -120,11 +119,9 @@ export type {
   TrackEntry,
   TrackConfig,
   MonotonicTrackConfig,
-  UniqueTrackConfig,
   CounterTrackConfig,
   TrackState,
   MonotonicTrackState,
-  UniqueTrackState,
   CounterTrackState,
 } from './scoring/index.js';
 
@@ -137,12 +134,6 @@ export type { VisibilityMode, VisibilityState } from './element/visibility.js';
 export { Action, evaluateCondition } from './action/index.js';
 export { subjectType, eitherSubject, MAX_SUBJECT_ROWS, type SubjectType, type SubjectTypeOptions, type SubjectBinding } from './action/subject-type.js';
 export { subjectIndex, type SubjectIndex, type SubjectEntry, type SubjectVerb } from './action/subject-index.js';
-
-// Filter helpers for multi-step selections
-export {
-  dependentFilter,
-  not,
-} from './action/index.js';
 
 // Action temp state helper (for choices → execute state persistence)
 export { actionTempState, type ActionTempState } from './action/index.js';
@@ -171,7 +162,6 @@ export type {
   RefWithRole,
   ChoiceBoardRefs,
   DependentFilter,
-  DependentFilterOptions,
   // Debug tracing types
   ConditionDetail,
   PickTrace,

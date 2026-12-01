@@ -1,4 +1,4 @@
-import { ElementCollection, isElementClass } from './element-collection.js';
+import { ElementCollection, isElementClass, knownName } from './element-collection.js';
 import { childrenChanged } from './cell-index.js';
 import type {
   ElementClass,
@@ -464,11 +464,6 @@ export function isPlayerIdentityAttribute(element: GameElement, key: string): bo
 /** The names the engine owns on `element` (#1433). */
 function engineOwnedAttributes(element: GameElement): ReadonlySet<string> {
   return engineOwnedAttributeNames((element as Partial<Pick<Player, '$type'>>).$type);
-}
-
-/** An element's name, or undefined when this copy was not told it (#1782). */
-export function knownName(element: GameElement): string | undefined {
-  return element.isAttributeRedacted('name') ? undefined : element.name;
 }
 
 /**

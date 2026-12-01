@@ -309,14 +309,13 @@ Anything else is an ordinary array operation, such as `abilities.filter((a) => a
 
 ## Scoring Tracks
 
-Roll-and-write games record values on scoring tracks. A track is a plain object you make with `monotonicTrack`, `uniqueTrack` or `counterTrack` and store on the player like any other field. The functions below read and change it.
+Roll-and-write games record values on scoring tracks. A track is a plain object you make with `monotonicTrack` or `counterTrack` and store on the player like any other field. The functions below read and change it.
 
 ### Track Types
 
 | Function | Use Case | Example |
 |-------|----------|---------|
 | `monotonicTrack` | Increasing or decreasing sequences | Distillation, Fulminate |
-| `uniqueTrack` | No duplicate values allowed | Yahtzee upper section |
 | `counterTrack` | Simple count/tally | Poison skulls, bonus boxes |
 
 ### Monotonic tracks
@@ -361,27 +360,6 @@ const points = addToTrack(track, 15); // Records it, returns the points; throws 
 track.entries;                       // [{ value, points, isSpecial }]
 isTrackComplete(track);              // Every position filled?
 trackPoints(track);                  // Total, including the completion bonus once complete
-```
-
-### Unique tracks
-
-For tracks where each value can only appear once:
-
-<!-- typecheck: game src/rules/unique-tracks.ts -->
-```typescript
-import { uniqueTrack, canAddToTrack, addToTrack } from 'boardsmith';
-
-const upperSection = uniqueTrack({
-  id: 'ones',
-  name: 'Ones',
-  maxEntries: 1,
-  pointsPerEntry: [3],  // Points by position (array index = entry position)
-});
-
-// Will reject if value already used
-canAddToTrack(upperSection, 3);  // true (first time)
-addToTrack(upperSection, 3);
-canAddToTrack(upperSection, 3);  // false (already used)
 ```
 
 ### Counter tracks

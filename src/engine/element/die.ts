@@ -37,7 +37,6 @@ export type DieSides = 4 | 6 | 8 | 10 | 12 | 20;
  *   faceLabels: ['-', '-', ' ', ' ', '+', '+']
  * });
  * fudgeDie.roll();
- * console.log(fudgeDie.getLabel()); // '-', ' ', or '+'
  * ```
  *
  * @typeParam G - The Game subclass type
@@ -133,16 +132,5 @@ export class Die<G extends Game = any, P extends Player = any> extends Piece<G, 
    */
   flip(): void {
     this.value = this.getOpposite();
-  }
-
-  /**
-   * Get the display label for the current face.
-   * Returns custom label if faceLabels is set, otherwise the numeric value.
-   */
-  getLabel(): string {
-    if (this.faceLabels && this.faceLabels.length === this.sides) {
-      return this.faceLabels[this.value - 1];
-    }
-    return String(this.value);
   }
 }

@@ -54,7 +54,7 @@ import {
 
 ### Scoring System
 
-- `monotonicTrack()`, `uniqueTrack()`, `counterTrack()` - Make a plain-data scoring track (`TrackState`)
+- `monotonicTrack()`, `counterTrack()` - Make a plain-data scoring track (`TrackState`)
 - `canAddToTrack()`, `addToTrack()`, `incrementCounter()`, `isTrackComplete()`, `trackPoints()` - Read and change a track
 
 ### Visibility
@@ -65,11 +65,6 @@ import {
 
 - `Action` - Define player actions with selections
 - `evaluateCondition()` - Evaluate action conditions
-
-### Filter Helpers
-
-- `dependentFilter()` - Filter based on previous selections
-- `not()` - Negate a filter
 
 ### Action State
 

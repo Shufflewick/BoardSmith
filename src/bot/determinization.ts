@@ -26,7 +26,8 @@ import type { GameElement } from '../engine/index.js';
 import type { DeterminizeSampler } from './types.js';
 import { changing } from '../engine/element/state-version.js';
 import { outermostConcealer } from '../engine/element/concealed-refs.js';
-import { hasZoneVisibility, hidesContents, isZoneVisibilityRestorer, knownName, readDynamicAttribute } from '../engine/element/game-element.js';
+import { hasZoneVisibility, hidesContents, isZoneVisibilityRestorer, readDynamicAttribute } from '../engine/element/game-element.js';
+import { knownName } from '../engine/element/element-collection.js';
 import { canPlayerSee } from '../engine/element/visibility.js';
 import { HIDDEN_PLACEHOLDER_ATTRIBUTE, isPlaceholderId } from '../engine/element/hidden-placeholder.js';
 

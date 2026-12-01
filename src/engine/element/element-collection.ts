@@ -435,8 +435,8 @@ function containerLabel(under: GameElement | undefined): string {
   return under ? `${knownName(under) ?? under.constructor.name}#${under.id}` : '<root>';
 }
 
-/** An element's name, or undefined when this copy was not told it. */
-function knownName(el: GameElement): string | undefined {
+/** An element's name, or undefined when this copy was not told it (#1782). */
+export function knownName(el: GameElement): string | undefined {
   return el.isAttributeRedacted('name') ? undefined : el.name;
 }
 

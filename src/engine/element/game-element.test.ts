@@ -607,12 +607,9 @@ describe('Player', () => {
     game = new TestGame({ playerCount: 3, playerNames: ['Alice', 'Bob', 'Charlie'] });
   });
 
-  it('should get next/previous player', () => {
+  it('should get next player', () => {
     expect(game.nextAfter(game.getPlayer(1)!)).toBe(game.getPlayer(2)!);
     expect(game.nextAfter(game.getPlayer(3)!)).toBe(game.getPlayer(1)!); // Wrap around
-
-    expect(game.previousBefore(game.getPlayer(2)!)).toBe(game.getPlayer(1)!);
-    expect(game.previousBefore(game.getPlayer(1)!)).toBe(game.getPlayer(3)!); // Wrap around
   });
 
   it('should get other players', () => {

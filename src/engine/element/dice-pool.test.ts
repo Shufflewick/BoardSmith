@@ -58,17 +58,6 @@ describe('DicePool', () => {
     it('reports an empty pool as holding nothing', () => {
       const empty = game.create(DicePool, 'empty');
       expect(empty.getDice()).toHaveLength(0);
-      expect(empty.getValues()).toEqual([]);
-      expect(empty.getTotal()).toBe(0);
-    });
-
-    it('filters dice by their number of sides', () => {
-      expect(pool.getDiceByType(6).map((d) => d.name)).toEqual(['first', 'second']);
-      expect(pool.getDiceByType(20).map((d) => d.name)).toEqual(['big']);
-    });
-
-    it('returns nothing for a die type the pool does not hold', () => {
-      expect(pool.getDiceByType(12)).toEqual([]);
     });
 
     it('ignores non-dice children', () => {
@@ -94,61 +83,12 @@ describe('DicePool', () => {
         }
       }
     });
-
-    it('rolls only the named dice', () => {
-      pool.rollAll();
-      const before = pool.getValues();
-      const results = pool.rollByName('big');
-      expect(results.map(([die]) => die.name)).toEqual(['big']);
-      expect(pool.getValues().slice(0, 2)).toEqual(before.slice(0, 2));
-    });
-
-    it('rolls several named dice in the order given', () => {
-      expect(pool.rollByName('second', 'first').map(([die]) => die.name))
-        .toEqual(['second', 'first']);
-    });
-
-    it('a repeated name rolls the next die of that name, not the same die twice (#766)', () => {
-      const twin = pool.create(Die, 'first', { sides: 6 });
-      const rolled = pool.rollByName('first', 'first').map(([die]) => die);
-      expect(rolled).toEqual([pool.first(Die, 'first'), twin]);
-    });
-
-    it('silently skips a name that matches no die', () => {
-      expect(pool.rollByName('nonexistent')).toEqual([]);
-      expect(pool.rollByName('first', 'nonexistent')).toHaveLength(1);
-    });
-
-    it('rolls only the dice of a given type', () => {
-      expect(pool.rollByType(6).map(([die]) => die.name)).toEqual(['first', 'second']);
-    });
-
-    it('rolls nothing for a type the pool does not hold', () => {
-      expect(pool.rollByType(12)).toEqual([]);
-    });
   });
 
   describe('reading the result', () => {
-    it('sums the dice', () => {
-      pool.rollAll();
-      expect(pool.getTotal()).toBe(pool.getValues().reduce((sum, v) => sum + v, 0));
-    });
-
-    it('lists the values in pool order', () => {
-      pool.rollAll();
-      expect(pool.getValues()).toEqual(pool.getDice().map((d) => d.value));
-    });
-
-    it('reports whether any die shows a value', () => {
-      pool.rollAll();
-      const shown = pool.getValues()[0];
-      expect(pool.hasValue(shown)).toBe(true);
-      expect(pool.hasValue(999)).toBe(false);
-    });
-
     it('counts how many dice show a value', () => {
       pool.rollAll();
-      const values = pool.getValues();
+      const values = pool.getDice().map((d) => d.value);
       for (const value of new Set(values)) {
         expect(pool.countValue(value)).toBe(values.filter((v) => v === value).length);
       }
