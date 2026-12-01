@@ -1,5 +1,5 @@
 {
-  "revision": 573,
+  "revision": 574,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4527,6 +4527,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "Removed engine API nothing called: Piece.isPiece, Game.previousBefore, Player.hasElement, Card.showFace and hideFace, Die.getLabel, DicePool getDiceByType, rollByName, rollByType, getTotal, getValues and hasValue, the dependentFilter and not filter helpers, and uniqueTrack with its config and state types (#1857)."
+    },
+    {
+      "revision": 574,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith/world no longer exports the WorldMigrationHooks type (#1858)"
     }
   ]
 }
