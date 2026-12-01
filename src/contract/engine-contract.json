@@ -1,5 +1,5 @@
 {
-  "revision": 578,
+  "revision": 579,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4567,6 +4567,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/ui: ActionPanel always carries data-testid=\"bs-action-panel\" and GameHistory data-testid=\"bs-log\" on their roots, on every host; vue-tsc refuses undeclared component props in this repo's typecheck (#1862)"
+    },
+    {
+      "revision": 579,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith CLI: typecheck and validate always run vue-tsc with checkUnknownProps on, in games too, so a game's undeclared component props fail the type check, and a tsconfig.json setting it to false is refused (#1863)"
     }
   ]
 }
