@@ -43,7 +43,7 @@ export async function evolveBotWeightsCommand(options: EvolveBotWeightsOptions):
     console.error();
     console.error(styleText('yellow', 'This command optimizes weights for an existing bot.'));
     console.error(styleText('yellow', 'To create a new bot, use the /bs-build-bot skill in Claude Code:'));
-    console.error(styleText('dim', '  boardsmith claude'));
+    console.error(styleText('dim', '  npx boardsmith claude'));
     console.error(styleText('dim', '  Then in Claude Code: /bs-build-bot'));
     process.exit(1);
   }
