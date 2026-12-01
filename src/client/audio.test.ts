@@ -134,6 +134,13 @@ describe('playTurnSound', () => {
     expect(played).toBe(0);
   });
 
+  it('goes silent when the sound URL is cleared', async () => {
+    audioService.init({ turnSoundUrl: 'turn.mp3' });
+    audioService.init({ turnSoundUrl: '' });
+    await audioService.playTurnSound();
+    expect(played).toBe(0);
+  });
+
   it('restarts the sound rather than ignoring overlapping turns', async () => {
     audioService.setTurnSoundUrl('turn.mp3');
     await audioService.playTurnSound();

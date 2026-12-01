@@ -84,7 +84,7 @@ class AudioService {
    */
   async playTurnSound(): Promise<void> {
     if (!this.enabled) return;
-    if (!this.audioElement) return; // No sound URL configured
+    if (!this.turnSoundUrl || !this.audioElement) return; // No sound URL configured
 
     try {
       // Reset to start if already playing
