@@ -13,12 +13,10 @@
  *
  * const {
  *   grid,
- *   getCell,
  *   getCellAt,
  *   getChildAt,
  *   toNotation,
  *   fromNotation,
- *   iterateCells,
  * } = useGameGrid({
  *   gameView: () => props.gameView,
  *   boardClassName: 'Board',
@@ -66,22 +64,14 @@ export interface GameGridReturn<TCell = GameViewElement> {
   board: ComputedRef<GameViewElement | null | undefined>;
   /** Map of cells keyed by "row-col" */
   grid: ComputedRef<Map<string, TCell>>;
-  /** Get the key for a row/col position */
-  getKey: (row: number, col: number) => string;
   /** Get cell at row/col */
   getCellAt: (row: number, col: number) => TCell | undefined;
   /** Get first child of a specific class at row/col */
   getChildAt: (row: number, col: number, className: string) => GameViewElement | undefined;
-  /** Get all children of a specific class at row/col */
-  getChildrenAt: (row: number, col: number, className: string) => GameViewElement[];
   /** Convert row/col to algebraic notation (a1-h8 style; columns past z are aa, ab, ...) */
   toNotation: (row: number, col: number) => string;
   /** Convert algebraic notation to row/col */
   fromNotation: (notation: string) => { row: number; col: number } | null;
-  /** Iterate over all cells */
-  iterateCells: () => IterableIterator<[string, TCell]>;
-  /** Find all cells matching a predicate */
-  findCells: (predicate: (cell: TCell, row: number, col: number) => boolean) => TCell[];
   /** Check if position is within bounds */
   isInBounds: (row: number, col: number) => boolean;
 }
@@ -147,12 +137,6 @@ export function useGameGrid<TCell = GameViewElement>(
     return cell.children.find((c) => c.className === className);
   }
 
-  function getChildrenAt(row: number, col: number, className: string): GameViewElement[] {
-    const cell = getCellAt(row, col) as GameViewElement | undefined;
-    if (!cell?.children) return [];
-    return cell.children.filter((c) => c.className === className);
-  }
-
   /**
    * Convert row/col to algebraic notation (chess-style: a1-h8).
    * Column 0 = 'a', column 25 = 'z', column 26 = 'aa'.
@@ -169,23 +153,6 @@ export function useGameGrid<TCell = GameViewElement>(
     return fromAlgebraicNotation(notation, { rows, cols, rowZeroAtTop });
   }
 
-  function* iterateCells(): IterableIterator<[string, TCell]> {
-    yield* grid.value.entries();
-  }
-
-  function findCells(predicate: (cell: TCell, row: number, col: number) => boolean): TCell[] {
-    const results: TCell[] = [];
-    for (const [key, cell] of grid.value) {
-      const [rowStr, colStr] = key.split('-');
-      const row = parseInt(rowStr, 10);
-      const col = parseInt(colStr, 10);
-      if (predicate(cell, row, col)) {
-        results.push(cell);
-      }
-    }
-    return results;
-  }
-
   function isInBounds(row: number, col: number): boolean {
     return row >= 0 && row < rows && col >= 0 && col < cols;
   }
@@ -193,14 +160,10 @@ export function useGameGrid<TCell = GameViewElement>(
   return {
     board,
     grid,
-    getKey,
     getCellAt,
     getChildAt,
-    getChildrenAt,
     toNotation,
     fromNotation,
-    iterateCells,
-    findCells,
     isInBounds,
   };
 }

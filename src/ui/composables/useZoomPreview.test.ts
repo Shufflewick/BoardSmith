@@ -8,7 +8,7 @@
  * listeners in onMounted.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { defineComponent, h, ref, nextTick } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import { useZoomPreview, type ZoomPreviewReturn } from './useZoomPreview.js';
 
@@ -24,12 +24,25 @@ function withPreview() {
   return { preview: result, wrapper };
 }
 
-const mouseAt = (x: number, y: number) =>
-  ({ clientX: x, clientY: y }) as MouseEvent;
-
 /** Alt is global state shared by every instance; press/release it explicitly. */
 const pressAlt = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt' }));
 const releaseAlt = () => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }));
+
+const card = (setup: (el: HTMLElement) => void = () => {}) => {
+  const element = document.createElement('div');
+  element.classList.add('card');
+  setup(element);
+  document.body.appendChild(element);
+  return element;
+};
+
+const hover = (element: HTMLElement, x = 0, y = 0) => {
+  element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: x, clientY: y }));
+};
+
+const moveOver = (element: HTMLElement, x: number, y: number) => {
+  element.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y }));
+};
 
 beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
@@ -61,135 +74,80 @@ describe('useZoomPreview', () => {
   });
 
   describe('Alt key tracking', () => {
-    it('follows the Alt key down and up', async () => {
+    it('zooms while Alt is held and stops when it is released', () => {
       const { preview, wrapper } = withPreview();
-      expect(preview.isAltPressed.value).toBe(false);
       pressAlt();
-      await nextTick();
-      expect(preview.isAltPressed.value).toBe(true);
+      hover(card());
+      expect(preview.previewState.visible).toBe(true);
       releaseAlt();
-      await nextTick();
-      expect(preview.isAltPressed.value).toBe(false);
-      wrapper.unmount();
-    });
-
-    it('drops the Alt state when the window loses focus', async () => {
-      const { preview, wrapper } = withPreview();
-      pressAlt();
-      await nextTick();
-      window.dispatchEvent(new Event('blur'));
-      await nextTick();
-      expect(preview.isAltPressed.value).toBe(false);
-      wrapper.unmount();
-    });
-
-    it('ignores other keys', async () => {
-      const { preview, wrapper } = withPreview();
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
-      await nextTick();
-      expect(preview.isAltPressed.value).toBe(false);
-      wrapper.unmount();
-    });
-  });
-
-  describe('showPreview', () => {
-    it('does nothing unless Alt is held', () => {
-      const { preview, wrapper } = withPreview();
-      preview.showPreview(mouseAt(100, 100), { rank: 'A', suit: 'H' });
+      expect(preview.previewState.visible).toBe(false);
+      hover(card());
       expect(preview.previewState.visible).toBe(false);
       wrapper.unmount();
     });
 
-    it('shows the card data while Alt is held', () => {
+    it('drops the Alt state when the window loses focus', () => {
       const { preview, wrapper } = withPreview();
       pressAlt();
-      preview.showPreview(mouseAt(100, 100), { rank: 'A', suit: 'H' });
-      expect(preview.previewState.visible).toBe(true);
-      expect(preview.previewState.cardData).toEqual({ rank: 'A', suit: 'H' });
+      window.dispatchEvent(new Event('blur'));
+      hover(card());
+      expect(preview.previewState.visible).toBe(false);
       wrapper.unmount();
     });
 
-    it('positions the preview when it opens', () => {
+    it('ignores other keys', () => {
+      const { preview, wrapper } = withPreview();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
+      hover(card());
+      expect(preview.previewState.visible).toBe(false);
+      wrapper.unmount();
+    });
+  });
+
+  describe('position', () => {
+    const open = () => {
+      const mounted = withPreview();
+      pressAlt();
+      const element = card();
+      hover(element);
+      return { ...mounted, element };
+    };
+
+    it('places the preview down-right of the cursor when it opens', () => {
       const { preview, wrapper } = withPreview();
       pressAlt();
-      preview.showPreview(mouseAt(100, 120), { rank: 'A' });
+      hover(card(), 100, 120);
       expect(preview.previewState.x).toBe(120);
       expect(preview.previewState.y).toBe(140);
       wrapper.unmount();
     });
 
-    it('replaces any die preview that was showing', () => {
-      const { preview, wrapper } = withPreview();
-      pressAlt();
-      preview.previewState.dieData = { sides: 6, value: 3 };
-      preview.showPreview(mouseAt(10, 10), { rank: 'A' });
-      expect(preview.previewState.dieData).toBeNull();
-      wrapper.unmount();
-    });
-  });
-
-  describe('hidePreview', () => {
-    it('clears everything it was showing', () => {
-      const { preview, wrapper } = withPreview();
-      pressAlt();
-      preview.showPreview(mouseAt(10, 10), { rank: 'A' });
-      preview.hidePreview();
-      expect(preview.previewState.visible).toBe(false);
-      expect(preview.previewState.cardData).toBeNull();
-      expect(preview.previewState.dieData).toBeNull();
-      expect(preview.previewState.clonedElement).toBeNull();
-      wrapper.unmount();
-    });
-
-    it('is safe to call when nothing is showing', () => {
-      const { preview, wrapper } = withPreview();
-      expect(() => preview.hidePreview()).not.toThrow();
-      wrapper.unmount();
-    });
-  });
-
-  describe('updatePosition', () => {
-    const open = () => {
-      const mounted = withPreview();
-      pressAlt();
-      mounted.preview.showPreview(mouseAt(0, 0), { rank: 'A' });
-      return mounted;
-    };
-
-    it('offsets the preview down-right of the cursor by default', () => {
-      const { preview, wrapper } = open();
-      preview.updatePosition(mouseAt(300, 300));
+    it('follows the cursor across the card', () => {
+      const { preview, wrapper, element } = open();
+      moveOver(element, 300, 300);
       expect(preview.previewState.x).toBe(320);
       expect(preview.previewState.y).toBe(320);
       wrapper.unmount();
     });
 
     it('flips to the left of the cursor near the right edge', () => {
-      const { preview, wrapper } = open();
-      preview.updatePosition(mouseAt(980, 300));
+      const { preview, wrapper, element } = open();
+      moveOver(element, 980, 300);
       expect(preview.previewState.x).toBeLessThan(980);
       wrapper.unmount();
     });
 
     it('flips above the cursor near the bottom edge', () => {
-      const { preview, wrapper } = open();
-      preview.updatePosition(mouseAt(300, 790));
+      const { preview, wrapper, element } = open();
+      moveOver(element, 300, 790);
       expect(preview.previewState.y).toBeLessThan(790);
       wrapper.unmount();
     });
 
-    it('never lets the preview run off the top-left corner', () => {
-      const { preview, wrapper } = open();
-      preview.updatePosition(mouseAt(0, 0));
-      expect(preview.previewState.x).toBeGreaterThanOrEqual(10);
-      expect(preview.previewState.y).toBeGreaterThanOrEqual(10);
-      wrapper.unmount();
-    });
-
     it('stays on screen from every corner of the viewport', () => {
-      const { preview, wrapper } = open();
+      const { preview, wrapper, element } = open();
       for (const [x, y] of [[0, 0], [999, 0], [0, 799], [999, 799], [500, 400]]) {
-        preview.updatePosition(mouseAt(x, y));
+        moveOver(element, x, y);
         expect(preview.previewState.x).toBeGreaterThanOrEqual(10);
         expect(preview.previewState.y).toBeGreaterThanOrEqual(10);
         expect(preview.previewState.x).toBeLessThan(1000);
@@ -200,7 +158,7 @@ describe('useZoomPreview', () => {
 
     it('does nothing while the preview is hidden', () => {
       const { preview, wrapper } = withPreview();
-      preview.updatePosition(mouseAt(300, 300));
+      moveOver(card(), 300, 300);
       expect(preview.previewState.x).toBe(0);
       expect(preview.previewState.y).toBe(0);
       wrapper.unmount();
@@ -208,18 +166,6 @@ describe('useZoomPreview', () => {
   });
 
   describe('hover detection', () => {
-    const card = (setup: (el: HTMLElement) => void = () => {}) => {
-      const element = document.createElement('div');
-      element.classList.add('card');
-      setup(element);
-      document.body.appendChild(element);
-      return element;
-    };
-
-    const hover = (element: HTMLElement) => {
-      element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    };
-
     it('shows nothing when hovering a card without Alt', async () => {
       const { preview, wrapper } = withPreview();
       hover(card());
@@ -271,6 +217,16 @@ describe('useZoomPreview', () => {
       wrapper.unmount();
     });
 
+    it('replaces a die preview when the cursor moves straight onto a card', () => {
+      const { preview, wrapper } = withPreview();
+      pressAlt();
+      hover(card((el) => el.setAttribute('data-die-preview', '{"sides":6,"value":3}')));
+      hover(card((el) => el.setAttribute('data-card-preview', '{"rank":"A"}')));
+      expect(preview.previewState.dieData).toBeNull();
+      expect(preview.previewState.cardData).toEqual({ rank: 'A' });
+      wrapper.unmount();
+    });
+
     it('recognises a card by data-card-id as well as by class', async () => {
       const { preview, wrapper } = withPreview();
       pressAlt();
@@ -318,6 +274,9 @@ describe('useZoomPreview', () => {
       element.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
       await nextTick();
       expect(preview.previewState.visible).toBe(false);
+      expect(preview.previewState.cardData).toBeNull();
+      expect(preview.previewState.dieData).toBeNull();
+      expect(preview.previewState.clonedElement).toBeNull();
       wrapper.unmount();
     });
 
@@ -366,12 +325,9 @@ describe('useZoomPreview', () => {
       const first = withPreview();
       pressAlt();
       await nextTick();
-      expect(first.preview.isAltPressed.value).toBe(true);
       first.wrapper.unmount();
 
       const second = withPreview();
-      expect(second.preview.isAltPressed.value).toBe(false);
-
       const element = document.createElement('div');
       element.classList.add('card');
       document.body.appendChild(element);
@@ -384,7 +340,7 @@ describe('useZoomPreview', () => {
     it('hides any open preview on unmount', async () => {
       const { preview, wrapper } = withPreview();
       pressAlt();
-      preview.showPreview(mouseAt(10, 10), { rank: 'A' });
+      hover(card());
       expect(preview.previewState.visible).toBe(true);
       wrapper.unmount();
       expect(preview.previewState.visible).toBe(false);

@@ -32,22 +32,8 @@ export interface ActionMutatorGuards {
   actionMetadata: (actionName: string) => EnrichedActionMetadata | undefined;
 }
 
-/** What `startAction` did, so a caller can follow up with its own UI. */
-export type StartOutcome =
-  /** A guard refused it; nothing changed. */
-  | 'refused'
-  /** The seat's held follow-up was this action, so it was resumed. */
-  | 'resumed'
-  /** The action has no picks, so it was sent to the controller's execute(). */
-  | 'executed'
-  /** The action is open at its first pick. */
-  | 'started';
-
 export interface ActionMutators {
-  startAction(
-    actionName: string,
-    options?: StartOptions,
-  ): Promise<StartOutcome>;
+  startAction(actionName: string, options?: StartOptions): Promise<void>;
   /** Execute an action outright. Resolves `false` when a seat guard refused it; execute() refuses the rest itself. */
   executeAction(actionName: string, args: Record<string, unknown>): Promise<boolean>;
   /** Answer the open pick. Resolves `true` when the controller accepted the value. */
@@ -79,22 +65,20 @@ export function createActionMutators(
   board: BoardInteraction | undefined,
   guards: ActionMutatorGuards,
 ): ActionMutators {
-  async function startAction(
-    actionName: string,
-    options?: StartOptions,
-  ): Promise<StartOutcome> {
-    if (guards.isViewingHistory()) return 'refused';
+  async function startAction(actionName: string, options?: StartOptions): Promise<void> {
+    if (guards.isViewingHistory()) return;
     // A disabled action is offered so the panel can explain it, and is never started.
-    if (guards.disabledReason(actionName)) return 'refused';
+    if (guards.disabledReason(actionName)) return;
     // The seat's held follow-up names this action: the server takes it as the
     // follow-up, with its pre-filled args, so start it as one.
     if (controller.heldFollowUp.value?.action === actionName) {
       await controller.resumeFollowUp();
-      return 'resumed';
+      return;
     }
     const meta = guards.actionMetadata(actionName);
     if (!meta || meta.selections.length === 0) {
-      return (await executeAction(actionName, {})) ? 'executed' : 'refused';
+      await executeAction(actionName, {});
+      return;
     }
     // Clear stale board state BEFORE starting, never after (#185).
     // `controller.start()` awaits a choice or element fetch, and that fetch bumps
@@ -104,14 +88,9 @@ export function createActionMutators(
     // dead for the whole action while `currentAction` still names it.
     board?.clear();
     const startTick = controller.actionStartTick.value;
-    return startOutcome(actionName, await controller.start(actionName, options), startTick);
-  }
-
-  /** Opened, or sent at once because nothing was left to ask (#1641), after which the board belongs to it no longer. */
-  function startOutcome(actionName: string, result: { success: boolean }, startTick: number): StartOutcome {
-    if (controller.currentAction.value === actionName) return 'started';
-    if (controller.actionStartTick.value === startTick) board?.clear();
-    return result.success ? 'executed' : 'refused';
+    await controller.start(actionName, options);
+    // Sent at once because nothing was left to ask (#1641): the board belongs to it no longer.
+    if (controller.currentAction.value !== actionName && controller.actionStartTick.value === startTick) board?.clear();
   }
 
   async function executeAction(actionName: string, args: Record<string, unknown>): Promise<boolean> {

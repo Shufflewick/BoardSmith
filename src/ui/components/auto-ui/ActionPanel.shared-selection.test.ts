@@ -205,8 +205,6 @@ describe('the panel on a selected thing (#1641)', () => {
     await settle();
     await press(wrapper, 'Reroll');
     expect(game().log).toEqual(['reroll red']);
-    expect(wrapper.emitted('selectingElement')).toBeUndefined();
-    expect(wrapper.emitted('cancelSelection')).toHaveLength(1);
   });
 
   it('folds a verb the thing cannot take now, with its reason', async () => {

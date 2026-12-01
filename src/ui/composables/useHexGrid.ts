@@ -85,16 +85,10 @@ export interface HexGridReturn<TCell = GameViewElement> {
   hexSize: ComputedRef<number>;
   /** Current orientation (from board attributes or default) */
   orientation: ComputedRef<HexOrientation>;
-  /** Map of cells keyed by "q,r" */
-  cellMap: ComputedRef<Map<string, TCell>>;
-  /** Get the key for a q/r position */
-  getKey: (q: number, r: number) => string;
   /** Get cell at q/r coordinates */
   getCellAt: (q: number, r: number) => TCell | undefined;
   /** Get first child of a specific class at q/r */
   getChildAt: (q: number, r: number, className: string) => GameViewElement | undefined;
-  /** Get all children of a specific class at q/r */
-  getChildrenAt: (q: number, r: number, className: string) => GameViewElement[];
   /** Convert axial coordinates to pixel position */
   getHexPosition: (q: number, r: number) => HexPosition;
   /** Generate SVG polygon points for a hex (scale 1.0 = full size) */
@@ -105,10 +99,6 @@ export interface HexGridReturn<TCell = GameViewElement> {
   hexDistance: (q1: number, r1: number, q2: number, r2: number) => number;
   /** Get neighboring hex coordinates */
   getNeighbors: (q: number, r: number) => Array<{ q: number; r: number }>;
-  /** Iterate over all cells */
-  iterateCells: () => IterableIterator<[string, TCell]>;
-  /** Find all cells matching a predicate */
-  findCells: (predicate: (cell: TCell, q: number, r: number) => boolean) => TCell[];
 }
 
 // Neighbor offsets for axial coordinates; the same offsets work for both orientations
@@ -223,12 +213,6 @@ export function useHexGrid<TCell = GameViewElement>(
     return cell.children.find((c) => c.className === className);
   }
 
-  function getChildrenAt(q: number, r: number, className: string): GameViewElement[] {
-    const cell = getCellAt(q, r) as GameViewElement | undefined;
-    if (!cell?.children) return [];
-    return cell.children.filter((c) => c.className === className);
-  }
-
   /**
    * Convert axial coordinates (q, r) to pixel position.
    * Uses the current hexSize and orientation from board attributes.
@@ -276,40 +260,18 @@ export function useHexGrid<TCell = GameViewElement>(
     }));
   }
 
-  function* iterateCells(): IterableIterator<[string, TCell]> {
-    yield* cellMap.value.entries();
-  }
-
-  function findCells(predicate: (cell: TCell, q: number, r: number) => boolean): TCell[] {
-    const results: TCell[] = [];
-    for (const [key, cell] of cellMap.value) {
-      const [qStr, rStr] = key.split(',');
-      const q = parseInt(qStr, 10);
-      const r = parseInt(rStr, 10);
-      if (predicate(cell, q, r)) {
-        results.push(cell);
-      }
-    }
-    return results;
-  }
-
   return {
     board,
     cells,
     hexSize,
     orientation,
-    cellMap,
-    getKey,
     getCellAt,
     getChildAt,
-    getChildrenAt,
     getHexPosition,
     getHexPoints,
     hexGridBounds,
     hexDistance,
     getNeighbors,
-    iterateCells,
-    findCells,
   };
 }
 

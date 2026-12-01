@@ -36,9 +36,9 @@ const flyingCard = (
   ...overrides,
 });
 
-const overlay = (flyingCards: FlyingCard[], props: Record<string, unknown> = {}, slots = {}) =>
+const overlay = (flyingCards: FlyingCard[], slots = {}) =>
   mount(FlyingCardsOverlay, {
-    props: { flyingCards, ...props },
+    props: { flyingCards },
     slots,
     attachTo: document.body,
   });
@@ -160,21 +160,9 @@ describe('FlyingCardsOverlay', () => {
   });
 
   describe('customisation', () => {
-    it('uses a supplied suit symbol function', () => {
-      overlay([flyingCard('a', { rank: 'A', suit: 'H' })], { getSuitSymbol: () => 'HEART' });
-      expect(document.querySelector('.suit')!.textContent).toBe('HEART');
-    });
-
-    it('uses a supplied suit colour function', () => {
-      overlay([flyingCard('a', { rank: 'A', suit: 'H' })], { getSuitColor: () => 'rgb(1, 2, 3)' });
-      const front = document.querySelector('.card-front') as HTMLElement;
-      expect(front.getAttribute('style')).toContain('rgb(1, 2, 3)');
-    });
-
     it('lets a custom UI take over rendering through the card slot', () => {
       overlay(
         [flyingCard('a', { rank: 'A', suit: 'H' })],
-        {},
         { card: '<div class="my-card">Mine</div>' },
       );
       expect(document.querySelector('.my-card')!.textContent).toBe('Mine');
@@ -184,7 +172,6 @@ describe('FlyingCardsOverlay', () => {
     it('hands the flying element to the slot so it can render its own data', () => {
       overlay(
         [flyingCard('a', { rank: 'Q', suit: 'S' })],
-        {},
         { card: '<template #card="{ card }"><div class="my-card">{{ card.cardData.rank }}</div></template>' },
       );
       expect(document.querySelector('.my-card')!.textContent).toBe('Q');

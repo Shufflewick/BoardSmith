@@ -1298,16 +1298,11 @@ watch(
 // null-clear lastError between attempts, so a retried IDENTICAL failure leaves
 // the string unchanged and a watch on lastError would silently drop the retry's
 // toast. errorTick bumps on every failure; the message is read from lastError.
-// Never render undefined/[object Object]/.stack — lastError is always either
-// an engine/server error string or the UIX-01 fallback copy below.
 watch(actionController.errorTick, () => {
   const err = actionController.lastError.value;
   if (!err) return;
-  const text = typeof err === 'string' && err.length > 0
-    ? err
-    : `${actionController.currentAction.value ?? 'Action'} failed — try again or check the current selection.`;
-  toastError(text);
-  announcer.announce(text, { assertive: true });
+  toastError(err);
+  announcer.announce(err, { assertive: true });
 }, { immediate: false });
 
 // A hold cancelling the open action is this screen's own state, not a failure, so it is a notice (#1461).
@@ -1679,7 +1674,6 @@ defineExpose({
             :action-metadata="gatedActionMetadata"
             :is-action-help-visible="isActionHelpVisible"
             :disabled-actions="gatedDisabledActions"
-            :players="players"
             :is-my-turn="gatedIsMyTurn"
             :completed="myCompleted"
             :can-undo="gatedCanUndo"

@@ -319,8 +319,6 @@ describe('opening a menu is not a game command', () => {
     await wrapper.find('[data-bs-menu-back]').trigger('click');
     // The panel's declared emits are the shell's cues to move the board or the
     // game on. A group interaction produces none of them.
-    expect(wrapper.emitted('selectingElement')).toBeUndefined();
-    expect(wrapper.emitted('cancelSelection')).toBeUndefined();
     expect(wrapper.emitted('undo')).toBeUndefined();
   });
 });
