@@ -125,11 +125,6 @@
         "count": 3
       }
     },
-    "src/cli/commands/verify-classify.test.ts": {
-      "complexity_moderate": {
-        "count": 1
-      }
-    },
     "src/cli/commands/verify-classify.ts": {
       "complexity_critical": {
         "count": 1
