@@ -1,5 +1,11 @@
 # Migration Guide
 
+## Persistence health tracking and unused session and runtime exports are removed (#1856)
+
+- `SnapshotSessionAdapters.onPersistenceError`, `SnapshotSessionHost.lastPersistenceError`, `SnapshotSessionHost.persistenceHealthy` and the `PersistenceErrorEntry` type are gone. A `persist` adapter that throws is still never fatal: the host logs the failure and play goes on. Report storage failures from your own `persist` adapter.
+- `createColorOption` is no longer exported from `boardsmith/session`. A `color` option declared in code was never offered; declare colours in `boardsmith.json`'s `colorPalette`.
+- `describeCheckpointAbsence`, `restoreEarlierSnapshot`, `RestorePolicies` and `RandomnessPolicy` are no longer exported from `boardsmith/runtime`. Spell `RandomnessPolicy` out as `'allowed' | 'forbidden'`.
+
 ## Bot, bot-trainer and testing options no caller passed are removed (#1853)
 
 Delete these from your code; each now behaves as its default did:

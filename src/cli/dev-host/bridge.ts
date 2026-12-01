@@ -102,14 +102,6 @@ export interface DevSessionOptions {
    * dev host passes it straight to the pure `executeOp(def, gameOptions, …)`.
    */
   executeOp: ExecuteOpAdapter;
-  /**
-   * Optional persistence adapter (ERR-03/ERR-04). When configured, a failure
-   * is captured into the dev-host log-capture ring buffer via an
-   * `onPersistenceError` adapter built in `createDevSession` — severity
-   * escalates to 'error' once `persistenceHealthy` flips false. Unconfigured
-   * by default (the dev host today has no persistence store).
-   */
-  persist?: SnapshotSessionAdapters['persist'];
   /** How the host holds the session's own work during a rules reload (#388). */
   hostWork?: SnapshotSessionAdapters['hostWork'];
   /**
@@ -410,15 +402,7 @@ export function createDevSession(opts: DevSessionOptions): DevSession {
       return opts.debug();
     },
     executeOp: opts.executeOp,
-    persist: opts.persist,
     hostWork: opts.hostWork,
-    // ERR-04: persistence failures feed the dev-host log-capture ring buffer.
-    // Severity escalates to 'error' once persistenceHealthy flips false;
-    // otherwise 'warning'. The session layer only ever calls this injected
-    // callback — it never imports log-capture.ts itself (T-126-10).
-    onPersistenceError: (entry, _consecutiveFailures, healthy) => {
-      record(healthy ? 'warning' : 'error', entry.message, 'persistence');
-    },
     // The bot run a move wakes goes on after the move's reply (#698), so its
     // failure reaches the ring buffer here rather than as that op's error.
     onBackgroundError: (error) => {

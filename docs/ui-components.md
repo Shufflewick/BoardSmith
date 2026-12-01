@@ -880,7 +880,7 @@ To give players your own colours to choose from, define `colorPalette` in `board
 
 If `colorPalette` is omitted, the engine's 16 named colours (`DEFAULT_COLOR_PALETTE`: Red, Blue, Green, Yellow, ...) are used. `createTestGame`, `createHeadlessSession`, `boardsmith validate`, `boardsmith simulate`, `boardsmith build` and `boardsmith evolve-bot-weights` seat players in the declared palette too, as the lobby does.
 
-A colour list declared in code (a `color` player option such as `createColorOption()`, or `gameDefinition.colorPalette`) is never published, so `boardsmith dev` refuses to start unless it matches exactly what the lobby will offer; declare custom colours in `boardsmith.json`'s `colorPalette` instead.
+A colour list declared in code (a `color` player option or `gameDefinition.colorPalette`) is never published, so `boardsmith dev` refuses to start unless it matches exactly what the lobby will offer; declare custom colours in `boardsmith.json`'s `colorPalette` instead.
 
 ## Helper Components
 

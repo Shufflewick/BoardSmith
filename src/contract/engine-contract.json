@@ -1,6 +1,6 @@
 {
-  "revision": 571,
-  "surfaceHash": "132b5583d247bdb8",
+  "revision": 572,
+  "surfaceHash": "d79068cca4b0e0a4",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -4511,6 +4511,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "Removes BotConfig.uctC and raveK, WeightEvolverConfig.gameTimeout, and the boardsmith/testing re-exports of isAnimationTestModeEnabled and recordTrace; none had users (#1853)"
+    },
+    {
+      "revision": 572,
+      "date": "2026-12-01",
+      "surfaceHash": "d79068cca4b0e0a4",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "Removes SnapshotSessionAdapters.onPersistenceError, SnapshotSessionHost.lastPersistenceError and persistenceHealthy, PersistenceErrorEntry, the boardsmith/session export of createColorOption, and the boardsmith/runtime exports of describeCheckpointAbsence, restoreEarlierSnapshot, RestorePolicies and RandomnessPolicy; a failed persist is now only logged (#1856)"
     }
   ]
 }

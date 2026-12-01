@@ -1,19 +1,6 @@
 /**
- * Player colour option for BoardSmith games. The default list is the engine's
+ * The player colour option the lobby offers. The default list is the engine's
  * `DEFAULT_COLOR_PALETTE` with its names, the one player-colour palette.
- *
- * @example
- * ```typescript
- * import { createColorOption } from 'boardsmith/session';
- *
- * export const gameDefinition = {
- *   // ...
- *   playerOptions: {
- *     color: createColorOption(), // The engine palette
- *   },
- * };
- * ```
- *
  * Custom colours belong only in boardsmith.json's `colorPalette`: that is the list
  * the live lobby uses (#814, #994).
  */
@@ -39,18 +26,8 @@ export interface ColorOptionDefinition {
 }
 
 /**
- * Create a color player option with the engine palette. A game's own colours
- * belong in boardsmith.json's `colorPalette`, the one list dev and the live
- * lobby both use (#994).
- *
- * @returns A player option definition for use in gameDefinition.playerOptions
- *
- * @example
- * ```typescript
- * playerOptions: {
- *   color: createColorOption(), // The engine palette
- * }
- * ```
+ * The color player option with the engine palette, the one the lobby offers
+ * when boardsmith.json declares no `colorPalette` (#994).
  */
 export function createColorOption(): ColorOptionDefinition {
   return {

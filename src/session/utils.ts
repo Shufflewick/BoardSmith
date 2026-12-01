@@ -7,7 +7,7 @@ import { baseActionMetadata, buildActionMetadata, buildPickMetadata } from '../e
 import { formatElementCandidates, type AnnotatedCandidate } from '../engine/element/pick-candidates.js';
 import { getActiveTutorialStepView } from '../engine/tutorial/gate.js';
 import { devWarn } from '../utils/dev.js';
-import { describeCheckpointAbsence } from '../runtime/index.js';
+import { describeCheckpointAbsence } from '../runtime/runner.js';
 import { notUndoableMessage } from '../runtime/seat-undo.js';
 import { ErrorCode } from '../types/protocol.js';
 import type { GameRunner } from '../runtime/index.js';

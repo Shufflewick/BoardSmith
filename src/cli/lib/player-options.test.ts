@@ -6,7 +6,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { defaultSeatOptions, exclusiveSeats, mergePlayerOptions, presetSeatSetup, seatOptionsRefusal } from './player-options.js';
-import { createColorOption, type PlayerOptionDefinition } from '../../session/index.js';
+import type { PlayerOptionDefinition } from '../../session/index.js';
+import { createColorOption } from '../../session/colors.js';
 
 const role: PlayerOptionDefinition = {
   type: 'exclusive',

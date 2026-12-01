@@ -237,7 +237,7 @@ export interface ExclusivePlayerOption {
 
 /**
  * Per-player option definition (shown for each player slot). A `color` option
- * is built from boardsmith.json's `colorPalette`; see `createColorOption`.
+ * is built from boardsmith.json's `colorPalette`, or the engine palette when it declares none.
  */
 export type PlayerOptionDefinition =
   | StandardPlayerOption
