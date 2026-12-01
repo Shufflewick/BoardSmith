@@ -45,7 +45,8 @@ async function writeTree(root: string, files: Record<string, string>): Promise<s
 }
 
 async function workspace(files: Record<string, string>): Promise<string> {
-  return writeTree(join(tempTree('bs-typecheck-'), 'boardsmith'), {
+  const tree = tempTree('bs-typecheck-');
+  return writeTree(join(tree, 'boardsmith'), {
     'tsconfig.json': JSON.stringify(TSCONFIG),
     'src/engine/answer.ts': CLEAN_TS,
     'src/ui/Counter.vue': CLEAN_VUE,
@@ -60,7 +61,8 @@ const CARD_VUE = '<script setup lang="ts">\ndefineProps<{ name: string }>();\n</
 const BOARD_VUE = '<script setup lang="ts">\nimport Card from \'./Card.vue\';\n</script>\n\n<template><Card name="ace" role="button" /></template>\n';
 
 async function game(tsconfig: Record<string, unknown> = {}): Promise<string> {
-  return writeTree(join(tempTree('bs-typecheck-game-'), 'game'), {
+  const tree = tempTree('bs-typecheck-game-');
+  return writeTree(join(tree, 'game'), {
     'boardsmith.json': JSON.stringify({ name: 'game' }),
     'tsconfig.json': JSON.stringify({ ...TSCONFIG, ...tsconfig }),
     'src/ui/Card.vue': CARD_VUE,
