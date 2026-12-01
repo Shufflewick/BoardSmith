@@ -31,6 +31,7 @@ const brand = worldAction<VillageFixture>("brand")
 
 const leave = worldAction<VillageFixture>("leave")
   .needs(({ player }) => [holdingPartition(player.seat)])
+  .quote(() => ["Leaving is free."])
   .execute(() => {});
 
 const reap = worldClockAction<VillageFixture>("reap")
@@ -123,6 +124,16 @@ describe("ShufflewickPub #813 -- every departed seat comes back clean", () => {
     }
     const offers = await engine.offersFor("p2", { now: STAMP.now, presence: [], activity: STAMP.activity });
     expect(offers.map((offer) => offer.name)).toEqual(["brand"]);
+  });
+
+  it("refuses to quote the departure, naming only the verbs a seat is offered", async () => {
+    const { engine } = village();
+    await engine.hydrate([COMMONS, holdingPartition(2)]);
+    const refused = { code: "unknown-command", message: 'This world does not offer "leave" to a seat. It offers: "brand".' };
+    expect(() => engine.quotePartitions("p2", "leave", {}, STAMP.now)).toThrow(expect.objectContaining(refused));
+    await expect(
+      engine.resolveQuote("p2", "leave", {}, { now: STAMP.now, presence: [], activity: STAMP.activity }),
+    ).rejects.toMatchObject(refused);
   });
 
   it("clears the Player and frees the chair when the clock finalizes a vacancy", async () => {
