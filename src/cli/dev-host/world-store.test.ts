@@ -29,7 +29,7 @@ import {
 } from './world-store.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { createMemoryWorldStore } from '../../testing/memory-world-store.js';
-import type { WorldStore } from '../../world/host/store.js';
+import { activityBeforeEpochRefused, type WorldStore } from '../../world/host/store.js';
 
 /**
  * ONE CHECKPOINT, the shape `runner.serialize` answers (#224).
@@ -1000,6 +1000,13 @@ describe.each([
     await store.writeCheckpoint(cp({}), { activity: { seat: 1, at: 20_000 } });
     await store.writeCheckpoint(cp({}), { activity: { seat: 1, at: 9_000 } });
     expect(store.activityOf(1).at).toBe(20_000);
+    store.close();
+  });
+
+  it('refuses to answer before the recording epoch is fixed (#1867)', () => {
+    const store = open();
+    store.seat('p1', 1, 5_000);
+    expect(() => store.activityOf(1)).toThrow(activityBeforeEpochRefused());
     store.close();
   });
 });

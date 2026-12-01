@@ -85,6 +85,7 @@ import {
   assertStorablePartitionName,
 } from '../../world/partition-store.js';
 import {
+  activityBeforeEpochRefused,
   secondEndingRefused,
   rewrittenPartitionRows,
   storablePartitionRows,
@@ -768,12 +769,7 @@ export function openWorldStore(
   function recordingSince(): number {
     const stored = meta(ACTIVITY_SINCE_KEY);
     if (stored === undefined) {
-      throw new Error(
-        'This world was asked for a seat\'s activity before it recorded when it started ' +
-          'watching, so the only idleness it could report would be "since 1970" -- which is ' +
-          'how every seat in an upgraded world gets reaped at once. Call activitySince() when ' +
-          'the world is opened, before any command runs.',
-      );
+      throw activityBeforeEpochRefused();
     }
     return Number(stored);
   }

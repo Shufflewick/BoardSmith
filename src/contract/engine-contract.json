@@ -1,5 +1,5 @@
 {
-  "revision": 583,
+  "revision": 584,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4607,6 +4607,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "World engine refuses a quote for the departure (world.vacate) verb with unknown-command, as offers already leave it out (#1866)"
+    },
+    {
+      "revision": 584,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "The memory world store refuses a seat's activity before its recording epoch is fixed, with the same error as the dev-host store (#1867)"
     }
   ]
 }

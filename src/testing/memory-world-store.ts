@@ -37,6 +37,7 @@ import {
   type WorldSerialized,
 } from '../world/index.js';
 import {
+  activityBeforeEpochRefused,
   secondEndingRefused,
   rewrittenPartitionRows,
   storablePartitionRows,
@@ -267,6 +268,7 @@ export function createMemoryWorldStore(
     },
 
     activityOf(seat: number): DeclaredSeatActivityStamp {
+      if (recordingSince === undefined) throw activityBeforeEpochRefused();
       const chair = [...roster.values()].find((row) => row.seat === seat);
       const at = activity.get(seat);
       return {
@@ -277,7 +279,7 @@ export function createMemoryWorldStore(
         // THE LATER OF THE TWO FLOORS (#423): the world's recording epoch, and
         // the instant this chair was granted. Measuring a newcomer from the
         // first would report them idle for the whole life of the world.
-        since: Math.max(recordingSince ?? 0, chair?.seatedAt ?? 0),
+        since: Math.max(recordingSince, chair?.seatedAt ?? 0),
         tenancy: chair === undefined ? 'empty' : 'held',
       };
     },
