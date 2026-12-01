@@ -1720,15 +1720,15 @@ export class BoardSmithWorldEngine implements WorldEngine {
   }
 
   /** The action a seat could be offered under this name, or a refusal naming
-   *  the ones it could. The clock's own verbs are not among them (#120). */
+   *  the ones it could. */
   private offerableAction(name: string): ActionDefinition {
     const definition = this.actions.get(name);
-    if (definition === undefined || definition.world?.seatless === true) {
+    if (definition === undefined || !this.offerable(definition)) {
       throw worldRefusal(
         "unknown-command",
         `This world does not offer "${name}" to a seat. It offers: ` +
           `${[...this.actions.values()]
-            .filter((candidate) => candidate.world?.seatless !== true)
+            .filter((candidate) => this.offerable(candidate))
             .map((candidate) => `"${candidate.name}"`)
             .join(", ")}.`,
       );
