@@ -1092,7 +1092,7 @@ function categoryButton(group: { label: string; children: readonly unknown[] }) 
   const count = group.children.length;
   return {
     class: 'choice-btn choice-group-btn',
-    'data-bs-choice-group': group.label,
+    level: { kind: 'category' } as const,
     label: group.label,
     contents: `category, ${count} ${count === 1 ? 'option' : 'options'}`,
   };
@@ -1588,7 +1588,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
        reader can wait it out rather than read a panel that offers nothing or
        press a choice already sent (the smoke walk, #474). `data-bs-selection`
        is the shared selection, which the walk holds a board's mark to (#1642). -->
-  <div class="action-panel-root" :data-bs-submitting="isSubmitting || undefined" :data-bs-selection="selectionMark">
+  <div class="action-panel-root" data-testid="bs-action-panel" :data-bs-submitting="isSubmitting || undefined" :data-bs-selection="selectionMark">
   <!-- The host's deadline (#301), whatever else the panel is showing. A
        `timer` is not a live region, so the per-second change is never
        announced; a reader finds it by moving to it. -->
@@ -1689,8 +1689,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
         <MenuGroupButton
           v-if="node.kind === 'group'"
           class="action-btn action-group-btn"
-          :data-bs-action-group="node.label"
-          :data-bs-group-path="node.path.join(' / ')"
+          :level="{ kind: 'group', path: node.path }"
           :label="node.label"
           :contents="groupContents(node)"
           @click="enterGroup(node)"

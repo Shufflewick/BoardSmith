@@ -24,6 +24,10 @@ withDefaults(defineProps<{
   /** Renders the pressed/selected state (an ARIA-independent visual). */
   active?: boolean;
   disabled?: boolean;
+  /** The tooltip, saying what an icon-sized or terse label does. */
+  title?: string;
+  /** The accessible name, for a button whose content is only an icon. */
+  label?: string;
 }>(), {
   size: 'default',
   tone: 'default',
@@ -42,6 +46,8 @@ withDefaults(defineProps<{
       active && 'active',
     ]"
     :disabled="disabled"
+    :title="title"
+    :aria-label="label"
   >
     <slot />
   </button>

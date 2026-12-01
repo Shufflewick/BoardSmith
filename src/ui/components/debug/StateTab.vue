@@ -78,7 +78,7 @@ const emit = defineEmits<{
             :model-value="stateSearchQuery"
                 @update:model-value="emit('update:stateSearchQuery', $event)"
             placeholder="Search state..."
-            aria-label="Search state"
+            label="Search state"
           />
         </div>
 

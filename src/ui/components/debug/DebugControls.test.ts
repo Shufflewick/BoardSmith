@@ -58,7 +58,7 @@ describe('DebugSearchInput', () => {
   });
 
   it('takes an accessible name when the box has no visible label', () => {
-    const w = mount(DebugSearchInput, { props: { modelValue: '', ariaLabel: 'Search elements' } });
+    const w = mount(DebugSearchInput, { props: { modelValue: '', label: 'Search elements' } });
     expect(w.get('input').attributes('aria-label')).toBe('Search elements');
   });
 });
