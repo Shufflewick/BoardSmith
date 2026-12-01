@@ -1,5 +1,5 @@
 {
-  "revision": 581,
+  "revision": 582,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4591,6 +4591,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/ui: exports PlayerToken, with a glyph prop, so a game's own board draws each seat's identity shape (#1864)"
+    },
+    {
+      "revision": 582,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "No engine change: a note in the contract source now says why boardsmith/view-patch is not a fingerprinted entrypoint (#1865)"
     }
   ]
 }

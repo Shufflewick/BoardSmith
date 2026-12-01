@@ -280,6 +280,8 @@ export const WORLD_VERBS_THE_FIXTURE_DRIVES: readonly (keyof WorldEngine)[] = WO
   .filter((name) => WORLD_FIXTURE_COVERAGE[name] === true)
   .sort();
 
+const SRC = dirname(dirname(fileURLToPath(import.meta.url)));
+
 /**
  * The entrypoints the platform can reach, and why each one counts.
  *
@@ -294,9 +296,9 @@ export const WORLD_VERBS_THE_FIXTURE_DRIVES: readonly (keyof WorldEngine)[] = WO
  * platform is exactly the skew this contract exists to catch, and it is all
  * types, which `surfaceHash` cannot see. `WORLD_WIRE_FIXTURE` below makes it
  * visible.
+ *
+ * `boardsmith/view-patch` is left out: no rules.js reaches it, and listing it would re-route live worlds by `surfaceHash` (#1865).
  */
-const SRC = dirname(dirname(fileURLToPath(import.meta.url)));
-
 export const PLATFORM_ENTRYPOINTS = [
   // Supplied to game rules at runtime by the executor's `sandboxedRequire`.
   {
