@@ -104,7 +104,6 @@ const TYPES = [
   'WorldMigrationCreateContext',
   'WorldMigrationDeriveContext',
   'WorldMigrationFinalizeContext',
-  'WorldMigrationHooks',
   'WorldMigrationJoin',
   'WorldMigrationJoins',
   'WorldMigrationShape',

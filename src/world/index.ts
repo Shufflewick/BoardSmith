@@ -205,7 +205,6 @@ export type {
   WorldMigrateContext,
   WorldMigratePass,
   WorldMigrated,
-  WorldMigrationHooks,
   WorldMigrationJoins,
   WorldMigrationShape,
   WorldMigrationSourcesContext,
