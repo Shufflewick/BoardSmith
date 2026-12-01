@@ -335,9 +335,9 @@ describe('per-line type reaches the DOM (#21)', () => {
 /**
  * THE LINE IS THE CONTRACT, NOT THE CONTAINER.
  *
- * `PlayShell` promises `data-testid="bs-log"` on this component and keeps it,
- * but everything inside it was private markup: a `<div class="message">` with
- * no per-line hook and no list element. ShufflewickPub's world e2e reader asked
+ * This component's root promises `data-testid="bs-log"` and keeps it, but
+ * everything inside it was private markup: a `<div class="message">` with no
+ * per-line hook and no list element. ShufflewickPub's world e2e reader asked
  * `bs-log` for `li`, got `[]` for every world on both hosts always, and a
  * spec's NEGATIVE assertion ("the garden never hears the cellar") was satisfied
  * by that same empty array — half a claim proven by nothing.
