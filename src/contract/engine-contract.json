@@ -1,5 +1,5 @@
 {
-  "revision": 579,
+  "revision": 580,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4575,6 +4575,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith CLI: typecheck and validate always run vue-tsc with checkUnknownProps on, in games too, so a game's undeclared component props fail the type check, and a tsconfig.json setting it to false is refused (#1863)"
+    },
+    {
+      "revision": 580,
+      "date": "2026-12-01",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith/session: game-wide Undo no longer replays the restored checkpoint's buffered animations; its frame carries no animation events, and the next action animates above each seat's earlier ids (#1855)"
     }
   ]
 }

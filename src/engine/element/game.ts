@@ -5466,6 +5466,7 @@ export class Game<
     // drops below it, and the restored buffer is re-stamped with fresh numbers
     // above it -- the game-wide id and each recipient's own (#489) -- so those
     // beats still animate instead of colliding with ids already delivered.
+    // Game-wide undo hands over no buffer (#1855), so it replays nothing.
     // Do not "simplify" this back into a single unconditional adopt -- see
     // RESEARCH.md §C.
     const jsonWithEvents = json as {

@@ -1068,7 +1068,7 @@ function handleUndo(
     return { success: true, undoScope: 'seat', ...stateEnvelope(runner, gameOptions.playerCount) };
   }
 
-  const restored = runnerFromCheckpoint(def, snapshot, decision.turnStartActionIndex);
+  const restored = runnerFromCheckpoint(def, snapshot, decision.turnStartActionIndex, { discardBufferedAnimations: true });
   if (!restored) {
     throw new Error(
       'Undo was allowed but no checkpoint exists at the start of this turn. ' +
@@ -1347,10 +1347,11 @@ function runnerFromCheckpoint(
   def: RunnerDef,
   snap: GameStateSnapshot,
   actionIndex: number,
+  options?: { discardBufferedAnimations: true },
 ): GameRunner | null {
   // Carry checkpoints up to and including the restore point so a later getSnapshot
   // keeps the linear history coherent (mirrors the undo op).
-  const runner = GameRunner.fromCheckpoint(snap, actionIndex, def.gameClass, restorePolicies(def));
+  const runner = GameRunner.fromCheckpoint(snap, actionIndex, def.gameClass, { ...restorePolicies(def), ...options });
   return runner && withHostState(runner, def);
 }
 

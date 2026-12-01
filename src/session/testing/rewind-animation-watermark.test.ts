@@ -110,48 +110,24 @@ function animationEventsFor(result: OpResult, seat: number): Array<{ id: number 
 }
 
 describe('UNDO-04: animation-event watermark survives undo/rewind', () => {
-  it('every beat after an undo is delivered under the real client watermark, with strictly increasing ids', async () => {
+  it('a game-wide undo sends no animation events, and the next action animates above the pre-undo watermark', async () => {
     const session = createHeadlessSession(tickFixtureDefinition, gameOptions);
     await session.start();
 
     const watermark: ClientWatermark = { lastQueuedId: 0 };
-    const deliveredIds: number[] = [];
-    const record = (result: OpResult, seat: number) => {
-      deliveredIds.push(...clientDeliver(watermark, animationEventsFor(result, seat)));
-    };
-
-    // Turn 1 -- player 1: two ticks (ids 1, 2).
-    record(await session.send(1, { type: 'action', actionName: 'tick', player: 1, args: {} }), 1);
-    record(await session.send(1, { type: 'action', actionName: 'tick', player: 1, args: {} }), 1);
-    // Turn 2 -- player 2: two ticks (ids 3, 4).
-    record(await session.send(2, { type: 'action', actionName: 'tick', player: 2, args: {} }), 2);
-    record(await session.send(2, { type: 'action', actionName: 'tick', player: 2, args: {} }), 2);
-    // Turn 3 -- player 1: first tick (id 5), then undo it.
-    const turn3tick1 = await session.send(1, { type: 'action', actionName: 'tick', player: 1, args: {} });
-    expect(turn3tick1.success).toBe(true);
-    record(turn3tick1, 1);
-
-    expect(deliveredIds).toEqual([1, 2, 3, 4, 5]);
+    const tick = (seat: number) => session.send(seat, { type: 'action', actionName: 'tick', player: seat, args: {} });
+    // Seat 2's second tick ends its turn, so its event is buffered in the checkpoint undo restores.
+    for (const seat of [1, 1, 2, 2, 1]) clientDeliver(watermark, animationEventsFor(await tick(seat), 1));
+    const preUndoWatermark = watermark.lastQueuedId;
 
     const undo = await session.send(1, { type: 'undo', player: 1 });
-    expect(undo.success).toBe(true);
-    // The restored checkpoint's buffered events, if re-broadcast, must be
-    // re-stamped above the watermark or they would be silently dropped here.
-    record(undo, 1);
+    expect(undo.success && undo.undoScope).toBe('game');
+    expect(animationEventsFor(undo, 1)).toBeUndefined();
+    expect(animationEventsFor(undo, 2)).toBeUndefined();
 
-    // Player 1 acts again after the undo -- the very beat a designer would
-    // watch for on-screen and see missing.
-    const afterUndo = await session.send(1, { type: 'action', actionName: 'tick', player: 1, args: {} });
+    const afterUndo = await tick(1);
     expect(afterUndo.success).toBe(true);
-    record(afterUndo, 1);
-
-    // Every id delivered across the whole run must be strictly increasing --
-    // the monotonic client dedupe never drops a post-undo beat.
-    for (let i = 1; i < deliveredIds.length; i++) {
-      expect(deliveredIds[i]).toBeGreaterThan(deliveredIds[i - 1]);
-    }
-    // The post-undo tick's beat specifically must have been delivered.
-    expect(deliveredIds.length).toBeGreaterThan(5);
+    expect(animationEventsFor(afterUndo, 1)?.map((e) => e.id)).toEqual([preUndoWatermark + 1]);
   });
 
   it('every beat after a debug-rewind is delivered under the real client watermark, with strictly increasing ids', async () => {

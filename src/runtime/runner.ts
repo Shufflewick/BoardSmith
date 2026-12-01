@@ -1771,12 +1771,15 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * report the failure should ask `describeCheckpointAbsence` why — an entry
    * dropped by the game's retention policy and an entry that was never captured
    * are different problems with different fixes.
+   *
+   * `discardBufferedAnimations` drops the events the checkpoint buffered, so a
+   * game-wide undo redraws the restored state without playing them again (#1855).
    */
   static fromCheckpoint<G extends Game>(
     snapshot: GameStateSnapshot,
     actionIndex: number,
     GameClass: new (options: GameOptions) => G,
-    options?: RestorePolicies
+    { discardBufferedAnimations, ...policies }: RestorePolicies & { discardBufferedAnimations?: boolean } = {}
   ): GameRunner<G> | null {
     const window = snapshot.actionCheckpoints;
     const found = checkpointAt(window, actionIndex);
@@ -1815,7 +1818,9 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     const fullLog = snapshot.messageLog ?? [];
     // The eviction counts ride in the snapshot's tree, which is where the log's
     // position bookkeeping lives.
-    const { state, messageLog } = checkpointWithLiveLog(checkpoint, fullLog, liveTree);
+    const { state: logged, messageLog } = checkpointWithLiveLog(checkpoint, fullLog, liveTree);
+    const { animationEvents: _buffered, ...unbuffered } = logged;
+    const state = discardBufferedAnimations ? unbuffered : logged;
 
     return GameRunner.fromSnapshot<G>(
       {
@@ -1854,7 +1859,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
         gameInstanceId: snapshot.gameInstanceId,
       },
       GameClass,
-      { ...options, animationFloor },
+      { ...policies, animationFloor },
     );
   }
 }
