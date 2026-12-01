@@ -1,5 +1,16 @@
 # Migration Guide
 
+## Engine members, `dependentFilter`, `not` and `uniqueTrack` no caller used are removed (#1857)
+
+- `Player.hasElement(X, ...)`: use `player.my(X, ...) !== undefined`.
+- `Game.previousBefore(player)`: index `game.players` yourself, as `nextAfter` does.
+- `Card.showFace()` / `hideFace()`: set `card.faceUp = true` or `false`.
+- `Die.getLabel()`: read `die.faceLabels?.[die.value - 1] ?? String(die.value)`.
+- `Piece.isPiece()`: use `element instanceof Piece`.
+- `DicePool.getDiceByType`, `rollByName`, `rollByType`, `getTotal`, `getValues`, `hasValue`: filter, roll, sum or read `pool.getDice()`.
+- `dependentFilter()` and `not()`: read `ctx.args` in the filter and negate it inline.
+- `uniqueTrack()`, `UniqueTrackConfig`, `UniqueTrackState`: keep the used values on the player and check them before adding to a `counterTrack` or `monotonicTrack`.
+
 ## Persistence health tracking and unused session and runtime exports are removed (#1856)
 
 - `SnapshotSessionAdapters.onPersistenceError`, `SnapshotSessionHost.lastPersistenceError`, `SnapshotSessionHost.persistenceHealthy` and the `PersistenceErrorEntry` type are gone. A `persist` adapter that throws is still never fatal: the host logs the failure and play goes on. Report storage failures from your own `persist` adapter.
