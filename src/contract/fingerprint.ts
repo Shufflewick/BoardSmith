@@ -294,6 +294,12 @@ export const WORLD_VERBS_THE_FIXTURE_DRIVES: readonly (keyof WorldEngine)[] = WO
  * platform is exactly the skew this contract exists to catch, and it is all
  * types, which `surfaceHash` cannot see. `WORLD_WIRE_FIXTURE` below makes it
  * visible.
+ *
+ * DELIBERATELY ABSENT: `boardsmith/view-patch`, though the platform's table
+ * page imports it (#1865). No `rules.js` can reach it, and worlds are routed
+ * by `surfaceHash`, so listing it would strand live worlds on an older runner
+ * whenever it changed. A change to it still mints a revision: it is a packed
+ * file, which `boardsmith contract --minted-since` refuses unminted.
  */
 const SRC = dirname(dirname(fileURLToPath(import.meta.url)));
 
