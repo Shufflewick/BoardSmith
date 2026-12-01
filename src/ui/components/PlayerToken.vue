@@ -54,8 +54,10 @@ const ROUNDED_SQUARE: Shape = { name: 'square', d: 'M29 3H71A26 26 0 0 1 97 29V7
 
 const props = withDefaults(
   defineProps<{
-    /** Player display name — drives the centered letter. */
+    /** Player display name — drives the centered letter unless `glyph` is given. */
     name: string;
+    /** Text drawn in place of the name's letter, such as a seat number on a game's own board. */
+    glyph?: string;
     /**
      * The player's SEAT — drives the shape. Must be a stable per-player
      * identity, never a position in whichever array is being rendered: a seat's
@@ -75,6 +77,7 @@ const props = withDefaults(
 const shape = computed(() => SHAPES_BY_SEAT[props.seat - 1] ?? ROUNDED_SQUARE);
 
 function initial(): string {
+  if (props.glyph !== undefined) return props.glyph;
   const trimmed = props.name.trim();
   // Default seat names (table "Player N", world "Seat N") all share a first
   // letter, useless as an identity glyph. Use the trailing number so tokens
