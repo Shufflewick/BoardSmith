@@ -456,6 +456,19 @@ export function secondEndingRefused(endedAt: number): Error {
   );
 }
 
+/**
+ * The sentence a store refuses to report a seat's activity with before its
+ * recording epoch is fixed (#383, #1867). One wording for every store.
+ */
+export function activityBeforeEpochRefused(): Error {
+  return new Error(
+    'This world was asked for a seat\'s activity before it recorded when it started ' +
+      'watching, so the only idleness it could report would be "since 1970" -- which is ' +
+      'how every seat in an upgraded world gets reaped at once. Call activitySince() when ' +
+      'the world is opened, before any command runs.',
+  );
+}
+
 /** One partition, ready to be written: checked, and with its bytes already a
  *  string, because both halves of "may this be stored" are about the string.
  *  Unexported for the reason `WorldSeatRecord` was: a caller reads the answer
