@@ -8,9 +8,9 @@ import { describe, it, expect } from 'vitest';
 import { Linter } from 'eslint';
 import tseslintParser from '@typescript-eslint/parser';
 import plugin, { ruleGroups } from './index.js';
+import { enabledRules } from './enabled-rules.test-helper.js';
 
 const { rules, configs } = plugin;
-import { enabledRules } from './enabled-rules.test-helper.js';
 
 /** Every rule the plugin ships, by its public name. */
 const RULE_NAMES = [
