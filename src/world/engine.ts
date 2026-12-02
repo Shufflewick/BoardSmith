@@ -1914,16 +1914,17 @@ export class BoardSmithWorldEngine implements WorldEngine {
   }
 
   /** Add the seat a chair or notice-box round names to what the handler may
-   *  reach, once. */
+   *  reach, once. A read road (no `write`) asks neither. */
   private noteNamedSeat(
     round: WorldActivityRound | WorldNoticeBoxRound,
     seat: number | null,
     args: Readonly<Record<string, unknown>>,
     when: WorldDispatchWhen,
     action: string,
-    named: WriteWalk,
+    write: WriteWalk | undefined,
   ): void {
-    const into = round.kind === "activity" ? named.namedSeats : named.namedBoxes;
+    if (write === undefined) return;
+    const into = round.kind === "activity" ? write.namedSeats : write.namedBoxes;
     const asked = this.namedSeatOf(round, seat, args, when, action);
     if (asked !== null && !into.includes(asked)) into.push(asked);
   }
@@ -2086,7 +2087,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
       // `activityOf` and `notices` admit is exactly what the host was asked for
       // and nothing else.
       if (round.kind !== "partitions") {
-        if (write) this.noteNamedSeat(round, seat, args, when, definition.name, write);
+        this.noteNamedSeat(round, seat, args, when, definition.name, write);
         continue;
       }
       for (const name of this.declareRound(round, seat, args, when, definition.name, project)) {
