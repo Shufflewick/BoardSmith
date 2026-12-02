@@ -1507,9 +1507,9 @@ button {
 .action-btn-group > :deep(.action-help-btn) {
   position: absolute;
   top: 50%;
-  right: 6px;
+  inset-inline-end: 6px;
   transform: translateY(-50%);
-  color: var(--bsg-accent-ink);
+  border-radius: var(--bsg-r-sm);
 }
 
 /* Inset, so the focus ring stays inside the outline too. */
@@ -1517,11 +1517,26 @@ button {
   box-shadow: inset 0 0 0 2px currentColor;
 }
 
-.action-btn.destructive ~ :deep(.action-help-btn) {
+.action-btn-group > :deep(.action-help-btn[aria-expanded='true']) {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+@media (hover: hover) {
+  .action-btn-group > :deep(.action-help-btn:hover) {
+    background: color-mix(in srgb, currentColor 20%, transparent);
+  }
+}
+
+/* In its action's ink, outranking the popover's own hover and open colours, which vanish on the plate. */
+.action-btn-group > .action-btn ~ :deep(.action-help-btn) {
+  color: var(--bsg-accent-ink);
+}
+
+.action-btn-group > .action-btn.destructive ~ :deep(.action-help-btn) {
   color: var(--bsg-destructive-ink);
 }
 
-.action-btn[aria-disabled='true'] ~ :deep(.action-help-btn) {
+.action-btn-group > .action-btn[aria-disabled='true'] ~ :deep(.action-help-btn) {
   color: var(--bsg-disabled-ink);
 }
 

@@ -164,13 +164,21 @@ await runBrowserRegression(
         await check('with a mouse, hovering the "?" opens the help', async () => {
           assert(hovered.visible && hovered.text === HELP, `the help did not show on hover: ${JSON.stringify(hovered)}`);
         });
+        await frame.locator('.action-btn[data-bs-action="draw"]').evaluate((el) => el.addEventListener('click', () => { el.dataset.pressed = 'yes'; }));
         await frame.locator(TRIGGER).click();
         const clicked = await helpShows(frame, true);
         await check('with a mouse, clicking the "?" after hovering it leaves the help open', async () => {
           assert(clicked.visible && clicked.expanded === 'true', `the click closed the help: ${JSON.stringify(clicked)}`);
         });
-        await check('clicking the "?" inside its action\'s outline opens no action (#1898)', async () => {
-          assert((await frame.locator('.action-config').count()) === 0, 'the click on the "?" started its action');
+        const pressed = await frame.locator('.action-btn[data-bs-action="draw"]').evaluate((el) => el.dataset.pressed);
+        await check('clicking the "?" inside its action\'s outline does not press the action (#1898)', async () => {
+          assert(pressed === undefined, 'the click on the "?" reached its action button');
+        });
+        const look = (el) => ({ color: getComputedStyle(el).color, background: getComputedStyle(el).backgroundColor });
+        const [open, plate] = await Promise.all([frame.locator(TRIGGER), frame.locator('.action-btn[data-bs-action="draw"]')].map((el) => el.evaluate(look)));
+        await check('an open "?" inside its action is drawn in the action\'s ink, over a mark that shows it is open (#1898)', async () => {
+          assert(open.color === plate.color, `the open "?" is ${open.color} on a button inked ${plate.color}`);
+          assert(open.background !== 'rgba(0, 0, 0, 0)', 'the open "?" looks the same as a closed one');
         });
         await frame.locator(TRIGGER).click();
         const again = await helpShows(frame, false);
