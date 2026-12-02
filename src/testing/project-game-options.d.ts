@@ -8,7 +8,7 @@ export function projectColorOptions(playerCount: number): { colors?: string[]; c
 
 /**
  * The options `createTestGame` takes to start a game as `boardsmith dev
- * --preset` and the dev lobby's preset picker start it (#1565): the preset's
+ * --preset` and the dev lobby's preset picker start it: the preset's
  * game options and each seat's player options, colour and bot, as the start op
  * carries them (`playerOptions`, `exclusiveSeats`, `playerIsBot`,
  * `playerConfigs`, `colors`, `colorLabels`). The player options and palette are the game's

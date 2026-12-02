@@ -15,7 +15,7 @@ export interface ColorChoice {
  */
 export interface ColorOptionDefinition {
   type: 'color';
-  /** Always "Color": the lobby builds this option from the palette, and reads no other label (#1304). */
+  /** Always "Color": the lobby builds this option from the palette, and reads no other label. */
   label: 'Color';
   choices: ColorChoice[];
 }

@@ -24,15 +24,12 @@ export interface SimulateRandomGamesOptions<G extends Game = Game> {
   /** Called after each game completes (for progress reporting) */
   onGameComplete?: (result: SingleGameResult, progress: { completed: number; total: number }) => void;
   /**
-   * Game-specific options forwarded to every simulated game's constructor —
-   * the same values a preset or a `--game-option` flag would supply.
+   * Game-specific options forwarded to every simulated game's constructor,
+   * the same values a preset or a `--game-option` flag would supply. Without
+   * them only the game's default configuration is exercised.
    *
-   * Without these the harness can only ever measure a game's DEFAULT
-   * configuration, so a game whose longest or heaviest mode sits behind an
-   * option gets a green result that says nothing about that mode.
-   *
-   * The harness owns `playerCount`, `playerNames`, `seed` and `autoStart`;
-   * naming one of them here throws rather than being silently overridden.
+   * The harness owns `playerCount`, `playerNames`, `seed`, `autoStart` and
+   * `now`; naming one of them here throws.
    */
   gameOptions?: Record<string, unknown>;
   /**
@@ -181,9 +178,6 @@ function gamesPerPlayerCount(count: number, playerCounts: readonly number[]): Ar
  * (or a generated base seed, surfaced on {@link SimulationResults.seed}). Any failing
  * game can be reproduced with {@link replayRandomGame} using its reported `seed`.
  *
- * @param GameClass - The game class constructor
- * @param options - Simulation configuration
- * @returns Aggregated results including completion rate, errors, and timing
  * @throws Error when `playerCounts` is empty or `count` is smaller than its length
  *
  * @example

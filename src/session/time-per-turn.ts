@@ -1,5 +1,5 @@
 /**
- * The time per turn a table plays at (#1830, Shufflewick/ShufflewickPub#871).
+ * The time per turn a table plays at.
  *
  * The host runs the only clock: a step declared `timed: true` closes when the
  * table's time per turn runs out. A game declares the default in
@@ -41,8 +41,8 @@ export function timePerTurnProblem(declared: unknown): string | undefined {
 }
 
 /**
- * The most seconds of watching any game may declare as `maxWatchSeconds`
- * (#1831), so no bundle can hold a table still for longer than this before its
+ * The most seconds of watching any game may declare as `maxWatchSeconds`,
+ * so no bundle can hold a table still for longer than this before its
  * clock runs.
  */
 export const WATCH_SECONDS_CEILING = 300;
@@ -58,7 +58,7 @@ export function maxWatchSecondsProblem(declared: unknown): string | undefined {
 }
 
 /**
- * When a timed step closes, and when its watching ends (#1831), on the host's
+ * When a timed step closes, and when its watching ends, on the host's
  * clock: turn start + min(watch time, `maxWatchSeconds`) + time per turn.
  * `watchEndsAt` is null when the step reported no watch time. The cap is 0
  * when the game declares none, so a step cannot add time the game never

@@ -27,12 +27,9 @@ export interface TutorialScenarioMove {
    *
    * When set, `simulateTutorial` asserts that the learner's tutorial has
    * advanced to this step, whichever seat made the move: only the learner
-   * has a tutorial (#914). If the `advanceWhen` predicate did not fire,
+   * has a tutorial. If the `advanceWhen` predicate did not fire,
    * the call throws:
    * `"Tutorial drift (predicate): expected advance to '<x>' did not fire."`
-   *
-   * This is the "predicate did not fire" drift detection — if the game's rules
-   * change so the advance condition no longer holds, the test fails fast.
    */
   expectStep?: string;
 }
@@ -44,7 +41,7 @@ export interface SimulateTutorialOptions<G extends Game> {
   /**
    * Builds the ordered list of scripted moves from the game. It is called once,
    * after the tutorial has started and its `setup` has run, so the moves can
-   * name the elements `setup` created (#1079).
+   * name the elements `setup` created.
    */
   scenario: (game: G) => TutorialScenarioMove[];
 
@@ -78,8 +75,7 @@ export interface SimulateTutorialResult {
 
   /**
    * The step id the tutorial rested on for the learner seat at the end of the
-   * run. `null` only when no tutorial definition is attached (should not happen
-   * in normal usage since `simulateTutorial` attaches the definition).
+   * run, or `null` when no tutorial progress exists for that seat.
    */
   finalStepId: string | null;
 
@@ -103,36 +99,22 @@ export interface SimulateTutorialResult {
  * Run a scripted tutorial scenario through a `TestGame` and assert engine
  * invariants at each step.
  *
- * This function is the CI-verifiable authoring entry point (TUT-04). It reuses
- * the engine's `autoAdvanceTutorial` pump and `getDisabledActions` gate
- * check — no second evaluator.
- *
  * **Three drift dimensions detected:**
  *
- * 1. **Gate drift** — a scripted action that is excluded by the active step's
+ * 1. **Gate drift**: a scripted action that is excluded by the active step's
  *    gate throws immediately, naming the step id and the gate reason.
- * 2. **Predicate drift** — a move with `expectStep` set throws if
+ * 2. **Predicate drift**: a move with `expectStep` set throws if
  *    `advanceWhen` did not advance to that step after the action.
- * 3. **Non-completion** — use `assertTutorialCompletes(result)` after the run
+ * 3. **Non-completion**: use `assertTutorialCompletes(result)` after the run
  *    to assert `result.completed === true`.
  *
- * **Seeding:**
+ * Seed the `TestGame` at creation for reproducible runs; an already-started
+ * game cannot be reseeded here. The effective seed is recorded on the result.
  *
- * Create your `TestGame` with an explicit `seed` option for reproducible runs —
- * an already-started game cannot be reseeded here. The effective seed
- * (`testGame.seed`) is recorded on the result for traceability. Passing
- * `options.seed` declares an expectation: if it does not match `testGame.seed`,
- * `simulateTutorial` throws immediately rather than silently running under a
- * different seed than the one you named.
- *
- * @param testGame - A started `TestGame` instance. The tutorial definition will
- *   be attached to `testGame.game` and the tutorial started for its `learnerSeat`
- *   exactly as the server starts it: setup applied, the flow restarted with the
- *   learner to move, and progress for the learner alone (#914).
- * @param tutorialDef - The tutorial definition to run.
- * @param options - A function that builds the scenario moves from the started
- *   game, and an optional declared seed.
- * @returns `{ completed, finalStepId, stepsVisited, seed }` after the scenario.
+ * @param testGame - A started `TestGame`. The tutorial is attached to
+ *   `testGame.game` and started for its `learnerSeat` exactly as the server
+ *   starts it: setup applied, the flow restarted with the learner to move,
+ *   and progress for the learner alone.
  *
  * @throws {Error} on gate drift, predicate drift, action failure, or a
  *   `seed` option that mismatches `testGame.seed`.

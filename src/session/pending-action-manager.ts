@@ -14,17 +14,16 @@ export interface PickStepResult {
   /**
    * Structured error code, forwarded from the underlying failure when one
    * exists (e.g. ACTION_NOT_FOUND from an auto-create). Undefined when no
-   * upstream errorCode was produced — never fabricated.
+   * upstream errorCode was produced, never made up.
    */
   errorCode?: ErrorCode;
   actionComplete?: boolean;
   /**
-   * `ActionResult.data` from the completed multi-step action (BUG-017), so a
-   * pick-driven action returns its computed value exactly like a single-step
-   * one does.
+   * `ActionResult.data` from the completed multi-step action, so a pick-driven
+   * action returns its computed value exactly like a single-step one does.
    */
   data?: Record<string, unknown>;
-  /** `ActionResult.message` from the completed multi-step action (BUG-012). */
+  /** `ActionResult.message` from the completed multi-step action. */
   message?: string;
   /** `execute()` threw part way, so `runPickOp` says what it undid. */
   partiallyApplied?: boolean;

@@ -10,23 +10,16 @@ export function visibleNode(element: GameElement, seat: number): ElementJSON | u
 }
 
 /**
- * Is `element` visible to `seat` — judged on the EXACT final per-seat wire
- * output, not just the per-element visibility rule.
+ * Whether `element` is visible to `seat` in the final per-seat view, `game.toJSONForPlayer(seat)`,
+ * the same bytes a client receives.
  *
- * **What NOT to do:** Do not call `element.isVisibleTo(seat)` directly in
- * test code to decide "is this safe to assert on" — it judges the engine's
- * visibility filter, not what is sent: a game's `static playerView` hook can
- * strip more after the filter. `isElementVisible` always derives its verdict
- * from `game.toJSONForPlayer(seat)` itself — the same bytes a real client
- * receives.
+ * Use this in tests rather than `element.isVisibleTo(seat)`: that checks only the engine's
+ * visibility filter, and a game's `static playerView` hook can strip more after it.
  *
- * Three-state model: a node that is present and not `__hidden` is *visible*
- * (true); a node that is present but flagged `__hidden`, or a node that is
- * entirely absent from the final tree, is *not visible* (false).
+ * Visible means the element's node is present and not a `__hidden` placeholder. A placeholder or an
+ * absent node is not visible.
  *
- * @param element - The live element to check
- * @param seat - The seat to check visibility for (use 0 for spectator)
- * @returns Whether `element`'s identity is visible to `seat` in the final tree
+ * @param seat - Use 0 for a spectator.
  */
 export function isElementVisible(element: GameElement, seat: number): boolean {
   return visibleNode(element, seat) !== undefined;

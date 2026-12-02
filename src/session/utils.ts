@@ -536,7 +536,7 @@ export function computeElementDiff(fromView: unknown, toView: unknown): ElementC
   return { added, removed, changed };
 }
 
-/** What a host says when it refuses a debug request because debugging is off (#481). */
+/** What a host says when it refuses a debug request because debugging is off. */
 export function debuggingOffMessage(requestName: string): string {
   return `Debugging is not turned on for this session, so '${requestName}' was refused. ` +
     'Debug tools run only in a session whose host turns debugging on, such as `boardsmith dev`.';

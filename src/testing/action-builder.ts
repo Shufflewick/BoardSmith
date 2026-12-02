@@ -1,15 +1,10 @@
 import type { TestGame } from './test-game.js';
 
 /**
- * Fluent builder for driving multi-step / dependent-selection actions in tests.
+ * Fluent builder for driving multi-step and dependent-selection actions in tests.
  *
- * Delegates to `game.getSelectionChoices()` for in-process choice resolution so
- * dependent selections (where choices depend on earlier selections) work correctly
- * without any bespoke evaluation logic.
- *
- * Import-cycle safety: TestGame is imported as a **type only** — there is no
- * runtime edge from action-builder.ts → test-game.ts, so the
- * test-game.ts → action-builder.ts import is a one-way dependency at runtime.
+ * Choices come from `game.getSelectionChoices()`, so a selection whose choices
+ * depend on earlier selections sees them.
  */
 export class ActionBuilder {
   private readonly _testGame: TestGame;
@@ -24,18 +19,13 @@ export class ActionBuilder {
   }
 
   /**
-   * Get available choices for a selection.
+   * Get the enabled choices for a selection.
    *
-   * Returns only **enabled** choices — entries where `disabled === false` after
-   * filtering through the engine's `getSelectionChoices()`. Disabled choices are
-   * never returned so test authors cannot accidentally select an invalid value
-   * (Pit of Success: the easy path is the correct path).
+   * Returns only choices with `disabled === false`, so a test cannot select an
+   * invalid value. Args from earlier `select()` calls are passed to the engine,
+   * so dependent selections see the upstream values.
    *
-   * Accumulated args from prior `select()` calls flow through to the engine so
-   * dependent selections see the correct upstream values.
-   *
-   * @param selectionName - The selection to get choices for
-   * @returns Array of enabled choice values (not AnnotatedChoice wrappers)
+   * @returns The choice values, not AnnotatedChoice wrappers
    */
   getChoices(selectionName: string): unknown[] {
     const player = this._testGame.getPlayer(this._seat);
@@ -45,38 +35,23 @@ export class ActionBuilder {
       .map(c => c.value);
   }
 
-  /**
-   * Accumulate a selection value. Fluent — returns `this` for chaining.
-   *
-   * @param selectionName - The selection name (key in action args)
-   * @param value - The value to set for this selection
-   * @returns `this` for chaining
-   */
+  /** Set a selection's value (a key in the action args). Returns `this` for chaining. */
   select(selectionName: string, value: unknown): this {
     this._args = { ...this._args, [selectionName]: value };
     return this;
   }
 
   /**
-   * Execute the fully-built action with accumulated args.
+   * Execute the action with the accumulated args through {@link TestGame.doAction}.
    *
-   * Delegates to {@link TestGame.doAction}, which throws an `ActionExecutionError`
-   * naming the action and seat and including a `debugActionAvailability` trace
-   * when the action fails.
-   *
-   * @throws {ActionExecutionError} When the action fails.
+   * @throws {ActionExecutionError} When the action fails, naming the action and
+   *   seat and including a `debugActionAvailability` trace.
    */
   execute(): void {
     this._testGame.doAction(this._seat, this._actionName, this._args);
   }
 
-  /**
-   * Return the accumulated selection values as a plain object without executing.
-   *
-   * Returns a shallow copy — mutations do not affect internal state.
-   *
-   * @returns A shallow copy of the accumulated args Record
-   */
+  /** Return a shallow copy of the accumulated selection values without executing. */
   buildArgs(): Record<string, unknown> {
     return { ...this._args };
   }

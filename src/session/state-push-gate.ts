@@ -1,10 +1,10 @@
 import { at, diffPushedView, digest, EVENT_PATHS, isHolder, revOf, type ViewPatch } from './view-patch.js';
 
 /**
- * Never push a recipient a state identical to the last one it was sent (#487).
+ * Never push a recipient a state identical to the last one it was sent.
  *
  * In a simultaneous step with secret actions, a push that carries nothing new
- * still tells its recipient that SOMEONE acted. So every host that pushes game
+ * still tells its recipient that someone acted. So every host that pushes game
  * state keeps one of these and asks it, per recipient, before each push:
  *
  * ```typescript
@@ -15,7 +15,7 @@ import { at, diffPushedView, digest, EVENT_PATHS, isHolder, revOf, type ViewPatc
  * }
  * ```
  *
- * A recipient is one CONNECTION, not one seat: a page that reconnects is a new
+ * A recipient is one connection, not one seat: a page that reconnects is a new
  * recipient and must get the full state. Call {@link recordSent} for a frame sent
  * outside the push path (on connect, on reconnect, as the answer to a request),
  * so the next push is compared against what the page really holds, and
@@ -29,15 +29,12 @@ import { at, diffPushedView, digest, EVENT_PATHS, isHolder, revOf, type ViewPatc
  * else's action is not news to a client that has played those events, and only
  * an event with an id above the highest one the recipient was sent is.
  *
- * The frame to send is the one `toPush` returns, not the one it was handed
- * (#1616). The first frame a recipient is pushed carries its whole `view`;
- * every later one carries a `patch` instead (`ViewPatch` in `view-patch.ts`),
- * made against the view it was last sent, whose `rev` the patch names as its
- * `base`. A view without a `rev` is always sent whole. A frame's player state is
- * its `view.state`.
- *
- * Imports only `view-patch.ts`, which imports nothing, so it runs wherever
- * `SnapshotSessionHost` does.
+ * The frame to send is the one `toPush` returns, not the one it was handed.
+ * The first frame a recipient is pushed carries its whole `view`; every later
+ * one carries a `patch` instead (`ViewPatch` in `view-patch.ts`), made against
+ * the view it was last sent, whose `rev` the patch names as its `base`. A view
+ * without a `rev` is always sent whole. A frame's player state is its
+ * `view.state`.
  */
 export interface StatePushGateOptions {
   /** Top-level frame fields stamped fresh on every push, such as a send time. */

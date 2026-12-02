@@ -26,14 +26,10 @@ export interface GameDefinition {
   gameClass: GameClass;
   gameType: string;
   /**
-   * THE TABLE'S SEAT RANGE, and the table backend's alone.
+   * The table's seat range, and the table backend's alone.
    *
    * Optional because a world has no table: it does not start, so there is no
-   * minimum to reach, and its seats are `world.maxPlayers` -- a lifetime count,
-   * not a roster a match is assembled from. A world game that declared these
-   * shipped a vestigial table half beside its world, and a person opened one,
-   * was asked for a second player by a game one person plays alone, and started
-   * the table instead of the world (ShufflewickPub #354).
+   * minimum to reach, and its seat count is `world.maxPlayers`.
    *
    * A game whose backend is `table` must declare both; `capabilityContradictions`
    * refuses one that does not, and `boardsmith build` omits `playerCount` from
@@ -61,25 +57,13 @@ export interface GameDefinition {
    */
   persistence?: boolean;
   /**
-   * THE PERSISTENT-WORLD HALF OF THIS DEFINITION.
+   * The persistent-world half of this definition: a world's actions, genesis,
+   * per-seat view and presence hooks, typed by `boardsmith/world`, the module
+   * that also runs them.
    *
-   * A world's commands, its genesis, its per-seat view and its presence hooks,
-   * typed by `boardsmith/world` -- the module that also RUNS them. That is the
-   * point of naming the shape here rather than leaving it an open record: one
-   * declaration, imported by the runtime and by every world bundle, cannot
-   * drift. The open record it replaces was the second half of a mistake whose
-   * first half was every world game hand-copying the contract.
-   *
-   * The engine's own share of a world is still only `GameOptions.worldMode`
+   * The engine's own share of a world is only `GameOptions.worldMode`
    * (docs/core-concepts.md, "Snapshot Mode and World Mode"), which unlocks the
-   * partition APIs and changes nothing else. What reads this block is
-   * `src/world/`, and a host -- `boardsmith dev` on a laptop or a hosting
-   * platform's own runner -- is what drives that.
-   *
-   * TRANSITIONAL in its members: a world's verbs are a flat command table
-   * today and become Actions, at which point `WorldDefinition` changes shape
-   * and every world game is updated in one pass. See the note on
-   * `WorldCommandHandler`.
+   * partition APIs and changes nothing else.
    *
    * docs/persistent-worlds.md is the authoring guide.
    */
@@ -99,10 +83,8 @@ export interface GameDefinition {
   /**
    * Optional tutorial definition for this game.
    *
-   * Threaded un-serialized (like `bot`) from here into the engine via
-   * the `start` op (`executeOp`) → `GameOptions.tutorial` → `Game.tutorialDefinition`.
-   * The definition is static config (step ids, gates, reserved content) and
-   * must NOT be serialized — mirrors the `_actions` / `bot` pattern.
+   * Static config (step ids, gates, reserved content), passed un-serialized to
+   * the engine through the `start` op and never serialized.
    */
   tutorial?: TutorialDefinition;
   /**
@@ -143,7 +125,7 @@ export type { NumberOption, SelectOption, BooleanOption, GameOptionDefinition };
 /**
  * Standard per-player option: a pick from a list, shown for each player slot.
  * Its shape is what the platform's manifest accepts, so a game cannot write
- * one the live lobby would refuse (#992).
+ * one the live lobby would refuse.
  */
 export interface StandardPlayerOption {
   type: 'select';
@@ -156,7 +138,7 @@ export interface StandardPlayerOption {
 
 /**
  * Number per-player option, shown for each player slot. The platform also
- * needs `step`, where given, above 0, which dev and build check (#1197).
+ * needs `step`, where given, above 0, which dev and build check.
  */
 export interface NumberPlayerOption {
   type: 'number';
@@ -168,7 +150,7 @@ export interface NumberPlayerOption {
   step?: number;
 }
 
-/** On/off per-player option, shown for each player slot (#1197). */
+/** On/off per-player option, shown for each player slot. */
 export interface BooleanPlayerOption {
   type: 'boolean';
   label: string;
@@ -312,10 +294,10 @@ export interface PlayerGameState {
   /** Whether the player can undo (has made actions this turn) */
   canUndo?: boolean;
   /**
-   * Number of actions made by this player since turn start -- its OWN actions,
+   * Number of actions made by this player since turn start: its own actions,
    * never another seat's. There is deliberately no global action count or
    * history index anywhere in this state: in a simultaneous step it would let a
-   * seat count another seat's secret actions (#449).
+   * seat count another seat's secret actions.
    */
   actionsThisTurn?: number;
   /** Animation events pending playback (from game buffer). Only present when events exist. */
@@ -326,55 +308,41 @@ export interface PlayerGameState {
   messages?: Array<{ text: string }>;
   /**
    * This player's line number of `messages[0]`: how many of the lines it could
-   * see the game has pruned from the front of the log (#903). Absent while zero.
+   * see the game has pruned from the front of the log. Absent while zero.
    */
   messageOffset?: number;
   /**
-   * How many checkpoint RESTORES (undo / rewind / host-driven restore) this
-   * game's timeline has undergone (`runner.restoreEpoch`).
+   * How many checkpoint restores (undo, rewind, host-driven restore) this
+   * game's timeline has undergone (`runner.restoreEpoch`). Sent to every seat.
    *
-   * Published unconditionally for EVERY seat. This is the
-   * stated form of "the runner was replaced": a client observing this value
-   * CHANGE between two broadcasts knows every element id it captured from the
-   * previous runner is stale and must be discarded — an open pick's
-   * `validElements`, a drag in progress, any cached element-id list. The
-   * session layer clears its own state of exactly that kind at the same moment
-   * (the host's hint, heatmap and pending selections on an undo or rewind); this
-   * field is how clients get told, and `useAnimationEvents` resets its
-   * watermarks on the same change.
+   * When it changes between two broadcasts, every element id the client
+   * captured from the previous runner is stale and must be discarded: an open
+   * pick's `validElements`, a drag in progress, any cached element-id list.
+   * `useAnimationEvents` resets its watermarks on the same change.
    */
   restoreEpoch: number;
   /**
-   * Which game this is (`runner.gameInstanceId`, #356).
-   *
-   * Published unconditionally for EVERY seat, like `restoreEpoch`, and read
-   * with it: `restoreEpoch` says the runner of THIS game was replaced, and a
-   * change here says the GAME was — New game, a host starting another game
-   * under the same page. Every new game starts at epoch 0, so the epoch alone
-   * cannot see that, and a client kept offering the previous game's element
-   * ids at a step whose action set had not changed.
+   * Which game this is (`runner.gameInstanceId`). Sent to every seat and read
+   * with `restoreEpoch`: `restoreEpoch` says the runner of this game was
+   * replaced, and a change here says the game was (New game, or a host
+   * starting another game under the same page). Every new game starts at
+   * epoch 0, so the epoch alone cannot see that.
    */
   gameInstanceId: string;
   /**
    * The seat this state was built for: `0` for a spectator.
    *
-   * Published unconditionally, and read with `gameInstanceId` and
-   * `restoreEpoch`: each seat numbers the animation events it may see in its
-   * own sequence (#489), so an event's `id` means something only beside the
-   * seat it was numbered for. A page that changes seat (the dev host's
-   * follower, a spectator taking a seat) sees this change, and
-   * `useAnimationEvents` starts its watermark again for the new seat's numbers.
+   * Sent unconditionally, and read with `gameInstanceId` and `restoreEpoch`:
+   * each seat numbers the animation events it may see in its own sequence, so
+   * an event's `id` means something only beside the seat it was numbered for.
+   * A page that changes seat (the dev host's follower, a spectator taking a
+   * seat) sees this change, and `useAnimationEvents` starts its watermark
+   * again for the new seat's numbers.
    */
   viewerSeat: number;
   /**
-   * RESERVED (Plan 104-04): Active tutorial step projected for this player.
-   *
-   * `undefined` when no tutorial is running for this seat. Populated by
-   * `buildPlayerState` when `game.tutorialProgress.get(seat)?.status === 'running'`.
-   *
-   * Typed as the exported `TutorialStepView` so that the producer (104-04)
-   * and all consumers (104-03 `suppressAutoFill`, Phase 105 annotation
-   * overlay) bind to one named contract.
+   * The active tutorial step for this player, or `undefined` when no tutorial
+   * is running for this seat.
    */
   tutorial?: TutorialStepView;
   /**
@@ -391,104 +359,73 @@ export interface PlayerGameState {
    */
   disabledActions?: Record<string, string>;
   /**
-   * Session-layer only, never serialized. Transient move hint annotation for
-   * this seat. Present only after the seat's `hint` op
-   * and before the next action on that seat or an undo/rewind clears it.
-   *
-   * Merged into the seat's view by `SnapshotSessionHost.mergeTransientState`.
+   * Session-layer only, never serialized. Transient move hint for this seat.
+   * Present only after the seat's `hint` op and before the next action on that
+   * seat or an undo/rewind clears it.
    */
   hint?: { annotation: Annotation };
   /**
    * Session-layer only, never serialized. Evaluation heatmap for this seat.
    * Present (and updated) while the player has the heatmap overlay toggled on
    * with the `heatmapToggle` op.
-   *
-   * Merged into the seat's view by `SnapshotSessionHost.mergeTransientState`.
    */
   heatmap?: { visible: boolean; entries: HeatmapEntry[] };
   /**
    * Session-layer only, never serialized. Narration text for the current bot
    * demo move. Present between the host announcing the move and the move
    * broadcasting; `undefined` otherwise.
-   *
-   * Merged into the seat's view by `SnapshotSessionHost.mergeTransientState`.
    */
   narration?: { text: string };
   /**
    * Session-layer only, never serialized. True while a bot-vs-bot demo is
-   * running (a `demoStart` op and no `demoStop` since). Present in
-   * broadcast state so all connected clients (including reconnecting windows
-   * and second-window scenarios) derive this flag from session truth rather
-   * than a local Vue ref that can desync (WR-04).
-   *
-   * Merged into the seat's view by `SnapshotSessionHost.mergeTransientState`.
-   * Absent (undefined) when no demo is running.
+   * running (a `demoStart` op and no `demoStop` since), absent otherwise. It is
+   * in every broadcast so every window, including a reconnecting one, reads it
+   * from the session rather than from local state.
    */
   isDemoRunning?: boolean;
   /**
    * Session-layer only, never serialized. The demo's playback controls, present
    * with `isDemoRunning` so a page can draw the demo control bar.
-   *
-   * Merged into the seat's view by `SnapshotSessionHost.mergeTransientState`.
    */
   demoControls?: DemoControls;
   /**
    * Session-layer only, never serialized. True while a bot plays a seat here,
    * absent otherwise, so a page can offer its teaching tools.
-   *
-   * Merged into the seat's view by `SnapshotSessionHost.mergeTransientState`.
    */
   hasBotPlayers?: true;
   /**
    * Whether this seat has a tutorial: the game defines one and this seat is its
-   * `learnerSeat`, the only seat that can start it.
-   *
-   * Set by `buildPlayerState`. Consumers (GameShell, ControlsMenu) use this to
-   * show the "Start tutorial" menu item. Absent (not `false`) for every other
-   * seat, for spectators, and when no tutorial is defined.
+   * `learnerSeat`, the only seat that can start it. Absent (not `false`) for
+   * every other seat, for spectators, and when no tutorial is defined.
    */
   hasTutorial?: boolean;
   /**
-   * Session-layer only, never serialized. True when the host created this session
-   * with `teachingDisabled: true` (LOCK-01). Reflected unconditionally into every
-   * broadcast player state so reconnecting clients and second windows derive their
-   * gating from session truth rather than a local init message that may not replay.
-   *
-   * Merged into the seat's view by `SnapshotSessionHost.mergeTransientState` (D-03).
-   * Always present (both true and false) so consumers can rely on it without
-   * undefined-checks.
+   * Session-layer only, never serialized. True when the host created this
+   * session with `teachingDisabled: true`. Always present, true or false, in
+   * every broadcast, so reconnecting clients and second windows read their
+   * gating from the session.
    */
   teachingDisabled?: boolean;
   /**
-   * Serialized flow-position snapshot, sourced from `Game.getFlowDebugInfo()`.
+   * Serialized flow position, from `Game.getFlowDebugInfo()`.
    *
-   * Public flow structure (phase/step/path/awaiting), safe to broadcast to
-   * every connected seat and spectators alike (T-123-08 — not per-seat hidden
-   * info). `description` is `FlowDebugInfo.describe()`'s output precomputed
-   * server-side — `describe()` is a method and does not survive the wire, so
-   * it is never sent; only this plain string is.
-   *
-   * Merged into the seat's view by `SnapshotSessionHost.mergeTransientState`.
+   * Public flow structure (phase, step, path, awaiting), safe to send to every
+   * seat and spectator alike. `description` is `FlowDebugInfo.describe()`'s
+   * output computed on the server, since a method does not survive the wire.
    */
   flowDebugInfo?: SerializedFlowDebugInfo;
   /**
-   * This seat's OWN pending multi-step action snapshot (or `undefined` when
-   * none is in progress).
+   * This seat's own pending multi-step action (or `undefined` when none is in
+   * progress): which picks are held, never their values.
    *
-   * SECURITY: this MUST be sourced per seat (the host keeps each seat's pending
-   * state apart) — never a single value shared across seats. A
-   * seat must never receive another seat's accumulated pending-action args
-   * (T-123-07, the phase's flagged hidden-info leak threat).
-   *
-   * Merged into the seat's view by `SnapshotSessionHost.mergeTransientState`,
-   * as `pendingActionForSeat()` in `session/utils.ts` shapes it: which picks
-   * are held, never their values (#1204).
+   * Security: built per seat and never shared, so a seat never receives
+   * another seat's accumulated pending-action args.
    */
   pendingAction?: SeatPendingAction;
 }
 
 /**
- * A seat's own pending action as its client is shown it (#1204): which picks
+ * A seat's own pending action as its client is shown it: which picks
  * it holds, never what they hold. The engine keeps a held element as the real
  * element, so a card picked blind would otherwise reach the seat's page whole.
  */
@@ -501,10 +438,9 @@ export type SeatPendingAction = Omit<PendingActionState, 'collectedArgs'> & {
  * Plain-object, wire-safe snapshot of `FlowDebugInfo` (see `engine/flow/types.ts`).
  *
  * `FlowDebugInfo.describe()` is a method and does not survive serialization;
- * this type replaces it with a precomputed `description` string. This is the
- * single shared serialized shape reused by the session broadcast, the
- * `debug:flow-state` dev-host op, and the `__BOARDSMITH_DEVTOOLS` bridge —
- * no divergent structures across those three channels.
+ * this type replaces it with a precomputed `description` string. The session
+ * broadcast, the `debug:flow-state` dev-host op and the `__BOARDSMITH_DEVTOOLS`
+ * bridge all use this one shape.
  */
 export interface SerializedFlowDebugInfo {
   /** Current named phase, read directly from `FlowState.currentPhase`. */

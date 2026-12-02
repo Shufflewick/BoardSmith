@@ -43,26 +43,19 @@ import {
 } from './utils.js';
 
 /**
- * The staleness token a SUBMISSION carries: the identity of the flow position
+ * The staleness token a submission carries: the identity of the flow position
  * the submission was composed against ({@link flowBoundaryKey}).
- *
  * Specification: `docs/simultaneous-and-interrupt-semantics.md`.
  *
- * **REQUIRED, deliberately.** An optional token is a bypass that every
- * un-updated caller takes by default and silently, which is the exact defect
- * this field exists to close: a submission that names no round lands in
- * whichever round the game happens to be in when it arrives. The compile error
- * at each caller IS the migration.
+ * Required: an optional token would let a submission that names no round land
+ * in whichever round the game is in when it arrives. An absent key is
+ * refused, never defaulted.
  *
- * The engine MINTED this value (it rides out on every broadcast as
- * `meta.turnBoundary.key`) and is being handed it back. It is compared for
- * **equality and nothing else** — never parsed, never derived from. Equality or
- * refusal.
- *
- * It can only ever REJECT. `canPlayerAct`/`dueSeats`/the game author's
- * conditions remain the sole authorities on legality; a correct key buys
- * nothing. There is no `?? flowBoundaryKey(current)` fallback anywhere, on any
- * path — an absent key is refused, never defaulted.
+ * The engine minted this value (it goes out on every broadcast as
+ * `meta.turnBoundary.key`) and is handed it back. It is compared for equality
+ * and nothing else, never parsed. It can only reject: `canPlayerAct`,
+ * `dueSeats` and the game's conditions remain the sole authorities on
+ * legality, so a correct key buys nothing.
  */
 export interface BoundaryStamped {
   boundaryKey: string;
@@ -94,7 +87,7 @@ export type ExecutorOp =
       selectionName: string;
       /**
        * The choice for this selection: any value but `undefined`, which a JSON
-       * hop would drop. `null` skips an optional selection (#594).
+       * hop would drop. `null` skips an optional selection.
        */
       value: {} | null;
       actionName?: string;
@@ -113,10 +106,10 @@ export type ExecutorOp =
   | { type: 'botSuggest'; seats: Array<{ seat: number; level?: string }> };
 
 /**
- * The ops only `boardsmith dev` sends. `executeOp` runs them, each behind its
- * own gate: the debug family needs `hostOptions.debug`, and the teaching ops
- * are refused when `hostOptions.teachingDisabled` is set. A platform executor
- * does not accept them ({@link parseExecutorOp} refuses every one).
+ * The ops only `boardsmith dev` sends. `executeOp` runs them: the debug ops
+ * need `hostOptions.debug`, and the teaching ops are refused when
+ * `hostOptions.teachingDisabled` is set. A platform executor does not accept
+ * them ({@link parseExecutorOp} refuses every one).
  */
 export type DevOp =
   | { type: 'debugHistory' }
@@ -244,9 +237,9 @@ export interface OpFailure {
   /**
    * Structured error code. A failure forwarded from the runner or the pick
    * handler carries the code they gave (e.g. NOT_YOUR_TURN, ENGINE_ERROR,
-   * CHOICES_EVALUATION_ERROR for a pick's refusal), and a code is never invented for one that gave
-   * none. The engine's own protocol refusals carry their own code
-   * (STALE_SUBMISSION), and an op that crashed carries ENGINE_ERROR (#1045).
+   * CHOICES_EVALUATION_ERROR for a pick's refusal), and a code is never invented
+   * for one that gave none. The engine's own protocol refusals carry their own
+   * code (STALE_SUBMISSION), and an op that crashed carries ENGINE_ERROR.
    */
   errorCode?: ErrorCode;
   category: OpFailureCategory;
@@ -254,10 +247,10 @@ export interface OpFailure {
 
 /**
  * The game after an op, on every op that runs the game (all but a choices
- * query). It holds the state ONCE: the flow state and the winners the game
+ * query). It holds the state once: the flow state and the winners the game
  * declared are read out of `snapshot` (`snapshot.flowState`,
  * `snapshot.winners`, or `flowStateOf`/`isCompleteOf`/`winnersOf` from
- * `boardsmith/session`), never reported a second time beside it (#536).
+ * `boardsmith/session`), never reported a second time beside it.
  *
  * `playerViews` (indexed by seat - 1) and `spectatorView` are for the host to
  * publish. Neither is a reply to the seat that sent the op: a host shapes its
@@ -271,13 +264,10 @@ export interface StateEnvelope {
    * The same `{ flowState, state }` shape as a player view.
    */
   spectatorView: unknown;
-  /**
-   * The flow position for the debug panel, computed once for every seat (the
-   * same serializer the session broadcast and `debugFlowState` use).
-   */
+  /** The flow position for the debug panel, computed once for every seat. */
   flowDebugInfo: SerializedFlowDebugInfo;
   /**
-   * What the game asked the host to store (#527): the values of its reserved
+   * What the game asked the host to store: the values of its reserved
    * `persist` and `persistPrivate` root attributes, read off the game root
    * after the op. No view carries either. A host commits this at game over;
    * `readPersistCommit` (`boardsmith/persistence`) validates it.
@@ -291,10 +281,10 @@ interface MoveOutcome {
   followUp?: FollowUpOffer;
   /**
    * `ActionResult.data` from the action this op executed: the acting seat's
-   * return value (BUG-017). Reaches only the caller of this op, never a view.
+   * return value. Reaches only the caller of this op, never a view.
    */
   data?: Record<string, unknown>;
-  /** `ActionResult.message` from the action this op executed (BUG-012). */
+  /** `ActionResult.message` from the action this op executed. */
   message?: string;
 }
 
@@ -321,9 +311,8 @@ export interface OpSuccessFields {
     validElements?: ValidElement[];
     multiSelect?: MultiSelectBounds;
     /**
-     * The ordered-list bounds of the step this answered (#249, #480), resolved
-     * against the selections already made. Absent on a step that is not an
-     * ordered list.
+     * The ordered-list bounds of the step this answered, resolved against the
+     * selections already made. Absent on a step that is not an ordered list.
      */
     orderedList?: OrderedListBounds;
     warnings?: WarningEntry[];
@@ -332,14 +321,14 @@ export interface OpSuccessFields {
   reoffer: Record<never, never>;
   /**
    * `'seat'`: only the undoing seat's own part went back, in a step that undoes
-   * per seat (#1526), and every other seat's state is as it was. `'game'`: the
+   * per seat, and every other seat's state is as it was. `'game'`: the
    * whole game was restored, and what every seat held against it is stale.
    */
   undo: { undoScope: 'seat' | 'game' };
   /**
    * The game's kept action history, oldest first. Entry `i` is action
    * `actionHistoryBase + i`; the base is absent while no action was dropped
-   * (`checkpoints: { actionHistory: 'undo' }`, #997).
+   * (`checkpoints: { actionHistory: 'undo' }`).
    */
   debugHistory: { actionHistory: DebugHistoryEntry[]; actionHistoryBase?: number };
   debugStateAt: { historicalState: unknown };
@@ -375,16 +364,16 @@ export interface OpSuccessFields {
         suggestedAction?: undefined;
         suggestedArgs?: undefined;
         /**
-         * A bot seat that was due but could not choose a move (#29): the bot
-         * failed, or found nothing it could search from its seat's view. A
-         * host reports it and holds the seat back until the game changes.
+         * A bot seat that was due but could not choose a move: the bot failed, or
+         * found nothing it could search from its seat's view. A host reports it and
+         * holds the seat back until the game changes.
          */
         botStalled?: { seat: number; reason: string };
         /**
-         * A bot seat that was due and chose to wait (#1537): the game's
-         * `candidateMoves` returned no moves for it. `until` is the host
-         * instant, epoch ms, at which its moves change by the step clock; a
-         * host asks the seat again then, or when the game changes.
+         * A bot seat that was due and chose to wait: the game's `candidateMoves`
+         * returned no moves for it. `until` is the host instant, epoch ms, at which
+         * its moves change by the step clock; a host asks the seat again then, or
+         * when the game changes.
          */
         botWaiting?: { seat: number; until?: number };
       };
@@ -401,8 +390,8 @@ export interface OpSuccessFields {
 
 /**
  * The ops whose success carries no {@link StateEnvelope}: a choices query, a
- * bot's search and a hint or heatmap change nothing and answer one caller
- * (#450, #675, #816), and the host's lifecycle ops publish through the host itself.
+ * bot's search and a hint or heatmap change nothing and answer one caller,
+ * and the host's lifecycle ops publish through the host itself.
  */
 type StatelessOpType = 'resolveChoices' | 'botSuggest' | 'hint' | 'heatmapToggle' | HostOp['type'];
 
@@ -430,9 +419,9 @@ export type OpResult = { [T in Op['type']]: OpResultFor<T> }[Op['type']];
 
 /**
  * One entry of the `debugHistory` answer: a history entry, plus when its move
- * reached the session host. The time is never part of the engine's history or
- * snapshot, which stay clock-free (#54). `executeOp` holds no clock, so its
- * entries carry none; `SnapshotSessionHost` adds the times it recorded (#547).
+ * reached the session host. The engine's history and snapshot hold no time.
+ * `executeOp` holds no clock, so its entries carry none; `SnapshotSessionHost`
+ * adds the times it recorded.
  */
 export type DebugHistoryEntry = HistoryEntry & { timestamp?: number };
 
@@ -447,55 +436,43 @@ export interface ElementDiff extends ElementChanges {
 export interface GameDefinitionLike {
   /**
    * The author's game class, typed exactly as {@link GameDefinition.gameClass}
-   * so a real game class is assignable with no cast (#138). The previous
-   * `new (...args: unknown[]) => unknown` was satisfied by NO game class at
-   * all — `unknown[]` is not assignable to a constructor's `GameOptions`
-   * parameter — so every call site erased the class with an assertion, which
-   * is the one thing this field exists to prevent.
+   * so a real game class is assignable with no cast.
    */
   gameClass: GameClass;
   gameType: string;
   /**
-   * The TABLE's seat range, optional for the same reason it is optional on
-   * {@link GameDefinition}: a world game has no table roster. Every op in this
-   * module runs a table, so a caller that reaches one has already established
-   * the counts exist.
+   * The table's seat range, optional for the same reason it is optional on
+   * {@link GameDefinition}: a world game has no table roster. `executeOp`
+   * refuses every op when either is absent.
    */
   minPlayers?: number;
   maxPlayers?: number;
   /**
-   * Optional tutorial definition — threaded un-serialized into each runner
-   * this module builds (`handleStart`, `runnerFromSnapshot`, `runnerFromCheckpoint`).
-   * When present, `buildPlayerState` emits `hasTutorial: true` in the learner seat's broadcast.
+   * Optional tutorial definition, passed un-serialized into every runner an op
+   * builds. When present, the learner seat's state carries `hasTutorial: true`.
    */
   tutorial?: TutorialDefinition;
   /**
-   * Optional bot configuration — passed to `createBot` by EVERY op that builds a
-   * bot: botSuggest, hint, and heatmapToggle. Provides the MCTS hooks
+   * Optional bot configuration, passed to `createBot` by every op that builds a
+   * bot: botSuggest, hint and heatmapToggle. Provides the MCTS hooks
    * (`objectives`, `moveOrdering`, `playoutPolicy`, `threatResponseMoves`,
-   * `candidateMoves`, `uctConstant`) plus `hintTargetFromMove` for per-game board-highlight
-   * extraction. A bot built without it searches with generic defaults, so any op
-   * that skips it plays a materially different (and worse) game than the one the
-   * game author configured. When absent entirely, hint/heatmap ops return a
-   * protocol error (fail-loud: no bot config → no hint available).
+   * `candidateMoves`, `uctConstant`) plus `hintTargetFromMove` for board
+   * highlights. A bot built without it searches with generic defaults and plays
+   * a worse game than the one the author configured. Without `bot.objectives`,
+   * hint and heatmap ops return a protocol error.
    */
   bot?: BotStrategy;
   /**
-   * Optional per-action undo checkpoint retention policy — threaded into EVERY
-   * runner this module builds (fresh, restored, and checkpoint-restored alike).
-   * It is declared on the game definition rather than carried in the snapshot
-   * precisely because every stateless op rebuilds its runner from scratch: a
-   * policy that lived in the snapshot could be silently lost by any op that
-   * forgot to copy it forward. Absent: checkpoints back to the turn start
-   * (the default; see `RunnerCheckpointPolicy`).
+   * Optional per-action undo checkpoint retention policy, applied to every
+   * runner an op builds. It is declared on the game definition, not carried in
+   * the snapshot, so no op can drop it. Absent: checkpoints back to the turn
+   * start (see `RunnerCheckpointPolicy`).
    */
   checkpoints?: CheckpointPolicy;
   /**
-   * Optional undo policy — read off the runner by `decideUndo`, the one undo
-   * rule `handleUndo` and every seat's `canUndo` share. Declared on the game definition (never carried in the
-   * snapshot) for the same reason as `checkpoints`: every stateless op rebuilds
-   * its runner, and a policy living in the snapshot could be dropped by any op
-   * that forgot to copy it forward. Absent: no random fence (the default).
+   * Optional undo policy, applied to every runner an op builds. Declared on the
+   * game definition, not carried in the snapshot, for the same reason as
+   * `checkpoints`. Absent: no random fence.
    */
   undo?: UndoPolicy;
 }
@@ -510,7 +487,7 @@ type RunnerDef = GameDefinitionLike & {
 /**
  * Each seat's published view, indexed by seat - 1: its cut of the flow state and
  * its state, with each action's opening element pick answered where the seat
- * sees every candidate, so opening it costs no round trip (#1615).
+ * sees every candidate, so opening it costs no round trip.
  */
 export function buildViews(runner: GameRunner, playerCount: number): unknown[] {
   const flowState = runner.getFlowState();
@@ -571,7 +548,7 @@ function unexpectedErrorResult(error: unknown): OpFailure {
 }
 
 /**
- * The refusal for a debug op that may not run, or null when it may (#481).
+ * The refusal for a debug op that may not run, or null when it may.
  * Every host asks this one question, so they cannot disagree about the answer.
  *
  * @param debug - whether the host turned debugging on for this session
@@ -586,8 +563,8 @@ export function debugOpRefusal(op: Op, debug: boolean): OpFailure | null {
  * The refusal a stale submission gets. Specification:
  * `docs/simultaneous-and-interrupt-semantics.md` §3.
  *
- * It names what happened and what to do, and nothing else — no frame path, no
- * file, no internal identifier (T-68-14). And it leaves the seat a way forward:
+ * It names what happened and what to do, and nothing else: no frame path, no
+ * file, no internal identifier. And it leaves the seat a way forward:
  * after this refusal the seat can still act in the CURRENT round.
  */
 export const STALE_SUBMISSION_MESSAGE =
@@ -1297,41 +1274,20 @@ function handleDebugCommand(
  * Execute one operation against the given snapshot and return the new snapshot
  * plus result data. Pure: no I/O, no module-level mutable state.
  *
- * @param def          - Game definition (class + metadata)
- * @param gameOptions  - Options used to construct/restore the game (must include playerCount)
- * @param snapshot     - The current game state snapshot (null for `start`)
+ * @param gameOptions - Options used to construct or restore the game (must include playerCount)
+ * @param snapshot - The current game state snapshot (null for `start`)
  * @param pendingState - The acting seat's persisted pending state (for multi-step selections)
- * @param op           - The operation to execute
- * @param hostOptions  - Host-level session policy, threaded SEPARATELY from
- *                       `gameOptions` (WR-04, phase 131). `teachingDisabled`
- *                       must never live in `gameOptions`: a game may name its
- *                       own option `teachingDisabled` (the D-01 collision),
- *                       and `gameOptions` flows into the Game constructor →
- *                       `_constructorOptions` → `snapshot.gameOptions`, which
- *                       would persist a transient host flag inside game state.
- *                       Mirrors how `pendingState` is threaded positionally.
- *                       `seedSnapshot` (FEAT-01/168-02) follows the same
- *                       rule: a `start` op with a seed threaded here returns
- *                       that seed's state envelope instead of a fresh start.
- *                       `randomness: 'forbidden'` (#18) declares an
- *                       ORDER-ENTRY session: pure intent capture, no draws.
- *                       Every random draw then throws
- *                       `RandomnessForbiddenError`, which surfaces as an error
- *                       OpResult with NO snapshot, so the prior state is
- *                       preserved. It belongs here, per op, because the host is
- *                       the only authority on what kind of session this is —
- *                       and a session that never draws is provably immune to
- *                       re-rolling by undo, by reordering, and by abandoning
- *                       the session and starting a new one (a fresh `start`
- *                       mints a new seed). An order-entry session is normally
- *                       paired with `seedSnapshot`: a fresh start whose setup
- *                       shuffles would (correctly) fail here.
- *                       `debug: true` (#481) allows the debug ops
- *                       (`DEBUG_OP_TYPES`); without it each is refused. The
- *                       executor cannot tell which seat asked, so a host that
- *                       allows debug ops must itself make sure a seat-view op's
- *                       `player` is the asking seat, as `SnapshotSessionHost`
- *                       does.
+ * @param hostOptions - Host-level session policy, kept apart from `gameOptions`,
+ *   which persists into the snapshot and may hold a game option of the same name.
+ *   `seedSnapshot`: a `start` op returns that seed's state envelope instead of a
+ *   fresh start.
+ *   `randomness: 'forbidden'` declares an order-entry session: every random draw
+ *   throws `RandomnessForbiddenError`, which surfaces as an error OpResult with no
+ *   snapshot, so the prior state is kept. Pair it with `seedSnapshot`: a fresh
+ *   start whose setup shuffles fails.
+ *   `debug: true` allows the debug ops (`DEBUG_OP_TYPES`); without it each is
+ *   refused. The executor cannot tell which seat asked, so a host that allows
+ *   debug ops must itself make sure a seat-view op's `player` is the asking seat.
  */
 export async function executeOp<T extends ExecutableOp['type']>(
   definition: GameDefinitionLike,
@@ -1361,7 +1317,7 @@ export interface ExecuteOpHostOptions {
   fullHistory?: boolean;
   /**
    * The host's instant for this op, epoch ms, read from its own clock as it
-   * runs the op (#1532). It is what `game.stepOpenFor()` measures with, and
+   * runs the op. It is what `game.stepOpenFor()` measures with, and
    * the instant a step this op opens opened at. Host options are the host's
    * alone, so no client can set it. Leave it out and a game whose rules read
    * the step clock refuses the op, saying so.
@@ -1369,9 +1325,9 @@ export interface ExecuteOpHostOptions {
   now?: number;
   /**
    * With `seedSnapshot`: the seed is the game in progress carried onto edited
-   * rules (`boardsmith dev`'s rules reload, #343), not a new game, so its open
-   * timed step keeps the instant it opened, as the host keeps its deadline
-   * (#1535). Without it, the step opens again at `now`.
+   * rules (`boardsmith dev`'s rules reload), not a new game, so its open
+   * timed step keeps the instant it opened, as the host keeps its deadline.
+   * Without it, the step opens again at `now`.
    */
   keepStepClock?: boolean;
 }
