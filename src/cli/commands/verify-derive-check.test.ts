@@ -655,7 +655,7 @@ describe('replaceDeriveCheckVerdicts / recordDeriveCheckVerdicts / readDeriveChe
     await fs.mkdir(join(dir, DESIGN_DIR, 'rulebook', 'source'), { recursive: true });
     await fs.writeFile(join(dir, DESIGN_DIR, 'rulebook', '01-x.md'), 'p.1, X:\n"112 cards total."');
     await fs.writeFile(join(dir, DESIGN_DIR, 'rulebook', 'source', 'rules.pdf'), 'not a real pdf, but bytes');
-    const beforeHash = await hashProject(dir);
+    const beforeSourceHash = await hashProject(join(dir, DESIGN_DIR, 'rulebook', 'source'));
 
     await recordDeriveCheckVerdicts(dir, [sampleUncorroboratedRecord()]);
 
@@ -675,9 +675,7 @@ describe('replaceDeriveCheckVerdicts / recordDeriveCheckVerdicts / readDeriveChe
     );
 
     const afterSourceHash = await hashProject(join(dir, DESIGN_DIR, 'rulebook', 'source'));
-    const beforeSourceHash = await hashProject(join(dir, DESIGN_DIR, 'rulebook', 'source'));
     expect(afterSourceHash).toBe(beforeSourceHash);
-    void beforeHash;
 
     // No .tmp/partial file survives anywhere in the ledger directory.
     const ledgerDirFiles = await fs.readdir(join(dir, DESIGN_DIR, 'rulebook', '.derive-check'));
