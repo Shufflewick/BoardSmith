@@ -1,13 +1,13 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { styleText } from 'node:util';
 import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
 
 import { REALTIME_RELAY_PATH, REVEAL_LIMIT, STEP_MS, STEPS_PER_SECOND } from '../../realtime/index.js';
-import { createRealtimeRelay } from '../dev-host/realtime-relay.js';
+import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-host/realtime-relay.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import { TABLE_UI_ENTRY } from '../lib/game-project.js';
 import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
@@ -40,7 +40,25 @@ export async function startRealtimeDevServer(options: {
   readonly watch: boolean;
 }): Promise<void> {
   const seed = randomUUID();
-  const relay = createRealtimeRelay({ seats: options.seats, seed, reveal: () => randomInt(REVEAL_LIMIT) });
+  // A page's bad message, or a desync report that cannot be saved, must not stop the host for every other page.
+  const reported = (run: () => void) => {
+    try {
+      run();
+    } catch (error) {
+      console.error(styleText('red', `[boardsmith dev] ${error instanceof Error ? error.message : String(error)}`));
+    }
+  };
+  const saveDesync = (report: DesyncReport) => {
+    const dir = join(options.cwd, '.boardsmith', 'desyncs');
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, `${report.seed}-step-${report.step}.json`);
+    writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
+    console.error(styleText('red', `\n[boardsmith dev] ${describeDesync(report)}`));
+    console.error(
+      styleText('red', `  Saved ${relative(options.cwd, path)}. Replay it offline: playRealtime(game, report) from boardsmith/realtime plays its steps, and firstDifference compares the result with each page's state.`),
+    );
+  };
+  const relay = createRealtimeRelay({ seats: options.seats, seed, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
   let clock: NodeJS.Timeout | null = null;
   // The clock runs only while a page is open, so a page that opens later does not replay hours of idle steps.
   const keepTime = () => {
@@ -54,15 +72,9 @@ export async function startRealtimeDevServer(options: {
   const relaySocket = claimWebSocketPath(REALTIME_RELAY_PATH, (socket) => {
     const page = relay.join((message) => socket.send(JSON.stringify(message)));
     keepTime();
-    socket.on('message', (data) => {
-      try {
-        page.receive(String(data));
-      } catch (error) {
-        console.error(styleText('red', `[boardsmith dev] ${error instanceof Error ? error.message : String(error)}`));
-      }
-    });
+    socket.on('message', (data) => reported(() => page.receive(String(data))));
     socket.on('close', () => {
-      page.leave();
+      reported(() => page.leave());
       keepTime();
     });
   });
@@ -104,6 +116,7 @@ export async function startRealtimeDevServer(options: {
   });
   console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${options.seats} seat(s), seed ${seed}.`));
   console.log(styleText('dim', `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each page takes the lowest free seat; a page past the last seat watches.`));
+  console.log(styleText('dim', '  Pages send a checksum of their state every step. If they disagree, the host says where and saves the input log and each page\'s state in .boardsmith/desyncs/.'));
   if (options.openBrowser) await open(served.localUrl);
   console.log(styleText('green', '\n  Ready! Press Ctrl+C to stop.\n'));
 }
