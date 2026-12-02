@@ -121,7 +121,7 @@ export type SerializedTypedArray = {
 };
 
 /** Every typed-array type name this codec can encode, for error messages. */
-export const SUPPORTED_TYPED_ARRAYS: readonly string[] = Object.keys(CODECS);
+const SUPPORTED_TYPED_ARRAYS: readonly string[] = Object.keys(CODECS);
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 

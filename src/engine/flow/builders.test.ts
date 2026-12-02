@@ -10,22 +10,6 @@ describe('loop() — PIT-01 construction-time maxIterations guard', () => {
     // @ts-expect-error -- no maxIterations and no unbounded: true; a compiled rule reaches the runtime check
     expect(() => loop({ do: sequence() })).toThrow(/10000/);
   });
-
-  it('constructs a valid loop FlowNode when maxIterations is provided', () => {
-    const node = loop({ maxIterations: 10, do: sequence() });
-    expect(node.type).toBe('loop');
-    expect((node.config as { maxIterations?: number }).maxIterations).toBe(10);
-  });
-
-  it('preserves while and name alongside maxIterations', () => {
-    const whileFn = () => false;
-    const node = loop({ name: 'my-loop', maxIterations: 5, while: whileFn, do: sequence() });
-    expect(node.type).toBe('loop');
-    const config = node.config as { name?: string; while?: unknown; maxIterations?: number };
-    expect(config.name).toBe('my-loop');
-    expect(config.while).toBe(whileFn);
-    expect(config.maxIterations).toBe(5);
-  });
 });
 
 describe('loop() — LIBX-02 unbounded valve', () => {

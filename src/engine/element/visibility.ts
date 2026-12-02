@@ -214,15 +214,25 @@ export function resolveVisibility(
 
   const inherited = parentVisibility ? { ...parentVisibility, explicit: false } : DEFAULT_VISIBILITY;
   const granted = childVisibility?.addPlayers;
-  return granted?.length ? withGrantedSeats(inherited, granted) : inherited;
+  return granted?.length ? grantSeats(inherited, granted) : inherited;
 }
 
-/** A grant with no setting of its own (#758): the current zone's rule, plus the granted seats. */
-function withGrantedSeats(inherited: VisibilityState, seats: readonly number[]): VisibilityState {
-  const exceptPlayers = inherited.exceptPlayers?.filter((seat) => !seats.includes(seat));
+/** `state` with `seats` able to see: added to `addPlayers` and dropped from `exceptPlayers`. */
+export function grantSeats(state: VisibilityState, seats: readonly number[]): VisibilityState {
+  const exceptPlayers = state.exceptPlayers?.filter((seat) => !seats.includes(seat));
   return {
-    ...inherited,
-    addPlayers: Array.from(new Set([...(inherited.addPlayers ?? []), ...seats])),
+    ...state,
+    addPlayers: Array.from(new Set([...(state.addPlayers ?? []), ...seats])),
     ...(exceptPlayers && { exceptPlayers }),
+  };
+}
+
+/** `state` with `seats` unable to see: added to `exceptPlayers` and dropped from `addPlayers`. */
+export function hideSeats(state: VisibilityState, seats: readonly number[]): VisibilityState {
+  const addPlayers = state.addPlayers?.filter((seat) => !seats.includes(seat));
+  return {
+    ...state,
+    ...(addPlayers && { addPlayers }),
+    exceptPlayers: Array.from(new Set([...(state.exceptPlayers ?? []), ...seats])),
   };
 }

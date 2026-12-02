@@ -1,5 +1,5 @@
 {
-  "revision": 596,
+  "revision": 597,
   "surfaceHash": "f19ef7f05ad89438",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4711,6 +4711,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Internal cleanups in src/sim, utils, persistence and vite-config (#1876): SeededRandom.fromString removed (use new SeededRandom(seed)); gameplay and payloads unchanged."
+    },
+    {
+      "revision": 597,
+      "date": "2026-12-02",
+      "surfaceHash": "f19ef7f05ad89438",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Engine internals tidied (src/engine downsize): visibility grant and hide share one list operation, unused internal exports and stale comments dropped; behaviour unchanged."
     }
   ]
 }

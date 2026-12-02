@@ -38,7 +38,7 @@ export interface TextPattern {
  * With its flags: without them `\p{L}` is not a letter class and `i` is not
  * caseless, so a client refuses text the server accepts (#890).
  */
-export function wirePattern(pattern: { source: string; flags: string; message: string }): TextPattern {
+function wirePattern(pattern: { source: string; flags: string; message: string }): TextPattern {
   return { regex: new RegExp(pattern.source, pattern.flags), message: pattern.message };
 }
 

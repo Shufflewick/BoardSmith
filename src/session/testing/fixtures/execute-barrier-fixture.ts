@@ -1,46 +1,15 @@
 /**
- * Fixture for UNDO-02 execute-barrier regression coverage (155-02).
+ * Fixture for the execute-barrier undo tests: `sequence(actionStep, execute,
+ * actionStep, actionStep)` with one seat throughout, so no turn rotation can
+ * stand in for the barrier.
  *
- * Flow shape (the plan's literal shape): `sequence(actionStep, execute,
- * actionStep)`, single player throughout (no turn rotation, so the
- * backward-scan fallback's "different player" boundary can never mask the
- * defect):
- *
- *  - `actionStep1` offers a single, plain (no `maxMoves`) action
- *    `act1`. A plain action step auto-completes after one move and clears
- *    `currentActionConfig`, so `FlowState` never reports `moveCount` for it
- *    (moveCount is only surfaced when the action-step config declares
- *    `maxMoves` -- `engine.ts` `getState()`).
- *  - `execute({ irreversible: true })` stands in for a real COMMITMENT (a
- *    dealt hand, a revealed role). The MARKER is what fences undo; the `score`
- *    increment is just an observable proxy so tests can read the effect
- *    straight off the serialized state without walking the element tree.
- *    An UNMARKED `execute()` would (correctly) not fence anything -- see
- *    `execute-barrier-undo.test.ts`'s bookkeeping counterpart.
- *  - `actionStep2` offers `act2`, configured with `maxMoves: 2` (two moves
- *    required) so it reports a real, moveCount-based turn-start boundary
- *    WHILE it's still open:
- *      - Mid-step, after the FIRST of the two `act2` moves, `moveCount` is
- *        defined (`computeUndoEligibility`) and bounds any undo to no
- *        earlier than the barrier -- the negative control (undo succeeds,
- *        stops short of the barrier).
- *      - Once BOTH `act2` moves are made, the step auto-completes and
- *        `currentActionConfig` clears, so `flowState.moveCount` reverts to
- *        `undefined` for the NEXT undo attempt. The pre-fix undo boundary then fell
- *        back to its backward-scan branch, which knows nothing about the
- *        execute() node and scans all the way back to action index 0 (every
- *        action so far was the same player) -- pre-fix, this crosses the
- *        barrier and silently discards `execute()`'s committed `score`
- *        increment along with `act1`.
- *  - A trailing `actionStep3` (`idle`, no limits, always available) keeps the
- *    flow -- and therefore `game.phase` -- open past `actionStep2`. Without
- *    it, `actionStep2` completing would also complete the root `sequence`,
- *    which auto-finishes the game and makes every undo attempt fail on the
- *    UNRELATED finished-phase fence (T-155-05's sibling, not this defect).
- *    `idle` is never invoked by the regression tests.
- *
- * Exports the game class and a definition for `createHeadlessSession`,
- * mirroring `collect-turns-fixture.ts`'s export shape.
+ *  - `execute({ irreversible: true })` stands in for a real commitment (a
+ *    dealt hand, a revealed role). The marker is what fences undo; `score` is
+ *    an observable proxy for its effect.
+ *  - `act2` needs two moves, so an undo after the first stops short of the
+ *    barrier (the negative control).
+ *  - The trailing `idle` step keeps the flow open past `act2`, so undo meets
+ *    the barrier rather than the finished-game fence.
  */
 
 import {
