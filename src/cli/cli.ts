@@ -122,7 +122,7 @@ export function createProgram(): Command {
     .option('-p, --port <port>', 'Dev host server port', '5173')
     .option('--host <host>', 'Host to bind the server to (default: 127.0.0.1, local-only; pass 0.0.0.0 or --lan to serve to your whole network; cannot be combined with --lan)')
     .option('--lan', 'Shorthand for --host 0.0.0.0 -- serves to your whole network (cannot be combined with --host)')
-    .option('--players <count>', 'Initial number of players (default: the game\'s minPlayers)')
+    .option('--players <count>', 'Initial number of players (default: the game\'s minPlayers, or 1 for a real-time game)')
     .option('--bot <players...>', 'Player positions to be bot (e.g., --bot 1 or --bot 2 4)')
     .option('--bot-level <level>', 'Bot difficulty: easy, medium, hard, or an explicit iteration count (default: medium, or the level a --preset gives a seat)')
     .option('--game-option <kv...>', 'Select a declared game option as key=value (repeatable, e.g. --game-option difficulty=hard rounds=5)')

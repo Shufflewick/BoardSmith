@@ -23,11 +23,12 @@ import { RulesError } from '../dev-host/rules-worker.js';
 import { unknownKeyMessages } from '../lib/config-schema.js';
 import { DEV_BOT_LEVEL, presetSeatSetup, resolveDevPlayerOptions, type ConfigOptionDefinition, type SeatSetup } from '../lib/player-options.js';
 import { requireGameProject, resolveRulesDir, requireRulesIndex, requireTableUi } from '../lib/game-project.js';
-import { resolveWorldMode } from '../lib/world-project.js';
+import { resolveRealtimeMode, resolveWorldMode } from '../lib/world-project.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
 import { loadWorldRuntime, startWorldDevServer, type WorldRuntime } from './dev-world.js';
+import { startRealtimeDevServer } from './dev-realtime.js';
 import {
   answerAlive,
   devNotFoundMiddleware,
@@ -61,6 +62,17 @@ interface DevOptions {
   seed?: string;
   reset?: boolean;
 }
+
+const REALTIME_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]> = [
+  ['bot', '--bot'],
+  ['botLevel', '--bot-level'],
+  ['preset', '--preset'],
+  ['gameOption', '--game-option'],
+  ['seed', '--seed'],
+  ['lockTeaching', '--lock-teaching'],
+  ['debug', '--debug'],
+  ['reset', '--reset'],
+];
 
 export function assertWorldProjectForReset(worldMode: boolean): void {
   if (worldMode) return;
@@ -356,12 +368,36 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
 
   const configPath = requireGameProject(cwd);
   const config: BoardSmithConfig = JSON.parse(readFileSync(configPath, 'utf-8'));
-  requireTableUi(cwd, config);
   console.log(styleText('cyan', `\nStarting development server for ${config.displayName || config.name}...`));
 
   for (const warning of formatUnknownKeyWarnings(config as unknown as Record<string, unknown>)) {
     console.warn(styleText('yellow', `  ${warning}`));
   }
+
+  if (resolveRealtimeMode(config)) {
+    const refused = REALTIME_REFUSED_FLAGS.filter(([key]) => options[key] !== undefined).map(([, flag]) => flag);
+    if (refused.length > 0) {
+      throw new Error(`${refused.join(', ')} ${refused.length === 1 ? 'does' : 'do'} not apply to a real-time game, which has no bots, presets, options or recorded states yet. Leave ${refused.length === 1 ? 'it' : 'them'} out.`);
+    }
+    const uiPath = config.paths?.ui ? resolveUserPath(cwd, config.paths.ui) : cwd;
+    if (!existsSync(join(uiPath, 'index.html'))) {
+      throw new Error(`A real-time game's page is index.html in ${uiPath}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds it.`);
+    }
+    await startRealtimeDevServer({
+      cwd,
+      uiPath,
+      displayName: config.displayName || config.name,
+      seats: options.players === undefined ? 1 : parsePositiveWholeNumber('--players', options.players),
+      port,
+      host,
+      holdings,
+      openBrowser,
+      watch: options.watch !== false,
+    });
+    return;
+  }
+
+  requireTableUi(cwd, config);
   const timePerTurn = timePerTurnProblem(config.defaultTimePerTurn);
   if (timePerTurn !== undefined) throw new Error(timePerTurn);
   const maxWatch = maxWatchSecondsProblem(config.maxWatchSeconds);
