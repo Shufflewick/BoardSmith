@@ -154,16 +154,16 @@ class DemoGameNoCaptureRule extends Game<DemoGameNoCaptureRule, Player> {
 // Tutorial definition
 // ============================================================
 
-/** Fires once the learner has acted and the turn has passed to the opponent. */
-const learnerActed: TutorialAdvanceCondition = {
-  'the learner has acted': (ctx) => ctx.game.getActionSpace(ctx.seat).actions.length === 0,
+/** Fires while the learner is offered nothing: in this demo, once its turn has passed to the opponent. */
+const learnerWaiting: TutorialAdvanceCondition = {
+  'the learner is offered nothing': (ctx) => ctx.game.getActionSpace(ctx.seat).actions.length === 0,
 };
 
 /**
  * Three-step tutorial.
  *
  * Step 1 — `intro`:
- *   Gate allows `move`. `advanceWhen: learnerActed` — advances off the
+ *   Gate allows `move`. `advanceWhen: learnerWaiting` — advances off the
  *   intro step after the learner completes their first move.
  *
  * Step 2 — `capture-tip`:
@@ -175,7 +175,7 @@ const learnerActed: TutorialAdvanceCondition = {
  *
  * Step 3 — `done`:
  *   Gate allows `capture` (the learner must execute the forced capture).
- *   `advanceWhen: learnerActed` — completes the tutorial once the learner
+ *   `advanceWhen: learnerWaiting` — completes the tutorial once the learner
  *   has captured and the turn has passed.
  */
 const DEMO_TUTORIAL: TutorialDefinition = {
@@ -184,7 +184,7 @@ const DEMO_TUTORIAL: TutorialDefinition = {
     {
       id: 'intro',
       gate: { action: 'move' },
-      advanceWhen: learnerActed,
+      advanceWhen: learnerWaiting,
     },
     {
       id: 'capture-tip',
@@ -194,7 +194,7 @@ const DEMO_TUTORIAL: TutorialDefinition = {
     {
       id: 'done',
       gate: { action: 'capture' },
-      advanceWhen: learnerActed,
+      advanceWhen: learnerWaiting,
     },
   ],
 };
@@ -206,13 +206,13 @@ const DEMO_TUTORIAL: TutorialDefinition = {
 /**
  * Five-move walkthrough that drives the tutorial to completion.
  *
- * Turn 1 (seat 1, move):  `learnerActed` fires → advances intro → capture-tip.
+ * Turn 1 (seat 1, move):  `learnerWaiting` fires → advances intro → capture-tip.
  * Turn 1 (seat 2, move):  required to advance the flow to round 2.
  * Turn 2 (seat 1, move):  move count reaches 2, but it is seat 2's turn, so
  *                         seat 1 is offered nothing and `whenForced` waits.
  * Turn 2 (seat 2, move):  the turn returns to seat 1 with only `capture`
  *                         offered → `whenForced('capture')` fires → done.
- * Turn 3 (seat 1, capture): `learnerActed` fires → tutorial completes.
+ * Turn 3 (seat 1, capture): `learnerWaiting` fires → tutorial completes.
  */
 const WALKTHROUGH: TutorialScenarioMove[] = [
   // Seat 1, turn 1: first move; advance off intro to capture-tip.
@@ -224,7 +224,7 @@ const WALKTHROUGH: TutorialScenarioMove[] = [
   { action: 'move', expectStep: 'capture-tip' },
   // Seat 2's move hands the turn back to seat 1 with only `capture` offered.
   { seat: 2, action: 'move' },
-  // Seat 1, turn 3: perform the forced capture; learnerActed fires, completes.
+  // Seat 1, turn 3: perform the forced capture; learnerWaiting fires, completes.
   { action: 'capture', expectStep: 'done' },
 ];
 
@@ -283,7 +283,7 @@ describe('Tutorial CI Demo — criterion #3 proof', () => {
         {
           id: 'intro',
           gate: { action: 'capture' }, // <-- taught action (`move`) is gated out
-          advanceWhen: learnerActed,
+          advanceWhen: learnerWaiting,
         },
         {
           id: 'capture-tip',
@@ -293,7 +293,7 @@ describe('Tutorial CI Demo — criterion #3 proof', () => {
         {
           id: 'done',
           gate: { action: 'capture' },
-          advanceWhen: learnerActed,
+          advanceWhen: learnerWaiting,
         },
       ],
     };

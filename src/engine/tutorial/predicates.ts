@@ -20,7 +20,7 @@
  * other labeled predicates. All predicates must pass simultaneously (AND semantics, mirroring action
  * `ObjectCondition`):
  * ```typescript
- * advanceWhen: { ...whenForced('capture'), moved: (ctx) => ctx.game.moved }
+ * advanceWhen: { ...whenForced('capture'), 'it is round 2': (ctx) => (ctx.game as MyGame).round === 2 }
  * ```
  */
 

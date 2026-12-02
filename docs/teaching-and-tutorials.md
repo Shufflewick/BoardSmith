@@ -232,6 +232,8 @@ export const steps: TutorialStep[] = [
 
 `whenForced(actionName)` fires when the Action Panel would show the learner exactly one action, `actionName`: the open step offers the learner's seat only that action whose condition holds. An action the open step does not offer never counts, and it never fires while the step is waiting on another seat. Do not use it as a substitute for a custom predicate that reads a specific game property (see the checkers `capture-tip` step, which uses `playerHasCaptures` directly because `move` is never the sole available action — `endTurn` is always also offered).
 
+To advance after the learner's Nth turn, keep a turn counter in your game and read it in a custom predicate, as above.
+
 ### Auto-advance caveat (R-05)
 
 When a step's `advanceWhen` is already true at the moment the tutorial starts (or immediately after the previous step fires), the auto-advance pump advances through it in the same pump iteration. The step IS taught — it transitions — but it may not appear separately in `simulateTutorial`'s `stepsVisited` if the pump advances past it before the step snapshot is captured. This is a known dwell-time UX limitation (R-05 backlog). Design teaching beats that require at least one learner action to advance whenever possible; instant auto-advance steps are best used as brief contextual tips between interactive beats.
