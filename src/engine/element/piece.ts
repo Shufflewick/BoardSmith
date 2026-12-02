@@ -86,11 +86,6 @@ export class Piece<G extends Game = any, P extends Player = any> extends GameEle
     this.moveToInternal(destination, options?.position);
   }
 
-  // `moveToInternal` is inherited from `GameElement` (163-01/D22-D23 lift):
-  // Piece no longer owns the splice+exit+enter+cycle-guard body — see
-  // `GameElement.moveToInternal` for the (unchanged-in-ordering) logic,
-  // now shared with `Space.reparent`/`remove`.
-
   /**
    * Remove this piece from play.
    *

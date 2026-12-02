@@ -1891,8 +1891,8 @@ A snapshot restore (undo, rewind, cold restore, dev-host op) runs your Game cons
 // WRONG — scorePile is a constructor local captured by the closure
 const scorePile = this.create(Space, 'score');
 this.registerAction(
-  Action.create('bank').execute((args) => {
-    args.card.putInto(scorePile);
+  Action.create('bank').execute((_args, ctx) => {
+    ctx.game.first(Card)?.putInto(scorePile);
     return { success: true };
   }),
 );
@@ -1908,8 +1908,8 @@ Reach elements through the live game — via game attributes or queries — so t
 // CORRECT — game attribute, re-pointed at the restored tree automatically
 this.scorePile = this.create(Space, 'score');
 this.registerAction(
-  Action.create('bank').execute((args, ctx) => {
-    args.card.putInto((ctx.game as MyGame).scorePile);
+  Action.create('bank').execute((_args, ctx) => {
+    ctx.game.first(Card)?.putInto((ctx.game as MyGame).scorePile);
     return { success: true };
   }),
 );

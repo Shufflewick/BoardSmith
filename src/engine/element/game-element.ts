@@ -917,7 +917,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Internal move method shared by every element that can relocate in the
    * tree (`Piece.putInto`/`remove`, `Space.reparent`/`remove`). Lifted
    * verbatim from the former `Piece.moveToInternal` (163-01/D22-D23) so
-   * there is exactly ONE splice+exit+enter+cycle-guard path — the
+   * there is exactly ONE splice+cycle-guard path — the
    * sealed-old-parent check below cannot be bypassed by a new caller.
    */
   moveToInternal(destination: GameElement, position?: 'first' | 'last'): void {
@@ -1011,8 +1011,9 @@ export class GameElement<G extends Game = any, P extends Player = any> {
         const parentName = `"${oldParent.name ?? oldParent.constructor.name}" (id: ${oldParent.id})`;
         throw new Error(
           `Cannot move ${elementName}: its parent ${parentName} does not list it among its children.\n` +
-          `  Something wrote _t.children directly. Use putInto()/moveTo(), which keep the ` +
-          `parent reference and the children array in step.`
+          `  Either a closure built in the game constructor holds this element from before a snapshot ` +
+          `restore (reach it via a game attribute or query instead), or something wrote _t.children ` +
+          `directly (use putInto()/moveTo(), which keep the parent reference and the children array in step).`
         );
       }
       oldParent._t.children.splice(index, 1);

@@ -85,7 +85,7 @@ describe('moveToInternal, on a parent that does not list its child', () => {
 describe.each([
   ['development', true],
   ['production', false],
-])('a move from a parent that does not list the element, in %s mode (#762)', (_mode, dev) => {
+])('a move from a parent that does not list the element, in %s mode (#45)', (_mode, dev) => {
   beforeEach(() => {
     devModeState.override = dev;
   });
