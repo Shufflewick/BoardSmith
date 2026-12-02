@@ -5,11 +5,11 @@ import type { Game, PlayerOf } from '../element/game.js';
 // `ActionDefinition.world`.
 import type { WorldActionBlock } from '../../world/action.js';
 import type { ElementClass } from '../element/types.js';
-import type { ActionMetadata, ElementRef, PickSubject, RefWithRole, ValidElement } from '../../types/protocol.js';
+import type { ActionMetadata, ElementRef, PickFilter, PickSubject, RefWithRole, ValidElement } from '../../types/protocol.js';
 import type { TextPattern } from './text-rules.js';
 import type { SubjectBinding, SubjectType } from './subject-type.js';
 // The protocol owns the element reference shapes; the engine's action API hands them out as they are.
-export type { RefWithRole };
+export type { PickFilter, RefWithRole };
 
 /**
  * Selection types for action arguments
@@ -75,16 +75,6 @@ export interface BaseSelection<T = unknown> {
  */
 export interface ChoiceBoardRefs {
   refs: RefWithRole[];
-}
-
-/**
- * Filter configuration for dependent selections
- */
-export interface DependentFilter {
-  /** Key in the choice value object to filter by */
-  key: string;
-  /** Name of the previous selection to match against */
-  selectionName: string;
 }
 
 /**
@@ -260,7 +250,7 @@ export interface ChoiceSelection<T = unknown> extends BaseSelection<T>, Disabled
   /** Get board element references for highlighting (source/target) */
   boardRefs?: (choice: T, context: ActionContext) => ChoiceBoardRefs;
   /** Keep the choices whose `key` equals an earlier pick's value; that pick must answer with one value, not a list. */
-  filterBy?: DependentFilter;
+  filterBy?: PickFilter;
   /**
    * Name of a previous selection this choice depends on.
    * When specified, choices are computed for each possible value of the

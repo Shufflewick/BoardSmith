@@ -12,7 +12,7 @@
 import type { Game, GameClass, TutorialDefinition, Annotation, ElementRef, FlowState, FollowUpOffer } from '../engine/index.js';
 import type { BotMove, BotStrategy } from '../bot/types.js';
 import type { HistoryEntry } from '../engine/action/types.js';
-import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type ValidElement } from '../types/protocol.js';
+import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type OrderedListBounds, type ValidElement } from '../types/protocol.js';
 import { canSeatAct, availableActionsForSeat, flowBoundaryKey, PlayerFacingError, toPublicFlowState } from '../engine/index.js';
 import { withDevDetail } from '../engine/action/rules-error.js';
 import { dueSeatOffers, describeRefused } from '../engine/flow/seat-activity.js';
@@ -427,7 +427,7 @@ export interface OpSuccessFields {
      * against the selections already made. Absent on a step that is not an
      * ordered list.
      */
-    orderedList?: { min: number; max?: number };
+    orderedList?: OrderedListBounds;
     warnings?: WarningEntry[];
   };
   cancelAction: Record<never, never>;

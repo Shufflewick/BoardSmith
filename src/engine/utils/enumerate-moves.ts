@@ -27,6 +27,7 @@ import { resolveMultiSelect, resolveOrderedList } from './resolve-multiselect.js
 import { isElement } from '../element/game-element.js';
 import { numberRangeValues } from '../action/number-labels.js';
 import { choiceValueKey } from '../action/choice-matching.js';
+import type { OrderedListBounds } from '../../types/protocol.js';
 import { MoveListTooLargeError, NotSimulableError, warnNoMoveFromWhatThisCopyKnows } from '../errors.js';
 import { devWarn } from '../../utils/dev.js';
 import type { SeededRandom } from '../../utils/random.js';
@@ -766,7 +767,7 @@ function randomCombination(choices: unknown[], min: number, max: number, random:
  * move, and a bot reaches a longer sequence by acting again.
  */
 function orderedListsToTry(
-  bounds: { min: number; max?: number },
+  bounds: OrderedListBounds,
   choices: unknown[],
 ): unknown[][] {
   const lists: unknown[][] = [];

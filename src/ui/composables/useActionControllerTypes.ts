@@ -11,7 +11,7 @@ import type { UseAnimationEventsReturn } from './useAnimationEvents.js';
 import type { TutorialStepView } from '../../engine/tutorial/types.js';
 import type { FollowUpOffer } from '../../engine/action/types.js';
 import type { SubjectEntry, SubjectIndex } from '../../engine/action/subject-index.js';
-import type { MultiSelectBounds, SubjectRef } from '../../types/protocol.js';
+import type { MultiSelectBounds, OrderedListBounds, SubjectRef } from '../../types/protocol.js';
 
 
 // THE PICK SHAPE IS OWNED BY ../../types/protocol.js (#251).
@@ -172,7 +172,7 @@ export interface PickSnapshot {
   /** MultiSelect config (evaluated when fetched) */
   multiSelect?: MultiSelectBounds;
   /** Ordered-list entry bounds (#249), evaluated when fetched */
-  orderedList?: { min: number; max?: number };
+  orderedList?: OrderedListBounds;
   /** The pick's prompt, evaluated when fetched, for one the metadata could not word yet (#1350) */
   prompt?: string;
 }

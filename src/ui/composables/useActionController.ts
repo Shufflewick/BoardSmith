@@ -141,7 +141,7 @@ import type {
   BeforeAutoExecuteHook,
   MultiSelectDraft,
 } from './useActionControllerTypes.js';
-import type { MultiSelectBounds, PickSubject, SubjectRef } from '../../types/protocol.js';
+import type { MultiSelectBounds, OrderedListBounds, PickSubject, SubjectRef } from '../../types/protocol.js';
 
 /**
  * Create an action controller for handling game actions.
@@ -2770,7 +2770,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
    */
   function resolveOrderedListConfig(
     selection: EnrichedPickMetadata
-  ): { min: number; max?: number } | undefined {
+  ): OrderedListBounds | undefined {
     const pickSnapshot = actionSnapshot.value?.pickSnapshots.get(selection.name);
     return resolveEffectiveOrderedList(selection, pickSnapshot);
   }

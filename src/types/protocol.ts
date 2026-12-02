@@ -214,6 +214,9 @@ export interface PickSubjectType {
   onBoard: boolean;
 }
 
+/** An orderedList pick's resolved bounds, counting entries; `max` is absent when unbounded. */
+export type OrderedListBounds = { min: number; max?: number };
+
 /** A multiSelect pick's resolved bounds, as the seat is sent them. */
 export interface MultiSelectBounds {
   /** Minimum selections required (default: 1) */
@@ -224,15 +227,11 @@ export interface MultiSelectBounds {
   confirm?: true;
 }
 
-/**
- * Choice with optional board references for highlighting.
- */
-export interface ChoiceWithRefs {
-  value: unknown;
-  display: string;
-  /** Board element references with roles (source/target/highlight) */
+/** What every candidate a pick offers can carry, a choice or an element. */
+interface PickCandidate {
+  /** Board element references with roles (source/target/highlight); an element's are typically [{ ref, role: 'highlight' }] */
   refs?: RefWithRole[];
-  /** Disabled reason string, present only when choice is disabled */
+  /** Disabled reason string, present only when the candidate is disabled */
   disabled?: string;
   /** The Action Panel category path, outermost first; absent at the top level (#1439). */
   group?: readonly string[];
@@ -241,20 +240,20 @@ export interface ChoiceWithRefs {
 }
 
 /**
+ * Choice with optional board references for highlighting.
+ */
+export interface ChoiceWithRefs extends PickCandidate {
+  value: unknown;
+  display: string;
+}
+
+/**
  * Valid element for element selection.
  */
-export interface ValidElement {
+export interface ValidElement extends PickCandidate {
   id: number;
   /** Display label for this element */
   display?: string;
-  /** Board element references with roles (typically [{ ref, role: 'highlight' }]) */
-  refs?: RefWithRole[];
-  /** Disabled reason string, present only when element is disabled */
-  disabled?: string;
-  /** The Action Panel category path, outermost first; absent at the top level (#1439). */
-  group?: readonly string[];
-  /** The thing this candidate is, when the pick binds a subject type (#1640). */
-  subject?: PickSubject;
 }
 
 /**
@@ -328,7 +327,7 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
    * means no upper bound -- said by omission because these bounds travel as
    * JSON, where `Infinity` becomes `null`.
    */
-  orderedList?: { min: number; max?: number };
+  orderedList?: OrderedListBounds;
   // Element-specific properties
   /** For element picks: CSS class name of selectable elements */
   elementClassName?: string;
@@ -477,7 +476,7 @@ export interface PickChoicesResponse {
    * reason multiSelect's are: a bound that reads an earlier pick's value is only
    * knowable once that value is bound.
    */
-  orderedList?: { min: number; max?: number };
+  orderedList?: OrderedListBounds;
   /**
    * Structured warnings from soft-fail sites (boardRefs()/display()/boardRef()
    * throwing) — the choice/element is still returned with a graceful fallback,
