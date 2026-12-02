@@ -86,7 +86,6 @@ const SIM_TOOLS = {
   'boardsmith/testing': ['simulateRandomGames', 'replayRandomGame'],
   'boardsmith/sim': ['playGame'],
   'boardsmith/bot': ['createBot', 'MCTSBot'],
-  'boardsmith/bot-trainer': ['benchmarkBot', 'WeightEvolver'],
 };
 
 /**

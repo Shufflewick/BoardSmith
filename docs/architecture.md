@@ -369,7 +369,7 @@ they load it once and exit, so nothing builds up.
 | `client` | Dev-host driver, audio, state types | `createDevHostClient`, `audioService`, `GameState` |
 | `ui` | Vue components | `GameShell`, composables |
 | `bot` | MCTS bot | `createBot`, `MCTSBot` |
-| `bot-trainer` | Bot weight evolution | `WeightEvolver`, `readObjectiveWeights`, `updateBotWeights` |
+| `bot-trainer` | Bot weight evolution, behind `boardsmith evolve-bot-weights` | None: it is not a public subpath |
 | `cli` | Dev tools | Commands (init, dev, build, etc.) |
 | `testing` | Test utilities | `createTestGame`, `createHeadlessSession`, assertions |
 | `sim` | Balance simulator policies | `random`, `greedy`, `mcts` |

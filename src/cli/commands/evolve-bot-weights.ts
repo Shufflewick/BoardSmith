@@ -2,12 +2,13 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { styleText } from 'node:util';
 import ora from 'ora';
-import type { ObjectiveWeight, TrainingProgress, WeightEvolutionResult } from '../../bot-trainer/index.js';
+import type { ObjectiveWeight } from '../../bot-trainer/types.js';
 import type { BotStrategy } from '../../bot/index.js';
 import { requireGameProject, resolveRulesDir, requireRulesIndex } from '../lib/game-project.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
-import { EVOLUTION_DEFAULTS } from '../../bot-trainer/weight-evolver.js';
+import { EVOLUTION_DEFAULTS, WeightEvolver, type WeightEvolutionResult } from '../../bot-trainer/weight-evolver.js';
+import { readObjectiveWeights, updateBotWeights } from '../../bot-trainer/objective-weights.js';
 import { defaultWorkerCount } from '../../bot-trainer/parallel-benchmark.js';
 import { packageSourceFile, importRuntimeBundle, toPosix } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
@@ -86,13 +87,6 @@ export async function evolveBotWeightsCommand(options: EvolveBotWeightsOptions):
 
       spinner.succeed('Game rules bundled');
 
-      // Import trainer
-      spinner.start('Initializing weight optimizer...');
-
-      const { WeightEvolver, readObjectiveWeights, updateBotWeights } = await import('../../bot-trainer/index.js');
-
-      spinner.succeed('Weight optimizer initialized');
-
       // Parse existing bot
       spinner.start('Parsing existing bot.ts...');
       const existingObjectives = readObjectiveWeights(readFileSync(botPath, 'utf-8'));
@@ -117,8 +111,8 @@ export async function evolveBotWeightsCommand(options: EvolveBotWeightsOptions):
         evolutionLambda: population,
         benchmarkMCTSIterations: mctsIterations,
         seed: options.seed,
-        onProgress: (progress: TrainingProgress) => {
-          spinner.text = styleText('cyan', progress.message);
+        onProgress: (message) => {
+          spinner.text = styleText('cyan', message);
         },
       });
 

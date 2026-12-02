@@ -1,5 +1,9 @@
 # Migration Guide
 
+## The `boardsmith/bot-trainer` subpath is removed (#1874)
+
+- Nothing outside BoardSmith imported it. Tune a bot's weights with `boardsmith evolve-bot-weights` (see [Tuning objective weights](./bot-system.md#tuning-objective-weights)).
+
 ## Pick hooks (`onSelect`, `onCancel`) are removed (#1880)
 
 - `chooseFrom`, `chooseElement`, `chooseElements`, `enterText` and `enterNumber` no longer take `onSelect` or `onCancel`, and `OnSelectContext` is no longer exported. A pick changes nothing in the game: do the work in the action's `execute`, which receives every pick, and play an animation from there.

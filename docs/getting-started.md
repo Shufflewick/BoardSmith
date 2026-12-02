@@ -249,8 +249,7 @@ run, so `boardsmith test`, `boardsmith verify` and a merge skip them, and
 `boardsmith test --sims` runs only them. A test file whose name does not end in
 `.sim.test.ts` and imports a tool that plays whole games (`simulateRandomGames`
 or `replayRandomGame` from `boardsmith/testing`, `playGame` from
-`boardsmith/sim`, `createBot` or `MCTSBot` from `boardsmith/bot`, or
-`benchmarkBot` or `WeightEvolver` from `boardsmith/bot-trainer`) fails when it
+`boardsmith/sim`, or `createBot` or `MCTSBot` from `boardsmith/bot`) fails when it
 loads, with a message telling you to rename it to `.sim.test.ts`.
 
 A measurement named in `design/CONSTRAINTS.md` (a `- Test:` or `- Measured by:`
