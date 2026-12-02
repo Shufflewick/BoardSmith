@@ -1,12 +1,12 @@
 {
   "kind": "dupes",
   "clone_groups": [
-    "src/session/testing/fixtures/bookkeeping-execute-fixture.ts:34-51|src/session/testing/fixtures/execute-barrier-fixture.ts:62-82",
+    "src/session/testing/fixtures/bookkeeping-execute-fixture.ts:34-51|src/session/testing/fixtures/execute-barrier-fixture.ts:31-51",
     "src/ui/components/auto-ui/renderers/HandRenderer.vue:450-456|src/ui/components/auto-ui/renderers/SpaceRenderer.vue:259-265",
     "src/cli/commands/verify-enumerate.ts:1295-1302|src/cli/commands/verify-enumerate.ts:1418-1425",
     "src/session/testing/fixtures/collect-fixture.ts:65-82|src/session/testing/fixtures/collect-turns-fixture.ts:68-81",
     "src/session/testing/fixtures/simultaneous-fixture.ts:56-71|src/session/testing/fixtures/simultaneous-fixture.ts:83-93",
-    "src/engine/element/game-element.ts:1139-1145|src/engine/element/game-element.ts:1200-1206",
+    "src/engine/element/game-element.ts:1141-1147|src/engine/element/game-element.ts:1202-1208",
     "src/cli/commands/verify-classify.ts:1511-1518|src/cli/commands/verify-classify.ts:728-735"
   ],
   "clone_fingerprints": [
