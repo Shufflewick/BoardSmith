@@ -1,3 +1,4 @@
+import { stateChecksum } from './checksum.js';
 import { runStep, startState, type InputValue, type RealtimeGame, type RealtimeMatch, type StepRecord } from './game.js';
 
 export const STEPS_PER_SECOND = 20;
@@ -7,7 +8,10 @@ export const INPUT_DELAY_STEPS = 2;
 /** The path on the game page's own host where the client runtime finds its relay. */
 export const REALTIME_RELAY_PATH = '/__boardsmith/realtime';
 
-/** What the relay sends a page: first where the match stands, then each step as the relay's clock plays it. */
+/**
+ * What the relay sends a page: first where the match stands, then each step as the relay's clock plays it.
+ * When pages' checksums disagree, the relay asks each for its state after the first step they disagree on.
+ */
 export type RelayMessage<Input extends InputValue> =
   | {
       readonly type: 'start';
@@ -18,14 +22,17 @@ export type RelayMessage<Input extends InputValue> =
       /** Every step played so far, which the page runs before it draws. */
       readonly steps: readonly StepRecord<Input>[];
     }
-  | { readonly type: 'step'; readonly index: number; readonly step: StepRecord<Input> };
+  | { readonly type: 'step'; readonly index: number; readonly step: StepRecord<Input> }
+  | { readonly type: 'capture'; readonly step: number };
 
-/** What a seated page sends the relay. A step the relay has already played applies at its next step instead. */
-export interface InputMessage<Input extends InputValue> {
-  readonly type: 'input';
-  readonly step: number;
-  readonly input: Input;
-}
+/** What a page sends the relay. */
+export type PageMessage<Input extends InputValue> =
+  /** A seated page's input. One for a step the relay has already played applies at its next step instead. */
+  | { readonly type: 'input'; readonly step: number; readonly input: Input }
+  /** The checksum of this page's state after each step it ran this frame, the first after step `from`. */
+  | { readonly type: 'checksums'; readonly from: number; readonly checksums: readonly number[] }
+  /** This page's state after `step`, answering the relay's capture. */
+  | { readonly type: 'state'; readonly step: number; readonly state: unknown };
 
 export interface RealtimeView<State> {
   /** The state before the last step ran. */
@@ -49,8 +56,8 @@ export interface RealtimeClientOptions<State, Input extends InputValue> {
 
 interface Match<State, Input extends InputValue> extends RealtimeMatch {
   readonly seat: number | null;
-  // Steps arrived but not yet run; they run at the next frame.
-  pending: StepRecord<Input>[];
+  // Every step the relay has sent; those from `played` on run at the next frame.
+  readonly steps: StepRecord<Input>[];
   played: number;
   previous: State;
   current: State;
@@ -68,7 +75,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   let match: Match<State, Input> | null = null;
   let running = true;
 
-  const send = (message: InputMessage<Input>) => socket.send(JSON.stringify(message));
+  const send = (message: PageMessage<Input>) => socket.send(JSON.stringify(message));
   const fail = (error: unknown) => {
     if (!running) return;
     running = false;
@@ -87,15 +94,18 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     const message = JSON.parse(String(event.data)) as RelayMessage<Input>;
     if (message.type === 'start') {
       const state = startState(options.game, message);
-      match = { seed: message.seed, seats: message.seats, seat: message.seat, pending: [...message.steps], played: 0, previous: state, current: state, steppedAt: null };
+      match = { seed: message.seed, seats: message.seats, seat: message.seat, steps: [...message.steps], played: 0, previous: state, current: state, steppedAt: null };
       return;
     }
-    if (match === null) throw new Error(`The relay sent step ${message.index} before saying where the match stands.`);
-    const expected = match.played + match.pending.length;
-    if (message.index !== expected) {
-      throw new Error(`The relay sent step ${message.index}, but this page expected step ${expected} next.`);
+    if (match === null) throw new Error(`The relay sent a ${message.type} message before saying where the match stands.`);
+    if (message.type === 'capture') {
+      send({ type: 'state', step: message.step, state: stateAfter(options.game, match, message.step) });
+      return;
     }
-    match.pending.push(message.step);
+    if (message.index !== match.steps.length) {
+      throw new Error(`The relay sent step ${message.index}, but this page expected step ${match.steps.length} next.`);
+    }
+    match.steps.push(message.step);
     const input = match.seat === null ? null : options.readInput();
     if (input !== null) send({ type: 'input', step: message.index + INPUT_DELAY_STEPS, input });
   }));
@@ -105,7 +115,8 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   const frame = guarded((now: number) => {
     if (!running) return;
     if (match !== null) {
-      catchUp(options.game, match, now);
+      const from = match.played;
+      catchUp(options.game, match, now, (checksums) => send({ type: 'checksums', from, checksums }));
       const alpha = match.steppedAt === null ? 1 : Math.min(1, (now - match.steppedAt) / STEP_MS);
       options.draw({ previous: match.previous, current: match.current, alpha, seat: match.seat, seats: match.seats });
     }
@@ -121,13 +132,29 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   };
 }
 
-function catchUp<State, Input extends InputValue>(game: RealtimeGame<State, Input>, match: Match<State, Input>, now: number): void {
-  if (match.pending.length === 0) return;
-  for (const record of match.pending) {
+function catchUp<State, Input extends InputValue>(
+  game: RealtimeGame<State, Input>,
+  match: Match<State, Input>,
+  now: number,
+  ran: (checksums: number[]) => void,
+): void {
+  if (match.played === match.steps.length) return;
+  const checksums: number[] = [];
+  for (; match.played < match.steps.length; match.played += 1) {
     match.previous = match.current;
-    match.current = runStep(game, match, match.current, record, match.played);
-    match.played += 1;
+    match.current = runStep(game, match, match.current, match.steps[match.played], match.played);
+    checksums.push(stateChecksum(match.current));
   }
-  match.pending = [];
   match.steppedAt = now;
+  ran(checksums);
+}
+
+// Played again rather than kept, so a page holds no old states and can answer for any step it has run.
+function stateAfter<State, Input extends InputValue>(game: RealtimeGame<State, Input>, match: Match<State, Input>, step: number): State {
+  if (!Number.isInteger(step) || step < 0 || step >= match.played) {
+    throw new Error(`The relay asked for this page's state after step ${step}, but this page has not played it yet: it has played ${match.played} so far.`);
+  }
+  let state = startState(game, match);
+  for (let index = 0; index <= step; index += 1) state = runStep(game, match, state, match.steps[index], index);
+  return state;
 }

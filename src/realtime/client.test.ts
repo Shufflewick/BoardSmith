@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { INPUT_DELAY_STEPS, STEP_MS, playRealtime, startRealtime, type RealtimeView, type StepRecord } from './index.js';
+import { INPUT_DELAY_STEPS, STEP_MS, playRealtime, startRealtime, stateChecksum, type RealtimeView, type StepRecord } from './index.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
 import type { RealtimeGame } from './index.js';
 import { fakeBrowser } from './fake-browser.test-helper.js';
@@ -89,6 +89,49 @@ describe('startRealtime, the client runtime', () => {
     socket().receive(start(null));
     socket().receive({ type: 'step', index: 0, step: still });
     expect(socket().sent).toEqual([]);
+  });
+
+  it('sends the relay a checksum of its state after each step it runs, in one message a frame', () => {
+    const { socket, frame } = page();
+    const checksumAfter = (steps: Step[]) => stateChecksum(playRealtime(shove, { seed: 's', seats: 2, steps }));
+    socket().receive(start(1, [right, right]));
+    socket().receive({ type: 'step', index: 2, step: still });
+    frame(10);
+    frame(20);
+    socket().receive({ type: 'step', index: 3, step: right });
+    frame(30);
+    expect(socket().sent).toEqual([
+      { type: 'checksums', from: 0, checksums: [checksumAfter([right]), checksumAfter([right, right]), checksumAfter([right, right, still])] },
+      { type: 'checksums', from: 3, checksums: [checksumAfter([right, right, still, right])] },
+    ]);
+  });
+
+  it('answers the relay\'s request for its state after a step by playing again the steps it holds', () => {
+    const { socket, frame } = page();
+    socket().receive(start(null, [right, still, right]));
+    frame(10);
+    socket().sent.length = 0;
+    socket().receive({ type: 'capture', step: 1 });
+    expect(socket().sent).toEqual([{ type: 'state', step: 1, state: playRealtime(shove, { seed: 's', seats: 2, steps: [right, still] }) }]);
+  });
+
+  it('stops when the relay asks for its state after a step it has not played', () => {
+    const { socket, frame, stops } = page();
+    socket().receive(start(1, [right]));
+    frame(10);
+    socket().receive({ type: 'capture', step: 1 });
+    expect(stops).toEqual(['The relay asked for this page\'s state after step 1, but this page has not played it yet: it has played 1 so far.']);
+  });
+
+  it('stops, saying where, when a step leaves a state it cannot check against the other pages', () => {
+    const fractional: RealtimeGame<ShoveState, ShoveInput> = {
+      setup: shove.setup,
+      step: (state) => ({ ...state, pawns: state.pawns.map((pawn) => ({ ...pawn, x: pawn.x + 0.5 })) }),
+    };
+    const { socket, frame, stops } = page(null, fractional);
+    socket().receive(start(1, [still]));
+    frame(10);
+    expect(stops).toEqual([expect.stringContaining('but state.pawns[0].x is 0.5.')]);
   });
 
   it('stops on a step the relay sends out of order, since playing it would split this page from the others', () => {

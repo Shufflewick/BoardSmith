@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { WebSocket as WsClient } from 'ws';
@@ -7,7 +7,7 @@ import { WebSocket as WsClient } from 'ws';
 import { endsWithTest, spawnDev } from './dev-project.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { REALTIME_RELAY_PATH, type RelayMessage } from '../../realtime/index.js';
+import { REALTIME_RELAY_PATH, stateChecksum, type RelayMessage } from '../../realtime/index.js';
 
 // Each run starts Vite. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
@@ -70,6 +70,31 @@ describe('boardsmith dev on a real-time project', () => {
     expect(start.steps.length).toBeGreaterThan(0);
     first.socket.close();
     second.socket.close();
+    run.child.kill('SIGINT');
+    expect((await run.ended).code).toBe(0);
+  });
+
+  it('saves where two pages disagree, with the input log to play it again offline, and says where they first differ', async () => {
+    const cwd = realtimeProject();
+    const { run, port } = await startedDev(cwd, ['--players', '2']);
+    const pages = [page(port), page(port)];
+    for (const each of pages) await each.until(() => each.heard.some((message) => message.type === 'step'));
+    const states = [{ pawns: [{ x: 1 }] }, { pawns: [{ x: 2 }] }];
+    pages.forEach((each, index) => each.socket.send(JSON.stringify({ type: 'checksums', from: 0, checksums: [stateChecksum(states[index])] })));
+    for (const [index, each] of pages.entries()) {
+      await each.until(() => each.heard.some((message) => message.type === 'capture'));
+      each.socket.send(JSON.stringify({ type: 'state', step: 0, state: states[index] }));
+    }
+    await new Promise<void>((resolve) => {
+      const check = () => run.output().includes('Replay it offline') && resolve();
+      run.child.stderr.on('data', check);
+      check();
+    });
+    expect(run.output()).toContain('Pages disagree after step 0.\n  Page 2 (seat 2) first differs at state.pawns[0].x: 2 there, 1 on page 1.');
+    const saved = JSON.parse(readFileSync(join(cwd, '.boardsmith', 'desyncs', 'step-0.json'), 'utf-8'));
+    expect(saved).toMatchObject({ seats: 2, step: 0, steps: [{ inputs: {} }], pages: [{ page: 1, state: states[0] }, { page: 2, state: states[1] }] });
+    expect(saved.seed).toBe((pages[0].heard[0] as { seed: string }).seed);
+    for (const each of pages) each.socket.close();
     run.child.kill('SIGINT');
     expect((await run.ended).code).toBe(0);
   });
