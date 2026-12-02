@@ -644,7 +644,6 @@ export interface FormattedMessage {
   type?: string;
 }
 
-// Deliberately not unserializableAttributes: these fields are still loaded and ref-resolved on restore.
 /**
  * WHERE A WORLD'S OWN ELEMENTS START (#218).
  *
@@ -797,6 +796,7 @@ export const GAME_ROOT_FIELD_AUDIENCE: Record<string, 'public' | 'seat-scoped' |
   tutorialProgress: 'seat-scoped',
 };
 
+// Deliberately not unserializableAttributes: these fields are still loaded and ref-resolved on restore.
 const GAME_SELF_SERIALIZED_FIELDS = Object.keys(GAME_ROOT_FIELD_AUDIENCE).filter(
   (field) => GAME_ROOT_FIELD_AUDIENCE[field] === 'self-serialized',
 );
