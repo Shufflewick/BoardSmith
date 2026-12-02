@@ -2,7 +2,12 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { readFencedJsonLedger, type FencedJsonLedgerFile } from './fenced-json-ledger.js';
+import {
+  fieldWithFenceMarker,
+  readFencedJsonLedger,
+  writeFencedJsonLedger,
+  type FencedJsonLedgerFile,
+} from './fenced-json-ledger.js';
 
 const BEGIN = '<!-- test:begin -->';
 const END = '<!-- test:end -->';
@@ -15,6 +20,7 @@ function ledgerFile(projectDir: string): FencedJsonLedgerFile {
     end: END,
     name: 'test',
     remedy: 'Delete the file to start again.',
+    heading: '# Test ledger',
   };
 }
 
@@ -71,5 +77,26 @@ describe('readFencedJsonLedger', () => {
     await expect(readFencedJsonLedger(file, asNumber)).rejects.toThrow(
       'Malformed test ledger at ledgers/TEST.md (record 1): its n is not a number.\nDelete the file to start again.',
     );
+  });
+});
+
+describe('writeFencedJsonLedger', () => {
+  it('replaces the whole ledger with the records given, which read back in order', async () => {
+    const file = ledgerFile(tempTree('bs-fenced-write-'));
+    await writeFencedJsonLedger(file, [{ n: 1 }, { n: 2 }]);
+    const { ledgerPath } = await writeFencedJsonLedger(file, [{ n: 3 }]);
+    expect(ledgerPath).toBe(join('ledgers', 'TEST.md'));
+    expect(await fs.readFile(file.path, 'utf-8')).toBe(`# Test ledger\n\n${BEGIN}\n{"n":3}\n${END}\n`);
+    expect(await readFencedJsonLedger(file, asNumber)).toEqual([3]);
+    await writeFencedJsonLedger(file, []);
+    expect(await readFencedJsonLedger(file, asNumber)).toEqual([]);
+  });
+});
+
+describe('fieldWithFenceMarker', () => {
+  it('names the first field carrying either fence, and the fence it carries', () => {
+    const fields = [['a', 'clean'], ['b', `x ${END} y`], ['c', BEGIN]] as const;
+    expect(fieldWithFenceMarker(fields, [BEGIN, END])).toEqual({ field: 'b', marker: END });
+    expect(fieldWithFenceMarker([['a', 'clean']], [BEGIN, END])).toBeUndefined();
   });
 });

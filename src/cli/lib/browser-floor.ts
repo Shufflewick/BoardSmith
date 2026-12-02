@@ -6,7 +6,7 @@ import type { Plugin } from 'vite';
  * human's choice, and Tailwind v4's floor) with the Chrome, Edge and Firefox releases Tailwind pairs
  * with it. docs/custom-ui-guide.md states it for authors; build-browser-floor.test.ts holds it there.
  */
-export const BROWSER_FLOOR = ['safari16.4', 'ios16.4', 'chrome111', 'edge111', 'firefox128'];
+const BROWSER_FLOOR = ['safari16.4', 'ios16.4', 'chrome111', 'edge111', 'firefox128'];
 
 const BROWSER_NAMES: Record<string, string> = { safari: 'Safari', ios: 'iOS', chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
 const named = BROWSER_FLOOR.map((target) => target.replace(/^(\D+)(.*)$/, (_, name: string, version: string) => `${BROWSER_NAMES[name]} ${version}`));

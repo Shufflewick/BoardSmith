@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { requireBoardsmithWorkspace } from '../lib/project-context.js';
 import { fallowCommandLine, runTool, runToolCapturingStdout } from '../lib/run-tool.js';
-import { selectChecks } from '../lib/select-checks.js';
 import {
   compareHealthBaselines,
   describeBaselineDrift,
@@ -731,16 +730,10 @@ async function rekeyAction(cwd: string, conflicting: boolean): Promise<void> {
  */
 export const AUDIT_ORDER = ['dupesBaseline', 'changes', 'duplication', 'healthBaseline'] as const;
 
-/** The checks this run asked for, in the order they are reported. */
-function selectedAudits(options: AuditOptions): Audit[] {
-  const wants = selectChecks({
-    changes: options.changes,
-    duplication: options.duplication,
-    healthBaseline: options.healthBaseline,
-    dupesBaseline: options.dupesBaseline,
-  });
+/** The checks this run asked for, in the order they are reported: every one when no selector flag is set. */
+function selectedAudits(options: AuditOptions, selectors: boolean): Audit[] {
   const all = buildAudits(options);
-  return AUDIT_ORDER.filter((key) => wants(key)).map((key) => all[key]);
+  return AUDIT_ORDER.filter((key) => !selectors || options[key]).map((key) => all[key]);
 }
 
 /**
@@ -800,7 +793,7 @@ export async function auditCommand(options: AuditOptions): Promise<void> {
   }
   if (options.rekeyDupes) return rekeyAction(cwd, selectors || Boolean(options.since));
 
-  const { failed, checked, skipped } = await runAudits(cwd, selectedAudits(options));
+  const { failed, checked, skipped } = await runAudits(cwd, selectedAudits(options, selectors));
 
   if (failed.length > 0) {
     console.error(styleText('red', `\nAudit reported findings: ${failed.join(', ')}\n`));

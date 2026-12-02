@@ -37,7 +37,7 @@ import {
   resolveManifestPath,
 } from './build-manifest.js';
 import { readChunkMdIfExists, requireChunkSlugs } from '../lib/project-paths.js';
-import { gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
+import { gitNames, gitOutput as git, gitSucceeds, requireGitRepo } from '../lib/git-output.js';
 import { pathExists } from '../lib/read-if-exists.js';
 import { projectDirOption } from '../lib/user-path.js';
 
@@ -92,24 +92,6 @@ async function resolveHead(projectDir: string): Promise<string> {
   return (await git(projectDir, ['rev-parse', 'HEAD'])).trim();
 }
 
-/**
- * Preflight per T-172-03: confirms `projectDir` is inside a git repository before any diff work
- * starts. `cwd` on this call is `projectDir` itself — if it is not a repo (or git is not
- * installed), git fails and this throws an actionable error naming the directory and the
- * `--project` flag, rather than silently falling back to running in BoardSmith's own repo.
- */
-async function assertGitRepo(projectDir: string): Promise<void> {
-  try {
-    await git(projectDir, ['rev-parse', '--show-toplevel']);
-  } catch {
-    throw new Error(
-      `${projectDir} is not a git repository (or git is not installed).\n` +
-        `drift-check needs git history to diff each chunk's Build Manifest files against — run it ` +
-        `from inside a game project's git repo, or pass --project <dir>.`,
-    );
-  }
-}
-
 // -------------------------------------------------------------------------------------------
 // driftCheckCommand (Task 2)
 // -------------------------------------------------------------------------------------------
@@ -152,7 +134,11 @@ export async function driftCheckCommand(
 ): Promise<DriftCheckResult> {
   const projectDir = projectDirOption(options.project);
 
-  await assertGitRepo(projectDir);
+  await requireGitRepo(
+    projectDir,
+    `drift-check needs git history to diff each chunk's Build Manifest files against — run it ` +
+      `from inside a game project's git repo, or pass --project <dir>.`,
+  );
   const head = await resolveHead(projectDir);
 
   const slugs = await requireChunkSlugs(projectDir);

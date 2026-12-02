@@ -43,14 +43,8 @@ describe('DERIVED_LINE_RE (pre-existing export, unchanged)', () => {
 });
 
 describe('ANNOTATION_CITATION_RE', () => {
-  // Byte-equality with the literal it replaces IS the zero-behavior-change proof for the three
-  // pre-existing families; the fourth alternative (Example) is 178-01 Task 3's intended widening,
-  // measured safe (178-01-MEASUREMENT/RESULTS.md: zero Example (p. lines in any reference game).
-  it('is byte-equal (.source and .flags) to the four-name literal (178-01 Task 3 pin update)', () => {
-    expect(ANNOTATION_CITATION_RE.source).toBe(
-      'Derived \\(p\\.|Visual \\(p\\.|Named-but-undefined \\(p\\.|Example \\(p\\.',
-    );
-    expect(ANNOTATION_CITATION_RE.flags).toBe('i');
+  it('matches a citation in any letter case', () => {
+    expect(ANNOTATION_CITATION_RE.test('derived (P.1): the board has 8 spaces')).toBe(true);
   });
 
   it('matches each family citation form anywhere in a string', () => {
@@ -77,11 +71,8 @@ describe('ANNOTATION_CITATION_RE', () => {
 });
 
 describe('ANNOTATION_VOCABULARY_RE (178-01 Task 3 — MUST stay byte-equal, Example excluded)', () => {
-  it('is byte-equal (.source and .flags) to the literal it replaces — UNCHANGED by 178-01', () => {
-    expect(ANNOTATION_VOCABULARY_RE.source).toBe(
-      '^[^A-Za-z0-9]*(?:Derived|Visual|Named-but-undefined)\\b',
-    );
-    expect(ANNOTATION_VOCABULARY_RE.flags).toBe('im');
+  it('matches at the start of any line of a multi-line string, in any letter case', () => {
+    expect(ANNOTATION_VOCABULARY_RE.test('An intro line.\nvisual: a blue border')).toBe(true);
   });
 
   it('matches a bare "Derived:" line with no citation', () => {
@@ -115,29 +106,15 @@ describe('ANNOTATION_VOCABULARY_RE (178-01 Task 3 — MUST stay byte-equal, Exam
 });
 
 describe('annotationLineStartRe', () => {
-  it("returns a regex equivalent to today's /^Visual \\(p\\.[^)]*\\)/i", () => {
-    const re = annotationLineStartRe('Visual');
-    expect(re.source).toBe('^Visual \\(p\\.[^)]*\\)');
-    expect(re.flags).toBe('i');
-  });
-
-  it("returns a regex equivalent to today's /^Named-but-undefined \\(p\\.[^)]*\\)/i", () => {
-    const re = annotationLineStartRe('Named-but-undefined');
-    expect(re.source).toBe('^Named-but-undefined \\(p\\.[^)]*\\)');
-    expect(re.flags).toBe('i');
-  });
-
-  it("returns a regex equivalent to today's /^Derived \\(p\\.[^)]*\\)/i", () => {
-    const re = annotationLineStartRe('Derived');
-    expect(re.source).toBe('^Derived \\(p\\.[^)]*\\)');
-    expect(re.flags).toBe('i');
-  });
-
-  it('returns /^Example \\(p\\.[^)]*\\)/i for the new Example family (178-01 Task 3)', () => {
-    const re = annotationLineStartRe('Example');
-    expect(re.source).toBe('^Example \\(p\\.[^)]*\\)');
-    expect(re.flags).toBe('i');
-  });
+  it.each(['Derived', 'Visual', 'Named-but-undefined', 'Example'] as const)(
+    'matches a %s citation only at the start of a line, in any letter case, up to its closing parenthesis',
+    (family) => {
+      const re = annotationLineStartRe(family);
+      expect(`${family} (p.3, p.4): text`.match(re)?.[0]).toBe(`${family} (p.3, p.4)`);
+      expect(re.test(`${family.toLowerCase()} (P.3): text`)).toBe(true);
+      expect(re.test(`See ${family} (p.3): text`)).toBe(false);
+    },
+  );
 
   it('matches Example (p.1): ... and a multi-page Example citation', () => {
     const re = annotationLineStartRe('Example');

@@ -7,7 +7,7 @@
     "src/session/testing/fixtures/collect-fixture.ts:65-82|src/session/testing/fixtures/collect-turns-fixture.ts:68-81",
     "src/session/testing/fixtures/simultaneous-fixture.ts:56-71|src/session/testing/fixtures/simultaneous-fixture.ts:83-93",
     "src/engine/element/game-element.ts:1141-1147|src/engine/element/game-element.ts:1202-1208",
-    "src/cli/commands/verify-classify.ts:1511-1518|src/cli/commands/verify-classify.ts:728-735"
+    "src/cli/commands/verify-classify.ts:1496-1503|src/cli/commands/verify-classify.ts:728-735"
   ],
   "clone_fingerprints": [
     "dup:3551213f:2",

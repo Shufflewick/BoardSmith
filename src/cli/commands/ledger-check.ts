@@ -42,7 +42,7 @@
  */
 
 import { promises as fs } from 'node:fs';
-import { blameHeader, gitNames, gitOutput as git, gitSucceeds } from '../lib/git-output.js';
+import { blameHeader, gitNames, gitOutput as git, gitSucceeds, isGitRepo, requireGitRepo } from '../lib/git-output.js';
 import { join as pathJoin, relative as pathRelative, resolve as pathResolve } from 'node:path';
 import {
   CROSS_CHUNK_MD,
@@ -537,7 +537,7 @@ async function provisionalOnMainLine(projectDir: string): Promise<LedgerFinding[
   }
   if (!(await isGitRepo(projectDir))) {
     // Outside git there is no telling a chunk worktree from the main checkout.
-    if (headed.length) await requireGitRepo(projectDir, 'tells a chunk worktree, where provisional ids belong, from the main checkout');
+    if (headed.length) await requireLedgerGitRepo(projectDir, 'tells a chunk worktree, where provisional ids belong, from the main checkout');
     return [];
   }
   if (!(await isMainCheckout(projectDir))) return [];
@@ -659,18 +659,12 @@ async function runLogFiles(projectDir: string): Promise<string[]> {
 // Git: the commit time of each line of a run log
 // ---------------------------------------------------------------------------------------------
 
-function isGitRepo(projectDir: string): Promise<boolean> {
-  return gitSucceeds(projectDir, ['rev-parse', '--show-toplevel']);
-}
-
-async function requireGitRepo(projectDir: string, why: string): Promise<void> {
-  if (!(await isGitRepo(projectDir))) {
-    throw new Error(
-      `${projectDir} is not a git repository (or git is not installed).\n` +
-        `ledger-check ${why}, so it needs the game's git history. Run it from inside the game ` +
-        `project, or pass --project <dir>.`,
-    );
-  }
+function requireLedgerGitRepo(projectDir: string, why: string): Promise<void> {
+  return requireGitRepo(
+    projectDir,
+    `ledger-check ${why}, so it needs the game's git history. Run it from inside the game ` +
+      `project, or pass --project <dir>.`,
+  );
 }
 
 /** The subset of `relPaths` that git tracks, in one `ls-files` for all of them. */
@@ -939,7 +933,7 @@ async function checkCitedEvidence(projectDir: string, sources: EvidenceSource[])
     citedEvidencePaths(source.text).map((c) => ({ ...c, file: source.file, rel: designRecordPath(projectDir, c.path) })),
   );
   if (cited.length === 0) return [];
-  await requireGitRepo(projectDir, 'checks that every script and capture the design records cite is committed');
+  await requireLedgerGitRepo(projectDir, 'checks that every script and capture the design records cite is committed');
   const rels = [...new Set(cited.flatMap((c) => (c.rel === undefined || c.commit !== undefined ? [] : [c.rel])))];
   const tracked = await trackedFiles(projectDir, rels);
 
@@ -1002,7 +996,7 @@ async function readLedger(projectDir: string, file: string): Promise<string | un
 /** Checks each chunk's and skill's run log against its commits, its verify results and the project's role mapping. */
 async function checkRunLogs(projectDir: string, command: string, logs: string[], result: LedgerCheckResult): Promise<void> {
   if (logs.length === 0) return;
-  await requireGitRepo(projectDir, 'compares each run log\'s timestamps against the commits that recorded them');
+  await requireLedgerGitRepo(projectDir, 'compares each run log\'s timestamps against the commits that recorded them');
   const config = await readProjectConfig(projectDir, { command, purpose: "check each run log's agents against their roles" });
   // An untracked run log has no commit times: every line of it reads as not committed yet.
   const trackedLogs = await trackedFiles(projectDir, logs.map((log) => `${DESIGN_DIR}/${log}`));

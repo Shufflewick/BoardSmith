@@ -18,6 +18,7 @@ import { type GateTransition, readGateTransition } from '../lib/gate-transition.
 import { type MergeSignoff, readMergeSignoffs } from '../lib/merge-signoffs.js';
 import {
   extractSection,
+  fencedSectionBody,
   findHeadingIndex,
   parseBuildManifest,
   resolveManifestPath,
@@ -365,12 +366,8 @@ function readCode(body: string): CodeFiles | undefined {
   return code;
 }
 
-function signoffBody(chunkText: string): string | undefined {
-  const headingIdx = findHeadingIndex(chunkText, SIGNOFF_HEADING);
-  const begin = chunkText.indexOf(SIGNOFF_BEGIN, headingIdx);
-  const end = chunkText.indexOf(SIGNOFF_END, headingIdx);
-  if (begin === -1 || end < begin) return undefined;
-  return chunkText.slice(begin + SIGNOFF_BEGIN.length, end).trim();
+function signoffBody(chunkText: string): ReturnType<typeof fencedSectionBody> {
+  return fencedSectionBody(chunkText, SIGNOFF_HEADING, SIGNOFF_BEGIN, SIGNOFF_END);
 }
 
 function readFields(body: string): Record<string, string> {
@@ -397,9 +394,10 @@ function readRecordedSignoff(body: string, fields: Record<string, string>): Pars
 
 /** Pure. Strict: a block missing any field its basis needs is `malformed`, never half-read. */
 export function parseSignoff(chunkText: string): ParsedSignoff {
-  if (findHeadingIndex(chunkText, SIGNOFF_HEADING) === -1) return { state: 'absent' };
-  const body = signoffBody(chunkText);
-  if (body === undefined) return { state: 'malformed' };
+  const at = signoffBody(chunkText);
+  if (at === 'absent') return { state: 'absent' };
+  if (at === 'unfenced') return { state: 'malformed' };
+  const body = chunkText.slice(at.start, at.end).trim();
   if (body === SIGNOFF_EMPTY) return { state: 'empty' };
   const fields = readFields(body);
   if (fields.Reopened) {
@@ -1075,18 +1073,16 @@ function insertSignoffSection(chunkText: string, body: string): string {
 }
 
 export function writeSignoffBlock(chunkText: string, body: string, rel: string): string {
-  if (parseSignoff(chunkText).state === 'absent') return insertSignoffSection(chunkText, body);
-  if (signoffBody(chunkText) === undefined) {
+  const at = signoffBody(chunkText);
+  if (at === 'absent') return insertSignoffSection(chunkText, body);
+  if (at === 'unfenced') {
     throw new Error(
       `${rel}'s "${SIGNOFF_HEADING}" section is missing its machine-owned fences ` +
         `(${SIGNOFF_BEGIN} ... ${SIGNOFF_END}). Delete the whole "${SIGNOFF_HEADING}" section, ` +
         `then retry; this command writes it fresh.`,
     );
   }
-  const headingIdx = findHeadingIndex(chunkText, SIGNOFF_HEADING);
-  const begin = chunkText.indexOf(SIGNOFF_BEGIN, headingIdx) + SIGNOFF_BEGIN.length;
-  const end = chunkText.indexOf(SIGNOFF_END, headingIdx);
-  return chunkText.slice(0, begin) + body + chunkText.slice(end);
+  return chunkText.slice(0, at.start) + body + chunkText.slice(at.end);
 }
 
 interface ReopenOptions {

@@ -4,9 +4,13 @@ import { promises as fs } from 'node:fs';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { styleText } from 'node:util';
-import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { withLedgerLock } from '../lib/ledger-lock.js';
-import { readFencedJsonLedger, type FencedJsonLedgerFile } from '../lib/fenced-json-ledger.js';
+import {
+  fieldWithFenceMarker,
+  readFencedJsonLedger,
+  writeFencedJsonLedger,
+  type FencedJsonLedgerFile,
+} from '../lib/fenced-json-ledger.js';
 import { readLiveSlices } from './rulebook-sources.js';
 import {
   readSliceArgument,
@@ -75,7 +79,7 @@ import { isRecord } from '../../utils/is-record.js';
  *     replaces it with `agrees` (the test passed) or `disagrees` (it failed). Those two are
  *     only ever observed, never taken from the translator's `verdictHint`.
  */
-export const EXAMPLE_REPLAY_VERDICTS = Object.freeze([
+const EXAMPLE_REPLAY_VERDICTS = Object.freeze([
   'agrees',
   'disagrees',
   'example-inconsistent',
@@ -112,7 +116,7 @@ function isExampleReplayProvenance(value: string): value is ExampleReplayProvena
 // EXAMPLE_REPLAY_LEDGER_BEGIN / END — the ledger's own fence markers (CR-04)
 // -------------------------------------------------------------------------------------------
 
-export const EXAMPLE_REPLAY_LEDGER_BEGIN = '<!-- boardsmith:example-replay-verdicts:begin -->';
+const EXAMPLE_REPLAY_LEDGER_BEGIN = '<!-- boardsmith:example-replay-verdicts:begin -->';
 export const EXAMPLE_REPLAY_LEDGER_END = '<!-- boardsmith:example-replay-verdicts:end -->';
 
 // -------------------------------------------------------------------------------------------
@@ -300,14 +304,13 @@ export function createExampleReplayRecord(input: {
     ...supportingQuoteLines.map((line, i): [string, string] => [`supportingQuoteLines[${i}]`, line]),
     ...translationFenceFields(translation),
   ];
-  for (const [field, value] of fenceCheckFields) {
-    if (value.includes(EXAMPLE_REPLAY_LEDGER_BEGIN) || value.includes(EXAMPLE_REPLAY_LEDGER_END)) {
-      throw new Error(
-        `${location}'s ${field} contains a ledger fence marker.\n` +
-          `Re-dispatch the subagent; an example-replay field may never carry the ledger's own ` +
-          `delimiters.`,
-      );
-    }
+  const fenced = fieldWithFenceMarker(fenceCheckFields, [EXAMPLE_REPLAY_LEDGER_BEGIN, EXAMPLE_REPLAY_LEDGER_END]);
+  if (fenced) {
+    throw new Error(
+      `${location}'s ${fenced.field} contains a ledger fence marker.\n` +
+        `Re-dispatch the subagent; an example-replay field may never carry the ledger's own ` +
+        `delimiters.`,
+    );
   }
 
   const expectedId = workedExampleId({ slicePath: input.slicePath, lineNumber: input.lineNumber });
@@ -518,21 +521,12 @@ async function writeExampleReplayLedger(
   projectDir: string,
   ledger: ExampleReplayLedger,
 ): Promise<{ ledgerPath: string }> {
-  const ledgerPath = exampleReplayLedgerPath(projectDir);
-  assertOneAnswerPerSlice(ledger, `The example-replay ledger write to ${relative(projectDir, ledgerPath)}`);
-  const lines = [
+  const file = exampleReplayLedgerFile(projectDir);
+  assertOneAnswerPerSlice(ledger, `The example-replay ledger write to ${relative(projectDir, file.path)}`);
+  return writeFencedJsonLedger(file, [
     ...ledger.records,
     ...[...ledger.slicesWithoutExamples].sort((a, b) => a.slicePath.localeCompare(b.slicePath)),
-  ].map((r) => JSON.stringify(r));
-  const content =
-    `# Example Replay Verdicts (CHECK-06) — project-level, not scoped to any run\n\n` +
-    `${EXAMPLE_REPLAY_LEDGER_BEGIN}\n` +
-    lines.join('\n') +
-    (lines.length > 0 ? '\n' : '') +
-    `${EXAMPLE_REPLAY_LEDGER_END}\n`;
-  await fs.mkdir(dirname(ledgerPath), { recursive: true });
-  await atomicWriteFile(ledgerPath, content);
-  return { ledgerPath: relative(projectDir, ledgerPath) };
+  ]);
 }
 
 /** Runs one read-modify-write of the ledger while holding its lock (#831). */
@@ -659,6 +653,7 @@ function exampleReplayLedgerFile(projectDir: string): FencedJsonLedgerFile {
     end: EXAMPLE_REPLAY_LEDGER_END,
     name: 'example-replay',
     remedy: 'Delete the file to re-run CHECK-06 from scratch.',
+    heading: '# Example Replay Verdicts (CHECK-06) — project-level, not scoped to any run',
   };
 }
 

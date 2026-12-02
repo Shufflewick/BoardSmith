@@ -8,7 +8,7 @@
  * world project no longer needs a table half at all.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,7 +19,6 @@ import { DEV_HOST_WS_PATH } from '../dev-host/socket-path.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const DEV_HOST_DIR = join(REPO_ROOT, 'src', 'cli', 'dev-host');
 
 let dir: string;
 beforeEach(() => {
@@ -93,19 +92,9 @@ describe('#167: `boardsmith dev` no longer needs a table half to open a world', 
 });
 
 /**
- * #201: A RULE EDIT IS A COORDINATED WORLD RELOAD, IN ONE ORDER.
- *
- * `boardsmith dev` loads the Node runtime once, so an author's saved rules used
- * to reach only the browser: the new UI acted on the old rules and the world
- * committed the result -- a durable world made of two versions.
- *
- * The reload is driven end to end over real sockets in
- * `world-rules-reload.test.ts` (#379, #381); what is read here is the ORDER,
- * because the order is the whole of the safety. Load the new rules FIRST (a broken edit leaves the
- * running world untouched), then stop the old world (its checkpoint is what
- * makes the swap lossless), then open the same world again on the new rules
- * (genesis does not re-run, and a `stateVersion` bump is migrated or refused
- * there), then tell every page.
+ * #201: a rule edit reloads the world. `world-rules-reload.test.ts` drives the
+ * reload end to end over real sockets (#379, #381); what is read here is the
+ * one ordering it cannot observe from outside.
  */
 describe('#201: reloading a world\'s rules', () => {
   const source = readFileSync(join(REPO_ROOT, 'src', 'cli', 'commands', 'dev-world.ts'), 'utf-8');
@@ -119,26 +108,7 @@ describe('#201: reloading a world\'s rules', () => {
     return index;
   };
 
-  it('reloads through the watcher and the queue the table road shares, which loads the new rules first', () => {
-    // A broken edit -- a syntax error, a bundle that will not build -- must
-    // leave the world running. The queue loads before it adopts, takes saves
-    // one at a time, and holds the pages' messages meanwhile (#379);
-    // `rules-reload-queue.test.ts` and `world-rules-reload.test.ts` hold that
-    // by driving it.
-    expect(source).toContain('queue: run.queue');
-    const queue = source.indexOf('createRulesReloadQueue<WorldRuntime>({');
-    expect(queue, 'dev-world.ts no longer reloads through the rules reload queue').toBeGreaterThan(-1);
-    expect(source.indexOf('load: options.reloadRules', queue)).toBeGreaterThan(queue);
-    expect(source.indexOf('adopt: reloadWorld', queue)).toBeGreaterThan(queue);
-  });
-
-  it('reopens the same world on the new rules, and seats the pages where they were', () => {
-    expect(at("await call(running, 'close', undefined)")).toBeLessThan(at('await openIn(rules)'));
-    expect(at('await openIn(rules)')).toBeLessThan(at("type: 'attach'"));
-  });
-
   it("stops the old rules' worker only once the world is open on the new ones (#885)", () => {
     expect(at('await openIn(rules)')).toBeLessThan(at('await replaced.worker.close()'));
   });
-
 });

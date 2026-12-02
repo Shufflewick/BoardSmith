@@ -72,7 +72,7 @@ import { projectDirOption } from '../lib/user-path.js';
  * into `source-changed` or `source-unchanged`: reporting a verdict the tool cannot support is the
  * exact failure mode this milestone keeps catching (172 decision 10 / PROV-03's own `unknown`).
  */
-export const PROVENANCE_KINDS = Object.freeze([
+const PROVENANCE_KINDS = Object.freeze([
   'source-changed',
   'source-unchanged',
   'unknown',
@@ -200,7 +200,7 @@ export function livePageSpan(sliceText: string): PageSpan | undefined {
 }
 
 /** The three shapes a page-overlap GROUP can be (174-CONTEXT.md decision 4, amended). */
-export const PAIR_KINDS = Object.freeze(['paired', 'presentation-only', 'unpaired-slice'] as const);
+const PAIR_KINDS = Object.freeze(['paired', 'presentation-only', 'unpaired-slice'] as const);
 
 export type PairKind = (typeof PAIR_KINDS)[number];
 
@@ -925,21 +925,6 @@ export const CITATION_ANCHOR_RUNGS = Object.freeze([
 ] as const);
 
 export type CitationAnchorRung = (typeof CITATION_ANCHOR_RUNGS)[number];
-
-/**
- * The three enumerated warning kinds `computeChunkVerdicts` can push. `unattributable-quote` and
- * `unreadable-live-slice` name the two 174-04 corrective conditions (pair-level blindness, which
- * outranks this ladder entirely — see `computeChunkVerdicts`'s doc comment). `unresolved-citation`
- * is new: it fires when the ladder itself falls all the way to `slice-fallback` for lack of any
- * claim-level anchor. Every warning string this module pushes for chunk attribution is prefixed
- * `[<kind>] ` — the 174-04 tests substring-match on `does not match verbatim` and
- * `could not be read`, which survive unchanged after the prefix.
- */
-export const CHUNK_ATTRIBUTION_WARNING_KINDS = Object.freeze([
-  'unattributable-quote',
-  'unreadable-live-slice',
-  'unresolved-citation',
-] as const);
 
 /**
  * Long enough that a scrap like `"+1"` cannot match nearly every line in a live slice — measured

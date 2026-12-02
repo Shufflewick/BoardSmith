@@ -2441,7 +2441,7 @@ function spin() {
 }
 
 /** Why the playback game greys out `levelUp` while the round's battle plays back. */
-export const PLAYBACK_REASON = 'Buying waits until the battle playback ends.';
+const PLAYBACK_REASON = 'Buying waits until the battle playback ends.';
 
 /**
  * THE PLAYBACK GAME (#1547): Windup Warfare's step clock. Each seat's turn is a timed step, open

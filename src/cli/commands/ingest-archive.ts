@@ -412,7 +412,7 @@ export async function ingestGapsCommand(
  * contract's own canonical Derived example. Flagging those produced false positives on real
  * output, and a check that fires on correct work gets waived.
  */
-export const PRESENTATION_LEXICON = Object.freeze([
+const PRESENTATION_LEXICON = Object.freeze([
   'sans-serif',
   'serif',
   'typograph',

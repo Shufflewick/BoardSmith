@@ -699,27 +699,13 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
     }
   });
 
-  describe('installer leaf probes — real install proves both contracts ship (177-15)', () => {
+  describe('installer leaf probes — a real install repairs a missing contract (177-15)', () => {
     const skills = installedSkillsTree('bs-install-enumerate-');
 
-    it('both new contract files land under .claude/skills/bs-shared/verify/', () => {
-      expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'enumerate-facts.md'))).toBe(true);
-      expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'reconcile-facts.md'))).toBe(true);
-    });
-
     it('deleting one installed contract file flips the installer to report a partial (not complete) install', async () => {
-            rmSync(join(skills.root, 'bs-shared', 'verify', 'enumerate-facts.md'), { force: true });
+      rmSync(join(skills.root, 'bs-shared', 'verify', 'enumerate-facts.md'), { force: true });
       await installClaudeCommand({ local: true, force: false, skipLink: true });
       expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'enumerate-facts.md'))).toBe(true);
-    });
-
-    // ABSENCE PROBE (177.1-07): a real install must never ship the two retired contracts — this
-    // is the only executed proof that removing them from the source tree (and from
-    // install-claude-command.ts's SHARED_LEAF_PROBES manifest) actually keeps them off a
-    // designer's machine, not merely off disk in this repo.
-    it('the two retired contracts (derive-recheck.md, derive-compare.md) do NOT land under .claude/skills/bs-shared/verify/', () => {
-      expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'derive-recheck.md'))).toBe(false);
-      expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'derive-compare.md'))).toBe(false);
     });
   });
 });

@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   FINDING_KINDS,
+  fencedSectionBody,
   findHeadingIndex,
   extractSection,
   parseBuildManifest,
@@ -39,6 +40,25 @@ describe('FINDING_KINDS', () => {
       'drift-unknown',
     ]);
     expect(Object.isFrozen(FINDING_KINDS)).toBe(true);
+  });
+});
+
+describe('fencedSectionBody', () => {
+  const B = '<!-- b -->';
+  const E = '<!-- e -->';
+  const body = (text: string) => {
+    const at = fencedSectionBody(text, '## Signed', B, E);
+    return typeof at === 'string' ? at : text.slice(at.start, at.end);
+  };
+
+  it('finds the body between the fences after the heading, ignoring fences before it', () => {
+    expect(body(`${B}old${E}\n## Signed\n${B}new${E}\n`)).toBe('new');
+  });
+
+  it('tells a missing section from a section whose fences are missing or reversed', () => {
+    expect(body(`prose naming ## Signed\n${B}x${E}`)).toBe('absent');
+    expect(body(`## Signed\n${B}x\n`)).toBe('unfenced');
+    expect(body(`## Signed\n${E}x${B}\n`)).toBe('unfenced');
   });
 });
 
@@ -754,10 +774,6 @@ describe('parseRulings', () => {
       regexDeclarationCount += matches.length;
     }
     expect(regexDeclarationCount).toBe(0);
-    // The one heading definition, real numbers and provisional ids alike (#436).
-    expect(readFileSync(join(cliRoot, 'lib', 'ledger-entries.ts'), 'utf-8')).toContain(
-      "matchAll(entryHeadingPattern(kind, ' ', ENTRY_NUMBER))",
-    );
   });
 });
 

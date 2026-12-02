@@ -10,6 +10,7 @@ import {
 import { DERIVED_LINE_RE } from './derived-line-pattern.js';
 import { isSameOrInside } from '../lib/path-inside.js';
 import { isFile } from '../lib/read-if-exists.js';
+import { fieldWithFenceMarker } from '../lib/fenced-json-ledger.js';
 
 /**
  * `example-derivation.ts` — the ONE shared module both the build side (TEST-01, `build/test.md`)
@@ -175,14 +176,13 @@ export function createWorkedExampleSpec(input: {
       (line, i): [string, string] => [`supportingQuoteLines[${i}]`, line],
     ),
   ];
-  for (const [field, value] of fenceCheckFields) {
-    if (value.includes(DERIVE_CHECK_LEDGER_BEGIN) || value.includes(DERIVE_CHECK_LEDGER_END)) {
-      throw new Error(
-        `The worked example at ${location}'s "${field}" contains a ledger fence marker.\n` +
-          `Re-dispatch the subagent; a worked-example field may never carry the ledger's own ` +
-          `delimiters.`,
-      );
-    }
+  const fenced = fieldWithFenceMarker(fenceCheckFields, [DERIVE_CHECK_LEDGER_BEGIN, DERIVE_CHECK_LEDGER_END]);
+  if (fenced) {
+    throw new Error(
+      `The worked example at ${location}'s "${fenced.field}" contains a ledger fence marker.\n` +
+        `Re-dispatch the subagent; a worked-example field may never carry the ledger's own ` +
+        `delimiters.`,
+    );
   }
 
   if (!sliceText.includes(returned.sourceText)) {

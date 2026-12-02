@@ -171,17 +171,6 @@ export function validateBotSeats(botPlayers: number[], effectivePlayerCount: num
 }
 
 /**
- * CLIX-04 / F32: `boardsmith dev` defaults to 127.0.0.1 (local-only).
- * `--lan` is shorthand for `--host 0.0.0.0`. This REVERSES the previous
- * LAN-by-default (0.0.0.0) — 135-RESEARCH.md's State-of-the-Art table
- * incorrectly stated the default stayed 0.0.0.0; the F32 verdict in
- * 135-FINDINGS-VERIFICATION.md corrects that and governs here.
- *
- * WR-04: combining `--lan` with an explicit `--host` ERRORS instead of
- * silently dropping one — silently ignoring a security-relevant flag is the
- * same class of defect this phase removed from `--bot`/`--players`.
- */
-/**
  * 138: whether `devCommand` should auto-launch a real browser tab at the dev
  * host URL. Defaults to true (the normal interactive workflow) but `--no-open`
  * (commander's negatable-option convention sets `options.open = false`) opts
@@ -198,6 +187,17 @@ export function shouldOpenBrowser(options: { open?: boolean }): boolean {
   return options.open !== false;
 }
 
+/**
+ * CLIX-04 / F32: `boardsmith dev` defaults to 127.0.0.1 (local-only).
+ * `--lan` is shorthand for `--host 0.0.0.0`. This REVERSES the previous
+ * LAN-by-default (0.0.0.0) — 135-RESEARCH.md's State-of-the-Art table
+ * incorrectly stated the default stayed 0.0.0.0; the F32 verdict in
+ * 135-FINDINGS-VERIFICATION.md corrects that and governs here.
+ *
+ * WR-04: combining `--lan` with an explicit `--host` ERRORS instead of
+ * silently dropping one — silently ignoring a security-relevant flag is the
+ * same class of defect this phase removed from `--bot`/`--players`.
+ */
 export function resolveHost(options: { host?: string; lan?: boolean }): { host: string; isNonLocal: boolean } {
   if (options.lan && options.host !== undefined) {
     throw new Error(
@@ -516,6 +516,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   // F32 verdict in 135-FINDINGS-VERIFICATION.md. Combining --lan with an
   // explicit --host errors (WR-04).
   const { host, isNonLocal } = resolveHost({ host: options.host, lan: options.lan });
+  const openBrowser = shouldOpenBrowser(options);
   const cwd = process.cwd();
 
   if (UNSAFE_PORTS.has(port)) {
@@ -661,7 +662,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       port,
       host,
       holdings,
-      openBrowser: shouldOpenBrowser(options),
+      openBrowser,
       watch: options.watch !== false,
       // HOW THE WORLD HOST GETS THE RULES AGAIN (#201). `loadWorldRuntime`
       // bundles the author's edited source into a new worker (#885).
@@ -961,7 +962,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       console.log(styleText('cyan', `  Cross-session store: ${storeFile}.`));
     }
 
-    if (shouldOpenBrowser(options)) {
+    if (openBrowser) {
       await open(hostUrl);
     } else {
       console.log(styleText('dim', '  Skipping auto-open (--no-open): connect a client to claim seat 1 yourself.'));

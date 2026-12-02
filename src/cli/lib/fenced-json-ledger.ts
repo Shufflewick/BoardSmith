@@ -1,13 +1,14 @@
 import { promises as fs } from 'node:fs';
-import { relative } from 'node:path';
+import { dirname, relative } from 'node:path';
+import { atomicWriteFile } from './atomic-write-file.js';
 import { readIfExists } from './read-if-exists.js';
 import { isRecord } from '../../utils/is-record.js';
 
 /**
- * The one reader of a fenced JSON-lines ledger: a markdown file holding one JSON record per line
- * between a begin and an end HTML-comment marker. The CHECK-04 derive-check, CHECK-01 ruling and
- * CHECK-06 example-replay ledgers all read through it, so a malformed ledger is refused the same
- * way everywhere.
+ * The one reader and writer of a fenced JSON-lines ledger: a markdown file holding one JSON record
+ * per line between a begin and an end HTML-comment marker. The CHECK-04 derive-check, CHECK-01
+ * ruling and CHECK-06 example-replay ledgers all go through it, so a malformed ledger is refused
+ * the same way everywhere.
  */
 export interface FencedJsonLedgerFile {
   projectDir: string;
@@ -19,6 +20,37 @@ export interface FencedJsonLedgerFile {
   name: string;
   /** The sentence every malformed-ledger error ends with, saying what to do. */
   remedy: string;
+  /** The markdown heading written above the fenced body. */
+  heading: string;
+}
+
+/**
+ * Replaces the whole of `file` with `records`, one JSON line each in the order given, through
+ * `atomicWriteFile`, so no partial ledger is ever observable. Returns the project-relative path.
+ */
+export async function writeFencedJsonLedger(
+  file: FencedJsonLedgerFile,
+  records: readonly unknown[],
+): Promise<{ ledgerPath: string }> {
+  const body = records.map((r) => `${JSON.stringify(r)}\n`).join('');
+  await fs.mkdir(dirname(file.path), { recursive: true });
+  await atomicWriteFile(file.path, `${file.heading}\n\n${file.begin}\n${body}${file.end}\n`);
+  return { ledgerPath: relative(file.projectDir, file.path) };
+}
+
+/**
+ * The first of `fields` whose value carries one of `markers`, with the marker it carries. A field
+ * holding a ledger's own fence would end the fenced body early and orphan every record after it.
+ */
+export function fieldWithFenceMarker(
+  fields: readonly (readonly [field: string, value: string])[],
+  markers: readonly string[],
+): { field: string; marker: string } | undefined {
+  for (const [field, value] of fields) {
+    const marker = markers.find((m) => value.includes(m));
+    if (marker !== undefined) return { field, marker };
+  }
+  return undefined;
 }
 
 /**

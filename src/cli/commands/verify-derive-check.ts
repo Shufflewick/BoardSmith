@@ -8,9 +8,13 @@ import { promises as fs } from 'node:fs';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { styleText } from 'node:util';
-import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { withLedgerLock } from '../lib/ledger-lock.js';
-import { readFencedJsonLedger } from '../lib/fenced-json-ledger.js';
+import {
+  fieldWithFenceMarker,
+  readFencedJsonLedger,
+  writeFencedJsonLedger,
+  type FencedJsonLedgerFile,
+} from '../lib/fenced-json-ledger.js';
 import { readLiveSlices } from './rulebook-sources.js';
 import { DERIVED_LINE_RE, annotationLineStartRe } from './derived-line-pattern.js';
 import {
@@ -387,16 +391,12 @@ export function createDeriveCheckRecord(input: {
       ],
     ),
   ];
-  for (const [field, value] of fenceCheckFields) {
-    if (
-      value.includes(DERIVE_CHECK_LEDGER_BEGIN) ||
-      value.includes(DERIVE_CHECK_LEDGER_END)
-    ) {
-      throw new Error(
-        `${location}'s ${field} contains a ledger fence marker.\n` +
-          `Re-dispatch the subagent; a verdict field may never carry the ledger's own delimiters.`,
-      );
-    }
+  const fenced = fieldWithFenceMarker(fenceCheckFields, [DERIVE_CHECK_LEDGER_BEGIN, DERIVE_CHECK_LEDGER_END]);
+  if (fenced) {
+    throw new Error(
+      `${location}'s ${fenced.field} contains a ledger fence marker.\n` +
+        `Re-dispatch the subagent; a verdict field may never carry the ledger's own delimiters.`,
+    );
   }
 
   // WR-05 analog: a corroboration or contradiction citing no material is not a valid record.
@@ -439,6 +439,18 @@ export function deriveCheckLedgerPath(projectDir: string): string {
   return join(designRulebookDir(projectDir), '.derive-check', 'verdicts.md');
 }
 
+function deriveCheckLedgerFile(projectDir: string): FencedJsonLedgerFile {
+  return {
+    projectDir,
+    path: deriveCheckLedgerPath(projectDir),
+    begin: DERIVE_CHECK_LEDGER_BEGIN,
+    end: DERIVE_CHECK_LEDGER_END,
+    name: 'derive-check',
+    remedy: 'Delete the file to re-run CHECK-04 from scratch.',
+    heading: '# Derive Check Verdicts (CHECK-04) — project-level, no run-id',
+  };
+}
+
 function deriveCheckKey(r: Pick<DeriveCheckRecord, 'slicePath' | 'lineNumber'>): string {
   return `${r.slicePath}:${r.lineNumber}`;
 }
@@ -466,17 +478,7 @@ export async function replaceDeriveCheckVerdicts(
   projectDir: string,
   records: DeriveCheckRecord[],
 ): Promise<{ ledgerPath: string }> {
-  const ledgerPath = deriveCheckLedgerPath(projectDir);
-  const lines = records.map((r) => JSON.stringify(r));
-  const content =
-    `# Derive Check Verdicts (CHECK-04) — project-level, no run-id\n\n` +
-    `${DERIVE_CHECK_LEDGER_BEGIN}\n` +
-    lines.join('\n') +
-    (lines.length > 0 ? '\n' : '') +
-    `${DERIVE_CHECK_LEDGER_END}\n`;
-  await fs.mkdir(dirname(ledgerPath), { recursive: true });
-  await atomicWriteFile(ledgerPath, content);
-  return { ledgerPath: relative(projectDir, ledgerPath) };
+  return writeFencedJsonLedger(deriveCheckLedgerFile(projectDir), records);
 }
 
 /**
@@ -522,15 +524,7 @@ export async function recordDeriveCheckVerdicts(
  * the 1-based record index — never a raw `SyntaxError`.
  */
 export async function readDeriveCheckVerdicts(projectDir: string): Promise<DeriveCheckRecord[]> {
-  const file = {
-    projectDir,
-    path: deriveCheckLedgerPath(projectDir),
-    begin: DERIVE_CHECK_LEDGER_BEGIN,
-    end: DERIVE_CHECK_LEDGER_END,
-    name: 'derive-check',
-    remedy: 'Delete the file to re-run CHECK-04 from scratch.',
-  };
-  return readFencedJsonLedger(file, (r) =>
+  return readFencedJsonLedger(deriveCheckLedgerFile(projectDir), (r) =>
     createDeriveCheckRecord({
       slicePath: String(r.slicePath ?? ''),
       lineNumber: Number(r.lineNumber),
