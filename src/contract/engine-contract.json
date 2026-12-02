@@ -1,7 +1,7 @@
 {
-  "revision": 589,
-  "surfaceHash": "fb54157a7f5cdfb8",
-  "payloadHash": "7b6a878eb665f383",
+  "revision": 590,
+  "surfaceHash": "abf3b0e2358d8899",
+  "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
   "history": [
     {
@@ -4655,6 +4655,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "Pick hooks are removed: chooseFrom, chooseElement, chooseElements, enterText and enterNumber no longer take onSelect or onCancel, OnSelectContext is no longer exported, PendingActionState has no onSelectFired or branchesBeforePicks, pick metadata has no hasOnSelect, and a pending action saved without branchesBeforePicks now completes instead of being refused (#1880)."
+    },
+    {
+      "revision": 590,
+      "date": "2026-12-02",
+      "surfaceHash": "abf3b0e2358d8899",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "afterTurns is removed and FlowPosition has no iterations field: a saved position that carries one restores as before, and getFlowState().position no longer reports it (#1881)."
     }
   ]
 }
