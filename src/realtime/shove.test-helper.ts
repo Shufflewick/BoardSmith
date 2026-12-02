@@ -21,7 +21,7 @@ interface Pawn extends Cell {
 
 export interface ShoveState {
   readonly pawns: readonly Pawn[];
-  /** Hidden until a step reveals it from that step's relay number; null only before the first step. */
+  // Null only before the first step reveals it from that step's relay number.
   readonly gem: Cell | null;
 }
 
@@ -59,12 +59,7 @@ function revealGem(pawns: readonly Pawn[], revealRandom: WholeRandom): Cell {
   return free[revealRandom.int(free.length)];
 }
 
-/**
- * A small real-time game for BoardSmith's own tests. Pawns walk an 8x8 board one cell a step;
- * pushing into another pawn shoves it one cell and stuns it for its next 3 inputs. A gem, revealed
- * from the relay's per-step number, scores for whichever pawn ends a step on it, shoved there or not.
- * Seats act in seat order within a step.
- */
+// Seats act in seat order within a step, so the lower seat wins when two pawns want one cell.
 export const shove: RealtimeGame<ShoveState, ShoveInput> = {
   setup: ({ seats }) => {
     if (seats > MAX_SEATS) throw new Error(`Shove seats 1 to ${MAX_SEATS} players, got ${seats}.`);
