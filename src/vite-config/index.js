@@ -2,7 +2,7 @@ import { relative, resolve, sep } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { parseAst } from 'vite';
 import { configDefaults, mergeConfig } from 'vitest/config';
-import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, TEST_FILE } from './test-files.js';
+import { GAME_EXCLUDES, SIM_FILE, SIM_FILES, SIM_MODE, TEST_FILE } from './test-files.js';
 
 /**
  * A game's whole vite and vitest config. A game's `vite.config.ts` is
@@ -77,9 +77,6 @@ export function rerunTriggers() {
     },
   };
 }
-
-/** The vite mode `boardsmith test --sims` runs vitest in. */
-const SIM_MODE = 'sims';
 
 /** What makes a test a sim: the names it imports that play whole games, by module. */
 const SIM_TOOLS = {

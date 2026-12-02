@@ -1,5 +1,5 @@
 {
-  "revision": 595,
+  "revision": 596,
   "surfaceHash": "f19ef7f05ad89438",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4703,6 +4703,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/client internals tidied (src/client downsize): ws-ctor inlined with a reworded error; behaviour unchanged."
+    },
+    {
+      "revision": 596,
+      "date": "2026-12-02",
+      "surfaceHash": "f19ef7f05ad89438",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Internal cleanups in src/sim, utils, persistence and vite-config (#1876): SeededRandom.fromString removed (use new SeededRandom(seed)); gameplay and payloads unchanged."
     }
   ]
 }

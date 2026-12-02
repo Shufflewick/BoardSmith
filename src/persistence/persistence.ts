@@ -151,10 +151,7 @@ export const PERSIST_MAX_COMMIT_BYTES = 2 * 1024 * 1024;
  * They are copies, not imports, because nothing in BoardSmith may import from
  * the platform. The two numbers carry `@platform-limit` markers so
  * ShufflewickPub's `scripts/platform-limits.test.mjs` holds them equal to
- * Convex's on every re-vendor; that test refuses a marker it has not
- * registered, so the first re-vendor after this change must register them
- * (ShufflewickPub #656). The key pattern is a regex, which that scanner
- * cannot read yet; #656 also covers comparing it.
+ * Convex's on every re-vendor; the same test compares the key pattern by name.
  */
 // @platform-limit PERSIST_MAX_ENTRIES_PER_COMMIT
 const PERSIST_MAX_ENTRIES_PER_COMMIT = 25;
@@ -556,7 +553,6 @@ export function toStartPayload(
   sessionKey: string,
   players: PersistPlayer[],
 ): { payload: PersistStartPayload; dropped: string[] } | null {
-  if (value === null || value === undefined) return null;
   if (!isRecord(value) || !Array.isArray(value.entries)) return null;
   return rowsToStartPayload(value.entries, sessionKey, players);
 }

@@ -59,6 +59,7 @@ import { groupLeader, killGroup } from './started-processes.js';
 import { readIfExists, readIfExistsSync } from './read-if-exists.js';
 import { atomicWriteFile } from './atomic-write-file.js';
 import { collectOutput } from './child-output.js';
+import { SIM_MODE } from '../../vite-config/test-files.js';
 
 /** Where the catalogue is on a machine set up the usual way. */
 export const DEFAULT_CATALOGUE_ROOT = join(homedir(), 'BoardSmithGames');
@@ -512,7 +513,7 @@ async function checkGame(slug: string, tree: string, dir: string, children: Chil
   const [validate, ...collected] = await Promise.all([
     children.run(join(tree, 'bin', 'boardsmith.js'), ['validate'], dir, timeLimitMs),
     collect([], `${dir}.tests.json`),
-    collect(['--mode', 'sims'], `${dir}.sims.json`),
+    collect(['--mode', SIM_MODE], `${dir}.sims.json`),
   ]);
   if (validate.timedOut) return `${validate.output}${stopped('boardsmith validate')}`;
   if (validate.code !== 0) return validate.output;

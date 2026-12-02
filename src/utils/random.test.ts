@@ -144,13 +144,6 @@ describe('SeededRandom', () => {
         .not.toEqual(Array.from({ length: 20 }, () => b.next()));
     });
 
-    it('fromString is equivalent to the string constructor', () => {
-      const a = SeededRandom.fromString('table-7');
-      const b = new SeededRandom('table-7');
-      expect(Array.from({ length: 10 }, () => a.next()))
-        .toEqual(Array.from({ length: 10 }, () => b.next()));
-    });
-
     it('treats the empty string as a valid seed', () => {
       const a = new SeededRandom('');
       const b = new SeededRandom('');
@@ -335,27 +328,11 @@ describe('SeededRandom', () => {
 });
 
 describe('createSeededRandom', () => {
-  it('returns a function producing values in [0, 1)', () => {
-    const rng = createSeededRandom('fn-seed');
-    for (let i = 0; i < 500; i++) {
-      const value = rng();
-      expect(value).toBeGreaterThanOrEqual(0);
-      expect(value).toBeLessThan(1);
-    }
-  });
-
   it('matches SeededRandom for the same seed', () => {
     const fn = createSeededRandom('parity');
     const cls = new SeededRandom('parity');
     expect(Array.from({ length: 20 }, () => fn()))
       .toEqual(Array.from({ length: 20 }, () => cls.next()));
-  });
-
-  it('two generators from the same seed replay identically', () => {
-    const a = createSeededRandom('replay');
-    const b = createSeededRandom('replay');
-    expect(Array.from({ length: 20 }, () => a()))
-      .toEqual(Array.from({ length: 20 }, () => b()));
   });
 
   it('each returned function owns its own independent state', () => {

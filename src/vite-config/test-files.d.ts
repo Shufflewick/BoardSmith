@@ -1,3 +1,5 @@
+/** The vite mode `boardsmith test --sims` runs vitest in. See `test-files.js`. */
+export declare const SIM_MODE: string;
 /** The glob of a sim's file name. See `test-files.js`. */
 export declare const SIM_FILES: string;
 /** Whether a path is a sim's. See `test-files.js`. */
