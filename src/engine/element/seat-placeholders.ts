@@ -52,9 +52,9 @@ export function fillPlaceholders(view: SharedElementJSON, ids: readonly number[]
 }
 
 /**
- * ONE SEAT'S VIEW OUT OF A `viewsFor` ANSWER (#1207): the body it holds, with
- * its own placeholder ids put back. A body several seats share carries none of
- * them, so the page a world view is sent to calls this before reading it (#1326).
+ * One seat's view out of a `viewsFor` answer: the body it holds, with its own
+ * placeholder ids put back. A body several seats share carries none of them,
+ * so call this before reading a world view.
  */
 export function seatView(body: unknown, placeholders: readonly number[]): unknown {
   if (placeholders.length === 0) return body;

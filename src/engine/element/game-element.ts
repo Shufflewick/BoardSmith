@@ -221,8 +221,8 @@ const RESERVED_KEY_REASONS: Record<string, string> = {
 };
 
 /**
- * One entry of `static seatAttributes` (#269): the value of that attribute for
- * the seat this element is being serialized for.
+ * One entry of `static seatAttributes`: the value of that attribute for the
+ * seat this element is being serialized for.
  *
  * `element` is the live element, so the whole game is reachable from it
  * (`element.game`, `element.first(...)`, a parent's contents). `seat` is the
@@ -230,8 +230,7 @@ const RESERVED_KEY_REASONS: Record<string, string> = {
  * attribute out of that seat's view.
  *
  * The element parameter defaults to `any` so a class can type its own
- * derivations against ITSELF (`(character: Character) => ...`), which is what
- * makes the hook readable at the declaration site.
+ * derivations against itself (`(character: Character) => ...`).
  */
 export type SeatAttributeDerivation<E extends GameElement = any> = (
   element: E,
@@ -351,24 +350,21 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   _visibility?: VisibilityState = undefined;
 
   /**
-   * Attributes this copy of the element was never told (#19).
+   * Attributes this copy of the element was never told.
    *
-   * Populated only on a restore from a per-seat REDACTED serialization, where
-   * `visibleAttributes` withheld the value. Each name in here is also an own,
-   * non-enumerable accessor on this element that THROWS
+   * Set only on a restore from a per-seat redacted serialization, where
+   * `visibleAttributes` withheld the value. Each name in here is also a
+   * non-enumerable accessor on this element that throws
    * {@link RedactedAttributeError} on read, so a withheld attribute cannot be
-   * mistaken for its class-field default. Non-enumerable is what keeps
-   * `toJSON` and `resolveElementReferences` (both walk `savedAttributeKeys`,
-   * an `Object.keys` filter) from reading it back.
+   * mistaken for its class-field default.
    */
   _redactedAttributes?: Set<string> = undefined;
 
   /**
    * How many children the per-seat view this element was restored from said it
-   * holds (`childCount`, #1108). A count-only element the seat cannot see
-   * arrives with its count and no children, so this is the only place the
-   * count survives. Read once, when a sampler fills the restored sandbox; not
-   * written back by `toJSON`, since moves made in the sandbox would leave it stale.
+   * holds. A count-only element the seat cannot see arrives with its count and
+   * no children, so this is the only place the count survives. Not written back
+   * by `toJSON`, since moves made in a restored sandbox would leave it stale.
    */
   _viewChildCount?: number = undefined;
 
@@ -385,17 +381,11 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   static visibleAttributes: string[] | undefined = undefined;
 
   /**
-   * Attributes COMPUTED for the seat receiving this element (#269).
+   * Attributes computed for the seat receiving this element.
    *
-   * `visibleAttributes` is a whitelist over attributes the element already
-   * stores, so a value whose visibility depends on a fact that can change has
-   * to be stored already-gated, and every write path that can change the
-   * gating fact has to remember to rewrite it. Miss one -- another character
-   * takes the item, an event destroys it -- and the stale gated value is
-   * served until that seat happens to issue a command that rewrites it.
-   *
-   * A derivation here runs when the element is serialized FOR A SEAT, reads
-   * live state, and is never stored, so there is nothing to keep in step:
+   * A derivation here runs when the element is serialized for a seat, reads
+   * live state, and is never stored, so a value whose visibility depends on a
+   * fact that can change never goes stale:
    *
    * ```ts
    * class Character extends Space<MyGame> {
@@ -410,13 +400,11 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    *
    * - Returning `undefined` leaves the attribute out of that seat's view
    *   entirely: that is how a gate closes.
-   * - The name may not be one the element also stores, nor one the engine owns
-   *   -- a derived name that shadowed a stored one would be two sources for one
-   *   attribute, which is the hazard this removes. Both are refused loudly.
+   * - The name may not be one the element also stores, nor one the engine owns.
+   *   Both are refused loudly.
    * - The derivation runs only where the seat can see the element at all: a
    *   hidden element's placeholder carries no derived attributes.
-   * - The value is the seat's own, so `visibleAttributes` does not filter it --
-   *   the derivation is the gate, and it already knew the seat.
+   * - The value is the seat's own, so `visibleAttributes` does not filter it.
    */
   static seatAttributes: Record<string, SeatAttributeDerivation> | undefined = undefined;
 
@@ -481,7 +469,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   /**
    * Get the branch path from root to this element (e.g., "0/2/1"). An element
    * in `game.pile` has a path under `pile` (e.g., "pile/1"), so it can never be
-   * read as the path of an element in the tree (#655).
+   * read as the path of an element in the tree.
    */
   branch(): string {
     const path: (number | string)[] = [];
@@ -515,10 +503,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     return reachPartition(current);
   }
 
-  /**
-   * Find an element by its immutable ID, in this element's subtree. A lookup
-   * from the game's id index when it can be one (see {@link lookUpId}).
-   */
+  /** Find an element by its immutable ID, in this element's subtree. */
   atId(id: number): GameElement | undefined {
     return reachPartition(lookUpId(this, id));
   }
@@ -529,10 +514,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * The new element becomes a child of this element in the tree structure.
    * Use this to build your game's element hierarchy during setup.
    *
-   * @param elementClass - The element class to instantiate (e.g., `Card`, `Piece`)
-   * @param name - Name for the element (used in queries and display)
-   * @param attributes - Optional initial attribute values
-   * @returns The created element
+   * @param name - Used in queries and display.
    *
    * @example
    * ```typescript
@@ -558,9 +540,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     return this.createInternal(elementClass, name, attributes);
   }
 
-  /**
-   * Internal creation method called by command executor
-   */
+  /** Internal creation method behind `create()`. */
   createInternal<T extends GameElement>(
     elementClass: ElementClass<T>,
     name: string,
@@ -685,11 +665,9 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   }
 
   /**
-   * Internal move method shared by every element that can relocate in the
-   * tree (`Piece.putInto`/`remove`, `Space.reparent`/`remove`). Lifted
-   * verbatim from the former `Piece.moveToInternal` (163-01/D22-D23) so
-   * there is exactly ONE splice+cycle-guard path — the
-   * sealed-old-parent check below cannot be bypassed by a new caller.
+   * Internal move behind `putInto()`, `remove()` and `reparent()`. Refuses a
+   * move into the element itself or one of its descendants, and a move out of
+   * a sealed Space.
    */
   moveToInternal(destination: GameElement, position?: 'first' | 'last'): void {
     // Must run before any mutation: moving into a descendant would leave a detached cycle.
@@ -781,9 +759,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Searches this element's entire subtree (children, grandchildren, etc.)
    * for elements matching the given class and/or filter conditions.
    *
-   * @param className - Element class to filter by (e.g., `Card`, `Piece`)
    * @param finders - Additional filters: attribute objects or predicate functions
-   * @returns ElementCollection of matching elements
    *
    * @example
    * ```typescript
@@ -819,10 +795,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Returns the first element found in depth-first order that matches
    * the given class and/or filter conditions.
    *
-   * @param className - Element class to filter by
-   * @param finders - Additional filters
-   * @returns First matching element, or `undefined` if none found
-   *
    * @example
    * ```typescript
    * // Get top card from deck (first child)
@@ -852,9 +824,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Find the first N matching descendant elements.
    *
    * @param n - Maximum number of elements to return
-   * @param className - Element class to filter by
-   * @param finders - Additional filters
-   * @returns ElementCollection with up to N matching elements
    *
    * @example
    * ```typescript
@@ -886,10 +855,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Returns the last element found that matches the given conditions.
    * Useful for "bottom of deck" or most recently added elements.
    *
-   * @param className - Element class to filter by
-   * @param finders - Additional filters
-   * @returns Last matching element, or `undefined` if none found
-   *
    * @example
    * ```typescript
    * // Get bottom card from deck
@@ -916,9 +881,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Find the last N matching descendant elements.
    *
    * @param n - Maximum number of elements to return
-   * @param className - Element class to filter by
-   * @param finders - Additional filters
-   * @returns ElementCollection with up to N matching elements
    *
    * @example
    * ```typescript
@@ -945,10 +907,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Check if any matching descendant elements exist.
    *
    * More efficient than `all().length > 0` because it stops at first match.
-   *
-   * @param className - Element class to filter by
-   * @param finders - Additional filters
-   * @returns `true` if at least one matching element exists
    *
    * @example
    * ```typescript
@@ -977,10 +935,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
 
   /**
    * Count matching descendant elements.
-   *
-   * @param className - Element class to filter by
-   * @param finders - Additional filters
-   * @returns Number of matching elements
    *
    * @example
    * ```typescript
@@ -1029,10 +983,10 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   }
 
   /**
-   * Whether the seat's view carries this element (#1062, #961): its own
-   * visibility allows the seat, and so does every ancestor's, except the
-   * hidden ones between it and a concealed zone the seat can see, since a
-   * granted element below a zone's hidden child is sent inside that zone.
+   * Whether the seat's view carries this element: its own visibility allows
+   * the seat, and so does every ancestor's, except the hidden ones between it
+   * and a concealed zone the seat can see, since a granted element below a
+   * zone's hidden child is sent inside that zone.
    */
   isVisibleTo(player: Player | number): boolean {
     return deepestRevealed(this, typeof player === 'number' ? player : player.seat) === this;
@@ -1042,7 +996,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * The nearest `player` up the tree: this element's, else its parent's
    * owner. This is the real owner. A seat's view may read ownership
    * differently: past an element the seat is not sent, only an element's own
-   * player counts (#1209). Ask `isVisibleTo` what a seat sees, not this.
+   * player counts. Ask `isVisibleTo` what a seat sees, not this.
    */
   getEffectiveOwner(): Player | undefined {
     if (this.player) return this.player;
@@ -1061,7 +1015,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Explicitly set this element's visibility, overriding the zone default it
    * would otherwise inherit from its parent Space.
    *
-   * On a Space this governs the SPACE ITSELF, not its contents — use
+   * On a Space this governs the SPACE ITSELF, not its contents; use
    * `contentsHidden()` / `addZoneVisibleTo()` for those.
    */
   setVisibility(mode: VisibilityMode): void {
@@ -1135,11 +1089,10 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   }
 
   /**
-   * Does this copy of the game know `key`, or was it withheld (#19)?
+   * Does this copy of the game know `key`, or was it withheld?
    *
-   * `false` everywhere except inside a per-seat redacted clone (a bot's MCTS
-   * search sandbox is the one the engine builds itself), so a rule that asks
-   * costs nothing in the authoritative game and stays honest in the sandbox.
+   * `false` everywhere except inside a per-seat redacted clone, such as a
+   * bot's search copy, so a rule may always ask.
    *
    * @example
    * ```typescript
@@ -1151,7 +1104,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     return this._redactedAttributes?.has(key) ?? false;
   }
 
-  /** Every attribute withheld from this copy of the element (#19). */
+  /** Every attribute withheld from this copy of the element. */
   get redactedAttributes(): readonly string[] {
     return this._redactedAttributes ? [...this._redactedAttributes] : [];
   }
@@ -1178,26 +1131,15 @@ export class GameElement<G extends Game = any, P extends Player = any> {
 
   /**
    * Take away every attribute a REDACTED serialization did not carry, and make
-   * reading one throw (#19, #147, #148).
+   * reading one throw.
    *
-   * The constructor that just ran filled each of them in with its class-field
-   * initializer, which is the whole defect: `0` is a real map square, `[]` is a
-   * real empty pack, `undefined` is a real "nobody set this". The withheld
-   * NAMES are not on the wire (a name list would disclose which optional
-   * attributes the owner has set), so they are derived here from what this
-   * copy's own class declares against what the JSON actually carries.
+   * The withheld names are not on the wire, so they are derived from what this
+   * copy's class declares against what the JSON carries. `isKnown` answers, for
+   * a key the JSON does not carry, whether this copy was told it anyway.
+   * Engine-owned structure is never withheld, except a hidden placeholder's
+   * `name`, which names the card.
    *
-   * `isKnown` answers, for a key the JSON does not carry, whether this copy was
-   * told it anyway: the class's `visibleAttributes` whitelist for a whitelist
-   * redaction, nothing at all for a hidden placeholder (which carries no game
-   * attributes by construction), and additionally the engine's own root fields
-   * on the game root, whose audience the engine settles for itself.
-   *
-   * Engine-owned structure is never withheld: it holds no secret, and taking it
-   * away would take the tree apart. The one exception is a hidden placeholder's
-   * `name`, which no tree operation reads and which names the card (#1782).
-   *
-   * @internal Engine-internal. Called by `fromJSON` and `Game.loadSerializedState`.
+   * @internal
    */
   static _restoreRedaction(
     element: GameElement,
@@ -1220,14 +1162,13 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   }
 
   /**
-   * What `static seatAttributes` derives for ONE seat (#269).
+   * What `static seatAttributes` derives for ONE seat.
    *
    * Returns the already-serialized values to merge into that seat's node, or
    * `undefined` when the class declares no derivations. Nothing is written to
-   * the element: a derived attribute exists only in the projection that asked
-   * for it, which is what makes it impossible to serve stale.
+   * the element.
    *
-   * @internal Engine-internal. Called by `Game`'s per-seat redaction.
+   * @internal
    */
   _seatAttributesFor(seat: number | null): Record<string, unknown> | undefined {
     const derivations = (this.constructor as typeof GameElement).seatAttributes;
@@ -1332,14 +1273,14 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   }
 
   /**
-   * Runs on this element each time a restore rebuilds it from saved state
-   * (#1349): a cold restore, undo, rewind, a bot's search copy, and a world
-   * partition adopted from storage. It runs last, once the whole restored tree
-   * is decoded and the turn order and random state are back, and in a bot's
-   * search copy once its `determinize` sampler has filled in the hidden values
-   * (#1352). So element references, other elements' attributes, the flow and
-   * the random state hold their real values, except that in a world a reference
-   * into a partition that is not resident stays unresolved. It does not run on
+   * Runs on this element each time a restore rebuilds it from saved state: a
+   * cold restore, undo, rewind, a bot's search copy, and a world partition
+   * adopted from storage. It runs last, once the whole restored tree is
+   * decoded and the turn order and random state are back, and in a bot's
+   * search copy once its `determinize` sampler has filled in the hidden values.
+   * So element references, other elements' attributes, the flow and the random
+   * state hold their real values, except that in a world a reference into a
+   * partition that is not resident stays unresolved. It does not run on
    * construction or on replay, where the game's own code writes every value again.
    *
    * Use it to re-apply what the saved bytes cannot carry, such as freezing an
@@ -1358,7 +1299,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    */
   protected afterRestore(): void {}
 
-  /** Runs `afterRestore` on every element of this subtree; engine-internal, called once a restore is complete. */
+  /** Runs `afterRestore` on every element of this subtree. Engine-internal. */
   _afterRestoreSubtree(): void {
     forEachInSubtree(this, (element) => element.afterRestore());
   }

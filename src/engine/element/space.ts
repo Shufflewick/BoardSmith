@@ -48,7 +48,7 @@ export type LayoutAlignment = 'start' | 'center' | 'end' | 'stretch';
 export class Space<G extends Game = any, P extends Player = any> extends GameElement<G, P> {
   /**
    * System property that marks a space for AutoUI, so an empty one is not
-   * drawn as a piece (#1667). Deck, Hand, HexCell and DicePool set their own.
+   * drawn as a piece. Deck, Hand, HexCell and DicePool set their own.
    */
   $type: string = 'space';
 
@@ -83,20 +83,14 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
 
   /**
    * Alignment of children within the space
-   * @default 'center'
+   * @default 'start'
    */
   $align?: LayoutAlignment = undefined;
 
   /**
-   * Append-only guard: when `true`, elements may still be ADDED to this
-   * Space, but attempting to remove/relocate an existing child (via the
-   * shared `GameElement.moveToInternal`) throws an actionable Error and
-   * leaves the tree untouched. A PLAIN public field (not `_`-prefixed) so it
-   * rides the generic attribute-serialization loop in
-   * `GameElement.toJSON`/`resolveElementReferences` and survives every
-   * restore path without a dedicated `_restore*` hook. Restore itself never
-   * runs the seal check — `GameElement.fromJSON` rebuilds children via
-   * `addChild`, not `moveToInternal`.
+   * Append-only guard: when `true`, elements may still be added to this Space,
+   * but removing or moving an existing child out of it throws and leaves the
+   * tree untouched. Survives serialization and every restore.
    * @default false
    */
   sealed = false;
@@ -109,18 +103,11 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
   }
 
   /**
-   * Re-parent this Space under a new destination, reusing the shared
-   * `GameElement.moveToInternal` (163-01) so the cycle guards apply exactly
-   * as they do for a Piece.
+   * Re-parent this Space under a new destination, with the same cycle guards
+   * as moving a Piece. Its children stay its children.
    *
-   * This Space's children are NOT re-parented individually — they remain
-   * children of `this` (only `this._t.parent` changes).
-   *
-   * A sealed Space can still be re-parented: `sealed` fences REMOVAL OF A
-   * CHILD from this Space (D22), not this Space's own relocation (D23) —
-   * when this Space itself is moved, `oldParent` in `moveToInternal` is the
-   * grandparent (not this sealed Space), so the D22 guard is correctly inert
-   * here.
+   * A sealed Space can still be re-parented: `sealed` only stops a child
+   * leaving it.
    */
   reparent(destination: GameElement, position?: 'first' | 'last'): void {
     this.moveToInternal(destination, position);
@@ -139,14 +126,10 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
   private _zoneVisibility?: VisibilityState = undefined;
 
   /**
-   * Serialize this Space, including zone visibility for its contents.
-   * Mirrors GameElement's `_visibility?.explicit` special case exactly:
-   * only explicitly-set zone visibility is emitted (the class default set in
-   * a constructor, e.g. Deck's `contentsHidden()`, is naturally re-applied
-   * when a restored instance re-runs its own constructor via
-   * `GameElement.fromJSON`'s `new ElementClass(ctx)` — but any divergence
-   * from that default, or a runtime change via `contentsHidden()` etc, MUST
-   * round-trip explicitly since the class default cannot reproduce it).
+   * Serialize this Space, including zone visibility for its contents. Only
+   * explicitly set zone visibility is written; a default the class constructor
+   * sets (e.g. Deck's `contentsHidden()`) is re-applied when the restored
+   * instance is constructed.
    */
   override toJSON(): ElementJSON {
     const json = super.toJSON();
@@ -156,13 +139,7 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
     return json;
   }
 
-  /**
-   * Internal restore hook for `GameElement.fromJSON` (SEC-01/F1/F7). Not
-   * part of the public API — `_zoneVisibility` stays private; this is the
-   * scoped cross-class accessor (mirrors the codebase's `_t` convention for
-   * framework-internal, cross-class state) that lets the base class restore
-   * it without widening Space's public surface.
-   */
+  /** Internal restore hook for `GameElement.fromJSON`. Not public API. */
   _restoreZoneVisibility(state: VisibilityState): void {
     // A copy: a retained checkpoint may be restored again, so in-place changes must never reach it.
     this._zoneVisibility = copyVisibilityState(state);
@@ -237,12 +214,12 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
    *
    * Shuffling clears the own visibility (`addVisibleTo`, `showToAll`,
    * `showOnlyTo`, and the rest `clearVisibility()` clears) of every element
-   * below this space, so nobody can follow a card through the shuffle (#962).
+   * below this space, so nobody can follow a card through the shuffle.
    * The space's own visibility and its zone visibility are unchanged. Re-apply
    * a grant after shuffling to keep a card revealed.
    *
    * It also reissues every placeholder id a seat knows those elements by, so
-   * no seat can follow a face-down card through the shuffle by its id (#715).
+   * no seat can follow a face-down card through the shuffle by its id.
    *
    * @example
    * ```typescript
@@ -260,9 +237,7 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
     this.shuffleInternal();
   }
 
-  /**
-   * Internal shuffle method called by command executor
-   */
+  /** Same as `shuffle()`. */
   shuffleInternal(): void {
     const random = this._ctx.random;
     if (!random) {

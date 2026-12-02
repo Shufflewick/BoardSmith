@@ -13,8 +13,8 @@ type SnapshotTree = ReturnType<Game['toJSON']>;
 /**
  * Complete game state snapshot for persistence/transmission.
  *
- * It holds the element tree exactly ONCE (#804), in one of two places, and
- * the type admits neither both nor none:
+ * It holds the element tree exactly once, in one of two places, and the type
+ * admits neither both nor none:
  *
  * - `actionCheckpoints`: a runner that keeps checkpoints refreshes the newest
  *   one to the current state on every snapshot, so that entry IS the tree.
@@ -26,23 +26,17 @@ export type GameStateSnapshot = SnapshotFields & (
   | { state: SnapshotTree; actionCheckpoints?: never }
   | {
     state?: never;
-    /** Per-action authoritative checkpoints for undo / debug time-travel, as a
-     *  RETAINED WINDOW over action counts (see `ActionCheckpointWindow`).
-     *  The checkpoint for action count `k` is the LATEST per-action state observed
-     *  while `k` actions were recorded — refreshed on every op so trailing
-     *  pending/selection mutations (e.g. `Piece.putInto` inside a completed pending
-     *  action, recorded in neither command nor action history) are captured at the
-     *  right action-count boundary, though never a pick's (`openPicks`). Undo/rewind restore that entry directly (via
-     *  `GameRunner.fromCheckpoint`) instead of replaying history — replay loses those
-     *  pending mutations and mis-positions the flow.
+    /**
+     * Per-action checkpoints for undo and debug time travel, as a retained window
+     * over action counts (see `ActionCheckpointWindow`). The checkpoint for action
+     * count `k` is the latest state observed while `k` actions were recorded,
+     * refreshed on every op, though never a pick's (`openPicks`). Undo and rewind
+     * restore that entry directly instead of replaying history.
      *
-     *  Each entry is a LEAN `ActionCheckpoint` carrying only the per-action-varying
-     *  state (element tree, flow position, sequence, RNG). The snapshot-wide
-     *  invariants (`gameType`, `seed`, `gameOptions`) and the action-history PREFIX
-     *  are NOT duplicated per entry — they are rehydrated from the enclosing snapshot
-     *  by `GameRunner.fromCheckpoint`. That is what makes a single entry cheap; the
-     *  window's `baseIndex` is what bounds HOW MANY are kept. Maintained by
-     *  `GameRunner`, never nested. Its newest entry is the snapshot's tree. */
+     * Each entry is a lean `ActionCheckpoint`; the snapshot-wide fields and the
+     * action history are read from the enclosing snapshot. Maintained by
+     * `GameRunner`, never nested. Its newest entry is the snapshot's tree.
+     */
     actionCheckpoints: ActionCheckpointWindow;
   }
 );
@@ -55,26 +49,14 @@ interface SnapshotFields {
   gameType: string;
 
   /**
-   * The game's message log — stored ONCE per snapshot, NOT inside `state`.
+   * The game's message log, stored once per snapshot, not inside `state`. Each
+   * checkpoint carries an `ActionCheckpoint.messageCount` watermark instead, so
+   * undo still drops the lines the undone action wrote.
    *
-   * The log used to ride in the element tree, which meant every retained
-   * `ActionCheckpoint` carried its own full copy: persisted state was
-   * `(checkpoints.max + 1) x (model + log)`, and the log is the term that never
-   * stops growing. Measured on a narration-heavy game it reached 95% of
-   * persisted bytes and crossed a 2 MB host ceiling at four seats, with a state
-   * model of only 4 KB.
-   *
-   * As a snapshot-level sibling it is paid for once, so snapshot size is flat in
-   * `checkpoints.max` again. Each checkpoint instead carries an
-   * `ActionCheckpoint.messageCount` watermark — the log length at that
-   * action-count boundary — and `GameRunner.fromCheckpoint` slices this array to
-   * it, so undo still drops the lines the undone action wrote.
-   *
-   * AUDIENCE: this is the UNFILTERED log on every persistence path, and must
-   * stay that way — a filtered copy would silently destroy other seats' history
-   * on the next restore. The one exception is `createSeatSnapshot`'s
-   * redacted clone (the MCTS search sandbox), which filters it through the
-   * same `messageTo` audience gate that redacts the tree.
+   * This is the unfiltered log on every persistence path, and must stay that
+   * way: a filtered copy would destroy other seats' history on the next restore.
+   * Only `createSeatSnapshot`'s redacted clone filters it, through the same
+   * `messageTo` audience gate that redacts the tree.
    */
   messageLog?: MessageEntry[];
 
@@ -94,14 +76,14 @@ interface SnapshotFields {
 
   /**
    * Whether the game is finished and declared a draw (`game.isDraw()`): a
-   * finished game with no winners and no draw is a loss for everyone (#1625).
+   * finished game with no winners and no draw is a loss for everyone.
    * Recorded for the same hosts as `winners`, and likewise not read back.
    */
   draw: boolean;
 
   /**
    * The seats in each finishing place of a finished game (`game.getPlaces()`),
-   * best first, tied seats sharing a place; `places[0]` is `winners` (#1724).
+   * best first, tied seats sharing a place; `places[0]` is `winners`.
    * `[]` while the game is running. Recorded for the same hosts as `winners`,
    * and likewise not read back.
    */
@@ -125,18 +107,18 @@ interface SnapshotFields {
   seed?: string;
 
   /**
-   * The host's instant for the op that took this snapshot, epoch ms (#1532),
-   * so a restore or a bot's search copy reads `game.stepOpenFor()` as that op
-   * did. Absent when the host stamped none. The next op's own stamp replaces it.
+   * The host's instant for the op that took this snapshot, epoch ms, so a
+   * restore or a bot's search copy reads `game.stepOpenFor()` as that op did.
+   * Absent when the host stamped none. The next op's own stamp replaces it.
    */
   now?: number;
 
   /**
    * The host's instant, epoch ms, at which an offer in the views built with
-   * this snapshot goes out of date (#1536): the earliest instant a
-   * `game.stepOpenFor()` read made while building them answers differently.
-   * Absent when no read answered "not yet". The executor sets it once the
-   * views are built; a host runs the `reoffer` op then.
+   * this snapshot goes out of date: the earliest instant a `game.stepOpenFor()`
+   * read made while building them answers differently. Absent when no read
+   * answered "not yet". The executor sets it once the views are built; a host
+   * runs the `reoffer` op then.
    */
   reofferAt?: number;
 
@@ -146,103 +128,79 @@ interface SnapshotFields {
    *  on the next created element and can trip the deletion-detector warning. */
   sequence?: number;
 
-  /** Seeded RNG internal state (`game.getRandomState()`) captured at snapshot
-   *  time. Restored via `game.setRandomState()` so the next `game.random()` draw
-   *  matches the live game exactly. This is what makes `fromSnapshot` fully
-   *  state-authoritative: the RNG position is restored directly instead of being
-   *  re-derived by replaying actions. Required: a snapshot without it would
-   *  deal from the seed again, so restoring one is refused. */
+  /**
+   * Seeded RNG state (`game.getRandomState()`) at snapshot time, restored via
+   * `game.setRandomState()` so the next `game.random()` draw matches the live
+   * game. Required: a snapshot without it would deal from the seed again, so
+   * restoring one is refused.
+   */
   randomState: RandomState;
 
   /** Original constructor options (for full game restoration including custom options like playerConfigs) */
   gameOptions?: Record<string, unknown>;
 
   /**
-   * The durable execute()-barrier fence (UNDO-02, 155-02): the action-history
-   * length at the moment the MOST RECENT `execute()` flow node completed. An
-   * undo/rewind targeting `turnStartActionIndex < executeBarrierIndex` must be
-   * refused -- it would silently roll back a committed, irreversible side
-   * effect (scoring, dealing, revealing hidden info) that `execute()` exists
-   * to run.
-   *
-   * This is the durable REPLACEMENT for `FlowEngine`'s transient
-   * `frame.completed` flag (`engine.ts` `executeExecute`): `frame.completed`
-   * lives on a flow stack frame that does not survive checkpoint restore (a
-   * fresh `FlowEngine` is rebuilt with an empty stack), so it cannot be the
-   * fence on its own. `executeBarrierIndex`, by contrast, is a plain number
-   * persisted as a snapshot sibling of `actionCheckpoints` and re-adopted on
-   * every `fromSnapshot`/`fromCheckpoint` restore -- monotonic within a run,
-   * and clamped to the restore point on `fromCheckpoint` (a barrier ahead of
-   * the rewound timeline no longer applies to it). Absent (older snapshot
-   * predating this field, or a run with no execute() node yet): read as `0`
-   * -- the honest reading of "no barrier was ever recorded", not a compat
-   * shim (project no-back-compat rule).
+   * The action-history length when the most recent `execute()` flow node
+   * completed. An undo or rewind to a turn start before it is refused, since it
+   * would roll back a committed side effect (scoring, dealing, revealing hidden
+   * info). Clamped to the restore point on `fromCheckpoint`. Absent: read as `0`.
    */
   executeBarrierIndex?: number;
 
   /**
-   * Monotonic count of RESTORES this timeline has undergone (undo / rewind /
-   * host-driven restore). Bumped only by the two sanctioned restores —
-   * `GameRunner.fromCheckpoint` and `restoreEarlierSnapshot` — and carried through `getSnapshot`/`fromSnapshot` so it survives the
-   * stateless boundary and a cold restart.
+   * Count of restores this timeline has undergone (undo, rewind, host-driven
+   * restore). Bumped only by `GameRunner.fromCheckpoint` and
+   * `restoreEarlierSnapshot`, and carried through `getSnapshot`/`fromSnapshot`.
    *
-   * After a restore, every element id captured from the old runner is stale.
-   * The host clears its own such state (hint, heatmap, pending selections)
-   * inline (`SnapshotSessionHost.applyMutatingOp`); broadcasting the epoch as
-   * `PlayerGameState.restoreEpoch` lets CLIENTS — which hold exactly the same
-   * kind of state in an open pick's `validElements` — invalidate theirs from a
-   * `!==` comparison instead of deducing it from a rewound `actionCount` (which
-   * only ever sees a restore that moves BACKWARD).
+   * After a restore every element id captured from the old runner is stale. It is
+   * published as `PlayerGameState.restoreEpoch` so clients can drop such state on
+   * a `!==` comparison, which also catches a restore that does not move
+   * `actionCount` backward.
    *
-   * Absent (older snapshot predating this field): read as `0` — no restore
-   * recorded, the honest reading, not a compat shim.
+   * Absent: read as `0`.
    */
   restoreEpoch?: number;
 
   /**
    * How many times each seat took back its own action in a step that undoes
-   * per seat (#1526), keyed by seat. Such an undo restores that seat's part
-   * alone, so only that seat is told: it is published to seat N as
+   * per seat, keyed by seat. Such an undo restores that seat's part alone, so
+   * only that seat is told: it is published to seat N as
    * `restoreEpoch + seatRestoreEpochs[N]`. Never reset, so neither sum ever
    * repeats. Absent: no seat has undone this way.
    */
   seatRestoreEpochs?: Record<string, number>;
 
   /**
-   * Each seat's own undo in the open simultaneous step that undoes per seat
-   * (#1526). Server-side state: no seat or bot copy is sent it. Absent when no
-   * such step is open.
+   * Each seat's own undo in the open simultaneous step that undoes per seat.
+   * Server-side state: no seat or bot copy is sent it. Absent when no such step
+   * is open.
    */
   seatUndo?: SeatUndoState;
 
   /**
-   * Which game this is (#356): minted when a runner begins a new game, and the
-   * same for every snapshot of that game, undo included. Published as
+   * Which game this is: minted when a runner begins a new game, and the same
+   * for every snapshot of that game, undo included. Published as
    * `PlayerGameState.gameInstanceId`; see `GameRunner.gameInstanceId`.
    *
-   * Absent on a snapshot no runner wrote (a hand-built fixture, a saved seed
-   * position from before #356): `fromSnapshot` then names it a new game.
+   * Absent on a snapshot no runner wrote (a hand-built fixture, an old saved
+   * position): `fromSnapshot` then names it a new game.
    */
   gameInstanceId?: string;
 
   /**
-   * CR-02 (159): `originalId -> syntheticId` remap for fungible hidden-zone
-   * children anonymized by `toJSONForPlayer` (populated only when `state` was
-   * built by `createSeatSnapshot`). Carried alongside
-   * `state`/`flowState` so `restoreGame`/`restoreFlowState` can relink an
-   * element-typed flow variable that pointed at a now-hidden element to its
-   * correct redacted placeholder instead of leaving a dead serialized marker.
-   * Present on every redacted snapshot, even when empty, because its presence
-   * is what lets a restore relink a missing element to its concealing ancestor
-   * (#947). Always absent on the un-redacted `createSnapshot` path:
-   * those callers keep real ids throughout, so no remap is ever needed.
+   * `originalId -> syntheticId` remap for fungible hidden-zone children
+   * anonymized by `toJSONForPlayer`, so a restore can relink an element-typed
+   * flow variable that pointed at a now-hidden element to its redacted
+   * placeholder. Present on every redacted snapshot (`createSeatSnapshot`), even
+   * when empty, since its presence is what lets a restore relink a missing
+   * element to its concealing ancestor. Always absent from `createSnapshot`.
    */
   hiddenIdRemap?: Map<number, number>;
 }
 
 /**
- * What one seat's undo takes back in a step that undoes per seat (#1526): how
- * the seat stood before one of its actions.
+ * What one seat's undo takes back in a step that undoes per seat: how the
+ * seat stood before one of its actions.
  */
 export interface SeatUndoEntry {
   /** The seat's `Player` element as `toJSON()` wrote it, as JSON text. */
@@ -252,15 +210,15 @@ export interface SeatUndoEntry {
   /** The absolute log positions of the lines the action wrote to the seat alone. */
   lines: number[];
   /**
-   * How each board element a `.seatUndoable()` action changed stood before it
-   * (#1787), keyed by element id (`root` for the game's own record, `pile`
-   * for the removed elements' list): its JSON with its children's ids in place
-   * of its children, or `null` for one the action created.
+   * How each board element a `.seatUndoable()` action changed stood before it,
+   * keyed by element id (`root` for the game's own record, `pile` for the
+   * removed elements' list): its JSON with its children's ids in place of its
+   * children, or `null` for one the action created.
    */
   board?: Record<string, string | null>;
 }
 
-/** One seat's undo in a step that undoes per seat (#1526). */
+/** One seat's undo in a step that undoes per seat. */
 export interface SeatUndoStack {
   /** Its actions an undo can take back, oldest first. */
   entries: SeatUndoEntry[];
@@ -277,7 +235,7 @@ export interface SeatUndoStack {
  */
 export type SeatUndoFence = 'outside' | 'random' | 'log' | 'animation' | 'board';
 
-/** Every seat's undo in the open step that undoes per seat (#1526). */
+/** Every seat's undo in the open step that undoes per seat. */
 export interface SeatUndoState {
   /** The action count the step opened at: the stacks belong to that step alone. */
   stepStart: number;
@@ -309,10 +267,6 @@ export interface SeatUndoState {
  * A turn longer than `max` actions cannot be undone back to its start: an
  * undo reaching past the retained window is refused (with a message naming
  * the policy) rather than silently replaying or approximating.
- *
- * Defined here — in the engine — rather than next to `GameRunner`, because
- * `GameDefinition.checkpoints` is a field GAMES set, and a published bundle
- * may import only `boardsmith` and `boardsmith/session`. Both re-export it.
  */
 export interface CheckpointPolicy {
   /**
@@ -339,23 +293,16 @@ export interface CheckpointPolicy {
   actionHistory?: 'all' | 'undo';
 }
 
-/**
- * A game's declared undo policy — what undo is allowed to take back.
- *
- * Defined here, alongside `CheckpointPolicy`, for the same reason:
- * `GameDefinition.undo` is a field GAMES set, and a published bundle may import
- * only `boardsmith` and `boardsmith/session`. Both re-export it.
- */
+/** A game's declared undo policy: what undo is allowed to take back. */
 export interface UndoPolicy {
   /**
    * Refuse an undo whose span contains a random draw. Default: `false`.
    *
-   * Undo already restores the RNG position along with the state, so re-doing
-   * the SAME action after an undo cannot re-roll. It is REORDERING that scums:
-   * undo, take a different action first, then take the drawing action again,
-   * and the draw lands on a different generator position. A player alone in a
-   * private session with unlimited undo can repeat that until the draw suits
-   * them, and nobody observes it.
+   * Undo restores the RNG position along with the state, so redoing the same
+   * action cannot re-roll. Reordering can: undo, take a different action first,
+   * then take the drawing action again, and the draw lands on a different
+   * generator position. A player alone with unlimited undo can repeat that
+   * until the draw suits them.
    *
    * ```ts
    * import type { UndoPolicy } from 'boardsmith';
@@ -366,28 +313,21 @@ export interface UndoPolicy {
    * };
    * ```
    *
-   * Set it on any competitive game — above all a persistent world, where one
-   * long-lived shared session IS the world. Each draw then happens exactly once
-   * no matter how the actions around it are ordered: reordering BEFORE a draw
-   * without observing it carries no advantage (the value depends only on the
-   * generator position, which non-drawing actions never move), and observing a
-   * draw fences the rewind.
+   * Set it on any competitive game, above all a persistent world. Each draw then
+   * happens exactly once no matter how the actions around it are ordered.
    *
-   * Deliberately conservative inside a simultaneous step: another seat's draw
-   * since your turn began also fences YOUR undo, because a shared random stream
-   * is precisely what must not be rewound underneath the seats that saw it.
+   * Conservative inside a simultaneous step: another seat's draw since your turn
+   * began also fences your undo.
    */
   fenceRandomRewind?: boolean;
 }
 
 /**
- * A lean per-action checkpoint for authoritative undo / debug time-travel.
+ * A lean per-action checkpoint for undo and debug time travel.
  *
- * Carries ONLY the state that varies per recorded action; the snapshot-wide
- * invariants (`gameType`, `seed`, `gameOptions`, `version`) and the
- * action-history prefix are reconstructed from the enclosing `GameStateSnapshot`
- * when restoring via `GameRunner.fromCheckpoint`. Storing those per entry would
- * make a single snapshot O(N^2) (see `GameStateSnapshot.actionCheckpoints`).
+ * Carries only the state that varies per recorded action; `gameType`, `seed`,
+ * `gameOptions`, `version` and the action-history prefix come from the
+ * enclosing `GameStateSnapshot` when `GameRunner.fromCheckpoint` restores it.
  */
 export interface ActionCheckpoint {
   /** Full element tree state at this action-count boundary (`game.toJSON()`). */
@@ -412,45 +352,23 @@ export interface ActionCheckpoint {
   randomState: RandomState;
 
   /**
-   * The log's ABSOLUTE length at this action-count boundary — entries ever
-   * written, including any since evicted. The watermark that keeps the log
-   * undoable without storing it per entry.
-   *
-   * The log lives once on the enclosing snapshot rather than inside each
-   * checkpoint's tree (see `GameStateSnapshot.messageLog`). Undo must still drop
-   * the lines the undone action wrote, so `GameRunner.fromCheckpoint` resolves
-   * this against `Game#messagesEvicted` to find the boundary in the log as it
-   * stands now. A number per checkpoint instead of an array per checkpoint is
-   * the whole saving.
-   *
-   * ABSOLUTE, not the log's current length (#25). It used to be
-   * `messages.length`, a prefix watermark over an array the engine assumed was
-   * append-only — so a game that pruned its log, as `docs/state-size.md` tells
-   * it to, shifted every later index and made every earlier checkpoint name a
-   * prefix containing lines written after its boundary and missing lines that
-   * existed at it. Counting entries ever written, and tracking how many were
-   * evicted, costs one number per GAME rather than an identity on every line —
-   * which matters in the one system whose problem is that the log grows.
+   * The log's absolute length at this action-count boundary: entries ever
+   * written, including any since evicted. `GameRunner.fromCheckpoint` resolves
+   * it against how many lines have been evicted, so undo drops the lines the
+   * undone action wrote even after the log is pruned (see
+   * `GameStateSnapshot.messageLog`).
    */
   messageCount: number;
 }
 
 /**
- * The RETAINED WINDOW of per-action checkpoints — a contiguous run of action
+ * The retained window of per-action checkpoints: a contiguous run of action
  * counts, not the whole history.
  *
- * A checkpoint is a full copy of the element tree, so keeping one per action for
- * the life of a game makes the snapshot `O(actions x treeSize)`: the tree stops
- * growing, the snapshot never does. By default only the current turn is kept,
- * and a game's `checkpoints: { max }` caps it further (`GameRunnerOptions`) —
- * the window is how the bound is REPRESENTED, so a pruned snapshot pays nothing
- * at all for the dropped range rather than carrying a hole per action.
- *
- * The window is why `baseIndex` exists instead of a plain array: keeping the
- * array and deleting old slots would leave sparse holes that serialize as
- * `null`, quietly making "pruned by policy" indistinguishable from "never
- * captured" at every restore site — the two need different, actionable errors.
- * Read entries through {@link checkpointAt}, never by raw index arithmetic.
+ * By default only the current turn is kept, and a game's `checkpoints: { max }`
+ * caps it further. `baseIndex` keeps a range pruned by policy distinguishable
+ * from one never captured, which need different errors. Read entries through
+ * {@link checkpointAt}, never by raw index arithmetic.
  */
 export interface ActionCheckpointWindow {
   /** The action count `entries[0]` was captured at. */
@@ -461,7 +379,7 @@ export interface ActionCheckpointWindow {
    * Set while seats have picks open at the newest entry's action count:
    * those seats, and the state just before the first of those picks. It
    * replaces that entry once an action is recorded, since each pick refreshes
-   * the newest entry and undo drops an open action (#1796).
+   * the newest entry and undo drops an open action.
    */
   openPicks?: OpenPicks;
 }
@@ -532,7 +450,7 @@ export interface PlayerStateView {
    * How many lines this player could see have been evicted from the front of
    * the log (`game.pruneMessages`): `messages[i]` is this seat's line number
    * `messageOffset + i`. Counts only its own lines, never other seats' private
-   * ones (#903). Absent while zero.
+   * ones. Absent while zero.
    */
   messageOffset?: number;
 
@@ -545,27 +463,24 @@ export interface PlayerStateView {
   /** Winners (if game is complete) */
   winners?: number[];
 
-  /** Static action metadata for the player's available actions (embed/platform
-   *  consumers read this; the dev server builds its own via buildPlayerState).
-   *  Populated by the executor, not by createPlayerView. */
+  /**
+   * Static action metadata for the player's available actions. Set by the
+   * executor, not by `createPlayerView`.
+   */
   actionMetadata?: Record<string, unknown>;
 
   /**
-   * Active tutorial step projected for this player.
-   *
-   * `undefined` when no tutorial is running for this seat. Mirrors
-   * `PlayerGameState.tutorial` (parity hard-rule). Populated by
-   * `createPlayerView` when `game.tutorialProgress.get(seat)?.status === 'running'`.
+   * Active tutorial step for this seat. `undefined` when no tutorial is running
+   * for it. Mirrors `PlayerGameState.tutorial`.
    */
   tutorial?: TutorialStepView;
 
   /**
    * Why each disabled action is disabled, for this seat.
    *
-   * Maps action name → human-readable reason, from the action's own
+   * Maps action name to a human-readable reason, from the action's own
    * `.disabled(ctx)` rule or the active tutorial step's gate. `undefined` when
-   * nothing is disabled. Mirrors `PlayerGameState.disabledActions` (parity
-   * hard-rule).
+   * nothing is disabled. Mirrors `PlayerGameState.disabledActions`.
    */
   disabledActions?: Record<string, string>;
 }
@@ -657,15 +572,15 @@ export function createSnapshot(
 
 /**
  * A snapshot redacted for one seat: what that seat may see and nothing else.
- * It carries no action history (#1167), which would name hidden elements by their real place.
+ * It carries no action history, which would name hidden elements by their real place.
  */
 export type SeatSnapshot = Omit<SnapshotFields, 'actionHistory' | 'actionHistoryBase'> & { actionHistory: []; state: SnapshotTree };
 
 /**
- * Create a REDACTED clone of the game for `seat.forSeat` (`null` for the
- * spectator: public information only), the MCTS bot's search sandbox (bot-02).
- * Reuses `toJSONForPlayer`'s redaction rather than inventing one.
- * `seat.reseed`: the clone's own random seed (see `snapshotRandom`).
+ * Create a redacted clone of the game for `seat.forSeat` (`null` for the
+ * spectator: public information only), the MCTS bot's search sandbox.
+ * Reuses `toJSONForPlayer`'s redaction. `seat.reseed` is the clone's own
+ * random seed, so its draws reveal nothing of the game's own.
  */
 export function createSeatSnapshot(
   game: Game,
@@ -694,10 +609,10 @@ export function createRunnerSnapshot(
 }
 
 /**
- * The element tree `snapshot` holds — the one way to read it (#804).
+ * The element tree `snapshot` holds; the one way to read it.
  *
  * Throws a readable error for a snapshot that holds the tree twice (written by
- * an engine before #804) or not at all, rather than restoring a guess.
+ * an older engine) or not at all, rather than restoring a guess.
  */
 export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
   const window = snapshot.actionCheckpoints;
@@ -718,21 +633,14 @@ export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
 }
 
 /**
- * Create a lean per-action checkpoint for authoritative undo / debug time-travel.
+ * Create a lean per-action checkpoint for undo and debug time travel.
  *
- * Captures ONLY the per-action-varying state (element tree, flow position,
- * sequence counter, RNG position). The snapshot-wide invariants and the
- * action-history prefix are rehydrated from the enclosing snapshot by
- * `GameRunner.fromCheckpoint`, so retaining one of these per action costs one
- * TREE per action rather than the tree-plus-history a full `createSnapshot` per
- * entry would cost.
- *
- * "One tree per action" is cheap per entry and expensive in aggregate: it is
- * still a full copy of the game's state for every action ever taken. Read as
- * "resolved", that phrasing is what let a game reach its host's size ceiling
- * unannounced. What actually bounds it is the retained WINDOW
- * (`ActionCheckpointWindow`) and the game's `checkpoints: { max }` policy —
- * see `docs/state-size.md`.
+ * Captures only the per-action state; the snapshot-wide fields and the
+ * action history are read from the enclosing snapshot by
+ * `GameRunner.fromCheckpoint`. Each is still a full copy of the tree, so the
+ * retained window (`ActionCheckpointWindow`) and the game's
+ * `checkpoints: { max }` policy are what bound the saved size; see
+ * `docs/state-size.md`.
  */
 export function createActionCheckpoint(game: Game): ActionCheckpoint {
   const flowState = game.getFlowState();

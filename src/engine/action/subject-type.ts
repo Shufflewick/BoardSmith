@@ -3,7 +3,7 @@ import { isElement, type GameElement } from '../element/game-element.js';
 import type { PickSubject, PickSubjectType, SubjectRef } from '../../types/protocol.js';
 import type { ActionContext } from './types.js';
 
-/** The most rows a subject first pick may list: a table carries the list in every state push, and a world allows a selection as many. */
+/** The most rows a subject first pick may list. */
 export const MAX_SUBJECT_ROWS = 200;
 
 /** A game element is keyed by its id, so its type takes no key; any other thing needs one. */
@@ -28,8 +28,8 @@ export type SubjectTypeOptions<T, C extends ActionContext = ActionContext> = Key
 
 /**
  * What a pick binds: the types its values are things of, and the thing one
- * value is, or `undefined` when it is none of them. `world` is set by a world
- * action's forwarding, the one caller allowed a thing it cannot name.
+ * value is, or `undefined` when it is none of them. `world` is set only by a
+ * world action's forwarding, which may hold a thing it cannot name.
  */
 export interface SubjectBinding<V, C = ActionContext> {
   readonly types: readonly SubjectType<never, never>[];

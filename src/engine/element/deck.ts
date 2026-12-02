@@ -61,14 +61,13 @@ export class Deck<G extends Game = any, P extends Player = any> extends Space<G,
    * This is a convenience method that combines `first()` + `putInto()` for the
    * common pattern of drawing cards to a player's hand or another space.
    *
-   * Name the class you expect to draw to get it back typed. Without it you get
-   * `Piece[]`, because that is all the deck can promise: `drawTo` takes whatever
-   * is on top, and only the class you pass makes it check.
+   * Name the class you expect to draw to get it back typed; the deck then draws
+   * only pieces of that class, skipping any others. Without it you get
+   * `Piece[]`, drawn from the top whatever they are.
    *
-   * @param destination - Where to put the drawn cards
    * @param count - Number of cards to draw (default: 1)
    * @param elementClass - Class to draw, e.g. `Card`. Omit to draw any `Piece`.
-   * @returns Array of drawn pieces (may be fewer than count if deck runs out)
+   * @returns The drawn pieces (may be fewer than count if the deck runs out)
    *
    * @example
    * ```ts

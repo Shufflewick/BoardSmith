@@ -12,15 +12,12 @@ export type SerializedReference =
   | { __playerRef: number };
 
 /**
- * Serialize an action with its arguments. The arguments are written by
- * `encodeValue`, the codec element attributes use (#497).
+ * Serialize an action with its arguments. The arguments are written by `encodeValue`, the codec
+ * element attributes use.
  *
- * Deliberately stamps NO timestamp (#54). This entry goes straight into
- * `actionHistory`, which is engine-owned state that a snapshot serializes and a
- * replay compares: a clock reading here makes two runs of the same seed produce
- * byte-different output, which is the non-determinism the engine's own lint
- * rules forbid game code from introducing. A host that wants to know when a
- * move was made records that itself, outside the game's state.
+ * Stamps no timestamp: the entry goes into `actionHistory`, which a snapshot serializes and a
+ * replay compares, so two runs of the same seed must produce identical output. A host that wants to
+ * know when a move was made records that itself, outside the game's state.
  */
 export function serializeAction(
   actionName: string,

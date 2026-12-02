@@ -49,7 +49,7 @@ export function sequence<G extends Game = Game>(...steps: FlowNode<G>[]): FlowNo
  *     do: eachPlayer({ do: actionStep({ actions: ['attack', 'defend'] }) })
  *   }),
  *   phase('income', {
- *     do: execute({ fn: ctx => ctx.game.distributeIncome() })
+ *     do: execute(ctx => ctx.game.distributeIncome())
  *   })
  * )
  * ```
@@ -240,14 +240,11 @@ export function actionStep<G extends Game = Game>(config: ActionStepConfig<G>): 
  *
  * ## The default `allDone` only counts seats that could act when the step opened
  *
- * On entry the step builds an AWAITING SET: every seat with at least one
- * available action. A seat with none is not added. The default completion rule
- * is "every AWAITING seat is done" — so a seat whose action is *temporarily*
- * unavailable was never in the set, is never waited for, and is skipped
- * silently. The step ends early rather than erroring.
- *
- * That is correct for a discard step ("no legal discard" means "nothing to
- * do"). It is wrong for any design where a seat can have no legal move for a
+ * On entry the step builds an awaiting set: every seat with at least one
+ * available action. The default completion rule is "every awaiting seat is
+ * done", so a seat whose action is temporarily unavailable is never waited for,
+ * and the step can end early without an error. That is right for a discard
+ * step and wrong for any design where a seat can have no legal move for a
  * moment and must still act before the round ends.
  *
  * **If seats in your game can temporarily have no legal move, pass an explicit
@@ -262,24 +259,18 @@ export function actionStep<G extends Game = Game>(config: ActionStepConfig<G>): 
  * ```
  *
  * A custom `allDone` is authoritative: the step stays open while it returns
- * `false` even with no eligible actor (the engine warns in dev, because that
- * state is indistinguishable from a deadlock).
+ * `false` even with no eligible actor (the engine warns in dev).
  *
- * Every seat's offer is worked out again whenever any seat's action settles
- * (#1551), so a seat another seat's move gives a legal action joins the set,
- * and one whose action another seat's move ended is no longer offered it. A
- * change made outside any action admits nobody until
- * `game.refreshAwaitingActions()` (`resume` for a seat outside the set is
- * rejected with "Player N is not awaiting action"), so there `allDone` turns a
- * silent wrong answer into a visible stall. To let the seat act, keep its
- * action AVAILABLE and enforce "not yet" via `playerDone` (preferred — the
- * participant list then matches the round's real membership), or re-enter the
- * step (e.g. inside a `loop`), which rebuilds the list.
+ * Every seat's offer is worked out again whenever any seat's action settles,
+ * so a seat another seat's move gives a legal action joins the set. A change
+ * made outside any action admits nobody until `game.refreshAwaitingActions()`
+ * (`resume` for a seat outside the set is rejected with "Player N is not
+ * awaiting action"). To let a seat act later, keep its action available and
+ * enforce "not yet" via `playerDone` (preferred), or re-enter the step (e.g.
+ * inside a `loop`), which rebuilds the set.
  *
- * @param config.playerDone - Per-seat completion.
- * @param config.skipPlayer - Exclude a seat from the step entirely.
  * @param config.allDone - Round-level completion. Defaults to "every awaiting
- *   seat is done" — see above before relying on it.
+ *   seat is done"; see above before relying on it.
  * @param config.timed - The host closes the step when the table's time per
  *   turn runs out, with the game's `idleAction`; see {@link ActionStepConfig.timed}.
  *
@@ -377,15 +368,14 @@ export function ifThen<G extends Game = Game>(config: IfConfig<G>): FlowNode<G> 
  * )
  * ```
  *
- * ## Undo (UNDO-02)
+ * ## Undo
  *
- * By default this step is UNDO-TRANSPARENT: undo and rewind may cross it,
- * because everything it touches is game state and a checkpoint restore
- * reproduces that state exactly.
+ * By default undo and rewind may cross this step, because everything it
+ * touches is game state and a checkpoint restore reproduces that state exactly.
  *
  * Pass `{ irreversible: true }` when the step commits something a restore
- * cannot honestly take back — above all, information reaching a human (dealing
- * or revealing hidden cards, showing a secret role). That FENCES undo/rewind:
+ * cannot honestly take back: above all, information reaching a human (dealing
+ * or revealing hidden cards, showing a secret role). That fences undo/rewind:
  * no restore may target an action before it.
  *
  * @example
@@ -397,7 +387,6 @@ export function ifThen<G extends Game = Game>(config: IfConfig<G>): FlowNode<G> 
  * execute((ctx) => ctx.game.deck.deal(ctx.game.players, 7), { irreversible: true })
  * ```
  *
- * @param fn - The side effect to run
  * @param options.irreversible - Fence undo/rewind at this point. Default false.
  *   See {@link ExecuteConfig.irreversible} for how to decide.
  */

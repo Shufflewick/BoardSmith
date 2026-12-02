@@ -18,7 +18,6 @@ export class Piece<G extends Game = any, P extends Player = any> extends GameEle
    *
    * The piece is removed from its current parent and added to the destination.
    *
-   * @param destination - The Space or Piece to move into
    * @param options.position - Where to insert: 'first' (top/front) or 'last' (bottom/back).
    *                           Default depends on destination's order mode.
    *

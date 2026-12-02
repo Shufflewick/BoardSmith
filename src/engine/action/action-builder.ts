@@ -34,7 +34,7 @@ type NoArgs = Record<never, never>;
  * The context of a callback that runs while the action is being filled in: a
  * pick's `prompt`, `choices`, `filter`, `display`, `disabled` and the like, and
  * the action's `condition` and `disabled`. `ctx.args` holds the picks declared
- * before it (#626), each possibly absent, because the engine also evaluates
+ * before it, each possibly absent, because the engine also evaluates
  * these with nothing picked, to decide whether the action is offered at all.
  * A pick's `validate`, the action's `validate` and `execute` run with the picks
  * made, so their `ctx.args` is typed exactly as their `args` is.
@@ -47,22 +47,12 @@ type PickContext<G extends Game, A extends Record<string, unknown>> = ActionCont
  * `O` is the selection's `optional` option: a pick declared optional can be
  * skipped, and a skipped pick is absent, so `AddArg<A, 'card', Card, true>`
  * (or any skip label) produces `A & { card?: Card }`.
- *
- * Every selection method mutates `this.definition` and then returns `this`
- * re-typed with the wider args record. That re-type is a LOAD-BEARING cast, and
- * the same one in all five methods: the builder is one object whose static type
- * grows as the chain proceeds, and TypeScript has no way to say "the same
- * instance, now with one more arg" — `A` is an unresolved type parameter, so
- * `Action<G, A>` and `Action<G, AddArg<A, K, T>>` are unrelated to it. The cast
- * is a single assertion rather than the `as unknown as` it used to be, so the
- * two sides still have to be comparable: a change to the class's shape breaks
- * it instead of passing through.
  */
 export type AddArg<A, K extends string, T, O = false> = A & ([O] extends [false] ? { [P in K]: T } : { [P in K]?: T });
 
 /**
  * A selection's per-choice `disabled` rule, and the work every call of it
- * shares within one evaluation of the choices (#334).
+ * shares within one evaluation of the choices.
  *
  * `prepare` runs once each time the engine evaluates the choices, before the
  * first `disabled` call, and what it returns is `disabled`'s third argument. It
@@ -73,16 +63,18 @@ export type AddArg<A, K extends string, T, O = false> = A & ([O] extends [false]
 type DisabledOptions<G extends Game, A extends Record<string, unknown>, T, P> = {
   /** Work shared by every `disabled` call of one evaluation; its result is `disabled`'s `prepared`. */
   prepare?: (context: PickContext<G, A>) => P;
-  /** Check if a choice should be disabled. Returns reason string or false; the reason is not shown for a card the player cannot see, or while `args` holds one (#1293). */
+  /**
+   * Check if a choice should be disabled. Returns reason string or false; the reason is not shown
+   * for a card the player cannot see, or while `args` holds one.
+   */
   disabled?: (choice: T, context: PickContext<G, A>, prepared: P) => string | false;
   /**
-   * The player-facing refusal for a submitted value that is no longer listed
-   * (#393). `value` is what was submitted: a choice's value; for an element,
-   * the element if it still exists and the player can see it, otherwise the
-   * id the player knows it by, or `undefined` for an id the player may no
-   * longer use (#1205, #1293). Without it, or while `args` holds a card the
-   * player cannot see, the player reads a plain default and the engine's
-   * detail goes to the dev log.
+   * The player-facing refusal for a submitted value that is no longer listed.
+   * `value` is what was submitted: a choice's value; for an element, the element
+   * if it still exists and the player can see it, otherwise the id the player
+   * knows it by, or `undefined` for an id the player may no longer use. Without
+   * it, or while `args` holds a card the player cannot see, the player reads a
+   * plain default and the engine's detail goes to the dev log.
    */
   unavailable?: (value: unknown, context: PickContext<G, A>) => string;
 };
@@ -152,9 +144,9 @@ function assertBindsOneValue(
  *
  * `T` is the type of one entry in `choices`; every callback after `choices`
  * receives `ChoiceValue<T>`, the value the engine delivers: a `{ value, label? }`
- * choice's `value`, and any other choice itself (#509). `validate`
+ * choice's `value`, and any other choice itself. `validate`
  * judges the whole pick, so it receives `V`: the array, for a
- * `multiSelect` or `orderedList` (#627). `O` is the declared `optional`.
+ * `multiSelect` or `orderedList`. `O` is the declared `optional`.
  */
 type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, V = ChoiceValue<T>> = AutoFillRule & {
   prompt?: string | ((context: PickContext<G, A>) => string);
@@ -170,10 +162,13 @@ type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, 
    * The Action Panel category a choice sits under, as a path of labels,
    * outermost first, the way `.group()` places an action: `['Vehicles', 'Heavy']`.
    * `[]` leaves it at the top level. Only arranges buttons; not on a
-   * `multiSelect` or `orderedList` pick (#1439).
+   * `multiSelect` or `orderedList` pick.
    */
   group?: (choice: ChoiceValue<T>) => readonly string[];
-  /** The subject type a choice is a thing of: `PACKS`, or `PACKS.of((value, ctx) => thing)` (#1640). Not on a pick that takes several values. */
+  /**
+   * The subject type a choice is a thing of: `PACKS`, or `PACKS.of((value, ctx) => thing)`. Not on
+   * a pick that takes several values.
+   */
   subject?: SubjectBinding<ChoiceValue<T>, ActionContext<G>>;
   optional?: O;
   /** `args` holds the picks declared before this one. */
@@ -196,7 +191,7 @@ type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, 
    */
   multiSelect?: CountOption<G, A, MultiSelectConfig>;
   /**
-   * Ask for an ORDERED, REPEATABLE list rather than a set (#249): the value
+   * Ask for an ORDERED, REPEATABLE list rather than a set: the value
    * is an array in the order the player built it, one identity may appear
    * more than once, and `min`/`max` count ENTRIES. Mutually exclusive with
    * `multiSelect`.
@@ -242,9 +237,9 @@ type ChooseElementOptions<G extends Game, A extends Record<string, unknown>, T e
    * candidate list too, so a label can disambiguate against its siblings.
    */
   display?: (element: T, context: PickContext<G, A>, allElements: T[]) => string;
-  /** The Action Panel category an element sits under, as `group` on `chooseFrom` (#1439). */
+  /** The Action Panel category an element sits under, as `group` on `chooseFrom`. */
   group?: (element: T, context: PickContext<G, A>) => readonly string[];
-  /** The subject type an element is a thing of, as `subject` on `chooseFrom` (#1640). */
+  /** The subject type an element is a thing of, as `subject` on `chooseFrom`. */
   subject?: SubjectBinding<T, ActionContext<G>>;
   /** Get board element reference for highlighting */
   boardRef?: (element: T, context: PickContext<G, A>) => ElementRef;
@@ -258,11 +253,6 @@ type ChooseElementOptions<G extends Game, A extends Record<string, unknown>, T e
 
 /**
  * Builder class for creating game actions with a fluent API.
- *
- * Actions represent high-level player operations (game-specific, user-facing).
- * They generate low-level Commands internally to modify game state.
- *
- * @see {@link ../../ARCHITECTURE.md} for the Actions vs Commands architecture explanation
  *
  * @example
  * ```typescript
@@ -386,9 +376,6 @@ export class Action<
    *
    * All predicates must return true for the action to be available.
    *
-   * @param config - Object with labeled predicates
-   * @returns The builder for chaining
-   *
    * @example
    * ```typescript
    * Action.create('playCard')
@@ -410,22 +397,19 @@ export class Action<
    * Offer this action, but greyed out, WITH the reason why.
    *
    * Return a reason string to disable the action's button, or `false` to leave
-   * it enabled. The reason is not optional — the only way to disable an action
-   * is to say why, so a player never meets a dead button with no explanation.
-   * The string is shown on hover/focus and read by screen readers.
+   * it enabled. The only way to disable an action is to say why, so a player
+   * never meets a dead button with no explanation. The string is shown on
+   * hover/focus and read by screen readers.
    *
    * Choose between this and `.condition()`:
-   * - `.condition()` — the action is IRRELEVANT here, so it vanishes from the
+   * - `.condition()`: the action is IRRELEVANT here, so it vanishes from the
    *   panel entirely (playing a card during someone else's turn).
-   * - `.disabled()` — the action is relevant but currently blocked, and the
+   * - `.disabled()`: the action is relevant but currently blocked, and the
    *   player would otherwise wonder why (Build, while two wood short).
    *
    * Evaluated at availability time with EMPTY args, exactly like `.condition()`.
    * A rule that needs the resolved selections belongs in `.validate()`.
    * Enforced server-side: submitting a disabled action is refused with its reason.
-   *
-   * @param fn - Returns the reason the action is blocked, or `false` when it is not
-   * @returns The builder for chaining
    *
    * @example
    * ```typescript
@@ -449,8 +433,8 @@ export class Action<
    * This is the place for a rule that spans selections and needs to explain
    * itself. Use it instead of:
    * - `.condition()`, which decides whether the action is OFFERED and never
-   *   sees picks in `ctx.args`, at availability or at submit (#772), and a
-   *   failing condition cannot carry a custom message.
+   *   sees picks in `ctx.args`, at availability or at submit, and a failing
+   *   condition cannot carry a custom message.
    * - a per-selection `validate`, which can only see the args collected so far,
    *   does not run when an optional selection is skipped, and has nowhere to
    *   live on an action with no selections.
@@ -458,11 +442,8 @@ export class Action<
    *   action has already been dispatched and the handler may have mutated state.
    *
    * Return `true` to allow, `false` to refuse generically, or a string to refuse
-   * WITH that message shown to the player. (Same contract as a selection's
-   * `validate` — one rule for both, on purpose.)
-   *
-   * @param fn - Predicate over the fully-resolved args
-   * @returns The builder for chaining
+   * WITH that message shown to the player, the same contract as a selection's
+   * `validate`.
    *
    * @example
    * ```typescript
@@ -501,7 +482,7 @@ export class Action<
 
   /**
    * In a simultaneous step declared `seatUndo: true`, let the seat take this
-   * action back on its own although it changes the shared board (#1787): the
+   * action back on its own although it changes the shared board: the
    * undo puts back every element it changed, and leaves the other seats'
    * changes as they are. Its undo stops once another seat's action changes an
    * element this one changed, or picks one. Declare it only when no other
@@ -518,16 +499,16 @@ export class Action<
 
   /**
    * Mark this action as manual: the shell will NOT play it for the player.
-   * The player takes the beat themselves — by tapping the action's button in
+   * The player takes the beat themselves, by tapping the action's button in
    * the default Action Panel, or a control the game wires up in a custom board
    * UI. Use for actions like a draw, where the move should never be silently
    * played.
    *
    * - Sole *no-selection* action: the shell does not auto-execute it.
    * - Action *with selections*: the shell still auto-*starts* it (surfaces its
-   *   prompt), but does NOT auto-fill a single enabled choice — so it never
+   *   prompt), but does NOT auto-fill a single enabled choice, so it never
    *   silently auto-executes. The player picks every choice deliberately; their
-   *   final pick is what completes the action (AUTOEXEC-01 / F-02).
+   *   final pick is what completes the action.
    */
   manual(): this {
     this.refuseIfFinished('manual');
@@ -537,7 +518,7 @@ export class Action<
 
   /**
    * Say this action is about things it never picks, or picks only later or as
-   * typed text, so the Action Panel offers it under them (#1640):
+   * typed text, so the Action Panel offers it under them:
    * `.about(TOWERS, (ctx) => [ctx.game.warCollege])`. Return `[]` when it is
    * about nothing now. A thing the seat cannot see is left out.
    */
@@ -560,29 +541,16 @@ export class Action<
    *
    * Use it for a move a player cannot take back: eliminating their own piece,
    * conceding, razing something, spending a one-time resource for good. Do not
-   * use it for merely expensive or merely bad moves -- a bar where half the
-   * buttons are marked warns about nothing.
-   *
-   * ## What it draws
+   * use it for merely expensive or merely bad moves.
    *
    * The button is painted from `--bsg-destructive-surface` / `--bsg-destructive-ink`
-   * instead of the accent, AND carries an inset ring, a marker glyph and a
-   * screen-reader label. The warning is deliberately not colour alone: a player
-   * who cannot separate the hues still sees a differently shaped button and
-   * still hears "Destructive action."
+   * and carries an inset ring, a marker glyph and a screen-reader label, so the
+   * warning is not colour alone.
    *
-   * ## What it does NOT change
-   *
-   * Availability, validation, ordering and execution are all untouched, and a
-   * destructive action is confirmed exactly as much as it was before -- if the
-   * move needs a confirmation step, the game still writes one. This makes the
-   * button look like what it does; it does not make it safe.
-   *
-   * A custom board reads the same flag off the same metadata
-   * (`actionMetadata[name].destructive`), so the two surfaces cannot disagree
-   * about which verb is the dangerous one.
-   *
-   * @returns The builder for chaining
+   * Availability, validation, ordering and execution are unchanged, and it adds
+   * no confirmation: if the move needs a confirmation step, the game still
+   * writes one. A custom board reads the same flag from
+   * `actionMetadata[name].destructive`.
    */
   destructive(): this {
     this.refuseIfFinished('destructive');
@@ -672,12 +640,10 @@ export class Action<
    * Lower sorts earlier. An action that declares no order sorts as `0`, so a
    * negative order means "before everything I did not think about" and a
    * positive one "after"; ties keep the order the actions became available in.
-   * A GROUP sits where its lowest-ordered member sits, which is why there is no
-   * separate order to declare for a group -- and therefore no way for two of
-   * its members to disagree about where it goes.
+   * A group sits where its lowest-ordered member sits, so a group has no order
+   * of its own to declare.
    *
-   * @param order - Sort key; any finite number, so fractions can slot between
-   * @returns The builder for chaining
+   * @param order - Any finite number, so fractions can slot between
    */
   order(order: number): this {
     this.refuseIfFinished('order');
@@ -698,23 +664,15 @@ export class Action<
    * For selecting game elements, use {@link chooseElement} (one) or
    * {@link chooseElements} (many) instead.
    *
-   * @param name - Argument name that will be passed to the execute handler
-   * @param options - Configuration for the choice selection
    * @param options.prompt - User-facing prompt text, or a function evaluated
    *   against the current game state each time the pick is rendered
-   * @param options.choices - Static array or function returning available choices.
-   *   A choice is a value, or `{ value, label }` to give the value its own label;
-   *   every callback, and `execute`, receives the value either way
+   * @param options.choices - A choice is a value, or `{ value, label }` to give the value
+   *   its own label; every callback, and `execute`, receives the value either way
    * @param options.display - Label for each choice that brings no label of its own
    * @param options.optional - If true, player can skip this selection. A string skips
    *   too, and is used as the Skip button's label.
-   * @param options.validate - Custom validation function
-   * @param options.boardRefs - Get board element references for highlighting
-   * @param options.filterBy - Filter choices based on a previous selection value
-   * @param options.dependsOn - Name of previous selection this depends on
-   * @param options.multiSelect - Enable multi-select with checkboxes; the value is an array
-   * @param options.orderedList - Ask for an ordered, repeatable list; the value is an array
-   * @returns The builder for chaining
+   * @param options.multiSelect - Checkboxes; the value is an array
+   * @param options.orderedList - An ordered, repeatable list; the value is an array
    *
    * @example
    * ```typescript
@@ -805,7 +763,7 @@ export class Action<
    * Two ways to say which elements are selectable (pick one):
    * - **Board pattern**: `elementClass` + optional `from` + `filter`. Searches
    *   the board (or a container) and lets the player click matching elements.
-   * - **Precomputed pattern**: `elements` — a ready-made array (or function
+   * - **Precomputed pattern**: `elements`: a ready-made array (or function
    *   returning one). Use when you already have the exact list of candidates.
    *
    * Value encoding is the same either way: values are element IDs (numbers),
@@ -813,21 +771,11 @@ export class Action<
    * and the execute handler receives the resolved Element object. Display
    * names auto-disambiguate (e.g., "Guards #1", "Guards #2").
    *
-   * @param name - Argument name that will be passed to the execute handler
-   * @param options - Configuration for the element selection
    * @param options.prompt - User-facing prompt text, or a function evaluated
    *   against the current game state each time the pick is rendered
-   * @param options.elementClass - Filter to specific element types (e.g., Card, Piece)
    * @param options.from - Container element to select from (defaults to game board)
-   * @param options.filter - Additional filter function for elements
-   * @param options.elements - Precomputed array (or function) of candidates
    * @param options.optional - If true, player can skip this selection. A string skips
    *   too, and is used as the Skip button's label.
-   * @param options.validate - Custom validation function
-   * @param options.display - Display function for elements (for UI buttons)
-   * @param options.boardRef - Get board element reference for highlighting
-   * @param options.dependsOn - Name of previous selection this depends on
-   * @returns The builder for chaining
    *
    * @example
    * ```typescript
@@ -901,19 +849,10 @@ export class Action<
    * Value encoding matches {@link chooseElement}: the wire values are element
    * IDs, and custom UIs send IDs directly.
    *
-   * @param name - Argument name that will be passed to the execute handler
-   * @param options - Configuration for the element selection
    * @param options.prompt - User-facing prompt text, or a function evaluated
    *   against the current game state each time the pick is rendered
-   * @param options.elements - Elements to choose from (array or function)
-   * @param options.multiSelect - Count bound (number = max, or `{ min, max }`)
    * @param options.optional - If true, player can skip this selection. A string skips
    *   too, and is used as the Skip button's label.
-   * @param options.validate - Custom validation function
-   * @param options.display - Display function for elements (for UI buttons)
-   * @param options.boardRef - Get board element reference for highlighting
-   * @param options.dependsOn - Name of previous selection this depends on
-   * @returns The builder for chaining
    *
    * @example
    * ```typescript
@@ -943,8 +882,8 @@ export class Action<
        */
       multiSelect?: CountOption<G, A, MultiSelectConfig>;
       /**
-       * Custom display function. If not provided, uses element.name with
-       * automatic disambiguation when multiple elements have the same name.
+       * Custom display function. If not provided, uses the element's notation or
+       * name, numbered when several elements share it.
        */
       display?: (element: T, context: PickContext<G, A>, allElements: T[]) => string;
       optional?: O;
@@ -985,44 +924,36 @@ export class Action<
   /**
    * Add a text input selection for free-form string input.
    *
-   * **Every text selection is length-bounded.** Player-authored text goes into
-   * the element tree, which is copied into every retained undo checkpoint AND
-   * every per-seat player view — so an unbounded field is multiplied by the
-   * game's action count and its seat count (see `docs/state-size.md`). If you
-   * do not set `maxLength`, {@link DEFAULT_TEXT_MAX_LENGTH} is applied; set
-   * your own, lower, bound whenever you know the real one.
+   * **Every text selection is length-bounded.** Player-authored text is copied
+   * into every retained undo checkpoint and every per-seat player view (see
+   * `docs/state-size.md`). If you do not set `maxLength`,
+   * {@link DEFAULT_TEXT_MAX_LENGTH} is applied; set your own, lower, bound
+   * whenever you know the real one.
    *
-   * **What no text may contain (#394).** Control characters (C0, DEL, C1) and
+   * **What no text may contain.** Control characters (C0, DEL, C1) and
    * unpaired UTF-16 surrogates are refused, with a sentence the player can act
-   * on; a `multiline` field admits line feed and tab. See `text-rules.ts`.
+   * on; a `multiline` field admits line feed and tab.
    *
    * **Bounding length is not sanitization.** The engine validates length and
    * `pattern`/`validate`; it does not escape anything. Text a player types is
    * rendered in other players' clients, so for anything but free prose supply
    * a `pattern` (or `validate`) that admits only what your game means to allow.
    *
-   * @param name - Argument name that will be passed to the execute handler
-   * @param options - Configuration for the text input
    * @param options.prompt - User-facing prompt text, or a function evaluated
    *   against the current game state each time the pick is rendered
    * @param options.pattern - `{ regex, message }`: the regex the input must
    *   match, and the sentence the player is shown when it does not. The g and
-   *   y flags are refused: they make the regex stateful between entries
-   * @param options.minLength - Minimum required string length
-   * @param options.maxLength - Maximum allowed string length. Default: {@link DEFAULT_TEXT_MAX_LENGTH}
+   *   y flags are refused
+   * @param options.maxLength - Default: {@link DEFAULT_TEXT_MAX_LENGTH}
    * @param options.maxBytes - The most UTF-8 bytes the text may add to a world
    *   partition, measured as the partition store measures it. A positive
    *   integer. Without it, `maxLength` bounds the bytes at three times itself
-   * @param options.multiline - Draw the field as a resizable box rather than a
-   *   single line, with a character count and an explicit submit button so
-   *   Enter inserts a newline. Presentation only: the value, the bounds and the
-   *   validation are identical either way. Reach for it when the text is prose
-   *   the player must read back as well as write -- a description a player
-   *   cannot see four words of at a time is one they cannot review.
+   * @param options.multiline - Draw the field as a resizable box with a
+   *   character count and an explicit submit button, so Enter inserts a newline.
+   *   Presentation only: the value, the bounds and the validation are identical
+   *   either way.
    * @param options.optional - If true, player can skip this selection. A string skips
    *   too, and is used as the Skip button's label.
-   * @param options.validate - Custom validation function
-   * @returns The builder for chaining
    *
    * @example
    * ```typescript
@@ -1060,7 +991,7 @@ export class Action<
       maxLength?: number;
       maxBytes?: number;
       multiline?: boolean;
-      /** The text names a thing of this type that no list may show, such as a hidden survivor (#1640). */
+      /** The text names a thing of this type that no list may show, such as a hidden survivor. */
       subject?: SubjectType<string, C>;
       optional?: O;
       validate?: (value: string, args: A, context: ActionContext<G, A>) => boolean | string;
@@ -1099,23 +1030,16 @@ export class Action<
   /**
    * Add a number input selection for numeric values.
    *
-   * @param name - Argument name that will be passed to the execute handler
-   * @param options - Configuration for the number input
    * @param options.prompt - User-facing prompt text, or a function evaluated
    *   against the current game state each time the pick is rendered
-   * @param options.min - Minimum allowed value
-   * @param options.max - Maximum allowed value
-   * @param options.integer - If true, only whole numbers are allowed
-   * @param options.initial - The value the field opens on (#258). Refused at
+   * @param options.initial - The value the field opens on. Refused at
    *   declaration time if this pick's own min/max/integer would reject it.
-   * @param options.display - What the value the player is on means (#258), the
+   * @param options.display - What the value the player is on means, the
    *   numeric twin of the choice kinds' `display`. Evaluated once per value in
    *   the range and shipped with the pick, so the range must be enumerable:
    *   min, max and `integer: true`, within `MAX_LABELLED_NUMBER_VALUES`.
    * @param options.optional - If true, player can skip this selection. A string skips
    *   too, and is used as the Skip button's label.
-   * @param options.validate - Custom validation function
-   * @returns The builder for chaining
    *
    * @example
    * ```typescript
@@ -1187,7 +1111,6 @@ export class Action<
    * all selection values as resolved args (elements are actual Element objects,
    * not IDs) and the action context.
    *
-   * @param fn - Handler function that executes the action logic
    * @returns The completed action definition (not the builder)
    *
    * @example
@@ -1216,11 +1139,8 @@ export class Action<
   /**
    * Get the built definition (without execute, for inspection).
    *
-   * The returned definition is still flagged `handlerless` if `.execute(fn)`
-   * was never called — `Game#registerAction()` rejects handler-less
-   * definitions at registration time (ENG-08). `.build()` remains useful for
-   * inspecting a chain (e.g. in tests), but its result must not be registered
-   * as-is unless the chain later calls `.execute(fn)`.
+   * Unless the chain later calls `.execute(fn)`, the definition is flagged
+   * `handlerless` and `Game#registerAction()` refuses it.
    */
   build(): ActionDefinition {
     return this.definition;

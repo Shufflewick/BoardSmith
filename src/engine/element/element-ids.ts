@@ -11,14 +11,17 @@ export const WORLD_ELEMENT_ID_SPACE = 2 ** 48;
 export interface ElementIds {
   /** The id for creation-counter value `cursor`. Never the same for two cursors. */
   mint(cursor: number): number;
-  /** Seat `seat`'s placeholder for `token`, an id-space value: negative, and never the same for two tokens (#715). */
+  /**
+   * Seat `seat`'s placeholder for `token`, an id-space value: negative, and never the same for two
+   * tokens.
+   */
   placeholder(seat: number, token: number): number;
   /** The token behind `placeholder` for seat `seat`, or undefined when no token makes that number. */
   tokenOf(seat: number, placeholder: number): number | undefined;
 }
 
 /**
- * A world's ids, which can also be read back to the counter (#482).
+ * A world's ids, which can also be read back to the counter.
  *
  * A world's allocation stamp and its construction floor are counter values,
  * and a world adopts ids that were minted by an earlier process, so it has to
@@ -121,14 +124,14 @@ export function mintElementIdKey(): string {
 }
 
 /**
- * A fresh WORLD element id key, for a host to mint ONCE, when it creates a
- * world, and store with that world for as long as the world lives (#482).
+ * A fresh world element id key, for a host to mint once, when it creates a
+ * world, and store with that world for as long as the world lives.
  *
- * The engine never calls this for a world on its own: a key minted on a wake
- * instead of read back from storage would turn every stored id into a number
- * nothing can read. Keep it as secret as the world's stored partitions, and
- * never send it to a client: whoever holds it can read every id a seat sees
- * back into the count of elements created anywhere in the world.
+ * A key minted again on a wake instead of read back from storage would turn
+ * every stored id into a number nothing can read. Keep it as secret as the
+ * world's stored partitions, and never send it to a client: whoever holds it
+ * can read every id a seat sees back into the count of elements created
+ * anywhere in the world.
  */
 export function mintWorldElementIdKey(): string {
   return secureRandomHex(

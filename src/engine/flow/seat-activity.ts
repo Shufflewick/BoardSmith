@@ -13,7 +13,7 @@ export interface SeatActivityState {
   /** Per-seat state during a simultaneous step. */
   awaitingPlayers?: Array<{
     playerIndex: number;
-    /** Absent from another seat's entry in a client's view (#778). */
+    /** Absent from another seat's entry in a client's view. */
     availableActions?: string[];
     completed: boolean;
   }>;
@@ -32,24 +32,16 @@ export interface SeatActivityState {
 /**
  * The seats of the current round, in the order they will act.
  *
- * `eachPlayer` resolves its running order ONCE per round — applying
- * `direction`, `startingPlayer`, and `filter` — and parks the result in its
- * frame as `eligibleSeats` (see `engine.ts`, `executeEachPlayer`). That array is
- * the game's real turn order, and it is already serialized to every client.
- * This reads it back rather than re-deriving one.
+ * Reads back the running order `eachPlayer` resolved for the round (after `direction`,
+ * `startingPlayer` and `filter`) rather than re-deriving one. Nested `eachPlayer` frames resolve to
+ * the innermost one.
  *
- * Do NOT confuse this with `Game.nextAfter()`, which is a SEAT successor. For
- * any game whose turn order is not seat order — a rotating dealer, a reversed
- * round, a rank-ordered co-op — the two give different answers, and this one is
- * the order the flow will actually take.
+ * Not the same as `Game.nextAfter()`, which is a seat successor: when turn order is not seat order,
+ * this is the order the flow will take.
  *
- * Nested `eachPlayer` frames resolve to the INNERMOST one: with a round loop
- * outside a bidding loop, the bidding order is the one currently being played.
- *
- * Returns `[]` when the flow has no resolved order to report — a simultaneous
- * step, a `forEach` over something other than players, or a game whose turn
- * structure is hand-rolled. An empty result means "unknown", never "no seats";
- * callers must fall back rather than treat it as an ordering.
+ * Returns `[]` when no `eachPlayer` frame is open, such as a simultaneous step outside one, a
+ * `forEach` over something other than players, or a hand-rolled turn structure. An empty result
+ * means "unknown", never "no seats"; callers must fall back rather than treat it as an ordering.
  */
 export function turnSequence(flowState: SeatActivityState | undefined | null): number[] {
   const frameData = flowState?.position?.frameData;
@@ -147,10 +139,9 @@ export function availableActionsForSeat(
 }
 
 /**
- * The follow-up the given seat may take right now, or `undefined`. A follow-up
- * belongs to the seat whose action returned it, so no other seat is offered
- * it, even in a simultaneous step where every seat may act. Hosts offer a
- * follow-up and accept its selections only through this.
+ * The follow-up the given seat may take right now, or `undefined`. A follow-up belongs to the seat
+ * whose action returned it, so no other seat is offered it, even in a simultaneous step where every
+ * seat may act.
  */
 export function followUpForSeat(
   flowState: SeatActivityState | undefined | null,

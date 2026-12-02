@@ -45,48 +45,37 @@ export type ElementContext = {
   game: Game;
   /**
    * The creation counter: how many elements this game has ever created. Never
-   * an id itself -- {@link ElementContext.ids} turns it into one (#447).
+   * an id itself: {@link ElementContext.ids} turns it into one.
    */
   sequence: number;
-  /** Turns a creation-counter value into the element's id (#447). */
+  /** Turns a creation-counter value into the element's id. */
   ids: ElementIds;
   /**
-   * Internal (#632): every element in the game's tree, by id, so `atId` can
-   * look an element up instead of walking the tree. Derived, never
-   * serialized: the tree is the source of truth, and `atId` answers from here
-   * only for an element whose parents reach both the element asked and the
-   * game. An element is filed once its create completes, with whatever its
-   * constructor created under it; a restore files the whole
-   * rebuilt tree and an adoption the grafted subtree, once each is built; an
-   * eviction drops the evicted subtree. Not public API.
+   * Internal: every element in the game's tree, by id, so `atId` can look an
+   * element up instead of walking the tree. Derived, never serialized: the tree
+   * is the source of truth. Not public API.
    */
   _elementsById: Map<number, GameElement>;
   /**
-   * Internal (#631): the state version, advanced by every change to the game
-   * (`state-version.ts` says what counts). A pick's choices are reused only
-   * while it stands still. Derived, never serialized. Not public API.
+   * Internal: the state version, advanced by every change to the game. A pick's
+   * choices are reused only while it stands still. Derived, never serialized.
+   * Not public API.
    */
   _stateVersion: number;
   /**
-   * Internal (#631): how many calls into game code that may change the game
-   * are running (`changing` in `state-version.ts`). No answer is reused while
-   * one is. Not public API.
+   * Internal: how many calls into game code that may change the game are
+   * running. No answer is reused while one is. Not public API.
    */
   _changingDepth: number;
-  /**
-   * Internal (#973): the seat whose action's own code is running (`actingFor`
-   * in `state-version.ts`), if any. Not public API.
-   */
+  /** Internal: the seat whose action's own code is running, if any. Not public API. */
   _actingSeat?: number;
   /**
-   * Internal (#631): how many reads of the flow's state there have been
-   * (`flowStateRead` in `state-version.ts`), to tell whether a pick's callbacks
-   * made one. Not public API.
+   * Internal: how many reads of the flow's state there have been, to tell
+   * whether a pick's callbacks made one. Not public API.
    */
   _flowStateReads: number;
   /**
-   * Internal (#556): where author metrics go. Only the balance simulator sets
-   * it, on the one game it plays; without it recording does nothing. Never
+   * Internal: where author metrics go. Without it recording does nothing. Never
    * serialized, and never on a copy of the game. Not public API.
    */
   _metricSink?: MetricSink;
@@ -97,22 +86,21 @@ export type ElementContext = {
   /** Random number generator (seeded for replay) */
   random: () => number;
   /**
-   * Internal (#496): true once the game's constructor is done and its flow has
+   * Internal: true once the game's constructor is done and its flow has
    * started or been restored. From then on `create()` refuses a class that is
    * not in `classRegistry`. Not part of the public API.
    */
   _setupComplete?: boolean;
   /**
-   * Internal (PIT-02): true while `startFlow()`'s first traversal is
-   * recording element-class queries made through the `GameElement` finder
-   * methods (all/first/firstN/last/lastN). Not part of the public API.
+   * Internal: true while `startFlow()`'s first traversal is recording
+   * element-class queries made through the `GameElement` finder methods
+   * (all/first/firstN/last/lastN). Not part of the public API.
    */
   _pit02RecordingActive?: boolean;
   /**
-   * Internal (PIT-02): element classes queried through the `GameElement`
-   * finder methods while `_pit02RecordingActive` is true. Diffed against
-   * `classRegistry` after the first traversal to catch classes queried but
-   * never registered. Not part of the public API.
+   * Internal: element classes queried through the `GameElement` finder methods
+   * while `_pit02RecordingActive` is true, to catch classes queried but never
+   * registered. Not part of the public API.
    */
   _pit02RecordedClasses?: Set<ElementClass>;
   /**
@@ -125,55 +113,41 @@ export type ElementContext = {
   _builtinSeededNames?: Set<string>;
   /**
    * Internal: true when the game was constructed with `GameOptions.worldMode`.
-   * World mode
-   * changes exactly one thing about the element tree's behaviour: an element
-   * reference held in an attribute serializes as `{ __elementId }` rather than
-   * as the positional `{ __elementRef: branch }`, because in a world the
-   * partitions that are not resident are ABSENT from the tree and every branch
-   * index after them has shifted. Set once, at construction, and never after:
-   * a subclass constructor body builds the game's furniture, so a
-   * post-construction switch would have missed exactly the elements most
-   * likely to hold references. Not public API — read it through
-   * `Game#worldMode`.
+   * An element reference held in an attribute then serializes as
+   * `{ __elementId }` rather than the positional `{ __elementRef: branch }`,
+   * because partitions that are not resident are absent from the tree. Set once,
+   * at construction. Not public API: read it through `Game#worldMode`.
    */
   _worldMode?: boolean;
   /**
    * Internal: true while `Game` serializes for a seat (a view, or a seat's
    * message log), so a reference into the pile is written without its
-   * position (#655). Not public API.
+   * position. Not public API.
    */
   _seatView?: boolean;
   /**
-   * Internal: true on the bot's search copy of a game (#1809). A pick the
-   * search makes is speculative, so a refused one is no player's refused
-   * pick and logs nothing. Not public API.
+   * Internal: true on the bot's search copy of a game. A pick the search makes
+   * is speculative, so a refused one is no player's refused pick and logs
+   * nothing. Not public API.
    */
   _searchCopy?: boolean;
   /**
    * Internal: the elements the platform has declared partition roots
    * (`Game#definePartition` for a root built in memory, `Game#adoptSubtree`
-   * for one grafted from storage),
-   * BY ID. A map rather than a set of ids because every pass over the roots
-   * used to re-find each one with `getElementById`, a depth-first walk of the
-   * whole resident world, which made a per-command O(resident) pass O(resident²)
-   * (ShufflewickPub #316). Absent in snapshot mode, which is what keeps the
-   * marking in `moveToInternal` free for every published board game. Not
-   * public API.
+   * for one grafted from storage), by id. Absent in snapshot mode. Not public API.
    */
   _partitionRoots?: Map<number, GameElement>;
   /**
-   * Set once a host has handed over a durable id allocation stamp (#377).
-   *
-   * What it turns on is the REFUSAL in `adoptSubtree`: a world whose allocation
-   * is durable must never quietly raise its counter to meet adopted bytes,
-   * because doing so is how a stale stamp goes unnoticed until a collision.
+   * Set once a host has handed over a durable id allocation stamp. It turns on
+   * the refusal in `adoptSubtree`: a world whose allocation is durable must
+   * never quietly raise its counter to meet adopted bytes, because that is how a
+   * stale stamp goes unnoticed until a collision.
    */
   _worldIdAllocationDeclared?: boolean;
   /**
-   * Internal: a world's ids, which can be read back to counter values (#482).
-   * The same object as `ids`, set only in world mode, for the comparisons
-   * against the allocation stamp and the construction floor that adoption
-   * makes. Not public API.
+   * Internal: a world's ids, which can be read back to counter values. The same
+   * object as `ids`, set only in world mode, for the comparisons against the
+   * allocation stamp and the construction floor that adoption makes. Not public API.
    */
   _worldIds?: WorldElementIds;
   /**
@@ -197,23 +171,15 @@ export type ElementContext = {
    */
   _partitionBaselines?: Map<number, string>;
   /**
-   * Internal: the OPEN REACH WINDOW -- partition roots whose elements have
-   * been handed out since the last `Game#takeTouchedPartitions()`, beside the
-   * root table to attribute them against.
+   * Internal: the open reach window: partition roots whose elements have been
+   * handed out since the last `Game#takeTouchedPartitions()`, beside the root
+   * table to attribute them against. A partition no door handed out cannot have
+   * changed, so the dirty-set comparison skips it. Doors are
+   * `Game#reachPartition`, every query and tree accessor an element hands out,
+   * and the element references a compared partition holds.
    *
-   * This is what makes the dirty-set comparison cost the ROOM rather than the
-   * resident world (ShufflewickPub #295): a partition no door handed out is a
-   * partition this command had nothing to write through, so its serialized
-   * form cannot have moved and comparing it would be work with a known answer.
-   * Doors are `Game#reachPartition` (the platform's own, the root a command's
-   * `partition(name)` answers with), every query and tree accessor an element
-   * hands out, and the element references a compared partition holds.
-   *
-   * ITS PRESENCE IS THE SWITCH, and it carries `roots` rather than reading
-   * `_partitionRoots` so that one read decides everything. Absent in snapshot
-   * mode, which is what keeps every accessor free for a published board game;
-   * absent again for the duration of `Game#readingOnly`, which is how the
-   * platform says a call cannot write. Not public API.
+   * Its presence is the switch. Absent in snapshot mode, and absent for the
+   * duration of `Game#readingOnly`. Not public API.
    */
   _reachedPartitions?: {
     readonly roots: ReadonlyMap<number, GameElement>;
@@ -248,9 +214,15 @@ export type ElementTree<T extends GameElement = GameElement> = {
   id: number;
   /** Child ordering: 'normal' = append, 'stacking' = prepend (like card piles) */
   order: 'normal' | 'stacking';
-  /** The token this element's placeholders are made from since a shuffle, or a card entering or leaving its hidden pile, reissued it; absent, its id is the token (#715). */
+  /**
+   * The token this element's placeholders are made from since a shuffle, or a card entering or
+   * leaving its hidden pile, reissued it; absent, its id is the token.
+   */
   placeholderToken?: number;
-  /** Dev mode: the stamp of the last outermost query that visited this element, so a walk spots a second visit without a Map (#1579). */
+  /**
+   * Dev mode: the stamp of the last outermost query that visited this element, so a walk spots a
+   * second visit.
+   */
   visit?: number;
   /** Dev mode: the container that query first reached this element under (undefined: its roots), for a duplicate's report. */
   visitedUnder?: GameElement;
@@ -266,21 +238,20 @@ export type ElementJSON = {
   attributes: Record<string, unknown>;
   visibility?: VisibilityState;
   /**
-   * Zone visibility mode for this element's CONTENTS (not the element
-   * itself) — `Space._zoneVisibility`, set via `contentsHidden()` /
-   * `contentsVisibleToOwner()` / `contentsCountOnly()` / `addZoneVisibleTo()`
-   * / `hideContentsFrom()`. Mirrors `visibility` (SEC-01/F1/F7): only
-   * `Space` (and subclasses) emit this field.
+   * Zone visibility mode for this element's contents (not the element itself),
+   * set via `contentsHidden()`, `contentsVisibleToOwner()`,
+   * `contentsCountOnly()`, `addZoneVisibleTo()` or `hideContentsFrom()`.
+   * Only `Space` and its subclasses emit this field.
    */
   zoneVisibility?: VisibilityState;
   children?: ElementJSON[];
   /** For 'count-only' visibility mode, just show the count */
   childCount?: number;
-  /** `ElementTree.placeholderToken`, in a full serialization only: no seat's view carries it (#715). */
+  /** `ElementTree.placeholderToken`, in a full serialization only: no seat's view carries it. */
   placeholderToken?: number;
   /**
    * This node was filtered by `static visibleAttributes` for a seat that does
-   * not own it (#19), so every attribute absent from `attributes` was WITHHELD
+   * not own it, so every attribute absent from `attributes` was withheld
    * rather than unset. A restore turns each of those into an attribute that
    * throws on read instead of quietly holding its class-field default.
    *

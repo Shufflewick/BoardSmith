@@ -47,10 +47,7 @@ export class DicePool<G extends Game = any, P extends Player = any> extends Spac
     return this.all(Die);
   }
 
-  /**
-   * Roll all dice in the pool
-   * @returns Array of [die, value] tuples
-   */
+  /** Roll all dice in the pool */
   rollAll(): Array<[Die, number]> {
     const results: Array<[Die, number]> = [];
     for (const die of this.getDice()) {
