@@ -172,8 +172,8 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
   override toJSON(): ElementJSON {
     const json = super.toJSON();
     if (this._zoneVisibility?.explicit) {
-      // Emit a COPY — a snapshot/checkpoint sharing the live object would be
-      // retroactively corrupted by later mutations (CR-02).
+      // Emit a COPY so no in-place change, here or by a snapshot's reader, can
+      // reach both the live Space and a checkpoint (CR-02).
       json.zoneVisibility = copyVisibilityState(this._zoneVisibility);
     }
     return json;
