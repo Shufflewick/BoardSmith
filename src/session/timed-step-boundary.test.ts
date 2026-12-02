@@ -2,12 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { createHeadlessSession } from '../testing/headless-session.js';
 import { fixedDeployDefinition, untimedDeployDefinition, watchDeployDefinition } from './testing/fixtures/timed-step-fixture.js';
 
-/**
- * The turn boundary a host broadcasts says whether the open step is timed
- * (#300, #1830). The host times it with the table's time per turn, on its own
- * clock; the engine keeps none.
- */
-
 const opts = { playerCount: 2, seed: 'timed-step-boundary' };
 
 describe('turnBoundary.timed', () => {

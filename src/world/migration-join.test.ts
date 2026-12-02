@@ -1,25 +1,3 @@
-/**
- * #275: REBUILDING AN EXISTING ROOT FROM ANOTHER ROOT'S EXACT RECORDS.
- *
- * #449 made a cross-root migration pageable by folding the world into ONE
- * bounded digest first, and that is the right shape for what the world ADDS UP
- * TO: a total, a directory, a maximum. It is the wrong shape for an exact join.
- * "This owner's carrier references are those particular records, held by those
- * other owners' manifests" is not a fold of the world, it IS the world -- so
- * expressing it as a digest means putting the corpus in the digest, and the
- * corpus does not fit. The reproduction on #275 measured it: eight sources,
- * eight existing destinations, a complete exact join of 524,401 bytes against a
- * host ceiling of 262,144.
- *
- * Every other road was closed too, and each for a stated reason: `derive` may
- * not replace a root that exists, `finalize` may not page, and a cold transform
- * page could not name another root at all.
- *
- * `join` is the missing sentence. The records travel as ROOTS -- declared per
- * root from its name and the digest, loaded by the host with the page, read
- * through a second game that dies with the call -- so the digest stays a fold
- * and the join stays bounded by what one call can carry.
- */
 import { describe, expect, it } from "vitest";
 import { Game, Space, type GameElement, type GameOptions } from "../engine/index.js";
 import { createWorld, type WorldRunnerOptions } from "./definition.js";
@@ -29,23 +7,13 @@ import { worldMigration } from "./migration.js";
 import type { WorldMigrateContext } from "./runner.js";
 import { leaveNothing } from "./departure.test-helper.js";
 
-/**
- * THE HOST CEILING THIS ISSUE IS ABOUT.
- *
- * ShufflewickPub's `WORLD_MIGRATION_DIGEST_MAX_BYTES`, restated here as the
- * number a host sends down: a quarter of one Durable Object checkpoint put.
- * Nothing below raises it, because raising it is what #275 asks not to need.
- */
+// ShufflewickPub's WORLD_MIGRATION_DIGEST_MAX_BYTES; never raise it, the join must fit under it (#275).
 const HOST_DIGEST_MAX_BYTES = 262_144;
 
-/** Eight owners, each holding records no fold can summarize. */
 const OWNERS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 
 class Owner extends Space<Ledger> {
-  /** The opaque records this owner holds. The whole point is that they are
-   *  EXACT: no total, maximum or count reproduces one. */
   records: string[] = [];
-  /** What a destination rebuilt from its source. */
   rebuilt: string[] = [];
 }
 
@@ -60,8 +28,7 @@ const read = worldAction<Ledger>("read")
   .needs(() => ["dest:0"])
   .execute(() => {});
 
-/** One owner's records: eight 8,000-character values, so a source root is
- *  ~65 KB and eight of them are twice the host's digest ceiling. */
+// Eight 8,000-character values: a source root is ~65 KB, and eight are twice the host digest ceiling.
 function recordsFor(owner: number): string[] {
   return [0, 1, 2, 3, 4, 5, 6, 7].map(
     (slot) => `${owner}-${slot}-${String(owner * 8 + slot).padStart(4, "0").repeat(2_100)}`,
@@ -99,28 +66,20 @@ function bundle(migration: unknown, stateVersion: number) {
 const options = (definition: WorldRunnerOptions["definition"], nextElementId?: number) =>
   worldOptions(definition, "join", nextElementId);
 
-/** Genesis, as the host stores it: the world these cases migrate. */
 const stored = () => storedWorld(bundle(undefined, 1), "join");
 
 const ALL_NAMES = OWNERS.flatMap((owner) => [sourceName(owner), destName(owner)]).sort();
 
 const bytes = (json: string) => new TextEncoder().encode(json).length;
 
-/** What one owner's destination was rebuilt from, as the bytes a page wrote
- *  hold it -- the only thing every join case below actually checks. */
 const rebuiltIn = (written: Record<string, string>, owner: number): string[] =>
   (JSON.parse(written[destName(owner)]!) as { attributes: { rebuilt: string[] } }).attributes
     .rebuilt;
 
-/** What one owner's source root holds after the pages ran. */
 const recordsIn = (written: Record<string, string>, owner: number): string[] =>
   (JSON.parse(written[sourceName(owner)]!) as { attributes: { records: string[] } }).attributes
     .records;
 
-/**
- * THE MIGRATION #275 ASKS FOR: every destination rebuilt from ITS source's
- * exact stored records, with nothing but the pair resident.
- */
 const REBUILDING = worldMigration<undefined>({
   from: 1,
   join: {
@@ -138,13 +97,8 @@ const REBUILDING = worldMigration<undefined>({
 const runnerFor = (migration: unknown, nextElementId: number) =>
   createWorld(options(bundle(migration, 2), nextElementId)).runner;
 
-/** The stored world these refusal cases start from. */
 type StoredLedger = Awaited<ReturnType<typeof stored>>;
 
-/**
- * ONE DESTINATION'S PAGE, run on a cold runner the way a host runs one -- the
- * call every refusal below is about, with only the part under test named.
- */
 const pageOf = (
   world: StoredLedger,
   migration: unknown,
@@ -164,9 +118,6 @@ describe("#275 — the join that does not fit in a digest", () => {
       ),
     );
 
-    // The size the reproduction measured: a digest that carried the join would
-    // be twice what a host will persist, and the largest single root is well
-    // inside one call.
     expect(bytes(complete)).toBeGreaterThan(HOST_DIGEST_MAX_BYTES * 2);
     expect(bytes(JSON.stringify(world.rows[sourceName(0)]!.json))).toBeLessThan(
       HOST_DIGEST_MAX_BYTES,
@@ -175,9 +126,6 @@ describe("#275 — the join that does not fit in a digest", () => {
 
   it("refuses the survey that would carry the join, naming the HOST's ceiling", async () => {
     const world = await stored();
-    // The road #449 leaves: fold every source's records into the digest, then
-    // write each destination from it. It is the shape that cannot work, and it
-    // fails at the host's number rather than at the author's.
     const collecting = worldMigration<Record<string, string[]>>({
       from: 1,
       survey: {
@@ -215,9 +163,6 @@ describe("#275 — the join that does not fit in a digest", () => {
     const world = await stored();
     const runner = runnerFor(REBUILDING, world.nextElementId);
 
-    // A PAGE IS ONE DESTINATION AND THE ORIGINAL IT JOINS AGAINST. The host
-    // asks which originals the page needs BEFORE it reads anything, which is
-    // what makes the page's whole cost knowable in advance.
     const written: Record<string, string> = {};
     let widest = 0;
     for (const owner of OWNERS) {
@@ -238,21 +183,13 @@ describe("#275 — the join that does not fit in a digest", () => {
       );
     }
 
-    // Every destination holds its source's records EXACTLY.
     for (const owner of OWNERS) {
       expect(rebuiltIn(written, owner)).toEqual(recordsFor(owner));
     }
-    // AND NO PAGE EVER HELD MORE THAN ONE PAIR. The complete join is past two
-    // digests; the widest call is one root plus one original.
     expect(widest).toBeLessThan(HOST_DIGEST_MAX_BYTES);
   });
 
   it("serves the ORIGINAL of a root an earlier page already transformed", async () => {
-    // THE COLD-PAGE PROMISE. Each owner's destination joins against the NEXT
-    // owner's source, so every page but the first reads a root some earlier
-    // page has already rewritten -- and it must read what that root held when
-    // the migration began, or the same migration answers differently depending
-    // on which order a host paged it in.
     const world = await stored();
     const chained = worldMigration<undefined>({
       from: 1,
@@ -265,8 +202,7 @@ describe("#275 — the join that does not fit in a digest", () => {
       partition: (element, ctx) => {
         const owner = Number(ctx.name.slice(ctx.name.indexOf(":") + 1));
         if (ctx.name.startsWith("source:")) {
-          // The source rewrites itself the moment its own page runs, so a host
-          // that served live bytes instead of stored ones would be caught here.
+          // The source rewrites itself when its own page runs, so serving live bytes instead of stored ones fails.
           (element as Owner).records = ["rewritten"];
           return;
         }
@@ -276,8 +212,6 @@ describe("#275 — the join that does not fit in a digest", () => {
 
     let nextElementId = world.nextElementId;
     const written: Record<string, string> = {};
-    // ONE COLD RUNNER PER PAGE, which is what a host that evicts between wakes
-    // actually does.
     for (const name of ALL_NAMES) {
       const runner = runnerFor(chained, nextElementId);
       const needed = runner.migrationSources([name], {});
@@ -288,8 +222,6 @@ describe("#275 — the join that does not fit in a digest", () => {
           to: 2,
           allNames: ALL_NAMES,
           runCreate: false,
-          // THE ORIGINALS, not what earlier pages wrote: the host reads them as
-          // of the migration's start.
           sources: Object.fromEntries(needed.map((source) => [source, world.rows[source]!])),
         },
       );
@@ -299,17 +231,11 @@ describe("#275 — the join that does not fit in a digest", () => {
 
     for (const owner of OWNERS) {
       expect(rebuiltIn(written, owner)).toEqual(recordsFor((owner + 1) % 8));
-      // And the sources really were rewritten, so the originals above came from
-      // the host's stored bytes rather than from nothing having happened.
       expect(recordsIn(written, owner)).toEqual(["rewritten"]);
     }
   });
 
   it("re-running a committed page answers the same bytes", async () => {
-    // REPLAY. A page's result is a function of (its stored roots, the digest,
-    // the originals it declared) and every one of those is what the migration
-    // started from -- so a host that crashed after committing a page and sent
-    // it again lands the identical bytes.
     const world = await stored();
     const page = { [destName(3)]: world.rows[destName(3)]! };
     const ctx = {
@@ -354,9 +280,6 @@ describe("#275 — the join that does not fit in a digest", () => {
         },
       ),
     ).rejects.toThrow("the author's own hook failed");
-    // Nothing was serialized: `migrateAll` answers bytes or it throws, and the
-    // host's transaction is the answer -- so the stored bytes the host still
-    // holds are the bytes it started with.
     const untouched = world.rows[destName(1)]!.json as { attributes: { rebuilt: string[] } };
     expect(untouched.attributes.rebuilt).toEqual([]);
   });
@@ -430,12 +353,10 @@ describe("#275 — what a join may not be", () => {
     const runner = runnerFor(REBUILDING, world.nextElementId);
     const page = { [destName(0)]: world.rows[destName(0)]! };
 
-    // None sent at all: a host that has not implemented the read.
     await expect(
       runner.migrateAll(page, { from: 1, to: 2, allNames: ALL_NAMES, runCreate: false }),
     ).rejects.toThrow(/carries the ORIGINAL bytes of the roots it reads, and this call carried none/);
 
-    // The wrong ones sent: the two sides disagree about what this page is.
     await expect(
       runner.migrateAll(page, {
         from: 1,
@@ -490,7 +411,6 @@ describe("#275 — what a join may not be", () => {
     expect(() =>
       createWorld(options(bundle({ from: 1, join: { maxSources: 2 } }, 2), 1)),
     ).toThrow(/`world.migration.join.sources` is not a function/);
-    // #487: AND THE BYTES, which is the half a host can actually admit against.
     expect(() =>
       createWorld(
         options(bundle({ from: 1, join: { sources: () => [], maxSources: 2 } }, 2), 1),
@@ -512,8 +432,6 @@ describe("#275 — what a join may not be", () => {
       kind: "independent",
       joins: { maxSources: 1, maxSourceBytes: 200_000 },
     });
-    // A migration with no join says nothing new, so a host written before this
-    // reads exactly the shape it always did.
     expect(
       runnerFor({ from: 1, partition: () => {} }, world.nextElementId).migrationShape(),
     ).toEqual({ kind: "independent" });
@@ -525,7 +443,6 @@ describe("#275 — what a join may not be", () => {
     const page = [destName(2), destName(5)];
     expect(runner.migrationSources(page, {})).toEqual([sourceName(2), sourceName(5)]);
     expect(runner.migrationSources(page, {})).toEqual([sourceName(2), sourceName(5)]);
-    // And a root that reads none costs a host nothing.
     expect(runner.migrationSources([sourceName(1)], {})).toEqual([]);
   });
 
@@ -554,33 +471,9 @@ describe("#275 — what a join may not be", () => {
   });
 });
 
-/**
- * #487 (ShufflewickPub): A JOIN IS BOUNDED BY BYTES, AND THE COUNT IS THE
- * AUTHOR'S OWN.
- *
- * ShufflewickPub #476 gave this contract a SECOND count ceiling, stated by the
- * host and enforced here as the lower of the two. The host derived it the only
- * way a count can be derived -- the page budget divided by the largest a root
- * may be -- which is to say it priced every original as a maximal root. On the
- * reporter's fixture that made three the ceiling for a join of thirty-six
- * originals whose actual bytes were 625,119 against a 1,835,008-byte page: a
- * join that fits, refused for a width that was never the thing that bound it.
- *
- * So the host's ceiling is BYTES now, and bytes are a thing no runner can
- * measure: the stored size of a root it has not been sent is the host's fact,
- * and a second opinion computed here would be a second answer waiting to
- * disagree with the one that decides. The library's half is therefore the
- * DECLARATION -- `join.maxSourceBytes`, required at the door and reported by
- * `migrationShape()` so a host can admit or refuse a version before it writes
- * a marker -- and the author's own `maxSources`, which is checkable with
- * nothing loaded and is what still refuses a join whose width grows with the
- * world.
- */
 describe("#487 — a join's width is the author's, and its cost is the host's", () => {
   it("runs a page that joins against EVERY other root, at the author's own ceiling", async () => {
     const world = await stored();
-    // ONE DESTINATION REBUILT FROM ALL EIGHT SOURCES. Under #476's host count
-    // ceiling this shape was unreachable on the platform whatever it weighed.
     const everything = worldMigration<undefined>({
       from: 1,
       join: {
@@ -606,10 +499,7 @@ describe("#487 — a join's width is the author's, and its cost is the host's", 
       { from: 1, to: 2, allNames: ALL_NAMES, runCreate: false, sources },
     );
 
-    // EXACTLY every source's records, in order, from the originals.
     expect(rebuiltIn(answer.partitions, 0)).toEqual(OWNERS.flatMap(recordsFor));
-    // AND THE CALL IS STILL BOUNDED -- by the number the author declared, which
-    // is the one a host admits against.
     expect(bytes(JSON.stringify(sources))).toBeLessThan(600_000);
   });
 

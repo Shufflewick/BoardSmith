@@ -1,12 +1,3 @@
-/**
- * A TABLE'S STATE PUSH CARRIES ITS SUBJECT PICKS' LISTS (#1640).
- *
- * The panel inverts each action's first-pick list into which verbs take which
- * thing. A table carried only element lists (#1615), so a choice pick that
- * binds a subject now travels too, as the seat would be answered on opening
- * it. A subject list over MAX_SUBJECT_ROWS is refused: it would ride in every
- * push.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Action, actionStep, subjectType, subjectIndex, MAX_SUBJECT_ROWS, type GameOptions } from '../engine/index.js';
 import { createHeadlessSession } from '../testing/headless-session.js';

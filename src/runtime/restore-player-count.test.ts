@@ -1,7 +1,3 @@
-/**
- * #959: a restore refuses a state whose players do not match the player count
- * the game was built with, instead of loading it and leaving the two disagreeing.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, actionStep, type GameOptions } from '../engine/index.js';
 import { snapshotTree } from '../engine/utils/index.js';

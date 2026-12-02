@@ -1,12 +1,3 @@
-/**
- * #294: `boardsmith chunk-merge` is the one way a chunk built on its own branch reaches the main
- * line. It merges serially, allocates ledger numbers on the combined tree, re-runs the tree-wide
- * checks there, and refuses (leaving the main line as it was) when the combined tree fails a
- * check each branch passed alone: the sotf failure, where each chunk measured only its own growth
- * in a shared partition and nobody measured the total (Shufflewick/sotf#24, #25).
- * chunk-merge-files.test.ts holds the tests for the files two chunks both touch; the two files run
- * side by side (#1319).
- */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
@@ -31,13 +22,7 @@ import {
 } from './chunk-merge.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
-/**
- * These tests merge real branches, so each one runs real git processes: at most about 80 (building
- * the repository and up to three chunk branches, then about 18 per merge). The count is fixed per
- * test, and the time is almost all process start-up, which a loaded machine stretches: the heaviest
- * test takes about 2 seconds at a load average of 140 (#310). The timeout covers that load, not
- * unbounded work. If a test here nears it, count the git calls the merge makes before raising it.
- */
+// About 80 real git processes per test; the timeout covers start-up on a loaded machine (#310).
 vi.setConfig({ testTimeout: 30_000 });
 
 beforeEach(setUp);
@@ -69,7 +54,6 @@ describe('chunkMerge: the combined tree is checked, not the branch alone', () =>
     expect(await read(main, `.boardsmith/verify/${result}`)).toBe(await read(worktree, `.boardsmith/verify/${result}`));
   });
 
-  /** Records review rounds in `slug`'s run log on its branch, one per commit, each naming that commit's verify. */
   async function reviewRounds(worktree: string, slug: string, commits: string[]): Promise<void> {
     const log = await read(worktree, `design/run-log/${slug}.md`);
     const rounds = commits.map((commit, i) =>
@@ -80,7 +64,6 @@ describe('chunkMerge: the combined tree is checked, not the branch alone', () =>
     git(worktree, 'commit', '-q', '-m', `chunk-${slug}/review`);
   }
 
-  /** The commits whose verify results the chunk's worktree holds. */
   const verifiedCommits = async (worktree: string) =>
     (await fs.readdir(join(worktree, '.boardsmith/verify'))).map((name) => name.slice(0, -'.json'.length));
 
@@ -149,7 +132,6 @@ describe('chunkMerge: the combined tree is checked, not the branch alone', () =>
   it('refuses a merge whose combined tree breaks a constraint each branch passed alone, and leaves main as it was', async () => {
     const trading = await buildOnBranch('trading', 300);
     const quests = await buildOnBranch('quests', 300);
-    // Each branch alone holds the 512 byte budget: 100 + 300.
     expect((await checkConstraints(trading, { runTests: budgetRunner })).refusals).toEqual([]);
     expect((await checkConstraints(quests, { runTests: budgetRunner })).refusals).toEqual([]);
 
@@ -172,14 +154,12 @@ describe('chunkMerge: the combined tree is checked, not the branch alone', () =>
     expect(status()).toBe('');
   });
 
-  /** Trading is merged and verified on the main line; then auctions, which cites trading's page, leaves it. */
   async function tradingVerifiedBeforeAuctionsLeft(): Promise<void> {
     await buildOnBranch('trading', 100);
     expect((await chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck })).refusals).toEqual([]);
     await buildOnBranch('auctions', 100);
   }
 
-  /** Auctions' merge is refused under the pair rule, as built alongside trading, and main is left as it was. */
   async function expectAuctionsRefusedAlongsideTrading(): Promise<void> {
     const result = await chunkMerge(main, 'auctions', { runTests: budgetRunner, typeCheck });
     expect(result.merged).toBe(false);
@@ -189,8 +169,6 @@ describe('chunkMerge: the combined tree is checked, not the branch alone', () =>
 
   it('does not count a chunk verified before the branch left as built alongside it, however its design files were edited since (#442)', async () => {
     await tradingVerifiedBeforeAuctionsLeft();
-    // Bookkeeping on the main line: trading's CHUNK.md and run log are edited, as a re-sign or a
-    // Verified Against rewrite does. Trading's rules are what auctions saw when it left.
     const chunk = await read(main, 'design/chunks/trading/CHUNK.md');
     const log = await read(main, 'design/run-log/trading.md');
     await write(main, {
@@ -207,7 +185,6 @@ describe('chunkMerge: the combined tree is checked, not the branch alone', () =>
 
   it('still counts a chunk verified before the branch left, then reopened and reworked on the main line, as built alongside it (#442)', async () => {
     await tradingVerifiedBeforeAuctionsLeft();
-    // On the main line, trading goes back for rework, its code changes, and it is signed off again.
     await recordReopen('trading', { project: main, reason: 'prices rework', now: new Date('2026-09-02T00:00:00Z') });
     git(main, 'commit', '-q', '-am', 'chunk-trading/reopen');
     await write(main, { 'src/trading.ts': 'export const PARTITION_BYTES = 120;\n' });
@@ -222,7 +199,6 @@ describe('chunkMerge: the combined tree is checked, not the branch alone', () =>
   it('counts a chunk the main line verified after the branch left as built alongside it, however it reached the main line (#442)', async () => {
     await buildOnBranch('trading', 100);
     await buildOnBranch('auctions', 100);
-    // Not through chunk-merge: trading was still unverified on the main line when auctions left.
     git(main, 'merge', '-q', '--no-ff', '-m', 'trading by hand', 'chunk/trading');
 
     await expectAuctionsRefusedAlongsideTrading();
@@ -251,10 +227,6 @@ describe('chunkMerge: the combined tree is checked, not the branch alone', () =>
   });
 });
 
-/**
- * #987: the combined tree runs the merged chunk's fast checks, as its gates did (#985): the test
- * files it added or changed since its base, and typecheck. The whole suite runs at publish (#984).
- */
 describe("chunkMerge: the merged chunk's tests and typecheck, never the whole suite (#987)", () => {
   async function mergeRecording(runTests: TestRunner = budgetRunner, check = typeCheck) {
     const runs: string[][] = [];
@@ -274,7 +246,6 @@ describe("chunkMerge: the merged chunk's tests and typecheck, never the whole su
 
   beforeEach(async () => {
     await buildOnBranch('trading', 150, { 'tests/trading-rules.test.ts': '// more of trading\n' });
-    // A test the main line changed after the branch left is not the merged chunk's.
     await write(main, { 'tests/core.test.ts': '// core\n' });
     git(main, 'add', '-A');
     git(main, 'commit', '-q', '-m', 'core test');
@@ -374,14 +345,12 @@ describe("chunkMerge: the merged chunk's tests and typecheck, never the whole su
 });
 
 describe("chunkMerge: parallel-check's refusals for chunks built together (#820)", () => {
-  /** Adds `entries` to the sketch on the main line, before any branch leaves it. */
   async function addToSketch(...entries: string[]): Promise<void> {
     const sketch = await read(main, 'design/SKETCH.md');
     await write(main, { 'design/SKETCH.md': sketch.replace('## Ideas Backlog', `${entries.join('\n')}## Ideas Backlog`) });
     git(main, 'commit', '-q', '-am', 'sketch entries');
   }
 
-  /** Merges trading, then `slug` built beside it; returns the refusals of the second merge. */
   async function refusalsBesideTrading(slug: string): Promise<string> {
     await buildOnBranch('trading', 100);
     await buildOnBranch(slug, 100);
@@ -413,7 +382,6 @@ describe("chunkMerge: parallel-check's refusals for chunks built together (#820)
     await buildOnBranch('trading', 100);
     await buildOnBranch('quests', 100);
     expect((await chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck })).refusals).toEqual([]);
-    // The main line drops trading's sketch entry after merging it, so quests' merge cannot read it.
     const sketch = await read(main, 'design/SKETCH.md');
     await write(main, { 'design/SKETCH.md': sketch.replace(/### trading\n[\s\S]*?\n\n/, '') });
     git(main, 'commit', '-q', '-am', 'drop trading from the sketch');
@@ -493,7 +461,6 @@ describe('chunkMerge: ledger numbers are allocated at merge, never on a branch',
   });
 
   it('refuses a range whose ids would not stay one unbroken run, naming the file, and leaves main as it was (#446)', async () => {
-    // Headed out of order, so @trading.1 to .3 would become 2 to 3 and drop @trading.2 (4).
     const rulings = ['1', '3', '2'].map((n) => `### Ruling @trading.${n}\n- Decision: ${n}.\n`).join('\n');
     await buildOnBranch('trading', 100, {
       'design/RULINGS.md': `# Rulings\n\n### Ruling 1\n- Decision: the core loop.\n\n${rulings}`,

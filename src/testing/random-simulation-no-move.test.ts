@@ -13,15 +13,6 @@ import {
 import { simulateRandomGames, replayRandomGame } from './random-simulation.js';
 import { noSeatHasEnabledAction } from '../sim/play-game.js';
 
-/**
- * Both seats spend coins in one simultaneous step that never ends on its own,
- * and `spend` is `.disabled()` once a seat is out of coins. So the game has no
- * ending: once every seat is broke no move exists. That is the shape of a game
- * built chunk by chunk before the chunk that ends it (#317), and the shape of
- * an action the panel greys out rather than hides (#318).
- *
- * `coins` is a game option listing each seat's starting coins, seat 1 first.
- */
 class CoinGame extends Game<CoinGame, Player> {
   readonly coins: number[];
   spent = 0;
@@ -81,7 +72,6 @@ describe('#318: a .disabled() action is not a playable move', () => {
   });
 });
 
-/** The rest CoinGame is built to reach: nobody can spend, because nobody has a coin. */
 const broke = (game: CoinGame): string | false =>
   game.coins.every((c) => c === 0) ? 'every seat has spent its coins; the ending is not built yet' : false;
 
@@ -196,16 +186,8 @@ describe('#317: a game can declare where it is meant to rest', () => {
   });
 });
 
-/**
- * Every seat can always check in, even again, round after round: the flow is
- * one unbounded loop around a simultaneous step whose action is never refused.
- * So the game never stops on its own. That is the shape of a game whose seats
- * always have something to do while the rule that moves it on is not built yet
- * (#383, found in Windup Warfare's check-in chunk).
- */
 class CheckInGame extends Game<CheckInGame, Player> {
   checkedIn: number[] = [];
-  /** Seats that have acted in the current round; each seat acts once a round. */
   actedThisRound: number[] = [];
 
   constructor(options: GameOptions) {
@@ -233,7 +215,6 @@ class CheckInGame extends Game<CheckInGame, Player> {
   }
 }
 
-/** The rest CheckInGame is built to reach: every seat has checked in. */
 const allCheckedIn = (game: CheckInGame): string | false =>
   game.checkedIn.length === game.players.length ? 'every seat has checked in; battle is not built yet' : false;
 
@@ -267,7 +248,6 @@ describe('#383: a game whose seats can always act can still rest', () => {
     expect(results.errors).toEqual([]);
     for (const game of results.games) {
       expect(game.restReason).toBe('every seat has checked in; battle is not built yet');
-      // Three seats each act once per round, so the third move completes the check-in.
       expect(game.actionCount).toBe(3);
     }
   });
@@ -341,9 +321,6 @@ describe('#383: a game whose seats can always act can still rest', () => {
 
 describe('#518: the simulator asks dueSeats which seats may act', () => {
   it('offers the awaiting seats of a simultaneous step, not a stale currentPlayer', () => {
-    // Seat 1 has coins but has finished the step; seat 2 is still due and is
-    // broke, so its only action is refused. The flow state also carries a stale
-    // currentPlayer (seat 1) with its old actions, the shape #321 once produced.
     const game = new CoinGame({ playerCount: 2, seed: 'stale-current-518', coins: [3, 0] } as GameOptions);
     game.startFlow();
     expect(game.isAwaitingInput()).toBe(true);
@@ -358,7 +335,6 @@ describe('#518: the simulator asks dueSeats which seats may act', () => {
       ],
     });
 
-    // Only seat 2 is due, and its one action is refused: nobody can move.
     expect(noSeatHasEnabledAction(game)).toBe(true);
   });
 });

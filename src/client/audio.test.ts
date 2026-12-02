@@ -1,13 +1,7 @@
 // @vitest-environment jsdom
-/**
- * `audioService` — the singleton `boardsmith/client` exports for turn-change
- * notification sounds. It is a singleton, so every test resets it explicitly
- * rather than relying on construction order.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { audioService } from './audio.js';
 
-/** Records what was constructed/played so playback can be asserted without real audio. */
 let played: number;
 let constructedUrls: string[];
 let constructedAudio: FakeAudio[];
@@ -20,7 +14,6 @@ class FakeAudio {
     constructedUrls.push(src);
     constructedAudio.push(this);
   }
-  /** Mirrors the browser, which throws rather than accepting a non-finite volume. */
   set volume(value: number) {
     if (!Number.isFinite(value)) {
       throw new TypeError(`Failed to set the 'volume' property: ${value} is not a finite value.`);
@@ -39,7 +32,6 @@ class FakeAudio {
   }
 }
 
-/** The element the service is currently holding. */
 const lastAudio = (): FakeAudio => constructedAudio.at(-1)!;
 
 beforeEach(() => {
@@ -49,11 +41,7 @@ beforeEach(() => {
   vi.stubGlobal('Audio', FakeAudio as unknown as typeof Audio);
   localStorage.clear();
 
-  // `audioService` is a module singleton and exposes no reset, so its cached
-  // audio element and initialized flag survive between tests. `init()` only
-  // pre-creates an element when it does not already hold one, which made
-  // "pre-creates the audio element" pass or fail purely on test ORDER. Clearing
-  // the internals is what makes each test start from a genuinely fresh service.
+  // The singleton has no reset and init() reuses a held element, so clear its internals or order decides.
   const internals = audioService as unknown as {
     enabled: boolean;
     volume: number;
@@ -83,7 +71,6 @@ describe('init', () => {
     first.paused = false;
     audioService.init({ turnSoundUrl: 'b.mp3' });
     expect(lastAudio().src).toBe('b.mp3');
-    // The old chime stops, so it cannot play over the new one.
     expect(first.paused).toBe(true);
   });
 
@@ -148,7 +135,6 @@ describe('playTurnSound', () => {
     expect(played).toBe(2);
   });
 
-  /** Makes the next audio element refuse to play with `error`, and records console warnings. */
   function refusePlay(error: DOMException) {
     class RefusingAudio extends FakeAudio {
       override play(): Promise<void> {
@@ -220,9 +206,7 @@ describe('setVolume / getVolume', () => {
   });
 
   it('refuses a non-finite volume rather than propagating it', () => {
-    // Math.max/min PROPAGATE NaN instead of clamping it, so a bare clamp is
-    // not a guard. A NaN volume assigned to the audio element throws in the
-    // browser, inside playTurnSound's catch — i.e. silently muted audio.
+    // Math.max/min propagate NaN instead of clamping it, so a bare clamp is no guard.
     audioService.setVolume(0.4);
     for (const bad of [NaN, Infinity, -Infinity]) {
       audioService.setVolume(bad);
@@ -270,8 +254,6 @@ describe('loadPreferences', () => {
   });
 
   it('keeps the volume in 0..1 even when storage holds an out-of-range value', () => {
-    // localStorage is user-writable and survives across versions; an
-    // out-of-range value must not become the live volume.
     localStorage.setItem('boardsmith-audio-volume', '7');
     audioService.loadPreferences();
     expect(audioService.getVolume()).toBe(1);

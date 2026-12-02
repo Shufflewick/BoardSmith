@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A GAME'S OWN COMMANDS IN THE CONTROLS MENU, FROM THE BOARD THAT OWNS THEM (#1448).
- *
- * The board registers them with `useMenuCommands`, the real GameShell lists them
- * in its controls menu, and pressing one runs the board's function, closes the
- * menu and hands focus back to the menu button.
- */
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';

@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A NEW GAME ENDS TIME TRAVEL IN THE DEBUG PANEL TOO (#587).
- *
- * The dev host does not reload the game frame on a restart, so the panel is
- * handed the new game's state while it may still point at an action of the
- * old one. The selection belongs to the old game: the panel drops it, and says
- * so to the shell, when the state names a different game.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import DebugPanel from './DebugPanel.vue';

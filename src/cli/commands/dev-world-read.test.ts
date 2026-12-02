@@ -1,12 +1,3 @@
-/**
- * #1490: A SCRIPT READS A RUNNING WORLD'S COMMITTED STATE OVER HTTP.
- *
- * `boardsmith dev` holds `world.db` exclusively, so a script that opens the
- * file meets "database is locked". The dev server answers
- * `GET /__boardsmith/world/read` instead, from the rows the world committed.
- * These tests run the real world dev host on a fixture, commit a command over
- * the world's own socket, and read it back over HTTP.
- */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 

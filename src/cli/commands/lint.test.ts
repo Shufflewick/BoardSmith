@@ -1,14 +1,3 @@
-/**
- * `boardsmith lint`'s heuristic rules run on raw text, not on an AST, so each
- * one has to be narrow enough that a false positive is rarer than a real hit.
- *
- * The element-equality rule was not (#34): it matched any of a handful of
- * domain words appearing anywhere to the right of `===`, which meant it fired
- * on `a.id === card.id` — the exact pattern its own message recommends. On a
- * clean codebase that produced 111 warnings of pure noise, which is how a team
- * learns to ignore lint output. The AST rule that gets this right already
- * exists as the ESLint plugin's `no-element-identity-comparison`.
- */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -16,15 +5,9 @@ import { lintCommand, lintFile } from './lint.js';
 import { runTool } from '../lib/run-tool.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-// The config tests only need to see which tool lint hands off to, not run a real linter.
 vi.mock('../lib/run-tool.js', () => ({ runTool: vi.fn(async () => 0) }));
 
-/**
- * Points the home folder and every variable Stylelint's global config folder is
- * read from into a fresh temp tree, so no test sees the developer's own config.
- * Real path, because Stylelint compares HOME with the real cwd and macOS's temp
- * folder is a symlink.
- */
+// Real path: Stylelint compares HOME with the real cwd, and macOS's temp folder is a symlink.
 function isolateHome(): string {
   const home = realpathSync(tempTree('boardsmith-lint-home-'));
   vi.stubEnv('HOME', home);
@@ -33,7 +16,6 @@ function isolateHome(): string {
   return home;
 }
 
-/** Where Stylelint looks for its global config under `home` on this platform. */
 const stylelintGlobalDir = (home: string): string => (process.platform === 'darwin'
   ? join(home, 'Library', 'Preferences', 'stylelint')
   : process.platform === 'win32'
@@ -58,9 +40,6 @@ describe('element identity comparison is left to the AST rule (#34)', () => {
   });
 
   it('leaves no element-equality rule behind to false-positive with', () => {
-    // The check is gone entirely rather than tightened — a text regex cannot
-    // tell `a === b` on two elements from `a === b` on two numbers, and the
-    // plugin rule can.
     expect(rulesFor('const same = cardA === cardB;')).not.toContain('element-equality');
   });
 });
@@ -130,7 +109,6 @@ describe('lint finds a config wherever the linter itself would (#1094)', () => {
     process.chdir(originalCwd);
   });
 
-  /** A game folder inside `root`, with lint's output silenced and exit turned into a throw. */
   function gameIn(root: string): string {
     const game = join(root, 'game');
     mkdirSync(game);
@@ -212,7 +190,6 @@ describe('lint finds a config wherever the linter itself would (#1094)', () => {
   });
 
   it('a test cannot see the global Stylelint config of the home folder it started in', async () => {
-    // Stands in for the developer's own home, holding a global config the tests must not read.
     const devHome = realpathSync(tempTree('boardsmith-lint-dev-home-'));
     vi.stubEnv('HOME', devHome);
     mkdirSync(stylelintGlobalDir(devHome), { recursive: true });
@@ -241,7 +218,6 @@ describe('lint finds a config the linter reads from a linted file\'s own folder 
     process.chdir(originalCwd);
   });
 
-  /** A game with `files` written under it, lint's output silenced and exit turned into a throw. */
   function gameWith(files: Record<string, string>): string {
     const game = tempTree('boardsmith-lint-src-config-');
     writeFileSync(join(game, 'boardsmith.json'), '{}');
@@ -286,7 +262,6 @@ describe('lint refuses a Stylelint install whose config search it does not copy 
     process.chdir(originalCwd);
   });
 
-  /** A game whose installed Stylelint manifest is `manifest`, or a folder in its place when undefined. */
   function gameWithStylelintManifest(manifest: string | undefined): string {
     const game = tempTree('boardsmith-lint-stylelint-major-');
     writeFileSync(join(game, 'boardsmith.json'), '{}');
@@ -369,7 +344,6 @@ describe('element-indexof and player-element-ref know the game\'s own element cl
     process.chdir(originalCwd);
   });
 
-  /** Runs the pitfall lint on a game whose rules are `files`, and returns what it printed. */
   async function pitfallsFor(files: Record<string, string>): Promise<string> {
     const dir = tempTree('boardsmith-lint-classes-');
     writeFileSync(join(dir, 'boardsmith.json'), '{}');

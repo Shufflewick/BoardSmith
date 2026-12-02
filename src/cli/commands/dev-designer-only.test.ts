@@ -1,15 +1,3 @@
-/**
- * `boardsmith dev` AND A DESIGNER-ONLY GAME OPTION (#687, #701).
- *
- * A designer-only option (`designerOnly: true`, declared in `boardsmith.json`
- * like every option) is never a player's to choose, but the dev host is the
- * designer's table: `--game-option` sets it, and left alone it starts at its
- * default. A preset is a shortcut a player picks, so one naming the option is
- * refused when the game loads. A gameDefinition that still declares
- * gameOptions is refused, saying where they go. Spawned through the real CLI,
- * so the road under test is boardsmith.json, flag, load, selection, host and
- * lobby message.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,15 +6,11 @@ import { devProject, spawnDev } from './dev-project.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { createDevHostClient } from '../../client/dev-host-client.js';
 
-// Each run bundles the project's rules and starts Vite. A hang guard, not a budget.
+// Each run bundles the rules and starts Vite. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
 
 const KNOB = { id: 'lootScale', type: 'number', label: 'Loot scale', min: 0.5, max: 2, step: 0.5, default: 1, designerOnly: true };
 
-/**
- * A scaffolded table project whose boardsmith.json declares `gameOptions` and
- * whose gameDefinition also declares `extra` (presets, or a stale gameOptions).
- */
 async function projectDeclaring(gameOptions: unknown[], extra = ''): Promise<string> {
   const cwd = await devProject(false);
   const rules = join(cwd, 'src', 'rules', 'index.ts');
@@ -40,7 +24,6 @@ async function projectDeclaring(gameOptions: unknown[], extra = ''): Promise<str
   return cwd;
 }
 
-/** The lobby a page receives from `boardsmith dev` run in `cwd` with `flags`. */
 async function lobbyOf(cwd: string, flags: string[]): Promise<{ gameOptions?: Record<string, unknown> }> {
   const port = await freePort();
   const run = spawnDev(cwd, port, flags);

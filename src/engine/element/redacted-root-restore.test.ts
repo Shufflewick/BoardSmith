@@ -2,31 +2,14 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, Player, type GameOptions } from '../index.js';
 import { RedactedAttributeError } from '../errors.js';
 
-/** One id key for every game here: a restore must be built with the key its state was minted under (#447). */
+// A restore must be built with the id key its state was minted under (#447).
 const ID_KEY = '0000000000000003';
-
-// #148: the GAME ROOT is never redacted on restore.
-//
-// `toJSONForPlayer` applies `static visibleAttributes` to the root the same way
-// it applies it to any other element: a non-whitelisted root field is dropped
-// and the payload is marked `redacted: true`. But the root is rebuilt by
-// `Game.loadSerializedState`, not by `GameElement.fromJSON`, so it never
-// reached the `_redactAttributes` path #19 added — a withheld root field kept
-// whatever the constructor put there. That is sotf's `mapSeed`, the field #19
-// was originally filed about.
-//
-// The engine's OWN root fields (GAME_ROOT_FIELD_AUDIENCE) are not the game's to
-// withhold: they have declared audiences and are narrowed elsewhere, so a
-// game's whitelist must pass them through rather than sweep them off the wire.
 
 class RootGame extends Game<RootGame, Player> {
   static override visibleAttributes = ['publicPot'];
 
-  /** Whitelisted: every seat sees it. */
   publicPot = 0;
-  /** Withheld: the seed the map was generated from. */
   mapSeed = 'truth';
-  /** Withheld, and `0` is a real answer in the reporting game. */
   hiddenRound = 0;
 
   constructor(options: GameOptions) {
@@ -89,9 +72,6 @@ describe('#148: a withheld game-root attribute restores as unknown', () => {
     game.tutorialProgress.set(1, { stepId: 'step-1', status: 'running' } as never);
     const view = game.toJSONForPlayer(1);
 
-    // tutorialProgress is engine-owned and seat-scoped: the engine narrows it
-    // itself, and a game whitelist that dropped it would break the seat's own
-    // tutorial state rather than withhold a secret.
     expect(view.attributes.tutorialProgress).toBeDefined();
     expect(restoreForSeat(game, 1).isAttributeRedacted('tutorialProgress')).toBe(false);
   });

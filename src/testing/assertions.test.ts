@@ -1,9 +1,3 @@
-/**
- * TEST-03: assertActionAvailable trace-on-failure
- *
- * Cross-layer boundary: testing → engine (debugActionAvailability)
- * The trace must flow from the engine through the assertion error message.
- */
 import { describe, it, expect, vi } from 'vitest';
 import {
   Game,
@@ -27,24 +21,12 @@ import {
   assertVisible,
 } from './assertions.js';
 
-// ---------------------------------------------------------------------------
-// Fixture: game for TEST-03 (trace) and TEST-04 (actionsMode)
-//
-// Available actions while it is player 1's turn:
-//   • 'pick' — has valid choices [1,2,3]; always available
-//   • 'pass' — no selections; always available
-//
-// Registered but always unavailable (no valid choices):
-//   • 'constrained' — chooseFrom returns [] → 0 choices → blocked
-// ---------------------------------------------------------------------------
-
 class AssertionsFixtureGame extends Game<AssertionsFixtureGame, Player> {
   total = 0;
 
   constructor(options: GameOptions) {
     super(options);
 
-    // Available action with valid selections
     this.registerAction(
       Action.create<AssertionsFixtureGame>('pick')
         .chooseFrom('value', { choices: [1, 2, 3] })
@@ -54,26 +36,18 @@ class AssertionsFixtureGame extends Game<AssertionsFixtureGame, Player> {
         }),
     );
 
-    // Available action with no selections
     this.registerAction(
       Action.create<AssertionsFixtureGame>('pass')
         .execute(() => ({ success: true })),
     );
 
-    // Registered but unavailable: choices function always returns empty array.
-    // This ensures debugActionAvailability returns a non-trivial trace with a
-    // blocking selection and a note — exactly what TEST-03 exercises.
     this.registerAction(
       Action.create<AssertionsFixtureGame>('constrained')
         .chooseFrom('value', { choices: () => [] as number[] })
         .execute(() => ({ success: true })),
     );
 
-    // Flow: loop until total >= 6, one action step per player per iteration.
-    // Only 'pick' and 'pass' are in-scope for the actionStep; 'constrained' is
-    // registered on the game but deliberately excluded from the flow step so it
-    // never appears in availableActions — making assertActionAvailable for it
-    // fail and trigger the trace path.
+    // 'constrained' is left out of the flow step so it is never available and the trace path runs
     this.setFlow({
       root: loop({
         while: (ctx) =>
@@ -87,10 +61,6 @@ class AssertionsFixtureGame extends Game<AssertionsFixtureGame, Player> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Helper: create a started 2-player fixture game
-// ---------------------------------------------------------------------------
-
 function makeFixture(): TestGame<AssertionsFixtureGame> {
   return TestGame.create(AssertionsFixtureGame, {
     playerCount: 2,
@@ -98,14 +68,8 @@ function makeFixture(): TestGame<AssertionsFixtureGame> {
   });
 }
 
-// ---------------------------------------------------------------------------
-// TEST-03: assertActionAvailable — trace on failure
-// ---------------------------------------------------------------------------
-
 describe('assertActionAvailable — TEST-03: trace-on-failure', () => {
   it('failure message includes debugInfo.reason for an unavailable action', () => {
-    // 'constrained' is registered but has no valid choices → not in availableActions
-    // The failure branch should call debugActionAvailability and include the reason.
     const testGame = makeFixture();
 
     let thrownError: Error | undefined;
@@ -116,14 +80,11 @@ describe('assertActionAvailable — TEST-03: trace-on-failure', () => {
     }
 
     expect(thrownError).toBeDefined();
-    // The reason from debugActionAvailability must be present in the message.
-    // Expected reason: "Selection 'value' has no valid choices (...)"
     expect(thrownError!.message).toContain('Why:');
     expect(thrownError!.message).toMatch(/value|no valid choice|No elements/i);
   });
 
   it('failure message includes per-selection note lines', () => {
-    // The selections block should list the 'value' selection with its note.
     const testGame = makeFixture();
 
     let thrownError: Error | undefined;
@@ -134,9 +95,7 @@ describe('assertActionAvailable — TEST-03: trace-on-failure', () => {
     }
 
     expect(thrownError).toBeDefined();
-    // The message should include a "Selections:" block with per-selection lines.
     expect(thrownError!.message).toContain('Selections:');
-    // Each selection line starts with ✓ or ✗
     expect(thrownError!.message).toMatch(/[✓✗]/);
   });
 
@@ -156,21 +115,15 @@ describe('assertActionAvailable — TEST-03: trace-on-failure', () => {
   });
 
   it('passing assertActionAvailable does NOT invoke debugActionAvailability', () => {
-    // Spy on game.debugActionAvailability — it must NOT be called on the success path.
     const testGame = makeFixture();
     const spy = vi.spyOn(testGame.game, 'debugActionAvailability');
 
-    // 'pick' IS in availableActions → should pass without calling the debug method
     expect(() => assertActionAvailable(testGame, 1, 'pick')).not.toThrow();
     expect(spy).not.toHaveBeenCalled();
 
     spy.mockRestore();
   });
 });
-
-// ---------------------------------------------------------------------------
-// doAction and assertActionAvailable print the same Selections block (#519)
-// ---------------------------------------------------------------------------
 
 describe('Selections block (#519)', () => {
   const selectionsBlock = (run: () => void): string => {
@@ -192,19 +145,6 @@ describe('Selections block (#519)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// CR-01/02/03 regression: simultaneous-turn support
-//
-// A simultaneousActionStep sets awaitingPlayers (not currentPlayer).
-// The assertion helpers previously read currentPlayer, which is
-// undefined in simultaneous turns — causing:
-//   CR-01: assertActionAvailable threw false error for active players
-//   CR-02: assertActionNotAvailable silently passed (false pass)
-//
-// These tests pin the correct behavior for both helpers.
-// ---------------------------------------------------------------------------
-
-/** Fixture: both players must bid; game ends when both have acted. */
 class BidPlayer extends Player<BidGame, BidPlayer> {
   hasBid = false;
 }
@@ -222,8 +162,6 @@ class BidGame extends Game<BidGame, BidPlayer> {
       }),
     );
 
-    // 'fold' is a second action only player 2 should have — used by CR-02 test
-    // to verify assertActionNotAvailable doesn't silently pass for a real action.
     this.registerAction(
       Action.create<BidGame>('fold').execute((_args, ctx) => {
         (ctx.player as BidPlayer).hasBid = true;
@@ -246,23 +184,17 @@ function makeBidGame(): TestGame<BidGame> {
 
 describe('assertActionAvailable — CR-01: simultaneous turns', () => {
   it('does NOT throw for an active simultaneous player with the action available', () => {
-    // Both player 1 and player 2 are active via awaitingPlayers.
-    // Previously the guard used currentPlayer (undefined here), throwing a false error.
     const testGame = makeBidGame();
     expect(() => assertActionAvailable(testGame, 1, 'bid')).not.toThrow();
     expect(() => assertActionAvailable(testGame, 2, 'bid')).not.toThrow();
   });
 
   it('throws when the seat is active but the named action is not available', () => {
-    // 'ask' is not registered in BidGame — should still throw the "not available" error.
     const testGame = makeBidGame();
     expect(() => assertActionAvailable(testGame, 1, 'ask')).toThrow(/not available/i);
   });
 
   it('error message mentions awaitingPlayers when currentPlayer is undefined', () => {
-    // Verify the error message is actionable for a simultaneous-turn game where
-    // the requested seat is not an active awaiting player at all.
-    // Use seat 3 — it does not exist in a 2-player game.
     const testGame = makeBidGame();
     let err: Error | undefined;
     try {
@@ -277,39 +209,28 @@ describe('assertActionAvailable — CR-01: simultaneous turns', () => {
 
 describe('assertActionNotAvailable — CR-02: simultaneous turns', () => {
   it('does NOT silently pass when a simultaneous player IS active and action IS available', () => {
-    // Previously returned early because currentPlayer (undefined) !== playerSeat.
-    // This was a false pass — the seat IS active, 'bid' IS available.
     const testGame = makeBidGame();
-    // 'bid' IS available for both players — assertActionNotAvailable should throw.
     expect(() => assertActionNotAvailable(testGame, 1, 'bid')).toThrow(
       /should NOT be available/i,
     );
   });
 
   it('passes (no throw) for a seat that is truly not active', () => {
-    // Seat 3 does not exist — canSeatAct returns false → should pass silently.
     const testGame = makeBidGame();
     expect(() => assertActionNotAvailable(testGame, 3, 'bid')).not.toThrow();
   });
 
   it('passes after a player has completed their simultaneous action', () => {
-    // After player 1 bids, their slot is marked completed; their actions should
-    // not be available any more — assertActionNotAvailable should not throw.
     const testGame = makeBidGame();
     testGame.doAction(1, 'bid', {});
     expect(() => assertActionNotAvailable(testGame, 1, 'bid')).not.toThrow();
   });
 });
 
-// ---------------------------------------------------------------------------
-// VIS-01: assertHidden / assertVisible
-// ---------------------------------------------------------------------------
-
 class VisAssertCard extends Card<VisAssertGame> {
   rank!: string;
 }
 
-/** Minimal fixture: an owner-only hand per player, no static playerView. */
 class VisAssertGame extends Game<VisAssertGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -368,10 +289,6 @@ describe('assertHidden / assertVisible', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// assertHidden honors a static playerView post-transform
-// ---------------------------------------------------------------------------
-
 class VisAssertStrippedCard extends Card<VisAssertPlayerViewGame> {
   rank!: string;
 }
@@ -386,11 +303,6 @@ function stripNodeById(node: ElementJSON, id: number): ElementJSON {
   };
 }
 
-/**
- * A game whose `static playerView` strips an otherwise-visible card from the
- * final tree — proves assertHidden fires based on the FINAL tree, not the
- * per-element `isVisibleTo` rule (which would say this card is visible).
- */
 class VisAssertPlayerViewGame extends Game<VisAssertPlayerViewGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -429,25 +341,16 @@ describe('assertHidden — honors static playerView post-transform', () => {
     const tg = TestGame.create(VisAssertPlayerViewGame, { playerCount: 2, seed: 'vis-assert-pv-seed' });
     const card = tg.game.first(VisAssertStrippedCard, { name: 'stripped-card' })!;
 
-    // Pre-transform rule says visible; the final tree says otherwise.
+    // isVisibleTo says visible, but assertHidden judges the final tree after playerView
     expect(card.isVisibleTo(1)).toBe(true);
     expect(() => assertHidden(card, 1)).not.toThrow();
   });
 });
 
-// ---------------------------------------------------------------------------
-// #909: with no static playerView, the assertions still judge from the seat's
-// serialized tree, which isVisibleTo() agrees with (#1062)
-// ---------------------------------------------------------------------------
-
 class VisAssertNestedCard extends Card<VisAssertNestedGame> {
   rank!: string;
 }
 
-/**
- * - `vault` is a contentsHidden() zone holding a showToAll() card.
- * - `covered` is a hideFromAll() card with a child card.
- */
 class VisAssertNestedGame extends Game<VisAssertNestedGame, Player> {
   constructor(options: GameOptions) {
     super(options);

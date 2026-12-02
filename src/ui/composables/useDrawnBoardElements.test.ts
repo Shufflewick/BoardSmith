@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1589 — the board reports which elements it draws, from its own anchors.
- *
- * Every element candidate carries a board ref whether or not the board draws
- * it, so the Action Panel needs the board itself to say what is on it. A board
- * that spreads `anchorAttrs` says so without doing anything else.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -68,7 +61,6 @@ describe('useDrawnBoardElements', () => {
     wrapper.unmount();
   });
 
-  // #1644: a board that only shows state draws its elements but offers none of them.
   it('reports as offered only the elements the board marks as candidates', async () => {
     const { interaction, wrapper } = mountBoard([{ id: 11 }], [{ id: 12 }, { notation: 'a5' }]);
     await flushPromises();

@@ -1,16 +1,9 @@
-/**
- * #887: the dev store is written whole or not at all. A save writes a new file
- * and renames it over the old one, so a crash mid-write cannot leave the
- * developer's store torn; a second name for the old file still reads the old
- * store afterwards, which an in-place write would have overwritten.
- */
 import { linkSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { loadDevStore } from './persistence-file-store.js';
 
-/** While set, the next write waits for it, so a test can hold a save mid-write. */
 let hold: Promise<void> | null = null;
 const writes: string[] = [];
 vi.mock('../lib/atomic-write-file.js', async (importOriginal) => {

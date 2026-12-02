@@ -1,32 +1,9 @@
-/**
- * THE EDITOR DRAFT, AND EXACTLY HOW LONG IT LIVES (#235).
- *
- * A number or text editor's value used to be a ref inside `ActionPanel`, so
- * anything that unmounted the panel threw it away: collapsing the action bar
- * (#230) is the one a player can reach on purpose, and 1,000 characters of
- * empire description is what it costs. The draft lives here now, beside
- * `multiSelectDraft`, which is in the controller for the same reason -- one
- * source of truth the panel and a custom UI share, surviving either being
- * unmounted.
- *
- * A DRAFT THAT OUTLIVES ITS QUESTION IS THE OPPOSITE BUG, and #229 already
- * fixed it once in the other direction: both editor refs were one-per-panel and
- * never reset, so cancelling a 200-character creed and starting a 20-character
- * nickname opened the nickname PREFILLED and already refusing its own contents.
- * So both halves are held here: the draft comes back where it belongs, and it
- * is unreadable everywhere else.
- *
- * The lifetime is one sentence: a draft belongs to one action asking one
- * selection, and it is resolved against that identity on every read rather
- * than trusted to have been cleared.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref, nextTick, watch } from 'vue';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
 import { _clearShownWarnings } from '../../utils/dev.js';
 
-// `devWarn` shows each key once per process, so a refusal asserted in one test
-// would go unwarned in the next without this.
+// `devWarn` shows each key once per process, so a refusal asserted in one test would go unwarned in the next.
 beforeEach(() => { _clearShownWarnings(); });
 
 const DESCRIBE: EnrichedActionMetadata = {
@@ -71,7 +48,6 @@ const PICK_A_CARD: EnrichedActionMetadata = {
   ],
 };
 
-/** A controller over the given actions, with nothing auto-filled or auto-run. */
 function controllerOver(...actions: EnrichedActionMetadata[]) {
   const metadata: Record<string, EnrichedActionMetadata> = {};
   for (const action of actions) metadata[action.name] = action;
@@ -116,9 +92,6 @@ describe('the editor draft survives what the panel does not', () => {
   });
 
   it('is visible to a custom UI, which is why it is here and not in the panel', async () => {
-    // The parity rule: the panel and a custom UI are two representations of one
-    // state. The typed value was the panel's alone, so a custom UI could not
-    // show what the player was in the middle of writing.
     const { controller } = controllerOver(DESCRIBE);
     await controller.start(DESCRIBE.name, {});
     await nextTick();
@@ -134,9 +107,6 @@ describe('the editor draft survives what the panel does not', () => {
 
 describe('the editor draft dies with the question it belonged to', () => {
   it('does not reappear in a different action asking the same selection name', async () => {
-    // #229's bug, exactly: two actions both asking for `description`, one
-    // bounded at 1000 characters and one at 20. The long draft must not open
-    // the short field already refusing its own contents.
     const { controller } = controllerOver(DESCRIBE, NICKNAME);
     await controller.start(DESCRIBE.name, {});
     await nextTick();
@@ -215,8 +185,6 @@ describe('a draft can only be written for the question actually being asked', ()
   });
 
   it('refuses a draft for a pick that has no editor', async () => {
-    // A choice pick is a row of buttons. Nothing types into it, so a draft for
-    // it is a caller's mistake and not a state the panel could reach.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => { });
     const { controller } = controllerOver(PICK_A_CARD);
     await controller.start(PICK_A_CARD.name, {});

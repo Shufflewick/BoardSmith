@@ -1,13 +1,3 @@
-/**
- * No stale choice is ever offered (#631): across seeded random games, every
- * answer production reuses equals the answer worked out afresh.
- *
- * Each game is played in production, where answers are reused. Before every
- * move, every seat's moves and every pick's choices are asked for twice, once
- * as production answers them and once in development mode, which works every
- * answer out again; the two must be equal. Half the moves are made in one
- * submission and half pick by pick, the two ways a seat moves.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, enumerateLegalMoves, dueSeats, type GameOptions } from '../index.js';
 import { GameRunner } from '../../runtime/runner.js';
@@ -26,7 +16,6 @@ afterEach(() => {
   devMode.override = null;
 });
 
-/** A value with every element replaced by its name, so two answers compare by content. */
 function plain(value: unknown): unknown {
   if (isElement(value)) return `<${value.name}>`;
   if (Array.isArray(value)) return value.map(plain);
@@ -34,7 +23,6 @@ function plain(value: unknown): unknown {
   return value;
 }
 
-/** Everything a seat is offered: its moves, and each pick's choices after each move's earlier picks. */
 function offers(game: Game): unknown {
   const executor = game.getActionExecutor();
   return game.players.map((player) => {

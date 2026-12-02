@@ -9,24 +9,7 @@ import {
   type WorldHostMessage,
 } from './worldProtocol.js';
 
-/**
- * The state frame, reached through the union rather than by name.
- *
- * `worldProtocol.ts` deliberately exports only `WorldHostMessage`: a reader of
- * this protocol handles one union with one switch, and exported names nothing
- * imports are things a future change can leave behind. A test is a reader like
- * any other, so it narrows rather than asking for a second export.
- */
 type WorldStateMessage = Extract<WorldHostMessage, { type: 'world_state' }>;
-
-/**
- * THE BUNDLE SIDE OF THE WORLD WIRE (ShufflewickPub #128).
- *
- * Every one of these is a thing that only shows up in an iframe, which is
- * exactly why they are tested here rather than by mounting a shell: a request
- * that times out, an answer that arrives for a request nobody is waiting on,
- * and a frame from an origin the host never named.
- */
 
 const HOST_ORIGIN = 'https://shufflewick.pub';
 
@@ -46,7 +29,6 @@ function stateFrame(over: Partial<WorldStateMessage> = {}): WorldStateMessage {
   };
 }
 
-/** A browser's storage, as a Map. */
 function memoryStorage(): OrderStorage {
   const store = new Map<string, string>();
   return {
@@ -56,7 +38,6 @@ function memoryStorage(): OrderStorage {
   };
 }
 
-/** A page the host has seated, which is what acting needs (#889). */
 function seated<T extends ReturnType<typeof useWorldHost>>(host: T): T {
   deliver(host, stateFrame());
   return host;
@@ -86,9 +67,7 @@ describe('useWorldHost', () => {
     return useWorldHost({
       post: (message) => posted.push(message),
       trustedOrigins,
-      // A book per host unless a case is ABOUT what the last page left behind:
-      // the shipped one is the browser's own storage, which two tests in one
-      // jsdom would share.
+      // A book per host: the shipped one is localStorage, which two tests in one jsdom would share.
       orders: orders ?? createOrderBook({ storage: memoryStorage() }),
     });
   }
@@ -124,9 +103,6 @@ describe('useWorldHost', () => {
     deliver(host, stateFrame());
     expect(host.phase.value).toBe('watching');
     expect(host.seat.value).toBe(3);
-    // THE VIEW ARRIVES WITHOUT THE VERBS (#244), and says so: empty `actions`
-    // here means "not told yet", which `offersPending` is what distinguishes
-    // from a seat that may genuinely do nothing.
     expect(host.actions.value).toEqual([]);
     expect(host.offersPending.value).toBe(true);
     expect(host.worldName.value).toBe('Gloamhall Rooms');
@@ -172,14 +148,6 @@ describe('useWorldHost', () => {
     expect(host.notice.value).toContain('This view has 2 placeholders and was handed 1 ids');
   });
 
-  /**
-   * #244: AN OFFER SET IS ABOUT ONE COMMITTED STATE, AND SAYS WHICH.
-   *
-   * The host publishes the view first and the offers behind it, so an offer
-   * frame can outlive the state it was enumerated over. What stops that being a
-   * stale permission on screen is the revision on both frames: the page applies
-   * an offer set only for the state it is showing, and drops anything else.
-   */
   function offersFrame(revision: number, names: readonly string[]) {
     return {
       source: WORLD_HOST_SOURCE,
@@ -189,13 +157,6 @@ describe('useWorldHost', () => {
     };
   }
 
-  /**
-   * WHAT THE PAGE IS OFFERING, AND WHETHER IT IS STILL WAITING TO BE TOLD.
-   *
-   * The two are one fact and asserted as one: no verbs because the page has
-   * not been told yet, and no verbs because this seat may genuinely do nothing,
-   * are the same `actions` and different worlds.
-   */
   function offered(host: ReturnType<typeof make>) {
     return {
       names: host.actions.value.map((offer) => offer.name),
@@ -203,8 +164,6 @@ describe('useWorldHost', () => {
     };
   }
 
-  /** A page told one committed state and then the verbs enumerated over it,
-   *  which is the pair the host sends for every change. */
   function showing(revision: number, names: readonly string[]) {
     const host = make();
     deliver(host, stateFrame({ revision }));
@@ -219,14 +178,9 @@ describe('useWorldHost', () => {
 
   it('drops offers enumerated over a state it has already moved past', () => {
     const host = showing(4, ['look']);
-    // The world committed something, so the page is now showing state 5 -- and
-    // the verbs it was holding were worked out against state 4.
     deliver(host, stateFrame({ revision: 5 }));
     expect(offered(host)).toEqual({ names: [], pending: true });
 
-    // A LATE FRAME FOR THE OLD STATE CHANGES NOTHING. This is the one that
-    // would otherwise read as "you may still do this": it is an accurate answer
-    // about a world that no longer exists.
     deliver(host, offersFrame(4, ['look']));
     expect(offered(host)).toEqual({ names: [], pending: true });
 
@@ -235,24 +189,11 @@ describe('useWorldHost', () => {
   });
 
   it('keeps the offers through a re-push of the same state to the same seat', () => {
-    // Presence changes and a notice re-send the state frame without the world
-    // having moved. Clearing there would blank every panel in the world for a
-    // frame, for nothing.
     const host = showing(4, ['look']);
     deliver(host, stateFrame({ revision: 4, presence: [3] }));
     expect(offered(host)).toEqual({ names: ['look'], pending: false });
   });
 
-  /**
-   * #272: A SEAT SWITCH IS NOT A RE-PUSH.
-   *
-   * The state frame of a seat switch carries the same revision -- the world has
-   * not moved, somebody else is simply looking at it -- so the revision alone
-   * says nothing about whose verbs are on screen. An offer set enumerated for
-   * the seat that just left is about a player who is not here, and leaving it
-   * up draws that player's options over the new seat's board: the exact reading
-   * that makes a dev bar's "check the other seat" produce a leak report.
-   */
   it('retires the offers when the state frame names a different seat', () => {
     const host = showing(4, ['look']);
     deliver(host, stateFrame({ revision: 4, seat: 7 }));
@@ -267,10 +208,6 @@ describe('useWorldHost', () => {
   });
 
   it('does not let a set held for the old seat reach the new one', () => {
-    // The set arrived before the state frame of its own push (#250), which is
-    // the one case a held set is applied to a revision it was not on screen
-    // for. A seat switch has to retire it there too, or the hold becomes a way
-    // back in for exactly what the frame above retired.
     const host = make();
     deliver(host, offersFrame(4, ['look']));
     deliver(host, stateFrame({ revision: 4, seat: 3 }));
@@ -280,25 +217,9 @@ describe('useWorldHost', () => {
     expect(offered(host)).toEqual({ names: [], pending: true });
   });
 
-  /**
-   * #250: THE PANEL RENDERS FROM THE NEWEST OFFER SET THE PAGE HOLDS, whatever
-   * order the two frames of one push arrived in.
-   *
-   * The #244 guard was written as a one-way test run at ARRIVAL: an offer set
-   * was applied if it named the state on screen at that instant and thrown away
-   * otherwise. That made the panel depend on the order two messages happen to
-   * land in, and nothing in the protocol promises one: a host relays them into a
-   * frame that may not be listening yet, a page joins mid-stream, and a quiet
-   * world never sends a second set -- so a set dropped on arrival left the panel
-   * empty for the life of the page, which is exactly what #250 reports. The
-   * newest set is now HELD and applied the moment the state it is about is the
-   * state on screen, so arrival order cannot decide whether a world has verbs.
-   */
   it('applies an offer set that arrived BEFORE the state it was enumerated over', () => {
     const host = make();
     deliver(host, offersFrame(4, ['look']));
-    // Held, not applied: the page has not been told what state it is showing,
-    // so it cannot yet know these are about it.
     expect(offered(host)).toEqual({ names: [], pending: false });
 
     deliver(host, stateFrame({ revision: 4 }));
@@ -314,8 +235,6 @@ describe('useWorldHost', () => {
   });
 
   it('never applies a held set to a state it is not about', () => {
-    // The other half of the same rule, and the one that keeps a retired offer
-    // from reading as a permission: holding a set is not showing it.
     const host = make();
     deliver(host, offersFrame(4, ['look']));
     deliver(host, stateFrame({ revision: 5 }));
@@ -323,9 +242,6 @@ describe('useWorldHost', () => {
   });
 
   it('applies the set it is holding when the world arrives at the state it names', () => {
-    // The push that overtook itself: the offers for the state the world is
-    // ABOUT to publish landed first. Nothing is shown against state 4, and the
-    // panel fills the moment state 5 is on screen.
     const host = showing(4, ['look']);
     deliver(host, offersFrame(5, ['flee']));
     expect(offered(host)).toEqual({ names: ['look'], pending: false });
@@ -334,10 +250,6 @@ describe('useWorldHost', () => {
   });
 
   it('lets the host withdraw the presence claim, because "online now" has no last-known value', () => {
-    // The platform nulls its own presence ref the moment the socket closes: a
-    // kept view is a true picture of a world that existed, but a kept
-    // who-is-online list is an active lie. The wire carries that null through
-    // rather than flattening it into "nobody is here", which would be a claim.
     const host = make();
     deliver(host, stateFrame());
     expect(host.presence.value).toEqual([3, 5]);
@@ -458,50 +370,6 @@ describe('useWorldHost', () => {
   });
 });
 
-/**
- * ShufflewickPub #331: A WORLD'S NARRATION, WHICH HAD NO CHANNEL AT ALL.
- *
- * The platform routes every event to the seats that can see it and puts them
- * on the wire; the host page used to answer that frame with a view request and
- * drop the payloads, and this protocol had no message for one. So anything a
- * world narrates that leaves no residue in its tree -- an emote, combat text,
- * a line somebody said -- reached no screen by any route, and a game wanting
- * one had to write it into its own state and pay to store it.
- *
- * A LOG AND NOT A DELIVERY, here. The host page holds one delivery at a time
- * because it draws nothing; this side is what a UI renders from, so keeping
- * the lines is the thing that saves every world UI from writing the same
- * bounded array.
- */
-/**
- * A PAGE WHOSE POSTS ARE COLLECTED, ON FAKE TIMERS.
- *
- * Both QUESTION roads are driven through this -- a re-asked pick (#378) and a
- * quoted draft (#248) -- because neither is about how the page was built: each is
- * about one request going out, one answer coming back under the same id, and a
- * timeout that resolves rather than spinning. `posted` is cleared in place per
- * test, so an assertion on it is still an assertion on this test's own traffic.
- */
-/**
- * THE FOUR RULES EVERY QUESTION OBEYS, STATED ONCE (#378, #248).
- *
- * A pick and a quote are both questions rather than commands, and everything that
- * follows from that is the same for both:
- *
- *   NO ORDER IS WRITTEN DOWN. That is the one property separating a question from
- *     `act`: an order exists so a repeat cannot spend twice, and a question spends
- *     nothing. `acting` stays false with it, because a panel asking what something
- *     costs is not a player mid-press.
- *   A REFUSAL RESOLVES, message and code intact. A world refuses legitimately, and
- *     a caller that had to catch one would be treating the rules working as an
- *     exception.
- *   SILENCE RESOLVES TOO, rather than spinning forever.
- *   AND SO DOES THE FRAME GOING. A promise nobody resolves is a panel that waits
- *     for a page that has stopped listening.
- *
- * Written as one helper because they were two copies the day the second road
- * landed, and a rule with two copies is a rule that will hold on one road.
- */
 function itIsAQuestion(road: {
   what: string;
   posted: unknown[];
@@ -656,9 +524,6 @@ describe('useWorldHost — the world narrating (#331)', () => {
   });
 
   it('bounds the log, dropping the oldest', () => {
-    // A world runs for months. An unbounded log inside a frame that is open all
-    // day is a leak with a game's name on it, and the newest lines are the ones
-    // a scrolling surface is showing.
     const host = make();
     for (let n = 0; n < WORLD_NARRATION_KEPT + 10; n += 1) {
       narrate(host, [{ scope: 'world', payload: { n } }]);
@@ -671,26 +536,12 @@ describe('useWorldHost — the world narrating (#331)', () => {
   });
 
   it('does not treat narration as having heard from the host about STATE', () => {
-    // `heardFromHost` is what tells a UI it has been told what the world IS.
-    // Narration says something happened and carries no view, no seat and no
-    // actions, so a frame of it must not silence the "nobody has spoken to
-    // this frame" warning -- which would replace an accurate complaint with a
-    // blank board.
     const host = make();
     narrate(host, [{ scope: 'world', payload: { dawn: true } }]);
     expect(host.heardFromHost.value).toBe(false);
     expect(host.view.value).toBeNull();
   });
 
-  /**
-   * #272: THE LOG IS THIS SEAT'S, AND A DIFFERENT SEAT HAS BEEN TOLD NOTHING.
-   *
-   * Narration is delivered to the seat this frame belongs to, so every line in
-   * it was addressed to whoever was sitting here. Carrying those lines across a
-   * seat switch shows one seat what another was told in private -- which is
-   * what the standard "switch seats and check" privacy pass is looking for, and
-   * why it kept finding it.
-   */
   it('clears the log when the host seats this frame somewhere else', () => {
     const host = make();
     deliver(host, stateFrame({ seat: 3 }));
@@ -705,7 +556,6 @@ describe('useWorldHost — the world narrating (#331)', () => {
     const host = make();
     deliver(host, stateFrame({ seat: 3 }));
     for (let n = 0; n < WORLD_NARRATION_KEPT + 6; n += 1) {
-      // Only every other event is a line; the log numbers lines, not events.
       narrate(host, [{ scope: 'seat:3', payload: { n }, ...(n % 2 === 0 ? { text: `line ${n}` } : {}) }]);
     }
     expect(host.linesDropped.value).toBe(3);
@@ -736,13 +586,6 @@ describe('useWorldHost — the world narrating (#331)', () => {
   });
 });
 
-/**
- * WHO THE SEATS ARE (#170 §2.2).
- *
- * The shared shell draws a seat row per player and a row needs a name. A world
- * has no lobby, so the wire carries a seat number and the host -- the thing that
- * owns accounts -- composes the names. BoardSmith derives none.
- */
 describe('the host names the seats, or nobody does', () => {
   it('takes the roster the host composed', () => {
     const host = useWorldHost({ post: () => {} });
@@ -762,12 +605,6 @@ describe('the host names the seats, or nobody does', () => {
   });
 });
 
-/**
- * THE SENTENCE, WHEN THE GAME WROTE ONE (#170 §2.4).
- *
- * `payload` stays uninterpretable all the way here. `text` is the game's own
- * line for the shared log, and it rides on the narration it belongs to.
- */
 describe('narration can carry a sentence', () => {
   it('keeps text and type verbatim beside the payload', () => {
     const host = useWorldHost({ post: () => {} });
@@ -785,15 +622,6 @@ describe('narration can carry a sentence', () => {
   });
 });
 
-/**
- * #195: THE PAGE'S HALF OF AN ORDER THAT SURVIVES A LOST REPLY.
- *
- * The host's half -- answer a repeat from the order's receipt -- is asserted in
- * `cli/dev-host/world-host.test.ts` against a real store. This is what the page
- * has to do for that to be reachable: name every order durably, keep the ones
- * it heard no answer to, and ask about them again the moment the world is
- * listening. Nothing here asks the player anything.
- */
 describe('useWorldHost — an order that outlives the page (#195)', () => {
   let posted: any[];
   let storage: OrderStorage;
@@ -807,8 +635,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     vi.useRealTimers();
   });
 
-  /** A page. A SECOND call is the same browser after a reload: same storage,
-   *  new everything else. */
   function page() {
     return useWorldHost({
       post: (message) => posted.push(message),
@@ -837,7 +663,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     expect(typeof command.order.id).toBe('string');
     expect(command.order.id.length).toBeGreaterThan(0);
     expect(typeof command.order.at).toBe('number');
-    // In the book before the answer, because that is the window it exists for.
     expect(JSON.parse(storage.getItem(BOOK_KEY) ?? '[]')).toHaveLength(1);
   });
 
@@ -850,7 +675,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     answer(host, { ok: false, message: 'Your holding is bare.' });
     await refused;
 
-    // A NEW PAGE OVER THE SAME STORAGE has nothing to ask about.
     const reloaded = page();
     reloaded.start();
     deliver(reloaded, stateFrame());
@@ -861,7 +685,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     const host = seated(page());
     const uncertain = host.act('found', { name: 'Ceres' });
     const sent = commands()[0];
-    // Silence: the reply was lost. The command times out with nobody to hear.
     vi.advanceTimersByTime(60_000);
     expect((await uncertain).ok).toBe(false);
 
@@ -873,7 +696,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     const retry = commands()[commands().length - 1];
     expect(retry.order).toEqual(sent.order);
     expect(retry.action).toBe('found');
-    // AND THE PLAYER CHOSE NOTHING AGAIN: the arguments came out of the book.
     expect(retry.args).toEqual({ name: 'Ceres' });
     expect(reloaded.recovering.value).toBe(true);
   });
@@ -904,7 +726,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     expect(outcome.message).toMatch(/found/);
     expect(outcome.message).toMatch(/reload/i);
     expect(host.acting.value).toBe(false);
-    // The order stays written down, because its fate is still unknown.
     expect(JSON.parse(storage.getItem(BOOK_KEY) ?? '[]')).toHaveLength(1);
   });
 
@@ -941,7 +762,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     deliver(host, { source: WORLD_HOST_SOURCE, type: 'world_response', requestId: first.requestId, ok: true });
     expect(JSON.parse(storage.getItem(BOOK_KEY) ?? '[]')).toEqual([]);
 
-    // So a reload has nothing left to ask about.
     const reloaded = page();
     reloaded.start();
     deliver(reloaded, stateFrame());
@@ -949,10 +769,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     expect(commands()).toHaveLength(2);
   });
 
-  /**
-   * A page that sent an order and heard nothing, then reloaded. Every case
-   * below starts here; what they differ about is what the world says next.
-   */
   async function reloadedHoldingAnOrder() {
     seated(page()).act('found', {});
     vi.advanceTimersByTime(60_000);
@@ -1007,8 +823,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(reloaded.recoveryNotice.value).toContain('can no longer say');
 
-    // A third page asks about nothing: the question has been answered, even
-    // though the answer is "nobody knows".
     const third = page();
     const before = commands().length;
     third.start();
@@ -1028,7 +842,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(commands()).toHaveLength(before);
 
-    // Seat 3's order is still there for seat 3.
     const back = page();
     deliver(back, stateFrame());
     await vi.advanceTimersByTimeAsync(0);
@@ -1050,16 +863,6 @@ describe('useWorldHost — an order that outlives the page (#195)', () => {
   });
 });
 
-/**
- * #248: WHAT THE DRAFT IN FRONT OF THE PLAYER WOULD COST.
- *
- * The pick road's twin, and deliberately the same shape: one request, one
- * echoed `requestId`, a refusal that resolves, and NO order -- a quote spends
- * nothing, so there is nothing to make idempotent and nothing to recover after a
- * reload. What differs is the subject: a pick asks about one selection, a quote
- * asks about the whole draft, including a number typed into the panel's field
- * and never submitted.
- */
 describe('useWorldHost — quoting a draft (#248)', () => {
   const { posted, make } = questionPage();
 

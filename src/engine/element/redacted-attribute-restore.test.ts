@@ -2,30 +2,13 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, Player, Piece, type GameOptions } from '../index.js';
 import { RedactedAttributeError } from '../errors.js';
 
-/** One id key for every game here: a restore must be built with the key its state was minted under (#447). */
+// A restore must be built with the id key its state was minted under (#447).
 const ID_KEY = '0000000000000002';
-
-// #19, finding 1: a withheld attribute must not restore as its class-field
-// default.
-//
-// `toJSONForPlayer` drops every non-whitelisted attribute of a non-owner, so
-// the JSON is right: the key is simply absent. The restore is where it went
-// wrong. `loadSerializedState` DISCARDS the constructed tree and rebuilds it
-// with `GameElement.fromJSON`, which constructs a fresh instance and assigns
-// only the keys the JSON carries. An absent key therefore kept whatever the
-// class field was initialized to -- `0`, `[]`, `false` -- and redaction turned
-// from "you do not get to know this" into "this is definitely zero".
-//
-// That clone is not a wire payload. The MCTS bot restores it as a LIVE game
-// and computes moves against it (`captureSnapshot` passes `forSeat`), so the
-// substituted default is what a bot's rules read.
 
 class SecretPlayer extends Player<TestGame, SecretPlayer> {
   static override visibleAttributes = ['publicScore'];
   publicScore = 0;
-  /** Withheld. `0` is a real sector in the reporting game's map. */
   loc = 0;
-  /** Withheld. `[]` is a real (empty) pack. */
   inv: number[] = [];
 }
 
@@ -36,7 +19,6 @@ class SecretPiece extends Piece<TestGame> {
 }
 
 class OpenPiece extends Piece<TestGame> {
-  // No visibleAttributes: public by default, nothing to withhold.
   tokens = 0;
 }
 
@@ -49,7 +31,6 @@ class TestGame extends Game<TestGame, SecretPlayer> {
   }
 }
 
-/** Restore a fresh game from seat `seat`'s redacted view of `game`. */
 function restoreForSeat(game: TestGame, seat: number | null): TestGame {
   const restored = new TestGame({ playerCount: 2, elementIdKey: ID_KEY });
   restored.loadSerializedState(game.toJSONForPlayer(seat));
@@ -137,9 +118,7 @@ describe('#19 finding 1: a withheld attribute restores as unknown, not as its cl
   });
 
   it('survives re-serialization, which is how an MCTS descendant clone is built', () => {
-    // `cloneSearchGame` re-serializes an ALREADY redacted sandbox with plain
-    // `toJSON()`. If the redaction did not ride along, the second restore would
-    // hand the class default back again one ply into the search.
+    // cloneSearchGame re-serializes a redacted sandbox with toJSON, so the redaction must ride along.
     const sandbox = restoreForSeat(game, 1);
     const clone = new TestGame({ playerCount: 2, elementIdKey: ID_KEY });
     clone.loadSerializedState(sandbox.toJSON());

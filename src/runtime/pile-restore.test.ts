@@ -1,17 +1,3 @@
-/**
- * The pile is saved with the state, and every restore restores it (#655).
- *
- * A removed element (`card.remove()`, into `game.pile`) stays part of the game:
- * a reference to it in an element attribute, an action arg in history or a flow
- * variable resolves to that same element after a reload, an undo or an in-place
- * rollback, as it does live. Its saved path is under `pile/`, so it can never be
- * read as the path of an element in the tree. A seat's view carries none of the
- * pile.
- *
- * Before #650 an in-place restore kept the live pile beside a tree that held the
- * removed element again, so one id was in both places; #650 then emptied the
- * pile on every restore, which lost every reference to a removed element.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -37,7 +23,6 @@ import type { SerializedAction } from '../engine/action/types.js';
 import { GameRunner } from './runner.js';
 
 class Card extends Piece<PileGame, Player> {
-  /** Element- and player-valued attributes a removed card carries into the pile. */
   next: Card | null = null;
   heldBy: Player | null = null;
 }
@@ -45,9 +30,7 @@ class Zone extends Space<PileGame, Player> {}
 
 class PileGame extends Game<PileGame, Player> {
   deck!: Zone;
-  /** The card discarded last: an attribute that holds a removed element. */
   lastGone: Card | null = null;
-  /** What the flow variable `gone` held when the flow next read it. */
   goneSeen: Card | null = null;
   inspected: Card | null = null;
 
@@ -56,8 +39,6 @@ class PileGame extends Game<PileGame, Player> {
     this.registerElements([Card, Zone]);
     this.deck = this.create(Zone, 'deck');
     for (const name of ['setup-cut', 'card-b', 'card-c', 'card-d', 'card-e']) this.deck.create(Card, name);
-    // Setup that removes a card, as a game trimming its deck for the player
-    // count would: the constructed game starts with one card in the pile.
     this.deck.first(Card)!.remove();
 
     this.registerActions(
@@ -71,14 +52,12 @@ class PileGame extends Game<PileGame, Player> {
           ctx.game.lastGone = card;
           ctx.game.message('{{card}} is gone', { card });
         }),
-      // An action arg that is a removed element.
       Action.create<PileGame>('inspect')
         .prompt('Look at a removed card')
         .chooseElement('card', { elementClass: Card, elements: (ctx) => ctx.game.pile.all(Card) })
         .execute((args, ctx) => {
           ctx.game.inspected = args.card;
         }),
-      // Removes a card, then throws: the runner rolls the game back in place.
       Action.create<PileGame>('discardThenFail')
         .prompt('Discard, then fail')
         .execute((_args, ctx) => {
@@ -95,8 +74,6 @@ class PileGame extends Game<PileGame, Player> {
           do: eachPlayer({
             do: sequence(
               actionStep({ actions: ['discard', 'inspect', 'discardThenFail'] }),
-              // Reads the flow variable after the await, then points it at the
-              // card discarded last.
               execute<PileGame>((ctx) => {
                 ctx.game.goneSeen = ctx.get<Card | null>('gone') ?? null;
                 ctx.set('gone', ctx.game.lastGone);
@@ -129,11 +106,6 @@ function act(runner: GameRunner<PileGame>, name: string, seat: number, args: Rec
   runner.getSnapshot();
 }
 
-/**
- * Seat 1 discards card-b, then seat 2 inspects the card setup cut. After that
- * `lastGone` and the flow variable `gone` hold card-b, and the history's
- * inspect entry holds setup-cut: all three are removed elements.
- */
 function playedRunner() {
   const runner = startedRunner();
   const cutId = runner.game.pile.first(Card)!.id;
@@ -143,7 +115,6 @@ function playedRunner() {
   return { runner, cutId, goneId, inspectEntry: runner.actionHistory[1] as SerializedAction };
 }
 
-/** Each restore path, from a played runner to the runner the game continues in. */
 const restores: [string, (played: ReturnType<typeof playedRunner>) => GameRunner<PileGame>][] = [
   ['a fresh game restored from the snapshot', ({ runner }) => GameRunner.fromSnapshot(roundTrip(runner.getSnapshot()), PileGame)],
   [
@@ -196,7 +167,6 @@ describe.each(restores)('a flow variable holding a removed element after %s (#65
     const played = playedRunner();
     const restored = restore(played);
 
-    // The next move reads the flow variable `gone`, which holds card-b.
     act(restored, 'discard', 1);
     expect(restored.game.goneSeen).toBe(restored.game.pile.atId(played.goneId));
   });
@@ -259,8 +229,7 @@ describe('the pile in a saved state (#655)', () => {
     }
   });
 
-  // The position in the pile would tell a seat how many elements were removed
-  // before this one, and in what order.
+  // A pile position would tell a seat how many elements were removed before this one, and in what order.
   it('writes no pile position into any seat view or seat message log, and keeps it in the saved state', () => {
     const { runner } = playedRunner();
     const pilePosition = /"__elementRef":"pile\/\d/;
@@ -290,10 +259,6 @@ describe('the pile in a saved state (#655)', () => {
     expect(sandbox.pile.all(Card)).toHaveLength(0);
   });
 
-  // #497: a bot plays from its seat's snapshot, whose flow state is written
-  // for the seat as its view is. A flow variable holding a removed element is
-  // withheld there exactly as an attribute is, and restores to nothing rather
-  // than failing the restore.
   it('writes a flow variable holding a removed element into a seat snapshot without its id, and restores it to nothing', () => {
     const { runner, goneId } = playedRunner();
     const seatSnapshot = createSeatSnapshot(runner.game, 'pile', undefined, { forSeat: 1, reseed: 'sandbox' });
@@ -306,7 +271,6 @@ describe('the pile in a saved state (#655)', () => {
     sandbox.restoreFlowState(roundTrip(seatSnapshot.flowState!), seatSnapshot.hiddenIdRemap);
 
     expect(sandbox.getFlowState()!.position.variables.gone).toBeUndefined();
-    // The authoritative flow state still names the element.
     expect(runner.game.getFlowState()!.position.variables.gone).toEqual({ __flowElementId: goneId, className: 'Card' });
   });
 });

@@ -1,19 +1,3 @@
-/**
- * A step holds a seat while it has a pending follow-up (#494).
- *
- * The rule, in both kinds of step:
- *
- * - a follow-up belongs to the seat whose action returned it, and each seat
- *   has its own: another seat's action never replaces it;
- * - a step never ends a seat's part (turn-based) or marks it done
- *   (simultaneous) while that seat holds a follow-up;
- * - there is no explicit decline: the seat drops its follow-up only by taking
- *   another action the step offers it.
- *
- * Each case is driven through a long-lived PendingActionManager, the live session
- * host (`SnapshotSessionHost`)
- * and the stateless op executor, so every host reads the same per-seat state.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   Game,
@@ -43,16 +27,10 @@ import { succeeded, suggestedMoveOp } from './op-result.test-helper.js';
 
 type Shape = 'turn' | 'simultaneous';
 
-/**
- * `scout` (once per seat) returns a follow-up into `loot`, which the step does
- * not list. `rest` is listed only by the decline variants: taking it is how a
- * seat drops its follow-up.
- */
 class RaidGame extends Game<RaidGame, Player> {
   scouted: number[] = [];
   looted: number[] = [];
   rested: number[] = [];
-  /** Where `loot` may look; empty makes the follow-up impossible. */
   sites = ['north', 'south'];
 
   constructor(options: GameOptions) {
@@ -65,8 +43,7 @@ class RaidGame extends Game<RaidGame, Player> {
           (ctx.game as RaidGame).scouted.push(ctx.player.seat);
           return { success: true, followUp: { action: 'loot', args: { by: ctx.player.seat } } };
         }),
-      // Two selections, so a player collects it as a pending action. Its
-      // condition is false for everyone: a follow-up bypasses it.
+      // Two selections, so it is collected as a pending action; a follow-up bypasses its false condition.
       Action.create<RaidGame>('loot')
         .prompt('Loot')
         .condition({ 'only as a follow-up': () => false })
@@ -87,7 +64,6 @@ class RaidGame extends Game<RaidGame, Player> {
   }
 }
 
-/** The raid goes on until every seat has scouted or rested. */
 function raiding(ctx: { game: unknown }): boolean {
   const game = ctx.game as RaidGame;
   return game.players.some((p) => !game.scouted.includes(p.seat) && !game.rested.includes(p.seat));
@@ -118,7 +94,6 @@ function raidClass(shape: Shape, decline: boolean, timed = false): typeof RaidGa
 }
 
 const gameOptions = { playerCount: 3, seed: 'follow-up-hold' };
-// Another seat's follow-up is refused by its own condition, which names why (#1551).
 const NOT_YOURS = "'loot' is not available to you right now: 'only as a follow-up' does not hold.";
 
 function runner(shape: Shape, decline = false): GameRunner<RaidGame> {
@@ -127,7 +102,6 @@ function runner(shape: Shape, decline = false): GameRunner<RaidGame> {
   return r;
 }
 
-/** Take seat's own loot through the pending (pick by pick) path. */
 async function lootByPicks(r: GameRunner<RaidGame>, seat: number) {
   const picks = new PendingActionManager(r);
   picks.startPendingAction('loot', seat);
@@ -146,12 +120,10 @@ describe('GameRunner and PendingActionManager', () => {
       { action: 'loot', args: { by: 1 }, seat: 1 },
       { action: 'loot', args: { by: 2 }, seat: 2 },
     ]);
-    // Both are held: nothing else is listed for them, yet neither is done.
     const awaiting = r.getFlowState()!.awaitingPlayers!;
     expect(awaiting.find((p) => p.playerIndex === 1)).toMatchObject({ completed: false, availableActions: [] });
     expect(awaiting.find((p) => p.playerIndex === 2)).toMatchObject({ completed: false, availableActions: [] });
 
-    // Neither may take the other's (seat 3 holds none at all).
     const picks = new PendingActionManager(r);
     expect(await picks.processSelectionStep(3, 'where', 'north', 'loot')).toMatchObject({ success: false, error: NOT_YOURS });
 
@@ -298,7 +270,6 @@ describe('a held follow-up with no valid choices warns in development', () => {
 });
 
 describe('live session host', () => {
-  /** A started live-host table of `GameClass`, with the moves these cases make. */
   async function session(GameClass: typeof RaidGame) {
     const table = createHeadlessSession(
       { gameClass: GameClass, gameType: 'raid', minPlayers: 2, maxPlayers: 3 },
@@ -321,7 +292,6 @@ describe('live session host', () => {
     expect(one.followUp).toMatchObject({ action: 'loot', args: { by: 1 } });
     expect(two.followUp).toMatchObject({ action: 'loot', args: { by: 2 } });
 
-    // Seat 3 is refused as seat 2, then seats 1 and 2 each take their own.
     expect(await s.pick(3, 'where', 'north', 'loot')).toMatchObject({
       success: false,
       error: NOT_YOURS,
@@ -466,17 +436,6 @@ describe('stateless ops', () => {
   });
 });
 
-/**
- * Host deadlines always win (#494, ruled). When a host's deadline for a seat
- * passes, a timed step's or any deadline the host keeps itself, the
- * host submits one `expireSeat` op per seat still due, naming the game's idle
- * action. A seat holding a follow-up is closed like any other: with the idle
- * action when the step offers it (which drops the follow-up), else by dropping
- * the follow-up and ending the seat's part. That close runs no action, so the
- * history records it as a seat expiry: a replay re-applies it, and undo never
- * reaches behind it. A step need not be timed for this: the deadline is the
- * host's, so the op closes a seat on any step.
- */
 describe('a host deadline that passed for a seat', () => {
   const SEAT_1_EXPIRED = { kind: 'seatExpiry', player: 1, undoable: false };
 
@@ -510,14 +469,12 @@ describe('a host deadline that passed for a seat', () => {
       expect((closed.snapshot.flowState as FlowState).followUps).toBeUndefined();
       const runner = GameRunner.fromSnapshot(closed.snapshot as GameStateSnapshot, raidClass(shape, true, timed));
       expect(runner.game.rested).toEqual([1]);
-      // The idle action ran as the seat's own action, so that is what the history holds.
       expect(historyLabels(history(closed))).toEqual(['scout:1', 'rest:1']);
     });
 
     it(`${shape}, ${step}: with no idle action offered, the held seat's follow-up is dropped and its part ends`, async () => {
       const { scouted, expire, action, history } = await scoutedTimed(shape, false, timed);
 
-      // A player cannot do this: the idle action itself is refused.
       expect((await action(scouted.snapshot, 1, 'rest')).success).toBe(false);
 
       const closed = succeeded(await expire(scouted.snapshot));
@@ -551,8 +508,7 @@ describe('a host deadline that passed for a seat', () => {
       expect(replayed.actionHistory).toEqual(history(after));
       expect(replayed.game.scouted).toEqual([1, 2]);
       expect(replayed.game.looted).toEqual([]);
-      // The same seats owed, held and done, and the same counts. `position` is
-      // compared by `path` alone, as boundary-key.ts reads it.
+      // `position` is compared by `path` alone, as boundary-key.ts reads it.
       const live = GameRunner.fromSnapshot(after.snapshot as GameStateSnapshot, raidClass(shape, false, timed));
       const { position: _replayedPosition, ...replayedState } = replayed.getFlowState()!;
       const { position: _livePosition, ...liveState } = live.getFlowState()!;
@@ -563,7 +519,6 @@ describe('a host deadline that passed for a seat', () => {
     it(`${shape}, ${step}: a seat holding no follow-up and not offered the idle action is refused`, async () => {
       const { scouted, expire, history } = await scoutedTimed(shape, false, timed);
 
-      // Seat 2 holds nothing, and the step offers no 'rest': there is no way to close it.
       const closed = await expire(scouted.snapshot, 2);
 
       expect(closed.success).toBe(false);
@@ -584,15 +539,12 @@ describe('a host deadline that passed for a seat', () => {
 
       expect(refused.success).toBe(false);
       expect(refused.error).toMatch(/rest is not available/);
-      // The seat is still held: the host can close it.
       expect((await expire(scouted.snapshot)).success).toBe(true);
     });
 
     it(`${shape}: a stale expiry is refused like any other submission`, async () => {
       const { scouted, expire, action } = await scoutedTimed(shape, false);
       const armedKey = boundaryKeyOf(scouted.snapshot);
-      // Close the round the host armed its timer under: in a turn-based step the
-      // next seat's turn, in a simultaneous step the next round, once every seat is done.
       let moved = succeeded(await expire(scouted.snapshot));
       if (shape === 'simultaneous') {
         for (const seat of [2, 3]) {
@@ -624,7 +576,6 @@ describe('a host deadline that passed for a seat', () => {
     const closed = succeeded(await expire(scouted.snapshot));
     expect((closed.snapshot.flowState as FlowState).moveCount).toBe(2);
 
-    // The closed seat cannot take its own closure back.
     const refused = await undo(closed.snapshot, 1);
     expect(refused.success).toBe(false);
     expect(refused.error).toBe("Cannot undo: seat 1's time ran out and the host closed its part of the step, which cannot be taken back.");
@@ -653,7 +604,6 @@ describe('a host deadline that passed for a seat', () => {
   });
 
   it('turn-based: a continuing turn counts the expiry, so undo cannot reach behind it', async () => {
-    // One turn in two steps: a timed `scout` step, then a `wait` step that continues it.
     class TwoStepTurn extends RaidGame {
       constructor(options: GameOptions) {
         super(options);
@@ -675,7 +625,6 @@ describe('a host deadline that passed for a seat', () => {
       type: 'expireSeat', player: 1, idleAction: 'rest', args: {}, boundaryKey: boundaryKeyOf(scouted.snapshot),
     }));
     expect(closed.success).toBe(true);
-    // The same seat goes on with its turn in the next step, two entries in.
     expect(closed.snapshot.flowState as FlowState).toMatchObject({ currentPlayer: 1, availableActions: ['wait'], moveCount: 2 });
 
     const waited = succeeded(await executeOp(def, gameOptions, closed.snapshot, null, {

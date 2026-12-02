@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `assertNoHiddenInfoLeak` SCANS WHAT A PLAYER SEES WITH AN ACTION OPEN (#405).
- *
- * The scan mounted a board and read it at once, so it only ever saw the board
- * with nothing chosen. A board draws its targets while an action is open, and a
- * target can be labelled with the very thing it hides: a blind pick of the
- * other seat's card, named by its rank. That leak was out of the scan's reach,
- * and since #390 a table's targets come from the seat's own controller, so they
- * cannot be pre-loaded either.
- *
- * `startAction` opens an action on the seat's controller before the scan, as a
- * player would, so the targets and their labels are the game's own. The scan
- * also forwards every render option to the mount, `provide` among them, which it
- * used to drop.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, inject, type InjectionKey, type PropType } from 'vue';
 import { Card } from '../engine/index.js';
@@ -28,7 +13,6 @@ await preloadSeatRenderer();
 
 const makeGame = () => makeSecretHandGame('open-action');
 
-/** The same board, labelling each target by its position instead of its choice text. */
 const PositionalTargetBoard = defineComponent({
   name: 'PositionalTargetBoard',
   props: { gameView: { type: Object as PropType<ViewNode | null>, default: null } },
@@ -47,7 +31,6 @@ const PositionalTargetBoard = defineComponent({
 
 const REPLAY_HOLD = 'Guessing waits until the replay ends.';
 
-/** A board that starts a replay, holding `guess`, the moment `guess` opens (#1461). */
 const ReplayOnGuessBoard = defineComponent({
   name: 'ReplayOnGuessBoard',
   props: { gameView: { type: Object as PropType<ViewNode | null>, default: null } },
@@ -112,7 +95,6 @@ describe('renderAsSeat with an action open (#405)', () => {
     const game = makeGame();
     const wrapper = track(await renderAsSeat(game, 1, { component: TargetBoard, startAction: { name: 'peek' } }));
 
-    // The target carries the placeholder id seat 1's board shows for the hidden card, never its real id (#715).
     const secondSeatCard = game.game.all(Card).find((card) => card.name === '2-secret-card')!;
     const placeholders = new Map<number, number>();
     game.game.toJSONForPlayer(1, placeholders);
@@ -125,7 +107,6 @@ describe('renderAsSeat with an action open (#405)', () => {
 
 const TABLE_SKIN: InjectionKey<string> = Symbol('table-skin');
 
-/** A board that needs a value its own app provides, and says so when it is missing. */
 const SkinnedBoard = defineComponent({
   name: 'SkinnedBoard',
   props: {

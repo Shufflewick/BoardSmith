@@ -6,11 +6,6 @@ import { execFileSync } from 'node:child_process';
 import { packInto, packOutputDir, pruneStaleTarballs, readContractRevision } from './pack.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * `pruneStaleTarballs` DELETES files inside a consumer's repository, so its
- * blast radius is the thing worth testing: it must remove previous vendorings
- * of the packages being replaced, and nothing else.
- */
 describe('pruneStaleTarballs', () => {
   let vendorDir: string;
 
@@ -39,8 +34,6 @@ describe('pruneStaleTarballs', () => {
   });
 
   it('leaves tarballs belonging to other packages alone', () => {
-    // A consumer's vendor/ is theirs, not ours. Packing boardsmith must not
-    // touch a tarball we were never asked to replace.
     write('some-other-dep-1.2.3.tgz');
     write('boardsmith-0.0.1-20260101000000.tgz');
 
@@ -65,9 +58,7 @@ describe('pruneStaleTarballs', () => {
   });
 
   it('does not treat a package name as a prefix of a different package', () => {
-    // Packing `boardsmith` must not delete `boardsmith-extras-1.0.0.tgz`.
-    // A bare startsWith('boardsmith-') matches it, which is why the version
-    // segment has to be anchored to a digit.
+    // A bare startsWith('boardsmith-') matches boardsmith-extras, so the version must start with a digit.
     write('boardsmith-extras-1.0.0.tgz');
     write('boardsmith-0.0.1-20260101000000.tgz');
 
@@ -86,15 +77,6 @@ describe('pruneStaleTarballs', () => {
   });
 });
 
-/**
- * Where `--out-dir` points (#239).
- *
- * `join(cwd, outDir)` appended an absolute `--out-dir` to the repository root,
- * so `pack --out-dir /private/tmp/scratch` wrote the tarball to
- * `<repo>/private/tmp/scratch/` and left an untracked directory behind. That
- * dirty checkout is what ShufflewickPub's `vendor:boardsmith` refuses to pack
- * from, so an ignored flag broke the whole vendoring chain downstream.
- */
 describe('packOutputDir', () => {
   it('honours an absolute --out-dir', () => {
     expect(packOutputDir('/repo/root', '/private/tmp/scratch/packcheck')).toBe(
@@ -111,7 +93,6 @@ describe('packOutputDir', () => {
   });
 });
 
-/** A minimal npm package `npm pack` will accept, in its own directory under `root`. */
 function fixturePackage(root: string, name: string, extra: Record<string, unknown> = {}): string {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
@@ -125,15 +106,11 @@ function fixturePackage(root: string, name: string, extra: Record<string, unknow
   return dir;
 }
 
-/** The `PackageInfo` for a fixture package, at contract revision `revision`. */
 const info = (name: string, path: string, revision = 7) => ({ name, path, version: '1.0.0', revision });
 
-/** The error a pack threw, or undefined when it did not throw. */
 const thrown = (pending: Promise<unknown>): Promise<unknown> => pending.then(() => undefined, (error: unknown) => error);
 
-// #1086: every pack runs real `npm pack`, seconds each on a busy machine, so
-// each test's packs run here, while the file is collected and no test timeout
-// applies, and the tests only read what they left behind.
+// Each npm pack takes seconds, so packs run here at collection, where no test timeout applies (#1086).
 const [ok, named, twice, edited, revision, unpacked, restored, failed, preexisting, blocked] = await Promise.all([
   (async () => {
     const root = tempTree('bs-pack-all-');
@@ -149,8 +126,7 @@ const [ok, named, twice, edited, revision, unpacked, restored, failed, preexisti
     return { result };
   })(),
   (async () => {
-    // A re-vendor of unchanged sources has to be a no-op in the consumer, so
-    // nothing about a pack may depend on when it ran.
+    // A re-vendor of unchanged sources must be a no-op, so nothing about a pack may depend on when it ran.
     const root = tempTree('bs-pack-all-');
     const pkgDir = fixturePackage(root, 'bs-fixture-twice');
     const first = await packInto(info('bs-fixture-twice', pkgDir), join(root, 'first'));
@@ -174,8 +150,7 @@ const [ok, named, twice, edited, revision, unpacked, restored, failed, preexisti
     return { r7, r8 };
   })(),
   (async () => {
-    // The hash covers what ships, by npm's own file list, so editing a file
-    // `files` leaves out cannot make an unchanged engine look new.
+    // The hash covers npm's own file list, so editing a file `files` leaves out cannot look like a new engine.
     const root = tempTree('bs-pack-all-');
     const pkgDir = fixturePackage(root, 'bs-fixture-unpacked', { files: ['index.js'] });
     writeFileSync(join(pkgDir, 'notes.txt'), 'first\n');
@@ -191,8 +166,6 @@ const [ok, named, twice, edited, revision, unpacked, restored, failed, preexisti
     return { pkgDir };
   })(),
   (async () => {
-    // `prepack` runs inside `npm pack`, so a failing one is a real pack
-    // failure and not a simulated one.
     const root = tempTree('bs-pack-all-');
     const bad = fixturePackage(root, 'bs-fixture-broken', { scripts: { prepack: 'exit 1' } });
     const outDir = join(root, 'created-by-pack', 'tarballs');
@@ -200,8 +173,6 @@ const [ok, named, twice, edited, revision, unpacked, restored, failed, preexisti
     return { root, bad, error };
   })(),
   (async () => {
-    // The directory is the caller's, not pack's. A failure may empty out what
-    // pack put in it, but must not delete a directory pack did not create.
     const root = tempTree('bs-pack-all-');
     const bad = fixturePackage(root, 'bs-fixture-preexisting', { scripts: { prepack: 'exit 1' } });
     const outDir = join(root, 'mine');
@@ -211,10 +182,6 @@ const [ok, named, twice, edited, revision, unpacked, restored, failed, preexisti
     return { outDir, error };
   })(),
   (async () => {
-    // A directory standing where the tarball has to land makes the move fail
-    // after `npm pack` has already written into the package directory. Without
-    // cleanup that tarball stays in the source tree, which is what dirtied the
-    // checkout in #239. The name is content-derived, so a first pack finds it.
     const root = tempTree('bs-pack-all-');
     const pkgDir = fixturePackage(root, 'bs-fixture-blocked');
     const probe = await packInto(info('bs-fixture-blocked', pkgDir), join(root, 'probe'));
@@ -225,22 +192,14 @@ const [ok, named, twice, edited, revision, unpacked, restored, failed, preexisti
   })(),
 ]);
 
-/**
- * `packInto` owns the tarball and every directory it had to create for them,
- * so a failure can leave neither a stray `npm pack` output in the source tree
- * (`*.tgz` is not gitignored) nor a half-filled output directory.
- */
 describe('packInto', () => {
   it('writes the tarball into an absolute output directory it has to create', () => {
     expect(existsSync(join(ok.outDir, ok.result.tarball))).toBe(true);
-    // The source tree keeps nothing: `npm pack` writes into the package
-    // directory and the tarball is moved out of it.
     expect(readdirSync(ok.pkgDir).filter((f) => f.endsWith('.tgz'))).toEqual([]);
   });
 
   it('names the version after the contract revision and the packed content (#434)', () => {
-    // One prerelease identifier, not two: a dot before the hash would make an
-    // all-digit hash with a leading zero an invalid semver version.
+    // One prerelease identifier: a dot before an all-digit hash with a leading zero is invalid semver.
     expect(named.result.packVersion).toMatch(/^1\.0\.0-r115-[0-9a-f]{12}$/);
     expect(named.result.tarball).toBe(`bs-fixture-named-${named.result.packVersion}.tgz`);
   });
@@ -266,8 +225,6 @@ describe('packInto', () => {
   });
 
   it('restores the package version it rewrote', () => {
-    // The pack version is written into package.json only for the duration of
-    // `npm pack`; a pack must not leave the source tree's version rewritten.
     const pkgJson = JSON.parse(readFileSync(join(restored.pkgDir, 'package.json'), 'utf-8'));
     expect(pkgJson.version).toBe('1.0.0');
   });
@@ -276,7 +233,6 @@ describe('packInto', () => {
     expect(failed.error).toBeInstanceOf(Error);
     expect((failed.error as Error).message).toMatch(/bs-fixture-broken/);
 
-    // Nothing survives: not the directory tree pack made, not a tarball in the source tree.
     expect(existsSync(join(failed.root, 'created-by-pack'))).toBe(false);
     expect(readdirSync(failed.bad).filter((f) => f.endsWith('.tgz'))).toEqual([]);
   });
@@ -292,10 +248,6 @@ describe('packInto', () => {
   });
 });
 
-/**
- * The revision in the pack version is read from the tree being packed, not
- * from the CLI doing the packing, which can be an older build (#434).
- */
 describe('readContractRevision', () => {
   let root: string;
 

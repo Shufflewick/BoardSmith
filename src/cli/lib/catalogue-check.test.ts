@@ -1,7 +1,3 @@
-/**
- * `boardsmith catalogue` validates each catalogue game against the BoardSmith tree it is given (#591).
- * The fixtures are in `catalogue-fixture.test-helper.ts`.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
@@ -114,7 +110,6 @@ describe('what each game is checked against (#591)', () => {
     const fx = fixture();
     await makeTree(fx.tree);
     const hex = await makeGame(fx, 'hex');
-    // Uncommitted work in the shared checkout is not main, so it is not what is checked.
     await writeFiles(hex, { BROKEN: 'only in the working tree' });
     const before = checkoutState(hex);
     const treeBefore = checkoutState(fx.tree);
@@ -170,7 +165,6 @@ describe('what each game is checked against (#591)', () => {
     await makeTree(fx.tree);
     await makeGame(fx, 'legacy');
     await makeGame(fx, 'legacy-world', { links: ['legacy'] });
-    // On a disk that ignores case this names the same folder; links must resolve as the catalogue's keys do.
     const otherCase = join(fx.catalogue, '..', 'games');
 
     const run = await checkCatalogue({ tree: fx.tree, catalogueRoot: otherCase });
@@ -201,9 +195,7 @@ describe("a game's install must hold the vitest its commit's lockfile pins (#179
     const go = await makeGame(fx, 'go', { files: { 'package-lock.json': '{"lockfileVersion":3,"packages":{}}' } });
     const torn = await makeGame(fx, 'torn');
     await makeGame(fx, 'fine');
-    // An interrupted install can leave a package.json empty.
     await writeFiles(torn, { 'node_modules/vitest/package.json': '' });
-    // main moves to a lockfile pinning a newer vitest, and nothing reinstalls.
     await writeFiles(hex, { 'package-lock.json': lockfilePinning('4.0.0') });
     commitAll(hex, 'vitest 4');
     rmSync(join(chess, 'node_modules', '.bin', 'vitest'));
@@ -226,8 +218,7 @@ describe("a game's install must hold the vitest its commit's lockfile pins (#179
   });
 });
 
-// #1095: four catalogue runs spawn dozens of processes, seconds on a busy machine,
-// so they run here, while the file is collected and no test timeout applies.
+// These runs spawn dozens of processes, so they run at collection, where no test timeout applies (#1095).
 const [afterUncommittedChange, afterCommit, afterCommitAgain] = await (async () => {
   const fx = fixture();
   await makeTree(fx.tree);
@@ -242,8 +233,7 @@ const [afterUncommittedChange, afterCommit, afterCommitAgain] = await (async () 
   return [uncommitted, committed, statusOf(await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue }))];
 })();
 
-// #1088: three catalogue runs of two games each spawn dozens of processes, seconds on a busy
-// machine, so they run here, while the file is collected and no test timeout applies.
+// These runs spawn dozens of processes, so they run at collection, where no test timeout applies (#1088).
 const [afterLinkedGameMoves, afterTreeInstallChanges] = await (async () => {
   const fx = fixture();
   await makeTree(fx.tree);
@@ -259,8 +249,7 @@ const [afterLinkedGameMoves, afterTreeInstallChanges] = await (async () => {
   return [moved, statusOf(await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue }))];
 })();
 
-// #1498: two catalogue runs that start the real vitest, seconds on a busy machine, so they run
-// here, while the file is collected and no test timeout applies.
+// These runs start the real vitest, so they run at collection, where no test timeout applies (#1498).
 const [loadsBefore, loadsAfter] = await (async () => {
   const fx = fixture();
   await makeTree(fx.tree);
@@ -269,13 +258,11 @@ const [loadsBefore, loadsAfter] = await (async () => {
   const game = await makeGame(fx, 'chess', {
     files: {
       'tests/random-sim.test.ts': "import { it } from 'vitest';\nimport { playGame } from 'boardsmith';\nit('plays', () => playGame());\n",
-      // Loaded first (vitest loads larger files first), and its mock must not reach another file (#1498 review F6).
+      // Loaded first (vitest loads larger files first), and its mock must not reach another file (#1498).
       'tests/mocked.test.ts': `import { it, vi } from 'vitest';\nvi.mock('boardsmith', () => ({ playGame: () => {} }));\nit('mocks', () => {});\n${'// padding\n'.repeat(500)}`,
-      // A game's test may read its own checkout when it loads, as WindupWarfare's source-names test does.
       'tests/source-names.test.ts': "import { it } from 'vitest';\nimport { execFileSync } from 'node:child_process';\nconst files = execFileSync('git', ['ls-files']);\nit('lists', () => files);\n",
     },
   });
-  // The game's own vitest, as an install has it: BoardSmith's copy stands in.
   rmSync(join(game, 'node_modules', 'vitest'), { recursive: true, force: true });
   const vitest = dirname(createRequire(import.meta.url).resolve('vitest/package.json'));
   symlinkSync(vitest, join(game, 'node_modules', 'vitest'));
@@ -283,7 +270,6 @@ const [loadsBefore, loadsAfter] = await (async () => {
   commitAll(game, 'lock the vitest it installs');
   const before = await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue });
 
-  // A BoardSmith change that a game's test file fails to load against, as #1494's sim check was.
   await writeFiles(fx.tree, { 'index.js': "throw new Error('rename it to tests/random-sim.sim.test.ts');\n" });
   commitAll(fx.tree, 'boardsmith refuses the test at load');
   return [before, await checkCatalogue({ tree: fx.tree, catalogueRoot: fx.catalogue })];
@@ -291,7 +277,6 @@ const [loadsBefore, loadsAfter] = await (async () => {
 
 describe("a game's test files are loaded, never run (#1498)", () => {
   it('passes a game whose test files load against the tree', () => {
-    // The whole result, so a failure shows what vitest printed.
     expect(loadsBefore.results).toEqual([expect.objectContaining({ slug: 'chess', status: 'passed' })]);
   });
 
@@ -316,7 +301,6 @@ describe("a game's test files are loaded, never run (#1498)", () => {
 describe("a game's branch paired with the BoardSmith branch (#1322)", () => {
   const BRANCH = 'i975-notice-boxes';
 
-  /** A game whose main fails and whose branch `BRANCH` fixes it, left checked out on main. */
   async function pairedGame(fx: ReturnType<typeof fixture>, slug: string): Promise<{ dir: string; fixed: string }> {
     const dir = await makeGame(fx, slug, { files: { BROKEN: 'calls applyNoticeWrites the old way' } });
     git(dir, 'switch', '-q', '-c', BRANCH);

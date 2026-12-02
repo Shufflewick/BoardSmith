@@ -5,25 +5,11 @@ import type { GameStateSnapshot } from '../engine/utils/index.js';
 import { secretDeploymentDefinition } from './testing/fixtures/secret-deployment-fixture.js';
 import { succeeded } from './op-result.test-helper.js';
 
-// #449: what a seat or a spectator receives must not let it count another
-// seat's SECRET actions. In the fixture's deployment step a seat's `placePack`
-// changes nothing anyone else may see, so everything seat 2 and a spectator
-// are sent has to be the same whether seat 1 placed no packs or several. The
-// counters that broke this were `state.actionCount` (the length of the whole
-// action history), the flow's `moveCount` (top level and inside the position's
-// frame data), and the undo refusal, which named the refused action by its
-// index in the whole history.
-
-// One seed for both runs, so seat 1's secret placements are the only
-// difference between them. The runs also need one element id key (#447), and
-// a start op refuses a key from outside, so every run starts from the same
-// saved position (`hostOptions.seedSnapshot`), the way a host resumes a game
-// it holds. Every host runs this executor.
+// A start op refuses an outside element id key, so every run starts from one saved position (#447)
 const options = { playerCount: 2, seed: 'bs449', elementIdKey: '0000000000000449' };
 const statelessOptions = { playerCount: options.playerCount, seed: options.seed };
 let dealtPosition: GameStateSnapshot | undefined;
 
-/** The stateless executor, op after op, as a platform host drives it. */
 async function statelessGame() {
   if (dealtPosition === undefined) {
     const dealt = succeeded(await executeOp(secretDeploymentDefinition, statelessOptions, null, null, { type: 'start' }));
@@ -56,7 +42,6 @@ async function statelessGame() {
   };
 }
 
-/** A table either executor runs: an action by name for a seat, and a seat's undo. */
 interface Table {
   act(seat: number, actionName: string): Promise<{ success: boolean }>;
   undo(seat: number): Promise<{ success: boolean; error?: string }>;
@@ -66,7 +51,6 @@ async function seat1PlacesPacks(table: Table, packs: number): Promise<void> {
   for (let i = 0; i < packs; i++) expect((await table.act(1, 'placePack')).success).toBe(true);
 }
 
-/** Seat 2 burns a pack and asks to undo; its refusal must read the same however many packs seat 1 placed. */
 async function expectSeat2RefusalBlindToSeat1(newTable: () => Promise<Table>): Promise<void> {
   const refusalAfter = async (packs: number) => {
     const table = await newTable();
@@ -81,11 +65,9 @@ async function expectSeat2RefusalBlindToSeat1(newTable: () => Promise<Table>): P
   expect(await refusalAfter(2)).toBe(none);
 }
 
-/** What seat 2 and the spectator were sent by the last op, with seat 1 placing `packs` packs first. */
 async function statelessSeenBySeat2AndSpectator(packs: number) {
   const game = await statelessGame();
   await seat1PlacesPacks(game, packs);
-  // Seat 2 acts publicly last, so every observation is taken from the same kind of op.
   expect((await game.act(2, 'done')).success).toBe(true);
   expect(game.last.playerViews[1]).toBeDefined();
   expect(game.last.spectatorView).toBeDefined();
@@ -96,7 +78,6 @@ async function statelessSeenBySeat2AndSpectator(packs: number) {
   };
 }
 
-/** `gameInstanceId` names the game, and two separate games are compared here. */
 function sameGameId(value: unknown): string {
   return JSON.stringify(value).replace(/"gameInstanceId":"[^"]*"/g, '"gameInstanceId":"<game>"');
 }
@@ -131,8 +112,6 @@ describe("a seat cannot count another seat's secret actions (#449)", () => {
   });
 });
 
-// #778: a seat's available actions can reveal its hidden hand, so each view
-// carries only its own seat's actions, and the spectator view carries none.
 describe("a seat is sent only its own available actions (#778)", () => {
   type Flow = { availableActions?: string[]; awaitingPlayers?: Array<{ playerIndex: number; availableActions?: string[] }> };
   const flowOf = (view: unknown) => (view as { flowState: Flow }).flowState;

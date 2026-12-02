@@ -1,9 +1,3 @@
-/**
- * An action the board holds while it is open is cancelled, and the player is
- * told why in the hold's own words (#1450). Left open it would sit at a pick
- * the board will not answer until the hold lifts. The hold is the screen's own
- * state, not a failed action, so it is a notice and never an error (#1461).
- */
 import { describe, it, expect, vi } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { useActionController, type ControllerActionResult } from './useActionController.js';

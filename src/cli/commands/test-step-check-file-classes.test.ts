@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { isSimFile, isTestFile } from './test-step-check.js';
 import { defineGameViteConfig } from '../../vite-config/index.js';
 
-// Swapped for patterns no real file name matches, so a private copy in test-step-check or index.js shows up as a disagreement (#1506).
+// Patterns no real file matches, so a private copy in test-step-check or index.js shows up as a disagreement (#1506).
 vi.mock('../../vite-config/test-files.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../vite-config/test-files.js')>()),
   SIM_FILE: /\.sim\.drift$/,

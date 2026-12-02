@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for useAnimationEvents composable
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, nextTick, effectScope, watch, type EffectScope, type Ref, defineComponent, h, provide, onMounted, onUnmounted } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -16,9 +13,6 @@ import {
 } from './useAnimationEvents.js';
 import type { AnimationEvent } from '../../engine/index.js';
 
-/**
- * Helper to create test events
- */
 function createEvent(
   id: number,
   type: string,
@@ -27,9 +21,6 @@ function createEvent(
   return { id, type, data };
 }
 
-/**
- * Helper to wait for animations to complete
- */
 async function waitForIdle(
   instance: UseAnimationEventsReturn,
   timeout = 1000
@@ -43,7 +34,6 @@ async function waitForIdle(
   }
 }
 
-/** A queue made in `scope`, whose handlers and claims are bound to that scope too, as a shell and its board bind theirs in setup. */
 function queueIn(scope: EffectScope, options: UseAnimationEventsOptions): UseAnimationEventsReturn {
   const instance = scope.run(() => createAnimationEvents(options))!;
   return {
@@ -97,20 +87,17 @@ describe('useAnimationEvents', () => {
         handled.push(event.id);
       }, { skip: 'drop' });
 
-      // First event should be handled
       events.value = [createEvent(1, 'test')];
       await nextTick();
       await waitForIdle(instance);
       expect(handled).toEqual([1]);
 
-      // Unregister
       unregister();
 
-      // Second event should NOT be handled (no handler)
       events.value = [...events.value, createEvent(2, 'test')];
       await nextTick();
       await waitForIdle(instance);
-      expect(handled).toEqual([1]); // Still only 1
+      expect(handled).toEqual([1]);
     });
 
     it('refuses a handler or a claim made outside any component, which nothing could release', () => {
@@ -224,7 +211,6 @@ describe('useAnimationEvents', () => {
       await nextTick();
       await waitForIdle(instance);
 
-      // Should be: start 1, end 1, start 2, end 2 (not interleaved)
       expect(timeline).toEqual([
         { event: 'start', id: 1 },
         { event: 'end', id: 1 },
@@ -251,13 +237,12 @@ describe('useAnimationEvents', () => {
 
       events.value = [
         createEvent(1, 'test'),
-        createEvent(2, 'test'), // This will throw
+        createEvent(2, 'test'),
         createEvent(3, 'test'),
       ];
       await nextTick();
       await waitForIdle(instance);
 
-      // Event 1 and 3 should still be handled
       expect(handled).toEqual([1, 3]);
       expect(consoleError).toHaveBeenCalled();
 
@@ -292,14 +277,13 @@ describe('useAnimationEvents', () => {
       }, { skip: 'drop' });
 
       events.value = [
-        createEvent(1, 'unhandled'), // Should skip immediately
+        createEvent(1, 'unhandled'),
         createEvent(2, 'handled'),
-        createEvent(3, 'unhandled'), // Should skip immediately
+        createEvent(3, 'unhandled'),
       ];
       await nextTick();
       await waitForIdle(instance);
 
-      // Only handled event should be processed
       expect(handled).toEqual([2]);
     });
   });
@@ -331,7 +315,6 @@ describe('useAnimationEvents', () => {
       events.value = [createEvent(1, 'test')];
       await nextTick();
 
-      // Check during processing
       expect(instance.isAnimating.value).toBe(true);
 
       await waitForIdle(instance);
@@ -370,7 +353,6 @@ describe('useAnimationEvents', () => {
       instance.registerHandler('test', async (event) => {
         handled.push(event.id);
         if (event.id === 1) {
-          // Skip during first handler
           instance.skipAll();
         }
         await new Promise((r) => setTimeout(r, 20));
@@ -384,7 +366,6 @@ describe('useAnimationEvents', () => {
       await nextTick();
       await waitForIdle(instance);
 
-      // Only first event should be handled, rest skipped
       expect(handled).toEqual([1]);
       expect(instance.pendingCount.value).toBe(0);
     });
@@ -412,7 +393,6 @@ describe('useAnimationEvents', () => {
       await nextTick();
       await waitForIdle(instance);
 
-      // Only event 1 should have started
       expect(handlerStarts).toEqual([1]);
     });
 
@@ -426,7 +406,6 @@ describe('useAnimationEvents', () => {
 
       instance.registerHandler('slow', async (_event, { signal }) => {
         timeline.push('handler-start');
-        // Long-running handler that cooperates with skip
         await new Promise<void>((resolve) => {
           const timer = setTimeout(() => { timeline.push('handler-timeout'); resolve(); }, 5000);
           signal.addEventListener('abort', () => { clearTimeout(timer); timeline.push('handler-aborted'); resolve(); }, { once: true });
@@ -437,14 +416,11 @@ describe('useAnimationEvents', () => {
       events.value = [createEvent(1, 'slow')];
       await flushMicrotasks();
 
-      // Handler should be running
       expect(instance.isAnimating.value).toBe(true);
       expect(timeline).toEqual(['handler-start']);
 
-      // Skip — should abort the handler and unblock the queue immediately
       instance.skipAll();
 
-      // Give microtasks a chance to settle
       await new Promise((r) => setTimeout(r, 20));
 
       expect(timeline).toContain('handler-aborted');
@@ -481,7 +457,6 @@ describe('useAnimationEvents', () => {
         frame: () => ({ animationEvents: events.value }),
       });
 
-      // Non-cooperative handler — ignores signal
       instance.registerHandler('test', async (event) => {
         handled.push(event.id);
         await new Promise((r) => setTimeout(r, 5000));
@@ -493,17 +468,12 @@ describe('useAnimationEvents', () => {
 
       expect(instance.isAnimating.value).toBe(true);
 
-      // Skip should unblock the queue via abort race, even though handler ignores signal
       instance.skipAll();
 
-      // Give microtasks a chance
       await new Promise((r) => setTimeout(r, 20));
 
-      // Queue unblocked — isAnimating is false
       expect(instance.isAnimating.value).toBe(false);
-      // Only first handler started (second was cleared from queue)
       expect(handled).toEqual([1]);
-      // Handler is still running in background (hasn't finished its 5s timeout)
       expect(handlerFinished).toBe(false);
     });
   });
@@ -547,7 +517,6 @@ describe('useAnimationEvents', () => {
       await nextTick();
       await waitForIdle(instance);
 
-      // pendingCount should decrease after each event is dequeued
       expect(counts).toEqual([2, 1, 0]);
     });
 
@@ -586,17 +555,14 @@ describe('useAnimationEvents', () => {
         handled.push(event.id);
       }, { skip: 'drop' });
 
-      // First batch
       events.value = [createEvent(1, 'test'), createEvent(2, 'test')];
       await nextTick();
       await waitForIdle(instance);
 
-      // Same events again (simulate state update with same events)
       events.value = [createEvent(1, 'test'), createEvent(2, 'test')];
       await nextTick();
       await waitForIdle(instance);
 
-      // Should only process each event once
       expect(handled).toEqual([1, 2]);
     });
 
@@ -612,12 +578,10 @@ describe('useAnimationEvents', () => {
         handled.push(event.id);
       }, { skip: 'drop' });
 
-      // First batch
       events.value = [createEvent(1, 'test'), createEvent(2, 'test')];
       await nextTick();
       await waitForIdle(instance);
 
-      // New batch with overlapping and new events
       events.value = [
         createEvent(1, 'test'),
         createEvent(2, 'test'),
@@ -626,7 +590,6 @@ describe('useAnimationEvents', () => {
       await nextTick();
       await waitForIdle(instance);
 
-      // Should process 1, 2 from first batch, then only 3 from second
       expect(handled).toEqual([1, 2, 3]);
     });
 
@@ -641,7 +604,6 @@ describe('useAnimationEvents', () => {
       instance.registerHandler('test', async (event) => {
         handled.push(event.id);
         if (event.id === 1) {
-          // Add more events during processing
           events.value = [...events.value, createEvent(3, 'test')];
         }
         await new Promise((r) => setTimeout(r, 10));
@@ -651,7 +613,6 @@ describe('useAnimationEvents', () => {
       await nextTick();
       await waitForIdle(instance);
 
-      // All events should be processed in order
       expect(handled).toEqual([1, 2, 3]);
     });
   });
@@ -669,21 +630,17 @@ describe('useAnimationEvents', () => {
         frame: () => ({ animationEvents: events.value }),
       });
 
-      // Push event with no handler registered
       events.value = [createEvent(1, 'combat')];
       await nextTick();
 
-      // Queue is processing (waiting for handler)
       expect(instance.isAnimating.value).toBe(true);
 
-      // Register handler while waiting
       instance.registerHandler('combat', async (event) => {
         handled.push(event);
       }, { skip: 'drop' });
 
       await waitForIdle(instance);
 
-      // Handler was called with the event
       expect(handled).toHaveLength(1);
       expect(handled[0].id).toBe(1);
       expect(handled[0].type).toBe('combat');
@@ -701,7 +658,6 @@ describe('useAnimationEvents', () => {
       events.value = [createEvent(42, 'unknownType')];
       await nextTick();
 
-      // Advance past timeout
       await vi.advanceTimersByTimeAsync(3000);
 
       expect(consoleWarn).toHaveBeenCalledWith(
@@ -735,10 +691,8 @@ describe('useAnimationEvents', () => {
       ];
       await nextTick();
 
-      // Advance past timeout for unhandled event
       await vi.advanceTimersByTimeAsync(3000);
 
-      // Allow handled event to process
       await vi.advanceTimersByTimeAsync(0);
 
       expect(consoleWarn).toHaveBeenCalledTimes(1);
@@ -760,16 +714,12 @@ describe('useAnimationEvents', () => {
       events.value = [createEvent(1, 'lazy')];
       await nextTick();
 
-      // Waiting for handler
       expect(instance.isAnimating.value).toBe(true);
 
-      // Do NOT advance timers to 3000ms
-      // Register handler while waiting
       instance.registerHandler('lazy', async (event) => {
         handled.push(event.id);
       }, { skip: 'drop' });
 
-      // Flush microtasks
       await vi.advanceTimersByTimeAsync(0);
 
       expect(handled).toEqual([1]);
@@ -793,19 +743,15 @@ describe('useAnimationEvents', () => {
       ];
       await nextTick();
 
-      // Waiting for handler
       expect(instance.isAnimating.value).toBe(true);
 
-      // Skip all
       instance.skipAll();
 
-      // Allow microtasks to flush
       await vi.advanceTimersByTimeAsync(0);
 
       expect(instance.isAnimating.value).toBe(false);
       expect(instance.pendingCount.value).toBe(0);
 
-      // Advance timers well past timeout -- verify no console.warn fires (timer was cleaned up)
       await vi.advanceTimersByTimeAsync(5000);
       expect(consoleWarn).not.toHaveBeenCalled();
 
@@ -825,12 +771,10 @@ describe('useAnimationEvents', () => {
       events.value = [createEvent(1, 'unhandled')];
       await nextTick();
 
-      // At 499ms, still waiting
       await vi.advanceTimersByTimeAsync(499);
       expect(instance.isAnimating.value).toBe(true);
       expect(consoleWarn).not.toHaveBeenCalled();
 
-      // At 500ms, timeout fires
       await vi.advanceTimersByTimeAsync(1);
       expect(consoleWarn).toHaveBeenCalled();
 
@@ -850,7 +794,6 @@ describe('useAnimationEvents', () => {
       await nextTick();
       await waitForIdle(instance);
 
-      // Event was skipped without waiting and without warning
       expect(consoleWarn).not.toHaveBeenCalled();
 
       consoleWarn.mockRestore();
@@ -877,10 +820,8 @@ describe('useAnimationEvents', () => {
       ];
       await nextTick();
 
-      // Advance past first timeout (unknown-a)
       await vi.advanceTimersByTimeAsync(3000);
 
-      // Allow known event to process, then advance past second timeout (unknown-b)
       await vi.advanceTimersByTimeAsync(3000);
 
       expect(consoleWarn).toHaveBeenCalledTimes(2);
@@ -974,7 +915,6 @@ describe('useAnimationEvents', () => {
         frame: () => ({ animationEvents: events.value }),
       });
 
-      // Register handler BEFORE event arrives
       instance.registerHandler('preregistered', async (event) => {
         handled.push(event.id);
       }, { skip: 'drop' });
@@ -1016,7 +956,6 @@ describe('useAnimationEvents', () => {
       ];
 
       instance.skipAll();
-      // Let fire-and-forget promises settle
       await new Promise((r) => setTimeout(r, 20));
 
       expect(runCalls).toEqual([
@@ -1118,7 +1057,6 @@ describe('useAnimationEvents', () => {
       events.value = [createEvent(1, 'slow-sync')];
       await flushMicrotasks();
 
-      // Handler is running
       expect(timeline).toEqual(['start']);
 
       instance.skipAll();
@@ -1166,25 +1104,8 @@ describe('useAnimationEvents', () => {
     });
   });
 
-  // UNDO-04 / PROC-01 (Plan 155-05): defense-in-depth client watermark reset.
-  //
-  // A client that reconnects into a rewound session can carry a stale
-  // `lastQueuedId` above the ids of the batch it is now being sent, because
-  // the server-side fix (Plan 155-04) only guarantees monotonicity for a
-  // client that stayed connected throughout. The `timeline` signal names the
-  // timeline the events belong to (the game and its restore count): a CHANGE
-  // between two observations means the runner was replaced, and the watermark
-  // must be reset before the incoming batch is filtered -- otherwise ids at or
-  // below the (stale) old watermark are silently dropped, which is exactly
-  // "undo eats my animations" from the client's point of view. It used to be
-  // the global action count, which let a seat count another seat's secret
-  // actions (#449).
+  // A reconnecting client can carry a stale watermark, so a timeline change must reset it before filtering.
   describe('rewind detection via the timeline signal', () => {
-    /**
-     * A queue fed by `events`, optionally watching `timeline`, whose one
-     * handler records every delivered id. `send` pushes a batch of ids (after
-     * moving the timeline, when one is given) and waits for the queue to drain.
-     */
     function harness(initialTimeline?: string) {
       const frame = ref({ events: [] as AnimationEvent[], timeline: initialTimeline });
       const delivered: number[] = [];
@@ -1209,22 +1130,16 @@ describe('useAnimationEvents', () => {
 
     it('replays events after the timeline changes (would be dropped without the reset)', async () => {
       const q = harness('game-a:0');
-      // Forward play: ids 1..5 delivered, watermark advances to 5.
       await q.send([1, 2, 3, 4, 5]);
       expect(q.delivered).toEqual([1, 2, 3, 4, 5]);
 
-      // Rewind: the restore count moves (undo/debug-rewind), then a replayed
-      // batch arrives carrying ids 3..4 -- below the old watermark of 5, but
-      // these are NEW beats for the rewound session and must be delivered.
       await q.send([3, 4], 'game-a:1');
-      // Beats delivered to the consumer, not raw watermark integers (PROC-01).
       expect(q.delivered).toEqual([1, 2, 3, 4, 5, 3, 4]);
     });
 
     it('replays events when a new game replaces this one at the same restore count', async () => {
       const q = harness('game-a:0');
       await q.send([1, 2]);
-      // New game: a fresh game starts its ids again, and its epoch at 0.
       await q.send([1], 'game-b:0');
       expect(q.delivered).toEqual([1, 2, 1]);
     });
@@ -1232,16 +1147,13 @@ describe('useAnimationEvents', () => {
     it('still dedupes at-or-below-watermark ids while the timeline is unchanged (forward play unaffected)', async () => {
       const q = harness('game-a:0');
       await q.send([1, 2]);
-      // Normal forward play keeps the timeline -- id 2 must NOT be redelivered.
       await q.send([1, 2, 3]);
-      // The same timeline observed again -- same guarantee.
       await q.send([1, 2, 3], 'game-a:0');
       expect(q.delivered).toEqual([1, 2, 3]);
     });
 
     it("plays a new seat's events after skipping the old seat's, whatever their numbers (#489)", async () => {
-      // Each seat numbers its own events, so the queue can hold seat 1's
-      // events 5..7 when the page moves to seat 2, whose next event is 1.
+      // Each seat numbers its own events, so the queue can hold seat 1's 5..7 when seat 2's next event is 1.
       const frame = ref({ events: [] as AnimationEvent[], seat: 1 });
       const delivered: string[] = [];
       const instance = createQueue({
@@ -1249,13 +1161,11 @@ describe('useAnimationEvents', () => {
       });
       instance.registerHandler('test', async (event, { signal }) => {
         delivered.push(`seat ${frame.value.seat}#${event.id}`);
-        // Seat 1's first event is still playing when the page changes seat.
         await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
       }, { skip: 'drop' });
 
       frame.value = { events: [5, 6, 7].map((id) => createEvent(id, 'test')), seat: 1 };
       await flushMicrotasks();
-      // Seat 2's first frame carries no events.
       frame.value = { events: [], seat: 2 };
       await nextTick();
       instance.skipAll();
@@ -1291,15 +1201,12 @@ describe('useAnimationEvents', () => {
       frame.value = { gameInstanceId: 'g', restoreEpoch: 1, viewerSeat: 0, animationEvents: [createEvent(1, 'test')] };
       await nextTick();
       await waitForIdle(instance);
-      // Seat 0 names a timeline like any other, so its restore replays.
       expect(delivered).toEqual([1, 1]);
     });
 
     it('never resets when no timeline source is supplied (absence is not a rewind signal)', async () => {
       const q = harness();
       await q.send([1, 2, 3]);
-      // Re-delivering ids at or below the watermark must still be filtered --
-      // with no timeline source, there is no signal to ever trigger a reset.
       await q.send([1, 2]);
       expect(q.delivered).toEqual([1, 2, 3]);
     });
@@ -1320,7 +1227,6 @@ describe('unmount (#749)', () => {
       scope.stop();
       await vi.advanceTimersByTimeAsync(500);
 
-      // The timeout would have warned "skipped: no handler" for a shell that is gone.
       expect(consoleWarn).not.toHaveBeenCalled();
     } finally {
       consoleWarn.mockRestore();
@@ -1355,7 +1261,6 @@ async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 }
 
-/** A frame naming the timeline `game:restoreEpoch:seat` (restore count 0 and seat 1 when left out), or naming none. */
 function timelineOf(timeline: string | undefined) {
   if (timeline === undefined) return {};
   const [gameInstanceId, restoreEpoch = '0', viewerSeat = '1'] = timeline.split(':');
@@ -1368,7 +1273,6 @@ describe('the queue across frames, a change of timeline, a skip and an unmount (
     animationEvents: events, gameInstanceId: 'g', restoreEpoch, viewerSeat: seat,
   });
 
-  /** A queue whose handlers record each event they are handed; 'slow' ones wait until released. */
   function harness(options: { handlerWaitTimeout?: number } = {}) {
     const frame = ref<AnimationFrame>(seatFrame(1, []));
     const scope = effectScope();
@@ -1642,7 +1546,6 @@ describe('the queue across frames, a change of timeline, a skip and an unmount (
 describe('a board that swaps the child handling an event in the frame that brings the event (#1819, #1820)', () => {
   type BoardFrame = AnimationFrame & { board: 'a' | 'b' | 'none' };
 
-  /** A shell over `frame` whose board shows child a or b, each registering an 'x' handler in its setup. */
   function mountBoard(frame: Ref<BoardFrame>, inShell: (instance: UseAnimationEventsReturn) => void = () => {}) {
     const played: string[] = [];
     const child = (name: string) => defineComponent({

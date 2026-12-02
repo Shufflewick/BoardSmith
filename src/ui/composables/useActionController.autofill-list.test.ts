@@ -1,10 +1,3 @@
-/**
- * #769: an auto-filled pick that takes a list is sent as a list.
- *
- * A chooseElements, multiSelect or ordered-list pick with one legal choice is
- * filled for the player. The engine refuses a bare value for these, so the
- * controller must wrap the lone choice in an array.
- */
 import { describe, it, expect } from 'vitest';
 import { ref } from 'vue';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
@@ -98,7 +91,6 @@ const held: Record<string, EnrichedActionMetadata> = {
   },
 };
 
-/** What execute() sends for `action` called with no args, with auto-fill on, or undefined when it sends nothing. */
 async function executedWithNoArgs(action: string, actions: Record<string, EnrichedActionMetadata>) {
   const sendAction = createMockSendAction();
   const controller = useActionController({

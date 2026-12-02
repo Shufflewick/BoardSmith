@@ -6,13 +6,6 @@ import { botGameDef, botGameOptions } from './testing/fixtures/bot-game-fixture.
 import { SnapshotSessionHost, type SnapshotHostState } from './snapshot-session-host.js';
 import { createAnimationEvents } from '../ui/composables/useAnimationEvents.js';
 
-// A demo's "back" puts the game one move back. The move it then plays has
-// animations, and the client must play them: it already played the beats of
-// the move that was taken back, so if nothing tells it the position went back,
-// the new move's beats arrive under ids it has seen and are dropped. The demo
-// used to put the old snapshot and views back by hand, under the restore epoch
-// clients had already seen (#449 review).
-
 const def = botGameDef;
 const options = botGameOptions;
 
@@ -31,7 +24,6 @@ async function until(pred: () => boolean): Promise<void> {
 
 describe('demo step back (#449 review)', () => {
   it("delivers the next move's animations after stepping back a move", async () => {
-    // Seat 1's client: the real queue, fed from what the host broadcasts to seat 1.
     const seat1 = ref<SeatState | undefined>();
     const delivered: unknown[] = [];
     const scope = effectScope();
@@ -47,8 +39,6 @@ describe('demo step back (#449 review)', () => {
     const persisted: SnapshotHostState[] = [];
     const host = new SnapshotSessionHost({
       playerCount: 2,
-      // The demo plays every seat at the first bot seat's level; one search
-      // iteration is all a move needs here.
       executeOp: async (snap, pend, op) => {
         const res = await executeOp(def, options, snap, pend, op);
         if (op.type === 'action' && res.success) moves++;
@@ -85,9 +75,7 @@ describe('demo step back (#449 review)', () => {
     await host.handleOp(1, { type: 'demoControl', control: 'back' });
     await settle();
     expect(seat1.value?.restoreEpoch).not.toBe(epochBefore);
-    // Stepping back changes the game, so it is published as a change (#537).
     expect(causes.slice(causesBefore)[0]).toBe('change');
-    // ...and saved: what storage holds is the position the demo stepped back to.
     expect(persisted.length).toBe(persistedBefore + 1);
     expect(persisted.at(-1)!.snapshot).toBe(host.snapshot);
     expect(persisted.at(-1)!.snapshot!.actionHistory).toHaveLength(0);
@@ -95,7 +83,6 @@ describe('demo step back (#449 review)', () => {
     await host.handleOp(1, { type: 'demoControl', control: 'step' });
     await until(() => moves === 2);
     await settle();
-    // The move taken back played once; the move made after the step back played too.
     expect(delivered).toHaveLength(2);
 
     await host.handleOp(1, { type: 'demoStop' });

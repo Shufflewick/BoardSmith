@@ -11,16 +11,6 @@ import {
   UntimedDeployGame,
 } from '../../session/testing/fixtures/timed-step-fixture.js';
 
-/**
- * The open timed step's clock (#1532): `game.stepOpenFor(ms)` answers whether
- * the host's instant for the op being run is at least `ms` past the host's
- * instant when the step opened. The engine reads no clock; the host stamps
- * each op with `runner.setNow`, and the opening instant is kept on the step's
- * frame so every restore path measures from the same moment. Each "not yet"
- * names the instant its answer changes, which the runner reports as
- * `reofferAt()` so a host can offer again then (#1536).
- */
-
 const opts = { playerCount: 2, seed: 'step-clock' };
 const START = 1_700_000_000_000;
 
@@ -101,7 +91,6 @@ describe('game.stepOpenFor()', () => {
 
   it('says the host stamped no instant when it did not', () => {
     const runner = new GameRunner({ GameClass: PlaybackGame, gameType: 'step-clock', gameOptions: opts });
-    // The opening offer already reads the clock.
     expect(() => runner.start()).toThrow(/no instant for the op that opened the step/);
   });
 
@@ -113,7 +102,6 @@ describe('game.stepOpenFor()', () => {
   });
 });
 
-/** A game that hides an action with a `condition` reading the clock, which is never asked again as time passes. */
 class ConditionClockGame extends DeployGame {
   constructor(options: GameOptions) {
     super(options, true, 'simultaneous', ['peek', 'commit']);
@@ -171,7 +159,6 @@ describe('the step clock survives every restore path', () => {
   });
 });
 
-/** Sequential turns of `promote`, greyed until the playback ends with its one rank never open, and a `recheck` each seat takes once. */
 class PromoteTurnGame extends DeployGame {
   rechecked: number[] = [];
 
@@ -219,7 +206,6 @@ describe('game.refreshAwaitingActions() in an action step (#1545)', () => {
   });
 });
 
-/** A `vote` that records the step's elapsed host time in `execute`, as Windup Warfare's 2x vote records its tick (#1550). */
 class VoteClockGame extends DeployGame {
   votedAt: number[] = [];
 
@@ -233,7 +219,6 @@ class VoteClockGame extends DeployGame {
   }
 }
 
-/** A `peek` greyed by a number read from the clock in `disabled`, which no host could offer again on time. */
 class DisabledMsGame extends DeployGame {
   constructor(options: GameOptions) {
     super(options, true, 'simultaneous', ['peek', 'commit']);
@@ -245,10 +230,6 @@ class DisabledMsGame extends DeployGame {
   }
 }
 
-/**
- * A `relay` whose execute performs another action, whose condition, disabled,
- * validate or choices reads `stepOpenMs()`, and records what that read threw.
- */
 class NestedMsGame extends DeployGame {
   refusals: string[] = [];
 

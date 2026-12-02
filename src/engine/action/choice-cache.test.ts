@@ -1,16 +1,4 @@
-/**
- * A decision point's choices are worked out once per game state (#631).
- *
- * The game's candidate code (`choices`, `elements`, `from` and `filter`) runs
- * once for a pick in a given state, and every caller that asks about that pick
- * again before the state changes reuses the answer: the flow's offer, move
- * enumeration, validation, resolving a submitted value, and the UI's request.
- * A state version that every change advances says when the answer is stale.
- *
- * Production reuses answers. Development mode works every answer out again, so
- * a test that writes to a game directly between two questions always sees its
- * change.
- */
+// Development mode works every answer out again, so a direct write between two questions is always seen.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Piece, Space, Action, actionTempState, actionStep, execute, loop, phase, sequence, enumerateLegalMoves, type GameOptions } from '../index.js';
 import { enumerateActionMoves } from '../utils/enumerate-moves.js';
@@ -41,15 +29,9 @@ function start<G extends Game>(GameClass: new (options: GameOptions) => G, playe
   return runner;
 }
 
-/**
- * A game whose every kind of game code that may change the game asks a
- * question, writes, and asks again, recording whether the second answer saw
- * the write.
- */
 class ProbeGame extends Game<ProbeGame, Player> {
   level = 0;
   ended = false;
-  /** `<code>:<saw its own write>`, in the order the code ran. */
   probes: string[] = [];
 
   constructor(options: GameOptions) {
@@ -92,7 +74,6 @@ class ProbeGame extends Game<ProbeGame, Player> {
     });
   }
 
-  /** The level the `peek` pick offers seat 1. */
   peek(): number {
     const selection = this.getAction('peek')!.selections[0];
     return this.getActionExecutor().getChoices(selection, this.getPlayer(1)!, {}, 'peek')[0].value as number;
@@ -105,7 +86,6 @@ class ProbeGame extends Game<ProbeGame, Player> {
   }
 }
 
-/** A game with no flow, whose one pick offers the game's phase. */
 class LifecycleGame extends Game<LifecycleGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -121,7 +101,6 @@ class LifecycleGame extends Game<LifecycleGame, Player> {
   }
 }
 
-/** The destinations a pawn is offered, as square numbers. */
 function destinations(game: DuelGame, seat: number, pawn: Pawn): number[] {
   const action = game.getAction('move')!;
   return game
@@ -130,7 +109,6 @@ function destinations(game: DuelGame, seat: number, pawn: Pawn): number[] {
     .map((choice) => (choice.value as PawnMove).to);
 }
 
-/** The pawns a seat is offered to move, by name. */
 function movable(game: DuelGame, seat: number): string[] {
   const action = game.getAction('move')!;
   return game
@@ -139,7 +117,6 @@ function movable(game: DuelGame, seat: number): string[] {
     .map((choice) => (choice.value as Pawn).name!);
 }
 
-/** A seat's moves, with elements by name, comparable across a restore. */
 function describeMoves(game: Game, seat: number): string[] {
   return enumerateLegalMoves(game, seat).map(({ action, args }) =>
     [action, ...Object.entries(args).map(([key, value]) => `${key}=${value instanceof Pawn ? value.name : JSON.stringify(value)}`)].join(' '),
@@ -151,21 +128,15 @@ describe('a decision point is worked out once per game state (#631)', () => {
     devMode.override = false;
     const runner = start(DuelGame);
     const game = runner.game;
-    // A move's whole cost: in the new state seat 2's choices are worked out
-    // once for the flow's offer, the piece filter once per pawn and the
-    // destinations once, whichever pawn they were asked for. performAction
-    // builds no player view (#695), so seat 1's are not asked for.
+    // performAction builds no player view (#695), so seat 1's choices are not asked for here.
     const perSeat = game.all(Pawn).length + 1;
     const before = game.legalMovesRuns;
     expect(runner.performAction('pass', 1, {}).success).toBe(true);
     expect(game.legalMovesRuns).toBe(before + perSeat);
 
-    // The platform's action op then builds every seat's view: seat 2's reuses the
-    // flow's offer, and seat 1, offered nothing, has no choices to work out (#1432).
     runner.getAllPlayerViews();
     expect(game.legalMovesRuns).toBe(before + perSeat);
 
-    // Every other question about this state reuses them.
     const asked = game.legalMovesRuns;
     const player = game.getPlayer(2)!;
     const move = game.getAction('move')!;
@@ -177,8 +148,6 @@ describe('a decision point is worked out once per game state (#631)', () => {
     const [first] = enumerateActionMoves(game, move, player);
     expect(game.legalMovesRuns).toBe(asked);
 
-    // So do validating and resolving the move; then it changes the board, and
-    // only the next offer, seat 1's, is worked out in the new state.
     expect(runner.performAction('move', 2, first).success).toBe(true);
     expect(game.legalMovesRuns).toBe(asked + perSeat);
   });
@@ -205,7 +174,6 @@ describe('a decision point is worked out once per game state (#631)', () => {
     expect(ranks(3)).toContain(rank);
 
     expect(runner.performAction('ask', 1, { target: 2, rank }).success).toBe(true);
-    // Seat 1 has asked seat 2 for that rank, not seat 3.
     expect(ranks(2)).not.toContain(rank);
     expect(ranks(3)).toContain(rank);
   });
@@ -218,7 +186,6 @@ describe('every change to the game is seen by the next question', () => {
     const game = runner.game;
     const pawn = game.first(Pawn, 'p2-6')!;
     expect(destinations(game, 2, pawn)).toEqual([5]);
-    // `pass` doubles the stride by an attribute write alone.
     expect(runner.performAction('pass', 1, {}).success).toBe(true);
     expect(destinations(game, 2, pawn)).toEqual([4]);
   });
@@ -228,8 +195,6 @@ describe('every change to the game is seen by the next question', () => {
     const runner = start(DuelGame);
     const game = runner.game;
     const pawn = game.first(Pawn, 'p1-1')!;
-    // Three rounds of passes: the stride flips each time, and the third
-    // round's end sets it back to 1 in the flow's own execute step.
     for (let pass = 0; pass < 5; pass++) runner.performAction('pass', (pass % 2) + 1, {});
     expect(game.stride).toBe(2);
     expect(destinations(game, 1, pawn)).toEqual([3]);
@@ -244,7 +209,6 @@ describe('every change to the game is seen by the next question', () => {
     const runner = start(ProbeGame, 1);
     const game = runner.game;
 
-    // One submission, then pick by pick, then a cancelled pick.
     expect(runner.performAction('act', 1, { x: 1, z: 1 }).success).toBe(true);
     const picks = new PendingActionManager(runner);
     picks.startPendingAction('act', 1);
@@ -329,7 +293,6 @@ describe('every change to the game is seen by the next question', () => {
               return { success: true };
             }),
         );
-        // The loop's condition asks the question too, just before the flow ends.
         this.setFlow({
           root: loop({
             while: (ctx) => phaseOffered(ctx.game) !== undefined && !(ctx.game as PhaseGame).marked,
@@ -354,7 +317,6 @@ describe('every change to the game is seen by the next question', () => {
     const game = runner.game;
     const opening = createSnapshot(game, 'bs631');
     runner.performAction('pass', 1, {});
-    // `stun` offers the pawns of every seat but the one whose turn it is.
     const targets = () => game.getActionExecutor()
       .getChoices(game.getAction('stun')!.selections[0], game.getPlayer(1)!, {}, 'stun')
       .map((choice) => (choice.value as Pawn).name);
@@ -427,7 +389,6 @@ describe('every change to the game is seen by the next question', () => {
     devMode.override = false;
     const game = new LifecycleGame({ playerCount: 1, seed: 'bs631' });
     expect(game.phaseOffered()).toBe('setup');
-    // The phase is restored first; the tree after it fails.
     const json = game.toJSON();
     const state = { ...json, phase: 'finished', children: [...json.children!, { className: 'NoSuchClass' }] } as typeof json;
     expect(() => game.loadSerializedState(state)).toThrow();

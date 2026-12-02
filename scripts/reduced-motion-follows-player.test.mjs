@@ -1,14 +1,3 @@
-/**
- * Every reduced-motion rule follows the player's Reduce motion setting too (#1442).
- *
- * The `prefers-reduced-motion` media query sees only the device setting, so a
- * rule written with it would keep animating for a player who turned on Reduce
- * motion in the controls menu. `reducedMotion.ts` is the one place that reads
- * the device setting; it folds it into `prefersReducedMotion` and the shells
- * mirror that as the `bs-reduce-motion` class on `<html>`, which CSS keys on.
- * A component can be on a page with no shell, so whatever ships CSS keyed on
- * the class keeps it in step itself (#1446).
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -13,11 +13,6 @@ import {
 } from '../engine/index.js';
 import { simulateRandomGames, replayRandomGame, type SimulateRandomGamesOptions } from './random-simulation.js';
 
-/**
- * Minimal game whose only action takes an argument (a numeric choice). The
- * random simulator must generate a valid `value` arg for every move, or the
- * game can never progress — exactly the case the old harness silently failed.
- */
 class PickGame extends Game<PickGame, Player> {
   total = 0;
 
@@ -45,11 +40,6 @@ class PickGame extends Game<PickGame, Player> {
   }
 }
 
-/**
- * A game whose length is gated by a GAME OPTION, not by player count. The
- * harness can only reach the longer configuration if it forwards
- * `gameOptions` to the game constructor.
- */
 class TargetGame extends Game<TargetGame, Player> {
   total = 0;
   readonly target: number;
@@ -79,11 +69,7 @@ class TargetGame extends Game<TargetGame, Player> {
   }
 }
 
-/**
- * A game whose one action asks for text with `optional: ''`. An empty string is
- * falsy, so the engine and the action panel treat the step as REQUIRED, and the
- * simulator must too (#476): skipping it would send a move the engine refuses.
- */
+// `optional: ''` is falsy, so the engine treats the step as required, and the simulator must too (#476).
 class EmptyLabelTextGame extends Game<EmptyLabelTextGame, Player> {
   done = false;
 
@@ -115,12 +101,6 @@ class Gem extends Piece<GemDraftGame> {
 
 class Pile extends Space<GemDraftGame> {}
 
-/**
- * A draft whose moves are an element pick (`take`) and a multi-element pick
- * (`discard`), so the simulator's element args reach the engine. Each execute
- * refuses an arg that is not the live game's own element, and the winner
- * depends on which gems were taken, so a seeded run's outcome pins the picks.
- */
 class GemDraftGame extends Game<GemDraftGame, Player> {
   gems!: Pile;
   discards!: Pile;
@@ -185,7 +165,6 @@ class GemDraftGame extends Game<GemDraftGame, Player> {
   }
 }
 
-/** A PickGame to 30 whose `validate` refuses 3, a value the engine still offers as enabled (#910). */
 class RejectThreeGame extends Game<RejectThreeGame, Player> {
   total = 0;
 
@@ -264,7 +243,6 @@ describe('simulateRandomGames', () => {
     expect(results.crashed).toBe(0);
     expect(results.stuck).toBe(0);
     expect(results.timedOut).toBe(0);
-    // Every completed game must have actually executed arg-bearing actions.
     expect(results.averageActions).toBeGreaterThan(0);
   });
 
@@ -346,11 +324,9 @@ describe('simulateRandomGames', () => {
     const a = await simulateRandomGames(PickGame, opts);
     const b = await simulateRandomGames(PickGame, opts);
 
-    // The reported base seed is the one we provided (no Date.now() drift).
     expect(a.seed).toBe('repro-seed');
     expect(b.seed).toBe('repro-seed');
 
-    // Per-game seeds and outcomes match across identical runs.
     expect(a.games.map(g => g.seed)).toEqual(b.games.map(g => g.seed));
     expect(a.games.map(g => g.actionCount)).toEqual(b.games.map(g => g.actionCount));
     expect(a.games.map(g => g.winners)).toEqual(b.games.map(g => g.winners));
@@ -364,7 +340,6 @@ describe('simulateRandomGames', () => {
     });
     expect(typeof results.seed).toBe('string');
     expect(results.seed.length).toBeGreaterThan(0);
-    // Per-game seeds are derived from the generated base seed.
     expect(results.games[0].seed.startsWith(results.seed)).toBe(true);
   });
 
@@ -443,12 +418,6 @@ describe('simulateRandomGames', () => {
   });
 });
 
-/**
- * #172: the harness is the only thing that knows a step's REAL candidate count,
- * because a count only exists once a game is running. `onSelectionChoices` is
- * how `boardsmith validate` gets those counts without re-implementing move
- * enumeration.
- */
 describe('onSelectionChoices observer', () => {
   it('reports every enumerated selection with its enabled candidate count', async () => {
     const seen: Array<{ action: string; selection: string; count: number; type: string }> = [];
@@ -472,7 +441,6 @@ describe('onSelectionChoices observer', () => {
       expect(s.action).toBe('pick');
       expect(s.selection).toBe('value');
       expect(s.type).toBe('choice');
-      // chooseFrom('value', { choices: [1, 2, 3] })
       expect(s.count).toBe(3);
     }
   });
@@ -494,7 +462,6 @@ describe('onSelectionChoices observer', () => {
   });
 });
 
-/** #1639: `boardsmith validate` counts each seat's Action Panel buttons in every state a seat moves from. */
 describe('onTurn observer', () => {
   it('is handed the game once before each move, from the opening state on', async () => {
     const totals: number[] = [];

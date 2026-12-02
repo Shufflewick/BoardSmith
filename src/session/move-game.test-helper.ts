@@ -1,11 +1,3 @@
-/**
- * A one-pawn, three-room game for tests of what happens to a client's open
- * pick when the game tree under it changes (undo, rewind, a new game).
- *
- * Seat 1 moves the pawn to any room it is not standing in, forever. That answer
- * set is exactly what an undo or a new game invalidates. Set `tired` to make
- * `move` disabled with a reason.
- */
 import {
   Game,
   Player,
@@ -22,7 +14,6 @@ class Room extends Space<MoveGame> {}
 export class MoveGame extends Game<MoveGame, Player> {
   rooms: Room[] = [];
 
-  /** When true, `move` stays offered but is disabled with a reason. */
   tired = false;
 
   constructor(options: GameOptions) {
@@ -64,7 +55,6 @@ export class MoveGame extends Game<MoveGame, Player> {
     return this.first(Pawn)!.parent!.name!;
   }
 
-  /** The element ids of the named rooms, sorted ascending. */
   roomIds(...names: string[]): number[] {
     return names.map((n) => this.rooms.find((r) => r.name === n)!.id).sort((a, b) => a - b);
   }

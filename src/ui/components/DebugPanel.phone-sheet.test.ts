@@ -1,17 +1,3 @@
-/**
- * #639: at phone width the open Debug panel is a full-width sheet.
- *
- * `.debug-panel` is `position: fixed` with `right: 0` and no `left`, so it
- * shrinks to its in-flow content, which is nothing: the drawer inside it is
- * absolutely positioned. On desktop the drawer has its own `width: 420px`, but
- * the phone sheet sizes itself to the panel (`left: 0; right: 0; width: 100%`),
- * so it came out 0px wide and only the tab content's padding (32px) showed, at
- * the right edge. The phone block must stretch the panel across the viewport.
- *
- * jsdom lays nothing out, so this holds the rule in the component's real
- * `<style scoped>` block, as ActionPanel.phone-fit.test.ts does; the layout
- * itself is checked in a browser.
- */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';

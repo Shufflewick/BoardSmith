@@ -6,17 +6,12 @@ import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
 import { succeeded, refused } from './op-result.test-helper.js';
 
-/** A choice value the state codec cannot store: a class instance. */
 class Token {
   constructor(readonly label: string) {}
 }
 
 const offeredToken = new Token('offered');
 
-/**
- * Seat 1 takes a number, stashes a token the game offers but cannot store,
- * or opens a chest whose follow-up offers that token only through its held args.
- */
 class PickGame extends Game<PickGame, Player> {
   total = 0;
 
@@ -90,7 +85,6 @@ describe('a pick the engine cannot encode (#1070)', () => {
     expect(() => runner.performAction('stash', 1, { token: offeredToken })).toThrow(
       /Cannot serialize action 'stash'.*at property 'args\.token'/,
     );
-    // Thrown before anything changed, the last move's animation included (#1128).
     expect(JSON.stringify(runner.getSnapshot())).toBe(before);
   });
 

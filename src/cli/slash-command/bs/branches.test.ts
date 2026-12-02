@@ -1,12 +1,3 @@
-/**
- * Every piece of a bs-built game's work lands on `main` through the repository's merge (#1675).
- *
- * The skills used to say nothing about branches, so a session that may not commit on `main` put
- * the whole kickoff on one `ingest-rules` branch and went on building on top of it, unmerged.
- * state-machine.md "Branches and Landing" owns the rule: one plain branch per piece of work, made
- * from `main`, landed with `agent-policy merge` by the agent that writes its last record, before
- * the next piece starts. This file pins that rule and that each point where a piece ends cites it.
- */
 import { describe, expect, it } from 'vitest';
 import { says, section, skillMarkdown } from '../skill-markdown.test-helper.js';
 

@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `renderAsSeat` GIVES A WORLD'S BOARD WHAT WORLDSHELL GIVES IT (#413).
- *
- * #406 made a table seat mounted by `renderAsSeat` get everything GameShell
- * gives its board, built by the one function both call. A world seat was left
- * with board interaction and an inert controller carrying its offers' names, so
- * a world board that called `useWorld()` or read the play context threw inside
- * `setup()`, and `startAction` was refused because nothing could start.
- *
- * Both now build a world seat with `useWorldSeat`, and the last test here mounts
- * the real WorldShell and fails if it provides its board anything a board
- * mounted by `renderAsSeat` is not given.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, ref, type PropType } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -34,7 +21,6 @@ import { unmountAfterEach } from './unmount-after-each.test-helper.js';
 
 await preloadSeatRenderer();
 
-/** The seat every render below is made as. */
 const SEAT = 2;
 
 const worlds: TestWorld[] = [];
@@ -52,7 +38,6 @@ async function render<W extends { unmount(): void }>(wrapper: Promise<W>): Promi
   return track(await wrapper);
 }
 
-/** A board that reads the world through `useWorld()`, as a nested world UI does. */
 const WorldBoard = defineComponent({
   name: 'WorldBoard',
   setup() {
@@ -104,14 +89,12 @@ describe('renderAsSeat provides the world context WorldShell provides (#413)', (
   });
 });
 
-/** A board that reads the play context instead of its props. */
 const PlayContextBoard = defineComponent({
   name: 'PlayContextBoard',
   props: {
     actionController: { type: Object as PropType<UseActionControllerReturn>, required: true },
   },
   setup(props) {
-    // The typed read a component shared between a table and a world makes (#520).
     const context = usePlayContext();
     const tableContext = tryUseGameContext();
     return () =>
@@ -136,18 +119,15 @@ describe('renderAsSeat provides the play context WorldShell provides (#413)', ()
 
     expect(board.attributes('data-seat')).toBe(String(SEAT));
     expect(board.attributes('data-may-act')).toBe('true');
-    // A world has no history to browse, and no table fields to read.
     expect(board.attributes('data-history')).toBe('false');
     expect(board.attributes('data-table-context')).toBe('false');
     expect(board.attributes('data-actions')).toBe('inspect,post,stash');
-    // The host names nobody, so the shell says the seat rather than inventing a person.
     expect(board.attributes('data-me')).toBe(`Seat ${SEAT}`);
     expect(board.attributes('data-view')).toBe((await world.getPlayerView(SEAT)).state.className);
     expect(board.attributes('data-same-controller')).toBe('true');
   });
 });
 
-/** The ids of the rooms seat {@link SEAT} can look in on: the commons and its own vault. */
 async function roomIds(world: TestWorld): Promise<string[]> {
   const inspect = (await world.getPlayerView(SEAT)).offers.find((offer) => offer.name === 'inspect');
   const room = inspect?.selections.find((selection) => selection.name === 'room');
@@ -222,15 +202,6 @@ describe('startAction opens an action on a world seat (#413)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// PARITY WITH THE REAL SHELL.
-//
-// The probe is mounted once inside the real WorldShell, told the frame a host
-// would send for the same world and seat, and once by renderAsSeat; any key the
-// shell's board can inject that renderAsSeat's cannot is a board that works in
-// the shell and breaks in a test.
-// ---------------------------------------------------------------------------
-
 async function keysInsideWorldShell(world: TestWorld, seat: number): Promise<Set<PropertyKey>> {
   const frame = await world.getPlayerView(seat);
   return keysProbedIn('WorldShell', async () => {
@@ -247,7 +218,6 @@ async function keysInsideWorldShell(world: TestWorld, seat: number): Promise<Set
       source: WORLD_HOST_SOURCE,
       type: 'world_state',
       phase: 'watching',
-      // The harness's view is already this seat's own, ids filled in.
       view: frame.view,
       placeholders: [],
       seat,
@@ -261,7 +231,6 @@ async function keysInsideWorldShell(world: TestWorld, seat: number): Promise<Set
   });
 }
 
-/** Keys WorldShell must be seen to provide, so a comparison is against something. */
 const WORLD_SHELL_PROVIDES = ['boardsmith-world', 'bs:gameView', 'bs:actionController', 'boardInteraction', 'boardsmith:menu-commands'];
 
 describe('renderAsSeat and WorldShell give a world board the same things (#413, #453)', () => {

@@ -1,62 +1,11 @@
 #!/usr/bin/env node
-/**
- * THE BROWSER REGRESSION FOR A DRAFT'S QUOTE (#248).
- *
- * The reporter's bar, in a real browser: a world action that charges five
- * Essentia a week, an optional quantity, a 2 typed into the standard panel's
- * spinbutton -- and no total anywhere on the bar. Every layer had its own tests
- * and all of them were green, because none of them can see whether the price
- * reaches the screen the player is looking at.
- *
- * So this drives the whole road: Chromium, the real dev chrome, the real
- * `world.html` in the real iframe, a real WebSocket to a real `LocalWorldHost`
- * over a real store. What is asserted is what the reporter could not assert --
- * ten Essentia and a resulting expiry VISIBLE BEFORE the purchase, the price
- * moving with the field, the purchase waiting for a confirmation, and the
- * world's own bytes unchanged until that confirmation is pressed.
- *
- * The frames on the socket are asserted beside the pixels, because "the quote
- * request never left the frame" is how #227 found the identical class of defect
- * on the pick road.
- *
- * It then shrinks the window to a phone (#279). A price is only shown if it can
- * be READ, and a quote line that cannot wrap ends past the side of a 390px
- * screen while every assertion about its text still passes -- so the last two
- * checks measure where each line ends against the bar's own content edge, with
- * a whole conditions sentence and one unbroken reference in the quote.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/draft-quote-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
-// One line rather than the pick harness's stacked list, so two scripts importing
-// the same seven helpers are not a clone group the duplication gate has to hold.
+// One line, not a stacked list, so two scripts importing these helpers are not a clone group the gate holds.
 import { assert, check, recordWorldFrames, runBrowserRegression, summarise, surfaceOf, waitForAction, waitUntil } from './browser-harness.mjs';
 
-// ── The fixture world ────────────────────────────────────────────────────────
-
-/**
- * THE TWO LINES #279 WAS REPORTED AGAINST, held here rather than in the rules
- * text so the checks below assert the game's own words and not a copy of them.
- *
- * The first is a whole sentence, which is how a game writes what the price does
- * not buy. The second is ONE unbroken token, the shape an id or a proper name
- * takes when the game has no say in where a browser may break it. A quote line
- * that cannot wrap loses both on a phone, and the player confirms a purchase
- * whose conditions ran off the side of the screen.
- */
 const CONDITIONS =
   'Sabotage can still prevent the boost from starting; a blocked guarantee is not charged.';
 const LEDGER = 'UNDERWRITINGLEDGERREFERENCE000000000000042';
 
-/**
- * An empire with sixteen genuinely earned Essentia and no boost.
- *
- * The reporter's arithmetic exactly: five Essentia a week, seven days a week,
- * extended from `max(now, saved expiry)`, an omitted quantity meaning one week
- * and zero meaning zero -- so the quote's numbers are the game's and a wrong one
- * is a real disagreement rather than a fixture's opinion.
- */
 const RULES = `import { Game, PlayerFacingError, Player, Space } from 'boardsmith';
 import type { GameElement, GameOptions } from 'boardsmith';
 import type { GameDefinition } from 'boardsmith/session';
@@ -158,14 +107,6 @@ export const gameDefinition: GameDefinition = {
 };
 `;
 
-/**
- * The custom board: the balance, and the SAME quote the panel is showing.
- *
- * The parity half (CLAUDE.md's hard rule). A custom UI reads
- * `actionController.actionQuote` -- the controller's own shared state -- so if
- * the two surfaces could ever disagree about the price of one draft, this board
- * and the bar beside it would say different numbers on the same screen.
- */
 const BOARD = `import { computed, defineComponent, h } from 'vue';
 
 export default defineComponent({
@@ -210,38 +151,18 @@ export default defineComponent({
 });
 `;
 
-// ── Reading the bar ──────────────────────────────────────────────────────────
-
-/** What the bar currently says the draft costs. */
 async function quoteText(page) {
   const quote = surfaceOf(page).locator('[data-bs-quote]');
   await quote.waitFor({ timeout: 15_000 });
   return (await quote.textContent())?.trim() ?? '';
 }
 
-/**
- * Wait for the bar's quote to satisfy `accept`.
- *
- * Polling, for the reason the pick harness polls: the price arrives from the
- * world one round trip after the keystroke, so a single read is a race with it --
- * and the bar deliberately says "Working out the price…" in between rather than
- * showing the last one.
- */
 async function expectQuote(page, accept, what) {
   const seen = await waitUntil(() => quoteText(page), accept, 20_000);
   assert(accept(seen), `the bar read "${seen}" rather than ${what}`);
   return seen;
 }
 
-/**
- * WHERE EACH QUOTE LINE ACTUALLY ENDS, measured by the browser that laid it out.
- *
- * The bar is a wrapping flex flow with its own padding, so the edge a line has
- * to stay inside is the bar's content edge and not the window's -- and the
- * window is what a screenshot shows you. #279 was reported as pixels running
- * off a 390px screen; this is that in numbers, plus the bar's own horizontal
- * overflow, which is the same defect seen from the container's side.
- */
 async function quoteLayout(page) {
   return surfaceOf(page)
     .locator('[data-bs-quote]')
@@ -261,22 +182,13 @@ async function quoteLayout(page) {
     });
 }
 
-/**
- * A DRAFT OF TWO WEEKS OF STORAGE, typed and not submitted.
- *
- * The reporter's own state in #248 and the state #279's measurements are taken
- * in, so it is one sentence in both places rather than two copies that could
- * drift into drafting different things.
- */
 async function draftTwoWeeksOfStorage(page) {
   const surface = surfaceOf(page);
   await surface.locator('[data-bs-action="boost"]').click();
   await surface.locator('.action-config .choice-btn', { hasText: 'storage' }).click();
-  // Answered but NOT submitted: exactly the state the reporter was in.
   await surface.locator('.number-input input').fill('2');
 }
 
-/** The empire's balance as the custom board renders it. */
 async function balance(page) {
   return (await surfaceOf(page).locator('[data-fixture="balance"]').textContent())?.trim();
 }
@@ -297,13 +209,6 @@ await runBrowserRegression(
   driveThrough,
 );
 
-/**
- * EVERY FRAME THIS RUN ASSERTS ABOUT, AS IT CROSSES THE SOCKET.
- *
- * Three kinds, and the third is the one that makes "nothing was spent" an
- * assertion rather than a hope: a `world_command` on this wire IS the purchase, so
- * counting them is how a quote that quietly charged somebody would be caught.
- */
 function recordFrames(page) {
   const { sent, received } = recordWorldFrames(page);
   return {
@@ -323,13 +228,11 @@ async function driveThrough({ launch, hostUrl }) {
     await page.goto(hostUrl);
     await waitForAction(page, 'boost');
 
-    // ── 1. The price of a TYPED, UNSUBMITTED quantity, on the bar ───────────
     await check('the standard panel shows the price of a typed draft before Done', async () => {
       await draftTwoWeeksOfStorage(page);
       await expectQuote(page, (text) => text.includes('10 Essentia'), 'the total for two weeks');
       const shown = await quoteText(page);
       assert(/until \d{4}-\d{2}-\d{2}/.test(shown), `the bar named no resulting expiry: "${shown}"`);
-      // And the field still holds what the player typed.
       assert(
         (await surfaceOf(page).locator('.number-input input').inputValue()) === '2',
         'the field lost the value it was quoted for',
@@ -356,7 +259,6 @@ async function driveThrough({ launch, hostUrl }) {
       );
     });
 
-    // ── 2. The price follows the field ─────────────────────────────────────
     await check('the price follows the field as it changes', async () => {
       await surfaceOf(page).locator('.number-input input').fill('3');
       await expectQuote(page, (text) => text.includes('15 Essentia'), 'the total for three weeks');
@@ -364,7 +266,6 @@ async function driveThrough({ launch, hostUrl }) {
       assert(!shown.includes('10 Essentia'), `the old price is still on the bar: "${shown}"`);
     });
 
-    // ── 3. The custom UI reads the SAME quote (parity) ──────────────────────
     await check('the custom board shows the same price as the bar', async () => {
       const custom = await surfaceOf(page)
         .locator('[data-fixture="custom-quote"]')
@@ -375,14 +276,11 @@ async function driveThrough({ launch, hostUrl }) {
       );
     });
 
-    // ── 4. The last field is not the purchase ───────────────────────────────
     await check('submitting the last field offers a confirmation instead of buying', async () => {
       const surface = surfaceOf(page);
       await surface.locator('.number-input button', { hasText: 'Done' }).click();
       await surface.locator('[data-bs-confirm]').waitFor({ timeout: 15_000 });
       assert(commands().length === 0, 'the world was charged by the last field being submitted');
-      // The price is STILL on screen at the moment of deciding, which is the
-      // whole requirement: shown before the purchase, not after it.
       const shown = await quoteText(page);
       assert(shown.includes('15 Essentia'), `the confirmation showed no price: "${shown}"`);
       assert(
@@ -399,7 +297,6 @@ async function driveThrough({ launch, hostUrl }) {
       assert(commands()[0].args.weeks === 3, `the order carried ${JSON.stringify(commands()[0].args)}`);
     });
 
-    // ── 5. The omitted quantity, which is the game's own default ────────────
     await check('skipping the quantity quotes the game\'s default, not a zero', async () => {
       const surface = surfaceOf(page);
       await surface.locator('[data-bs-action="boost"]').click();
@@ -407,8 +304,6 @@ async function driveThrough({ launch, hostUrl }) {
       await surface.locator('[data-bs-skip-editor]').click();
       await expectQuote(page, (text) => text.includes('5 Essentia'), 'one week at five');
       await surface.locator('[data-bs-confirm]').click();
-      // 1 - 5 is refused by the rules, which is the transaction validating
-      // against the world it finds rather than against the preview.
       await surface.locator('text=/That costs 5 Essentia and you have 1/').first().waitFor({
         timeout: 20_000,
       });
@@ -418,21 +313,12 @@ async function driveThrough({ launch, hostUrl }) {
       );
     });
 
-    // ── 6. The same quote on a wide screen, and then on a phone ────────────
-    //
-    // #279: the reporter's quote named its price, its cooldown, its chances and
-    // the terms of its guarantee, and at 390 x 844 the last two lines ended at
-    // x=505 and x=737 on a 390px screen. The confirmation was still pressable,
-    // so a player could buy what they had not been able to read. The wide
-    // screen is measured FIRST, because the answer to a line that overflows a
-    // phone must not be a line that folds on a desktop with room to spare.
     await check('a line that fits still occupies one row on a wide screen', async () => {
       await draftTwoWeeksOfStorage(page);
       await expectQuote(page, (text) => text.includes(LEDGER), 'the whole of its conditions');
 
       const laid = await quoteLayout(page);
-      // The shortest line is one row by construction ("10 Essentia"), so it is
-      // the ruler: wrapping must not fold a line the window has room for.
+      // The shortest line is one row by construction, so it is the ruler for what counts as folded.
       const row = Math.min(...laid.lines.map((line) => line.height));
       const folded = laid.lines.filter((line) => line.height > row * 1.5);
       assert(
@@ -474,8 +360,6 @@ async function driveThrough({ launch, hostUrl }) {
       await surface.locator('.number-input button', { hasText: 'Done' }).click();
       const confirm = surface.locator('[data-bs-confirm]');
       await confirm.waitFor({ timeout: 15_000 });
-      // A trial click is the browser's own answer to "could the player press
-      // this": visible, stable, enabled, and nothing covering the point.
       await confirm.click({ trial: true, timeout: 10_000 });
       const box = await confirm.boundingBox();
       assert(box !== null, 'the confirmation has no box at all on a 390px screen');

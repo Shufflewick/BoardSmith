@@ -1,13 +1,4 @@
-/**
- * #487: `boardsmith dev` never pushes a page a `game_state` identical to the
- * last one it sent that page.
- *
- * In the fixture's simultaneous deployment, seat 1's `placePack` changes
- * nothing seat 2 may see (and plays an animation only seat 1 may see), so a
- * frame to seat 2's page would only tell it seat 1 acted. The host clock moves
- * between moves, so every frame's `serverNow` differs: the frames are compared
- * without it.
- */
+// The host clock moves between moves, so every frame's serverNow differs; frames are compared without it.
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { executeOp } from '../../session/index.js';
@@ -20,7 +11,6 @@ import { pageFrames } from './page-frames.test-helper.js';
 const clients = createDevHostClientMemory();
 beforeEach(() => clients.reset());
 
-/** A host clock that only moves when told to, and never fires a timer. */
 function steppingClock(): WorldHostClock & { advance(ms: number): void } {
   let now = 1_700_000_000_000;
   return {
@@ -33,7 +23,6 @@ function steppingClock(): WorldHostClock & { advance(ms: number): void } {
   };
 }
 
-/** Seat 1 is page `A`, seat 2 is page `B`; the bot that covers seat 2 until `B` sits never moves. */
 async function secretTable() {
   const clock = steppingClock();
   const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
@@ -85,7 +74,6 @@ describe('boardsmith dev pushes no game_state identical to the last one a page w
     const a = framesTo('A');
     const b = framesTo('B');
     for (const move of moves) await act('A', move);
-    // Every one of seat 1's own moves changes what seat 1 sees.
     expect(framesTo('A')).toBe(a + moves.length);
     expect(framesTo('B')).toBe(b + toB);
   });
@@ -104,7 +92,6 @@ describe('boardsmith dev pushes no game_state identical to the last one a page w
 
   it('a seat changing hands is published to every page when it happens, not on the next move', async () => {
     const { sent } = await secretTable();
-    // B took seat 2 from the bot, so no seat is a bot's any more.
     const lastTo = (clientId: string) =>
       pageFrames(sent, clientId).at(-1) as { view: { state: { hasBotPlayers?: boolean } } } | undefined;
     expect(lastTo('A')?.view.state.hasBotPlayers).toBeUndefined();

@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE TABLE'S ENDING IS SHOWN WHEN THE BOARD SAYS IT IS ON SCREEN (#419).
- *
- * The flow completing ends the game; it does not put the result in front of
- * the player. A board that holds its result back -- until the player has
- * watched a replay of the deciding battle, say -- calls `holdGameOverUntil` in
- * its setup, and the shell's game-over card and its assertive "Game over"
- * announcement both wait for it. They are one decision: neither may run ahead
- * of the other, or of the board.
- *
- * Asserted on the REAL GameShell, driven by the `game_state` frames a platform
- * host sends.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { defineComponent, effectScope, h, nextTick, ref, watch } from 'vue';
 import { useGameContext } from '../composables/useGameContext.js';
@@ -43,7 +30,6 @@ function playingFrame(): Record<string, unknown> {
   };
 }
 
-/** The frame that ends the game: Alice wins. */
 function completeFrame(): Record<string, unknown> {
   return {
     type: 'game_state',
@@ -55,10 +41,6 @@ function completeFrame(): Record<string, unknown> {
   };
 }
 
-/**
- * The completing frame as the dev host sends it: the winners ride on the frame,
- * and the flow state carries none.
- */
 function completeFrameWinnersOnFrameOnly(): Record<string, unknown> {
   return {
     type: 'game_state',
@@ -70,7 +52,7 @@ function completeFrameWinnersOnFrameOnly(): Record<string, unknown> {
   };
 }
 
-/** Let the frame land, render, and every post-render watcher run. */
+// Two ticks: the frame lands and renders, then every post-render watcher runs.
 async function settle(): Promise<void> {
   await nextTick();
   await nextTick();
@@ -106,7 +88,6 @@ afterEach(() => {
 
 const PlainBoard = defineComponent({ name: 'PlainBoard', setup: () => () => h('div', 'board') });
 
-/** A board whose ending is on screen when the test says so. */
 function boardHeldBy(shown: { value: boolean }) {
   return defineComponent({
     name: 'HoldingBoard',
@@ -117,12 +98,6 @@ function boardHeldBy(shown: { value: boolean }) {
   });
 }
 
-/**
- * A board that starts a replay when the completing frame arrives, the way a
- * game plays back the deciding battle, and shows its result once the replay
- * ends. Its hold only turns on in reaction to the same frame that ends the
- * game, so the shell must read it after the board has seen that frame.
- */
 const replay = { playing: ref(false) };
 const ReplayBoard = defineComponent({
   name: 'ReplayBoard',
@@ -142,12 +117,9 @@ const ReplayBoard = defineComponent({
 type Shell = Awaited<ReturnType<typeof mountShell>>;
 
 const ALICE_WINS = 'Game over — Alice wins';
-/** Nothing shown or said yet. */
 const HELD = { announced: [], card: false };
-/** The ending carded and announced once. */
 const REVEALED = { announced: [ALICE_WINS], card: true };
 
-/** What the shell has shown and said of the ending once `step` has run and settled. */
 async function after({ wrapper, assertive }: Shell, step: () => void) {
   step();
   await settle();
@@ -309,7 +281,6 @@ describe('telling the host page the ending is on screen (#1507)', () => {
 
 describe('the player can show a held result themselves', () => {
   const SHOWN = { source: 'shufflewick-game', type: 'game_over_shown' };
-  // A hold that never releases (a stuck replay) must not hide the result for good.
   const showResult = (shell: Shell) => shell.wrapper.find('button[data-testid="bs-show-result"]');
 
   it('offers Show result only while a hold is closed on a finished game', async () => {
@@ -382,7 +353,6 @@ describe('the player can show a held result themselves', () => {
 });
 
 describe('the ending offers no restart (#902)', () => {
-  // A deployed host has no restart op, so a New Game or Rematch here could only fail.
   it('the card offers only Close', async () => {
     const shell = await mountShell(PlainBoard);
     await after(shell, complete);

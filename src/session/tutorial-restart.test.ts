@@ -3,11 +3,6 @@ import { createHeadlessSession } from '../testing/headless-session.js';
 import { Game, Player, Action, actionStep, eachPlayer, loop, sequence, execute, type GameOptions } from '../engine/index.js';
 import type { TutorialDefinition } from '../engine/index.js';
 
-/**
- * #546: `startTutorial` on a live game puts the flow back on the learner's
- * turn, through the tutorial's own restart, without running the game's opening
- * again. Driven through the live path: SnapshotSessionHost over executeOp.
- */
 class TwoSeatTutorialGame extends Game<TwoSeatTutorialGame, Player> {
   openings = 0;
   turns = 0;
@@ -61,8 +56,6 @@ describe('startTutorial mid-game (#546)', () => {
     expect(session.readGame().openings).toBe(1);
     expect(session.readGame().turns).toBe(1);
 
-    // The restarted position is what the snapshot holds: the next move runs
-    // from it, and execute nodes run again once the learner has acted.
     expect((await session.send(1, { type: 'action', actionName: 'pass', player: 1, args: {} })).success).toBe(true);
     expect(session.readGame().turns).toBe(2);
     expect(session.host.flowState?.currentPlayer).toBe(2);
@@ -83,7 +76,6 @@ describe('startTutorial mid-game (#546)', () => {
     expect(learner.tutorial?.stepId).toBe('pass');
     expect(session.readGame().openings).toBe(1);
 
-    // Two full rounds: the round was joined at seat 2, so the next keeps its order.
     const seats: number[] = [];
     for (let i = 0; i < 4; i++) {
       const seat = session.host.flowState!.currentPlayer!;
@@ -154,7 +146,6 @@ describe('startTutorial mid-game (#546)', () => {
   });
 });
 
-/** Every turn is seat 1's, so no restart can put seat 2 to move. */
 class SeatOneOnlyGame extends Game<SeatOneOnlyGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -165,7 +156,6 @@ class SeatOneOnlyGame extends Game<SeatOneOnlyGame, Player> {
   }
 }
 
-/** One pass by seat 1 and the game is over. */
 class OneMoveGame extends Game<OneMoveGame, Player> {
   constructor(options: GameOptions) {
     super(options);

@@ -1,36 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE BROWSER REGRESSION FOR A DEPENDENT WORLD PICK (#227).
- *
- * `boardsmith dev`'s world chrome relayed neither half of the re-asked pick
- * ShufflewickPub #378 added: the frame's `world_pick` never reached the socket,
- * and the host's `world_pick_result` never reached the frame. Every layer on
- * either side of that bar had tests, and all of them were green -- the native
- * host answers a `pick`, `useWorldHost` asks one, `useActionController` walks
- * the selections -- because none of them can see the bar between them. A crew
- * whose cap is the chosen ship's cargo hold therefore kept the unbounded
- * metadata the one-shot offer carried and then timed out, and the field symptom
- * was a form reading "Selected: 0" where five was the answer.
- *
- * So the regression that holds it closed has to be a REAL browser over the real
- * bridge: Chromium, the real dev chrome, the real `world.html` in the real
- * iframe, a real WebSocket to a real `LocalWorldHost` over a real store. What
- * is asserted includes the frames on that socket, because "received WebSocket
- * frames contain no pick reply" is how the defect was actually found.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/world-pick-bridge-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- *
- * ## The fixture is written here, not checked in
- *
- * The world it drives is the smallest one with the shape the issue is about -- a
- * crew whose size is a function of an argument bound by an earlier selection --
- * and it is generated into a temp directory per run. A checked-in game project
- * inside the library would be a second thing to keep compiling, and this one is
- * disposable by design: the point is a world nobody has played, born at genesis,
- * exercised once.
- */
 import {
   assert,
   check,
@@ -42,20 +10,10 @@ import {
   waitUntil,
 } from './browser-harness.mjs';
 
-/** How long one pick's own answer is waited for, from `worldProtocol.ts`. */
+// Mirrors the pick timeout in worldProtocol.ts.
 const WORLD_COMMAND_TIMEOUT_MS = 20_000;
 
-// ── The fixture world ────────────────────────────────────────────────────────
-
-/**
- * A dock, three ships and six operatives.
- *
- * The holds are the arithmetic the issue reports: one operative per 350 units,
- * so the Dory's 1,750 is a crew of five and the Skiff's 700 is a crew of two.
- * SIX operatives exist so that a sixth checkbox is there to be refused once the
- * cap is reached, and the Kestrel is impounded so that the rules themselves have
- * a reason to refuse a pick outright.
- */
+// Six operatives so a sixth is refused at the Dory's cap of five; the Kestrel is impounded to test a refusal.
 const RULES = `import { Game, Piece, Player, Space } from 'boardsmith';
 import type { GameElement, GameOptions } from 'boardsmith';
 import type { GameDefinition } from 'boardsmith/session';
@@ -153,16 +111,6 @@ export const gameDefinition: GameDefinition = {
 };
 `;
 
-/**
- * The custom board: two buttons, each starting `deploy` with the ship already
- * prefilled.
- *
- * THE OTHER ENTRY POINT, and the one the issue names first. A custom UI that
- * prefills an earlier selection walks straight into the dependent one, so the
- * re-ask is the FIRST thing that happens rather than the second -- and it has to
- * reach the same cap the action panel reaches, or the two surfaces disagree
- * about what the game allows.
- */
 const BOARD = `import { defineComponent, h } from 'vue';
 
 export default defineComponent({
@@ -187,49 +135,33 @@ export default defineComponent({
 });
 `;
 
-/** Start `deploy` from the ACTION PANEL and bind `ship` there. */
 async function panelDeploy(page, ship) {
   const surface = surfaceOf(page);
   await surface.locator('[data-bs-action="deploy"]').click();
   await surface.locator('.action-config .choice-btn', { hasText: ship }).click();
 }
 
-/** What the crew pick currently says it will accept. */
 async function crewCount(page) {
   const count = surfaceOf(page).locator('.multi-select-count');
   await count.waitFor({ timeout: 10_000 });
   return (await count.textContent())?.trim();
 }
 
-/**
- * Wait for the crew pick to read exactly `expected`.
- *
- * The offer carries the crew pick's shape and no candidates (#1345), so the
- * panel draws the count only when the re-ask lands, which is the whole
- * behaviour under test. So a single read is a race with the round trip, and
- * polling here is what makes the difference between the two states an
- * assertion rather than a coin toss.
- */
+// Polled: the panel draws the count only when the re-ask lands, so one read races the round trip (#1345).
 async function expectCrewCount(page, expected) {
   const seen = await waitUntil(() => crewCount(page), (read) => read === expected, 15_000);
   assert(seen === expected, `the crew pick read "${seen}" rather than "${expected}"`);
 }
 
-/** Wait for the crew pick to be asked with `expected`. */
 async function expectCrewPrompt(page, expected) {
   await surfaceOf(page).locator('.selection-prompt', { hasText: expected }).first().waitFor({ timeout: 15_000 });
 }
 
-/** How many crew counts are drawn once the surface has had a moment to settle. */
 async function settledCrewCounts(page) {
   await new Promise((settle) => setTimeout(settle, 1000));
   return surfaceOf(page).locator('.multi-select-count').count();
 }
 
-// THE WHOLE RUN, IN THE HARNESS'S ORDER (#231). It checks the checkout is
-// installed, finds a Chromium or refuses, serves the fixture world, stops the
-// host before removing its project, and exits on what `driveThrough` reports --
-// so a temp world left behind by a crashed run is litter this cannot leave.
 await runBrowserRegression(
   {
     script: 'world-pick-bridge-browser.mjs',
@@ -249,7 +181,6 @@ async function driveThrough({ launch, hostUrl }) {
   const browser = await launch();
 
   try {
-    // ── 1. The action panel's own walk, and the frames it puts on the wire ──
     {
       const context = await browser.newContext();
       const page = await context.newPage();
@@ -302,12 +233,8 @@ async function driveThrough({ launch, hostUrl }) {
         );
       });
 
-      // ── 2. A CHANGED earlier argument gets the other ship's cap ──────────
       await check('changing the ship re-asks, and the cap follows the new one', async () => {
         const surface = surfaceOf(page);
-        // Clearing the ship keeps the action and asks for the ship again (#1371),
-        // so the change is made the way a player makes it, and what matters is
-        // that the SECOND bind is re-asked rather than answered from the first one.
         await surface.locator('.selected-values .clear-selection-btn').first().click();
         await surface.locator('.action-config .choice-btn', { hasText: 'skiff' }).click();
         await expectCrewCount(page, 'Selected: 0/2');
@@ -321,7 +248,6 @@ async function driveThrough({ launch, hostUrl }) {
       await context.close();
     }
 
-    // ── 3. The custom UI's prefilled walk reaches the same cap ─────────────
     {
       const context = await browser.newContext();
       const page = await context.newPage();
@@ -334,17 +260,11 @@ async function driveThrough({ launch, hostUrl }) {
         await expectCrewPrompt(page, 'Operatives for the DORY');
       });
 
-      // ── 4. A refusal the RULES issue, on the same road ────────────────────
       await check('a refused pick says why, and presents no cap at all', async () => {
         const surface = surfaceOf(page);
         await surface.locator('.action-config .cancel-btn').click();
         await surface.locator('[data-fixture="prefill-kestrel"]').click();
-        // THE WORLD'S OWN SENTENCE, on screen. It used to reach `console.error`
-        // and nowhere else, which is how a refusal became a silent fallback to
-        // the metadata the offer carried.
         await surface.locator('text=/impounded/').first().waitFor({ timeout: 15_000 });
-        // NO CREW AT ALL: the offer carries none past the ship (#1345), so there is
-        // nothing to fall back to and no cap the world never gave.
         const drawn = await settledCrewCounts(page);
         assert(drawn === 0, `a refused pick drew ${drawn} crew count(s) -- a pick the world never answered`);
       });
@@ -352,13 +272,10 @@ async function driveThrough({ launch, hostUrl }) {
       await context.close();
     }
 
-    // ── 5. A reply that never arrives is a timeout, not a wrong cap ─────────
     {
       const context = await browser.newContext();
       const page = await context.newPage();
-      // The bridge as it was before #227: everything relayed EXCEPT the pick's
-      // answer. What the player must then see is the world failing to answer --
-      // never the unbounded metadata the one-shot offer carried.
+      // The bridge as it was before #227: everything relayed except the pick's answer.
       await page.routeWebSocket(/__boardsmith\/world/, (ws) => {
         const server = ws.connectToServer();
         ws.onMessage((message) => server.send(message));
@@ -381,9 +298,6 @@ async function driveThrough({ launch, hostUrl }) {
           .locator('text=/did not answer what "crew" may be/')
           .first()
           .waitFor({ timeout: WORLD_COMMAND_TIMEOUT_MS + 15_000 });
-        // A sentence saying why and no crew: the reporter's symptom was a count
-        // with nothing said, which is the state a bridge that drops the reply
-        // leaves behind.
         const drawn = await settledCrewCounts(page);
         assert(drawn === 0, `an unanswered pick drew ${drawn} crew count(s) -- a pick nothing answered`);
       });

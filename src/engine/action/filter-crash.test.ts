@@ -1,10 +1,3 @@
-/**
- * #1699: a chooseElement filter that throws reaches the author as itself.
- *
- * The engine used to replace a "Cannot read properties of undefined" TypeError
- * with advice to use `dependentFilter`, even on a first pick, and dropped the
- * original error and its stack.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, Action, actionStep } from '../index.js';
 import { GameRunner } from '../../runtime/runner.js';
@@ -16,7 +9,7 @@ const crash = new TypeError("Cannot read properties of undefined (reading 'roomI
 
 class Yard extends Game<Yard, Player> {
   rocks!: Pile;
-  /** Off while the game starts, so only the availability check under test can crash. */
+  // Off while the game starts, so only the availability check under test can crash.
   armed = false;
   constructor() {
     super({ playerCount: 1 });

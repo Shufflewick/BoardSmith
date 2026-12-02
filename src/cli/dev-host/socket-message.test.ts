@@ -1,12 +1,4 @@
-/**
- * #1089: TEXT A PAGE CHOSE REACHES THE DEVELOPER'S TERMINAL ESCAPED AND CAPPED.
- *
- * The dev server does not check where a socket comes from (#719), so any web
- * page can name a message type holding terminal control sequences (an ESC CSI,
- * or the 8-bit CSI U+009B that `JSON.stringify` leaves alone) or megabytes of
- * text. Both dev hosts log a failed message's type; driven here over real
- * sockets through the handlers `boardsmith dev` runs.
- */
+// JSON.stringify leaves the 8-bit CSI U+009B alone, so it cannot be trusted to escape terminal text.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { ExecutableOp, ExecuteOpAdapter, OpResult } from '../../session/index.js';
@@ -21,7 +13,6 @@ import type { LocalWorldHost } from './world-host.js';
 const hostile = `\u001b[2J\u009b31m${'x'.repeat(100 * 1024)}`;
 const failing = { admit: () => Promise.reject(new Error('boom')) };
 
-/** No C0, DEL or C1 character left, the escape sequences shown, and the 100 KB cut short. */
 function expectEscapedAndCapped(logged: string) {
   expect(logged).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
   expect(logged).toContain('\\u001b[2J\\u009b31m');
@@ -86,15 +77,10 @@ describe('#1089: pageText', () => {
   });
 });
 
-/**
- * #1132: THE ERROR MESSAGE PRINTED AFTER A PAGE'S MESSAGE TYPE IS ESCAPED TOO,
- * so no text can forge a second terminal line or reorder one with a bidi override.
- */
 const forging = new Error('boom\n[boardsmith dev] forged\u202eline');
 const forgingEscaped = 'boom\\u000a[boardsmith dev] forged\\u202eline';
 const failingForging = { admit: () => Promise.reject(forging) };
 
-/** The console.error line that names `marker`, once one is printed. */
 describe('#1132: an error message in the dev server log', () => {
   it('table host: the failure line escapes the error message', () => {
     const lines: string[] = [];

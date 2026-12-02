@@ -5,26 +5,12 @@ import type { Op } from '../stateless-ops.js';
 import { ErrorCode } from '../../types/protocol.js';
 import { succeeded } from '../op-result.test-helper.js';
 
-/**
- * D4/SIM-02 regression: a simultaneous-step undo was once pinned to
- * `flowState.currentPlayer`, so any OTHER awaiting seat could not undo its
- * own committed action. This suite
- * drives the shared `simultaneous-fixture.ts` (Plan 01) through
- * `createHeadlessSession` and proves:
- *  - seat-2 can undo its own committed action even though it is not
- *    `flowState.currentPlayer`,
- *  - seat-1's committed action (and its `committed` flag) is untouched,
- *  - Phase 155's finished-phase fence still refuses per-seat,
- *  - seat-1's own simultaneous undo keeps working (negative control).
- */
-
 const gameOptions = { playerCount: 2, seed: 't' };
 
 function newSession() {
   return createHeadlessSession(simultaneousFixtureDefinition, gameOptions);
 }
 
-/** Read seat N's `committed` flag off an op result's player views. */
 function committedFlag(playerViews: unknown, seat: number): unknown {
   const view = (playerViews as Array<{ state: { players: Array<{ seat: number; committed?: unknown }> } }>)[seat - 1];
   return view.state.players.find((p) => p.seat === seat)?.committed;
@@ -40,13 +26,9 @@ describe('simultaneous undo (D4/SIM-02): non-currentPlayer seat can undo its own
     const c2 = await session.send(2, { type: 'action', actionName: 'commit', player: 2, args: {} });
     expect(c2.success).toBe(true);
 
-    // Pre-fix this is REFUSED: the currentPlayer pin (`flowState.currentPlayer`
-    // resolves to seat 1, never seat 2, during a simultaneous step).
     const undo = succeeded(await session.send(2, { type: 'undo', player: 2 }));
     expect(undo.success).toBe(true);
 
-    // Seat-2 is awaiting again (its own commit was reverted); seat-1's commit
-    // is untouched.
     const flowState = undo.snapshot.flowState as { awaitingPlayers?: Array<{ playerIndex: number; completed: boolean }> };
     const seat1Awaiting = flowState.awaitingPlayers?.find((p) => p.playerIndex === 1);
     const seat2Awaiting = flowState.awaitingPlayers?.find((p) => p.playerIndex === 2);
@@ -76,11 +58,7 @@ describe('simultaneous undo (D4/SIM-02): non-currentPlayer seat can undo its own
     const session = newSession();
     await session.start();
 
-    // Seat-1 ends the game from within the simultaneous step (no prior
-    // commit -- isolates the finished-phase fence from the T-160-04
-    // co-decider boundary: nothing else is in history yet) instead of
-    // hand-mutating game.phase (mirrors undo-fence-fixture's endGame
-    // pattern).
+    // End the game with no prior commit, isolating the finished-phase fence from the co-decider boundary
     const end = await session.send(1, { type: 'action', actionName: 'endGame', player: 1, args: {} });
     expect(end.success).toBe(true);
 

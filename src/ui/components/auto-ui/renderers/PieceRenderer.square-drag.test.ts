@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A piece standing on a candidate square drags on the square's behalf (#943).
- *
- * Checkers and Chess anchor a piece's candidate to the notation of its square,
- * so the square is the board's candidate and the piece is not. The piece must
- * still be draggable, and its drag must carry the square, whose pick the shared
- * drag-start path resolves (useDragDropTargets.test.ts covers that half).
- * A disabled candidate, a piece, its square or a card, drags for nothing (#1190),
- * except the auto-filled source, and a disabled piece still drags for its square (#1299).
- */
 import { describe, it, expect } from 'vitest';
 import '../builtin-renderers.js';
 import GridBoardRenderer from './GridBoardRenderer.vue';
@@ -17,7 +7,6 @@ import { mountBoardRenderer } from './board-renderer-a11y.test-helper.js';
 import type { GameElement } from '../auto-ui-helpers.js';
 import { createBoardInteraction } from '../../../composables/useBoardInteraction.js';
 
-/** A one-row board: d4 holds piece 42, e4 holds piece 43. */
 function board(): GameElement {
   const square = (id: number, notation: string, col: number, piece: number): GameElement => ({
     id,
@@ -35,7 +24,7 @@ function board(): GameElement {
   };
 }
 
-/** Press the element and move the pointer far enough to start a drag; jsdom does no layout, so nothing is under it. */
+// jsdom does no layout, so elementFromPoint is stubbed to find nothing under the pointer.
 function startDragging(element: Element) {
   document.elementFromPoint = () => null;
   const at = (type: string, x: number) =>

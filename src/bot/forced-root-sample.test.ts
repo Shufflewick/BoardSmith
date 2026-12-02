@@ -1,26 +1,15 @@
-/**
- * A root move `threatResponseMoves` forces (`urgent: true`) is searched in
- * every world that allows it, under a sampler too (#1391). The per-world root
- * refresh used to keep only the forced moves found in a random 20-arg sample
- * of each action, so a world whose draw missed them left the root with nothing
- * to choose, and its playout made moves the game had ruled out.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, NotSimulableError, type GameOptions } from '../engine/index.js';
 import { MCTSBot } from './mcts-bot.js';
 import type { BotMove, BotStrategy } from './types.js';
 
-/** Every pick the search copies made. */
 let made: string[] = [];
-/** How many options the next game offers. */
 let width = 0;
-/** Worlds the sampler has drawn, and how the gate rules out `o87` after the first. */
 let worlds = 0;
 let ruling: 'refuses' | 'cannot judge' | undefined;
 
 const forced = ['o41', 'o87'];
 
-/** One pick from `width` options, and the game is over. */
 class WideGame extends Game<WideGame, Player> {
   constructor(gameOptions: GameOptions) {
     super(gameOptions);
@@ -54,7 +43,6 @@ const strategy: BotStrategy = {
 
 const iterations = 60;
 
-/** A seeded search of a game with `options` options, whose gate rules out `o87` after the first world as `gate` says. */
 async function search(options: number, gate?: typeof ruling): Promise<BotMove | null> {
   width = options;
   ruling = gate;

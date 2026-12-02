@@ -1,22 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `renderAsSeat`/`assertNoHiddenInfoLeak` against a board that calls
- * `useBoardInteraction()`.
- *
- * A real custom board is driven by BOTH sibling injection APIs: the action
- * controller arrives as a prop, but board interaction arrives through a
- * `provide` that `<GameShell>` makes. Mounting with props only meant such a
- * board threw inside `setup()` — before a single node rendered — so the
- * hidden-info assertion never reached its own logic and a game got a bare
- * injection Error instead of a leak verdict (#260).
- *
- * These tests prove the scan now runs against a board that uses board
- * interaction, in BOTH directions: a correct board passes, and a deliberately
- * leaky one still fails by name, so the detector has a proven failing case.
- *
- * Cross-layer boundary: testing -> ui (board interaction provider) -> a game's
- * own UI.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, nextTick, type PropType } from 'vue';
 import {
@@ -28,17 +10,8 @@ import {
 import { collectCards, makeSecretHandGame, type ViewNode } from './dom-leak.test-helper.js';
 import { renderAsSeat, assertNoHiddenInfoLeak } from './dom-leak.js';
 
-// The fixture (two seats, one owner-only secret card each) lives in
-// ./dom-leak.test-helper.ts, shared with dom-leak-custom-ui.test.ts.
 const makeGame = () => makeSecretHandGame('interaction-leak');
 
-/**
- * A board wired the way a real one is: it asks for board interaction in
- * `setup()` and highlights whatever the panel says is selectable. It renders
- * only its per-seat view unless handed the authoritative tree as `fullTree`:
- * the shape of a real bug (a board reading from a store that was never
- * redacted).
- */
 const InteractiveBoard = defineComponent({
   name: 'InteractiveBoard',
   props: {
@@ -63,16 +36,12 @@ const InteractiveBoard = defineComponent({
   },
 });
 
-// ---------------------------------------------------------------------------
-
 describe('renderAsSeat — board interaction provider', () => {
   it('mounts a board that calls useBoardInteraction() with no wiring from the caller', async () => {
     const tg = makeGame();
 
     const wrapper = await renderAsSeat(tg, 1, { component: InteractiveBoard });
 
-    // A rendered node at all is the proof: before the default provide, setup()
-    // threw and nothing reached the DOM.
     expect(wrapper.find('.board').exists()).toBe(true);
     expect(wrapper.html()).toContain('1-secret-card');
     wrapper.unmount();
@@ -92,12 +61,10 @@ describe('renderAsSeat — board interaction provider', () => {
       component: InteractiveBoard,
       provide: { [BOARD_INTERACTION_KEY]: interaction },
     });
-    // A table seat's controller owns the interaction's targets, as it does in
-    // GameShell, so they are set after the mount rather than pre-loaded.
+    // A table seat's controller owns the interaction's targets, so they are set after the mount, not pre-loaded.
     interaction.setValidElements([{ id: cardId, ref: { id: cardId } }], () => {});
     await nextTick();
 
-    // The board reads the caller's interaction, not a fresh empty one.
     expect(wrapper.find(`[data-bs-el-id="${cardId}"]`).attributes('data-selectable')).toBe('true');
     wrapper.unmount();
   });

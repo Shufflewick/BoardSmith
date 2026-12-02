@@ -1,17 +1,3 @@
-/**
- * EVERY PUBLIC COMPONENT PROP WORKS HOWEVER A TEMPLATE WRITES IT (#433).
- *
- * Vue templates take props in camelCase or in kebab-case, and Vue finds the
- * prop by camelizing whatever the template wrote. A name whose kebab form does
- * not camelize back to itself cannot be written in kebab-case at all: GameShell's
- * `providesOwnGameOverUI` was written `provides-own-game-over-ui`, which
- * camelizes to `providesOwnGameOverUi`, matched no prop, fell through to the
- * shell's root element as a plain attribute, and nothing warned. A trailing run
- * of capitals (an acronym such as `UI` or `ID`) is the usual way in.
- *
- * So every prop of every component a game can import from `boardsmith/ui`,
- * `boardsmith/ui/auto-ui` or `boardsmith/ui/dice` must survive the round trip.
- */
 import { describe, it, expect } from 'vitest';
 import { camelize } from 'vue';
 import * as ui from './index.js';
@@ -19,16 +5,7 @@ import * as autoUi from './components/auto-ui/index.js';
 import * as dice from './components/dice/index.js';
 import * as debug from './debug.js';
 
-/**
- * The kebab form of a camelCase name as a template author writes it: one
- * hyphen between words, an acronym kept whole (`providesOwnGameOverUI` is
- * written `provides-own-game-over-ui`).
- *
- * This is NOT Vue's own `hyphenate` (@vue/shared), which puts a hyphen before
- * every capital and so turns `UI` into `u-i`. That form does camelize back to
- * `UI`, which is why checking against it would pass the very prop #433 is
- * about: nobody writes `provides-own-game-over-u-i`.
- */
+// Not Vue's hyphenate, which turns UI into u-i; that form camelizes back and would hide the #433 bug.
 function authorKebab(name: string): string {
   return name
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
@@ -43,10 +20,7 @@ function isComponent(value: unknown): value is ComponentLike {
   return 'setup' in value || 'render' in value || '__asyncLoader' in value;
 }
 
-/**
- * An async component (Die3D) declares its props on the component it loads, so
- * load it the way Vue does before reading them.
- */
+// An async component (Die3D) declares its props on the component it loads, so load it first.
 async function resolved(component: ComponentLike): Promise<ComponentLike> {
   if (!component.__asyncLoader) return component;
   const loaded = (await component.__asyncLoader()) as ComponentLike | { default: ComponentLike };

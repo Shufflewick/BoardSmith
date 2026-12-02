@@ -7,12 +7,6 @@ import { FINDING_KINDS } from './build-manifest.js';
 import { scanTestCitations, resolveClaimCitation, traceCheckCommand } from './trace-check.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * `trace-check.ts` is CHECK-03: the source-free traceability sweep. This file covers, in task
- * order: the citation scanner + three-rung resolution ladder (Task 1), the sweep/findings/
- * read-only invariant (Task 2), and the `--json`/human-report contract (Task 3).
- */
-
 describe('scanTestCitations', () => {
   it('parses a bare single claim: "claim 12"', () => {
     const result = scanTestCitations('// see claim 12 for details');
@@ -129,7 +123,6 @@ describe('resolveClaimCitation — the three-rung ladder', () => {
   it('rung 3 empties a non-empty rung-2 set (no candidate is authoring) -> the rung-2 survivors REMAIN, ambiguous, never silently dropped', () => {
     const owners = ['a', 'b'];
     const liveClaims = { a: [5], b: [5] };
-    // Neither candidate is marked authoring for this file — both are "edited".
     const authoring = { a: false, b: false };
     const result = resolveClaimCitation(5, owners, liveClaims, authoring);
     expect(result.status).toBe('ambiguous');
@@ -139,18 +132,7 @@ describe('resolveClaimCitation — the three-rung ladder', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// traceCheckCommand — sweep, findings, and the read-only invariant (Task 2)
-// -------------------------------------------------------------------------------------------
-
-/**
- * Minimal-but-real fixture builder, mirroring `chunk-provenance.test.ts:395`'s `makeChunk`
- * convention but writing the exact section shapes `trace-check.ts` reads, rather than the full
- * CHUNK.template.md (this plan's fixtures don't need `## Verified Against`/provenance blocks).
- */
 let dir: string;
-/** Silences the human report's console.log noise in every test by default; Task 3's tests read
- * its captured calls directly instead of installing a second, competing spy. */
 let logSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(async () => {
@@ -219,7 +201,6 @@ async function writeRulings(project: string, body: string): Promise<void> {
   await fs.writeFile(join(project, DESIGN_DIR, 'RULINGS.md'), body);
 }
 
-/** Whole-project content hash: every file's relative path + bytes, in sorted order. */
 async function hashProject(root: string): Promise<string> {
   const files: string[] = [];
   async function walk(current: string): Promise<void> {
@@ -316,7 +297,6 @@ describe('traceCheckCommand', () => {
     expect(ambiguous.length).toBe(1);
     expect(ambiguous[0].detail).toContain('a');
     expect(ambiguous[0].detail).toContain('b');
-    // Ambiguous coverage counts for NEITHER — both chunks still report claim-untested for claim 5.
     expect(result.findings.some((f) => f.kind === 'claim-untested' && f.chunk === 'a' && f.subject === 'claim 5')).toBe(
       true,
     );
@@ -380,11 +360,8 @@ describe('traceCheckCommand', () => {
     const result = await traceCheckCommand({ project });
 
     const untested = result.findings.filter((f) => f.kind === 'ruling-untested');
-    // Ruling 1 has no citation and is not superseded -> untested.
     expect(untested.some((f) => f.subject === 'Ruling 1')).toBe(true);
-    // Ruling 2 is superseded (by Ruling 3) -> must NOT be demanded a test.
     expect(untested.some((f) => f.subject === 'Ruling 2')).toBe(false);
-    // Ruling 3 is cited -> not untested.
     expect(untested.some((f) => f.subject === 'Ruling 3')).toBe(false);
   });
 
@@ -414,7 +391,6 @@ describe('traceCheckCommand', () => {
       'tests/jab.test.ts',
       `import { resolveJab } from '../src/rules/jab.js';\n// no citation here\n`,
     );
-    // a11y-shaped test: imports nothing from rules, cites nothing -> must NOT fire.
     await writeTestFile(project, 'tests/a11y.test.ts', `import { render } from 'boardsmith/testing';\n`);
 
     const result = await traceCheckCommand({ project });
@@ -483,10 +459,6 @@ describe('traceCheckCommand', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// --json contract and the grouped, count-first human report (Task 3)
-// -------------------------------------------------------------------------------------------
-
 describe('traceCheckCommand — --json / human report', () => {
   it('--json emits a fully-populated TraceCheckResult with all nine count keys present, zero-valued when absent', async () => {
     const project = await makeProject();
@@ -498,7 +470,6 @@ describe('traceCheckCommand — --json / human report', () => {
     for (const kind of FINDING_KINDS) {
       expect(typeof result.counts[kind]).toBe('number');
     }
-    // drift-check's kinds are always zero from trace-check — this command never emits them.
     expect(result.counts['chunk-code-drifted']).toBe(0);
     expect(result.counts['drift-unknown']).toBe(0);
   });
@@ -521,16 +492,13 @@ describe('traceCheckCommand — --json / human report', () => {
     const result = await traceCheckCommand({ project });
     const printedLines = logSpy.mock.calls.map((c) => String(c[0]));
 
-    // First line: the totals summary.
     expect(printedLines[0]).toContain(`${result.totals.chunks} chunks`);
     expect(printedLines[0]).toContain(`${result.totals.claims} claims`);
 
-    // Second line: every finding kind's count, matching the JSON counts exactly.
     for (const kind of FINDING_KINDS) {
       expect(printedLines[1]).toContain(`${kind}: ${result.counts[kind]}`);
     }
 
-    // At least one real finding (claim 2 untested) is grouped under its own kind heading.
     expect(printedLines.some((line) => line.startsWith('claim-untested'))).toBe(true);
   });
 

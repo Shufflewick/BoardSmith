@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameShell — showHintProp (Plan 110-01, Task 2), on the REAL shell.
- *
- * The Teaching group's hint is offered when the host's state says the game has
- * a bot seat: SnapshotSessionHost injects `hasBotPlayers` into broadcast state
- * only while it has bot seats (RESEARCH Pitfall 5), so a table without
- * that field offers no hint.
- *
- * Behaviors under test:
- *   SH-1: no state, or state without hasBotPlayers -> undefined
- *   SH-2: state.hasBotPlayers = true -> true
- */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { nextTick, defineComponent, h } from 'vue';
@@ -76,10 +64,7 @@ describe('GameShell — showHintProp', () => {
   });
 });
 
-// A failed action is told once, as an error toast and in the assertive live
-// region, by the shell's one errorTick watch (UIX-01), whichever surface sent it.
 describe('GameShell — a failed action is told once (UIX-01)', () => {
-  // A custom board that sends Move to a destination the pick does not offer.
   const Board = defineComponent({
     name: 'Board',
     setup() {
@@ -106,7 +91,6 @@ describe('GameShell — a failed action is told once (UIX-01)', () => {
     leaveIframe();
   });
 
-  /** Click Pass in the Action Panel and have the host refuse it with `result`. */
   async function refusePass(wrapper: VueWrapper, posted: unknown[], result: Record<string, unknown>) {
     await wrapper.get('[data-bs-action="pass"]').trigger('click');
     await flushPromises();
@@ -144,7 +128,6 @@ describe('GameShell — a failed action is told once (UIX-01)', () => {
     await flushPromises();
     await wrapper.get('[data-testid="bad-move"]').trigger('click');
     await flushPromises();
-    // One toast on screen for both (#1649): the retry restarts it rather than stacking a second.
     expect(shownToasts()).toEqual([['error', 'Invalid selection for "to"']]);
     expect(await assertive()).toEqual(['Invalid selection for "to"', 'Invalid selection for "to"']);
   });
@@ -223,9 +206,7 @@ describe('GameShell — a failed action is told once (UIX-01)', () => {
   });
 });
 
-// The dev build's one report of a custom board that collapsed to 0x0 (UIX-03),
-// on the REAL shell. jsdom has no layout, so the zoom container's size and
-// whether it is rendered (offsetParent) are set by the test.
+// jsdom has no layout, so the zoom container's size and offsetParent are set by the test.
 describe('GameShell — dev-mode board sizing 0x0 console.error (UIX-03)', () => {
   const Board = defineComponent({ setup: () => () => h('div', 'board') });
   const EmptyBoard = defineComponent({ setup: () => () => null });
@@ -252,7 +233,6 @@ describe('GameShell — dev-mode board sizing 0x0 console.error (UIX-03)', () =>
     vi.restoreAllMocks();
   });
 
-  /** Mount the shell with `boardUi`, send `states` game states, wait out each settle check, and return the 0x0 reports. */
   async function collapseReports(boardUi: BoardComponent, states: number) {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     enterIframe();

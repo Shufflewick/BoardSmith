@@ -1,9 +1,3 @@
-/**
- * The in-browser smoke check (#453), run for real: a game whose action bar starts closed, which
- * promises its board offers every action, phones included (#1827). smoke-walk.test-helper.ts says
- * how each walk runs. The check's tests are split across the smoke*.test.ts files so they run side
- * by side (#1319).
- */
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
 import { closedBarGame } from './smoke-fixtures.test-helper.js';

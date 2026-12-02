@@ -1,7 +1,3 @@
-/**
- * The in-browser smoke check (#453), run for real, holding the board to the Action Panel (#1642): a
- * board may not show a selection that is not the panel's. smoke-walk.test-helper.ts says how each walk runs.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
 import { boardThatSelectsACard } from './smoke-fixtures.test-helper.js';

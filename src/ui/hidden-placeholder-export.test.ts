@@ -1,7 +1,3 @@
-/**
- * Custom boards need the same hidden-placeholder check the built-in renderers
- * use, so boardsmith/ui exports it (#491).
- */
 import { describe, it, expect } from 'vitest';
 import { isHiddenPlaceholder } from './index.js';
 import {

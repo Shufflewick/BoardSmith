@@ -1,9 +1,3 @@
-/**
- * A granted element nested below a concealed zone's child (#961): the granted
- * seat's view carries it as a child of the concealed zone, after the zone's
- * placeholders, and the containers between stay hidden (no id, name or count).
- * `isVisibleTo` says exactly what each seat's view shows.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Piece, Player, Deck, Hand, Space, type ElementJSON, type GameElement, type GameOptions } from '../index.js';
 import type { VisibilityState } from './visibility.js';
@@ -15,7 +9,6 @@ import type { GameViewElement } from '../../ui/types.js';
 
 class Card extends Piece<TestGame> {}
 class Box extends Space<TestGame> {}
-/** A box whose `secret` only its owner is sent (`visibleAttributes`). */
 class SecretBox extends Box {
   static override visibleAttributes = [];
   secret = 'gold';
@@ -29,7 +22,6 @@ class TestGame extends Game<TestGame, Player> {
 
 const SEATS = [1, 2, 3, null] as const;
 
-/** Whether `seat`'s view (null: spectator) carries `element` under its real id, unhidden. */
 function revealedIn(view: ElementJSON, element: GameElement): boolean {
   const find = (node: ElementJSON): ElementJSON | undefined =>
     node.id === element.id ? node : node.children?.map(find).find((n) => n !== undefined);
@@ -37,7 +29,6 @@ function revealedIn(view: ElementJSON, element: GameElement): boolean {
   return node !== undefined && !isHiddenPlaceholder(node) && node.name === element.name;
 }
 
-/** Every id anywhere in a view. */
 function idsIn(node: ElementJSON): number[] {
   return [node.id, ...(node.children ?? []).flatMap(idsIn)];
 }
@@ -50,7 +41,6 @@ function setup() {
   return { game, deck, hand };
 }
 
-/** A box holding a granted gem and an ungranted stone, inside `zone`. */
 function nest(zone: Space<TestGame>) {
   const crate = zone.create(Box, 'crate');
   const gem = crate.create(Card, 'gem');
@@ -106,11 +96,9 @@ describe('a granted element nested below a concealed child (#961)', () => {
 
     const json = zoneIn(game, 2, 'hand');
     expect(json.children!.map((c) => c.id)).toEqual([seatIdOf(crate, 2), gem.id]);
-    // The hand holds one card, the crate; the gem inside it is not a second (#1208).
     expect(json.childCount).toBe(1);
     expect(getElementCount(json as GameViewElement)).toBe(1);
     expect(zoneIn(game, 3, 'hand').children!.map((c) => c.id)).toEqual([seatIdOf(crate, 3)]);
-    // The owner sees the hand as it is.
     expect(zoneIn(game, 1, 'hand').children!.map((c) => c.id)).toEqual([crate.id]);
     for (const seat of SEATS) {
       for (const element of [crate, gem, stone]) {
@@ -279,21 +267,18 @@ describe('a granted element nested below a concealed child (#961)', () => {
   });
 });
 
-/** The owner `view` gives `element` (#1209): its own player, or its parent's when the view carries the parent, else none. */
 function seenOwner(view: ElementJSON, element: GameElement): number | undefined {
   if (element.player) return element.player.seat;
   const parent = element._t.parent;
   return parent && revealedIn(view, parent) ? seenOwner(view, parent) : undefined;
 }
 
-/** Whether a visibility rule on `element` shows the seat whose view is `view`, written out apart from the engine's. */
 function shows(rule: VisibilityState, element: GameElement, seat: number, view: ElementJSON): boolean {
   if (rule.addPlayers?.includes(seat)) return true;
   if (rule.exceptPlayers?.includes(seat)) return false;
   return rule.mode === 'all' || (rule.mode === 'owner' && seenOwner(view, element) === seat);
 }
 
-/** `element`'s ancestors, nearest first, up to the one whose zone rule it inherits, or to the top when none has one. */
 function ancestorsToRule(element: GameElement): GameElement[] {
   const chain: GameElement[] = [];
   for (let at = element._t.parent; at; at = at._t.parent) {
@@ -303,14 +288,12 @@ function ancestorsToRule(element: GameElement): GameElement[] {
   return chain;
 }
 
-/** Whether `element`'s parent is a zone whose contents the seat may not see. */
 function inConcealedZone(element: GameElement, seat: number, view: ElementJSON): boolean {
   const parent = element._t.parent;
   const zone = parent && 'getZoneVisibility' in parent ? (parent as Box).getZoneVisibility() : undefined;
   return zone !== undefined && !shows(zone, parent!, seat, view);
 }
 
-/** Whether the element's own setting, not one it inherits, shows it to the seat. */
 function ownGrant(element: GameElement, seat: number, view: ElementJSON): boolean {
   const own = element._visibility;
   return own !== undefined && (own.explicit ? shows(own, element, seat, view) : own.addPlayers?.includes(seat) === true);
@@ -322,7 +305,6 @@ function forEachNode(node: ElementJSON, visit: (node: ElementJSON) => void): voi
 }
 
 describe('isVisibleTo matches the seat view on random trees (#961)', () => {
-  /** A seeded generator, so a failure names a tree that can be rebuilt. */
   function random(seed: number): () => number {
     let s = seed;
     return () => ((s = (s * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
@@ -347,7 +329,6 @@ describe('isVisibleTo matches the seat view on random trees (#961)', () => {
     (s) => s.contentsVisible(),
   ];
 
-  /** A random tree, two children per level, four levels deep, each element given a random owner and setting. */
   function randomTree(seed: number): { game: TestGame; elements: GameElement[] } {
     const next = random(seed);
     const pick = <T,>(list: T[]): T => list[Math.floor(next() * list.length)]!;
@@ -369,23 +350,15 @@ describe('isVisibleTo matches the seat view on random trees (#961)', () => {
     return { game, elements };
   }
 
-  /** What the seat's view must and must not carry for one element. */
   function checkElement(view: ElementJSON, ids: Set<number>, element: GameElement, seat: number, where: string): void {
     expect(element.isVisibleTo(seat), where).toBe(revealedIn(view, element));
-    // Checked without the rule under test: without its own grant, an element is shown only by a rule the seat can see, on an ancestor the view carries with all between.
     if (revealedIn(view, element) && !ownGrant(element, seat, view)) {
       for (const ancestor of ancestorsToRule(element)) expect(revealedIn(view, ancestor), `${where}, via ${ancestor.name}`).toBe(true);
     }
-    // A hidden container keeps its real id only as a placeholder in a parent whose contents the seat sees.
     const hidden = !shows(element.getEffectiveVisibility(), element, seat, view);
     if (hidden && (inConcealedZone(element, seat, view) || !revealedIn(view, element._t.parent!))) expect(ids.has(element.id), where).toBe(false);
   }
 
-  /**
-   * Safety, judged by the element's real owner (`getEffectiveOwner`), not by how the view resolves owners:
-   * an owner rule (`showToOwner`, `contentsVisibleToOwner`, `visibleAttributes`) shows only that owner,
-   * and any other seat is shown the element only through a rule that names it.
-   */
   function checkOwnerOnly(view: ElementJSON, element: GameElement, seat: number, where: string): void {
     const realOwner = element.getEffectiveOwner()?.seat;
     const rule = element.getEffectiveVisibility();
@@ -395,11 +368,9 @@ describe('isVisibleTo matches the seat view on random trees (#961)', () => {
     if (find(view)?.attributes?.secret !== undefined) expect(seat, `${where}, its secret`).toBe(realOwner);
   }
 
-  /** A node's `childCount`, where sent, is its element's real number of children. */
   function checkChildCount(game: TestGame, view: ElementJSON, node: ElementJSON, seat: number, where: string): void {
     const element = game.getElementById(node.id);
     const zone = element instanceof Space && !isHiddenPlaceholder(node) ? element.getZoneVisibility() : undefined;
-    // A zone the view carries with one placeholder per child, as the seat cannot see into it, always says how many it holds (#1208).
     const mustCount = zone !== undefined && zone.mode !== 'hidden' && !shows(zone, element!, seat, view);
     if (mustCount || node.childCount !== undefined) expect(node.childCount, where).toBe(element!._t.children.length);
   }
@@ -420,12 +391,10 @@ describe('isVisibleTo matches the seat view on random trees (#961)', () => {
     }
   });
 
-  /** Gives `element` each owner in turn, and checks the seat's view stays `view` while the element stays hidden from it. */
   function checkOwnerIrrelevant(game: TestGame, element: GameElement, seat: number | null, view: ElementJSON, where: string): void {
     const real = element.player;
     for (const owner of [undefined, ...game.all(Player)]) {
       element.player = owner;
-      // Owning it may show the element itself to the seat, which is the element's own rule.
       if (!element.isVisibleTo(seat ?? -1)) expect(game.toJSONForPlayer(seat), `${where}, owned by ${owner?.seat}`).toEqual(view);
     }
     element.player = real;

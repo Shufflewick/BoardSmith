@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameShell clears its dev-build 0x0 board check on unmount (#749): the check
- * waits SETTLE_MS after each state and must not outlive the shell.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { SETTLE_MS } from './board-settle.js';

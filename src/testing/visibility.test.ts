@@ -1,15 +1,3 @@
-/**
- * VIS-01: Per-seat element-visibility utilities.
- *
- * Verifies that:
- * (1) `isElementVisible` correctly classifies owner-visible, owner-hidden,
- *     count-only, all-visible, and spectator (seat 0) elements.
- * (2) Post-transform correctness: with a `static playerView` that strips an
- *     element from the final tree, `isElementVisible` reflects the strip
- *     (false) even though `element.isVisibleTo(seat)` is true.
- *
- * Cross-layer boundary: testing -> engine (Game.toJSONForPlayer / isVisibleTo)
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -26,21 +14,10 @@ import {
 import { TestGame } from './test-game.js';
 import { isElementVisible } from './visibility.js';
 
-// ---------------------------------------------------------------------------
-// Fixture 1: no static playerView — four visibility modes per player
-// ---------------------------------------------------------------------------
-
 class FixtureCard extends Card<NoPlayerViewGame> {
   rank!: string;
 }
 
-/**
- * Each player gets four per-player zones exercising all visibility modes:
- * - hand: owner-only (contentsVisibleToOwner)
- * - vault: hidden from everyone (contentsHidden)
- * - stash: count-only (contentsCountOnly)
- * - display: all-visible (contentsVisible, the default)
- */
 class NoPlayerViewGame extends Game<NoPlayerViewGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -127,15 +104,10 @@ describe('isElementVisible — no static playerView', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Fixture 2: static playerView that strips an otherwise-visible element
-// ---------------------------------------------------------------------------
-
 class StrippedCard extends Card<WithPlayerViewGame> {
   rank!: string;
 }
 
-/** Recursively remove a node (and its subtree) matching `id` from an ElementJSON tree. */
 function stripNodeById(node: ElementJSON, id: number): ElementJSON {
   if (!node.children) return node;
   return {
@@ -146,12 +118,6 @@ function stripNodeById(node: ElementJSON, id: number): ElementJSON {
   };
 }
 
-/**
- * A game whose `static playerView` strips ONE specific card (identified by a
- * stable "stripped-card" name) out of the final serialized tree for every
- * seat, even though the card itself lives in an all-visible zone and
- * `isVisibleTo` returns true for it.
- */
 class WithPlayerViewGame extends Game<WithPlayerViewGame, Player> {
   constructor(options: GameOptions) {
     super(options);

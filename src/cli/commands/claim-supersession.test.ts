@@ -9,21 +9,6 @@ import { traceCheckCommand } from './trace-check.js';
 import { parseClaimCitationAnchors } from './verify-classify.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * WHICH CLAIMS ARE SUPERSEDED (#410). One function decides it (`parseSupersededClaims`, beside
- * the claim rule in build-manifest.ts), and every reader of `## Interpretation` asks it, so a
- * claim can never be retired for one gate and live for another. This feeds one CHUNK.md to every
- * reader and holds each to the same answer.
- *
- * The chunk covers each way the readers used to disagree:
- *   - claim 1 is superseded in full by claim 5;
- *   - claim 2 is only partly corrected by claim 6 ("closing sentence"), so it still stands
- *     (claim-quote-check used to retire it);
- *   - claim 3 carries redteam's in-place marker (claim-quote-check used to miss it);
- *   - claim 4 is named only inside an HTML comment, which is not part of the section
- *     (the claim counter used to retire it).
- * Each claim cites its own page, so the citation-anchor reader shows which claims it read.
- */
 const INTERPRETATION = [
   '1. Ties go to combatant 2. (p.1)',
   '2. Armour subtracts from damage. It never reaches zero. (p.2)',

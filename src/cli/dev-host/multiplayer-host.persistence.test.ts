@@ -17,24 +17,8 @@ import {
 import { MultiplayerHost, type HostOutbound } from './multiplayer-host.js';
 import { createDevHostClientMemory } from './test-client-memory.js';
 
-/** What this file's one test client last rendered -- a browser echoes the
- *  boundary key of the state it is looking at, and so must a harness. */
 const clients = createDevHostClientMemory();
 
-/**
- * ShufflewickPub issue #41, items 2 and 4: `boardsmith dev` has a
- * persistence store, and no view it publishes carries the private channel
- * (the engine leaves it out of every view and hands it to the host on the op
- * result, #527).
- *
- * These cases drive the REAL host against the REAL engine and the REAL
- * validation core. Nothing here restates a rule: every refusal asserted below
- * is produced by `persistence.ts`, the module the platform's Durable Object
- * calls, reached through the store the dev host was given.
- */
-
-/** Seat 1 takes one action, repeatedly, until the game declares itself over.
- *  Shared by both test games below so neither carries a flow of its own. */
 function oneActionUntilFinished(action: string): FlowDefinition {
   return {
     root: loop({
@@ -45,23 +29,12 @@ function oneActionUntilFinished(action: string): FlowDefinition {
   };
 }
 
-/**
- * What the next StoreGame writes to its two channels when it ends. Set by
- * `makeHost` for the game it starts: a test's instruction to its fixture, not
- * a game option, so it does not travel through the start op's options (a
- * player's selection could not carry it anyway, #447).
- */
 let writeAtEnd: { persist?: unknown | PersistFromHanded; persistPrivate?: unknown } | undefined;
-/** A public write worked out from what the session was handed, such as a row named after its session key. */
 type PersistFromHanded = (handed: PersistStartPayload) => unknown;
 
-/** A game that reads its store at start and writes to both channels at the end. */
 class StoreGame extends Game<StoreGame, Player> {
-  /** What the platform handed this session, echoed so a test can see it. */
   handed: PersistStartPayload | null = null;
-  /** The PUBLIC commit channel (a reserved game-root attribute). */
   persist: unknown = undefined;
-  /** The PRIVATE commit channel. */
   persistPrivate: unknown = undefined;
 
   constructor(options: GameOptions & { persist?: PersistStartPayload }) {
@@ -89,7 +62,6 @@ const def: GameDefinitionLike = {
   maxPlayers: 2,
 };
 
-/** One dev host, wired to a store, with whatever the game should write at the end. */
 function makeHost(options: {
   store: PersistenceStore;
   write?: { persist?: unknown | PersistFromHanded; persistPrivate?: unknown };
@@ -111,7 +83,7 @@ function makeHost(options: {
       now: () => 1000,
       onChange: options.onChange,
     },
-    // harness shape, shared verbatim with the sibling multiplayer-host suites.
+    // Harness shape shared verbatim with the sibling multiplayer-host suites.
     // fallow-ignore-next-line code-duplication
     executeOp: (gameOptions, snap, pend, op, hostOptions) => {
       if (op.type === 'start') startOptions = gameOptions;
@@ -125,14 +97,12 @@ function makeHost(options: {
   return { host, sent, startOptions: () => startOptions };
 }
 
-/** The error the finishing op was refused with, or undefined if it succeeded. */
 function refusalFrom(replies: HostOutbound[]): string | undefined {
   const response = replies.find((m) => m.type === 'server_response');
   const result = (response as { result: Record<string, unknown> } | undefined)?.result;
   return result?.error === undefined ? undefined : String(result.error);
 }
 
-/** Play the one action that ends the game, and hand back the host's replies. */
 async function playToEnd(host: MultiplayerHost, sent: HostOutbound[]): Promise<HostOutbound[]> {
   const before = sent.length;
   await host.handleMessage('A', {
@@ -167,7 +137,7 @@ describe('boardsmith dev — the persistence store (#41 item 2)', () => {
     await host.handleMessage('A', { type: 'hello' });
     const first = sessionKey();
     await playToEnd(host, sent);
-    await host.handleMessage('A', { type: 'restart' }); // "New game"
+    await host.handleMessage('A', { type: 'restart' });
     const second = sessionKey();
     await playToEnd(host, sent);
 
@@ -211,14 +181,12 @@ describe('boardsmith dev — the persistence store (#41 item 2)', () => {
     const store = new PersistenceStore();
     const { host, sent } = makeHost({
       store,
-      // `value` missing is the shape error `persistence.ts` names by index.
       write: { persist: { entries: [{ key: 'broken' }] } },
     });
     await host.handleMessage('A', { type: 'hello' });
     const replies = await playToEnd(host, sent);
 
     expect(refusalFrom(replies)).toContain('persist.entries[0].value is missing');
-    // Nothing was written: a refused commit is all-or-nothing.
     expect(store.toState().rows).toEqual([]);
   });
 
@@ -280,9 +248,6 @@ describe('boardsmith dev — the private channel (#41 item 4, #527)', () => {
     expect(store.toState().rows.map((r) => r.key)).toEqual(['sealed-scenario']);
   });
 
-  // The two ways a sealed row can be written illegally. Both refuse the
-  // finishing op and leave the store byte-identical, and they are stated as one
-  // table because "refused, and nothing written" is the single guarantee.
   it.each([
     {
       what: 'a sealed key on the PUBLIC channel, which is for records anyone may see',
@@ -323,12 +288,7 @@ describe('boardsmith dev — the private channel (#41 item 4, #527)', () => {
 
 describe('boardsmith dev — the seal has no whole-world bypass (ShufflewickPub #47)', () => {
   it('hands a session the shared rows plus only its OWN players\' sealed ones', async () => {
-    // The round era exempted one session from this: a seatless `resolution`
-    // was handed every sealed row, because it acted for the whole world. That
-    // kind is gone and the exemption went with it -- a resident world is
-    // seated at every write, and Convex gates a campaign-scope commit by scope
-    // rather than by kind, so a dev host that handed over a stranger's rows
-    // would be teaching a capability production refuses.
+    // Production refuses handing a seat another's sealed rows, so the dev host must not either.
     const store = new PersistenceStore();
     store.commit({
       players: [{ seat: 1, playerId: 'someone' }],

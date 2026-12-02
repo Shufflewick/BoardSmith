@@ -1,19 +1,10 @@
 // @vitest-environment jsdom
-/**
- * DevHost.vue — seat switcher tests (DEV-03)
- *
- * Tests the seat-switcher menu (presence + Follow) and the switch message order.
- * We mock the global WebSocket so wsSend() frames are observable without
- * a real socket connection.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import DevHost from './DevHost.vue';
 import type { DevHostConfig } from './config-types.js';
 // Type imports are erased; this links the test to the file for verify's related-tests check.
 import './config-types.js';
-
-// ── Mock WebSocket ────────────────────────────────────────────────────────────
 
 interface MockWS {
   readyState: number;
@@ -33,7 +24,6 @@ class FakeWebSocket {
 
   constructor(_url: string) {
     mockWsInstance = this as unknown as MockWS;
-    // Expose helpers on the instance for tests
     (this as unknown as MockWS).simulateOpen = () => this._simulateOpen();
     (this as unknown as MockWS).simulateMessage = (data) => this._simulateMessage(data);
   }
@@ -60,14 +50,12 @@ class FakeWebSocket {
   }
 }
 
-// ── Test config fixture ───────────────────────────────────────────────────────
-
 const TEST_CONFIG: DevHostConfig = {
   displayName: 'Test Game',
   minPlayers: 2,
   maxPlayers: 4,
   playerCount: 3,
-  botSeats: [2, 3], // seats 2 and 3 are bot
+  botSeats: [2, 3],
   botLevel: 'medium',
   gameOptions: [
     { id: 'speed', type: 'choice', label: 'Game Speed', default: 'normal', choices: [{ value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Fast' }] },
@@ -83,12 +71,9 @@ const SEAT_LOBBY = {
   seats: [
     { seat: 1, held: true, mine: false, name: 'Alice', connected: true, bot: false },
     { seat: 2, held: false, mine: false, name: '', connected: false, bot: true },
-    // Named by --bot, but no bot plays it now (#887).
     { seat: 3, held: false, mine: false, name: '', connected: false, bot: false },
   ],
 };
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 async function mountDevHost(): Promise<VueWrapper> {
   const wrapper = mount(DevHost, {
@@ -99,9 +84,6 @@ async function mountDevHost(): Promise<VueWrapper> {
   return wrapper;
 }
 
-/**
- * Bring the component to the "in-game" state: open WS, send lobby + init.
- */
 async function activateSeat(wrapper: VueWrapper, seat = 1): Promise<void> {
   const ws = mockWsInstance!;
   ws.simulateOpen();
@@ -112,16 +94,12 @@ async function activateSeat(wrapper: VueWrapper, seat = 1): Promise<void> {
   await wrapper.vm.$nextTick();
 }
 
-// ── Setup ─────────────────────────────────────────────────────────────────────
-
 beforeEach(() => {
   mockWsInstance = null;
   vi.stubGlobal('WebSocket', FakeWebSocket);
   // jsdom has no layout observer; the dev host watches its frame's box (#1611).
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
-  // Prevent localStorage from leaking between tests
   localStorage.clear();
-  // Silence the iframe-load side-effects (no real iframe in jsdom)
   vi.stubGlobal('location', { protocol: 'http:', host: 'localhost', reload: vi.fn() });
 });
 
@@ -130,11 +108,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
-
 describe('DevHost — seat switcher menu (presence + follow)', () => {
-  // The standalone presence strip was removed; per-seat presence (name, bot, online
-  // status) and the Follow-active-seat toggle now live inside the seat-switcher menu.
   async function openMenu(wrapper: Awaited<ReturnType<typeof mountDevHost>>) {
     await wrapper.find('.dev-chrome__badge--btn').trigger('click');
     await wrapper.vm.$nextTick();
@@ -146,7 +120,7 @@ describe('DevHost — seat switcher menu (presence + follow)', () => {
     await openMenu(wrapper);
 
     const items = wrapper.findAll('.seat-switcher-menu__item');
-    expect(items.length).toBeGreaterThanOrEqual(4); // follow + 3 seats
+    expect(items.length).toBeGreaterThanOrEqual(4);
     expect(items[0].text()).toContain('Follow active seat');
   });
 
@@ -157,7 +131,6 @@ describe('DevHost — seat switcher menu (presence + follow)', () => {
 
     const dots = wrapper.findAll('.seat-switcher-menu__dot');
     expect(dots).toHaveLength(3);
-    // Seat 1 (Alice) is a connected human
     expect(dots[0].classes()).toContain('is-online');
 
     const items = wrapper.findAll('.seat-switcher-menu__item');
@@ -174,8 +147,6 @@ describe('DevHost — seat switcher menu (presence + follow)', () => {
   });
 });
 
-// Every dev-bar menu closes the same way: the seat menu (#610) and the phone
-// width … menu (#664).
 describe.each([
   { name: 'seat menu', trigger: '[data-testid="seat-switcher"]', menu: '.seat-switcher-menu' },
   { name: '… menu', trigger: '.dev-chrome__overflow-trigger', menu: '.dev-chrome__overflow-menu' },
@@ -196,7 +167,6 @@ describe.each([
     wrapper.unmount();
   });
 
-  // #1524: the Escape that closes a menu is marked handled.
   it('marks the Escape that closes it as handled', async () => {
     const wrapper = await openMenu();
     const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
@@ -227,7 +197,6 @@ describe.each([
     wrapper.unmount();
   });
 
-  // #667: a keyboard user who presses Escape lands back where they opened it.
   it('returns focus to its own button on Escape', async () => {
     const wrapper = await openMenu();
     (wrapper.find(`${menu} button`).element as HTMLElement).focus();
@@ -259,8 +228,6 @@ describe.each([
   });
 });
 
-// #664: at phone width the secondary controls live in the … menu, and choosing
-// one closes it so it no longer covers the game.
 describe('DevHost — choosing from the … menu closes it (#664)', () => {
   const MENU = '.dev-chrome__overflow-menu';
 
@@ -276,7 +243,6 @@ describe('DevHost — choosing from the … menu closes it (#664)', () => {
     return wrapper;
   }
 
-  // #1547: "Skip wait" shows while the host names a re-offer, and asks the host to skip to it.
   it.each(['.dev-chrome__overflow-menu', '.dev-chrome__bar-wide'])('%s offers Skip wait while the host names a re-offer, and sends skipWait', async (bar) => {
     const wrapper = await openOverflow();
     const ws = mockWsInstance!;
@@ -311,8 +277,7 @@ describe('DevHost — choosing from the … menu closes it (#664)', () => {
     wrapper.unmount();
   });
 
-  // #667: an armed New game must not survive the menu closing, or reopening
-  // the menu within 5 s would restart on one click.
+  // An armed New game must not survive the menu closing, or reopening it within 5 s would restart on one click.
   it.each([
     ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))],
     ['a click outside it', () => document.querySelector<HTMLElement>('.dev-chrome__brand')!.click()],
@@ -344,15 +309,11 @@ describe('DevHost — choosing from the … menu closes it (#664)', () => {
   });
 });
 
-// #668: a chosen item goes away with its menu, so focus must not fall to the
-// page. It moves into what the choice opened when that is on this page, and
-// otherwise back to the menu's button.
 describe('DevHost — after a menu choice, focus goes where the choice leads (#668)', () => {
   const SEAT_TRIGGER = '[data-testid="seat-switcher"]';
   const OVERFLOW_TRIGGER = '.dev-chrome__overflow-trigger';
   const OVERFLOW = '.dev-chrome__overflow-menu';
 
-  /** Press a menu item the way a keyboard user does: focus it, then activate it. */
   async function choose(wrapper: VueWrapper, selector: string): Promise<void> {
     const item = wrapper.find(selector).element as HTMLElement;
     item.focus();
@@ -386,8 +347,6 @@ describe('DevHost — after a menu choice, focus goes where the choice leads (#6
     wrapper.unmount();
   });
 
-  // A seat change sends this page back through the lobby until the host seats
-  // it again, so the seat button is a new one by the time focus can go to it.
   it('choosing another seat puts focus on the seat button once the host has seated this page', async () => {
     const wrapper = await inGame();
     await wrapper.find(SEAT_TRIGGER).trigger('click');
@@ -412,9 +371,6 @@ describe('DevHost — after a menu choice, focus goes where the choice leads (#6
     wrapper.unmount();
   });
 
-  // The seat button goes away with the game view, so there is nothing on this
-  // page for focus to return to; it stays on the page, and taking a seat again
-  // later does not pull it to the seat button.
   it('Back to lobby leaves focus on the page, and a later seat does not take it', async () => {
     const wrapper = await inGame();
     await wrapper.find(SEAT_TRIGGER).trigger('click');
@@ -464,8 +420,6 @@ describe('DevHost — after a menu choice, focus goes where the choice leads (#6
   });
 });
 
-// #667: Escape returns focus only from a menu that was open. Escape also closes
-// Table setup, and that must not pull focus to a menu's button.
 it('an Escape with no menu open leaves focus where it is', async () => {
   const wrapper = await mountDevHost();
   await activateSeat(wrapper);
@@ -479,7 +433,6 @@ it('an Escape with no menu open leaves focus where it is', async () => {
   wrapper.unmount();
 });
 
-// #1524: Escape is marked handled only when it closed Table setup.
 it('marks the Escape that closes Table setup as handled, and one with nothing open not', async () => {
   const wrapper = await mountDevHost();
   await activateSeat(wrapper);
@@ -508,7 +461,6 @@ describe('DevHost — seat switcher', () => {
     const ws = mockWsInstance!;
     ws.send.mockClear();
 
-    // Call switchSeat(2) — should leaveSeat() then takeSeat(2)
     await (wrapper.vm as unknown as { switchSeat(n: number): void }).switchSeat(2);
     await wrapper.vm.$nextTick();
 
@@ -523,7 +475,6 @@ describe('DevHost — seat switcher', () => {
     await activateSeat(wrapper, 1);
 
     const ws = mockWsInstance!;
-    // Simulate follow being active
     ws.simulateMessage({ type: 'follow', enabled: true });
     await wrapper.vm.$nextTick();
 
@@ -533,9 +484,7 @@ describe('DevHost — seat switcher', () => {
     await wrapper.vm.$nextTick();
 
     const calls = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
-    // The first message should be disabling follow
     expect(calls[0]).toMatchObject({ type: 'follow', enabled: false });
-    // Then leave + join
     const leaveIdx = calls.findIndex((c) => c.type === 'leave');
     const joinIdx = calls.findIndex((c) => c.type === 'join');
     expect(leaveIdx).toBeGreaterThanOrEqual(0);
@@ -543,8 +492,6 @@ describe('DevHost — seat switcher', () => {
   });
 
   it('Back to lobby (data-testid=leave-seat) leaves the seat and returns to the lobby picker (F-18)', async () => {
-    // Give the config a preset so the actual `lobby-preset-picker` <select>
-    // renders once we are back in the lobby (it is gated on cfg.presets.length).
     const wrapper = mount(DevHost, {
       props: {
         config: {
@@ -557,14 +504,12 @@ describe('DevHost — seat switcher', () => {
     await wrapper.vm.$nextTick();
     await activateSeat(wrapper, 1);
 
-    // In-game: the seat switcher button is shown, the lobby picker is not.
     expect(wrapper.find('.dev-chrome__seat-switcher').exists()).toBe(true);
     expect(wrapper.find('[data-testid="lobby-preset-picker"]').exists()).toBe(false);
 
     const ws = mockWsInstance!;
     ws.send.mockClear();
 
-    // Open the seat switcher menu and click "Back to lobby".
     await wrapper.find('.dev-chrome__badge--btn').trigger('click');
     await wrapper.vm.$nextTick();
     const leave = wrapper.find('[data-testid="leave-seat"]');
@@ -572,10 +517,8 @@ describe('DevHost — seat switcher', () => {
     await leave.trigger('click');
     await wrapper.vm.$nextTick();
 
-    // It reuses leaveSeat(): sends a {type:'leave'} frame...
     const calls = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
     expect(calls.some((c) => c.type === 'leave')).toBe(true);
-    // ...and clears mySeat so the lobby (with the preset picker) renders again.
     expect((wrapper.vm as unknown as { mySeat: number | null }).mySeat).toBeNull();
     expect(wrapper.find('[data-testid="lobby-preset-picker"]').exists()).toBe(true);
   });
@@ -592,13 +535,10 @@ describe('DevHost — seat switcher', () => {
 
     const calls = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
     const leaveCall = calls.find((c) => c.type === 'leave');
-    expect(leaveCall).toBeUndefined(); // no leave if already in that seat
+    expect(leaveCall).toBeUndefined();
   });
 });
 
-// The Debug panel's Controls tab asks for a seat with a `debug:switch-seat`
-// server_request (#525). It is a host-chrome op, like `debug:restart`: the host
-// has no handler for it, so forwarding it switched nothing.
 describe('DevHost — debug:switch-seat from the Debug panel (#525)', () => {
   function postSwitch(wrapper: VueWrapper, seat: number): void {
     window.dispatchEvent(

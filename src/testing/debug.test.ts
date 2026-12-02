@@ -1,11 +1,3 @@
-/**
- * toDebugString — FLOW-01 integration (Phase 123 Plan 03)
- *
- * Verifies toDebugString(game) embeds the human-readable flow position
- * (phase/step/waiting-on-seat) sourced from Game.getFlowDebugInfo().describe(),
- * per the FLOW-01 locked decision ("integrated into toDebugString() — one
- * source of truth all layers reuse").
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
@@ -52,8 +44,6 @@ describe('toDebugString — flow position (FLOW-01)', () => {
     const output = toDebugString(testGame.game);
 
     expect(output).toContain('Flow position:');
-    // Must equal the game's own getFlowDebugInfo().describe() output — no
-    // duplicated recomputation of flow position inside toDebugString.
     expect(output).toContain(testGame.game.getFlowDebugInfo().describe());
   });
 

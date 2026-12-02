@@ -1,23 +1,3 @@
-/**
- * A bot with nothing it can search must stall its own seat, not the table (#29).
- *
- * `runSearch` builds its sandbox from the bot's OWN seat's redacted payload —
- * which is right, a bot must search its own information state — and enumerates
- * the root moves from that sandbox. When per-seat redaction removes exactly the
- * state the seat's only action derives its choices from, the sandbox enumerates
- * nothing while the authoritative game offers a full move list.
- *
- * That used to `throw new Error('No available moves')`, and the throw escaped
- * all the way out: the bot op's handler did not guard it, so it left `executeOp` as a
- * raw exception; the dev host logged it and returned; the covered seat never
- * acted; and a simultaneousActionStep could not close its round, so every other
- * seat at the table waited forever. Bot cover is not opt-in — a page reload in
- * dev is a disconnect — so this was reachable with no bot flag anywhere.
- *
- * A stall the host can report is not a fix for the underlying redaction gap
- * (see #19/#31), but it is the difference between one seat idling and a locked
- * session.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Space, Piece, Player, Action, actionStep, type GameOptions } from '../engine/index.js';
 import { createBot } from './index.js';
@@ -26,10 +6,6 @@ import { GameRunner } from '../runtime/runner.js';
 class Secret extends Piece<BlindGame, Player> {}
 class Vault extends Space<BlindGame, Player> {}
 
-/**
- * The seat's only action chooses from a hidden zone's contents, and the zone is
- * hidden from that very seat — so its own redacted view offers no choices.
- */
 class BlindGame extends Game<BlindGame, Player> {
   vault!: Vault;
 

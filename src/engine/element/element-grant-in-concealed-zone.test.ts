@@ -1,9 +1,3 @@
-/**
- * A grant on the element itself (`addVisibleTo`, `showOnlyTo`, `showToAll`)
- * gets through a concealed zone (#758): the granted seat's view carries that
- * card's identity, every other seat's does not, and `isVisibleTo` says exactly
- * what each seat's view shows.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Piece, Player, Deck, Hand, Space, type ElementJSON, type GameOptions } from '../index.js';
 import { isHiddenPlaceholder } from './hidden-placeholder.js';
@@ -17,7 +11,6 @@ class TestGame extends Game<TestGame, Player> {
   }
 }
 
-/** Whether `seat`'s view (null: spectator) carries `card` under its real id, unhidden. */
 function revealedIn(game: TestGame, seat: number | null, card: Card): boolean {
   const find = (node: ElementJSON): ElementJSON | undefined =>
     node.id === card.id ? node : node.children?.map(find).find((n) => n !== undefined);
@@ -25,7 +18,6 @@ function revealedIn(game: TestGame, seat: number | null, card: Card): boolean {
   return node !== undefined && !isHiddenPlaceholder(node) && node.name === card.name;
 }
 
-/** Every seat, spectator included, is told by its view what isVisibleTo says. */
 function expectViewsAgree(game: TestGame, cards: Card[]): void {
   for (const card of cards) {
     for (const seat of [1, 2, 3, null]) {

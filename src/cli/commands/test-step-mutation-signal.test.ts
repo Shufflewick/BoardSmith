@@ -115,7 +115,7 @@ async function stopOwnedGroup(owned: WorkerRecord | undefined): Promise<void> {
 
 async function groupAfterParent(pgid: number, unobservable: boolean, output: string): Promise<OwnedProcess[]> {
   if (unobservable) {
-    // The message proves the whole group got SIGKILL, but the parent could not wait for it to finish exiting.
+    // The whole group got SIGKILL, but the parent could not wait for it to finish exiting.
     expect(output).toContain('Could not confirm that Vitest process group');
     while (processGroup(pgid).length > 0) await delay(10);
   }
@@ -139,7 +139,6 @@ async function waitForWorker(project: string, child: ChildProcess, output: () =>
   return owned;
 }
 
-/** Runs one mutant that loops, and checks it is timed out after one run, its group gone. */
 async function keepsTimeoutVerdict(): Promise<void> {
   const { sandbox, project } = await mutationProject();
   for (const key of ['HOME', 'TMPDIR', 'PATH'] as const) vi.stubEnv(key, sandbox.env[key]!);
@@ -160,7 +159,6 @@ async function keepsTimeoutVerdict(): Promise<void> {
     }
     vi.advanceTimersByTime(30_000);
     expect((await running).summary).toEqual({ files: 1, mutants: 1, killed: 0, survived: 0, timedOut: 1, unreached: 0 });
-    // One run only: a second would have started a worker of its own.
     expect((await workerRecord(project))?.worker).toBe(owned.worker);
     expect(processGroup(owned.leader)).toEqual([]);
     expect(await fs.readdir(join(project, '.boardsmith'))).toEqual([]);
@@ -238,7 +236,6 @@ describe('mutation verification cancellation (#712)', () => {
 
   it('stops every concurrent trial group on SIGINT (#955)', async () => {
     const { sandbox, project } = await mutationProject();
-    // Two mutants of line 1, each held open in its own trial.
     await fs.writeFile(join(project, 'src/rules.ts'), 'export const enabled = 1 > 0;\n');
     await fs.writeFile(join(project, 'tests/busy.test.ts'), `import { it, expect } from 'vitest';
 import { renameSync, writeFileSync } from 'node:fs';

@@ -70,7 +70,6 @@ describe('groupElementsByClass', () => {
   });
 });
 
-/** A deck whose class name does not say "Deck", as Go Fish's pond is. */
 class Pond extends Deck<PondGame, Player> {}
 class PondGame extends Game<PondGame, Player> {
   constructor(options: GameOptions) {

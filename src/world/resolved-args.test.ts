@@ -1,18 +1,3 @@
-/**
- * EVERY WORLD-ACTION CALLBACK SEES AN ELEMENT SELECTION AS ITS ELEMENT (#418).
- *
- * A world action's args are typed with each selection's resolved value, so a
- * `chooseElement('room', ...)` is a `Vault` in `.quote()`, in a later pick's
- * callbacks and in `execute`. The wire carries the element's id. Before #418
- * only the dispatch path resolved it (`ActionExecutor.resolveArgs`), so a quote
- * and a re-asked pick were handed the bare number while their types promised
- * the element, and `room.name` read `undefined` with no type error anywhere.
- *
- * One test per road a callback is reached by, each asserting what the callback
- * was actually handed rather than what the draft looked like on the wire. The
- * action's own `.disabled()` is not among them: it is evaluated with empty args
- * on every road (`Game#getActionDisabledReason`), so it has no selection to see.
- */
 import { describe, it, expect } from 'vitest';
 import { Card, Game, Space, type GameOptions } from '../engine/index.js';
 import { createTestWorld, type TestWorld } from '../testing/test-world.js';
@@ -25,7 +10,6 @@ import {
 import { worldAction, type WorldDefinition } from './index.js';
 import { leaveNothing } from './departure.test-helper.js';
 
-/** What one callback was handed for `room`: its type, and its name if it has one. */
 interface Seen {
   readonly kind: string;
   readonly name: unknown;
@@ -36,21 +20,14 @@ const seenOf = (room: unknown): Seen => ({
   name: typeof room === 'object' && room !== null ? (room as { name?: unknown }).name : undefined,
 });
 
-/** The vault a seat's `room` pick resolves to. */
 const VAULT_ONE: Seen = { kind: 'object', name: 'vault-1' };
 
-/** An action whose first question is `room`: the acting seat's own vault. */
 const pickingOwnVault = (name: string) =>
   worldAction<VaultWorld>(name).chooseElement('room', {
     needs: ({ player }) => [`vault:${player.seat}`],
     elements: ({ game, player }) => [game.first(Vault, `vault-${player.seat}`)!],
   });
 
-/**
- * An action whose every callback records what it was handed for `room`, keyed
- * by the callback's kind. `room` is an element pick; `look` is asked after it,
- * so its callbacks run with `room` bound.
- */
 function surveyingWorld(seen: Map<string, Seen[]>): WorldDefinition {
   const record = (kind: string, room: unknown): void => {
     const list = seen.get(kind) ?? [];
@@ -98,7 +75,6 @@ function surveyingWorld(seen: Map<string, Seen[]>): WorldDefinition {
   return { ...vaultWorldBlock(), actions: [survey, leaveNothing] } as WorldDefinition;
 }
 
-/** `kind` ran at least once, and every time it was handed seat 1's vault. */
 function expectOnlyVaultOne(seen: Map<string, Seen[]>, kind: string): void {
   const handed = seen.get(kind) ?? [];
   expect(handed, `${kind} never ran`).not.toHaveLength(0);
@@ -195,8 +171,6 @@ describe('world-action callbacks receive element selections as elements (#418)',
   it('a draft naming an element this action cannot offer the seat is refused, not handed over as a number', async () => {
     const seen = new Map<string, Seen[]>();
     const { world } = await surveying(seen);
-    // Seat 2's own vault: resident in this world, but outside everything seat
-    // 1's declaration of `survey` names.
     const theirs = (await world.resolvePick(2, 'survey', 'room', {})).validElements![0]!.id;
     seen.clear();
 
@@ -205,7 +179,6 @@ describe('world-action callbacks receive element selections as elements (#418)',
       await expect(world.resolvePick(1, 'survey', 'look', { room })).rejects.toMatchObject({
         code: 'stale-draft',
       });
-      // A later pick answered too is never resolved against the refused one (#1223).
       await expect(world.quote(1, 'survey', { room, look: 'stare' })).rejects.toMatchObject({ code: 'stale-draft' });
     }
     expect(seen.size).toBe(0);
@@ -232,7 +205,6 @@ describe('world-action callbacks receive element selections as elements (#418)',
       definition: { ...vaultBundle(), world: { ...vaultWorldBlock(), actions: [peek, leaveNothing] } as WorldDefinition },
     });
     const room = (await world.resolvePick(1, 'peek', 'room', {})).validElements![0]!.id;
-    // Still resident and inside the declared partition, but no longer offered.
     offering = false;
 
     await expect(world.quote(1, 'peek', { room, look: 'stare' })).rejects.toMatchObject({ code: 'stale-draft' });
@@ -296,7 +268,6 @@ describe('a read whose draft answers an element pick nested below its partition 
           maxPlayers: 2,
           actions: [peek, leaveNothing],
           vacate: 'leave',
-          // Both resident, so a card in `stash` is found, yet `peek` declares only `commons`.
           view: () => ['commons', 'stash'],
           genesis: (game: Game) => {
             const commons = game.create(Commons, 'commons');

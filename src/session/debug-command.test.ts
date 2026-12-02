@@ -34,7 +34,6 @@ describe('executeDebugCommand', () => {
   });
 
   it('converts a thrown error into a failed result instead of propagating', () => {
-    // A move into the piece's own subtree is refused by a throw in the engine.
     const outer = board.create(TestSpace, 'outer');
     const inner = outer.create(TestSpace, 'inner');
     const result = executeDebugCommand(game, { type: 'MOVE', elementId: outer.id, destinationId: inner.id });

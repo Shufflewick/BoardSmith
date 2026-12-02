@@ -16,10 +16,6 @@ import { boundaryKeyOfHost } from '../../session/testing/boundary-stamp.js';
 import { getEntries, clearEntries, record } from './log-capture.js';
 import { READ_ONLY_OP_TYPES } from '../../session/stateless-ops.js';
 
-// ---------------------------------------------------------------------------
-// Inline game: seat 1 repeatedly takes a "pass" action in a loop.
-// ---------------------------------------------------------------------------
-
 class SimpleGame extends Game<SimpleGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -40,7 +36,6 @@ const simpleGameDef: GameDefinitionLike = {
   maxPlayers: 4,
 };
 
-/** SimpleGame plus one `registerDebug` entry, for the Debug panel's custom data (#547). */
 class DebugDataGame extends SimpleGame {
   constructor(options: GameOptions) {
     super(options);
@@ -95,7 +90,6 @@ describe('dev host bridge', () => {
       });
       expect(translateOp('cancel_action', 4, {})).toEqual({ type: 'cancelAction', player: 4 });
       expect(translateOp('undo', 4, {})).toEqual({ type: 'undo', player: 4 });
-      // Teaching wire ops
       expect(translateOp('hint', 2, { seat: 2 })).toEqual({ type: 'hint', seat: 2 });
       expect(translateOp('heatmap-toggle', 1, { seat: 1, visible: true })).toEqual({
         type: 'heatmapToggle', seat: 1, visible: true,
@@ -103,7 +97,6 @@ describe('dev host bridge', () => {
       expect(translateOp('heatmap-toggle', 1, { seat: 1, visible: false })).toEqual({
         type: 'heatmapToggle', seat: 1, visible: false,
       });
-      // Demo lifecycle wire ops
       expect(translateOp('demo-start', 1, { delay: 0 })).toEqual({ type: 'demoStart', delay: 0 });
       expect(translateOp('demo-start', 1, {})).toEqual({ type: 'demoStart', delay: undefined });
       expect(translateOp('demo-stop', 1, {})).toEqual({ type: 'demoStop' });
@@ -111,10 +104,8 @@ describe('dev host bridge', () => {
     });
 
     it('never builds the host-only seat close from a client message', () => {
-      // No wire op maps to it, under either spelling.
       expect(translateOp('expireSeat', 1, { player: 1, idleAction: 'pass', boundaryKey: 'k' })).toBeUndefined();
       expect(translateOp('expire_seat', 1, { player: 1, idleAction: 'pass', boundaryKey: 'k' })).toBeUndefined();
-      // An action is rebuilt field by field, so nothing else a client sends rides along.
       expect(translateOp('action', 1, { actionName: 'pass', args: {}, boundaryKey: 'k', onTimeout: true, type: 'expireSeat' })).toEqual({
         type: 'action',
         actionName: 'pass',
@@ -126,10 +117,6 @@ describe('dev host bridge', () => {
   });
 
   describe('shapeResult', () => {
-    /**
-     * A game as an op result carries it: every seat's view and the whole
-     * snapshot, none of which may reach the one seat a reply goes to.
-     */
     const ENVELOPE: StateEnvelope = {
       snapshot: { flowState: { secret: 'snapshot' } } as unknown as GameStateSnapshot,
       playerViews: [{ state: { secret: 'should-not-appear' } }],
@@ -170,11 +157,6 @@ describe('dev host bridge', () => {
       expect(r.orderedList).toEqual({ min: 1, max: 3 });
     });
 
-    // ── warnings threading (ERR-01 T-126-09) ────────────────────────────────
-    //
-    // shapeResult is an allowlist (RESEARCH Pitfall 4): a pick's warnings are
-    // invisible on the wire unless explicitly forwarded.
-
     it('forwards a choices answer\'s warnings', () => {
       const r = shapeResult('resolveChoices', {
         success: true,
@@ -183,8 +165,6 @@ describe('dev host bridge', () => {
       });
       expect(r.warnings).toEqual([{ code: 'BOARD_REFS_ERROR', message: 'boardRefs boom', source: 'boardRefs(...)' }]);
     });
-
-    // ── errorCode threading (ERR-02 / CR-01 regression) ─────────────────────
 
     it('forwards a refused action\'s errorCode', () => {
       const r = shapeResult('action', {
@@ -229,9 +209,8 @@ describe('dev host bridge', () => {
     it('calls handleOp with the translated Op and posts game_state THEN server_response', async () => {
       const { session, posted } = makeSession();
       await session.start();
-      posted.length = 0; // ignore the opening broadcast
+      posted.length = 0;
 
-      // Spy on the real host's handleOp to confirm the translated Op.
       const handleOpCalls: Array<{ seat: number; op: unknown }> = [];
       const original = session.host.handleOp.bind(session.host);
       session.host.handleOp = (seat, op) => {
@@ -239,13 +218,10 @@ describe('dev host bridge', () => {
         return original(seat, op);
       };
 
-      // Captured BEFORE the request: the op runs and the host moves on, so
-      // re-reading the key afterwards would read the NEXT boundary.
+      // Captured before the request: the host moves on, so reading the key afterwards would read the next boundary.
       const submittedKey = boundaryKeyOfHost(session.host);
       await session.handleServerRequest(1, 'req-0', 'action', { actionName: 'pass', args: {}, boundaryKey: submittedKey });
 
-      // (a) handleOp was called with the translated Op — including the client's
-      // boundary key, forwarded verbatim (never replaced with the host's own).
       expect(handleOpCalls).toHaveLength(1);
       expect(handleOpCalls[0]).toEqual({
         seat: 1,
@@ -253,14 +229,12 @@ describe('dev host bridge', () => {
       });
       expect(boundaryKeyOfHost(session.host)).not.toBe(submittedKey);
 
-      // (b) a game_state was posted BEFORE the server_response
       const firstResponseIdx = posted.findIndex((p) => p.kind === 'server_response');
       const firstStateIdx = posted.findIndex((p) => p.kind === 'game_state');
       expect(firstStateIdx).toBeGreaterThanOrEqual(0);
       expect(firstResponseIdx).toBeGreaterThanOrEqual(0);
       expect(firstStateIdx).toBeLessThan(firstResponseIdx);
 
-      // The response goes to the requesting seat.
       expect(posted[firstResponseIdx].seat).toBe(1);
     });
 
@@ -294,11 +268,6 @@ describe('dev host bridge', () => {
     });
   });
 
-  // ── teachingDisabled threading (Plan 111-02) ─────────────────────────────
-  //
-  // DevSessionOptions.teachingDisabled threads into SnapshotSessionHost's adapters,
-  // so demoStart is rejected fail-loud and every broadcast view carries the flag.
-
   describe('teachingDisabled threading', () => {
 
     function makeLockedSession() {
@@ -311,7 +280,6 @@ describe('dev host bridge', () => {
         executeOp: (snap, pend, op) =>
           executeOp(simpleGameDef, op.type === 'start' ? gameOptions : { playerCount: 2 }, snap, pend, op),
         postGameState: (push) => {
-          // A seat's first push is its whole view (#1616); collect those, both seats' in one cycle.
           if (!('view' in push)) return;
           const view = push.view as { state: Record<string, unknown> };
           const last = stateViews[stateViews.length - 1];
@@ -342,7 +310,6 @@ describe('dev host bridge', () => {
       const { session, stateViews } = makeLockedSession();
       await session.start();
 
-      // The start broadcast should already carry teachingDisabled on every seat view.
       expect(stateViews.length).toBeGreaterThanOrEqual(1);
       for (const broadcast of stateViews) {
         for (const view of broadcast) {
@@ -353,9 +320,7 @@ describe('dev host bridge', () => {
 
   });
 
-  // ── debug wire ops ──────────────────────────────────────────────────────
   describe('debug wire ops', () => {
-    /** A session that records the result payload of each server_response. */
     function makeResultSession() {
       const responses: Array<{ seat: number; result: Record<string, unknown> }> = [];
       let stateBroadcasts = 0;
@@ -389,7 +354,6 @@ describe('dev host bridge', () => {
       const last = responses[responses.length - 1];
       expect(last.result.success).toBe(true);
       expect(last.result.actionHistory).toHaveLength(2);
-      // Read-only: no new game_state broadcast.
       expect(broadcasts()).toBe(before);
     });
 
@@ -433,20 +397,12 @@ describe('dev host bridge', () => {
       await session.handleServerRequest(1, 'r', 'debug:rewind', { actionIndex: 1 });
       const rewindResp = responses[responses.length - 1];
       expect(rewindResp.result.success).toBe(true);
-      // Mutating: it broadcast new state to both seats.
       expect(broadcasts()).toBeGreaterThan(before);
 
       await session.handleServerRequest(1, 'h', 'debug:history', {});
       expect(responses[responses.length - 1].result.actionHistory).toHaveLength(1);
     });
   });
-
-  // ── log-capture wiring (ERR-04) ──────────────────────────────────────────
-  //
-  // The dev-host ring buffer (log-capture.ts) is fed by three real sites:
-  // (1) the onBackgroundError adapter supplied by createDevSession,
-  // (2) OpResult.warnings on a resolved op (dual-channel — Plan 126-03),
-  // (3) the bridge.ts catch when a server_request throws.
 
   describe('log-capture wiring', () => {
     beforeEach(() => {
@@ -548,7 +504,6 @@ describe('dev host bridge', () => {
     });
   });
 
-  // ── #481: debug ops need debugging on, and read only the asking seat ──────
   describe('debug gate (#481)', () => {
     function sessionWithDebug(debug: boolean) {
       const responses: Array<{ seat: number; result: Record<string, unknown> }> = [];
@@ -659,8 +614,6 @@ describe('dev host bridge', () => {
     });
   });
 
-  // ── debug:logs host-lifecycle op (ERR-04) ────────────────────────────────
-
   describe('debug:logs host-lifecycle op', () => {
     beforeEach(() => {
       clearEntries();
@@ -675,7 +628,6 @@ describe('dev host bridge', () => {
       await session.start();
       const stateBefore = session.viewForSeat(1);
 
-      // Seed the ring buffer directly (bypassing gameplay).
       record('warning', 'a captured warning', 'test');
 
       await session.handleServerRequest(1, 'l1', 'debug:logs', {});
@@ -685,7 +637,6 @@ describe('dev host bridge', () => {
       expect(last.result.entries).toEqual(
         expect.arrayContaining([expect.objectContaining({ severity: 'warning', message: 'a captured warning', source: 'test' })]),
       );
-      // No snapshot mutation: the (unused) view reference is unchanged.
       expect(session.viewForSeat(1)).toBe(stateBefore);
     });
 

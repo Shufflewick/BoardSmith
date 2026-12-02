@@ -1,16 +1,3 @@
-/**
- * #538: A REFUSED CATCH-UP RESUMES AT THE OCCURRENCE THAT REFUSED.
- *
- * A recurrence that fell behind is run as several occurrences in one wake, and
- * each one's checkpoint makes it durable on its own. The queue used to move
- * only with the LAST occurrence, so when a later one refused, the event stayed
- * queued at its original due and the next wake ran the earlier occurrences a
- * second time on top of state that already held them -- every wake, for ever,
- * when the refusal was persistent.
- *
- * Driven through `ResidentWorld` over the real SQLite store, because what has
- * to be right is what the queue holds once each checkpoint has landed.
- */
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Game, Player, Space, type GameElement, type GameOptions } from '../../engine/index.js';
@@ -31,9 +18,6 @@ const OPENED = 1_700_000_000_000;
 const LOG = 'log';
 
 class Log extends Space<Ticker> {
-  /** Every occurrence that committed, as `<due>m`, plus `+<missed>` on a
-   *  coalesced call. A string, because the assertion is about what ran how
-   *  often and in what order. */
   marks = '';
 }
 
@@ -44,7 +28,6 @@ class Ticker extends Game<Ticker, Player> {
   }
 }
 
-/** Which handler calls refuse, counted from 1 across the whole case. */
 let refuseOn: (call: number, due: string) => boolean = () => false;
 let calls = 0;
 
@@ -88,8 +71,6 @@ beforeEach(() => {
   refuseOn = () => false;
 });
 
-/** A world with the tick armed, its clock frozen `minutes` and a half after
- *  launch, so occurrences 1m..<minutes>m are due. */
 async function behindBy(minutes: number, budgets: WorldBudgets = worldBudgets()) {
   const clock = frozenClock(OPENED);
   const store = openWorldStore(worldStorePath(dir), budgets);
@@ -107,8 +88,6 @@ async function behindBy(minutes: number, budgets: WorldBudgets = worldBudgets())
   await world.start();
   await world.clockCommand('arm', {});
   clock.set(OPENED + minutes * MINUTE + MINUTE / 2);
-  /** One wake of the clock, and what it left: the log, and where the queue
-   *  holds the tick. */
   const wake = async () => {
     await world.fireDue();
     const stored = await store.read(LOG);
@@ -151,12 +130,9 @@ describe('#538: a refused catch-up resumes at the occurrence that refused', () =
   });
 
   it('keeps the fold when the coalesced call refuses (ShufflewickPub #155)', async () => {
-    // Two real iterations, then one call standing for 3m, 4m and 5m.
     const { world, wake } = await behindBy(5, worldBudgets({ catchUpMaxRealIterations: 2 }));
     refuseOn = (_call, due) => due === '5m' && calls === 3;
 
-    // Resumed at the FIRST occurrence the coalesced call stood for, so the
-    // occurrences it carried are still owed rather than erased.
     expect(await wake()).toEqual({ marks: '1m,2m', queued: ['3m'] });
     expect(await wake()).toEqual({ marks: '1m,2m,3m,4m,5m', queued: ['6m'] });
     await world.close();

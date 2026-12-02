@@ -30,7 +30,6 @@ describe('scanSandboxViolations', () => {
     expect(violations[0].line).toBe(1);
   });
 
-  // TypeScript bundler resolution and Vite import these extensions, so game code can live in them (#848).
   it.each(['mts', 'cts', 'mjs', 'cjs'])('flags forbidden APIs in a .%s file', (ext) => {
     write(`src/rules/rng.${ext}`, 'export const x = Math.random() + Date.now();\nexport const y = fetch("/x");\n');
     expect(scanSandboxViolations(dir).filter((v) => v.file === `src/rules/rng.${ext}`)).toHaveLength(3);
@@ -47,7 +46,6 @@ describe('scanSandboxViolations', () => {
     expect(scanSandboxViolations(dir)).toEqual([]);
   });
 
-  // The build bundles code under a linked folder, so the scan refuses one rather than skip it (#1112).
   it('stops on a linked folder under src, naming it', () => {
     write('outside/sneaky.ts', 'export const t = setTimeout(() => fetch("/x"), 1);\n');
     symlinkSync(join(dir, 'outside'), join(dir, 'src', 'rules', 'linked'));
@@ -63,8 +61,6 @@ describe('scanSandboxViolations', () => {
     expect(scanSandboxViolations(dir).map((v) => [v.file, v.ruleId])).toEqual([['src/rules/linked.ts', 'boardsmith/no-network']]);
   });
 
-  // Security rules (network/filesystem/eval) are enforced everywhere, including
-  // UI helpers outside src/rules.
   it('flags security violations in UI helpers outside src/rules', () => {
     write('src/ui/helper.ts', 'export function load(): Promise<Response> {\n  return fetch("/data");\n}\n');
     const violations = scanSandboxViolations(dir);
@@ -72,7 +68,6 @@ describe('scanSandboxViolations', () => {
     expect(violations.find((v) => v.ruleId === 'boardsmith/no-network')?.file).toBe('src/ui/helper.ts');
   });
 
-  // .vue single-file components are scanned, with correct line numbers.
   it('flags violations inside .vue <script> blocks with correct line numbers', () => {
     write(
       'src/ui/components/Board.vue',
@@ -82,13 +77,9 @@ describe('scanSandboxViolations', () => {
     const net = violations.find((v) => v.ruleId === 'boardsmith/no-network');
     expect(net).toBeDefined();
     expect(net?.file).toBe('src/ui/components/Board.vue');
-    // fetch() is on line 6 of the SFC.
     expect(net?.line).toBe(6);
   });
 
-  // Determinism rules are scoped to executor code. Timers and randomness in the
-  // browser-only UI bundle are legitimate (e.g. requestAnimationFrame-driven
-  // animations) and must NOT be flagged; the same APIs in src/rules still are.
   it('does not flag determinism APIs in src/ui but does in src/rules', () => {
     write(
       'src/ui/anim.ts',
@@ -104,7 +95,6 @@ describe('scanSandboxViolations', () => {
     ).toBe(true);
   });
 
-  // Security rules remain enforced inside src/ui even though determinism is not.
   it('still flags security APIs in src/ui', () => {
     write('src/ui/net.ts', 'export function go() { return fetch("/x"); }\n');
     const violations = scanSandboxViolations(dir);
@@ -113,8 +103,6 @@ describe('scanSandboxViolations', () => {
     ).toBe(true);
   });
 
-  // AST accuracy: commented-out / string occurrences must NOT trip the scanner
-  // (the old naive-regex scanner produced false positives here).
   it('does not flag forbidden APIs that appear only in comments or strings', () => {
     write(
       'src/rules/clean.ts',
@@ -147,7 +135,6 @@ describe('scanSandboxViolations', () => {
     expect(rules).toContain('boardsmith/no-eval');
   });
 
-  // F51: network access via module imports must be caught, not just bare fetch().
   it('flags networking module imports and member-expression fetch', () => {
     write('src/rules/a.ts', "import https from 'node:https';\nexport const _ = https;\n");
     write('src/ui/b.ts', "const net = require('net');\nexport const __ = net;\n");
@@ -163,9 +150,6 @@ describe('scanSandboxViolations', () => {
     expect(files).toContain('src/rules/d.ts');
   });
 
-  // #161: a per-card dispatch that matches nothing reports nothing -- the card
-  // is announced in the log and then silently does nothing. The scan is where
-  // a game finds out before a player does.
   it('flags a dispatch chain that falls through without recording an outcome', () => {
     write(
       'src/rules/game.ts',
@@ -182,8 +166,6 @@ describe('scanSandboxViolations', () => {
     );
   });
 
-  // #346: a Game subclass naming its own zone `pile` loses it on every restore.
-  // `boardsmith validate` (and so `boardsmith publish`) is where a game finds out.
   it('flags a Game subclass that shadows an engine-owned field', () => {
     write(
       'src/rules/game.ts',
@@ -196,8 +178,6 @@ describe('scanSandboxViolations', () => {
     expect(violations[0].line).toBe(2);
   });
 
-  // 178-06 Task 1: scanSourceForSandboxViolations is the per-file body scanSandboxViolations now
-  // delegates to — one lint implementation, two entry points. They must agree on one fixture.
   it('scanSourceForSandboxViolations agrees with scanSandboxViolations on one fixture file', () => {
     const rel = 'src/rules/mixed.ts';
     const code =

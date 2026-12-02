@@ -7,25 +7,7 @@ import { join } from 'node:path';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { REPO_ROOT, spawnCli } from './spawn-cli.test-helper.js';
 
-/**
- * `cli-conformance-commands.test.ts` — the first test in this repo that exercises a command
- * through the REAL CLI entry point (`node bin/boardsmith.js ...`) as a child process, rather than
- * calling the command function in-process.
- *
- * This is deliberate, not incidental: `cli.ts`'s top-level `try { await program.parseAsync() }
- * catch { process.exitCode = 1 }` block (172-04-PLAN.md's context) is only exercised by a real
- * process exit. `program.parse()`/`parseAsync()` does not await action handlers the way an
- * in-process call to `traceCheckCommand()`/`driftCheckCommand()` would, so asserting on
- * `process.exitCode` after an in-process call tests something weaker than the real contract this
- * plan pins: 172-CONTEXT.md decision 6 — findings exit 0, tool failure exits non-zero.
- *
- * Kept to four spawns (plus two before/after byte-hash spawns reusing the same fixtures) per the
- * plan's explicit budget — each spawn costs a couple of seconds, and the fast feedback loop for
- * the underlying check LOGIC lives in `trace-check.test.ts`/`drift-check.test.ts`.
- */
-
-// A spawn can exceed vitest's 5s default under full-suite parallelism. This is a hang guard,
-// not a performance budget; spawn-cli.test-helper.ts says why.
+// A spawn can exceed vitest's 5s default under load; a hang guard, not a budget (spawn-cli.test-helper.ts).
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 let dir: string;
@@ -34,7 +16,6 @@ beforeEach(async () => {
   dir = tempTree('bs-cli-conformance-');
 });
 
-/** Whole-project content hash: every file's relative path + bytes, in sorted order. */
 async function hashProject(root: string): Promise<string> {
   const files: string[] = [];
   async function walk(current: string): Promise<void> {
@@ -59,7 +40,6 @@ async function hashProject(root: string): Promise<string> {
   return hash.digest('hex');
 }
 
-/** A fixture project with real findings: a live claim that no test cites (claim-untested). */
 async function makeTraceCheckFixtureWithFindings(): Promise<string> {
   const project = join(dir, 'trace-fixture');
   const chunkDir = join(project, DESIGN_DIR, 'chunks', 'limb');
@@ -83,7 +63,6 @@ async function makeTraceCheckFixtureWithFindings(): Promise<string> {
   return project;
 }
 
-/** A real git repo whose `limb` chunk's manifest file changed after its recorded verified hash. */
 async function makeDriftCheckFixtureWithDrift(): Promise<string> {
   const repoDir = join(dir, 'drift-fixture');
   await fs.mkdir(repoDir, { recursive: true });
@@ -94,7 +73,6 @@ async function makeDriftCheckFixtureWithDrift(): Promise<string> {
   execSync('git -c user.email=t@t -c user.name=t commit -m first', { cwd: repoDir, stdio: 'ignore' });
   const firstSha = execSync('git rev-parse HEAD', { cwd: repoDir }).toString().trim();
 
-  // Drift: src-foo.ts changes after the hash the chunk will record.
   await fs.writeFile(join(repoDir, 'src-foo.ts'), 'export const v = 2;\n');
   execSync('git add -A', { cwd: repoDir, stdio: 'ignore' });
   execSync('git -c user.email=t@t -c user.name=t commit -m second', { cwd: repoDir, stdio: 'ignore' });

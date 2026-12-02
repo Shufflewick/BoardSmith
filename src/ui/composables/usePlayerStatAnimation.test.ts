@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Flying a card to a player's stat in the panel: finding the target the game's
- * `#player-stats` slot marked up, and building the fly configs for it. The
- * missing-target path matters most — a custom UI that forgot the data
- * attributes must be told so, not silently animate nothing.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   getPlayerStatElement,

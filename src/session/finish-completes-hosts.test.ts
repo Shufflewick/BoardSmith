@@ -1,14 +1,3 @@
-/**
- * Every host reports a game finished inside an eachPlayer turn as complete
- * (#492).
- *
- * Hosts read `isComplete` from the flow and `winners` from the game. A game
- * that called `this.finish([p])` inside an `eachPlayer` turn used to leave the
- * flow waiting on the next seat, so the stateless op result, the snapshot
- * host's broadcast all
- * said "not complete" beside a winner, and the next seat was still offered its
- * turn.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, eachPlayer, actionStep, type GameOptions } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';

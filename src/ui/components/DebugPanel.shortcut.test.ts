@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Keyboard-shortcut guard tests for DebugPanel.vue (102-01-PLAN.md Task 1).
- *
- * Covers:
- *  - Bare 'd' keydown does NOT toggle the panel
- *  - 'd' while target is HTMLInputElement / HTMLTextAreaElement / HTMLSelectElement does NOT toggle
- *  - 'd' while target.isContentEditable is true does NOT toggle
- *  - Ctrl+D toggles the panel and calls preventDefault
- *  - Cmd+D (metaKey) toggles the panel and calls preventDefault
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import DebugPanel from './DebugPanel.vue';
@@ -43,8 +33,6 @@ describe('DebugPanel shortcut guard', () => {
   });
 
   function isExpanded(): boolean {
-    // The floating toggle tab was removed (the panel is now opened from the Dev
-    // header / Ctrl+D); read the open state from the root panel's `expanded` class.
     return (wrapper.element as HTMLElement).classList.contains('expanded');
   }
 
@@ -123,11 +111,9 @@ describe('DebugPanel shortcut guard', () => {
   });
 
   it('Ctrl+D on an already-open panel closes it', async () => {
-    // First Ctrl+D opens
     window.dispatchEvent(makeKeyEvent('d', { ctrlKey: true }));
     await wrapper.vm.$nextTick();
     expect(isExpanded()).toBe(true);
-    // Second Ctrl+D closes
     window.dispatchEvent(makeKeyEvent('d', { ctrlKey: true }));
     await wrapper.vm.$nextTick();
     expect(isExpanded()).toBe(false);

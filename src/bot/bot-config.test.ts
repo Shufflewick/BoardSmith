@@ -1,8 +1,3 @@
-/**
- * The bot module's configuration surface: `parseBotLevel` (what `--bot <level>`
- * on the CLI turns into) and the `DEFAULT_CONFIG` / `DIFFICULTY_PRESETS` pair
- * every bot is built from.
- */
 import { describe, it, expect } from 'vitest';
 import { parseBotLevel, DEFAULT_CONFIG, DIFFICULTY_PRESETS, MAX_BOT_ITERATIONS } from './index.js';
 
@@ -17,8 +12,6 @@ describe('parseBotLevel', () => {
   });
 
   it('rejects an unrecognised name instead of quietly playing at medium', () => {
-    // `expert` is the one people actually type: it reads like a fourth preset
-    // and used to degrade to medium without a word.
     expect(() => parseBotLevel('expert')).toThrow(/expert/);
     expect(() => parseBotLevel('expert')).toThrow(/easy, medium, hard/);
     expect(() => parseBotLevel('impossible')).toThrow();
@@ -55,11 +48,7 @@ describe('parseBotLevel', () => {
 
 describe('DEFAULT_CONFIG', () => {
   it('supplies every field a preset leaves out', () => {
-    // This is what makes DEFAULT_CONFIG load-bearing: `easy` and `medium`
-    // declare no `async`, and `easy`/`medium` declare no `parallel`, so a bot
-    // built from a preset only gets a complete config because the default fills
-    // the gaps. A field silently dropped from the default would leave the bot
-    // constructor reading `undefined`.
+    // Presets omit async and parallel, so a preset bot's config is complete only because the default fills the gaps.
     for (const [level, preset] of Object.entries(DIFFICULTY_PRESETS)) {
       const merged = { ...DEFAULT_CONFIG, ...preset };
       for (const key of Object.keys(DEFAULT_CONFIG) as Array<keyof typeof DEFAULT_CONFIG>) {

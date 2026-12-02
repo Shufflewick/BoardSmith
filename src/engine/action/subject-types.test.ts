@@ -1,12 +1,3 @@
-/**
- * WHAT A VERB IS ABOUT (#1640).
- *
- * A game declares its subject types once (a pack, a unit type) and a pick says
- * only which thing its value is. Each candidate row then carries the thing it
- * is, keyed and labelled by the type, so every action names one thing the same
- * way, and `subjectIndex` inverts the first-pick lists into "which verbs take
- * which thing".
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Action, actionStep, subjectType, eitherSubject, subjectIndex } from '../index.js';
 import { buildActionMetadata } from '../element/action-metadata.js';
@@ -30,7 +21,6 @@ const PACKS = subjectType<Pack>({
 const SQUARES = subjectType<[number, number]>({ name: 'Squares', onBoard: true, key: ([x, y]) => `${x},${y}`, label: ([x, y]) => `${x}, ${y}` });
 const BUILDINGS = subjectType<Building>({ name: 'Buildings', onBoard: true, label: (building) => building.name! });
 
-/** One pack is `pack.id` in one action and `fielded:<id>` in another; the type keys both the same. */
 const fielded = PACKS.of((token: string, ctx) => ctx.game.getElementById(Number(token.slice('fielded:'.length))) as Pack);
 
 function makeGame() {
@@ -56,7 +46,6 @@ function makeGame() {
       .execute(() => {}),
     Action.create<PackGame>('rename').enterText('name', { subject: UNIT_TYPES }).execute(() => {}),
     Action.create<PackGame>('inspect').about(PACKS, (ctx) => [ctx.game.first(Pack, 'lancers')!]).execute(() => {}),
-    // A thing that is itself a list is one thing (#1640 review F9).
     Action.create<PackGame>('survey').about(SQUARES, (): [number, number][] => [[3, 4]]).execute(() => {}),
   );
   game.setFlow({ root: actionStep({ actions: ['movePack', 'sellPack', 'buyPack', 'rally', 'deploy', 'rename', 'inspect', 'survey'] }) });
@@ -237,7 +226,6 @@ describe('subjectIndex: which verbs take which thing', () => {
 
   it('takes an action off the action list only when its first pick is on-board things, each row a different one', () => {
     const { result } = index();
-    // buyPack's unit types are not on the board; rally's two kinds are both on it.
     expect([...result.listedUnderThings].sort()).toEqual(['movePack', 'rally', 'sellPack']);
   });
 

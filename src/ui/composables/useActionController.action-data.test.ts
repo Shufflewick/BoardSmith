@@ -1,26 +1,4 @@
 // @vitest-environment jsdom
-/**
- * BUG-017 / BUG-012, client half — an action's `ActionResult.data` must reach the
- * board no matter which transport ran the action.
- *
- * `src/session/action-result-data-propagation.test.ts` proves the value survives
- * the engine, the runner, the session, the ops envelope and the dev-host
- * whitelist. It stops at the op boundary. THIS file starts there: it wires the
- * REAL `useActionController` to `executeOp` + `shapeResult` — the exact functions
- * a host calls — and asserts on what a board component can actually read.
- *
- * That boundary is where the fix was initially incomplete. `execute()` returns
- * its `ControllerActionResult` verbatim, so single-step actions looked fine. A pick-driven
- * action (a held follow-up) completes INSIDE `fill()`,
- * usually from an ActionPanel click no board code called, so there is no caller
- * to return to: the controller has to publish the result, and it did not. The
- * board got `undefined` with the action point already spent — the original
- * BUG-017 symptom, one layer above where the report looked.
- *
- * Nothing here is a stub. `actionMetadata` is the engine's own metadata as it
- * arrives in the player view, and the follow-up arrives in the action's reply
- * as a host sends it.
- */
 
 import { describe, it, expect } from 'vitest';
 import { ref, nextTick } from 'vue';
@@ -48,10 +26,6 @@ async function flush(n = 6): Promise<void> {
   }
 }
 
-/**
- * Two ways to reach an `execute()`: no selections, and a held follow-up
- * (server-routed per step). `chart` is refused for a sector it does not offer.
- */
 class ReportingGame extends Game<ReportingGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -114,11 +88,6 @@ interface PlayerView {
   state?: { actionMetadata?: Record<string, EnrichedActionMetadata> };
 }
 
-/**
- * A host, built the way a real one is: it holds the snapshot + pending state
- * between ops and shapes each response through the dev-host whitelist, then
- * hands the controller exactly what a board would receive.
- */
 function createHost() {
   let snapshot: unknown = null;
   let pendingState: Record<string, unknown> | null = null;
@@ -127,12 +96,9 @@ function createHost() {
   const actionMetadata = ref<Record<string, EnrichedActionMetadata> | undefined>(undefined);
 
   function absorb(result: OpResultFor<'start' | 'action' | 'selectionStep'>): void {
-    // A refused op changed nothing: the host keeps what it holds.
     if (!result.success) return;
     snapshot = result.snapshot;
-    // `pendingState` is cleared (to null) by the op that completes the action,
-    // and only a selection step leaves one behind — absorbing it on every op
-    // is what keeps the next op well-formed.
+    // Only a selection step leaves pendingState behind; absorbing it on every op keeps the next op well-formed.
     pendingState = 'pendingState' in result ? result.pendingState : null;
 
     const views = result.playerViews as PlayerView[];
@@ -206,8 +172,6 @@ function createController(host: ReturnType<typeof createHost>) {
     playerSeat: ref(1),
     fetchPickChoices: host.fetchPickChoices,
     pickStep: host.pickStep,
-    // Off: the point is to observe each transport deliberately, not to have the
-    // controller auto-fill a sole choice and pick the transport for us.
     autoFill: false,
   });
 }
@@ -241,15 +205,12 @@ describe('BUG-017 — an action result reaches the board on every transport', ()
     await controller.execute('survey', {});
     await flush();
 
-    // Proof the routing under test is the server one: the follow-up is held on the server.
     expect(controller.currentAction.value).toBe('scout');
     expect(controller.pendingOnServer.value).toBe(true);
 
     const filled = await controller.fill('sector', 'b2');
     expect(filled).toEqual({ valid: true });
 
-    // The action ran on the server (single selection => that step completed it),
-    // so its return value has to arrive here or it arrives nowhere.
     expect(controller.lastActionResult.value?.action).toBe('scout');
     expect(controller.lastActionResult.value?.seat).toBe(1);
     expect(controller.lastActionResult.value?.result.success).toBe(true);
@@ -268,8 +229,7 @@ describe('BUG-017 — an action result reaches the board on every transport', ()
     await controller.execute('viewMap', {});
     const second = controller.lastActionResult.value;
 
-    // Value-identical results — a ref holding the same object would not re-fire
-    // a watcher, and the second map recall would silently not render.
+    // A ref holding the same object would not re-fire a watcher, so the second recall must be a new object.
     expect(second).toEqual(first);
     expect(second).not.toBe(first);
   });

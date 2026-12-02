@@ -1,11 +1,3 @@
-/**
- * A seat's in-progress multi-step selection survives the host's process dying
- * (#320, ShufflewickPub #511).
- *
- * A platform restores a host from what its `persist` adapter wrote, on a fresh
- * process. Everything below drives the REAL engine through `executeOp` and
- * JSON-round-trips the persisted state, the way a Durable Object's storage does.
- */
 import { describe, it, expect } from 'vitest';
 import { executeOp } from './stateless-ops.js';
 import {
@@ -15,7 +7,7 @@ import {
   type SnapshotSessionAdapters,
 } from './snapshot-session-host.js';
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
-// A pick-by-pick action whose picks live ONLY in the pending state.
+// This action's picks live only in the pending state, which is what must survive the restart
 import { pickCollectDefinition as collectDef } from './testing/fixtures/pick-collect-fixture.js';
 import { succeeded } from './op-result.test-helper.js';
 import type { SeatPendingAction } from './types.js';
@@ -30,7 +22,6 @@ function makeAdapters(extra: Partial<SnapshotSessionAdapters> = {}) {
     playerCount: options.playerCount,
     executeOp: (snap, pend, op) => executeOp(collectDef, options, snap, pend, op),
     push: () => {}, record: ({ players: views }) => broadcasts.push(views),
-    // What a Durable Object's storage hands back: a JSON round trip.
     persist: (state) => {
       persisted.push(JSON.parse(JSON.stringify(state)) as SnapshotHostState);
     },
@@ -44,7 +35,6 @@ function makeHost(extra: Partial<SnapshotSessionAdapters> = {}) {
   return { host: new SnapshotSessionHost(adapters), ...rest };
 }
 
-/** A fresh process's host, built from what storage handed back. */
 function restoredHost(state: HostRestore) {
   const { adapters, ...rest } = makeAdapters();
   return { host: SnapshotSessionHost.restore(adapters, state), ...rest };
@@ -78,7 +68,6 @@ describe('SnapshotSessionHost restores in-progress selections (#320)', () => {
     await first.host.start();
     expect((await pick(first.host, 'first', 'p1')).success).toBe(true);
 
-    // The process dies. A fresh host is built from storage alone.
     const stored = first.persisted.at(-1)!;
     const second = restoredHost({ ...stored, botSeats: [] });
 
@@ -144,7 +133,6 @@ describe('SnapshotSessionHost restores in-progress selections (#320)', () => {
     });
     expect(refused.success).toBe(false);
 
-    // The refusal changed nothing: no save, and the selection stands in both.
     expect(first.persisted.length).toBe(saves);
     expect(first.host.durableState().pendingStates).toEqual(saved);
   });

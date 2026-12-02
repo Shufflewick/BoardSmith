@@ -1,18 +1,3 @@
-/**
- * A move a bot can offer but cannot resolve (#31).
- *
- * MCTS builds its sandbox from the bot's OWN seat's redacted view — right, a
- * bot must search what it can know — but a move's `execute()` often needs the
- * very state redaction removed. With no way to say so, a game had two options
- * and both were bad: let `execute()` throw an ordinary error, which logs a
- * stack PER ROLLOUT (198 MB in 15 seconds on the reporting game) while the
- * search silently collapses to whatever moves happen not to touch hidden
- * state; or fabricate the missing state, which is the engine's own documented
- * anti-pattern applied one layer too late.
- *
- * `NotSimulableError` is neither: the move is dropped from the search, nothing
- * is logged, and no value is invented.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   Game,
@@ -33,11 +18,6 @@ import { createBot } from './index.js';
 class Token extends Piece<FogGame, Player> {}
 class Zone extends Space<FogGame, Player> {}
 
-/**
- * The world is a function of one root scalar the seat cannot see. `travel`
- * enumerates fine — the seat's own view carries its options — but resolving one
- * needs the map.
- */
 class FogGame extends Game<FogGame, Player> {
   mapSeed: number | undefined = 7;
   zone!: Zone;

@@ -1,20 +1,3 @@
-/**
- * #214: A VITE CONFIG RESTART MUST NOT COST THE DEV HOST ITS SOCKET.
- *
- * Editing `vite.config.ts` while `boardsmith dev` runs makes Vite build a
- * SECOND server and `Object.assign` it over the first. When Vite owned the
- * HTTP server, the old one was closed with it and an `upgrade` listener
- * registered at startup was gone: pages still loaded while every world/game
- * socket hung unanswered. The host now owns the HTTP server (#382), and these
- * hold that its socket and Vite's HMR both survive a restart.
- *
- * #382: A VITE THAT OWNS THE HTTP SERVER REGISTERS PROCESS HANDLERS. On SIGTERM,
- * and when stdin ends, it closed itself and exited the process before the
- * host's teardown finished. `serveVite` leaves the process's signals alone.
- *
- * These run a REAL Vite server and a REAL restart, because the whole bug lives
- * in what Vite does to itself.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createConnection } from 'node:net';
@@ -46,7 +29,6 @@ afterEach(async () => {
   dir = null;
 });
 
-/** Open a socket at the claimed path and resolve with what the host received. */
 function connect(port: number, headers?: Record<string, string>): Promise<string> {
   return new Promise((resolve, reject) => {
     const socket = new WsClient(`ws://127.0.0.1:${port}${TEST_WS_PATH}`, { headers });
@@ -66,7 +48,6 @@ function connect(port: number, headers?: Record<string, string>): Promise<string
   });
 }
 
-/** Serve an empty project through `serveVite`, with one claimed socket path. */
 async function serveEmpty(
   onConnection: Parameters<typeof claimWebSocketPath>[1],
   config: Pick<InlineConfig, 'server' | 'preview' | 'plugins'> = {},
@@ -98,7 +79,6 @@ describe('a dev host socket survives what Vite does on restart (#214)', () => {
 
     expect(await connect(port)).toBe('hello 1');
 
-    // Exactly what `vite.config.ts changed, restarting server...` runs.
     await served.vite.restart();
 
     expect(await connect(port)).toBe('hello 2');
@@ -108,7 +88,7 @@ describe('a dev host socket survives what Vite does on restart (#214)', () => {
     const { served, port } = await serveEmpty((socket) => socket.send('ours'));
     await served.vite.restart();
 
-    // Vite's own HMR socket, which a `{ server }` attachment would have stolen.
+    // Vite's own HMR socket, which a { server } attachment would have stolen.
     const hmr = await new Promise<boolean>((resolve) => {
       const socket = new WsClient(`ws://127.0.0.1:${port}/`, 'vite-hmr');
       const timer = setTimeout(() => {
@@ -152,12 +132,11 @@ describe('a dev host socket answers only pages it served (#719)', () => {
     expect(await connect(port, { Host: named, Origin: `http://${named}` })).toBe('ours');
   }, 30000);
 
-  // Vite also allows a string server.host, server.hmr.host, preview.host and server.origin's hostname (#941).
   it.each<[string, Pick<InlineConfig, 'server' | 'preview' | 'plugins'>]>([
     ['server.host', { server: { host: 'den.table.example' } }],
     ['server.origin', { server: { origin: 'http://den.table.example:9999' } }],
     ['preview.host', { preview: { host: 'den.table.example' } }],
-    // serveVite replaces the inline server.hmr, so a game's hmr.host arrives merged from its own config, as here.
+    // serveVite replaces the inline server.hmr, so a game's hmr.host arrives merged from its own config.
     ['server.hmr.host', { plugins: [{ name: 'game-config', config: () => ({ server: { hmr: { host: 'den.table.example' } } }) }] }],
   ])('accepts the host name the project names in %s', async (_option, config) => {
     const { port } = await serveEmpty((socket) => socket.send('ours'), config);
@@ -207,13 +186,6 @@ describe('a served Vite that is told not to watch watches nothing (#1594)', () =
   }, 30000);
 });
 
-/**
- * #979: A PAGE STILL CONNECTED WHEN THE HOST STOPS.
- *
- * `ws` closes no client when its server closes, and an upgraded socket is not
- * one of the connections `closeAllConnections` ends, so a page whose socket was
- * open kept the HTTP server's `close()` from finishing.
- */
 describe('a dev host stops with a page still connected (#979)', () => {
   it('closes the page\'s socket and the HMR socket, and the HTTP server finishes closing', async () => {
     const { port } = await serveEmpty(() => {});
@@ -230,7 +202,6 @@ describe('a dev host stops with a page still connected (#979)', () => {
     const hmrClosed = closed(hmr);
     const stop = stopServed!;
     stopServed = null;
-    // Rejects naming what is still open when a close never finishes.
     await expect(stop()).resolves.toBeUndefined();
     await pageClosed;
     await hmrClosed;
@@ -240,7 +211,6 @@ describe('a dev host stops with a page still connected (#979)', () => {
 describe('a dev host stops with an upgraded socket no listener took (#1304)', () => {
   it('ends that socket too, and the HTTP server finishes closing', async () => {
     const { port } = await serveEmpty(() => {});
-    // An upgrade to a path nothing claims: neither our sockets nor Vite's HMR completes or ends it.
     const raw = createConnection({ port, host: '127.0.0.1' });
     await new Promise<void>((resolve) => raw.once('connect', () => resolve()));
     raw.write('GET /nobody-claims-this HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
@@ -251,13 +221,11 @@ describe('a dev host stops with an upgraded socket no listener took (#1304)', ()
     process.stderr.write(`DBG destroyed before stop: ${raw.destroyed}\n`);
     const stop = stopServed!;
     stopServed = null;
-    // Rejects naming what is still open when a close never finishes.
     await expect(stop()).resolves.toBeUndefined();
     await ended;
   }, 30000);
 });
 
-/** Serve a page with Vite, answering {@link DEV_HOST_ALIVE_PATH} as the dev host does; answers its port. */
 async function servedAlive(): Promise<number> {
   dir = tempTree('bs-dev-alive-');
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title>');
@@ -280,7 +248,7 @@ async function servedAlive(): Promise<number> {
   return port;
 }
 
-/** Rules that keep their worker busy while they load, as a loaded machine does (#885). */
+// Rules that keep their worker busy while loading, as a loaded machine does (#885).
 const RULES_BUSY_LOADING = [
   "import { Game, Player } from 'boardsmith';",
   'const until = Date.now() + 1_000;',
@@ -322,13 +290,6 @@ describe('the dev host says it is answering (#609)', () => {
   }, 60_000);
 });
 
-/**
- * #201 / #343: ONE WAY A SAVED RULES FILE REACHES THE HOST, FOR BOTH ROADS.
- *
- * The browser gets an author's edit through Vite; the host only ever gets it
- * through this watcher. It runs a REAL Vite watcher over a REAL file write,
- * because "the host never heard about the save" is the whole of the bug.
- */
 describe('a rules edit reloads the rules on the server (#201, #343)', () => {
   async function watchedProject() {
     dir = tempTree('bs-dev-rules-watch-');
@@ -340,26 +301,14 @@ describe('a rules edit reloads the rules on the server (#201, #343)', () => {
       root: dir,
       configFile: false,
       logLevel: 'silent',
-      // Polled, because a native file-event stream can start late on a loaded
-      // machine and drop the one write a test makes. What is under test is what
-      // the host does with a change event, not how the OS delivers one.
+      // Polled: native file events can start late on a loaded machine and drop the one write a test makes.
       server: { port: 0, host: '127.0.0.1', open: false, watch: { usePolling: true, interval: 50 } },
     });
     await vite.listen();
     return { root: dir, rulesDir, server: vite };
   }
 
-  /**
-   * Resolve once the watcher has compared `file` against a first look at it (#625).
-   *
-   * The polling watcher lists a file at once but takes its first stat later, on
-   * Node's thread pool. A write that lands before that stat becomes the file's
-   * starting state and is never reported, so a test that made it waits forever;
-   * a starved machine holds that stat back long enough to lose the write. So
-   * touch the file until the watcher reports a touch. Each touch sets the
-   * modified time to the same past instant, which the watcher reports only as
-   * `raw`, never as a `change`, so nothing reloads.
-   */
+  // Touch until the watcher reports one: a write before its first stat is never reported (#625).
   function polled(server: ViteDevServer, file: string): Promise<void> {
     const past = new Date(2000, 0, 1);
     return new Promise((resolve) => {
@@ -374,7 +323,6 @@ describe('a rules edit reloads the rules on the server (#201, #343)', () => {
     });
   }
 
-  /** Hear `rulesDir` the way `boardsmith dev` does, reloading through a queue made of `reload`. */
   function watch(
     server: ViteDevServer,
     rulesDir: string,
@@ -384,7 +332,6 @@ describe('a rules edit reloads the rules on the server (#201, #343)', () => {
     reloadOnRulesEdit({ vite: server, rulesDir, cwd: root, queue: createRulesReloadQueue({ ...reload, tell: () => {} }) });
   }
 
-  /** Resolves on the next call of the returned function, with its argument. */
   function nextCall<T>() {
     let settle: (value: T) => void = () => {};
     const called = new Promise<T>((resolve) => (settle = resolve));
@@ -463,7 +410,6 @@ describe('a rules edit reloads the rules on the server (#201, #343)', () => {
     writeFileSync(join(rulesDir, 'index.ts'), 'export const version = 2;');
     await first.called;
     writeFileSync(join(rulesDir, 'other.ts'), 'export const other = 2;');
-    // The second save waits for the first reload, however long it takes.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(events).toEqual(['start 1']);
     release();
@@ -475,7 +421,6 @@ describe('a rules edit reloads the rules on the server (#201, #343)', () => {
 });
 
 describe('only a change inside the rules folder reloads the rules (#1053)', () => {
-  /** The files `reloadOnRulesEdit` hands the queue, for each change the watcher reports. */
   function savedFor(rulesDir: string, changes: string[]): string[] {
     const watcher = Object.assign(new EventEmitter(), { add: () => watcher });
     const saved: string[] = [];

@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE SEAT STRIP CARRIES A GAME'S PER-SEAT CONTENT UNDER EACH TOKEN (#1513).
- *
- * The collapsed panel (desktop rail, phone strip) drew only tokens, so a number a
- * player needs at a glance (HP) vanished with the panel. `#player-strip-extra`
- * renders under every seat's token, reachable by assistive tech, and outside the
- * live region so a changing number does not re-read the status sentence.
- */
 import { describe, it, expect } from 'vitest';
 import { h } from 'vue';
 import { mount } from '@vue/test-utils';

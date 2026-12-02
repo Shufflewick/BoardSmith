@@ -1,13 +1,3 @@
-/**
- * #539: `boardsmith/world` EXPORTS AN EXPLICIT LIST, AND THIS PINS IT.
- *
- * The barrel was sixteen `export *` lines, so every helper in those modules
- * was public whether a host needed it or not. It now names each export, and
- * this test fails when a type is added to or removed from the public surface
- * without being added to or removed from the list below -- so widening the
- * surface is a decision somebody made, not a side effect of exporting a helper
- * for in-package use. Runtime names are pinned by the contract's surface hash.
- */
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';

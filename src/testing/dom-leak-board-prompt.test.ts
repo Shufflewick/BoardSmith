@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `assertNoHiddenInfoLeak` SCANS THE PROMPT A BOARD SETS (#564).
- *
- * A table board can replace the action bar's prompt with `setBoardPrompt`, and
- * GameShell shows that text to the seat. So a prompt is a surface hidden
- * information can leak through, even when the board's own markup is clean.
- * `renderAsSeat` records the last prompt the board set, and the scan checks it.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, onMounted, type PropType } from 'vue';
 import { collectCards, makeSecretHandGame, type ViewNode } from './dom-leak.test-helper.js';
@@ -14,11 +6,6 @@ import { assertNoHiddenInfoLeak, preloadSeatRenderer } from './dom-leak.js';
 
 await preloadSeatRenderer();
 
-/**
- * A board whose markup shows only the redacted view, and which sets the given
- * prompts in order once mounted. `fullTree` is the unredacted tree a careless
- * board might read a prompt from.
- */
 function promptingBoard(prompts: (fullTree: ViewNode) => Array<string | null>) {
   return defineComponent({
     name: 'PromptingBoard',
@@ -43,7 +30,6 @@ function promptingBoard(prompts: (fullTree: ViewNode) => Array<string | null>) {
   });
 }
 
-/** The other seat's secret card's rank, read from the unredacted tree. */
 function opponentRank(fullTree: ViewNode): string {
   const card = collectCards(fullTree).find((node) => node.name === '2-secret-card') as
     | (ViewNode & { attributes?: { rank?: string } })

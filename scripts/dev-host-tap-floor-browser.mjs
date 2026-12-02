@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * ON A PHONE, EVERY DEV HOST CONTROL TAKES A 44PX TAP (#1668).
- *
- * #1611 gave the shell's controls a 44px target on a coarse pointer (WCAG 2.5.5,
- * Apple's 44pt); the `boardsmith dev` page's own chrome around the game frame is
- * held to the same floor here. On a touch phone at 390x844 and 844x390, in
- * Chromium and WebKit, every control of the outer page a tap can reach is at
- * least 44px each way: in the bar, with the seat menu open, with the … menu open
- * (the compact tier's alone), with table setup open, and on the lobby the seat
- * menu goes back to. The sample declares a game option and a player option of
- * every type, so the lobby and table setup draw a select, a number, a checkbox
- * and a radio; a checkbox or radio's target is the label around it, and the
- * glyph itself keeps its own size rather than being stretched to 44px.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/dev-host-tap-floor-browser.mjs`.
- */
 import { assert, check, onEachPhone, runBrowserRegression, step, summarise } from './browser-harness.mjs';
 
 const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])';
@@ -25,7 +8,6 @@ const OPTION_TYPES = `
     { "id": "variant", "type": "select", "label": "Variant", "choices": [{ "value": "standard", "label": "Standard" }, { "value": "speed", "label": "Speed" }], "default": "standard" },
     { "id": "jokers", "type": "boolean", "label": "Jokers", "default": false }`;
 
-/** The sample's own boardsmith.json, with a game option and a player option of every type. */
 const BOARDSMITH_JSON = `{
   "name": "table-fixture",
   "backend": "table",
@@ -44,11 +26,6 @@ const BOARDSMITH_JSON = `{
 }
 `;
 
-/**
- * How many controls of the dev host page a tap on their centre reaches, and each of
- * those under 44px either way, as a line naming it; and each checkbox or radio
- * drawn past 24px, a glyph stretched to the floor rather than its label grown.
- */
 function measure(page) {
   return page.locator('.dev-host').evaluate((host, controls) => {
     const doc = host.ownerDocument;
@@ -70,7 +47,6 @@ function measure(page) {
   }, CONTROLS);
 }
 
-/** Hold every reachable dev host control to 44px in `state`. */
 async function checkTaps(page, state, size) {
   const found = await step(`measuring the dev host's controls with ${state} at ${size}`, () => measure(page));
   await check(`every dev host control takes a 44px tap with ${state} at ${size}`, () => {
@@ -82,14 +58,12 @@ async function checkTaps(page, state, size) {
   });
 }
 
-/** Open a state with `open`, hold the page to the check in it, and leave it with `close`. */
 async function inState(page, size, state, { open, close }) {
   await step(`opening ${state} at ${size}`, open);
   await checkTaps(page, state, size);
   await step(`closing ${state} at ${size}`, close);
 }
 
-/** The bar's own table setup toggle, hidden on the compact tier; a click through the DOM because driving is not under test. */
 const toggleTableSetup = () => document.querySelector('.dev-chrome__bar-wide [data-testid="table-setup-toggle"]').click();
 
 const seated = (page) => page.locator('[data-testid="seat-switcher"]').waitFor({ timeout: 60_000 });
@@ -109,7 +83,6 @@ await runBrowserRegression({ script: 'dev-host-tap-floor-browser.mjs', engines: 
           await page.locator('#dev-seat-menu').waitFor({ state: 'detached' });
         },
       });
-      // The … menu is the compact tier's alone.
       if (page.viewportSize().width < 640) {
         await inState(page, size, 'the … menu open', {
           open: async () => {

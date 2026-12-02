@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1733: a game marks each seat card with that player's colour, through a fixed
- * set of treatments BoardSmith draws itself (`playerColorMarks`), never CSS of
- * the game's own: a stripe down the card's edge, and the name in the player's
- * colour when it reads on the card, else in the normal text colour.
- */
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -27,7 +21,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Mounts the panel on a ground of `background`, which jsdom computes like a browser. */
 async function mountOn(background: string, props: Record<string, unknown> = {}) {
   const ground = document.createElement('div');
   ground.style.backgroundColor = background;
@@ -69,7 +62,6 @@ describe('playerColorMarks (#1733)', () => {
   });
 
   it('judges the card on its translucent layers over the ground, as drawn', async () => {
-    // Yellow is unreadable on white but reads on a dark ground, even under a light veil.
     const { wrapper } = await mountOn('rgb(18, 20, 23)', { playerColorMarks: ['name'] });
     (wrapper.element as HTMLElement).style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
     document.documentElement.setAttribute('data-theme', 'dark');

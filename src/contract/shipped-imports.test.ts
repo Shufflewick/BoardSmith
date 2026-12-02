@@ -1,24 +1,3 @@
-/**
- * EVERY PACKAGE A SHIPPED FILE IMPORTS IS ONE AN INSTALL OF BOARDSMITH PROVIDES (#380).
- *
- * Inside this checkout every devDependency is installed, so a shipped file can
- * import one and nothing here notices. An install of `boardsmith` into a game
- * gets only `dependencies` (and whatever `peerDependencies` the game supplies),
- * so the same import is a module-not-found error at the first command. That is
- * how the CLI came to import `typescript` while declaring it only as a
- * devDependency.
- *
- * What counts as shipped is what `npm pack` would publish, asked of npm itself,
- * so `files` in package.json and any negation in it are read the way npm reads
- * them. `dist/` is the one exception: it is build output that may be missing or
- * stale in a checkout, so instead of reading whatever sits there, the CLI bundle
- * is built fresh in memory with the options `boardsmith pack` uses and its
- * external imports are checked.
- *
- * Type-only imports count. This package ships TypeScript source and a game's own
- * `vue-tsc` compiles it, so a type import of an undeclared package is an error
- * in every game.
- */
 import { describe, it, expect } from 'vitest';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
@@ -32,32 +11,24 @@ import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { npmPackedFiles } from '../cli/lib/npm-packed-files.js';
 import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
 
-// Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
+// Links the files this check reads, so `vitest run --changed` runs it when only one changes (#1504).
 import.meta.glob(['/src/**/*.{ts,vue,js,mjs}', '!**/*.test.ts', '!**/*.test.mjs', '!**/*.test-helper.mjs', '/bin/boardsmith.js']);
 
-// Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
+// Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
 import.meta.glob('../cli/lib/sim-workers.ts');
 
 interface PackageJson {
   readonly name: string;
   readonly dependencies: Record<string, string>;
   readonly peerDependencies: Record<string, string>;
-  /** Package-internal `#` specifiers, each mapping conditions to a file in this package. */
   readonly imports?: Record<string, Record<string, string>>;
 }
 
-/** One shipped file importing one package an install does not provide. */
 interface UndeclaredImport {
   readonly file: string;
   readonly specifier: string;
 }
 
-/**
- * Imports that ARE undeclared, and why no install ever reaches them.
- *
- * Each entry must still match a real import (a test below says so), so one
- * cannot outlive the code it excuses.
- */
 const REACHED_ONLY_IN_THIS_CHECKOUT: readonly (UndeclaredImport & { readonly why: string })[] = [
   {
     file: 'bin/boardsmith.js',
@@ -73,19 +44,15 @@ const DECLARED = new Set([
   ...Object.keys(PACKAGE_JSON.peerDependencies),
 ]);
 
-/** The package a bare specifier names, or null for anything that is not a package. */
 function packageOf(specifier: string): string | null {
   if (specifier.startsWith('.') || specifier.startsWith('/')) return null;
-  // `#testing/...`: answered by this package's own "imports", checked below (#411).
   if (specifier.startsWith('#')) return null;
-  // `node:fs`, and Vite's `virtual:` modules, which the CLI's own dev-host plugin serves.
   if (/^[a-z]+:/.test(specifier)) return null;
   const parts = specifier.split('/');
   const name = specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
   return builtinModules.includes(name) ? null : name;
 }
 
-/** Every module specifier a source file names: static, dynamic, `require`, and type references. */
 function specifiersOf(file: string): string[] {
   let source = readFileSync(join(REPO_ROOT, file), 'utf8');
   if (file.endsWith('.vue')) {
@@ -123,14 +90,9 @@ const SHIPPED_SOURCE = SHIPPED.filter(
 const SOURCE_FINDINGS = SHIPPED_SOURCE.flatMap((file) => undeclared(file, specifiersOf(file)));
 
 const bundle = await build({ ...cliBuildOptions(REPO_ROOT), write: false, metafile: true });
-/** Every file the CLI build emits, relative to the package root: the bundle, each worker entry (#401) and the vitest reporter (#429). */
 const BUILT = Object.keys(bundle.metafile.outputs);
 
-/**
- * What npm would publish of a package whose `dist/` holds exactly what the CLI
- * build emits. Asked in a copy, because this checkout's `dist/` may be missing
- * or stale.
- */
+// Asked in a copy, because this checkout's dist/ may be missing or stale.
 const builtPackage = tempTree('bs-shipped-built-');
 copyFileSync(join(REPO_ROOT, 'package.json'), join(builtPackage, 'package.json'));
 for (const output of bundle.outputFiles) {
@@ -140,17 +102,11 @@ for (const output of bundle.outputFiles) {
 }
 const PUBLISHED_BUILD = npmPackedFiles(builtPackage);
 
-/** How many times `source` starts a worker thread, and how many of those run inline source (`eval: true`) rather than a file. */
 const workerStarts = (source: string) => ({
   all: source.match(/\bnew Worker\(/g)?.length ?? 0,
   inline: source.match(/\beval: true\b/g)?.length ?? 0,
 });
 
-/**
- * Shipped source files that start a worker thread from a file. A worker that
- * runs inline source needs no file of its own (`boardsmith simulate`'s workers
- * import the rules bundle the run builds, #556).
- */
 const WORKER_HOSTS = SHIPPED_SOURCE.filter((file) => {
   const starts = workerStarts(readFileSync(join(REPO_ROOT, file), 'utf8'));
   return starts.all > starts.inline;
@@ -242,11 +198,6 @@ describe('the published package imports only what an install provides (#380)', (
   });
 });
 
-/**
- * A worker thread runs a file of its own, which the CLI bundle cannot contain.
- * Each is built beside `dist/cli.js` from `WORKER_ENTRIES` and published with
- * it, or the command that starts it crashes in every install (#401).
- */
 describe('the published package carries every worker the CLI starts (#401)', () => {
   it('builds each worker entry beside the CLI bundle', () => {
     expect(BUILT).toContain(CLI_OUTFILE);

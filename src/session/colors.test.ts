@@ -1,7 +1,3 @@
-/**
- * The option factory games declare player colours with. Its default is the
- * engine's own palette and names, so there is one player-colour list (#814).
- */
 import { describe, it, expect } from 'vitest';
 import { createColorOption, dealSeatColors, type ColorOptionDefinition } from './colors.js';
 import { DEFAULT_COLOR_PALETTE } from '../engine/index.js';

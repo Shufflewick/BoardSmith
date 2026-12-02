@@ -1,47 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE BROWSER REGRESSION FOR AN ORDERED, REPEATABLE LIST (#249, #252).
- *
- * `orderedList` is the one selection shape whose whole point is invisible to a
- * component test: that the SEQUENCE a player builds -- with the same identity in
- * it twice, and an entry pulled back out of the middle of it -- is the sequence
- * the resolver is handed. Every layer of that has its own green test and none of
- * them can see the next: the panel's mounted tests drive a stub controller, the
- * controller's tests drive no socket, and the executor's tests are handed an
- * array nobody assembled by pressing anything.
- *
- * So this drives the whole road, once, for real: Chromium, the real `boardsmith
- * dev` world chrome, the real `world.html` in the real iframe, a real WebSocket
- * to a real world host over a real store, real offers enumerated from real
- * partitions, and the world's OWN STATE read back at the end -- which is the only
- * place the resolver's argument can be observed rather than asserted about.
- *
- * It covers BOTH surfaces, because CLAUDE.md's rule is that they stay in parity:
- * the Action Panel's Add buttons, and a board click routed through
- * `useBoardInteraction` into the same shared controller draft. The second half
- * mixes them deliberately -- board, board, panel-remove, board -- because two
- * views of one draft is the claim, and a run that only ever touches one of them
- * could not tell a shared draft from two private ones.
- *
- * And it checks the two controls are REACHABLE (#167, #250, #252): the panel is
- * the keyboard and screen-reader surface and a custom board owns no commands of
- * its own, so an Add or a remove that cannot be tabbed to, named, or returned to
- * after it unmounts is a control those players do not have.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/ordered-list-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- *
- * ## The fixture is written here, not checked in
- *
- * A repair yard: four buildings, one of them condemned so the rules have a
- * reason to refuse a name outright, and a repair order of up to four entries in
- * which a building may legally appear more than once. It is generated into a temp
- * directory per run -- born at genesis, exercised once, removed when its host has
- * stopped -- for the reason `world-pick-bridge-browser.mjs` gives about its own:
- * a checked-in game project inside the library is a second thing to keep
- * compiling.
- */
 import {
   assert,
   check,
@@ -54,20 +11,6 @@ import {
   waitUntil,
 } from './browser-harness.mjs';
 
-// ── The fixture world ────────────────────────────────────────────────────────
-
-/**
- * A yard, four buildings and a repair order.
- *
- * The order takes between two and four ENTRIES, which is the difference from a
- * set: two repairs of one building satisfy "at least two". The spire is
- * condemned, so one of the four choices carries the rules' own refusal and a
- * repeat cannot smuggle it in.
- *
- * `repaired` is written by the resolver and by nothing else, joined in the order
- * the argument arrived. It is what the board reads back, and it is the only
- * honest place to observe what the handler was given.
- */
 const RULES = `import { Game, Player, Space } from 'boardsmith';
 import type { GameElement, GameOptions } from 'boardsmith';
 import type { GameDefinition } from 'boardsmith/session';
@@ -164,17 +107,6 @@ export const gameDefinition: GameDefinition = {
 };
 `;
 
-/**
- * The custom board: one button per candidate the bridge is offering, and the
- * sequence the world stored.
- *
- * The buttons are drawn from `validElements` and activated through
- * `triggerElementSelect`, which is the real board-click path -- the same one a
- * hex cell or a Lacuna planet takes -- so what this exercises is
- * `useBoardInteraction` into `useBoardActionBridge` into the shared draft, not a
- * shortcut of its own. A board that called `appendListEntry` directly would prove
- * nothing about the surface a game actually builds.
- */
 const BOARD = `import { computed, defineComponent, h } from 'vue';
 import { useBoardInteraction } from 'boardsmith/ui';
 
@@ -213,48 +145,28 @@ export default defineComponent({
 });
 `;
 
-// ── Reading the surface ──────────────────────────────────────────────────────
-
-/** Start `repair` from the action panel and wait for the Add buttons. */
 async function startRepair(page) {
   const surface = surfaceOf(page);
   await surface.locator('[data-bs-action="repair"]').click();
   await surface.locator('.ordered-list-add').first().waitFor({ timeout: 15_000 });
 }
 
-/** Press the Add button for one building. */
 async function addFromPanel(page, building) {
   await surfaceOf(page).locator('.ordered-list-add', { hasText: building }).click();
 }
 
-/**
- * Press an Add button the panel is REFUSING, and mean it.
- *
- * `force` skips Playwright's own actionability wait, which would otherwise sit
- * out the full timeout on an `aria-disabled` control. That wait is not the thing
- * under test: `v-disabled-reason` swallows the click in the capture phase, and
- * what these checks are about is that the gesture lands on the page and still
- * changes nothing.
- */
+// force skips Playwright's actionability wait, which would sit out the timeout on an aria-disabled control.
 async function pressRefusedAdd(page, building) {
   await surfaceOf(page)
     .locator('.ordered-list-add', { hasText: building })
     .click({ force: true });
 }
 
-/** Click one building ON THE BOARD, through `useBoardInteraction`. */
 async function clickOnBoard(page, building) {
   await surfaceOf(page).locator(`[data-fixture="board-${building}"]`).click();
 }
 
-/**
- * The numbered list as a player reads it: `['1. University', ...]`.
- *
- * The position and the label are separate spans with no whitespace between them,
- * so this joins them rather than reading the row's own text -- which would come
- * out as `1.University`, and would go on matching if the numbering vanished into
- * the label.
- */
+// Joined from its spans: the row's own text reads 1.University and would match even without numbering.
 async function entries(page) {
   return surfaceOf(page)
     .locator('.ordered-list-entry')
@@ -268,7 +180,6 @@ async function entries(page) {
     );
 }
 
-/** Wait for the list to hold exactly `expected`, then assert it does. */
 async function expectEntries(page, expected) {
   const seen = await waitUntil(
     () => entries(page),
@@ -281,12 +192,10 @@ async function expectEntries(page, expected) {
   );
 }
 
-/** What the count line says, e.g. `Added: 2/4`. */
 async function countLine(page) {
   return (await surfaceOf(page).locator('.ordered-list-count').textContent())?.trim();
 }
 
-/** Wait for the world's stored order to read exactly `expected`. */
 async function expectStoredOrder(page, expected) {
   const stored = surfaceOf(page).locator('[data-fixture="stored-order"]');
   const seen = await waitUntil(
@@ -297,17 +206,11 @@ async function expectStoredOrder(page, expected) {
   assert(seen === expected, `the world stored ${JSON.stringify(seen)} rather than ${JSON.stringify(expected)}`);
 }
 
-/** Submit the finished list with the panel's own Done. */
 async function submit(page) {
   await surfaceOf(page).locator('.ordered-list-choices .done-button').click();
 }
 
-/**
- * The `class` and `aria-label` of whatever holds the keyboard inside the frame.
- *
- * Read through the frame's own `document`, because `document.activeElement` in
- * the outer page is the iframe element itself.
- */
+// Read inside the frame: the outer page's activeElement is the iframe element itself.
 async function focusedInSurface(page) {
   return page.frameLocator('.world-dev__frame').locator(':focus').first().evaluate((el) => ({
     class: el.className,
@@ -316,10 +219,6 @@ async function focusedInSurface(page) {
   }));
 }
 
-// THE WHOLE RUN, IN THE HARNESS'S ORDER (#231). It checks the checkout is
-// installed, finds a Chromium or refuses, serves the fixture world, stops the
-// host before removing its project, and exits on what `driveThrough` reports --
-// so a temp world left behind by a crashed run is litter this cannot leave.
 await runBrowserRegression(
   {
     script: 'ordered-list-browser.mjs',
@@ -339,14 +238,8 @@ async function driveThrough({ launch, hostUrl }) {
   const browser = await launch();
 
   try {
-    // One page for the whole run, so `browser.newPage` rather than a context of
-    // its own: the world is persistent and every check below builds on the state
-    // the one before it left, which is also why the order they run in is the
-    // order they are written in.
+    // One page, checks in written order: the world is persistent and each check builds on the last one's state.
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    // The command as it leaves for the host: the wire is where a sequence would
-    // be silently deduplicated or sorted, and it is not a thing the surface can
-    // be asked about afterwards.
     const { sent } = recordWorldFrames(page);
     const commanded = () => sent.filter((frame) => frame.action === 'repair');
     await page.goto(hostUrl);
@@ -354,8 +247,6 @@ async function driveThrough({ launch, hostUrl }) {
     await startRepair(page);
 
     const surface = surfaceOf(page);
-
-    // ── 1. The ACTION PANEL's own Add buttons ────────────────────────────────
 
     await check('the panel draws an Add button per choice, not a row of checkboxes', async () => {
       const adds = surface.locator('.ordered-list-add');
@@ -388,8 +279,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('pressing the SAME Add again repeats the identity, rather than deselecting it', async () => {
-      // The whole difference from a set, and the one thing a checkbox cannot
-      // express: a second press means "again", not "never mind".
       await addFromPanel(page, 'University');
       await expectEntries(page, ['1. University', '2. University']);
       assert((await countLine(page)) === 'Added: 2/4', `the count read ${await countLine(page)}`);
@@ -426,18 +315,12 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('removing entry 3 takes THAT entry, not the other copy of its value', async () => {
-      // By index, because with repeats a value does not name an entry: removing
-      // "University" is an ambiguous instruction and removing the third thing in
-      // the list is not.
       await surface.locator('.ordered-list-remove').nth(2).click();
       await expectEntries(page, ['1. University', '2. University', '3. Foundry']);
       assert((await countLine(page)) === 'Added: 3/4', `the count read ${await countLine(page)}`);
     });
 
     await check('the sequence the resolver is handed is the sequence that was built', async () => {
-      // Re-added at the END, so the stored order is neither sorted nor the order
-      // the buttons are drawn in: a surface that deduplicated, sorted or kept
-      // insertion-by-value would all read differently here.
       await addFromPanel(page, 'Shipyard');
       await expectEntries(page, ['1. University', '2. University', '3. Foundry', '4. Shipyard']);
       await submit(page);
@@ -455,14 +338,7 @@ async function driveThrough({ launch, hostUrl }) {
       );
     });
 
-    // ── 2. A BOARD CLICK, into the same shared draft ─────────────────────────
-
     await check('a board click appends through the same draft the panel is drawing', async () => {
-      // PARITY, which is a hard rule: the panel and a custom UI are two views of
-      // one selection. These clicks go through `useBoardInteraction` --
-      // `triggerElementSelect` on the candidate the bridge published -- and what
-      // is asserted is that the PANEL's numbered list grew, which it can only do
-      // if both surfaces are reading one draft.
       await startRepair(page);
       await clickOnBoard(page, 'university');
       await clickOnBoard(page, 'university');
@@ -476,8 +352,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('the panel can remove an entry a board click put there', async () => {
-      // The other direction across the same draft. Two private drafts would
-      // leave this list untouched.
       await surface.locator('.ordered-list-remove').nth(0).click();
       await expectEntries(page, ['1. University']);
     });
@@ -496,21 +370,12 @@ async function driveThrough({ launch, hostUrl }) {
       );
     });
 
-    // ── 3. Reachable from a keyboard, named for a screen reader (#252) ───────
-
     await check('every Add and remove control is in the tab order, in reading order', async () => {
-      // The panel is the accessibility surface and a board owns no commands of
-      // its own (#250), so a control that cannot be tabbed to is a control a
-      // keyboard player does not have.
       await startRepair(page);
       await addFromPanel(page, 'University');
       await addFromPanel(page, 'Shipyard');
       await expectEntries(page, ['1. University', '2. Shipyard']);
 
-      // From the first entry's remove button onwards, one Tab at a time. Every
-      // control the list is built with has to be on this walk, in the order it is
-      // read in -- including the refused Spire, which keeps its place in the tab
-      // order precisely so a keyboard player can reach the reason it is refused.
       await surface.locator('.ordered-list-remove').nth(0).focus();
       const seen = [(await focusedInSurface(page)).label];
       for (let i = 0; i < 6; i++) {
@@ -554,10 +419,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('removing by keyboard keeps the keyboard in the list (#252)', async () => {
-      // The pressed button is the node that unmounts. Without the panel placing
-      // focus, it lands on the body and the next removal means tabbing in from
-      // the top of the document again -- and #228's stranding repair cannot see
-      // this, because the step did not change, only the draft did.
       await surface.locator('.ordered-list-remove').nth(1).focus();
       await page.keyboard.press('Enter');
       await expectEntries(page, ['1. University', '2. Foundry']);

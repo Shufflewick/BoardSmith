@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GridBoardRenderer a11y test (A11Y-01)
- *
- * Automated regression surface for grid board keyboard operability.
- * Asserts:
- *  - role="grid" on container with aria-label "Game board, N by M"
- *  - role="gridcell" on each cell with per-cell aria-label
- *  - Exactly one cell has tabindex="0" (roving tabindex); others have "-1"
- *  - ArrowRight keydown on the grid advances the roving tab stop
- *  - Enter on a selectable cell calls triggerElementSelect once
- */
 
 import { describe, it, expect, vi } from 'vitest';
 import { nextTick } from 'vue';
@@ -18,15 +7,9 @@ import { mountBoardRenderer } from './board-renderer-a11y.test-helper.js';
 import type { GameElement } from '../auto-ui-helpers.js';
 import { createBoardInteraction } from '../../../composables/useBoardInteraction.js';
 
-/** This suite's renderer, so every mount below reads the same as the other board's. */
 const mountBoard = (element: GameElement, interaction = createBoardInteraction()) =>
   mountBoardRenderer(GridBoardRenderer, element, interaction);
 
-/**
- * Build a cols×rows grid board element with full child cells.
- * Cell IDs start at 100 to avoid collision with board id=1.
- * resolveGridSize uses $rowCoord/$colCoord to find max row/col → {rows, cols}.
- */
 function buildGridElement(cols: number, rows: number): GameElement {
   const cells: GameElement[] = [];
   for (let r = 0; r < rows; r++) {
@@ -50,9 +33,6 @@ function buildGridElement(cols: number, rows: number): GameElement {
 }
 
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 describe('GridBoardRenderer a11y — role=grid/gridcell + roving tabindex', () => {
   it('renders a role="grid" container', () => {
     const { wrapper } = mountBoard(buildGridElement(4, 2));
@@ -99,7 +79,7 @@ describe('GridBoardRenderer a11y — role=grid/gridcell + roving tabindex', () =
     const { wrapper } = mountBoard(buildGridElement(3, 3));
     const cells = wrapper.findAll('[role="gridcell"]');
     const negatives = cells.filter(c => c.attributes('tabindex') === '-1');
-    expect(negatives.length).toBe(8); // 9 total - 1 with tabindex=0
+    expect(negatives.length).toBe(8);
   });
 
   it('ArrowRight on the grid moves tabindex="0" from cell 0 to cell 1', async () => {
@@ -115,23 +95,17 @@ describe('GridBoardRenderer a11y — role=grid/gridcell + roving tabindex', () =
     const element = buildGridElement(2, 2);
     const interaction = createBoardInteraction();
     const selectSpy = vi.fn();
-    // Cell id=100 is the first cell (r=0, c=0) — make it selectable
     interaction.setValidElements([{ id: 100, ref: { id: 100 } }], selectSpy);
     const { wrapper } = mountBoard(element, interaction);
 
     const grid = wrapper.find('[role="grid"]');
     await grid.trigger('keydown', { key: 'Enter' });
 
-    // triggerElementSelect -> onElementSelect(100) -> selectSpy(100)
     expect(selectSpy).toHaveBeenCalledTimes(1);
     expect(selectSpy).toHaveBeenCalledWith(100);
   });
 });
 
-/**
- * #172 — the board is the only path into a board-anchored choice, so it has to
- * accept keyboard focus and park it on a cell the player can actually choose.
- */
 describe('GridBoardRenderer candidate focus (#172)', () => {
   function gridWithCandidates(candidateIds: number[]) {
     const element = buildGridElement(4, 3);
@@ -144,7 +118,6 @@ describe('GridBoardRenderer candidate focus (#172)', () => {
   }
 
   it('parks the roving tab stop on the first valid target, not on cell 0', async () => {
-    // Candidates are cells 105 and 108 — indices 5 and 8 of a 4x3 grid.
     const { wrapper } = gridWithCandidates([105, 108]);
     await nextTick();
 
@@ -173,13 +146,6 @@ describe('GridBoardRenderer candidate focus (#172)', () => {
   });
 });
 
-/**
- * #190 — the roving cursor and real focus must never disagree.
- *
- * Reported against HexBoardRenderer, but the wiring is shared: the grid keydown
- * handler activates the cursor's cell, and the candidate cursor (#172) can move
- * without focus moving with it. So the same silent wrong move is reachable here.
- */
 describe('GridBoardRenderer keyboard activation follows focus (#190)', () => {
   function pickableGrid(candidateIds: number[]) {
     const interaction = createBoardInteraction();
@@ -205,9 +171,7 @@ describe('GridBoardRenderer keyboard activation follows focus (#190)', () => {
   });
 
   it('Enter resolves the cell it was delivered to even when no focus event ever fired', async () => {
-    // Measured in Chrome: .focus() on a cell in a document that does not hold
-    // system focus moves document.activeElement and fires neither focus nor
-    // focusin. The key still arrives at that cell, and that is what must decide.
+    // In Chrome, .focus() in an unfocused document fires neither focus nor focusin; the key still lands there.
     const { wrapper, picked } = pickableGrid([102, 104]);
     await nextTick();
     const cells = wrapper.findAll('[role="gridcell"]');

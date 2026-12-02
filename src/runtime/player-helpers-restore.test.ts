@@ -19,18 +19,11 @@ import type { Ability, GameOptions } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 import { GameRunner } from './runner.js';
 
-/**
- * #779: a track or ability list held on a Player has to come back from every
- * restore (snapshot, undo, the bot's search sandbox) still usable. The helper
- * classes came back as bare objects with no methods; plain data plus functions
- * is just data, so the element serializer round-trips it as it does any field.
- */
 class SheetPlayer extends Player<SheetGame, SheetPlayer> {
   fulminate = monotonicTrack({ id: 'fulminate', direction: 'increasing', maxEntries: 3, pointsPerEntry: [1, 3, 6], completionBonus: 10 });
   poison = counterTrack({ id: 'poison', maxEntries: 6, pointsPerCount: 2 });
   abilities: Ability<'reroll'>[] = [{ type: 'reroll', used: false, earnedFrom: 'starting' }];
 
-  /** Derived, so it is never saved: a getter is not an own field. */
   get score(): number {
     return trackPoints(this.fulminate) + trackPoints(this.poison);
   }

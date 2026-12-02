@@ -1,34 +1,3 @@
-/**
- * ShufflewickPub #378: A WORLD'S PICK IS RE-ASKED ONCE ITS ARGUMENT IS BOUND.
- *
- * #376 gave a world action `multiSelect`, and native `apply` enforces whatever
- * it resolves to. The BROWSER could not reach it. A world's offer is enumerated
- * in one frame with `args: {}` -- that is the whole cost model, and it is right
- * -- so a `multiSelect` that reads `args.ship` was evaluated before any ship
- * existed. What crossed the wire was the unbounded fallback, and unbounded is
- * `Infinity`, which is `null` once it has been through JSON. The panel read a
- * cap of `null`, disabled every checkbox, and the crew could not be picked at
- * all: "Selected: 0/null", with two eligible operatives greyed beside it.
- *
- * Two separate defects, and both are here:
- *
- *   A cap the wire CANNOT CARRY. `Infinity` is not JSON, and a protocol that
- *     turns "no limit" into "limit zero" is worse than one that says nothing.
- *     An unbounded pick omits `max` now, which is what a UI already reads as
- *     "no upper bound".
- *
- *   A cap NOTHING RE-ASKED. The table's panel refreshes a pick through
- *     `fetchPickChoices(action, selection, player, currentArgs)` as the player
- *     walks the action; a world answered that locally, off the one-shot offer,
- *     and threw the args away. `resolvePick` is the missing verb: one selection,
- *     re-evaluated against the args bound so far, read-only, over the partitions
- *     its own rounds declare.
- *
- * `dependsOn` is not the answer and is still refused for world actions: it makes
- * a selection's CANDIDATES a function of another's, which is the recursion a
- * world's single-frame enumeration exists to avoid. Re-asking one pick on demand
- * costs one round trip, and only when a player is actually mid-action.
- */
 import { describe, expect, it } from "vitest";
 import { Game, Piece, Player, Space } from "../engine/index.js";
 import type { ActionDefinition, ElementJSON, GameOptions } from "../engine/index.js";
@@ -42,7 +11,6 @@ import { TEST_WORLD_ELEMENT_ID_KEY } from "../engine/element/world-element-id-ke
 class Operative extends Piece<FleetGame> {}
 
 class Ship extends Space<FleetGame> {
-  /** Paid cargo hold, which is what a crew cap is derived from. */
   hold = 0;
 }
 
@@ -63,16 +31,8 @@ class FleetGame extends Game<FleetGame, Player> {
 
 const FLEET = "fleet:1";
 
-/** One spy per 350 units of hold, which is the game's own arithmetic and the
- *  reason a static per-hull number is not the answer: hold moves with upgrades. */
 const crewCap = (ship: Ship): number => Math.floor(ship.hold / 350);
 
-/**
- * Choose a ship, then choose a crew whose SIZE depends on that ship.
- *
- * The shape the issue is about, and the smallest one that has it: the cap is a
- * function of an argument bound by an earlier selection.
- */
 const deploy = worldAction<FleetGame>("deploy")
   .prompt("Deploy operatives")
   .needs(() => [FLEET])
@@ -91,8 +51,6 @@ function newGame(): FleetGame {
   return new FleetGame({ playerCount: 2, seed: "fleet", worldMode: true, elementIdKey: TEST_WORLD_ELEMENT_ID_KEY });
 }
 
-/** A dock holding two ships of different hold and two operatives; `doryOwner`
- *  gives the dory to that seat. */
 function genesis(doryOwner?: number): Map<string, StoredPartition> {
   const game = newGame();
   const dock = game.create(Dock, "dock");
@@ -120,7 +78,6 @@ function newEngine(): BoardSmithWorldEngine {
   });
 }
 
-/** An engine running one action, with the fleet resident. */
 async function engineFor(action: ActionDefinition, doryOwner?: number) {
   const engine = new BoardSmithWorldEngine({
     game: newGame(),
@@ -133,7 +90,6 @@ async function engineFor(action: ActionDefinition, doryOwner?: number) {
   return engine;
 }
 
-/** An engine with the fleet resident, which is what an offer needs. */
 async function warmEngine(): Promise<BoardSmithWorldEngine> {
   const engine = newEngine();
   await engine.hydrate([FLEET]);
@@ -154,7 +110,7 @@ describe("#378 — an unbounded cap is not a cap of null on the wire", () => {
 
     const crew = await engine.resolvePick("player-a", "deploy", "crew", { ship: "dory" }, STAMP);
 
-    // Through the wire and back, which is where `Infinity` became `null`.
+    // JSON round trip, because Infinity serializes as null.
     const wired = JSON.parse(JSON.stringify(crew)) as { multiSelect?: Record<string, unknown> };
     expect(wired.multiSelect).toEqual({ min: 1 });
     expect(Object.keys(wired.multiSelect!)).not.toContain("max");
@@ -234,9 +190,6 @@ describe("#378 — one pick, re-asked with the arguments bound so far", () => {
   });
 
   it("says which partitions re-asking this pick still needs, before running it", async () => {
-    // The declare-then-read split every other read path has: the child cannot
-    // reach the parent's storage, so it names and is told. A cold engine has
-    // nothing resident, so the pick's own round is what it asks for.
     const engine = newEngine();
 
     expect(engine.pickPartitions("player-a", "deploy", "crew", { ship: "dory" }, STAMP.now)).toEqual([FLEET]);
@@ -246,24 +199,7 @@ describe("#378 — one pick, re-asked with the arguments bound so far", () => {
   });
 });
 
-/**
- * ShufflewickPub #384: AN OFFER IS A QUESTION, SO IT MAY NOT WRITE.
- *
- * `world.partition` is projected read-only for a DECLARATION (#219) and for
- * `world.view`, which additionally runs under `game.readingOnly`. The OFFER
- * path was projected by neither: `readOnlyFacilities` handed over the live root,
- * so a `choices`, `elements`, `display`, `disabled`, `prompt` or `condition`
- * callback -- all of which an offer runs -- could write to the world.
- *
- * It is the #152/#219 failure class on a surface those tickets did not cover,
- * and it is the worst-placed instance of it: an offer runs once per watcher per
- * refresh, on a path with no rollback and no checkpoint. The write showed up in
- * every watcher's next frame, was never made durable, and was reverted at the
- * next hibernation with nobody told.
- */
 describe("#384 — an offer cannot write to the world it is describing", () => {
-  /** Writes through the accessor a declaration is handed, from inside a
-   *  callback the offer path runs. */
   const meddle = worldAction<FleetGame>("meddle")
     .needs(() => [FLEET])
     .chooseFrom("ship", {
@@ -274,8 +210,6 @@ describe("#384 — an offer cannot write to the world it is describing", () => {
     })
     .execute(() => {});
 
-  /** The same write from a `disabled` predicate, which runs before any
-   *  selection is reached at all. */
   const greying = worldAction<FleetGame>("greying")
     .needs(() => [FLEET])
     .disabled(({ world }) => {
@@ -311,7 +245,6 @@ describe("#384 — an offer cannot write to the world it is describing", () => {
     ).rejects.toThrow(/A read-only view of this world tried to write/);
   });
 
-  /** Writes through `ctx.game`, which is the OTHER door into the same tree. */
   const meddleViaGame = worldAction<FleetGame>("meddleViaGame")
     .needs(() => [FLEET])
     .chooseFrom("ship", {
@@ -322,8 +255,6 @@ describe("#384 — an offer cannot write to the world it is describing", () => {
     })
     .execute(() => {});
 
-  /** And from an action-level `disabled` rule, which is evaluated last and was
-   *  handed the live game by `getActionDisabledReason`. */
   const meddlingRule = worldAction<FleetGame>("meddlingRule")
     .needs(() => [FLEET])
     .disabled(({ game }) => {
@@ -348,7 +279,6 @@ describe("#384 — an offer cannot write to the world it is describing", () => {
     );
   });
 
-  /** #794: `ctx.player.game` is a third door into the same tree. */
   const viaPlayer = (player: Player) => (player.game as FleetGame).ship("dory");
 
   const meddlingCondition = worldAction<FleetGame>("meddlingCondition")
@@ -413,8 +343,6 @@ describe("#384 — an offer cannot write to the world it is describing", () => {
     });
   });
 
-  /** Every way a callback asks "is this mine", against a seat that owns the dory:
-   *  the projected player must still be the player the projected tree names. */
   const ownedBy = (game: FleetGame, player: Player): string[] => {
     const dory = game.first(Ship, "dory")!;
     if (dory.player !== player) throw new Error("the dory's player is not ctx.player");
@@ -455,8 +383,6 @@ describe("#384 — an offer cannot write to the world it is describing", () => {
   });
 
   it("still lets an offer READ everything its declaration named", async () => {
-    // The half that must not break: an offer's whole job is to read the
-    // resident tree, and a projection that refused reads would refuse offers.
     const engine = await engineFor(deploy);
 
     const [offer] = await engine.offersFor("player-a", STAMP);
@@ -465,15 +391,6 @@ describe("#384 — an offer cannot write to the world it is describing", () => {
   });
 });
 
-/**
- * #393: A CHOICE GONE STALE IS REFUSED IN THE GAME'S WORDS, OR IN PLAIN ONES.
- *
- * A world's choices go stale while a player is choosing: another seat took the
- * offer, the ship sailed. The refusal used to be the engine's own text, raw
- * values and a list of the valid ones, and the host showed it to the player.
- * `unavailable` lets the game write that sentence, with the world in scope; a
- * game that does not gets a plain one that says what to do.
- */
 describe("#393 — a submitted choice that is no longer listed", () => {
   const board = (unavailable?: Parameters<WorldAction<FleetGame>["chooseFrom"]>[1]["unavailable"]) =>
     worldAction<FleetGame>("board")
@@ -508,14 +425,6 @@ describe("#393 — a submitted choice that is no longer listed", () => {
   });
 });
 
-/**
- * #798: A PICK OR A QUOTE ANSWERS ONLY FOR AN ACTION THE SEAT IS OFFERED.
- *
- * `offersFor` drops an action whose condition is false; a re-asked pick or a
- * quote used to answer for it anyway, so a seat could read candidates the
- * offer never showed it. A disabled action is still offered (greyed, with its
- * picks), so its reads still answer, exactly as the offer does.
- */
 describe("#798 — a read answers only for an offered action", () => {
   const hidden = worldAction<FleetGame>("hidden")
     .needs(() => [FLEET])
@@ -545,7 +454,6 @@ describe("#798 — a read answers only for an offered action", () => {
     ).rejects.toMatchObject(notOffered);
   });
 
-  /** Offered only to seat 1, and only once round zero has loaded a ship. */
   const captains = worldAction<FleetGame>("captains")
     .needs(() => [FLEET])
     .condition({ "seat 1 with a ship": ({ game, player }) => player.seat === 1 && game.all(Ship).length > 0 })
@@ -554,7 +462,7 @@ describe("#798 — a read answers only for an offered action", () => {
     .execute(() => {});
 
   it("decides by the asking seat, against what round zero loaded", async () => {
-    // COLD, so the fleet arrives only through the read's own round zero.
+    // Cold, so the fleet arrives only through the read's own round zero.
     const engine = new BoardSmithWorldEngine({
       game: newGame(),
       seats: new Map([["player-a", 1], ["player-b", 2]]),
@@ -592,12 +500,6 @@ describe("#798 — a read answers only for an offered action", () => {
   });
 });
 
-/**
- * #1129: A COMMAND FOR AN ACTION WHOSE CONDITION IS FALSE IS REFUSED BEFORE ITS
- * DISABLED RULE RUNS, as the offer drops it before asking. The rule is written
- * on the understanding that the condition guards it, so it may read what only
- * a true condition makes safe to read.
- */
 describe("#1129 — a command checks the condition before the disabled rule", () => {
   it("refuses as unavailable and never runs the disabled rule", async () => {
     const calls: string[] = [];
@@ -618,12 +520,6 @@ describe("#1129 — a command checks the condition before the disabled rule", ()
   });
 });
 
-/**
- * #978: A MAP OR SET KEYED BY A REAL PLAYER OR ELEMENT ANSWERS THROUGH A PROJECTION.
- *
- * A world callback holds projections, and a built-in collection in game state is
- * keyed by the real objects, so a lookup handed the projection used to miss.
- */
 describe("#978: a built-in collection keyed by a player or element", () => {
   class LedgerGame extends FleetGame {
     ranks = new Map<Player, string>();

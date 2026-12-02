@@ -1,11 +1,4 @@
-/**
- * A failed `typecheck` check in `boardsmith verify` prints the compiler's whole report (#532).
- * vue-tsc explains an error over several lines (where the expected type comes from, which member
- * is missing), and only the first of them says `error TS`; showing that line alone hides the part
- * that says what to fix.
- *
- * The real compiler runs while the file is collected, where no test timeout applies (#363).
- */
+// The real compiler runs while the file is collected, where no test timeout applies (#363).
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -28,7 +21,6 @@ await writeFiles(project, {
 await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
 const run = await typeCheckProject(project);
 
-/** The `typecheck` check's printed lines, given `typeCheck` as the run's type check. */
 async function typecheckPrints(typeCheck: TypeCheckRun): Promise<string[]> {
   const printed: string[] = [];
   const log = vi.spyOn(console, 'log').mockImplementation((line?: unknown) => void printed.push(String(line)));

@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A SEAT CHANGE REACHES THE BOARD TOGETHER WITH THAT SEAT'S VIEW (#1135).
- *
- * The dev host's Follow active seat moves a page to the next seat with `init`
- * and then sends that seat's `game_state`, two messages. The shell applied the
- * seat on `init`, so the board rendered once as the new seat over the OLD
- * seat's view, where the new seat's private data is not there. A board that
- * read it threw, Vue's patch of the shell broke, and the Action Panel stayed
- * drawn as it was mid-submission: "Finishing your last move", every action
- * disabled, the old seat's badge, until a page reload.
- *
- * Driven on the REAL GameShell, controller and transport, in the order the
- * issue recorded: seat 1 checks in, the host re-seats the page as seat 2 and
- * sends its view, and only then answers the check-in.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
@@ -23,7 +8,6 @@ function fromHost(data: Record<string, unknown>): void {
   window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { source: 'shufflewick', ...data } }));
 }
 
-/** Seat `seat`'s view of a two-seat simultaneous check-in; only the viewer's own player carries its `hand`. */
 function seatFrame(seat: number, checkedIn: number[]): Record<string, unknown> {
   const due = !checkedIn.includes(seat);
   return {
@@ -49,10 +33,8 @@ function seatFrame(seat: number, checkedIn: number[]): Record<string, unknown> {
   };
 }
 
-/** What the board was handed on each render: the seat, and whether that seat's own hand was in the view. */
 const renders: Array<{ seat: number; ownHand: boolean }> = [];
 
-/** A board that, like a game, reads its own seat's private data. */
 const HandBoard = defineComponent({
   name: 'HandBoard',
   props: { playerSeat: { type: Number, required: true }, myPlayer: { type: Object, default: undefined } },
@@ -157,7 +139,6 @@ describe('GameShell following the active seat (#1135)', () => {
       fromHost(seatFrame(2, [1]));
       await flushPromises();
 
-      // Seat 1's reply is still out: seat 2 is not shown as submitting and can act.
       expect(panel().attributes('data-bs-submitting')).toBeUndefined();
       expect(checkIn()!.attributes('aria-disabled')).toBeUndefined();
       await checkIn()!.trigger('click');
@@ -167,7 +148,6 @@ describe('GameShell following the active seat (#1135)', () => {
       fromHost({ type: 'server_response', requestId: actions()[0].requestId, result: { success: true } });
       await flushPromises();
       expect(resolved).toEqual([{ action: 'checkIn', success: true, seat: 1 }]);
-      // Seat 2's own request is untouched by seat 1's reply.
       expect(panel().attributes('data-bs-submitting')).toBeDefined();
 
       fromHost({ type: 'server_response', requestId: actions()[1].requestId, result: { success: true } });

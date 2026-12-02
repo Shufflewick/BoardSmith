@@ -1,8 +1,3 @@
-/**
- * #1565: a game's tests start a game as `boardsmith dev --preset` starts it,
- * so "this preset seats the human where its name says" is tested through the
- * real seat setup, not options a test builds by hand.
- */
 import { afterEach, describe, it, expect } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';

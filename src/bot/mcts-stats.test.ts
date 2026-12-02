@@ -3,9 +3,7 @@ import { TwoPlayerPickGame as ThreeChoiceGame } from '../session/testing/fixture
 import { MCTSBot } from './mcts-bot.js';
 import type { BotMoveStats } from './types.js';
 
-// A 3-choice action so MCTS doesn't short-circuit (it skips cloning when
-// allMoves.length === 1): root.children has several entries after the search,
-// giving playWithStats() non-empty stats.
+// Three choices so MCTS does not short-circuit, so playWithStats() has stats to return.
 function createThreeChoiceGame(): ThreeChoiceGame {
   const game = new ThreeChoiceGame({
     playerCount: 2,
@@ -54,9 +52,7 @@ describe('MCTSBot.playWithStats()', () => {
     });
 
     const { stats } = await bot.playWithStats();
-    // With 100 iterations over 3 choices, MCTS should have explored all 3 children
     expect(stats.length).toBeGreaterThan(0);
-    // Each stat must have a move with action and visits >= 0
     for (const stat of stats) {
       expect(stat.move).toHaveProperty('action', 'pick');
       expect(stat.visits).toBeGreaterThanOrEqual(0);
@@ -64,7 +60,6 @@ describe('MCTSBot.playWithStats()', () => {
   });
 
   it('play() and playWithStats() return the same move for identical seed', async () => {
-    // play() behavior must be identical pre/post runSearch() refactor
     const game1 = createThreeChoiceGame();
     const game2 = createThreeChoiceGame();
     const seed = 'refactor-check';
@@ -91,7 +86,7 @@ describe('MCTSBot.playWithStats()', () => {
     const bot = new MCTSBot(game, ThreeChoiceGame, 'three-choice', 1, {
       iterations: 50,
       async: false,
-      parallel: 2, // playWithStats() must force single-search path
+      parallel: 2,
     });
 
     const { stats } = await bot.playWithStats();
@@ -107,12 +102,10 @@ describe('MCTSBot.playWithStats()', () => {
 
     const { stats } = await bot.playWithStats();
     for (const stat of stats) {
-      // Every stat's move must be a valid BotMove
       expect(typeof stat.move.action).toBe('string');
       expect(stat.move.action.length).toBeGreaterThan(0);
       expect(stat.move.args).toBeDefined();
       expect(typeof stat.move.args).toBe('object');
-      // visits must be a non-negative integer
       expect(Number.isInteger(stat.visits)).toBe(true);
       expect(stat.visits).toBeGreaterThanOrEqual(0);
     }
@@ -126,7 +119,6 @@ describe('MCTSBot.playWithStats()', () => {
     });
 
     const { move, stats } = await bot.playWithStats();
-    // The move returned must be one of the moves in stats
     const statMoves = stats.map(s => JSON.stringify(s.move));
     expect(statMoves).toContain(JSON.stringify(move));
   });

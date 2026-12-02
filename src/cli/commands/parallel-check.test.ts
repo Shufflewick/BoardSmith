@@ -4,12 +4,6 @@ import { dirname, join } from 'node:path';
 import { checkParallel, parallelCheckCommand } from './parallel-check.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * #294: two chunks may be built at the same time only when the sketch shows neither depends on
- * the other and their rulebook citations do not overlap. The sotf run built auctions, quests and
- * world evolution at once with nothing checking either condition, and the three shared venues.
- */
-
 function entry(slug: string, lines: string[]): string {
   return [`### ${slug}`, `- What it builds: ${slug}`, ...lines, ''].join('\n');
 }
@@ -71,7 +65,6 @@ function chunkMd(slug: string, newlyDiscovered = '_None._'): string {
 
 const RULEBOOK = ['01-turns', '04-trading', '05-market', '06-auctions', '07-quests', '08-venues', '09-legacy'];
 
-/** A game project in a temp tree whose design/ folder holds `files`, keyed by design-relative path. */
 async function designProject(prefix: string, files: Record<string, string>): Promise<string> {
   const tree = tempTree(prefix);
   const dir = join(tree, 'proj');
@@ -133,32 +126,26 @@ describe('checkParallel', () => {
   });
 });
 
-/**
- * #415: a page many chunks cite for different parts (a designer-decisions page) is not one unit.
- * Two chunks conflict when they cite the same SECTION of a slice: the section a `§"<name>"`
- * citation names, or the section holding a cited line. A citation of the bare page claims every
- * section of it.
- */
 const DECISIONS = [
-  '# Designer Decisions (p.2)', //                      1
-  '', //                                                2
-  'Source: rulebook/source/REQUIREMENTS.md', //         3
-  '', //                                                4
-  'p.2, Designer Decisions > Battlefield:', //          5
-  '- The board is 60 by 30 spaces.', //                 6
-  '- Two towers per player.', //                        7
-  '', //                                                8
-  'p.2, Designer Decisions > Economy:', //              9
-  '- Income goes up by 200 each round.', //            10
-  '- A player may buy 2 packs a round.', //            11
-  '', //                                               12
-  'p.2, Designer Decisions > Battle:', //              13
-  '- Draw: each player loses 10 percent.', //          14
-  '', //                                               15
-  '## Unit Schedules', //                              16
-  '', //                                               17
-  '### Crawler', //                                    18
-  '| 263 | 79 |', //                                   19
+  '# Designer Decisions (p.2)',
+  '',
+  'Source: rulebook/source/REQUIREMENTS.md',
+  '',
+  'p.2, Designer Decisions > Battlefield:',
+  '- The board is 60 by 30 spaces.',
+  '- Two towers per player.',
+  '',
+  'p.2, Designer Decisions > Economy:',
+  '- Income goes up by 200 each round.',
+  '- A player may buy 2 packs a round.',
+  '',
+  'p.2, Designer Decisions > Battle:',
+  '- Draw: each player loses 10 percent.',
+  '',
+  '## Unit Schedules',
+  '',
+  '### Crawler',
+  '| 263 | 79 |',
   '',
 ].join('\n');
 
@@ -234,7 +221,6 @@ describe('checkParallel by section (#415)', () => {
       ],
       { draw: claims('14-14'), income: claims('10-11'), board: interpretation('board', []) },
     );
-    // 01-turns.md is one section both cite, so compare each against the Battlefield chunk instead.
     expect(await checkParallel(dir, ['draw', 'board'])).toEqual([]);
     expect(await checkParallel(dir, ['income', 'board'])).toEqual([]);
     const dir2 = await sectionProject(

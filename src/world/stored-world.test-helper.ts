@@ -1,12 +1,3 @@
-/**
- * THE TWO THINGS EVERY READ-PATH TEST NEEDS, AND NEITHER IS WHAT IT IS ABOUT.
- *
- * A world's read paths -- `offersFor`, `resolvePick` (ShufflewickPub #378),
- * `resolveQuote` (#248) -- are all driven the same way: an engine over a store
- * that already holds a genesis, asked a question at a stamped instant. The store
- * and the stamp were written out per file, which is two copies of "what a host
- * supplies" sitting in the fixtures of tests about something else.
- */
 import type {
   DeclaredSeatActivityStamp,
   StoredPartition,
@@ -18,14 +9,6 @@ import { createWorld, type WorldRunnerOptions } from "./definition.js";
 import type { WorldRunnerHandle } from "./runner.js";
 import { TEST_WORLD_ELEMENT_ID_KEY } from "../engine/element/world-element-id-key.test-helper.js";
 
-/**
- * WHAT A HOST SUPPLIES TO OPEN A WORLD: one definition, one seed, one seat, the
- * world's element id key (#482), and -- once a world has been born -- the
- * counter value the next element it creates must take.
- *
- * Every migration test opens its world this way, so the shape lives here rather
- * than once per file.
- */
 export function worldOptions(
   definition: WorldRunnerOptions["definition"],
   seed: string,
@@ -40,10 +23,6 @@ export function worldOptions(
   };
 }
 
-/**
- * GENESIS, AS THE HOST STORES IT: the bytes a world is born with and the id its
- * next element takes, which together are what a migration starts from.
- */
 export async function storedWorld(
   definition: WorldRunnerOptions["definition"],
   seed: string,
@@ -52,7 +31,6 @@ export async function storedWorld(
   return { rows: genesis.partitions, nextElementId: genesis.nextElementId };
 }
 
-/** A store that holds exactly what a test put in it, and forgets nothing. */
 export class MapStore implements WorldPartitionSource {
   constructor(private readonly stored: Map<string, StoredPartition>) {}
 
@@ -63,26 +41,10 @@ export class MapStore implements WorldPartitionSource {
   forget(): void {}
 }
 
-/**
- * The stamp a host puts on one read.
- *
- * NO ACTIVITY HISTORY by default: a case that is about a watermark names its own
- * (ShufflewickPub #383), and `at: null` is what a world that has recorded none
- * for this seat honestly answers.
- */
 export function offerStamp(now: number, presence: readonly number[] = [1, 2]): WorldOfferStamp {
   return { now, presence, activity: { seat: 1, at: null, since: now } };
 }
 
-/**
- * ONE CHECKPOINT, AS A HOST WRITES ONE.
- *
- * Serialize what the dispatch dirtied and fold it back into the bytes the
- * store holds, so the NEXT wake starts from bytes rather than from a live
- * tree. Shared, because a cold-wake case is the only way to see what a
- * declaration really asks a host to load and every such case needs this same
- * three lines.
- */
 export async function checkpointBytes(
   runner: { serialize(dirty: readonly string[]): Promise<{ partitions: Record<string, string> }> },
   bytes: Record<string, StoredPartition>,
@@ -96,21 +58,6 @@ export async function checkpointBytes(
   return next;
 }
 
-/**
- * DRIVE ONE SCHEDULED DISPATCH THE WAY A HOST DOES.
- *
- * Declare, answer what the walk named, declare again, and apply with everything
- * the walk collected -- the library's own loop rather than each test file's, so
- * a case cannot prove a declaration right against a walk only it knows how to
- * drive. The activity legs are answered by one point read per declared seat,
- * exactly as a host's own seat table answers them, and the answers ACCUMULATE
- * across rounds because the host is the side that remembers them: the child
- * holds no store and must not hold a watermark between calls either.
- *
- * `answer` is required rather than defaulted. A default would be one file's
- * idea of an ordinary chair standing in for another's, and the whole of what
- * these cases turn on -- a watermark, a tenancy -- is exactly that answer.
- */
 export async function drainScheduled(
   runner: WorldRunnerHandle,
   bytes: Readonly<Record<string, StoredPartition>>,
@@ -134,8 +81,6 @@ export async function drainScheduled(
       { kind: "scheduled", timing },
       { declaredActivity: declared, declaredNotices: [] },
     );
-    // No case driven through here reads a notice box; one that does is driven
-    // through `walkDeclaration` itself (see `notice-box.test.ts`).
     if (needs.noticeBoxes.length > 0) {
       throw new Error(`drainScheduled answers no notice box, and "${options.name}" named one`);
     }

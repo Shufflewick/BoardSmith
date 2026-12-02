@@ -4,10 +4,6 @@ interface Mounted {
   unmount(): void;
 }
 
-/**
- * Unmounts every wrapper handed to `track` after each test, then runs `after`,
- * the suite's own cleanup (an iframe, a world, a modal) that must follow it.
- */
 export function unmountAfterEach(after?: () => void | Promise<void>) {
   const mounted: Mounted[] = [];
   const unmountAll = (): void => {

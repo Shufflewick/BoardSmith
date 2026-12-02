@@ -1,10 +1,3 @@
-/**
- * #1323, #1325: `boardsmith dev` sets each seat's player options, as the
- * platform's lobby does. A table starts with every declared default on every
- * seat and each exclusive option on the one seat its default names; a
- * `setPlayerOptions` message replaces the table's choices, refused as the
- * platform refuses a value, and deals a new game with them.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../../engine/index.js';
 import { executeOp, type GameDefinitionLike, type GamePreset, type PlayerOptionDefinition } from '../../session/index.js';
@@ -47,12 +40,12 @@ const presets = [
     ],
   },
   { name: 'Two people and a bot', players: [{}, { isBot: true }, {}] },
-  // A game written in plain JavaScript, or cast, can still hand the host a field a seat does not take.
+  // A game in plain JavaScript, or cast, can still hand the host a field a seat does not take.
   { name: 'Unknown field', players: [{ sheriff: true }, {}] } as unknown as GamePreset,
 ];
 
 function table(playerCount = 3, seating: Pick<MultiplayerHostOptions, 'colorPalette' | 'presets' | 'reconnectTimer'> = {}) {
-  const starts: Array<Record<string, any>> = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const starts: Array<Record<string, any>> = [];
   const sent: HostOutbound[] = [];
   const host = new MultiplayerHost({
     playerCount,
@@ -97,7 +90,6 @@ describe('MultiplayerHost — each seat\'s player options (#1323, #1325)', () =>
     expect(starts[1].playerConfigs[1]).toMatchObject({ handicap: 5, ready: false });
     expect(lastLobby().seats.map((s) => s.playerOptions)).toEqual(chosen);
 
-    // A restart keeps them, as it keeps the game options.
     await host.handleMessage('A', { type: 'restart' });
     expect(starts[2].playerOptions).toEqual(chosen);
   });
@@ -159,7 +151,6 @@ describe('MultiplayerHost — a preset sets up each seat (#1544)', () => {
 
     expect(sent.filter((m) => m.type === 'joined').at(-1)).toEqual({ type: 'joined', seat: 3 });
     expect(starts.at(-1)!.playerIsBot).toEqual([false, true, false]);
-    // They keep their colour, and the bot seat they left is dealt one no seat has (#1569).
     expect(starts.at(-1)!.colors).toEqual(['#e74c3c', '#95a5a6', '#3498db']);
   });
 
@@ -178,7 +169,7 @@ describe('MultiplayerHost — a preset sets up each seat (#1544)', () => {
   });
 
   it('starts the first game with the seats the run was started with', async () => {
-    const starts: Array<Record<string, any>> = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const starts: Array<Record<string, any>> = [];
     const host = new MultiplayerHost({
       playerCount: 3,
       minPlayers: 1,
@@ -201,7 +192,6 @@ describe('MultiplayerHost — a preset sets up each seat (#1544)', () => {
     await host.handleMessage('A', { type: 'hello' });
 
     expect(starts[0].exclusiveSeats).toEqual({ sheriff: 2 });
-    // Seat 3 names no colour, so it is dealt the first one no seat takes (#1569).
     expect(starts[0].colors).toEqual(['#e74c3c', '#27ae60', '#3498db']);
     expect(starts[0].playerIsBot).toEqual([false, true, true]);
     expect(starts[0].playerConfigs[1]).toMatchObject({ botLevel: 'easy' });

@@ -16,13 +16,6 @@ import {
   validateGatedDefinition,
 } from './testing/fixtures/timed-step-fixture.js';
 
-/**
- * The host stamps each op with its instant (`hostOptions.now`, #1532), and the
- * game's rules measure the open timed step against it: the offer each seat is
- * sent and the refusal of a submission agree, and a snapshot carried from one
- * op to the next measures from the moment the step opened.
- */
-
 const gameOptions = { playerCount: 2, seed: 'step-clock-session' };
 const START = 1_700_000_000_000;
 const REASON = 'The battle is still playing back.';
@@ -123,9 +116,9 @@ describe('createHeadlessSession now', () => {
   it('wakes the bots when reoffer() offers an action they were waiting for', async () => {
     let now = START;
     const definition = { ...playbackDefinition, gameClass: OnlyLevelUpGame };
-    // Both seats are bots, as a bot waits for a human due with it in a simultaneous step (#1842).
+    // Both seats are bots, as a bot waits for a human due with it in a simultaneous step (#1842)
     const session = createHeadlessSession(definition, { ...gameOptions, now: () => now }, [{ seat: 1, level: 'easy' }, { seat: 2, level: 'easy' }]);
-    // The bot seats have no move until the playback ends, and say so.
+    // The bot seats have no move until the playback ends, and log that they have none
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await session.start();
     await session.host.runBotTurns();
@@ -143,14 +136,11 @@ describe('createHeadlessSession now', () => {
     await session.start();
     await session.send(1, { type: 'action', actionName: 'commit', player: 1, args: {} });
 
-    // The bot committed in this round, never levelling up: it was greyed at the instant it searched.
-    // In the next round it waits for the human (#1842).
     expect(session.readGame().commits).toBe(2);
     expect(session.readGame().levelUps).toBe(0);
   });
 });
 
-/** A deploy round whose only action, which also commits, waits for the playback. */
 class OnlyLevelUpGame extends DeployGame {
   constructor(options: GameOptions) {
     super(options, true, 'simultaneous', ['levelUp']);
@@ -164,7 +154,6 @@ class OnlyLevelUpGame extends DeployGame {
   }
 }
 
-/** A round of `promote` and `commit`, where `promote` is greyed until the playback ends and its one rank never opens. */
 function promoteGame(shape: 'simultaneous' | 'sequential', actions: string[]) {
   return class PromoteGame extends DeployGame {
     constructor(options: GameOptions) {
@@ -216,7 +205,6 @@ describe('reoffer() rebuilds the offered actions (#1545)', () => {
 });
 
 describe('reoffer() and the teaching tools (#1545)', () => {
-  // Each move names its action, so a heatmap shows which actions have moves.
   const namedBot: BotStrategy = {
     objectives: () => ({ moves: { checker: () => 0.5, weight: 1 } }),
     hintTargetFromMove: (move) => ({ notation: move.action }),
@@ -249,10 +237,8 @@ describe('a bot seat waiting on the step clock (#1537)', () => {
     const session = createHeadlessSession(definition, { ...gameOptions, now: () => now }, [{ seat: 2, level: 'easy' }]);
     const reported = vi.spyOn(console, 'error');
     await session.start();
-    // The bot is asked once the human, due with it, is done (#1842).
     await session.send(1, { type: 'action', actionName: 'done', player: 1, args: {} });
 
-    // The bot waits rather than giving up its level-up, unreported, and the host is told when to ask it again.
     expect(session.readGame()).toMatchObject({ levelledUp: [], done: [1] });
     expect(reported).not.toHaveBeenCalled();
     expect(session.metas.at(-1)!.turnBoundary.reofferAt).toBe(START + PLAYBACK_MS);

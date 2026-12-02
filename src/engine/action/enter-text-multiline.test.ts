@@ -1,24 +1,3 @@
-/**
- * MULTILINE IS A PROPERTY OF A TEXT SELECTION, NOT A SIXTH SELECTION KIND (#229).
- *
- * A game asking for a 1,000 character empire description and a game asking for
- * a 20 character nickname are asking for the SAME THING: one string, bounded by
- * `minLength`/`maxLength`, admitted by `pattern`, checked by `validate`. The
- * only difference is how much room the player needs to write it in. So the
- * declaration carries `multiline` on `enterText` and the wire carries it on the
- * `text` pick, and every rule in the engine stays exactly one rule.
- *
- * A `type: 'longText'` would have forked all of it: a sixth member of the
- * selection union means a sixth branch in the engine's own validation, in
- * `buildPickMetadata`, in the bot's enumeration and in every host that switches
- * on `type` to decide what to draw -- and the rules it would carry are
- * character-for-character the ones `text` already has. That is the fork the
- * ticket says not to make.
- *
- * These tests hold the whole propagation path, because a flag that survives the
- * builder and dies at the wire is indistinguishable from one that was never
- * added: the panel is the only thing that reads it.
- */
 import { describe, it, expect } from 'vitest';
 
 import { Action } from './action.js';
@@ -42,7 +21,6 @@ function fixture(): { game: MultilineGame; player: MultilinePlayer } {
   return { game, player: game.players[0] as MultilinePlayer };
 }
 
-/** The sole selection an action declared, read off its finished definition. */
 function textSelectionOf(definition: { selections: Selection[] }): TextSelection {
   const selection = definition.selections[0]!;
   expect(selection.type).toBe('text');
@@ -62,8 +40,7 @@ describe('enterText({ multiline })', () => {
   });
 
   it('leaves it absent when the game did not ask for it', () => {
-    // Absent rather than `false`, so an untouched declaration adds no field to
-    // the wire and every existing game's payload stays byte-identical.
+    // Absent rather than false, so an untouched declaration leaves every game's payload byte-identical.
     const action = Action.create<any>('setNickname')
       .enterText('nickname', { maxLength: 20 })
       .execute(() => ({ success: true }));
@@ -89,8 +66,6 @@ describe('enterText({ multiline })', () => {
       maxLength: 1000,
       multiline: true,
     });
-    // JSON is what a host actually ships. A flag that only exists on the object
-    // the engine returned would never reach a panel in a browser.
     expect(JSON.parse(JSON.stringify(pick)).multiline).toBe(true);
   });
 
@@ -104,10 +79,6 @@ describe('enterText({ multiline })', () => {
   });
 
   it('changes no rule: the same length bounds still apply', () => {
-    // The point of the option being an option. A multiline field is bounded by
-    // the same `maxLength` the engine has always enforced, and the ticket's own
-    // wording -- "enforce the existing length and validation rules" -- is only
-    // true if there is nothing here to enforce separately.
     const action = Action.create<any>('setDescription')
       .enterText('description', { minLength: 5, maxLength: 12, multiline: true })
       .execute(() => ({ success: true }));
@@ -125,9 +96,6 @@ describe('enterText({ multiline })', () => {
   });
 
   it('admits line breaks, which is the whole reason the option exists', () => {
-    // A newline is an ordinary character to every rule the engine has: it
-    // counts toward the length and it is not stripped. If validation ever
-    // started normalising it, a two-paragraph description would arrive as one.
     const action = Action.create<any>('setDescription')
       .enterText('description', { minLength: 1, maxLength: 100, multiline: true })
       .execute(() => ({ success: true }));

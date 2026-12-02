@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The still image of a die shows the face its value names, however the value
- * got there (#892). Only a roll used to redraw it, so setValue(), a flip and
- * undo left the old face on screen. jsdom has no WebGL, so the renderer is
- * replaced by one whose snapshot names the rotation of the die it last drew.
- */
+// jsdom has no WebGL, so the renderer is replaced by one whose snapshot names the rotation it drew.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, reactive } from 'vue';
@@ -56,15 +51,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Mount a die and let every queued render and snapshot finish. */
 async function settle(wrapper?: VueWrapper) {
-  // A few seconds covers every queued render, scene init and roll.
   await vi.advanceTimersByTimeAsync(5000);
   await flushPromises();
   return wrapper?.find('img.die-snapshot').attributes('src');
 }
 
-/** Die3D is an async component, so a host passes it props that can change. */
 function mountDie(value: number, dieId: string | number) {
   const props = reactive({ sides: 6 as const, value, dieId, rollCount: 0 });
   const wrapper = mount(defineComponent({ setup: () => () => h(Die3D, props) }));
@@ -72,7 +64,6 @@ function mountDie(value: number, dieId: string | number) {
   return { wrapper, props };
 }
 
-/** Mount enough dice that their first renders take every WebGL slot, so the next render waits. */
 function holdQueue(prefix: string) {
   for (let i = 0; i < MAX_LIVE_DIE_CONTEXTS; i++) mountDie(3, `${prefix}-${i}`);
 }
@@ -95,7 +86,6 @@ describe('Die3D redraws its still image when its value changes (#892)', () => {
     expect(wrapper.find('[role=img]').attributes('aria-label')).toBe('d6 showing 5');
   });
 
-  /** A rolled-to-4 die whose roll waits in the queue behind another die's first render. */
   async function queuedRoll(dieId: string) {
     const { wrapper, props } = mountDie(2, dieId);
     await settle();
@@ -171,7 +161,7 @@ describe('Die3D rolls while its first still is still being drawn (#897)', () => 
     vi.useFakeTimers();
     const faceFive = await stillOf(5);
     const { wrapper, props } = mountDie(2, 'rolled-mid-first-draw');
-    await flushPromises(); // its first scene is live, its still not yet taken
+    await flushPromises();
     await vi.advanceTimersByTimeAsync(10);
 
     props.value = 5;
@@ -207,7 +197,7 @@ describe('Die3D draws several dice at once, within the WebGL context limit (#897
     await flushPromises();
     expect(scenesBuilt()).toBe(MAX_LIVE_DIE_CONTEXTS);
 
-    await vi.runOnlyPendingTimersAsync(); // each drawn die snapshots and releases its context
+    await vi.runOnlyPendingTimersAsync();
     expect(scenesBuilt()).toBe(2 * MAX_LIVE_DIE_CONTEXTS);
 
     await settle();

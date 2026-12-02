@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * ONE SHARED SELECTION FOR THE BOARD AND THE PANEL (#1641).
- *
- * The controller holds the one selected thing; `select` changes it and `start`
- * starts a verb, for the board and the panel alike. A click on a thing several
- * verbs take selects it and never starts the first match; a thing one verb
- * takes still starts that verb in one click.
- *
- * Driven end to end: the engine's subject types, the live session host, and
- * the table wiring GameShell uses.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { ref } from 'vue';
 import { useActionController } from './useActionController.js';

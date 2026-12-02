@@ -5,10 +5,6 @@ import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { SnapshotSessionHost } from './snapshot-session-host.js';
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 
-// #997: a game keeping only the history undo reads, run by the session host a
-// hosted table uses. Every action index the host and the debug ops hand out
-// counts the dropped actions too.
-
 class TurnsGame extends Game<TurnsGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -27,7 +23,6 @@ const def: GameDefinitionLike = {
   checkpoints: { actionHistory: 'undo' },
 };
 
-/** Seats 1 and 2 pass in turn, `moves` times; move `n` (from 1) reaches the host at time `n * 1000`. */
 async function played(moves: number) {
   const session = createHeadlessSession(def, { playerCount: 2, seed: 'bounded-history-host' });
   await session.start();
@@ -78,7 +73,6 @@ describe('the session host with a kept history (#997)', () => {
       },
       { snapshot, pendingStates: {}, botSeats: [] },
     );
-    // One slot per kept entry, not one per action the game ever took.
     expect(Reflect.get(restored, 'arrivalTimes')).toHaveLength(1);
 
     const now = vi.spyOn(Date, 'now');

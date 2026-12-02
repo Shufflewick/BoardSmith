@@ -1,30 +1,12 @@
 #!/usr/bin/env node
-/**
- * THE SHELL SAYS HOW FAR ITS RAIL TOGGLE REACHES OVER THE BOARD (#1722).
- *
- * At 640px and wider the players panel's expand toggle sits on the panel's right
- * edge and overhangs the board region's top-left corner, 13px with a mouse and
- * 22px on a touch screen. `--bsg-rail-toggle-overhang` tells a board how far, so
- * it can keep what it draws in that corner clear, and is 0 wherever no toggle is
- * beside the board: below 640px and with the chrome hidden. The board is zoomed
- * inside a scaled container, so the token there is in board pixels, and padding
- * by it clears the toggle on screen at any zoom. jsdom does no layout,
- * so only a real browser can say the token matches where the toggle lands.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/rail-toggle-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, settle, summarise } from './browser-harness.mjs';
 
-/** The token as a board pads by it, in screen pixels, and how far the visible toggle reaches past the board region's left edge (null when hidden). */
 async function measure(frame, { hideChrome = false } = {}) {
   await settle(frame);
   return frame.locator('body').evaluate((body, hide) => {
     const doc = body.ownerDocument;
     const game = doc.querySelector('.game-shell__game');
     if (hide) game.classList.add('chrome-hidden');
-    // Pad a box inside the board by the token, as a board does, and see how wide it lands on screen under the zoom.
     const probe = doc.createElement('div');
     probe.style.width = 'var(--bsg-rail-toggle-overhang)';
     doc.querySelector('.game-shell__zoom-container').append(probe);

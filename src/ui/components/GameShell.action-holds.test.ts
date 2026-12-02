@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A BOARD HOLDS ACTIONS ON THIS SCREEN ONLY, AND THE PANEL AGREES (#1450).
- *
- * The board places a hold with `useActionHolds`; the real GameShell's Action
- * Panel greys the action out with the hold's reason, the way it shows a rule's
- * own `disabled()` reason, and the board is handed the same `disabledActions`.
- * Lifting the hold, or unmounting the board, restores the action at once.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick, ref, useAttrs } from 'vue';
 import { leaveIframe, mountTableWithDebugPanel } from './GameShell.platform-mount.test-helper.js';
@@ -14,7 +6,6 @@ import { useActionHolds } from '../composables/actionHolds.js';
 
 const WAIT = 'Moving waits until the battle playback ends. Skip to end to move now.';
 
-/** What the board was last handed as `disabledActions`. */
 let boardSees: unknown;
 
 const ReplayBoard = defineComponent({
@@ -47,7 +38,6 @@ const seatState = {
   },
 };
 
-/** A disabled action sits in the panel's "not available yet" fold (#1638); open it. */
 const openFold = (wrapper: { get(selector: string): { trigger(event: string): Promise<void> } }) =>
   wrapper.get('[data-bs-unavailable-toggle]').trigger('click');
 
@@ -86,10 +76,9 @@ describe('GameShell action holds (#1450)', () => {
     expect(wrapper.find('.cancel-btn').exists()).toBe(false);
     await openFold(wrapper);
     expect(wrapper.get('[data-bs-action="move"]').attributes('data-bs-disabled-reason')).toBe(WAIT);
-    // The hold is this screen's own state, not a failed action, so it is told as a notice (#1461).
     expect(document.querySelector('.toast.info')?.textContent).toContain(WAIT);
     expect(document.querySelector('.toast.error')).toBeNull();
-    // Spoken through the shell's polite live region too, since a toast inserted with its text is often not read.
+    // Also spoken through the polite live region, since a toast inserted with its text is often not read.
     await nextTick();
     expect(wrapper.get('[data-bs-live-region="polite"]').text()).toBe(WAIT);
     wrapper.unmount();

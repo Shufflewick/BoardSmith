@@ -1,25 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameShell — players-panel ordering (`playerOrder`).
- *
- * Mirrors GameShell.vue's `panelPlayers` computed exactly, rather than mounting the
- * full WebSocket-dependent GameShell:
- *
- *   const panelPlayers = computed(() => {
- *     const all = players.value;
- *     if (props.playerOrder === 'seat' || all.length < 2) return all;
- *     const sequence = Array.isArray(props.playerOrder)
- *       ? props.playerOrder
- *       : turnSequence(state.value?.flowState);
- *     if (sequence.length === 0) return all;
- *     ...orderSeatsByTurn(...)
- *   });
- *
- * The behaviour under test is the DEFAULT: a panel that lists seats in the order
- * the flow will take them, without rotating to put the acting player on top.
- * Rows must stay put as the turn advances — that stability is the reason the
- * default is sequence order rather than a rotating queue.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, computed, ref } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -80,8 +59,6 @@ describe('GameShell playerOrder', () => {
   });
 
   it('rows do NOT move as the turn advances — only the position within the round does', async () => {
-    // The reason sequence order is the default: the panel is the one stable
-    // reference surface in the UI. Advancing the round must not restack it.
     const flowState = ref(flowWith([3, 1, 2], 0));
     const wrapper = mount(OrderHarness, {
       props: { players: PLAYERS, flowState: flowState.value },
@@ -102,8 +79,6 @@ describe('GameShell playerOrder', () => {
   });
 
   it('an explicit seat array wins — for turn orders the flow cannot express', () => {
-    // The reported case: a co-op whose turn order is each role's printed rank,
-    // chosen at setup. No eachPlayer frame describes it, so the game declares it.
     const wrapper = mount(OrderHarness, {
       props: { players: PLAYERS, playerOrder: [2, 3, 1], flowState: flowWith([1, 2, 3]) },
     });
@@ -132,8 +107,6 @@ describe('GameShell playerOrder', () => {
   });
 
   it('never drops a player the round filtered out', () => {
-    // Seat 2 sat this round out; they still have a name, a score and a
-    // presence dot to render.
     const wrapper = mount(OrderHarness, {
       props: { players: PLAYERS, flowState: flowWith([3, 1]) },
     });
@@ -150,7 +123,6 @@ describe('GameShell playerOrder', () => {
   });
 });
 
-// ── Source assertions: the shell really is wired this way ───────────────────
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -169,24 +141,17 @@ describe('GameShell.vue source: panel ordering wiring', () => {
   });
 
   it('feeds the shared chrome ONE ordered list, which both its panels read', () => {
-    // Before #170 the sidebar and the mobile strip took two different lists,
-    // which is two sources for one ordering. `PlayShell` takes the ordered list
-    // once and feeds both panels from it.
     expect(source).toMatch(/:players="panelPlayers"/);
 
     const shellSource = fs.readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), 'PlayShell.vue'),
       'utf-8',
     );
-    // Two PlayersPanels -- the desktop sidebar and the mobile strip -- and one
-    // list feeding both.
     expect(shellSource.match(/<PlayersPanel/g)).toHaveLength(2);
     expect(shellSource).not.toMatch(/<PlayersPanel[\s\S]{0,300}:players="(?!players")/);
   });
 
   it('leaves the seat-ordered `players` array alone for every other consumer', () => {
-    // Turning ordering on must reorder the panel and nothing else. The shell's
-    // `players` is the seat's own list, built by useTableSeat (#406).
     const seatSource = fs.readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../composables/useTableSeat.ts'),
       'utf-8',

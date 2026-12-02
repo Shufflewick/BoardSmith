@@ -43,7 +43,6 @@ class TypedFlowGame extends Game<TypedFlowGame, TypedFlowPlayer> {
   treasury = 100;
 }
 
-/** A game that never names a Player subclass, to pin the default. */
 class BaseFlowGame extends Game<BaseFlowGame, Player> {}
 
 describe('Flow callbacks are typed to the game that declared them (issue #52)', () => {
@@ -53,15 +52,12 @@ describe('Flow callbacks are typed to the game that declared them (issue #52)', 
     const purse: number = player.purse;
     expect(purse).toBe(0);
 
-    // A game that never named a Player subclass keeps the base `Player`, so the
-    // default stays useful rather than collapsing to `any`.
     const baseGame = new BaseFlowGame({ playerCount: 2 });
     const basePlayer: PlayerOf<Game> = baseGame.players[0];
     expect(basePlayer).toBeInstanceOf(Player);
 
     // @ts-expect-error - `PlayerOf<Game>` is `Player`, which has no `purse`. If
-    // this resolved to `any` the read would compile and the directive would be
-    // unused, which tsc reports as an error.
+    // If this resolved to any, the read would compile and tsc would report the unused directive.
     void basePlayer.purse;
   });
 
@@ -72,11 +68,9 @@ describe('Flow callbacks are typed to the game that declared them (issue #52)', 
       root: sequence(
         loop({
           maxIterations: 2,
-          // ctx.game is TypedFlowGame, with no cast at the top of the callback.
           while: (ctx) => ctx.game.treasury > 0,
           do: sequence(
             eachPlayer({
-              // Both the player argument and the context are concrete here.
               filter: (player, ctx) => player.purse >= 0 && ctx.game.treasury >= 0,
               startingPlayer: (ctx) => ctx.game.players[0],
               do: actionStep({
@@ -121,7 +115,6 @@ describe('Flow callbacks are typed to the game that declared them (issue #52)', 
     const action = Action.create<TypedFlowGame>('bank')
       .chooseFrom('amount', { choices: [1, 2] })
       .execute((args, ctx) => {
-        // Both halves of the context are concrete: the game AND the player.
         const treasury: number = ctx.game.treasury;
         const purse: number = ctx.player.purse;
         seen = treasury + purse + args.amount;
@@ -135,9 +128,7 @@ describe('Flow callbacks are typed to the game that declared them (issue #52)', 
     const flow: FlowDefinition<TypedFlowGame> = {
       root: execute((ctx) => {
         // @ts-expect-error - `vault` is not on TypedFlowGame. Without the
-        // threading `ctx.game` is the base `Game` and this is still an error,
-        // so the directive stays used either way; what it pins is that the
-        // context is a real type rather than `any`.
+        // This errors even without threading; what it pins is that the context is a real type, not any.
         void ctx.game.vault;
       }),
     };

@@ -8,32 +8,15 @@ import { SnapshotSessionHost, type SnapshotSessionAdapters } from '../snapshot-s
 import type { Op, OpResult } from '../stateless-ops.js';
 import { stubExecuteOp, succeeded, refused } from '../op-result.test-helper.js';
 
-/**
- * BSMITH-03 — a seat converted to bot MID-GAME is actually played by a bot.
- *
- * `botSuggest` takes its seat list as a per-call argument and the bot pump
- * reads the roster the host was last given (`setBotSeats`) on every iteration,
- * so a roster that changes mid-game is honoured from the next move. What a
- * conversion also needs is (a) an engine-side ACKNOWLEDGEMENT, the
- * `convertSeatToBot` op, which refuses a seat the roster does not name, and
- * (b) a SELF-WAKE, since the pump otherwise runs only when some other op
- * drives it.
- *
- * Every assertion below is on a bot MOVING: the boundary the engine itself
- * publishes, and the action history the engine itself records. Never on a flag.
- */
-
 const twoSeats = { playerCount: 2, seed: 'takeover' };
 
 type Session = ReturnType<typeof createHeadlessSession>;
 
 const lastBoundary = (session: Session) => session.metas.at(-1)!.turnBoundary;
 
-/** Seat `seat` commits in the open simultaneous round. */
 const commit = (session: Session, seat: number) =>
   session.send(seat, { type: 'action', actionName: 'commit', player: seat, args: {} });
 
-/** The engine's own record of who acted, in order. */
 async function actionHistory(session: Session): Promise<Array<{ name: string; player: number }>> {
   const res = succeeded(await session.send(1, { type: 'debugHistory' }));
   return (res.actionHistory as Array<{ name: string; player: number }>).map((a) => ({
@@ -43,43 +26,31 @@ async function actionHistory(session: Session): Promise<Array<{ name: string; pl
 }
 
 describe('mid-game bot takeover (BSMITH-03)', () => {
-  // ── 1. The bot MOVES ───────────────────────────────────────────────────────
-
   it('case 1 — a seat converted mid-game is played by a bot, with no further human input', async () => {
     const session = createHeadlessSession(simultaneousRoundsFixtureDefinition, twoSeats);
     await session.start();
     expect(lastBoundary(session).dueSeats).toEqual([1, 2]);
 
-    // One real human move, so the conversion genuinely happens MID-game.
     await commit(session, 1);
     const before = lastBoundary(session);
     expect(before.dueSeats).toEqual([2]);
     expect(await actionHistory(session)).toEqual([{ name: 'commit', player: 1 }]);
 
-    // The roster is the adapter's half of the conversion (the platform's
-    // `mindSeats`); the op is the engine's half.
     session.makeSeatBot(2);
     const res = succeeded(await session.send(2, { type: 'convertSeatToBot', seat: 2 }));
 
     expect(res.success, `convertSeatToBot failed: ${res.error ?? ''}`).toBe(true);
-    // The engine ACKNOWLEDGES the conversion by naming the seat back.
     expect(res.convertedSeat).toBe(2);
 
-    // …and with NOTHING else sent, the bot has moved: the round the human was
-    // waiting on has closed and a new one opened.
     const after = lastBoundary(session);
     expect(after.key).not.toBe(before.key);
-    // Round 2 is open, and the bot waits there for the human due with it (#1842).
     expect(after.dueSeats).toEqual([1, 2]);
 
-    // The proof of record: seat 2's move is in the engine's action history.
     expect(await actionHistory(session)).toEqual([
       { name: 'commit', player: 1 },
       { name: 'commit', player: 2 },
     ]);
   });
-
-  // ── 2. The conversion is the wake ──────────────────────────────────────────
 
   it('case 2 — the conversion op ALONE drives the pump; flipping the roster without it parks the table', async () => {
     const session = createHeadlessSession(simultaneousRoundsFixtureDefinition, twoSeats);
@@ -88,46 +59,34 @@ describe('mid-game bot takeover (BSMITH-03)', () => {
     const parked = lastBoundary(session);
     expect(parked.dueSeats).toEqual([2]);
 
-    // The counterfactual, and the reason the op has to exist: the roster now
-    // reports seat 2 as bot and the pump would honour it — but nothing wakes it.
     session.makeSeatBot(2);
     expect(lastBoundary(session)).toEqual(parked);
     expect(await actionHistory(session)).toEqual([{ name: 'commit', player: 1 }]);
 
-    // The op is the wake. No `host.runBotTurns()` anywhere in this test: if the
-    // test had to call it, gap B would still be open.
+    // No host.runBotTurns() here: the conversion op itself must be the wake
     await session.send(2, { type: 'convertSeatToBot', seat: 2 });
 
     expect(lastBoundary(session).key).not.toBe(parked.key);
     expect(await actionHistory(session)).toContainEqual({ name: 'commit', player: 2 });
   });
 
-  // ── 3. One code path ───────────────────────────────────────────────────────
-
   it('case 3 — a converted seat and a seat that started as bot produce the SAME observable play', async () => {
-    // Started-as-bot. `start()` does not pump, so seat 1 moves first in both.
+    // start() does not pump, so seat 1 moves first in both
     const startedAsBot = createHeadlessSession(simultaneousRoundsFixtureDefinition, twoSeats, [
       { seat: 2 },
     ]);
     await startedAsBot.start();
     await commit(startedAsBot, 1);
 
-    // Converted mid-game, same fixture, same seed, same human move.
     const converted = createHeadlessSession(simultaneousRoundsFixtureDefinition, twoSeats);
     await converted.start();
     await commit(converted, 1);
     converted.makeSeatBot(2);
     await converted.send(2, { type: 'convertSeatToBot', seat: 2 });
 
-    // Same boundary identity and same due seats: the converted seat is at the
-    // exact flow position the pre-configured one reached.
     expect(lastBoundary(converted)).toEqual(lastBoundary(startedAsBot));
-    // And the same recorded play, move for move. A second takeover path could
-    // not produce a byte-identical history through the same bot and seed.
     expect(await actionHistory(converted)).toEqual(await actionHistory(startedAsBot));
   });
-
-  // ── 4. Loud on a conversion the roster does not back ───────────────────────
 
   it('case 4 — converting a seat the roster does not report as bot is refused, loudly and actionably', async () => {
     const session = createHeadlessSession(simultaneousRoundsFixtureDefinition, twoSeats);
@@ -135,23 +94,16 @@ describe('mid-game bot takeover (BSMITH-03)', () => {
     await commit(session, 1);
     const before = lastBoundary(session);
 
-    // NOTE: no `makeSeatBot(2)`. This is the silent failure being closed — an op
-    // that woke a pump for a seat the roster does not back would do nothing at
-    // all and say nothing about it.
     const res = refused(await session.send(2, { type: 'convertSeatToBot', seat: 2 }));
 
     expect(res.success).toBe(false);
     expect(res.category).toBe('protocol');
     expect(res.error).toContain('seat 2');
-    // Actionable: it names what the caller must do.
     expect(res.error).toMatch(/roster/i);
 
-    // And nothing happened: no bot move, no boundary movement.
     expect(lastBoundary(session)).toEqual(before);
     expect(await actionHistory(session)).toEqual([{ name: 'commit', player: 1 }]);
   });
-
-  // ── 5. Idempotent ──────────────────────────────────────────────────────────
 
   it('case 5 — converting an already-converted seat succeeds and does not move the game again', async () => {
     const session = createHeadlessSession(simultaneousRoundsFixtureDefinition, twoSeats);
@@ -164,28 +116,15 @@ describe('mid-game bot takeover (BSMITH-03)', () => {
     const settled = lastBoundary(session);
     const historyAfterFirst = await actionHistory(session);
 
-    // Re-converting is a legal, harmless re-wake — which is what lets a caller
-    // use this op to un-park a table without first working out whether the seat
-    // is already a bot.
     const second = succeeded(await session.send(2, { type: 'convertSeatToBot', seat: 2 }));
     expect(second.success).toBe(true);
     expect(second.convertedSeat).toBe(2);
 
-    // The bot did not move again: nothing was due for it.
     expect(lastBoundary(session)).toEqual(settled);
     expect(await actionHistory(session)).toEqual(historyAfterFirst);
   });
 
   it('case 5b — a re-conversion arriving DURING an in-flight pump is never swallowed', async () => {
-    // The sequential case above cannot see a lost wake: with nothing due for
-    // the bot, one pump and two pumps are indistinguishable. This one can.
-    //
-    // "Convert an already-converted seat" is how a caller un-parks a table that
-    // is stalled on a seat which is already a bot, so a wake that is dropped
-    // whenever a pump happens to be in flight is not a wake. A conversion that
-    // arrives while a search is under way joins that run (#635), and the run
-    // must look once more before it stops, even when the search it was in the
-    // middle of found nothing due.
     const base = {
       success: true,
       snapshot: { flowState: {}, winners: [], actionHistory: [] },
@@ -202,7 +141,7 @@ describe('mid-game bot takeover (BSMITH-03)', () => {
       executeOp: stubExecuteOp(async (_snap, _pend, op) => {
         if (op.type !== 'botSuggest') return { ...base };
         searches++;
-        if (searches === 1) await firstSearch; // hold the first search open
+        if (searches === 1) await firstSearch;
         return { success: true };
       }),
       record: () => {}, push: () => {},
@@ -214,19 +153,14 @@ describe('mid-game bot takeover (BSMITH-03)', () => {
 
     const firstConversion = host.handleOp(2, { type: 'convertSeatToBot', seat: 2 });
     await vi.waitFor(() => expect(searches).toBe(1));
-    // Fire the second while the first search is still under way.
     const secondConversion = host.handleOp(2, { type: 'convertSeatToBot', seat: 2 });
     releaseFirstSearch();
     const [first, second] = await Promise.all([firstConversion, secondConversion]);
 
     expect(first.success).toBe(true);
     expect(second.success).toBe(true);
-    // The first search found nothing due, and the run asked again for the wake
-    // that came during it: two searches, never overlapping.
     expect(searches).toBe(2);
   });
-
-  // ── 6. Terminal game ───────────────────────────────────────────────────────
 
   it('case 6 — converting a seat in a finished game is refused with a clear reason, and never hangs', async () => {
     const session = createHeadlessSession(simultaneousRoundsFixtureDefinition, twoSeats);
@@ -248,14 +182,8 @@ describe('mid-game bot takeover (BSMITH-03)', () => {
     expect(lastBoundary(session)).toEqual(terminal);
   });
 
-  // ── 7. The circuit breaker still holds ─────────────────────────────────────
-
   it('case 7 — a conversion-started pump is still stopped at MAX_BOT_MOVES_PER_RUN', async () => {
-    // Stub adapters: a bundle whose bot always finds a move would loop
-    // forever if the conversion had its own pump instead of reusing the one
-    // MAX_BOT_MOVES_PER_RUN bounds. The exact count AND the pump's own error
-    // are what prove the conversion went through `runBotTurns` and not a clone
-    // of it; it awaits that run, so the run's failure is its own (#698, #815).
+    // A bot that always finds a move would loop forever unless the conversion reuses the bounded runBotTurns
     const base = {
       success: true,
       snapshot: { flowState: {}, winners: [], actionHistory: [] },
@@ -279,7 +207,6 @@ describe('mid-game bot takeover (BSMITH-03)', () => {
     host.setBotSeats([{ seat: 2 }]);
     await host.start();
 
-    // Must terminate, not hang.
     await expect(host.handleOp(2, { type: 'convertSeatToBot', seat: 2 })).rejects.toThrow(/20000 moves in a row/);
     expect(botCallCount).toBe(20_000);
   });

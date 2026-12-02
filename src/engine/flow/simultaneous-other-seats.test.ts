@@ -1,9 +1,3 @@
-/**
- * When one seat's action settles in a simultaneous step, every other seat's
- * offer is worked out again (#1551). Before, only the acting seat's list was,
- * so a seat kept an action another seat's move had made unavailable and was
- * refused it, and a seat another seat's move gave an action was never offered it.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -14,7 +8,6 @@ import {
   type GameOptions,
 } from '../index.js';
 
-/** One token is shared: taking it ends `take` for every seat; `give` puts one back for seat 2 only. */
 class TokenGame extends Game<TokenGame, Player> {
   tokens = 1;
   seat2Tokens = 0;

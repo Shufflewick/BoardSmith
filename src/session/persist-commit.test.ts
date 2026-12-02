@@ -1,12 +1,3 @@
-/**
- * The persistence commit rides on the op result, and on no view (#527).
- *
- * A game writes durable state through two reserved game-root attributes:
- * `persist` (public) and `persistPrivate` (sealed). The engine reads both off
- * the game root after every op that runs the game and returns them as
- * `persistCommit`, and leaves both out of every seat's and the spectator's
- * view, so no host has to dig a commit out of a view or strip a secret off one.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions, type PlayerViewFunction } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike, type StateEnvelope } from './stateless-ops.js';
@@ -17,7 +8,6 @@ import { snapshotTree } from '../engine/utils/index.js';
 const PUBLIC_RECORD = { entries: [{ key: 'hall-of-fame', value: { winner: 'PUBLIC-WINNER' } }] };
 const SEALED_RECORD = { entries: [{ key: 'player:p1/sheet', value: { secret: 'SEALED-SECRET' } }] };
 
-/** A game that writes both channels when it finishes. */
 class RecordingGame extends Game<RecordingGame, Player> {
   persist: unknown = undefined;
   persistPrivate: unknown = undefined;
@@ -42,7 +32,6 @@ class RecordingGame extends Game<RecordingGame, Player> {
   }
 }
 
-/** The same game, projecting each seat's view through its own hook. */
 class HookedRecordingGame extends RecordingGame {
   static override playerView: PlayerViewFunction = (state) => state;
 }
@@ -58,7 +47,6 @@ async function finished(gameClass: typeof RecordingGame) {
   return { started, done };
 }
 
-/** Every view an op result publishes, as the text that would go on the wire. */
 function publishedText(result: StateEnvelope): string {
   return JSON.stringify([...result.playerViews, result.spectatorView]);
 }

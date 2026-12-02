@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The shared debug controls (#157).
- *
- * These exist so the panel's per-tab split does not have to duplicate the rules
- * they carry, so what is pinned here is the part other code depends on: the
- * class names the panel's own rules and its tests still address, and the
- * modifier mapping each call site used to write by hand.
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import DebugButton from './DebugButton.vue';
@@ -17,7 +9,6 @@ describe('DebugButton', () => {
     const w = mount(DebugButton, { slots: { default: 'Copy' } });
     expect(w.get('button').classes()).toContain('debug-btn');
     expect(w.text()).toBe('Copy');
-    // A debug control must never submit an enclosing form by accident.
     expect(w.get('button').attributes('type')).toBe('button');
   });
 

@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The shared Button. Its whole design rests on one rule: disabling requires a
- * REASON — there is no boolean `disabled` prop — so a player can never meet a
- * dead control with no explanation. These tests exist mostly to keep that
- * property from being quietly softened into a boolean.
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import Button from './Button.vue';
@@ -99,8 +93,7 @@ describe('Button', () => {
     });
 
     it('offers no boolean disabled prop to reach for instead', () => {
-      // If a plain `disabled` prop is ever added, the reason becomes optional
-      // and the guarantee is gone. A stray attribute must not disable it.
+      // A stray disabled attribute must not disable it, or the reason stops being required.
       const wrapper = button({ disabled: true } as Record<string, unknown>);
       expect(wrapper.attributes('aria-disabled')).toBeUndefined();
     });

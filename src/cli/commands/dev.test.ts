@@ -32,7 +32,6 @@ import { deriveManifest } from './build.js';
 import { Game, Player } from '../../engine/index.js';
 import { hostHoldings } from '../dev-host/shutdown.js';
 
-// Counts the shared cleanup runs, so a refusal can be shown to go through it.
 const cleanups = vi.hoisted(() => ({ runs: 0 }));
 vi.mock('../dev-host/shutdown.js', async (importOriginal) => {
   const shutdown = await importOriginal<typeof import('../dev-host/shutdown.js')>();
@@ -46,18 +45,8 @@ vi.mock('../dev-host/shutdown.js', async (importOriginal) => {
   };
 });
 
-/**
- * PROC-02 regressions for CLIX-01/CLIX-02/CLIX-04/CLIX-06 (135-06-PLAN.md).
- *
- * These tests exercise pure helpers extracted from `devCommand` so the
- * fail-fast / host-resolution / unknown-key behavior is asserted without
- * binding any real socket (no Vite server, no WebSocketServer) — matching
- * simulate.test.ts's arg-validation style (135-06-PLAN.md read_first).
- */
-
 const NOT_POSITIVE_WHOLE = ['0', '-1', '1.5', '1e3', '12abc', ''];
 
-/** What `refuse` throws, checked to be exactly `message` on a plain Error, the one style `cli.ts` prints as one line. */
 function expectRefusal(refuse: () => unknown, message: string): void {
   let refusal: unknown;
   try { refuse(); } catch (error) { refusal = error; }
@@ -66,7 +55,6 @@ function expectRefusal(refuse: () => unknown, message: string): void {
   expect((refusal as Error).message).toBe(message);
 }
 
-/** devCommand rejects with exactly `message`, as a plain Error `cli.ts` prints as one line. */
 async function expectDevRefusal(options: Parameters<typeof devCommand>[0], message: string): Promise<void> {
   const listening = { SIGINT: process.listeners('SIGINT'), SIGTERM: process.listeners('SIGTERM') };
   try {
@@ -75,7 +63,7 @@ async function expectDevRefusal(options: Parameters<typeof devCommand>[0], messa
     expect((refusal as Error).constructor).toBe(Error);
     expect((refusal as Error).message).toBe(message);
   } finally {
-    // devCommand installs its Ctrl+C handlers first and never removes them; a test run must not keep them.
+    // devCommand installs its Ctrl+C handlers and never removes them; a test run must not keep them.
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       for (const handler of process.listeners(signal)) if (!listening[signal].includes(handler)) process.off(signal, handler);
     }
@@ -190,7 +178,6 @@ describe('a startup failure after the flags is the same plain Error, through the
     writeFileSync(join(project, 'boardsmith.json'), JSON.stringify({ name: 'ui-path-test', paths: { ui: 'web' } }));
     writeFileSync(join(project, 'index.html'), '<!doctype html>');
     const uiPath = join(project, 'web');
-    // A port nothing holds right now, so the run gets past the port check to the UI path.
     const port = await new Promise<number>((resolve) => {
       const probe = createServer().listen(0, '127.0.0.1', () => {
         const { port: free } = probe.address() as { port: number };
@@ -231,7 +218,7 @@ describe('dev bundles the rules against the project\'s own boardsmith, whatever 
     mkdirSync(join(project, 'node_modules'));
     symlinkSync(installed, join(project, 'node_modules', 'boardsmith'), 'junction');
     const cli = realpathSync.native(fileURLToPath(new URL('../../..', import.meta.url)));
-    // Its own process: the guard reads the working directory esbuild started in, which a chdir here would not move.
+    // Its own process: the guard reads esbuild's starting directory, which a chdir here would not move.
     const run = spawnDev(project, await freePort());
     endsWithTest(run.child);
     const { code, output } = await run.ended;
@@ -266,7 +253,6 @@ describe('parseBotSeats (CLIX-06: fail-fast --bot parsing, no silent filtering)'
 });
 
 describe('resolveEffectivePlayerCount (CLIX-06: error, not clamp, on out-of-range --players)', () => {
-  // One style for every --players refusal (#1119): the shared number check's wording, as a plain Error.
   it.each([[6, 2, 4], [1, 2, 4]])('refuses --players %i for a %i-%i game in the shared style', (count, min, max) => {
     expectRefusal(() => resolveEffectivePlayerCount(count, min, max), `--players takes a whole number from ${min} to ${max} for this game, got "${count}".`);
   });
@@ -282,9 +268,6 @@ describe('validateBotSeats (CLIX-06/F34: validated against the effective post-re
   });
 
   it('rejects bot seats beyond the effective (not a stale raw) player count', () => {
-    // Pitfall 3 regression: a seat that would have passed against a raw
-    // pre-clamp playerCount must still be rejected once validated against
-    // the effective (post-resolution) count.
     expectRefusal(() => validateBotSeats([5], 2), '--bot takes seats from 1 to 2 for this game, got "5".');
   });
 });
@@ -315,9 +298,6 @@ describe('resolveHost (CLIX-04: default 127.0.0.1, --lan/--host 0.0.0.0 opts int
   });
 
   it('errors when --lan and --host are combined instead of silently dropping --lan (WR-04)', () => {
-    // Pre-fix, `--lan --host 127.0.0.1` bound local-only and dropped the
-    // security-relevant --lan without any notice — the same silent-ignore
-    // class of defect this phase removed from --bot/--players.
     expect(() => resolveHost({ lan: true, host: '127.0.0.1' })).toThrow(/^--lan takes no --host/);
   });
 
@@ -501,7 +481,7 @@ describe('dev and the live lobby offer the same player options (#992)', () => {
     ['a select with no default', { type: 'select', label: 'Side', choices: [{ value: 'a', label: 'A' }] }, /"default"/],
     ['a text option', { type: 'text', label: 'Name' }, /type "text"/],
   ])('refuses %s, which the live lobby could not offer', (_, option, problem) => {
-    // The code types cannot express these shapes, so they come from untyped boardsmith.json.
+    // Types cannot express these shapes, so they come from untyped boardsmith.json.
     const odd = { playerOptions: [{ id: 'odd', ...option }] };
     expect(() => resolveDevPlayerOptions(gameDefinition, odd)).toThrow(/Player option "odd"/);
     expect(() => resolveDevPlayerOptions(gameDefinition, odd)).toThrow(problem);
@@ -572,7 +552,7 @@ describe('shouldOpenBrowser (138: --no-open opts out of auto-launching a real br
   });
 
   it('is false when --no-open sets options.open to false', () => {
-    // Commander's negatable-option convention: `--no-open` sets `options.open = false`.
+    // Commander's negatable-option convention: --no-open sets options.open = false.
     expect(shouldOpenBrowser({ open: false })).toBe(false);
   });
 
@@ -581,20 +561,11 @@ describe('shouldOpenBrowser (138: --no-open opts out of auto-launching a real br
   });
 });
 
-/**
- * #343: THE TABLE ROAD RELOADS ITS RULES ON A SAVE, through the watcher the
- * world road uses (#201). `multiplayer-host.rules-reload.test.ts` drives the
- * reload itself; `dev-server.test.ts` drives the watcher. What is held here is
- * what the terminal says, and that `devCommand` actually wires the two together.
- */
 describe('#343: a table reloads its rules when they are saved', () => {
   const source = readFileSync(fileURLToPath(new URL('./dev.ts', import.meta.url)), 'utf-8');
   const table = { gameType: 'counter', minPlayers: 2, maxPlayers: 4 };
 
   it('devCommand watches the rules and hands every edit to the running host, through the queue its pages use', () => {
-    // The queue's own behaviour is driven over real sockets in
-    // `multiplayer-host.rules-reload.test.ts` (#379); what is read here is that
-    // devCommand builds one queue and gives it to both the watcher and the socket.
     const built = source.indexOf('const rulesReload = tableRulesReloadQueue({');
     expect(built).toBeGreaterThan(-1);
     expect(source.indexOf('host: mpHost', built)).toBeGreaterThan(built);
@@ -631,10 +602,8 @@ describe('#343: a table reloads its rules when they are saved', () => {
     });
     expect(replayed).toContain('Flow position invalid: out of bounds');
     expect(replayed).toContain('replaying its 3 moves');
-    // The host has already said so, loudly, to the terminal and every page.
     expect(describeTableReload({ kind: 'failed', reason: 'no' })).toBeNull();
   });
 });
 
-/** The restored game. `describeTableReload` reads only what became of it, never the game itself. */
 const emptyResult = {} as Omit<OpSuccess<'start'>, 'success'>;

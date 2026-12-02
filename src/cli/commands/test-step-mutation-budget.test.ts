@@ -1,8 +1,3 @@
-/**
- * #955, #1496: `boardsmith mutate` runs its mutants side by side, as many at once as boardsmith.json's
- * "mutation" budget allows, or all of them with none. Each test records what a trial saw (`tests/trial.ts`): how many trials were
- * live at once, which mutant input it read, and which Vitest worker slot ran it. Nothing is timed.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -22,14 +17,8 @@ export function fee(price: number): number {
 }
 `;
 
-/** The sampled mutants of lines 2 and 5 no test catches, in the order they were made. */
 const SURVIVORS = [{ file: 'src/rules.ts', line: 5, description: 'return value replaced with undefined' }];
 
-/**
- * Each test file enters the trial on load: it marks itself live, waits until `trials` trials are live
- * (a trial being one runner's directory, which holds its mutant input) or an earlier file met that,
- * and records what it saw. The serial project writes trials: 1, so its barrier is met at once.
- */
 const TRIAL = `import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 const root = new URL('../trials/', import.meta.url).pathname;
 const { trials } = JSON.parse(readFileSync(root + 'barrier.json', 'utf8'));
@@ -67,7 +56,6 @@ afterAll(leaveTrial);
 ${body}
 `;
 
-/** How many trials a test file saw live at once. */
 const trialsLive = (t: Seen) => new Set(t.live.map((l) => dirname(l.mutantPath))).size;
 
 interface Seen { mutantPath: string; mutant: string; pool: string; live: Array<{ mutantPath: string; mutant: string }> }
@@ -101,7 +89,6 @@ function check(dir: string, budget: MutationBudget | undefined, log: (line: stri
   });
 }
 
-/** Under a mutant, after the barrier: the first trial's test file kills its own Vitest, so its run leaves no report; any other trial's waits to be stopped. */
 const STOPS = `import { it } from 'vitest';
 import { enterTrial } from './trial';
 import '../src/rules';
@@ -118,14 +105,12 @@ describe('runDiffMutationCheck runs its mutants side by side (#955, #1496)', () 
       const dir = await project(2);
       const result = await check(dir, { trials: 2, workers: 2 });
       expect(result.summary).toEqual({ files: 1, mutants: 3, killed: 2, survived: 1, timedOut: 0, unreached: 0 });
-      // Outcomes fold in the order the mutants were made, whichever trial finished first.
       expect(result.survivors).toEqual(SURVIVORS);
 
       const trials = await seen(dir);
       expect(Math.max(...trials.map(trialsLive))).toBe(2);
       for (const { live } of trials.filter((t) => trialsLive(t) === 2)) expect(new Set(live.map((l) => l.mutant)).size).toBe(2);
       expect(new Set(trials.map((t) => dirname(t.mutantPath))).size).toBe(2);
-      // Two workers shared by two trials: each trial's Vitest runs one worker.
       expect(new Set(trials.map((t) => t.pool))).toEqual(new Set(['1']));
       expect(await fs.readdir(join(dir, '.boardsmith'))).toEqual([]);
     } finally {
@@ -172,7 +157,6 @@ describe('runDiffMutationCheck runs its mutants side by side (#955, #1496)', () 
     try {
       const dir = await project(2, '', { 'tests/bid.test.ts': STOPS, 'tests/fee.test.ts': STOPS });
       const kill = process.kill.bind(process);
-      // The probe of a stopped trial's process group fails as no real system would.
       vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
         if (pid < 0 && signal === 0) throw Object.assign(new Error('process group observation failed'), { code: 'EINVAL' });
         return kill(pid, signal);
@@ -208,7 +192,6 @@ describe('the budget a Vitest 4 run is held to (#1310)', () => {
     expect(limitWorkers(2, 3, {})).toEqual(['--maxWorkers=2', '--minWorkers=1']);
   });
 
-  /** What the generated reporter says, on starting, of a run whose root and projects resolved to `configs`. */
   async function refusal(vitestMajor: number, root: object, projects: object[]): Promise<string | undefined> {
     try {
       const dir = await project(2);

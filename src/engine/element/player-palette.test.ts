@@ -1,19 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Game, Player, DEFAULT_COLOR_PALETTE, ENGINE_OWNED_GAME_OPTION_KEYS } from '../index.js';
 
-/**
- * Default player-color palette coverage.
- *
- * The palette used to hold 8 entries while the platform seats up to 16, so any
- * game above 8 players hit a runtime throw unless it hand-supplied a `colors`
- * array — friction that surfaced as a crash rather than as authoring guidance.
- * The default now covers the full platform range; a game that supplies its own
- * palette is untouched, and overrunning a palette still fails fast with a message
- * that names the fix.
- *
- * Colour distinctness is measured, not asserted here — see the palette's own doc
- * comment in `game.ts` for the CIEDE2000 figures.
- */
 class PaletteGame extends Game<PaletteGame, Player> {}
 
 describe('default color palette', () => {
@@ -41,7 +28,6 @@ describe('default color palette', () => {
     const labels = game.players.map((p) => p.colorLabel);
     expect(labels.every((l) => typeof l === 'string' && l.length > 0)).toBe(true);
     expect(new Set(labels).size).toBe(16);
-    // Seat order is stable, so the first eight games' colors are unchanged.
     expect(labels.slice(0, 8)).toEqual(['Red', 'Blue', 'Green', 'Yellow', 'Purple', 'Teal', 'Orange', 'Black']);
   });
 

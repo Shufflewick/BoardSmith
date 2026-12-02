@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * AutoUI registers no animation handlers, so the queue must not wait for one
- * while it is the board: that wait kept the Action Panel hidden for 3s per
- * event (#1758).
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { ref } from 'vue';

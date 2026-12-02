@@ -1,14 +1,3 @@
-/**
- * #703: THE BROWSER REGRESSIONS' TABLE FIXTURE STARTS, SERVES AND STOPS.
- *
- * `withFixtureTable` serves `boardsmith init`'s table sample through a spawned
- * `boardsmith dev --no-open` for `scripts/*-browser.mjs`, which need a browser
- * and so run only under `boardsmith test --browser`. This runs the lifetime in
- * the ordinary suite with no browser: the host answers while the body runs,
- * and afterwards it no longer answers and the project is gone -- also when the
- * process running it is sent SIGTERM, which is how the browser suite's hang
- * guard stops a script.
- */
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
@@ -20,16 +9,13 @@ import { describe, expect, it } from 'vitest';
 import { withFixtureTable } from './fixture-table.test-helper.js';
 import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 
-// The dev server serves its host page by its path; this links these tests to it, loading nothing (#1416).
+// The dev server serves its host page by path; this links these tests to it, loading nothing (#1416).
 import.meta.glob('../dev-host/host.html');
 
-/** A hang guard for one case, not a budget. */
 const CASE_GUARD_MS = 240_000;
 
-/** How long a stopped fixture's processes get to end. A hang guard, not a budget. */
 const EXIT_GUARD_MS = 30_000;
 
-/** Every process descended from `root`, by parent pid. */
 function descendants(root: number): number[] {
   const table = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).stdout;
   const rows = table.trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number));
@@ -50,18 +36,13 @@ function alive(pid: number): boolean {
   }
 }
 
-/**
- * The pids in `pids` still running once all have ended or the guard has passed. Vite's esbuild
- * service, a child of `boardsmith dev`, exits by itself only once its parent's pipe closes, a
- * moment after dev has, so it is waited for rather than read at one instant.
- */
+// Vite's esbuild service exits only once dev's pipe closes, a moment after dev, so wait for it.
 async function stillAlive(pids: number[]): Promise<number[]> {
   const guard = Date.now() + EXIT_GUARD_MS;
   while (pids.some(alive) && Date.now() < guard) await new Promise((settle) => setTimeout(settle, 100));
   return pids.filter(alive);
 }
 
-/** A process that serves the fixture, prints its directory, and waits until it is stopped. */
 const SERVE_UNTIL_STOPPED = `
 const { withFixtureTable } = await import(${JSON.stringify(pathToFileURL(join(REPO_ROOT, 'src/cli/commands/fixture-table.test-helper.ts')).href)});
 await withFixtureTable(async ({ fixture }) => {

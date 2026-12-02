@@ -13,7 +13,6 @@ import {
   type IssueTracker,
 } from './duplicate-export-sweep.js';
 
-/** One finding as `fallow dead-code --duplicate-exports --format json` reports it. */
 const elementRef: DuplicateExportFinding = {
   name: 'ElementRef',
   locations: [
@@ -22,7 +21,6 @@ const elementRef: DuplicateExportFinding = {
   ],
 };
 
-/** A whole-repository scan reporting exactly these findings. */
 const scanReporting = (findings: DuplicateExportFinding[]) => async () => ({
   code: findings.length === 0 ? 0 : 1,
   stdout: JSON.stringify({
@@ -33,7 +31,6 @@ const scanReporting = (findings: DuplicateExportFinding[]) => async () => ({
   }),
 });
 
-/** A tracker that remembers what it was asked to file. */
 function recordingTracker(existing: Record<string, FiledIssue> = {}) {
   const created: { title: string; body: string }[] = [];
   const tracker: IssueTracker = {
@@ -47,11 +44,6 @@ function recordingTracker(existing: Record<string, FiledIssue> = {}) {
 }
 
 describe('baselineKey', () => {
-  /**
-   * The fingerprint a human needs in order to ACCEPT a finding is the key
-   * `.fallow-dead-code-baseline.json` already uses, so the sweep reports that
-   * key verbatim rather than inventing a second vocabulary for the same debt.
-   */
   it('is the name followed by every exporting file, sorted', () => {
     expect(baselineKey(elementRef)).toBe(
       'ElementRef|src/types/protocol.ts|src/ui/composables/useBoardInteraction.ts',
@@ -107,11 +99,6 @@ describe('sweepDuplicateExports', () => {
     expect(result.report).toMatch(/no duplicate export/i);
   });
 
-  /**
-   * The whole point of #265: a whole-repository view that FILES rather than
-   * gates. Making it blocking would drop the repo's accepted backlog onto
-   * whoever merges next, which is what the baselines exist to prevent.
-   */
   it('exits 0 even when it finds something, because it is not a gate', async () => {
     const result = await sweepDuplicateExports('/repo', { scan: scanReporting([elementRef]) });
     expect(result.code).toBe(0);
@@ -152,7 +139,6 @@ describe('sweepDuplicateExports', () => {
       expect(report).toContain('#901');
     });
 
-    /** Sweep the ElementRef finding against a tracker that already knows it. */
     const sweepAlreadyFiled = async (existing: FiledIssue) => {
       const { tracker, created } = recordingTracker({
         [fingerprintOf(baselineKey(elementRef))]: existing,
@@ -170,13 +156,6 @@ describe('sweepDuplicateExports', () => {
       expect(report).toContain('#265');
     });
 
-    /**
-     * A CLOSED issue is a human's ruling on this exact finding. Re-filing it
-     * every run would make the sweep an auto-filer that spams, which is worse
-     * than no auto-filer: the way to stop a finding recurring is to fix it or
-     * to record it in the dead-code baseline, and the report still names it
-     * either way.
-     */
     it('does not re-file a finding whose issue a human already closed', async () => {
       const { report, created } = await sweepAlreadyFiled({ number: 263, state: 'CLOSED' });
       expect(created).toEqual([]);
@@ -209,7 +188,6 @@ describe('the issue it files', () => {
 describe('githubIssueTracker', () => {
   const fingerprint = fingerprintOf(baselineKey(elementRef));
 
-  /** A `gh` that has the sweep label or not, answers the issue listing from fixed data, and records every call. */
   function fakeGh(
     labelExists: boolean,
     issues: (args: string[]) => { number: number; state: string; body: string }[],
@@ -227,10 +205,7 @@ describe('githubIssueTracker', () => {
     return { gh, calls };
   }
 
-  /**
-   * GitHub's search index lags, so two close runs could each miss the other's
-   * issue and file it twice (#1184). A label listing is current at once.
-   */
+  // GitHub's search index lags, so filed issues are found by listing the label instead (#1184).
   it('finds a filed issue by listing the sweep label, open and closed, not by searching', async () => {
     const { gh, calls } = fakeGh(true, () => [
       { number: 12, state: 'OPEN', body: 'something else' },
@@ -258,7 +233,6 @@ describe('githubIssueTracker', () => {
     expect(create).toEqual(expect.arrayContaining(['--label', SWEEP_LABEL]));
   });
 
-  /** A missing label would make every listing empty, so every run would re-file everything. */
   it('fails loud, naming the command to create it, when the repository has no sweep label', async () => {
     const { gh } = fakeGh(false, () => []);
     await expect(githubIssueTracker('/repo', gh).find(fingerprint)).rejects.toThrow(
@@ -273,7 +247,6 @@ describe('githubIssueTracker', () => {
     await expect(githubIssueTracker('/repo', gh).find(fingerprint)).rejects.toThrow('HTTP 401');
   });
 
-  /** Past the listing limit an older issue is out of sight, so its finding would be filed again every run. */
   it('fails loud when the label holds as many issues as the listing reads', async () => {
     const { gh } = fakeGh(true, (args) => {
       const limit = Number(args[args.indexOf('--limit') + 1]);

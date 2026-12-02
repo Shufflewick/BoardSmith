@@ -28,18 +28,10 @@ import {
 } from './chunk-project.test-helper.js';
 
 
-/** Every sign-off here is made on a commit that passed `boardsmith verify --chunk <slug>` (#452), unless a test says otherwise. */
 async function signOff(slug: string, options: Parameters<typeof recordSignoff>[1]): ReturnType<typeof recordSignoff> {
   await recordPassingVerify(options.project!, { chunk: slug });
   return recordSignoff(slug, options);
 }
-
-/**
- * #291: an orchestrated run accepted its own gates and marked four chunks `verified` with playtest
- * items nobody observed, and stretched a one-chunk "machine playtest" decision over every later
- * chunk. These tests pin the code half of the fix: `verified` is derived from a recorded sign-off,
- * never typed, and a waiver is good only for the chunks it names, until it expires.
- */
 
 let tree: string;
 
@@ -52,7 +44,6 @@ const NOW = new Date('2026-09-23T12:00:00Z');
 
 const makeProject = (chunks: ChunkSpec[]) => makeChunkProject(tree, chunks);
 
-/** Runs chunk-check twice (the first run writes provenance) and expects the second to fail. */
 async function expectChunkCheckRefuses(project: string, slug: string): Promise<void> {
   await chunkCheckCommand(slug, { project, json: true });
   process.exitCode = undefined;
@@ -60,7 +51,6 @@ async function expectChunkCheckRefuses(project: string, slug: string): Promise<v
   expect(process.exitCode).toBe(1);
 }
 
-/** Types `verified` into the Status line and returns what checkSignoff says, which must name the fix. */
 async function verifiedByHandProblems(project: string, slug: string): Promise<string> {
   await setStatusByHand(project, slug, 'verified');
   const problems = (await checkSignoff(project, slug)).join('\n');
@@ -338,7 +328,6 @@ describe('checkSignoff — refuses a verified status that no sign-off backs', ()
     await recordWaiver({ project, chunks: 'world-shell', by: 'Jane', expires: '2026-09-30', reason: 'x', now: NOW });
     await signOff('world-shell', { project, waiver: 'W1', now: NOW });
 
-    // The sotf failure: the run extends the one-chunk waiver by writing it into a later chunk.
     const shell = await readChunk(project, 'world-shell');
     const block = shell.slice(shell.indexOf(SIGNOFF_BEGIN), shell.indexOf(SIGNOFF_END) + SIGNOFF_END.length);
     const combatPath = join(project, DESIGN_DIR, 'chunks', 'combat', 'CHUNK.md');
@@ -369,7 +358,6 @@ describe('checkSignoff — refuses a verified status that no sign-off backs', ()
   it('an automated sign-off on a chunk that needs a designer playtest is refused', async () => {
     const project = await makeProject([{ slug: 'rules', ui: 'none', milestone: 'core-loop' }]);
     await signOff('rules', { project, automated: 'sim pass', now: NOW });
-    // The sketch later marks it a UI chunk: the automated basis no longer covers it.
     const chunkPath = join(project, DESIGN_DIR, 'chunks', 'rules', 'CHUNK.md');
     const text = await fs.readFile(chunkPath, 'utf-8');
     await fs.writeFile(chunkPath, text.replace(/(## ui:\n<!--[\s\S]*?-->\n)none\n/, '$1touches\n'));
@@ -487,7 +475,6 @@ describe('an edit to a shared file is accounted for by the chunk that made it (#
     join(project, DESIGN_DIR, 'chunks', slug, 'CHUNK.md');
   const LATER = new Date('2026-09-24T12:00:00Z');
 
-  /** A signed-off `deal`, then `shop` sharing its rules file, at the given status. */
   async function sharedProject(shopStatus: string): Promise<string> {
     const project = await makeProject([
       { slug: 'deal', manifest: { 'src/deal.ts': 'deal v1', 'src/rules.ts': 'rules v1' } },
@@ -582,7 +569,6 @@ describe('an edit to a shared file is accounted for by the chunk that made it (#
     await signOff('shop', { project, by: 'Jane Designer', observed: '1,2', now: NOW });
     await fs.writeFile(join(project, 'src/rules.ts'), 'rules v2');
     await signOff('deal', { project, by: 'Jane Designer', observed: '1,2', now: LATER });
-    // Put back to what only the OLDER sign-off saw: nobody signed the tree after deal's.
     await fs.writeFile(join(project, 'src/rules.ts'), 'rules v1');
     expect((await checkSignoff(project, 'deal')).join('\n')).toContain('src/rules.ts');
   });
@@ -604,7 +590,6 @@ describe('an edit to a shared file is accounted for by the chunk that made it (#
     expect(Object.keys(parseSignoff(await readChunk(project, 'deal')).record!.code)).toEqual(['src/deal.ts']);
   });
 
-  // Skipping is strict: only the exact design/ folder is left out, so a miscased name stays signed code (#1053).
   it.skipIf(!existsSync(process.cwd().toUpperCase()))('a file named Design/ASSETS.md, in other letter case, is code the sign-off covers (#1053)', async () => {
     const project = await makeProject([{ slug: 'deal', manifest: { 'src/deal.ts': 'v1' } }]);
     await fs.writeFile(join(project, DESIGN_DIR, 'ASSETS.md'), '# Assets\n');
@@ -643,7 +628,6 @@ describe('a chunk that edits a file an earlier sign-off names must name it in it
   const LATER = new Date('2026-09-24T12:00:00Z');
   const GUARD = 'tests/guards/g.test.ts';
 
-  /** `deal` signed off naming the guard; then `shop`'s spec step extends the guard without naming it. */
   async function guardProject(): Promise<string> {
     const project = await makeProject([
       { slug: 'deal', manifest: { 'src/deal.ts': 'deal v1', [GUARD]: 'guard v1' } },
@@ -753,10 +737,6 @@ describe('recordSignoff: a sign-off is a done claim, and needs a passing boardsm
     await expect(signOffUnverified(project)).rejects.toThrow(/not a git repository.*boardsmith verify/s);
   });
 
-  /**
-   * The result must be the chunk's own fast checks (`boardsmith verify --chunk <slug>`, #985): a
-   * full result, even one that passed, is not what a chunk's sign-off takes.
-   */
   it('refuses a full result, and says to run boardsmith verify --chunk <slug>', async () => {
     const project = await makeProject([{ slug: 'deal' }]);
     await recordPassingVerify(project, { chunk: 'deal' });

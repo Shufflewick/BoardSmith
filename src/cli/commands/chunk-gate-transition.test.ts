@@ -16,24 +16,15 @@ import {
 } from './chunk-project.test-helper.js';
 
 
-/** Every sign-off here is made on a commit that passed `boardsmith verify --chunk <slug>` (#452), unless a test says otherwise. */
 async function signOff(slug: string, options: Parameters<typeof recordSignoff>[1]): ReturnType<typeof recordSignoff> {
   await recordPassingVerify(options.project!, { chunk: slug });
   return recordSignoff(slug, options);
 }
 
-/** The transition, run on a commit that passed `boardsmith verify --base HEAD` (#452): it builds nothing. */
 async function transition(options: Parameters<typeof recordGateTransition>[0]): ReturnType<typeof recordGateTransition> {
   await recordPassingVerify(options.project!);
   return recordGateTransition(options);
 }
-
-/**
- * #397: chunks verified before the sign-off gate (#291) and the claim-quote gate (#289) had no way
- * through either. `boardsmith chunk-gate-transition` is the one-time, designer-recorded transition:
- * it gives each such chunk a `transition` sign-off and records which of its claims had no quote,
- * and every other path to `verified` stays exactly as strict as before.
- */
 
 let tree: string;
 
@@ -131,7 +122,6 @@ describe('recordGateTransition — the one-time transition', () => {
       { slug: 'shop', status: 'verified', preGate: true },
     ]);
     await transition({ project, by: 'Jane Designer', now: NOW });
-    // As if the run died after the ledger and one chunk were written.
     const shop = await readChunk(project, 'shop');
     await fs.writeFile(chunkPath(project, 'shop'), shop.replace(/^## Sign-off\n[\s\S]*?(?=^## )/m, ''));
     expect(await checkSignoff(project, 'shop')).not.toEqual([]);
@@ -181,7 +171,6 @@ describe('recordGateTransition — the one-time transition', () => {
     await expect(fs.access(join(project, DESIGN_DIR, GATE_TRANSITION_MD))).rejects.toThrow();
     expect(await readChunk(project, 'deal')).toBe(before);
 
-    // Once the claims are numbered, the same text is recorded.
     const text = await readChunk(project, 'shop');
     await fs.writeFile(chunkPath(project, 'shop'), text.replace(/^Claim (\d+) — /gm, '$1. '));
     const result = await transition({ project, by: 'Jane Designer', now: NOW });
@@ -248,7 +237,6 @@ describe('after the transition', () => {
     expect(await checkSignoff(project, 'deal')).toEqual([]);
   });
 
-  // A plain claim, written without bold, is a claim like a bold one (#402).
   const PLAIN_CLAIMS = [
     '1. A player draws two cards each turn. — cites rulebook/01-turn.md §"Draw"',
     '   A second line of the same claim.',

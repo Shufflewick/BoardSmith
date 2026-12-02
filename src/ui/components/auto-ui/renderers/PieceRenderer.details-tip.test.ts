@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A piece drawn where its row has no room for details (a board cell, a hand
- * fan, a deck stack) shows its full name and game attributes in a tip on mouse
- * hover, on tap, and on keyboard focus. On a board the keyboard focuses the
- * cell, which shows one tip for every piece on it (#1667, the #1606 rule).
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { computed, nextTick } from 'vue';
 import { mount, type VueWrapper } from '@vue/test-utils';

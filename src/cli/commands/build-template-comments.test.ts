@@ -1,10 +1,3 @@
-/**
- * A built bundle keeps no template comments (#1817). A component whose template starts with one
- * compiles to a fragment, and Vue's production runtime drops a parent's attributes (a test id, a
- * class) on a fragment. Vue's development compiler keeps comments, and Node keeps whichever of its
- * builds loaded first, so a build that loads it before vite sets NODE_ENV ships them. The builds run
- * while the file is collected, where no test timeout applies (#363).
- */
 import { execFile } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -20,7 +13,6 @@ const repo = resolve(here, '../../..');
 // The builds read these by path, and the CLI loads its command tree; this links them, loading nothing (#1415).
 import.meta.glob(['./simulate.fixture.ts', '/src/vite-config/index.js', '/src/cli/**/*.ts', '!**/*.test.ts']);
 
-/** A table game whose UI mounts a component whose template starts with a comment, under `viteConfig`. */
 function game(viteConfig: string): string {
   const dir = tempTree('boardsmith-build-template-comments-');
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
@@ -40,7 +32,6 @@ function game(viteConfig: string): string {
   return dir;
 }
 
-/** Every built JavaScript file of `dir`, joined. */
 const bundle = (dir: string) => {
   const assets = join(dir, 'dist', 'ui', 'assets');
   return readdirSync(assets).filter((file) => file.endsWith('.js')).map((file) => readFileSync(join(assets, file), 'utf-8')).join('\n');
@@ -52,7 +43,6 @@ const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 await buildProject(shipped, {});
 log.mockRestore();
 
-// The CLI as a shell runs it, with NODE_ENV unset and a config that sets no compiler options.
 const plain = game("import vue from '@vitejs/plugin-vue';\nexport default { plugins: [vue()] };\n");
 const { NODE_ENV: _unset, ...env } = process.env;
 await promisify(execFile)(process.execPath, [CLI_BIN, 'build'], { cwd: plain, env });

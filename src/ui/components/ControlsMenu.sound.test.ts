@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The controls menu's Sound items drive `audioService`, the one source of the
- * player's sound settings, in a table's menu and a world's alike (#1528).
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';

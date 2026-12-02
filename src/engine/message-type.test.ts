@@ -1,17 +1,3 @@
-/**
- * A game can classify its own log lines (#21).
- *
- * `GameHistory.vue` has always modelled a per-entry `type` and styled one of
- * them distinctly, but nothing a game wrote could reach it: `message()` and
- * `messageTo()` took no type, `MessageEntry` had no field for one, and
- * `createPlayerView` flattened the log to `{ text }`. So the typed branch was
- * dead code from an author's point of view, and "you died" rendered exactly
- * like "you got a bit hungrier".
- *
- * The type is an open string, not a fixed union: the games that need this have
- * their own taxonomies (notice / alert / event / advancement / shout / mail),
- * recorded as rules rather than decoration.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Piece, Player, type GameOptions } from './index.js';
 import { createPlayerView } from './utils/index.js';
@@ -54,9 +40,7 @@ describe('messageTo() carries a type too, without weakening its audience', () =>
     game.messageTo(1, 'Poison burns.', undefined, { type: 'alert' });
 
     expect(game.getFormattedMessageEntries(1)).toEqual([{ text: 'Poison burns.', type: 'alert' }]);
-    // Seat 2 is not the audience — the type does not smuggle it through.
     expect(game.getFormattedMessageEntries(2)).toEqual([]);
-    // Nor does the spectator see it.
     expect(game.getFormattedMessageEntries(null)).toEqual([]);
   });
 

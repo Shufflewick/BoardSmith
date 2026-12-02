@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1326: A SEAT SHOWN A COUNT-ONLY PILE IS SENT THE SHARED BODY AND ITS OWN IDS.
- *
- * #1207 made `viewsFor` answer one body per group with each seat's placeholder
- * ids beside it, but the dev host filled each seat's ids in before sending, so
- * the wire carried a body per seat again. The frame now carries the shared body
- * and the seat's `placeholders`, and the page puts them back. Driven through the
- * real dev host, then the real page reader, against what the harness projects.
- */
 import { describe, it, expect } from 'vitest';
 
 import { Game, Piece, Player, Space, type GameOptions } from '../../engine/index.js';
@@ -62,18 +53,15 @@ function deckBundle() {
   };
 }
 
-/** The same instant on both sides, as in `world-host.parity.test.ts`. */
 const pinnedClock = (): WorldHostClock => ({
   now: () => TEST_WORLD_EPOCH,
   arm: () => {},
   yieldTurn: () => Promise.resolve(),
 });
 
-/** Both seats watching the dev host, and the last state frame each was sent. */
 async function hostFrames(): Promise<{ frames: Map<string, Record<string, unknown>>; elementIdKey: string }> {
   const budgets = worldBudgets();
-  // NAMED, because `temp-tree.test-helper` owns the removal and asserts that
-  // every caller keeps the path it was given rather than losing it inline.
+  // Named, because temp-tree.test-helper asserts every caller keeps the path it was given.
   const dir = tempTree('bs-world-placeholders-');
   const store = openWorldStore(worldStorePath(dir), budgets);
   const frames = new Map<string, Record<string, unknown>>();
@@ -88,7 +76,6 @@ async function hostFrames(): Promise<{ frames: Map<string, Record<string, unknow
       const frame = message as Record<string, unknown>;
       if (frame['type'] === 'world_state') frames.set(clientId, frame);
     },
-    // No page in this file ever closes its socket.
     isOpen: () => true,
   });
   await host.start();
@@ -101,7 +88,6 @@ async function hostFrames(): Promise<{ frames: Map<string, Record<string, unknow
   return { frames, elementIdKey };
 }
 
-/** What a page holds once it has read `frame`. */
 function pageView(frame: Record<string, unknown>): unknown {
   const page = useWorldHost({ post: () => {}, orders: createOrderBook({ storage: null }) });
   page.handleMessage({ origin: window.location.origin, source: window.parent, data: { ...frame, source: WORLD_HOST_SOURCE } } as MessageEvent);

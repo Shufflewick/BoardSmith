@@ -42,7 +42,7 @@ describe('describeFlowPosition', () => {
   });
 
   it('falls back to the node type when the deepest node has no config.name', () => {
-    const step = actionStepNode(['roll']); // no name
+    const step = actionStepNode(['roll']);
     const root: FlowNode = {
       type: 'phase',
       config: { name: 'setup', do: step },
@@ -64,7 +64,6 @@ describe('describeFlowPosition', () => {
       config: { name: 'main', do: eachPlayerNode },
     };
 
-    // path: phase -> each-player -> loop -> action-step
     const info = describeFlowPosition(root, position([0, 0, 0]), flowState({
       currentPhase: 'main',
       awaitingPlayers: [
@@ -86,7 +85,6 @@ describe('describeFlowPosition', () => {
       config: { steps: [step] },
     };
 
-    // Index 5 doesn't exist among the sequence's single step.
     const info = describeFlowPosition(root, position([5, 2, 9]), flowState());
 
     expect(info.step).toBe('sequence');

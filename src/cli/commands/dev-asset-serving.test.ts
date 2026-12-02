@@ -1,16 +1,3 @@
-/**
- * Issue 134: under `npx boardsmith dev` a missing game asset came back as the
- * SPA index.html — HTTP 200, `text/html` — so every card fell back to its
- * placeholder with nothing anywhere reporting a problem. Two defects in one:
- *
- *  1. The board iframe was served at `/__boardsmith/play`, one directory deep,
- *     so a relative asset reference (`cards/x.png`, which is what the built
- *     dist resolves correctly) resolved to `/__boardsmith/cards/x.png`.
- *  2. Vite's `appType: 'spa'` fallback answered that — and every other missing
- *     path — with index.html at 200 instead of a 404.
- *
- * These tests drive the REAL plugin on a REAL Vite server over HTTP.
- */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -22,7 +9,7 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const devHostDir = resolve(__dirname, '..', 'dev-host');
-// The plugin serves the dev host page by its path; this links these tests to it, loading nothing (#1416).
+// The plugin serves the dev host page by path; this links these tests to it, loading nothing (#1416).
 import.meta.glob('../dev-host/host.html');
 
 const devConfig = {
@@ -63,15 +50,13 @@ describe('boardsmith dev asset serving (issue 134)', () => {
     server = await createViteServer({
       root: projectDir,
       logLevel: 'silent',
-      // No dependency pre-bundling: this fixture imports nothing, and the
-      // optimizer's esbuild process keeps the server from closing at teardown.
+      // No pre-bundling: the optimizer's esbuild process keeps the server from closing at teardown.
       optimizeDeps: { noDiscovery: true, include: [] },
       server: {
         port: 0,
         host: '127.0.0.1',
         open: false,
-        // No HMR websocket: these are plain HTTP assertions, and a live ws
-        // server keeps the http server from closing at teardown.
+        // No HMR: a live ws server keeps the http server from closing at teardown.
         hmr: false,
         fs: { allow: [projectDir, resolve(devHostDir, '..', '..', '..')] },
       },
@@ -97,13 +82,10 @@ describe('boardsmith dev asset serving (issue 134)', () => {
     const res = await fetch(`${origin}/cards/does-not-exist.png`);
     expect(res.status).toBe(404);
     expect(res.headers.get('content-type') ?? '').not.toContain('text/html');
-    // Actionable: it names where assets are served from.
     expect(await res.text()).toContain('public/');
   });
 
   it('resolves a relative asset reference from the board iframe to the public dir', async () => {
-    // Exactly what a browser does with `<img src="cards/doom-core.png">` on
-    // the iframe document.
     const assetUrl = new URL('cards/doom-core.png', `${origin}${GAME_IFRAME_PATH}`);
     expect(assetUrl.pathname).toBe('/cards/doom-core.png');
 

@@ -1,8 +1,3 @@
-/**
- * 2D board helpers for custom UIs (chess, checkers, tic-tac-toe): cell lookup
- * by row/column and the algebraic-notation conversion games use for move logs
- * and board refs.
- */
 import { describe, it, expect } from 'vitest';
 import {
   useGameGrid,

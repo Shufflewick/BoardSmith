@@ -1,7 +1,3 @@
-/**
- * Die — a die without a whole number of sides must refuse to roll or be set,
- * instead of producing NaN (#765).
- */
 import { describe, it, expect } from 'vitest';
 import { Die, Game, Player, type GameOptions } from '../index.js';
 

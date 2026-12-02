@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE ACTION PANEL ON THE ONE SHARED SELECTION (#1641).
- *
- * With nothing selected the panel is the ordinary grouped menu, and the things
- * of a type on the board are reached through their type. A selected thing, from
- * the board or the panel, narrows the menu to its own: a heading naming it, its
- * verbs in their groups, then the verbs of related things. When the board
- * starts a verb from another level the panel follows, and cancel lands there.
- *
- * Driven end to end: the engine's subject types, the live session host, the
- * table wiring GameShell uses, and the real ActionPanel.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,7 +52,6 @@ async function panel<G extends Game>(GameClass: GameClass<G>) {
   };
 }
 
-/** The buttons of the level now drawn: groups and things in brackets, the fold left out. */
 const shown = (wrapper: VueWrapper) =>
   wrapper.findAll('.action-buttons > .action-btn-group > button').flatMap((button) => {
     if (button.attributes('data-bs-unavailable-toggle') !== undefined) return [];

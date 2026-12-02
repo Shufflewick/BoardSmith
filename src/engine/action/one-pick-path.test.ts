@@ -1,17 +1,3 @@
-/**
- * #507: A SUBMITTED PICK MEANS ONE THING, AND IS ALLOWED BY ONE RULE, ON EVERY PATH.
- *
- * A pick reaches the engine two ways: a whole submission (`performAction`) and
- * one selection at a time (`processSelectionStep`). Each used to decide for
- * itself what the submitted value named and whether it was on offer, and they
- * disagreed:
- *
- * - The step path resolved a pick with no earlier picks in view and never per
- *   item of a multiSelect, so `execute` and the pending action's args got the
- *   display text the client sent instead of the value it named.
- *
- * Every test here drives the real executor through the entry point named.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, Action } from '../index.js';
 import type { ActionContext } from '../index.js';
@@ -32,28 +18,23 @@ class Yard extends Game<Yard, Player> {
   }
 }
 
-/** What the action's `execute` was handed. */
 interface Log {
   execute: unknown[];
 }
 
 interface PickCase {
   name: string;
-  /** The action, with `log` recording what selection `pick` hands its callbacks. */
   build: (game: Yard, log: Log) => ActionDefinition;
-  /** The picks as a client sends them, in order. */
   picks: (game: Yard) => Array<[string, unknown]>;
-  /** What the last pick means: the value `execute` must receive. */
   means: (game: Yard) => unknown;
 }
 
 const labelled = [{ value: 'skip', label: 'Skip' }, { value: 'go', label: 'Go' }];
-/** 'stop' is one choice's value and another's label: the value wins. */
+// 'stop' is one choice's value and another's label: the value wins.
 const shadowed = [{ value: 'go', label: 'stop' }, { value: 'stop', label: 'Halt' }];
 const dependent = (ctx: ActionContext) =>
   ctx.args.a === 'p' ? [{ value: 1, label: 'One' }] : [{ value: 2, label: 'Two' }];
 
-/** One action whose LAST selection is `pick`, configured by `options`. */
 function chooseFromCase(log: Log, options: Record<string, unknown>, withEarlierPick = false): ActionDefinition {
   let builder = Action.create('take');
   if (withEarlierPick) builder = builder.chooseFrom('a', { choices: ['p', 'q'] });
@@ -62,7 +43,6 @@ function chooseFromCase(log: Log, options: Record<string, unknown>, withEarlierP
     .execute((args) => { log.execute.push(args.pick); });
 }
 
-/** A plain data choice that happens to carry `id` and `className`, as an element reference does (#774). */
 const slotChoice = (id: number) => ({ id, className: 'Slot', label: 'x' });
 
 const choiceCases: PickCase[] = [
@@ -166,11 +146,9 @@ const multiCases: PickCase[] = [
 
 type EntryPoint = (game: Yard, action: ActionDefinition, picks: Array<[string, unknown]>) => string | undefined;
 
-/** A whole submission. */
 const bulk: EntryPoint = (game, _action, picks) =>
   game.performAction('take', game.getPlayer(1)!, Object.fromEntries(picks)).error;
 
-/** One selection at a time, as the action panel sends them. */
 const stepByStep: EntryPoint = (game, action, picks) => {
   const executor = game.getActionExecutor();
   const player = game.getPlayer(1)!;

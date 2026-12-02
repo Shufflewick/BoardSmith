@@ -1,9 +1,3 @@
-// A CHAIR THE WORLD'S OWN CLOCK FREES COMES BACK AS CLEAN AS ONE A PLAYER
-// LEAVES (ShufflewickPub #813).
-//
-// `ctx.world.vacate(seat)` from the `world.vacateByClock` verb is the departure
-// nobody sends. The engine clears that seat's Player element and frees the
-// chair in the same dispatch, exactly as it does after `world.vacate`.
 import { describe, expect, it } from "vitest";
 import { Player, type GameOptions, type PersistentMap } from "../engine/index.js";
 import { worldAction, worldClockAction } from "./action.js";
@@ -20,7 +14,6 @@ import { TEST_WORLD_ELEMENT_ID_KEY } from "../engine/element/world-element-id-ke
 
 const DUE = STAMP.now + 1;
 
-/** Leaves something of this player on the seat's Player element. */
 const brand = worldAction<VillageFixture>("brand")
   .needs(({ player }) => [holdingPartition(player.seat)])
   .execute((_args, ctx) => {
@@ -41,7 +34,6 @@ const reap = worldClockAction<VillageFixture>("reap")
     world.vacate(Number(args.seat));
   });
 
-/** A Player with state the engine does not save: a derived getter and a live view onto settings. */
 class Ledgered extends Player {
   ledger?: PersistentMap<string, number>;
   get notation(): string {
@@ -92,7 +84,6 @@ async function send(engine: BoardSmithWorldEngine, player: string, name: string)
   return engine.applyCommand(player, command, STAMP);
 }
 
-/** One `reap` occurrence for `seat`, with the host answering that the chair is held. */
 async function reapSeat(engine: BoardSmithWorldEngine, seat: number) {
   const event = { name: "reap", args: { seat } };
   const timing = { due: DUE, missedCount: 0 };
@@ -158,7 +149,6 @@ describe("ShufflewickPub #813 -- every departed seat comes back clean", () => {
 
     expect(result.vacated).toEqual({ seat: 2, player: "p2" });
     expect(game.getPlayer(2)!.toJSON()).toEqual(fresh);
-    // The same element, so a reference the world already holds still resolves.
     expect(game.getPlayer(2)!.toJSON().id).toBe(fresh.id);
     expect(() => engine.seat("newcomer", 2)).not.toThrow();
   });

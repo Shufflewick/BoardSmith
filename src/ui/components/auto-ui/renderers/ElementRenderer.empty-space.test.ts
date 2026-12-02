@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A Space is drawn as a space whether or not it holds anything, never as a
- * piece that turns into a space once something lands in it, and it lists the
- * game's own attributes either way, without engine fields such as `sealed`
- * (#1667). The elements are a real seat's view from the engine.
- */
 import { describe, it, expect } from 'vitest';
 import { computed } from 'vue';
 import { mount } from '@vue/test-utils';

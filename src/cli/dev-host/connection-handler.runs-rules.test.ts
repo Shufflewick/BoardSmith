@@ -1,8 +1,3 @@
-/**
- * A message that deals a game runs the table's rules, so one held for a saved
- * edit that does not load is refused, not run on the old rules (#379). Table
- * setup's player options deal a game (#1323), as `configure` does.
- */
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDevHostConnectionHandler } from './connection-handler.js';
 import { openSocketPage, serveSockets } from './socket-page.test-helper.js';
@@ -24,7 +19,6 @@ describe('dev table socket: messages held for a rules edit that does not load', 
           forgetPageLoad: () => {},
         },
         clients: new Map(),
-        // Every message is held for an edit that fails: refused when it may be, else run.
         queue: { admit: async (work) => (work.refuse ? work.refuse('The edit did not load.') : work.run()) },
         onError: (err) => {
           throw err;

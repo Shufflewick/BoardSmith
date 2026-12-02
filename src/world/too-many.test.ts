@@ -1,13 +1,3 @@
-/**
- * #1542: A PICK REFUSES AN OVER-WIDE LIST AT THE PANEL IN THE GAME'S OWN WORDS,
- * AND STILL TAKES A SUBMITTED COMMAND THAT NAMES ONE VALID CHOICE.
- *
- * A `choices` callback answers both the panel's enumeration and a submitted
- * command's validation, and cannot tell them apart, so a game that threw its own
- * "type more of it" sentence also refused a command naming one real recipient.
- * `tooMany` is that sentence, said where the host's candidate budget is enforced
- * and nowhere else.
- */
 import { describe, expect, it } from "vitest";
 import { Game, Player, PlayerFacingError, Space } from "../engine/index.js";
 import type { ElementJSON, GameOptions } from "../engine/index.js";

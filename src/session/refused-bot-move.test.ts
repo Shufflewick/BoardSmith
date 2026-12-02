@@ -10,26 +10,12 @@ import { executeOp, type ExecutableOp, type GameDefinitionLike } from './statele
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import { SnapshotSessionHost } from './snapshot-session-host.js';
 
-// ============================================================================
-// #421: a bot whose move is refused must never spin.
-//
-// Nothing about the game changes when a move is refused, so the same bot asked
-// again at the same state makes the same move and is refused the same way. A
-// driver that asks again anyway is a loop that floods the log and burns CPU
-// for as long as the table sits there. It says so once, loudly, and waits for
-// the state to change.
-// ============================================================================
-
 const REFUSAL = 'Seat 2 may never move.';
 
 class Mover extends Player<StubbornSeatGame, Mover> {
   moved = false;
 }
 
-/**
- * Every seat moves once, all at the same time. Seat 2's move is always
- * refused; every other seat's is accepted. Seat 1 is the human.
- */
 class StubbornSeatGame extends Game<StubbornSeatGame, Mover> {
   static override PlayerClass = Mover;
 
@@ -63,7 +49,6 @@ afterEach(() => {
 describe('#421: SnapshotSessionHost with a bot seat whose move is refused', () => {
   function makeHost() {
     const gameOptions = { playerCount: 3, seed: 'bs421-host' };
-    /** Every move a bot seat made or tried, and whether the game took it. */
     const botMoves: Array<{ seat: number; made: boolean }> = [];
     const host = new SnapshotSessionHost({
       playerCount: 3,
@@ -93,14 +78,11 @@ describe('#421: SnapshotSessionHost with a bot seat whose move is refused', () =
     });
     expect(human.success).toBe(true);
     await host.settled();
-    // Seat 2 is asked first and refused. Seat 3 still moves, which changes the
-    // game, so seat 2 is asked once more, at the new state, and refused again.
     expect(botMoves.filter((m) => m.seat === 3 && m.made)).toHaveLength(1);
     expect(refusalsOfSeat2()).toBe(2);
     expect(refusalLogs()).toHaveLength(2);
     expect(refusalLogs()[0]).toMatch(/seat 2\b/);
 
-    // Nothing changed: asking again must not retry the refused move.
     await host.runBotTurns();
     await host.runBotTurns();
     expect(refusalsOfSeat2()).toBe(2);

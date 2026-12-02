@@ -1,28 +1,14 @@
-/**
- * Roles, review after verify, and escalation in the bs- skills (#454).
- *
- * The skills are markdown an agent session follows, so the only way a broken contract fails loudly
- * is here. The mechanical halves live in code and are tested there: the refusal of a review
- * without a passing verify (`commands/review-gate.test.ts`), the agent a role is dispatched as and
- * the escalation ladder (`commands/agent.test.ts`), and the run log's role and review-round
- * records (`lib/run-log-roles.test.ts`). This file pins that the skills call that code, name
- * roles and never models, and give every reviewer the verify result and only judgement checks.
- */
 import { describe, expect, it } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SKILL_NAMES } from '../../commands/install-claude-command.js';
 import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
-/** The bs/ skill tree this file sits in. */
 const BS_DIR = fileURLToPath(new URL('.', import.meta.url));
 
-/** A bs/ file's text; `flat` collapses line wrapping so a phrase matches across a wrapped line. */
 const read = (file: string) => skillMarkdown(`bs/${file}`);
-/** The source file of each entry-point skill: `bs-build-chunk` is `build-chunk.md`. */
 const ENTRY_POINTS = SKILL_NAMES.map((name) => `${name.replace(/^bs-/, '')}.md`);
 
-/** Every file that dispatches chunk work or routes it: none of them may name a model. */
 const ROUTING_FILES = [
   'routing.md',
   ...ENTRY_POINTS,
@@ -33,18 +19,15 @@ const ROUTING_FILES = [
   ...readdirSync(BS_DIR + 'verify').filter((f) => f.endsWith('.md')).map((f) => `verify/${f}`),
 ];
 
-/** The one line each entry point's "Model Routing" section gives, instead of a copy of routing.md. */
 const POINTER =
   'Which role does each piece of work, when review may start, and what happens when a step fails: ' +
   '`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md`, the one authority.';
 
-/** Asserts routing.md, with line wrapping collapsed, matches every pattern. */
 function routingSays(...patterns: RegExp[]): void {
   const routing = flat(read('routing.md'));
   for (const pattern of patterns) expect(routing).toMatch(pattern);
 }
 
-/** Every skill markdown file under bs/, relative to it. */
 function allSkillFiles(dir = ''): string[] {
   return readdirSync(BS_DIR + dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? allSkillFiles(`${dir}${e.name}/`) : e.name.endsWith('.md') ? [`${dir}${e.name}`] : [],
@@ -53,14 +36,8 @@ function allSkillFiles(dir = ''): string[] {
 
 const ROLE_NAMES = '(?:mechanical|bounded|judgement|review|second-opinion)';
 
-/** A paragraph names a role when it says which role's agent to dispatch. */
 const NAMES_ROLE = new RegExp(`npx boardsmith agent ${ROLE_NAMES}\\b|\`${ROLE_NAMES}\` role`);
 
-/**
- * Every place in `text` that instructs a dispatch: a dispatch verb with an agent as its object, in
- * prose (fenced blocks and inline code are set aside). A noun ("each dispatch prompt", "Dispatch
- * N") and a negation ("never dispatches", "dispatches no agent") are not dispatch sites.
- */
 function dispatchSites(text: string): Array<{ paragraph: string; at: string }> {
   const keep = new RegExp(`^\`(?:npx boardsmith agent )?${ROLE_NAMES}\`$`);
   const prose = text.replace(/^```[\s\S]*?^```$/gm, '').replace(/`[^`\n]*`/g, (code) => (keep.test(code) ? code : '`code`'));
@@ -78,7 +55,6 @@ function dispatchSites(text: string): Array<{ paragraph: string; at: string }> {
   return sites;
 }
 
-/** Every handshake token a subagent contract validates: `contains the exact token \`BS-...\``. */
 function handshakeTokens(): string[] {
   const tokens = allSkillFiles().flatMap((file) =>
     [...flat(read(file)).matchAll(/contains the exact token `(BS-[A-Z0-9-]+)`/g)].map((m) => m[1]),
@@ -86,10 +62,8 @@ function handshakeTokens(): string[] {
   return [...new Set(tokens)].sort();
 }
 
-/** A model family name, bare or inside a model id such as `claude-opus-5`. */
 const MODEL_NAME = /\b(haiku|sonnet|opus|fable)\b/i;
 
-/** The body of `## <heading>` up to the next `## ` heading. */
 function section(text: string, heading: string): string {
   const start = text.indexOf(`## ${heading}`);
   if (start < 0) return '';
@@ -97,7 +71,6 @@ function section(text: string, heading: string): string {
   return text.slice(start, next < 0 ? undefined : next);
 }
 
-/** Every fenced block in `text` whose first line is `Work package: {slug}`. */
 function workPackageTemplates(text: string): string[] {
   return [...text.matchAll(/^```\n(Work package: \{slug\}\n[\s\S]*?)^```$/gm)].map((m) => m[1]);
 }

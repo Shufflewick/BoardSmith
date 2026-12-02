@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A page that reloads while its seat holds a follow-up picks it back up (#494).
- *
- * A follow-up reaches the client in the result of the action that returned it.
- * A page that never saw that result, because it reloaded, would otherwise show
- * a seat the flow is holding for its follow-up with nothing to do. The seat's
- * own published state carries the follow-up, and the table wiring starts it.
- *
- * Drives the live session host: the seat acts through the table directly (the
- * result goes nowhere), then a fresh table is mounted on the seat's state.
- *
- * A page that reloads part way through an action the server holds for its seat
- * starts that action again, and finishes it with the picks made on the new page
- * (#1556).
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { ref } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
@@ -29,7 +14,6 @@ class ScoutGame extends Game<ScoutGame, Player> {
   constructor(options: GameOptions) {
     super(options);
     this.registerActions(
-      // Once per seat, so after scouting the step offers the seat nothing else.
       Action.create<ScoutGame>('scout')
         .prompt('Scout')
         .condition({ 'has not scouted': (ctx) => !(ctx.game as ScoutGame).scouted.includes(ctx.player.seat) })
@@ -113,7 +97,6 @@ describe('a reloaded page resumes the follow-up its seat holds', () => {
     expect(historyLabels(history.actionHistory)).toEqual(['scout:1', 'loot:1']);
   });
 
-  /** Seat 1's page after it scouted into `followUp`, wired with the selection-step transport. */
   async function scoutedPage<G extends Game>(session: Awaited<ReturnType<typeof startTable<G>>>) {
     const seatState = ref(session.playerState(1));
     const { wiring, wrapper } = mountTableWiring({

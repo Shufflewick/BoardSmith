@@ -17,14 +17,13 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // The comment cut has not reached these yet; each slice deletes its own entry when its files pass.
 const NOT_YET_CUT = [
-  ['#1890', ['scripts/**', 'src/**/*.test.*', 'src/**/*.test-helper.*']],
   ['#1891', ['src/engine/**']],
   ['#1892', ['src/world/**']],
   ['#1893', ['src/ui/**', 'src/client/**', 'src/types/**']],
   ['#1894', ['src/cli/**']],
   ['#1895', ['src/session/**', 'src/runtime/**', 'src/testing/**']],
   ['#1896', ['src/bot/**', 'src/bot-trainer/**', 'src/sim/**', 'src/persistence/**', 'src/contract/**', 'src/eslint-plugin/**', 'src/vite-config/**', 'src/utils/**']],
-].map(([ticket, globs]) => ({ ticket, matches: picomatch(globs) }));
+].map(([ticket, globs]) => ({ ticket, matches: picomatch(globs, { ignore: ['**/*.test.*', '**/*.test-helper.*'] }) }));
 
 const SCANNED = /\.(?:[mc]?[jt]s|vue|css)$/;
 const NOT_CODE = /(?:^|\/)__fixtures__\/|\.fixture\./;
@@ -106,7 +105,6 @@ function styleComments(css, offset = 0) {
   return comments;
 }
 
-// The 1-based line of an offset, and whether only whitespace comes before it on that line.
 function lineLocator(text) {
   const lineStarts = [0];
   for (let i = 0; i < text.length; i++) if (text[i] === '\n') lineStarts.push(i + 1);
@@ -133,7 +131,6 @@ function ruleBroken(comment, publicStarts) {
   return DIVIDER_LINE.test(comment.text) ? DIVIDER : undefined;
 }
 
-// A run is one-line comments on lines in a row, which read as one comment over several lines.
 function continueRun(run, line, findings) {
   if (run?.end !== line - 1) return { start: line, end: line, reported: false };
   if (!run.reported) findings.push({ line: run.start, reason: TOO_LONG });
@@ -270,7 +267,7 @@ describe('commentFindings', () => {
   });
 });
 
-// Building the public set and reading every file is slow on a busy machine, so it runs here, where no test timeout applies (#354).
+// Slow on a busy machine, so it runs at collection, where no test timeout applies (#354).
 const publicBlocks = publicJsDocBlocks();
 const scanned = trackedFiles(['src', 'scripts']).filter((path) => SCANNED.test(path) && !NOT_CODE.test(path));
 const findingsBySlice = new Map(NOT_YET_CUT.map(({ ticket }) => [ticket, 0]));

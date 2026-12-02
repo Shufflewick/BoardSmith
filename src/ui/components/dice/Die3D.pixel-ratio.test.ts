@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A die's renderer caps the pixel ratio at 2 (#1612): a 3x phone screen would
- * otherwise draw 2.25 times the pixels of 2x for no visible gain.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 

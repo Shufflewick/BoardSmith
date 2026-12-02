@@ -1,10 +1,3 @@
-/**
- * A seat's snapshot gives away nothing through action history (#1167).
- *
- * `createSeatSnapshot` is the MCTS bot's search sandbox: the tree and the
- * message log are redacted for the seat, and a history beside them would name a
- * hidden element's real place, so it carries none, by type.
- */
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import { Game, Card, Space, Player, type GameOptions } from '../index.js';
 import { createSeatSnapshot, type SeatSnapshot } from './snapshot.js';

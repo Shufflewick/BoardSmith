@@ -3,20 +3,6 @@ import { Game, Player, Piece, Space, Action, loop, actionStep, type GameOptions 
 import { createSnapshot } from '../engine/utils/index.js';
 import { MCTSBot } from './mcts-bot.js';
 
-// ============================================================================
-// F-01 (v4.8 CRITICAL, bot-02): MCTS must roll back element-tree mutations
-// between iterations. `Piece.putInto` -> `moveToInternal` splices the tree
-// directly and records NO command, so the old incremental command-undo rollback
-// was a no-op for any real game that moves elements. The search game therefore
-// accumulates permanent mutations across iterations and evaluates fictional
-// states.
-//
-// A draw game: `draw` moves the chosen card from `deck` into `handA`. Multiple
-// cards -> multiple moves -> MCTS actually expands (no single-move short
-// circuit). After one EXPAND + BACKPROPAGATE the next step must restore the
-// searchGame to the ROOT position (handA empty, deck full).
-// ============================================================================
-
 class DrawGame extends Game<DrawGame, Player> {
   deck!: Space<DrawGame>;
   handA!: Space<DrawGame>;
@@ -69,30 +55,24 @@ describe('MCTS element-tree rollback (F-01)', () => {
       async: false,
     });
 
-    // Reproduce runSearch's setup up to the iteration body.
     const b = bot as any;
     b.rootSnapshot = b.captureSnapshot();
     b.searchGame = b.restoreGame(b.rootSnapshot);
 
     const flowState = b.searchGame.getFlowState();
     const { moves } = b.movesFor(b.searchGame, flowState, b.playerIndex, { sample: false });
-    expect(moves.length).toBe(3); // three cards to draw -> real expansion
+    expect(moves.length).toBe(3);
 
     const root = b.createNode(flowState, null, null, moves, b.playerIndex, false);
 
-    // One iteration: descend (root is leaf), expand one draw, backprop.
     const { leaf, onTurn } = b.selectWithPath(root);
     const child = b.expandIncremental(leaf, onTurn);
 
-    // After EXPAND the move must have actually mutated the search tree.
     expect((b.searchGame as DrawGame).handA.all(Piece).length).toBe(1);
 
     b.backpropagate(child, () => 0.5, [], []);
     b.selectWithPath(root);
 
-    // When the next step starts the searchGame MUST be back at ROOT state:
-    // the drawn card is returned to the deck. Pre-fix this failed because
-    // `putInto` records no command, so the old command undo never rolled it back.
     const restored = b.searchGame as DrawGame;
     expect(restored.handA.all(Piece).length).toBe(0);
     expect(restored.deck.all(Piece).length).toBe(3);
@@ -108,7 +88,6 @@ describe('MCTS element-tree rollback (F-01)', () => {
 
     const move = (await bot.play())!;
     expect(move.action).toBe('draw');
-    // Live game untouched by the search.
     expect(game.deck.all(Piece).length).toBe(3);
     expect(game.handA.all(Piece).length).toBe(0);
   });

@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE ONE CHROME BOTH BACKENDS RENDER (#170).
- *
- * `GameShell` and `WorldShell` are transport-and-lifecycle adapters; this is the
- * layout and the chrome they share. The boundary is testable in one sentence:
- * everything that reads `flowState` stays on the table side, and everything that
- * reads the seat's enumerated actions, the seat's identity or the element tree
- * is here.
- *
- * R6 says the parity assertions belong on `PlayShell` and must be driven from
- * both adapters, or the world silently loses a chrome feature the table gains.
- * So these assertions are about the SHELL's own surface -- `data-testid`s
- * included, since #357 re-points the platform's e2e specs at them and must not
- * be left selecting on classes.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
@@ -104,7 +89,7 @@ describe('the layout', () => {
     const frame = wrapper.get('.game-shell__zoom-frame').element as HTMLElement;
     expect(container.parentElement).toBe(frame);
     const observer = PanelResizeObserver.instances.find((o) => o.observed.has(container))!;
-    // The board's layout size, which the transform leaves as it was; a cqw-sized board is rarely a whole pixel.
+    // A cqw-sized board is rarely a whole pixel, so the size is fractional.
     observer.callback([{ contentRect: { width: 300.25, height: 200.5 } as DOMRectReadOnly }]);
     await nextTick();
     expect([frame.style.width, frame.style.height]).toEqual(['600.5px', '401px']);
@@ -128,7 +113,6 @@ describe('the layout', () => {
     expect(observer).toBeDefined();
     vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({height:260} as DOMRect);
     observer!.callback([]); await nextTick();
-    // The clearance is set where both the modal host and the game-over scrim inherit it (#1346).
     const viewport = wrapper.get('.board-viewport');
     expect(viewport.attributes('style')).toContain('--bsg-bar-clearance: 260px');
     expect(wrapper.get('[data-testid="bs-board"]').attributes('style')).toBeUndefined();
@@ -145,14 +129,12 @@ describe('the layout', () => {
     const observer = PanelResizeObserver.instances.find(o => o.observed.has(bar))!;
     const viewport = wrapper.get('.board-viewport');
     const region = wrapper.get('[data-testid="bs-board"]').element as HTMLElement;
-    // A board 740px tall in a 600px region that reserves 50px: its scroll height is the board, the room and the reserve.
     const computed = window.getComputedStyle;
     vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
       el === region ? ({ paddingBottom: '50px' } as CSSStyleDeclaration) : computed(el, pseudo));
     let room = () => 0;
     Object.defineProperty(region, 'clientHeight', { configurable: true, get: () => 600 });
     Object.defineProperty(region, 'scrollHeight', { configurable: true, get: () => 740 + room() + 50 });
-    // The room is the tail past the reserved row, as the region's ::after draws it.
     const roomShown = () => String(Math.max(0, Number(viewport.attributes('style')!.match(/--bsg-board-tail: ([\d.]+)px/)![1]) - 50));
     room = () => Number(roomShown());
     const barAt = async (height: number) => {
@@ -178,7 +160,6 @@ describe('the layout', () => {
     expect(roomShown()).toBe('30');
     await wrapper.setProps({ actionBarMinimized: true }); await nextTick();
     expect(roomShown(), 'the bar put down kept room under the board').toBe('0');
-    // A bar that goes down while the board is scrolled into its room, as one a question brought up does when it ends.
     await wrapper.setProps({ actionBarMinimized: false });
     await barAt(260);
     await scrollTo(400);
@@ -290,7 +271,6 @@ describe('what is the adapter\'s and not the shell\'s', () => {
     expect(mountShell().find('[data-testid="bs-debug"]').exists()).toBe(false);
   });
 
-  // Inside the scroller, the game-over scrim scrolled away with a board wider than the region (#1068).
   it('hosts the adapter\'s own board overlays over the board, outside its scroller', () => {
     const wrapper = mountShell({}, { 'board-overlays': () => h('div', { class: 'game-over' }) });
     const overlay = wrapper.get('.game-over').element;
@@ -299,7 +279,6 @@ describe('what is the adapter\'s and not the shell\'s', () => {
     expect(overlay.parentElement!.parentElement).toBe(board.parentElement);
   });
 
-  // In the row-flex viewport, in-flow overlay content (a world banner) took width from the board (#1068).
   it('lays the board overlays in one layer over the board, so their content never takes the board\'s space', () => {
     const wrapper = mountShell({}, { 'board-overlays': () => h('p', { class: 'banner' }) });
     const layer = wrapper.get('.banner').element.parentElement!;
@@ -314,10 +293,6 @@ describe('what is the adapter\'s and not the shell\'s', () => {
 });
 
 describe('the page\'s singletons belong to the root shell, not to PlayShell (#308)', () => {
-  // GameShell and WorldShell each mount the toast and the disabled-reason
-  // tooltip at their root, so they exist on screens PlayShell is not part of
-  // (a table's lobby, a world with no view yet). PlayShell mounting a second
-  // copy would put every toast on screen twice.
   it('mounts no toast of its own', () => {
     expect(mountShell().findComponent(Toast).exists()).toBe(false);
   });

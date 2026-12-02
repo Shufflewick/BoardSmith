@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `renderAsSeat` HANDS A BOARD THE SHELL'S WHOLE PROP CONTRACT (#516).
- *
- * A board declares `defineProps<TableBoardProps>()` (or `WorldBoardProps`), and
- * the shell binds every one of those props, built by `tableBoardProps()` /
- * `worldBoardProps()`. `renderAsSeat` builds its props with the same functions,
- * so a board that mounts in the shell mounts in a test without a missing prop.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { MoveGame } from '../session/move-game.test-helper.js';
@@ -24,12 +16,10 @@ const { track } = unmountAfterEach(async () => {
   for (const world of worlds.splice(0)) await world.close();
 });
 
-/** A board declaring every name in `names`, as `defineProps<...>()` compiles to. */
 function boardDeclaring(names: readonly string[]) {
   return defineComponent({ name: 'ContractBoard', props: [...names], setup: () => () => h('div') });
 }
 
-/** The props the board was handed that are absent. `myPlayer` and `disabledActions` are optional. */
 function missing(props: Record<string, unknown>, names: readonly string[]): string[] {
   const optional = new Set(['myPlayer', 'disabledActions']);
   return names.filter((name) => !optional.has(name) && props[name] === undefined);

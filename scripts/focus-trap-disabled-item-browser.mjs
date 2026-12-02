@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * FOCUS STAYS IN THE CONTROLS MENU AFTER ITS FOCUSED ITEM IS DISABLED OR REMOVED (#1453, #1457),
- * THE ARROW KEYS MOVE BETWEEN ITS ITEMS (#1458), AND A DISABLED ITEM TAKES
- * FOCUS BUT DOES NOTHING WHEN CHOSEN (#1465).
- *
- * When a focused button turns natively disabled or is removed, the browser
- * drops focus to `<body>` (firing focusout with no relatedTarget, except for a
- * removal in WebKit, #1618), where no key reaches the menu while the rest of
- * the page stays inert. The menu's own items
- * are only ever aria-disabled, so the natively disabled case stands for a
- * game's own dialog built on the exported useFocusTrap. The trap moves focus to
- * the next item, so every key keeps working. jsdom keeps the focus on the
- * disabled button, and fires no click for Enter or Space, so only a real
- * browser shows these.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/focus-trap-disabled-item-browser.mjs`; a missing Chromium says
- * to run `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, summarise } from './browser-harness.mjs';
 
 await runBrowserRegression({ script: 'focus-trap-disabled-item-browser.mjs', table: true, engines: ['chromium', 'webkit'] }, async ({ launch, hostUrl }) => {
@@ -34,7 +15,6 @@ await runBrowserRegression({ script: 'focus-trap-disabled-item-browser.mjs', tab
     });
 
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-      // Arrow keys move between the menu's items and wrap at either end (#1458).
       await page.setViewportSize(viewport);
       await trigger.focus();
       await page.keyboard.press('Enter');
@@ -57,7 +37,6 @@ await runBrowserRegression({ script: 'focus-trap-disabled-item-browser.mjs', tab
       await page.keyboard.press('Escape');
       await menu.waitFor({ state: 'detached', timeout: 5_000 });
 
-      // Down lands on a disabled item, and Enter and Space on it do nothing (#1465).
       // The table sample can undo its opening draw, so Undo is disabled by hand as if there were nothing to undo.
       await trigger.focus();
       await page.keyboard.press('Enter');
@@ -83,7 +62,6 @@ await runBrowserRegression({ script: 'focus-trap-disabled-item-browser.mjs', tab
       await page.keyboard.press('Escape');
       await menu.waitFor({ state: 'detached', timeout: 5_000 });
 
-      // "removed" is a focused item a v-if unmounts, such as action help when no action has any.
       for (const how of ['disabled', 'removed']) {
         const at = `when ${how} at ${viewport.width}px`;
         await page.setViewportSize(viewport);
@@ -99,7 +77,7 @@ await runBrowserRegression({ script: 'focus-trap-disabled-item-browser.mjs', tab
           if (how === 'disabled') button.disabled = true;
           else {
             button.remove();
-            // WebKit fires no focusout for a removal (#1618), so the drop is focus on the body before the trap's microtask runs.
+            // WebKit fires no focusout for a removal (#1618), so the drop is focus on the body before the trap's microtask.
             dropped = doc.activeElement === doc.body;
           }
           // The browser moves focus off a disabled element when it next renders.

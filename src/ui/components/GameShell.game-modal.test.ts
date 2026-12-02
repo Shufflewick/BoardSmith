@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A BOARD'S `<Teleport to="#bs-game-modal">` RESOLVES ON THE REAL GameShell.
- *
- * A board mounted in the same pass as the shell looks the target up while the tree is still
- * detached, finds nothing, and its first re-render throws mid-patch, wedging the whole UI
- * (the cribbage round-summary wedge). The shell mounts the board one tick late so the host exists.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick, Teleport } from 'vue';
 import { flushPromises } from '@vue/test-utils';
@@ -33,7 +26,6 @@ function frame(summary: boolean, prompt: string): Record<string, unknown> {
   };
 }
 
-/** Like cribbage's round summary: the Teleport is always rendered, its content only at a round's end. */
 const ModalBoard = defineComponent({
   name: 'ModalBoard',
   props: { gameView: { type: Object, default: null } },

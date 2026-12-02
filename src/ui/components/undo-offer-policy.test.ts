@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #373: THE UNDO CONTROLS FOLLOW THE GAME'S UNDO POLICY.
- *
- * A game with `checkpoints: { enabled: false }` can never undo, and it used to
- * show an enabled "Undo last action" menu item and an Undo button on every
- * turn anyway, each click answered with an error. The state here is not
- * written by hand: it is the seat state the stateless executor sends after a
- * real move, so this holds the whole road from the game definition to the
- * control, which a hand-built `canUndo: false` prop would skip.
- */
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 
@@ -25,7 +15,6 @@ import {
 } from '../../session/testing/fixtures/random-scumming-fixture.js';
 import { succeeded } from '../../session/op-result.test-helper.js';
 
-/** Seat 1's state after it starts a game and makes one ordinary move. */
 async function stateAfterOneMove(def: GameDefinitionLike): Promise<PlayerGameState> {
   const gameOptions = { playerCount: 1, seed: 'undo-controls' };
   const started = succeeded(await executeOp(def, gameOptions, null, null, { type: 'start' }));

@@ -1,20 +1,4 @@
-/**
- * #284 OVER REAL SOCKETS: a page killed mid-push costs the pages that remain
- * nothing more.
- *
- * `world-host.test.ts` holds the host's half with a transport it controls. This
- * is the boundary itself, wired as `boardsmith dev` wires it: `openWorldRun`,
- * the world bundled with its rules and run in their worker (#885), the literal
- * `createWorldConnections` in front of it, a real `ws` server, real clients,
- * and a client killed with `terminate()` -- no closing handshake, the socket
- * simply goes, exactly as it does when a driver process or a browser tab is
- * killed.
- *
- * The world runs in another thread, so the rules talk to the test over a
- * `BroadcastChannel`: each seat an offer walk reaches, and a gate that holds
- * the walk of seat 1 until the test has killed the page and the host has seen
- * its socket close. "Killed mid-push" is then a fact of the test, not a race.
- */
+// The world runs in a worker thread, so the rules talk to the test over a BroadcastChannel.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -108,7 +92,6 @@ afterEach(async () => {
   cleanup = [];
 });
 
-/** What the rules said over the line, and a way to wait for one thing they say. */
 function rulesLine() {
   const line = new BroadcastChannel(CHANNEL);
   cleanup.push(() => line.close());
@@ -117,7 +100,6 @@ function rulesLine() {
   line.onmessage = (event: MessageEvent) => {
     const data = event.data as Record<string, unknown>;
     if (typeof data.walked === 'number') walked.push(data.walked);
-    // Everything the rules said before arming is from before the push under test.
     if (data.armed) walked = [];
     for (const waiter of [...waiters]) {
       if (!waiter.accept(data)) continue;
@@ -174,7 +156,6 @@ describe('#284: a page killed while the host is pushing', () => {
     await open(server.port, 'p2');
     const doomed = await open(server.port, 'p3');
 
-    // ARMED: the next walk of seat 1 holds until the test lets it go.
     const gate = new Int32Array(new SharedArrayBuffer(4));
     const letGo = () => {
       Atomics.store(gate, 0, 1);
@@ -185,8 +166,6 @@ describe('#284: a page killed while the host is pushing', () => {
     rules.post({ gate: gate.buffer });
     await armed;
 
-    // KILLED MID-PUSH: once the push after p1's command is walking seat 1, p3's
-    // process dies. Nothing closes cleanly; its socket just goes.
     const holding = rules.heard((data) => data.holding === true);
     const answered = first.next((frame) => frame.type === 'world_response');
     first.send({ type: 'action', requestId: 'r1', order: { id: 'order-1', at: Date.now() }, action: 'stoke', args: {} });
@@ -197,11 +176,7 @@ describe('#284: a page killed while the host is pushing', () => {
     letGo();
     expect(await answered).toMatchObject({ requestId: 'r1', ok: true });
 
-    // AND THE SEATS THAT REMAIN ARE STILL SERVED, told the truth about who is
-    // here on the very next command.
-    // THIS command's own frames: its response, and the push that follows it in
-    // the same turn of the world lock. A departure's push can still be on its
-    // way, so "the next state frame" alone would not be this command's.
+    // Wait for this command's own frames: a departure's push may still be on its way.
     let responded = false;
     const again = first.next((frame) => {
       responded = frame.type === 'world_response' && frame.requestId === 'r2';
@@ -234,11 +209,6 @@ describe('#879: a frame that is not a message', () => {
   });
 });
 
-/**
- * A world whose messages can be held, as a saved rules edit holds them (#379):
- * `held` sends while holding and resolves once the queue has taken it;
- * `release` runs everything held, in order.
- */
 async function serveHeld() {
   let holding = false;
   let arrived: () => void = () => {};
@@ -280,11 +250,8 @@ describe('#1099: a reply to a page that reloaded', () => {
   ])('never answers the new socket\'s request that reused the same id: %s', async (_case, oldLoad, newLoad) => {
     const { server, held, release } = await serveHeld();
     const before = await open(server.port, 'p1', oldLoad);
-    // The old page's wc-0 is refused, so its answer is told from the new one's.
     await held(() => before.send(act('wc-0', 'o1', 'nope')));
 
-    // THE RELOAD: the new page greets before the old socket closes, and
-    // numbers its requests from wc-0 again.
     const after = await open(server.port, 'p1', newLoad);
     before.socket.terminate();
     const answered = after.next((frame) => frame.type === 'world_response' && frame.requestId === 'wc-0');
@@ -305,10 +272,8 @@ describe('#1099: a reply to a page that reloaded', () => {
     await held(() => before.send(act('wc-0', 'o1', 'stoke')));
     run.connections.forgetAll({ type: 'world_reload' });
 
-    // Even a socket of the same page load greeting again is not that page.
     const after = await open(server.port, 'p1', 'load-1');
     await release();
-    // Answered after anything the released request sent, on the same socket.
     const answered = after.next((frame) => frame.type === 'world_response');
     after.send(act('wc-1', 'o2', 'stoke'));
     expect(await answered).toMatchObject({ requestId: 'wc-1', ok: true });
@@ -329,7 +294,7 @@ describe('#1060: a command to a world whose rules worker stopped', () => {
       failed();
     });
     cleanup.push(() => quiet.mockRestore());
-    /** Every frame the host sent before this has arrived: a pong follows them on the same socket. */
+    // A pong follows every frame sent before it on the same socket.
     const fence = () => new Promise<void>((resolve) => {
       page.socket.once('pong', () => resolve());
       page.socket.ping();
@@ -359,7 +324,6 @@ describe('#1178: a second hello on one socket naming a different client', () => 
     page.send({ type: 'hello', clientId: 'p2' });
     await greeted;
 
-    // The world answers in order, so the watcher's state shows every departure before it.
     const presence = async (requestId: string) => {
       const state = watcher.next((frame) => frame.type === 'world_state');
       const answered = watcher.next((frame) => frame.type === 'world_response' && frame.requestId === requestId);
@@ -367,7 +331,6 @@ describe('#1178: a second hello on one socket naming a different client', () => 
       await answered;
       return (await state).presence;
     };
-    // p1 left first, so p2 takes the seat it freed.
     expect(await presence('w1')).toEqual([1, 2]);
     expect(departures()).toEqual([{ clientId: 'p1' }]);
 

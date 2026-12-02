@@ -1,16 +1,3 @@
-// A WORLD'S VERBS ARE ACTIONS (#169).
-//
-// The fixture is a village, because the acceptance case is a village: holdings
-// arranged in a ring, so "a neighbouring holding" is a real thing with two
-// candidates rather than a list of every holding there is. That distinction is
-// the whole ticket -- the flat command table could only offer all five hundred,
-// because a bundle can state what a world CONTAINS and not what is legal this
-// instant.
-//
-// Every assertion below is made against the real engine over real stored bytes:
-// the world is built once by a genesis game and then only ever reached through
-// serialized partitions, so adoption is exercised rather than skipped
-// (docs/TEST-FIXTURES.md).
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BoardSmithWorldEngine } from "./engine.js";
 import {
@@ -44,27 +31,20 @@ import {
 } from "./village.test-helper.js";
 import { TEST_WORLD_ELEMENT_ID_KEY } from "../engine/element/world-element-id-key.test-helper.js";
 
-/** A SEAT'S ARRIVAL, as a declaration is told when it is happening (#271).
- *  The clock's road passes its whole occurrence instead. */
 const arrival = (now: number) => ({ kind: "arrival", now }) as const;
 
 
-/** This suite's own verbs. The village itself -- its ring, its elements, its
- *  genesis and the two loops a host drives -- is shared with the guide's claims
- *  suite, so the two cannot come to disagree about what a world does. */
 function newEngine(actions: readonly ActionDefinition[] = [gather, tend, settleBurn]) {
   return newVillageEngine(actions);
 }
 
 const tend = worldAction<VillageFixture>("tend")
   .prompt("Spend a log putting timber back on a neighbour's land")
-  // ROUND ONE: a pure function of the seat, answered with nothing resident.
   .needs(({ player }) => [holdingPartition(player.seat)])
   .disabled(({ game, player }) =>
     game.holdingOf(player.seat).woodpile < 1 ? "You have no log to spend" : false,
   )
   .chooseElement("neighbour", {
-    // ROUND TWO: what THIS selection's candidates live in.
     needs: ({ player }) => neighbourSeats(player.seat).map(holdingPartition),
     elements: ({ game, player }) => neighbourSeats(player.seat).map((s) => game.holdingOf(s)),
     disabled: (holding) => (holding.standing >= 8 ? "Already at full growth" : false),
@@ -76,7 +56,6 @@ const tend = worldAction<VillageFixture>("tend")
     ctx.world.emit(holdingPartition(neighbour.seat), { tended: 2 });
   });
 
-/** A pick of the seat's two neighbouring holdings: the round that names them, and the candidates. */
 const neighbourPick = {
   needs: ({ player }: WorldNeedsContext<VillageFixture>) => neighbourSeats(player.seat).map(holdingPartition),
   elements: ({ game, player }: WorldActionContext<VillageFixture>) =>
@@ -121,7 +100,6 @@ describe("a world action's offer", () => {
 
     const pick = tendOffer!.selections[0]!;
     expect(pick.type).toBe("element");
-    // TWO, and not SETTLERS: the ring is what makes a neighbour a real thing.
     expect(pick.validElements).toHaveLength(2);
   });
 
@@ -140,7 +118,6 @@ describe("a world action's offer", () => {
 
   it("greys an action out with its reason rather than hiding it", async () => {
     const { engine, game } = newEngine();
-    // Spend the one log the fixture starts with, so `tend`'s own rule bites.
     await apply(engine, "p2", { name: "tend", args: { neighbour: await holdingId(engine, game, 3) } });
 
     const offers = await engine.offersFor("p2", OFFER);
@@ -150,9 +127,6 @@ describe("a world action's offer", () => {
 
   it("says why a candidate cannot be taken instead of accepting the click", async () => {
     const { engine, game } = newEngine();
-    // Push holding 2 to full growth, so seat 3 sees one neighbour it may tend
-    // and one it may not -- greyed WITH the reason, rather than accepting the
-    // click and refusing it afterwards.
     await apply(engine, "p1", { name: "tend", args: { neighbour: await holdingId(engine, game, 2) } });
 
     const offers = await engine.offersFor("p3", OFFER);
@@ -163,22 +137,7 @@ describe("a world action's offer", () => {
   });
 
   it("still offers a DISABLED action whose every candidate is greyed out, with its reason", async () => {
-    // BOARDSMITH #187, AND THE FIELD CASE IT WAS FOUND IN.
-    //
-    // `example-rts` stands every holding at its cap at genesis, so a settler's
-    // two neighbours are both greyed ("already at full growth") from the first
-    // instant of the world. `tend` therefore had NO enabled candidate, was
-    // dropped by the satisfiability rule, and never reached the panel at all --
-    // while `kindle`, whose selection is a number and can never be
-    // candidateless, sat beside it correctly greyed. A seat was told two of its
-    // three verbs existed.
-    //
-    // A DISABLED ACTION IS NEVER STARTED, so whether its questions have answers
-    // decides nothing: the reason it cannot be taken is the reason, and it is
-    // the one `candidateless` itself says belongs on the action.
     const { engine, game } = newEngine();
-    // Fill BOTH of seat 3's neighbours, and spend seat 3's only log doing half
-    // of it, so `tend` is disabled AND every candidate it could name is greyed.
     await apply(engine, "p3", { name: "tend", args: { neighbour: await holdingId(engine, game, 2) } });
     await apply(engine, "p5", { name: "tend", args: { neighbour: await holdingId(engine, game, 4) } });
     expect(game.holdingOf(2).standing).toBeGreaterThanOrEqual(STANDING_MAX);
@@ -190,17 +149,10 @@ describe("a world action's offer", () => {
     expect(tendOffer, `The world offered this seat ${JSON.stringify(offers.map((o) => o.name))}.`)
       .toBeDefined();
     expect(tendOffer!.disabled).toBe("You have no log to spend");
-    // The candidates travel with it, each carrying its own reason, so the panel
-    // greys the verb and can still say what it would have asked.
     expect(tendOffer!.selections[0]!.validElements).toHaveLength(2);
   });
 
   it("still drops an ENABLED action whose every candidate is greyed out", async () => {
-    // THE OTHER HALF OF THE SAME RULE, and the reason the rule exists: an
-    // action a seat may take, whose only question has no answer, is a button
-    // whose every press is refused and a pick that opens on nothing. That was
-    // #187's first symptom and it stays cured -- what changed is only that a
-    // DISABLED action is no longer dropped for the same reason.
     const nothingToTake = worldAction<VillageFixture>("nothingToTake")
       .needs(({ player }) => [holdingPartition(player.seat)])
       .chooseElement("neighbour", { ...neighbourPick, disabled: () => "Not this one" })
@@ -230,21 +182,16 @@ describe("a world action's offer", () => {
     const offer = (await engine.offersFor("p3", OFFER)).find((o) => o.name === "tendTallest");
     expect(offer).toBeDefined();
     expect(offer!.selections[0]!.validElements).toHaveLength(2);
-    // Every evaluation prepared once and then judged both candidates with it.
     expect(prepares).toBeGreaterThan(0);
     expect(disabledCalls).toBe(prepares * 2);
   });
 
   it("loads nothing beyond what the seat's own view already names", async () => {
     const { engine, store } = newEngine();
-    // A look first, exactly as a watching client does.
     await engine.hydrate([COMMONS, holdingPartition(4)]);
     store.reads.length = 0;
 
     await engine.offersFor("p4", OFFER);
-    // `tend`'s SELECTION round names the two neighbours, which the view does
-    // not: that is the honest extra cost of an offer, and it is two rather than
-    // a number that grows with the village.
     expect(store.reads.sort()).toEqual([holdingPartition(3), holdingPartition(5)]);
   });
 });
@@ -310,7 +257,6 @@ describe("dispatching a world action", () => {
     await apply(engine, "p2", { name: "tend", args: { neighbour: await holdingId(engine, game, 3) } });
     const woodpile = game.holdingOf(2).woodpile;
 
-    // No log left, so the action's own `disabled` rule closes the door.
     const other = await holdingId(engine, game, 1);
     await expect(
       apply(engine, "p2", { name: "tend", args: { neighbour: other } }),
@@ -371,10 +317,6 @@ describe("what stops an author writing an O(world) enumeration", () => {
   });
 
   it("REFUSES ctx.world.cancel() during an offer, as it does schedule (#177)", async () => {
-    // The bot boundary. An MCTS search rolls the tree back many times inside
-    // one real dispatch, and a cancel escapes the tree exactly as an arm does
-    // -- a search that forgot a real timer while it was only thinking would
-    // leave the world holding the consequence of a move nobody made.
     const forgetful = worldAction<VillageFixture>("forgetful")
       .needs(() => [])
       .disabled((ctx) => {
@@ -396,9 +338,6 @@ describe("what stops an author writing an O(world) enumeration", () => {
       })
       .execute(() => {});
     const { engine } = newEngine([straying]);
-    // Everything is resident, so only the DECLARATION stands between the
-    // action and the whole village -- which is exactly the case the guard is
-    // for: residency is an accident of what else has run.
     await engine.hydrate([holdingPartition(1), holdingPartition(2), holdingPartition(3)]);
     await expect(engine.offersFor("p1", OFFER)).rejects.toThrow(/did not declare/);
   });
@@ -418,21 +357,13 @@ describe("what stops an author writing an O(world) enumeration", () => {
       store: new CountingStore(genesis()),
       actions: [roster],
       view: () => [],
-      // The floor `worldBudgets()` enforces (#170 R2: the safety net must sit
-      // above the Action Panel's reading threshold) is deliberately stepped over
-      // here, because what is under test is the ENGINE's enforcement of the
-      // number rather than the config validator's. A real host reaches this
-      // shape only by spreading a validated set and overriding a field by hand,
-      // which is exactly as deliberate as it should be.
+      // Steps under the worldBudgets() floor on purpose: this tests the engine's enforcement, not the validator's.
       budgets: { ...worldBudgets(), maxCandidatesPerSelection: 1 },
     });
     await expect(engine.offersFor("p1", OFFER)).rejects.toThrow(/allows 1 per selection/);
   });
 
   it("refuses a dependent selection, naming the fix", () => {
-    // `worldAction`'s own surface has no `dependsOn` to pass, which is the
-    // signpost; this reaches past it to prove the ENFORCEMENT is at
-    // registration and not merely in the builder's type.
     const dependent = worldAction<VillageFixture>("dependent")
       .needs(() => [])
       .chooseElement("first", { elements: ({ game }) => [game.holdingOf(1)] })
@@ -461,12 +392,6 @@ describe("a world action outside a world", () => {
 });
 
 describe("a chain of rounds at one step", () => {
-  // THE CASE #122 EXISTS FOR, on an action that asks nothing. A wanderer's room
-  // is state, so a verb about it must name the index, read it, and then name
-  // the room the index points at -- two rounds in one place. An earlier design
-  // allowed one declaration per position, and `look` had to branch on whether
-  // its own partition happened to be resident yet, which is exactly the branch
-  // the mechanism deletes.
   const INDEX = "commons";
 
   it("asks the second round with what the first loaded in front of it", async () => {
@@ -474,11 +399,6 @@ describe("a chain of rounds at one step", () => {
     const chained = worldAction<VillageFixture>("chained")
       .needs(() => [INDEX])
       .needs(({ game }) => {
-        // THROWS RATHER THAN BRANCHING, which is the whole point: a second
-        // round is only ever asked once the round before it is resident, so an
-        // author writes the read straight rather than guarding it. The old
-        // fixpoint asked every round from the first attempt, which is why every
-        // declaration in the catalogue began with "is it there yet?".
         const commons = game.first(Commons, "commons");
         if (commons === undefined) throw new Error("asked before the index was resident");
         seen.push(commons.embers);
@@ -499,7 +419,6 @@ describe("a chain of rounds at one step", () => {
 
     const result = await engine.applyCommand("p1", command, STAMP);
     expect([...result.dirty].sort()).toEqual([INDEX, holdingPartition(1)]);
-    // Never asked while its own input was absent, on any of those calls.
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((embers) => embers === 0)).toBe(true);
   });
@@ -521,23 +440,6 @@ describe("who may issue what", () => {
 });
 
 describe("#376 — a world action can ask for a GROUP", () => {
-  // A world action could only ever ask for ONE of a thing. `chooseFrom`
-  // forwarded prompt, choices, display, optional, validate, boardRefs and
-  // disabled and dropped `multiSelect`, which is the option that turns radio
-  // buttons into checkboxes and the resolved value into an array. And
-  // `chooseElements` -- the plural of `chooseElement` -- was not on the facade
-  // at all, which made two of this module's OWN refusals point at a door that
-  // did not exist: "ask for the whole set in one `chooseElements`" is what a
-  // world action is told when it tries to `repeat` a selection.
-  //
-  // `dependsOn` is NOT part of this. It is refused for a world deliberately
-  // (`assertIndependentSelection`) and the refusal is right: a world offers
-  // every selection's candidates at once, so a dependent selection means the
-  // whole cross-product in one shot -- a hydration per candidate. A dynamic
-  // CAP does not need it, which is the case #376 actually described: a
-  // `multiSelect` function reads the earlier argument and returns a number.
-
-  /** A cart of two, and a work party that must fit in it. */
   const crew = worldAction<VillageFixture>("crew")
     .prompt("Send a work party")
     .needs(({ player }) => [holdingPartition(player.seat)])
@@ -549,15 +451,9 @@ describe("#376 — a world action can ask for a GROUP", () => {
       prompt: "Who goes?",
       needs: ({ player }) => neighbourSeats(player.seat).map(holdingPartition),
       choices: ({ player }) => neighbourSeats(player.seat),
-      // THE CAP IS A FACT ABOUT THE EARLIER PICK, and a function is how that is
-      // said without asking the engine to enumerate one candidate list per
-      // cart size. This is the half of #376 that a world can honour.
       multiSelect: ({ args }) => ({ min: 1, max: Number(args.size) }),
     })
     .execute(({ hands }, ctx) => {
-      // `hands` is an ARRAY, and that it TYPE-CHECKS as one is half the point:
-      // a forwarded multiSelect whose argument still inferred as a single value
-      // would compile here and break in the game.
       ctx.game.holdingOf(ctx.player.seat).woodpile -= hands.length;
     });
 
@@ -570,17 +466,12 @@ describe("#376 — a world action can ask for a GROUP", () => {
 
     expect(game.holdingOf(1).woodpile).toBe(before - 2);
 
-    // AND THE LOWER BOUND HOLDS, which is the half that proves the option was
-    // really forwarded: an unforwarded multiSelect leaves the array to arrive
-    // unchecked, and an empty work party would be accepted.
     await expect(
       apply(engine, "p1", { name: "crew", args: { size: 2, hands: [] } }),
     ).rejects.toThrow(/at least 1 choice/);
   });
 
   it("REFUSES a party larger than the cart the earlier pick named", async () => {
-    // The cap is the whole point of a dynamic multiSelect. Forwarding the
-    // option and losing the bound would be worse than not forwarding it.
     const { engine } = newEngine([crew]);
     await engine.hydrate([holdingPartition(1)]);
 
@@ -590,7 +481,6 @@ describe("#376 — a world action can ask for a GROUP", () => {
   });
 
   it("puts multiSelect on the SELECTION the engine reads", () => {
-    // The forwarding itself, at the one place a dropped option is invisible.
     const selection = crew.selections.find((s) => s.name === "hands");
 
     expect(selection).toBeDefined();
@@ -606,7 +496,6 @@ describe("#376 — a world action can ask for a GROUP", () => {
         multiSelect: { min: 1, max: 2 },
       })
       .execute(({ holdings }) => {
-        // An array of ELEMENTS, and it type-checks as one.
         for (const holding of holdings) holding.standing += 1;
       });
     const { engine, game } = newEngine([gang]);
@@ -622,9 +511,6 @@ describe("#376 — a world action can ask for a GROUP", () => {
   });
 
   it("still REFUSES dependsOn, because a world offers every candidate at once", () => {
-    // Not an oversight and not fixed here. #376 asked for this too; the cost
-    // model says no until the protocol is step-wise (#170), and a facade that
-    // quietly forwarded it would have turned one offer into a cross-product.
     const dependent = worldAction<VillageFixture>("dependent")
       .needs(({ player }) => [holdingPartition(player.seat)])
       .chooseFrom("which", { choices: [1, 2] })
@@ -641,36 +527,20 @@ describe("#376 — a world action can ask for a GROUP", () => {
 });
 
 describe("#249 — a world action can ask for an ORDERED, REPEATABLE list", () => {
-  // `multiSelect` is a SET: a repeated identity is refused with "contains
-  // duplicate choices", which is right for "choose two of your neighbours" and
-  // wrong for a repair order. Lacuna's repair spends what is left after each
-  // entry, so repairing one building twice in one command is a legal move whose
-  // second entry is computed from the first, and the order is the rule.
-  //
-  // `orderedList` is that list. The cap counts ENTRIES, every occurrence is
-  // checked against the same authoritative candidate set, and the handler
-  // receives the sequence as submitted.
-
-  /** The one selection every verb below asks: an ordered round of neighbours,
-   *  with the bounds the case under test cares about. */
   const stopsSelection = (bounds: { min?: number; max?: number }) =>
     ({
       prompt: "Where to, in what order?",
       needs: ({ player }: { player: { seat: number } }) =>
         neighbourSeats(player.seat).map(holdingPartition),
       choices: ({ player }: { player: { seat: number } }) => neighbourSeats(player.seat),
-      // THE WHOLE POINT: the same neighbour may be visited twice.
       orderedList: bounds,
     }) as const;
 
-  /** Spend one log per entry, in the order given, on whoever is named. */
   const errands = worldAction<VillageFixture>("errands")
     .prompt("Run errands, in order")
     .needs(({ player }) => [holdingPartition(player.seat)])
     .chooseFrom("stops", stopsSelection({ min: 1, max: 3 }))
     .execute(({ stops }, ctx) => {
-      // `stops` is an ARRAY of the chosen values IN ORDER, and that it
-      // type-checks as one is half the point.
       const own = ctx.game.holdingOf(ctx.player.seat);
       for (const seat of stops) {
         own.woodpile -= 1;
@@ -703,7 +573,6 @@ describe("#249 — a world action can ask for an ORDERED, REPEATABLE list", () =
     });
     expect(seen).toEqual([second, first, second]);
 
-    // And the same command over the errand verb really spends three logs.
     await apply(engine, "p1", { name: "errands", args: { stops: [first, first, second] } });
     expect(game.holdingOf(1).woodpile).toBe(before - 3);
     expect(game.holdingOf(1).standing).toBe(3);
@@ -720,8 +589,6 @@ describe("#249 — a world action can ask for an ORDERED, REPEATABLE list", () =
   });
 
   it("checks EVERY occurrence against the world's own candidates", async () => {
-    // The seat opposite is not a neighbour, so it is not a candidate -- and a
-    // list that hides it behind a legal first entry must still be refused.
     const { engine } = newEngine([errands]);
     const [first] = neighbourSeats(1);
     const stranger = neighbourSeats(1).includes(4) ? 5 : 4;
@@ -771,8 +638,7 @@ describe("#249 — a world action can ask for an ORDERED, REPEATABLE list", () =
     const offers = await engine.offersFor("p1", OFFER);
     const pick = offers.find((offer) => offer.name === "open")!.selections[0]!;
 
-    // JSON.stringify writes Infinity as null, and the panel reads null as a cap
-    // of nothing (ShufflewickPub #378).
+    // JSON.stringify writes Infinity as null, and the panel reads null as a cap of nothing (ShufflewickPub #378).
     expect(JSON.parse(JSON.stringify(pick)).orderedList).toEqual({ min: 1 });
   });
 
@@ -786,10 +652,6 @@ describe("#249 — a world action can ask for an ORDERED, REPEATABLE list", () =
 });
 
 describe("#627 — a world action's types say what the engine passes", () => {
-  // Checked by `boardsmith typecheck`. The world facade wraps the engine's
-  // builder, so its picks arrive as the engine's do: a multiSelect or
-  // orderedList is validated as the whole array, and a skipped optional pick
-  // is absent.
   it("types a multiSelect or orderedList validate as the array, and an optional pick as possibly undefined", () => {
     worldAction<VillageFixture>("typed")
       .chooseFrom("set", {
@@ -825,8 +687,6 @@ describe("#627 — a world action's types say what the engine passes", () => {
 });
 
 describe("#665 — a seat sends only an action's picks, on every road", () => {
-  /** Every game callback `peek` has records its name, so a refusal can be shown
-   *  to come before the game's code ran at all. */
   function peeking() {
     const calls: string[] = [];
     const peek = worldAction<VillageFixture>("peek")
@@ -894,7 +754,6 @@ describe("#665 — a seat sends only an action's picks, on every road", () => {
   });
 
   describe("#1328 — a command missing a required pick is refused before a round reads it", () => {
-    /** `build`'s execute round reads `plot`, as a round after a selection may. */
     function building() {
       const read: unknown[] = [];
       const build = worldAction<VillageFixture>("build")
@@ -934,7 +793,6 @@ describe("#665 — a seat sends only an action's picks, on every road", () => {
   });
 
   describe("#1338 — a re-asked pick missing an earlier required pick is refused before its round reads it", () => {
-    /** `size`'s own round reads `plot`, the required pick before it. */
     function sizing() {
       const read: unknown[] = [];
       const build = worldAction<VillageFixture>("build")
@@ -993,9 +851,6 @@ describe("#665 — a seat sends only an action's picks, on every road", () => {
   });
 
   it("leaves a scheduled event's args to the bundle that scheduled them: the clock asks no picks", async () => {
-    // The clock's own verbs take no picks (`refuses a seatless action that asks a
-    // question`), so a scheduled event's args are the bundle's data, not a seat's
-    // answers, and the picks rule has nothing to hold them to.
     const { engine } = newEngine();
     const result = await fireThroughWalk(
       engine,

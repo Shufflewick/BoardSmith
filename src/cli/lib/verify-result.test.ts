@@ -16,8 +16,7 @@ import {
 } from './verify-result.js';
 import { commitAll, git, initRepo } from './verify-result.test-helper.js';
 
-// Each test builds real git repositories, one `git` process per step. A hang guard, not a budget:
-// on a busy machine vitest's 5 s default fails these with nothing wrong (#360).
+// A hang guard, not a budget: real git processes per step exceed vitest's 5 s default when busy (#360).
 vi.setConfig({ testTimeout: 60_000 });
 
 const HEAD = 'a'.repeat(40);
@@ -117,7 +116,6 @@ describe('verifiedProblem: the one question every done claim asks', () => {
     return dir;
   }
 
-  /** A project whose HEAD has a passing result. */
   async function verifiedProject(): Promise<{ dir: string; head: string }> {
     const dir = await project();
     const head = git(dir, 'rev-parse', 'HEAD').trim();
@@ -177,12 +175,7 @@ describe('verifiedProblem: the one question every done claim asks', () => {
     await expect(readVerifyResult(dir, head)).rejects.toThrow(`Could not read ${verifyResultPath(dir, head)} (EISDIR)`);
   });
 
-  /**
-   * A chunk's gates (sign-off, review, close) take only that chunk's fast checks, its tests and
-   * typecheck (`verify --chunk`); everything else asks for the full verify, which runs at publish (#985).
-   */
   describe('a chunk takes its own fast checks, and nothing else does', () => {
-    /** A project whose chunk `deal` started after a commit, and whose HEAD is a bookkeeping commit. */
     async function chunkProject(): Promise<{ dir: string; head: string; chunkBase: string }> {
       const dir = await project();
       await fs.writeFile(join(dir, 'rules.ts'), 'export const x = 2;\n');

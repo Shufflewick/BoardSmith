@@ -1,22 +1,4 @@
-/**
- * #399: evolve-bot-weights bundles the project's rules itself, from source,
- * into a `makeCommandBuildDir` of its own run, the way simulate does, and hands that bundle
- * to the weight evolver's workers. It used to look for three prebuilt files,
- * one of which (`.boardsmith/rules-bundle.mjs`) no command writes.
- *
- * The evolver is replaced here, because a real evolution plays hundreds of
- * games in worker threads. What is under test is where the rules come from:
- * the path the evolver is given, that the file exists and loads while the
- * evolution runs, and that it is gone afterwards with the rest of
- * `.boardsmith/` untouched. And that bot.ts is rewritten only when the
- * evolution's confirmation accepted the new weights, with the confirmation's
- * win rates rather than the search's best score (#870).
- *
- * Both runs happen while the file is collected, where no test timeout applies
- * (#354, #355, #363, #417): a run bundles the rules and loads the bot trainer's
- * module graph, several seconds on a busy machine. The tests assert what each
- * run recorded.
- */
+// Both runs happen at collection, where no test timeout applies; each bundles the rules (#363).
 import { describe, it, expect, vi } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -33,7 +15,6 @@ interface EvolverCall {
   bundleExportedGameClass: boolean;
 }
 const evolverCalls: EvolverCall[] = [];
-/** What the next evolution's confirmation reports. */
 let nextConfirmation: { games: number; originalWinRate: number; candidateWinRate: number; accepted: boolean };
 
 vi.mock('../../bot-trainer/weight-evolver.js', async (importOriginal) => {
@@ -59,7 +40,6 @@ vi.mock('../../bot-trainer/weight-evolver.js', async (importOriginal) => {
         bundleExistedDuringEvolution,
         bundleExportedGameClass,
       });
-      // The search's lucky best score: 0.7, far above either confirmed rate.
       const evolved = objectives.map((o) => ({ ...o, weight: o.weight + 1.23456 }));
       return {
         initialFitness: 0.5,
@@ -75,7 +55,7 @@ vi.mock('../../bot-trainer/weight-evolver.js', async (importOriginal) => {
 const { evolveBotWeightsCommand } = await import('./evolve-bot-weights.js');
 
 const fixture = resolve(dirname(fileURLToPath(import.meta.url)), 'simulate.fixture.ts');
-// These tests run the fixture by its path; this links them to it, loading nothing (#1415).
+// These tests run the fixture by path; this links them to it, loading nothing (#1415).
 import.meta.glob('./simulate.fixture.ts');
 
 const BOT = [
@@ -85,7 +65,6 @@ const BOT = [
   '',
 ].join('\n');
 
-/** A game project whose rules index is `rules` and whose rules directory holds a bot. */
 function projectWith(rules: string): string {
   const dir = tempTree('boardsmith-evolve-399-');
   writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend: 'table' }));
@@ -96,18 +75,13 @@ function projectWith(rules: string): string {
 }
 
 interface EvolveRun {
-  /** The project's directory, as the command saw it as its cwd. */
   projectDir: string;
   evolverCalls: EvolverCall[];
-  /** What the command threw, or undefined when it finished. */
   error: unknown;
-  /** Everything the command logged. */
   output: string;
-  /** bot.ts after the run. */
   bot: string;
 }
 
-/** Runs the command from inside `dir`, then moves the cwd back. */
 async function evolveIn(dir: string, options: Parameters<typeof evolveBotWeightsCommand>[0]): Promise<EvolveRun> {
   const originalCwd = process.cwd();
   evolverCalls.length = 0;
@@ -209,7 +183,6 @@ describe('evolve-bot-weights keeps bot.ts unless the confirmation accepts the ne
 });
 
 describe('evolve-bot-weights refuses a numeric option that is not a positive whole number (#844)', () => {
-  // `parseInt('two')` was NaN, so no worker started and the run never settled.
   const refusedDir = projectWith('export const gameDefinition = {};\n');
   const flags = ['generations', 'population', 'mcts', 'workers'] as const;
   const badValues = ['two', '0', '-1', '1.5', ''];

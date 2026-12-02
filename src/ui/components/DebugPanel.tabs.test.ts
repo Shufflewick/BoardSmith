@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * ARIA tabs pattern tests for DebugPanel.vue (102-01-PLAN.md Task 1).
- *
- * Covers:
- *  - Tab container has role="tablist"
- *  - Each of the 6 tab buttons has role="tab", a unique id, aria-controls, and aria-selected
- *  - Active tab has tabindex=0; inactive tabs have tabindex=-1
- *  - Each tab panel has role="tabpanel", an id, and aria-labelledby pointing at its tab
- *  - ArrowRight advances activeTab (wrapping controls → state)
- *  - ArrowLeft retreats activeTab (wrapping state → controls)
- *  - Home selects the first tab ("state")
- *  - End selects the last tab ("controls")
- */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -20,7 +7,7 @@ import DebugPanel from './DebugPanel.vue';
 const MIN_PROPS = {
   state: { phase: 'test', round: 1 },
   playerSeat: 1,
-  expanded: true, // open so panels are rendered
+  expanded: true,
 };
 
 const TAB_IDS = ['state', 'elements', 'decks', 'actions', 'history', 'logs', 'controls'] as const;
@@ -107,7 +94,6 @@ describe('DebugPanel arrow-key navigation', () => {
   });
 
   it('ArrowRight on "controls" (last) tab wraps to "state"', async () => {
-    // Navigate to controls first via clicks
     const controlsTab = wrapper.element.querySelector('#debug-tab-controls') as HTMLElement;
     controlsTab.click();
     await nextTick();
@@ -124,7 +110,6 @@ describe('DebugPanel arrow-key navigation', () => {
   });
 
   it('Home key selects "state" (first tab)', async () => {
-    // Navigate to elements first
     const elementsTab = wrapper.element.querySelector('#debug-tab-elements') as HTMLElement;
     elementsTab.click();
     await nextTick();

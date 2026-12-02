@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * useDragDrop drives a custom board by pointer and by tap (#1605).
- *
- * The board below is wired ONLY with drag() and drop(), the way a game author
- * writes one, and mounted for real inside a provider. Drag is pointer events:
- * a press that moves past a few pixels starts the drag, the drop target under
- * the pointer is found by hit-testing (jsdom has no layout, so
- * `elementFromPoint` is stubbed to name the element under the pointer), and the
- * release drops there. A press that does not move is a click, the tap path.
- */
 import { vi } from 'vitest';
 
 vi.stubGlobal(
@@ -32,7 +22,6 @@ type BoardInteractionInstance = ReturnType<typeof createBoardInteraction>;
 const PIECE: ElementRef = { id: 1 };
 const ZONE: ElementRef = { id: 5 };
 
-/** A custom board: one draggable piece and one drop zone, wired only with drag() and drop(). */
 function mountBoard(bi?: BoardInteractionInstance, options: DragOptions = {}) {
   let api!: UseDragDropReturn;
   const Board = defineComponent({
@@ -56,7 +45,6 @@ function mountBoard(bi?: BoardInteractionInstance, options: DragOptions = {}) {
   return { wrapper, api, piece: wrapper.find('.piece'), zone: wrapper.find('.zone') };
 }
 
-/** Name the element the pointer is over; jsdom does no layout. */
 function pointerOver(element: Element | null) {
   document.elementFromPoint = () => element;
 }
@@ -65,7 +53,6 @@ function pointer(type: string, target: Element, x: number, buttons = type === 'p
   target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, buttons, clientX: x, clientY: 0 }));
 }
 
-/** Press the piece, move the pointer onto the zone, and leave it held there. */
 function dragOntoZone(piece: Element, zone: Element) {
   pointer('pointerdown', piece, 0);
   pointerOver(zone);
@@ -98,7 +85,6 @@ describe('useDragDrop — a board wired only with drag() and drop() plays by tap
   });
 });
 
-/** A custom board with a draggable token inside a draggable card inside a drop zone. */
 function mountNested(bi: BoardInteractionInstance) {
   const TOKEN: ElementRef = { id: 2 };
   const Board = defineComponent({
@@ -156,7 +142,6 @@ describe('useDragDrop — pointer drag', () => {
     onDrop = vi.fn();
   });
 
-  /** Mount the board and wire the zone as the drop target once the drag starts, as GameShell's orchestration does. */
   function mountDragging(options: DragOptions = {}) {
     const board = mountBoard(bi, options);
     wrapper = board.wrapper;

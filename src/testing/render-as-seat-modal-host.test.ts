@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A BOARD'S MODAL HAS ITS HOST UNDER `renderAsSeat` (#1717): the shell gives a
- * board a `#bs-game-modal` host to Teleport a blocking modal into, so
- * `renderAsSeat` gives each seat's board one too, the modal it opens lands in
- * that seat's own host, and the hidden-information scan reads it.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, onBeforeUnmount, ref, Teleport, type PropType } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
@@ -18,7 +12,6 @@ await preloadSeatRenderer();
 const open = ref<Record<number, boolean>>({});
 const line = ref('first');
 const deferred = ref(false);
-/** Which seat's modal each board found in `#bs-game-modal` as it unmounted. */
 const seenOnUnmount: Array<string | null> = [];
 const { track, unmount } = unmountAfterEach(() => {
   open.value = {};
@@ -31,7 +24,6 @@ async function seat(game: ReturnType<typeof makeSecretHandGame>, seatNumber: num
   return track((await renderAsSeat(game, seatNumber, { component: PopUpBoard })) as unknown as VueWrapper);
 }
 
-/** A board whose modal opens only when the test says so, as a pop-up does. */
 const PopUpBoard = defineComponent({
   name: 'PopUpBoard',
   props: { playerSeat: { type: Number, required: true } },
@@ -46,7 +38,6 @@ const PopUpBoard = defineComponent({
   },
 });
 
-/** A board that shows every card it is handed in a modal open from the start. */
 const ModalLeakBoard = defineComponent({
   name: 'ModalLeakBoard',
   props: { fullTree: { type: Object as PropType<ViewNode | null>, default: null } },
@@ -60,7 +51,6 @@ const ModalLeakBoard = defineComponent({
   },
 });
 
-/** The modal `seat` opened, which must sit alone in its own host. */
 function modalOf(seat: number): Element {
   const modal = document.querySelector(`.modal[data-seat="${seat}"]`);
   expect(modal, `seat ${seat}'s modal is in the page`).not.toBeNull();

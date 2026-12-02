@@ -1,27 +1,3 @@
-/**
- * ShufflewickPub #408: MANY SEATS, ONE SERIALIZATION.
- *
- * `toJSONForPlayer(seat)` is two passes, and only the second one is about the
- * seat. The first is `this.toJSON()` -- the whole tree, in full fidelity, with
- * no seat anywhere in it -- and the second is `filterElement`, which reads that
- * tree and builds a redacted copy for one viewer. A fan-out called the pair
- * once per seat, so a world describing itself to five hundred watchers
- * serialized the identical tree five hundred times before redacting it five
- * hundred different ways.
- *
- * Measured on a 500-seat plaza of 200 public stalls (37 KB a view): 213 ms for
- * the fan-out, of which 181 ms was `toJSONForPlayer` and 148 ms of THAT was the
- * shared `toJSON()`. Seven tenths of a fan-out is one answer computed over and
- * over.
- *
- * `toJSONForPlayers` computes the shared half once. It is a BATCH rather than a
- * cache on purpose: "nothing changed between these two projections" is a claim
- * a cache has to guess at, and `src/world/contract.ts` retires guessing at
- * mutation as INCORRECT -- a write inside an attribute value (`at[HEALTH] = x`)
- * changes the tree and touches no setter. A list of seats handed over in one
- * call is the same claim made structurally: there is no await, no dispatch and
- * no bundle callback between the serialization and the last redaction.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -35,7 +11,6 @@ import {
 } from '../index.js';
 import { fillPlaceholders, placeholderIdOf, sharePlaceholders } from './seat-placeholders.js';
 
-/** Counts every full-tree serialization any instance of it takes part in. */
 class Stall extends Space<PlazaGame> {
   goods = 0;
 
@@ -60,14 +35,6 @@ class PlazaGame extends Game<PlazaGame, Player> {
 
 const SEATS = 4;
 
-/**
- * A public square and four private purses.
- *
- * The square is what every seat sees the same way; each purse is visible only
- * to its owner, so the redaction still has real per-seat work to do and a batch
- * that shared the REDACTED answer would be caught here rather than in a world
- * with nothing to hide.
- */
 function newPlaza(): PlazaGame {
   const game = new PlazaGame({ playerCount: SEATS, seed: 'plaza', elementIdKey: '00000000000000a4' });
   const square = game.create(Stall, 'square', { goods: 9 });
@@ -97,9 +64,7 @@ describe('#408 -- one serialization answers a whole audience', () => {
   });
 
   it('still hides each seat\'s own purse from everybody else', () => {
-    // The batch's redaction is the one thing it may not share. Stated as its
-    // own case because `toEqual` above would pass just as well against a
-    // projection that leaked to every seat identically.
+    // Its own case: toEqual above would also pass if the projection leaked to every seat alike.
     const game = newPlaza();
     const views = game.toJSONForPlayers(seatsOf(SEATS));
     for (const [index, view] of views.entries()) {
@@ -110,10 +75,6 @@ describe('#408 -- one serialization answers a whole audience', () => {
   });
 
   it('serializes the tree once for the whole audience instead of once per seat', () => {
-    // THE MEASUREMENT. `Stall.toJSON` counts, so this is the engine's own
-    // serializer reporting how often it ran rather than an assertion about the
-    // shape of the new code. Three stalls in the tree, so one full pass is
-    // three calls whatever the audience is.
     const perSeat = newPlaza();
     for (const seat of seatsOf(SEATS)) perSeat.toJSONForPlayer(seat);
     const apart = Stall.serializations;
@@ -131,12 +92,7 @@ describe('#408 -- one serialization answers a whole audience', () => {
   });
 
   it('serializes once per seat for a game that rewrites its own player view', () => {
-    // `static playerView` is bundle code handed the filtered tree, free to
-    // rewrite it in place -- and a batch shares every attribute bag it did not
-    // have to redact, so one seat's rewrite would reach the next seat's view.
-    // A game that declares one is projected the old way, seat at a time. This
-    // is a correctness boundary rather than a shortcut: nothing the engine can
-    // read tells it whether an author's hook writes.
+    // playerView may rewrite in place and a batch shares attribute bags, so such a game projects seat by seat.
     class RewritingPlaza extends PlazaGame {
       static override playerView = (state: ElementJSON, seat: number | null): ElementJSON => {
         state.attributes = { ...state.attributes, lookedAt: seat };
@@ -154,33 +110,7 @@ describe('#408 -- one serialization answers a whole audience', () => {
   });
 });
 
-/**
- * ShufflewickPub #408 second half, widened by #411 and regrouped by #413: WHICH
- * SEATS HOLD THE SAME PROJECTION?
- *
- * Sharing a serialization (above) removed the repeated pass. It did not make
- * two seats' answers EQUAL, and equal is what a host needs before it can encode
- * a fan-out once: a 500-seat announcement in a public room is 500 identical
- * views and was 500 separate `JSON.stringify` calls, 18.5 MB, because nothing
- * could say they were identical.
- *
- * #408 collapsed a plainly public plaza to one body and #411 collapsed a plaza
- * scoped to EVERY seat, by spelling the reader's own grant in the visibility
- * mode rather than as a one-element roster. Both answered ONE BOOLEAN for a
- * whole audience, so an audience that did not agree fell all the way back to
- * one body per seat -- a room granted to half of 500 seats was two answers sent
- * as 500 encodings and 53 MB.
- *
- * `projectionSignaturesFor` answers a SIGNATURE PER SEAT instead. It is still
- * answered STRUCTURALLY rather than by comparing bytes -- comparing 500 encoded
- * bodies costs the encoding this exists to remove -- and it is built out of the
- * only thing the per-seat serializer asks about a seat: which branch of
- * `redactVisibilityForSeat` that seat falls down at each state the tree
- * DECLARES. Same branch everywhere means same bytes, which the cases below hold
- * against actually projecting those seats and comparing.
- */
 describe("#408/#411/#413 -- which seats hold the same projection", () => {
-  /** The audience, split into groups by a key, as sorted seat lists. */
   function split(audience: readonly number[], keyOf: readonly string[]): number[][] {
     const groups = new Map<string, number[]>();
     for (const [index, key] of keyOf.entries()) {
@@ -191,13 +121,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
     return [...groups.values()].sort((a, b) => a[0]! - b[0]!);
   }
 
-  /**
-   * How the predicate would group an audience, beside how the projections
-   * really group -- which is the only thing that makes a predicate worth
-   * trusting. A projection is compared with its placeholder ids taken out,
-   * which is how seats share it (#1207), and each seat's own ids must put its
-   * own view back exactly.
-   */
   function grouping(
     game: PlazaGame,
     audience: readonly number[] = [1, 2],
@@ -217,7 +140,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
     };
   }
 
-  /** A public square with nothing declared about who may see it. */
   function newSquare(): PlazaGame {
     const game = new PlazaGame({ playerCount: SEATS, seed: 'square' });
     const square = game.create(Stall, 'square', { goods: 9 });
@@ -226,9 +148,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   }
 
   it("puts a whole audience in one group for a world that declares nothing", () => {
-    // The case the whole thing is for: a room everybody is standing in, with
-    // nothing hidden in it. Both halves are asserted, so a predicate that
-    // simply grouped everything would still have to be right.
     const { predicted, observed } = grouping(newSquare());
     expect(observed, "two seats really do see the same square").toEqual([[1, 2]]);
     expect(predicted).toEqual([[1, 2]]);
@@ -243,9 +162,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   });
 
   it("puts every seat of a zone they may all see into one group, and is right", () => {
-    // THE CASE #411 IS FOR, and how a world scopes a room: every seat is
-    // granted, and every seat gets the SAME bytes, because the redaction tells
-    // each of them that they may see rather than naming them.
     const game = newSquare();
     game.first(Stall, 'square')!.addZoneVisibleTo(...seatsOf(SEATS));
     const { predicted, observed } = grouping(game, seatsOf(SEATS));
@@ -256,10 +172,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   });
 
   it("splits a partly-granted room into the granted and the ungranted, and is right", () => {
-    // WHAT #413 IS FOR. The audience does not agree about the room, and it does
-    // not have to agree for anything to be shared: the seats inside the grant
-    // hold one body and the seats outside it hold another. This read one body
-    // per seat before.
     const game = newSquare();
     const square = game.first(Stall, 'square')!;
     square.contentsHidden();
@@ -270,8 +182,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   });
 
   it("still shares nothing between the granted and the ungranted", () => {
-    // The boundary, stated as its own case: the two groups above are two
-    // bodies, and the granted one is the only one holding the contents.
     const game = newSquare();
     const square = game.first(Stall, 'square')!;
     square.contentsHidden();
@@ -285,9 +195,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   });
 
   it("never gives a seat shown the contents the body of a seat shown nothing", () => {
-    // THE LEAK THIS FILE EXISTS TO CATCH, asserted over the grouping rather than
-    // over one pair: no group the predicate proposes may hold both a seat that
-    // is shown the room and a seat that is not, at any grant.
     for (const granted of [[1], [1, 2], [1, 2, 3], [2, 4]]) {
       const game = newSquare();
       const square = game.first(Stall, 'square')!;
@@ -309,10 +216,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   });
 
   it("names no other seat in anybody's view of a scoped room", () => {
-    // THE VISIBILITY BOUNDARY (F-09). A seat may learn that it is granted; it
-    // may not learn who else is. Asserted over the whole projected body rather
-    // than over the redaction helper, so a future path that emitted a roster
-    // some other way would be caught here.
     const game = newSquare();
     const square = game.first(Stall, 'square')!;
     square.contentsHidden();
@@ -322,13 +225,10 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
       expect(body.includes('addPlayers'), `seat ${seat}`).toBe(false);
       expect(body.includes('exceptPlayers'), `seat ${seat}`).toBe(false);
     }
-    // ...while the FULL tree, which is what a checkpoint stores, still has it.
     expect(JSON.stringify(game.toJSON()).includes('addPlayers')).toBe(true);
   });
 
   it("collapses a scoped square from one body per seat to one body", () => {
-    // THE MEASUREMENT, in the engine's own units: distinct encoded bodies is
-    // exactly what decides how many times a host encodes a fan-out.
     const game = newSquare();
     game.first(Stall, 'square')!.contentsHidden();
     game.first(Stall, 'square')!.addZoneVisibleTo(...seatsOf(SEATS));
@@ -360,8 +260,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   });
 
   it("refuses for an owner-only zone, and is right to", () => {
-    // Ownership is not in the visibility state, so the redacted bytes match and
-    // what the serializer does with them does not.
     const game = newSquare();
     const square = game.first(Stall, 'square')!;
     square.setZoneVisibility('owner');
@@ -372,9 +270,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   });
 
   it("refuses for an owner-only zone even where every seat is DENIED it", () => {
-    // The refusal is of the MODE rather than of a branch. A denied owner and a
-    // denied stranger are both shown placeholders (#750), alike once their ids
-    // are taken out (#1207), and the predicate does not reason about ownership at all.
     const game = newSquare();
     const square = game.first(Stall, 'square')!;
     square.setZoneVisibility('owner');
@@ -386,8 +281,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   });
 
   it("puts every seat shown a count-only pile in one group, each with ids of its own (#1207)", () => {
-    // #715 gave each seat its own placeholder ids, which made every seat
-    // shown one a group of its own; with the ids taken out they are one body.
     const game = newSquare();
     game.first(Stall, 'square')!.contentsCountOnly();
     const audience = seatsOf(SEATS);
@@ -403,8 +296,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   });
 
   it("refuses for a game that rewrites its own player view", () => {
-    // Author code handed the seat. Nothing the engine can read decides what it
-    // does with it, so the answer is a refusal whatever the tree looks like.
     class Rewriting extends PlazaGame {
       static override playerView = (state: ElementJSON, seat: number | null): ElementJSON => ({
         ...state,
@@ -455,11 +346,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
     expect(predicted).toBe(null);
   });
 
-  /**
-   * Every way there is to scope this square: every mode, against every grant
-   * roster and every denial roster, owned and unowned, written on the zone and
-   * on an element inside it.
-   */
   function everyScoping(): { where: string; apply: (game: PlazaGame) => void }[] {
     const MODES: VisibilityMode[] = ['all', 'owner', 'hidden', 'count-only'];
     const ROSTERS: number[][] = [[], [1], [1, 2], [2, 3], [1, 2, 3]];
@@ -500,11 +386,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
   }
 
   it("never groups two seats that see different things, over every scoping there is", () => {
-    // THE SAFETY ARGUMENT, exhaustively rather than by sample, because a
-    // signature that collides for two seats owed different views is a leak and
-    // not a slow path. In every scoping there is, no proposed group may hold
-    // two seats whose projections differ -- and where the grouping answers at
-    // all it is EXACT, so nothing is being paid for twice either.
     const audience = seatsOf(SEATS);
     let grouped = 0;
     let refused = 0;
@@ -517,9 +398,6 @@ describe("#408/#411/#413 -- which seats hold the same projection", () => {
         continue;
       }
       grouped += 1;
-      // ONE ASSERTION AND TWO CLAIMS. A group holding two seats whose bodies
-      // differ is a leak; a group narrower than the bodies is a body encoded
-      // twice for nothing. Equality with how the bodies really fell is both.
       expect(
         predicted,
         `${where}: the grouping does not match how the projections really fell. ` +

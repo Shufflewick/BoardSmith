@@ -1,37 +1,3 @@
-/**
- * No test asserts how long something took (#360).
- *
- * The merge gate (`agent-policy merge`) runs tests while other agents' runs share
- * the same machine, at load averages past 100. A test
- * that asserts `elapsed < 1000` then fails with nothing regressed, refuses an
- * unrelated merge, and every agent has to prove the red is not theirs. #354,
- * #355, #360 and #363 were four of those in one day.
- *
- * So the claim a budget stood for has to be stated as the work done: count the
- * reads, the calls or the timers scheduled (see the #313 test in
- * `src/ui/composables/useBoardInteraction.test.ts`), or prove the path taken
- * by what it returned. This scan reads the syntax tree and fails on any
- * `expect(...)` whose subject subtracts a clock read, or a variable assigned
- * one, directly or through any chain of variables holding that difference,
- * whatever the matcher (#919, #1083, #1104). "A variable" is a declaration,
- * parameter (including what a call passes it), destructuring default, name
- * destructured at any depth from a literal or a variable, by declaration or
- * assignment, class field, object property, or the return of a function
- * declaration, method or getter. An array `push`ed a duration holds one, and
- * so does each element a for-of or an element callback (`forEach`, `map`, ...,
- * inline, by name, as a method, through another variable or through a
- * parameter, and `reduce`'s second parameter) takes from it (#1130, #1157, #1168). A property is judged by its own value, not by what else its object
- * holds, including one read from an element of an array variable (#1157); `.length`
- * judged from the whole value is a count (#1168). An array element destructured from a variable rather than a
- * literal takes the whole array. TypeScript's checker resolves
- * each name to the declaration it refers to, so shadowing follows the
- * language's own scope rules rather than a copy of them.
- *
- * It does not flag a timestamp checked against the clock
- * (`expect(entry.timestamp).toBeLessThanOrEqual(Date.now())`), which is a
- * claim about a value, not about elapsed time. It does flag a clock read minus
- * a constant (`expect(now - 5000)`), since that subject still subtracts one.
- */
 import { describe, it, expect } from 'vitest';
 import ts from 'typescript';
 import { trackedTestFiles } from './tracked-tests.test-helper.mjs';
@@ -40,14 +6,9 @@ const CLOCKS = ['Date.now', 'performance.now', 'process.hrtime', 'process.hrtime
 
 const WRAPPERS = [ts.isParenthesizedExpression, ts.isAsExpression, ts.isNonNullExpression, ts.isSatisfiesExpression,
   ts.isTypeAssertionExpression];
-/** `node` without the parentheses and type assertions around it, which leave its value as it is. */
 const bare = (node) => (WRAPPERS.some((is) => is(node)) ? bare(node.expression) : node);
 const ARITHMETIC = [ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken,
   ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken];
-/**
- * Whether `node` reads a clock, bare or through an object such as `globalThis` or `window`, or does
- * arithmetic on such a read (`Date.now() + offset`), which still moves with the clock.
- */
 const isClockRead = (node) => {
   const value = bare(node);
   if (ts.isBinaryExpression(value) && ARITHMETIC.includes(value.operatorToken.kind)) {
@@ -55,12 +16,10 @@ const isClockRead = (node) => {
   }
   if (!ts.isCallExpression(value)) return false;
   const callee = value.expression.getText();
-  // A read passed through a call (`Math.round(performance.now())`) still moves with the clock.
   return CLOCKS.some((clock) => callee === clock || callee.endsWith(`.${clock}`)) || value.arguments.some(isClockRead);
 };
 
 const OPTIONS = { noLib: true, noResolve: true, types: [], allowJs: true };
-/** A checker over `sourceFile` alone, used only to resolve each name to the declaration it refers to. */
 function checkerFor(sourceFile) {
   const host = ts.createCompilerHost(OPTIONS);
   host.getSourceFile = (fileName) => (fileName === sourceFile.fileName ? sourceFile : undefined);
@@ -69,9 +28,7 @@ function checkerFor(sourceFile) {
 
 const HAS_VALUE = [ts.isVariableDeclaration, ts.isParameter, ts.isBindingElement, ts.isPropertyDeclaration, ts.isPropertyAssignment];
 
-/** What a function returns: an arrow's expression body, or each `return` not inside a nested function. */
 const returnsOf = (fn) => (!fn.body ? [] : ts.isBlock(fn.body) ? returned(fn.body) : [fn.body]);
-/** What `node` returns, leaving out the returns of functions nested in it. */
 function returned(node) {
   if (ts.isReturnStatement(node)) return node.expression ? [node.expression] : [];
   const found = [];
@@ -79,46 +36,31 @@ function returned(node) {
   return found;
 }
 
-/** The value a declaration, parameter, field, property or default gives its name, if it gives one. */
 const declaredValue = (node) => (HAS_VALUE.some((is) => is(node)) ? node.initializer
   : ts.isShorthandPropertyAssignment(node) && node.objectAssignmentInitializer);
 const RETURNS = [ts.isFunctionDeclaration, ts.isMethodDeclaration, ts.isGetAccessorDeclaration];
 const isCompound = (kind) => kind >= ts.SyntaxKind.FirstCompoundAssignment && kind <= ts.SyntaxKind.LastCompoundAssignment;
 
-/** The array methods that hand a callback each element, and which of its parameters takes it. */
 const ELEMENT_PARAMETER = new Map([...['forEach', 'map', 'flatMap', 'filter', 'find', 'some', 'every'].map((name) => [name, 0]),
   ['reduce', 1], ['reduceRight', 1]]);
-/** Whether `node` hands a callback to an array method that passes it each element. */
 const isElementCall = (node) => ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
   && ELEMENT_PARAMETER.has(node.expression.name.text) && node.arguments.length > 0;
 const EXPECTS = ['expect', 'expect.soft', 'vi.expect', 'vi.expect.soft'];
-/** Every `expect(...)` in a source whose subject measures a clock difference, with any matcher. */
 const wallClockBudgets = (source, fileName) => scanForBudgets(source, fileName).budgets;
-/** The budgets in a source, and the most name and property reads any one question needed, so a test can bound the work. */
 function scanForBudgets(source, fileName = 'scanned.ts') {
-  // Every finding needs a clock read written out, and most files have none: skip building a checker for them.
   if (!CLOCKS.some((clock) => source.includes(clock))) return { budgets: [], mostReads: 0 };
   const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
   const checker = checkerFor(sourceFile);
 
-  /** What each value gives element `at` of an array pattern, or every element from `at` on for a rest. */
   const elementsAt = (values, at, rest) => values.map(bare).flatMap((from) => (ts.isArrayLiteralExpression(from)
     // Whole on purpose: an array held in a variable can be pushed to or reordered, so its positions are unknown.
     ? from.elements.slice(at, rest ? undefined : at + 1) : [from]));
-  /**
-   * What each value gives property `key`: the name of the property its type declares, which holds that property's
-   * own value, or the whole value when its type is unknown.
-   */
   const memberOf = (values, key) => values.map(bare).flatMap((from) => {
     const declaration = checker.getTypeAtLocation(from).getProperty(key)?.valueDeclaration;
     if (declaration?.name) return [declaration.name];
     // A `length` judged from the whole value is a count, whatever the array or string holds.
     return ts.isObjectLiteralExpression(from) || key === 'length' ? [] : [from];
   });
-  /**
-   * Each name `target` gives values to, with those values: a name or `x.name` takes them whole, and a binding or
-   * assignment pattern hands each of its names its own part, however deeply nested. Defaults are their own assignments.
-   */
   const unpack = (target, values) => {
     if (ts.isMemberName(target)) return [{ target, values }];
     if (ts.isPropertyAccessExpression(target)) return [{ target: target.name, values }];
@@ -140,19 +82,11 @@ function scanForBudgets(source, fileName = 'scanned.ts') {
       return ts.isPropertyAssignment(property) ? unpack(property.initializer, memberOf(values, property.name.getText())) : [];
     });
   };
-  /** What a call or `new` gives each parameter of the function it resolves to, a rest parameter taking every argument from it on. */
   const passed = (call) => {
     const parameters = checker.getResolvedSignature(call)?.declaration?.parameters ?? [];
     const args = call.arguments ?? [];
     return parameters.flatMap((parameter, at) => unpack(parameter.name, args.slice(at, parameter.dotDotDotToken ? undefined : at + 1)));
   };
-  /**
-   * The names `node` gives values to, and those values: a declaration, parameter, field, property or default (each
-   * name of a pattern its own part), what a function declaration, method or getter returns, what a call passes to the
-   * function's parameters, `x = v`, or `x += v` (whose value is the whole expression, so `x -= performance.now()` is a
-   * subtraction), what `arr.push(v)` gives `arr`, and the elements a for-of takes from an array. Element callbacks
-   * are read after, in `callbackAssignments`.
-   */
   const assignmentsAt = (node) => {
     const value = declaredValue(node);
     if (value) return unpack(node.name, [value]);
@@ -164,25 +98,20 @@ function scanForBudgets(source, fileName = 'scanned.ts') {
     if (ts.isForOfStatement(node)) return forOfAssignments(node);
     return ts.isBinaryExpression(node) ? binaryAssignments(node) : [];
   };
-  /** `for (x of arr)` gives `x` each element of `arr`. */
   const forOfAssignments = ({ initializer, expression }) => {
     const target = ts.isVariableDeclarationList(initializer) ? initializer.declarations[0].name : initializer;
     return unpack(target, elementsAt([expression], 0, true));
   };
-  /** `arr.push(v)` gives `arr` the value `v`; the checker cannot resolve `push` without a standard library. */
+  // The checker cannot resolve `push` without a standard library.
   const pushAssignments = ({ expression, arguments: args }) => (ts.isPropertyAccessExpression(expression)
     && expression.name.text === 'push' ? unpack(expression.expression, args) : []);
-  /** `x = v` gives `x` the value `v`; `x += v` gives it the whole expression. */
   const binaryAssignments = (node) => {
     const { kind } = node.operatorToken;
     if (kind === ts.SyntaxKind.EqualsToken) return unpack(node.left, [node.right]);
     return isCompound(kind) ? unpack(node.left, [node]) : [];
   };
 
-  /**
-   * The declarations name `name` refers to; a bare name declared nowhere is one global per spelling. Root
-   * symbols, because a field read through an instance resolves to a per-instance copy of the field's symbol.
-   */
+  // Root symbols: a field read through an instance resolves to a per-instance copy of the field's symbol.
   const bindingsAt = (name) => {
     const shorthand = ts.isShorthandPropertyAssignment(name.parent) && name.parent.name === name;
     const symbol = shorthand ? checker.getShorthandAssignmentValueSymbol(name.parent) : checker.getSymbolAtLocation(name);
@@ -210,10 +139,6 @@ function scanForBudgets(source, fileName = 'scanned.ts') {
   };
   visit(sourceFile);
 
-  /**
-   * The functions `node` is or names: an inline function, a function declaration or method, or each value given a
-   * name (a variable, parameter or property) that is or names one in turn. A name already followed is not followed again.
-   */
   const functionsAt = (node, seen = new Set()) => {
     const value = bare(node);
     if (ts.isFunctionLike(value)) return [value];
@@ -225,11 +150,6 @@ function scanForBudgets(source, fileName = 'scanned.ts') {
     bindings.forEach((binding) => seen.add(binding));
     return bindings.flatMap((binding) => valuesOf.get(binding) ?? []).flatMap((given) => functionsAt(given, seen));
   };
-  /**
-   * An element callback gives its element parameter each element of the array (the first, or the second for `reduce`,
-   * whose first takes the start value and what the callback returns). Read once every name's values are known, since
-   * the callback may be named through other names.
-   */
   const callbackAssignments = (call) => {
     const { expression: array, name } = call.expression;
     const at = ELEMENT_PARAMETER.get(name.text);
@@ -240,22 +160,13 @@ function scanForBudgets(source, fileName = 'scanned.ts') {
   };
   elementCalls.forEach((call) => record(callbackAssignments(call)));
 
-  /** For each name, the properties already read through it while answering one question. */
   const reading = new Map();
   let reads = 0;
   let mostReads = 0;
-  /**
-   * Whether `access` reads a duration. A property the file declares holds its own value, whatever else the object
-   * holds (`h.n` beside `h.took()`); one it does not, read from a name, is judged over each value given that name,
-   * property by property. A name and property already read in this question are skipped, since only whether some
-   * path reaches a duration matters: names given each other's properties neither loop nor are searched once per path,
-   * while another property of the same name (`walk(node.child)`) is still read.
-   */
   const readsDuration = (access) => {
     if (checker.getSymbolAtLocation(access.name)) return holds(durations, access.name);
     return readsProperty(bare(access.expression), access.name.text);
   };
-  /** Whether property `key` read through `base` holds a duration; a value that is itself a name, such as an element taken from an array variable, is read through in turn. */
   const readsProperty = (base, key) => {
     if (!ts.isMemberName(base)) return key !== 'length' && measures(base);
     const bindings = bindingsAt(base).filter((binding) => !reading.get(binding)?.has(key));
@@ -270,10 +181,7 @@ function scanForBudgets(source, fileName = 'scanned.ts') {
   const nameOf = (node) => (ts.isPropertyAccessExpression(node) ? node.name : node);
   const isClockTerm = (node) => isClockRead(node) || holds(clockVars, nameOf(bare(node)));
   let durations = new Set();
-  /**
-   * Whether `node` subtracts a clock read or a name holding one, or reads a name holding such a difference. A
-   * function counts by what it returns, so a clock used only as a timeout inside it does not.
-   */
+  // A function counts by what it returns, so a clock used only as a timeout inside it does not.
   const subtractsClock = (node) => ts.isBinaryExpression(node)
     && [ts.SyntaxKind.MinusToken, ts.SyntaxKind.MinusEqualsToken].includes(node.operatorToken.kind)
     && (isClockTerm(node.left) || isClockTerm(node.right));
@@ -282,7 +190,6 @@ function scanForBudgets(source, fileName = 'scanned.ts') {
     if (ts.isPropertyAccessExpression(node)) return readsDuration(node);
     return subtractsClock(node) || holds(durations, node) || ts.forEachChild(node, measures) === true;
   };
-  /** Whether `node` measures a duration, as one question with nothing yet read. */
   const answers = (node) => {
     reading.clear();
     reads = 0;
@@ -290,7 +197,6 @@ function scanForBudgets(source, fileName = 'scanned.ts') {
     mostReads = Math.max(mostReads, reads);
     return found;
   };
-  // Until nothing changes, so a duration handed from name to name is followed to the end.
   for (let size = -1; size !== durations.size;) {
     size = durations.size;
     durations = bindingsOf(assignments.filter(({ value }) => answers(value)));
@@ -629,7 +535,7 @@ describe('wallClockBudgets', () => {
     const walk = `const s = Date.now();\nfunction walk(node) { expect(node.ms).toBeLessThan(5); ${children} }`;
     const scan = scanForBudgets(`${walk}\nwalk({ ms: 3 });`, 'x.test.mjs');
     expect(scan.budgets).toEqual([]);
-    // `node` read through 7 properties needs at most 7 reads; kept small because a per-path search needs about 2000 here and hangs at 12.
+    // Kept small because a per-path search needs about 2000 reads here and hangs at 12.
     expect(scan.mostReads).toBeLessThanOrEqual(7);
     expect(wallClockBudgets(`${walk}\nwalk({ p5: { ms: Date.now() - s } });`, 'x.test.mjs')).toHaveLength(1);
   });
@@ -708,7 +614,6 @@ describe('wallClockBudgets', () => {
     expect(wallClockBudgets(`${records}\nrs.forEach((r) => expect(r.name).toBe('a'));`)).toEqual([]);
     expect(wallClockBudgets(`${records}\nfor (const r of rs) expect(r.ms).toBeLessThan(5);`)).toHaveLength(1);
     expect(wallClockBudgets('const ds = [];\nds.push(Date.now() - s);\nexpect(ds.length).toBe(1);')).toEqual([]);
-    // A `length` the file itself declares is judged by its own value, not taken for a count.
     expect(wallClockBudgets('const o = { length: Date.now() - s };\nexpect(o.length).toBeLessThan(5);')).toHaveLength(1);
   });
 
@@ -737,7 +642,6 @@ describe('wallClockBudgets', () => {
     const helper = 'const c = (x) => { expect(x).toBeLessThan(5); };\nconst d = c;';
     expect(wallClockBudgets(`${helper}\n${pushed}\nds.forEach(d);`)).toHaveLength(1);
     expect(wallClockBudgets(`${helper}\nconst t0 = Date.now();\n[1, 2].forEach(d);`)).toEqual([]);
-    // Names that only name each other hold no function, and must not loop.
     expect(wallClockBudgets(`let a = b;\nlet b = a;\n${pushed}\nds.forEach(a);`)).toEqual([]);
   });
 
@@ -749,7 +653,6 @@ describe('wallClockBudgets', () => {
   });
 
   it('follows a duration an element callback pushes into another array (#1168)', () => {
-    // The callback's parameter is resolved after the push that reads it is recorded.
     const source = 'const ds = [];\nds.push(Date.now() - s);\nconst out = [];\nds.forEach((x) => out.push(x));\nexpect(out[0]).toBeLessThan(5);';
     expect(wallClockBudgets(source)).toHaveLength(1);
   });
@@ -767,7 +670,7 @@ describe('wallClockBudgets', () => {
   });
 });
 
-// Parsing every test file is slow on a busy machine, so it runs here, where no test timeout applies (#1422).
+// Slow on a busy machine, so it runs at collection, where no test timeout applies (#1422).
 const findings = trackedTestFiles(['src', 'docs', 'scripts'])
   // This file's own examples above are budgets on purpose.
   .filter(({ path }) => path !== 'scripts/no-wall-clock-budgets.test.mjs')

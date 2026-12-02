@@ -1,15 +1,3 @@
-/**
- * `boardsmith claude` run from an installed copy (#723): the code sits in
- * `<game>/node_modules/boardsmith/dist/cli.js`, not in this checkout's `src/`.
- *
- * The installer used to find its own package three folders up from itself,
- * which from `dist/` is the game. With a game named like "my-boardsmith-game"
- * it passed the name check, deleted the installed skills under `--force`, then
- * failed reading the game's (absent) `src/cli/slash-command`.
- *
- * The installer runs in a fixture sandbox, so its HOME, and with it
- * `~/.claude/skills`, is inside the temp tree and nothing else is writable.
- */
 import { describe, it, expect } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -21,7 +9,7 @@ import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-// Bundled once, at load time, the way `dist/cli.js` bundles it: every module in one file under dist/.
+// Bundled the way dist/cli.js is, so the installer runs from one file under dist/.
 const bundle = await build({
   entryPoints: [join(REPO_ROOT, 'src', 'cli', 'commands', 'install-claude-command.ts')],
   bundle: true,
@@ -31,10 +19,6 @@ const bundle = await build({
 });
 const bundleText = bundle.outputFiles[0].text;
 
-/**
- * A game with boardsmith installed in its node_modules (or, with `checkout`, a BoardSmith clone),
- * and a stale skill in the sandbox's HOME. `npm` is a stub that records its arguments in `npmCalls`.
- */
 function installedLayout(prefix: string, options: { shipsSource: boolean; checkout?: boolean; link?: boolean }) {
   const sandbox = fixtureSandbox(prefix);
   const game = join(sandbox.root, 'my-game');
@@ -65,7 +49,7 @@ function installedLayout(prefix: string, options: { shipsSource: boolean; checko
       ],
       {
         cwd: game,
-        // The link step runs `npm`, here the stub, so the permission model must let node start a process.
+        // The link step runs the npm stub, so the permission model must let node start a process.
         env: options.link ? { ...sandbox.env, NODE_OPTIONS: `${sandbox.env.NODE_OPTIONS} --allow-child-process` } : sandbox.env,
         encoding: 'utf8',
       },

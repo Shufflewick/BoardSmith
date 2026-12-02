@@ -1,46 +1,25 @@
-/**
- * Shared test utilities for useActionController tests
- *
- * Contains mock helpers and test fixtures used across multiple test files.
- */
-
 import { vi } from 'vitest';
 import { nextTick, type Ref } from 'vue';
 import type { EnrichedActionMetadata, ControllerActionResult } from './useActionController.js';
 
-/**
- * Hand a controller built with `heldFollowUp` the follow-up `action` the server
- * holds for its seat, and let it start: the one way a controller takes an
- * action's picks on the server step by step.
- */
 export async function startHeld(heldFollowUp: Ref<{ action: string } | undefined>, action: string): Promise<void> {
   heldFollowUp.value = { action };
   for (let i = 0; i < 5; i++) await nextTick();
 }
 
-/**
- * Creates a mock sendAction function for testing.
- * By default, returns a successful result with the action name and args.
- */
 export function createMockSendAction() {
   return vi.fn().mockImplementation(async (actionName: string, args: Record<string, unknown>): Promise<ControllerActionResult> => {
     return { success: true, data: { actionName, args } };
   });
 }
 
-/**
- * Creates a comprehensive set of test action metadata.
- * Includes various selection types and configurations for thorough testing.
- */
 export function createTestMetadata(): Record<string, EnrichedActionMetadata> {
   return {
-    // Simple action with no selections
     endTurn: {
       name: 'endTurn',
       prompt: 'End your turn',
       selections: [],
     },
-    // Action with a single required choice selection
     playCard: {
       name: 'playCard',
       prompt: 'Play a card',
@@ -57,7 +36,6 @@ export function createTestMetadata(): Record<string, EnrichedActionMetadata> {
         },
       ],
     },
-    // Action with single choice (should auto-fill)
     forcedPlay: {
       name: 'forcedPlay',
       prompt: 'Play the only valid card',
@@ -72,7 +50,6 @@ export function createTestMetadata(): Record<string, EnrichedActionMetadata> {
         },
       ],
     },
-    // Action with optional selection
     optionalDiscard: {
       name: 'optionalDiscard',
       prompt: 'Discard a card',
@@ -89,7 +66,6 @@ export function createTestMetadata(): Record<string, EnrichedActionMetadata> {
         },
       ],
     },
-    // Action with optional selection AND single choice (should NOT auto-fill)
     optionalSingleChoice: {
       name: 'optionalSingleChoice',
       prompt: 'Take optional equipment',
@@ -105,7 +81,6 @@ export function createTestMetadata(): Record<string, EnrichedActionMetadata> {
         },
       ],
     },
-    // Action where first selection auto-fills, second is optional with single choice
     twoStepOptionalSecond: {
       name: 'twoStepOptionalSecond',
       prompt: 'First auto-fills, second is optional single choice',
@@ -129,7 +104,6 @@ export function createTestMetadata(): Record<string, EnrichedActionMetadata> {
         },
       ],
     },
-    // Action with element selection
     movePiece: {
       name: 'movePiece',
       prompt: 'Move a piece',
@@ -146,7 +120,6 @@ export function createTestMetadata(): Record<string, EnrichedActionMetadata> {
         },
       ],
     },
-    // Action with multiple selections
     attack: {
       name: 'attack',
       prompt: 'Attack an enemy',
@@ -171,9 +144,6 @@ export function createTestMetadata(): Record<string, EnrichedActionMetadata> {
         },
       ],
     },
-    // Two-selection action where both have exactly one enabled choice.
-    // Used for tutorial suppressAutoFillFor Case C tests: the first selection
-    // is "taught" (suppressed), the second auto-fills once the first is filled.
     twoStepSingle: {
       name: 'twoStepSingle',
       prompt: 'Move a piece (tutorial two-step)',
@@ -196,7 +166,6 @@ export function createTestMetadata(): Record<string, EnrichedActionMetadata> {
         },
       ],
     },
-    // Action with multiSelect
     discardMultiple: {
       name: 'discardMultiple',
       prompt: 'Discard cards',

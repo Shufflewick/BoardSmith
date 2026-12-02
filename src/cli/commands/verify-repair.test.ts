@@ -62,7 +62,6 @@ async function fixtureSha256Tree(dir: string): Promise<Record<string, string>> {
   return map;
 }
 
-/** Minimal `ImpactMapEntry` factory — every field required, with sane test defaults. */
 function fakeEntry(overrides: Partial<ImpactMapEntry> & { slug: string }): ImpactMapEntry {
   return {
     slug: overrides.slug,
@@ -83,10 +82,6 @@ function fakeEntry(overrides: Partial<ImpactMapEntry> & { slug: string }): Impac
     markerState: overrides.markerState ?? 'rules-stale',
   };
 }
-
-// -------------------------------------------------------------------------------------------
-// Task 1 — selectStaleChunks / resolveStagedSlicePaths
-// -------------------------------------------------------------------------------------------
 
 describe('stale-selection — selectStaleChunks', () => {
   it('returns only entries with stale === true from a mixed list', () => {
@@ -199,10 +194,6 @@ describe('staged-slice resolution — resolveStagedSlicePaths, over the real com
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// Task 2 — verify-episode round bookkeeping
-// -------------------------------------------------------------------------------------------
-
 const TABLE_AND_DRAW_ROUND_3 =
   '### Audit Round 3 (final round — `state-machine.md` "Repair Loop Bound": max 3)';
 const BLOCK_ROUND_3 = '### Audit Round 3 (FINAL — the round bound is 3; state-machine.md "Repair Loop Bound")';
@@ -248,7 +239,6 @@ describe('episode — parseAuditRounds finds all three real heading precedents p
 const RUN = '2026-10-20T10-00-00-000Z';
 const EARLIER_RUN = '2026-10-01T09-00-00-000Z';
 
-/** Open `run`'s next round in `md` and write a finding under it, as a dispatched lens would. */
 function roundWithFindings(md: string, run: string): string {
   const plan = planVerifyRunRound(md, run);
   if (plan.disposition !== 'round') throw new Error(`expected a round for ${run}, got triage`);
@@ -339,8 +329,6 @@ describe('round — planVerifyRunRound keys each round to its verify run (#1302)
   });
 
   it('inserts BEFORE a trailing section, never after the document end (176-06-discovered bug fix — a real CHUNK.md has sections after ## Findings Ledger; a naive EOF append would detach the new heading from it)', () => {
-    // Mirrors the REAL best-seven-selection/block CHUNK.md shape: ## Findings Ledger is followed
-    // by ## Revision Rounds, ## Build Manifest, ## Verified Commit Hash — never the last section.
     const md =
       `# Chunk: test-chunk\n\nStatus: verified\n\n## Findings Ledger\n\n` +
       `${TABLE_AND_DRAW_ROUND_3}\n\n| ID | ... |\n|---|---|\n| F1 | ... |\n\n` +
@@ -358,16 +346,12 @@ describe('round — planVerifyRunRound keys each round to its verify run (#1302)
 
     expect(headingIndex).toBeGreaterThan(-1);
     expect(revisionRoundsIndex).toBeGreaterThan(-1);
-    // The new heading lands BEFORE ## Revision Rounds — not after ## Verified Commit Hash.
     expect(headingIndex).toBeLessThan(revisionRoundsIndex);
     expect(headingIndex).toBeLessThan(verifiedCommitHashIndex);
-    // Every trailing section's own text survives, byte-identical, unmoved relative to each other.
     expect(output).toContain('Some revision text.');
     expect(output).toContain('| a.ts | NEW |');
     expect(output.trimEnd().endsWith('abc123')).toBe(true);
-    // Pre-existing round headings still survive exactly once.
     expect(output.split(TABLE_AND_DRAW_ROUND_3).length - 1).toBe(1);
-    // A round open under a trailing section is still seen as open.
     expect(planVerifyRunRound(output, RUN)).toEqual({ ...plan, alreadyOpen: true });
   });
 
@@ -409,10 +393,6 @@ describe('episode — writeAppendedAuditRound routes through atomicWriteFile onl
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// #838 — the post-repair helpers as registered commands (their runs: verify-impact.test.ts)
-// -------------------------------------------------------------------------------------------
-
 describe('verify-repair-round — refuses a path before it reads anything', () => {
   it('refuses a --chunk that is a path, writing nothing outside design/chunks/', async () => {
     const root = tempTree('bs-verify-repair-round-');
@@ -439,7 +419,6 @@ describe('cli — the post-repair commands are registered', () => {
       expect(chunk?.mandatory).toBe(true);
       expect(command!.helpInformation()).toMatch(/--json/);
     }
-    // Both are keyed to the verify run they repair, never to a count kept in the agent's memory (#1302).
     for (const name of ['verify-repair-round', 'verify-repair-gate']) {
       const command = program.commands.find((c) => c.name() === name)!;
       expect(command.helpInformation()).toMatch(/--run-id/);

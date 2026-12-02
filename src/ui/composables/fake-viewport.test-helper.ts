@@ -1,10 +1,4 @@
-/**
- * A `window.matchMedia` that answers for a viewport size a test sets, and tells
- * its listeners when the size changes, as a browser does on resize or rotation.
- * jsdom lays nothing out and ships no matchMedia, so this is the only way a
- * shell test can see a phone. It understands the queries the shells ask:
- * `(width < Npx)` and `(orientation: portrait)`, reduced motion is off and the scheme is dark.
- */
+// jsdom ships no matchMedia; this answers only `(width < Npx)` and `(orientation: portrait)` queries.
 type Size = { width: number; height: number };
 type Listener = (event: { matches: boolean; media: string }) => void;
 
@@ -23,7 +17,6 @@ function answer(media: string, { width, height }: Size): boolean {
   throw new Error(`The fake viewport cannot answer the media query ${media}; teach fake-viewport.test-helper.ts it.`);
 }
 
-/** Install the fake at `size`. `resize` moves it and fires `change` on every query whose answer flipped; `restore` puts the old matchMedia back. */
 export function fakeViewport(size: Size) {
   const previous = Object.getOwnPropertyDescriptor(window, 'matchMedia');
   let current = size;
@@ -51,7 +44,6 @@ export function fakeViewport(size: Size) {
         for (const listener of query.listeners) listener({ matches, media: query.media });
       }
     },
-    /** How many change listeners are still attached, to prove an unmount removed its own. */
     listening: () => queries.reduce((sum, query) => sum + query.listeners.size, 0),
     restore(): void {
       if (previous) Object.defineProperty(window, 'matchMedia', previous);

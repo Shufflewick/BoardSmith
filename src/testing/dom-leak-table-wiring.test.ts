@@ -1,20 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `renderAsSeat` GIVES A TABLE'S BOARD THE SEAT'S REAL ACTIONS (#390).
- *
- * It used to read `availableActions` and `isMyTurn` off the top level of
- * `testGame.getPlayerView(seat)`, but a table's player view carries both under
- * `flowState`, so every table board it mounted was told it had no actions and
- * that it was not its turn, whatever the seat could do. Its controller was an
- * inert stand-in, so a board that starts an action to draw its targets drew
- * nothing either.
- *
- * Now a table seat is mounted the way GameShell mounts it: the seat's state is
- * the one a session publishes (`buildPlayerState`), and the controller and the
- * board bridge come from `useTableActionWiring`, the one function GameShell
- * wires them with (#378). These drive the one-pawn move game: seat 1 moves the
- * pawn, seat 2 never acts.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, nextTick, type PropType } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
@@ -31,7 +15,6 @@ import { unmountAfterEach } from './unmount-after-each.test-helper.js';
 
 await preloadSeatRenderer();
 
-/** A board declaring the scaffold contract, drawing what it was handed. */
 const SeatBoard = defineComponent({
   name: 'SeatBoard',
   props: {
@@ -67,7 +50,7 @@ async function render(game: TestGame<MoveGame>, seat: number): Promise<Board> {
   return track(await renderAsSeat(game, seat, { component: SeatBoard }));
 }
 
-/** Lets the controller's pick fetch and the bridge's watchers land. */
+// Several ticks: the controller's pick fetch and the bridge's watchers each land a tick apart.
 async function settle(): Promise<void> {
   for (let i = 0; i < 5; i++) {
     await nextTick();

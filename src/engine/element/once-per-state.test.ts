@@ -1,13 +1,3 @@
-/**
- * `game.oncePerState(key, workOut)`: a fact the game works out from its
- * state, worked out once per game state however many callers ask (#673).
- *
- * It is kept for one state version (#631, `state-version.ts`) and follows the
- * choice cache's rules for when nothing is reused: development mode, world
- * mode, while game code that may change the game runs, and an answer that read
- * the flow's state. Misuse is loud in every mode: work that changes the game
- * throws, and an array or plain object it returns is frozen.
- */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { Game, Player, Piece, Space, Action, actionStep, loop, enumerateLegalMoves, type GameOptions } from '../index.js';
 import { GameRunner } from '../../runtime/runner.js';
@@ -23,7 +13,7 @@ vi.mock('../../utils/dev.js', async (importOriginal) => {
   return { ...actual, isDevMode: () => devMode.override ?? actual.isDevMode() };
 });
 
-/** Runs of every game's `workOut`, counted outside the games so nothing about them is serialized. */
+// Counted outside the games so nothing about the count is serialized.
 let runs = 0;
 
 beforeEach(() => {
@@ -37,10 +27,8 @@ afterEach(() => {
 
 class Token extends Piece<TallyGame> {}
 
-/** A game with one remembered fact, `tally()`, read from the tree and an attribute. */
 class TallyGame extends Game<TallyGame, Player> {
   level = 0;
-  /** What `tally()` answered inside `peek`'s execute: before, then after its own write. */
   seenInExecute: number[] = [];
 
   constructor(options: GameOptions) {
@@ -73,7 +61,6 @@ class TallyGame extends Game<TallyGame, Player> {
     this.setFlow({ root: loop({ while: () => true, maxIterations: 50, do: actionStep({ actions: ['raise', 'peek', 'fumble'] }) }) });
   }
 
-  /** The level, then how many tokens are in the room, as one number. */
   tally(): number {
     return this.oncePerState('tally', () => {
       runs++;
@@ -110,14 +97,10 @@ describe('a fact is worked out once per game state (#673)', () => {
     const runner = new GameRunner<RememberingDuelGame>({ GameClass: RememberingDuelGame, gameType: 'bs673', gameOptions: { playerCount: 2, seed: 'bs673' } });
     runner.start();
     const game = runner.game;
-    // The piece filter runs once per pawn and the destinations once more, for
-    // the next seat's offer, but all of them share one run. performAction
-    // builds no player view (#695), so no other seat's choices are asked for.
     const before = game.legalMovesRuns;
     expect(runner.performAction('pass', 1, {}).success).toBe(true);
     expect(game.legalMovesRuns).toBe(before + 1);
 
-    // Seat 2's offer is reused; seat 1's fact is worked out once, the first time it is asked for.
     const offered = game.legalMovesRuns;
     const [move] = enumerateLegalMoves(game, 2).filter((m) => m.action === 'move');
     for (const pawn of game.all(Pawn)) game.legalMoves(pawn.player);

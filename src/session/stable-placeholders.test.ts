@@ -1,10 +1,3 @@
-/**
- * A table names a hidden card by a stable placeholder of the asking seat's own
- * (#715): a card keeps it until its pile is shuffled or a card enters or
- * leaves the pile, a placeholder names only that card, another seat's placeholder and a hidden card's real id
- * are refused at every entry point, and a card in a fully hidden zone can be
- * picked blind.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Space, Card, Action, simultaneousActionStep, actionStep, eachPlayer, loop, type GameOptions } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
@@ -31,7 +24,6 @@ class PouchGame extends Game<PouchGame, Player> {
       hand.player = player;
       hand.contentsVisibleToOwner();
     }
-    // Every seat sees the table; its one card lies face down there.
     this.create(Space, 'table').create(Card, 'QD').hideFromAll();
 
     const inPouch = (ctx: { game: PouchGame }) => ctx.game.first(Pouch)!.all(Card);
@@ -44,24 +36,21 @@ class PouchGame extends Game<PouchGame, Player> {
         }),
       Action.create<PouchGame>('peek')
         .chooseElement<'card', Card>('card', { elements: inPouch })
-        // Reads the card it was handed, so a pick that resolved a hidden card would say which.
+        // Reads the card it was handed, so a pick that resolved a hidden card would say which
         .chooseFrom('how', { choices: ({ args }) => [args.card instanceof Card ? args.card.name! : 'no card'] })
         .execute(() => {}),
       Action.create<PouchGame>('pocket')
         .chooseElement<'card', Card>('card', {
           elements: inPouch,
-          // Names the card it is handed, so being handed a card the seat cannot see would say which.
           unavailable: (card) => (card instanceof Card ? `${card.name} was taken.` : `Card ${String(card)} was taken.`),
         })
         .execute(({ card }, { player }) => {
           card.putInto(handOf(player));
         }),
-      // Highlights each card by its own id, the obvious boardRef.
       Action.create<PouchGame>('point')
         .chooseElement<'card', Card>('card', { elements: inPouch, boardRef: (card) => ({ id: card.id, name: card.name }) })
         .chooseFrom('how', { choices: ['gently'] })
         .execute(() => {}),
-      // Points at the face-down card on the table from a plain choice.
       Action.create<PouchGame>('gesture')
         .chooseFrom('at', {
           choices: ['there'],
@@ -99,7 +88,6 @@ class PouchGame extends Game<PouchGame, Player> {
   }
 }
 
-/** The pouch game where a filch is the only move, so a bot has to pick a card it cannot see. */
 class FilchGame extends PouchGame {
   constructor(options: GameOptions) {
     super(options);
@@ -128,7 +116,6 @@ function viewOf(envelope: Envelope, seat: number): Node {
   return (envelope.playerViews[seat - 1] as { state: { view: Node } }).state.view;
 }
 
-/** The cards in `seat`'s own hand, which it can see. */
 function handOf(envelope: Envelope, seat: number): string[] {
   return (findByName(viewOf(envelope, seat), `hand-${seat}`)!.children ?? []).map((c) => c.name!);
 }
@@ -137,7 +124,6 @@ async function started(): Promise<Envelope> {
   return succeeded(await executeOp(definition, options, null, null, { type: 'start' })) as unknown as Envelope;
 }
 
-/** The ids `seat` is offered for the pouch's cards, in pouch order. */
 async function pouchIds(envelope: Envelope, seat: number): Promise<number[]> {
   const res = succeeded(await executeOp(definition, options, envelope.snapshot as never, null, {
     type: 'resolveChoices', actionName: 'filch', selectionName: 'card', player: seat, args: {},
@@ -156,7 +142,6 @@ function refusal(res: { success: boolean; error?: string }): string | undefined 
   return res.error;
 }
 
-/** The real id of a card, read from the server's own state. */
 function realIdOf(envelope: Envelope, name: string): number {
   const state = (envelope.snapshot as { actionCheckpoints?: { entries: { state: Node }[] }; state?: Node });
   const tree = state.state ?? state.actionCheckpoints!.entries.at(-1)!.state;
@@ -178,7 +163,6 @@ describe("a table's stable per-seat placeholders (#715)", () => {
   it("hands a refused pick's unavailable sentence the placeholder the seat sent, not the hidden card it names (#1205)", async () => {
     const start = await started();
     const moved = succeeded(await act(start, 2, 'stash', { card: (await pouchIds(start, 2))[0] })) as unknown as Envelope;
-    // Seat 1's board names the stashed card by a placeholder that still names it, but `pocket` offers only the pouch.
     const [stashed] = findByName(viewOf(moved, 1), 'stash')!.children!.map((c) => c.id);
 
     expect(refusal(await act(moved, 1, 'pocket', { card: stashed }))).toBe(`Card ${stashed} was taken.`);
@@ -186,7 +170,7 @@ describe("a table's stable per-seat placeholders (#715)", () => {
 
   it("hands a refused pick's unavailable sentence the id of a face-down card on the seat's board, not the card (#1205)", async () => {
     const start = await started();
-    // The table hides nothing, so the face-down card keeps its real id on seat 1's board.
+    // The table hides nothing, so the face-down card keeps its real id on seat 1's board
     const [faceDown] = findByName(viewOf(start, 1), 'table')!.children!.map((c) => c.id);
 
     expect(refusal(await act(start, 1, 'pocket', { card: faceDown }))).toBe(`Card ${faceDown} was taken.`);
@@ -267,7 +251,6 @@ describe("a table's stable per-seat placeholders (#715)", () => {
 
   it("never resolves a later pick's choices against a card the earlier pick does not offer (#1293)", async () => {
     const start = await started();
-    // The face-down card on the table reaches every seat under its real id, but peek offers only the pouch.
     const queen = findByName(viewOf(start as unknown as Envelope, 1), 'table')!.children![0]!.id;
 
     const asked = await executeOp(definition, options, start.snapshot as never, null, {

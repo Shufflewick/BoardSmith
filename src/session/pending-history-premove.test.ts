@@ -7,12 +7,8 @@ import { SnapshotSessionHost, type SnapshotHostState, type SnapshotSessionAdapte
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import { succeeded } from './op-result.test-helper.js';
 
-// A pending (pick-by-pick) action's history entry names each pick where it was
-// before the action (#1128, #1144), so replay can make the same picks.
-
 class Token extends Piece<ShiftGame> {}
 
-/** `stow` picks two and moves the first, which moves the second up `from`, then the second. */
 class ShiftGame extends Game<ShiftGame, Player> {
   from!: Space;
   to!: Space;
@@ -46,13 +42,11 @@ const options = { GameClass: ShiftGame, gameType: 'shift', gameOptions };
 const definition: GameDefinitionLike = { gameClass: ShiftGame, gameType: 'shift', minPlayers: 2, maxPlayers: 2 };
 const places = (game: ShiftGame) => [game.from, game.to].map((space) => space.all(Token).map((token) => token.name));
 
-/** Each case: the action and its picks in order, the tokens `first` then `second`. */
 const cases = [
   ['an execute that moves an earlier pick before a later one', 'stow', ['crate', 'next']],
 ] as const;
 const picked = ['first', 'second'];
 
-/** The history args each case must record: each token where it was before the action. */
 function argsBefore(picks: readonly string[]) {
   const game = new GameRunner(options).game;
   const ref = (name: string) => ({ __elementRef: game.from.first(Token, name)!.branch() });
@@ -67,7 +61,6 @@ function expectReplaysToLive(history: GameRunner['actionHistory'], live: ShiftGa
   expect(places(replayed.game)).toEqual(places(live));
 }
 
-/** A host whose every step runs on a fresh process, restored from what the last one persisted. */
 function freshHostEachStep() {
   const persisted: SnapshotHostState[] = [];
   const adapters: SnapshotSessionAdapters = {
@@ -86,7 +79,6 @@ function freshHostEachStep() {
   };
 }
 
-/** Seat 1's selection step on `host`, with the token's id read from the host's own game. */
 function pickOn(host: SnapshotSessionHost, action: string, selectionName: string, token: string) {
   const value = idOf(GameRunner.fromSnapshot(host.snapshot!, ShiftGame).game, token);
   return host.handleOp(1, { type: 'selectionStep', player: 1, selectionName, value, actionName: action, boundaryKey: boundaryKeyOfHost(host) });

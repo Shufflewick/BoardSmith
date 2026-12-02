@@ -1,7 +1,3 @@
-/**
- * How a game's own tests run an action and check its outcome:
- * `assertActionFails`, and the `ActionExecutionError` `doAction` throws.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -16,7 +12,6 @@ import {
 import { TestGame, ActionExecutionError } from './test-game.js';
 import { assertActionFails } from './assertions.js';
 
-/** Players alternate adding 1-3 to a shared total; the game ends at 6. */
 class PickGame extends Game<PickGame, Player> {
   total = 0;
 

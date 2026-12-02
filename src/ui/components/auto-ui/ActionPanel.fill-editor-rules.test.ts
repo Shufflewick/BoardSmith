@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1057: THE PANEL AND A CUSTOM UI REFUSE THE SAME TEXT AND NUMBERS.
- *
- * The panel checked a text or number pick's rules before sending;
- * `controller.fill` did not, so a custom UI learned of a bad value only from the server. Each value
- * here goes through both, from the engine's own metadata sent through JSON, and
- * both must give the server's verdict in the server's words.
- */
 import { describe, it, expect } from 'vitest';
 
 import { Game, Player, Action, loop, eachPlayer, actionStep, type GameOptions } from '../../../engine/index.js';

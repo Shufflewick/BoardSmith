@@ -1,20 +1,4 @@
 // @vitest-environment jsdom
-/**
- * VIS-03: DOM-leak test utility.
- *
- * Verifies that:
- * (1) NEGATIVE — a correctly-redacted per-seat view never leaks hidden identity.
- * (2) POSITIVE CONTROL — a deliberately-injected leak (unfiltered gameView) IS
- *     caught, naming the leaked marker/element/seat. A leak-detector with no
- *     failing case is unproven (Highest-Risk-Item #2).
- * (3) PLAYERVIEW BLIND-SPOT — an attribute a `static playerView` hook strips
- *     from an otherwise-visible card is still treated as forbidden.
- * (4) ALLOWLIST — a caller-supplied predicate suppresses a known false
- *     positive (a legitimate visible value overlapping a hidden marker)
- *     while a real leak still fails.
- *
- * Cross-layer boundary: testing -> engine (toJSON/toJSONForPlayer) -> ui (AutoUI/CardRenderer)
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -42,13 +26,8 @@ import {
   renderAsSeat,
 } from './dom-leak.js';
 
-// #354: loading AutoUI's module graph is the one slow thing a render does. Done
-// here, while the file is collected, so no test's timeout pays for it.
+// Loads the renderer's module graph at collection, outside the first test's timeout (#354).
 await preloadSeatRenderer();
-
-// ---------------------------------------------------------------------------
-// Fixture: two players, each with an owner-only Hand holding one secret card.
-// ---------------------------------------------------------------------------
 
 class FixtureCard extends Card<CardLeakGame> {
   rank!: string;
@@ -63,13 +42,11 @@ class CardLeakGame extends Game<CardLeakGame, Player> {
     for (const player of this.all(Player)) {
       const hand = this.create(Hand, `hand-${player.seat}`);
       hand.player = player;
-      // Hand defaults to owner-only content visibility (hand.ts constructor).
       const card = hand.create(FixtureCard, `${player.seat}-secret-card`, {
         rank: player.seat === 1 ? 'A' : 'K',
         suit: 'spades',
       });
-      // $images is a base GameElement property (not settable via create()'s
-      // typed attributes param, which excludes base-class keys) — assign directly.
+      // $images is a base GameElement key that create()'s typed attributes exclude, so it is assigned directly.
       card.$images = {
         face: `assets/face-${player.seat}-secret.png`,
         back: 'assets/generic-back.png',
@@ -94,17 +71,9 @@ function makeCardLeakGame(): TestGame<CardLeakGame> {
   return TestGame.create(CardLeakGame, { playerCount: 2, seed: 'dom-leak-01' });
 }
 
-// ---------------------------------------------------------------------------
-// Tree-walk helpers for constructing deliberately-leaky test overrides.
-// ---------------------------------------------------------------------------
-
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
-
-// ---------------------------------------------------------------------------
-// NEGATIVE: correctly-redacted view never leaks
-// ---------------------------------------------------------------------------
 
 describe('assertNoHiddenInfoLeak — negative case (redacted view)', () => {
   it('does NOT throw when rendering the correctly-redacted per-seat view', async () => {
@@ -114,15 +83,9 @@ describe('assertNoHiddenInfoLeak — negative case (redacted view)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// POSITIVE CONTROL: deliberately-injected leak MUST be caught
-// ---------------------------------------------------------------------------
-
 describe('assertNoHiddenInfoLeak — positive control (proves the matcher is not a no-op)', () => {
   it('THROWS when rendering the fully unfiltered state (hidden identity leaks)', async () => {
     const tg = makeCardLeakGame();
-    // Deliberately bypass toJSONForPlayer's redaction — the raw, unfiltered
-    // state contains player 2's real card face image and name.
     const unfilteredView = tg.game.toJSON();
 
     await expect(
@@ -147,11 +110,6 @@ describe('assertNoHiddenInfoLeak — positive control (proves the matcher is not
   });
 });
 
-// ---------------------------------------------------------------------------
-// PLAYERVIEW BLIND-SPOT: an attribute stripped only by static playerView
-// (element remains element-visible) is still treated as forbidden.
-// ---------------------------------------------------------------------------
-
 class AttrStripCard extends Card<PlayerViewStripGame> {
   rank!: string;
 }
@@ -161,9 +119,6 @@ class PlayerViewStripGame extends Game<PlayerViewStripGame, Player> {
     super(options);
     this.registerElements([AttrStripCard]);
 
-    // All-visible zone: isVisibleTo is true for every seat. The static
-    // playerView hook (below) strips $images.face for THIS card only,
-    // even though the card element itself is not hidden.
     const display = this.create(Space, 'display');
     display.contentsVisible();
     const card = display.create(AttrStripCard, 'attr-strip-card', { rank: 'Q' });
@@ -212,9 +167,6 @@ describe('assertNoHiddenInfoLeak — static playerView blind spot honored', () =
     const tg = makePlayerViewStripGame();
     const card = tg.game.first(AttrStripCard, { name: 'attr-strip-card' })!;
 
-    // Simulate a bug where the stripped attribute leaked back into the
-    // rendered view: re-inject $images.face into the ALREADY-transformed
-    // (playerView-stripped) state.
     const leaky = cloneJson(tg.getPlayerView(1).state);
     const node = findElementJSONById(leaky, card.id);
     expect(node).toBeDefined();
@@ -231,20 +183,10 @@ describe('assertNoHiddenInfoLeak — static playerView blind spot honored', () =
   });
 });
 
-// ---------------------------------------------------------------------------
-// ALLOWLIST: a legitimate visible value overlapping a hidden marker is
-// suppressed, while a real leak still fails.
-// ---------------------------------------------------------------------------
-
 describe('assertNoHiddenInfoLeak — allowlist suppresses a known false positive without masking real leaks', () => {
   it('a coincidental collision between a hidden rank and a visible element id false-positives WITHOUT an allowlist', async () => {
     const tg = makeCardLeakGame();
 
-    // Force player 1's secret rank to collide with player 2's visible Hand
-    // container id (data-bs-el-id / data-zone-id render that id in the DOM
-    // even though the hand's CONTENTS are redacted) — a realistic
-    // false-positive shape (RESEARCH Pitfall 3: short values colliding with
-    // unrelated visible numbers).
     const p1Card = tg.game.first(FixtureCard, { name: '1-secret-card' })!;
     const p2Hand = tg.game.first(Hand, { name: 'hand-2' })!;
     p1Card.rank = String(p2Hand.id);
@@ -284,17 +226,6 @@ describe('assertNoHiddenInfoLeak — allowlist suppresses a known false positive
   });
 });
 
-// ---------------------------------------------------------------------------
-// CR-01: a leak through a text-bearing accessibility/metadata attribute
-// (aria-label/alt/title) — NOT through data-*/img[src]/inline style — MUST
-// still be caught. `CardRenderer.vue`'s `ariaLabel`/`displayLabel` computeds
-// read `element.name` unconditionally (regardless of `__hidden`), so a
-// redaction bug that fails to strip `name` from an individually-hidden
-// element's placeholder (stable id, per game.ts's FLIP-animation branch)
-// would render the real name straight into aria-label/alt/title while every
-// other scanned surface (data-*, img[src], style) stays clean.
-// ---------------------------------------------------------------------------
-
 class HiddenCard extends Card<AriaLeakGame> {
   rank!: string;
 }
@@ -304,9 +235,7 @@ class AriaLeakGame extends Game<AriaLeakGame, Player> {
     super(options);
     this.registerElements([HiddenCard]);
 
-    // All-visible zone; the card itself is individually hidden from seat 2
-    // via showOnlyTo(1) -- keeps its stable id (game.ts's FLIP-animation
-    // branch), which is what makes the injection below possible.
+    // showOnlyTo keeps the card's stable placeholder id, which the injected leak below needs.
     const table = this.create(Space, 'aria-table');
     table.contentsVisible();
     const card = table.create(HiddenCard, 'aria-secret-card', { rank: 'A' });
@@ -340,10 +269,6 @@ describe('assertNoHiddenInfoLeak — CR-01 regression: aria-label/alt/title surf
     const tg = makeAriaLeakGame();
     const card = tg.game.first(HiddenCard, { name: 'aria-secret-card' })!;
 
-    // Simulate a redaction bug: the correctly-redacted per-seat view
-    // (attributes/$images already stripped, __hidden: true) but `name` is
-    // re-injected onto the hidden placeholder -- e.g. a renderer computing
-    // aria-label from a source that bypasses the engine's redaction.
     const leaky = cloneJson(tg.getPlayerView(2).state);
     const node = findElementJSONById(leaky, card.id);
     expect(node).toBeDefined();
@@ -356,13 +281,7 @@ describe('assertNoHiddenInfoLeak — CR-01 regression: aria-label/alt/title surf
   });
 });
 
-// ---------------------------------------------------------------------------
-// WR-03: an actionable error, not a generic "document is not defined", when
-// renderAsSeat/assertNoHiddenInfoLeak are called outside a jsdom environment.
 // This file itself runs under jsdom (`// @vitest-environment jsdom`, line 1)
-// so `document` is temporarily removed to simulate a caller's non-jsdom test
-// file (Node's default vitest environment).
-// ---------------------------------------------------------------------------
 
 describe('renderAsSeat / assertNoHiddenInfoLeak — WR-03: actionable error outside jsdom', () => {
   it('renderAsSeat throws an actionable error (not "document is not defined") when document is undefined', async () => {
@@ -393,10 +312,6 @@ describe('renderAsSeat / assertNoHiddenInfoLeak — WR-03: actionable error outs
   });
 });
 
-// ---------------------------------------------------------------------------
-// #354: the module load a render needs is paid once, where the caller chooses.
-// ---------------------------------------------------------------------------
-
 describe('preloadSeatRenderer (#354)', () => {
   it('loads the renderer once: every call returns the same promise', () => {
     expect(preloadSeatRenderer()).toBe(preloadSeatRenderer());
@@ -414,33 +329,17 @@ describe('preloadSeatRenderer (#354)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// IN-01: an allowlist predicate broad enough to suppress EVERY forbidden
-// marker makes the assertion a silent no-op -- fail loud instead.
-// ---------------------------------------------------------------------------
-
 describe('assertNoHiddenInfoLeak — IN-01: over-broad allowlist that masks every marker fails loud', () => {
   it('throws an actionable error when the allow predicate filters out all forbidden markers', async () => {
     const tg = makeCardLeakGame();
 
     await expect(
       assertNoHiddenInfoLeak(tg, 2, {
-        // Deliberately over-broad: matches everything, masking every marker.
         allow: () => true,
       }),
     ).rejects.toThrow(/allowlist masked every marker/i);
   });
 });
-
-// ---------------------------------------------------------------------------
-// TOOL-04 (D20): symmetric-deck leak detection. `assertNoHiddenInfoLeak`
-// derives markers carrying `elementId` (`deriveForbiddenMarkers`) but, prior
-// to the fix, matches them by a bare `surface.includes(marker.value)`
-// substring test that ignores `elementId` entirely — so two elements sharing
-// the same `name` are indistinguishable. A hidden card and a legitimately
-// visible SAME-NAMED sibling collide: the visible sibling's own rendered
-// identity false-positives as a "leak" of the hidden card's identity.
-// ---------------------------------------------------------------------------
 
 class SymmetricCard extends Card<SymmetricDeckGame> {}
 
@@ -449,14 +348,10 @@ class SymmetricDeckGame extends Game<SymmetricDeckGame, Player> {
     super(options);
     this.registerElements([SymmetricCard]);
 
-    // Visible sibling: an all-visible table card named "Ace" — legitimately
-    // on screen for every seat.
     const table = this.create(Space, 'table');
     table.contentsVisible();
     table.create(SymmetricCard, 'Ace');
 
-    // Hidden sibling: seat 2's own-hand card, ALSO named "Ace" (symmetric
-    // deck — identical name, different identity/element).
     const player2 = this.all(Player).find((p) => p.seat === 2)!;
     const hand2 = this.create(Hand, 'hand-2');
     hand2.player = player2;
@@ -483,18 +378,11 @@ function makeSymmetricDeckGame(): TestGame<SymmetricDeckGame> {
 describe('assertNoHiddenInfoLeak — TOOL-04 (D20): symmetric-deck (identical-named) siblings', () => {
   it('does NOT false-positive on the visible sibling when only its own "Ace" is on screen', async () => {
     const tg = makeSymmetricDeckGame();
-    // Seat 1 sees the table's visible "Ace" (its own identity) and seat 2's
-    // hand is correctly redacted (hidden "Ace" absent from the rendered
-    // tree). A name-only matcher can't tell the visible "Ace" apart from the
-    // hidden "Ace" marker and mis-fires; an elementId-keyed matcher must not.
     await expect(assertNoHiddenInfoLeak(tg, 1)).resolves.not.toThrow();
   });
 
   it('still reports a leak when the hidden "Ace" itself is actually rendered', async () => {
     const tg = makeSymmetricDeckGame();
-    // Deliberately bypass toJSONForPlayer's redaction — the raw, unfiltered
-    // state renders BOTH "Ace" cards, including the real hidden one under
-    // its own element id.
     const unfilteredView = tg.game.toJSON();
 
     await expect(
@@ -502,13 +390,6 @@ describe('assertNoHiddenInfoLeak — TOOL-04 (D20): symmetric-deck (identical-na
     ).rejects.toThrow(/hidden-info leak/i);
   });
 });
-
-// ---------------------------------------------------------------------------
-// #1720: a visible card whose own name CONTAINS a hidden card's name ("AK-47
-// with Burst Fire" vs "AK-47"). The visible card drawing its own name is
-// explained by its own identity, so it is no leak; anything left on that
-// surface once the owner's own values are taken out is still checked.
-// ---------------------------------------------------------------------------
 
 class PrefixCard extends Card<PrefixNameGame> {
   tier?: string;
@@ -522,8 +403,7 @@ class PrefixNameGame extends Game<PrefixNameGame, Player> {
 
     const table = this.create(Space, 'table');
     table.contentsVisible();
-    // Its short own value "47" sits inside the hidden name and must not cut it apart; its
-    // motto overlaps its name, so "AK-47 with Burst Fire AK-47" is all its own text.
+    // Its short own value "47" sits inside the hidden name and must not cut it apart.
     table.create(PrefixCard, 'AK-47 with Burst Fire', { tier: '47', motto: 'Burst Fire AK-47' });
 
     const deck = this.create(Space, 'deck');
@@ -543,7 +423,6 @@ interface PrefixViewNode {
   children?: PrefixViewNode[];
 }
 
-/** Draws the face-up table card as `data-card`, with `suffix` appended to that surface, and makes `announcements`. */
 function prefixBoard(suffix: string, ...announcements: string[]) {
   return defineComponent({
     props: { gameView: { type: Object as PropType<PrefixViewNode | null>, default: null } },
@@ -595,15 +474,6 @@ describe('assertNoHiddenInfoLeak — #1720: a visible card whose own name contai
   });
 });
 
-// ---------------------------------------------------------------------------
-// Task 3 adversarial: try to DEFEAT the D20 elementId-keyed fix. Proves
-// elementId-keying is not a blanket "same value elsewhere is fine" hole —
-// a real leak owned by the HIDDEN element's own id must still throw, and a
-// leak surface that can't be attributed to any specific element (no
-// `data-element-id` ancestor at all) must still throw via the conservative
-// fallback (T-162-04).
-// ---------------------------------------------------------------------------
-
 class AdversarialCard extends Card<AdversarialSymmetricGame> {}
 
 class AdversarialSymmetricGame extends Game<AdversarialSymmetricGame, Player> {
@@ -611,11 +481,7 @@ class AdversarialSymmetricGame extends Game<AdversarialSymmetricGame, Player> {
     super(options);
     this.registerElements([AdversarialCard]);
 
-    // Two same-named "Ace" cards in the SAME all-visible zone: one stays
-    // genuinely visible to every seat; the other is individually hidden
-    // from seat 1 via `showOnlyTo` (which keeps a STABLE placeholder id in
-    // the redacted tree, per game.ts's FLIP-animation branch) — the
-    // precondition for injecting a leak under the hidden card's own id.
+    // showOnlyTo keeps the hidden card's stable placeholder id, which the injected leak below needs.
     const table = this.create(Space, 'adversarial-table');
     table.contentsVisible();
     table.create(AdversarialCard, 'Ace');
@@ -650,10 +516,6 @@ describe('assertNoHiddenInfoLeak — Task 3 adversarial: elementId-keying cannot
     const secret = cards.find((c) => !c.isVisibleTo(1))!;
     expect(secret).toBeDefined();
 
-    // Start from the correctly-redacted seat-1 view (name absent from the
-    // hidden placeholder), then re-inject the real name onto the hidden
-    // card's OWN node id — exactly what a renderer bug that bypasses
-    // redaction would produce.
     const leaky = cloneJson(tg.getPlayerView(1).state);
     const node = findElementJSONById(leaky, secret.id);
     expect(node).toBeDefined();
@@ -670,36 +532,12 @@ describe('assertNoHiddenInfoLeak — Task 3 adversarial: elementId-keying cannot
     const p1Card = tg.game.first(FixtureCard, { name: '1-secret-card' })!;
     const p2Hand = tg.game.first(Hand, { name: 'hand-2' })!;
 
-    // `Hand` containers render `data-bs-el-id` (anchorAttrs) but NEVER their
-    // own `data-element-id` (only CardRenderer/PieceRenderer/DieRenderer/
-    // SpaceRenderer do), and a Hand created directly under the game root has
-    // no `data-element-id` ancestor either — so this collision surface is
-    // genuinely un-attributed. Forcing player 1's hidden rank to collide
-    // with player 2's visible Hand container id proves the fallback still
-    // scans un-attributed surfaces against every marker rather than
-    // silently dropping them (an elementId-scoped-only matcher with no
-    // fallback would miss this).
+    // A Hand renders no data-element-id and has no ancestor with one, so this surface is un-attributed.
     p1Card.rank = String(p2Hand.id);
 
     await expect(assertNoHiddenInfoLeak(tg, 2)).rejects.toThrow(/hidden-info leak/i);
   });
 });
-
-// ---------------------------------------------------------------------------
-// CR-01: AGGREGATION — a hidden PIECE's identity leaks not through its OWN
-// surface but through an ANCESTOR's aggregated markup (HexBoardRenderer.vue's
-// hexCellAriaLabel/<title> fold occupant piece names into the CELL's
-// aria-label and each piece's own <title>). The cell (and everything inside
-// the hex board) carries no `data-element-id` of its own -- only the
-// enclosing top-level Space does (SpaceRenderer.vue) -- so a surface deep
-// inside the hex board gets attributed (via findOwningElementId's ancestor
-// walk) to that ENCLOSING SPACE's id, never to the piece's own id. A matcher
-// that blanket-skips "surface owner != marker.elementId" treats that as a
-// same-valued sibling's own legitimate identity and drops the check --
-// exactly the false negative CR-01 describes. The fix must still catch this
-// because the enclosing Space's OWN legitimate identity (its own name) does
-// not explain the piece's name appearing on that surface.
-// ---------------------------------------------------------------------------
 
 class AggregationPiece extends Piece<HexAggregationGame> {}
 
@@ -713,10 +551,6 @@ class HexAggregationGame extends Game<HexAggregationGame, Player> {
     super(options);
     this.registerElements([AggregationPiece, AggregationHexCell]);
 
-    // Top-level, all-visible Space wrapping the hex board -- this is the ONLY
-    // element in the subtree that ends up with `data-element-id` (SpaceRenderer
-    // stamps it on the Space container; HexBoardRenderer's cells/pieces never
-    // carry `data-element-id`, only `data-bs-el-id` via anchorAttrs).
     const boardSpace = this.create(Space, 'board-space');
     boardSpace.contentsVisible();
 
@@ -726,9 +560,6 @@ class HexAggregationGame extends Game<HexAggregationGame, Player> {
     const cell = hexGrid.create(AggregationHexCell, 'cell-0-0', { q: 0, r: 0 });
     cell.contentsVisible();
 
-    // The occupant piece is individually hidden from seat 2 (showOnlyTo keeps
-    // a stable placeholder id -- game.ts's FLIP-animation branch -- with
-    // `name` dropped from the redacted node).
     const piece = cell.create(AggregationPiece, 'SecretScout');
     piece.showOnlyTo(1);
 
@@ -760,13 +591,6 @@ describe('assertNoHiddenInfoLeak — CR-01 regression: aggregation leak (hidden 
     const tg = makeHexAggregationGame();
     const piece = tg.game.first(AggregationPiece, { name: 'SecretScout' })!;
 
-    // Simulate a redaction bug: start from the correctly-redacted seat-2 view
-    // (name absent from the hidden placeholder) and re-inject the real name
-    // onto the hidden piece's OWN node id -- exactly what a renderer
-    // computing hexCellAriaLabel/<title> from a source that bypasses
-    // redaction would produce. The resulting leak surfaces on the CELL's
-    // aria-label and the piece's own <title>, neither of which carries
-    // `data-element-id` -- only the enclosing Space does.
     const leaky = cloneJson(tg.getPlayerView(2).state);
     const node = findElementJSONById(leaky, piece.id);
     expect(node).toBeDefined();

@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-/**
- * ON A PHONE, EVERY CELL, PIECE AND CARD IS AT LEAST A TAP WIDE (#1608).
- *
- * The auto-UI sizes its cells, pieces and cards from the board region's width,
- * down to a floor of `--bsg-tap-min` (44px), and the region scrolls when a
- * board cannot fit at that floor. Nothing shrinks the board to fit it.
- *
- * The fixture is a grid-board game with all of the built-in renderers: a 20x20
- * square grid, which cannot fit a phone at 44px a square, with pawns on it, a
- * hex board, a deck and a play area of pawns above it and six hands below it,
- * more than fit side by side, so the hand strip wraps them (#1801). At
- * 390x844 and 844x390, in Chromium and WebKit, every one of them is at least
- * 44px on its shorter side and the board region, not the page, scrolls. At 200%
- * the player's magnifier doubles them, and a tap still lands on the square
- * under the finger. At 1440x900 the squares shrink to fit the region's width
- * instead. The table sample (card archetype)
- * has its own check in `tap-floor-cards-browser.mjs`.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/tap-floor-phone-browser.mjs`.
- */
 import { assert, check, onEachPhone, onFreshPage, runBrowserRegression, summarise, tapSizes, waitUntil } from './browser-harness.mjs';
 
 const ELEMENTS = `import { Card as BaseCard, Hand as BaseHand, Deck as BaseDeck, Grid, GridCell, HexGrid, HexCell, Piece, Space } from 'boardsmith';
@@ -135,8 +114,7 @@ export function createGameFlow(): FlowDefinition<TableFixtureGame> {
 const gameFrame = (page) => page.frameLocator('.dev-host__frame');
 const boardReady = (page) => gameFrame(page).locator('.grid-cell').nth(399).waitFor({ timeout: 60_000 });
 
-/** What the tap floor is checked on: each renderer's own tap target. */
-/** The 44px tap floor, less a hundredth for the floating point in a hex's corners. */
+// Less a hundredth for the floating point in a hex's corners.
 const FLOOR = 44 - 0.01;
 
 const TARGETS = {

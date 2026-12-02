@@ -1,8 +1,3 @@
-/**
- * An owner rule below a hidden container (#1209): a seat's view resolves an
- * element's owner only through containers the view carries, so who owns a
- * hidden box changes nothing any seat is sent.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Piece, Player, Deck, Space, type ElementJSON, type GameOptions } from '../index.js';
 
@@ -22,7 +17,6 @@ class TestGame extends Game<TestGame, Player> {
 
 const SEATS = [1, 2, 3, null] as const;
 
-/** A hidden deck holding a crate owned by seat 1, holding a chest every seat is shown, holding a coin. */
 function setup() {
   const game = new TestGame({ playerCount: 3, elementIdKey: '0000000000001209' });
   const deck = game.create(Deck, 'deck');
@@ -81,7 +75,6 @@ describe('an owner rule below a hidden container (#1209)', () => {
     expect(views()).toEqual(before);
   });
 
-  /** No seat is sent the coin or the chest's secret, and none is told it may see the coin. */
   function expectShownToNobody(game: TestGame, coin: Card): void {
     for (const seat of SEATS) {
       const chestJson = deckIn(game, seat).children![0]!;

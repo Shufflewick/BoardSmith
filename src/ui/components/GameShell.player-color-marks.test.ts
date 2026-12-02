@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A GAME TURNS ON THE SEAT CARDS' COLOUR MARKS THROUGH GAMESHELL (#1733).
- *
- * A game never mounts PlayersPanel, so the marks are asserted on the real
- * GameShell, driven by the host's own messages, with the seat colours the state
- * carries.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { nextTick } from 'vue';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';

@@ -1,8 +1,3 @@
-/**
- * The seat-neutral text rule (#1293) replaces only text a game callback wrote
- * after being handed a hidden card; a tutorial gate's reason is the engine's
- * own and reaches the seat as written.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Space, Card, Action } from '../index.js';
 import type { TutorialDefinition } from '../tutorial/types.js';

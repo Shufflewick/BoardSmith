@@ -5,7 +5,6 @@ import { succeeded } from './op-result.test-helper.js';
 import { ErrorCode } from '../types/protocol.js';
 import { rulesErrorSentence } from '../engine/action/rules-error.js';
 
-/** What a pick's choices() says when it refuses in words (#1045). */
 const CHOICES_REFUSAL = 'The market is closed until the next round.';
 
 // Lets a test run as a deployed host does, where no dev detail travels (#1045).
@@ -15,10 +14,6 @@ vi.mock('../utils/dev.js', async (importOriginal) => {
   return { ...actual, isDevThrowEnabled: () => devThrow.enabled };
 });
 
-// These run on the live session host (`SnapshotSessionHost` over `executeOp`),
-// which answers a pick's choices with the `resolveChoices` op.
-
-/** A started table of `gameClass` with `playerNames` seated. */
 async function startTable<G extends Game>(gameClass: GameClass<G>, gameType: string, playerNames: string[]) {
   const n = playerNames.length;
   const table = createHeadlessSession<G>({ gameClass, gameType, minPlayers: n, maxPlayers: n }, { playerCount: n, playerNames });
@@ -26,7 +21,6 @@ async function startTable<G extends Game>(gameClass: GameClass<G>, gameType: str
   return table;
 }
 
-/** Seat `player`'s answers for `selectionName` in `actionName`, given the answers in `args`. */
 function pickChoices(
   table: HeadlessSession,
   actionName: string,
@@ -37,25 +31,21 @@ function pickChoices(
   return table.send(player, { type: 'resolveChoices', actionName, selectionName, player, args });
 }
 
-// Custom element class for test game
 class Item extends Piece<TestPickGame> {
   locked!: boolean;
 }
 
 class Container extends Space<TestPickGame> {}
 
-// Test game with actions that have disabled callbacks
 class TestPickGame extends Game<TestPickGame, Player> {
   constructor(options: GameOptions) {
     super(options);
 
-    // Create elements for element selection tests
     const container = this.create(Container, 'container');
     container.create(Item, 'Sword', { locked: false });
     container.create(Item, 'Shield', { locked: true });
     container.create(Item, 'Potion', { locked: false });
 
-    // Action with disabled choices
     this.registerAction(
       Action.create('pickFruit')
         .chooseFrom('fruit', {
@@ -66,7 +56,6 @@ class TestPickGame extends Game<TestPickGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Action with disabled elements (chooseElement)
     this.registerAction(
       Action.create('pickItem')
         .chooseElement('item', {
@@ -77,7 +66,6 @@ class TestPickGame extends Game<TestPickGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Action without disabled callback (baseline)
     this.registerAction(
       Action.create('pickColor')
         .chooseFrom('color', {
@@ -87,7 +75,6 @@ class TestPickGame extends Game<TestPickGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Action with elements multi-select and disabled callback
     this.registerAction(
       Action.create('pickItems')
         .chooseElements('items', {
@@ -99,7 +86,6 @@ class TestPickGame extends Game<TestPickGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Action with dependent filtering
     this.registerAction(
       Action.create('pickByType')
         .chooseFrom('type', {
@@ -119,7 +105,6 @@ class TestPickGame extends Game<TestPickGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Set up flow making all actions available
     this.setFlow({
       root: actionStep({ actions: ['pickFruit', 'pickItem', 'pickColor', 'pickItems', 'pickByType'] }),
     });
@@ -143,11 +128,9 @@ describe('PickHandler disabled threading', () => {
       const banana = result.choices!.find(c => c.value === 'banana')!;
       const cherry = result.choices!.find(c => c.value === 'cherry')!;
 
-      // Enabled choices have NO disabled field
       expect('disabled' in apple).toBe(false);
       expect('disabled' in cherry).toBe(false);
 
-      // Disabled choice has reason string
       expect(banana.disabled).toBe('Out of stock');
     });
   });
@@ -162,11 +145,9 @@ describe('PickHandler disabled threading', () => {
       const shield = result.validElements!.find(e => e.display === 'Shield')!;
       const potion = result.validElements!.find(e => e.display === 'Potion')!;
 
-      // Enabled elements have NO disabled field
       expect('disabled' in sword).toBe(false);
       expect('disabled' in potion).toBe(false);
 
-      // Disabled element has reason string
       expect(shield.disabled).toBe('Item is locked');
     });
   });
@@ -214,7 +195,6 @@ describe('PickHandler disabled threading', () => {
       const shield = result.validElements!.find(e => e.display === 'Shield')!;
       expect(shield.disabled).toBe('Item is locked');
 
-      // Enabled elements have no disabled field
       const sword = result.validElements!.find(e => e.display === 'Sword')!;
       const potion = result.validElements!.find(e => e.display === 'Potion')!;
       expect('disabled' in sword).toBe(false);
@@ -232,10 +212,6 @@ describe('PickHandler disabled threading', () => {
   });
 });
 
-// ============================================================
-// BoardRefs / BoardRef construction (D-01 migration)
-// ============================================================
-
 interface MoveChoice {
   from: string;
   to: string;
@@ -252,7 +228,6 @@ class BoardRefsGame extends Game<BoardRefsGame, Player> {
     board.create(Square, 'a2');
     board.create(Square, 'a3');
 
-    // Choice pick with boardRefs returning refs array
     this.registerAction(
       Action.create('move')
         .chooseFrom('dest', {
@@ -272,7 +247,6 @@ class BoardRefsGame extends Game<BoardRefsGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Element pick with boardRef callback
     this.registerAction(
       Action.create('selectSquare')
         .chooseElement('sq', {
@@ -283,7 +257,6 @@ class BoardRefsGame extends Game<BoardRefsGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Element pick WITHOUT boardRef (default behavior)
     this.registerAction(
       Action.create('selectSquareDefault')
         .chooseElement('sq', {
@@ -293,7 +266,6 @@ class BoardRefsGame extends Game<BoardRefsGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Choice pick whose boardRefs() throws — soft-fail site (ERR-01 T-1).
     this.registerAction(
       Action.create('moveThrowBoardRefs')
         .chooseFrom('dest', {
@@ -307,8 +279,6 @@ class BoardRefsGame extends Game<BoardRefsGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Element pick whose display() throws — soft-fail site (ERR-01 T-1), the
-    // worst offender pre-fix since it logged nothing at all.
     this.registerAction(
       Action.create('selectSquareThrowDisplay')
         .chooseElement('sq', {
@@ -321,7 +291,6 @@ class BoardRefsGame extends Game<BoardRefsGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Element pick whose boardRef() throws — soft-fail site (ERR-01 T-1).
     this.registerAction(
       Action.create('selectSquareThrowBoardRef')
         .chooseElement('sq', {
@@ -334,13 +303,7 @@ class BoardRefsGame extends Game<BoardRefsGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Choice pick whose choices() throws — getChoices hard-fail regression
-    // guard: must stay success:false (ENGINE_ERROR, #1156), unaffected
-    // by the soft-fail warnings work. The throw is conditional on an explicit
-    // args.trigger flag (mirrors stateless-ops.test.ts's BadChoicesGame) so the
-    // unconditional reachability sweep (game.getAvailableActions -> ... ->
-    // choices() called with args:{}) never throws and only the deliberate
-    // getPickChoices({trigger:true}) call reaches the throwing branch.
+    // Throws only with trigger set, so the reachability sweep (args {}) never reaches the throwing branch.
     this.registerAction(
       Action.create('pickThrowChoices')
         // A pick of its own: a client may send only declared picks (#662).
@@ -361,9 +324,7 @@ class BoardRefsGame extends Game<BoardRefsGame, Player> {
         .execute(() => ({ success: true }))
     );
 
-    // Element pick whose elements() crashes or refuses, as pickThrowChoices does for a choice (#1156).
     this.registerActions(
-      // The same for a list of elements (#1248).
       Action.create('pickThrowElementsMulti')
         .chooseFrom('trigger', { choices: [false, true] })
         .chooseFrom('refuse', { choices: [false, true] })
@@ -427,7 +388,6 @@ describe('PickHandler refs construction (D-01)', () => {
       expect(first.refs![0]).toEqual({ ref: { notation: 'a1' }, role: 'source' });
       expect(first.refs![1]).toEqual({ ref: { notation: 'a2' }, role: 'target' });
 
-      // No singular fields present
       expect((first as any).sourceRef).toBeUndefined();
       expect((first as any).targetRef).toBeUndefined();
     });
@@ -444,7 +404,6 @@ describe('PickHandler refs construction (D-01)', () => {
         expect(elem.refs).toHaveLength(1);
         expect(elem.refs![0].role).toBe('highlight');
         expect(elem.refs![0].ref).toHaveProperty('notation');
-        // No singular ref field
         expect((elem as any).ref).toBeUndefined();
       }
     });
@@ -461,16 +420,11 @@ describe('PickHandler refs construction (D-01)', () => {
         expect(elem.refs).toHaveLength(1);
         expect(elem.refs![0].role).toBe('highlight');
         expect(typeof elem.refs![0].ref.id).toBe('number');
-        // No singular ref field
         expect((elem as any).ref).toBeUndefined();
       }
     });
   });
 });
-
-// ============================================================
-// Structured warnings for the three soft-fail sites (ERR-01)
-// ============================================================
 
 describe('PickHandler structured warnings (ERR-01)', () => {
   let session: HeadlessSession<BoardRefsGame>;
@@ -486,7 +440,6 @@ describe('PickHandler structured warnings (ERR-01)', () => {
 
       expect(result.success).toBe(true);
       expect(result.choices).toHaveLength(1);
-      // The choice is still present and selectable despite boardRefs() throwing.
       expect(result.choices![0].value).toEqual({ from: 'a1', to: 'a2' });
       expect(result.choices![0].display).toBe('a1 → a2');
 
@@ -509,7 +462,6 @@ describe('PickHandler structured warnings (ERR-01)', () => {
       expect(result.validElements).toBeDefined();
       expect(result.validElements!.length).toBeGreaterThan(0);
       for (const elem of result.validElements!) {
-        // Fallback display: element.name || String(element.id)
         expect(typeof elem.display).toBe('string');
         expect(elem.display!.length).toBeGreaterThan(0);
       }
@@ -517,7 +469,6 @@ describe('PickHandler structured warnings (ERR-01)', () => {
       expect(result.warnings).toBeDefined();
       const warning = result.warnings!.find(w => w.code === 'DISPLAY_ERROR');
       expect(warning).toBeDefined();
-      // console.error echo was previously MISSING for display() — must now fire.
       expect(consoleSpy).toHaveBeenCalled();
       const echoedDisplayError = consoleSpy.mock.calls.some(call =>
         call.some(arg => typeof arg === 'string' && arg.toLowerCase().includes('display'))
@@ -539,7 +490,6 @@ describe('PickHandler structured warnings (ERR-01)', () => {
         expect(elem.refs).toBeDefined();
         expect(elem.refs).toHaveLength(1);
         expect(elem.refs![0].role).toBe('highlight');
-        // Fallback: { id: element.id } (no notation, since boardRef() threw)
         expect(elem.refs![0].ref).toEqual({ id: elem.id });
       }
 

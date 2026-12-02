@@ -1,9 +1,3 @@
-/**
- * A seat's own pending action says which picks it holds, never what they hold
- * (#1204): the engine keeps a held element as the real element, so a card
- * picked blind by its placeholder (#715) would otherwise reach the seat's page
- * whole. The persisted pending state keeps the values; completing needs them.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Space, Card, Action, actionStep, type GameOptions } from '../engine/index.js';
 import { createHeadlessSession } from '../testing/headless-session.js';

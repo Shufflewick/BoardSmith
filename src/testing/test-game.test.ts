@@ -1,15 +1,3 @@
-/**
- * TEST-01: Typed observable state — getPlayerView annotation + JSDoc
- *
- * Verifies that:
- * (1) testGame.getPlayerView(seat) returns an object whose shape matches
- *     PlayerStateView (IDE surfaces the type; no JSON parsing required).
- * (2) Hidden-info exclusion: the perspective filter is in effect — a player
- *     cannot see another player's hand contents through their own view.
- * (3) testGame.game is the same instance the runner plays.
- *
- * Cross-layer boundary: testing → engine (createPlayerView / toJSONForPlayer)
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -26,38 +14,23 @@ import {
 } from '../engine/index.js';
 import { TestGame } from './test-game.js';
 
-// ---------------------------------------------------------------------------
-// Fixture: a minimal 2-player card game with per-player hands
-// ---------------------------------------------------------------------------
-
-/** Card element used in the fixture game */
 class FixtureCard extends Card<FixtureGame> {
   rank!: string;
 }
 
-/**
- * Minimal game fixture for TEST-01.
- *
- * Each player receives one card in an owner-only hand so we can verify both
- * the PlayerStateView shape and the hidden-info perspective filter.
- */
 class FixtureGame extends Game<FixtureGame, Player> {
   constructor(options: GameOptions) {
     super(options);
 
-    // Register custom element classes so they survive serialization
     this.registerElements([FixtureCard]);
 
-    // Deal one card per player into an owner-only hand
     for (const player of this.all(Player)) {
       const hand = this.create(Hand, `hand-${player.seat}`);
       hand.player = player;
-      // Hand defaults to contentsVisibleToOwner() — call it explicitly for clarity
       hand.contentsVisibleToOwner();
       hand.create(FixtureCard, `card-p${player.seat}`, { rank: String(player.seat) });
     }
 
-    // Simple flow: one turn per player, awaiting input from the active player
     this.registerAction(
       Action.create<FixtureGame>('pass').execute(() => ({ success: true })),
     );
@@ -68,10 +41,6 @@ class FixtureGame extends Game<FixtureGame, Player> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Helper
-// ---------------------------------------------------------------------------
-
 function findChildByName(
   json: ElementJSON,
   name: string,
@@ -79,22 +48,12 @@ function findChildByName(
   return json.children?.find((c) => c.name === name);
 }
 
-// ---------------------------------------------------------------------------
-// TEST-01 tests
-// ---------------------------------------------------------------------------
-
 describe('TestGame.getPlayerView — TEST-01: typed observable state', () => {
-  // Use a fixed seed so the fixture is deterministic
   let testGame: TestGame<FixtureGame>;
 
-  // Create a fresh game before each test so state cannot leak between tests
   function makeGame() {
     return TestGame.create(FixtureGame, { playerCount: 2, seed: 'test-01-seed' });
   }
-
-  // -------------------------------------------------------------------------
-  // (1) PlayerStateView shape
-  // -------------------------------------------------------------------------
 
   describe('getPlayerView(seat) returns a PlayerStateView', () => {
     it('returns an object with the player field matching the requested seat', () => {
@@ -112,7 +71,6 @@ describe('TestGame.getPlayerView — TEST-01: typed observable state', () => {
     it('returns a view with a flowState field reflecting the active turn', () => {
       testGame = makeGame();
       const view = testGame.getPlayerView(1);
-      // flowState is set while the game is awaiting input
       expect(view.flowState).toBeDefined();
       expect(typeof view.flowState!.awaitingInput).toBe('boolean');
       expect(typeof view.flowState!.isMyTurn).toBe('boolean');
@@ -127,35 +85,27 @@ describe('TestGame.getPlayerView — TEST-01: typed observable state', () => {
       const activeView = testGame.getPlayerView(activePlayer!);
       expect(activeView.flowState?.isMyTurn).toBe(true);
 
-      // The other player's view should report isMyTurn === false
       const otherSeat = activePlayer === 1 ? 2 : 1;
       const otherView = testGame.getPlayerView(otherSeat);
       expect(otherView.flowState?.isMyTurn).toBe(false);
     });
   });
 
-  // -------------------------------------------------------------------------
-  // (2) Hidden-info exclusion (cross-layer: testing → engine perspective filter)
-  // -------------------------------------------------------------------------
-
   describe('hidden-info exclusion — perspective filter is in effect', () => {
     it('player 1 cannot see the contents of player 2 hand (cards are hidden)', () => {
       testGame = makeGame();
       const p1View = testGame.getPlayerView(1);
 
-      // Locate player 2's hand in player 1's view
       const hand2 = findChildByName(p1View.state, 'hand-2');
-      expect(hand2).toBeDefined(); // the hand element itself must appear
+      expect(hand2).toBeDefined();
       expect(hand2!.children).toBeDefined();
-      expect(hand2!.children!.length).toBeGreaterThan(0); // placeholder present
+      expect(hand2!.children!.length).toBeGreaterThan(0);
 
-      // All children of hand-2 in player 1's view must be marked hidden
       for (const child of hand2!.children!) {
         expect(
           child.attributes.__hidden,
           `card in hand-2 should be hidden from player 1's view`,
         ).toBe(true);
-        // The card's rank attribute must NOT be disclosed to the non-owner
         expect(
           child.attributes.rank,
           `card rank must not be visible to non-owner`,
@@ -215,28 +165,14 @@ describe('TestGame.getPlayerView — TEST-01: typed observable state', () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // (3) testGame.game is the runner's game
-  // -------------------------------------------------------------------------
-
   describe('testGame.game', () => {
     it('testGame.game is the same instance used by the runner', () => {
       testGame = makeGame();
-      // game and runner.game must reference the same object
       expect(testGame.game).toBe(testGame.runner.game);
     });
   });
 });
 
-// ---------------------------------------------------------------------------
-// TST-01: doAction throw-on-failure + tryAction escape hatch
-// ---------------------------------------------------------------------------
-
-/**
- * Minimal single-actionStep game fixture for TST-01: one step that is always
- * awaiting `pass`, with none of FixtureGame's hands, to exercise the doAction
- * success and failure paths.
- */
 class TST01Game extends Game<TST01Game, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -252,7 +188,6 @@ describe('doAction throw-on-failure (TST-01)', () => {
     const testGame = TestGame.create(TST01Game, { playerCount: 2, seed: 'tst-01-throw' });
 
     expect(() => testGame.doAction(1, 'notAnAction', {})).toThrow(/notAnAction/);
-    // The thrown message must name the seat and include an availability/"Why:" trace fragment.
     try {
       testGame.doAction(1, 'notAnAction', {});
       throw new Error('expected doAction to throw');
@@ -282,7 +217,6 @@ describe('doAction throw-on-failure (TST-01)', () => {
   });
 });
 
-/** Minimal game fixture: a flow waiting on one action step. */
 class FlowStepGame extends Game<FlowStepGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -297,24 +231,13 @@ describe('TestGame.getFlowDebugInfo — FLOW-01 passthrough (Phase 123 Plan 03)'
     const viaTestGame = testGame.getFlowDebugInfo();
     const viaGame = testGame.game.getFlowDebugInfo();
 
-    // describe() is a fresh closure per call — compare structural fields
-    // directly and the formatted string separately (functions are never
-    // reference-equal, so toEqual() on the whole object would false-fail).
+    // describe() is a fresh closure per call, so toEqual on the whole object would always fail.
     expect({ phase: viaTestGame.phase, step: viaTestGame.step, path: viaTestGame.path, awaiting: viaTestGame.awaiting })
       .toEqual({ phase: viaGame.phase, step: viaGame.step, path: viaGame.path, awaiting: viaGame.awaiting });
     expect(viaTestGame.describe()).toBe(viaGame.describe());
   });
 });
 
-// ---------------------------------------------------------------------------
-// Fixture: an action with a disabled choice, for FLOW-02 introspection
-// (Phase 123 Plan 03)
-// ---------------------------------------------------------------------------
-
-/**
- * Minimal game fixture with one action whose choices include a disabled one
- * (mirrors `pick-handler.test.ts`'s `pickFruit` fixture — 'banana' disabled).
- */
 class DisabledChoiceGame extends Game<DisabledChoiceGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -360,26 +283,12 @@ describe('TestGame.getActionSpaceWithChoices — FLOW-02 (Phase 123 Plan 03)', (
     expect(testGame.getActionSpaceWithChoices(99)).toEqual({ actions: [] });
   });
 
-  // Gameplay-path regression: the disabled choice surfaced above still cannot
-  // be SUBMITTED through the gameplay pick path — this introspection helper
-  // is display-only. That gameplay rejection is already covered end-to-end by
-  // `pick-handler.test.ts` ("PickHandler disabled threading"), not re-tested here.
 });
 
-// ---------------------------------------------------------------------------
-// Fixture: a shuffled deck, for TST-02 seedless-determinism coverage
-// ---------------------------------------------------------------------------
-
-/** Token element shuffled inside the fixture's constructor. */
 class SeedToken extends Piece<SeedFixtureGame> {
   label!: string;
 }
 
-/**
- * Minimal game fixture whose constructor shuffles a 10-item deck using the
- * game's seeded rng — lets TST-02 tests observe whether two seedless
- * `TestGame.create()` calls produce identical shuffle order.
- */
 class SeedFixtureGame extends Game<SeedFixtureGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -409,7 +318,6 @@ describe('deterministic default seed (TST-02)', () => {
     const orderB = gameB.game.first(Space, 'deck')!.all(SeedToken).map((t) => t.label);
 
     expect(orderA).toEqual(orderB);
-    // Sanity: shuffle actually reorders (not a no-op on 10 items).
     expect(orderA).not.toEqual(
       Array.from({ length: 10 }, (_, i) => `token-${i}`),
     );
@@ -418,7 +326,7 @@ describe('deterministic default seed (TST-02)', () => {
   it('testGame.seed returns the resolved seed — fixed literal default when unset', () => {
     const testGame = TestGame.create(SeedFixtureGame, { playerCount: 1 });
     expect(testGame.seed).toBeTypeOf('string');
-    expect(testGame.seed).not.toMatch(/^test-\d+$/); // not a Date.now()-derived seed
+    expect(testGame.seed).not.toMatch(/^test-\d+$/);
   });
 
   it('testGame.seed returns the caller-supplied seed when explicitly set', () => {

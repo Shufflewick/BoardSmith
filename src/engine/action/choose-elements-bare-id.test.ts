@@ -1,10 +1,3 @@
-/**
- * #769: chooseElements TAKES A LIST, NEVER A BARE ID.
- *
- * `{ cards: 5 }` used to pass the count check as one item and reach `execute`
- * as a lone element, so `args.cards.length < 2` was `undefined < 2` (false).
- * Both submission paths are driven through the real executor.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, Action } from '../index.js';
 import type { ActionDefinition } from './types.js';

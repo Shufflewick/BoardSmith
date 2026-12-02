@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1789: a multiSelect of game elements the game refuses answers with the
- * pick's own message, and a refusal that leaves the pick open keeps what the
- * player ticked, so one tick too many or too few is fixed, not started over.
- *
- * Driven through a live table, so the choices travel engine -> session -> controller and back.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { VueWrapper } from '@vue/test-utils';
 import { Game, Player, Piece, Action, actionStep, type GameOptions } from '../../engine/index.js';
@@ -53,10 +46,8 @@ afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-/** The action that hands each held follow-up to the seat. */
 const starters: Record<string, string> = { mark: 'beginMark', pair: 'beginPair' };
 
-/** Start `actionName`: itself, or through the action that hands it to the seat as a held follow-up. */
 async function begin(controller: TableActionWiring['controller'], actionName: string): Promise<void> {
   if (starters[actionName]) await controller.execute(starters[actionName]);
   else await controller.start(actionName);

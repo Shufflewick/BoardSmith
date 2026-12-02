@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { onlyTestCollectionChanged } from './test-config-edit.js';
 
-/**
- * #479: chunk-merge vouches for a vitest config edit with the signed chunks' own tests only when the
- * edit changes which files are collected and nothing else.
- */
 describe('onlyTestCollectionChanged', () => {
   const config = (test: string) => `import { defineConfig } from 'vitest/config';\nexport default defineConfig({\n  test: {${test}},\n});\n`;
 

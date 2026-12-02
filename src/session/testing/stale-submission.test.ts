@@ -1,18 +1,4 @@
-/**
- * BSMITH-05 — an hours-apart submission must be REFUSED, not silently accepted
- * into whatever round the game happens to be in now.
- *
- * The specification these cases hold is
- * `docs/simultaneous-and-interrupt-semantics.md`, written and committed BEFORE
- * this file. Read it first: it defines "interrupt", states the refusal rule,
- * the message contract, and the authorization rule (the key may only REJECT,
- * never widen).
- *
- * Every case is driven through `executeOp` directly rather than through
- * `createHeadlessSession`, because the harness stamps the CURRENT boundary key
- * on a caller's behalf (it is an in-process driver acting NOW), and the whole
- * point of these cases is to submit a key that is NOT current.
- */
+// Driven through executeOp, not createHeadlessSession, which would stamp the current boundary key
 
 import { describe, it, expect } from 'vitest';
 import {
@@ -31,11 +17,7 @@ import { succeeded, refused } from '../op-result.test-helper.js';
 
 const OPTIONS = { playerCount: 2, seed: 'stale-submission' };
 
-/**
- * The exact sentence `docs/simultaneous-and-interrupt-semantics.md` §3 commits
- * to. Asserted verbatim, not by a loose regex: "actionable" is a claim about
- * the words a player actually reads.
- */
+// Asserted verbatim: docs/simultaneous-and-interrupt-semantics.md section 3 commits to these words
 const STALE_MESSAGE = 'The round you acted in has closed; reload to see the current round.';
 
 function run<T extends ExecutableOp['type']>(
@@ -51,14 +33,6 @@ function keyOf(result: StateEnvelope): string {
   return boundaryKeyOf(result.snapshot);
 }
 
-/**
- * Seat's `committed` flag as reported by the op result's OWN views.
- *
- * A refusal produces no views at all, which is exactly "nothing landed" — so
- * that case answers `false`. When the op
- * DID land, this reads the flag it wrote, which is what makes case 1's failure
- * legible as "the action landed in round 2" rather than merely "no error".
- */
 function committed(result: OpResult, seat: number): boolean {
   if (!result.success || !('playerViews' in result)) return false;
   const view = result.playerViews[0] as { state: { players: Array<{ seat: number; committed: boolean }> } } | undefined;
@@ -66,7 +40,6 @@ function committed(result: OpResult, seat: number): boolean {
   return view.state.players.find((p) => p.seat === seat)?.committed ?? false;
 }
 
-/** Drive the multi-round simultaneous fixture until round 2 is open. */
 async function simultaneousAtRoundTwo() {
   const def = simultaneousRoundsFixtureDefinition;
   const started = succeeded(await run(def, null, { type: 'start' }));
@@ -82,10 +55,8 @@ async function simultaneousAtRoundTwo() {
   }));
 
   const roundTwoKey = keyOf(seatTwo);
-  // Without this the whole file would be vacuous: if the fixture did not
-  // actually cross a boundary, a "stale" key would be the current key.
+  // Without this the file is vacuous: a stale key would equal the current one
   expect(roundTwoKey).not.toBe(roundOneKey);
-  // And round 2 really is open with seat 1 owing a commit again.
   expect(committed(seatTwo, 1)).toBe(false);
 
   return { def, roundOneKey, roundTwoKey, roundTwo: seatTwo };
@@ -95,19 +66,12 @@ describe('BSMITH-05: a submission composed against a closed boundary', () => {
   it('case 1: is REFUSED, and does not land in the round that has since opened', async () => {
     const { def, roundOneKey, roundTwo } = await simultaneousAtRoundTwo();
 
-    // Seat 1's browser wakes six hours later and submits the commit it composed
-    // in round 1. Every other guard passes: seat 1 is due, not completed, and
-    // `commit` is available — in round 2.
     const stale = refused(await run(def, roundTwo.snapshot, {
       type: 'action', actionName: 'commit', player: 1, args: {}, boundaryKey: roundOneKey,
     }));
 
-    // Asserted FIRST on purpose: this is the one that makes the RED legible as
-    // "round 1's commit was applied to round 2", rather than merely "no error
-    // was returned".
     expect(committed(stale, 1)).toBe(false);
     expect(stale.success).toBe(false);
-    // Nothing landed anywhere: a refusal carries no snapshot to adopt.
     expect(stale).not.toHaveProperty('snapshot');
   });
 
@@ -119,7 +83,6 @@ describe('BSMITH-05: a submission composed against a closed boundary', () => {
     }));
 
     expect(stale.error).toBe(STALE_MESSAGE);
-    // No internals leak into a sentence a human reads (T-68-14).
     expect(stale.error).not.toMatch(/flow:p=|\.ts|at Object|src\//);
   });
 
@@ -131,8 +94,6 @@ describe('BSMITH-05: a submission composed against a closed boundary', () => {
     }));
     expect(stale.success).toBe(false);
 
-    // The player reloads, sees round 2, and commits. A refusal costs a reload,
-    // never the seat's turn.
     const retry = await run(def, roundTwo.snapshot, {
       type: 'action', actionName: 'commit', player: 1, args: {}, boundaryKey: roundTwoKey,
     });
@@ -150,9 +111,7 @@ describe('BSMITH-05: a submission composed against a closed boundary', () => {
 
     await expect(promise).resolves.toMatchObject({ success: false });
     const stale = refused(await promise);
-    // A stale refusal is the engine's own outcome, not a forwarded failure, so
-    // it carries the engine's own code: a host tells it apart from every other
-    // refusal by the code, never by the message, which is copy (#535).
+    // Hosts tell a stale refusal apart by its code, never by the message, which is copy (#535)
     expect(stale.errorCode).toBe('STALE_SUBMISSION');
     expect(stale.errorCode).toBe(ErrorCode.STALE_SUBMISSION);
     expect(stale.category).toBe('protocol');
@@ -167,19 +126,14 @@ describe('BSMITH-05: a submission composed against a closed boundary', () => {
       type: 'action', actionName: 'commit', player: 1, args: {}, boundaryKey: roundOneKey,
     }));
     expect(first.success).toBe(true);
-    // Round 1 is still open (seat 2 has not answered), so the key has not moved.
     expect(keyOf(first)).toBe(roundOneKey);
 
-    // Seat 1 has already completed this round. Its key is perfectly current —
-    // and buys it nothing.
     const again = await run(def, first.snapshot, {
       type: 'action', actionName: 'commit', player: 1, args: {}, boundaryKey: roundOneKey,
     });
 
     expect(again.success).toBe(false);
-    // The engine's PRE-EXISTING refusal, unchanged by this phase. Note this is
-    // GameRunner.performAction's `canPlayerAct` gate, which fires before
-    // resumeSimultaneousAction's per-seat strings are ever reached.
+    // performAction's canPlayerAct gate fires before the per-seat simultaneous refusals
     expect(again.error).toBe("Not Player 1's turn");
     expect(again.errorCode).toBe('NOT_YOUR_TURN');
     expect(again.errorCode).not.toBe(ErrorCode.STALE_SUBMISSION);
@@ -190,9 +144,6 @@ describe('BSMITH-05: a submission composed against a closed boundary', () => {
     const started = succeeded(await run(def, null, { type: 'start' }));
     const firstStepKey = keyOf(started);
 
-    // A caretaker passes for seat 1, closing the actionStep seat 1 was looking
-    // at. Seat 1 is STILL due — the second actionStep of the same turn — so
-    // every other guard would pass for a stale submission.
     const caretaker = succeeded(await run(def, started.snapshot, {
       type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: firstStepKey,
     }));
@@ -210,7 +161,6 @@ describe('BSMITH-05: a submission composed against a closed boundary', () => {
     const retry = succeeded(await run(def, caretaker.snapshot, {
       type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: secondStepKey,
     }));
-    // The turn really did advance — the refusal did not consume seat 1's move.
     expect(keyOf(retry)).not.toBe(secondStepKey);
   });
 
@@ -229,8 +179,6 @@ describe('BSMITH-05: a submission composed against a closed boundary', () => {
     }));
     const itemId = (choices.validElements as Array<{ id: number }>)[0].id;
 
-    // Seat 1 goes to sleep holding an open pick. A caretaker passes for it, and
-    // the actionStep it was picking inside closes.
     const caretaker = succeeded(await run(def, explore.snapshot, {
       type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: openKey,
     }));
@@ -244,7 +192,6 @@ describe('BSMITH-05: a submission composed against a closed boundary', () => {
 
     expect(stale.success).toBe(false);
     expect(stale.errorCode).toBe(ErrorCode.STALE_SUBMISSION);
-    // Before the fix this completes the action and moves the item into held-1.
     expect(stale).not.toHaveProperty('actionComplete');
     expect(stale).not.toHaveProperty('snapshot');
   });

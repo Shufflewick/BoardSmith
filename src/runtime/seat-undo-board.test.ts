@@ -8,10 +8,6 @@ import { succeeded } from '../session/op-result.test-helper.js';
 import type { PlayerGameState } from '../session/types.js';
 import { PendingActionManager } from '../session/pending-action-manager.js';
 
-// #1787: in a step declared `seatUndo: true`, an action declared
-// `.seatUndoable()` may change the shared board and still be taken back by its
-// seat, until another seat's action changes or picks what it changed.
-
 class Sector extends Space<MapGame> {}
 class Squad extends Space<MapGame> {}
 class Merc extends Piece<MapGame> {
@@ -40,7 +36,6 @@ class MapGame extends Game<MapGame, Rebel> {
     for (const player of this.players) player.create(Merc, `reserve-${player.seat}`);
 
     this.registerActions(
-      // Breaks a MERC off its squad into a new squad in the same sector.
       Action.create<MapGame>('split')
         .seatUndoable()
         .chooseElement<'merc', Merc>('merc', { elementClass: Merc })
@@ -70,7 +65,6 @@ class MapGame extends Game<MapGame, Rebel> {
         .chooseElement<'squad', Squad>('squad', { elementClass: Squad })
         .chooseElement<'merc', Merc>('merc', { elementClass: Merc })
         .execute(({ merc, squad }) => merc.putInto(squad)),
-      // Changes only the seat's own player, but reads the MERC it names.
       Action.create<MapGame>('inspect')
         .chooseElement<'merc', Merc>('merc', { elementClass: Merc })
         .execute((_args, ctx) => { ctx.player.inspected += 1; }),
@@ -128,7 +122,6 @@ describe("a seat's undo of its own shared-board action (#1787)", () => {
     expect(merc(r, 'ann').parent!.name).toBe('alpha');
     expect(merc(r, 'cal').parent!.name).toBe('bravo-cal');
 
-    // Seat 2 may still take back its own.
     r.undoSeatAction(2);
     expect(squad(r, 'bravo-cal')).toBeUndefined();
 

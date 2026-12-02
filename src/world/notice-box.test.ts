@@ -1,30 +1,3 @@
-/**
- * ShufflewickPub #521, BoardSmith #420: A NOTICE LEFT FOR A SEAT, WITHOUT
- * LOADING THAT SEAT'S PARTITION.
- *
- * Before this, a command could reach another seat's state only by declaring
- * that seat's partition -- a whole partition loaded and written back to add one
- * line. A clan alert to forty members declared forty partitions, so sotf queued
- * alerts on one world partition and copied them out in a clock sweep that took
- * about eighty minutes to reach everybody.
- *
- * The notice box is the platform's, not the game's: a small, bounded list per
- * seat, kept by the host beside the partitions. What this file pins:
- *
- *   SENDING COSTS NO PARTITION. `ctx.world.notify(seat, ...)` rides home on the
- *     result, and the host appends it in the checkpoint's own write.
- *   A FULL BOX IS THE CALLER'S CHOICE, NAMED EVERY TIME. `whenFull` has no
- *     default: `dropOldest` evicts and counts, `refuse` refuses the command at
- *     the line -- and a `refuse` needs the box declared, because the engine has
- *     to know how full it is to refuse at the line rather than at a write that
- *     would take a whole batch down with it.
- *   READING IS A DECLARED POINT READ OF ONE BOX. `.noticeBox()` names a seat on
- *     the same walk `.needs()` and `.about()` use, and the host answers that box
- *     and nothing else. `takeNotices(seat)` empties it, which is how the game
- *     moves the entries into its own state.
- *   THE LINE ALSO REACHES A CONNECTED SEAT AT ONCE, and only that seat, on the
- *     reserved `notice` scope. It is never part of the shared view.
- */
 import { describe, expect, it } from "vitest";
 import { Game, Space, type GameElement, type GameOptions } from "../engine/index.js";
 import { createWorld, type WorldRunnerOptions } from "./definition.js";
@@ -46,9 +19,7 @@ import { TEST_WORLD_ELEMENT_ID_KEY } from "../engine/element/world-element-id-ke
 import { leaveNothing } from "./departure.test-helper.js";
 
 class Room extends Space<Clan> {
-  /** Lines this seat has moved out of its notice box into its own state. */
   log: string[] = [];
-  /** How many notices the box said were dropped before it was taken. */
   lost = 0;
 }
 
@@ -62,7 +33,6 @@ class Clan extends Game<Clan> {
 const NOW = 1_700_000_000_000;
 const PER_SEAT = 3;
 
-/** The clan alert: tell every member, load nobody's partition. */
 const alert = worldAction<Clan>("alert")
   .needs(() => ["hall"])
   .execute((_args, { world, player }) => {
@@ -75,18 +45,16 @@ const alert = worldAction<Clan>("alert")
     }
   });
 
-/** Mail, which refuses rather than losing a letter -- so it declares the box. */
 const mail = worldAction<Clan>("mail")
   .needs(() => ["hall"])
   .enterNumber("to", { min: 1, max: 4, integer: true })
   .noticeBox(({ args }) => Number(args.to))
   .execute((args, { world }) => {
-    // Written FIRST, so a refusal at the notify below has something to roll back.
+    // Written first, so a refusal at the notify below has something to roll back.
     (world.partition("hall") as Room).log.push("sent");
     world.notify(Number(args.to), { payload: { letter: true }, whenFull: "refuse" });
   });
 
-/** Mail written WITHOUT declaring the box it may refuse against. */
 const blindMail = worldAction<Clan>("blindMail")
   .needs(() => ["hall"])
   .enterNumber("to", { min: 1, max: 4, integer: true })
@@ -94,7 +62,6 @@ const blindMail = worldAction<Clan>("blindMail")
     world.notify(Number(args.to), { payload: {}, whenFull: "refuse" });
   });
 
-/** A seat reading its own box on its next move, into its own partition. */
 const read = worldAction<Clan>("read")
   .needs(({ player }) => [`room:${player.seat}`])
   .noticeBox(({ player }) => player.seat)
@@ -105,7 +72,6 @@ const read = worldAction<Clan>("read")
     room.lost += box.dropped;
   });
 
-/** Peeks, and takes nothing. */
 let peeked: WorldNoticeBox | null = null;
 const peek = worldAction<Clan>("peek")
   .noticeBox(({ player }) => player.seat)
@@ -113,14 +79,12 @@ const peek = worldAction<Clan>("peek")
     peeked = world.notices(player.seat);
   });
 
-/** Takes a box nobody declared. */
 const grab = worldAction<Clan>("grab")
   .enterNumber("seat", { min: 1, max: 4, integer: true })
   .execute((args, { world }) => {
   world.takeNotices(Number(args.seat));
 });
 
-/** The presence hook's shape: the clock names the arriving seat. */
 const arrive = worldClockAction<Clan>("arrive")
   .needs(({ args }) => [`room:${Number(args.seat)}`])
   .noticeBox(({ args }) => Number(args.seat))
@@ -130,15 +94,12 @@ const arrive = worldClockAction<Clan>("arrive")
     (world.partition(`room:${seat}`) as Room).log.push(...box.entries.map((e) => e.text ?? ""));
   });
 
-/** Notify with whatever the test sets here, to reach every validation --
- *  including shapes no selection could carry. */
 let rawCall: { seat: unknown; notice: unknown } = { seat: 2, notice: {} };
 const raw = worldAction<Clan>("raw").execute((_args, { world }) => {
   const notify = world.notify as (seat: unknown, notice: unknown) => void;
   notify(rawCall.seat, rawCall.notice);
 });
 
-/** One command asking for more sends than a command may. */
 const flood = worldAction<Clan>("flood")
   .enterNumber("count", { min: 1, max: 1000, integer: true })
   .execute((args, { world }) => {
@@ -154,8 +115,7 @@ function definitionWith(notices: { perSeat: number } | null) {
     world: {
       maxPlayers: 4,
       ...(notices === null ? {} : { notices }),
-      // A world with no box may not even DECLARE a box read, so it gets the
-      // verbs that only send.
+      // A world with no box may not even declare a box read, so it gets only the sending verbs.
       actions:
         notices === null
           ? [alert, raw, flood, leaveNothing]
@@ -181,9 +141,6 @@ const SEATS = new Map([
   ["p4", 4],
 ]);
 
-/** What a host tells `applyNoticeWrites` about itself (#789), and the boxes the
- *  command's walk declared (#975): here every seat's, so only the case under
- *  test refuses. */
 const HOST = {
   seatCount: SEATS.size,
   budgets: worldBudgets(),
@@ -193,8 +150,7 @@ const HOST = {
 async function launched(notices: { perSeat: number } | null = { perSeat: PER_SEAT }) {
   const definition = definitionWith(notices);
   const genesis = await createWorld({ elementIdKey: TEST_WORLD_ELEMENT_ID_KEY, definition, seed: "notices", seats: SEATS }).runner.genesis();
-  // A COLD WAKE over genesis's bytes, so every partition a dispatch needs is
-  // one it has to ask the host for -- which is how a case sees what it loaded.
+  // A cold wake, so every partition a dispatch needs must be asked of the host and is recorded.
   const runner = createWorld({
     elementIdKey: TEST_WORLD_ELEMENT_ID_KEY,
     definition,
@@ -205,12 +161,6 @@ async function launched(notices: { perSeat: number } | null = { perSeat: PER_SEA
   return { runner, bytes: { ...genesis.partitions } };
 }
 
-/**
- * ONE DISPATCH, DRIVEN THROUGH THE LIBRARY'S OWN WALK.
- *
- * `boxes` is the host's store of notice boxes; `loaded` records every partition
- * the walk asked the host for, which is how a case proves a send loaded nobody.
- */
 async function dispatch(
   runner: WorldRunnerHandle,
   bytes: Readonly<Record<string, StoredPartition>>,
@@ -325,8 +275,6 @@ describe("#521 — a full box is the sender's choice, and it is never a default"
       dispatch(runner, bytes, { player: "p1", name: "mail", args: { to: 2 }, boxes: full }),
     ).rejects.toMatchObject({ code: "notice-box-full", owner: "game" });
 
-    // The hall's "sent" line was written before the refusal and is gone: the
-    // next dispatch that reads the hall finds nothing.
     const again = await dispatch(runner, bytes, { player: "p1", name: "mail", args: { to: 3 } });
     const written = await runner.serialize(again.result.dirty);
     expect(JSON.parse(written.partitions.hall!)).toMatchObject({ attributes: { log: ["sent"] } });
@@ -425,7 +373,6 @@ describe("#521 — what a notice may be", () => {
       { seat: 2, notice: { payload: "x".repeat(worldBudgets().noticeMaxBytes), whenFull: "dropOldest" } },
     ],
     ["an unknown whenFull", { seat: 2, notice: { payload: 1, whenFull: "sometimes" } }],
-    // #793: each of these used to be stored as something else, silently.
     ["a payload holding a function", { seat: 2, notice: { payload: { go: () => 1 }, whenFull: "dropOldest" } }],
     ["a payload that is a Map", { seat: 2, notice: { payload: new Map([["a", 1]]), whenFull: "dropOldest" } }],
     ["a payload holding a non-finite number", { seat: 2, notice: { payload: [Number.NaN], whenFull: "dropOldest" } }],
@@ -538,11 +485,6 @@ describe("#521 — applyNoticeWrites is the one rule every host writes boxes wit
   });
 });
 
-/**
- * #789: THE CHILD IS NOT BELIEVED ABOUT A QUOTA. `perSeat`, the writes, each
- * notice's size and its seat come back from an untrusted isolate, so the parent
- * re-checks every one before it reads a box, as `planSchedules` does for timers.
- */
 describe("#789 — applyNoticeWrites re-checks what the child isolate returned", () => {
   const budgets = worldBudgets();
   const send = (seat: unknown, payload: unknown = null) => ({
@@ -624,7 +566,6 @@ describe("#789 — applyNoticeWrites re-checks what the child isolate returned",
     expect(after[0]!.box.entries).toHaveLength(budgets.maxNoticesPerCommand / SEATS.size);
   });
 
-  /** A payload whose notice measures exactly `bytes` in storage. */
   const sized = (bytes: number) =>
     "x".repeat(bytes - JSON.stringify({ at: NOW, payload: "" }).length);
 
@@ -659,13 +600,6 @@ describe("#789 — applyNoticeWrites re-checks what the child isolate returned",
   });
 });
 
-/**
- * #975: THE CHILD IS NOT BELIEVED ABOUT WHICH BOXES IT TOUCHED. A take empties a
- * box and a `refuse` send must know how full it is, so both need the box
- * declared; the host answered the declaration, so it re-checks every one before
- * it reads a box. A forged take could otherwise empty any seat's box, and a
- * forged `refuse` send would fail late at the write as `notice-box-full`.
- */
 describe("#975 — applyNoticeWrites refuses a take or refuse send to a box the command did not declare", () => {
   const send = (seat: number, whenFull: "refuse" | "dropOldest") => ({
     kind: "send" as const,

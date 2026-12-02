@@ -1,21 +1,4 @@
 // @vitest-environment jsdom
-/**
- * IN A SIMULTANEOUS STEP, EVERY SEAT THAT STILL HAS TO ACT IS SHOWN AS ACTING,
- * THE VIEWER INCLUDED (#337).
- *
- * Since #321 a simultaneous step reports no `currentPlayer`: the only record of
- * who must act is `flowState.awaitingPlayers`. The shell used to feed the
- * players panel that list with the viewer's own seat filtered out, so the
- * viewer's card said nothing, the opponent's card said "Bob is playing", and
- * the compact header read only "Bob is playing" while the Action Panel offered
- * the viewer a move.
- *
- * Asserted on the REAL GameShell, driven by the `game_state` frame a platform
- * host sends, with the frame shaped the way `buildPlayerState` shapes it in a
- * simultaneous step. Four surfaces must agree on one answer: the player cards,
- * the compact seat strip, the Action Panel, and `useGameContext()` for a custom
- * UI. The screen-reader announcement is asserted in the same mount.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { useGameContext } from '../composables/useGameContext.js';
@@ -32,7 +15,6 @@ const PLAYERS = [
   { seat: 2, name: 'Carol' },
 ];
 
-/** A custom UI that draws who the context says must act, the way a game would. */
 const DueSeatsBoard = defineComponent({
   name: 'DueSeatsBoard',
   setup() {
@@ -49,10 +31,6 @@ function post(data: Record<string, unknown>): void {
   window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { source: 'shufflewick', ...data } }));
 }
 
-/**
- * A simultaneous `discard` step as the viewer (seat 0) receives it. `done` names
- * the seats that have already committed; the rest are still deciding.
- */
 function simultaneousFrame(done: number[] = []): Record<string, unknown> {
   const awaitingPlayers = PLAYERS.map((p) => ({
     playerIndex: p.seat,
@@ -78,7 +56,6 @@ function simultaneousFrame(done: number[] = []): Record<string, unknown> {
   };
 }
 
-/** A turn-based step that is Bob's alone, as the viewer receives it. */
 function bobsTurnFrame(): Record<string, unknown> {
   return {
     type: 'game_state',
@@ -90,7 +67,6 @@ function bobsTurnFrame(): Record<string, unknown> {
   };
 }
 
-/** Every shell a test mounted; unmounted after each test even when it failed, so no listener leaks. */
 const mounted: Array<{ unmount(): void }> = [];
 
 async function mountAsAlice() {
@@ -106,7 +82,6 @@ async function mountAsAlice() {
 
 type Wrapper = Awaited<ReturnType<typeof mountAsAlice>>;
 
-/** The turn-status sentence on each player card, by name. */
 function cardStatuses(wrapper: Wrapper): Record<string, string> {
   const out: Record<string, string> = {};
   for (const card of wrapper.findAll('.side-scroll .player-card')) {
@@ -117,7 +92,6 @@ function cardStatuses(wrapper: Wrapper): Record<string, string> {
   return out;
 }
 
-/** Which cards the panel marks as acting (aria-current), by name. */
 function currentCards(wrapper: Wrapper): string[] {
   return wrapper.findAll('.side-scroll .player-card')
     .filter((card) => card.attributes('aria-current') === 'true')
@@ -154,7 +128,6 @@ describe('GameShell in a simultaneous step (#337)', () => {
 
     expect(wrapper.find('[data-testid="board-due"]').text()).toBe('0,1,2');
     expect(wrapper.find('[data-testid="board-my-turn"]').text()).toBe('true');
-    // The Action Panel offers the viewer the move the header now says is theirs.
     const panel = wrapper.find('#bs-actionbar .action-panel-root');
     expect(panel.exists()).toBe(true);
     expect(panel.find('.waiting-message').exists()).toBe(false);
@@ -171,13 +144,10 @@ describe('GameShell in a simultaneous step (#337)', () => {
     expect(wrapper.find('[data-testid="board-due"]').text()).toBe('1,2');
     expect(wrapper.find('[data-testid="board-my-turn"]').text()).toBe('false');
     expect(wrapper.find('.waiting-message').text()).toContain('Bob, Carol');
-    // A committed seat has nothing left to take (#408).
     expect(wrapper.find('[data-testid="board-actions"]').text()).toBe('');
   });
 
   it('never names the viewer in its own waiting line, whoever has committed (D27)', async () => {
-    // Every combination of which seats have committed. Whenever the waiting
-    // line is up, it names exactly the OTHER seats still deciding, in seat order.
     const wrapper = await mountAsAlice();
     for (const done of [[], [0], [1], [2], [0, 1], [0, 2], [1, 2]]) {
       post(simultaneousFrame(done));
@@ -200,7 +170,6 @@ describe('GameShell in a simultaneous step (#337)', () => {
     expect(cardStatuses(wrapper)).toEqual({ Alice: '', Bob: 'Bob is playing', Carol: '' });
     expect(stripStatus(wrapper)).toBe('Bob is playing');
     expect(wrapper.find('[data-testid="board-due"]').text()).toBe('1');
-    // The flow's `play` is Bob's; the viewer is given none of it (#408).
     expect(wrapper.find('[data-testid="board-actions"]').text()).toBe('');
   });
 
@@ -212,7 +181,6 @@ describe('GameShell in a simultaneous step (#337)', () => {
 
     post(simultaneousFrame());
     await nextTick();
-    // Bob commits, then Carol does: two more frames while the viewer is still due.
     post(simultaneousFrame([1]));
     await nextTick();
     post(simultaneousFrame([1, 2]));
@@ -229,7 +197,6 @@ describe('GameShell in a simultaneous step (#337)', () => {
 
     post(simultaneousFrame([0]));
     await nextTick();
-    // Identical frames re-sent (a reconnect, an unrelated broadcast) say nothing new.
     post(simultaneousFrame([0]));
     await nextTick();
     post(simultaneousFrame([0]));

@@ -1,27 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #258: THE NUMBER FIELD OPENS ON A VALUE, AND SAYS WHAT THE VALUE MEANS.
- *
- * The reported game asks for an age between 16 and 65, wants the field to open
- * on 35, and wants the life stage the number falls into shown as the player
- * changes it. The panel could do neither: it opened empty, and the only place
- * the meaning could be said was the prompt, which is a sentence rather than a
- * control.
- *
- * What these cases hold, and why each one is a separate risk:
- *
- *   THE PRE-FILL IS A DRAFT, NOT A LOCK. It lands in the same
- *     `currentPickDraft` everything else the player types lands in -- so a
- *     custom UI reading `useBoardInteraction` sees the same 35 the panel draws,
- *     which is the parity rule, and there is no second place a starting value
- *     could live.
- *   CLEARING IT STAYS CLEARED. A pre-fill that reappeared the moment the player
- *     emptied the box would be a field fighting its own player, and it is the
- *     obvious way to get this wrong: an initial resolved on every read cannot
- *     tell "not answered yet" from "deliberately emptied".
- *   THE LABEL FOLLOWS THE VALUE. It is about the number in the box right now,
- *     so it moves with every keystroke and disappears when there is no number.
- */
 import { describe, it, expect } from 'vitest';
 import { nextTick } from 'vue';
 
@@ -31,7 +8,6 @@ import { Action, Game, Player } from '../../../engine/index.js';
 import type { GameOptions } from '../../../engine/index.js';
 import { buildActionMetadata } from '../../../engine/element/action-metadata.js';
 
-/** The ticket's game, written the way a game author writes it. */
 class PrefillGame extends Game<PrefillGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -58,7 +34,6 @@ class PrefillGame extends Game<PrefillGame, Player> {
   }
 }
 
-/** The ticket's own bands, as they reach a host: one label per value. */
 const AGE_LABELS: Record<string, string> = {};
 for (let age = 16; age <= 65; age++) {
   AGE_LABELS[String(age)] =
@@ -174,8 +149,6 @@ describe('#258 — the field says what the value in it means', () => {
   });
 
   it('says nothing about a value outside the range the game labelled', async () => {
-    // The panel refuses the value separately; what it must not do is invent a
-    // meaning for a number the game never described.
     const { wrapper } = await mountPanelAt(ASK_AGE);
 
     await wrapper.find('.number-input input[type="number"]').setValue('99');
@@ -200,17 +173,6 @@ describe('#258 — the field says what the value in it means', () => {
   });
 });
 
-/**
- * THE FIXTURES ABOVE ARE HAND-BUILT, AND THIS IS THE ONE THAT IS NOT.
- *
- * `docs/TEST-FIXTURES.md`: a literal `EnrichedActionMetadata` asserts against a shape
- * the engine might have stopped sending, which is twice now how a green suite
- * hid the exact defect it existed to catch. So one case drives the real thing --
- * a real `Action.create(...).enterNumber(...)` declaration, through the real
- * `buildActionMetadata`, into the real panel -- and it is the case that proves
- * the whole path the ticket is about: declaration, selection descriptor, offer,
- * render.
- */
 describe('#258 — end to end, from the declaration a game actually writes', () => {
   it('opens on the declared value and shows the declared label', async () => {
     const game = new PrefillGame({ playerCount: 1, playerNames: ['Solo'] });

@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE PHONE STRIP IS ONE ROW, WITH EACH SEAT'S EXTRA BESIDE ITS BADGE (#1647).
- *
- * A game's `#player-strip-extra` content (an HP gauge) sat under each badge, and
- * the phone strip also showed the "is playing" sentence, so the strip took two
- * rows on a 375px phone. On phones the content sits beside the badge, the
- * sentence is only for screen readers, and a looping outline on the acting
- * badge, in the token's own shape, says whose turn it is, still under reduced motion. The desktop rail
- * keeps the content under the badge. jsdom does no layout and runs no CSS
- * animation, so only a browser can say any of this.
- *
- * Served from `boardsmith init`'s table sample with a 32px box in the slot, the
- * size of Wind Up Warfare's compact gauge.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/player-strip-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const APP = `<script setup lang="ts">
@@ -35,7 +17,6 @@ import uis from './uis.js';
 
 const PHONES = [320, 375, 390];
 
-/** Each strip seat's token and extra box, the status sentence, and the acting token's outline animation. */
 function readStrip(frame, strip) {
   return frame.locator(strip).evaluate((root) => {
     const box = (el) => {
@@ -47,7 +28,6 @@ function readStrip(frame, strip) {
     const outline = acting && acting.querySelector('.ring');
     const ring = outline && root.ownerDocument.getAnimations().find((a) => a.effect.target === outline);
     const tokens = root.querySelector('.strip-tokens');
-    // How far the outline's stroke reaches past the token at its largest scale.
     const scales = ring ? ring.effect.getKeyframes().map((k) => (k.transform && k.transform !== 'none' ? new DOMMatrix(k.transform).a : 1)) : [1];
     const side = outline && (outline.getBoundingClientRect().width + parseFloat(getComputedStyle(outline.querySelector('path')).strokeWidth)) * Math.max(...scales);
     return {
@@ -123,7 +103,6 @@ await runBrowserRegression({ script: 'player-strip-browser.mjs', engines: ['chro
 
     await check('with more seats than fit at 320px the strip stays one row and scrolls, clear of the toggle', async () => {
       await page.setViewportSize({ width: 320, height: 800 });
-      // The table sample seats two; copies of a seat stand in for a bigger table.
       await frame.locator('.mobile-strip .strip-tokens').evaluate((row) => {
         for (let i = 0; i < 4; i++) row.append(row.lastElementChild.cloneNode(true));
       });

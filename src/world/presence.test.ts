@@ -1,11 +1,3 @@
-/**
- * #338: THE DEPARTURE GRACE IS ONE DEFINITION, AND EVERY HOST RUNS IT.
- *
- * `boardsmith dev` used to default an undeclared grace to 0 where the platform
- * defaults it to a minute, so a page reload was a departure and an arrival
- * locally and nothing at all in production. The default and the bounds live
- * here so a laptop and the platform read the same numbers.
- */
 import { describe, expect, it } from 'vitest';
 
 import {

@@ -1,13 +1,4 @@
-/**
- * A two-seat game with one obviously best move, used to check that the bot's
- * search chooses by evaluation (#315, #316).
- *
- * Each turn the acting seat picks one of `b1`..`b5` or `good`. `good` adds 10
- * to that seat's score and the others add nothing. The game runs far longer
- * than any search looks ahead, so no node in the tree is ever terminal: the
- * only signal the search has is the objective, which rewards the seat's own
- * score. A bot that searches correctly picks `good`.
- */
+// Runs far past any search horizon, so the objective is the search's only signal.
 import {
   Game,
   Player,
@@ -53,7 +44,6 @@ class ScoreRaceGame extends Game<ScoreRaceGame, RacePlayer> {
   }
 }
 
-/** Rewards the searching seat's own score, saturating at three `good` picks. */
 const scoreStrategy: BotStrategy = {
   objectives: (game, seat) => ({
     score: {
@@ -63,17 +53,12 @@ const scoreStrategy: BotStrategy = {
   }),
 };
 
-/** A fresh game waiting on seat 1's first pick. */
 export function newScoreRace(): ScoreRaceGame {
   const game = new ScoreRaceGame({ playerCount: 2, seed: 'score-race' });
   game.startFlow();
   return game;
 }
 
-/**
- * A bot for seat 1 with the default configuration, except that it runs
- * synchronously and is bounded by iterations alone so a seed reproduces.
- */
 export function scoreRaceBot(game: ScoreRaceGame, seed: string, config: Partial<BotConfig> = {}) {
   return new MCTSBot(
     game,

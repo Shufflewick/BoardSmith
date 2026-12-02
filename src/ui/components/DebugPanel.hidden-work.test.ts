@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE DEBUG PANEL WORKS ONLY FOR WHAT IS ON SCREEN (#748).
- *
- * Every tab stays mounted (v-show), so before #748 each push stringified the
- * whole state, discovered decks, grouped elements and refetched the active tab
- * even with the drawer shut. Only the tab on screen, in an open drawer, may
- * spend anything on a push.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -48,7 +40,6 @@ function stateWithCard() {
 }
 
 function mountPanel(expanded: boolean) {
-  // The Decks tab reads the host's unfiltered table, which here is the seat's own view.
   const host: ReturnType<typeof vi.fn<Op>> = vi.fn<Op>(async (op) =>
     op === 'debug:deck-view' ? { success: true, view: wrapper.props('state').state.view } : { success: true });
   const wrapper = mount(DebugPanel, {

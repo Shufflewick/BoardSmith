@@ -1,22 +1,4 @@
-/**
- * #451: every surface teleported to <body> sets the shell's font.
- *
- * GameShell sets `font-family: var(--bsg-font)` on its own root. A surface
- * teleported to <body> is outside that root, so it inherits the HOST page's
- * font instead, which for a bare page is the browser's default serif. The
- * `--bsg-font` token itself lives on `:root` (theme.ts), so the surface only has
- * to read it.
- *
- * The list is FOUND, not written: every `<Teleport to="body">` under src/ui,
- * and the first static class inside it as its root. The issue named one popover
- * and the same cause turned out to cover seven more, so a fixed list is the
- * thing that goes stale. A surface that genuinely has no text of its own may be
- * exempted below, with the reason.
- *
- * Asserted against each component's real `<style scoped>` block, as
- * GameShell.panel-footprint.test.ts does, because jsdom applies no SFC styles:
- * the CSS is the behaviour.
- */
+// jsdom applies no SFC styles, so each component's real `<style scoped>` block is the behaviour checked.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,11 +10,6 @@ import.meta.glob('/src/ui/**/*.vue');
 const UI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TELEPORT = '<Teleport to="body">';
 
-/**
- * Teleported surfaces that need not set the font, each with why. Keyed by the
- * file's path under src/ui. Empty today: every surface teleported to body draws
- * text somewhere.
- */
 const EXEMPT: Record<string, string> = {};
 
 function vueFiles(dir: string): string[] {
@@ -43,7 +20,6 @@ function vueFiles(dir: string): string[] {
   });
 }
 
-/** Every component that teleports to body, with the class on its teleported root. */
 const SURFACES = vueFiles(UI)
   .map((file) => ({ file, source: fs.readFileSync(file, 'utf-8') }))
   .filter(({ source }) => source.includes(TELEPORT))

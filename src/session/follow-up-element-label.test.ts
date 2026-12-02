@@ -1,8 +1,3 @@
-/**
- * A follow-up that pre-fills an element pick by id, with no `display`, reaches
- * the player labelled as the pick's own choices would label that element, never
- * as the raw id (#1378: Checkers' multi-jump showed "1873686213").
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -19,7 +14,6 @@ import { GameRunner } from '../runtime/runner.js';
 import { offerFollowUp } from './utils.js';
 
 class JumpGame extends Game<JumpGame, Player> {
-  /** The follow-up `jump` returns: the action, the pieces a list pick is pre-filled with, and any display it passes. */
   chain: { action: string; listed?: string[]; display?: Record<string, string | undefined> } = { action: 'move' };
 
   constructor(options: GameOptions) {
@@ -60,7 +54,6 @@ class JumpGame extends Game<JumpGame, Player> {
   }
 }
 
-/** The display the jumping seat's follow-up offer carries after `jump` chains as `chain` says. */
 function offeredDisplay(chain: JumpGame['chain'], jumper = 'red'): Record<string, string> | undefined {
   const r = new GameRunner({ GameClass: JumpGame, gameType: 'jump', gameOptions: { playerCount: 2, seed: 'follow-up-label' } });
   r.start();

@@ -13,12 +13,6 @@ import {
   WatchTurnGame,
 } from '../../session/testing/fixtures/timed-step-fixture.js';
 
-/**
- * A step declared `timed: true` (#300, #1830): the engine carries the mark in
- * the flow state while the step is open, so the host knows to close it when the
- * table's time per turn runs out. The step says nothing about how long that is.
- */
-
 const opts = { playerCount: 2, seed: 'timed-step' };
 
 function runnerFor<G extends Game>(GameClass: new (options: GameOptions) => G): GameRunner<G> {
@@ -63,7 +57,6 @@ describe('the mark survives every restore path', () => {
   });
 
   it('survives an undo checkpoint restore', () => {
-    // Checkpoint 1: after seat 1 committed, inside the open round.
     const restored = GameRunner.fromCheckpoint(midRound().getSnapshot(), 1, FixedDeployGame);
     expect(restored).not.toBeNull();
     expect(restored!.getFlowState()!.timed).toBe(true);

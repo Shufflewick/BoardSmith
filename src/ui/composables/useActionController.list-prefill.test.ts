@@ -1,7 +1,3 @@
-/**
- * #964: a pick that takes a list (chooseElements, multiSelect, ordered list)
- * can be prefilled with an array, each entry matched against the choices.
- */
 import { describe, it, expect } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';

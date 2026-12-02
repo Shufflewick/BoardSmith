@@ -1,7 +1,3 @@
-/**
- * `boardsmith pack` rewrites the checkout's own `package.json` for the length of `npm pack` (#744).
- * A signal during the pack, or a second pack in the same checkout, must still leave the original.
- */
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,7 +20,6 @@ catch (error) { console.error(error.message); process.exitCode = 1; }`,
   bundle: true, platform: 'node', format: 'esm', packages: 'external', write: false,
 });
 
-/** A git checkout whose `npm pack` stops in `prepack`, after `package.json` is rewritten, until `release` exists. */
 function heldPackage() {
   const sandbox = fixtureSandbox('bs-pack-interrupt-', { tools: ['npm', 'git', 'perl'] });
   const pkgDir = join(sandbox.root, 'pkg');
@@ -38,7 +33,7 @@ function heldPackage() {
   execFileSync('git', ['init', '-q'], { cwd: pkgDir });
   symlinkSync(INSTALLED_MODULES, join(sandbox.root, 'node_modules'), 'dir');
   writeFileSync(join(sandbox.root, 'driver.mjs'), driver.outputFiles[0].text);
-  // npm's cache and logs default outside the sandbox, and under `npx` the environment names them.
+  // npm's cache and logs default outside the sandbox, and under npx the environment names them.
   const env = { ...sandbox.env, npm_config_cache: join(sandbox.root, 'npm-cache'), NODE_OPTIONS: `${sandbox.env.NODE_OPTIONS} --allow-child-process` };
   const run = (out: string) => {
     const child = spawn(process.execPath, ['driver.mjs', pkgDir, join(sandbox.root, out)], { cwd: sandbox.root, env });
@@ -55,7 +50,6 @@ function heldPackage() {
 
 const running = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
 
-/** Waits until `prepack` has started, or `child` has ended. */
 async function untilStartedOrEnded(pkgDir: string, child: ChildProcess): Promise<void> {
   while (!existsSync(join(pkgDir, 'started')) && running(child)) await delay(10);
 }

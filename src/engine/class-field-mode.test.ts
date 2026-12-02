@@ -1,10 +1,3 @@
-/**
- * A game that installs BoardSmith compiles this source with Vite, which reads
- * no tsconfig for a file under node_modules and so compiles class fields
- * without define semantics. There a field with no initializer does not exist on
- * a new instance, and `create()` refused the engine's own attributes (#1786).
- * This bundles the engine the way that install compiles it and builds a game.
- */
 import { it, expect } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';

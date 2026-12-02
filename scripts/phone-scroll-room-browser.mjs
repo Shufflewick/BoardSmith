@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * ON A PHONE THE BOARD'S SCROLL ROOM IS ONLY WHAT THE BAR COVERS (#1755).
- *
- * The board region ends in scroll room so the player can scroll what the
- * Action Panel covers into view. It was sized for a menu level's cap, half the
- * screen on an upright phone, whatever the bar showed, and stayed while the
- * player had the bar put down, so a board ended in half a screen of empty page.
- *
- * Served from `boardsmith init`'s table sample with a board taller than the
- * region at 390x844, with the bar left free to come up for a question. At the
- * top of the board the room is what the bar covers past the reserved row, and
- * none while it is down. Scrolled to the bottom, a bar that shrinks or goes
- * down leaves the board where it was (#1514 review F1), and the room it no
- * longer needs goes once the player scrolls back up.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/phone-scroll-room-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const TALL_BOARD = `<template>
@@ -35,7 +16,6 @@ import Tall from './components/Tall.vue';
 export default defineGameUIs({ Tall: defaultUI(Tall) });
 `;
 
-/** The scroll room under the board, how far the bar reaches past the reserved row, what it shows, and the region's scroll. */
 function room(frame) {
   return frame.locator('body').evaluate((body) => {
     const doc = body.ownerDocument;

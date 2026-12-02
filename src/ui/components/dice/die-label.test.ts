@@ -1,8 +1,3 @@
-/**
- * A die drawn in WebGL is pixels and nothing else: its face value exists only
- * on a canvas, so nothing reads it out (issue 82). This is the text that says
- * what the die shows.
- */
 import { describe, it, expect } from 'vitest';
 import { dieAriaLabel } from './die-label.js';
 

@@ -1,8 +1,3 @@
-/**
- * The bench runs when started through a symlink (#922), as it is from a game's
- * `node_modules/boardsmith/scripts/bench-bot/run.mjs`. Node gives the script's
- * real path in `import.meta.url` but the path as typed in `process.argv[1]`.
- */
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { symlinkSync } from 'node:fs';

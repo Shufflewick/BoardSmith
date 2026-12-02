@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE ACTION PANEL'S BUTTONS DRAW IN THE GAME'S OWN FONT (#1511).
- *
- * A game sets its text font through the theme's `--bsg-font`, and GameShell
- * draws in it. Browsers do not let a button inherit `font-family`, so a panel
- * button with no `font-family` of its own draws in the user agent's button font
- * (Arial in Chromium) instead. jsdom applies no stylesheet, so only a real
- * browser can see it.
- *
- * Served from `boardsmith init`'s table sample, with `--bsg-font` set on the
- * game document's root the way `applyTheme` sets it. Every button in the action
- * bar must compute the same font family as the shell.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/panel-font-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, summarise } from './browser-harness.mjs';
 
 const GAME_FONT = "'Courier New', monospace";

@@ -1,7 +1,3 @@
-/**
- * Element candidate labels: two candidates sharing a name are told apart, by
- * their notation when they carry one (#766).
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Piece, Player, Space, type GameElement } from '../index.js';
 import { formatChoiceCandidates, formatElementCandidates } from './pick-candidates.js';

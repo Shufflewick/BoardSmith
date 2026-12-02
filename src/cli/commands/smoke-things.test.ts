@@ -1,8 +1,3 @@
-/**
- * The in-browser smoke check (#453), run for real: verbs the panel lists under its things (#1651).
- * smoke-walk.test-helper.ts says how each walk runs. The check's tests are split across the
- * smoke*.test.ts files so they run side by side (#1319).
- */
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
 import { pastureGame } from './smoke-fixtures.test-helper.js';

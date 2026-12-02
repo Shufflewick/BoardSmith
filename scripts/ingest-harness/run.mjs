@@ -1,43 +1,5 @@
 #!/usr/bin/env node
-/**
- * scripts/ingest-harness/run.mjs
- *
- * Live-agent driver for the `/bs-ingest-rules` produced-artifact harness (Phase 170, Plan 06).
- *
- * Stages a throwaway project with this repo's CURRENT WORKING TREE skill text installed
- * project-locally, drives a real headless `claude` session through `/bs-ingest-rules` against a
- * real rulebook PDF, and reports the ten produced-artifact checks from check.mjs plus gate item (g)
- * (the reference game's git-cleanliness invariant).
- *
- * This is an OPERATOR/AGENT-INVOKED tool, never CI. See README.md for the full determinism
- * rationale. It is deliberately NOT wired into `boardsmith test`, `boardsmith audit`, or any
- * `vitest.config.ts` include pattern — a live agent run is not deterministic and must not be
- * allowed to flake the 3211-test suite.
- *
- * SANDBOXING (operator-directed, 2026-07-27): the source rulebook is copied into the throwaway
- * tree at stage time (`{workDir}/source-under-test/<filename>`) and the driven session is
- * granted NO filesystem path outside `{workDir}` — no additional-directory access grant flag is
- * ever passed to `claude`.
- * The reference game repo (`--reference-repo`) is used only to read+hash the source and to
- * assert cleanliness before/after; it is never the driven session's cwd and never granted to it.
- *
- * MULTI-TURN REBUILD (operator-directed, 2026-07-27, harness-repair): the original `drive` sent
- * ONE prompt instructing the session to auto-answer its own per-section confirmation prompts and
- * proceed without asking, then reported 10/10 (three consecutive headless runs). A human then ran
- * the same skill text interactively and scored 1/10 (`170-GATE2-INDEX.md`) — the human session
- * accumulated many turns of context (name derivation, a clarifying question, four separate
- * per-section confirmations, an edition answer) before reaching Step 3, and worked from the plan
- * it had formed early rather than from the skill text on the page. The single-shot
- * auto-answer-and-proceed instruction collapsed exactly the session shape that produced the real
- * failure, so the harness measured a mechanism nobody actually uses.
- *
- * `drive` now pins a session id (`--session-id`) on turn 1 and resumes it (`--resume`) for every
- * subsequent turn, feeding a small scripted sequence of plausible designer answers one at a time
- * and instructing the session to ask and WAIT rather than auto-answer — reproducing accumulated
- * multi-turn context instead of a single all-in-one instruction. Turn count is a first-class
- * signal: a run that "completes" in 1-2 turns has not exercised the interactive shape at all, and
- * hitting `--max-turns` is a reported failure, never a silent pass.
- */
+// Never wired into any test run: a live agent session is not deterministic.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, readdirSync, statSync, copyFileSync, appendFileSync, writeFileSync, readFileSync } from 'node:fs';
@@ -88,7 +50,6 @@ function parseArgs(argv) {
   if (!Number.isInteger(opts.maxTurns) || opts.maxTurns < 1) {
     fail(`--max-turns must be a positive integer, got: ${opts.maxTurns}`);
   }
-  // Expand ~ if a caller passes it literally (os.homedir() defaults never need this).
   for (const key of ['workDir', 'source', 'referenceRepo']) {
     if (opts[key] === undefined) continue;
     if (opts[key].startsWith('~')) {
@@ -160,11 +121,6 @@ function readStageState(subcommand, workDir) {
   return state;
 }
 
-// ---------------------------------------------------------------------------
-// stage
-// ---------------------------------------------------------------------------
-
-// Why a folder must never be deleted whatever it holds, or undefined.
 function protectedFolderReason(real) {
   const home = realpathSync.native(os.homedir());
   const checkout = realpathSync.native(REPO_ROOT);
@@ -178,7 +134,6 @@ function protectedFolderReason(real) {
   return undefined;
 }
 
-// Why the folder's state file does not prove a stage wrote it there, or undefined.
 function stateFileReason(real) {
   if (!existsSync(stateFilePath(real))) return 'already exists and has no .harness-stage-state.json, so this harness did not stage it';
   let text;
@@ -249,8 +204,6 @@ function stage(opts) {
   console.log(`[stage] install verified: ${skillProbe}`);
   console.log(`[stage] install verified: ${sharedProbe}`);
 
-  // Assert the global tree was untouched: no entry under ~/.claude/skills has an mtime newer
-  // than this process's start time. Report as a stated line, not a silent pass.
   const startTime = STAGE_START_TIME;
   const globalSkillsDir = path.join(os.homedir(), '.claude', 'skills');
   let globalUntouched = true;
@@ -276,7 +229,6 @@ function stage(opts) {
     fail(`global skill tree at ${globalSkillsDir} was modified during --local install — this must never happen`);
   }
 
-  // Reference-game baseline for gate item (g).
   if (!existsSync(source)) fail(`--source does not exist: ${source}`);
   const sourceHash = sha256File(source);
   if (sourceHash.toLowerCase() !== String(expectHash).toLowerCase()) {
@@ -302,8 +254,6 @@ function stage(opts) {
   const refHead = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   console.log(`[stage] reference repo ${referenceRepo} is clean at HEAD ${refHead}`);
 
-  // Sandbox the source: copy the source rulebook into the throwaway tree BEFORE the driven
-  // session ever runs, so the reference repo is structurally unreachable from it.
   const sourceUnderTestDir = path.join(workDir, 'source-under-test');
   mkdirSync(sourceUnderTestDir, { recursive: true });
   const sourceFileName = path.basename(source);
@@ -332,21 +282,7 @@ function stage(opts) {
 
 const STAGE_START_TIME = Date.now();
 
-// ---------------------------------------------------------------------------
-// drive
-// ---------------------------------------------------------------------------
-
 function buildInitialPrompt(state) {
-  // Deliberately no restatement/paraphrase of the ingest contract — only the invocation, the
-  // rulebook's absolute path (the STAGED COPY's path, never the reference repo's), a project
-  // name, and operating instructions that tell the session to follow its OWN per-section
-  // confirmation protocol and wait for answers — never to auto-answer itself. Auto-answering
-  // itself is exactly what collapsed the session shape that produced the false-green baseline
-  // (see the MULTI-TURN REBUILD note at the top of this file).
-  // The path is passed as the skill's optional INVOCATION ARGUMENT, not described in prose.
-  // That is how a designer supplies it, and it is what lets Step 1 archive the source — the
-  // scheduling fix in 6db99d5c. Describing it in a sentence instead would test a path real
-  // usage does not take, and would leave the archive to Step 3, where it never runs.
   return [
     `/bs-ingest-rules ${state.stagedCopyPath}`,
     ``,
@@ -365,11 +301,6 @@ function buildInitialPrompt(state) {
   ].join('\n');
 }
 
-// Small scripted sequence of plausible designer answers, consumed one per resumed turn. The
-// specific wording matters far less than the fact that these are separate turns accumulating in
-// the SAME session (via --resume) rather than one single-shot instruction — see the human gate
-// in 170-GATE2-INDEX.md for the shape being reproduced: name derivation, a clarifying question,
-// four separate per-section confirmations, and an edition answer, in that rough order.
 const ANSWER_SEQUENCE = [
   'Yes, "Seven" is the right project name — go ahead with that.',
   'No edition is stated anywhere in the rulebook. Treat it as "none stated."',
@@ -380,29 +311,14 @@ const ANSWER_SEQUENCE = [
 ];
 const DEFAULT_ANSWER = 'Yes, confirmed — please continue.';
 
-/** answerIndex is 0-based over resumed turns only (the first resume is index 0). */
 function nextAnswer(answerIndex) {
   return answerIndex < ANSWER_SEQUENCE.length ? ANSWER_SEQUENCE[answerIndex] : DEFAULT_ANSWER;
 }
 
-/**
- * True only if the completion marker appears as its OWN line (trimmed exact match), never as a
- * mere substring anywhere in the transcript. A live session frequently *discusses* the marker
- * without emitting it — e.g. "I won't print `HARNESS-STEP3-COMPLETE` — Step 3 never ran" — and a
- * naive `.includes()` check reads that refusal as a false completion. Discovered live during this
- * driver's own validation run (turn 7 of a stuck session explicitly refused to emit the marker,
- * quoting it only to explain why, and a substring check still flagged it as HARNESS-STEP3-COMPLETE).
- */
+// A whole-line match: a session often quotes the marker while refusing to emit it.
 function outputEmitsCompletionMarker(out) {
   return out.split('\n').some((line) => line.trim() === 'HARNESS-STEP3-COMPLETE');
 }
-
-// `drive` is implemented as `driveAsync` below (it needs to `await import('node:child_process')`
-// for `spawnSync`, and `main()` is itself async) — see driveAsync().
-
-// ---------------------------------------------------------------------------
-// assert
-// ---------------------------------------------------------------------------
 
 function findProjectDir(workDir) {
   const entries = readdirSync(workDir, { withFileTypes: true }).filter((e) => e.isDirectory());
@@ -451,46 +367,19 @@ function assertCmd(opts) {
 
   const projectDir = findProjectDir(workDir);
 
-  // ---------------------------------------------------------------------------------------
-  // Phase A — assert the state the session ACTUALLY LEFT, before any synthesis runs.
-  //
-  // This used to commit first, on the reasoning that "the bs- build protocol commits at every
-  // step, so in real use the hook fires as soon as chunk work begins". The 2026-07-28 human gate
-  // (170-PROOF-RUN-2.md) disproved it: `/bs-ingest-rules` contains no commit at all, so a real
-  // ingest run ENDS with the hook never having fired, and `/bs-build-chunk` reads INDEX.md during
-  // investigate before its own first commit. Committing here manufactured a tree state the
-  // pipeline never actually produces, and the harness passed (e) and (h) on it while a human run
-  // failed both.
-  //
-  // So: check the as-left state first. The only thing that must be true here is that the session
-  // did not hand-author the machine-owned gaps section — the defect that gate found.
-  // ---------------------------------------------------------------------------------------
   const asLeft = checkIngestArtifacts({
     projectDir,
     sourceFileName: state.sourceFileName,
     expectedSourceHash: state.expectHash,
   });
-  // Both gaps checks are asserted here and NOT re-derived after synthesis.
-  //
-  // (e0) alone is not enough. It proves the fences survived, but a session that writes
-  // marker-shaped lines BETWEEN intact fences is indistinguishable from a swept section by
-  // inspection — which is the 2026-07-28 defect wearing a different hat. What separates them is
-  // the count: a hand-written section is partial (2 entries against 5 markers), a swept one is
-  // exact. That is (e2), and it is only meaningful HERE. Run after `ingest-check`, (e2) is a
-  // tautology — the repair makes both sides equal and the evidence of the partial fill is gone.
+  // Gaps checks are asserted only here: after ingest-check the counts match by construction.
   const AS_LEFT_CHECK_IDS = ['gaps-machine-owned', 'gaps-reconciliation'];
   const asLeftChecks = AS_LEFT_CHECK_IDS.map((id) => asLeft.checks.find((c) => c.id === id));
   for (const c of asLeftChecks) {
     console.log(`[assert] as-left (pre-synthesis): ${c.id} ${c.pass ? 'PASS' : 'FAIL'} — ${c.detail}`);
   }
 
-  // ---------------------------------------------------------------------------------------
-  // Phase B — run what `/bs-build-chunk` Step 0 runs. This is the real next step in the
-  // pipeline, and it is what makes the artifacts correct before anything consumes them.
-  // A non-zero exit is EXPECTED here: ingest leaves synthesis undone, and ingest-check repairs
-  // it and then fails precisely so the next session re-reads. Both outcomes are fine; what would
-  // not be fine is the artifacts still being wrong afterwards, which Phase C checks.
-  // ---------------------------------------------------------------------------------------
+  // A non-zero exit is expected: ingest-check repairs, then fails so the next session re-reads.
   let checkRepaired = false;
   try {
     execFileSync('npx', ['--no-install', 'boardsmith', 'ingest-check'], {
@@ -503,9 +392,6 @@ function assertCmd(opts) {
     console.log('[assert] `boardsmith ingest-check` exited non-zero — it repaired stale synthesis (expected after ingest)');
   }
 
-  // Phase B2 — the pre-commit hook is the backstop for every later commit. Prove it still works
-  // and is idempotent: after ingest-check has already repaired everything, a commit must not
-  // change the artifacts again.
   if (!existsSync(path.join(projectDir, '.git'))) {
     fail(
       `the project ${projectDir} has no .git of its own, so a commit there would land in whatever repository ` +
@@ -529,16 +415,12 @@ function assertCmd(opts) {
     console.log('[assert] no commit made (nothing staged, or git unavailable) — hook may not have run');
   }
 
-  // ---------------------------------------------------------------------------------------
-  // Phase C — the gating assertion: the artifacts a downstream consumer actually sees.
-  // ---------------------------------------------------------------------------------------
   const { checks } = checkIngestArtifacts({
     projectDir,
     sourceFileName: state.sourceFileName,
     expectedSourceHash: state.expectHash,
   });
 
-  // Gate item (g): re-run the reference repo checks and compare against what stage() recorded.
   const refStatusNow = execFileSync('git', ['-C', referenceRepo, 'status', '--porcelain'], { encoding: 'utf8' });
   const refHeadNow = execFileSync('git', ['-C', referenceRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   const gClean = refStatusNow.trim() === '';
@@ -549,8 +431,6 @@ function assertCmd(opts) {
     : `reference repo CHANGED: clean=${gClean} (status: ${refStatusNow.trim() || '(none)'}), head-matches=${gHeadMatches} (now ${refHeadNow} vs recorded ${state.refHead})`;
   const gCheck = { id: 'reference-repo-unmodified', letter: 'g', label: '~/BoardSmithGames/seven unmodified', pass: gPass, detail: gDetail };
 
-  // Substitute Phase A's verdicts for Phase C's on both gaps checks — see the note above. The
-  // reported row must be the one that can actually fail.
   const checksGating = checks.map((c) => {
     const asLeftCheck = asLeftChecks.find((a) => a.id === c.id);
     return asLeftCheck
@@ -599,10 +479,6 @@ function assertCmd(opts) {
 
   process.exit(overallPass ? 0 : 1);
 }
-
-// ---------------------------------------------------------------------------
-// main
-// ---------------------------------------------------------------------------
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
@@ -705,9 +581,6 @@ async function driveAsync(opts) {
       break;
     }
 
-    // Prepare the next turn: resume the SAME session with the next scripted answer. This is
-    // the property under test — each resume accumulates context in one session, unlike the
-    // single-shot auto-answer prompt this driver replaces.
     message = nextAnswer(turn - 1);
     turn += 1;
   }

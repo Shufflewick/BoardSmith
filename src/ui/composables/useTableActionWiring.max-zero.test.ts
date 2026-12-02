@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1562: a multiSelect whose max is 0 takes only the empty list, so auto mode
- * answers it with that. It used to fill its one choice, the table refused it,
- * and the bridge started and filled it again, over and over.
- *
- * Driven through a live table, so the bounds travel engine -> session -> controller.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ref, type Ref } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';

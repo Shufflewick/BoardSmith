@@ -1,20 +1,3 @@
-/**
- * A RUN STOPPED BY A SIGNAL REMOVES ITS BUILD DIRECTORY (#543).
- *
- * Every run of validate, simulate, build and evolve-bot-weights bundles the rules into a build
- * directory of its own under `.boardsmith/` and removes it in a `finally`. Node skips `finally`
- * when a signal ends the process, so a run stopped with Ctrl+C left its directory behind, and
- * since each run names its own, they piled up.
- *
- * The rules here print a line and then never finish loading, so each command is stopped while
- * it holds its build directory with the bundle in it. Spawned through the real CLI, because what
- * is under test is how the PROCESS ends.
- *
- * build and evolve-bot-weights go through the same `withCommandBuildDir` (`build.test.ts` holds
- * every command to it) but are not spawned here: build runs Vite over the rules before it loads
- * them, and evolve-bot-weights needs a bot with objectives, so neither reaches its build
- * directory in this project.
- */
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,14 +13,12 @@ vi.setConfig({ testTimeout: 120_000 });
 
 const LOADING = 'the rules are loading and will not finish';
 
-/** Rules that announce they are loading and then never finish, keeping the process alive. */
 const HANGING_RULES = [
   `console.log(${JSON.stringify(LOADING)});`,
   'await new Promise(() => { setInterval(() => {}, 1_000); });',
   'export const gameDefinition = {};',
 ].join('\n');
 
-/** Run `boardsmith <args>` in `cwd`, send `signal` once the rules are loading, and say how it ended. */
 async function stopWhileLoading(cwd: string, args: string[], signal: NodeJS.Signals) {
   const child = spawn(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), ...args], { cwd });
   const output = collectOutput(child);
@@ -74,7 +55,6 @@ describe('a run stopped by a signal removes its build directory (#543)', () => {
       const ended = await stopWhileLoading(cwd, [command], signal);
 
       expect(ended.stuck, ended.output).toBe(false);
-      // It still ends the way that signal ends a process, so a stopped run never reads as a pass.
       expect(ended.signal, ended.output).toBe(signal);
       expect(commandBuildDirs(cwd, command), `the build directory was left behind:\n${ended.output}`).toEqual([]);
     });

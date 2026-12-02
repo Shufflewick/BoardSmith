@@ -13,10 +13,6 @@ describe('loop() — PIT-01 construction-time maxIterations guard', () => {
 });
 
 describe('loop() — LIBX-02 unbounded valve', () => {
-  // Test A: `unbounded: true` makes maxIterations optional — construction must
-  // NOT throw. This is the fail-on-pre-fix case: today's construction guard
-  // throws unconditionally when maxIterations is undefined, regardless of an
-  // `unbounded` flag (which does not exist yet on the config type).
   it('does NOT throw at construction when unbounded: true is provided without maxIterations', () => {
     expect(() => loop({ unbounded: true, do: sequence() })).not.toThrow();
 
@@ -26,9 +22,6 @@ describe('loop() — LIBX-02 unbounded valve', () => {
     expect((node.config as { maxIterations?: number }).maxIterations).toBeUndefined();
   });
 
-  // Test B (no-regression, RESEARCH Pitfall 2): omitting BOTH maxIterations and
-  // unbounded must still throw, and the message must name the unbounded valve
-  // too (not just maxIterations) so authors discover the correct fix.
   it('still throws, naming both the bounded and unbounded valves, when neither is provided', () => {
     // @ts-expect-error -- no maxIterations and no unbounded: true; a compiled rule reaches the runtime check
     expect(() => loop({ do: sequence() })).toThrow(/maxIterations/);
@@ -38,10 +31,6 @@ describe('loop() — LIBX-02 unbounded valve', () => {
 });
 
 describe('loop() — 164-IN-02 conflicting unbounded + maxIterations guard', () => {
-  // Pre-fix: unbounded:true + an explicit maxIterations silently resolves to
-  // the bounded behavior (maxIterations wins), with unbounded becoming a
-  // no-op nothing tells the author about -- a plausible authoring mistake
-  // (e.g. leftover maxIterations from before adding unbounded:true).
   it('throws an actionable error when both unbounded:true and maxIterations are provided', () => {
     // @ts-expect-error -- maxIterations and unbounded: true together; a compiled rule reaches the runtime check
     expect(() => loop({ unbounded: true, maxIterations: 50, do: sequence() })).toThrow(

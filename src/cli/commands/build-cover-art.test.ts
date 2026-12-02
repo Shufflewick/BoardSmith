@@ -1,8 +1,3 @@
-/**
- * `boardsmith build` carries a game's declared cover art into the bundle at the path the manifest
- * names, so the platform can store it at publish (#1630). Each build runs while the file is
- * collected, where no test timeout applies (#363); the tests assert what it left behind.
- */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,11 +1,3 @@
-/**
- * A WORLD'S CHOICES CAN BE GROUPED IN THE ACTION PANEL (#1441).
- *
- * #1439 gave the engine's `chooseFrom` and `chooseElement` a `group` option.
- * A world's verbs have their own option types, so the option has to be
- * forwarded, and the element form's callback handed the world context its
- * other callbacks get.
- */
 import { describe, it, expect } from "vitest";
 import { worldAction } from "./index.js";
 import { offersFor, PARTITION } from "./offer-fixture.test-helper.js";

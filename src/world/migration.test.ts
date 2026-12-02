@@ -1,12 +1,3 @@
-/**
- * #200: A WORLD ANYBODY IS IN CAN STILL GAIN A FEATURE.
- *
- * `stateVersion` was a veto and nothing else, so a season somebody was playing
- * could never move onto rules that read its state differently -- however
- * plainly the author could say how. Every fact below is one sentence of that
- * ticket, on the DECISION both hosts make: which gaps may be crossed, which
- * are refused, and in whose name.
- */
 import { describe, expect, it } from "vitest";
 
 import type { GameElement } from "../engine/index.js";
@@ -45,8 +36,6 @@ describe("whether a world may run a bundle", () => {
   });
 
   it("REFUSES a migration written for a different version rather than running it anyway", () => {
-    // A migration is written against a world its author has seen. Running one
-    // two steps back is running it against a world nobody has.
     const plan = planMigration({ stored: 0, declared: 2, migration: from1 });
     expect(plan.kind).toBe("refuse");
     if (plan.kind !== "refuse") return;
@@ -113,13 +102,6 @@ describe("what a migration may declare", () => {
   });
 });
 
-/**
- * #246: an allocation a hook made and never answered is a REFUSAL.
- *
- * It used to be a dropped element: nothing serialized it, the host never heard
- * of it, and a header the same hook had rewritten to reference it pointed at
- * bytes that never reached storage -- and the migration reported success.
- */
 describe("an allocation a migration hook never answered", () => {
   it("passes when a hook answered everything it allocated", () => {
     expect(() => assertAnsweredAllocations("derive", [])).not.toThrow();
@@ -158,8 +140,6 @@ describe("a queued event's arguments under new rules", () => {
 
   it("are copied unchanged when the migration declares no event hook", () => {
     expect(migratedArgs({ from: 1 }, event)).toEqual({ plot: 3 });
-    // A COPY, so a host that stores the answer cannot be storing the caller's
-    // own object.
     expect(migratedArgs({ from: 1 }, event)).not.toBe(event.args);
   });
 
@@ -179,12 +159,6 @@ describe("a queued event's arguments under new rules", () => {
   });
 });
 
-/**
- * #218: the roots an upgrade adds, checked before anything is written.
- *
- * Every refusal here leaves the world on its old rules with its old roots,
- * because the whole check runs before the host opens its transaction.
- */
 describe("the partition roots a migration creates", () => {
   const anElement = { name: "region" } as unknown as GameElement;
 
@@ -205,10 +179,6 @@ describe("the partition roots a migration creates", () => {
   });
 
   it("refuses two entries under one name inside a single answer", () => {
-    // Object keys cannot repeat, so the only way to collide within one answer
-    // is against `existing` -- which the case above covers. What this pins is
-    // that the running set GROWS, so a later host that batches several hooks
-    // meets the same refusal.
     expect(() => assertCreatedRoots({ "region:1": anElement }, ["region:1"])).toThrow(
       /already holds/,
     );
@@ -227,15 +197,6 @@ describe("the partition roots a migration creates", () => {
   });
 });
 
-/**
- * ShufflewickPub #449: THE BOUNDED FORM OF A CROSS-ROOT MIGRATION.
- *
- * `finalize` needs every root resident at once, which a host with a measured
- * memory ceiling cannot grant a world of 662 roots and 4.5 MB. `survey` is the
- * other way to say the same thing: fold the whole world into a BOUNDED digest
- * one page at a time, and only then transform, so every write is a pure
- * function of (that root, the completed digest) and residency stays one page.
- */
 describe("what a survey may declare (#449)", () => {
   const survey = { initial: () => ({}), root: (digest: unknown) => digest, maxBytes: 4_096 };
 
@@ -246,8 +207,6 @@ describe("what a survey may declare (#449)", () => {
   });
 
   it("REFUSES a migration that declares both `survey` and `finalize`", () => {
-    // The two are the same intent at different costs, and declaring both says
-    // nothing about which one the host should run.
     expect(() => assertWorldMigration({ from: 1, survey, finalize: () => {} }, 2)).toThrow(
       /`survey` is the bounded form/,
     );
@@ -272,23 +231,12 @@ describe("what a survey may declare (#449)", () => {
   });
 
   it.each([undefined, 0, -1, 1.5, "4096"])("refuses %p as `survey.maxBytes`", (bad) => {
-    // REQUIRED, because an unbounded accumulator is exactly what this refuses
-    // to allow: a digest with no stated ceiling is `finalize` wearing a
-    // pageable migration's clothes.
     expect(() =>
       assertWorldMigration({ from: 1, survey: { ...survey, maxBytes: bad } }, 2),
     ).toThrow(/survey\.maxBytes`/);
   });
 });
 
-/**
- * The digest type has to REACH the hooks, or every author casts (#449).
- *
- * A world's definition cannot be generic without every reader of it becoming
- * generic too, so the slot holds `WorldMigration<unknown>` -- and a migration
- * written straight into it would hand `partition` an `unknown` to cast, which
- * is the pit of failure this helper exists to fill in.
- */
 describe("worldMigration() (#449)", () => {
   it("flows the digest type from `survey.initial` into `partition` and `create`", () => {
     const seen: number[] = [];
@@ -299,8 +247,7 @@ describe("worldMigration() (#449)", () => {
         root: (digest, _element, name) => ({ total: digest.total + name.length }),
         maxBytes: 64,
       },
-      // No annotation and no cast: `digest.total` is a number here because
-      // `initial` said so, and `digest.missing` would not compile.
+      // No annotation or cast: the digest type must flow here from survey.initial.
       partition: (_element, ctx) => {
         seen.push(ctx.digest.total);
       },
@@ -324,9 +271,6 @@ describe("worldMigration() (#449)", () => {
   });
 
   it("is what a world definition's `migration` slot accepts", () => {
-    // The assignment this whole design turns on: a migration carrying a real
-    // digest type goes into the slot that erases it, so `WorldDefinition` stays
-    // the plain interface every host reads.
     const slot: { readonly migration?: WorldMigration } = {
       migration: worldMigration({
         from: 1,

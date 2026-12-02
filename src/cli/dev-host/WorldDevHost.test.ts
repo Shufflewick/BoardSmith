@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #167: THE THREE CONTROLS THAT ONLY EXIST BECAUSE A PERSON IS WATCHING.
- *
- * `world-host.test.ts` proves the world behaves; this proves the chrome can
- * reach it. They are separate because the failures are: a host that drives a
- * world perfectly and a bar whose button sends nothing is a feature that is
- * fully built and dead in the field, which is the exact shape of failure this
- * repo has hit before.
- *
- * The socket is mocked, so what is asserted is the FRAME the bar sends and what
- * it does with the frames it gets back -- which is the whole of the outer
- * page's job. Nothing visual is proven here.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import WorldDevHost from './WorldDevHost.vue';
@@ -19,8 +6,6 @@ import type { WorldDevConfig } from './world-config-types.js';
 // Type imports are erased; this links the test to the file for verify's related-tests check.
 import './world-config-types.js';
 import { WORLD_HOST_SOURCE, WORLD_UI_SOURCE } from '../../ui/world/worldProtocol.js';
-
-// ── A socket that records rather than connects ──────────────────────────────
 
 interface MockWs {
   readyState: number;
@@ -67,7 +52,6 @@ const CONFIG: WorldDevConfig = {
   storePath: '/p/.boardsmith-dev-world/world.db',
 };
 
-/** What the bar sent, decoded. */
 function sent(): Array<Record<string, unknown>> {
   return socket!.send.mock.calls.map((call) => JSON.parse(call[0] as string) as Record<string, unknown>);
 }
@@ -76,14 +60,7 @@ function frames(type: string): Array<Record<string, unknown>> {
   return sent().filter((frame) => frame.type === type);
 }
 
-/**
- * Everything the bar posts INTO the world frame from here on.
- *
- * jsdom gives an iframe a `contentWindow` that no test can read a postMessage
- * out of, so the frame's own window is replaced by a recorder -- the same shape
- * the "no longer live" case below installs, kept in one place because #227 is
- * entirely about which frames reach it.
- */
+// jsdom's iframe contentWindow cannot be read for postMessage, so it is replaced by a recorder.
 function watchFrame(wrapper: VueWrapper): Array<Record<string, unknown>> {
   const posted: Array<Record<string, unknown>> = [];
   Object.defineProperty(wrapper.find('iframe').element, 'contentWindow', {
@@ -101,11 +78,6 @@ async function open(config: WorldDevConfig = CONFIG): Promise<VueWrapper> {
   return wrapper;
 }
 
-/**
- * One state frame, as the host pushes it — the r77 shape, which carries a
- * `revision` and NO `actions`. What a seat may do travels on its own
- * `world_offers` frame now, stamped with the revision it was enumerated over.
- */
 function stateFrame(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     type: 'world_state',
@@ -121,7 +93,6 @@ function stateFrame(overrides: Record<string, unknown> = {}): Record<string, unk
   };
 }
 
-/** One offer frame, naming the committed state it was enumerated over. */
 function offersFrame(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     type: 'world_offers',
@@ -168,8 +139,6 @@ describe('#167: the world chrome identifies itself and asks for state', () => {
     const wrapper = await open();
     const hello = frames('hello')[0];
     expect(hello).toBeDefined();
-    // Persisted, not minted per connection: a world seat is where a player's
-    // holdings are, so losing the identity loses the seat.
     expect(localStorage.getItem('boardsmith:world-dev-client-id')).toBe(hello!.clientId);
     wrapper.unmount();
   });
@@ -208,8 +177,6 @@ describe('#167: the seat switcher', () => {
   });
 
   it('sends nothing when the seat already held is chosen again', async () => {
-    // Re-attaching to the seat you hold is not a no-op on the host: it would
-    // re-announce an arrival to a world whose presence hooks act on one.
     const wrapper = await open();
     socket!.deliver(stateFrame({ seat: 2 }));
     await wrapper.vm.$nextTick();
@@ -308,8 +275,6 @@ describe('#610: the seat menu closes the way a menu does', () => {
   });
 
   it('closes when focus leaves the page, which is what a click inside the world frame does', async () => {
-    // A click in the iframe is delivered to the frame's document, never to this
-    // one; all this page sees is its own window losing focus.
     const wrapper = await openMenu();
     window.dispatchEvent(new Event('blur'));
     await wrapper.vm.$nextTick();
@@ -363,9 +328,6 @@ describe('#167: fire due events now', () => {
   });
 
   it('shows how far ahead of the wall clock the world now is', async () => {
-    // Said out loud because it is the price of the control: after firing, this
-    // world's clock is not the author's, and a schedule read later will look
-    // wrong to anybody who was not told.
     const wrapper = await open();
     socket!.deliver(statusFrame({ clockSkewMs: 600_000 }));
     await wrapper.vm.$nextTick();
@@ -417,8 +379,6 @@ describe('#167: the bar bridges the socket to the world frame and back', () => {
   });
 
   it('ignores a frame that is not stamped by a world UI', async () => {
-    // Distinct source strings make a wrong pairing INERT rather than
-    // half-consumed, which is what `worldProtocol.ts` chose them for.
     const wrapper = await open();
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -456,8 +416,6 @@ describe('#167: the bar bridges the socket to the world frame and back', () => {
     });
     socket!.drop();
     await wrapper.vm.$nextTick();
-    // The last view STAYS on screen, marked: taking the board away tells the
-    // player nothing the banner does not already say.
     expect(posted.at(-1)).toMatchObject({
       source: WORLD_HOST_SOURCE,
       phase: 'lost',
@@ -476,13 +434,6 @@ describe('#167: the bar bridges the socket to the world frame and back', () => {
 });
 
 describe('#227: a dependent pick is re-asked THROUGH this bar, in both directions', () => {
-  /**
-   * The defect this file exists to have caught. `world-host.test.ts` proves the
-   * host answers a `pick`, and `useWorldHost.test.ts` proves a world UI asks
-   * one -- and between the two stood a bar that relayed neither, so a crew whose
-   * cap is the chosen ship's hold kept the unbounded metadata the one-shot offer
-   * carried and then timed out. Nothing on either side could see it.
-   */
   const askFromFrame = (overrides: Record<string, unknown> = {}): void => {
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -528,8 +479,6 @@ describe('#227: a dependent pick is re-asked THROUGH this bar, in both direction
       selection: { name: 'crew', choices: [], multiSelect: { min: 1, max: 5 } },
     });
     await wrapper.vm.$nextTick();
-    // THE CAP IS THE POINT: the offer said `{min:1}` with nothing bound, and
-    // this is the frame that carries the five the chosen ship decides.
     expect(posted.at(-1)).toEqual({
       source: WORLD_HOST_SOURCE,
       type: 'world_pick_result',
@@ -564,9 +513,6 @@ describe('#227: a dependent pick is re-asked THROUGH this bar, in both direction
   });
 
   it('relays a second re-ask under its own id, so a changed earlier argument gets its own answer', async () => {
-    // The player clears the ship and picks the other one. Two questions, two
-    // ids: an answer matched by arrival order is the assumption a busy world
-    // breaks, and the bar must not collapse them.
     const wrapper = await open();
     askFromFrame({ requestId: 'wp-2', args: { ship: 'dory' } });
     askFromFrame({ requestId: 'wp-4', args: { ship: 'skiff' } });
@@ -579,9 +525,6 @@ describe('#227: a dependent pick is re-asked THROUGH this bar, in both direction
   });
 
   it('invents no answer of its own when the socket has gone', async () => {
-    // Nothing is fabricated on a dead socket: the frame's own timeout is what
-    // tells the player, and a bar that answered here would be answering for a
-    // world it cannot reach.
     const wrapper = await open();
     const posted = watchFrame(wrapper);
     socket!.drop();
@@ -596,10 +539,6 @@ describe('#227: a dependent pick is re-asked THROUGH this bar, in both direction
 
 describe('#170: one surface, and it is always the bundle\'s own', () => {
   it("frames the bundle's own world.html and says nothing about a second one", async () => {
-    // There used to be a warning here for a project with no `world.html`, and a
-    // second document to warn about. Both are gone: a world project always has
-    // an entry now, so the dev host frames the same surface production loads
-    // and has nothing to disambiguate.
     const wrapper = await open();
     expect(wrapper.text()).not.toContain('showing the shell');
     expect(wrapper.find('iframe').attributes('src')).toBe('/__boardsmith-world');
@@ -608,27 +547,12 @@ describe('#170: one surface, and it is always the bundle\'s own', () => {
 });
 
 describe('#245, #250: offers survive the handshake in either order, and retire with their state', () => {
-  /**
-   * The defect this block exists to have caught. In r77 the offers left
-   * `world_state` for a frame of their own, and this bar retained only the
-   * state -- so an offer set delivered in the second between the socket opening
-   * and the frame's `useWorldHost.start()` installing its listener was relayed
-   * into a window that was not listening yet and then forgotten. Every action
-   * control stayed disabled for the life of the page, because a world that has
-   * stopped moving never sends a second set.
-   */
   const ready = (): void => {
     window.dispatchEvent(
       new MessageEvent('message', { source: document.querySelector('iframe')!.contentWindow, data: { source: WORLD_UI_SOURCE, type: 'world_ready' } }),
     );
   };
 
-  /**
-   * Push `delivered` down the socket, then do the thing that should make the
-   * bar speak to the frame, and report ONLY what that thing produced -- which
-   * is the whole question here, since every one of these frames was already
-   * relayed once on arrival.
-   */
   async function whatTheFrameGetsFrom(
     wrapper: VueWrapper,
     posted: Array<Record<string, unknown>>,
@@ -640,17 +564,9 @@ describe('#245, #250: offers survive the handshake in either order, and retire w
     const before = posted.length;
     await trigger();
     await wrapper.vm.$nextTick();
-    // Every load also carries the safe areas (#1611), which are not what this asks about.
     return posted.slice(before).map((message) => message.type as string).filter((type) => type !== 'safe_area');
   }
 
-  /**
-   * What a REMOUNTED frame is replayed, after `delivered` and a readiness
-   * handshake the first document already had.
-   *
-   * The remount is what makes a retained set matter: the frame that comes back
-   * has been told nothing, and a quiet world will not tell it either.
-   */
   async function whatARemountGets(
     wrapper: VueWrapper,
     posted: Array<Record<string, unknown>>,
@@ -667,8 +583,7 @@ describe('#245, #250: offers survive the handshake in either order, and retire w
   it('replays the state AND THEN the matching offers to a frame that was not listening yet', async () => {
     const wrapper = await open();
     const posted = watchFrame(wrapper);
-    // STATE FIRST, OFFERS SECOND: `useWorldHost` applies an offer set only
-    // against the state it is showing, so offers that arrive first are dropped.
+    // State first, offers second: useWorldHost applies offers only against the state it shows, and drops early ones.
     expect(
       await whatTheFrameGetsFrom(wrapper, posted, [
         stateFrame({ revision: 7 }),
@@ -698,10 +613,6 @@ describe('#245, #250: offers survive the handshake in either order, and retire w
   it('never replays an offer set the world has moved past', async () => {
     const wrapper = await open();
     const posted = watchFrame(wrapper);
-    // The world commits, and the state for it arrives before its offers do.
-    // Only the state is replayed: a panel drawn from the retired set would
-    // invite presses the world is bound to refuse, which is the same lie one
-    // layer up.
     expect(
       await whatTheFrameGetsFrom(wrapper, posted, [
         stateFrame({ revision: 7 }),
@@ -714,8 +625,7 @@ describe('#245, #250: offers survive the handshake in either order, and retire w
   });
 
   it('retires the offers when the same state comes back under another seat', async () => {
-    // A seat switch re-pushes the state without the world having moved, so the
-    // revision alone does not say the offers are still this player's.
+    // A seat switch re-pushes the state without the world moving, so the revision alone does not vouch for the offers.
     const wrapper = await open();
     expect(
       await whatTheFrameGetsFrom(wrapper, watchFrame(wrapper), [
@@ -727,18 +637,8 @@ describe('#245, #250: offers survive the handshake in either order, and retire w
     wrapper.unmount();
   });
 
-  /**
-   * #250: A SET THAT ARRIVED BEFORE ANY STATE IS STILL THIS WORLD'S OFFERS.
-   *
-   * #245 retained only what the state on screen vouched for, so an offers frame
-   * that reached this bar before the `world_state` of its own push was relayed
-   * once and then forgotten. The frame that remounted afterwards -- a Vite
-   * reload, a reconnect -- was replayed a view with no verbs in it, and a quiet
-   * world never sends a second set.
-   */
   it('replays a set that arrived before the state of its own push', async () => {
     const wrapper = await open();
-    // OFFERS FIRST, STATE SECOND -- the ordering #250 is about.
     expect(
       await whatARemountGets(wrapper, watchFrame(wrapper), [
         offersFrame({ revision: 7 }),
@@ -749,8 +649,6 @@ describe('#245, #250: offers survive the handshake in either order, and retire w
   });
 
   it('retires a set that arrived first once the world moves past it', async () => {
-    // Holding an unvouched-for set is not trusting it: the state that follows
-    // still decides, and a different revision retires it exactly as before.
     const wrapper = await open();
     expect(
       await whatTheFrameGetsFrom(wrapper, watchFrame(wrapper), [
@@ -762,8 +660,6 @@ describe('#245, #250: offers survive the handshake in either order, and retire w
   });
 
   it('retires a set that arrived first when the seat that follows changes again', async () => {
-    // The first state frame at the same revision BINDS the seat; a later one
-    // under another seat retires the set, which is #245's rule unchanged.
     const wrapper = await open();
     expect(
       await whatTheFrameGetsFrom(wrapper, watchFrame(wrapper), [
@@ -810,11 +706,6 @@ describe('#379: while a saved rules edit is building', () => {
   });
 });
 
-/**
- * #607: the world bar is drawn in `--bsg-*` tokens, like the table's dev chrome,
- * so this page has to install them itself. Without them every colour on the bar
- * resolves to nothing and the chrome renders unstyled.
- */
 describe('#607: the world bar has tokens to be drawn in', () => {
   it('emits the theme on mount, as the table dev host does', async () => {
     document.getElementById('bsg-tokens')?.remove();
@@ -827,7 +718,6 @@ describe('#607: the world bar has tokens to be drawn in', () => {
 });
 
 describe('#1611: the world frame is sent its safe areas, as a production host sends them', () => {
-  /** The frame's box changed: what a rotation, or the bar growing a notice, does. */
   let resized: () => void = () => {};
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class {
@@ -842,11 +732,10 @@ describe('#1611: the world frame is sent its safe areas, as a production host se
     const wrapper = await open();
     const posted = watchFrame(wrapper);
     const safeAreas = () => posted.filter((message) => message.type === 'safe_area');
-    // jsdom lays nothing out, so the frame sits at 0,0 with no size: the page's top and left insets fall wholly over it.
+    // jsdom lays nothing out, so the frame sits at 0,0 with no size: the page's top and left insets fall over it.
     const probe = document.querySelector<HTMLElement>('.bsg-safe-area-probe')!;
     probe.style.padding = '47px 0px 34px 10px';
 
-    // A load is not a listener: the frame may mount its shell after it.
     await wrapper.find('iframe').trigger('load');
     expect(safeAreas()).toEqual([]);
     window.dispatchEvent(new MessageEvent('message', {

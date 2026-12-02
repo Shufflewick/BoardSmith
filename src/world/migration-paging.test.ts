@@ -1,21 +1,3 @@
-/**
- * ShufflewickPub #402: A MIGRATION THAT NEED NOT SEE EVERY ROOT MAY BE PAGED.
- *
- * #379 made a migration ONE call carrying the whole world, so `finalize` could
- * derive one root's value from another in either direction. The cost is that
- * every migration pays for that guarantee: the platform reads and parses every
- * root, sends them in one body, adopts the entire world in the child, and
- * serialises them all back -- inside one deadline. At 500 seats that does not
- * finish, which is #393, and the feature fails on exactly the worlds it exists
- * for.
- *
- * THE DECLARATION ALREADY EXISTED and nobody had noticed: `partition`
- * transforms one root and needs no other, `create` needs the NAMES that are
- * taken rather than their bytes, and `finalize` is the only hook that needs
- * every root resident. So the presence of `finalize` is the whole answer to
- * "may this be paged", and an author who writes none pages without saying
- * anything.
- */
 import type { DeclaredNoticeBox } from "./notices.js";
 import { describe, expect, it } from "vitest";
 import { Game, Space, type GameElement, type GameOptions } from "../engine/index.js";
@@ -26,8 +8,6 @@ import { storedWorld, worldOptions } from "./stored-world.test-helper.js";
 import type { DeclaredSeatActivityStamp, StoredPartition } from "./contract.js";
 import { leaveNothing } from "./departure.test-helper.js";
 
-/** A SEAT'S ARRIVAL, as a declaration is told when it is happening (#271).
- *  The clock's road passes its whole occurrence instead. */
 const arrival = (now: number) => ({ kind: "arrival", now }) as const;
 
 
@@ -48,7 +28,6 @@ const read = worldAction<Demo>("read")
   .needs(() => ["a"])
   .execute(() => {});
 
-/** A command that WRITES, so a world's life after a migration can be driven. */
 const poke = worldAction<Demo>("poke")
   .needs(() => ["a"])
   .execute((_args, ctx) => {
@@ -78,13 +57,8 @@ function bundle(migration: Record<string, unknown> | undefined, stateVersion: nu
 const options = (definition: WorldRunnerOptions["definition"], nextElementId?: number) =>
   worldOptions(definition, "pages", nextElementId);
 
-/** Genesis, as the host stores it. */
 const stored = () => storedWorld(bundle(undefined, 1), "pages");
 
-/** The migration every case below that does not care WHAT changed runs: one
- *  root, transformed from itself alone, which is the independently pageable
- *  shape. Shared so that "a page" and "the whole world" differ in the call
- *  rather than in the setup. */
 const BUMPING = {
   from: 1,
   partition: (element: Room) => {
@@ -92,15 +66,10 @@ const BUMPING = {
   },
 };
 
-/** A runner for one migration over a world already stored. */
 const runnerFor = (migration: Record<string, unknown>, nextElementId: number) =>
   createWorld(options(bundle(migration, 2), nextElementId)).runner;
 
 describe("#402 — whether a migration may be run a page at a time", () => {
-  // WHICH MIGRATIONS MAY BE PAGED is now `migrationShape()`, which tells all
-  // three shapes apart rather than the two a boolean could -- see the #449
-  // block below for the whole answer.
-
   it("transforms only the roots the page was handed, and answers only those", async () => {
     const world = await stored();
     const runner = runnerFor(BUMPING, world.nextElementId);
@@ -115,8 +84,6 @@ describe("#402 — whether a migration may be run a page at a time", () => {
 
     expect(Object.keys(answer.partitions).sort()).toEqual(["a", "b"]);
     expect(JSON.parse(answer.partitions.a!).attributes.tally).toBe(1);
-    // The roots this page never saw are not in the answer, so a host cannot
-    // write bytes for a root it did not migrate.
     expect(answer.partitions.c).toBeUndefined();
   });
 
@@ -146,8 +113,6 @@ describe("#402 — whether a migration may be run a page at a time", () => {
   });
 
   it("REFUSES to page a migration whose `finalize` needs the whole world", async () => {
-    // Loud rather than silent: paging one would run `finalize` against a world
-    // that is half migrated, which is the ordering #379 exists to remove.
     const world = await stored();
     const runner = runnerFor({ from: 1, finalize: () => {} }, world.nextElementId);
 
@@ -160,7 +125,6 @@ describe("#402 — whether a migration may be run a page at a time", () => {
   });
 
   it("still migrates the whole world in one call when nothing pages it", async () => {
-    // The unchanged road, and every existing world takes it.
     const world = await stored();
     const answer = await runnerFor(BUMPING, world.nextElementId).migrateAll(world.rows, {
       from: 1,
@@ -171,8 +135,6 @@ describe("#402 — whether a migration may be run a page at a time", () => {
   });
 });
 
-/** One migration, run a page at a time and evicted page by page, which is what
- *  paging exists to make possible (ShufflewickPub #407). */
 async function migrateInPages(
   runner: ReturnType<typeof createWorld>["runner"],
   rows: Record<string, StoredPartition>,
@@ -191,9 +153,7 @@ async function migrateInPages(
     for (const [name, json] of Object.entries(answer.partitions)) {
       after[name] = { parentId: rows[name]!.parentId, json: JSON.parse(json) };
     }
-    // THE LINE THE PLATFORM COULD NOT WRITE (#407). Without it a child that
-    // serves ten pages holds the whole world resident by the tenth, which is
-    // the exact cost paging exists to remove.
+    // Without this evict, a child serving many pages holds the whole world resident by the last one (#407).
     runner.evict(page);
   }
   return after;
@@ -204,8 +164,7 @@ const STAMP = {
   allowance: { unkeyed: 0, keys: [] as readonly string[], worldPending: 0 },
   presence: [1] as readonly number[],
   activity: null,
-  // EMPTY, ALWAYS, on a seat's road (#423): a seated verb may declare no
-  // activity round, so there is nothing honest to hand its handler.
+  // Always empty on a seat's road: a seated verb may declare no activity round (#423).
   declaredActivity: [] as readonly DeclaredSeatActivityStamp[],
   declaredNotices: [] as readonly DeclaredNoticeBox[],
 };
@@ -213,8 +172,6 @@ const STAMP = {
 describe("#407 — a migrated page may be let go of", () => {
   const migrating = (nextElementId: number) => runnerFor(BUMPING, nextElementId);
 
-  /** The world's next command after the migration, and the roots it dirtied --
-   *  which is the only thing a touch-mark left behind would change. */
   const pokeDirty = async (
     runner: ReturnType<typeof migrating>,
     resident: Record<string, StoredPartition>,
@@ -235,16 +192,10 @@ describe("#407 — a migrated page may be let go of", () => {
     ]);
     expect(JSON.parse(JSON.stringify(after.d!.json)).attributes.tally).toBe(1);
 
-    // ONLY the room the command named. A touch-mark left behind by the
-    // migration would either refuse this command outright or checkpoint a
-    // partition nothing wrote.
     expect(await pokeDirty(runner, { a: after.a! })).toEqual(["a"]);
   });
 
   it("lets a WHOLE-WORLD migration's roots be evicted afterwards too", async () => {
-    // The same mark on the road every migration takes today. Nothing evicts
-    // during that migration, so it has never refused -- but a world that lets
-    // go of a cold room an hour later is refusing on a mark the migration left.
     const world = await stored();
     const runner = migrating(world.nextElementId);
     await runner.migrateAll(world.rows, { from: 1, to: 2 });
@@ -254,20 +205,6 @@ describe("#407 — a migrated page may be let go of", () => {
   });
 });
 
-/**
- * ShufflewickPub #449: A CROSS-ROOT MIGRATION THAT NEVER HOLDS THE WORLD.
- *
- * `finalize` derives one root's value from another by having every root
- * resident at once, and a host with a measured memory ceiling cannot grant
- * that to a world of 662 roots and 4.5 MB -- so the one migration shape #379
- * was opened for was the one shape a real world could not run.
- *
- * The facts a cross-root migration needs are not the roots; they are what the
- * roots ADD UP TO. So `survey` folds the whole world into a BOUNDED digest one
- * page at a time, and only then does anything transform: every write is a pure
- * function of (that root, the completed digest), the fold finished before the
- * first write, and residency never exceeds one page.
- */
 class Sums extends Space<Ledger> {
   seed = 0;
   derived = 0;
@@ -281,8 +218,6 @@ class Ledger extends Game<Ledger> {
   }
 }
 
-/** What each root is worth before the migration, so one root's new value can
- *  be seen to depend on ANOTHER root's persisted value. */
 const SEEDS: Record<string, number> = { a: 1, b: 2, c: 4, d: 8 };
 
 type Digest = { readonly total: number; readonly names: readonly string[] };
@@ -314,8 +249,6 @@ function ledger(migration: Record<string, unknown> | undefined, stateVersion: nu
   } as WorldRunnerOptions["definition"];
 }
 
-/** The one migration every case below runs: each root's new value is the whole
- *  world's total, which is a fact no single root holds. */
 const CROSS_ROOT = {
   from: 1,
   survey: {
@@ -334,14 +267,6 @@ const CROSS_ROOT = {
 
 const storedLedger = () => storedWorld(ledger(undefined, 1), "pages");
 
-/**
- * ONE BOUNDED MIGRATION, DRIVEN THE WAY A HOST MUST DRIVE IT.
- *
- * Survey every page, carrying the digest ACROSS CALLS AS BYTES because that is
- * what a host persists between wakes; then transform every page against the
- * completed digest. A fresh runner per call, so nothing survives in the child
- * but what the host handed back in.
- */
 async function migrateBounded(
   rows: Record<string, StoredPartition>,
   nextElementId: number,
@@ -394,12 +319,9 @@ async function migrateBounded(
   return { after, created, digest: digest! };
 }
 
-/** A runner for one bounded migration over a world already stored. */
 const ledgerRunner = (migration: Record<string, unknown>, nextElementId: number) =>
   createWorld(options(ledger(migration, 2), nextElementId)).runner;
 
-/** One paged call of the shared cross-root migration, which is what every
- *  refusal below differs from by exactly one field. */
 const onePage = (
   world: { rows: Record<string, StoredPartition>; nextElementId: number },
   ctx: Partial<Parameters<ReturnType<typeof ledgerRunner>["migrateAll"]>[1]>,
@@ -415,9 +337,6 @@ const attributesOf = (row: StoredPartition) =>
 
 describe("#449 — a bounded cross-root migration", () => {
   it("derives the FIRST root's value from a LATER root, in either page order", async () => {
-    // #379's acceptance regression, on the bounded path: `a`'s new value is a
-    // function of `b`, `c` and `d`'s persisted values, and the fold finished
-    // before a single write, so no order can change the answer.
     const world = await storedLedger();
 
     const forwards = await migrateBounded(world.rows, world.nextElementId, [
@@ -465,8 +384,6 @@ describe("#449 — a bounded cross-root migration", () => {
   });
 
   it("writes NOTHING on a survey pass", async () => {
-    // The pass that reads the world may not touch it, or the "bounded" promise
-    // would be a half-migrated world held across a host's wakes.
     const world = await storedLedger();
     const answer = await ledgerRunner(
       { ...CROSS_ROOT, create: (game: Game) => ({ totals: game.create(Sums, "totals") }) },
@@ -482,14 +399,10 @@ describe("#449 — a bounded cross-root migration", () => {
   });
 
   it("carries the digest between calls as BYTES, unchanged", async () => {
-    // The host persists it between wakes, so what a later call is handed is
-    // what JSON preserved and nothing else.
     const world = await storedLedger();
     const run = await migrateBounded(world.rows, world.nextElementId, [["a"], ["b"], ["c"], ["d"]]);
 
     expect(JSON.parse(run.digest)).toEqual({ total: 15, names: [...ROOMS] });
-    // Four survey pages and one page at a time still reaches the same world as
-    // two pages did, because the digest is the only thing that crossed.
     const paired = await migrateBounded(world.rows, world.nextElementId, [["a", "b"], ["c", "d"]]);
     expect(attributesOf(run.after.a!)).toEqual(attributesOf(paired.after.a!));
   });
@@ -542,8 +455,6 @@ describe("#449 — a bounded cross-root migration", () => {
   });
 
   it("REFUSES a transform pass that was handed no digest", async () => {
-    // Transforming against an incomplete world is the exact bug the fold
-    // exists to remove, so the absence is loud rather than a fresh `initial()`.
     const world = await storedLedger();
 
     await expect(onePage(world, { pass: "transform" })).rejects.toThrow(/survey pass/);
@@ -556,8 +467,6 @@ describe("#449 — a bounded cross-root migration", () => {
   });
 
   it("still migrates a survey migration in ONE call for a world small enough", async () => {
-    // A bounded migration is not a paged-only one: handed the whole world, the
-    // fold and the transform are the same call.
     const world = await storedLedger();
     const answer = await ledgerRunner(CROSS_ROOT, world.nextElementId).migrateAll(world.rows, {
       from: 1,
@@ -586,30 +495,9 @@ describe("#449 — what SHAPE a migration is, so a host knows how to run it", ()
   });
 });
 
-/**
- * BoardSmith #246: A PAGE MAY EMIT NEW DURABLE ROOTS OF ITS OWN.
- *
- * #449 made the FACTS a cross-root migration reads bounded. What stayed
- * unbounded was the OUTPUT: `create` is the only hook whose answer becomes a
- * durable root, it runs once, on the final transform page, and by then every
- * earlier source root has been serialized and let go of. So the one upgrade a
- * grown world actually needs -- "every owner in this 500-root world becomes a header
- * plus five inventory pages" -- had nowhere to be written, because the payload
- * that has to move into those pages is only resident while its own source root
- * is.
- *
- * `derive` is that missing door: per source root, on the page that holds it,
- * handed the root exactly as stored and answering the new roots it splits into.
- * And an allocation made in `partition` and never answered is now a refusal
- * naming what would have been discarded, rather than a migrated header pointing
- * at roots that never reached storage.
- */
 class Vault extends Space<Estate> {
-  /** The payload that must MOVE into the roots this root splits into. */
   items: number[] = [];
-  /** The header's references to the roots it split into. */
   pages: string[] = [];
-  /** A charge applied exactly once, so a resumed run can be seen not to repeat it. */
   charge = 0;
 }
 
@@ -620,8 +508,6 @@ class Estate extends Game<Estate> {
   }
 }
 
-/** Two source roots with DIFFERENT payload sizes, so each splits into a
- *  different number of pages and "multiple" is more than a coincidence. */
 const HOLDINGS: Record<string, readonly number[]> = {
   "owner-1": [11, 12, 13, 14],
   "owner-2": [21, 22, 23, 24, 25, 26],
@@ -658,9 +544,6 @@ function estate(migration: Record<string, unknown> | undefined, stateVersion: nu
   } as WorldRunnerOptions["definition"];
 }
 
-/** The split every case below runs: each owner keeps its identity as a HEADER
- *  and its payload moves into two-item pages it answers, while the digest
- *  carries counts and no payload at all. */
 const FAN_OUT = {
   from: 1,
   survey: {
@@ -682,14 +565,11 @@ const FAN_OUT = {
       const pageName = `${ctx.name}/page-${at / 2}`;
       const page = element.game.create(Vault, pageName);
       page.items = element.items.slice(at, at + 2);
-      // ONE charge per page, applied where the payload is, so a resumed run
-      // that created a page twice would be visible as a doubled total.
+      // One charge per page, so a resumed run that created a page twice shows as a doubled total.
       page.charge = 1;
       built[pageName] = page;
       names.push(pageName);
     }
-    // THE PAYLOAD LEAVES THE HEADER. This is the whole of the capability: it
-    // can only be written while the source root's own bytes are resident.
     element.items = [];
     element.pages = names;
     element.charge = ctx.digest.owners;
@@ -699,23 +579,17 @@ const FAN_OUT = {
 
 const storedEstate = (): Promise<StoredEstate> => storedWorld(estate(undefined, 1), "pages");
 
-/** What a host holds after a page's transaction lands: the bytes it wrote, the
- *  allocation stamp those bytes were minted under, and the names it now knows
- *  are taken. */
 interface Landed {
   rows: Record<string, StoredPartition>;
   nextElementId: number;
   digest: string;
 }
 
-/** What a host sends the child for one page of one source world. */
 type StoredEstate = { rows: Record<string, StoredPartition>; nextElementId: number };
 
 const bodyOf = (world: StoredEstate, names: readonly string[]): Record<string, StoredPartition> =>
   Object.fromEntries(names.map((name) => [name, world.rows[name]!]));
 
-/** Every page folded in, on a fresh runner each time, the digest crossing as
- *  bytes because that is what a host persists between wakes. */
 async function surveyEvery(
   definition: WorldRunnerOptions["definition"],
   world: StoredEstate,
@@ -737,8 +611,6 @@ async function surveyEvery(
   return digest!;
 }
 
-/** One page's transaction, landed: the bytes, the roots it derived or created,
- *  and the allocation stamp they were minted under, all together. */
 function keep(landed: Landed, world: StoredEstate, answer: WorldMigrated): void {
   for (const [name, json] of Object.entries(answer.partitions)) {
     landed.rows[name] = { parentId: world.rows[name]!.parentId, json: JSON.parse(json) };
@@ -747,19 +619,6 @@ function keep(landed: Landed, world: StoredEstate, answer: WorldMigrated): void 
   landed.nextElementId = answer.nextElementId;
 }
 
-/**
- * ONE FAN-OUT MIGRATION, DRIVEN THE WAY A HOST MUST DRIVE ONE.
- *
- * A FRESH RUNNER per call, the digest carried as bytes, the allocation stamp
- * carried forward from each answer, and every root a landed page created added
- * to `allNames` -- because that is the host's own knowledge and it is what a
- * second attempt at a landed page has to collide with.
- *
- * `failAt` is the injected failure: a page whose transaction is thrown out
- * before anything of it is kept, which is the only rollback a forward-only
- * resume has. `from` and `firstPage` are the resume itself, and `stopAfter` is
- * the host that stopped partway with everything before it landed.
- */
 async function fanOut(
   world: StoredEstate,
   pages: readonly (readonly string[])[],
@@ -792,9 +651,6 @@ async function fanOut(
       runCreate: index === pages.length - 1,
       digest: landed.digest,
     });
-    // THE INJECTED FAILURE, exactly where a host's own transaction would fail:
-    // the answer is thrown away whole, so nothing of this page is kept and the
-    // stamp does not advance either.
     if (index === opts.failAt) throw new Error(`host lost page ${index}`);
     keep(landed, world, answer);
   }
@@ -804,7 +660,6 @@ async function fanOut(
 const attrs = (row: StoredPartition) =>
   (JSON.parse(JSON.stringify(row.json)) as { attributes: Record<string, unknown> }).attributes;
 
-/** Every element id in a stored subtree, so "no duplicate ids" is measurable. */
 function idsIn(row: StoredPartition): number[] {
   const walk = (node: { _id?: number; children?: unknown[] }): number[] => [
     ...(node._id === undefined ? [] : [node._id]),
@@ -828,13 +683,10 @@ describe("#246 — a transform page emits the roots its own source root splits i
       "owner-2/page-1",
       "owner-2/page-2",
     ]);
-    // The header kept its identity and lost its payload; the payload is in the
-    // pages, which is the move that could only happen while it was resident.
     expect(attrs(landed.rows["owner-1"]!).items).toEqual([]);
     expect(attrs(landed.rows["owner-1"]!).pages).toEqual(["owner-1/page-0", "owner-1/page-1"]);
     expect(attrs(landed.rows["owner-1/page-1"]!).items).toEqual([13, 14]);
     expect(attrs(landed.rows["owner-2/page-2"]!).items).toEqual([25, 26]);
-    // The digest carried counts and no payload at all.
     expect(JSON.parse(landed.digest)).toEqual({ owners: 2, items: 10 });
     expect(landed.digest).not.toMatch(/13|25/);
   });
@@ -870,7 +722,6 @@ describe("#246 — a transform page emits the roots its own source root splits i
       (total, row) => total + (attrs(row).charge as number),
       0,
     );
-    // Five pages, one charge each, plus two headers stamped with the owner count.
     expect(charged).toBe(5 + 2 * 2);
   });
 
@@ -878,11 +729,8 @@ describe("#246 — a transform page emits the roots its own source root splits i
     const world = await storedEstate();
     const pages = [["owner-1"], ["owner-2"], ["ledgerbook"]];
 
-    // The run that loses page 1's transaction: page 0 landed, nothing of page 1
-    // was kept, and the stamp did not advance past it.
     await expect(fanOut(world, pages, { failAt: 1 })).rejects.toThrow(/host lost page 1/);
 
-    // What the host holds at that point, and the forward-only resume from it.
     const kept = await fanOut(world, pages, { stopAfter: 0 });
     const finished = await fanOut(world, pages, { from: kept, firstPage: 1 });
 
@@ -896,9 +744,6 @@ describe("#246 — a transform page emits the roots its own source root splits i
   });
 
   it("REFUSES a page that would re-derive roots a landed page already stored", async () => {
-    // The forward-only policy's own guard: a host that re-sent a page it had
-    // already committed would mint a second copy of every page that root split
-    // into, so the name it already holds is the refusal.
     const world = await storedEstate();
     const pages = [["owner-1"], ["owner-2"], ["ledgerbook"]];
     const kept = await fanOut(world, pages, { stopAfter: 0 });
@@ -961,9 +806,6 @@ describe("#246 — a transform page emits the roots its own source root splits i
   });
 
   it("lets a page AND the roots it derived be evicted, and answers the next command", async () => {
-    // #407 on the fan-out road: the derived roots are partitions the engine
-    // invented, so a baseline it forgot for one of them would leave a mark the
-    // world's next command could not name -- and refuse, for good.
     const world = await storedEstate();
     const runner = createWorld(options(estate(FAN_OUT, 2), world.nextElementId)).runner;
     const survey = await runner.migrateAll(world.rows, { from: 1, to: 2, allNames: [...SOURCES], pass: "survey" });
@@ -1006,9 +848,6 @@ describe("#246 — an allocation a hook never answered is refused, not discarded
     createWorld(options(estate(migration, 2), nextElementId)).runner;
 
   it("REFUSES a `partition` hook that allocated a top-level root, naming it", async () => {
-    // The whole reason this issue exists: the header was rewritten to point at
-    // roots the answer silently omitted, so a host stored a reference to bytes
-    // that never existed.
     const world = await storedEstate();
 
     await expect(
@@ -1063,8 +902,6 @@ describe("#246 — an allocation a hook never answered is refused, not discarded
   });
 
   it("allows a hook to allocate INTO the root it was handed", async () => {
-    // The legitimate case the refusal must not catch: an element created and
-    // then placed inside the partition's own subtree is that partition's bytes.
     const world = await storedEstate();
     const answer = await runnerFor246(
       {
@@ -1080,27 +917,12 @@ describe("#246 — an allocation a hook never answered is refused, not discarded
   });
 });
 
-/**
- * BoardSmith #255: THE CARRIED DIGEST IS INPUT, AND INPUT IS CHECKED.
- *
- * A survey pass measures the digest it just folded, and an unpaged transform
- * folds and measures in the same call. A PAGED transform folds neither: its
- * digest arrives as bytes a host persisted between wakes, and those bytes were
- * taken on trust -- so a world could be handed a digest larger than the
- * author's own `survey.maxBytes` AND larger than the host's, and run `derive`,
- * `partition` and `create` against it. The ceilings are the whole of the
- * bounded-memory promise, so they are met on the way IN as well as on the way
- * out, by the one measurement both paths share.
- */
 describe("#255 — a carried digest past either ceiling is refused before any hook", () => {
   type Blob = { readonly text: string };
 
-  /** A digest of EXACTLY `bytes` UTF-8 bytes, so a ceiling can be sat on as
-   *  well as passed. `{"text":"…"}` is eleven bytes of frame. */
+  // {"text":"..."} is eleven bytes of frame around the repeated text.
   const digestOf = (bytes: number): string => JSON.stringify({ text: "x".repeat(bytes - 11) });
 
-  /** The migration every case runs: it folds nothing of its own, so the only
-   *  digest in play is the one the host carried in, and each hook says it ran. */
   const carrying = (maxBytes: number, ran: string[]) => ({
     from: 1,
     survey: {
@@ -1121,8 +943,6 @@ describe("#255 — a carried digest past either ceiling is refused before any ho
     },
   });
 
-  /** A cold transform page, the way a host resumes one: a fresh runner, one
-   *  page of bytes, and the digest carried in as bytes of a stated size. */
   const resume = async (
     authorMax: number,
     hostMax: number,
@@ -1156,9 +976,6 @@ describe("#255 — a carried digest past either ceiling is refused before any ho
       whose: /this migration declares in `survey\.maxBytes`/,
     },
     {
-      // A host that lowered its ceiling since the digest was persisted is the
-      // reason this is checked on the way in at all: the author's number was
-      // met when the fold ran, and THIS wake's number is the one that binds.
       label: "the HOST's lower ceiling, naming whose it was",
       authorMax: 1_024,
       hostMax: 32,
@@ -1199,8 +1016,6 @@ describe("#255 — a carried digest past either ceiling is refused before any ho
   });
 
   it("leaves a normal paged run, and the bytes it carries, exactly as they were", async () => {
-    // The check is on the input, not on the value: the same four-page run still
-    // folds to the same digest and writes the same world.
     const world = await storedLedger();
     const run = await migrateBounded(world.rows, world.nextElementId, [["a"], ["b"], ["c"], ["d"]]);
 

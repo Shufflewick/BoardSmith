@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * BROWSING HISTORY CANCELS THE PICK IN PROGRESS (#553).
- *
- * While the debug panel shows history, the board and the Action Panel are
- * handed no actions and no turn (#516, #520), and the controller refuses every
- * commit. A pick the player had already started stayed open on both anyway:
- * the panel still asked for it beside a past board. Entering history cancels
- * it, as the panel's own Cancel button does, so the panel and a custom board
- * agree; returning to the live position offers the action again. An action
- * the server already holds is the exception: a cancel would reach the live
- * game, so it stays open.
- *
- * Driven on the REAL GameShell with the REAL ActionPanel; the debug panel's own
- * `time-travel` event enters and leaves history.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick, type Ref } from 'vue';
 import { flushPromises } from '@vue/test-utils';
@@ -26,7 +11,6 @@ import {
   mountTableWithDebugPanel,
 } from './GameShell.platform-mount.test-helper.js';
 
-/** A custom board that draws the action the board interaction says is in progress. */
 const PickBoard = defineComponent({
   name: 'PickBoard',
   setup() {
@@ -35,7 +19,6 @@ const PickBoard = defineComponent({
   },
 });
 
-/** Seat 1's only action, `move`, asks one choice, so auto mode starts it and the pick is open. */
 const MOVE_WITH_A_PICK = {
   actionMetadata: {
     move: {
@@ -82,11 +65,6 @@ describe('GameShell cancels the pick in progress while viewing history (#553)', 
     wrapper.unmount();
   });
 
-  /**
-   * A follow-up the server already holds for this seat is open on the server,
-   * not only on this page: a cancel would reach the LIVE game and throw the
-   * chain away for good. Browsing history must leave it alone.
-   */
   it('leaves a server-held follow-up open, sends no cancel, and still has it on return', async () => {
     const { wrapper, debugPanel, posted, controller } = await mountWithHeldFollowUp();
     const ops = () => posted.map((message) => (message as { op?: string }).op);
@@ -103,12 +81,6 @@ describe('GameShell cancels the pick in progress while viewing history (#553)', 
     wrapper.unmount();
   });
 
-  /**
-   * The held pick stays open in the controller, but neither the Action Panel
-   * nor the board shows it beside a past board (#584): both read
-   * isViewingHistory and draw no open action while it is set, and draw it again
-   * on return. Nothing is cancelled, so nothing reaches the live game.
-   */
   it('shows a server-held follow-up on neither the Action Panel nor the board in history, and again on return', async () => {
     const { wrapper, debugPanel, posted, controller } = await mountWithHeldFollowUp();
     const panel = () => wrapper.findComponent(ActionPanel);
@@ -134,7 +106,6 @@ describe('GameShell cancels the pick in progress while viewing history (#553)', 
     wrapper.unmount();
   });
 
-  /** The panel hides the held follow-up in history, so its help has no "?" to toggle there (#1455). */
   it('offers Show action help for a server-held follow-up\'s help only while its "?" is drawn', async () => {
     const { wrapper, debugPanel } = await mountWithHeldFollowUp();
     const helpItem = async () => {
@@ -155,10 +126,6 @@ describe('GameShell cancels the pick in progress while viewing history (#553)', 
   });
 });
 
-/**
- * The shell with a follow-up the server holds for seat 1 open in the
- * controller, its choices answered by the host as a live server does.
- */
 async function mountWithHeldFollowUp() {
   const mounted = await mountTableWithDebugPanel(PickBoard, {
     followUp: {
@@ -198,7 +165,6 @@ async function mountWithHeldFollowUp() {
   return { ...mounted, controller };
 }
 
-/** The host's message, as a live server sends it. */
 const fromHost = (data: Record<string, unknown>) =>
   window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { source: 'shufflewick', ...data } }));
 const LOOT = {
@@ -211,7 +177,6 @@ const LOOT = {
     choices: [{ value: 'cave', display: 'Cave' }, { value: 'ruin', display: 'Ruin' }],
   }],
 };
-/** Seat 1's frame with nothing else to do, and the follow-up the server holds, if any. */
 const postSeatState = (followUp: Record<string, unknown> | undefined) => fromHost({
   type: 'game_state',
   view: {
@@ -225,12 +190,10 @@ const postSeatState = (followUp: Record<string, unknown> | undefined) => fromHos
 });
 
 describe('GameShell defers a held follow-up that arrives while viewing history (#585)', () => {
-  /** The shell in history, the server having just handed seat 1 the loot follow-up. */
   async function followUpArrivesInHistory() {
     const { wrapper, debugPanel, posted } = await mountTableWithDebugPanel(PickBoard, MOVE_WITH_A_PICK);
     await flushPromises();
     const controller = (wrapper.vm as unknown as { actionController: { currentAction: Ref<string | null> } }).actionController;
-    // The loot pick's choice fetches: the move pick open at mount fetched its own.
     const fetches = () => posted.filter((message) => {
       const request = message as { op?: string; payload?: { actionName?: string } };
       return request.op === 'resolve_choices' && request.payload?.actionName === 'loot';
@@ -252,7 +215,6 @@ describe('GameShell defers a held follow-up that arrives while viewing history (
     debugPanel.vm.$emit('time-travel', null, null, null);
     await flushPromises();
     expect(controller.currentAction.value).toBe('loot');
-    // Started once: a second start would fetch the pick's choices again.
     expect(fetches()).toHaveLength(1);
     const fetch = fetches()[0] as { requestId: string };
     fromHost({
@@ -285,13 +247,6 @@ describe('GameShell defers a held follow-up that arrives while viewing history (
 describe('GameShell defers a follow-up from an action reply that arrives while viewing history (#586)', () => {
   const LOOT_FOLLOW_UP = { action: 'loot', args: {}, metadata: LOOT };
 
-  /**
-   * Seat 1's only action, `move`, asks nothing, so the shell sends it live as
-   * soon as it is offered. The player enters history before the reply, and the
-   * reply then arrives carrying the loot follow-up. The server holds every
-   * follow-up it offers in the seat's next frame too; `heldFrame` says whether
-   * that frame reaches the page before or after the reply.
-   */
   async function replyArrivesInHistory(heldFrame: 'before' | 'after') {
     const { wrapper, debugPanel, posted } = await mountTableWithDebugPanel(PickBoard, {
       actionMetadata: { move: { name: 'move', prompt: 'Move', selections: [] } },
@@ -319,7 +274,6 @@ describe('GameShell defers a follow-up from an action reply that arrives while v
     expect(fetches()).toHaveLength(0);
     expect(wrapper.findComponent(ActionPanel).text()).not.toContain('Loot which site?');
     expect(wrapper.find('[data-testid="board-pick"]').text()).toBe('none');
-    // The board's auto-start must not try the past board's sole action and toast its refusal (#1342).
     expect(toasts.value.slice(toastsBefore).map((t) => t.message)).toEqual([]);
     return { wrapper, debugPanel, controller, fetches };
   }
@@ -331,7 +285,6 @@ describe('GameShell defers a follow-up from an action reply that arrives while v
       debugPanel.vm.$emit('time-travel', null, null, null);
       await flushPromises();
       expect(controller.currentAction.value).toBe('loot');
-      // Started once: a second start would fetch the pick's choices again.
       expect(fetches()).toHaveLength(1);
       fromHost({
         type: 'server_response',

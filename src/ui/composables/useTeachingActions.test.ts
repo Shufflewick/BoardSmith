@@ -1,12 +1,3 @@
-/**
- * The teaching controls, testable at last (#41).
- *
- * This dispatch lived inside GameShell.vue amongst WebSocket bridging,
- * clipboard, localStorage, lobby joining and platform-mode postMessage, so
- * none of it could be exercised without standing up the whole shell — the
- * project's own signal that the design was wrong. Everything it needs is now
- * passed in, so these are ordinary unit tests.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { ref } from 'vue';
 import { useTeachingActions, type TeachingActionsOptions } from './useTeachingActions.js';
@@ -26,8 +17,6 @@ function harness(overrides: Partial<TeachingActionsOptions> = {}) {
     heatmapPending: ref(null),
     heatmapToggling: ref(false),
     toast: {
-      // The REAL `useToast` shape, now that the option is typed from it:
-      // `show` and `error` both answer the new toast's numeric id.
       show: (text) => { shown.push(text); return 1; },
       error: (text) => { errors.push(text); return 2; },
       remove: (id) => { removed.push(id); },
@@ -103,14 +92,12 @@ describe('heatmap toggle', () => {
 
     await h.handleTeachingAction('heatmap-toggle');
     expect(pendingDuringRequest).toBe(true);
-    // Cleared afterwards so the authoritative broadcast wins, with no flicker.
     expect(heatmapPending.value).toBeNull();
   });
 
   it('ignores a second toggle while one is in flight', async () => {
     const h = harness({ heatmapToggling: ref(true) });
     await h.handleTeachingAction('heatmap-toggle');
-    // Rapid clicks used to race on the stale broadcast and land wrong.
     expect(h.platformRequest).not.toHaveBeenCalled();
   });
 
@@ -154,7 +141,7 @@ describe('every control', () => {
 });
 
 describe('a refusal the host resolves (#859)', () => {
-  // The transport never rejects: a refused op RESOLVES `{ success: false, error }`.
+  // The transport never rejects: a refused op resolves `{ success: false, error }`.
   it('shows the host\'s own reason', async () => {
     const h = harness({
       platformRequest: vi.fn().mockResolvedValue({ success: false, error: 'Cannot hint: seat 2 is not awaiting input' }),

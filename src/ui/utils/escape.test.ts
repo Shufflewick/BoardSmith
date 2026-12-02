@@ -6,7 +6,7 @@ const sources = import.meta.glob<string>(
   { query: '?raw', import: 'default', eager: true },
 );
 
-// #1524: a game listening page-wide skips a handled Escape, so every Escape BoardSmith acts on goes through handleEscape.
+// A game listening page-wide skips a handled Escape, so every Escape BoardSmith acts on goes through handleEscape (#1524).
 it('no UI or dev host source reads the Escape key except through handleEscape', () => {
   const readers = Object.entries(sources)
     .filter(([path, text]) => !path.endsWith('/src/ui/utils/escape.ts') && /['"]Escape['"]|@key(?:down|up)\.esc/.test(text))

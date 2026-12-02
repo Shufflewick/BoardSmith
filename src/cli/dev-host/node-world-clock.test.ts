@@ -1,15 +1,4 @@
-/**
- * #197: A LONG WAIT IS A WAIT, NOT A SPIN.
- *
- * Node rewrites any `setTimeout` delay past 2,147,483,647 ms to 1 ms, so a
- * world whose next event is a 180-day season end used to wake the host every
- * millisecond and warn on stderr every time. Every fact below is one sentence
- * of that ticket: no native arm may exceed the maximum, nothing fires before
- * its deadline, and a long wait can still be replaced or cancelled.
- *
- * Fake timers, because the point is what gets ARMED -- and the delays are
- * observed directly, since a fake timer has no 32-bit limit to trip over.
- */
+// Node turns a setTimeout delay over 2,147,483,647 ms into 1 ms; fake timers lack that limit (#197).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createNodeWorldClock, NATIVE_TIMER_MAX_MS } from './node-world-clock.js';
@@ -61,15 +50,12 @@ describe('the local world host clock', () => {
     const fire = vi.fn();
     createNodeWorldClock().arm(SEASON_MS, fire);
 
-    // Wake through the whole season in one-day steps. Nothing may fire early,
-    // and no single native arm may exceed what Node can hold.
     for (let elapsed = 0; elapsed < SEASON_MS; elapsed += DAY_MS) {
       vi.advanceTimersByTime(DAY_MS);
       expect(armed.every((delay) => delay <= NATIVE_TIMER_MAX_MS)).toBe(true);
       if (elapsed + DAY_MS < SEASON_MS) expect(fire).not.toHaveBeenCalled();
     }
     expect(fire).toHaveBeenCalledTimes(1);
-    // A chain, not a flood: a 180-day wait costs a handful of arms.
     expect(armed.length).toBeLessThanOrEqual(10);
   });
 

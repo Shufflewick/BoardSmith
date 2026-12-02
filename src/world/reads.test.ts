@@ -1,8 +1,3 @@
-// A WORLD ACTION CAN LOAD PARTITIONS READ-ONLY (#1334).
-//
-// `.needs()` loads a partition the action may write, so it is reported dirty
-// and saved whether or not it changed. `.reads()` loads one the action only
-// looks at: it is never reported dirty, and a write to it refuses the command.
 import { describe, expect, it } from "vitest";
 import { Piece } from "../engine/index.js";
 import { worldAction, worldClockAction } from "./action.js";
@@ -21,7 +16,6 @@ import {
 
 class Shed extends Piece<VillageFixture> {}
 
-/** Reads both neighbours' standing timber, and writes only the seat's own holding. */
 const survey = worldAction<VillageFixture>("survey")
   .needs(({ player }) => [holdingPartition(player.seat)])
   .reads(({ player }) => neighboursOf(player.seat).map(holdingPartition))
@@ -30,7 +24,6 @@ const survey = worldAction<VillageFixture>("survey")
     ctx.game.holdingOf(ctx.player.seat).woodpile += seen.reduce((sum, n) => sum + n, 0);
   });
 
-/** Reads a neighbour's holding and then writes to it. */
 const trespass = worldAction<VillageFixture>("trespass")
   .needs(({ player }) => [holdingPartition(player.seat)])
   .reads(({ player }) => [holdingPartition(neighboursOf(player.seat)[0]!)])
@@ -39,7 +32,6 @@ const trespass = worldAction<VillageFixture>("trespass")
     ctx.game.holdingOf(neighboursOf(ctx.player.seat)[0]!).standing += 1;
   });
 
-/** Names the same neighbour read-only and writable: writable wins. */
 const both = worldAction<VillageFixture>("both")
   .reads(({ player }) => [holdingPartition(neighboursOf(player.seat)[0]!)])
   .needs(({ player }) => [holdingPartition(neighboursOf(player.seat)[0]!)])
@@ -47,8 +39,6 @@ const both = worldAction<VillageFixture>("both")
     ctx.game.holdingOf(neighboursOf(ctx.player.seat)[0]!).standing += 1;
   });
 
-/** Keeps a neighbour's holding from one command, and writes it in a later one
- *  without going through any query or accessor. */
 let kept: Holding | undefined;
 const keep = worldAction<VillageFixture>("keep")
   .needs(({ player }) => [holdingPartition(neighboursOf(player.seat)[0]!)])
@@ -61,7 +51,6 @@ const writeKept = worldAction<VillageFixture>("writeKept")
     kept!.standing += 1;
   });
 
-/** Moves a shed from the seat's own holding into a neighbour's it only reads. */
 const dump = worldAction<VillageFixture>("dump")
   .needs(({ player }) => [holdingPartition(player.seat)])
   .reads(({ player }) => [holdingPartition(neighboursOf(player.seat)[0]!)])
@@ -70,7 +59,6 @@ const dump = worldAction<VillageFixture>("dump")
     shed.putInto(ctx.game.holdingOf(neighboursOf(ctx.player.seat)[0]!));
   });
 
-/** The clock's verb: reads a holding, writes the commons. */
 const warm = worldClockAction<VillageFixture>("warm")
   .needs(() => [COMMONS])
   .reads(({ args }) => [holdingPartition(Number(args.seat))])

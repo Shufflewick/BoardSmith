@@ -1,13 +1,4 @@
-/**
- * `boardsmith verify` type-checks the project once (#532). The `typecheck` check and `validate`'s
- * own TypeScript step both compile the project's tsconfig.json; vue-tsc is the slowest step in a
- * run, so verify runs it once and both report that one result.
- *
- * The fixture's `node_modules/.bin/vue-tsc` is a wrapper that records each run in a file beside
- * the project and then runs the real compiler, so every vue-tsc the run starts is counted,
- * whichever process starts it. The run happens while the file is collected, where no test
- * timeout applies (#363); the test asserts what it left behind.
- */
+// The run happens while the file is collected, where no test timeout applies (#363).
 import { promises as fs, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -16,7 +7,6 @@ import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.j
 import { commitAll, initRepo, writeFiles as write } from '../lib/verify-result.test-helper.js';
 import { VERIFY_CHECKS, runVerify } from './verify.js';
 
-/** A `node_modules` that is this checkout's install, except that `vue-tsc` counts its runs. */
 async function countingModules(dir: string, callLog: string): Promise<void> {
   const modules = join(dir, 'node_modules');
   const bin = join(modules, '.bin');
@@ -57,7 +47,6 @@ const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 const { result } = await runVerify({
   projectDir: project,
   base: 'HEAD',
-  // The checks that never type-check stand in; typecheck, build and validate run for real.
   checks: { ...VERIFY_CHECKS, test: standIn },
   log: () => {},
 });

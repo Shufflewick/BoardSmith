@@ -1,9 +1,3 @@
-/**
- * `resolveChoices` answers only a seat the flow would let take the action now
- * (#714). It used to check only that the seat and action exist, so a seat could
- * ask out of turn, or for an action whose condition fails, and read the
- * choices' display strings, which may name cards only another seat can see.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,

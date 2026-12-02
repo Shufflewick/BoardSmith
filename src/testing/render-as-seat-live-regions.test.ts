@@ -1,14 +1,8 @@
 // @vitest-environment jsdom
-/**
- * A BOARD TEST HEARS WHAT ITS BOARD ANNOUNCES (#1468): `renderAsSeat` draws the
- * shell's live regions beside the board, for a table seat and a world seat
- * alike, and `watchLiveRegion` reads them as it reads a shell's.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
 
-// From the entry point, as a game's board test imports them.
 import { renderAsSeat, preloadSeatRenderer, watchLiveRegion } from 'boardsmith/testing';
 import { makeSecretHandGame } from './dom-leak.test-helper.js';
 import { createTestWorld } from './test-world.js';
@@ -17,7 +11,6 @@ import { useAnnouncer } from '../ui/composables/useAnnouncer.js';
 
 await preloadSeatRenderer();
 
-/** A board that says something politely or urgently when its buttons are pressed. */
 const AnnouncingBoard = defineComponent({
   name: 'AnnouncingBoard',
   setup() {

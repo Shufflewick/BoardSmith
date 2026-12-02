@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE HOST'S DEADLINE REACHES A CUSTOM UI AND THE ACTION PANEL (#301).
- *
- * Asserted on the REAL GameShell, driven by the same `game_state` postMessage a
- * platform host sends, and read back through `useGameContext()` from inside a
- * registered board -- which is exactly where a game's countdown reads it. The
- * Action Panel is asserted in the same mount, because the two must agree.
- *
- * The frame's contract: `deadlineAt` (host clock, or null), `serverNow` (host
- * clock when sent) and `receivedAt` (page clock when the parent page took the
- * frame off its socket), all three at the top level of the message beside
- * `winners` and `isDraw`.
- */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { useGameContext } from '../composables/useGameContext.js';
@@ -23,7 +10,6 @@ import {
 
 const T0 = 1_700_000_000_000;
 
-/** A custom UI that draws the context's deadline, the way a game would. */
 const CountdownBoard = defineComponent({
   name: 'CountdownBoard',
   setup() {
@@ -42,7 +28,6 @@ function gameState(extra: Record<string, unknown>): Record<string, unknown> {
   return {
     type: 'game_state',
     view: {
-      // The viewer's turn, so the action bar -- and the panel in it -- is up.
       flowState: { currentPlayer: 0, awaitingInput: true, availableActions: [] },
       state: { view: {}, players: [], currentPlayer: 0, isMyTurn: true },
     },

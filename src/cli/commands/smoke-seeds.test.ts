@@ -1,8 +1,3 @@
-/**
- * The in-browser smoke check (#453), run for real: the seeds a walk deals from (#460).
- * smoke-walk.test-helper.ts says how each walk runs. The check's tests are split across the
- * smoke*.test.ts files so they run side by side (#1319).
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SMOKE_SEEDS_ENV } from '../../testing/browser-smoke-verdict.js';
 import { chosenDeals, runSmoke } from './smoke.js';
@@ -31,7 +26,6 @@ describe('boardsmith smoke', () => {
         /^Served by `boardsmith dev` from a fresh start and dealt from seed "blank", then from seed "0", a seated player took "draw", "play", "showAce" and pressed \d+ board controls?, with no error\./,
       );
       expect(first.outcome.passed).toBe(true);
-      // The steps name the cards each choice pressed, so the same steps are the same deals walked the same way.
       expect(first.steps).toContain('smoke: dealing a game from seed "blank" at 2 players');
       expect(first.steps.some((line) => /pressing "[^"]+" for "play"/.test(line))).toBe(true);
       expect(second.steps).toEqual(first.steps);
@@ -144,8 +138,7 @@ describe('boardsmith smoke', () => {
   });
 
   it('#460: fails a walk whose only deal does not offer a listed action, saying to choose a seed whose deal does, and deals from the spec\'s seed whatever seeds the environment names', async () => {
-    // A `boardsmith smoke --seed` run hands its walk the seeds in this variable; a check run inside
-    // it (a game's own test suite running `boardsmith verify`, say) must not inherit them.
+    // A check run inside a smoke --seed run (a game's suite running verify) must not inherit its seeds.
     vi.stubEnv(SMOKE_SEEDS_ENV, JSON.stringify([ACE_SEEDS.WITH]));
     const { outcome } = await smokeOf(false, {
       ...aceGame(),

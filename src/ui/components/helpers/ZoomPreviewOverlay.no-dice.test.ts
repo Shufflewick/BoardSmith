@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-/**
- * A die zoom-preview in a bundle with no dice support tells the author, in dev,
- * which import fixes it, once per page load however many previews are requested
- * (#597). The advice is DieRenderer's, word for word (#599): since #590 the fix
- * is one import in src/ui/uis.ts, wherever the dice are drawn. Its own file so the warning has not fired yet when this test starts;
- * ZoomPreviewOverlay.test.ts mounts die previews too.
- */
+// Its own file so the once-per-page warning has not fired yet; ZoomPreviewOverlay.test.ts mounts die previews too.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import ZoomPreviewOverlay from './ZoomPreviewOverlay.vue';
@@ -44,8 +38,6 @@ describe('ZoomPreviewOverlay without dice support', () => {
     );
     expect(message).not.toContain('Import Die3D');
 
-    // A second preview and a remount must not repeat it: an author hovering over
-    // dice would otherwise flood the console.
     await wrapper.setProps({ previewState: state({ sides: 6, value: 3 }) });
     wrapper.unmount();
     mount(ZoomPreviewOverlay, {

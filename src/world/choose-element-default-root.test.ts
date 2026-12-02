@@ -1,7 +1,3 @@
-/**
- * A chooseElement with no `from` searches the game its callbacks are handed
- * (#771): a world offer's read-only projection, not the live game.
- */
 import { describe, it, expect } from 'vitest';
 import { Action, Game, Piece, Space, type GameOptions } from '../engine/index.js';
 import { readOnlyScope } from './readonly.js';

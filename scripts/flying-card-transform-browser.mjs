@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * A FLYING CARD MOVES BY ITS TRANSFORM, NOT BY LEFT AND TOP (#1612).
- *
- * A card in flight used to have its `left` and `top` rewritten every frame,
- * which makes a slow phone lay the page out again each frame. Its transform is
- * the only thing that may change: so a board flies a card across itself, and
- * over the frames of the flight the card's `left` and `top` stay where it
- * started while its transform moves it.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/flying-card-transform-browser.mjs`.
- */
 import { assert, check, onDesktopTable, runBrowserRegression, summarise } from './browser-harness.mjs';
 
 // The flight is long so it is still under way for every frame sampled, however busy the machine is.
@@ -43,7 +31,6 @@ import Flight from './components/Flight.vue';
 export default defineGameUIs({ Flight: defaultUI(Flight) });
 `;
 
-/** The flying card's left, top and transform on each of the next `count` animation frames. */
 const sampleFrames = (frame, count) =>
   frame.locator('body').evaluate(
     (body, count) =>

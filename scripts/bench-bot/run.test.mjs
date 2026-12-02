@@ -1,15 +1,4 @@
-/**
- * The bot benchmark end to end (#630), on a game `boardsmith init` scaffolds.
- *
- * It runs as its own Node process, the way it is meant to be run, because the
- * test runner sets `import.meta.env` and so is always in development mode. What
- * is asserted is the work done: the bench forced production mode, found three
- * positions, and the fixed search ran exactly its step count and chose the same
- * move both times it ran.
- *
- * The scaffold and both runs happen while the file is collected, where no test
- * timeout applies: each run bundles the game and loads the engine.
- */
+// Its own Node process: the test runner sets import.meta.env, so it is always in development mode.
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -20,9 +9,6 @@ import { devProject } from '../../src/cli/commands/dev-project.test-helper.ts';
 const RUN = join(dirname(fileURLToPath(import.meta.url)), 'run.mjs');
 const game = await devProject(false);
 
-// The game declares an option and refuses to start without it, as cribbage
-// does with targetScore: the bench must start games as every host does, with
-// boardsmith.json's declared defaults filled (#1081).
 const configPath = join(game, 'boardsmith.json');
 const config = JSON.parse(readFileSync(configPath, 'utf8'));
 writeFileSync(configPath, JSON.stringify({ ...config, gameOptions: [{ id: 'rounds', type: 'number', label: 'Rounds', default: 3 }] }));
@@ -32,19 +18,16 @@ const guarded = scaffolded.replace(
   '    super(options);\n',
   "    super(options);\n    if ((options as { rounds?: number }).rounds !== 3) throw new Error('The declared default of rounds was not filled.');\n",
 );
-// Without the guard the default test below would pass without checking anything.
 if (guarded === scaffolded) throw new Error('The scaffolded game.ts no longer has a `super(options);` line to guard; update this test.');
 writeFileSync(gamePath, guarded);
 
-/** Run the bench on the scaffolded game and return what it printed. */
 function bench() {
   const { NODE_ENV: _unset, ...env } = process.env;
-  // A hang guard, so a bench that never ends fails this file instead of holding it open.
+  // A hang guard, not a budget: a bench that never ends fails this file instead of holding it open.
   const ran = spawnSync(process.execPath, [RUN, game], { encoding: 'utf8', env, timeout: 300_000 });
   return { status: ran.status, output: `${ran.stdout}${ran.stderr}` };
 }
 
-/** The fixed-search table's rows: [position, steps, chosen move]. */
 function fixedRows(output) {
   const section = output.split('## Fixed')[1] ?? '';
   return section

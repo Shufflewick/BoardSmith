@@ -1,11 +1,3 @@
-/**
- * #1061: the title must never run into the Close button, at any card width.
- *
- * The button sits in the card's top-right corner, over the card's padding, so
- * the title reserves the button's own size on both sides (both, to stay
- * centred). jsdom lays nothing out, so this holds the rule in the component's
- * `<style scoped>` block; the layout itself is checked in a browser.
- */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';

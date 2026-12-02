@@ -1,8 +1,3 @@
-/**
- * #1759: a sequential action step declared `undo: 'action'` takes back one
- * action per Undo, and the seat can keep taking back the action before it,
- * back to its turn start, `.notUndoable()` or a fenced random draw.
- */
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -52,7 +47,7 @@ function placementDefinition(shape: Shape): GameDefinitionLike {
         }),
         'whole-turn': () => actionStep({ actions, player: p1, repeatUntil: () => false, turnScope: 'restart' }),
       };
-      // A `'continue'` loop would carry a leading `pass` into its turn, so only the held-open shapes start with one.
+      // A 'continue' loop would carry a leading pass into its turn, so only the held-open shapes start with one
       this.setFlow({
         root: shape === 'continuing-loop' ? placements[shape]() : sequence(actionStep({ actions: ['pass'], player: p1 }), placements[shape]()),
       });
@@ -70,7 +65,6 @@ async function started(shape: Shape) {
   };
   const state = () => (session.broadcasts.at(-1) as Array<{ state: PlayerGameState }>)[0].state;
   const undo = () => session.send(1, { type: 'undo', player: 1 });
-  /** Undoes, requires it to succeed, and answers how many placements remain. */
   const undoPlaced = async () => snapshotTree(succeeded(await undo()).snapshot).attributes.placed;
   if (shape !== 'continuing-loop') await act('pass');
   return { act, state, undo, undoPlaced };

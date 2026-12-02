@@ -1,15 +1,3 @@
-/**
- * The search keeps saved copies of the search game at tree nodes it passes
- * through, and a search step resumes from the deepest saved copy on its path
- * instead of rebuilding the root and making every move down the path again
- * (#633).
- *
- * A saved copy changes how fast the search runs and nothing else: a seeded,
- * fixed-step search must visit and score the same moves with copies as
- * without them. Copies stay within the bot's memory budget, and once the
- * budget is spent the search makes the moves again from the deepest copy it
- * has, or from the root, as it did before copies existed.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -29,19 +17,12 @@ import { MCTSBot } from './mcts-bot.js';
 import type { BotConfig, BotMove, BotStrategy, MCTSNode } from './types.js';
 
 interface StoneRules {
-  /** Cells per side of the square board. */
   size: number;
-  /** A placement in a row this says yes to draws from the game's random source. */
   drawsOnRow?: (row: number) => boolean;
-  /** Each round opens with a step every seat takes at once. */
   simultaneousBids?: boolean;
 }
 
-/**
- * A Hex-like game: seats take turns putting a stone in an empty cell of a
- * square board until it is full. Each placement creates a new element, so a
- * restored copy has to carry the element id counter as well as the board.
- */
+// Each placement creates an element, so a restored copy must carry the element id counter too.
 function stoneGame(rules: StoneRules) {
   class Stone extends Piece<StoneGame> {
     seat!: number;
@@ -104,7 +85,6 @@ function stoneGame(rules: StoneRules) {
       });
     }
 
-    /** How much of row `row` a seat holds, as a share of the row. */
     rowShare(seat: number, row: number): number {
       const held = this.all(Cell).filter((cell) => cell.row === row && cell.first(Stone)?.seat === seat);
       return held.length / rules.size;
@@ -116,7 +96,6 @@ function stoneGame(rules: StoneRules) {
 type StoneGameClass = ReturnType<typeof stoneGame>;
 type StoneGame = InstanceType<StoneGameClass>;
 
-/** Each seat wants the top row and the middle row: enough to give moves different values. */
 const strategy: BotStrategy = {
   objectives: (game, seat) => ({
     top: { checker: (g) => (g as StoneGame).rowShare(seat, 0), weight: 2 },
@@ -127,7 +106,6 @@ const strategy: BotStrategy = {
 function startedGame(GameClass: StoneGameClass, placements: number): StoneGame {
   const game = new GameClass({ playerCount: 2, playerNames: ['A', 'B'], seed: 'saved-copies', elementIdKey: '0633063306330633' });
   game.startFlow();
-  // Play a few fixed moves so the root is not the opening position.
   for (let i = 0; i < placements; i++) {
     const flow = game.getFlowState()!;
     const seat = flow.currentPlayer!;
@@ -137,15 +115,10 @@ function startedGame(GameClass: StoneGameClass, placements: number): StoneGame {
   return game;
 }
 
-/** The bot's own search counters, read through its private fields. */
 interface SearchProbe {
-  /** Moves made again down the tree path (`applyMoveToSearchGame`). */
   remade: number;
-  /** The most bytes of saved copies the bot held after any step's selection. */
   peakBytes: number;
-  /** Whether a copy was ever left unsaved because it would not fit the budget. */
   full: boolean;
-  /** Every node the bot held a saved copy for, after any step's selection. */
   savedNodes: Set<MCTSNode>;
 }
 
@@ -158,11 +131,6 @@ interface BotInternals {
   selectWithPath: (...args: unknown[]) => unknown;
 }
 
-/**
- * Run one seeded fixed-step search on `game` for the seat to move, with the
- * saved-copy budget set to `budget` bytes (the bot's own default when absent),
- * and report what it chose, its root statistics, and what it did.
- */
 async function search(
   GameClass: new (options: GameOptions) => Game,
   game: Game,
@@ -235,7 +203,6 @@ describe('MCTS saved copies (#633)', () => {
   });
 
   it('keeps copies above a move that drew on the random source and none below it, and still matches', async () => {
-    // Only placements in the top row draw.
     const GameClass = stoneGame({ size: 5, drawsOnRow: (row) => row === 0 });
     const game = startedGame(GameClass, 4);
     const without = await search(GameClass, startedGame(GameClass, 4), { budget: 0 });
@@ -254,7 +221,6 @@ describe('MCTS saved copies (#633)', () => {
     const saved = [...withCopies.probe.savedNodes];
     expect(saved.length).toBeGreaterThan(0);
     expect(saved.filter(drewOnTheWay)).toEqual([]);
-    // The search did reach below a drawing move: some node it saved above has a child that drew.
     expect(saved.some((node) => node.children.some(drewOnTheWay))).toBe(true);
   });
 
@@ -264,9 +230,7 @@ describe('MCTS saved copies (#633)', () => {
 
     expect(withCopies.move).toEqual(without.move);
     expect(withCopies.stats).toEqual(without.stats);
-    // Every position in this game is inside such a step, so no copy is kept.
     expect([...withCopies.probe.savedNodes]).toEqual([]);
-    // Yet the walk went through nodes in the middle of a step again and again.
     expect(withCopies.probe.remade).toBeGreaterThan(100);
   });
 
@@ -298,9 +262,7 @@ describe('MCTS saved copies (#633)', () => {
   it('on a 19x19 board stays within its default budget, then makes moves again once the budget is spent', async () => {
     const GameClass = stoneGame({ size: 19 });
     const game = startedGame(GameClass, 40);
-    // Short playouts keep each step cheap. 6000 steps reach only about 565 nodes in a
-    // fairly explored tree, and the budget holds about 670 copies, so it takes more (#732).
-    // Yields between steps: vitest 3 fails the run when a search holds its worker for over a minute (#1333).
+    // 9000 steps outgrow the ~670-copy budget (#732); async yields so vitest does not fail the worker (#1333).
     const config = { iterations: 9000, playoutDepth: 0, async: true };
     const withDefault = await search(GameClass, game, { config });
 
@@ -323,24 +285,15 @@ describe('MCTS saved copies (#633)', () => {
     expect(capped.probe.peakBytes).toBeLessThanOrEqual(budget);
     expect(capped.move).toEqual(without.move);
     expect(capped.stats).toEqual(without.stats);
-    // Past the budget it makes moves again, more than with room to spare.
     expect(capped.probe.remade).toBeLessThan(without.probe.remade);
     expect(capped.probe.remade).toBeGreaterThan(uncapped.probe.remade);
   }, 60_000);
 });
 
-/** About what one saved copy of `game` costs: its serialized length, one byte per character. */
 function approxCopyBytes(game: StoneGame): number {
   return JSON.stringify(game.toJSON()).length;
 }
 
-/**
- * Three seats each claim a value at once, round after round; a value one seat
- * has claimed this round is gone for the seats after it. So the moves a seat
- * may make in the middle of the step depend on the picks committed before it,
- * which the search must not see (T-159-07): it lists them from the position
- * the step started in.
- */
 class ClaimGame extends Game<ClaimGame, Player> {
   claimed: string[] = [];
   claimedBy: number[] = [];

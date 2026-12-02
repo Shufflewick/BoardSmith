@@ -1,19 +1,9 @@
 // @vitest-environment jsdom
-/**
- * Tests for the GameShell devtools bridge (DEV-02).
- *
- * The shell builds no devtools state per push (#960). It exposes a reader on its
- * own window, and the dev host calls it when `window.__BOARDSMITH_DEVTOOLS` is read.
- */
 
 import { describe, it, expect, afterEach } from 'vitest';
 import { nextTick } from 'vue';
 import { buildDevtoolsPayload, readDevtoolsSnapshot } from './GameShell.devtools.js';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';
-
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
 
 const BASE_PARAMS = {
   seat: 1,
@@ -31,10 +21,6 @@ const BASE_PARAMS = {
   flowDebugInfo: undefined,
   pendingAction: undefined,
 };
-
-// ---------------------------------------------------------------------------
-// Test 1: on demand (#960). No post per push; the dev host reads when asked.
-// ---------------------------------------------------------------------------
 
 function pushState(availableActions: string[]): void {
   window.dispatchEvent(new MessageEvent('message', {
@@ -108,10 +94,6 @@ describe('GameShell devtools snapshot is read on demand (#960)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Test 2: validElements — only non-disabled entries; mapped to id numbers only
-// ---------------------------------------------------------------------------
-
 describe('buildDevtoolsPayload boardInteraction.validElements', () => {
   it('maps validElements to number[] of ids', () => {
     const payload = buildDevtoolsPayload(BASE_PARAMS);
@@ -132,7 +114,6 @@ describe('buildDevtoolsPayload boardInteraction.validElements', () => {
       },
     };
     const payload = buildDevtoolsPayload(params);
-    // id 20 is disabled — must be excluded
     expect(payload.boardInteraction.validElements).toEqual([10, 30]);
   });
 

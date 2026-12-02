@@ -5,12 +5,6 @@ import { join } from 'node:path';
 import { chunkHistory, chunkPins, fileAtCommit, findChunkCommits } from './chunk-commits.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * A chunk's own commits are the ones whose message starts `chunk-<slug>/` (state-machine.md "Git
- * Protocol"); its base commit is the first parent of the oldest of them. Together they are the
- * chunk's history, the only commits a claim may pin a quote to (`path@<commit>:N-M`, #426).
- */
-
 function git(dir: string, ...args: string[]): string {
   return execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: dir, encoding: 'utf8' }).trim();
 }
@@ -98,7 +92,6 @@ describe('the chunk\'s history while a merge is in progress (#435)', () => {
       { hash: earlier, label: 'base of chunk-combat' },
     ]);
     expect(await chunkPins(dir, 'combat')(build.slice(0, 10))).toMatchObject({ ok: true, commit: { hash: build } });
-    // The main line's own chunks are still found: the combined tree is both histories.
     expect([...(await findChunkCommits(dir, 'trade'))]).toEqual([mainLine]);
   });
 });

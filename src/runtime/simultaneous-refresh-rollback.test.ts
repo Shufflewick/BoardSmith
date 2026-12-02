@@ -1,20 +1,8 @@
-/**
- * A refresh of the open simultaneous step made inside an action.
- *
- * #972: an action that refreshes the awaiting seats and then fails is rolled
- * back whole, the step's awaiting seats included, on every route the action
- * can take.
- *
- * #973: a refresh inside the acting seat's own action leaves that seat for the
- * action's settling to decide, so a pick-by-pick action whose execute makes its
- * seat done settles the same as the action taken whole.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, simultaneousActionStep, sequence, execute, type GameOptions } from '../engine/index.js';
 import { GameRunner } from './runner.js';
 import { PendingActionManager } from '../session/pending-action-manager.js';
 
-/** Makes seat 2 done and refreshes, so the refresh drops seat 2, then fails. */
 function benchSeat2ThenThrow(game: WaitGame): never {
   game.done[2] = true;
   game.refreshAwaitingActions();
@@ -130,7 +118,6 @@ describe("a pick-by-pick action whose execute makes its own seat done and refres
   });
 });
 
-/** An irreversible step, then a simultaneous step that never ends on its own. */
 class FencedGame extends Game<FencedGame, Player> {
   taps = 0;
 

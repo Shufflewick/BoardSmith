@@ -1,10 +1,4 @@
-/**
- * A two-seat game whose hands only their owners can see, for tests that need
- * the per-seat view the engine really sends. Use these instead of building a
- * hidden element by hand: the engine marks a placeholder in
- * `attributes.__hidden`, and a hand-built shape that puts the marker anywhere
- * else tests a case that never happens (BoardSmith #491).
- */
+// Use these, not a hand-built hidden element: the engine puts the marker in attributes.__hidden (#491).
 import {
   Game,
   Player,
@@ -23,7 +17,6 @@ class SecretCard extends Card<HiddenHandGame> {
   rank!: string;
 }
 
-/** Two seats, each with a hand only its owner can see. */
 class HiddenHandGame extends Game<HiddenHandGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -54,12 +47,10 @@ function handCardInViewOf(viewerSeat: number, handOwnerSeat: number): ElementJSO
   return card;
 }
 
-/** What seat 1 is sent for seat 2's card: the engine's hidden placeholder. */
 export function hiddenOpponentCard(): ElementJSON {
   return handCardInViewOf(1, 2);
 }
 
-/** What seat 1 is sent for its own card: fully visible. */
 export function ownCardOfSeat1(): ElementJSON {
   return handCardInViewOf(1, 1);
 }

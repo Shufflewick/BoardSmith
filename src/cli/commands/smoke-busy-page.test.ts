@@ -1,8 +1,3 @@
-/**
- * The in-browser smoke check (#453), run for real: a page or a deal kept busy, as on a loaded
- * machine (#609, #666). smoke-walk.test-helper.ts says how each walk runs. The check's tests are
- * split across the smoke*.test.ts files so they run side by side (#1319).
- */
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
 import { aceGameDealtSlowly, boardThatStarvesThePage, boardThatHoldsItsFrames, SLOW_SEED, smokeSpec } from './smoke-fixtures.test-helper.js';

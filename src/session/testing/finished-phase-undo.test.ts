@@ -5,13 +5,6 @@ import type { Op } from '../stateless-ops.js';
 import { succeeded } from '../op-result.test-helper.js';
 import { snapshotTree } from '../../engine/utils/index.js';
 
-/**
- * UNDO-02 (finished-phase half): undo must be refused OUTRIGHT once
- * `game.phase === 'finished'`, rather than silently rolling the phase back
- * via the pre-finish checkpoint. Without the phase check before restoring,
- * an undo after `game.finish()` would silently un-finish the game.
- */
-
 const gameOptions = { playerCount: 2, seed: 't' };
 
 describe('UNDO-02: undo refused once the game is finished', () => {
@@ -21,8 +14,7 @@ describe('UNDO-02: undo refused once the game is finished', () => {
 
     const end = succeeded(await session.send(1, { type: 'action', actionName: 'endGame', player: 1, args: {} }));
     expect(end.success).toBe(true);
-    // `phase` is a TOP-LEVEL field of the serialized state, not an entry in the
-    // generic attribute bag — see GAME_TOP_LEVEL_FIELDS in engine/element/game.ts.
+    // phase is a top-level field of the serialized state, not in the attribute bag (GAME_TOP_LEVEL_FIELDS)
     expect(snapshotTree(end.snapshot).phase).toBe('finished');
 
     const undo = await session.send(1, { type: 'undo', player: 1 });

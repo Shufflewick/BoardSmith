@@ -1,11 +1,4 @@
-/**
- * #1121: `boardsmith dev` shows the author what a crashing action threw.
- *
- * The CLI runs with NODE_ENV unset, as a designer's shell has it (vitest sets it to `test`, so it
- * is unset here for the file). The dev rules worker marks itself `development`, so the page gets
- * the thrown text after the player's sentence; the same rules run with this process's environment,
- * as a production executor does, still answer the sentence alone.
- */
+// vitest sets NODE_ENV to test, so this file unsets it, as a designer's shell has it.
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -61,7 +54,6 @@ describe('#1121: a crashing action in boardsmith dev', () => {
       context: 'monorepo',
       exports: [`export { executeOp } from ${session};`],
     });
-    // A worker with this process's environment, NODE_ENV unset, as any executor but the dev host's.
     const worker = new Worker(
       `const { parentPort, workerData } = require('node:worker_threads');
       import(workerData).then(async ({ gameDefinition, executeOp }) => {

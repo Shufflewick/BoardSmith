@@ -18,10 +18,6 @@ import { snapshotTree } from '../engine/utils/index.js';
 import { GameRunner, type RunnerCheckpointPolicy } from './runner.js';
 import { decideUndo } from '../session/utils.js';
 
-// #997: a game may keep only the action history undo reads, so a step of
-// repeatable not-undoable moves (WindupWarfare's deployment) has a finite
-// saved size however many moves are made.
-
 class Track extends Space<PackGame, Seat> {}
 class Pack extends Piece<PackGame, Seat> {}
 
@@ -44,7 +40,6 @@ class PackGame extends Game<PackGame, Seat> {
     for (const player of this.players) this.left.create(Pack, `pack-${player.seat}`).player = player;
 
     this.registerActions(
-      // The repeatable command: move your pack to the other track, any number of times.
       Action.create<PackGame>('move').notUndoable().execute((_args, ctx) => {
         const pack = ctx.game.all(Pack).find((p) => p.player === ctx.player)!;
         pack.putInto(pack.parent === ctx.game.left ? ctx.game.right : ctx.game.left);
@@ -88,7 +83,6 @@ class PackGame extends Game<PackGame, Seat> {
                 actions: ['move', 'nudge', 'pass'],
                 repeatUntil: (ctx) => ctx.game.turnPassed,
               }),
-              // An irreversible step inside the turn fences undo with no not-undoable entry to name.
               execute((ctx) => {
                 ctx.game.turnPassed = false;
               }, { irreversible: true }),
@@ -119,7 +113,6 @@ function runner(checkpoints: RunnerCheckpointPolicy): GameRunner<PackGame> {
   return r;
 }
 
-/** Both seats move their packs in turn, `moves` times in all, in the open deployment step. */
 function deploy(r: GameRunner<PackGame>, moves: number): void {
   for (let i = 0; i < moves; i++) {
     expect(r.performAction('move', (i % 2) + 1, {}).success).toBe(true);
@@ -127,7 +120,6 @@ function deploy(r: GameRunner<PackGame>, moves: number): void {
   }
 }
 
-/** Where each pack stands and what each seat has done: element ids differ between two games, so compare these. */
 function board(r: GameRunner<PackGame>) {
   return {
     right: r.game.right.all(Pack).map((p) => p.name),
@@ -136,7 +128,6 @@ function board(r: GameRunner<PackGame>) {
   };
 }
 
-/** A small deterministic generator, so a failing run can be reproduced. */
 function lcg(seed: number): () => number {
   let state = seed;
   return () => {
@@ -145,7 +136,6 @@ function lcg(seed: number): () => number {
   };
 }
 
-/** A seat that may act, and one of its actions: mostly moves, as in the game the ticket describes. */
 function randomMove(r: GameRunner<PackGame>, next: () => number): { seat: number; action: string } {
   const flowState = r.getFlowState();
   const seats = [1, 2].filter((seat) => availableActionsForSeat(flowState, seat).length > 0);
@@ -154,11 +144,9 @@ function randomMove(r: GameRunner<PackGame>, next: () => number): { seat: number
   const roll = next();
   if (roll < 0.6 && offered.includes('move')) return { seat, action: 'move' };
   if (roll < 0.9 && offered.includes('nudge')) return { seat, action: 'nudge' };
-  // Check-in and pass end the step or the turn.
   return { seat, action: offered.find((name) => name === 'checkIn' || name === 'pass')! };
 }
 
-/** The same undo decision, refusal wording included. */
 function expectSameUndo(got: ReturnType<typeof decideUndo>, want: ReturnType<typeof decideUndo>): void {
   expect(got).toEqual(want);
 }
@@ -176,7 +164,6 @@ describe('actionHistory: "undo" keeps only the history undo reads (#997)', () =>
     expect(r.actionCount).toBe(900);
     expect(JSON.stringify(snapshot).length).toBe(short);
 
-    // Falsification: the default keeps every entry.
     const all = runner({});
     deploy(all, 900);
     expect(all.getSnapshot().actionHistory).toHaveLength(900);
@@ -203,13 +190,11 @@ describe('actionHistory: "undo" keeps only the history undo reads (#997)', () =>
   it('keeps the undo a seat can still take, and refuses one a not-undoable move fences, naming it', () => {
     const r = runner(UNDO_HISTORY);
     deploy(r, 51);
-    // Seat 1's trailing run is its last move and this nudge: the move fences it.
     expect(r.performAction('nudge', 1, {}).success).toBe(true);
     r.getSnapshot();
     const fenced = decideUndo(r, 1);
     expect(fenced).toMatchObject({ allowed: false, error: 'Cannot undo: move is marked notUndoable.' });
 
-    // Seat 2's own trailing run is one nudge after the last move: undo takes back just that.
     expect(r.performAction('nudge', 2, {}).success).toBe(true);
     const snapshot = r.getSnapshot();
     const allowed = decideUndo(r, 2);
@@ -239,7 +224,6 @@ describe('actionHistory: "undo" keeps only the history undo reads (#997)', () =>
       expect(trimmed.actionHistory).toEqual(full.actionHistory.slice(trimmed.actionHistoryBase));
       for (const asker of [1, 2]) expectSameUndo(decideUndo(trimmed, asker), decideUndo(full, asker));
 
-      // Take an allowed undo now and then, in both games alike.
       const undo = decideUndo(full, seat);
       if (undo.allowed && undo.scope === 'game' && next() < 0.5) {
         full = GameRunner.fromCheckpoint(fullSnapshot, undo.turnStartActionIndex, PackGame)!;

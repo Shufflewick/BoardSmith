@@ -1,24 +1,8 @@
 // @vitest-environment jsdom
-/**
- * Direct unit tests for useFLIP.
- *
- * Covers the three ANIM-01/02/03 paths added in 128-03:
- *  1. Test mode: animate() records an assertable {kind:'flip'} trace by
- *     element IDENTITY (never pixels — jsdom rects are unreliable) instead of
- *     running WAAPI.
- *  2. Real path: with `Element.prototype.getBoundingClientRect` stubbed to
- *     distinct before/after rects and `HTMLElement.prototype.animate`
- *     stubbed (jsdom implements neither), animate() invokes the stubbed
- *     `animate()` for a moved element.
- *  3. Fail-loud: an element useFLIP was asked to track but that carries none
- *     of the recognized anchor attributes throws in dev / console.errors in
- *     prod, on first resolution only.
- */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, nextTick } from 'vue';
 
-// jsdom lacks matchMedia; modules that read it at import time would throw.
 vi.stubGlobal(
   'matchMedia',
   vi.fn(() => ({
@@ -28,7 +12,6 @@ vi.stubGlobal(
   })),
 );
 
-// jsdom lacks ResizeObserver
 vi.stubGlobal(
   'ResizeObserver',
   vi.fn(() => ({
@@ -38,9 +21,7 @@ vi.stubGlobal(
   })),
 );
 
-// Controllable isDevMode() override for the fail-loud throw-path tests.
-// Uses vi.hoisted() so the mutable state is safely referenceable inside the
-// vi.mock() factory (which vitest hoists above this file's imports).
+// vi.hoisted, so the state is reachable inside the vi.mock factory, which vitest hoists above the imports.
 const devModeState = vi.hoisted(() => ({ override: null as boolean | null }));
 
 vi.mock('../../utils/dev.js', async (importOriginal) => {
@@ -52,12 +33,7 @@ vi.mock('../../utils/dev.js', async (importOriginal) => {
   };
 });
 
-// Dynamic (not static) import: useFLIP.js transitively imports
-// reducedMotion.js, which reads window.matchMedia() at module load
-// time. A static `import` here would be hoisted ahead of the vi.stubGlobal()
-// calls above (unlike useDragDrop.ts's siblings, which never touch
-// matchMedia and so tolerate either ordering) — dynamic import guarantees
-// the stubs are installed first.
+// Dynamic import: reducedMotion.js reads matchMedia at load, and a static import would hoist above the stubs.
 const { useFLIP } = await import('./useFLIP.js');
 const { enableAnimationTestMode, disableAnimationTestMode, getAnimationTrace, clearAnimationTrace } =
   await import('./useAnimationTestMode.js');
@@ -159,15 +135,10 @@ describe('useFLIP', () => {
         gameView: () => gameViewRef.value,
       });
 
-      // First change: sync watcher captures positions.
       gameViewRef.value = { n: 1 };
       await nextTick();
 
       enableAnimationTestMode();
-      // Second change: sync watcher re-captures, post watcher animates —
-      // without CR-02's fix, the outer prefersReducedMotion guard on both
-      // watchers would prevent capture()/animate() from ever running, so no
-      // trace could be recorded regardless of test mode.
       gameViewRef.value = { n: 2 };
       await nextTick();
 
@@ -178,7 +149,6 @@ describe('useFLIP', () => {
       prefersReducedMotion.value = false;
     });
 
-    // #748: every push is a new view, so a deep watch only walked every element.
     it('animates on a new view without walking the view', async () => {
       let elementReads = 0;
       const element = {};
@@ -231,11 +201,10 @@ describe('useFLIP', () => {
       const containerRef = ref<HTMLElement | null>(container);
       const { capture, animate } = useFLIP({ containerRef });
 
-      capture(); // consumes beforeRect
-      await animate(); // consumes afterRect, computes a real delta
+      capture();
+      await animate();
 
       expect(animateSpy).toHaveBeenCalledTimes(1);
-      // Not in test mode: no trace should have been recorded.
       expect(getAnimationTrace()).toHaveLength(0);
     });
 
@@ -275,8 +244,7 @@ describe('useFLIP', () => {
 
       const container = makeContainer();
       const child = document.createElement('div');
-      // Matches the custom selector below but deliberately carries none of
-      // data-card-id / data-piece-id / data-element-id / id.
+      // Matches the custom selector but deliberately carries none of the recognized anchor attributes.
       child.className = 'flip-target';
       container.appendChild(child);
 

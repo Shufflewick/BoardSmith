@@ -1,20 +1,3 @@
-/**
- * Small games shaped like the catalogue's, for the choice cache's tests (#631).
- *
- * Each one changes what is legal in a different way the engine must notice:
- *
- * - {@link DuelGame} is chess's shape: every candidate's `filter` and the
- *   destination `choices` run one whole-position computation
- *   (`legalMoves`), which counts its own runs. Captures move and remove
- *   pieces; `pass` and a flow `execute` change legality by attribute writes
- *   alone; `stun` changes it in `execute`, and offers the pawns of every
- *   seat but the one whose turn the flow says it is.
- * - {@link CardsGame} is go-fish's shape: a shuffled deck (random draws), a
- *   `choices` callback that reads an earlier pick, a deep attribute write
- *   (`asked.push`) in `execute`, and a `discard` that moves two cards.
- * - {@link RememberingDuelGame} is {@link DuelGame} with its whole-position
- *   computation remembered per game state through `oncePerState` (#673).
- */
 import {
   Game,
   Player,
@@ -37,7 +20,6 @@ export class Pawn extends Piece<DuelGame> {
   stunned = false;
 }
 
-/** A pawn move, as `legalMoves` lists it and the `destination` pick offers it. */
 export interface PawnMove {
   pieceId: number;
   from: number;
@@ -48,14 +30,9 @@ const legalMovesRuns = new WeakMap<DuelGame, number>();
 
 export class DuelGame extends Game<DuelGame, Player> {
   squares: Square[] = [];
-  /** How far a pawn steps: 1, or 2 once a `pass` or the round's end flips it. */
   stride = 1;
   round = 0;
-  /**
-   * Runs of the whole-position computation, for the tests to count. Counted
-   * outside the game, since candidate code and `oncePerState` work must only
-   * read the game.
-   */
+  // Counted outside the game, since candidate code and `oncePerState` work must only read the game.
   get legalMovesRuns(): number {
     return legalMovesRuns.get(this) ?? 0;
   }
@@ -127,7 +104,6 @@ export class DuelGame extends Game<DuelGame, Player> {
     });
   }
 
-  /** Every pawn move `player` can make: the whole-position computation. */
   legalMoves(player: Player): PawnMove[] {
     legalMovesRuns.set(this, this.legalMovesRuns + 1);
     const direction = player.seat === 1 ? 1 : -1;
@@ -145,7 +121,6 @@ export class DuelGame extends Game<DuelGame, Player> {
   }
 }
 
-/** {@link DuelGame} with each seat's legal moves worked out once per game state (#673). */
 export class RememberingDuelGame extends DuelGame {
   override legalMoves(player: Player): PawnMove[] {
     return this.oncePerState(`legalMoves:${player.seat}`, () => super.legalMoves(player));
@@ -162,7 +137,6 @@ export class Pile extends Space<CardsGame> {}
 export class CardsGame extends Game<CardsGame, Player> {
   deck!: Pile;
   discards!: Pile;
-  /** Every ask so far, as `asker:target:rank`, written in place by `execute`. */
   asked: string[] = [];
   round = 0;
 
@@ -183,7 +157,6 @@ export class CardsGame extends Game<CardsGame, Player> {
             ctx.game.players.filter((p) => p !== ctx.player && ctx.game.handOf(p).all(Card).length > 0).map((p) => p.seat),
         })
         .chooseFrom('rank', {
-          // Reads the earlier pick: a rank already asked of this target is not offered again.
           choices: (ctx) => {
             const ranks = [...new Set(ctx.game.handOf(ctx.player).all(Card).map((c) => c.rank))];
             return ranks.filter((rank) => !ctx.game.asked.includes(`${ctx.player.seat}:${ctx.args.target}:${rank}`));

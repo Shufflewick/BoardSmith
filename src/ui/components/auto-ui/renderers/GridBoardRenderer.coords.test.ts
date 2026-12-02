@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #891: the grid board places, sizes, names and navigates cells by the
- * coordinates the board declares ($rowCoord/$colCoord), never by tree order.
- */
 
 import { describe, it, expect } from 'vitest';
 import { nextTick } from 'vue';

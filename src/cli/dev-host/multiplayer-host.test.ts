@@ -6,10 +6,8 @@ import { manualGraceTimer } from './reconnect-grace.test-helper.js';
 import { createDevHostClientMemory } from './test-client-memory.js';
 import { succeeded } from '../../session/op-result.test-helper.js';
 
-/** This suite's stand-in browser memory — see test-client-memory.ts. */
 const clients = createDevHostClientMemory();
 const rememberRendered = clients.remember;
-/** The boundary key `clientId` would echo on its next submission. */
 const clientKey = (clientId: string) => clients.key(clientId);
 
 beforeEach(() => clients.reset());
@@ -34,9 +32,6 @@ const def = {
   maxPlayers: 4,
 } satisfies GameDefinitionLike;
 
-// Each seat passes exactly once (no outer loop), then the flow completes →
-// game over. Lets tests observe whether bot played the open seat (isComplete)
-// and whether the follower borrows the active seat as it rotates.
 class AlternateGame extends Game<AlternateGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -54,7 +49,6 @@ const altDef = {
   maxPlayers: 2,
 } satisfies GameDefinitionLike;
 
-// A game whose setup crashes, the way a bug in a game's constructor does.
 class BrokenSetupGame extends AlternateGame {
   constructor(options: GameOptions) {
     super(options);
@@ -62,7 +56,6 @@ class BrokenSetupGame extends AlternateGame {
   }
 }
 
-// A game whose setup refuses in words written for the player.
 class RefusingSetupGame extends AlternateGame {
   constructor(options: GameOptions) {
     super(options);
@@ -70,7 +63,6 @@ class RefusingSetupGame extends AlternateGame {
   }
 }
 
-/** What a page and the terminal are told when the game's setup crashed (#1103). */
 const SETUP_CRASHED =
   "The game could not start because of an error in the game's rules. The terminal running boardsmith dev shows " +
   'where. Fix the problem, then press "New game" or reload this page.';
@@ -116,7 +108,6 @@ function makeAltHost(
   return { host, sent, to, has, lastOfType, pass, clear: () => (sent.length = 0) };
 }
 
-/** The follower `A` is acting as seat 2, which is due, and sees that seat's own view. */
 function expectFollowingSeatTwo(lastOfType: ReturnType<typeof makeAltHost>['lastOfType']): void {
   expect(lastOfType('A', 'init').seat).toBe(2);
   expect((clients.view('A') as any).state.isMyTurn).toBe(true);
@@ -152,18 +143,17 @@ describe('MultiplayerHost (always-live)', () => {
   });
 
   it('the auto-seated dev avoids an --bot-designated seat', async () => {
-    const { host, to } = makeHost({ designatedBotSeats: [1] }); // --bot 1
+    const { host, to } = makeHost({ designatedBotSeats: [1] });
     await host.handleMessage('A', { type: 'hello' });
-    // Seat 1 is reserved for the bot, so the dev lands in seat 2.
     expect((to('A').find((m) => m.type === 'init') as any).seat).toBe(2);
   });
 
   it('a second client lands in the seat-picker, not auto-seated', async () => {
     const { host, has, lastOfType } = makeHost();
-    await host.handleMessage('A', { type: 'hello' }); // starts the game
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
     expect(lastOfType('B', 'lobby').phase).toBe('playing');
-    expect(has('B', 'init')).toBe(false); // B must pick a seat
+    expect(has('B', 'init')).toBe(false);
   });
 
   it('a second client can take over an open/bot seat mid-game', async () => {
@@ -178,7 +168,7 @@ describe('MultiplayerHost (always-live)', () => {
 
   it('rejects taking a seat held by a connected client', async () => {
     const { host, lastOfType } = makeHost();
-    await host.handleMessage('A', { type: 'hello' }); // A holds seat 1
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
     await host.handleMessage('B', { type: 'join', seat: 1 });
     expect(lastOfType('B', 'error')).toBeTruthy();
@@ -195,7 +185,7 @@ describe('MultiplayerHost (always-live)', () => {
   });
 
   it('#887: the lobby says which seats a bot plays now', async () => {
-    const { host, lastOfType } = makeHost(); // no --bot: the open seat 2 is a bot all the same
+    const { host, lastOfType } = makeHost();
     const bots = () => lastOfType('A', 'lobby').seats.map((s: any) => s.bot);
     await host.handleMessage('A', { type: 'hello' });
     expect(bots()).toEqual([false, true]);
@@ -208,11 +198,10 @@ describe('MultiplayerHost (always-live)', () => {
 
   it('#1025: a player who moves to the bot seat by join alone leaves their old seat to a bot, which plays it', async () => {
     const { host, lastOfType } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1, due; seat 2 is the bot
-    await host.handleMessage('A', { type: 'join', seat: 2 }); // no leave first, as a scripted client may send
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('A', { type: 'join', seat: 2 });
     await host.settled();
     expect(lastOfType('A', 'lobby').seats.map((s: any) => s.bot)).toEqual([true, false]);
-    // Seat 1's bot passed, so seat 2 (A) is due now.
     expect((clients.view('A') as any).state.isMyTurn).toBe(true);
   });
 
@@ -242,7 +231,7 @@ describe('MultiplayerHost (always-live)', () => {
 
   it('#1025: a player who sends join for their own seat mid-game keeps it, and no bot takes it', async () => {
     const { host, lastOfType } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1, due
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'join', seat: 1 });
     await host.settled();
     expect(lastOfType('A', 'lobby').seats.map((s: any) => s.bot)).toEqual([false, true]);
@@ -290,9 +279,9 @@ describe('MultiplayerHost (always-live)', () => {
 
   it('#878: two pages that send the same request id each get their own answer', async () => {
     const { host, to, pass } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1, due
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
-    await host.handleMessage('B', { type: 'join', seat: 2 }); // B = seat 2, not due
+    await host.handleMessage('B', { type: 'join', seat: 2 });
     // Every page numbers its requests from req-0, and the host runs them concurrently.
     await Promise.all([pass('A', 'req-3'), pass('B', 'req-3')]);
     const answers = (clientId: string) =>
@@ -304,7 +293,6 @@ describe('MultiplayerHost (always-live)', () => {
   it('#878: a request the host cannot run is answered with an error and leaves nothing in flight', async () => {
     const { host, to } = makeHost();
     await host.handleMessage('A', { type: 'hello' });
-    // No payload: reading the action name from it throws.
     await host.handleMessage('A', { type: 'server_request', requestId: 'r9', op: 'action', payload: undefined as any });
     const answer = to('A').find((m) => m.type === 'server_response') as any;
     expect(answer).toMatchObject({ requestId: 'r9', result: { success: false } });
@@ -346,11 +334,10 @@ describe('MultiplayerHost (always-live)', () => {
       send: (clientId, msg) => { sent.push({ clientId, msg }); rememberRendered(clientId, msg); },
     });
 
-    await host.handleMessage('A', { type: 'hello' }); // initial start
+    await host.handleMessage('A', { type: 'hello' });
     startOps = 0;
 
-    // Fire two restarts without awaiting the first — the second must be ignored
-    // by the concurrency guard rather than building a second live session.
+    // Not awaited: the second restart must hit the concurrency guard while the first runs.
     const p1 = host.handleMessage('A', { type: 'restart' });
     const p2 = host.handleMessage('A', { type: 'restart' });
     await Promise.all([p1, p2]);
@@ -371,11 +358,7 @@ describe('MultiplayerHost (always-live)', () => {
 
 describe('MultiplayerHost — player configs', () => {
   it('passes playerConfigs with per-seat isBot to the game (production parity, drives in-flow bot)', async () => {
-    // Some games read options.playerConfigs[seat-1].isBot to decide whether a
-    // seat is bot-controlled in their own flow. The production lobby supplies this;
-    // the dev host must too, or the game treats the bot seat as a human and the
-    // dev host's MCTS later finds "No available moves".
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // Games read playerConfigs[seat-1].isBot; without it a bot seat is played as human and MCTS finds no moves.
     let startOptions: any = null;
     const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
     const host = new MultiplayerHost({
@@ -391,17 +374,16 @@ describe('MultiplayerHost — player configs', () => {
       send: (clientId, msg) => { sent.push({ clientId, msg }); rememberRendered(clientId, msg); },
     });
 
-    await host.handleMessage('A', { type: 'hello' }); // A → seat 1 (human); seat 2 open → bot
+    await host.handleMessage('A', { type: 'hello' });
 
     const configs = startOptions?.playerConfigs as Array<{ isBot: boolean; botLevel?: string }> | undefined;
     expect(configs).toBeDefined();
-    expect(configs?.[0].isBot).toBe(false); // seat 1 = human (A)
-    expect(configs?.[1].isBot).toBe(true); // seat 2 = bot
+    expect(configs?.[0].isBot).toBe(false);
+    expect(configs?.[1].isBot).toBe(true);
     expect(configs?.[1].botLevel).toBe('hard');
   });
 
   it('#1597: a game dealt while someone follows the active seat makes every seat human, since the follower plays them all', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const host = new MultiplayerHost({
       playerCount: 2,
@@ -414,7 +396,7 @@ describe('MultiplayerHost — player configs', () => {
       },
       send: (clientId, msg) => rememberRendered(clientId, msg),
     });
-    await host.handleMessage('A', { type: 'hello' }); // A → seat 1; seat 2 open → bot
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'follow', enabled: true });
 
     await host.handleMessage('A', { type: 'restart' });
@@ -426,10 +408,6 @@ describe('MultiplayerHost — player configs', () => {
 
 describe('MultiplayerHost — seat stability on reconnect', () => {
   it('a seated client reconnecting after a failed start keeps its seat (not reassigned to the bot)', async () => {
-    // Repro: the dev auto-seats into seat 1, the first start fails (or hasn't
-    // finished), then the browser reconnects. The reconnecting client must NOT be
-    // bumped to another seat — otherwise seat 1 is released and played by a bot
-    // while the dev is asked to take seat 2.
     let failNextStart = true;
     const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
     const host = new MultiplayerHost({
@@ -447,8 +425,8 @@ describe('MultiplayerHost — seat stability on reconnect', () => {
       send: (clientId, msg) => { sent.push({ clientId, msg }); rememberRendered(clientId, msg); },
     });
 
-    await host.handleMessage('A', { type: 'hello' }); // auto-seat seat 1, start FAILS
-    await host.handleMessage('A', { type: 'hello' }); // reconnect → must stay in seat 1
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('A', { type: 'hello' });
 
     const lastLobby = [...sent]
       .reverse()
@@ -457,8 +435,8 @@ describe('MultiplayerHost — seat stability on reconnect', () => {
       | undefined;
     const seat1 = lastLobby?.seats.find((s) => s.seat === 1);
     const seat2 = lastLobby?.seats.find((s) => s.seat === 2);
-    expect(seat1?.mine).toBe(true); // still A's seat, not handed to the bot
-    expect(seat2?.held).toBe(false); // A was NOT bumped to seat 2
+    expect(seat1?.mine).toBe(true);
+    expect(seat2?.held).toBe(false);
   });
 });
 
@@ -481,8 +459,8 @@ describe('MultiplayerHost — configure while a game is starting (#886)', () => 
     });
     const lastOfType = (clientId: string, type: HostOutbound['type']) =>
       [...sent].reverse().find((e) => e.clientId === clientId && e.msg.type === type)?.msg as any;
-    await host.handleMessage('A', { type: 'hello' }); // the first start (nothing sent yet) is not held
-    const restarting = host.handleMessage('A', { type: 'restart' }); // held inside its start op
+    await host.handleMessage('A', { type: 'hello' });
+    const restarting = host.handleMessage('A', { type: 'restart' });
     await host.handleMessage('A', { type: 'configure', gameOptions: { playerCount: 4 } });
     const told = lastOfType('A', 'error');
     release!();
@@ -512,7 +490,7 @@ describe('MultiplayerHost — a restart that fails (#880)', () => {
     const to = (clientId: string) => sent.filter((e) => e.clientId === clientId).map((e) => e.msg);
     const lastOfType = (clientId: string, type: HostOutbound['type']) =>
       [...to(clientId)].reverse().find((m) => m.type === type) as any;
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1
+    await host.handleMessage('A', { type: 'hello' });
     failStart = true;
     await host.handleMessage('A', { type: 'restart' });
     const told = lastOfType('A', 'error');
@@ -531,7 +509,7 @@ describe('MultiplayerHost — a restart that fails (#880)', () => {
     );
 
     failStart = false;
-    await host.handleMessage('A', { type: 'hello' }); // the reload the message asks for
+    await host.handleMessage('A', { type: 'hello' });
     expect(lastOfType('A', 'init').seat).toBe(1);
   });
 });
@@ -546,7 +524,7 @@ describe('MultiplayerHost — New game after a failed start (#1039)', () => {
   it('starts a game when the first start failed', async () => {
     let failStart = true;
     const { host, lastOfType } = makeAltHost({ brokenSetup: () => failStart });
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1; its start fails
+    await host.handleMessage('A', { type: 'hello' });
     failStart = false;
     await host.handleMessage('A', { type: 'restart' });
     expect(lastOfType('A', 'init').seat).toBe(1);
@@ -569,9 +547,9 @@ describe('MultiplayerHost — New game after a failed start (#1039)', () => {
   it('refuses New game from a page with no seat after a failed start', async () => {
     let failStart = true;
     const { host, lastOfType } = makeAltHost({ brokenSetup: () => failStart });
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1; its start fails
-    await host.handleMessage('B', { type: 'hello' }); // seated at seat 2; its start fails too
-    await host.handleMessage('C', { type: 'hello' }); // no seat left: the seat-picker
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
+    await host.handleMessage('C', { type: 'hello' });
     failStart = false;
     await host.handleMessage('C', { type: 'restart' });
     expect(lastOfType('C', 'error').message).toBe('No game in progress to restart.');
@@ -627,9 +605,9 @@ describe('MultiplayerHost — a move while a restart is starting (#1042)', () =>
       send: (clientId, msg) => { sent.push({ clientId, msg }); rememberRendered(clientId, msg); },
     });
     const to = (clientId: string) => sent.filter((e) => e.clientId === clientId).map((e) => e.msg);
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1; the first start is not held
+    await host.handleMessage('A', { type: 'hello' });
     const key = clientKey('A');
-    const restarting = host.handleMessage('A', { type: 'restart' }); // held inside its start op
+    const restarting = host.handleMessage('A', { type: 'restart' });
     sent.length = 0;
     await host.handleMessage('A', {
       type: 'server_request',
@@ -640,7 +618,7 @@ describe('MultiplayerHost — a move while a restart is starting (#1042)', () =>
     await host.handleMessage('A', { type: 'getState', requestId: 'r2' });
     await host.handleMessage('A', { type: 'restart' });
     await host.handleMessage('A', { type: 'follow', enabled: true });
-    host.disconnect('A'); // the page reloads while the new game starts
+    host.disconnect('A');
     await host.handleMessage('A', { type: 'hello' });
     const during = to('A');
     sent.length = 0;
@@ -649,7 +627,7 @@ describe('MultiplayerHost — a move while a restart is starting (#1042)', () =>
     expect(during.some((m) => m.type === 'server_response' || m.type === 'game_state')).toBe(false);
     expect(during.some((m) => m.type === 'init')).toBe(true);
     const after = to('A').filter((m) => m.type === 'init' || m.type === 'game_state').map((m) => m.type);
-    expect(after.slice(-2)).toEqual(['init', 'game_state']); // startGame's reinit, after any state the new game broadcast
+    expect(after.slice(-2)).toEqual(['init', 'game_state']);
     const errors = during.filter((m) => m.type === 'error');
     expect(errors).toEqual([
       { type: 'error', message: expect.stringMatching(/game is starting.*try again/i), requestId: 'r1' },
@@ -662,62 +640,47 @@ describe('MultiplayerHost — a move while a restart is starting (#1042)', () =>
 
 describe('MultiplayerHost — stale disconnect after reconnect (DEF-C session-layer canary)', () => {
   it('drops broadcasts to a seat when a STALE disconnect() arrives after its reconnect hello (documents the consequence the dev.ts transport-layer guard must prevent)', async () => {
-    // This test intentionally drives the sequence that `MultiplayerHost`'s
-    // public API allows a careless transport to trigger: hello (reconnect)
-    // THEN a disconnect() call for the SAME clientId. MultiplayerHost has no
-    // way to know the disconnect is stale (it only sees clientId strings, not
-    // socket identity) — that check belongs one layer up, in dev.ts's
-    // `wss.on('connection', ...)` close handler (see 153-RESEARCH.md).
-    // This canary documents WHY that transport-layer guard is required: once
-    // disconnect() runs, this seat's connected flag flips false and every
-    // subsequent broadcast/response to it is silently dropped, even though
-    // the client just told the host it reconnected. The real fix (Task 2) is
-    // in dev.ts, NOT here — MultiplayerHost's disconnect() contract is
-    // correct on its own; the bug is a transport that calls it wrongly.
+    // Canary: a stale disconnect after a reconnect silences the seat, which is why dev.ts checks the socket.
     const { host, to, pass, clear } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1
-    await host.handleMessage('B', { type: 'hello' }); // B unseated
-    await host.handleMessage('B', { type: 'join', seat: 2 }); // B = seat 2
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
+    await host.handleMessage('B', { type: 'join', seat: 2 });
     clear();
 
-    await host.handleMessage('A', { type: 'hello' }); // A's browser reloads and reconnects (same clientId)
+    await host.handleMessage('A', { type: 'hello' });
     clear();
 
-    host.disconnect('A'); // the OLD socket's belated close event finally arrives (stale)
+    host.disconnect('A');
 
     clear();
-    await pass('A', 'r1'); // A acts — handleServerRequest has no connected-check, so this is accepted
-    expect(to('A').some((m) => m.type === 'game_state')).toBe(false); // dropped: connected flag is wrongly false
-    expect(to('A').some((m) => m.type === 'server_response')).toBe(false); // dropped for the same reason
+    await pass('A', 'r1');
+    expect(to('A').some((m) => m.type === 'game_state')).toBe(false);
+    expect(to('A').some((m) => m.type === 'server_response')).toBe(false);
   });
 });
 
 describe('MultiplayerHost — follow active seat', () => {
   it('baseline: without follow, bot plays the open seat and the game completes', async () => {
     const { host, lastOfType, pass } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1, seat 2 = bot
-    await pass('A', 'r1'); // A passes seat 1 → bot passes seat 2 → flow completes
+    await host.handleMessage('A', { type: 'hello' });
+    await pass('A', 'r1');
     await host.settled();
     expect(lastOfType('A', 'game_state').isComplete).toBe(true);
   });
 
   it('enabling follow pauses bot and lets one client drive both seats', async () => {
     const { host, lastOfType, pass, clear } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1, seat 2 = bot
+    await host.handleMessage('A', { type: 'hello' });
     clear();
 
-    // Enable follow while seat 1 (A's own seat) is active.
     await host.handleMessage('A', { type: 'follow', enabled: true });
     expect(lastOfType('A', 'follow')).toMatchObject({ enabled: true, seat: 1 });
 
-    // A passes as seat 1. bot must NOT play seat 2 — instead the follower is
-    // handed seat 2 (init seat 2) and the game is NOT complete.
     clear();
     await pass('A', 'r1');
     expect(lastOfType('A', 'init').seat).toBe(2);
     expect(lastOfType('A', 'game_state').isComplete).toBe(false);
 
-    // A now passes as seat 2 (attributed to the active seat) → flow completes.
     clear();
     await pass('A', 'r2');
     await host.settled();
@@ -726,15 +689,10 @@ describe('MultiplayerHost — follow active seat', () => {
 
   it('routes a follower\'s server_response back to the follower, not the empty acting seat', async () => {
     const { host, to, pass } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1, seat 2 = open
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'follow', enabled: true });
-    await pass('A', 'r1'); // A passes as seat 1 → seat 2 becomes the active seat
+    await pass('A', 'r1');
 
-    // A now acts as seat 2 — a seat it does NOT occupy. Its server_response must
-    // route back to A (by requestId), not to seat 2's (empty) client. Before the
-    // fix it was posted to the acting seat and silently dropped, which left
-    // element-pick resolve_choices (and thus validElements) empty in the
-    // follower's UI even though game_state broadcasts still arrived.
     await pass('A', 'r2');
     const resp = to('A').find(
       (m) => m.type === 'server_response' && (m as { requestId?: string }).requestId === 'r2',
@@ -746,11 +704,9 @@ describe('MultiplayerHost — follow active seat', () => {
     const { host, lastOfType, pass, clear } = makeAltHost();
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'follow', enabled: true });
-    await pass('A', 'r1'); // seat 1 passed; now seat 2 is active, bot paused
+    await pass('A', 'r1');
     clear();
 
-    // Disable while seat 2 is active → seat 2 reverts to bot, which passes →
-    // flow completes.
     await host.handleMessage('A', { type: 'follow', enabled: false });
     expect(lastOfType('A', 'follow')).toMatchObject({ enabled: false });
     expect(lastOfType('A', 'game_state').isComplete).toBe(true);
@@ -758,8 +714,8 @@ describe('MultiplayerHost — follow active seat', () => {
 
   it('rejects enabling follow when the client holds no seat', async () => {
     const { host, lastOfType } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A seated, game live
-    await host.handleMessage('B', { type: 'hello' }); // B unseated (seat-picker)
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
     await host.handleMessage('B', { type: 'follow', enabled: true });
     expect(lastOfType('B', 'error').message).toMatch(/take a seat/i);
   });
@@ -768,12 +724,10 @@ describe('MultiplayerHost — follow active seat', () => {
     const { host, lastOfType, pass, clear } = makeAltHost();
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'follow', enabled: true });
-    await pass('A', 'r1'); // seat 2 active, A is the follower
-    host.disconnect('A'); // page reload: WS closes...
+    await pass('A', 'r1');
+    host.disconnect('A');
     clear();
-    await host.handleMessage('A', { type: 'hello' }); // ...then reconnects (same id)
-    // Follow is restored: A is told follow is on and re-shown the ACTIVE seat (2),
-    // with seat 2's own view (isMyTurn true) — not its own seat 1.
+    await host.handleMessage('A', { type: 'hello' });
     expect(lastOfType('A', 'follow')).toMatchObject({ enabled: true, seat: 2 });
     expectFollowingSeatTwo(lastOfType);
   });
@@ -797,14 +751,13 @@ describe('MultiplayerHost — follow active seat', () => {
     await host.handleMessage('A', message);
 
     expect(has('A', 'follow')).toBe(false);
-    // A passes as seat 1; with a bot on seat 2 the game would now be over.
     await pass('A', 'r1');
     expect(lastOfType('A', 'game_state').isComplete).toBe(false);
     expectFollowingSeatTwo(lastOfType);
   });
 
   it('#460: a configure that removes the follower\'s seat ends follow-mode, so the bots drive the seats left', async () => {
-    const { host, lastOfType } = makeHost({ designatedBotSeats: [1] }); // A lands in seat 2
+    const { host, lastOfType } = makeHost({ designatedBotSeats: [1] });
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'follow', enabled: true });
 
@@ -820,7 +773,6 @@ describe('MultiplayerHost — follow active seat', () => {
     await host.handleMessage('A', { type: 'restart' });
     await host.handleMessage('A', { type: 'follow', enabled: false });
 
-    // A passes as seat 1, then seat 2's bot passes and the game is over.
     await pass('A', 'r1');
     await host.settled();
     expect(lastOfType('A', 'game_state').isComplete).toBe(true);
@@ -828,69 +780,66 @@ describe('MultiplayerHost — follow active seat', () => {
 
   it('#877: follow is refused while another person holds a seat, so nobody sees or plays their seat', async () => {
     const { host, lastOfType, has, pass, clear } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
-    await host.handleMessage('B', { type: 'join', seat: 2 }); // B = seat 2 (human)
+    await host.handleMessage('B', { type: 'join', seat: 2 });
     clear();
     await host.handleMessage('A', { type: 'follow', enabled: true });
     expect(lastOfType('A', 'error').message).toMatch(/only person at the table/i);
     expect(has('A', 'follow')).toBe(false);
-    await pass('A', 'r1'); // seat 2 (B) is due now; A must not be handed it
+    await pass('A', 'r1');
     expect(has('A', 'init')).toBe(false);
   });
 
   it('#884: under --debug, a seat its player leaves while someone follows is not handed to a bot', async () => {
     const { host, lastOfType, pass } = makeAltHost({ debug: true });
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
-    await host.handleMessage('B', { type: 'join', seat: 2 }); // B = seat 2
-    await host.handleMessage('A', { type: 'follow', enabled: true }); // --debug keeps follow open to A
-    await pass('A', 'r1'); // seat 2 is due now
+    await host.handleMessage('B', { type: 'join', seat: 2 });
+    await host.handleMessage('A', { type: 'follow', enabled: true });
+    await pass('A', 'r1');
     await host.handleMessage('B', { type: 'leave' });
     await host.settled();
-    // The follower drives seat 2 now; a bot passing it would have ended the game.
     expect(lastOfType('A', 'game_state').isComplete).toBe(false);
     expectFollowingSeatTwo(lastOfType);
   });
 
   it('#1025: under --debug, a seat its player leaves by join alone while someone follows is not handed to a bot', async () => {
     const { host, lastOfType, pass } = makeAltHost({ debug: true, playerCount: 3 });
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
-    await host.handleMessage('B', { type: 'join', seat: 2 }); // B = seat 2
-    await host.handleMessage('A', { type: 'follow', enabled: true }); // --debug keeps follow open to A
-    await pass('A', 'r1'); // seat 2 is due now
-    await host.handleMessage('B', { type: 'join', seat: 3 }); // no leave first
+    await host.handleMessage('B', { type: 'join', seat: 2 });
+    await host.handleMessage('A', { type: 'follow', enabled: true });
+    await pass('A', 'r1');
+    await host.handleMessage('B', { type: 'join', seat: 3 });
     await host.settled();
-    // The follower drives seat 2 now; a bot would have passed it and moved the turn to seat 3.
     expect(lastOfType('A', 'lobby').seats.map((s: any) => s.bot)).toEqual([false, false, false]);
     expectFollowingSeatTwo(lastOfType);
   });
 
   it('#877: when a second person ends follow, the bots resume the seats the follower was covering', async () => {
     const { host, lastOfType, pass } = makeAltHost({ playerCount: 3 });
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1; seats 2 and 3 are bots
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'follow', enabled: true });
-    await pass('A', 'r1'); // as seat 1
-    await pass('A', 'r2'); // as seat 2; seat 3 is due and its bot is paused
+    await pass('A', 'r1');
+    await pass('A', 'r2');
     expect(lastOfType('A', 'game_state').isComplete).toBe(false);
     await host.handleMessage('B', { type: 'hello' });
     await host.handleMessage('B', { type: 'join', seat: 2 });
     await host.settled();
     expect(lastOfType('A', 'follow')).toMatchObject({ enabled: false });
-    // Seat 3's bot took its turn, the last one in the game.
     expect(lastOfType('A', 'game_state').isComplete).toBe(true);
   });
 
   it('#877: a second person arriving at a table whose start failed ends follow before the next start', async () => {
     let failStart = false;
     const { host, lastOfType } = makeAltHost({ failStart: () => failStart });
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'follow', enabled: true });
     failStart = true;
-    await host.handleMessage('A', { type: 'restart' }); // fails: back to the lobby, A still follows
+    await host.handleMessage('A', { type: 'restart' });
     failStart = false;
-    await host.handleMessage('B', { type: 'hello' }); // first arrival in the lobby: seated, and the game starts
+    await host.handleMessage('B', { type: 'hello' });
     expect(lastOfType('A', 'follow')).toMatchObject({ enabled: false });
     expect(lastOfType('A', 'error').message).toMatch(/follow active seat ended/i);
     expect(lastOfType('A', 'init').seat).toBe(1);
@@ -899,7 +848,7 @@ describe('MultiplayerHost — follow active seat', () => {
 
   it('#877: a second person sitting down ends follow-mode and tells the follower why', async () => {
     const { host, lastOfType, has, pass, clear } = makeAltHost();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'follow', enabled: true });
     await host.handleMessage('B', { type: 'hello' });
     clear();
@@ -907,16 +856,10 @@ describe('MultiplayerHost — follow active seat', () => {
     expect(lastOfType('A', 'follow')).toMatchObject({ enabled: false, seat: 1 });
     expect(lastOfType('A', 'error').message).toMatch(/follow active seat ended.*someone else holds a seat/i);
     clear();
-    await pass('A', 'r1'); // seat 2 (B) is due now; A must not be handed it
+    await pass('A', 'r1');
     expect(has('A', 'init')).toBe(false);
   });
 });
-
-// ── Teaching lockout (cross-layer, --lock-teaching wiring) ────────────────────
-// These tests exercise the full stack: MultiplayerHost with teachingDisabled:true
-// → baseOptions.teachingDisabled → executeOp guards (hint/heatmapToggle/startTutorial)
-// AND createDevSession adapters.teachingDisabled → SnapshotSessionHost.handleOp
-// (demoStart). No stubs — the REAL executeOp and SnapshotSessionHost are used.
 
 function makeLockedHost() {
   const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
@@ -940,7 +883,7 @@ function makeLockedHost() {
 describe('MultiplayerHost — teaching lockout (cross-layer: teachingDisabled:true)', () => {
   it('hint op is rejected fail-loud through the real executeOp guard', async () => {
     const { host, lastOfType, serverReq } = makeLockedHost();
-    await host.handleMessage('A', { type: 'hello' }); // A → seat 1, game starts
+    await host.handleMessage('A', { type: 'hello' });
 
     await serverReq('A', 'r-hint', 'hint', { seat: 1 });
     const resp = lastOfType('A', 'server_response');
@@ -983,8 +926,6 @@ describe('MultiplayerHost — teaching lockout (cross-layer: teachingDisabled:tr
   });
 
   it('without teachingDisabled, a pass action routes normally (default unchanged)', async () => {
-    // Uses the standard makeHost (teachingDisabled absent) to confirm lockout is
-    // NOT active when the flag is omitted.
     const { host, lastOfType, clear } = makeHost();
     await host.handleMessage('A', { type: 'hello' });
     clear();
@@ -999,12 +940,10 @@ describe('MultiplayerHost — teaching lockout (cross-layer: teachingDisabled:tr
   });
 });
 
-// ── Scriptable dev-host ops (DRIVE-01/DRIVE-03) ───────────────────────────────
-
 describe('MultiplayerHost — getState', () => {
   it('returns the caller\'s own seat view, matching viewForSeat, with requestId echoed', async () => {
     const { host, lastOfType } = makeHost();
-    await host.handleMessage('A', { type: 'hello' }); // A → seat 1, game live
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'getState', requestId: 'gs-1' });
     const gs = lastOfType('A', 'game_state');
     expect(gs.requestId).toBe('gs-1');
@@ -1014,7 +953,6 @@ describe('MultiplayerHost — getState', () => {
 
   it('errors (not a view) when called before any join, in lobby phase', async () => {
     const { host, lastOfType } = makeHost();
-    // No 'hello' yet — host is still in 'lobby' phase, no session.
     await host.handleMessage('Z', { type: 'getState', requestId: 'gs-2' });
     const err = lastOfType('Z', 'error');
     expect(err).toBeTruthy();
@@ -1023,8 +961,8 @@ describe('MultiplayerHost — getState', () => {
 
   it('errors (not a view) for a connected-but-unseated client mid-game', async () => {
     const { host, lastOfType } = makeHost();
-    await host.handleMessage('A', { type: 'hello' }); // A → seat 1, game starts
-    await host.handleMessage('B', { type: 'hello' }); // B lands in seat-picker, unseated
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
     await host.handleMessage('B', { type: 'getState', requestId: 'gs-3' });
     const err = lastOfType('B', 'error');
     expect(err).toBeTruthy();
@@ -1033,18 +971,12 @@ describe('MultiplayerHost — getState', () => {
 
   it('ignores any client-supplied seat field — seat is server-resolved only', async () => {
     const { host, lastOfType } = makeHost();
-    await host.handleMessage('A', { type: 'hello' }); // A → seat 1
-    await host.handleMessage('B', { type: 'hello' }); // B unseated
-    await host.handleMessage('B', { type: 'join', seat: 2 }); // B → seat 2
-    // getState has no `seat` field on the ClientInbound variant, so even if a
-    // crafted payload smuggled one in, TypeScript wouldn't accept it and the
-    // handler never reads anything but clientSeat/followerClientId.
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
+    await host.handleMessage('B', { type: 'join', seat: 2 });
     await host.handleMessage('B', { type: 'getState', requestId: 'gs-4' });
     const gsB = lastOfType('B', 'game_state');
     expect(gsB.requestId).toBe('gs-4');
-    // B's view must differ in identity from A's — each seat sees its own view;
-    // proving this requires seat-scoped content, so at minimum assert B got A's
-    // response, not silently nothing.
     expect(gsB.view).toBeDefined();
   });
 });
@@ -1061,7 +993,7 @@ describe('MultiplayerHost — getLobby', () => {
 
   it('also works mid-game (any phase)', async () => {
     const { host, lastOfType } = makeHost();
-    await host.handleMessage('A', { type: 'hello' }); // game starts
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'getLobby', requestId: 'gl-2' });
     const lobby = lastOfType('A', 'lobby');
     expect(lobby.requestId).toBe('gl-2');
@@ -1072,8 +1004,8 @@ describe('MultiplayerHost — getLobby', () => {
 describe('MultiplayerHost — debugToggle/uiSwitch relay', () => {
   it('debugToggle fans out to ALL connected clients', async () => {
     const { host, has } = makeHost();
-    await host.handleMessage('A', { type: 'hello' }); // A → seat 1
-    await host.handleMessage('B', { type: 'hello' }); // B unseated but connected
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
 
     await host.handleMessage('A', { type: 'debugToggle' });
     expect(has('A', 'debugToggle')).toBe(true);
@@ -1096,20 +1028,11 @@ describe('MultiplayerHost — debugToggle/uiSwitch relay', () => {
     clear();
     await host.handleMessage('A', { type: 'debugToggle' });
     await host.handleMessage('A', { type: 'uiSwitch', name: 'auto' });
-    // No game_state/error frame is produced by either relay op.
     expect(lastOfType('A', 'game_state')).toBeUndefined();
     expect(lastOfType('A', 'error')).toBeUndefined();
   });
 });
 
-// ── D11 (ENDGAME-02): restart from a finished game ──────────────────────────
-// The real restart path (`{type:'restart'}` → handleRestart → startGame()) is
-// NOT guard-gated against a finished game — `LobbyPhase` has no 'complete'
-// value, so completion never flips `phase` off 'playing'. The tests below are
-// CHARACTERIZATION/ADVERSARIAL: they document that the host-level restart
-// already works and already rejects mid-setup — they are expected to PASS on
-// CURRENT (pre-fix) source. D11's actual bug is the DevHost/GameShell ROUTING
-// gaps covered in DevHost.restart.test.ts and GameShell.restart.test.ts.
 describe('MultiplayerHost — restart from a finished game (D11 characterization + adversarial)', () => {
   function makeAltHostWithSeedCapture(options: Pick<MultiplayerHostOptions, 'seedSnapshot'> = {}) {
     const seeds: string[] = [];
@@ -1146,18 +1069,16 @@ describe('MultiplayerHost — restart from a finished game (D11 characterization
 
   it("CHARACTERIZATION (already passes pre-fix): a {type:'restart'} sent to a FINISHED game restarts with a fresh runner+seed (the guard never rejected this)", async () => {
     const { host, lastOfType, pass, seeds } = makeAltHostWithSeedCapture();
-    await host.handleMessage('A', { type: 'hello' }); // A = seat 1, seat 2 = bot
-    await pass('A', 'r1'); // A passes seat 1 → bot passes seat 2 → flow completes
+    await host.handleMessage('A', { type: 'hello' });
+    await pass('A', 'r1');
     await host.settled();
     expect(lastOfType('A', 'game_state').isComplete).toBe(true);
     expect(seeds).toHaveLength(1);
 
     await host.handleMessage('A', { type: 'restart' });
 
-    // Fresh runner+seed: a SECOND 'start' op fired with a DIFFERENT seed.
     expect(seeds).toHaveLength(2);
     expect(seeds[1]).not.toBe(seeds[0]);
-    // isComplete is cleared, not carried over from the finished game.
     expect(lastOfType('A', 'game_state').isComplete).toBe(false);
   });
 
@@ -1171,18 +1092,14 @@ describe('MultiplayerHost — restart from a finished game (D11 characterization
     await host.handleMessage('A', { type: 'restart' });
     expect(lastOfType('A', 'game_state').isComplete).toBe(false);
 
-    // Acting in the restarted game must succeed and complete it again — proves
-    // the runner is a genuinely fresh instance, not the finished one replaying
-    // a completed flow (which would reject the action or stay complete).
     await pass('A', 'r2');
     await host.settled();
     expect(lastOfType('A', 'game_state').isComplete).toBe(true);
 
-    // Second restart-from-finished: the multi-game-format loop repeats.
     await host.handleMessage('A', { type: 'restart' });
     expect(lastOfType('A', 'game_state').isComplete).toBe(false);
     expect(seeds).toHaveLength(3);
-    expect(new Set(seeds).size).toBe(3); // three distinct seeds across two restarts
+    expect(new Set(seeds).size).toBe(3);
   });
 
   it('#460: a restart naming a seed deals the new game from it, and every frame says which seed its game was dealt from', async () => {
@@ -1194,7 +1111,6 @@ describe('MultiplayerHost — restart from a finished game (D11 characterization
 
     expect(seeds).toEqual(['seed-0', 'deal-7']);
     expect(lastOfType('A', 'game_state').seed).toBe('deal-7');
-    // A restart naming no seed deals a fresh one again.
     await host.handleMessage('A', { type: 'restart' });
     expect(seeds).toEqual(['seed-0', 'deal-7', 'seed-1']);
   });
@@ -1262,22 +1178,12 @@ describe('MultiplayerHost — restart from a finished game (D11 characterization
         executeOp(altDef, gameOptions, snap, pend, op, hostOptions),
       send: (clientId, msg) => { sent.push({ clientId, msg }); rememberRendered(clientId, msg); },
     });
-    // No 'hello' — the host is never told a client connected, so it never
-    // auto-starts. Bypass the happy path entirely: send restart cold.
     await host.handleMessage('A', { type: 'restart' });
     const err = sent.find((e) => e.msg.type === 'error');
     expect(err?.msg).toMatchObject({ message: 'No game in progress to restart.' });
   });
 });
 
-/**
- * A 1-seat game (`minPlayers: 1`, or `--players 1`) has exactly one seat, so a
- * "pick a seat" screen offers no choice. Before the fix, only the FIRST client
- * ever to connect was auto-seated; every later client was sent the seat-picker,
- * and when seat 1's holder was still connected `DevHost.vue` rendered no "Take
- * seat" button for it. That left the page with no control of any kind and the
- * board never mounted (issue #150).
- */
 function makeSoloHost() {
   const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
   const host = new MultiplayerHost({
@@ -1298,8 +1204,8 @@ function makeSoloHost() {
 describe('MultiplayerHost — a 1-seat game has no seat to pick (#150)', () => {
   it('seats a SECOND live client in seat 1 instead of a seat-picker it cannot act on', async () => {
     const { host, has, lastOfType } = makeSoloHost();
-    await host.handleMessage('A', { type: 'hello' }); // auto-seated, game starts
-    await host.handleMessage('B', { type: 'hello' }); // second tab, A still connected
+    await host.handleMessage('A', { type: 'hello' });
+    await host.handleMessage('B', { type: 'hello' });
 
     expect(has('B', 'init')).toBe(true);
     expect(lastOfType('B', 'init').seat).toBe(1);
@@ -1309,7 +1215,7 @@ describe('MultiplayerHost — a 1-seat game has no seat to pick (#150)', () => {
   it('seats a later SOLO client in seat 1 when the first client has gone away', async () => {
     const { host, has, lastOfType } = makeSoloHost();
     await host.handleMessage('A', { type: 'hello' });
-    host.disconnect('A'); // tab closed / fresh browser profile → new clientId next time
+    host.disconnect('A');
     await host.handleMessage('B', { type: 'hello' });
 
     expect(has('B', 'init')).toBe(true);
@@ -1319,27 +1225,25 @@ describe('MultiplayerHost — a 1-seat game has no seat to pick (#150)', () => {
   it('hands seat 1 wholly to the new client, leaving no dangling reservation for the old one', async () => {
     const { host, lastOfType } = makeSoloHost();
     await host.handleMessage('A', { type: 'hello' });
-    await host.handleMessage('B', { type: 'hello' }); // B supersedes A on seat 1
-    await host.handleMessage('A', { type: 'hello' }); // A returns: must NOT reclaim B's seat
+    await host.handleMessage('B', { type: 'hello' });
+    await host.handleMessage('A', { type: 'hello' });
 
     const seat1 = lastOfType('A', 'lobby').seats.find((s: any) => s.seat === 1);
-    expect(seat1.mine).toBe(true); // newest client owns the one seat
+    expect(seat1.mine).toBe(true);
     expect(lastOfType('B', 'lobby').seats.find((s: any) => s.seat === 1).mine).toBe(false);
     expect(seat1.connected).toBe(true);
   });
 
   it('does NOT auto-seat later clients when there is more than one seat (the real lobby is preserved)', async () => {
-    const { host, has, lastOfType } = makeHost(); // playerCount: 2
+    const { host, has, lastOfType } = makeHost();
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
 
-    expect(has('B', 'init')).toBe(false); // B still picks its seat
+    expect(has('B', 'init')).toBe(false);
     expect(lastOfType('B', 'lobby').seats.find((s: any) => s.seat === 2).held).toBe(false);
   });
 });
 
-// #481: debugging is on only while one person holds every human seat, unless
-// `boardsmith dev --debug` forces it on.
 describe('MultiplayerHost debugging follows who holds the seats (#481)', () => {
   async function ask(t: ReturnType<typeof makeHost>, clientId: string, op: string, payload: Record<string, unknown> = {}) {
     const requestId = `${op}-${Math.random()}`;
@@ -1415,8 +1319,7 @@ describe('MultiplayerHost debugging follows who holds the seats (#481)', () => {
   });
 });
 
-// A client id is how the dev host knows who is who (reconnects, the one-person
-// debug rule). Handing one client another's id lets it connect as them.
+// A client id lets a page connect as that person, so no frame may name another's.
 describe('MultiplayerHost lobby frames carry no client ids', () => {
   it('no lobby frame or getLobby reply names any seat holder; each says only which seat is yours', async () => {
     const t = makeHost();

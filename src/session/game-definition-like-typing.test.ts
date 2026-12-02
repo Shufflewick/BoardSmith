@@ -1,18 +1,3 @@
-/**
- * Issue #138: `GameDefinitionLike.gameClass` was typed
- * `new (...args: unknown[]) => unknown`. No real game class is structurally
- * assignable to that (a constructor taking `GameOptions` cannot accept
- * `...unknown[]`), so every call site had to cast the class before it could
- * build a definition — an assertion that erases the very type the field exists
- * to state. `GameDefinition.gameClass` already had the right type
- * (`GameClass`), so a `GameDefinitionLike` was not actually a structural subset
- * of the thing it is named after.
- *
- * The TYPE guarantee below is enforced by `tsc`: the definition literal is
- * written with NO cast on `gameClass`, and with a `GameDefinition` assigned
- * straight into a `GameDefinitionLike` parameter. Both are compile errors until
- * the field is typed so a real game class is assignable.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
@@ -35,7 +20,6 @@ class PlainGame extends Game<PlainGame, Player> {
   }
 }
 
-/** A game class whose constructor names only the options it actually reads. */
 class NarrowOptionsGame extends Game<NarrowOptionsGame, Player> {
   constructor(options: { playerCount: number; playerNames?: string[]; seed?: string }) {
     super(options);
@@ -68,8 +52,6 @@ const narrowDef: GameDefinitionLike = {
   maxPlayers: 1,
 };
 
-// A full GameDefinition must be usable wherever a GameDefinitionLike is asked
-// for — that structural relationship is the point of the "Like" suffix.
 const fullDef: GameDefinition = {
   gameClass: PlainGame,
   gameType: 'plain-full',

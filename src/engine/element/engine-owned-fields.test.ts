@@ -1,15 +1,3 @@
-/**
- * #346: a Game subclass must not declare a field the engine owns.
- *
- * `Game.pile` is the engine's container for removed elements and is never
- * serialized; the engine re-creates it in its own constructor. A game that
- * named one of its zones `pile` type-checked, worked in a fresh game, and was
- * silently pointed back at a discarded copy after every restore (session op,
- * undo, bot search), so the game played on two boards at once. These tests
- * hold that the engine now refuses such a game when it is constructed, by
- * name, and that the list the refusal (and the lint rule) reads is the engine's
- * real field set rather than a hand-kept guess.
- */
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -28,10 +16,7 @@ import.meta.glob(['/src/**/*.{ts,vue}', '!**/*.test.ts']);
 class Zone extends Space {}
 
 class ShadowsPileGame extends Game<ShadowsPileGame> {
-  // The shape from the issue: a game zone that happens to be called `pile`.
-  // `declare` is what TypeScript's own redeclaration error (TS2612) tells an
-  // author to write, and it compiles to nothing, so only the assignment below
-  // replaces the engine's value.
+  // `declare` compiles to nothing (TS2612's advice), so only the assignment below replaces the engine's value.
   declare pile: Zone;
   constructor(options: GameOptions) {
     super(options);
@@ -52,7 +37,6 @@ class ReplacesSettingsGame extends Game<ReplacesSettingsGame> {
   }
 }
 
-/** A game that uses every engine API a constructor normally calls. */
 class WellBehavedGame extends Game<WellBehavedGame> {
   discardPile!: Zone;
   scores = this.persistentMap<string, number>('scores');
@@ -122,9 +106,7 @@ describe('every hosted path refuses the shadow (#346)', () => {
 });
 
 describe('the engine builds every game through constructGame (#346)', () => {
-  // The refusal runs after the subclass constructor returns, so it only exists
-  // where the engine constructs a game. A new construction site written as a
-  // bare `new GameClass(...)` would build a shadowing game in silence again.
+  // The refusal runs only where the engine constructs a game, so a bare `new GameClass(...)` skips it.
   it('has exactly one `new ...GameClass(...)`, the one inside constructGame', () => {
     const srcRoot = fileURLToPath(new URL('../../', import.meta.url));
     const offenders: string[] = [];
@@ -146,7 +128,6 @@ describe('the engine builds every game through constructGame (#346)', () => {
       }
     };
     visit(srcRoot);
-    // The one allowed site is constructGame's own body.
     expect(offenders.map((site) => site.replace(/:\d+$/, ''))).toEqual(['engine/element/game.ts']);
   });
 });

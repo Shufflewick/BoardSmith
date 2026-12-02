@@ -1,20 +1,3 @@
-/**
- * Die3D must stay lazily loaded (BS-2 follow-up).
- *
- * Die3D is the only three.js consumer in BoardSmith, and it is statically
- * reachable from GameShell (GameShell -> ZoomPreviewOverlay -> Die3D) and from
- * the public `boardsmith/ui` barrel. When it was imported eagerly, every game
- * shipped the full WebGL renderer: go-fish, a card game that never rolls a die
- * and does not even depend on three, carried ~490KB of three.js (GLSL shader
- * source included) in its main chunk.
- *
- * The split rests on exactly one thing — `dice/index.ts` reaching Die3D.vue
- * through a dynamic `import()`. A single static import anywhere pulls three
- * back into the eager graph, and nothing about the build fails when that
- * happens; the bundle just quietly grows by half a megabyte again. These tests
- * are the alarm.
- */
-
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -44,12 +27,7 @@ function sourceFiles(dir: string): string[] {
   return out;
 }
 
-/**
- * Every module under `src/` whose text matches `pattern`, relative to `src/`.
- *
- * This file is skipped: it quotes the specifiers it forbids in order to assert
- * on them, and would otherwise report itself as the offender every time.
- */
+// This file is skipped: it quotes the specifiers it forbids and would report itself.
 function modulesMatching(pattern: RegExp): string[] {
   return sourceFiles(SRC)
     .filter((f) => !f.endsWith('die3d-lazy.test.ts'))
@@ -64,7 +42,6 @@ describe('Die3D lazy-loading invariant (BS-2 follow-up)', () => {
 
     expect(index).toMatch(/defineAsyncComponent/);
     expect(index).toMatch(/import\(\s*['"]\.\/Die3D\.vue['"]\s*\)/);
-    // A static re-export would defeat the split even with the async one present.
     expect(index).not.toMatch(/^\s*(?:import|export).*from\s+['"]\.\/Die3D\.vue['"]/m);
   });
 

@@ -22,31 +22,9 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { generateTsConfig } from '../lib/project-scaffold.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
-// Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
+// Links the files this check reads, so vitest run --changed runs it; nothing loads (#1504).
 import.meta.glob('/src/**/*.ts');
 
-/**
- * `example-derivation.ts` is the ONE shared module both TEST-01 (build-side) and CHECK-06
- * (verify-side) call to derive a runnable test from a worked example (SC-3). This suite proves
- * its three load-bearing behaviors:
- *
- *   1. Caller-assigned identity + fail-closed collision (Task 1) — the direct inheritance of
- *      177.1's CR-01/CR-02 fix.
- *   2. The extraction payload's positive allow-list carries BOTH `Example (p.N):` content AND
- *      `Visual (p.N):` lines — the inverse of `quoteLinesOnly` (WR-07 Option B) — against REAL
- *      verbatim text copied from the three reference games (Task 2).
- *   3. The translation payload's kind-branched dispatch, backed by a mechanically-collected real
- *      project API surface that never reads under `testDir` (Task 3).
- */
-
-// -------------------------------------------------------------------------------------------
-// Real reference-game fixtures, copied verbatim (178-CONTEXT.md decision 13's discipline: never
-// invented prose). Line numbers noted in each comment refer to the ORIGINAL file; the fixture
-// text itself is numbered fresh from 1 by buildExampleExtractionPayload, which is expected and
-// asserted below (fixtures are excerpts, not full files).
-// -------------------------------------------------------------------------------------------
-
-/** Copied verbatim from `seven/rulebook/01-definitions-and-components.md` lines 1-14. */
 const SEVEN_FIXTURE = [
   '# Definitions and Distribution of Cards',
   '',
@@ -64,7 +42,6 @@ const SEVEN_FIXTURE = [
   'Visual (p.1): The Run example is illustrated by three card images side by side: a red 1, a blue 2, and a red 3 (the printed example text reads 5, 6, 7 while the accompanying card images show 1, 2, 3).',
 ].join('\n');
 
-/** Copied verbatim from `one-two-punch/rulebook/02-action-cards-and-resolution.md` lines 84-94. */
 const ONE_TWO_PUNCH_FIXTURE = [
   '## Punch Examples',
   '',
@@ -79,7 +56,6 @@ const ONE_TWO_PUNCH_FIXTURE = [
   'Visual (p.2): Diagram: three Guard cards before the punch, all labeled "READY". An arrow points right to the after-state: three Guard cards labeled "READY", "READY", "EXHAUSTED".',
 ].join('\n');
 
-/** Copied verbatim from `doom-machine/rulebook/01-destroying-a-machine-part.md` lines 1-13. */
 const DOOM_MACHINE_PART1_FIXTURE = [
   '# Destroying a Machine Part',
   '',
@@ -97,7 +73,6 @@ const DOOM_MACHINE_PART1_FIXTURE = [
   '"DEAL 1 DMG TO ALL PARTS IN PLAY"',
 ].join('\n');
 
-/** Copied verbatim from `doom-machine/rulebook/02-machine-phase.md` lines 6-11. */
 const DOOM_MACHINE_PART2_FIXTURE = [
   'p.2 (panel -8-), PHASE II: THE MACHINE PHASE:',
   '"At the start of the machine phase, go from left to right down the row of machine parts in play, cycling each card\'s track and resolving its abilities as follows:"',
@@ -111,10 +86,6 @@ const DOOM_MACHINE_PART2_FIXTURE = [
   '',
   'Diagram description (p.2, panel -8-, the EXAMPLE image): a teal machine part card titled "SOUL HARVESTER" with a skull-and-gears illustration. Down its left side runs a vertical cycle track of square spaces; a yellow die sits on one space with a white downward arrow showing it moving one space to the next space, which bears a green/teal damage icon. To the right of the track are yellow roll-condition tiles: a "? - ? - ?" style three-die condition row, and below it two labeled yellow strips reading "DEAL 5 DMG" and "TAKE 1 DMG" (the card\'s icon effects). The card\'s HP/health value and additional small icons appear along the bottom edge.',
 ].join('\n');
-
-// -------------------------------------------------------------------------------------------
-// Task 1 — WorkedExample spec, caller-assigned identity, fail-closed collision
-// -------------------------------------------------------------------------------------------
 
 describe('workedExampleId', () => {
   it('composes deterministically from slicePath + lineNumber only', () => {
@@ -258,23 +229,19 @@ describe('collectWorkedExampleSpecs — fail-closed collision (Task 1)', () => {
 
   it('a collision — two specs resolving to the SAME id (identical slicePath+lineNumber) — throws rather than silently overwriting', () => {
     const a = specWith({});
-    const b = specWith({}); // byte-identical sourceText AND identical slicePath/lineNumber
+    const b = specWith({});
     expect(() => collectWorkedExampleSpecs([a, b])).toThrow(/collided on id/);
   });
 
   it('two specs with byte-identical sourceText but DIFFERENT lineNumber both survive as distinct map entries', () => {
     const a = specWith({ lineNumber: 4 });
-    const b = specWith({ lineNumber: 91 }); // same sourceText, different line -> different id
+    const b = specWith({ lineNumber: 91 });
     const map = collectWorkedExampleSpecs([a, b]);
     expect(map.size).toBe(2);
     expect(map.get(a.id)?.sourceText).toBe(map.get(b.id)?.sourceText);
     expect(a.id).not.toBe(b.id);
   });
 });
-
-// -------------------------------------------------------------------------------------------
-// Task 2 — buildExampleExtractionPayload (extraction)
-// -------------------------------------------------------------------------------------------
 
 describe('buildExampleExtractionPayload — extraction (Task 2)', () => {
   it('seven: the payload carries the Visual line recording the printed-text-vs-card-art contradiction', () => {
@@ -323,11 +290,7 @@ describe('buildExampleExtractionPayload — extraction (Task 2)', () => {
   });
 
   it('a Derived (p.N): reference embedded inside otherwise-retained content is a construction-site backstop THROW, not a filter that silently drops', () => {
-    // The allow-list's line-start-only inclusion tests cannot, by construction, ever admit a line
-    // whose body literally STARTS with "Derived (p." (every allow-list predicate requires a
-    // different literal prefix) — so a genuine backstop test must exploit a Derived reference
-    // embedded MID-LINE, inside content an allow rule legitimately retains for other reasons
-    // (here: a quoted sentence that itself references an annotation).
+    // Allow-list rules match line starts only, so the backstop must use a Derived reference mid-line.
     const text = [
       'p.1, Definitions:',
       '"Set: 2+ cards with matching numbers. See Derived (p.1): the count is computed from this."',
@@ -346,24 +309,12 @@ describe('buildExampleExtractionPayload — extraction (Task 2)', () => {
       text: SEVEN_FIXTURE,
     });
     const bySourceLine = new Map(lines.map((l) => [l.lineNumber, l.text]));
-    // Line 3 (1-based) of SEVEN_FIXTURE is 'p.1, Definitions:'
     expect(bySourceLine.get(3)).toBe('p.1, Definitions:');
-    // Line 6 is '"example: 5, 5, 5"'
     expect(bySourceLine.get(6)).toBe('"example: 5, 5, 5"');
-    // Line 14 is the Run example's Visual line
     expect(bySourceLine.get(14)).toContain('the accompanying card images show 1, 2, 3');
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// Task 3 — collectGameApiSurface + buildExampleTranslationPayload (translation)
-// -------------------------------------------------------------------------------------------
-
-/**
- * Writes the `tsconfig.json` every generated game has (`generateTsConfig`), optionally with
- * compiler options layered over it. `collectGameApiSurface` resolves modules with the game's own
- * config, so a fixture without one is not a game.
- */
 async function writeGameTsConfig(
   root: string,
   compilerOptions: Record<string, unknown> = {},
@@ -373,17 +324,6 @@ async function writeGameTsConfig(
   await fs.writeFile(join(root, 'tsconfig.json'), JSON.stringify(config, null, 2));
 }
 
-/**
- * A self-contained generated-game project, written to a temp dir. Reproduces the exact re-export
- * shapes this function has to handle — a direct declaration in `index.ts`, a `export *` re-export,
- * a NAMED re-export, and a module that `index.ts` never re-exports at all — plus a `tests/` tree
- * holding a symbol that must never appear in the surface.
- *
- * Built here rather than read from `~/BoardSmithGames/<game>`: this repo does not own those
- * projects, so a test asserting on their exported symbols measures whether a sibling repo has been
- * refactored today, not whether this parser works. The shapes below were modeled on real generated
- * games, which is the part worth keeping.
- */
 async function writeFixtureProject(root: string): Promise<string> {
   const rules = join(root, 'src', 'rules');
   await fs.mkdir(rules, { recursive: true });
@@ -395,7 +335,6 @@ async function writeFixtureProject(root: string): Promise<string> {
     [
       "export * from './guards.js';",
       "export { numberCardsOf, RANKS } from './cards.js';",
-      // `punch.ts` is deliberately NOT re-exported — a module no re-export chain reaches.
       'export function legalScoringPatterns(): string[] {',
       '  return [];',
       '}',
@@ -457,9 +396,9 @@ describe('collectGameApiSurface — translation (Task 3)', () => {
     const surface = await collectGameApiSurface(projectDir);
     const names = surface.exportedSymbols.map((s) => s.name);
 
-    expect(names).toContain('legalScoringPatterns'); // declared in index.ts
-    expect(names).toContain('numberCardsOf'); // named re-export
-    expect(names).toContain('readyGuards'); // export * re-export
+    expect(names).toContain('legalScoringPatterns');
+    expect(names).toContain('numberCardsOf');
+    expect(names).toContain('readyGuards');
 
     expect(surface.exportedSymbols.find((s) => s.name === 'legalScoringPatterns')?.kind).toBe(
       'function',
@@ -475,7 +414,6 @@ describe('collectGameApiSurface — translation (Task 3)', () => {
     for (const symbol of surface.exportedSymbols) {
       expect(symbol.module.startsWith('src/')).toBe(true);
     }
-    // The decisive negative: a symbol that exists ONLY under tests/ is never surfaced.
     expect(surface.exportedSymbols.map((s) => s.name)).not.toContain(
       'aSymbolDefinedOnlyInTests',
     );
@@ -485,10 +423,8 @@ describe('collectGameApiSurface — translation (Task 3)', () => {
     const surface = await collectGameApiSurface(projectDir);
     const names = surface.exportedSymbols.map((s) => s.name);
 
-    // punch.ts is reachable on disk but absent from index.ts's re-export chain.
     expect(names).not.toContain('resolvePunch');
     expect(names).not.toContain('exhaustCorneredPuncher');
-    // A NAMED re-export pulls only the names it lists, not the module's other exports.
     expect(names).not.toContain('neverReExported');
   });
 
@@ -499,25 +435,18 @@ describe('collectGameApiSurface — translation (Task 3)', () => {
   });
 });
 
-/** Writes each `file: lines` entry under `rules`, one line per element, ending in a newline. */
 async function writeRulesFiles(rules: string, files: Record<string, string[]>): Promise<void> {
   for (const [file, lines] of Object.entries(files)) {
     await fs.writeFile(join(rules, file), [...lines, ''].join('\n'));
   }
 }
 
-/** A surface's listing (name, kind, module) in name order, so it compares without depending on walk order. */
 function symbolsByName(surface: GameApiSurface): Omit<GameApiSurface['exportedSymbols'][number], 'declaration'>[] {
   return [...surface.exportedSymbols]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(({ name, kind, module }) => ({ name, kind, module }));
 }
 
-/**
- * A project whose rules API lives in subfolders of `src/rules/` and is reached only through
- * chains of re-exports (#359): `export *` and named re-exports into subfolders, a `../` hop back
- * out, a named re-export of a named re-export, an alias, a directory import, and a cycle.
- */
 async function writeNestedFixtureProject(root: string): Promise<string> {
   const rules = join(root, 'src', 'rules');
   for (const dir of ['sim/dice', 'shared', 'world']) {
@@ -530,23 +459,18 @@ async function writeNestedFixtureProject(root: string): Promise<string> {
       "export { roll as rollDie } from './sim/random.js';",
       "export * from './world';",
     ],
-    // `export *` from a subfolder that itself `export *`s from a sibling folder.
     'sim/spawn.ts': [
       'export function spawnUnits(): void {}',
       "export * from '../shared/grid.js';",
     ],
-    // A named re-export whose target only re-exports the name again, one folder deeper.
     'sim/random.ts': ["export { roll } from './dice/roll.js';"],
     'sim/dice/roll.ts': ['export function roll(): number {', '  return 4;', '}'],
-    // Re-exports back into the module that re-exported it: the walk must terminate.
     'shared/grid.ts': [
       'export const GRID_SIZE = 8;',
       'export class Grid {}',
       "export * from '../sim/spawn.js';",
     ],
-    // Reached by a directory import (`./world`), which resolves to `world/index.ts`.
     'world/index.ts': ['export function worldMap(): string {', "  return '';", '}'],
-    // On disk in a subfolder, but no re-export chain reaches it.
     'sim/unlisted.ts': ['export function neverReached(): void {}'],
   };
   await writeRulesFiles(rules, files);
@@ -604,12 +528,6 @@ describe('collectGameApiSurface — re-exports through subfolders, at any depth 
   });
 });
 
-/**
- * A project whose `index.ts` reaches `game.ts` by `export *`, and `game.ts` exports names through
- * plain local export lists (`export { a }`, `export { a as b }`) rather than `export ... from`
- * (#368): names it imported from sibling modules, one of which only re-exports it again, names it
- * declared without `export`, a package import, and a type.
- */
 async function writeLocalExportListFixtureProject(root: string): Promise<string> {
   const rules = join(root, 'src', 'rules');
   await fs.mkdir(join(rules, 'pieces'), { recursive: true });
@@ -635,7 +553,6 @@ async function writeLocalExportListFixtureProject(root: string): Promise<string>
     ],
     'pieces/piece.ts': ['export class Piece {}', "export type PieceKind = 'man' | 'king';"],
     'dice.ts': ['export function roll(): number {', '  return 4;', '}', 'export const DIE_FACES = 6;'],
-    // Only re-exports the name again: the surface must follow it to where it is declared.
     'board.ts': ["export { Board } from './pieces/board.js';"],
     'pieces/board.ts': ['export class Board {}'],
   };
@@ -708,12 +625,6 @@ describe('collectGameApiSurface — names imported and then exported by a local 
   });
 });
 
-/**
- * A project for the source shapes a line-by-line reading of the text gets wrong (#372): exports
- * inside comments and strings, specifier lists that span lines and carry comments, and the
- * declaration forms `export function|const|class` does not spell. Each file is written by the test
- * that needs it.
- */
 async function writeParsedFixtureProject(root: string, files: Record<string, string[]>): Promise<string> {
   const rules = join(root, 'src', 'rules');
   await fs.mkdir(rules, { recursive: true });
@@ -893,13 +804,6 @@ describe('collectGameApiSurface — reads the source as TypeScript does (#372)',
   });
 });
 
-/**
- * A project shaped like the case #1087 was found on: a helper taking an exported union type
- * (`survivorValue(unitType: UnitType): number`), a tick constant, an enum and an interface reached
- * only through another signature, a class with non-public members, a whole-module binding, and a
- * module the compiler cannot write declarations for. Each body carries a sentinel that must never
- * reach the payload.
- */
 async function writeDeclarationsFixtureProject(root: string): Promise<string> {
   const rules = join(root, 'src', 'rules');
   await fs.mkdir(join(rules, 'sim'), { recursive: true });
@@ -920,7 +824,6 @@ async function writeDeclarationsFixtureProject(root: string): Promise<string> {
       'export enum Facing { North, East = 5 }',
       'export interface UnitStats { hp: number; facing: Facing; armor: Armor; late: Late }',
       'interface Armor { plates: number }',
-      // Exported by a later list, so its declaration statement has no `export`.
       'interface Late { at: number }',
       'export { Late };',
       'export class Unit {',
@@ -946,15 +849,12 @@ async function writeDeclarationsFixtureProject(root: string): Promise<string> {
       'export function slowdown(terrain: Terrain): number {',
       "  return terrain === 'Mud' ? 2 : 1;",
       '}',
-      // Inferred from a module damage.ts never imports a type from: the compiler writes import("./spares.js").Spare.
       'export const SPARE = makeSpare();',
     ],
     'spares.ts': ['export interface Spare { bolts: number }', 'export function makeSpare(): Spare {', '  return { bolts: 1 };', '}'],
     'sim/movement.ts': ['export const TICK_SECONDS = 0.05;'],
-    // `thing`'s inferred type is a class with a private member that broken.ts cannot name.
     'hidden.ts': ['class Hidden {', '  private x = 1;', '}', 'export function make() {', '  return new Hidden();', '}'],
     'broken.ts': ["import { make } from './hidden.js';", 'export const thing = make();', 'export const thing2 = make();'],
-    // `leaked`'s inferred type is an interface stash.ts does not export: the compiler's message names that module's path.
     'stash.ts': ['interface Stashed { n: number }', 'export function makeStash(): Stashed {', '  return { n: 1 };', '}'],
     'leaky.ts': ["import { makeStash } from './stash.js';", 'export const leaked = makeStash();'],
   });
@@ -967,7 +867,6 @@ function symbolNamed(surface: GameApiSurface, name: string): GameApiSurface['exp
   return symbol;
 }
 
-/** A predicate spec any declarations payload can be built for. */
 const DECLARATIONS_SPEC: WorkedExampleSpec = createWorkedExampleSpec({
   id: workedExampleId({ slicePath: 'rulebook/02-damage.md', lineNumber: 1 }),
   sliceText: '"A surviving Crawler deals 4 damage."',
@@ -1073,7 +972,6 @@ describe('collectGameApiSurface — carries the declarations a translator needs 
     expect(payload).toMatch(
       /- thing \(const, src\/rules\/broken\.ts\)\n {4}declaration unavailable: the TypeScript compiler cannot write declarations/,
     );
-    // A module-wide reason is printed once.
     expect(payload).toContain(
       '- thing2 (const, src/rules/broken.ts)\n    declaration unavailable: the same reason as thing above.',
     );
@@ -1163,12 +1061,6 @@ describe('collectGameApiSurface — carries the declarations a translator needs 
   });
 });
 
-/**
- * An inert stand-in project root for the surface literals below. These tests supply their own
- * `exportedSymbols`, so the path is never read — it only has to be a path. Deliberately not a
- * `~/BoardSmithGames/<game>` location: nothing in this repo's tests should name a project this
- * repo does not own.
- */
 const SYNTHETIC_PROJECT_DIR = join('/tmp', 'bs-synthetic-project');
 
 describe('buildExampleTranslationPayload — translation (Task 3)', () => {
@@ -1228,8 +1120,6 @@ describe('buildExampleTranslationPayload — translation (Task 3)', () => {
   });
 
   it('the payload contains ZERO substrings read from the project testDir — implemented structurally: every symbol module resolves under src/, never testDir', async () => {
-    // Uses a real collected surface (not a hand-written literal), so the assertion is about what
-    // `collectGameApiSurface` actually produces — built from this file's own fixture project.
     const fixtureDir = tempTree('bs-example-derivation-payload-');
     await writeFixtureProject(fixtureDir);
     const api = await collectGameApiSurface(fixtureDir);
@@ -1241,11 +1131,6 @@ describe('buildExampleTranslationPayload — translation (Task 3)', () => {
   });
 
   it('states the generated file\'s two-directory depth so a translator can compute a correct relative import prefix (178-11 finding)', () => {
-    // Live proof finding (178-11): a translator dispatch guessed the shallower "../src/..."
-    // prefix a hand-written tests/*.test.ts file would use, but the generated file always lives
-    // one level deeper (tests/examples/*.examples.test.ts) — so the emitted import failed to
-    // resolve at all when actually executed. This asserts the payload now states that depth
-    // explicitly, with a worked example of the correct two-level prefix.
     const api: GameApiSurface = {
       projectDir: SYNTHETIC_PROJECT_DIR,
       testDir: join(SYNTHETIC_PROJECT_DIR, 'tests'),
@@ -1327,35 +1212,17 @@ describe('module header comment — Task 3 acceptance criterion', () => {
     expect(source).toContain('SET_5_PLUS_SET_2_PATTERN');
     expect(source).toContain('SevenCard[]');
     expect(source).toContain("src/rules/scoring.ts");
-    // Deliberately does NOT assert a `~/BoardSmithGames/...` path: nothing in this repo should
-    // name, or depend on the layout of, a project this repo does not own.
     expect(source).not.toContain('BoardSmithGames');
   });
 });
 
-/**
- * SC-3 — both pipeline sides derive from one module. Completes, rather than duplicates, plan
- * 05's `CHECK-06 — one derivation implementation (SC-3)` block: that block proved the two skill
- * files cite the same CONTRACT files; this test proves, by source inspection alone (never by
- * dispatching a model), that every COMMAND those skills cite is registered, reaches
- * `example-derivation.ts` in one hop, and that neither command module keeps its own second copy
- * of the payload-builder logic — a static, structural code-graph fact 178-11's live proof
- * measured against (178-PROOF.md), never re-proven by that proof itself.
- *
- * Each assertion below states, in its own `it` name/body, the concrete edit that would make it
- * fail — an assertion that cannot fail is not evidence (178-CONTEXT.md decision 14's standard,
- * applied to code-structure checks, not just acceptance criteria).
- */
 describe('SC-3 — both pipeline sides derive from one module', () => {
   const CLI_PATH = fileURLToPath(new URL('../cli.ts', import.meta.url));
   const REPLAY_PATH = fileURLToPath(new URL('./verify-example-replay.ts', import.meta.url));
   const EMIT_PATH = fileURLToPath(new URL('./example-test-emit.ts', import.meta.url));
   const RUN_PATH = fileURLToPath(new URL('./example-test-run.ts', import.meta.url));
-  const SRC_DIR = fileURLToPath(new URL('../../', import.meta.url)); // src/
+  const SRC_DIR = fileURLToPath(new URL('../../', import.meta.url));
 
-  // Every `.command('...')` registration in cli.ts, mapped to the source file its `.action(...)`
-  // handler is imported from (by import specifier, resolved manually below — cli.ts imports every
-  // command handler by explicit `.js` path, so this mapping is exact, not inferred).
   const COMMAND_TO_HANDLER_MODULE: Record<string, string> = {
     'verify-example-replay': './commands/verify-example-replay.js',
     'verify-example-record': './commands/verify-example-replay.js',
@@ -1390,8 +1257,6 @@ describe('SC-3 — both pipeline sides derive from one module', () => {
           (m) => m[0],
         ),
       );
-      // Both skills together must cite all five commands — a citation going stale (e.g. a skill
-      // rewrite silently dropping one) fails here first.
       expect([...citedCommands].sort()).toEqual(
         [
           'verify-example-emit',
@@ -1409,15 +1274,11 @@ describe('SC-3 — both pipeline sides derive from one module', () => {
       };
 
       for (const command of citedCommands) {
-        // Registered: cli.ts contains `.command('<command>')`.
         expect(cliSource, `${command} must be registered via .command('${command}') in cli.ts`).toContain(
           `.command('${command}')`,
         );
-        // Handler module resolves (mapping above is exact — derived from cli.ts's own imports).
         const handlerModule = COMMAND_TO_HANDLER_MODULE[command];
         expect(handlerModule, `no known handler module mapping for ${command}`).toBeDefined();
-        // That handler module reaches example-derivation.ts: directly, or through
-        // verify-example-replay.ts, which imports the shared builders from it (test (b)).
         const handlerSource = moduleSourceByPath[handlerModule];
         expect(
           handlerSource.includes("from './example-derivation.js'") ||
@@ -1492,11 +1353,6 @@ describe('SC-3 — both pipeline sides derive from one module', () => {
         'collectGameApiSurface',
       ];
 
-      // ONE READ PER FILE, not one per file per symbol (ShufflewickPub #385).
-      // The loop used to re-read every source under `src/` for each of the
-      // three names -- about 2,600 sequential reads -- which under a full-suite
-      // load ran past this test's budget and failed at random. The claim is
-      // unchanged; only the number of times each file is opened is.
       const sites = new Map(symbols.map((symbol) => [symbol, [] as string[]]));
       const patterns = symbols.map((symbol) => ({
         symbol,

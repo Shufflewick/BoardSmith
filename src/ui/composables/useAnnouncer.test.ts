@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for useAnnouncer composable
- *
- * Uses jsdom (unlike the default node env) because the no-provider fallback
- * case mounts a minimal host component via @vue/test-utils so useAnnouncer()'s
- * inject() runs in a valid component context.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, nextTick, defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -16,10 +9,6 @@ import {
 } from './useAnnouncer.js';
 import { _clearShownWarnings } from '../../utils/dev.js';
 
-/**
- * Mount a minimal host component that calls the composable in a valid
- * component setup context, exposing the returned announcer for assertions.
- */
 function withSetup(composable: () => UseAnnouncerReturn) {
   let result!: UseAnnouncerReturn;
   const Host = defineComponent({
@@ -69,7 +58,6 @@ describe('useAnnouncer', () => {
       expect(politeMessage.value).toBe('same');
 
       announcer.announce('same');
-      // Synchronously cleared before nextTick resolves.
       expect(politeMessage.value).toBe('');
       await nextTick();
       expect(politeMessage.value).toBe('same');
@@ -94,7 +82,6 @@ describe('useAnnouncer', () => {
       expect(consoleWarn).toHaveBeenCalledTimes(1);
       expect(consoleWarn.mock.calls[0][0]).toContain('useAnnouncer');
 
-      // Second unrelated call site does NOT warn again (devWarn dedup by key).
       const { result: second } = withSetup(() => useAnnouncer());
       expect(typeof second.announce).toBe('function');
       expect(consoleWarn).toHaveBeenCalledTimes(1);

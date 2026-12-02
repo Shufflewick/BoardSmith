@@ -1,15 +1,3 @@
-/**
- * Elements in `animate()`/`animateTo()` data reach each seat as references,
- * never as the element itself (#752).
- *
- * The buffer used to ship `data` as given, so an element in it was written by
- * its own `toJSON()` (name, attributes, real id) into every seat's payload:
- * one natural line, `animate('drew', { card })`, defeated a hidden hand. A
- * reference to an element the seat cannot see names the outermost container
- * that conceals it, so it gives away no place inside it either. The same rule
- * holds for every reference a seat receives, in attributes, settings and
- * message data, in table and world views alike (#1043).
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Card, Deck, Hand, Piece, Space, Player, type ElementJSON, type GameOptions, type GameElement } from '../index.js';
 
@@ -19,7 +7,6 @@ class Marker extends Piece<DrawGame> {
   target?: GameElement;
 }
 
-/** Derives, for each seat, a reference to the last card in seat 1's hand. */
 class Lens extends Piece<DrawGame> {
   static seatAttributes = { focus: (lens: Lens) => lens.game.hand.last(Card) };
 }
@@ -62,10 +49,8 @@ function seatView(game: DrawGame, seat: number | null) {
   return game.toJSONForPlayer(seat) as ElementJSON & { animationEvents?: SeatEvent[] };
 }
 
-/** The data of the one event in a seat's payload. */
 const seatData = (game: DrawGame, seat: number | null) => seatView(game, seat).animationEvents![0].data;
 
-/** The node a `{ __elementRef }` names in a seat's own view, walked by branch. */
 function atBranchInView(view: ElementJSON, ref: unknown): ElementJSON | undefined {
   const branch = (ref as { __elementRef: string }).__elementRef;
   let node: ElementJSON | undefined = view;
@@ -164,7 +149,6 @@ describe('animate() data is redacted per seat (#752)', () => {
 });
 
 describe('every element reference a seat receives is redacted the same way (#1043)', () => {
-  /** Each payload kind: put a reference to `target` in it, and read it back from one seat's payload. */
   const payloads: [string, (game: DrawGame, target: GameElement, seat: number | null) => unknown][] = [
     ['an element attribute', (game, target, seat) => {
       game.discard.first(Marker)!.target = target;
@@ -185,7 +169,6 @@ describe('every element reference a seat receives is redacted the same way (#104
     }],
   ];
 
-  /** A hidden element, the seat that cannot see it, and the outermost container concealing it. */
   const hidden: [string, (game: DrawGame) => GameElement, number | null, (game: DrawGame) => GameElement][] = [
     ['a card in a count-only deck', (game) => game.deck.last(Card)!, 1, (game) => game.deck],
     ['a card nested in a contentsHidden() zone', (game) => game.vault.first(Card, 'Crown')!, 2, (game) => game.vault],

@@ -1,16 +1,3 @@
-/**
- * WHAT A BUNDLE MUST CONTAIN BEFORE IT CAN BE PUBLISHED (#188).
- *
- * `readDistDir` is the last gate between a build and a published bundle, and
- * it was written when every game had a table. It demanded `ui/index.html` and
- * a `playerCount`, so the entire world half of the catalogue built and
- * validated cleanly and then died in packaging -- `boardsmith validate` was
- * already backend-aware and this was not.
- *
- * The manifest is read in that function anyway, so `backend` is in hand at the
- * point of the check. These tests hold that BOTH backends can be packaged and
- * that each is still refused for the thing it actually lacks.
- */
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
@@ -19,7 +6,6 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 let dir: string;
 
-/** A dist/ tree in the shape `boardsmith build` really emits. */
 function dist(manifest: Record<string, unknown>, entry: 'index.html' | 'world.html' | null): string {
   dir = tempTree('bs-zip-');
   mkdirSync(join(dir, 'rules'), { recursive: true });
@@ -64,8 +50,6 @@ describe('readDistDir — the entry and seat count each backend actually has', (
   });
 
   it('refuses a manifest that names no backend at all', () => {
-    // Required with no default since #171. A bundle that does not say cannot be
-    // packaged, rather than being guessed into the table shape it used to be.
     expect(() => readDistDir(dist({ playerCount: { min: 2, max: 2 } }, 'index.html'))).toThrow(
       /backend/,
     );
@@ -84,7 +68,6 @@ describe('readDistDir packages the whole build, dot folders included (#1048)', (
     expect(files.has('cards/node_modules/ace.png')).toBe(true);
   });
 
-  // `boardsmith build` copies public/ with its links kept, so a linked art folder reaches dist as a link.
   it('refuses a dist with a link to a folder, naming it, rather than leaving its files out', () => {
     const root = dist(TABLE, 'index.html');
     mkdirSync(join(root, '..', 'shared-art'), { recursive: true });

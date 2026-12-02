@@ -10,17 +10,6 @@ import { GameRunner } from '../runtime/index.js';
 import { buildPlayerState } from './utils.js';
 import { _clearShownWarnings } from '../utils/dev.js';
 
-// F-10 / SPACE-05 (v4.8): buildPlayerState reconciles the flow's (frozen,
-// per-seat) availableActions snapshot against the condition-checked
-// actionMetadata by narrowing to the metadata keys. Pre-fix that narrowing was
-// SILENT — a flow offering a now-condition-false action (a real game bug) and
-// the pathological "every offered action fails its condition" strand both
-// vanished with zero diagnostic. This suite proves the narrowing now warns.
-//
-// The divergence is reachable in a SIMULTANEOUS step: a seat's offered list is
-// worked out again when any seat's action settles (#1551), but a change made
-// outside any action (with no refreshAwaitingActions()) leaves it stale.
-
 class SimGateGame extends Game<SimGateGame, Player> {
   canPlay = true;
 
@@ -54,8 +43,7 @@ function startRunner(): GameRunner<SimGateGame> {
 describe('SPACE-05 silent-narrowing diagnostic (F-10)', () => {
   it('warns loudly (stranded) when an on-turn seat has EVERY offered action narrowed away', () => {
     const runner = startRunner();
-    // The gate closes outside any action: seat 2's offered list still has
-    // 'play' but its condition is now false.
+    // The gate closes outside any action, so seat 2's offered list still has 'play' but its condition is false
     runner.game.canPlay = false;
 
     _clearShownWarnings();
@@ -63,8 +51,8 @@ describe('SPACE-05 silent-narrowing diagnostic (F-10)', () => {
 
     const state = buildPlayerState(runner, 2, { includeActionMetadata: true });
 
-    expect(state.isMyTurn).toBe(true); // seat 2 still awaiting
-    expect(state.availableActions).toEqual([]); // narrowed to empty
+    expect(state.isMyTurn).toBe(true);
+    expect(state.availableActions).toEqual([]);
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('stranding'));
 
     warnSpy.mockRestore();

@@ -1,13 +1,3 @@
-/**
- * A selection's per-choice `disabled` rule can share work across one
- * evaluation (#334).
- *
- * `prepare(ctx)` runs once each time the engine evaluates the selection's
- * choices, before any `disabled` call, and its result is handed to every
- * `disabled(choice, ctx, prepared)` call of that evaluation. It is never kept
- * between evaluations, so a rule that reads the board sees the board as it is
- * now, not as it was when an earlier evaluation prepared.
- */
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import {
   Game,
@@ -27,11 +17,6 @@ class Field extends Space<FieldGame> {}
 const SPACES = Array.from({ length: 1000 }, (_, i) => `s${i}`);
 const OCCUPIED = 'Something already stands there.';
 
-/**
- * One chooseFrom over 1,000 spaces, one chooseElement and one chooseElements
- * over markers, each with a `prepare` that reads the board and a `disabled`
- * that only looks the choice up in what `prepare` built.
- */
 class FieldGame extends Game<FieldGame, Player> {
   field!: Field;
   prepareCalls = 0;
@@ -94,7 +79,6 @@ function runner() {
   return r;
 }
 
-/** A started game whose prepare/disabled counters start at zero now, not at genesis. */
 function countedGame() {
   const r = runner();
   const game = r.game;
@@ -209,9 +193,7 @@ describe('mapping a submitted value does not judge the candidates (#364)', () =>
     const { r, game } = countedGame();
     expect(r.performAction('place', 1, { space: 's500' }).error).toBeUndefined();
 
-    // Validating the submission and the next step's availability: two
-    // evaluations, each one prepare and one disabled call per choice. Mapping
-    // the value adds none, and performAction builds no player view (#695).
+    // Two evaluations (submission, next step's availability); performAction builds no player view (#695).
     expect(game.prepareCalls).toBe(2);
     expect(game.disabledCalls).toBe(2 * SPACES.length);
   });

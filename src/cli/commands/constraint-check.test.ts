@@ -8,13 +8,6 @@ import { checkConstraints, constraintCheckCommand, runVitest, testFilesInReport,
 import { linkGameModules } from '../../testing/installed-modules.test-helper.js';
 import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from '../lib/test-run-scope.js';
 
-/**
- * #288: four sotf chunks closed with state that grew without limit against a 512 KiB partition
- * budget, and nothing in the pipeline checked the project's hard constraints. These tests pin the
- * code half of the fix: a growing structure with no cap and no designer ruling is refused, every
- * hard constraint is in the ledger, and a measured one names a test that runs.
- */
-
 let tree: string;
 
 beforeEach(() => {
@@ -43,7 +36,6 @@ const MAIL = [
 
 const passingRunner: TestRunner = async (_dir, files) => ({ ok: true, output: '', ran: [...files] });
 
-/** Exactly one refusal, matching every pattern. */
 function expectOneRefusal(refusals: string[], ...patterns: RegExp[]): void {
   expect(refusals).toHaveLength(1);
   for (const pattern of patterns) expect(refusals[0]).toMatch(pattern);
@@ -102,7 +94,6 @@ describe('a structure that grows needs a cap the code enforces, or a designer ru
     });
     expect(noTest.join('\n')).toMatch(/Measured by/);
 
-    // sotf#36: the budget was measured at an arbitrary count, not the cap the code enforces.
     const arbitrary = await refusalsFor({
       'design/CONSTRAINTS.md': ledger(
         '',
@@ -376,12 +367,6 @@ describe('constraint-check through the real CLI entry point', () => {
   });
 });
 
-/**
- * #294: a chunk built on a parallel branch numbers its entries provisionally (`G@<slug>.<n>`,
- * `Ruling @<slug>.<n>`) until `boardsmith chunk-merge` allocates real numbers. The check must hold
- * those entries to the same rules on the branch, not skip them for having no number, and must
- * refuse one id used twice, which is what two branches taking "the next" number produce.
- */
 describe('provisional ids on a parallel branch, and ids used twice', () => {
   const PROVISIONAL_MAIL = MAIL.replace('### G1', '### G@clans.1');
 
@@ -407,16 +392,6 @@ describe('provisional ids on a parallel branch, and ids used twice', () => {
   });
 });
 
-/**
- * #294/#298: chunks built at the same time live in worktrees under `.boardsmith/worktrees/<slug>`,
- * inside the project, and vitest's discovery walks into dot-directories. The project's config, built
- * with defineGameViteConfig, leaves them out (`test-run-scope.ts`), and runVitest refuses a project whose config is not.
- */
-/**
- * #479: chunk-merge trusts a vouching run only when vitest's JSON report says which files ran. A
- * report that is missing or cut short says nothing, and must not throw out of the merge (which would
- * leave the main checkout mid-merge).
- */
 describe('testFilesInReport', () => {
   const root = '/project';
 
@@ -472,7 +447,6 @@ describe('runVitest leaves chunk worktrees out of the run', () => {
     const project = join(sandbox.root, 'game');
     await fs.mkdir(join(project, 'node_modules', '.bin'), { recursive: true });
     await fs.writeFile(join(project, GAME_VITE_CONFIG_FILE), GAME_VITE_CONFIG);
-    // A vitest that leaves a folder where its JSON report should be.
     await fs.writeFile(
       join(project, 'node_modules', '.bin', 'vitest'),
       "#!/usr/bin/env node\nconst flag = process.argv.find((a) => a.startsWith('--outputFile.json='));\n" +

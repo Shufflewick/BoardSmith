@@ -10,16 +10,12 @@ import { Game, Player, type GameOptions } from '../engine/index.js';
 import { DeployGame, FixedDeployGame, UntimedDeployGame, WatchDeployGame } from './testing/fixtures/timed-step-fixture.js';
 import { withDeclaredGameOptions } from './game-option-selection.js';
 
-/** A game class that builds no flow. */
 class PlainGame extends Game<PlainGame, Player> {}
 
-/** A table game's compiled definition: seat range, no world block. */
 const tableDefinition = { gameClass: PlainGame, minPlayers: 2, maxPlayers: 4 };
 
-/** A world game's compiled definition: a world block with its own seat count. */
 const worldDefinition = { gameClass: PlainGame, world: { maxPlayers: 40 } };
 
-/** A table whose compiled flow has one timed step, 'deploy'. */
 const timedDefinition = { ...tableDefinition, gameClass: FixedDeployGame };
 
 function capabilities(
@@ -207,7 +203,6 @@ describe('watch time agrees with maxWatchSeconds (#1831)', () => {
   });
 });
 
-/** A deploy game whose round is timed only for some options: `blitz`, or the "rapid" `pace`. */
 class OptionTimedGame extends DeployGame {
   constructor(options: GameOptions & { blitz?: boolean; pace?: string; minutes?: number; teams?: boolean }) {
     if (options.teams === true && options.playerCount === 3) throw new Error('teams need an even seat count');
@@ -216,7 +211,6 @@ class OptionTimedGame extends DeployGame {
   }
 }
 
-/** `tableDefinition` built from OptionTimedGame, carrying `gameOptions` as a loaded bundle does. */
 function optionTimedDefinition(gameOptions: unknown[]) {
   return withDeclaredGameOptions({ ...tableDefinition, gameClass: OptionTimedGame }, gameOptions);
 }
@@ -288,7 +282,6 @@ describe('timed steps that depend on game options (#812)', () => {
 
 describe('the game is built with the colours boardsmith.json declares (#1552)', () => {
   const palette = ['#E74C3C', '#3498DB', '#27AE60', '#E67E22'];
-  /** Refuses a seat colour its palette lacks, as a game mapping its palette to its own colour names does. */
   class PaletteGame extends Game<PaletteGame, Player> {
     constructor(options: GameOptions) {
       super(options);

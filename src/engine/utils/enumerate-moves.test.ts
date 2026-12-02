@@ -1,8 +1,3 @@
-/**
- * Tests for enumerateLegalMoves — the public engine utility extracted from MCTSBot.
- *
- * INTRO-04: Full enumeration + in-process element objects + maxPerAction + bot parity.
- */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   Game,
@@ -27,10 +22,7 @@ import {
   MAX_MULTISELECT_COMBINATIONS,
 } from './enumerate-moves.js';
 
-// ============================================================================
-// Test game: 3 Piece tokens on a board, action picks one via chooseElement.
-// ≥2 choices satisfies the MCTS memory note (bot short-circuits with only 1 move).
-// ============================================================================
+// At least two choices, since the MCTS bot short-circuits when there is only one move.
 
 class TokenGame extends Game<TokenGame, Player> {
   board!: Space<TokenGame>;
@@ -39,7 +31,6 @@ class TokenGame extends Game<TokenGame, Player> {
     super(options);
     this.board = this.create(Space<TokenGame>, 'board');
 
-    // 3 tokens → 3 concrete moves for the pick action
     this.board.create(Piece<TokenGame>, 'token-a');
     this.board.create(Piece<TokenGame>, 'token-b');
     this.board.create(Piece<TokenGame>, 'token-c');
@@ -81,17 +72,12 @@ describe('enumerateLegalMoves', () => {
     game = createTokenGame();
   });
 
-  // ─── Test 1: Full enumeration returns all concrete moves ───────────────────
-
   it('returns one move per legal target element (full enumeration default)', () => {
     const moves = enumerateLegalMoves(game, 1);
 
-    // 3 tokens → 3 moves for action 'pick'
     expect(moves).toHaveLength(3);
     expect(moves.every(m => m.action === 'pick')).toBe(true);
   });
-
-  // ─── Test 2: Args contain in-process element objects, NOT numeric IDs ──────
 
   it('returns element objects in args (not serialized IDs)', () => {
     const moves = enumerateLegalMoves(game, 1);
@@ -99,23 +85,18 @@ describe('enumerateLegalMoves', () => {
     for (const move of moves) {
       const target = move.args.target;
 
-      // CRITICAL INVARIANT: must be a GameElement object, not a bare number
       expect(typeof target).not.toBe('number');
       expect(target).toBeInstanceOf(GameElement);
 
-      // Element objects carry expected structural fields
       const el = target as GameElement;
       expect(typeof el.id).toBe('number');
       expect(el.name).toBeDefined();
     }
   });
 
-  // ─── Test 3: maxPerAction truncates per-action move count ──────────────────
-
   it('maxPerAction truncates moves per action when provided', () => {
     const moves = enumerateLegalMoves(game, 1, { maxPerAction: 2 });
 
-    // With maxPerAction: 2, only 2 of the 3 token moves should be returned
     expect(moves.length).toBeLessThanOrEqual(2);
     expect(moves.every(m => m.action === 'pick')).toBe(true);
   });
@@ -123,32 +104,21 @@ describe('enumerateLegalMoves', () => {
   it('returns all moves when maxPerAction exceeds available count', () => {
     const moves = enumerateLegalMoves(game, 1, { maxPerAction: 10 });
 
-    // 3 tokens < 10 cap → still 3
     expect(moves).toHaveLength(3);
   });
-
-  // ─── Test 4: Parity with MCTSBot enumeration on identical state ────────────
-  //
-  // After extraction, enumerateLegalMoves must surface the same concrete moves
-  // as the bot's full (unsampled) enumeration. The bot serializes element
-  // args to numeric IDs; we project our element-object args to IDs for the
-  // set-equality comparison.
 
   it('returns the same move set as the MCTSBot root enumeration on identical state', () => {
     const flowState = game.getFlowState()!;
 
-    // Seed the bot so its results are deterministic (though noSampling path is used here)
     const bot = new MCTSBot(game, TokenGame, 'token-game', 1, {
       iterations: 1,
       playoutDepth: 1,
       seed: 'parity-test',
     });
 
-    // The bot's unsampled enumeration for its own seat, as its root uses it
     const botMoves: Array<{ action: string; args: Record<string, unknown> }> =
       (bot as any).movesFor(game, flowState, 1, { sample: false }).moves;
 
-    // Project enumerateLegalMoves results: element → numeric ID for comparison
     const coreMoves = enumerateLegalMoves(game, 1);
 
     const coreNormalized = coreMoves
@@ -168,24 +138,11 @@ describe('enumerateLegalMoves', () => {
     expect(coreNormalized).toEqual(botNormalized);
   });
 
-  // ─── Test 5: No moves available returns empty array ───────────────────────
-
   it('returns empty array when seat has no available actions', () => {
-    // Seat 2 is not the active player on the first turn
     const moves = enumerateLegalMoves(game, 2);
     expect(moves).toHaveLength(0);
   });
 });
-
-// ============================================================================
-// Function-valued multiSelect resolution (bot-01 / D9).
-//
-// Pre-fix: `_enumerateRecursive` treats ANY function-valued `multiSelect` as
-// "cannot be statically enumerated" and unconditionally skips it (devWarn,
-// then skip-if-optional / `[]`-if-required) WITHOUT ever invoking the
-// function. Post-fix it routes through the shared `resolveMultiSelect`
-// helper into the existing `generateCombinations` machinery.
-// ============================================================================
 
 class DynamicMultiSelectGame extends Game<DynamicMultiSelectGame, Player> {
   board!: Space<DynamicMultiSelectGame>;
@@ -238,7 +195,6 @@ describe('enumerateLegalMoves: function-valued multiSelect', () => {
   });
 });
 
-// Two equal choices are one value twice: each combination is listed once (#776).
 class CoinGame extends Game<CoinGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -263,7 +219,6 @@ describe('enumerateLegalMoves: duplicate-valued multiSelect choices', () => {
   });
 
   it('applies the size limit to the distinct combinations (#967)', () => {
-    // 20 equal coins and one other, any 1 to 20 of them: over a million picks of coins, 40 distinct.
     class PurseGame extends Game<PurseGame, Player> {
       constructor(options: GameOptions) {
         super(options);
@@ -304,17 +259,6 @@ describe('enumerateLegalMoves: multiSelect size range under the budget', () => {
   });
 });
 
-// ============================================================================
-// A required selection whose choices resolve to `undefined` must not produce a
-// "move". This is the 1-2 Punch stall: the second selection's `choices` closure
-// derived its options from the OPPONENT'S HAND, which is redacted inside the
-// MCTS search sandbox, so every option came back `undefined`. Enumeration
-// happily built `{ownDiscard: el, namedType: undefined}`, serialization dropped
-// the undefined key, and the engine then rejected the "complete" move with
-// "Missing required selection: namedType" — a bot seat that stopped driving the
-// flow for a reason nothing upstream could see.
-// ============================================================================
-
 class UndefinedChoiceGame extends Game<UndefinedChoiceGame, Player> {
   board!: Space<UndefinedChoiceGame>;
 
@@ -327,8 +271,7 @@ class UndefinedChoiceGame extends Game<UndefinedChoiceGame, Player> {
     this.registerAction(
       Action.create<UndefinedChoiceGame>('pick')
         .chooseElement('target', { prompt: 'Choose a token', elementClass: Piece })
-        // Stands in for a choices closure reading redacted state: it offers an
-        // option, but the option's VALUE is undefined.
+        // Stands in for a choices closure reading redacted state: the option's value is undefined.
         .chooseFrom('label', { prompt: 'Name it', choices: () => [undefined as unknown as string] })
         .execute(() => ({ success: true })),
     );
@@ -353,11 +296,7 @@ describe('enumerateLegalMoves: choices with an undefined value', () => {
 
     const moves = enumerateLegalMoves(game, 1);
 
-    // The honest answer is "this seat has no legal move for this action" — NOT
-    // two structurally-invalid moves that die at performAction.
     expect(moves).toHaveLength(0);
-    // Belt and braces: no move may ever carry the key with an undefined value,
-    // nor omit it while claiming to be a complete move for this action.
     for (const move of moves) {
       expect(Object.prototype.hasOwnProperty.call(move.args, 'label')).toBe(true);
       expect(move.args.label).not.toBeUndefined();
@@ -366,7 +305,6 @@ describe('enumerateLegalMoves: choices with an undefined value', () => {
 });
 
 describe('enumerateLegalMoves: plain-object choices shaped like element references (#774)', () => {
-  /** A game whose one pick offers plain data carrying `id` and `className`, one naming a real element's id, and that element. */
   function slotGame(): Game {
     class SlotGame extends Game<SlotGame, Player> {
       constructor(options: GameOptions) {
@@ -402,12 +340,7 @@ describe('enumerateLegalMoves: plain-object choices shaped like element referenc
   });
 });
 
-// ============================================================================
-// #249 — an ordered, repeatable list is enumerated one ENTRY at a time
-// ============================================================================
-
 describe('enumerateLegalMoves with an orderedList selection (#249)', () => {
-  /** A game whose one action asks for an ordered list with the given bounds. */
   function repairGame(bounds: { min?: number; max?: number }, choices: string[]): Game {
     class RepairGame extends Game<RepairGame, Player> {
       constructor(options: GameOptions) {
@@ -431,10 +364,6 @@ describe('enumerateLegalMoves with an orderedList selection (#249)', () => {
   }
 
   it('offers one single-entry list per choice, and every one is a LEGAL move', () => {
-    // Not every possible list, deliberately: with repeats allowed there are
-    // choices^max of them, so there is no cap under which "all of them" is
-    // tractable and no honest truncation either. What it offers must therefore be
-    // real -- an array, not a bare value, or performAction refuses it.
     const game = repairGame({ min: 1, max: 3 }, ['university', 'shipyard']);
 
     const moves = enumerateLegalMoves(game, 1);
@@ -461,9 +390,6 @@ describe('enumerateLegalMoves with an orderedList selection (#249)', () => {
   });
 });
 
-// #627: a follow-up may pre-fill an optional pick as `null`, meaning skipped.
-// The runner binds that null back when the follow-up runs, so enumeration must
-// treat the pick as answered, not offer it again.
 describe('a follow-up that pre-fills an optional pick as null (#627)', () => {
   class SkipGame extends Game<SkipGame, Player> {
     constructor(options: GameOptions) {
@@ -487,9 +413,6 @@ describe('a follow-up that pre-fills an optional pick as null (#627)', () => {
   });
 });
 
-// #648: execution validates the resolved args, where the skipped pick is
-// absent, so enumeration must validate the same args or it drops a move the
-// engine accepts.
 describe('an action-level validate sees a pre-filled null pick as absent (#648)', () => {
   class SkipValidateGame extends Game<SkipValidateGame, Player> {
     constructor(options: GameOptions) {
@@ -518,10 +441,6 @@ describe('an action-level validate sees a pre-filled null pick as absent (#648)'
   });
 });
 
-// #659: execution shows every callback the resolved args, where the skipped
-// pick is absent, so a later pick's choices, disabled and multiSelect must see
-// the same args in enumeration, or the bot is offered moves the engine refuses
-// and misses ones it accepts.
 describe("a later pick's callbacks see a pre-filled null pick as absent (#659)", () => {
   type Shape = 'choices' | 'disabled' | 'multiSelect';
   const skipped = (ctx: { args: Record<string, unknown> }) => ctx.args.a === undefined;
@@ -549,7 +468,6 @@ describe("a later pick's callbacks see a pre-filled null pick as absent (#659)",
     }
   }
 
-  // Every value `b` could be sent as, for checking no accepted move is missing.
   const singles = ['x', 'y', 'z'];
   const lists = [['x'], ['y'], ['z'], ['x', 'y']];
 
@@ -570,12 +488,6 @@ describe("a later pick's callbacks see a pre-filled null pick as absent (#659)",
     expect((shape === 'multiSelect' ? lists : singles).filter(accepts)).toEqual(expected);
   });
 });
-
-// ============================================================================
-// #690: a move the server refuses is not a legal move. An action's own
-// `.disabled()` rule and the tutorial gate keep it offered (greyed, with a
-// reason) but performAction refuses it, so enumeration must leave it out.
-// ============================================================================
 
 class GatedGame extends Game<GatedGame, Player> {
   constructor(options: GameOptions) {
@@ -660,10 +572,6 @@ describe('a held follow-up the game refuses (#690)', () => {
       .toMatch(/is disabled: Your bag is full/);
   });
 });
-
-// ============================================================================
-// #689 — a bounded whole-number input is listed like a choice
-// ============================================================================
 
 class NumberInputGame extends Game<NumberInputGame, Player> {
   constructor(options: GameOptions) {
@@ -771,7 +679,6 @@ describe('numberInputValues (#689)', () => {
   });
 });
 
-// An optional multiSelect with fewer candidates than its min can still be skipped (#773).
 describe('enumerateLegalMoves: optional multiSelect with too few candidates', () => {
   for (const shape of ['chooseElements', 'chooseFrom'] as const) {
     it(`${shape} lists the skip move, as getAvailableActions and performAction accept it`, () => {
@@ -813,7 +720,6 @@ describe('a min-0 pick with no enabled choice offers the empty pick, which perfo
       class HireGame extends Game<HireGame, Player> {
         constructor(gameOptions: GameOptions) {
           super(gameOptions);
-          // An earlier pick keeps the action offered, as a held follow-up is.
           this.registerAction(
             Action.create<HireGame>('hire').chooseFrom('who', { choices: ['x'] }).chooseFrom('picked', options).execute(() => ({ success: true })),
           );

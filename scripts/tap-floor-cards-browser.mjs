@@ -1,20 +1,7 @@
 #!/usr/bin/env node
-/**
- * ON A PHONE, THE TABLE SAMPLE'S CARDS AND DECK ARE AT LEAST A TAP WIDE (#1608).
- *
- * `boardsmith init`'s table sample is the card archetype: a deck and a hand
- * each. Its cards size from the board region's width, never under the 44px
- * tap floor, and nothing shrinks the board to fit. At 390x844 and 844x390, in
- * Chromium and WebKit, every card and the deck are at least 44px on their
- * shorter side and the page does not scroll sideways.
- * `tap-floor-phone-browser.mjs` checks the grid-board archetype.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/tap-floor-cards-browser.mjs`.
- */
 import { assert, check, onEachPhone, runBrowserRegression, summarise, tapSizes, waitUntil } from './browser-harness.mjs';
 
-/** The 44px tap floor, less a hundredth for the floating point in a hex's corners. */
+// Less a hundredth for the floating point in a hex's corners.
 const FLOOR = 44 - 0.01;
 
 const TARGETS = {

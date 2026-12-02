@@ -1,16 +1,8 @@
-/**
- * A game narrows the moves its bot searches wherever the search lists them,
- * through `candidateMoves` (#1387): the root, every tree node (including the
- * per-world refresh under a sampler) and every playout. The other hooks each
- * reach only part of the search, so a move a game never wants searched kept
- * coming back below the root.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, Player, Action, loop, eachPlayer, actionStep, type GameOptions } from '../engine/index.js';
 import { MCTSBot } from './mcts-bot.js';
 import type { BotMove, BotStrategy } from './types.js';
 
-/** Every move the search copies made, by action and pick. */
 let made: string[] = [];
 
 class JunkGame extends Game<JunkGame, Player> {
@@ -23,7 +15,6 @@ class JunkGame extends Game<JunkGame, Player> {
           made.push(`pick:${String(args.option)}`);
         }),
     );
-    // Always legal and changes nothing: a move no search should spend time on.
     this.registerAction(
       Action.create('junk').execute(() => {
         made.push('junk');

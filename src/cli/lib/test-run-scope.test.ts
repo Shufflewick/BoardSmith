@@ -7,13 +7,6 @@ import { GAME_VITE_CONFIG, testRunScopeProblem } from './test-run-scope.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES, linkGameModules } from '../../testing/installed-modules.test-helper.js';
 
-/**
- * #298: chunks built side by side live in git worktrees under `.boardsmith/worktrees/<slug>`,
- * inside the game project, and vitest's discovery walks into dot-directories. The config a game
- * builds with `defineGameViteConfig` (#528) keeps them out, so a plain `npx vitest run`, `boardsmith
- * test`, `constraint-check` and `chunk-merge` all run the main checkout's tests and nothing else.
- */
-
 const OK_TEST = "import { it } from 'vitest';\nit('holds', () => {});\n";
 const WIP_TEST = "import { it, expect } from 'vitest';\nit('is still being built', () => { expect(1).toBe(2); });\n";
 
@@ -24,7 +17,6 @@ async function writeTree(root: string, files: Record<string, string>): Promise<v
   }
 }
 
-/** Every file `boardsmith init` writes for this config, on disk in a fresh directory. */
 async function scaffold(config: ProjectConfig): Promise<string> {
   const tree = tempTree('bs-test-scope-');
   const project = join(tree, config.name);
@@ -53,16 +45,12 @@ describe('a scaffolded project leaves chunk worktrees and the browser smoke test
   for (const config of [TABLE, WORLD]) {
     it(`${config.backend}: plain vitest run passes with a failing test under .boardsmith/worktrees/x and tests/browser/`, async () => {
       const project = await scaffold(config);
-      // Only the configs are under test here; the scaffold's own example tests need the game
-      // sources `init` writes separately, so the run is given one test of its own instead.
       for (const example of await fs.readdir(join(project, 'tests')).catch(() => [])) {
         await fs.rm(join(project, 'tests', example));
       }
       await writeTree(project, {
         'tests/ok.test.ts': OK_TEST,
         '.boardsmith/worktrees/x/tests/wip.test.ts': WIP_TEST,
-        // The in-browser smoke test runs under Playwright only (#453); vitest must not collect it,
-        // nor a copy of it in a git worktree kept inside the project.
         'tests/browser/smoke.spec.ts': WIP_TEST,
         '.worktrees/x/tests/browser/smoke.spec.ts': WIP_TEST,
       });

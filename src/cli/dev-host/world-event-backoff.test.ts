@@ -1,11 +1,3 @@
-/**
- * #721: A SCHEDULED EVENT THAT REFUSES IS RETRIED AFTER A WAIT, NOT AT ONCE.
- *
- * A refused event stays queued at a due already passed, and the re-arm used to
- * arm for now over it, so on a real clock it ran again as fast as the timer
- * could fire, broadcasting a notice every time. The clock here records what it
- * was armed with, which is the work done, and never waits.
- */
 import { describe, expect, it } from 'vitest';
 
 import { Game, Player, Space, type GameElement, type GameOptions } from '../../engine/index.js';
@@ -65,7 +57,6 @@ function bundle(): ConstructorParameters<typeof ResidentWorld>[0]['definition'] 
   } as ConstructorParameters<typeof ResidentWorld>[0]['definition'];
 }
 
-/** A clock that never fires and remembers the delay it was last armed with. */
 function recordingClock(): WorldHostClock & { armedDelay: number | null } {
   const clock = {
     armedDelay: null as number | null,

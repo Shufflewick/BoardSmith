@@ -1,31 +1,8 @@
 #!/usr/bin/env node
-/**
- * THE PHONE LOG DRAWER OPENS ON ITS NEWEST LINE (#1122).
- *
- * At a phone width the log lives in a drawer that is `display: none` until the
- * player opens it. Lines that arrive while it is shut are drawn into a box with
- * no layout, so the log's scroll-to-newest does nothing, and the drawer opened
- * on the oldest line. Only real layout shows that, so it is measured here.
- *
- * A world whose one verb narrates many lines, played with the drawer shut. Then
- * the drawer is opened at 390px, light and dark, and the newest line must be
- * inside the log's box, the drawer's box and the viewport. At 1440px, where the
- * log is always shown, the same must hold, and the log's screen-reader status
- * line (the shared `sr-only.css`, #1183) must take no space.
- *
- * The verb also narrates one word wider than a phone's log line, which must
- * wrap inside the line rather than make the log scroll sideways (#1803).
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/log-drawer-scroll-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, onFreshPage, runBrowserRegression, summarise, waitForAction, waitUntil } from './browser-harness.mjs';
 
-/** Enough lines to overflow the log and the drawer several times over. */
 const LINES = 40;
 
-/** One word wider than the log's line at every width the scenes use. */
 const LONG_WORD = 'readTheInterestingTidbitsScreenAloudToEveryoneInTheTavernTonight';
 
 const RULES = `import { Game, Player, Space } from 'boardsmith';
@@ -76,7 +53,6 @@ export default defineComponent({
 });
 `;
 
-/** Where the newest log line sits against the log, the drawer around it and the viewport. */
 function newestLine(surface) {
   return surface.locator('[data-testid="bs-log"] .messages-container').evaluate((log) => {
     const lines = log.querySelectorAll('[data-testid="bs-log-line"]');
@@ -92,7 +68,6 @@ function newestLine(surface) {
   });
 }
 
-/** The phone is short enough that the players panel and the log overflow the drawer, which must scroll too. */
 const SCENES = [
   { width: 390, height: 600, colorScheme: 'light' },
   { width: 390, height: 600, colorScheme: 'dark' },
@@ -146,7 +121,6 @@ await runBrowserRegression(
           if (!phone) {
             await check(`the log's screen-reader status is in the page but takes no space at ${width}px`, async () => {
               const status = surface.locator('[data-testid="bs-log"] .sr-only[role="status"]');
-              // Copying gives the status words to announce; an empty span would take no space anyway.
               await surface.locator('[data-testid="bs-log"] .history-copy').click();
               // Text and box in one read, so the status's 2-second reset cannot fall between them.
               const { text, box } = await waitUntil(

@@ -1,15 +1,4 @@
-/**
- * #322: the replay command BoardSmith prints for a failing random game must
- * play THAT game. Each test takes the command BoardSmith printed in a real
- * project, has a shell split it into words exactly as a pasted line would be,
- * hands those words to the real `boardsmith` command tree, and checks that the
- * replay fails the same way.
- *
- * One command per file runs as a real child process, because the entry point's
- * wiring is worth one spawn. Every other command runs in-process: each spawn is
- * seconds of Node and tsx start-up, and several of them in one test timed out
- * on a loaded machine (#340).
- */
+// One command spawns; the rest run in-process, since several spawns in a test timed out under load (#340).
 import { describe, it, expect, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,12 +13,11 @@ import { scoreProject } from './simulate-project.test-helper.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = resolve(here, 'simulate.fixture.ts');
-// These tests run the fixture by its path; this links them to it, loading nothing (#1415).
+// These tests run the fixture by path; this links them to it, loading nothing (#1415).
 import.meta.glob('./simulate.fixture.ts');
 const simIndex = resolve(here, '../../sim/index.ts');
 const cli = resolve(here, '../../../bin/boardsmith.js');
 
-/** A table-game project whose rules are the dead-end fixture game, with a greedy policy named `biggest`. */
 function deadEndProject(): string {
   const cwd = tempTree('bs-simulate-replay-');
   writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend: 'table', gameOptions: [{ id: 'deadEnd', type: 'number', label: 'Dead end', default: 5 }] }));
@@ -53,7 +41,6 @@ function deadEndProject(): string {
   return cwd;
 }
 
-/** Run a `boardsmith ...` command line through a shell as a real process, as a person pasting it would. */
 function spawnPrinted(cwd: string, commandLine: string): string {
   expect(commandLine.startsWith('boardsmith ')).toBe(true);
   const run = spawnSync(`node ${JSON.stringify(cli)}${commandLine.slice('boardsmith'.length)}`, {
@@ -65,18 +52,12 @@ function spawnPrinted(cwd: string, commandLine: string): string {
   return `${run.stdout}${run.stderr}`;
 }
 
-/** The words a POSIX shell makes of `line`, quoting and all. */
 function shellWords(line: string): string[] {
   const run = spawnSync('sh', ['-c', `printf '%s\\0' ${line}`], { encoding: 'utf-8' });
   expect(run.status, run.stderr).toBe(0);
   return run.stdout.split('\0').slice(0, -1);
 }
 
-/**
- * Run a printed `boardsmith ...` command line in-process: the shell splits it,
- * the real command tree parses it in `cwd`, and everything it prints, commander's
- * own refusals included, comes back as one string.
- */
 async function runPrinted(cwd: string, commandLine: string): Promise<string> {
   expect(commandLine.startsWith('boardsmith ')).toBe(true);
   const words = shellWords(commandLine.slice('boardsmith '.length));
@@ -106,7 +87,6 @@ async function runPrinted(cwd: string, commandLine: string): Promise<string> {
   return stripVTControlCharacters(printed.join('\n'));
 }
 
-/** A failing game as `boardsmith simulate` reports it, minus its position in the run. */
 interface ReportedFailure {
   seed: string;
   status: string;
@@ -163,7 +143,6 @@ describe('a printed replay command plays the game that failed (#322)', () => {
       cwd,
       'boardsmith simulate --games 2 --players 2 --seed swap --game-option limit=4 --compare src/rules/data/amounts.csv=data/one.csv,data/three.csv',
     );
-    // A limit of 4 stops every game short of the target of 6, whichever amounts it plays.
     const failures = failuresIn(output);
     expect(failures, output).toHaveLength(4);
     expect(failures.filter((f) => f.replay.includes('--compare src/rules/data/amounts.csv=data/three.csv'))).toHaveLength(2);

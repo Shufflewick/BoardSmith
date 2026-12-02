@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #563: OBJECT-VALUED CHOICES ARE DISTINCT ITEMS IN THE ACTION PANEL.
- *
- * The panel keyed every choice by `String(choice.value)`, so every object-valued
- * choice keyed as '[object Object]'. Vue then cannot tell them apart: when the
- * list changes it hands one choice's button to another, so the button the
- * player was on (focus included) silently starts meaning a different choice. A choice is keyed the way the engine identifies
- * it (`choiceValueKey` beside `valuesEqual` in `engine/action/choice-matching.ts`).
- *
- * The case drives a live seat (#577): the panel is mounted over the same
- * table wiring GameShell uses, every press reaches the session host as
- * production sends it, and the assertion is what the game executed.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { mount, type VueWrapper } from '@vue/test-utils';
@@ -28,7 +15,6 @@ const SOUTH: Leg = { from: 'harbor', to: 'south' };
 const display = (leg: Leg) => `${leg.from === 'harbor' ? 'Harbor' : 'Market'} to ${leg.to}`;
 
 class TravelGame extends Game<TravelGame, Player> {
-  /** The leg each `travel` executed with. */
   travelled: Leg[] = [];
 
   constructor(options: GameOptions) {
@@ -52,7 +38,6 @@ afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-/** Seat 1 of a live TravelGame table with the Action Panel mounted over it. */
 async function travelTable(seed: string) {
   const { session, wiring, board, seatState } = await mountLiveSeat(TravelGame, seed, mounted, { withPickStep: true });
   const Host = defineComponent({

@@ -1,13 +1,3 @@
-/**
- * #170: `boardsmith build` and `boardsmith dev` must ALWAYS have a world entry.
- *
- * The branch this deletes is the one ShufflewickPub #128 could not survive: a
- * host that reads "no world.html" as "this game ships no world UI" cannot tell
- * that apart from a UI that failed to deploy. Once the entry always exists,
- * `uiUrl === null` means the publish is broken and nothing else -- which is what
- * lets #357 delete the platform's generic WorldStage and keep one honest
- * "this world's UI is missing" sentence of its own.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';

@@ -1,22 +1,4 @@
 // @vitest-environment jsdom
-/**
- * AN ANCHORED CANDIDATE MUST BE FINDABLE BY WHAT THE PLAYER READS (BoardSmith #189).
- *
- * Since #185 the panel hands an element pick to the BOARD and keeps showing the
- * action list, so the panel has no button for the candidate. #172 requires that
- * placement. The consequence is that the only path into the commonest world verb
- * is a pointer landing on a rendered board: the board writes the element's NAME
- * (`holding-1`) while the panel would have shown its display text (`Holding 1`),
- * so neither a panel button nor a text match finds the candidate.
- *
- * Every other surface of the shell is nameable from outside -- `bs-seats`,
- * `bs-log-line`, `bs-board`, `bs-action-panel`, `data-bs-disabled-reason`. The
- * anchored candidate was the one interaction with no hook at all.
- *
- * These tests wire the REAL controller, the REAL bridge, the REAL board
- * substrate and the REAL AutoUI board under a REAL mounted ActionPanel, because
- * the gap is precisely what reaches the DOM: a mocked board cannot show it.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, provide, ref, type Ref } from 'vue';
@@ -39,9 +21,6 @@ async function flush(n = 10): Promise<void> {
   }
 }
 
-// example-rts's world: holdings the engine names `holding-N` and the panel would
-// have labelled `Holding N`. Holding 1 is a leaf (PieceRenderer); Holding 2 owns
-// a child so it resolves to SpaceRenderer -- two different renderers, one hook.
 const GAME_VIEW = {
   id: 1,
   className: 'World',
@@ -58,8 +37,6 @@ const GAME_VIEW = {
   ],
 };
 
-// `tend` chooses a NEIGHBOURING holding by element (#169). Its candidates ride
-// on the seat's metadata (#1615), and the open pick asks for them again.
 const HOLDINGS = [
   { id: 11, display: 'Holding 1' },
   { id: 12, display: 'Holding 2' },
@@ -70,7 +47,6 @@ const tendAction: EnrichedActionMetadata = {
   selections: [{ name: 'neighbour', type: 'element', prompt: 'Choose a holding', validElements: HOLDINGS }],
 };
 
-// A no-selection action keeps auto-start out of the way.
 const waitAction: EnrichedActionMetadata = { name: 'wait', prompt: 'Wait', selections: [] };
 
 const AVAILABLE = ['tend', 'wait'];
@@ -83,7 +59,6 @@ interface Harness {
   isMyTurn: Ref<boolean>;
 }
 
-/** Mount the real panel and the real AutoUI board over one bridge, as a shell does. */
 function mountHarness(): Harness {
   const sendAction = vi.fn().mockResolvedValue({ success: true });
   const fetchPickChoices = vi.fn(() => Promise.resolve({ success: true, validElements: HOLDINGS }));
@@ -141,7 +116,6 @@ describe('an anchored candidate carries a stable hook (#189)', () => {
     await wrapper.find('[data-bs-action="tend"]').trigger('click');
     await flush();
 
-    // The panel yields to the board, so nothing in the panel names the holding.
     const hits = wrapper.findAll('[data-bs-candidate="Holding 1"]');
     expect(hits).toHaveLength(1);
     expect(hits[0].attributes('data-bs-el-id')).toBe('11');
@@ -174,7 +148,6 @@ describe('an anchored candidate carries a stable hook (#189)', () => {
       .findAll('[data-bs-candidate]')
       .map(w => w.attributes('data-bs-candidate'))
       .sort();
-    // The two holdings -- not the world that contains them, nor the log inside one.
     expect(labels).toEqual(['Holding 1', 'Holding 2']);
 
     wrapper.unmount();
@@ -190,7 +163,6 @@ describe('an anchored candidate carries a stable hook (#189)', () => {
 
     board.clear();
     await flush();
-    // Each holding still starts `tend` from the board (#1192).
     expect(board.currentAction).toBeNull();
     expect(wrapper.findAll('[data-bs-candidate]')).toHaveLength(2);
 

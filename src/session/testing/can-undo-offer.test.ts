@@ -1,16 +1,3 @@
-/**
- * #373: THE UNDO A SEAT IS OFFERED IS THE UNDO THE SERVER WILL TAKE.
- *
- * `canUndo` in a seat's state drives the Undo button and the "Undo last action"
- * menu item. It used to be computed from turn eligibility alone, so a game whose
- * checkpoint or undo policy refuses the undo still showed an enabled control,
- * and every click came back as an error. Each case below reads `canUndo` from
- * the state a seat is actually sent, then sends the undo, and requires the two
- * to agree: offered means it succeeds, not offered means it is refused.
- *
- * The executor (`executeOp`, the path the platform and `boardsmith dev` run)
- * is driven through `createHeadlessSession`.
- */
 import { describe, expect, it } from 'vitest';
 
 import type { GameDefinitionLike } from '../stateless-ops.js';
@@ -26,22 +13,17 @@ import {
 import { undoFenceFixtureDefinition } from './fixtures/undo-fence-fixture.js';
 import { executeBarrierFixtureDefinition } from './fixtures/execute-barrier-fixture.js';
 
-/** Keeps one checkpoint, so a turn two actions long has none at its start. */
+// Keeps one checkpoint, so a turn two actions long has none at its start
 const shortWindowDefinition: GameDefinitionLike = {
   ...unfencedScumDefinition,
   gameType: 'scum-short-window',
   checkpoints: { max: 1 },
 };
 
-/**
- * A stateless session through `createHeadlessSession`, which runs the real
- * `executeOp` and clones every broadcast as the production boundary would.
- */
 function statelessSession(def: GameDefinitionLike, gameOptions: { playerCount: number; seed: string }) {
   const session = createHeadlessSession(def, gameOptions);
   return {
     start: () => session.start(),
-    /** The state seat `seat` was last broadcast. */
     stateOf(seat: number): PlayerGameState {
       const views = session.broadcasts.at(-1) as Array<{ state: PlayerGameState }>;
       return views[seat - 1].state;
@@ -59,7 +41,6 @@ async function play(s: Session, seat: number, ...actions: string[]) {
   }
 }
 
-/** The offer and the outcome must agree, and the offer must be `offered`. */
 async function expectOfferMatchesUndo(s: Session, seat: number, offered: boolean) {
   expect(s.stateOf(seat).canUndo).toBe(offered);
   const undo = await s.send(seat, { type: 'undo', player: seat });

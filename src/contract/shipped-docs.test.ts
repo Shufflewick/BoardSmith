@@ -1,13 +1,3 @@
-/**
- * EVERY DOC A SHIPPED SKILL, A SHIPPED DOC OR THE CLI SENDS A READER TO IS IN THE PACKAGE (#996, #1306).
- *
- * The /bs skills (build/investigate.md and the rest) send the agent to
- * `node_modules/boardsmith/docs/...`, and `boardsmith claim-quote-check` checks
- * citations into those files. An install from the official pack has only what
- * `npm pack` publishes, so a doc left out of `files` is a missing file in every game.
- * The same holds for a relative link in a shipped doc and for a `docs/...` path
- * the CLI's messages and generated code name.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
@@ -15,7 +5,7 @@ import { join, posix } from 'node:path';
 import { npmPackedFiles } from '../cli/lib/npm-packed-files.js';
 import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
 
-// Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
+// Links the files this check reads, so `vitest run --changed` runs it when only one changes (#1504).
 import.meta.glob(['/src/**/*.{ts,vue,js,mjs}', '!**/*.test.ts', '!**/*.test.mjs', '!**/*.test-helper.mjs']);
 
 // Slow one-time setup lives here, where no test timeout applies.
@@ -28,17 +18,14 @@ const SKILL_TEXT = Object.entries(
   import.meta.glob<string>('/src/cli/slash-command/**/*.md', { eager: true, import: 'default' }),
 ).map(([path, text]) => ({ file: path.slice('/src/cli/slash-command/'.length), text }));
 
-/** The Markdown the pack holds outside `src/`: package.json `files`, and the README npm always packs. */
 const PACKABLE_MARKDOWN = import.meta.glob<string>(['/README.md', '/docs/*.md', '/docs/api/*.md'], { eager: true, import: 'default' });
 const NAMED_DOCS = new Set(SKILL_TEXT.flatMap(({ text }) => text.match(DOC_PATH) ?? []));
 
-/** Every relative link target in a shipped Markdown file outside `src/`, resolved from the package root, with its anchor dropped. */
 const DOC_LINKS = [...SHIPPED]
   .filter((path) => path.endsWith('.md') && !path.startsWith('src/'))
   .flatMap((doc) => {
     const text = PACKABLE_MARKDOWN[`/${doc}`];
     if (text === undefined) throw new Error(`${doc} is in the pack but not in PACKABLE_MARKDOWN; add its folder there.`);
-    // A fenced block is code, so a `](` in it is not a link.
     const prose = text.replace(/^```[\s\S]*?^```/gm, '');
     return [...prose.matchAll(/\]\(([^)\s]+)/g)]
       .map(([, target]) => target)
@@ -46,7 +33,6 @@ const DOC_LINKS = [...SHIPPED]
       .map((target) => ({ doc, target, path: posix.normalize(posix.join(posix.dirname(doc), target.split('#')[0])) }));
   });
 
-/** Every `docs/...md` path a shipped source file names: the CLI's messages, the code it generates, and comments. */
 const SOURCE_DOCS = [...SHIPPED]
   .filter((path) => path.startsWith('src/') && /\.(ts|mts|mjs|js|vue)$/.test(path))
   .flatMap((file) => (readFileSync(join(REPO_ROOT, file), 'utf8').match(DOC_PATH) ?? []).map((doc) => ({ file, doc })));

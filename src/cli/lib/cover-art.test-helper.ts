@@ -1,5 +1,3 @@
-/** Image files just long enough for a header reader: the headers are real, the pixel data is not. */
-
 function u32be(value: number): number[] {
   return [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 }
@@ -12,14 +10,12 @@ function ascii(text: string): number[] {
   return [...text].map((c) => c.charCodeAt(0));
 }
 
-/** `bytes` padded with zeros to `size`, when one is given. */
 function sized(bytes: number[], size?: number): Uint8Array {
   const out = new Uint8Array(Math.max(size ?? 0, bytes.length));
   out.set(bytes);
   return out;
 }
 
-/** A PNG chunk; the reader never checks the CRC, so it is zero. */
 function chunk(type: string, data: number[]): number[] {
   return [...u32be(data.length), ...ascii(type), ...data, 0, 0, 0, 0];
 }
@@ -39,7 +35,6 @@ export function pngBytes(width: number, height: number, kind: keyof typeof COLOU
   );
 }
 
-/** A JPEG with an APP0 segment before its baseline frame header, as most encoders write it. */
 export function jpegBytes(width: number, height: number, size?: number): Uint8Array {
   return sized(
     [

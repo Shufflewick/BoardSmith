@@ -1,14 +1,3 @@
-/**
- * PIT-03 unit coverage for Game#validateActionReachability() (called from
- * startFlow() before FlowEngine construction).
- *
- * - Throw case: an actionStep references an unregistered action (static
- *   string-array form).
- * - devWarn case: a registered action referenced by no actionStep.
- * - Positive case: a correctly-wired game starts clean (no throw, no warn).
- * - Function-valued-actions blind spot: actions field is a function, so it
- *   cannot be statically enumerated and must never throw.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   Game,
@@ -29,7 +18,6 @@ import { _clearShownWarnings } from '../../utils/dev.js';
 class MissingActionGame extends Game<MissingActionGame, Player> {
   constructor(options: GameOptions) {
     super(options);
-    // Only 'known' is registered; the flow also references 'missing'.
     this.registerAction(
       Action.create<MissingActionGame>('known').execute(() => {}),
     );
@@ -47,8 +35,6 @@ class MissingActionGame extends Game<MissingActionGame, Player> {
 class UnreachableActionGame extends Game<UnreachableActionGame, Player> {
   constructor(options: GameOptions) {
     super(options);
-    // 'used' is referenced by the actionStep; 'unused' is registered but
-    // never referenced by any actionStep.
     this.registerAction(
       Action.create<UnreachableActionGame>('used').execute(() => {}),
     );
@@ -89,14 +75,6 @@ class CorrectlyWiredGame extends Game<CorrectlyWiredGame, Player> {
 class FunctionValuedActionsGame extends Game<FunctionValuedActionsGame, Player> {
   constructor(options: GameOptions) {
     super(options);
-    // Note: 'x' is deliberately unregistered — the function-valued `actions`
-    // field is a static-walk blind spot (documented in
-    // Game#validateActionReachability), so startFlow()'s static pass says
-    // nothing about it. The runtime evaluation still refuses it (#51).
-    // No outer loop() wrapper: a single eachPlayer pass with zero available
-    // actions per player auto-completes the flow, avoiding an unrelated
-    // loop-maxIterations safety error that would otherwise mask the
-    // assertion this test cares about.
     this.setFlow({
       root: eachPlayer({
         do: actionStep({ actions: () => ['x'] }),
@@ -108,11 +86,6 @@ class FunctionValuedActionsGame extends Game<FunctionValuedActionsGame, Player> 
 class DynamicallyReferencedActionGame extends Game<DynamicallyReferencedActionGame, Player> {
   constructor(options: GameOptions) {
     super(options);
-    // 'dynamic' is registered and only ever offered through a function-valued
-    // `actions` list (the polyhedral-potions pattern). With any dynamic
-    // actionStep present, the referenced-name set is incomplete, so the
-    // unreachable-action devWarn pass must be suppressed entirely —
-    // including for 'static', which a naive check would still flag.
     this.registerAction(
       Action.create<DynamicallyReferencedActionGame>('dynamic').execute(() => {}),
     );
@@ -135,16 +108,10 @@ function makeOptions(): GameOptions {
   };
 }
 
-// ============================================
-// PIT-02: unregistered-element-class query validation
-// ============================================
-
-/** Deliberately never created/registered by any PIT-02 test game. */
 class Ghost extends Piece<UnregisteredQueryGame> {}
 
 class TestDeck extends Space<UnregisteredQueryGame> {}
 
-/** Flow queries `Ghost` during the first traversal without ever registering it. */
 class UnregisteredQueryGame extends Game<UnregisteredQueryGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -162,7 +129,6 @@ class UnregisteredQueryGame extends Game<UnregisteredQueryGame, Player> {
   }
 }
 
-/** Flow queries `Card` after Card elements were created (and hence registered) normally. */
 class CorrectlyRegisteredQueryGame extends Game<CorrectlyRegisteredQueryGame, Player> {
   queriedCards: Card[] = [];
 
@@ -185,11 +151,6 @@ class TestDeck2 extends Space<CorrectlyRegisteredQueryGame> {}
 
 class TestDeck3 extends Space<UnregisteredHasQueryGame> {}
 
-/**
- * Flow queries `Ghost` via `has()` (not `all`/`first`/etc.) during the first
- * traversal without ever registering it -- proves `has()` is recorded by
- * PIT-02 same as the other finders (WR-01).
- */
 class UnregisteredHasQueryGame extends Game<UnregisteredHasQueryGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -209,14 +170,6 @@ class UnregisteredHasQueryGame extends Game<UnregisteredHasQueryGame, Player> {
 
 class TestBagB extends Space<BuiltinBaseQueryGame> {}
 
-/**
- * Flow queries the framework built-in `Die` polymorphically during the first
- * traversal WITHOUT the game ever registering `Die`. Built-in element classes
- * are seeded at construction, so this must NOT throw — PIT-02 exists to catch
- * unregistered CUSTOM classes, and games (and the engine's own DicePool.all(Die))
- * legitimately query built-in base classes. Mirrors the polyhedral-potions
- * migration finding.
- */
 class BuiltinBaseQueryGame extends Game<BuiltinBaseQueryGame, Player> {
   dieCount = -1;
 
@@ -224,8 +177,6 @@ class BuiltinBaseQueryGame extends Game<BuiltinBaseQueryGame, Player> {
     super(options);
     this.registerElements([TestBagB]);
     const bag = this.create(TestBagB, 'bag');
-    // A subclass author would create their own Die subclass; here we create the
-    // built-in Die directly to prove the base class need not be registered.
     bag.create(Die, 'd6');
     this.setFlow({
       setup: (ctx) => {
@@ -274,9 +225,6 @@ describe('PIT-02', () => {
   it('stops recording after the first traversal — a later query for an unregistered class does not throw', () => {
     const game = new CorrectlyRegisteredQueryGame(makeOptions());
     expect(() => game.startFlow()).not.toThrow();
-    // Post-start query for a never-registered class: recording is off by now,
-    // so this returns an empty collection instead of throwing (documented
-    // post-start / async out-of-scope limitation).
     expect(() => game.all(Ghost)).not.toThrow();
     expect(game.all(Ghost)).toHaveLength(0);
   });
@@ -285,10 +233,6 @@ describe('PIT-02', () => {
     const registered = new CorrectlyRegisteredQueryGame(makeOptions());
     expect(() => registered.startFlow()).not.toThrow();
 
-    // A second, independent game that never queries Ghost or Card at all —
-    // if recording state leaked from `registered` (e.g. via a module-level
-    // global), classRegistry/recorded-set contamination could produce a
-    // false throw here even though this game's own flow queries nothing.
     const untouched = new CorrectlyRegisteredQueryGame(makeOptions());
     expect(() => untouched.startFlow()).not.toThrow();
 
@@ -297,9 +241,6 @@ describe('PIT-02', () => {
       (untouched as any)._ctx.classRegistry,
     );
 
-    // A third game that DOES query the unregistered Ghost class must still
-    // throw, proving the earlier clean games didn't poison a shared state
-    // that would otherwise suppress this detection.
     const unregistered = new UnregisteredQueryGame(makeOptions());
     expect(() => unregistered.startFlow()).toThrowError(/Ghost/);
   });
@@ -337,11 +278,6 @@ describe('PIT-03', () => {
   });
 
   it('function-valued actions escape the STATIC walk but not the runtime check (#51)', () => {
-    // The static walk cannot enumerate a function-valued `actions` list, so it
-    // says nothing about 'x'. Evaluation can and does: by the time the step
-    // runs, the registered set is fixed, so a name that is not in it can never
-    // become available and there is nothing to wait for. Warning once and
-    // filtering it out forever turned that into a silently missing button.
     const game = new FunctionValuedActionsGame(makeOptions());
     expect(() => game.startFlow()).toThrow(/unknown action 'x'/);
     expect(() => new FunctionValuedActionsGame(makeOptions()).startFlow()).toThrow(/registerActions/);
@@ -358,32 +294,17 @@ describe('PIT-03', () => {
   });
 });
 
-// ============================================
-// ENG-08: handler-less registration validation
-// ============================================
-
 class HandlerlessRegistrationGame extends Game<HandlerlessRegistrationGame, Player> {
   constructor(options: GameOptions) {
     super(options);
   }
 }
 
-// ============================================
-// SPACE-04/D25: class-name collision guard
-// ============================================
-
-/**
- * Two distinct constructors forced to share the name `Hand` (a built-in
- * framework class name — see BUILTIN_ELEMENT_CLASSES) via
- * Object.defineProperty, simulating a game author accidentally naming a
- * custom class the same as another already-registered custom class.
- */
 class HandCollisionA extends Piece<CollisionGame> {}
 class HandCollisionB extends Piece<CollisionGame> {}
 Object.defineProperty(HandCollisionA, 'name', { value: 'Hand' });
 Object.defineProperty(HandCollisionB, 'name', { value: 'Hand' });
 
-/** Two distinct constructors sharing a single-char (minified-looking) name. */
 class MinifiedA extends Piece<CollisionGame> {}
 class MinifiedB extends Piece<CollisionGame> {}
 Object.defineProperty(MinifiedA, 'name', { value: 'H' });
@@ -402,36 +323,25 @@ class CollisionGame extends Game<CollisionGame, Player> {
     super(options);
     switch (mode) {
       case 'registerElements-collision':
-        // First registration overrides the built-in `Hand` seed (legitimate,
-        // no throw). Second registration is a REAL collision: a different,
-        // non-builtin-seeded constructor already owns the name `Hand`.
         this.registerElements([HandCollisionA]);
         this.registerElements([HandCollisionB]);
         break;
       case 'registerElements-idempotent':
-        // Same constructor registered twice: no-op, must not throw.
         this.registerElements([HandCollisionA]);
         this.registerElements([HandCollisionA]);
         break;
       case 'registerElements-builtin-override-only':
-        // A single override of the built-in seed: legitimate, must not throw.
         this.registerElements([HandCollisionA]);
         break;
       case 'create-collision':
-        // Lazy `create()` path (game-element.ts): first create() overrides
-        // the builtin seed; second create() with a DIFFERENT ctor sharing
-        // the same name is a real collision.
         this.create(HandCollisionA, 'handA');
         this.create(HandCollisionB, 'handB');
         break;
       case 'createElement-collision':
-        // Lazy `createElement()` path (game.ts, internal/no-tree-attach).
         (this as any).createElement(HandCollisionA, 'handA');
         (this as any).createElement(HandCollisionB, 'handB');
         break;
       case 'minified-collision':
-        // Two distinct classes collapsed to a single-char name (as a
-        // minifier legitimately would) must NOT throw regardless of mode.
         this.create(MinifiedA, 'm1');
         this.create(MinifiedB, 'm2');
         break;
@@ -489,8 +399,6 @@ describe('a seat number is not what makes a child a player', () => {
   class SeatGame extends Game<SeatGame, Player> {
     constructor(options: GameOptions) {
       super(options);
-      // A seat-tagged board is ordinary authoring: one per seat, plus a
-      // spare that belongs to no seat in play.
       this.create(SeatBoard, 'board-3', { seat: 3 });
     }
   }
@@ -512,14 +420,6 @@ describe('a seat number is not what makes a child a player', () => {
   });
 });
 
-// #149: the turn-order and player-choice helpers used to answer "who are the
-// players?" with `this.all(Player)` -- an `instanceof` search over every
-// descendant -- while `players`, `getPlayer` and `currentPlayer` answered it
-// with the structural direct-child test. Two answers to one question, and the
-// `all(Player)` one contradicts the others in both directions: it counts a
-// Player element that is not a direct child of the game, and (the reason the
-// structural test exists at all) it misses every player when a bundler
-// produces a second copy of the Player class.
 describe('every player helper answers with the same set of players', () => {
   class Vault extends Space<NestedPlayerGame> {}
   class NestedPlayerGame extends Game<NestedPlayerGame, Player> {
@@ -527,8 +427,6 @@ describe('every player helper answers with the same set of players', () => {
     constructor(options: GameOptions) {
       super(options);
       this.vault = this.create(Vault, 'vault');
-      // A Player element parked inside another element: not a seated
-      // participant, and `players`/`getPlayer` already agree it is not one.
       this.vault.create(Player, 'ghost', { seat: 9 });
     }
   }
@@ -547,16 +445,13 @@ describe('every player helper answers with the same set of players', () => {
       players: [1, 2, 3],
       others: [2, 3],
       choices: [1, 2, 3],
-      // Seat order wraps within the seated players, so seat 3 is followed by seat 1.
       nextAfter: 1,
     });
   });
 });
 
 describe('setFlow refuses keys a flow definition does not take (#617)', () => {
-  // A flow built without a typecheck (vitest strips types) can still carry
-  // isComplete/getWinners from before #503. Silently ignoring them left an
-  // unbounded loop spinning to "Flow exceeded 10000 iterations".
+  // vitest strips types, so a flow can still carry isComplete/getWinners from before #503.
   const root = loop({ maxIterations: 1, do: eachPlayer({ do: actionStep({ actions: ['a'] }) }) });
 
   function setFlowWith(definition: Record<string, unknown>): () => void {

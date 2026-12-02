@@ -1,28 +1,11 @@
-/**
- * Direct unit tests for src/utils/dev.ts.
- *
- * `isDevThrowEnabled()` must require a POSITIVE dev/test signal
- * before enabling the animation composables' fail-loud throws — an
- * unlabeled/unknown environment must fall through to `false` (never throw),
- * unlike `isDevMode()` (unchanged, used only by non-fatal `devWarn`), which
- * defaults to "dev" unless positively labeled `'production'`.
- *
- * These tests exercise `_resolveDevThrowEnabled()`, the pure decision-logic
- * helper `isDevThrowEnabled()` wraps around live environment access.
- * `import.meta.env`'s mutability/evaluation-timing varies across bundlers
- * and test runners (confirmed: mutating it from a *different* module than
- * dev.ts does not affect dev.ts's own `import.meta.env` reference under
- * vitest/vite-node) — testing the pure function directly is deterministic
- * and avoids fighting that.
- */
+// Tests the pure helper: mutating import.meta.env from another module does not reach dev.ts under vitest.
 import { describe, it, expect } from 'vitest';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { _resolveDevThrowEnabled } from './dev.js';
 
-// dev.ts as a rules bundle carries it: an esbuild ESM bundle, where `import.meta.env` is unset
-// and the mode comes from NODE_ENV, as in a `boardsmith simulate` worker.
+// Bundled as rules are: esbuild ESM leaves import.meta.env unset, so the mode comes from NODE_ENV.
 const devBundle = (await build({
   entryPoints: [fileURLToPath(new URL('./dev.ts', import.meta.url))],
   bundle: true,
@@ -31,7 +14,6 @@ const devBundle = (await build({
   write: false,
 })).outputFiles[0].text;
 
-/** Loads the bundle in a worker whose env is `env`, calls isDevMode() 1000 times, and counts NODE_ENV reads. */
 function devModeInWorker(env: NodeJS.ProcessEnv): Promise<{ answers: boolean[]; nodeEnvReads: number }> {
   const source = `
     const { parentPort, workerData } = require('node:worker_threads');

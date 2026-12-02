@@ -1,16 +1,3 @@
-/**
- * The Debug panel's two host-fed features on the live path (#547):
- * `SnapshotSessionHost` over `executeOp`, the host `boardsmith dev` and the
- * platform both run.
- *
- * 1. `Game.registerDebug()` data reaches only the seat that asks for it with
- *    the `debugCustomData` op, only while the host has debugging on. It is
- *    never part of a published view.
- * 2. The host records when each move arrived, outside game state, and stamps
- *    those times on its `debugHistory` answer. The engine's snapshot carries
- *    no wall-clock value.
- */
-
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../engine/index.js';
 import { createHeadlessSession } from '../testing/headless-session.js';
@@ -40,12 +27,10 @@ class DebugGame extends Game<DebugGame, Player> {
 const def: GameDefinitionLike = { gameClass: DebugGame, gameType: 'debug-panel-live', minPlayers: 2, maxPlayers: 2 };
 const gameOptions = { playerCount: 2, playerNames: ['Alice', 'Bob'], seed: 'debug-panel-live' };
 
-/** A debug table that keeps every checkpoint, as `boardsmith dev` does. */
 function table() {
   return createHeadlessSession(def, { ...gameOptions, fullHistory: true });
 }
 
-/** A live host with debugging off, as the platform runs it. */
 function platformHost(): SnapshotSessionHost {
   return new SnapshotSessionHost({
     playerCount: 2,

@@ -1,13 +1,3 @@
-/**
- * `selectGameOptions` is the one way a player's (or any client's) choice of
- * game options becomes something the session will store or hand to a game
- * constructor. It admits only the options the game declared, typed as
- * declared, and never a field the engine or the host mints itself: `seed`,
- * `elementIdKey` (#447), `playerCount`, `playerConfigs` and the rest. The
- * dev host's `configure` message, its `--game-option` flag, `simulate` and
- * the production lobby all go through it, so this file proves the rule once
- * for every caller.
- */
 import { describe, it, expect } from 'vitest';
 import {
   HOST_OWNED_GAME_OPTION_KEYS,

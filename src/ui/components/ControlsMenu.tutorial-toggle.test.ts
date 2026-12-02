@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * ControlsMenu — Tutorial group toggle (R-02)
- *
- * Tests the isTutorialRunning prop:
- *   A. When isTutorialRunning is false (or absent), the button shows "Start tutorial"
- *      and emits 'start-tutorial'.
- *   B. When isTutorialRunning is true, the button shows "Exit tutorial"
- *      and emits 'exit-tutorial'.
- *
- * The popover is Teleported to <body>; assertions use document.body queries.
- */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
@@ -43,7 +32,6 @@ function mountMenu(props: Record<string, unknown> = {}) {
   });
 }
 
-/** Find the tutorial action button within the teleported popover. */
 function findTutorialButton(): HTMLElement | undefined {
   const buttons = document.body.querySelectorAll<HTMLElement>('[role="menuitem"]');
   return Array.from(buttons).find(b => {
@@ -92,8 +80,7 @@ describe('ControlsMenu — Tutorial group toggle (R-02)', () => {
   });
 
   it('A-default: shows "Start tutorial" when isTutorialRunning is omitted', async () => {
-    // isTutorialRunning defaults to undefined (falsy) — should behave like false.
-    const wrapper = mountMenu(/* no isTutorialRunning */);
+    const wrapper = mountMenu();
     await wrapper.find('button.menubtn').trigger('click');
 
     const btn = findTutorialButton();
@@ -111,12 +98,6 @@ describe('ControlsMenu — Tutorial group toggle (R-02)', () => {
     wrapper.unmount();
   });
 });
-
-// ── Session to menu: only the learner seat is offered the tutorial (#678) ───
-//
-// The menu's hasTutorial prop is GameShell's read of the seat's broadcast
-// `state.hasTutorial`. These tests start a real game with a seat-1 tutorial,
-// take each seat's broadcast, and mount the menu with what GameShell would pass.
 
 class OneSeatTurnGame extends Game<OneSeatTurnGame, Player> {
   constructor(options: GameOptions) {
@@ -169,22 +150,11 @@ describe('ControlsMenu: Start tutorial is offered only to the learner seat (#678
   });
 });
 
-// ── Host teaching lockout: teachingDisabled prop (Phase 111, Plan 03) ─────────
-//
-// LOCK-01 criterion 2 — client-side gating:
-//   When teachingDisabled is true, the Teaching group and Tutorial group do NOT
-//   render, regardless of showHint and hasTutorial. Action help (Show action help
-//   toggle) is NEVER gated — it explains the rules, not a good move (D-06).
-//
-// Parity note: ControlsMenu is shared by custom UI and AutoUI (both use the same
-// component via GameShell). A single render assertion here covers BOTH UI modes.
-
 describe('ControlsMenu — teachingDisabled lockout (Phase 111 LOCK-01)', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
   });
 
-  /** Find any Teaching group item (hint, demo, heatmap, tutorial) in document.body. */
   function findTeachingItems(): HTMLElement[] {
     const all = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]'));
     const teachingLabels = ['Get a hint', 'Watch bot demo', 'Stop demo', 'Show move quality', 'Start tutorial', 'Exit tutorial'];
@@ -194,7 +164,6 @@ describe('ControlsMenu — teachingDisabled lockout (Phase 111 LOCK-01)', () => 
     });
   }
 
-  /** Find the "Show action help" toggle (must remain unaffected by lockout). */
   function findActionHelpToggle(): Element | undefined {
     const buttons = document.body.querySelectorAll('[role="menuitemcheckbox"]');
     return Array.from(buttons).find(b => b.textContent?.includes('Show action help'));
@@ -214,7 +183,6 @@ describe('ControlsMenu — teachingDisabled lockout (Phase 111 LOCK-01)', () => 
   });
 
   it('LOCK-01-B: action help toggle (Show action help) still renders when teachingDisabled=true and hasActionHelp=true', async () => {
-    // D-06: Action help is in Preferences (not Teaching) and is never gated by teachingDisabled.
     const wrapper = mountMenu({
       showHint: true,
       hasTutorial: true,
@@ -229,7 +197,6 @@ describe('ControlsMenu — teachingDisabled lockout (Phase 111 LOCK-01)', () => 
   });
 
   it('LOCK-01-C: existing render is unchanged when teachingDisabled=false (default behavior)', async () => {
-    // teachingDisabled=false must not suppress the Teaching group.
     const wrapper = mountMenu({
       showHint: true,
       hasTutorial: true,
@@ -238,17 +205,14 @@ describe('ControlsMenu — teachingDisabled lockout (Phase 111 LOCK-01)', () => 
     await wrapper.find('button.menubtn').trigger('click');
 
     const items = findTeachingItems();
-    // Expect Get a hint, Watch bot demo, Show move quality, Start tutorial
     expect(items.length, 'Teaching items should render when teachingDisabled=false').toBeGreaterThanOrEqual(4);
     wrapper.unmount();
   });
 
   it('LOCK-01-D: existing render is unchanged when teachingDisabled is absent (default behavior)', async () => {
-    // Omitting teachingDisabled (defaults to false) must behave identically to false.
     const wrapper = mountMenu({
       showHint: true,
       hasTutorial: true,
-      // teachingDisabled: absent — defaults to false
     });
     await wrapper.find('button.menubtn').trigger('click');
 
@@ -258,30 +222,16 @@ describe('ControlsMenu — teachingDisabled lockout (Phase 111 LOCK-01)', () => 
   });
 });
 
-// ── Heatmap toggle gating: heatmapSupported prop (gridless games) ──────────────
-//
-// The "Show move quality" heatmap paints a per-move score chip onto a distinct
-// board cell. For gridless games (e.g. card games like Go Fish) every move
-// anchors to the same rank group, so the chips collide and the overlay is
-// misleading. GameShell computes heatmapSupported from the game's archetype
-// ($layout grid/hex-grid → grid-board) and hides the toggle when false.
-//
-// Only the heatmap toggle is gated — Get a hint and Watch bot demo still render,
-// since they remain meaningful for gridless games (hint highlights the rank to
-// ask; demo narrates bot play).
-
 describe('ControlsMenu — heatmap toggle gating (heatmapSupported)', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
   });
 
-  /** Find the "Show move quality" heatmap toggle within the teleported popover. */
   function findHeatmapToggle(): Element | undefined {
     const buttons = document.body.querySelectorAll('[role="menuitemcheckbox"]');
     return Array.from(buttons).find(b => b.textContent?.includes('Show move quality'));
   }
 
-  /** Find a Teaching menuitem by visible label. */
   function findTeachingItem(label: string): Element | undefined {
     const all = document.body.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]');
     return Array.from(all).find(el => el.textContent?.includes(label));
@@ -296,7 +246,7 @@ describe('ControlsMenu — heatmap toggle gating (heatmapSupported)', () => {
   });
 
   it('shows the heatmap toggle when heatmapSupported is omitted (defaults to true)', async () => {
-    const wrapper = mountMenu({ showHint: true /* heatmapSupported absent → default true */ });
+    const wrapper = mountMenu({ showHint: true });
     await wrapper.find('button.menubtn').trigger('click');
 
     expect(findHeatmapToggle(), 'Show move quality must default to visible').toBeDefined();
@@ -307,9 +257,7 @@ describe('ControlsMenu — heatmap toggle gating (heatmapSupported)', () => {
     const wrapper = mountMenu({ showHint: true, heatmapSupported: false });
     await wrapper.find('button.menubtn').trigger('click');
 
-    // Heatmap toggle gone…
     expect(findHeatmapToggle(), 'Show move quality must hide for gridless games').toBeUndefined();
-    // …but the other bot aids remain (only the heatmap is gated).
     expect(findTeachingItem('Get a hint'), 'Get a hint stays available for gridless games').toBeDefined();
     expect(findTeachingItem('Watch bot demo'), 'Watch bot demo stays available for gridless games').toBeDefined();
     wrapper.unmount();

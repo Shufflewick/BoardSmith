@@ -1,17 +1,3 @@
-/**
- * `animateTo()` — the audience counterpart to `messageTo()` (#23).
- *
- * `animate()` puts its event in the game-wide buffer, and until the dispatch
- * that produced it drains, that buffer is serialized into `toJSON()` AND into
- * every seat's `toJSONForPlayer()`. A game that is per-seat private by
- * construction — every line through `messageTo`, whose audience the engine
- * enforces server-side — had no equivalent channel for animation: the event
- * reached every seat's payload and the spectator's, and the only defence was to
- * keep the payload deliberately uninformative.
- *
- * The audience is enforced at the same boundary the message log's is: server
- * side, in the per-seat payload, not by a UI filter.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, animationFloorOf, type GameOptions } from './index.js';
 
@@ -23,7 +9,6 @@ class CombatGame extends Game<CombatGame, Player> {
 
 const makeGame = () => new CombatGame({ playerCount: 3, playerNames: ['A', 'B', 'C'], seed: 'anim', elementIdKey: '00000000000000b1' });
 
-/** The animation events a given seat's payload actually carries. */
 function eventsFor(game: CombatGame, seat: number | null): Array<{ type: string }> {
   const json = game.toJSONForPlayer(seat) as { animationEvents?: Array<{ type: string }> };
   return json.animationEvents ?? [];
@@ -94,7 +79,6 @@ describe('animate() is unchanged — public by default', () => {
   });
 });
 
-/** The ids a given seat's payload carries, in order. */
 function idsFor(game: CombatGame, seat: number | null): number[] {
   const json = game.toJSONForPlayer(seat) as { animationEvents?: Array<{ id: number }> };
   return (json.animationEvents ?? []).map((e) => e.id);
@@ -111,7 +95,6 @@ describe('each recipient numbers only the events it may see (#489)', () => {
     expect(idsFor(game, 1)).toEqual([1, 2, 3, 4]);
     expect(idsFor(game, 2)).toEqual([1, 2]);
     expect(idsFor(game, null)).toEqual([1, 2]);
-    // Nothing that counts every seat's events reaches a seat.
     expect(JSON.stringify(game.toJSONForPlayer(2))).not.toMatch(/seatIds|animationSeqBySeat|animationEventSeq/);
   });
 

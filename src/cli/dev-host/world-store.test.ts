@@ -1,11 +1,3 @@
-/**
- * What the local world store promises WITHIN one process.
- *
- * The two properties that justify the store's existence -- surviving a real
- * restart, and refusing to tear when a checkpoint is interrupted -- cannot be
- * proved here, because a live handle proves neither. They live in
- * `world-store.durability.test.ts`, which kills real processes.
- */
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { mkdirSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -31,14 +23,6 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { createMemoryWorldStore } from '../../testing/memory-world-store.js';
 import { activityBeforeEpochRefused, type WorldStore } from '../../world/host/store.js';
 
-/**
- * ONE CHECKPOINT, the shape `runner.serialize` answers (#224).
- *
- * A checkpoint is bytes AND the allocation stamp those bytes were minted under,
- * because an ordinary command that creates an element moves the same counter
- * genesis does. The tests below care about the bytes, so the stamp has a
- * default; the ones that are ABOUT the stamp pass their own.
- */
 const cp = (
   partitions: Record<string, string>,
   nextElementId = 1_000_100,
@@ -46,9 +30,6 @@ const cp = (
 
 const BUDGETS = worldBudgets();
 
-/** When a chair was handed out, wherever a case needs one (ShufflewickPub
- *  #423). A fixed instant, because a baseline read off the wall clock is a
- *  baseline no assertion can name. */
 const SEATED_AT = 1_700_000_000_000;
 
 function event(over: Partial<PlannedEvent> = {}): PlannedEvent {
@@ -64,14 +45,7 @@ function event(over: Partial<PlannedEvent> = {}): PlannedEvent {
   };
 }
 
-/**
- * SQLITE DIRECTLY, which every fixture below needs and nothing else may want.
- *
- * A store written under an older layout cannot be produced through
- * `LocalWorldStore`, because `LocalWorldStore` only ever writes the current
- * one. So the older world is a real one, written through the real doors, wound
- * back through this door to exactly what the older layout held.
- */
+// Older layouts are made through SQLite directly, since the store only writes its current one.
 function rawExec(path: string, ...statements: readonly string[]): void {
   const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as {
     DatabaseSync: new (file: string) => {
@@ -103,20 +77,11 @@ function rawRows(path: string, sql: string): Record<string, unknown>[] {
   }
 }
 
-/** The layout stamp on disk, read without opening the store -- which is the
- *  only way to ask what a REFUSED open left behind. */
 function layoutOf(path: string): string | undefined {
   const [row] = rawRows(path, "SELECT value FROM meta WHERE key = 'schemaVersion'");
   return row?.value as string | undefined;
 }
 
-/**
- * THE SAME WORLD, AS LAYOUT 7 LEFT IT (#482).
- *
- * Layout 8 added the world's element id key and changed nothing else, so a
- * store without it, stamped 7, is layout 7 exactly: a world whose ids are its
- * bare creation counter.
- */
 function rewindToLayout7(path: string): void {
   rawExec(
     path,
@@ -125,7 +90,6 @@ function rewindToLayout7(path: string): void {
   );
 }
 
-/** The element id key a store file holds, read past the store's own doors. */
 function keyOf(path: string): string | undefined {
   const [row] = rawRows(path, "SELECT value FROM meta WHERE key = 'elementIdKey'");
   return row?.value as string | undefined;
@@ -182,11 +146,6 @@ describe('the local world store', () => {
     });
   });
 
-  /**
-   * Genesis as the runner now answers it: the partitions AND the world's id
-   * allocation stamp (ShufflewickPub #377). The two travel together because a
-   * store that wrote one without the other is the collision that issue records.
-   */
   function born(partitions: Record<string, { parentId: number; json: unknown }>): WorldGenesis {
     return { partitions: partitions as WorldGenesis['partitions'], nextElementId: 1_000_100 };
   }
@@ -209,10 +168,7 @@ describe('the local world store', () => {
     });
 
     it('writes NOTHING when one partition name is unstorable, launched flag included', async () => {
-      // Built with `defineProperty` rather than as a literal, because
-      // `{ __proto__: x }` sets the prototype instead of creating the key --
-      // which is the same hazard `assertStorablePartitionName` refuses, one
-      // layer earlier.
+      // defineProperty, because { __proto__: x } sets the prototype instead of creating the key.
       const records: Record<string, { parentId: number; json: unknown }> = Object.create(null);
       records.world = { parentId: 0, json: { name: 'world' } };
       Object.defineProperty(records, '__proto__', {
@@ -253,10 +209,6 @@ describe('the local world store', () => {
     });
 
     it('can be discarded by a host that threw its resident world away (#167)', async () => {
-      // The ONE caller: `boardsmith dev` answering a checkpoint that would not
-      // land by dropping the live tree, the way the platform discards its child
-      // isolate. A mark describes a live tree, so once there is no live tree the
-      // mark is a partition no engine can ever serialize.
       store.recordDirty(['room/a', 'room/b']);
       store.discardDirty(['room/a']);
       expect(store.dirtyPartitions()).toEqual(['room/b']);
@@ -271,9 +223,6 @@ describe('the local world store', () => {
     });
 
     it('records the allocation stamp its bytes were minted under (#224)', async () => {
-      // The dev host's half of #224: a command that created an element moved
-      // the counter, so the checkpoint that stores those bytes must store the
-      // number too, or the next `boardsmith dev` is built below its own store.
       await store.writeCheckpoint(cp({ 'room/a': '{"n":7}' }, 1_000_250));
       expect(store.nextElementId()).toBe(1_000_250);
     });
@@ -453,15 +402,6 @@ describe('the local world store', () => {
       expect(store.seats()).toEqual([{ player: 'player-a', seat: 1 }]);
     });
 
-    /**
-     * ShufflewickPub #423: WHEN THE CHAIR WAS GRANTED IS PART OF THE ROW.
-     *
-     * A newcomer's idleness is measured from the later of the world's recording
-     * epoch and their own arrival. Without the second floor, a player who joins
-     * a world that has been recording for a year reads as a year idle on their
-     * first wake, and an inactivity sweep reaps an empire nobody had time to
-     * build.
-     */
     it('measures a newcomer from when they SAT DOWN, not from when the world began recording', () => {
       store.activitySince(SEATED_AT - 400 * 86_400_000);
       store.seat('player-a', 1, SEATED_AT);
@@ -476,8 +416,6 @@ describe('the local world store', () => {
       store.activitySince(SEATED_AT);
       store.seat('player-a', 1, SEATED_AT);
 
-      // Seat 2 was never handed out. The numbers look exactly like seat 1's,
-      // and only `tenancy` says one of them is somebody's game.
       expect(store.activityOf(2)).toEqual({
         seat: 2,
         at: null,
@@ -499,9 +437,6 @@ describe('the local world store', () => {
     });
 
     it('is still there for the next host to open this world', () => {
-      // The point of the whole thing: a rule reload and a cold restart both
-      // build a new host over this store, and neither may start the world's
-      // clock behind the state a fired event already settled.
       store.advanceClock(600_000);
       store.close();
       const reopened = openWorldStore(worldStorePath(root), BUDGETS);
@@ -517,14 +452,8 @@ describe('the local world store', () => {
 
   describe("a seat's activity watermark (ShufflewickPub #383)", () => {
     it('opens a world by recording WHEN it began recording, so nobody is retroactively idle', () => {
-      // The migration guarantee. A world whose store predates this feature has
-      // no per-seat history, and the honest answer to "how long has seat 3 been
-      // gone" is "no longer than we have been watching" -- never "since 1970",
-      // which is the answer that would reap every empire on the first wake.
       const opened = store.activitySince(5_000);
       expect(opened).toBe(5_000);
-      // `empty`, because nobody was ever seated in this fixture: the numbers
-      // are the migration answer and the tenancy is the #423 one.
       expect(store.activityOf(3)).toEqual({
         seat: 3,
         at: null,
@@ -535,10 +464,6 @@ describe('the local world store', () => {
 
     it('fixes the recording epoch on the FIRST open and never moves it again', () => {
       store.activitySince(5_000);
-      // A later open of the same world asks with a later clock and is told the
-      // original answer: an epoch that drifted forward with each restart would
-      // reset everybody's idleness on every deploy, which is an inactivity
-      // deadline that can never be reached.
       expect(store.activitySince(9_000_000)).toBe(5_000);
       expect(store.activityOf(3).since).toBe(5_000);
     });
@@ -560,14 +485,10 @@ describe('the local world store', () => {
         since: 5_000,
         tenancy: 'empty',
       });
-      // Somebody else playing is not this player playing.
       expect(store.activityOf(3).at).toBeNull();
     });
 
     it('is still there for the next host to open this world', () => {
-      // The whole point of it being durable: hibernation, a rules reload and a
-      // cold restart all build a new host over this store, and an idleness
-      // clock that restarted with the process would never reach a deadline.
       store.activitySince(5_000);
       store.writeCheckpoint(cp({}), { activity: { seat: 1, at: 10_000 } });
       store.close();
@@ -584,14 +505,6 @@ describe('the local world store', () => {
     });
   });
 
-  /**
-   * #339: WHICH SEATS THE WORLD WAS TOLD ARE PRESENT, KEPT ON DISK.
-   *
-   * The platform's "told present" record (ShufflewickPub
-   * `games/src/world-presence-ledger.ts`): a rule reload or a restart builds a
-   * new host over this store, and a host that forgot what the world was told
-   * announced every open page as a new arrival.
-   */
   describe('the presence ledger (#339)', () => {
     it('starts with nobody told present', () => {
       expect(store.presenceTold()).toEqual([]);
@@ -635,7 +548,6 @@ describe('the local world store', () => {
       store.tellPresent(2);
 
       await store.writeCheckpoint(cp({}), { vacate: { seat: 1, player: 'player-a' } });
-      // Seat 2's release matched nobody, so what the world was told about it stands.
       await store.writeCheckpoint(cp({}), { vacate: { seat: 2, player: 'player-b' } });
 
       expect(store.presenceTold()).toEqual([{ seat: 2, closedAt: null }]);
@@ -684,7 +596,6 @@ describe('the local world store', () => {
           { seat: 2, box: boxOf('for b') },
         ],
       });
-      // Seat 2's release matches nobody, so its box stands; seat 1's is held.
       for (const vacate of [{ seat: 2, player: 'player-b' }, { seat: 1, player: 'player-a' }]) {
         await store.writeCheckpoint(cp({}), { vacate });
       }
@@ -701,16 +612,7 @@ describe('the local world store', () => {
     });
   });
 
-  /**
-   * A WORLD SOMEBODY IS PLAYING, WRITTEN UNDER ANOTHER LAYOUT, IS REFUSED WHOLE.
-   *
-   * The older fixture is a layout-8 store written through the real doors and
-   * wound back by `rewindToLayout7`, so the refusal is checked against a shape
-   * production really produced, and the file is shown to be left untouched.
-   */
   describe('a world written under another store layout', () => {
-    /** The store as an occupied world leaves it: bytes, a dirty mark, a seated
-     *  player, a queued event, a receipt, an advanced clock and both stamps. */
     async function anOccupiedWorld(): Promise<void> {
       await store.createAll(
         born({
@@ -730,9 +632,6 @@ describe('the local world store', () => {
     }
 
     it('refuses a world stored before its ids were keyed, naming the reset, writing nothing', async () => {
-      // Layout 7's ids ARE the creation counter. No key reads them back, so
-      // no step can carry the world across (#482): the author is told why,
-      // and how to start again, and the file is left exactly as it was.
       await anOccupiedWorld();
       rewindToLayout7(worldStorePath(root));
 
@@ -766,9 +665,7 @@ describe('the local world store', () => {
     });
 
     it('closes the database when it refuses to open one', async () => {
-      // A leaked handle keeps SQLite's WAL sidecars alive; the last connection
-      // to close is what removes them. So their absence is the observable
-      // proof that a refused open did not leave a connection behind.
+      // A leaked handle keeps SQLite's WAL sidecars, so their absence proves the refused open closed.
       await anOccupiedWorld();
       rewindToLayout7(worldStorePath(root));
 
@@ -786,7 +683,7 @@ describe('the local world store', () => {
       expect(resetWorldStore(root)).toBe(true);
       expect(readdirSync(worldStoreDir(root))).toEqual(['world.db.lock']);
       expect(resetWorldStore(root)).toBe(false);
-      // Reopened so `afterEach` has a handle to close.
+      // Reopened so afterEach has a handle to close.
       store = openWorldStore(worldStorePath(root), BUDGETS);
     });
 
@@ -797,13 +694,9 @@ describe('the local world store', () => {
 
   describe('what a publish carries', () => {
     it('never carries the store: the bundle is dist/, and the store is beside boardsmith.json', () => {
-      // `publishCommand` ships exactly `readDistDir(dist)`, so this is the
-      // published bundle rather than a proxy for it.
       const dist = join(root, 'dist');
       mkdirSync(join(dist, 'rules'), { recursive: true });
       mkdirSync(join(dist, 'ui'), { recursive: true });
-      // A WORLD's dist, since a world is what has a store to leak: its entry is
-      // ui/world.html and it carries no playerCount (#188).
       writeFileSync(
         join(dist, 'manifest.json'),
         JSON.stringify({ backend: 'world', world: { maxPlayers: 8 } }),
@@ -822,8 +715,6 @@ describe('the local world store', () => {
         .split('\n')
         .map((line) => line.trim());
       expect(lines).toContain('.boardsmith-dev-world/');
-      // Its table-game sibling was never ignored either, and the two dev stores
-      // are the same kind of thing: one author's local playthrough, not the game.
       expect(lines).toContain('.boardsmith-dev-store.json');
     });
   });
@@ -871,11 +762,9 @@ describe('the local world store', () => {
   });
 
   it('never prints Node\'s SQLite experimental warning at an author', () => {
-    // Opening a store is the one call that provokes it, and the swallow is
-    // scoped to exactly that import -- so a warning raised around it still
+    // Opening a store provokes the warning; the swallow is scoped to that call so others still surface.
 
 
-    // reaches whoever asked for it.
     const seen: string[] = [];
     const original = process.emitWarning;
     process.emitWarning = ((warning: string | Error) => {
@@ -893,12 +782,6 @@ describe('the local world store', () => {
   });
 });
 
-/**
- * A MIGRATION THAT GROWS A ROOM PAST THE BUDGET (#788).
- *
- * Refused before anything lands, by both stores in the same words: a store that
- * wrote it would leave a room every later checkpoint refuses as too large.
- */
 describe('a migration that grows a partition past the budget', () => {
   const small = worldBudgets({ partitionMaxBytes: 64 });
 
@@ -935,10 +818,6 @@ describe('a migration that grows a partition past the budget', () => {
   });
 });
 
-/**
- * #953: THE QUESTIONS A DRAIN, AN ALLOWANCE AND A RE-ARM ASK, answered without
- * reading the whole queue, and answered the same by both stores.
- */
 describe.each([
   ['the local store', () => openWorldStore(worldStorePath(tempTree('bs-world-store-')), BUDGETS)],
   ['the memory store', () => createMemoryWorldStore('key', BUDGETS)],
@@ -992,9 +871,6 @@ describe.each([
   ['the memory store', () => createMemoryWorldStore('key', BUDGETS)],
 ])("a seat's activity watermark (#916): %s", (_name, open: () => WorldStore) => {
   it('never moves backwards', async () => {
-    // A drained event runs at its NOMINAL due, which is in the past, and the
-    // host must not be able to age a live player by replaying one. The store
-    // is the last line: the watermark is a high-water mark by construction.
     const store = open();
     store.activitySince(5_000);
     await store.writeCheckpoint(cp({}), { activity: { seat: 1, at: 20_000 } });

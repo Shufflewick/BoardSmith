@@ -5,15 +5,6 @@ import {
   type HealthBaseline,
 } from './health-baseline.js';
 
-/**
- * Issue #159: the committed `.fallow-health-baseline.json` drifts from what
- * `fallow health` produces from `main`, silently. The failure mode is "an
- * unrelated file becomes uneditable" — `fallow audit` stops excluding that
- * file's long-standing debt and reports all of it against whatever change
- * happened to touch it, which reads as a gate catching something rather than
- * as a stale generated file.
- */
-
 const baseline = (counts: Record<string, Record<string, number>>): HealthBaseline => ({
   finding_counts: Object.fromEntries(
     Object.entries(counts).map(([file, cats]) => [
@@ -81,7 +72,6 @@ describe('describeBaselineDrift', () => {
 
     expect(message).toContain('src/engine/action/action.ts');
     expect(message).toContain('complexity_critical');
-    // The pinned fallow (#545): `npx fallow` could record with another version.
     expect(message).toContain('node_modules/fallow/bin/fallow health --save-baseline');
     expect(message).not.toContain('npx');
     expect(message).toContain('docs/fallow-gate.md');

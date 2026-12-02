@@ -1,14 +1,4 @@
-/**
- * A dev command's stop (#197, #366).
- *
- * #197: Ctrl-C through a package script signals the process twice, once from
- * the terminal and once forwarded by npm, so a dev command is routinely told
- * to stop twice for one keypress. It must stop once.
- *
- * #366: a stop that cannot finish must still end, and say what it could not
- * close. The teardown closes what a host holds in order and bounds the wait,
- * and a second Ctrl-C ends it at once.
- */
+// Ctrl-C through an npm script signals the process twice, so a dev command must stop only once (#197).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -20,7 +10,6 @@ import {
   type HeldResource,
 } from './shutdown.js';
 
-/** A resource whose close never finishes, the shape Vite's close had in #366. */
 const neverCloses = (name: string): HeldResource => ({ name, close: () => new Promise<void>(() => {}) });
 
 describe('teardownInOrder', () => {
@@ -86,10 +75,6 @@ describe('teardownInOrder', () => {
   });
 });
 
-/**
- * #386: what a dev command holds is held from its first line, so a stop during
- * startup releases exactly what exists by then.
- */
 describe('hostHoldings', () => {
   it('closes what was held last first, each group in its own order', async () => {
     const closed: string[] = [];
@@ -117,7 +102,6 @@ describe('hostHoldings', () => {
 
     const stopping = holdings.run();
     await Promise.resolve();
-    // The world is still opening, so nothing is closed under it yet.
     expect(closed).toEqual([]);
     opened();
     await stopping;

@@ -1,19 +1,3 @@
-/**
- * Real install-to-temp-dir integration test for `installClaudeCommand()` (DIST-01, DIST-02).
- *
- * This is the phase's verification gate: it runs the REAL installer (file-copy layer only)
- * against a scratch temp directory with `skipLink: true`, then asserts the full installed
- * layout, that every SKILL.md entry-point relative reference resolves to a real file, that
- * no `.test.ts` leaks into the installed tree, that no design-game residue remains, and that
- * `bs-build-bot` (not `generate-bot`/`bs-generate-bot`) is present naming every `BotStrategy` hook.
- *
- * `skipLink: true` is MANDATORY here — Plan 02 added it specifically so this test never runs
- * the `npm link --force` step and never leaves a global side-effect. The install only ever
- * targets `local: true` mode (`<project>/.claude/skills`), never the real `~/.claude/skills`.
- *
- * The temp project and the install both come from `installed-skills.test-helper.ts`, which the
- * eleven suites that needed them used to hand-copy (#238).
- */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { rmSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, cpSync, symlinkSync, lstatSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -28,7 +12,6 @@ import type { BotStrategy } from '../../bot/index.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..', '..');
 
-/** Recursively enumerate every file under `dir` (relative to `dir`, POSIX-style). */
 function walk(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
@@ -42,12 +25,6 @@ function walk(dir: string): string[] {
   return out;
 }
 
-/**
- * Game-project artifacts that a SKILL.md may cite by literal name (they live inside a
- * *designer's* project directory, not the installed skills tree, so they never resolve
- * relative to `skills.root`). Also excludes the literal "..." ellipsis pointer some prose
- * uses to mean "and so on" rather than naming a concrete file.
- */
 const GAME_PROJECT_ARTIFACTS = [
   'rulebook/',
   'chunks/',
@@ -61,31 +38,15 @@ const GAME_PROJECT_ARTIFACTS = [
   'HISTORY.md',
 ];
 
-/**
- * Deliberately-nonexistent references: the citing prose explicitly documents that the file
- * does NOT exist (e.g. build-chunk.md's Light Path section: "no `.../build/light.md` file
- * exists or is needed, because the light path is a routing decision over build.md/test.md/
- * playtest.md, not a fourth ceremony"). These are negative references, not dangling ones.
- */
 const KNOWN_NONEXISTENT_REFS = ['bs-shared/build/light.md'];
 
 function isGameProjectArtifact(stripped: string): boolean {
   if (stripped.endsWith('/...') || stripped === '...') return true;
-  // Placeholder/glob-form pointers (e.g. `templates/<file>`, `build/*.md`) name a category,
-  // not a concrete resolvable sibling file.
   if (stripped.includes('<') || stripped.includes('*')) return true;
   if (KNOWN_NONEXISTENT_REFS.includes(stripped)) return true;
   return GAME_PROJECT_ARTIFACTS.some((artifact) => stripped === artifact || stripped.startsWith(artifact));
 }
 
-/**
- * Extract every backtick-quoted markdown reference that is explicitly anchored to the
- * shared-tree root via `${CLAUDE_SKILL_DIR}/../` or a bare leading `../`, and strip the
- * anchor prefix so the remainder is relative to `skills.root`.
- *
- * Deliberately does NOT match bare citations like `state-machine.md` or
- * `templates/*.template.md` with no anchor prefix — see the scope note below.
- */
 function extractAnchoredRefs(body: string): string[] {
   const refs: string[] = [];
   const re = /`(\$\{CLAUDE_SKILL_DIR\}\/\.\.\/|\.\.\/)([^`]*)`/g;
@@ -104,8 +65,6 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
       for (const name of SKILL_NAMES) {
         expect(existsSync(join(skills.root, name, 'SKILL.md'))).toBe(true);
       }
-      // The shared reference tree is namespaced under a single bs-shared/ root (WR-01a), never
-      // as generic flat siblings (build/, templates/, …) that a reinstall could collide with.
       expect(existsSync(join(skills.root, 'bs-shared', 'build'))).toBe(true);
       expect(existsSync(join(skills.root, 'bs-shared', 'ingest'))).toBe(true);
       expect(existsSync(join(skills.root, 'bs-shared', 'orchestrate'))).toBe(true);
@@ -113,20 +72,13 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
       expect(existsSync(join(skills.root, 'bs-shared', 'aspects'))).toBe(true);
       expect(existsSync(join(skills.root, 'bs-shared', 'verify'))).toBe(true);
       expect(existsSync(join(skills.root, 'bs-shared', 'state-machine.md'))).toBe(true);
-      // reporting.md is the second root-level shared authority (how every skill talks to the
-      // designer). It ships beside state-machine.md, not inside any SHARED_DIRS subdirectory.
       expect(existsSync(join(skills.root, 'bs-shared', 'reporting.md'))).toBe(true);
-      // The un-namespaced flat siblings must NOT exist — they were the collision hazard.
       expect(existsSync(join(skills.root, 'build'))).toBe(false);
       expect(existsSync(join(skills.root, 'templates'))).toBe(false);
       expect(existsSync(join(skills.root, 'state-machine.md'))).toBe(false);
     });
 
     it('every entry-point SKILL.md cites bs-shared/reporting.md, so the designer-facing voice is never optional', () => {
-      // reporting.md is the one authority over what the designer READS (state-machine.md governs
-      // what the pipeline DOES). A skill that ships without citing it falls back to narrating its
-      // own machinery — internal ids, ledger counts, step names — which is exactly the failure
-      // this file exists to prevent. Cited by every entry point or it is not enforced.
       for (const name of SKILL_NAMES) {
         const body = readFileSync(join(skills.root, name, 'SKILL.md'), 'utf-8');
         expect(body, `${name}/SKILL.md must cite bs-shared/reporting.md`).toContain(
@@ -136,9 +88,6 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
     });
 
     it('176-03: verify/ruling-recheck.md and verify/repair-dispatch.md physically ship under bs-shared/verify/', () => {
-      // A real install into a scratch dir (175-05's own proof style for adjudication-gate.md) —
-      // a probe list entry that never actually lands on disk is indistinguishable from a contract
-      // that does not exist at runtime.
       expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'ruling-recheck.md'))).toBe(true);
       expect(existsSync(join(skills.root, 'bs-shared', 'verify', 'repair-dispatch.md'))).toBe(true);
     });
@@ -146,7 +95,7 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
     it('verify/ shared dir contains every file present in src/cli/slash-command/bs/verify/', () => {
       const sourceVerifyDir = join(REPO_ROOT, 'src', 'cli', 'slash-command', 'bs', 'verify');
       const sourceFiles = walk(sourceVerifyDir)
-        .filter((f) => f.endsWith('.md')) // installer excludes *.test.ts
+        .filter((f) => f.endsWith('.md'))
         .sort();
       const installedVerifyDir = join(skills.root, 'bs-shared', 'verify');
       const installedFiles = walk(installedVerifyDir).sort();
@@ -154,21 +103,11 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
     });
 
     it('no dangling references: every entry-point SKILL.md relative reference resolves', () => {
-      // Scope note: this check covers the 5 SKILL.md ENTRY POINTS only, not the internal
-      // cross-refs inside build/*.md or ingest/*.md. Those internal files contain bare
-      // citations like `state-machine.md` or `templates/foo.md` that are one level too
-      // shallow to resolve as literal paths from their own directory — they are prose
-      // citations resolved by the orchestrating entry point's already-established
-      // ${CLAUDE_SKILL_DIR} context (an agent reads them WITH the entry point's context),
-      // not independently Read-resolved from the cited file's own location. This mirrors
-      // the current source tree exactly and is unchanged by this phase, so scanning
-      // build/*.md + ingest/*.md would produce false failures.
       let checkedAtLeastOne = false;
       for (const name of SKILL_NAMES) {
         const body = readFileSync(join(skills.root, name, 'SKILL.md'), 'utf-8');
         for (const ref of extractAnchoredRefs(body)) {
-          // Markdown source line-wraps long inline code spans; a real path never contains
-          // whitespace, so collapse any wrap-induced newline/space before resolving.
+          // Markdown wraps long code spans; a real path has no whitespace, so collapse wraps first.
           const stripped = ref.replace(/\s+/g, '');
           if (!stripped || isGameProjectArtifact(stripped)) continue;
           checkedAtLeastOne = true;
@@ -183,8 +122,6 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
     });
 
     it('aspects/index.md resolves via ingest/interview-fallback.md-style ../aspects/ reference within bs-shared/', () => {
-      // Both ingest/ and aspects/ live under bs-shared/, so interview-fallback.md's
-      // `../aspects/index.md` (from bs-shared/ingest/) still resolves to bs-shared/aspects/.
       expect(existsSync(join(skills.root, 'bs-shared', 'aspects', 'index.md'))).toBe(true);
       const ingestBody = readFileSync(
         join(skills.root, 'bs-shared', 'ingest', 'interview-fallback.md'),
@@ -212,9 +149,6 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
     });
 
     it('no npm link side-effect: install ran with skipLink:true, touching only the temp dir', () => {
-      // The install above completed with skipLink:true (local:true). Confirm the installed
-      // tree lives entirely inside skills.project, never the real global ~/.claude/skills location —
-      // proving this test's real installer invocation only ever wrote under the temp dir.
       expect(skills.root.startsWith(skills.project)).toBe(true);
       const globalSkillsRoot = join(homedir(), '.claude', 'skills');
       expect(skills.root).not.toBe(globalSkillsRoot);
@@ -226,7 +160,7 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
       expect(existsSync(join(skills.root, 'generate-bot'))).toBe(false);
       expect(existsSync(join(skills.root, 'bs-generate-bot'))).toBe(false);
       const body = readFileSync(join(skills.root, 'bs-build-bot', 'SKILL.md'), 'utf-8');
-      // Typed by BotStrategy's keys, so a hook added there fails typecheck until it is listed here and in the skill (#1392).
+      // Typed by BotStrategy's keys, so a new hook fails typecheck until listed here and in the skill (#1392).
       const hooks: Record<keyof BotStrategy, true> = {
         objectives: true,
         sharedObjectives: true,
@@ -246,16 +180,6 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
   });
 });
 
-/**
- * Skill-handoff contract: bs- skills must be invocable BOTH by a user typing the slash command
- * AND by the model (an agent handed a build brief must be able to run /bs-ingest-rules itself),
- * so no bs- skill may ship `disable-model-invocation: true` — that flag makes a Skill-tool call
- * fail with "cannot be used with Skill tool due to disable-model-invocation" and has regressed
- * agent-driven builds before. Separately, no bs- SKILL.md may tell the model to invoke another
- * bs- skill *via the Skill tool* — an alias like bs-create-game must hand off by READING the
- * sibling SKILL.md, not re-dispatching it, so kickoff stays a single implementation executing
- * in one context.
- */
 describe('installClaudeCommand — bs- skill handoff contract (no Skill-tool self-dispatch)', () => {
   const skills = installedSkillsTree('bs-install-handoff-');
 
@@ -269,9 +193,6 @@ describe('installClaudeCommand — bs- skill handoff contract (no Skill-tool sel
   });
 
   it('no bs- skill instructs a Skill-tool invocation of another bs- skill', () => {
-    // Skill-to-skill re-dispatch forks kickoff into a second implementation/context. Guard
-    // against the phrasing that invites it: "via the Skill tool" (the bs-create-game bug) or any
-    // "invoke ... skill ... Skill tool" instruction naming a bs- skill.
     for (const name of SKILL_NAMES) {
       const body = readFileSync(join(skills.root, name, 'SKILL.md'), 'utf-8');
       const bsSkillViaSkillTool =
@@ -291,23 +212,15 @@ describe('installClaudeCommand — bs- skill handoff contract (no Skill-tool sel
   });
 });
 
-/**
- * Issue #16: `bs-generate-bot` was renamed to `bs-build-bot`. A machine that installed the earlier
- * version has the retired directory on disk, and neither `fs.cp` nor the owned-path pre-clean
- * would have removed it — leaving the designer two bot skills, one stale. The installer retires it
- * explicitly, on a plain install (no `--force`) and on uninstall.
- */
 describe('installClaudeCommand — retires bs-generate-bot (issue #16)', () => {
   const skills = installedSkillsTree('bs-install-retired-');
 
   it('a plain reinstall (no --force) deletes a leftover bs-generate-bot/ install', async () => {
-    // Simulate the pre-rename install: a complete current tree PLUS the retired skill dir.
     const retired = join(skills.root, 'bs-generate-bot');
     mkdirSync(retired, { recursive: true });
     writeFileSync(join(retired, 'SKILL.md'), '---\nname: bs-generate-bot\n---\nstale copy');
     expect(existsSync(join(retired, 'SKILL.md'))).toBe(true);
 
-    // No force: the retired dir must make this read as "not a current install" so the copy runs.
     await installClaudeCommand({ local: true, skipLink: true });
 
     expect(existsSync(retired)).toBe(false);
@@ -348,10 +261,6 @@ describe('installClaudeCommand: a retired skill it cannot look at is still remov
   });
 });
 
-/**
- * #846: an install whose skill sources have since changed is complete on disk but stale. A checkout
- * keeps the same package version across pulls, so the stamp is the source tree's content hash.
- */
 describe('installClaudeCommand — refreshes skills when their sources changed (#846)', () => {
   const skills = installedSkillsTree('bs-install-upgrade-');
 
@@ -377,16 +286,10 @@ describe('installClaudeCommand — refreshes skills when their sources changed (
   });
 });
 
-/**
- * WR-01: a `--force` reinstall must produce a tree identical to a fresh install — orphaned
- * files left inside installer-owned dirs (from a prior install where an upstream file was
- * renamed/removed) must NOT survive. fs.cp merges, so the installer pre-cleans owned paths.
- */
 describe('installClaudeCommand — clean reinstall removes orphans (WR-01)', () => {
   const skills = installedSkillsTree('bs-install-orphan-');
 
   it('a --force reinstall deletes orphaned files left in installer-owned dirs', async () => {
-    // Seed orphans: one inside a shared dir the installer owns, one inside a skill dir.
     const orphanShared = join(skills.root, 'bs-shared', 'build', 'orphan-stale.md');
     const orphanSkillFile = join(skills.root, 'bs-ingest-rules', 'orphan-extra.md');
     writeFileSync(orphanShared, 'stale content that no longer exists upstream');
@@ -394,14 +297,11 @@ describe('installClaudeCommand — clean reinstall removes orphans (WR-01)', () 
     expect(existsSync(orphanShared)).toBe(true);
     expect(existsSync(orphanSkillFile)).toBe(true);
 
-    // Reinstall with --force: the tree must come out identical to a fresh install.
     await installClaudeCommand({ local: true, force: true, skipLink: true });
 
-    // Orphans are gone (pre-clean deleted the owned dirs before re-copying).
     expect(existsSync(orphanShared)).toBe(false);
     expect(existsSync(orphanSkillFile)).toBe(false);
 
-    // The legitimate tree is still fully present.
     for (const name of SKILL_NAMES) {
       expect(existsSync(join(skills.root, name, 'SKILL.md'))).toBe(true);
     }
@@ -412,24 +312,15 @@ describe('installClaudeCommand — clean reinstall removes orphans (WR-01)', () 
   });
 });
 
-/**
- * WR-01a: the pre-copy clean must ONLY delete installer-owned `bs-`-prefixed roots (the 5 skill
- * dirs + the single bs-shared/ namespace). Before namespacing, the shared tree installed as flat
- * siblings (`build/`, `templates/`, …) and the WR-01 recursive pre-copy `fs.rm` would wipe a
- * user's UNRELATED skill that happened to be named exactly `templates`/`build`/etc. This locks in
- * the collision-safety property: such an unrelated dir SURVIVES a --force reinstall.
- */
 describe('installClaudeCommand — reinstall never deletes an unrelated user skill (WR-01a)', () => {
   const skills = installedSkillsTree('bs-install-collision-');
 
   it('an unrelated ~/.claude/skills/templates/ dir is NOT deleted by a --force reinstall', async () => {
-    // Seed an unrelated user skill whose name collides with a former flat shared-dir name.
     const unrelatedSkillDir = join(skills.root, 'templates');
     const unrelatedSkillFile = join(unrelatedSkillDir, 'SKILL.md');
     mkdirSync(unrelatedSkillDir, { recursive: true });
     writeFileSync(unrelatedSkillFile, 'a user skill that has nothing to do with BoardSmith');
 
-    // Also seed unrelated dirs matching the other former flat names.
     for (const name of ['build', 'ingest', 'aspects']) {
       const dir = join(skills.root, name);
       mkdirSync(dir, { recursive: true });
@@ -438,10 +329,8 @@ describe('installClaudeCommand — reinstall never deletes an unrelated user ski
     const unrelatedRootFile = join(skills.root, 'state-machine.md');
     writeFileSync(unrelatedRootFile, 'an unrelated top-level file');
 
-    // Reinstall with --force: the pre-copy clean runs over every owned path.
     await installClaudeCommand({ local: true, force: true, skipLink: true });
 
-    // The unrelated user content SURVIVES — the installer only owns bs-* roots.
     expect(existsSync(unrelatedSkillFile)).toBe(true);
     expect(readFileSync(unrelatedSkillFile, 'utf-8')).toContain('nothing to do with BoardSmith');
     for (const name of ['build', 'ingest', 'aspects']) {
@@ -449,50 +338,32 @@ describe('installClaudeCommand — reinstall never deletes an unrelated user ski
     }
     expect(existsSync(unrelatedRootFile)).toBe(true);
 
-    // And BoardSmith's own namespaced tree is still fully installed alongside it.
     expect(existsSync(join(skills.root, 'bs-shared', 'templates', 'SKETCH.template.md'))).toBe(true);
     expect(existsSync(join(skills.root, 'bs-shared', 'state-machine.md'))).toBe(true);
   });
 });
 
-/**
- * WR-02: the global-link detection fallback must never probe the public registry. A bare
- * `npx boardsmith --version` would DOWNLOAD+run a registry package named "boardsmith" when
- * none is linked locally (supply-chain surface + CI hang). This asserts the installer source
- * uses the network-free `npm ls -g` form and contains no bare `npx boardsmith` invocation.
- */
 describe('installClaudeCommand — link detection never fetches from registry (WR-02)', () => {
   it('uses a network-free global-presence probe, not a bare `npx boardsmith` that can fetch', () => {
     const source = readFileSync(
       join(REPO_ROOT, 'src', 'cli', 'commands', 'install-claude-command.ts'),
       'utf-8'
     );
-    // No `npx` may be EXECUTED: a bare `npx boardsmith` fetches from the registry when
-    // nothing is linked locally. (Prose mentions of `npx boardsmith` in comments are fine;
-    // this targets the execSync invocation form specifically.)
+    // A bare npx boardsmith fetches from the registry when nothing is linked locally.
     expect(source).not.toMatch(/execSync\(\s*['"`]npx/);
-    // The fallback probe must be the network-free `npm ls -g` form.
     expect(source).toContain('npm ls -g --depth=0 boardsmith');
   });
 });
 
-/**
- * WR-03: a partial/interrupted install (only the first sentinel SKILL.md written) must NOT be
- * misreported as "already installed" on a later non-force run. The completeness check keys on
- * the full expected set, so the run detects the tree is incomplete and finishes it.
- */
 describe('installClaudeCommand — partial install is not misreported as complete (WR-03)', () => {
   const skills = uninstalledSkillsTree('bs-install-partial-');
 
   beforeAll(() => {
-    // Simulate an interrupted install: only the first-sentinel SKILL.md exists, nothing else.
     mkdirSync(join(skills.root, 'bs-ingest-rules'), { recursive: true });
     writeFileSync(join(skills.root, 'bs-ingest-rules', 'SKILL.md'), 'partial interrupted install');
   });
 
   it('a non-force install over a partial tree completes it instead of short-circuiting', async () => {
-    // With the old single-sentinel check this would return "already installed" and leave the
-    // tree dangling. It must now detect the incomplete tree and finish the full install.
     await installClaudeCommand({ local: true, force: false, skipLink: true });
 
     for (const name of SKILL_NAMES) {
@@ -505,19 +376,10 @@ describe('installClaudeCommand — partial install is not misreported as complet
   });
 });
 
-/**
- * WR-03a: an install interrupted mid-shared-tree can leave an EMPTY shared dir (fs.cp creates
- * the destination dir before populating it). The completeness check must probe a known LEAF
- * file inside each shared dir, not bare dir existence — otherwise a later non-force run sees the
- * empty dir, reports "already installed", and leaves the partial tree in place. This seeds a
- * complete-looking-but-empty shared tree and asserts a non-force install finishes it.
- */
 describe('installClaudeCommand — empty shared dir is detected as partial, not complete (WR-03a)', () => {
   const skills = uninstalledSkillsTree('bs-install-emptyshared-');
 
   beforeAll(() => {
-    // Simulate an interrupt AFTER all 7 SKILL.md were written and the shared dirs were CREATED
-    // by fs.cp but BEFORE their leaf files were populated: every dir exists, all are empty.
     for (const name of SKILL_NAMES) {
       mkdirSync(join(skills.root, name), { recursive: true });
       writeFileSync(join(skills.root, name, 'SKILL.md'), 'placeholder from interrupted install');
@@ -528,8 +390,6 @@ describe('installClaudeCommand — empty shared dir is detected as partial, not 
   });
 
   it('a non-force install over empty shared dirs completes them instead of short-circuiting', async () => {
-    // Bare dir existence would (wrongly) report "already installed". A leaf-file probe detects
-    // the empty shared dirs as partial and finishes the install.
     await installClaudeCommand({ local: true, force: false, skipLink: true });
 
     expect(existsSync(join(skills.root, 'bs-shared', 'state-machine.md'))).toBe(true);
@@ -542,18 +402,10 @@ describe('installClaudeCommand — empty shared dir is detected as partial, not 
   });
 });
 
-/**
- * WR-03a (verify-specific case): the `verify/` shared dir added by this plan must be independently
- * repairable — created but left empty by an interrupted install (not merely covered incidentally
- * by the all-dirs-empty case above). Empties only `verify/` from an otherwise-complete tree and
- * asserts a non-force install repopulates it.
- */
 describe('installClaudeCommand — partial verify/ shared dir is detected and repaired (WR-03a, verify)', () => {
   const skills = installedSkillsTree('bs-install-verify-partial-');
 
   beforeAll(() => {
-    // Simulate an interrupt that emptied only the verify/ shared dir, leaving every other
-    // installer-owned path intact — the leaf probe must catch this dir specifically.
     rmSync(join(skills.root, 'bs-shared', 'verify'), { recursive: true, force: true });
     mkdirSync(join(skills.root, 'bs-shared', 'verify'), { recursive: true });
   });
@@ -570,10 +422,6 @@ describe('installClaudeCommand — partial verify/ shared dir is detected and re
   });
 });
 
-/**
- * `boardsmith claude uninstall` must remove bs-verify-game (and, by extension, the whole
- * installer-owned tree) and leave no orphan behind under the shared tree.
- */
 describe('installClaudeCommand — uninstall removes bs-verify-game with no orphan', () => {
   const skills = installedSkillsTree('bs-install-uninstall-');
 
@@ -586,36 +434,14 @@ describe('installClaudeCommand — uninstall removes bs-verify-game with no orph
 
     expect(existsSync(join(skills.root, 'bs-verify-game'))).toBe(false);
     expect(existsSync(join(skills.root, 'bs-shared'))).toBe(false);
-    // No orphan: every entry under skills.root named bs-* (installer-owned prefix) is gone.
     const remaining = readdirSync(skills.root).filter((entry) => entry.startsWith('bs-'));
     expect(remaining).toEqual([]);
   });
 });
 
-/**
- * The five-site `SKILL_NAMES` drift hazard (RESEARCH.md Pitfall 2, confirmed at lines 100, 242,
- * 306, 444, 495 before this plan) is now closed at the ROOT: every describe block above imports
- * `SKILL_NAMES` from `install-claude-command.ts` (the single source of truth, derived from
- * `SKILL_ENTRY_POINTS`) instead of hardcoding its own copy of the array. There is no longer a
- * second literal to drift out of sync with the first.
- *
- * This meta-test is the guard against RE-INTRODUCING that hazard: it reads this file's OWN
- * source from disk, finds every `const SKILL_NAMES = [ ... ]` literal a future edit might add
- * (the regex is unbounded — it does not assume a fixed count, so a newly hardcoded sixth site
- * is picked up automatically, not silently exempt), and asserts each one, sorted, matches the
- * exported source of truth, sorted. A diverging site fails with an actionable message naming
- * the offending `describe` block and its file offset — not merely "expected X, got Y".
- */
 describe('installClaudeCommand — SKILL_NAMES has one source of truth (structural drift guard)', () => {
   const SELF_PATH = fileURLToPath(import.meta.url);
 
-  /**
-   * Every `const SKILL_NAMES = [ 'a', 'b', ... ];` literal still present in this test file, if
-   * any. Deliberately narrow — bracket contents must consist ONLY of quoted strings, commas, and
-   * whitespace — so this doesn't false-positive on this very function's own doc comments and
-   * regex-literal source lines (which mention "const SKILL_NAMES = [...]" as prose/regex syntax,
-   * not an actual array-of-strings declaration).
-   */
   function extractSkillNameLiterals(source: string): Array<{ names: string[]; index: number }> {
     const results: Array<{ names: string[]; index: number }> = [];
     const re = /const SKILL_NAMES\s*=\s*\[\s*((?:'[^']+'\s*,?\s*)+)\]\s*;/g;
@@ -627,7 +453,6 @@ describe('installClaudeCommand — SKILL_NAMES has one source of truth (structur
     return results;
   }
 
-  /** The nearest enclosing `describe('<label>', ...)` above a given offset, for error messages. */
   function nearestDescribeLabel(source: string, index: number): string {
     const before = source.slice(0, index);
     const matches = [...before.matchAll(/describe\(\s*'([^']+)'/g)];

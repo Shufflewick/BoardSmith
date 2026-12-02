@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameShell — the controls menu and a new game arriving, on the REAL shell.
- *
- * The menu offers no "New game" (#902): a deployed host has no restart op, so
- * the item could only fail. The dev host's own header starts new games.
- *
- * The menu offers no "Leave game" (#515). Leaving used to drop the iframe onto
- * a lobby screen that talked to a deleted HTTP server; the host page around
- * the frame is where a player leaves a game.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
@@ -50,7 +40,6 @@ describe('the controls menu (#515, #902)', () => {
   });
 });
 
-/** The host relays a new game's first state into this same frame, as the dev host does on a restart. */
 async function postNewGame(players: unknown[], gameInstanceId: string): Promise<void> {
   window.dispatchEvent(new MessageEvent('message', {
     source: window.parent,
@@ -73,13 +62,6 @@ async function postNewGame(players: unknown[], gameInstanceId: string): Promise<
 const BlankBoard = defineComponent({ name: 'Board', setup: () => () => h('div') });
 
 describe('a new game ends time travel (#587)', () => {
-  /**
-   * The dev host does not reload this frame on a restart: "New game" in its
-   * header and `debug:restart` both ask the server for a new session and relay
-   * its first `game_state` into the same page. A snapshot of the old game left
-   * on screen would describe a game that no longer exists, and one with fewer
-   * seats than the new game makes the #player-stats slot's player lookup fail.
-   */
   it('shows the new game live, with every seat, when it arrives while the debug panel shows history', async () => {
     const statsSeats: number[] = [];
     const playerStats = (slotProps: Record<string, unknown>) => {

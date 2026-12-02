@@ -1,9 +1,3 @@
-/**
- * The in-browser smoke check (#453), run for real: panel buttons and board controls that go away,
- * are redrawn or are disabled under a press (#464, #562, #573). smoke-walk.test-helper.ts says how
- * each walk runs. The check's tests are split across the smoke*.test.ts files so they run side by
- * side (#1319).
- */
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
 import {
@@ -162,7 +156,6 @@ describe('boardsmith smoke', () => {
     });
 
     expect(outcome.passed, outcome.summary).toBe(true);
-    // Without the third time, this test would not reach the count that reports a button.
     expect(steps.filter((line) => line.includes('the panel\'s "draw" went away by itself'))).toHaveLength(3);
     expect(outcome.summary).not.toContain('went away');
   });
@@ -194,8 +187,6 @@ describe('boardsmith smoke', () => {
       'tests/browser/smoke.spec.ts': smokeSpec(['draw', 'play'], undefined, { seed: ACE_SEEDS.WITHOUT, steps: 12 }),
     });
 
-    // "draw" was taken at step 5, when its button came back: a press that had not landed would leave
-    // it the least taken, and step 6 taking it again.
     expect(steps.slice(5, 8)).toEqual([
       'smoke step 4: pressing the board\'s "Look away"',
       'smoke step 5: taking "draw"',
@@ -250,12 +241,8 @@ describe('boardsmith smoke', () => {
       'tests/browser/smoke.spec.ts': smokeSpec(['draw', 'play'], undefined, { seed: ACE_SEEDS.WITHOUT, steps: 3, echo: HUNG }),
     });
 
-    // The page hung the first press of each action: without it, this test would not exercise the
-    // press whose click never arrived.
     expect(said.filter((line) => line.includes(HUNG))).toEqual([`${HUNG} "draw"`, `${HUNG} "play"`]);
 
-    // "draw" was taken at step 1 by the second press: a walk that counted the first press as landed
-    // would leave it untaken, and take it again at step 2.
     expect(outcome.summary).not.toContain('did not work');
     expect(outcome.summary).not.toContain('clicked twice');
     expect(steps.slice(1, 3)).toEqual(['smoke step 1: taking "draw"', 'smoke step 2: taking "play"']);

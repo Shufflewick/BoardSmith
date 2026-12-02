@@ -1,15 +1,3 @@
-/**
- * #482: A WORLD IS BUILT WITH ITS HOST'S ELEMENT ID KEY, AND ONLY WITH IT.
- *
- * The host mints the key once, when the world is created
- * (`mintWorldElementIdKey`), stores it with the world beside its allocation
- * stamp, and hands both back on every wake. `createWorld` refuses to build a
- * world without it -- never minting one of its own, because a key minted on a
- * wake would make every stored id unreadable -- and every id the world mints is
- * the keyed cipher of its one world-wide counter, so ids carry no count, come
- * back the same after a restart, and never collide across partitions however
- * many hosts minted them.
- */
 import { describe, expect, it } from "vitest";
 import { Game, Space, WORLD_PARTITION_ID_FLOOR, type GameElement, type GameOptions } from "../engine/index.js";
 import {
@@ -46,8 +34,6 @@ const definition = {
     vacate: "leave",
     genesis: (game: Game) =>
       Object.fromEntries(ROOMS.map((name) => [name, game.create(Room, name)])) as Record<string, GameElement>,
-    // Any name a host asks for becomes a room: the on-demand road every host
-    // can mint from, which is where a cross-partition collision would show.
     createPartition: (game: Game, name: string) => game.create(Room, name) as GameElement,
     view: () => ["a"],
   },
@@ -65,12 +51,10 @@ function options(overrides: Partial<WorldRunnerOptions> = {}): WorldRunnerOption
 
 const idOf = (record: StoredPartition): number => (record.json as { id: number }).id;
 
-/** A seat's arrival, the instant a declaration is told about. */
 const arrival = { kind: "arrival", now: 1_000 } as const;
 const LOOK = { name: "look", args: {} } as const;
 const NO_DECLARED = { declaredActivity: [], declaredNotices: [] };
 
-/** What a call threw, so a case can assert the refusal itself. */
 async function refusalOf(attempt: () => unknown): Promise<unknown> {
   try {
     await attempt();
@@ -123,7 +107,6 @@ describe("#482 -- a world's ids", () => {
       WORLD_PARTITION_ID_FLOOR + 1,
       WORLD_PARTITION_ID_FLOOR + 2,
     ]);
-    // The stamp a host persists stays a COUNTER value: it is never an id.
     expect(genesis.nextElementId).toBe(WORLD_PARTITION_ID_FLOOR + ROOMS.length);
   });
 
@@ -139,13 +122,10 @@ describe("#482 -- a world's ids", () => {
     const ids = ROOMS.map((name) => idOf(one.partitions[name]!));
     const otherIds = ROOMS.map((name) => idOf(other.partitions[name]!));
     expect(ids.filter((id) => otherIds.includes(id))).toEqual([]);
-    // And the root every stored partition hangs from moves with the key.
     expect(other.partitions.a!.parentId).not.toBe(one.partitions.a!.parentId);
   });
 
   it("never collide across partitions, however many hosts minted them", async () => {
-    // Every partition draws from ONE world-wide counter, carried host to host
-    // by the stamp; one permutation of one counter cannot repeat an id.
     const genesis = await createWorld(options()).runner.genesis();
     const seen = new Set<number>(ROOMS.map((name) => idOf(genesis.partitions[name]!)));
     let stamp = genesis.nextElementId;
@@ -187,11 +167,6 @@ describe("#482 -- a world's ids", () => {
   });
 
   it("refuses, as the platform's fault, a world woken with a key its bytes were not minted under", async () => {
-    // The host handed back the wrong key -- another world's, or one minted
-    // afresh on a wake. Every stored partition hangs from the root, whose id is
-    // the cipher of counter value 0 under the RIGHT key, so the first adoption
-    // can tell. Charged to the game, this would refuse every verb while the
-    // park ladder sat still and the publisher paid for it (#224's lesson).
     const genesis = await createWorld(options()).runner.genesis();
     const woken = createWorld(options({ elementIdKey: OTHER_KEY, nextElementId: genesis.nextElementId })).runner;
     await woken.declare(LOOK, "p1", {}, arrival, NO_DECLARED);

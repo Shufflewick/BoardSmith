@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1721: one pick can opt out of single-choice auto-fill with `autoFill: false`,
- * while the action's other picks still fill. A lone MERC is chosen at once; a
- * lone card waits for the player's press.
- *
- * Driven through a live table, so the option travels engine -> session -> controller.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ref, type Ref } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';

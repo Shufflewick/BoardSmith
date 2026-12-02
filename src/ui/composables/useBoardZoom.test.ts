@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The board zoom is a magnifier the player sets, never a fit (#1608).
- *
- * The board renders at 100% and reflows to the region's width; the zoom only
- * magnifies it, from 100% to 200%, and the board below the shell reads it
- * through `useBoardSize()`.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -63,7 +56,6 @@ describe('useBoardZoom', () => {
   });
 });
 
-/** A shell over a region holding a board with an empty square, a draggable (its own `touch-action`) and a range input, and an element outside the region. */
 function mountPinchable() {
   const region = document.createElement('div');
   const board = document.createElement('div');
@@ -100,7 +92,6 @@ function finger(type: string, target: Element, id: number, x: number, y: number,
   }));
 }
 
-/** Whether a click on `target` reaches it. */
 function clickReaches(target: Element): boolean {
   let reached = false;
   target.addEventListener('click', () => { reached = true; }, { once: true });
@@ -116,7 +107,6 @@ describe('pinching and panning the board region (#1609)', () => {
     finger('pointermove', square, 2, 130, 50);
     await nextTick();
     expect(shell.zoomLevel.value).toBe(2);
-    // The point at x 100 is at 200 now, and the fingers' centre is at 110.
     expect(scrolls.at(-1)).toEqual([90, 50]);
     done();
   });

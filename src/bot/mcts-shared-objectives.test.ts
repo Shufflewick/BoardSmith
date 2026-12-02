@@ -1,8 +1,3 @@
-/**
- * A cooperative game sets `sharedObjectives` (#1838): a playout cut off before
- * the end then scores every seat with the bot's objective score, so a teammate
- * is expected to help the party, not to work against it.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -19,11 +14,6 @@ import type { BotConfig, BotStrategy } from './types.js';
 
 const SEEDS = Array.from({ length: 10 }, (_, i) => `shared-${i}`);
 
-/**
- * Seat 1 opens with `alone` (the party's progress is 0.5) or `hand` (progress
- * 0, and seat 2 then chooses `help`, progress 1, or `hinder`, progress 0).
- * Play goes on with passes far past any playout, so no playout ends the game.
- */
 class PartyGame extends Game<PartyGame, Player> {
   progress = 0;
   handed = false;

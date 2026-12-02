@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A BOARD THAT THROWS WHILE RENDERING DOES NOT FREEZE THE SHELL (#1149).
- *
- * In dev Vue rethrows an unhandled render error out of the patch, so a board
- * that threw once left the shell's vnode tree half-patched: every later update
- * failed ("Cannot set properties of null (setting '__vnode')") and the Action
- * Panel froze until a reload. Driven on the REAL GameShell and transport.
- */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -21,7 +13,6 @@ function fromHost(data: Record<string, unknown>): void {
   window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { source: 'shufflewick', ...data } }));
 }
 
-/** Seat 1's frame; `broken` makes the board below throw. */
 function frame(broken: boolean, prompt: string): Record<string, unknown> {
   return {
     type: 'game_state',
@@ -41,7 +32,6 @@ function frame(broken: boolean, prompt: string): Record<string, unknown> {
   };
 }
 
-/** A board that, when it draws, offers every candidate of the open pick, as `useSelectable` does (#1644). */
 const ThrowingBoard = defineComponent({
   name: 'ThrowingBoard',
   props: { gameView: { type: Object, default: null } },
@@ -89,7 +79,6 @@ describe('GameShell board error boundary (#1149)', () => {
     expect(alert.text()).not.toMatch(/\bat \S+:\d+/);
     expect(consoleError).toHaveBeenCalledTimes(1);
 
-    // The panel still follows the state, and still sends.
     const go = () => wrapper.find('#bs-actionbar .action-panel-root').findAll('button').find((b) => b.text().includes('Go'));
     expect(go()?.text()).toContain('Go second');
     await go()!.trigger('click');
@@ -189,14 +178,12 @@ describe('BoardErrorBoundary in production', () => {
 });
 
 describe('GameShell board error boundary and a pick handed to the board (#1153)', () => {
-  /** 50 cells, each drawn on the board, so the panel hands the pick to the board. */
   const validElements = Array.from({ length: 50 }, (_, i) => ({
     id: i + 1,
     display: `cell-${i + 1}`,
     refs: [{ role: 'target', ref: { id: i + 1, notation: `c${i + 1}` } }],
   }));
 
-  /** Seat 1's only action, `place`, asks for one cell, so auto mode opens the pick. */
   function cellPickFrame(broken: boolean): Record<string, unknown> {
     const selections = [{ name: 'cell', type: 'element', prompt: 'Select a cell' }];
     const seatFrame = frame(broken, 'unused') as { view: { flowState: Record<string, unknown>; state: Record<string, unknown> } };
@@ -207,7 +194,6 @@ describe('GameShell board error boundary and a pick handed to the board (#1153)'
 
   type Posted = { type?: string; op?: string; requestId?: string };
 
-  /** Answer every cell fetch not yet answered, as a live server does. */
   async function answerFetches(posted: Posted[], answered: Set<string>): Promise<void> {
     for (const request of posted) {
       if (request.op !== 'resolve_choices' || answered.has(request.requestId!)) continue;
@@ -264,7 +250,6 @@ describe('GameShell board error boundary and a pick handed to the board (#1153)'
     expect(panel().find('.board-handoff-btn').text()).toBe('Choose on the board (50)');
   });
 
-  // #1644: a custom board may show only state. It draws every cell and offers none.
   it('lists the candidates in the panel when the board draws them but offers none', async () => {
     const StateBoard = defineComponent({
       name: 'StateBoard',

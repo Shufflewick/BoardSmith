@@ -1,15 +1,3 @@
-/**
- * A PLATFORM REFUSAL CANNOT BE CAUGHT AWAY (BoardSmith #288).
- *
- * "A command declares its partitions from its arguments and seat alone" is a
- * hard constraint, and the engine enforces it by refusing a reach into a
- * partition the command did not declare. In sotf (Shufflewick/sotf#35) the
- * rules wrapped that reach in a try/catch, carried on, and the command
- * succeeded: the refusal was recorded and then ignored because the action
- * reported success. A constraint the rules can catch is not enforced, so a
- * refusal a facility raised now refuses the command whether or not the rules
- * caught it.
- */
 import { describe, expect, it } from 'vitest';
 import { Game, Player, Space, type GameOptions } from '../engine/index.js';
 import { worldAction, type WorldDefinition } from './index.js';
@@ -29,8 +17,6 @@ class PeekWorld extends Game<PeekWorld, Player> {
 
 const roomOf = (seat: number): string => `room:${seat}`;
 
-/** Declares only the acting seat's room, then reaches the neighbour's and
- *  swallows the refusal before writing to its own room. */
 const peek = worldAction<PeekWorld>('peek')
   .prompt('Peek next door')
   .needs((ctx) => [roomOf(ctx.player.seat)])
@@ -44,8 +30,6 @@ const peek = worldAction<PeekWorld>('peek')
     own.visits += '*';
   });
 
-/** The same pattern through `emit` (#933): an event in the neighbour's room,
- *  which the command did not declare, swallowed before the write. */
 const shout = worldAction<PeekWorld>('shout')
   .prompt('Shout next door')
   .needs((ctx) => [roomOf(ctx.player.seat)])

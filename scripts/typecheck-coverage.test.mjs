@@ -1,22 +1,9 @@
-/**
- * `boardsmith typecheck` compiles every TypeScript and Vue file in the
- * package (#312).
- *
- * A type check is only as wide as its tsconfig's `include`. This repository has
- * had two checks that looked green while checking far less than they seemed to:
- * `tsc -p tsconfig.json` with no `include` stopped on a config error before
- * compiling anything, and plain `tsc` never reads a `.vue` file. So this asks
- * `vue-tsc` which files the program holds and requires every tracked `.ts` and
- * `.vue` file under `src/` and `docs/` to be among them, with no exceptions.
- */
-
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The compiler comes from where Node resolves this checkout's packages, which in
-// a worktree is the main checkout's install, not `<checkout>/node_modules` (#344).
+// Resolved as Node resolves it: in a worktree that is the main checkout's install, not ./node_modules (#344).
 import { VUE_TSC } from '../src/contract/vue-tsc-run.test-helper.ts';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 

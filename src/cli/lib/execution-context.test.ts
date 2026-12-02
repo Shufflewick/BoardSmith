@@ -5,22 +5,18 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { captureExecutionContext, executionContextChange } from './execution-context.js';
 import { commitAll, git, initRepo, writeFiles as write } from './verify-result.test-helper.js';
 
-// Each test builds real git repositories, one `git` process per step. A hang guard, not a budget:
-// on a busy machine vitest's 5 s default fails these with nothing wrong (#360).
+// A hang guard, not a budget: real git processes per step outlast vitest's 5 s default when busy (#360).
 vi.setConfig({ testTimeout: 60_000 });
 
 const INSTALLED = "the installed packages (npm's install records)";
 const LINKED = 'the packages linked from outside the repository';
 
-/** An installed BoardSmith of `version`, as npm lays one out under `node_modules`. */
 const installedBoardsmith = (version: string) => ({
   'node_modules/boardsmith/package.json': JSON.stringify({ name: 'boardsmith', version }),
 });
 
-/** npm's record of what an install put in `node_modules`, keyed by the packages it names. */
 const installRecord = (...packages: string[]) => JSON.stringify({ packages: Object.fromEntries(packages.map((p) => [`node_modules/${p}`, {}])) });
 
-/** A committed game project with a rule and its test, an installed BoardSmith, and npm's record of the install. `node_modules` is out of git, as in a game. */
 async function project(name = 'game'): Promise<string> {
   const tree = tempTree('bs-context-');
   const dir = join(tree, name);
@@ -37,7 +33,6 @@ async function project(name = 'game'): Promise<string> {
   return dir;
 }
 
-/** What `executionContextChange` says of the context of `dir` after `change` is written to `writeTo` (and committed there when `commit` is set). */
 async function afterChange(dir: string, writeTo: string, change: Record<string, string>, commit?: string): Promise<string | undefined> {
   const before = await captureExecutionContext(dir);
   await write(writeTo, change);
@@ -64,11 +59,6 @@ describe('the execution context: what the tests run with besides the repository 
   });
 
   describe('a worktree (#477)', () => {
-    /**
-     * A worktree of `dir`'s repository on a new branch, given the main checkout's packages as
-     * `agent-policy thread start` does: its own `node_modules` holding a copy of npm's install
-     * record and a link to each of the main checkout's packages.
-     */
     async function worktree(dir: string, packages = ['boardsmith']): Promise<string> {
       const path = join(dir, '.worktrees', 'demo');
       git(dir, 'worktree', 'add', '-q', '-b', 'codex/demo', path);
@@ -82,13 +72,11 @@ describe('the execution context: what the tests run with besides the repository 
       const dir = await project();
       const tree = await worktree(dir);
       expect((await captureExecutionContext(tree)).parts).toEqual((await captureExecutionContext(dir)).parts);
-      // Its own install, linking the same BoardSmith, with one more package in it.
       expect(await afterChange(tree, tree, { 'node_modules/.package-lock.json': installRecord('boardsmith', 'vitest', 'left-pad') })).toBe(INSTALLED);
     });
   });
 
   describe('a game in a subfolder of its repository', () => {
-    /** A repository holding a game, with the packages installed at its root, as a workspace has them. */
     async function repository(): Promise<{ root: string; dir: string }> {
       const root = join(tempTree('bs-context-'), 'repo');
       await write(root, {
@@ -111,10 +99,6 @@ describe('the execution context: what the tests run with besides the repository 
   });
 
   describe('a package installed as a link to a folder outside the repository counts by its content (#484)', () => {
-    /**
-     * The game from `project()`, depending on `dep` as `"dep": "file:../dep"` installs it: a link in
-     * `node_modules` to a sibling folder, which npm's install record names but whose content it does not.
-     */
     async function withSibling(sibling: { git: boolean }, name?: string): Promise<{ dir: string; dep: string }> {
       const dir = await project(name);
       const dep = join(dirname(dir), 'dep');
@@ -128,7 +112,6 @@ describe('the execution context: what the tests run with besides the repository 
       return { dir, dep };
     }
 
-    /** Why the linked packages could not be read, as the context names it, or undefined when they could. */
     const unreadable = async (dir: string) => /^unreadable: (.*)$/s.exec((await captureExecutionContext(dir)).parts.linked)?.[1];
 
     it('names no change while the linked folder is unchanged', async () => {
@@ -168,7 +151,6 @@ describe('the execution context: what the tests run with besides the repository 
       expect(await afterChange(install.dir, install.dep, { 'node_modules/.package-lock.json': installRecord('vue', 'left-pad') })).toBe(LINKED);
 
       const nested = await withSibling({ git: true });
-      // Ignored, as a package's installs are, so the link is read through, not as an untracked file of the checkout.
       await write(nested.dep, { '.gitignore': 'node_modules/\n' });
       commitAll(nested.dep, 'ignore installs');
       const inner = join(dirname(nested.dep), 'inner');
@@ -247,7 +229,6 @@ describe('the execution context: what the tests run with besides the repository 
       commitAll(dep, 'ignore installs');
       await fs.mkdir(join(dep, 'node_modules'));
       await fs.symlink(dir, join(dep, 'node_modules', 'game'), 'dir');
-      // An untracked file in the game would change the game checkout's revision, were it looked at.
       expect(await afterChange(dir, dir, { 'notes.txt': 'not committed\n' })).toBeUndefined();
     });
 
@@ -302,7 +283,6 @@ describe('the execution context: what the tests run with besides the repository 
   });
 });
 
-/** How the execution context of the game in `dir` names the BoardSmith it runs and loads. */
 const boardsmithPart = async (dir: string): Promise<string> => (await captureExecutionContext(dir)).parts.boardsmith;
 
 describe('the BoardSmith a game loads', () => {
@@ -336,7 +316,6 @@ describe('the BoardSmith a game loads', () => {
 });
 
 describe('which BoardSmith runs or is loaded', () => {
-  /** A game in `tree` whose `node_modules/boardsmith` links to `root`. */
   async function gameLoading(tree: string, root: string): Promise<string> {
     const dir = join(tree, 'game');
     await fs.mkdir(join(dir, 'node_modules'), { recursive: true });

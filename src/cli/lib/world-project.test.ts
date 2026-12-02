@@ -1,19 +1,3 @@
-/**
- * #304, ANSWERED BY #167 RATHER THAN RE-WORDED.
- *
- * The original defect: for any project whose `boardsmith.json` declared a
- * `world` block, `boardsmith dev` printed `Persistent world: running resident
- * (worldMode)` and then served the project's TABLE game. An author read the
- * line, played the table game, and was told they had run their world. #304's
- * answer was an accurate notice with its wording pinned here.
- *
- * #167 makes the original claim TRUE: `boardsmith dev` opens the project's
- * durable world store, runs genesis, dispatches commands, projects views, fires
- * scheduled events and reports presence. So the notice that denied it is gone,
- * and this file's job flips. What it now guards is the OPPOSITE staleness --
- * a CLI surface still telling an author that a world cannot run here, which is
- * the sentence that will rot next, in exactly the way #304's did.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { WORLD_AUTHORING_DOC, resolveWorldMode } from './world-project.js';
 import { worldDevBanner } from '../commands/dev-world.js';
 
-// Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
+// Links the files this check reads, so `vitest run --changed` runs it when only one changes (#1504).
 import.meta.glob(['/src/cli/**/*.{ts,vue}', '!**/*.test.ts']);
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -36,10 +20,6 @@ describe('resolveWorldMode (#171: the declared `backend` is the only way to say 
   });
 
   it('is false for a project that declares nothing, which `boardsmith validate` refuses by name', () => {
-    // Not a default: `deriveManifest` and `checkMetadataIssues` both refuse a
-    // manifest with no backend. This only says what the dev host does with one
-    // that got that far -- it starts a table, and the table path then reports
-    // the missing declaration.
     expect(resolveWorldMode({})).toBe(false);
   });
 });
@@ -80,8 +60,6 @@ describe('#167: what a world run says about itself', () => {
   });
 
   it('names the one surface it serves', () => {
-    // There is one, now: #170 deleted the second document a project without a
-    // `world.html` used to get, because a world project always has an entry.
     expect(banner).toContain('Serving your world.html');
   });
 
@@ -93,18 +71,8 @@ describe('#167: what a world run says about itself', () => {
   });
 });
 
-/**
- * THE SWEEP, INVERTED BY #167.
- *
- * It used to forbid a CLI surface from claiming a world ran here. A world does
- * run here now, so what it forbids is the leftover denial -- and the pattern
- * list is the exact set of sentences this ticket had to delete, so a future
- * editor who half-remembers the old rule is told it changed rather than quietly
- * reinstating it.
- */
 describe('#167: no CLI surface still tells an author a world cannot run locally', () => {
-  // Tests are excluded: they are not a surface an author reads, and this one
-  // has to quote the false sentences in order to forbid them.
+  // Tests are excluded: this one quotes the false sentences in order to forbid them.
   const files = readdirSync(join(REPO_ROOT, 'src', 'cli'), { recursive: true, encoding: 'utf-8' })
     .filter((path) => path.endsWith('.ts') || path.endsWith('.vue'))
     .filter((path) => !path.endsWith('.test.ts') && !path.includes('__fixtures__'))
@@ -116,10 +84,6 @@ describe('#167: no CLI surface still tells an author a world cannot run locally'
       why: "It does not, for a world project: #167 branches to `dev-world.ts`, which serves the world. A world project need not have a table half at all.",
     },
     {
-      // #196: the first pattern was written around one phrasing, and the
-      // success guidance `boardsmith validate` prints used another -- so a
-      // world author was told for three months that dev plays a half their
-      // project does not have.
       pattern: /`?boardsmith dev`? plays (its|the|this project's|a world project's) table half/i,
       why: "It does not, as of #167: a world project's `boardsmith dev` runs the world, and a world project need not have a table half at all.",
     },

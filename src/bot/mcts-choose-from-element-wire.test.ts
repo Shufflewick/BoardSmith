@@ -1,10 +1,3 @@
-/**
- * A bot's `chooseFrom` pick of an element is in wire form, so the live game accepts it (#1808).
- *
- * The move used to carry the search copy's element. The engine compared its
- * contents with the live element's, and a hidden card under the target made
- * them differ, so the move was refused and the step stalled.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, Action, actionStep, loop, eachPlayer, type GameOptions } from '../engine/index.js';
 import { GameRunner } from '../runtime/index.js';
@@ -14,7 +7,6 @@ import type { MCTSNode } from './types.js';
 class Unit extends Piece<SkirmishGame> {}
 class Card extends Piece<SkirmishGame> {}
 
-/** Seat 1 attacks one of seat 2's units, each holding a card only seat 2 sees. */
 class SkirmishGame extends Game<SkirmishGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -57,7 +49,6 @@ describe('a bot move that picks an element with chooseFrom', () => {
   });
 });
 
-/** Every attack, built by the game itself with the unit as the target. */
 const ownAttacks = (game: Game) => [...game.all(Unit)].map((unit) => ({ action: 'attack', args: { target: unit } }));
 
 describe('a chooseFrom element in a move a bot hook builds itself', () => {
@@ -75,11 +66,9 @@ describe('a chooseFrom element in a move a bot hook builds itself', () => {
   });
 });
 
-/** Each seat in turn marks a card in any hand, a card the other seat sees only by its placeholder. */
 class MarkGame extends Game<MarkGame, Player> {
   marks = 0;
 
-  /** A choice naming `card`; this game offers it wrapped in a plain object. */
   choiceOf(card: Card): unknown {
     return { card, mark: 'x' };
   }
@@ -107,14 +96,12 @@ class MarkGame extends Game<MarkGame, Player> {
   }
 }
 
-/** Offers each card itself as the choice. */
 class BareMarkGame extends MarkGame {
   override choiceOf(card: Card): unknown {
     return card;
   }
 }
 
-/** Every move a node of the search tree refused, wherever it sits. */
 function refusedMoves(node: MCTSNode): string[] {
   return [...node.refusedMoveKeys, ...node.children.flatMap(refusedMoves)];
 }
@@ -137,7 +124,6 @@ describe('a searched opponent move whose chooseFrom value holds an element', () 
   });
 });
 
-/** Seats take turns attacking a unit by strength, until four attacks are made. */
 class DuelGame extends Game<DuelGame, Player> {
   attacks = 0;
 

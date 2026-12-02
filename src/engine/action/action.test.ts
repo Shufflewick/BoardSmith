@@ -13,7 +13,6 @@ import {
 import type { ActionContext, ActionDefinition } from '../index.js';
 import { ActionExecutor } from './action.js';
 
-// Test classes
 class TestGame extends Game<TestGame, Player> {}
 
 class Card extends Piece<TestGame> {
@@ -73,7 +72,6 @@ describe('Action Builder', () => {
   });
 
   it('should add player selection using chooseFrom with playerChoices', () => {
-    // Players are now selected using chooseFrom with the playerChoices() helper
     const action = Action.create('test')
       .chooseFrom('target', {
         prompt: 'Choose a player',
@@ -186,7 +184,6 @@ describe('Action Executor', () => {
         })
         .execute(() => {});
 
-      // Player at seat 2, so seat * 2 = 4
       const choices = executor.getChoices(
         action.selections[0],
         game.getPlayer(2)!,
@@ -197,11 +194,10 @@ describe('Action Executor', () => {
     });
 
     it('should get player choices from playerChoices helper', () => {
-      // With playerChoices helper, players are just choice objects
       const playerChoices = game.playerChoices({ excludeSelf: true, currentPlayer: game.getPlayer(1)! });
 
       expect(playerChoices).toHaveLength(2);
-      expect(playerChoices.map(p => p.value)).not.toContain(1); // excludeSelf excludes player 1
+      expect(playerChoices.map(p => p.value)).not.toContain(1);
       expect(playerChoices.map(p => p.value)).toContain(2);
       expect(playerChoices.map(p => p.value)).toContain(3);
     });
@@ -250,7 +246,7 @@ describe('Action Executor', () => {
         {}
       );
 
-      expect(choices).toHaveLength(3); // 3, 4, 5
+      expect(choices).toHaveLength(3);
     });
   });
 
@@ -314,8 +310,7 @@ describe('Action Executor', () => {
         .enterText('name')
         .execute(() => {});
 
-      // The bound is on the SELECTION, not only in the validator -- so the
-      // client's input gets a maxlength attribute too (action-metadata.ts).
+      // The bound is on the selection, not only the validator, so the client's input gets maxlength too.
       expect((action.selections[0] as { maxLength?: number }).maxLength).toBe(DEFAULT_TEXT_MAX_LENGTH);
 
       const overBudget = executor.validateSelection(
@@ -423,11 +418,6 @@ describe('Action Executor', () => {
       expect(allowed.valid).toBe(true);
     });
 
-    // ENG-04/F6: chooseFrom (choice-type) multiSelect bounds must be enforced
-    // server-side, mirroring the already-enforced chooseElements/elements-branch
-    // logic (F31), plus a stricter non-array rejection with no elements-branch
-    // analog (multiSelect choice selections must not silently degrade a scalar
-    // submission to count=1).
     it('rejects a chooseFrom multiSelect submission with too few items', () => {
       const action = Action.create('test')
         .chooseFrom('colors', { choices: ['red', 'blue', 'green'], multiSelect: { min: 2 } })
@@ -551,9 +541,6 @@ describe('Action Executor', () => {
       expect(result.errors).toEqual([]);
     });
 
-    // WR-04: duplicate items must not satisfy multiSelect count enforcement.
-    // A client can otherwise satisfy "choose N" by repeating one choice, and
-    // execute() receives duplicates game code will not expect.
     it('rejects duplicate items in a multiSelect chooseFrom submission (WR-04)', () => {
       const action = Action.create('test')
         .chooseFrom('colors', { choices: ['red', 'blue', 'green'], multiSelect: { min: 2 } })
@@ -597,12 +584,7 @@ describe('Action Executor', () => {
       expect(accepted.valid).toBe(true);
     });
 
-    // WR-07: duplicate rejection must be multiplicity-aware. When the choices
-    // list itself offers the same value more than once (values ARE the
-    // identity in the wire protocol -- there is no per-instance id for scalar
-    // choices), submitting that many copies is the ONLY encoding of "select
-    // both copies" and must be accepted. Only more copies than the choices
-    // offer is a duplicate.
+    // Values are the identity on the wire, so N copies of a listed value is how a seat picks N copies.
     it('accepts a value duplicated as many times as the choices list offers it (WR-07)', () => {
       const action = Action.create('discard')
         .chooseFrom('discards', { choices: ['copper', 'copper', 'estate'], multiSelect: 2 })
@@ -638,10 +620,6 @@ describe('Action Executor', () => {
       expect(result.errors.join(' ')).toContain('duplicate');
     });
 
-    // #1561: each entry of a repeated value is its own slot, so a copy the game
-    // disabled cannot be taken and an enabled one can, wherever it is listed.
-    // `prepare` is shared by one evaluation's `disabled` calls, which is how a
-    // game tells copies of one value apart.
     const copiesSpentAfter = (open: number) => Action.create('allocate')
       .chooseFrom('allocations', {
         choices: ['basic', 'basic', 'm1'],
@@ -699,11 +677,6 @@ describe('Action Executor', () => {
       expect(result.errors).toEqual([]);
     });
 
-    // WR-08: a single `element` selection is never multiSelect, so an array
-    // is never a valid submission shape for it. Previously the array loop
-    // only pushed errors for type === 'choice', letting `{ card: [999] }`
-    // flow through validation untouched and reach execute() raw -- the same
-    // untrusted-input surface ENG-04 defends.
     it('rejects an array submitted for a single element selection (WR-08)', () => {
       const deck = game.create(Deck, 'deck');
       const c1 = deck.create(Card, 'c1', { suit: 'H', rank: '1', value: 1 });
@@ -762,11 +735,6 @@ describe('Action Executor', () => {
       expect(result.errors.join(' ')).toContain('duplicate');
     });
 
-    // CR-01: multiSelect chooseFrom array items must go through the same
-    // smart-resolution + disabled enforcement as scalar submissions. A custom
-    // UI submitting element IDs (or display strings) in an array must not be
-    // able to select disabled (including tutorial-gated) choices, and
-    // execute() must receive canonical choice values, never raw IDs.
     it('rejects a disabled element choice submitted by raw ID in a multiSelect array (CR-01)', () => {
       const deck = game.create(Deck, 'deck');
       const shielded = deck.create(Card, 'shielded', { suit: 'H', rank: '1', value: 1 });
@@ -853,7 +821,6 @@ describe('Action Executor', () => {
 
   describe('validateAction', () => {
     it('should validate complete action args', () => {
-      // Using playerChoices helper pattern
       const playerChoices = game.playerChoices({ excludeSelf: true, currentPlayer: game.getPlayer(1)! });
       const action = Action.create('ask')
         .chooseFrom('target', {
@@ -863,7 +830,7 @@ describe('Action Executor', () => {
         .execute(() => {});
 
       const result = executor.validateAction(action, game.getPlayer(1)!, {
-        target: playerChoices[0].value, // The first choice's seat
+        target: playerChoices[0].value,
         rank: 'A',
       });
 
@@ -927,10 +894,6 @@ describe('Action Executor', () => {
     });
   });
 
-  // ── Action-level .validate(): the whole-submission gate ────────────────────
-  // The capability BUG-007 found documented but missing. It must (a) see fully
-  // resolved args, (b) carry its own message, (c) run on EVERY path into
-  // execute, and (d) never be mistaken for the per-selection validate.
   describe('.validate() — action-level gate', () => {
     it('refuses the submission with the returned string as the message', () => {
       const action = Action.create<TestGame>('play')
@@ -1017,9 +980,8 @@ describe('Action Executor', () => {
 
       const player = game.getPlayer(1)!;
       const pendingState = executor.createPendingActionState('play', 1);
-      // The player clicks their way to a submission the gate must refuse.
       const step = executor.processSelectionStep(action, player, pendingState, 'count', 1);
-      expect(step.success).toBe(true); // the per-selection rules are all satisfied
+      expect(step.success).toBe(true);
 
       const result = executor.executePendingAction(action, player, pendingState);
 
@@ -1034,17 +996,12 @@ describe('Action Executor', () => {
         .validate(() => 'never allowed')
         .execute(() => {});
 
-      // `.validate()` is a submit-time gate; `.condition()` is what decides
-      // whether an action appears. Conflating them would make an action vanish
-      // instead of explaining itself.
+      // validate is a submit-time gate and condition decides appearance; conflating them hides the action.
       expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(true);
     });
   });
 
-  // A `{ valid, message }` object — the shape BUG-007 found in the docs — is
-  // truthy but not `true`. Under a bare `result !== true` test it inverts:
-  // the PASSING case gets rejected, blaming the player's choice. Both validate
-  // hooks must say what actually went wrong instead.
+  // { valid, message } is truthy but not true, so a bare `!== true` check rejects the passing case.
   describe('validate return-shape guard', () => {
     it('reports the contract when an action validate returns { valid: true }', () => {
       const action = Action.create<TestGame>('play')
@@ -1053,7 +1010,7 @@ describe('Action Executor', () => {
 
       const result = executor.validateAction(action, game.getPlayer(1)!, {});
 
-      expect(result.valid).toBe(false); // refused, never silently allowed
+      expect(result.valid).toBe(false);
       expect(result.errors[0]).toContain("validate for action 'play'");
       expect(result.errors[0]).toContain('an object with keys: valid');
       expect(result.errors[0]).toContain('Return true to allow');
@@ -1070,7 +1027,6 @@ describe('Action Executor', () => {
       const result = executor.validateAction(action, game.getPlayer(1)!, { cards: 'a' });
 
       expect(result.valid).toBe(false);
-      // NOT the old generic "Invalid cards", which named the wrong thing.
       expect(result.errors[0]).toContain("validate for selection 'cards' of action 'play'");
       expect(result.errors[0]).toContain('an object with keys: valid, message');
     });
@@ -1127,10 +1083,8 @@ describe('Action Executor', () => {
           receivedArgs = args;
         });
 
-      // UI sends just the value string
       executor.executeAction(action, game.getPlayer(1)!, { option: 'skip' });
 
-      // Execute handler should receive just the value, not the full object
       expect(receivedArgs.option).toBe('skip');
     });
 
@@ -1163,10 +1117,8 @@ describe('Action Executor', () => {
           receivedArgs = args;
         });
 
-      // UI sends element ID
       executor.executeAction(action, game.getPlayer(1)!, { card: card.id });
 
-      // Execute handler should receive the full element (not just its 'value' attribute)
       expect(receivedArgs.card).toBe(card);
     });
 
@@ -1196,10 +1148,6 @@ describe('Action Executor', () => {
     });
 
     it('catches an execution error and leads with a sentence the reader can act on (#47)', () => {
-      // A raw throw's text leaks implementation detail and gives the reader no
-      // next step, so the wire gets a sentence naming the action. The
-      // underlying detail rides along ONLY in a positively-labelled dev/test
-      // environment (this one) — in production it goes no further than the log.
       const action = Action.create('test').execute(() => {
         throw new Error("Cannot read properties of undefined (reading 'suit')");
       });
@@ -1208,7 +1156,6 @@ describe('Action Executor', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('"test" action could not be completed');
-      // Only the runner knows whether the action was rolled back, so only it may say so (#989).
       expect(result.error).not.toContain('Nothing was changed');
     });
 
@@ -1228,7 +1175,6 @@ describe('Action Executor', () => {
       const refused = Action.create('refused').execute(() => ({ success: false, error: 'no' }));
 
       expect(executor.executeAction(threw, game.getPlayer(1)!, {}).partiallyApplied).toBe(true);
-      // A clean refusal mutated nothing, so it carries no such mark.
       expect(executor.executeAction(refused, game.getPlayer(1)!, {}).partiallyApplied).toBeUndefined();
     });
 
@@ -1249,7 +1195,6 @@ describe('Action Executor', () => {
 
     it('drops the engine-only flags a game returns, and says so in the log (#1016)', () => {
       const player = game.getPlayer(1)!;
-      // Plain JS, or a cast, gets past the type; the engine must still not believe it.
       const smuggled = { success: false, error: 'no', rulesError: true, partiallyApplied: true, notSimulable: true };
       const action = Action.create('smuggle').execute(() => smuggled as unknown as { success: false; error: string });
       const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -1273,9 +1218,7 @@ describe('Action Executor', () => {
     });
 
     it('refuses a `{ success: false }` that named no error, and says which field to set (#90)', () => {
-      // `message` is a log line and `error` is the refusal. Picking the wrong
-      // one used to reach the player as a SUCCESS carrying a sentence, because
-      // the flow and the runner both decide failure by reading `error`.
+      // `message` is a log line and `error` the refusal; the flow and runner decide failure by `error`.
       const action = Action.create('gather').execute(() => ({
         success: false,
         message: 'Nothing is standing on your holding.',
@@ -1312,9 +1255,6 @@ describe('Action Executor', () => {
     });
 
     it('should treat null as skipped for optional selections', () => {
-      // When the UI skips an optional selection, it sends null.
-      // The engine should treat null the same as undefined for optional selections:
-      // skip validation and exclude from execute callback args.
       let receivedArgs: Record<string, unknown> = {};
       const action = Action.create('test')
         .chooseFrom('color', {
@@ -1325,15 +1265,12 @@ describe('Action Executor', () => {
           receivedArgs = args;
         });
 
-      // Sending null for optional selection should succeed (treated as "not provided")
       const result = executor.executeAction(action, game.getPlayer(1)!, { color: null });
 
       expect(result.success).toBe(true);
     });
 
     it('should preserve non-selection followUp args when optional selection is null', () => {
-      // followUp pre-fills args like { duelistId: 42, roomId: 7 } alongside selections.
-      // When equipment is skipped (null), the pre-filled args should still be in ctx.args.
       let receivedCtx: ActionContext | undefined;
       const action = Action.create('test')
         .chooseFrom('equipment', {
@@ -1358,10 +1295,7 @@ describe('Action Executor', () => {
 
     describe('ENG-05 followUp arg resolution', () => {
       it('does NOT coerce a bare-number non-selection followUp arg into a GameElement (Test A)', () => {
-        // A followUp arg like `turnCount` may happen to hold a numeric value that
-        // collides with a live element's id. It must survive resolveArgs as a plain
-        // number -- coercing it into a GameElement is an ambiguous, corruption-prone
-        // auto-coercion (F12/ENG-05).
+        // A followUp number that collides with an element id must stay a number, not become that element.
         const deck = game.create(Deck, 'deck');
         const card = deck.create(Card, 'card', { rank: 'A', suit: 'spades', value: 10 });
 
@@ -1370,7 +1304,6 @@ describe('Action Executor', () => {
           receivedTurnCount = ctx.args.turnCount;
         });
 
-        // Deliberately collide the bare-number followUp arg with a live element id.
         const result = executor.executeAction(action, game.getPlayer(1)!, {}, {
           followUp: { action: 'test', args: { turnCount: card.id } },
         });
@@ -1398,11 +1331,7 @@ describe('Action Executor', () => {
       });
 
       it('leaves a {id, className} followUp arg unresolved when className does not match the element (Test D)', () => {
-        // className is part of the contract, not just a shape discriminator. If the
-        // id points at an element of a different class than the caller claimed,
-        // resolving by id alone would hand the handler a wrong-class element -- the
-        // same corruption class ENG-05 removed. The arg must survive unresolved so
-        // the mismatch fails loudly downstream.
+        // className is part of the contract: resolving by id alone could hand over a wrong-class element.
         const deck = game.create(Deck, 'deck');
         const card = deck.create(Card, 'card', { rank: 'A', suit: 'spades', value: 10 });
 
@@ -1466,7 +1395,6 @@ describe('Action Executor', () => {
         .chooseElement('card', { elementClass: Card })
         .execute(() => {});
 
-      // No cards in game
       expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(false);
     });
 
@@ -1493,10 +1421,6 @@ describe('Dependent Selection Filtering (filterBy)', () => {
   });
 
   it('should filter choices based on previous selection value', () => {
-    // Create an action where destination depends on piece selection
-    // Note: the 'key' in filterBy is used for BOTH:
-    // 1. Extracting the value from the previous selection (if object)
-    // 2. Matching against the choice property
     const action = Action.create('move')
       .chooseFrom('piece', {
         choices: [{ pieceId: 1 }, { pieceId: 2 }, { pieceId: 3 }],
@@ -1512,7 +1436,6 @@ describe('Dependent Selection Filtering (filterBy)', () => {
       })
       .execute(() => {});
 
-    // Without previous selection, all destinations available
     const allDests = executor.getChoices(
       action.selections[1],
       game.getPlayer(1)!,
@@ -1520,7 +1443,6 @@ describe('Dependent Selection Filtering (filterBy)', () => {
     );
     expect(allDests).toHaveLength(4);
 
-    // With piece 1 selected, only A and B should be available
     const destsForPiece1 = executor.getChoices(
       action.selections[1],
       game.getPlayer(1)!,
@@ -1532,7 +1454,6 @@ describe('Dependent Selection Filtering (filterBy)', () => {
       { value: { pieceId: 1, dest: 'B' }, disabled: false },
     ]);
 
-    // With piece 2 selected, only C should be available
     const destsForPiece2 = executor.getChoices(
       action.selections[1],
       game.getPlayer(1)!,
@@ -1565,7 +1486,6 @@ describe('Dependent Selection Filtering (filterBy)', () => {
   });
 
   it('should hide action when no valid selection path exists', () => {
-    // Piece 3 has no valid destinations
     const action = Action.create('move')
       .chooseFrom('piece', {
         choices: [{ pieceId: 3 }],
@@ -1579,14 +1499,13 @@ describe('Dependent Selection Filtering (filterBy)', () => {
       })
       .execute(() => {});
 
-    // Action should not be available because piece 3 has no destinations
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(false);
   });
 
   it('should show action when at least one valid path exists', () => {
     const action = Action.create('move')
       .chooseFrom('piece', {
-        choices: [{ pieceId: 1 }, { pieceId: 3 }], // 1 has destinations, 3 doesn't
+        choices: [{ pieceId: 1 }, { pieceId: 3 }],
       })
       .chooseFrom('destination', {
         choices: [
@@ -1597,7 +1516,6 @@ describe('Dependent Selection Filtering (filterBy)', () => {
       })
       .execute(() => {});
 
-    // Action should be available because piece 1 has valid destinations
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(true);
   });
 
@@ -1624,7 +1542,6 @@ describe('Dependent Selection Filtering (filterBy)', () => {
       })
       .execute(() => {});
 
-    // Get actions for item 10 (which belongs to category 1)
     const actionsForItem10 = executor.getChoices(
       action.selections[2],
       game.getPlayer(1)!,
@@ -1643,7 +1560,6 @@ describe('Dependent Selection with dependsOn', () => {
     game = new TestGame({ playerCount: 2 });
     executor = new ActionExecutor(game);
 
-    // Create heroes with equipment
     const hero1 = game.create(Space, 'hero1');
     hero1.createMany(2, Card, 'equipment', (i) => ({
       suit: 'H',
@@ -1658,12 +1574,10 @@ describe('Dependent Selection with dependsOn', () => {
       value: i + 1,
     }));
 
-    // Create a hero with no equipment
     game.create(Space, 'hero3');
   });
 
   it('should make action available when dependsOn is used and upstream choices exist', () => {
-    // This is the team pattern: select hero, then select equipment from that hero
     const heroes = [...game.all(Space)];
 
     const action = Action.create('dropEquipment')
@@ -1679,12 +1593,10 @@ describe('Dependent Selection with dependsOn', () => {
       })
       .execute(() => {});
 
-    // Action should be available because hero1 and hero2 have equipment
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(true);
   });
 
   it('should make action unavailable when no upstream choice leads to valid downstream choices', () => {
-    // Only hero3 (no equipment) is available
     const hero3 = game.first(Space, (s) => s.name === 'hero3')!;
 
     const action = Action.create('dropEquipment')
@@ -1700,13 +1612,11 @@ describe('Dependent Selection with dependsOn', () => {
       })
       .execute(() => {});
 
-    // Action should NOT be available because hero3 has no equipment
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(false);
   });
 
   it('should be available when at least one upstream choice leads to valid path', () => {
-    // Mix of heroes with and without equipment
-    const heroes = [...game.all(Space)]; // hero1, hero2 have equipment; hero3 doesn't
+    const heroes = [...game.all(Space)];
 
     const action = Action.create('dropEquipment')
       .chooseElement('hero', {
@@ -1721,7 +1631,6 @@ describe('Dependent Selection with dependsOn', () => {
       })
       .execute(() => {});
 
-    // Action should be available because hero1 and hero2 have equipment
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(true);
   });
 
@@ -1740,7 +1649,6 @@ describe('Dependent Selection with dependsOn', () => {
       })
       .execute(() => {});
 
-    // Action should be available
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(true);
   });
 
@@ -1761,12 +1669,10 @@ describe('Dependent Selection with dependsOn', () => {
       })
       .execute(() => {});
 
-    // Action should be available
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(true);
   });
 
   it('should handle multiple levels of dependencies', () => {
-    // Category -> Item -> Action
     const action = Action.create('complex')
       .chooseFrom('category', {
         choices: ['weapons', 'armor'],
@@ -1792,7 +1698,6 @@ describe('Dependent Selection with dependsOn', () => {
       })
       .execute(() => {});
 
-    // Action should be available (weapons->sword->equip is a valid path)
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(true);
   });
 
@@ -1813,13 +1718,11 @@ describe('Dependent Selection with dependsOn', () => {
         dependsOn: 'item',
         choices: (ctx) => {
           const item = ctx.args.item as string;
-          // 'nothing' has no valid actions
           return [];
         },
       })
       .execute(() => {});
 
-    // Action should NOT be available (empty->nothing->[] has no valid path)
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(false);
   });
 });
@@ -1832,7 +1735,6 @@ describe('Element filter errors', () => {
     game = new TestGame({ playerCount: 2 });
     executor = new ActionExecutor(game);
 
-    // Create some cards to select from
     const deck = game.create(Deck, 'deck');
     deck.createMany(5, Card, 'card', (i) => ({
       suit: 'H',
@@ -1861,18 +1763,16 @@ describe('Element filter errors', () => {
       .chooseElement('piece', { elementClass: Card })
       .chooseElement('destination', {
         elementClass: Card,
-        // Correct pattern: check for undefined first
         filter: (element, ctx) => {
           const piece = ctx.args?.piece as Card | undefined;
-          if (!piece) return true; // Allow all during availability check
+          if (!piece) return true;
           return element.value > piece.value;
         },
       })
       .execute(() => {});
 
-    // Should not throw
     const choices = executor.getChoices(action.selections[1], game.getPlayer(1)!, {});
-    expect(choices.length).toBe(5); // All cards available during availability check
+    expect(choices.length).toBe(5);
   });
 });
 
@@ -2027,19 +1927,16 @@ describe('Action Chaining with followUp', () => {
   });
 
   it('should support conditional followUp based on game state', () => {
-    // Setup: Add a stash zone and some cards
     const stash = game.create(Space, 'stash');
 
     const explore = Action.create('explore')
       .execute((args, ctx) => {
-        // Draw cards to stash
         const deck = ctx.game.first(Deck)!;
         const card = deck.first(Card);
         if (card) {
           card.putInto(stash);
         }
 
-        // Only return followUp if stash has cards
         return {
           success: true,
           followUp: stash.count(Card) > 0
@@ -2050,7 +1947,6 @@ describe('Action Chaining with followUp', () => {
 
     game.registerAction(explore);
 
-    // Execute explore - should have followUp since we drew a card
     const result = game.performAction('explore', game.getPlayer(1)!, {});
 
     expect(result.success).toBe(true);
@@ -2065,7 +1961,6 @@ describe('Action Chaining with followUp', () => {
         success: true,
         followUp: {
           action: 'nextAction',
-          // No args provided
         },
       }));
 
@@ -2151,7 +2046,6 @@ describe('actionTempState helper', () => {
     expect(temp0Action2.get<string>('key')).toBe('player0-action2');
     expect(temp1Action1.get<string>('key')).toBe('player1-action1');
 
-    // Clearing one doesn't affect others
     temp0Action1.clear();
     expect(temp0Action1.get<string>('key')).toBeUndefined();
     expect(temp0Action2.get<string>('key')).toBe('player0-action2');
@@ -2180,7 +2074,6 @@ describe('Disabled Selections', () => {
     game = new TestGame({ playerCount: 3 });
     executor = new ActionExecutor(game);
 
-    // Create cards for element selection tests
     const deck = game.create(Deck, 'deck');
     deck.createMany(5, Card, 'card', (i) => ({
       suit: 'H',
@@ -2214,12 +2107,11 @@ describe('Disabled Selections', () => {
       .execute(() => {});
 
     const choices = executor.getChoices(action.selections[0], game.getPlayer(1)!, {});
-    // All 5 cards present, low-value ones marked disabled
     expect(choices).toHaveLength(5);
     const disabledCount = choices.filter(c => c.disabled !== false).length;
-    expect(disabledCount).toBe(2); // values 1 and 2
+    expect(disabledCount).toBe(2);
     const enabledCount = choices.filter(c => c.disabled === false).length;
-    expect(enabledCount).toBe(3); // values 3, 4, 5
+    expect(enabledCount).toBe(3);
   });
 
   it('should mark disabled chooseElement candidates in getChoices but keep them in list', () => {
@@ -2233,7 +2125,6 @@ describe('Disabled Selections', () => {
 
     const choices = executor.getChoices(action.selections[0], game.getPlayer(1)!, {});
     expect(choices).toHaveLength(cards.length);
-    // All cards are hearts, so all should be disabled
     const disabled = choices.filter(c => c.disabled !== false);
     expect(disabled).toHaveLength(cards.length);
     for (const d of disabled) {
@@ -2327,9 +2218,6 @@ describe('Disabled Selections', () => {
   });
 });
 
-// Regression test for F23/F28: the three overlapping element-selection methods
-// (chooseFrom / chooseElement / fromElements) collapsed to a single canonical
-// pair — chooseElement (one) and chooseElements (many). fromElements is removed.
 describe('Element selection API (F23/F28)', () => {
   let game: TestGame;
   let executor: ActionExecutor;
@@ -2380,7 +2268,6 @@ describe('Element selection API (F23/F28)', () => {
 
     const selection = action.selections[0];
     expect(selection.type).toBe('elements');
-    // Default multiSelect makes it genuinely multi (returns an array).
     expect((selection as { multiSelect?: unknown }).multiSelect).toEqual({ min: 1 });
 
     const resolved = executor.resolveArgs(
@@ -2400,8 +2287,6 @@ describe('Element selection API (F23/F28)', () => {
     expect((action.selections[0] as { multiSelect?: unknown }).multiSelect).toEqual({ min: 0, max: 2 });
   });
 
-  // F31: multiSelect min/max constraints must be enforced server-side, and
-  // invalid element IDs must be rejected loudly (not silently dropped).
   it('rejects a submission with too few elements (below multiSelect min)', () => {
     const cards = [...game.all(Card)];
     const action = Action.create('test')
@@ -2440,10 +2325,8 @@ describe('Element selection API (F23/F28)', () => {
     const player = game.getPlayer(1)!;
 
     const resolved = executor.resolveArgs(action, { cards: [cards[0].id, 99999] }, player);
-    // The unresolved ID is preserved, not dropped, so validation can reject it.
     expect((resolved.cards as unknown[]).length).toBe(2);
 
-    // The player reads that it is gone (#393); the engine's detail goes to the dev log.
     const { result, log } = withDevLog(() => executor.validateAction(action, player, resolved));
     expect(result.valid).toBe(false);
     expect(result.errors.join(' ')).toContain('That choice is no longer available');
@@ -2507,13 +2390,7 @@ describe('Element selection API (F23/F28)', () => {
   });
 });
 
-// A custom UI often hand-builds a chooseFrom choice object from local state and
-// submits it via actionController.execute(). The server bakes presentation-only
-// metadata into the choice value (e.g. checkers' `capturedNotations`, used only for
-// board-highlight refs). The UI shouldn't have to mirror that metadata: the engine
-// resolves a submitted object to the unique choice it's a subset of, so the move is
-// identified by its logical fields alone. A non-unique or unknown object still fails
-// validation loudly rather than resolving to the wrong choice.
+// A custom UI omits presentation-only fields, so a submitted object resolves to the choice it is a subset of.
 describe('Object-subset choice resolution (custom-UI partial choice objects)', () => {
   let game: TestGame;
   let executor: ActionExecutor;
@@ -2523,8 +2400,6 @@ describe('Object-subset choice resolution (custom-UI partial choice objects)', (
     executor = new ActionExecutor(game);
   });
 
-  // Mirrors checkers' move action: destination choices carry a presentation-only
-  // `capturedNotations` field the UI omits.
   const moveAction = () =>
     Action.create('move')
       .chooseFrom('destination', {
@@ -2546,7 +2421,6 @@ describe('Object-subset choice resolution (custom-UI partial choice objects)', (
       pieceId: 77, fromNotation: 'b6', toNotation: 'c5', isCapture: false, capturedNotations: [],
     });
 
-    // The canonicalized value now passes exact-match validation.
     expect(executor.validateAction(action, player, resolved).valid).toBe(true);
   });
 
@@ -2563,11 +2437,10 @@ describe('Object-subset choice resolution (custom-UI partial choice objects)', (
   it('does NOT resolve an ambiguous subset that matches more than one choice', () => {
     const action = moveAction();
     const player = game.getPlayer(1)!;
-    // Matches both b6 destinations — the engine must not guess.
     const ambiguous = { pieceId: 77, fromNotation: 'b6', isCapture: false };
 
     const resolved = executor.resolveArgs(action, { destination: ambiguous }, player);
-    expect(resolved.destination).toEqual(ambiguous); // unchanged → falls through
+    expect(resolved.destination).toEqual(ambiguous);
     expect(executor.validateAction(action, player, resolved).valid).toBe(false);
   });
 
@@ -2580,7 +2453,6 @@ describe('Object-subset choice resolution (custom-UI partial choice objects)', (
     expect(executor.validateAction(action, player, resolved).valid).toBe(false);
   });
 
-  // #1131: an object with no own keys had no field to fail, so it named the only object choice.
   const NOT_OFFERED = 'That choice is no longer available';
   for (const [kind, empty] of [['{}', {}], ['a Date', new Date(0)], ['a Map', new Map()], ['a Set', new Set()]] as const) {
     it(`refuses ${kind} as the only object choice offered (#1131)`, () => {
@@ -2624,7 +2496,6 @@ describe('whole-move submission checks each pick before a later pick reads it (#
     executor = new ActionExecutor(game);
   });
 
-  // Pick 2's choices read pick 1 as an element, as a step-by-step player always hands them.
   function discardAction() {
     const destinationsRead: unknown[] = [];
     const action = Action.create('discard')
@@ -2649,7 +2520,6 @@ describe('whole-move submission checks each pick before a later pick reads it (#
     }
   });
 
-  // A condition is typed as seeing resolved picks or none: at submit time it gets none, as availability does.
   it('takes a valid whole submission whose condition reads a pick', () => {
     const action = Action.create('discard')
       .chooseElement('card', { elements: () => [...hand.all(Card)] })

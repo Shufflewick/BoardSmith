@@ -1,17 +1,6 @@
-/**
- * The contract that DEFINES `flowBoundaryKey`.
- *
- * These six cases are the specification. The implementation satisfies them, not
- * the other way round. Case 4 in particular is written so that a seat-set
- * comparison — the thing the platform does today — is VISIBLY unable to pass
- * it: `dueSeats` is asserted to be `[1, 2]` on both sides of a real round
- * boundary.
- */
-
 import { describe, it, expect } from 'vitest';
 import { flowBoundaryKey, type BoundaryKeyState } from './boundary-key.js';
-// Imported a SECOND time through the package root on purpose — see the
-// reachability test at the bottom of this file.
+// Imported again through the package root on purpose; see the reachability test at the bottom.
 import { flowBoundaryKey as flowBoundaryKeyFromPackageRoot } from 'boardsmith';
 import { dueSeats, type SeatActivityState } from './seat-activity.js';
 import { createHeadlessSession } from '../../testing/headless-session.js';
@@ -25,13 +14,6 @@ import { succeeded } from '../../session/op-result.test-helper.js';
 
 const twoSeats = { playerCount: 2, seed: 'boundary-key' };
 
-/**
- * The host's whole-game flow state, typed as BOTH structural shapes these tests
- * read it through: `flowBoundaryKey` takes a `BoundaryKeyState`, `dueSeats`
- * takes a `SeatActivityState`, and several cases assert on `currentPlayer`,
- * which only the latter declares. Narrowing to one of the two silently made
- * every `dueSeats(flowOf(...))` call in this file a type error.
- */
 function flowOf(host: { flowState: unknown }): BoundaryKeyState & SeatActivityState {
   return host.flowState as BoundaryKeyState & SeatActivityState;
 }
@@ -57,8 +39,6 @@ describe('flowBoundaryKey', () => {
     expect(first).toBeTypeOf('string');
     expect(first.length).toBeGreaterThan(0);
 
-    // The platform DO, the browser client and the engine all call this on a
-    // flow state that has crossed a structuredClone boundary.
     const overTheWire = structuredClone(flowState);
     expect(flowBoundaryKey(overTheWire)).toBe(first);
   });
@@ -71,7 +51,6 @@ describe('flowBoundaryKey', () => {
     expect(atSeatOne.currentPlayer).toBe(1);
     const keyAtSeatOne = flowBoundaryKey(atSeatOne);
 
-    // A turn in this fixture is two actions, then the seat counter advances.
     await session.send(1, { type: 'action', actionName: 'pass', player: 1, args: {} });
     await session.send(1, { type: 'action', actionName: 'pass', player: 1, args: {} });
 
@@ -88,13 +67,10 @@ describe('flowBoundaryKey', () => {
     const result = await commit(session, 1);
     expect(result.success).toBe(true);
 
-    // The round is still open — seat 2 has not answered.
     const midRound = flowOf(session.host);
     expect(dueSeats(midRound)).toEqual([2]);
     expect(midRound.complete).toBe(false);
 
-    // This is the 16-seat re-notification bug in miniature: if the key moved
-    // here, every seat would be re-stamped and re-notified mid-round.
     expect(flowBoundaryKey(midRound)).toBe(keyAtRoundOpen);
   });
 
@@ -112,9 +88,6 @@ describe('flowBoundaryKey', () => {
     const dueAfter = dueSeats(roundTwo);
     const keyRoundTwo = flowBoundaryKey(roundTwo);
 
-    // Stated explicitly so the failure of set comparison is VISIBLE: the seat
-    // set is byte-identical across a real boundary. Nothing built on it can
-    // see this transition.
     expect(dueBefore).toEqual([1, 2]);
     expect(dueAfter).toEqual([1, 2]);
     expect(dueAfter).toEqual(dueBefore);
@@ -139,20 +112,12 @@ describe('flowBoundaryKey', () => {
     const terminal = flowBoundaryKey(finished);
     expect(terminal).toBeTypeOf('string');
     expect(terminal.length).toBeGreaterThan(0);
-    // Distinct from every in-play key this game ever had.
     expect(inPlayKeys.size).toBeGreaterThan(1);
     expect(inPlayKeys.has(terminal)).toBe(false);
-    // Stable across repeated reads.
     expect(flowBoundaryKey(finished)).toBe(terminal);
     expect(flowBoundaryKey(structuredClone(finished))).toBe(terminal);
 
-    // DISTINGUISHED, not merely different-by-luck. A flow that ran out of
-    // nodes reports an EMPTY `path` — and so does a flow that has not started
-    // yet. Any key that derived the terminal case from position material alone
-    // would collide "game over" with "game not begun", which is the worst
-    // possible pair to confuse. The terminal key must come from `complete`,
-    // not from the path. (This game finished in its last node, so its own path
-    // is where it stopped; the empty-path case is built directly.)
+    // The terminal key must come from `complete`: an unstarted flow also has an empty path.
     const ranOut: BoundaryKeyState = { complete: true, position: { path: [] } };
     expect(flowBoundaryKey(ranOut)).toBe(terminal);
     const notStarted: BoundaryKeyState = { complete: false, position: { path: [] } };
@@ -166,9 +131,6 @@ describe('flowBoundaryKey', () => {
     const midRound = flowOf(session.host);
     const keyBefore = flowBoundaryKey(midRound);
 
-    // Restore a FRESH runner from the mid-round snapshot — what the platform DO
-    // does every time it is evicted. `debugFlowState` is a read-only op: it
-    // rebuilds the runner via runnerFromSnapshot and reports its flow state.
     const restored = succeeded(await executeOp(
       simultaneousRoundsFixtureDefinition,
       twoSeats,
@@ -179,10 +141,7 @@ describe('flowBoundaryKey', () => {
     ));
     expect(restored.success).toBe(true);
 
-    // Byte-identical: a key that changed on restore would re-stamp the round
-    // clock and re-notify every seat on every eviction.
     expect(flowBoundaryKey(restored.snapshot.flowState as BoundaryKeyState)).toBe(keyBefore);
-    // And the restored runner is genuinely mid-round, not re-started.
     expect(dueSeats(restored.snapshot.flowState as SeatActivityState)).toEqual([2]);
   });
 
@@ -199,11 +158,7 @@ describe('flowBoundaryKey', () => {
   });
 
   it('REACHABILITY: resolves from the package root, not just by relative path', () => {
-    // The platform Durable Object and the browser client both reach this via
-    // `import { flowBoundaryKey } from 'boardsmith'`. This milestone has three
-    // times shipped an engine surface that existed, was tested by relative
-    // import, and never reached a consumer because the barrel re-export was
-    // missing. A relative-path test cannot see that; this one can.
+    // Barrel re-exports have gone missing before; only a package-root import catches that.
     expect(flowBoundaryKeyFromPackageRoot).toBe(flowBoundaryKey);
   });
 
@@ -212,7 +167,6 @@ describe('flowBoundaryKey', () => {
     const flowState = flowOf(session.host);
     const key = flowBoundaryKey(flowState);
 
-    // A flow state carrying wholly different game state at the SAME position.
     const withOtherGameState = {
       ...structuredClone(flowState),
       position: {

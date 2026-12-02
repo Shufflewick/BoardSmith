@@ -1,21 +1,3 @@
-/**
- * THE BOARD EACH ASPECT TEMPLATE TEACHES, COMPILED AS A GAME COMPILES IT (#516, #565).
- *
- * `/design-game` copies the `GameTable.vue` block of an aspect template
- * (`src/cli/slash-command/aspects/*.md`) into a new game. A read the board prop
- * contract does not provide, or an import from an entry point that does not
- * export the name, fails that game's `vue-tsc` -- and a check on the template's
- * text cannot see either: `gameView?.isFinished` and `Die3D` from
- * `boardsmith/ui` both passed one. So this extracts each block and compiles it
- * under the tsconfig `boardsmith init` writes, in a sandbox holding what a
- * consumer's install holds, declared peers included (`Die3D` needs `three`).
- *
- * The docs teach boards too. A ```vue block in `docs/*.md` placed right after
- * a `<!-- typecheck: board -->` line (read by `markedDocBlocks`) is compiled
- * the same way (#570): its
- * `props.gameView.settings` read compiled nowhere while `GameViewElement` did
- * not declare the game root's fields.
- */
 import { describe, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,7 +10,6 @@ import { expectCleanCompile } from './vue-tsc-run.test-helper.js';
 const ASPECTS = ['dice', 'hex-grid', 'playing-cards', 'square-grid'] as const;
 const TEMPLATES = import.meta.glob<string>('../cli/slash-command/aspects/*.md', { eager: true, import: 'default' });
 
-/** The one ```vue block of an aspect template: the board a game is given. */
 function aspectBoard(aspect: string): string {
   const text = TEMPLATES[`../cli/slash-command/aspects/${aspect}.md`];
   const blocks = [...text.matchAll(/```vue\n([\s\S]*?)```/g)].map((match) => match[1]);

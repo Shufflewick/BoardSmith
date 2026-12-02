@@ -1,7 +1,4 @@
-// boardsmith runs its pinned tools (eslint, fallow, jscpd) in the author's own Node, so
-// every Node that package.json's `engines.node` admits must be one each pinned tool
-// supports too. eslint 10 dropped Node 23 and anything below 22.13 (#612); without this
-// check, `engines.node` kept admitting Node versions eslint no longer runs on.
+// Pinned tools run in the author's Node, so engines.node must admit only Nodes each tool supports (#612).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -10,11 +7,6 @@ const readJson = (path) => JSON.parse(readFileSync(new URL(path, root), 'utf8'))
 
 const PINNED_TOOLS = ['eslint', 'fallow', 'jscpd'];
 
-/**
- * Whether `version` ([major, minor]) satisfies an engines range made of `||`-joined
- * `^a.b.c` and `>=a[.b[.c]]` terms, the only forms these packages use. Any other form
- * throws, so a tool that adopts one fails here loudly rather than being misread.
- */
 function satisfies([major, minor], range) {
   return range.split('||').some((raw) => {
     const term = raw.trim();

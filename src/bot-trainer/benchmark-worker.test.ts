@@ -1,23 +1,3 @@
-/**
- * #401: `evolve-bot-weights` benchmarks each candidate in a real worker thread,
- * and the worker's entry file has to exist wherever the CLI runs. It did not in
- * either place: from this checkout the worker was asked for as a `.js` file
- * beside the TypeScript sources, and in an installed package the CLI bundle
- * asked for `dist/benchmark-worker.js`, which the build did not emit. Every
- * other test of the evolver fakes the workers, so nothing noticed.
- *
- * So both tests here run the real `boardsmith evolve-bot-weights` as a child
- * process, through `bin/boardsmith.js`, the file both kinds of install start
- * from, and each starts real workers:
- *
- * - from this checkout, where `bin/boardsmith.js` runs the sources under tsx;
- * - from an installed layout (`bin/`, `dist/` and `package.json`, no `.git`),
- *   where it runs the CLI bundle. `dist/` is built here with the options
- *   `boardsmith build` and `boardsmith pack` use, so what runs is what ships.
- *
- * `src/contract/shipped-imports.test.ts` holds the other half: that npm
- * publishes every file that build emits.
- */
 import { describe, it, expect } from 'vitest';
 import { execFile } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -34,18 +14,7 @@ import.meta.glob('./benchmark-worker.ts');
 
 const ENGINE = join(REPO_ROOT, 'src/engine/index.ts');
 
-/**
- * Both seats pick 1 or 2 once, and the higher total wins. Small enough that a
- * benchmark of a few hundred games finishes quickly, and decided by the moves,
- * so every game reaches an outcome.
- *
- * Each seat may pick only a value it holds a card for, in a hand no other seat
- * sees (#697). A bot searching from one seat's view cannot see the other
- * seat's hand, so the engine drops that seat's moves from the search rather
- * than guess them. That works only when the bot's code and the game's elements
- * come from one copy of the engine: with two, the bot does not recognise the
- * game's "this copy cannot know that" error, and every benchmark game crashes.
- */
+// Hidden hands work only when the bot and the game share one engine copy (#697).
 const RULES = `
 import { Game, Player, Piece, Space, Action, eachPlayer, actionStep, type GameOptions } from ${JSON.stringify(ENGINE)};
 import { objectives } from './bot.js';
@@ -105,13 +74,6 @@ const BOT = [
   '',
 ].join('\n');
 
-/**
- * Nim from 21 stones, taking 1 to 3, where taking the last stone wins. Its
- * best moves lie several turns ahead, so a search of a few iterations finds
- * them only some of the time, and an unseeded benchmark's win rate differs
- * from run to run (#699). The objective, a multiple of 4 left, is the winning
- * strategy, so its weight matters.
- */
 const NIM_RULES = `
 import { Game, Player, Action, loop, eachPlayer, actionStep, type GameOptions } from ${JSON.stringify(ENGINE)};
 import { objectives } from './bot.js';
@@ -151,7 +113,6 @@ const NIM_BOT = [
   '',
 ].join('\n');
 
-/** A game project with a bot to evolve: High Card unless other rules are given. */
 function gameProject(rules = RULES, bot = BOT): string {
   const dir = tempTree('bs-benchmark-worker-401-');
   writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'evolve-fixture', backend: 'table' }));
@@ -161,14 +122,7 @@ function gameProject(rules = RULES, bot = BOT): string {
   return dir;
 }
 
-/**
- * BoardSmith as an install lays it out: `package.json`, `bin/`, `src/` and the
- * built `dist/`, with no `.git`, so `bin/boardsmith.js` runs the bundle. `src/`
- * and the packages are this checkout's, since copying them is not what is under
- * test. `dist/` is built from inside it, as `boardsmith pack` builds it in the
- * package it packs. Built here, at the top of the file, where no test timeout
- * applies.
- */
+// Built at the top of the file, where no test timeout applies.
 const INSTALLED = tempTree('bs-benchmark-worker-401-install-');
 mkdirSync(join(INSTALLED, 'bin'));
 copyFileSync(join(REPO_ROOT, 'bin', 'boardsmith.js'), join(INSTALLED, 'bin', 'boardsmith.js'));
@@ -177,11 +131,6 @@ symlinkSync(join(REPO_ROOT, 'src'), join(INSTALLED, 'src'), 'dir');
 symlinkSync(INSTALLED_MODULES, join(INSTALLED, 'node_modules'), 'dir');
 await build(cliBuildOptions(INSTALLED));
 
-/**
- * Run `boardsmith evolve-bot-weights` from `bin` in a fresh project, as a person
- * would (in `cwd`, a fresh High Card project by default), with `--workers 1`
- * and then `flags`. `botTs` is the bot.ts it leaves.
- */
 async function evolveWith(
   bin: string,
   flags: string[] = [],
@@ -207,12 +156,8 @@ async function evolveWith(
   };
 }
 
-/** What a finished evolution whose every benchmark ran in a working worker prints. */
 function expectEvolvedInRealWorkers({ status, output }: { status: number | null; output: string }): void {
-  // A worker that fails to start reports "Benchmark worker crashed"; one that
-  // starts but cannot run its benchmark reports "Benchmark worker error". The
-  // second still lets the evolution finish, scoring the candidate 0, so the
-  // exit code alone would miss it.
+  // A 'Benchmark worker error' still lets the evolution finish, scoring 0, so the exit code alone would miss it.
   expect(output).not.toContain('Benchmark worker');
   expect(status, output).toBe(0);
   expect(output).toContain('Evolution complete');
@@ -230,11 +175,9 @@ describe('evolve-bot-weights benchmarks in real workers, on the engine the game 
 });
 
 describe('evolve-bot-weights --seed is reproducible whatever the worker count (#699)', () => {
-  /** What a seeded run decided: its printed results and the weights it wrote, without the date it ran. */
   async function decided(bin: string, flags: string[]): Promise<string> {
     const run = await evolveWith(bin, flags, gameProject(NIM_RULES, NIM_BOT));
     expectEvolvedInRealWorkers(run);
-    // A run that keeps the original ends at the line naming its temp bot.ts, and prints no "=== Done".
     const results = run.output.slice(run.output.indexOf('=== Evolution Results'), run.output.search(/=== Done|No improvement confirmed, so/));
     return `${results}\n${run.botTs.replace(/^\/\/ Weight Evolution \(.*\):$/m, '')}`;
   }

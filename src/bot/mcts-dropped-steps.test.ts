@@ -1,13 +1,3 @@
-/**
- * A search that throws most of its steps away says so (#669).
- *
- * A step is thrown away when a move the search made changed the game and then
- * failed, which is what happens when a game's flow reads a card the bot's seat
- * cannot see and the game declares no `determinize` sampler. Cribbage cuts its
- * starter that way after the simultaneous discard, and every step of its search
- * was thrown away without a word. In development mode the search now warns,
- * once per search, when at least half of its steps were thrown away.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   Game,
@@ -33,11 +23,6 @@ class Card extends Piece<CutGame> {
 
 class Hand extends Space<CutGame> {}
 
-/**
- * Each seat discards one card from a hand only it can see, at the same time,
- * and then the flow cuts a starter from a deck whose cards nobody can see,
- * reading its rank.
- */
 class CutGame extends Game<CutGame, Player> {
   deck!: Space<CutGame>;
   crib!: Space<CutGame>;
@@ -97,7 +82,6 @@ class CutGame extends Game<CutGame, Player> {
   }
 }
 
-/** Supposes a rank for every card the seat cannot see. */
 const supposeRanks: BotStrategy = {
   determinize: (sandbox) => {
     for (const card of sandbox.all(Card)) {
@@ -127,12 +111,10 @@ async function searchFor(runner: ReturnType<typeof newRunner>, strategy?: BotStr
   return bot.play();
 }
 
-/** The warnings the search gave about thrown-away steps. */
 function droppedStepWarnings(warn: ReturnType<typeof vi.spyOn>): string[] {
   return warn.mock.calls.map((call) => String(call[0])).filter((message) => message.includes('thrown away'));
 }
 
-/** Whether `isDevMode()` answers as a production build does, for one test. */
 const mode = vi.hoisted(() => ({ production: false }));
 
 vi.mock('../utils/dev.js', async (importOriginal) => {
@@ -161,7 +143,6 @@ describe('a search that throws away its steps', () => {
     expect(warnings[0]).toContain('is not known here');
     expect(warnings[0]).toContain('determinize');
     expect(warnings[0]).toContain('docs/bot-system.md');
-    // The bot's own discard grew children here, so it did not fall back to a random move.
     expect(warnings[0]).not.toContain('at random');
   });
 
@@ -212,7 +193,6 @@ describe('a search that throws away its steps', () => {
   });
 });
 
-/** Seat 1 picks `a` or `b`; the game refuses `refused` cleanly, changing nothing. */
 function refusingGame(refused: string[]) {
   return class RefusingGame extends Game<RefusingGame, Player> {
     constructor(options: GameOptions) {
@@ -242,7 +222,6 @@ async function searchRefusing(refused: string[], parallel = 1) {
   return bot.play();
 }
 
-/** The warnings the search gave about choosing its move at random. */
 function randomChoiceWarnings(warn: ReturnType<typeof vi.spyOn>): string[] {
   return warn.mock.calls.map((call) => String(call[0])).filter((message) => message.includes('at random'));
 }

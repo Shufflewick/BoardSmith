@@ -1,18 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A HARNESS WIRED WITH useTableActionWiring CONNECTS ITS BOARD'S HOLDS (#1462).
- *
- * A game's a11y or keyboard test wires a seat with `useTableActionWiring` and
- * mounts its board with an Action Panel. `provideTableActionWiring` publishes
- * what that board and panel inject from the wiring, the holds register among
- * them, so a board's `useActionHolds` greys out the harness's panel and its
- * controller cancels a held draft. Inside a real GameShell, the harness's
- * provide is the nearer one, so the holds go to the harness's wiring.
- *
- * It also reports what the board draws, offers and takes whole to the wiring's
- * board interaction (#1678), as the shell reports its own board to the shell's,
- * so the harness's panel can hand a long pick to the board.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { computed, defineComponent, h, provide, ref, type Ref } from 'vue';
 import { mount, type VueWrapper } from '@vue/test-utils';
@@ -41,7 +27,6 @@ const ReplayBoard = defineComponent({
   },
 });
 
-/** Seat 1 of a live MoveGame table, wired and provided the way build/test.md shows a game's harness. */
 async function harness(): Promise<{ Harness: ReturnType<typeof defineComponent>; wiring: () => TableActionWiring; board: BoardInteraction }> {
   const session = await startTable(MoveGame, 'bs1462');
   const seatState = ref(session.playerState(1)) as Ref<PlayerGameState>;
@@ -105,7 +90,6 @@ describe('a harness wired with useTableActionWiring (#1462)', () => {
     await settle();
     expect(wiring().controller.currentAction.value).toBeNull();
     expect(wiring().controller.holdNotice.value?.reason).toBe(WAIT);
-    // The held action sits in the panel's "not available yet" fold (#1638).
     await wrapper.get('[data-bs-unavailable-toggle]').trigger('click');
     expect(move().attributes('aria-disabled')).toBe('true');
     expect(move().attributes('data-bs-disabled-reason')).toBe(WAIT);

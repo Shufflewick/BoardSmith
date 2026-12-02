@@ -1,24 +1,3 @@
-/**
- * GAMEROOTVIEW IS TIED TO WHAT `Game.toJSON()` WRITES (#615).
- *
- * A board's `gameView` is typed `GameRootView`, written by hand in ui/types.ts,
- * and the engine writes the root in `Game.toJSON()`. These checks are compiled
- * by `boardsmith typecheck`, so a change on either side that the other does not
- * follow fails the type check:
- *
- * - The engine's root is assignable to `GameRootView`: renaming, dropping or
- *   retyping `phase`, `isFinished` or `settings` (or an element field) breaks it.
- * - The root fields the engine adds over `ElementJSON` are exactly the ones
- *   `GameRootView` adds over `GameViewElement`, plus two named exclusions: the
- *   engine's `RestoreOnlyRootField` (#671), and `AnimationEventsRootField`, with
- *   its reason below. A new root field must be added to `GameRootView` or
- *   to an exclusion that says why a board does not read it. Assignability alone cannot catch an addition, and the reverse
- *   assignment is not the contract: a view is a reader's type (optional
- *   attributes, no visibility markers) that nothing hands back to the engine.
- * - Every path that hands a board its root carries a seat's view,
- *   `SeatViewJSON` (#671), the root less the fields redaction removes, so the shells
- *   and the test harness need no cast to type it.
- */
 import { describe, it, expectTypeOf } from 'vitest';
 import type { ComputedRef } from 'vue';
 import type { Game, ElementJSON, RestoreOnlyRootField, SeatViewJSON } from '../engine/index.js';
@@ -32,15 +11,9 @@ import type { useTableSeat } from './composables/useTableSeat.js';
 
 type GameRootJSON = ReturnType<Game['toJSON']>;
 
-/**
- * Ships in a seat's view (its visible events, renumbered for the seat), but a
- * board reads animation events through `useAnimationEvents`, fed from
- * `PlayerGameState.animationEvents`. Declaring it on `GameRootView` would give a
- * board a second place to read the same events.
- */
+// Boards read animation events through useAnimationEvents; declaring it here would give them a second source.
 type AnimationEventsRootField = 'animationEvents';
 
-/** The root fields a root type adds over a plain element, less the ones a board does not read from the root. */
 type BoardRootFields<Root> = Exclude<keyof Root, keyof ElementJSON | RestoreOnlyRootField | AnimationEventsRootField>;
 
 describe('GameRootView and Game.toJSON (#615)', () => {
@@ -82,7 +55,6 @@ describe('GameRootView and Game.toJSON (#615)', () => {
 
 describe("a seat's view and the root (#671)", () => {
   it('names the restore-only fields redaction removes', () => {
-    // Redacting another root field changes RestoreOnlyRootField, and this list with it.
     expectTypeOf<RestoreOnlyRootField>().toEqualTypeOf<'animationEventSeq' | 'animationSeqBySeat' | 'messagesEvicted' | 'messagesEvictedPublic' | 'messagesEvictedTo' | 'messagesShownFrom' | 'pile'>();
   });
 

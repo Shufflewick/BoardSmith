@@ -1,29 +1,14 @@
-/**
- * Vitest `globalSetup` for the reads guard (#1504).
- *
- * `agent-policy verify` runs the tests `vitest run --changed` picks, and vitest picks a test only
- * by what it imports. A check that finds the files it reads by walking a folder imports none of
- * them, so a change to one of them never ran the check, and a merge runs it only when its slice of
- * the suite holds it. That is how #1496 and #1499 broke #236's check and still merged (#1503).
- *
- * `record-reads.mjs` logs each repository file a test's own code reads. After the run, every read
- * of a tracked file that is not among the test's dependencies, as `--changed` computes them, fails
- * the run, naming the test and the files. The test links them with `import.meta.glob`.
- *
- * Watch mode is left alone, as the untracked-file guard leaves it.
- */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, matchesGlob, relative } from 'node:path';
 
-// Reads no glob can link: this one reads every tracked file, and vite cannot load every kind (LICENSE, .gitignore,
-// *.sha256) as a module, so a glob over them breaks `vitest run --changed`. A change to only those waits for its merge slice.
+// Reads every tracked file; vite cannot load all kinds as modules, so a glob over them breaks --changed.
 const UNLINKABLE = new Set(['scripts/check-no-control-bytes.test.mjs']);
 // Files vite cannot load as modules, so no glob can link them: tsconfig.json is JSON with comments.
 const UNLINKABLE_FILES = new Set(['tsconfig.json']);
 
-/** Whether a change to `file` reruns every test, as `forceRerunTriggers` does; picomatch's `dir/**` also matches `dir`. */
+// picomatch's `dir/**` also matches `dir`.
 const rerunsAll = (file, triggers) => triggers.some((glob) => matchesGlob(file, glob) || matchesGlob(file, glob.replace(/\/\*\*$/, '')));
 
 export function setup(project) {

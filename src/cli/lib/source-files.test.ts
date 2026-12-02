@@ -1,8 +1,3 @@
-/**
- * The CLI's one recursive file walk (#1048). Each command used to carry its own,
- * and they disagreed on which folders to skip and how to treat links, so a check
- * could silently miss part of a game.
- */
 import { describe, it, expect } from 'vitest';
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -49,14 +44,12 @@ describe('listFiles', () => {
     expect(rel(dir, listFiles(join(dir, 'real'), { sourceTree: true }))).toEqual(['real/a.ts', 'real/linked.ts']);
   });
 
-  // The build follows a folder link, so a source-tree check that skipped it would miss bundled code (#1112).
   it.each([true, false])('stops on a link to a folder, loops included, when sourceTree is %s', (sourceTree) => {
     const dir = tree(['real/a.ts']);
     symlinkSync(dir, join(dir, 'real', 'loop'));
     expect(() => listFiles(join(dir, 'real'), { sourceTree })).toThrow(`${join(dir, 'real', 'loop')} is a link to a folder`);
   });
 
-  // Outside a source tree every file is wanted, so a link the walk cannot follow would silently drop files (#1048).
   it.each([
     ['a folder', (dir: string) => join(dir, 'outside')],
     ['nothing', (dir: string) => join(dir, 'gone')],

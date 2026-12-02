@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * BOTH SHELLS BIND EXACTLY THE EXPORTED BOARD CONTRACT (#516).
- *
- * Driven on the REAL shells: a board that declares no props receives every
- * prop as an attribute, so what it sees is exactly what the shell bound. The
- * names are compared with the exported types' keys (held equal to them in
- * `board-props.test.ts`), so a prop added to a template and not to the type,
- * or the other way round, fails here.
- */
 import { describe, it, expect, expectTypeOf, afterEach, vi } from 'vitest';
 import { camelize, defineComponent, h, inject, nextTick, useAttrs } from 'vue';
 import { mount, flushPromises } from '@vue/test-utils';
@@ -26,9 +17,7 @@ import {
 import { TABLE_BOARD_PROP_NAMES, WORLD_BOARD_PROP_NAMES } from './board-props.test-helper.js';
 import { REQUEST_HOST_STATE_KEY } from './composables/requestHostState.js';
 
-/** What the board was last handed, by camelCase prop name. Listeners are kept apart. */
 let received: Record<string, unknown> = {};
-/** What the shell provides under REQUEST_HOST_STATE_KEY, read by the board. */
 let requestHostState: (() => void) | null = null;
 
 const AttrsBoard = defineComponent({
@@ -90,12 +79,6 @@ describe('GameShell binds TableBoardProps onto a table board (#516)', () => {
     wrapper.unmount();
   });
 
-  /**
-   * The gating used to be written as template expressions, once for the board
-   * and again for the chrome. Each is now one value from `useTableSeat`, so the
-   * same instance reaches the board, PlayShell, the Action Panel and the
-   * controls menu, live and while the debug panel shows history.
-   */
   function expectOneGatedValue(wrapper: Awaited<ReturnType<typeof tableWithDebugPanel>>['wrapper']) {
     const panel = wrapper.findComponent(ActionPanel);
     const chrome = wrapper.findComponent(PlayShell);
@@ -127,7 +110,6 @@ describe('GameShell binds TableBoardProps onto a table board (#516)', () => {
     expect(received.availableActions).toEqual([]);
     expect(received.disabledActions).toBeUndefined();
     expect(received.canUndo).toBe(false);
-    // The DISPLAYED state: no live flow position superimposed on a past board.
     expect((received.state as { flowState: unknown }).flowState).toBeNull();
     expect(wrapper.findComponent(PlayShell).props('actionMetadata')).toEqual({});
     expectOneGatedValue(wrapper);
@@ -139,8 +121,6 @@ describe('GameShell binds TableBoardProps onto a table board (#516)', () => {
     expect(received.players).toEqual(DEBUG_TABLE_PLAYERS);
     expect(received.myPlayer).toEqual(DEBUG_TABLE_PLAYERS[0]);
 
-    // The board draws the historical gameView and state, so the players it
-    // reads a score off are the snapshot's, not the live seat's.
     const historicalPlayers = DEBUG_TABLE_PLAYERS.map((player) => ({ ...player, score: player.seat * 10 }));
     debugPanel.vm.$emit('time-travel', { view: {}, players: historicalPlayers }, 3, null);
     await nextTick();
@@ -158,7 +138,6 @@ describe('GameShell binds TableBoardProps onto a table board (#516)', () => {
 });
 
 describe('GameShell gates the #player-stats slot like the board (#554)', () => {
-  /** What the slot was last handed, for the viewer's own seat. */
   let statsProps: Record<string, unknown> = {};
   const playerStats = (slotProps: Record<string, unknown>) => {
     if ((slotProps.player as { seat: number }).seat === 1) statsProps = slotProps;
@@ -173,8 +152,6 @@ describe('GameShell gates the #player-stats slot like the board (#554)', () => {
     debugPanel.vm.$emit('time-travel', { view: {}, players: DEBUG_TABLE_PLAYERS }, 3, null);
     await nextTick();
     expect(received.isViewingHistory).toBe(true);
-    // The slot draws from the historical gameView beside these, so a live
-    // isMyTurn or action list would offer a control that commits against the live game.
     expect(statsProps.isMyTurn).toBe(false);
     expect(statsProps.availableActions).toEqual([]);
     expect(statsProps.availableActions).toBe(received.availableActions);
@@ -185,8 +162,6 @@ describe('GameShell gates the #player-stats slot like the board (#554)', () => {
     const { wrapper, debugPanel } = await mountTableWithDebugPanel(AttrsBoard, {}, { 'player-stats': playerStats });
     expect(statsProps.players).toEqual(DEBUG_TABLE_PLAYERS);
 
-    // The snapshot the debug panel is showing carries its own players: a game
-    // that reads a score off them must read the score as it was then.
     const historicalPlayers = DEBUG_TABLE_PLAYERS.map((player) => ({ ...player, score: player.seat * 10 }));
     debugPanel.vm.$emit('time-travel', { view: {}, players: historicalPlayers }, 3, null);
     await nextTick();
@@ -204,8 +179,6 @@ describe('GameShell gates the #player-stats slot like the board (#554)', () => {
     const { wrapper, debugPanel } = await mountTableWithDebugPanel(AttrsBoard, {}, { 'player-stats': playerStats });
     expect(statsProps.player).toEqual(DEBUG_TABLE_PLAYERS[0]);
 
-    // The panel's own player row stays live; the slot draws beside the
-    // historical gameView, so the player it reads a score off is the snapshot's.
     const historicalPlayers = DEBUG_TABLE_PLAYERS.map((player) => ({ ...player, score: player.seat * 10 }));
     debugPanel.vm.$emit('time-travel', { view: {}, players: historicalPlayers }, 3, null);
     await nextTick();
@@ -294,8 +267,6 @@ describe('GameShell exposes the board\'s gated turn and actions (#576)', () => {
     debugPanel.vm.$emit('time-travel', { view: {}, players: DEBUG_TABLE_PLAYERS }, 3, null);
     await nextTick();
     expect(received.isViewingHistory).toBe(true);
-    // The exposed gameView is the historical one, so a live turn or action list
-    // beside it would describe a game the parent is not showing.
     expect(exposed.isMyTurn).toBe(false);
     expect(exposed.availableActions).toEqual([]);
     expect(exposed.availableActions).toBe(received.availableActions);
@@ -317,7 +288,6 @@ describe('GameShell exposes the board\'s gated turn and actions (#576)', () => {
     debugPanel.vm.$emit('time-travel', { view: {}, players: historicalPlayers }, 3, null);
     await nextTick();
     expect(received.isViewingHistory).toBe(true);
-    // Beside the historical gameView, the state and players are the snapshot's.
     expect(exposed.state).toBe(received.state);
     expect(exposed.state?.flowState).toBeNull();
     expect(exposed.players).toEqual(historicalPlayers);
@@ -363,7 +333,6 @@ describe('WorldShell binds WorldBoardProps onto a world board (#516)', () => {
     expect(received.worldName).toBe('Gloamhall Rooms');
     expect(received.phase).toBe('watching');
     expect(received.availableActions).toEqual(['look']);
-    // A world host has no request-state, so the auto-UI offers no Retry there (#1553).
     expect(requestHostState).toBeNull();
     wrapper.unmount();
   });

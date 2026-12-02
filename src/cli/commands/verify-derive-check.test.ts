@@ -32,26 +32,7 @@ import {
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { archiveRulebookSource, designProjectFixtures } from './design-project.test-helper.js';
 
-/**
- * `verify-derive-check.ts` is CHECK-04's mechanical core, MOVED and retargeted onto the closed
- * dual-enumeration verdict set (177.1-02). Every fixture here is a real filesystem temp dir
- * (`fs.mkdtemp`, no mocks) — mirroring the retired blind-derivation module's test suite's own
- * discipline so the moved invariants are visibly the same proofs, just against eight verdicts
- * instead of four.
- */
-
 const __dirname = dirname(fileURLToPath(import.meta.url));
-
-// ===========================================================================================
-// Task 1 — the single record-construction choke point
-// ===========================================================================================
-
-// ===========================================================================================
-// annotationBody / quoteLinesOnly / enumerateDerivedLines — MOVED wholesale from the retired
-// blind-derivation module (177.1-CONTEXT.md decision 6). Direct unit coverage ported here
-// (177.1-07 port-coverage audit) so the decoration-tolerance guarantee stays pinned by name, not
-// only exercised indirectly through buildEnumeratorPayload/verifyDeriveCheckCommand.
-// ===========================================================================================
 
 describe('annotationBody', () => {
   it('strips a leading blockquote marker', () => {
@@ -95,8 +76,6 @@ describe('quoteLinesOnly', () => {
     expect(quotes.some((l) => l.startsWith('Derived (p.'))).toBe(false);
   });
 
-  // 178-01 Task 3 — WR-07 resolved as Option B (178-WR07-DECISION.md): Example (p.N): joins the
-  // deny-list, but seven's real quote line (no citation, bare vocabulary) must stay retained.
   it('strips Example (p.N): lines entirely (178-01, closing WR-07 by Option B)', () => {
     const dropped = quoteLinesOnly('Example (p.1): three READY guards become two');
     expect(dropped).toEqual([]);
@@ -436,10 +415,6 @@ describe('createDeriveCheckRecord', () => {
   });
 });
 
-// ===========================================================================================
-// Task 2 — the atomic upsert-append ledger and the revalidating read path
-// ===========================================================================================
-
 async function hashProject(dir: string): Promise<string> {
   const hash = createHash('sha256');
   const walk = async (current: string, acc: string[]): Promise<string[]> => {
@@ -641,7 +616,6 @@ describe('replaceDeriveCheckVerdicts / recordDeriveCheckVerdicts / readDeriveChe
     const ledgerDir = join(dir, DESIGN_DIR, 'rulebook', '.derive-check');
     expect(new Map([...after].filter(([f]) => !f.startsWith(ledgerDir)))).toEqual(before);
 
-    // No .tmp/partial file survives anywhere in the ledger directory.
     const ledgerDirFiles = await fs.readdir(join(dir, DESIGN_DIR, 'rulebook', '.derive-check'));
     expect(ledgerDirFiles.some((f) => f.endsWith('.tmp'))).toBe(false);
   });
@@ -725,22 +699,6 @@ describe('readDeriveCheckVerdicts — revalidation through createDeriveCheckReco
   });
 });
 
-// ===========================================================================================
-// Task 2 (177.1-03) — reconcileSlice(): the compute pipeline
-// ===========================================================================================
-
-/**
- * Real recorded returns from the 177-22 measurement run (`analysis-run1.json` is this run's
- * ground truth — the closure evidence CHECK-04 was actually measured against), copied into
- * `__fixtures__/177-22-run1-seven/` (not read from `.planning/` at test runtime, per the plan's
- * own instruction). The two reconciler fixtures are hand-amended with an `arithmeticSpec` field
- * that the ORIGINAL recorded run never carried — 177.1-03 Task 1 added `arithmeticSpec` to
- * `reconcile-facts.md` after this run happened, so no live dispatch has ever populated one for
- * this exact corpus. The `arithmeticSpec` values below were derived by hand from the SAME
- * `analyze.mjs` `ARITHMETIC_LINES` hand list this plan's Task 1/2 replace (see that file's
- * comment at line 106), so they encode the identical operand/operation/claimedResult facts —
- * this is a deliberate, disclosed fixture amendment, not a fabricated scenario.
- */
 const FIXTURES_DIR = join(__dirname, '__fixtures__', '177-22-run1-seven');
 // These tests read the fixtures by their paths; this links them to the fixtures, loading nothing (#1416).
 import.meta.glob('./__fixtures__/177-22-run1-seven/*.json');
@@ -777,10 +735,6 @@ describe('reconcileSlice', () => {
     expect(result.classifications[0].lineNumber).toBe(21);
     expect(result.classifications[0].classification).toBe('corroborated-by-composition');
 
-    // The composed fact id is a deterministic sha256 of derivedLineText + operand magnitudes +
-    // operation — matches analysis-run1.json's recorded id ("ccb54c72d6b176e1") regardless of
-    // which specific grounded fact supplied a duplicate magnitude-4 operand, because the id
-    // depends only on magnitude values, never fact identity.
     expect(result.composed).toHaveLength(1);
     expect(result.composed[0].id).toBe('ccb54c72d6b176e1');
     expect(result.composed[0].value).toEqual({ magnitude: 112, unit: 'numbered cards', approximate: false });
@@ -819,8 +773,6 @@ describe('reconcileSlice', () => {
       classification: 'corroborated',
     });
 
-    // The chain-composed fact id matches analysis-run1.json's recorded id ("580cab72645565db"),
-    // a deterministic sha256 of derivedLineText + the chain's own per-step statements.
     expect(result.composed).toHaveLength(1);
     expect(result.composed[0].id).toBe('580cab72645565db');
     expect(result.composed[0].value).toEqual({ magnitude: 7, unit: 'rounds', approximate: false });
@@ -1012,11 +964,6 @@ describe('reconcileSlice', () => {
   });
 
   it('CR-01: two grounded "both" facts sharing identical statement text fail closed (never last-write-wins) for an arithmeticSpec pointing at that statement', () => {
-    // Two DISTINCT "both" claims, deliberately given the SAME `statement` text but grounding to
-    // two DIFFERENT, correctly-validated facts (different quotes, different magnitudes on each
-    // side). Before the fix, `groundedByStatement` silently kept only the LAST-inserted one — an
-    // `arithmeticSpec` naming this shared statement text always resolved to fact #2 (magnitude 9),
-    // never fact #1 (magnitude 4), regardless of which one the reconciler actually intended.
     const enumeratorA: EnumeratorReturn = {
       facts: [
         { statement: 'The first count.', sourceSentence: 'There are 4 widgets in the box.', numericValue: { magnitude: 4, unit: 'widgets', approximate: false } },
@@ -1031,8 +978,6 @@ describe('reconcileSlice', () => {
     };
     const reconciler: ReconcilerReturn = {
       both: [
-        // Both claims deliberately use the SAME `statement` text ("Shared label.") but ground to
-        // two different, genuinely distinct facts via distinct verbatim quotes.
         { statement: 'Shared label.', quotedFromA: 'There are 4 widgets in the box.', quotedFromB: 'There are 4 widgets in the box.' },
         { statement: 'Shared label.', quotedFromA: 'There are 9 gadgets in the crate.', quotedFromB: 'There are 9 gadgets in the crate.' },
       ],
@@ -1064,8 +1009,6 @@ describe('reconcileSlice', () => {
       provenance: null,
     });
 
-    // Two grounded facts (both quotes are genuinely traceable), but the ambiguous statement
-    // means the arithmeticSpec must refuse to resolve it, never silently pick the last one.
     expect(result.grounding.grounded).toHaveLength(2);
     expect(result.composed).toHaveLength(0);
     expect(result.composeAttempts).toHaveLength(1);
@@ -1099,7 +1042,6 @@ describe('reconcileSlice', () => {
       bOnly: [],
       derivedLineProposals: [
         {
-          // Line 5: CORRECT arithmeticSpec — composes successfully.
           lineNumber: 5,
           derivedLineText: sharedText,
           proposedClassification: 'corroborated-by-composition',
@@ -1112,8 +1054,6 @@ describe('reconcileSlice', () => {
           },
         },
         {
-          // Line 12: byte-identical derivedLineText, but a WRONG claimedResult — must be rejected
-          // on its own arithmetic, never inherit line 5's composedFactId via a text-keyed lookup.
           lineNumber: 12,
           derivedLineText: sharedText,
           proposedClassification: 'corroborated-by-composition',
@@ -1146,8 +1086,6 @@ describe('reconcileSlice', () => {
 
     expect(line5.classification).toBe('corroborated-by-composition');
     expect(line12.classification).not.toBe('corroborated-by-composition');
-    // Line 12's own arithmetic was wrong — it must fall through to uncorroborated, never cite
-    // line 5's unrelated composed fact as its own evidence.
     expect(line12.classification).toBe('uncorroborated');
   });
 });
@@ -1172,17 +1110,11 @@ describe('parseSubagentJsonInput', () => {
     expect(message).not.toContain('SyntaxError');
   });
 
-  // 180-01 finding 5 — the live interactive run's real dispatch returns, captured verbatim in
-  // 180-PROOF.md. Both fail `JSON.parse` on the raw bytes; both are transport artifacts of how a
-  // model emits JSON, never injected ledger content, so both must recover WITH a reported repair.
-
-  /** Enumerator B's actual return shape (180-PROOF.md finding 5): the whole object fenced. */
   const ENUMERATOR_B_FENCE_WRAPPED =
     '```json\n' +
     '{"facts":[{"statement":"The deck has 4 colors.","sourceSentence":"Each color has 13 cards."}]}\n' +
     '```';
 
-  /** The reconciler's actual return (180-PROOF.md finding 7): a forbidden-fence prose prefix. */
   const RECONCILER_PROSE_PREFIXED =
     '```json is forbidden, returning raw JSON.\n' +
     '{"both":[],"aOnly":[],"bOnly":[],"derivedLineProposals":[]}';
@@ -1219,10 +1151,6 @@ describe('parseSubagentJsonInput', () => {
   });
 
   it('CR-04 is untouched by this repair: a fence marker INSIDE a field value survives transport repair and is still rejected at record construction', () => {
-    // The document itself is fence-wrapped (a transport artifact) AND, once unwrapped, its `reason`
-    // field legitimately contains the ledger's own begin marker as forged content — proving the
-    // repair only strips the OUTER wrapping fence, never sanitizes field values, and CR-04's
-    // existing choke point (createDeriveCheckRecord) still catches the forged marker downstream.
     const forged =
       '```json\n' +
       JSON.stringify({
@@ -1234,16 +1162,12 @@ describe('parseSubagentJsonInput', () => {
       }) +
       '\n```';
     const { value, repairs } = parseSubagentJsonInput(forged, '--reconciler', '/tmp/forged.json');
-    expect(repairs).toHaveLength(1); // the outer fence WAS stripped
+    expect(repairs).toHaveLength(1);
     expect(() => createDeriveCheckRecord(value as Parameters<typeof createDeriveCheckRecord>[0])).toThrow(
       /reason.*ledger fence marker/s,
     );
   });
 });
-
-// ===========================================================================================
-// Task 3 (177.1-03) — verifyDeriveRecordCommand: retargeted onto reconcileSlice
-// ===========================================================================================
 
 describe('verifyDeriveRecordCommand', () => {
   let dir: string;
@@ -1252,12 +1176,6 @@ describe('verifyDeriveRecordCommand', () => {
     dir = tempTree('bs-verify-derive-record-');
   });
 
-  /**
-   * Builds a project with quote-verified provenance (mirrors `verify-enumerate.test.ts`'s own
-   * `QuoteVerifiedProvenance` fixture setup) plus a rulebook slice file at `slicePath`, so a
-   * `contradicted`/`uncorroborated` proposal is not downgraded to `quote-unverified` — needed to
-   * exercise the "contradicted classification never sets process.exitCode" behavior bullet.
-   */
   async function setupProvenanceProject(slicePath: string, sliceText: string): Promise<string> {
     const project = join(dir, 'project');
     await archiveRulebookSource(project);
@@ -1356,10 +1274,8 @@ describe('verifyDeriveRecordCommand', () => {
     };
 
     const enumeratorAPath = await writeJson('a.json', enumeratorA);
-    // Enumerator B's real transport shape (180-PROOF.md finding 5): the object fenced.
     const enumeratorBPath = join(dir, 'b.json');
     await fs.writeFile(enumeratorBPath, '```json\n' + JSON.stringify(enumeratorA) + '\n```');
-    // The reconciler's real transport shape (180-PROOF.md finding 7): a forbidden-fence prose prefix.
     const reconcilerPath = join(dir, 'reconcile.json');
     await fs.writeFile(
       reconcilerPath,
@@ -1522,9 +1438,6 @@ describe('verifyDeriveRecordCommand', () => {
   });
 
   it('CR-04: --slice-path escaping rulebook/ (path traversal) is rejected BEFORE any read, never reads an arbitrary local file', async () => {
-    // A secret file OUTSIDE the project's rulebook/ dir entirely, at the project root — proves
-    // this is rejected before `fs.readFile` is ever reached, not merely that a nonexistent path
-    // fails.
     const project = join(dir, 'project');
     await fs.mkdir(join(project, DESIGN_DIR, 'rulebook'), { recursive: true });
     await fs.writeFile(join(project, 'secret.txt'), 'do not leak this');
@@ -1545,7 +1458,6 @@ describe('verifyDeriveRecordCommand', () => {
     expect(message).toContain('rulebook');
     expect(message).not.toContain('do not leak this');
 
-    // A deeper traversal escaping the project directory entirely is rejected the same way.
     let message2 = '';
     try {
       await verifyDeriveRecordCommand({
@@ -1671,10 +1583,6 @@ describe('verifyDeriveRecordCommand', () => {
     expect(process.exitCode).toBe(before);
   });
 });
-
-// ===========================================================================================
-// Task 1 (177.1-04) — verifyDeriveCheckCommand: the read/report surface
-// ===========================================================================================
 
 describe('verifyDeriveCheckCommand', () => {
   let dir: string;
@@ -1820,9 +1728,6 @@ describe('verifyDeriveCheckCommand', () => {
   });
 
   it('reports payloadError, never a silently-skipped slice, when buildEnumeratorPayload throws', async () => {
-    // The payload's own "Slice: <path>" line carries an unremovable annotation-family citation —
-    // buildEnumeratorPayload's construction-site backstop throws, and this command must report
-    // that as payloadError, never dispatch it, and never drop the slice from the report.
     const slicePath = 'rulebook/Derived (p.1) note.md';
     const project = await makeProject({
       [slicePath]: 'Card numbers range from 1 to 7.\n\nDerived (p.2): There are 7 unique numbers.\n',
@@ -1835,16 +1740,8 @@ describe('verifyDeriveCheckCommand', () => {
     expect(result.slices[0].payloadError).toContain(slicePath);
   });
 
-  // -----------------------------------------------------------------------------------------
-  // 178-01 Task 3 — fixture slices copied verbatim from the three reference games (behavior
-  // spec: "buildEnumeratorPayload does not throw on any of the three reference games' slices
-  // after this change"), including seven's real line 6 quote. Zero-behavior-change proof for the
-  // Example addition, run through the REAL product path (verifyDeriveCheckCommand ->
-  // buildEnumeratorPayload), not a reimplementation.
-  // -----------------------------------------------------------------------------------------
   describe('no payloadError on fixture slices copied from the three reference games (178-01 Task 3)', () => {
     it('seven — line 6\'s real quote line ("example: 5, 5, 5") never throws and is retained in the payload', async () => {
-      // Copied verbatim from seven/rulebook/01-definitions-and-components.md lines 1-12.
       const sevenFixture = [
         'p.1, Sets and Runs:',
         'A set is three or more cards of the same number.',

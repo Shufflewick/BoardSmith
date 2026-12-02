@@ -1,16 +1,3 @@
-/**
- * Issue #160: a hand-built view fixture can write a player attribute as
- * `{ seat }` and never be caught.
- *
- * The engine serializes a player-valued attribute as
- * `{ __playerRef, seat, color, name }` — `__playerRef` is what makes it
- * deserializable. Boards typically read only `seat`, so the short form renders
- * identically and the fixture drifts from what production actually sends with
- * nothing failing.
- *
- * `assertViewFixtureShape` refuses the short form loudly. It is internal:
- * `diffPlayerViews` runs it on every view it is handed.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -110,7 +97,6 @@ class Seating extends Piece<SeatingGame> {
   host!: { seat: number; name: string };
 }
 
-/** A game attribute shaped like a player reference, but a plain record the game owns (#1181). */
 class SeatingGame extends Game<SeatingGame, Player> {
   constructor(options: GameOptions) {
     super(options);

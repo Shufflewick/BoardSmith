@@ -14,11 +14,6 @@ import.meta.glob('/src/cli/commands/{dev,evolve-bot-weights,simulate,validate}.t
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-/**
- * Minimal fixture gameDefinition — only the fields deriveManifest reads
- * (the seat range, the world block, `bot` and `persistence`) are meaningful;
- * the rest satisfy the type.
- */
 function makeGameDefinition(minPlayers: number, maxPlayers: number): GameDefinition {
   return {
     gameClass: class FixtureGame extends Game<FixtureGame, Player> {},
@@ -28,8 +23,6 @@ function makeGameDefinition(minPlayers: number, maxPlayers: number): GameDefinit
   };
 }
 
-/** A world game's compiled definition: a world block with its own seat count,
- *  and NO table roster (#171 / ShufflewickPub #354). */
 function makeWorldDefinition(maxPlayers = 40): GameDefinition {
   return {
     gameClass: class FixtureWorld extends Game<FixtureWorld, Player> {},
@@ -38,20 +31,8 @@ function makeWorldDefinition(maxPlayers = 40): GameDefinition {
   };
 }
 
-/**
- * A game's version comes from package.json and nowhere else, so every call
- * has to be handed one. This is the "it is stated correctly" case; the tests
- * that matter about versions state their own.
- */
 const PKG = { name: 'fixture', version: '1.0.0' };
 
-/**
- * `deriveManifest` under the ordinary stamp: a stated version, the current
- * engine, and no world UI. The tests that are ABOUT one of those three
- * arguments (the version suite, the world-UI suite) still call `deriveManifest`
- * directly, so an explicit call in this file always means "this argument is the
- * subject".
- */
 function derive(
   config: Record<string, unknown>,
   gameDefinition: GameDefinition = makeGameDefinition(2, 4),
@@ -85,10 +66,7 @@ describe('deriveManifest', () => {
   });
 
   it('carries the round-policy blocks through the config spread untouched', () => {
-    // `roundDeadline`/`idleAction` are platform POLICY rather than capabilities:
-    // the platform reads them straight out of manifest.json, so the spread is
-    // the whole transport. If a future manifest allowlist ever replaces the
-    // spread, this is the test that catches the drop.
+    // The platform reads these straight from manifest.json, so the spread is their whole transport.
     const config = {
       name: 'fixture',
       idleAction: { name: 'pass' },
@@ -102,7 +80,6 @@ describe('deriveManifest', () => {
   });
 
   it('resolves the capability set, and does NOT leave the fields it was resolved from beside it', () => {
-    // The whole point of #171: one object, and nothing to read instead of it.
     const manifest = derive(
       { name: 'fixture' },
       { ...makeGameDefinition(2, 4), persistence: true },
@@ -170,7 +147,7 @@ describe('deriveManifest', () => {
     ['a select with no default', { type: 'select', label: 'Side', choices: [{ value: 'a', label: 'A' }] }, /"default"/],
     ['a text option', { type: 'text', label: 'Name' }, /type "text"/],
   ])('refuses to publish %s, which the platform cannot carry (#992)', (_, option, problem) => {
-    // The code types cannot express these shapes, so they come from untyped boardsmith.json.
+    // Types cannot express these shapes, so they come from untyped boardsmith.json.
     const config = { name: 'fixture', playerOptions: [{ id: 'odd', ...option }] };
     expect(() => derive(config)).toThrow(/Player option "odd"/);
     expect(() => derive(config)).toThrow(problem);
@@ -236,9 +213,6 @@ describe('deriveManifest', () => {
   });
 
   it('refuses a declaration the compiled rules contradict', () => {
-    // The manifest says table; the rules export a world. Both directions are
-    // refused rather than resolved by a precedence rule — picking a winner
-    // would ship the mistake.
     expect(() => derive({ name: 'fixture' }, makeWorldDefinition())).toThrow(/"backend": "table"/);
     expect(() =>
       deriveManifest(
@@ -291,8 +265,6 @@ describe('deriveManifest', () => {
   });
 
   it('refuses an engineRevision in boardsmith.json, which only the building BoardSmith stamps', () => {
-    // A hand-edited value could claim an older revision than the bundle was
-    // built against and defeat the platform's skew check.
     expect(() => derive({ name: 'fixture', engineRevision: 99 }, makeGameDefinition(2, 2)))
       .toThrow(/Unknown key 'engineRevision'/);
   });
@@ -319,9 +291,6 @@ describe('deriveManifest', () => {
   });
 
   it('throws an actionable error when a TABLE game lacks minPlayers/maxPlayers', () => {
-    // minPlayers/maxPlayers are optional on GameDefinition — a TABLE game that
-    // never declared them must fail the BUILD with the fix, not publish a
-    // bundle whose playerCount silently serialized to nothing.
     const gameDefinition = { gameType: 'fixture' } as unknown as GameDefinition;
 
     expect(() => derive({ name: 'fixture' }, gameDefinition))
@@ -329,13 +298,6 @@ describe('deriveManifest', () => {
   });
 });
 
-/**
- * ShufflewickPub #354: A WORLD-ONLY BUNDLE HAS NO TABLE, and the manifest has
- * to be able to say so. `playerCount` used to be derived unconditionally, so
- * deleting it from a world game's config did nothing — the next build stamped
- * it straight back, and the game page led with a Start button for a table the
- * game was never written to play.
- */
 describe('deriveManifest — a world-only bundle', () => {
   const worldConfig = { name: 'fixture', displayName: 'Fixture', backend: 'world' };
 
@@ -362,21 +324,11 @@ describe('deriveManifest — a world-only bundle', () => {
   });
 
   it('derives world.maxPlayers from the compiled rules, the number the runtime enforces', () => {
-    // Two hand-written copies of a world's capacity is one too many: only the
-    // manifest's was ever checked at publish, and only the code's was ever
-    // enforced at run time.
     expect(deriveWorld(worldConfig, makeWorldDefinition(200)).world).toEqual({
       maxPlayers: 200,
       stateVersion: 0,
     });
   });
-
-  // ── #194: the compatibility promise only the author can make ──────────────
-  //
-  // The platform refuses an upgrade between two versions whose `stateVersion`
-  // differs, and reads it off the MANIFEST. A world author declares it beside
-  // the seat count, in the compiled rules, and the build derives it -- the
-  // same single-source rule #171 applied to capacity, for the same reason.
 
   it('derives world.stateVersion from the compiled rules', () => {
     const definition = { ...makeWorldDefinition(12), world: { ...makeWorldDefinition(12).world!, stateVersion: 3 } };
@@ -387,9 +339,6 @@ describe('deriveManifest — a world-only bundle', () => {
   });
 
   it('a world that declares none is version 0, written down rather than implied', () => {
-    // An absent declaration and an explicit zero produce the SAME manifest, so
-    // "absent means 0" is a fact of the bytes and not a convention each reader
-    // has to re-implement.
     const explicit = { ...makeWorldDefinition(12), world: { ...makeWorldDefinition(12).world!, stateVersion: 0 } };
     expect(deriveWorld(worldConfig, makeWorldDefinition(12)).world).toEqual(
       deriveWorld(worldConfig, explicit as GameDefinition).world,
@@ -401,9 +350,6 @@ describe('deriveManifest — a world-only bundle', () => {
   });
 
   it('names the version a declared migration reads, so a platform can decide from the manifest', () => {
-    // A platform decides whether an upgrade may go ahead before it loads any
-    // bundle: all it has then is the manifest, and this one number is the whole
-    // of what it needs. The hook stays in the rules, where the elements are.
     const world = { ...makeWorldDefinition(12).world!, stateVersion: 2, migration: { from: 1, partition: () => {} } };
     expect(deriveWorld(worldConfig, { ...makeWorldDefinition(12), world } as GameDefinition).world).toEqual({
       maxPlayers: 12,
@@ -446,17 +392,6 @@ describe('deriveManifest — a world-only bundle', () => {
   });
 });
 
-/**
- * WHERE A GAME'S VERSION COMES FROM (ShufflewickPub #240).
- *
- * package.json, and nowhere else. It is what `boardsmith publish` already
- * sends to the platform (publish.ts reads `pkg.version` and refuses without
- * it), so it is the number the platform pins a release under; a manifest
- * derived from anything else can only disagree with it. The build used to
- * take the version from boardsmith.json and fall back to the literal
- * '1.0.0' when that key was absent, which shipped eleven games in the
- * catalogue labelled as a version they were not.
- */
 describe('deriveManifest - the game version', () => {
   it('takes the version from package.json', () => {
     const manifest = deriveManifest(
@@ -511,8 +446,6 @@ describe('deriveManifest - the game version', () => {
   });
 
   it('refuses a boardsmith.json that declares a version of its own, even a matching one', () => {
-    // Two places to state a version is one place too many: the copy that is
-    // not read drifts, and nothing notices until a release is labelled wrong.
     expect(() =>
       deriveManifest(
         { name: 'fixture', backend: 'table', version: '1.1.12' },
@@ -525,12 +458,6 @@ describe('deriveManifest - the game version', () => {
   });
 });
 
-// WR-02, #391: `.boardsmith` is a SHARED directory (pack tarballs, the scratch
-// directory, chunk worktrees, the other runs' build directories). Every command
-// that bundles the rules builds into a directory of its own run (#543) and
-// removes only that, never the shared parent. A command that runs once and ends
-// goes through `withCommandBuildDir`, which also removes the directory when a
-// signal stops the run; dev holds its own until its teardown removes it.
 describe('command build directories (WR-02, #391)', () => {
   const madeBy = {
     build: 'withCommandBuildDir',
@@ -544,14 +471,11 @@ describe('command build directories (WR-02, #391)', () => {
 
     it(`${command} builds into its own subdirectory of .boardsmith`, () => {
       expect(src).toContain(`${maker}(cwd, '${command}'`);
-      // The shared parent must never be a command's directory.
       expect(src).not.toMatch(/join\(cwd, '\.boardsmith'\)/);
     });
 
     it(`${command} only removes its own build directory`, () => {
       const rmTargets = [...src.matchAll(/rmSync\(([^,)]+)/g)].map((m) => m[1].trim());
-      // build also deletes its own output folder, behind emptyBuildOutputDir's guard (#842).
-      // validate's test listing uses a scratch folder in the OS temp root, never under .boardsmith (#1091).
       const extra: Record<string, string> = { build: 'outDir', validate: 'scratch' };
       const own = ['tempDir', 'viteCacheDir', ...(extra[command] ? [extra[command]] : [])];
       expect(rmTargets.filter((target) => !own.includes(target))).toEqual([]);
@@ -559,22 +483,6 @@ describe('command build directories (WR-02, #391)', () => {
   }
 });
 
-/**
- * THE WORLD UI FLAG IS GONE (BoardSmith #170).
- *
- * It said whether the build had produced a world surface, so a host could
- * choose between mounting the bundle's own and showing a generic one. #170
- * makes the entry ALWAYS emitted for a world project, which is what
- * ShufflewickPub #128 actually needed: a host reading "no world.html" as "this
- * game ships no world UI" cannot tell that apart from a UI that failed to
- * deploy, and answers a broken publish with a surface that looks deliberate.
- *
- * A constant-true flag is worse than no flag -- it invites a branch on a
- * question with one answer -- so the field went with the branch. Declaring
- * "backend": "world" IS the claim that a surface is there, a bundle that has
- * none is refused, and `uiUrl === null` now means the publish is broken
- * (ShufflewickPub #357).
- */
 describe('deriveManifest — the world surface', () => {
   const worldConfig = { name: 'fixture', displayName: 'Fixture', backend: 'world' };
   const worldDef = makeWorldDefinition();
@@ -586,15 +494,10 @@ describe('deriveManifest — the world surface', () => {
     });
 
   it('emits the world block with its seat count and NO ui flag', () => {
-    // The flag would be constant-true, and a constant-true flag invites a
-    // branch on a question with one answer.
     expect(derive(true).world).toEqual({ maxPlayers: 40, stateVersion: 0 });
   });
 
   it('refuses a world backend that built no world surface, rather than recording its absence', () => {
-    // This is what replaced `world.ui: false`. There is no manifest that says
-    // "a world with no surface" any more, which is what lets the platform read
-    // `uiUrl === null` as "the publish is broken" and nothing else (#357).
     expect(() => derive(false)).toThrow(/world\.html/);
   });
 
@@ -635,15 +538,6 @@ describe('deriveManifest — the world surface', () => {
 });
 
 
-/**
- * BoardSmith #168: a project may have either UI entry point, or both.
- *
- * Naming an input that does not exist fails the build with rollup's
- * `UNRESOLVED_ENTRY` and a stack trace, which is not a sentence anybody can act
- * on. The world direction was the one that broke: `world.html` was named only
- * when it existed, but `index.html` was assumed always to, so the first
- * world-only project ever scaffolded could not be built at all.
- */
 describe('resolveUiBuild — which surfaces a project has (#168)', () => {
   it('leaves a table game on Vite\'s own default input, unchanged', () => {
     expect(resolveUiBuild('/game', true, false)).toEqual({ surfaces: '' });
@@ -664,16 +558,6 @@ describe('resolveUiBuild — which surfaces a project has (#168)', () => {
   });
 });
 
-/**
- * Where `--out-dir` points (#239).
- *
- * `build` carried the same defect `pack` was reported for: `join(cwd, outDir)`
- * appends an absolute `--out-dir` to the project root. `build` was the worse
- * half of the pair, because Vite resolves an absolute `outDir` correctly on its
- * own -- so `build --out-dir /tmp/out` put the rules and UI bundles in
- * `/tmp/out` and the manifest and `public/` copy in `<project>/tmp/out`,
- * splitting one bundle across two directories.
- */
 describe('buildOutputDir', () => {
   it('honours an absolute --out-dir', () => {
     expect(buildOutputDir('/game', '/tmp/out')).toBe('/tmp/out');

@@ -1,9 +1,3 @@
-/**
- * The `boardsmith/eslint-plugin` barrel — what a game's eslint.config.js
- * actually imports. The individual rules are tested in ./rules/*.test.ts; what
- * is tested here is the wiring, because a rule that exists but is not exported
- * or not enabled by the recommended config protects nobody.
- */
 import { describe, it, expect } from 'vitest';
 import { Linter } from 'eslint';
 import tseslintParser from '@typescript-eslint/parser';
@@ -12,7 +6,6 @@ import { enabledRules } from './enabled-rules.test-helper.js';
 
 const { rules, configs } = plugin;
 
-/** Every rule the plugin ships, by its public name. */
 const RULE_NAMES = [
   'no-network',
   'no-filesystem',
@@ -25,7 +18,6 @@ const RULE_NAMES = [
   'no-engine-field-shadow',
 ];
 
-/** The recommended config's block that applies to every file. */
 const recommended = () => configs.recommended[0];
 
 describe('plugin metadata', () => {
@@ -41,8 +33,6 @@ describe('rules export', () => {
   });
 
   it('declares every rule a problem, not a stylistic suggestion', () => {
-    // These encode hard engine constraints (determinism, sandboxing), so a
-    // violation is a defect rather than a preference.
     for (const [name, rule] of Object.entries(rules)) {
       expect(rule.meta!.type, `${name} is not typed 'problem'`).toBe('problem');
     }
@@ -61,13 +51,11 @@ describe('recommended config', () => {
   });
 
   it('registers the plugin under the boardsmith namespace', () => {
-    // Flat config takes an OBJECT here, not the ESLint 8 string array; getting
-    // this wrong makes every `boardsmith/*` rule reference unresolvable.
+    // Flat config takes an object here, not ESLint 8's string array; otherwise no boardsmith/* rule resolves.
     expect(recommended().plugins?.boardsmith).toBe(plugin);
   });
 
   it('turns on every rule the plugin ships', () => {
-    // A rule that exists but is not in `recommended` silently protects nobody.
     expect(Object.keys(recommended().rules).sort())
       .toEqual(RULE_NAMES.map((name) => `boardsmith/${name}`).sort());
   });
@@ -107,7 +95,6 @@ describe('rule groups (#534)', () => {
 });
 
 describe('end-to-end through ESLint', () => {
-  /** Lints source with the recommended config, exactly as a game project would. */
   const lint = (code: string) =>
     new Linter().verify(code, [
       { languageOptions: { parser: tseslintParser, parserOptions: { ecmaVersion: 'latest', sourceType: 'module' } } },

@@ -1,12 +1,3 @@
-/**
- * WHERE A GAME SAYS A CHOICE SITS (#1439).
- *
- * `group` on `chooseFrom` and `chooseElement` puts each choice under a category
- * path, the way `.group()` places an action (#228): a list of labels, outermost
- * first, `[]` for the top level. It arranges buttons and decides nothing about
- * the rules, so which choices are offered, why one is disabled and what the
- * server accepts stay as they were.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Action, actionStep } from '../index.js';
 import { formatChoiceCandidates, formatElementCandidates, type AnnotatedCandidate } from '../element/pick-candidates.js';
@@ -37,7 +28,6 @@ function makeGame(group: (unit: string) => string[] = groupOf): ArmyGame {
   return game;
 }
 
-/** The recruit pick's choices as the wire carries them to seat 1. */
 function offeredUnits(game: ArmyGame) {
   const player = game.getPlayer(1)!;
   const selection = game.getAction('recruit')!.selections[0] as ChoiceSelection;
@@ -68,7 +58,7 @@ describe('group on chooseFrom', () => {
   });
 
   it('refuses group on a multiSelect or orderedList pick, which the panel cannot drill into', () => {
-    // A type error too; cast so the run-time refusal, which a forwarded count reaches, is what is tested.
+    // Also a type error; cast so the run-time refusal a forwarded count reaches is what is tested.
     expect(() => Action.create<ArmyGame>('x').chooseFrom('unit', { choices: UNITS, group: groupOf, multiSelect: 2 } as never))
       .toThrow(/chooseFrom\('unit'\) declares group with multiSelect/);
     expect(() => Action.create<ArmyGame>('x').chooseFrom('unit', { choices: UNITS, group: groupOf, orderedList: 2 } as never))

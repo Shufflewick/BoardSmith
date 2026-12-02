@@ -6,7 +6,6 @@ const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex');
 const ascii = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, 'latin1'));
 
 describe('sha256', () => {
-  // FIPS 180-2, Appendix B.
   it('matches the published one-block vector ("abc")', () => {
     expect(hex(sha256(ascii('abc'))))
       .toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
@@ -22,8 +21,7 @@ describe('sha256', () => {
       .toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   });
 
-  // Every length across the padding boundaries (55/56/64 bytes and their
-  // multiples), checked against Node's own SHA-256.
+  // Covers the padding boundaries (55/56/64 bytes and their multiples).
   it('agrees with node:crypto for every length from 0 to 300 bytes', () => {
     for (let length = 0; length <= 300; length += 1) {
       const message = new Uint8Array(length);

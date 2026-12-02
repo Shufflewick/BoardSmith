@@ -1,7 +1,3 @@
-/**
- * The reader behind test-step-check's hand-built shell context finding (#453): a test that
- * provides, by hand, a key only one shell provides.
- */
 import { describe, it, expect } from 'vitest';
 import { GAME_CONTEXT_KEYS, PLAY_CONTEXT_KEY_NAMES } from '../../ui/composables/useGameContext.js';
 import { findHandBuiltShellContext, ONE_SHELL_CONTEXT_FIELDS } from './test-step-shell-context.js';

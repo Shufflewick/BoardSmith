@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A GAME'S OWN PLAYER PREFERENCES, SAVED PER GAME IN THE BROWSER (#1440).
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { definePlayerPreferences } from './player-preferences.js';
 

@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The State tab's search box actually filters the tree (#153).
- *
- * The box shipped bound to a ref nothing read, so typing in it changed nothing
- * on screen and told the reader their term matched nothing. These drive the box
- * through the panel's own binding, the way a reader does.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -33,7 +26,6 @@ function mountPanel() {
   return wrapper;
 }
 
-/** Type into the State tab's search box the way a reader would. */
 async function search(wrapper: ReturnType<typeof mountPanel>, query: string) {
   const input = wrapper.get('.state-search .search-input');
   await input.setValue(query);

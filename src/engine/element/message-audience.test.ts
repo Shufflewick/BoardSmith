@@ -1,24 +1,3 @@
-/**
- * `game.messageTo()` — a per-seat log channel, enforced on the SERVER.
- *
- * The requirement it exists for: an RPG where a character perceives something
- * the other players must not learn. The shell's log itself is always rendered
- * and cannot be turned off by a game, so the only sound way to keep a fact
- * private is for the unaddressed seat's payload never to contain it.
- *
- * That makes the leak paths the real subject here, not the happy path. A seat's
- * state reaches the client through TWO independent routes, and BOTH carried
- * every message before this existed:
- *
- *   1. `toJSONForPlayer()` — `messages` rides in from `toJSON()` on the game
- *      ROOT, which is visible to every player, so the element-visibility pass
- *      never touched it.
- *   2. `getFormattedMessages()` via `createPlayerView` → `PlayerGameState`.
- *
- * If either regresses, a UI that "hides" the message is hiding data the wrong
- * player's browser already holds — strictly worse than not offering the feature.
- * So these tests assert absence from the payload, never absence from the render.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Space } from '../index.js';
 import { createPlayerView, createSnapshot, createSeatSnapshot } from '../utils/snapshot.js';
@@ -37,21 +16,6 @@ function newGame(playerCount = 3): LogGame {
   return game;
 }
 
-/**
- * Raw message texts in the SNAPSHOT payload a given seat actually receives.
- *
- * The log is not part of `toJSONForPlayer` — it is a snapshot sibling
- * (`GameStateSnapshot.messageLog`), audience-filtered by `createSnapshot`'s
- * `forSeat` path. This helper reads that, so it tracks the surface that really
- * ships rather than a field that used to exist.
- *
- * It THROWS rather than defaulting when the field is missing, deliberately. The
- * predecessor of this helper read `toJSONForPlayer(seat).messages` and coalesced
- * a missing field to `[]` — so when the log later moved off that payload, every
- * "seat X must not see this" assertion would have passed against an array that
- * was empty for the wrong reason. A leak guard that cannot tell "correctly
- * withheld" from "I am reading nothing at all" is not a guard.
- */
 const payloadMessages = (game: LogGame, seat: number | null): string[] => {
   const snapshot = createSeatSnapshot(game, 'LogGame', undefined, { forSeat: seat, reseed: 'sandbox' });
   if (snapshot.messageLog === undefined) {
@@ -83,8 +47,6 @@ describe('messageTo: what each seat receives', () => {
       'The round begins',
       'You hear footsteps to the north.',
     ]);
-    // The unaddressed seats must not merely fail to RENDER it — they must not
-    // have it. This is the assertion the whole feature rests on.
     expect(payloadMessages(game, 0)).toEqual(['The round begins']);
     expect(payloadMessages(game, 2)).toEqual(['The round begins']);
   });
@@ -125,8 +87,6 @@ describe('messageTo: what each seat receives', () => {
 });
 
 describe('messageTo: the second payload path (createPlayerView)', () => {
-  // buildPlayerState feeds GameShell's log from here, so a filter applied only
-  // in toJSONForPlayer would still ship the secret down this route.
   it('scopes createPlayerView messages to the receiving seat', () => {
     const game = newGame();
     game.message('Public line');
@@ -140,8 +100,7 @@ describe('messageTo: the second payload path (createPlayerView)', () => {
 
 describe('messageTo: the log itself stays whole', () => {
   it('keeps every message in game.messages, unfiltered', () => {
-    // Checkpoints and undo restore from this array. Filtering it would destroy
-    // other seats' history on the next restore.
+    // Checkpoints and undo restore from this array; filtering it would destroy other seats' history.
     const game = newGame();
     game.message('Public');
     game.messageTo(1, 'Private');
@@ -155,9 +114,6 @@ describe('messageTo: the log itself stays whole', () => {
     const game = newGame();
     game.messageTo(1, 'Private');
 
-    // The log travels beside the tree now, so a faithful round-trip has to carry
-    // both. An UNFILTERED snapshot is the only correct thing to persist — see
-    // GameStateSnapshot.messageLog.
     const snapshot = JSON.parse(JSON.stringify(createSnapshot(game, 'LogGame'))) as ReturnType<
       typeof createSnapshot
     >;
@@ -170,9 +126,6 @@ describe('messageTo: the log itself stays whole', () => {
   });
 
   it('restores an EMPTY log, never a stale one, when a tree arrives without it', () => {
-    // Restoring a tree into an instance that already holds messages must not
-    // graft the old history onto the new state. Empty is honest; stale is
-    // history corruption that reads as a working log.
     const game = newGame();
     game.message('From the first game');
 

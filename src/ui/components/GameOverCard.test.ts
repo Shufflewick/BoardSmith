@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameOverCard unit tests — Phase 100, Plan 06 [TDD]
- *
- * Behaviors under test:
- *   1. With winnerSeats=[1] and players=[{seat:0},{seat:1}], the card names
- *      the winner from seat 1.
- *   2. With winnerSeats=[] (dev-mode degrade), the card renders "Game Over"
- *      with no winner names.
- *   3. The only control is Close (#902: no New Game or Rematch).
- */
 
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
@@ -80,7 +70,6 @@ describe('GameOverCard — winner glyph contrast ink (F-17 / LIBX-03)', () => {
     });
     const ini = wrapper.find('.ini');
     const style = ini.attributes('style') ?? '';
-    // contrastInk('#000080') -> white ink, applied inline (overrides --bsg-bg).
     expect(style.replace(/\s/g, '')).toMatch(/color:(#fff|#ffffff|rgb\(255,255,255\))/i);
   });
 
@@ -122,23 +111,12 @@ describe('GameOverCard — structure', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Phase 157 (D10/ENDGAME-01): draw vs unknown labeling, no-winner-token
-// invariant, and the dismiss affordance (close button + Escape).
-//
-// PROC-01: these are written against CURRENT source and must RED for the
-// reason a player would report — "it said Game Over but it was a draw",
-// "nothing happens when I press Escape / there is no way to close it".
-// ---------------------------------------------------------------------------
 describe('GameOverCard — draw vs unknown labeling (D10)', () => {
   it('labels a genuine draw "Draw" when isDraw=true and winnerSeats=[]', () => {
     const wrapper = mount(GameOverCard, {
       props: { winnerSeats: [], players: PLAYERS, isDraw: true },
     });
 
-    // Pre-fix: the component has no isDraw prop at all — Vue silently drops
-    // the extra prop and titleText falls back to the current "Game Over"
-    // behavior. This must read "Draw", not "Game Over".
     expect(wrapper.find('#game-over-title').text()).toBe('Draw');
   });
 
@@ -155,8 +133,6 @@ describe('GameOverCard — draw vs unknown labeling (D10)', () => {
       props: { winnerSeats: [], players: PLAYERS, isDraw: false },
     });
 
-    // Negative control: this must already pass today (no regression) and
-    // must keep passing post-fix — proves the fix doesn't flip degrade to "Draw".
     expect(wrapper.find('#game-over-title').text()).toBe('Game Over');
   });
 
@@ -175,7 +151,6 @@ describe('GameOverCard — dismiss affordance (D10)', () => {
       props: { winnerSeats: [], players: PLAYERS },
     });
 
-    // Pre-fix: no close control exists at all.
     expect(wrapper.find('[aria-label="Close"]').exists()).toBe(true);
   });
 
@@ -199,7 +174,6 @@ describe('GameOverCard — dismiss affordance (D10)', () => {
       await closeControl.trigger('click');
     }
 
-    // Pre-fix: no close control → nothing ever emits 'dismiss'.
     expect(wrapper.emitted('dismiss')).toBeTruthy();
   });
 
@@ -210,18 +184,10 @@ describe('GameOverCard — dismiss affordance (D10)', () => {
 
     await wrapper.find('.game-over-card').trigger('keydown', { key: 'Escape' });
 
-    // Pre-fix: useFocusTrap is configured with escapeToClose:false, so Escape
-    // is swallowed and no 'dismiss' is ever emitted (the doc comment says so
-    // explicitly: "Escape does NOT close").
     expect(wrapper.emitted('dismiss')).toBeTruthy();
   });
 });
 
-// ---------------------------------------------------------------------------
-// Task 3 — adversarial: the dev-WS degrade must NEVER fabricate "Draw" from a
-// bare empty winnerSeats array. Proves the empty-array-is-not-a-draw
-// invariant survives the fix (isDraw is the only thing that can produce "Draw").
-// ---------------------------------------------------------------------------
 describe('GameOverCard — adversarial: degrade never fakes a draw (D10)', () => {
   it('renders exactly "Game Over" (never "Draw") when isDraw=false and winnerSeats=[]', () => {
     const wrapper = mount(GameOverCard, {
@@ -241,8 +207,6 @@ describe('GameOverCard — adversarial: degrade never fakes a draw (D10)', () =>
 });
 
 describe('GameOverCard — A11Y-07 modal semantics', () => {
-  // Per WAI-ARIA APG, aria-modal belongs on the role="dialog" element, not the
-  // scrim (which has no role) — corrected in 157-REVIEW.
   it('has aria-modal="true" on the role="dialog" element', () => {
     const wrapper = mount(GameOverCard, {
       props: { winnerSeats: [], players: PLAYERS },

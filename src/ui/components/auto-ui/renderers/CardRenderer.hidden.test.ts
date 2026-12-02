@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * CardRenderer on a hidden placeholder from a real per-seat view (#491).
- *
- * The engine marks a card the seat cannot see with `attributes.__hidden`. The
- * renderer must treat that card as hidden: show it as a back, and never draw
- * an overlay face image or stats for it.
- */
 import { describe, it, expect } from 'vitest';
 import { computed } from 'vue';
 import { mount } from '@vue/test-utils';

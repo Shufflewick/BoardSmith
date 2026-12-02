@@ -4,11 +4,6 @@ import { join } from 'node:path';
 import { templateScan, type JscpdReport } from './template-dupes.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * #596: jscpd reports clone PAIRS with line ranges into `.vue` blocks. The
- * gate keys them by the text of both instances, read from the source, and
- * leaves script blocks to fallow, which already scans them.
- */
 describe('templateScan', () => {
   function tree(): string {
     const dir = tempTree('bs-template-scan-');

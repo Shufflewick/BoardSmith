@@ -20,10 +20,6 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { scratchDir } from '../lib/project-paths.js';
 import { commandBuildDirs } from '../lib/command-build-dirs.test-helper.js';
 
-/**
- * Every simulation worker thread started in this file: the mode it plays in and how many games
- * it was handed, and how many have stopped. The tests count work, never time it.
- */
 const workerLog = vi.hoisted(() => ({ slices: [] as Array<{ mode: string; games: number }>, started: 0, exited: 0 }));
 vi.mock('node:worker_threads', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:worker_threads')>();
@@ -38,13 +34,8 @@ vi.mock('node:worker_threads', async (importOriginal) => {
   }
   return { ...real, Worker: CountedWorker };
 });
-/** The games each worker of `mode` started since the last call was handed; forgets every worker started so far. */
 const takeSlices = (mode = 'production') => workerLog.slices.splice(0).filter((s) => s.mode === mode).map((s) => s.games);
 
-/**
- * A bundle of the score project (see `simulate-project.test-helper.ts`), built while the file is
- * collected (#363), for the tests that call the runner directly.
- */
 const shardProject = scoreProject();
 const shardRules = await loadSimulation(shardProject, join(shardProject, 'src', 'rules'), tempTree('boardsmith-simulate-shards-'), undefined);
 
@@ -219,8 +210,7 @@ describe('resolveSimulationGameOptions (issue 141)', () => {
   });
 });
 
-// --players is checked against the game's declared range, so after the rules are bundled. That
-// run happens here, where no test timeout applies (#1127).
+// --players is checked after the rules are bundled; that run is here, where no test timeout applies (#1127).
 const playersProject = tempTree('boardsmith-simulate-players-');
 writeFileSync(join(playersProject, 'boardsmith.json'), JSON.stringify({ name: 'fixture' }));
 mkdirSync(join(playersProject, 'src', 'rules'), { recursive: true });
@@ -235,9 +225,6 @@ describe('simulateCommand', () => {
   beforeEach(() => {
     originalCwd = process.cwd();
     originalExitCode = process.exitCode;
-    // A minimal fixture project: valid boardsmith.json + a stub rules/index.ts.
-    // simulateCommand's --games validation runs (and returns) before it ever
-    // bundles rulesIndexPath, so the stub file's contents don't matter.
     projectDir = tempTree('boardsmith-simulate-cli-');
     writeFileSync(join(projectDir, 'boardsmith.json'), JSON.stringify({ name: 'fixture' }));
     mkdirSync(join(projectDir, 'src', 'rules'), { recursive: true });
@@ -275,19 +262,10 @@ describe('simulateCommand', () => {
   });
 });
 
-/**
- * #391: simulate bundles the rules into its own build directory and removes
- * only that. `.boardsmith/` also holds the scratch directory and the chunk
- * worktrees of a parallel build, which simulate did not make.
- *
- * Both runs happen while the file is collected, where no test timeout applies,
- * because each bundles the rules (#363, #417). The tests assert what they left.
- */
 const deadEndFixture = resolve(dirname(fileURLToPath(import.meta.url)), 'simulate.fixture.ts');
-// These tests run the fixture by its path; this links them to it, loading nothing (#1415).
+// These tests run the fixture by path; this links them to it, loading nothing (#1415).
 import.meta.glob('./simulate.fixture.ts');
 
-/** A project whose rules module is `rules`, already holding a scratch file and a chunk worktree. */
 function projectWithAuthorFiles(rules: string): { dir: string; expectAuthorFilesKept: () => void } {
   const dir = tempTree('boardsmith-simulate-391-');
   writeFileSync(
@@ -312,7 +290,6 @@ function projectWithAuthorFiles(rules: string): { dir: string; expectAuthorFiles
   };
 }
 
-/** Runs simulate from inside `dir`, then restores the cwd and exit code. Returns what it threw, if anything. */
 async function simulateIn(dir: string, options: Parameters<typeof simulateCommand>[0]): Promise<unknown> {
   const originalCwd = process.cwd();
   const originalExitCode = process.exitCode;
@@ -355,16 +332,8 @@ describe('simulateCommand leaves the rest of .boardsmith alone (#391)', () => {
   });
 });
 
-/**
- * #556: the command end to end. A project's own policies come from its
- * `src/sim/index.ts`, bundled with its rules; every run reports per player
- * count; and a run with an unfinished game prints the failure and its replay
- * command, exits 1, and prints no statistics. Each run bundles the rules, so
- * both run while the file is collected (#363).
- */
 const simIndex = resolve(dirname(fileURLToPath(import.meta.url)), '../../sim/index.ts');
 
-/** Runs simulate in `dir`, returning everything it printed and the exit code it set. */
 async function simulateOutput(dir: string, options: Parameters<typeof simulateCommand>[0]): Promise<{ output: string; exitCode: unknown }> {
   const originalCwd = process.cwd();
   const originalExitCode = process.exitCode;
@@ -410,8 +379,7 @@ describe('boardsmith simulate reports per player count (#556)', () => {
     const { run, games, report } = JSON.parse(greedyRun.output);
     expect(run).toMatchObject({ seed: 'greedy', gamesPerCount: 3, players: [3, 4], policies: ['biggest'] });
     expect(games).toEqual([]);
-    // Every seat adds 3 and the loop checks the total of 12 after each full round: two rounds of
-    // three seats, or one of four.
+    // Every seat adds 3 and the total of 12 is checked after each full round: two rounds of three, or one of four.
     expect(report.map((r: { players: number; games: number; length: { mean: number; min: number; max: number } }) =>
       [r.players, r.games, r.length.mean, r.length.min, r.length.max])).toEqual([
       [3, 3, 6, 6, 6],
@@ -424,15 +392,10 @@ describe('boardsmith simulate reports per player count (#556)', () => {
     expect(failingRun.output).toMatch(/Game \d+ stuck \(seed fails-3-\d\) after \d+ action\(s\)\./);
     expect(failingRun.output).toContain('Replay: boardsmith simulate --replay fails-3-');
     expect(failingRun.output).not.toMatch(/Win share|Ties|Length/);
-    // Only failing games are listed.
     expect(failingRun.output).not.toMatch(/complete after/);
   });
 });
 
-/**
- * #1552: simulated seats get the colours boardsmith.json's colorPalette declares, as a host gives
- * them, so a game that refuses a colour its palette lacks plays at every seat count.
- */
 const paletteProject = tempTree('boardsmith-simulate-palette-');
 const palette = ['#E74C3C', '#3498DB', '#27AE60', '#E67E22'];
 writeFileSync(join(paletteProject, 'boardsmith.json'), JSON.stringify({
@@ -458,11 +421,6 @@ describe('boardsmith simulate seats players in the project\'s colorPalette (#155
   });
 });
 
-/**
- * #556: a game's author metrics reach every output of `boardsmith simulate`
- * with nothing but `gameDefinition.metrics` declared. Each run bundles the
- * rules, so they run while the file is collected (#363).
- */
 const metricsProject = projectWithAuthorFiles(
   [
     `import { ScoreGame, scoreMetrics } from ${JSON.stringify(deadEndFixture)};`,
@@ -521,11 +479,6 @@ describe("boardsmith simulate reports the game's author metrics (#556)", () => {
   });
 });
 
-/**
- * #556: a run's games are always played on worker threads, each importing the same bundle and
- * playing a round-robin share, combined in game order, so the result is the same whatever the
- * worker count.
- */
 describe('--jobs: games played on worker threads (#556)', () => {
   it('gives the same result for any worker count, dealing the games round-robin', async () => {
     const random = new SeededRandom('jobs-property');
@@ -547,12 +500,10 @@ describe('--jobs: games played on worker threads (#556)', () => {
       const count = Math.min(jobs, games);
       expect(takeSlices()).toEqual(Array.from({ length: count }, (_, w) => Math.ceil((games - w) / count)));
     }
-    // Every worker has stopped by the time its run returns.
     expect(workerLog.exited).toBe(workerLog.started);
   }, 120_000);
 
   it('stops a worker still playing when another fails, and says why', async () => {
-    // A stand-in bundle: its first game fails at once, and its second never ends.
     const dir = tempTree('boardsmith-simulate-stuck-worker-');
     const bundlePath = join(dir, 'bundle.mjs');
     writeFileSync(
@@ -575,10 +526,6 @@ describe('--jobs: games played on worker threads (#556)', () => {
   }, 60_000);
 });
 
-/**
- * #556: `--compare` and `--jobs` end to end. Each run bundles the rules, so they all run while
- * the file is collected (#363); the slices each run started are taken right after it.
- */
 const scoreDir = scoreProject();
 takeSlices();
 const jobsOne = await simulateOutput(scoreDir, { games: '5', seed: 'jobs', json: true, jobs: '1' });
@@ -607,7 +554,6 @@ describe('boardsmith simulate --jobs (#556)', () => {
   it('prints byte-identical --json whatever the worker count', () => {
     expect(jobsOne.exitCode, jobsOne.output).toBe(0);
     expect(jobsThree.output).toBe(jobsOne.output);
-    // Ten games (five at each of 2 and 3 players): one worker, or three dealt round-robin.
     expect(jobsOneSlices).toEqual([10]);
     expect(jobsThreeSlices).toEqual([4, 3, 3]);
   });
@@ -637,12 +583,10 @@ describe('boardsmith simulate --jobs (#556)', () => {
     expect(failingInWorker.output).toMatch(/^Game 0 stuck \(seed w-2-0\).*\n {2}Action 'add' rejected the move .*, chosen by policy 'random': .*\(a score of \d+ is over the limit of 4\)/m);
     expect(failingInWorker.output).toContain('Replay: boardsmith simulate --replay w-2-0 --players 2 --game-option limit=4');
     expect(failingInWorker.output).not.toMatch(/Replay: .*limit=100/);
-    // Two variants, each on two workers playing one game.
     expect(failingInWorkerSlices).toEqual([1, 1, 1, 1]);
   });
 });
 
-/** Each variant's game lengths at the first player count: mean, min and max. */
 const lengths = (output: string) =>
   JSON.parse(output).variants.map((v: { report: Array<{ length: { mean: number; min: number; max: number } }> }) => {
     const { mean, min, max } = v.report[0].length;
@@ -655,7 +599,6 @@ describe('boardsmith simulate --compare (#556)', () => {
     const { variants } = JSON.parse(comparePolicy.output);
     expect(variants.map((v: { label: string }) => v.label)).toEqual(['policy=random', 'policy=biggest']);
     expect(variants[0].report).toEqual(JSON.parse(plainRandom.output).report);
-    // biggest adds 3 every move: two rounds of two seats reach 6.
     expect(lengths(comparePolicy.output)[1]).toEqual([4, 4, 4]);
   });
 

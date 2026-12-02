@@ -1,13 +1,8 @@
 // @vitest-environment jsdom
-/**
- * What the smoke walk reads off the page in one look (#461, #462, #464). The walk runs these in
- * Chromium over a locator's matches; here they run over the same markup in jsdom.
- */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { clickArrived, clickReached, guardClicks, numberToEnter, pageControls, pageDialogs } from './browser-smoke-page.js';
 
-// jsdom lays nothing out, so it has no `checkVisibility` and no `innerText`: here every element
-// is visible, and its text as laid out is its text.
+// jsdom lays nothing out and has no checkVisibility or innerText, so every element counts as visible here
 beforeAll(() => {
   Element.prototype.checkVisibility = () => true;
   Object.defineProperty(HTMLElement.prototype, 'innerText', {
@@ -183,7 +178,6 @@ describe('guardClicks and clickReached: what a pointed click reached (#468)', ()
     dispatchClick(other);
     expect(pressed).toBe(0);
     expect(clickReached()).toBe('other');
-    // The guard is gone with its answer: the page sees its clicks again.
     dispatchClick(other);
     expect(pressed).toBe(1);
   });

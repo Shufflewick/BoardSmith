@@ -1,12 +1,3 @@
-/**
- * `boardsmith dev --preset` SETS UP EACH SEAT (#1544).
- *
- * A preset's `players` set each seat's colour, bot and player options,
- * including which seat holds an exclusive option, and a preset seat the
- * platform's lobby would refuse is refused when the game loads. Spawned
- * through the real CLI, so the road under test is the rules' presets,
- * boardsmith.json, load, flags, host and lobby message.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +6,7 @@ import { devProject, spawnDev } from './dev-project.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { createDevHostClient } from '../../client/dev-host-client.js';
 
-// Each run bundles the project's rules and starts Vite. A hang guard, not a budget.
+// Each run bundles the rules and starts Vite. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
 
 const ROLE = { id: 'role', type: 'exclusive', label: 'Sheriff', default: 'last', choices: [{ value: 'sheriff', label: 'Sheriff' }] };
@@ -25,7 +16,6 @@ const PALETTE = [
   { id: 'grey', hex: '#95a5a6', label: 'Grey' },
 ];
 
-/** A scaffolded table project with an exclusive `role` option, a palette and `presets` in its gameDefinition. */
 async function projectWithPresets(presets: string): Promise<string> {
   const cwd = await devProject(false);
   const rules = join(cwd, 'src', 'rules', 'index.ts');
@@ -42,7 +32,6 @@ async function projectWithPresets(presets: string): Promise<string> {
 type Seat = { seat: number; bot: boolean; playerOptions: Record<string, unknown> };
 type Started = { view: { state: { players: Array<{ seat: number; color: string }> } } };
 
-/** The first game a page is sent from `boardsmith dev` run in `cwd` with `flags`, and the lobby's seats once it started. */
 async function tableOf(cwd: string, flags: string[]): Promise<{ started: Started; seats: Seat[]; output: string }> {
   const port = await freePort();
   const run = spawnDev(cwd, port, flags);
@@ -66,7 +55,7 @@ async function tableOf(cwd: string, flags: string[]): Promise<{ started: Started
     const started = await firstGame;
     const lobby = await client.getLobby();
     client.close();
-    // The wire's seat carries `bot` and `playerOptions`, which the client's reply type leaves out.
+    // The wire's seat carries bot and playerOptions, which the client's reply type leaves out.
     return { started, seats: lobby.seats as unknown as Seat[], output: run.output() };
   } finally {
     run.child.kill('SIGINT');

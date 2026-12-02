@@ -7,15 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { INGEST_PRE_COMMIT_HOOK, ingestHookState, installIngestHook } from './ingest-hook.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * The hook is the fourteenth mechanism tried for ingest synthesis and the first that the model
- * does not choose. Thirteen instruction-shaped attempts were all skipped on live runs. See
- * ingest-hook.ts for the full history.
- *
- * These tests pin the properties that make it safe to install unconditionally: no-op before
- * slices exist, idempotent, never fatal, and never clobbering a designer's own hook.
- */
-
 const BOARDSMITH_BIN = fileURLToPath(new URL('../../../bin/boardsmith.js', import.meta.url));
 
 let dir: string;
@@ -35,7 +26,6 @@ async function gitProject(): Promise<string> {
   return p;
 }
 
-/** What installIngestHook did: `installed`, or the state of the hook it left alone. */
 async function installOutcome(p: string): Promise<string> {
   const outcome = await installIngestHook(p);
   return outcome.result === 'skipped' ? outcome.hook.state : outcome.result;
@@ -47,7 +37,6 @@ const indexWith = (body: string) =>
 const staged = (p: string) => git(p, 'diff --cached --name-only').split('\n').filter(Boolean);
 const unstaged = (p: string) => git(p, 'diff --name-only').split('\n').filter(Boolean);
 
-/** A project whose `npx --no-install boardsmith` is this checkout, with slices already committed. */
 async function projectWithSlices(): Promise<{ p: string; rulebook: string }> {
   const p = tempTree('bs-ingest-staging-');
   execSync('git init', { cwd: p, stdio: 'ignore' });
@@ -68,15 +57,11 @@ async function projectWithSlices(): Promise<{ p: string; rulebook: string }> {
   return { p, rulebook };
 }
 
-// Each commit runs the hook, which starts this checkout's CLI: slow one-time setup, made here
-// where no test timeout applies (#1626). The staging tests read what the commits left.
+// Each commit runs the hook, which starts the CLI: slow setup, done here where no test timeout applies (#1626).
 const touchedAndUntouched = await projectWithSlices();
 {
   const { p, rulebook } = touchedAndUntouched;
-  // The designer's own unfinished work in a slice ingest-gaps has no reason to rewrite.
   await fs.writeFile(join(rulebook, '03-scoring.md'), 'Scoring.\nWork in progress.\n');
-  // A gap marker (rewrites INDEX.md) and a presentation-only Derived line (relabels the slice),
-  // in a slice whose name has a space; neither is staged by the designer.
   await fs.writeFile(
     join(rulebook, '02 combat.md'),
     'Combat.\nNamed-but-undefined (p.4): flanking\nDerived (p.4): the heading is set in a serif face\n',
@@ -102,8 +87,7 @@ describe('installIngestHook', () => {
     expect(await installOutcome(p)).toBe('installed');
     const hookPath = join(p, '.git', 'hooks', 'pre-commit');
     const stat = await fs.stat(hookPath);
-    // Must be executable or git silently ignores it — a hook that never runs is worse than
-    // none, because it looks like coverage.
+    // Git silently ignores a hook that is not executable.
     expect(stat.mode & 0o111).toBeGreaterThan(0);
     expect(await fs.readFile(hookPath, 'utf-8')).toContain('BoardSmith ingest synthesis');
   });
@@ -212,7 +196,6 @@ describe('installIngestHook', () => {
 
     const hook = await ingestHookState(p);
     expect(hook.state).toBe('git-failed');
-    // Git's own words, without the command that produced them or a closing full stop the message adds its own after.
     expect(hook.state === 'git-failed' && hook.reason).toMatch(/^fatal: not a git repository.*[^.]$/);
     expect(await installOutcome(p)).toBe('git-failed');
   });
@@ -366,7 +349,6 @@ describe('the hook script itself', () => {
     await installIngestHook(p);
     await fs.writeFile(join(p, 'README.md'), '# x\n');
     execSync('git add -A', { cwd: p, stdio: 'ignore' });
-    // No rulebook/ at all: the hook must be a silent no-op, not an error.
     expect(() =>
       execSync('git -c user.email=t@t -c user.name=t commit -m scaffold', {
         cwd: p,
@@ -393,8 +375,6 @@ describe('the hook script itself', () => {
     await fs.writeFile(join(p, DESIGN_DIR, 'rulebook', 'INDEX.md'), '# Index\n\n## Open Rules Gaps\n\n_None._\n');
     await fs.writeFile(join(p, DESIGN_DIR, 'rulebook', '01-x.md'), 'Named-but-undefined (p.1): thing\n');
     execSync('git add -A', { cwd: p, stdio: 'ignore' });
-    // No node_modules and --no-install means npx cannot resolve boardsmith here. The commit must
-    // still succeed: a game project must never become uncommittable because of this hook.
     expect(() =>
       execSync('git -c user.email=t@t -c user.name=t commit -m slices', {
         cwd: p,
@@ -404,9 +384,6 @@ describe('the hook script itself', () => {
   });
 
   it('excludes INDEX.md and the visual survey when detecting slices', () => {
-    // Both are in rulebook/ but neither is a transcription slice. Treating INDEX.md as one would
-    // make the hook fire on the scaffold commit; treating 00-visual-survey.md as one would fire
-    // it on a project whose transcription never ran.
     expect(INGEST_PRE_COMMIT_HOOK).toContain("grep -v 'INDEX.md$'");
     expect(INGEST_PRE_COMMIT_HOOK).toContain("grep -v '00-visual-survey.md$'");
   });
@@ -418,7 +395,6 @@ describe('the hook script itself', () => {
       expect(committed.sort()).toEqual(
         [`${DESIGN_DIR}/rulebook/02 combat.md`, `${DESIGN_DIR}/rulebook/INDEX.md`, 'src/game.ts'].sort(),
       );
-      // The relabel landed in the committed slice, not left dirty beside it.
       expect(git(p, `show "HEAD:${DESIGN_DIR}/rulebook/02 combat.md"`)).toContain('Visual (p.4):');
       expect(unstaged(p)).toEqual([`${DESIGN_DIR}/rulebook/03-scoring.md`]);
       expect(staged(p)).toEqual([]);

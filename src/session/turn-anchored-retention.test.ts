@@ -1,18 +1,3 @@
-/**
- * #504: CHECKPOINT RETENTION IS BOUNDED BY DEFAULT, BACK TO THE TURN START.
- *
- * Each per-action checkpoint is a full copy of the element tree. Retaining all
- * of them made a saved game grow by one tree per action for its whole life, so
- * every long game walked toward its host's state budget and each game set
- * `checkpoints: { max }` by hand. The default now keeps checkpoints back to the
- * oldest point any seat's undo can still restore (the start of the current
- * action-step frame) and drops everything older. `max` stays as an optional
- * hard cap. `boardsmith dev` and debug sessions keep the full history, because
- * time travel reads it.
- *
- * Driven through `executeOp`, the path a host runs, with no debug flag: what a
- * hosted table gets.
- */
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -45,10 +30,6 @@ const SEATS = 3;
 class Token extends BaseCard<ShortTurnGame> {}
 class Board extends Space<ShortTurnGame> {}
 
-/**
- * Three seats, each turn exactly three `step` actions by one seat, forever. A
- * board of tokens makes each checkpoint cost a measurable tree.
- */
 class ShortTurnGame extends Game<ShortTurnGame, Player> {
   steps = 0;
 
@@ -91,12 +72,10 @@ async function start(def: GameDefinitionLike, host?: ExecuteOpHostOptions): Prom
   return { snapshot: result.snapshot, views: result.playerViews };
 }
 
-/** The seat whose turn it is in `table`. */
 function currentSeat(table: Table): number {
   return table.snapshot.flowState!.currentPlayer as number;
 }
 
-/** Actions the current seat has taken this turn. */
 function moveCountOf(table: Table): number {
   return table.snapshot.flowState!.moveCount as number;
 }
@@ -139,17 +118,15 @@ describe('#504: turn-anchored checkpoint retention', () => {
       const history = table.snapshot.actionHistory.length;
       const turnStart = history - moveCountOf(table);
       const window = table.snapshot.actionCheckpoints!;
-      // Exactly the range undo can reach: the turn start up to now.
       expect(window.baseIndex).toBe(turnStart);
       expect(window.entries).toHaveLength(history - turnStart + 1);
-      // And the seat whose turn it is is offered its undo whenever it has acted.
       expect(canUndo(table, currentSeat(table))).toBe(moveCountOf(table) > 0);
     }
     expect(table.snapshot.actionHistory).toHaveLength(500);
   });
 
   it('every seat can still undo its own turn after 500 actions', async () => {
-    // 500 actions leaves seat 2 two actions into its turn (500 = 166 * 3 + 2).
+    // 500 actions leaves seat 2 two actions into its turn (500 = 166 * 3 + 2)
     let table = await play(shortTurns, 500);
     const seat = currentSeat(table);
     expect(moveCountOf(table)).toBe(2);
@@ -159,8 +136,6 @@ describe('#504: turn-anchored checkpoint retention', () => {
     expect(table.snapshot.actionHistory).toHaveLength(498);
     expect(currentSeat(table)).toBe(seat);
 
-    // Finish that turn, then each seat in turn takes one action of its own
-    // turn and takes it back.
     for (let i = 0; i < ACTIONS_PER_TURN; i++) table = await step(shortTurns, table);
     for (let turn = 0; turn < SEATS; turn++) {
       const acting = currentSeat(table);
@@ -172,7 +147,6 @@ describe('#504: turn-anchored checkpoint retention', () => {
       );
       table = { snapshot: back.snapshot, views: back.playerViews };
       expect(table.snapshot.actionHistory).toHaveLength(before);
-      // Move on to the next seat.
       for (let i = 0; i < ACTIONS_PER_TURN; i++) table = await step(shortTurns, table);
     }
   });
@@ -180,22 +154,18 @@ describe('#504: turn-anchored checkpoint retention', () => {
   it('the saved game stops growing with the action count', async () => {
     const short = (await play(shortTurns, 30)).snapshot.actionCheckpoints!;
     const long = (await play(shortTurns, 300)).snapshot.actionCheckpoints!;
-    // Both are at the same point in a turn (30 and 300 are whole rounds), so
-    // the retained windows hold the same number of trees. The bytes differ only
-    // by the digits of the larger counters inside each checkpoint.
+    // 30 and 300 are whole rounds, so the windows hold equal trees and differ only by counter digits
     expect(long.entries).toHaveLength(short.entries.length);
     expect(JSON.stringify(long).length).toBeLessThan(JSON.stringify(short).length * 1.01);
   });
 
   it('a turn longer than `max` is still capped by it', async () => {
     const capped: GameDefinitionLike = { ...shortTurns, gameType: 'short-turns-capped', checkpoints: { max: 2 } };
-    // Two actions into a turn: the turn start is three checkpoints back.
     const table = await play(capped, 2);
     expect(moveCountOf(table)).toBe(2);
     const window = table.snapshot.actionCheckpoints!;
     expect(window.entries).toHaveLength(2);
     expect(window.baseIndex).toBe(1);
-    // So the undo that needs the turn start is not offered, and is refused.
     const seat = currentSeat(table);
     expect(canUndo(table, seat)).toBe(false);
     const undo = await executeOp(capped, options, table.snapshot, null, { type: 'undo', player: seat });
@@ -234,10 +204,6 @@ describe('#504: turn-anchored checkpoint retention', () => {
   });
 
   it('a simultaneous step keeps the whole step: seat A undoes, then seat B undoes', async () => {
-    // Undo in a simultaneous step restores the start of the asking seat's
-    // trailing run, which is never before the step's start. The window keeps
-    // from the step's start and drops the turns before it, so each undo in
-    // turn finds its checkpoint.
     let table = await startTwoSeats(simultaneous);
     table = await act(simultaneous, table, 'prepare');
     table = await act(simultaneous, table, 'prepare');
@@ -245,7 +211,6 @@ describe('#504: turn-anchored checkpoint retention', () => {
     table = await order(table, 1);
     table = await order(table, 1);
     const window = table.snapshot.actionCheckpoints!;
-    // The step starts at action 2: the checkpoints at 0 and 1 are gone.
     expect(window.baseIndex).toBe(2);
     expect(window.entries).toHaveLength(4);
 
@@ -257,8 +222,6 @@ describe('#504: turn-anchored checkpoint retention', () => {
 
   it("a turnScope: 'continue' run keeps the whole turn across re-entered steps", async () => {
     let table = await startTwoSeats(continuedTurns);
-    // Seat 1 ends its turn at once; seat 2 takes three steps, each in a newly
-    // entered action step that continues the same turn.
     table = await act(continuedTurns, table, 'end');
     for (let i = 0; i < 3; i++) table = await act(continuedTurns, table, 'step');
     expect(currentSeat(table)).toBe(2);
@@ -274,7 +237,6 @@ describe('#504: turn-anchored checkpoint retention', () => {
 });
 
 describe('#680: the window starts after the last point undo cannot cross', () => {
-  /** The refusal `seat` gets when it asks to undo in `table`. */
   async function refusedUndo(def: GameDefinitionLike, table: Table, seat: number): Promise<string> {
     const result = await executeOp(def, options2, table.snapshot, null, { type: 'undo', player: seat });
     expect(result.success).toBe(false);
@@ -291,13 +253,11 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
     expect(currentSeat(table)).toBe(1);
     expect(moveCountOf(table)).toBe(4);
     const window = table.snapshot.actionCheckpoints!;
-    // The commit is action 2, so no undo restores anything before action 3.
     expect(window.baseIndex).toBe(3);
     expect(window.entries).toHaveLength(2);
     expect(canUndo(table, 1)).toBe(false);
     expect(await refusedUndo(commitTurns, table, 1)).toMatch(/commit is marked notUndoable/);
 
-    // The next turn's undo reaches its own start.
     table = await actAll(commitTurns, table, ['end', 'step', 'step']);
     expect(currentSeat(table)).toBe(2);
     expect(table.snapshot.actionCheckpoints!.baseIndex).toBe(5);
@@ -312,7 +272,6 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
     expect(currentSeat(table)).toBe(1);
     expect(moveCountOf(table)).toBe(3);
     const window = table.snapshot.actionCheckpoints!;
-    // The irreversible execute ran after action 1, so the window starts at 2.
     expect(window.baseIndex).toBe(2);
     expect(window.entries).toHaveLength(2);
     expect(canUndo(table, 1)).toBe(false);
@@ -335,7 +294,6 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
     table = await order(table, 1);
     table = await order(table, 1);
     const window = table.snapshot.actionCheckpoints!;
-    // The step starts at action 2 and the commit is action 3.
     expect(window.baseIndex).toBe(4);
     expect(window.entries).toHaveLength(3);
 
@@ -353,13 +311,9 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
     for (const seat of [1, 2, 1, 2]) {
       table = await order(table, seat, 'commit');
       const window = table.snapshot.actionCheckpoints!;
-      // Every action in the step is a commit, so undo can restore only the present.
       expect(window.baseIndex).toBe(table.snapshot.actionHistory.length);
       expect(window.entries).toHaveLength(1);
 
-      // The seat that acted last is refused by its commit. The other seat is
-      // refused because only the last actor's run can be undone in a
-      // simultaneous step.
       const other = seat === 1 ? 2 : 1;
       expect(canUndo(table, seat)).toBe(false);
       expect(await refusedUndo(simultaneous, table, seat)).toMatch(/commit is marked notUndoable/);
@@ -385,14 +339,8 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
 });
 
 describe('#683: the retained window and the undo refusal agree on the floor', () => {
-  /**
-   * The oldest point in the current step that `undoRefusal` lets an undo
-   * restore. Under turn-anchored retention this must be exactly where the
-   * window starts: one later and an allowed undo finds no checkpoint, one
-   * earlier and the window keeps checkpoints nothing can reach.
-   */
   function smallestAllowedTarget(def: GameDefinitionLike, table: Table): number {
-    // 'allowed' is what executeOp runs with when the host sets no policy.
+    // 'allowed' is what executeOp runs with when the host sets no policy
     const runner = runnerFromSnapshot(table.snapshot, { ...def, randomness: 'allowed' });
     const length = runner.actionHistory.length;
     for (let target = length - moveCountOf(table); target < length; target++) {
@@ -401,7 +349,6 @@ describe('#683: the retained window and the undo refusal agree on the floor', ()
     return length;
   }
 
-  /** A small seeded generator, so a failing history can be replayed. */
   function picker(seed: number): (choices: readonly string[]) => string {
     let state = seed;
     return (choices) => {
@@ -439,11 +386,6 @@ describe('#683: the retained window and the undo refusal agree on the floor', ()
   });
 });
 
-/**
- * A turn of re-entered steps ended by `end`. `commit` cannot be undone, and
- * `reveal` is followed by an irreversible `execute()`, both part way through
- * the turn.
- */
 class CommitTurnGame extends Game<CommitTurnGame, Player> {
   turnEnded = false;
   revealPending = false;
@@ -498,7 +440,6 @@ const commitTurns: GameDefinitionLike = {
   maxPlayers: 2,
 };
 
-/** Each seat prepares in turn, then both order in one simultaneous step that never closes. */
 class OrdersGame extends Game<OrdersGame, Player> {
   constructor(gameOptions: GameOptions) {
     super(gameOptions);
@@ -522,7 +463,6 @@ class OrdersGame extends Game<OrdersGame, Player> {
 
 const simultaneous: GameDefinitionLike = { gameClass: OrdersGame, gameType: 'orders', minPlayers: 2, maxPlayers: 2 };
 
-/** A turn of `step`s ended by `end`, each action in a newly entered step that continues the turn. */
 class ContinuedTurnGame extends Game<ContinuedTurnGame, Player> {
   turnEnded = false;
 

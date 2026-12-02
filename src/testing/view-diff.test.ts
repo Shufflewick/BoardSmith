@@ -1,23 +1,3 @@
-/**
- * VIS-02: `diffPlayerViews` — per-seat view diffing.
- *
- * Verifies that:
- * (1) An owner-only hand card visible to exactly one seat is reported as
- *     onlyInA/onlyInB (never double-counted as removed+added, per the
- *     stable-id individually-hidden branch).
- * (2) An identical-count fully-hidden zone (fresh synthetic ids per call)
- *     produces NO spurious onlyInA/onlyInB entries and NO attributeDiffs.
- * (3) A standalone individually-hidden element (stable positive id) sitting
- *     in an otherwise-visible parent is reported exactly once, on the
- *     correct side, never duplicated on both.
- * (4) A `static playerView` hook that injects a per-seat-different attribute
- *     on a shared, both-visible node surfaces as a real attributeDiff (no
- *     playerView blind spot).
- * (5) `describe()` renders a readable multi-line summary of the three
- *     buckets.
- *
- * Cross-layer boundary: testing -> engine (Game.toJSONForPlayer / playerView) -> runtime (PlayerStateView)
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -38,22 +18,6 @@ class DiffCard extends Card<DiffGame> {
   rank!: string;
 }
 
-/**
- * Fixture exercising both hidden-element id shapes in one game:
- * - hand-1 / hand-2: owner-only zones (contentsVisibleToOwner) -- each
- *   seat's own hand is visible only to them, the other sees an anonymized
- *   (fresh synthetic negative id) placeholder.
- * - table: all-visible zone containing `shared-card`, individually hidden
- *   from seat 2 via `showOnlyTo(1)` -- keeps its stable, real (positive) id
- *   on both sides (WR-02), toggling only its `__hidden` flag per seat.
- * - deck: fully hidden zone (contentsHidden) with two cards -- both seats
- *   see identical-count anonymized placeholders with fresh synthetic ids.
- *
- * `static playerView` further annotates the (both-visible) `table` node with
- * a per-seat-different `viewerNote` attribute, so the diff's attributeDiffs
- * path is exercised on a node BOTH seats can see, and proven to honor the
- * post-transform (no playerView blind spot).
- */
 class DiffGame extends Game<DiffGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -116,7 +80,6 @@ describe('diffPlayerViews', () => {
 
     expect(result.onlyInA.some((p) => p.includes('hand-card-1'))).toBe(true);
     expect(result.onlyInB.some((p) => p.includes('hand-card-2'))).toBe(true);
-    // Never double-counted on the wrong side.
     expect(result.onlyInB.some((p) => p.includes('hand-card-1'))).toBe(false);
     expect(result.onlyInA.some((p) => p.includes('hand-card-2'))).toBe(false);
   });
@@ -138,7 +101,6 @@ describe('diffPlayerViews', () => {
     const inB = result.onlyInB.filter((p) => p.includes('shared-card'));
     expect(inA.length).toBe(1);
     expect(inB.length).toBe(0);
-    // Never surfaced as an attributeDiff either -- that would leak identity/value.
     expect(result.attributeDiffs.some((d) => d.path.includes('shared-card'))).toBe(false);
   });
 
@@ -165,12 +127,6 @@ describe('diffPlayerViews', () => {
     expect(text.split('\n').length).toBeGreaterThan(1);
   });
 
-  // -------------------------------------------------------------------------
-  // WR-02: the atomic (testGame, seatA, seatB) overload produces the same
-  // result as the two-view form when the underlying game state is unchanged,
-  // and is the pit-of-success way to avoid the non-simultaneous-snapshot
-  // footgun (comparing views captured at different points in game state).
-  // -------------------------------------------------------------------------
   it('the atomic (testGame, seatA, seatB) overload matches the two-view form', () => {
     const tg = makeDiffGame();
     const atomicResult = diffPlayerViews(tg, 1, 2);

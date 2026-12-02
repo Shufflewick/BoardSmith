@@ -1,12 +1,3 @@
-/**
- * A pick-by-pick op that fails keeps nothing (#1169): the game and the seat's
- * open action are left as they were before that op, so the player can retry
- * the pick or cancel. A host saves nothing for a failed op; the in-memory
- * routes (the session's on a long-lived runner, and a PickHandler handed back
- * its pending state each step, as a host does) match it. Another seat's move in
- * between changes nothing about it (#1177). Neither does another seat's
- * failed action (#1185).
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Piece, Space, Action, simultaneousActionStep, type GameOptions } from '../engine/index.js';
 import { GameRunner, type GameStateSnapshot } from '../runtime/index.js';
@@ -39,7 +30,6 @@ class UndoGame extends Game<UndoGame, Player> {
     const pair = (name: string) => Action.create(name).chooseFrom('first', { choices: ['a'] }).chooseFrom('second', { choices: ['b'] });
 
     this.registerActions(
-      // Moves 'one', then 'two' and crashes, unless the player picks 'done'.
       Action.create('gather')
         .chooseFrom('items', { choices: ['one'] })
         .chooseFrom('more', { choices: ['two', 'done'] })
@@ -50,7 +40,6 @@ class UndoGame extends Game<UndoGame, Player> {
       pair('pairRefused').execute(refuse as () => void),
       pair('pairCrash').execute(() => { move('one'); move('two'); crash(); }),
       pair('askVetoed').validate(() => 'Not with these.').execute(() => {}),
-      // A pick's validate that moves 'one' and then refuses: game code no rule lets write, before execute.
       Action.create('meddle')
         .chooseFrom('first', { choices: ['a'] })
         .chooseFrom('second', { choices: ['b'], validate: () => { move('one'); return 'Not that one.'; } })
@@ -77,7 +66,6 @@ function runner(checkpoints = true): GameRunner<UndoGame> {
 
 const moved = (game: UndoGame) => game.to.all(Token).map((token) => token.name);
 
-/** One seat's pick-by-pick action on one in-memory route, as a player drives it. */
 interface Route {
   game: UndoGame;
   pick(selection: string, value: unknown, initialArgs?: Record<string, unknown>): Promise<{ success: boolean; errorCode?: ErrorCode }>;
@@ -94,7 +82,6 @@ function sessionRoute(action: string, r = runner()): Route & { cancel(): void } 
   };
 }
 
-/** A long-lived PickHandler, the caller keeping the pending state between steps as a host does. */
 function pickHandlerRoute(action: string, r = runner()): Route & { cancel(): void } {
   const picks = new PickHandler(r);
   let pendingState: Record<string, unknown> | null = null;
@@ -110,7 +97,6 @@ function pickHandlerRoute(action: string, r = runner()): Route & { cancel(): voi
   };
 }
 
-/** What a pending action holds, element picks by id, for comparing across routes. */
 const held = (route: Route) => {
   const pending = route.pending();
   return pending && JSON.parse(JSON.stringify({
@@ -121,7 +107,6 @@ const held = (route: Route) => {
 
 const routes = { session: sessionRoute, pickHandler: pickHandlerRoute };
 
-/** The game as a host runs it, op by op through `executeOp`. */
 const platformDef = (checkpoints = true): GameDefinitionLike =>
   ({ gameClass: UndoGame, gameType: 'undo', minPlayers: 2, maxPlayers: 2, checkpoints: { enabled: checkpoints } });
 const platformOptions = { playerCount: 2, seed: 'undo' };
@@ -267,7 +252,6 @@ describe("another seat's move between a seat's picks (#1177)", () => {
 
       const failed = await step(tapped.snapshot, first.pendingState, 'more', 'two');
       expect(failed).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
-      // The host keeps the game from before the op, so nothing it did is kept (#1254).
       expect((failed as { error: string }).error).toMatch(/ Nothing was changed\.$/);
 
       const done = succeeded(await step(tapped.snapshot, first.pendingState, 'more', 'done'));

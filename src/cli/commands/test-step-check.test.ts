@@ -24,10 +24,6 @@ import { scriptRegions } from './test-step-sfc.js';
 import { findCodeRun } from './test-step-code-run.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 
-// -------------------------------------------------------------------------------------------
-// parseSpecManifest
-// -------------------------------------------------------------------------------------------
-
 const chunkMd = (manifestRows: string, claims = '1. **One.** a\n2. **Two.** b\n') => `# Chunk
 
 ## Interpretation
@@ -117,10 +113,6 @@ describe('parseSpecManifest', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// findTestBlocks
-// -------------------------------------------------------------------------------------------
-
 describe('findTestBlocks', () => {
   it('takes claim citations from the title, the comment directly above, and enclosing describes', () => {
     const blocks = findTestBlocks(`import { it, describe, expect } from 'vitest';
@@ -168,10 +160,6 @@ it('plain', () => {});
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// verbs
-// -------------------------------------------------------------------------------------------
-
 describe('findDefinedVerbs', () => {
   it('finds every Action.create name, with or without a type argument', () => {
     expect(
@@ -184,7 +172,6 @@ const other = Something.create('notAVerb');
   });
 });
 
-/** Each helper's slots by name: the parameter that carries the verb, and the path inside it (`1.name`). */
 const slotsByName = (wrappers: DispatchWrappers) =>
   Object.fromEntries([...wrappers.byName].map(([name, slots]) => [name, [...slots.keys()]]));
 
@@ -222,9 +209,6 @@ const notAVerb = standingVerb;
 });
 
 describe('parseSource on a file that does not parse', () => {
-  // #303: plain `tsc` cannot type a `.vue` import, so pointing a game author at it buries the
-  // real syntax error under a TS2307 for every single-file component.
-  // #613: `npx vue-tsc` would offer to download the latest vue-tsc when the game has none.
   it('sends the author to boardsmith typecheck, never plain tsc or npx', () => {
     expect(() => parseSource('export const = ;', 'src/rules/game.ts')).toThrow(
       /Fix the syntax error \(run `boardsmith typecheck`\)/,
@@ -737,10 +721,6 @@ act(game, 'viaRequire');
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// findUnreachableGuards
-// -------------------------------------------------------------------------------------------
-
 describe('findUnreachableGuards', () => {
   const source = `export function f(x: number) {
   if (x < 0) {
@@ -759,10 +739,6 @@ describe('findUnreachableGuards', () => {
     expect(findUnreachableGuards(source, new Set([6]))).toEqual([]);
   });
 });
-
-// -------------------------------------------------------------------------------------------
-// checkTestStep — a real git project
-// -------------------------------------------------------------------------------------------
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', args, { cwd, stdio: 'ignore' });
@@ -783,7 +759,6 @@ describe('checkTestStep (static checks)', () => {
 
   beforeEach(() => startProject());
 
-  /** A project with one earlier chunk's commit, in a repository of the given object format. */
   async function startProject(objectFormat = 'sha1'): Promise<void> {
     const tree = tempTree('bs-test-step-');
     project = join(tree, 'project');
@@ -811,7 +786,6 @@ describe('checkTestStep (static checks)', () => {
 export const pass = Action.create('pass');
 `;
 
-  /** A test file that dispatches both verbs through the engine, so only the check under test reports. */
   const DISPATCHES_BOTH = `import { it } from 'vitest';
 it('claim 1 and 2', () => { testGame.doAction(1, 'bid'); testGame.doAction(1, 'pass'); });
 `;
@@ -860,7 +834,6 @@ it('claim 1 — a low bid is refused', () => { testGame.doAction(1, 'bid', { amo
 it('passes', () => { testGame.doAction(1, 'pass'); });
 `,
       },
-      // A note after "yes" is common in real manifests and still records the observation.
       '| tests/auction.test.ts | 1, 2 | yes (3 red) |\n',
     );
     const result = await checkTestStep(project, 'auction');
@@ -990,7 +963,6 @@ it.skip('claim 2', () => {});
       '| tests/auction.test.ts | 2 | pending |\n| tests/gone.test.ts | 7 | yes |\n',
     );
     const findings = (await checkTestStep(project, 'auction')).findings;
-    // A row build or repair added is held to the same observation, so the message names both (#485).
     expect(findings[0].detail).toMatch(/before the change that makes them pass[^]*build or repair/);
     const kinds = findings.map((f) => `${f.kind} ${f.subject}`);
     expect(kinds).toEqual([
@@ -1013,8 +985,7 @@ it.skip('claim 2', () => {});
     expect((await checkTestStep(project, 'auction')).findings).toEqual([]);
   });
 
-  // The a11y floor's source scans live in tests/guards/: no code mutant can fail a scan, so a
-  // guard file listed in the manifest would always come back from the mutation check (#443).
+  // No code mutant can fail a source scan, so a guard file in the manifest would always fail the mutation check (#443).
   const GUARD = `import { it, expect } from 'vitest';
 import { scanAssetReachability } from 'boardsmith/asset-scan';
 it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).toEqual([]); });
@@ -1031,7 +1002,7 @@ it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).t
     expect(findings[0].detail).toContain('build/test.md');
   });
 
-  // #1497: the mutation check's plain vitest run never collects a sim, so a sim row would cover its claims with a test nothing runs.
+  // The mutation check's plain vitest run never collects a sim, so a sim row would cover claims with a test nothing runs.
   it('reports a sim listed in the Spec Manifest, and says to take the row out (#1497)', async () => {
     await build(
       { 'src/rules/auction.ts': RULES, 'tests/auction.test.ts': DISPATCHES_BOTH, 'tests/auction.sim.test.ts': DISPATCHES_BOTH },
@@ -1059,7 +1030,6 @@ it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).t
     expect(manifestFiles).toEqual(['tests/auction.test.ts']);
   });
 
-  /** Builds the chunk, expects no finding, and returns the manifest files the mutation check would run. */
   async function passingManifestFiles(files: Record<string, string>, rows: string): Promise<string[]> {
     await build(files, rows);
     const result = await checkTestStep(project, 'auction');
@@ -1067,8 +1037,6 @@ it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).t
     return result.testFiles.map((f) => f.path);
   }
 
-  // A guard is never mutation-tested, so a guard that runs the game's code would hide a test that
-  // could be tautological from the mutation check. A guard holds scans only (#443).
   it.each([
     ['imports a component', `import Bid from '../../src/ui/Bid.vue';\nit('x', () => { expect(Bid).toBeTruthy(); });\n`, 1],
     ['mounts with @vue/test-utils', `import { mount } from '@vue/test-utils';\nit('x', () => { mount({}); });\n`, 1],
@@ -1096,9 +1064,6 @@ it('no bare asset <img>', () => { expect(scanAssetReachability(process.cwd())).t
     expect(findings).toEqual([]);
   });
 
-  // #485: a guard that imports a rules module or a UI composable from the game's src/ and calls it
-  // runs the game's code as surely as one that mounts a component. Only a `?raw` import (text) and
-  // literal theme constants a contrast check needs are scans.
   const THEME = `export type Scheme = 'dark' | 'light';
 export const PALETTE = { dark: { text: '#eeeeee', surface: '#111111' }, light: { text: '#111111', surface: '#ffffff' } } as const;
 const ACCENT = '#ffcc00';
@@ -1198,7 +1163,6 @@ it('contrast', () => { expect(PALETTE[scheme].text).not.toBe(ACCENT_COLOR); });
     expect(findings).toEqual([]);
   });
 
-  // Only the exact src/ui/ is trusted; on a case-sensitive disk a folder SRC/ui can sit beside it (#1053).
   it('reports a guard that imports literal theme constants from SRC/ui, in other letter case (#1053)', () => {
     const scripts = new Map([['src/ui/theme.ts', THEME], ['SRC/ui/theme.ts', THEME]]);
     const context = { text: (path: string) => scripts.get(path), wrappers: NO_DISPATCH_WRAPPERS };
@@ -1234,9 +1198,6 @@ it('contrast', () => { expect(PALETTE[scheme].text).not.toBe(ACCENT_COLOR); });
     expect(await findingsFor({ 'src/rules/auction.ts': RULES })).toEqual([]);
   });
 
-  // #485: a test file the chunk adds outside its Spec Manifest is never mutation-tested, so a
-  // regression or budget test that runs the game's code must be a row. The ruling's exemptions:
-  // the browser smoke test, generated example tests, scan-only guards, and earlier chunks' files.
   const RUNS_GAME = `import { it, expect } from 'vitest';
 import { bid } from '../src/rules/auction';
 it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
@@ -1274,8 +1235,7 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
     expect(findings.map((f) => [f.kind, f.subject])).toEqual([['test-not-in-manifest', 'tests/regression.test.ts']]);
   });
 
-  // Git's rename detection would report a moved or rewritten file as renamed rather than added, so
-  // the new path would never count as created by this chunk (#485).
+  // Git's rename detection would report a moved or rewritten file as renamed, not added by this chunk (#485).
   describe('a test file the chunk moved or replaced counts as new (#485)', () => {
     beforeEach(async () => {
       await write(project, { 'tests/old.test.ts': RUNS_GAME });
@@ -1307,8 +1267,7 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
     });
   });
 
-  // vitest collects a test file anywhere in the project, and the CHUNK template's example row is
-  // under src/, so a new test file there is held to the same rule (#485).
+  // vitest collects a test file anywhere in the project, so a new test under src/ is held to the same rule (#485).
   it('reports a new game-running test file the chunk wrote under src/', async () => {
     const findings = await findingsFor({
       'src/rules/auction.ts': RULES,
@@ -1327,7 +1286,6 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
     expect(findings).toEqual([]);
   });
 
-  // #1497: a plain vitest run, the mutation check's included, never collects a sim (#1494), so a sim is never a row.
   it('accepts a new sim, which only boardsmith test --sims runs (#1497)', async () => {
     const findings = await findingsFor({
       'src/rules/auction.ts': RULES,
@@ -1336,9 +1294,6 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
     expect(findings).toEqual([]);
   });
 
-  // Ruling (2026-10-03): an exempt chunk that pins an earlier chunk's behaviour adds the test as its
-  // own row marked `none (regression)`. It pins behaviour that already exists, so there is no red to
-  // observe; it is still mutation-tested. Nothing broader is excused.
   describe('an exempt chunk\'s none (regression) row (#485)', () => {
     const PIN = `import { it, expect } from 'vitest';\nimport { start } from '../src/rules/game';\nit('pins start', () => { expect(start).toBeTruthy(); });\n`;
 
@@ -1405,7 +1360,6 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
     expect(findings).toEqual([]);
   });
 
-  // #1013: a guard the chunk never touched starts running the game when a support file it loads changes.
   it.each([
     ['imports the game', 'tests/support/scan.ts', `import { bid } from '../../src/rules/auction.js';\nexport const files = () => bid;\n`, 'src/rules/auction.ts'],
     ['globs the game', 'tests/support/scan.ts', `export const files = import.meta.glob('../../src/rules/*.ts', { eager: true });\n`, 'src/rules/*.ts'],
@@ -1470,7 +1424,6 @@ it('regression: a bid is defined', () => { expect(bid).toBeTruthy(); });
     ]);
   });
 
-  /** The findings for a chunk that adds `files` and whose tests dispatch both verbs. */
   async function findingsFor(files: Record<string, string>) {
     await build({ ...files, 'tests/auction.test.ts': DISPATCHES_BOTH }, '| tests/auction.test.ts | 1, 2 | yes |\n');
     return (await checkTestStep(project, 'auction')).findings;
@@ -1571,10 +1524,6 @@ it('claim 1 and 2', () => { testGame.doAction(1, 'bid'); testGame.doAction(1, 'p
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// testStepCheckCommand — static checks, then mutation, one exit code
-// -------------------------------------------------------------------------------------------
-
 describe('testStepCheckCommand', () => {
   let project: string;
   let printed: MockInstance<typeof console.log>;
@@ -1611,7 +1560,6 @@ export function resolveBid(high: number, offer: number): boolean {
     vi.restoreAllMocks();
   });
 
-  /** Runs the command with --json and returns the report it printed. */
   async function runCommand(): Promise<TestStepCheckResult> {
     await testStepCheckCommand('auction', { project, json: true });
     return JSON.parse(String(printed.mock.calls.at(-1)?.[0])) as TestStepCheckResult;
@@ -1650,9 +1598,6 @@ it('claim 2 — tautology', () => { const high = 3; expect(high).toBe(3); });
     expect(process.exitCode).toBe(1);
   }, 60_000);
 
-  // Ruling (2026-10-03): an exempt chunk that pins an earlier chunk's behaviour adds the test as its
-  // own `none (regression)` row, excused from the observed red and still mutation-tested. The chunk
-  // adds no game code (here, an asset swap), so the mutants come from the game code the test loads.
   describe("an exempt chunk's none (regression) row (#485)", () => {
     async function exemptChunkPinning(pin: string): Promise<TestStepCheckResult> {
       git(project, 'add', '-A');

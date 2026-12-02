@@ -2,17 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { PersistenceStore } from './store.js';
 import type { PersistPlayer } from './persistence.js';
 
-/**
- * The seal has no bypass (ShufflewickPub #47); `store.ts` says why. These cases
- * are the store's own. The wire rules they sit behind belong to
- * `readPersistCommit` and are proved against production in the platform's
- * `scripts/persistence-conformance.test.mjs`.
- */
-
 const SEATED: PersistPlayer[] = [{ seat: 1, playerId: 'p1' }];
 
-/** A commit carrying `entries` on the PRIVATE channel -- where a sealed key is
- *  allowed to ride at all (the public one is for records anyone may see). */
 function commitOf(store: PersistenceStore, entries: unknown[], players = SEATED) {
   return store.commit({
     players,
@@ -41,8 +32,6 @@ describe('#47 -- a session may seal only for a player it acts for', () => {
   });
 
   it('refuses it for a SEATLESS session too -- there is no whole-world writer', () => {
-    // The exact case the round era exempted. A session acting for nobody now
-    // writes nobody's sealed rows.
     const store = new PersistenceStore();
     const outcome = commitOf(store, [{ key: 'player:p1/sheet', value: { hp: 1 } }], []);
     expect(outcome.ok).toBe(false);
@@ -81,7 +70,6 @@ describe('#740 -- small store defects', () => {
     const store = new PersistenceStore({
       rows: [
         { key: 'good', value: '1', writtenAt: 1 },
-        // A hand-edited file row whose value is not a JSON string.
         { key: 'hand-edited', value: 5 as unknown as string, writtenAt: 1 },
       ],
     });

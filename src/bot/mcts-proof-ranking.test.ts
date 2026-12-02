@@ -1,13 +1,3 @@
-/**
- * With nothing proven, the search chooses by evaluation (#316).
- *
- * Proof-number search blends a rank into child selection. The rank once came
- * from each child's position in a sorted list, so children with equal proof
- * numbers still got different ranks, and the first child in the list took a
- * bonus as large as the whole value range on every selection. In a game that
- * does not end inside the search nothing is ever proven, and the bot picked
- * the first move rather than the best one.
- */
 import { describe, it, expect } from 'vitest';
 import { newScoreRace, scoreRaceBot } from './score-race.test-helper.js';
 

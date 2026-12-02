@@ -1,12 +1,3 @@
-/**
- * Pins the public member list of the action controller (#514), and keeps the
- * Controller Methods and Controller State tables of docs/ui-components.md in
- * step with it (#1408).
- *
- * Adding or removing a member of `UseActionControllerReturn` fails this file's
- * type check, so a change to what a game author sees is a deliberate, reviewed
- * change to the list below. The check is enforced by `boardsmith typecheck`.
- */
 import { describe, it, expect } from 'vitest';
 import type { UseActionControllerReturn } from './useActionControllerTypes.js';
 import type { BoardBaseProps } from '../board-props.js';
@@ -83,7 +74,6 @@ const MEMBERS: {
   showActionPanel: 'Controller State',
 };
 
-/** The backticked names in the first column of the first table under `### <table>`. */
 function rowNames(table: Table): string[] {
   const lines = docs.split('\n');
   const heading = lines.indexOf(`### ${table}`);

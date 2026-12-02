@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE ANIMATION QUEUE ON THE REAL GAMESHELL, BY EVERY ROUTE A PLAYER CAN TAKE (#1820).
- *
- * A frame lands, an undo or a change of seat replaces the timeline, the dev
- * host's UI switcher (or a phone crossing the compact breakpoint) swaps the
- * board while its handler plays, and the shell unmounts. In each, the Action
- * Panel is gated exactly while the queue plays, and a handler whose board is
- * gone has its signal aborted and holds up nothing.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { defineComponent, h, nextTick } from 'vue';
@@ -17,7 +8,7 @@ import { enterIframe, leaveIframe, mountPlatformShell, postFromHost } from './Ga
 
 interface Play { board: string; id: number; epoch: unknown; skipped: boolean; signal: AbortSignal }
 
-/** Every event a board was handed. A handler ignores its signal and never settles, as a board awaiting a removed element's animation would. */
+// A handler ignores its signal and never settles, as a board awaiting a removed element's animation would.
 const plays: Play[] = [];
 
 function playingBoard(name: string, skip: 'run' | 'drop') {

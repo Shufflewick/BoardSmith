@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1788: THE SEAT THAT MAY TAKE BACK A HANDED-OFF ACTION IS OFFERED UNDO IN
- * THE ACTION PANEL, THOUGH IT IS NOT ITS TURN.
- *
- * The state is the one the stateless executor sends seat 1 after its action
- * moves the flow to seat 2's `handoffUndo` step.
- */
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { ref } from 'vue';

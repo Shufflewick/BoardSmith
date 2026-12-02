@@ -1,18 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #509: A CHOICE'S VALUE IS THE SAME VALUE ON EVERY PATH, END TO END.
- *
- * A chooseFrom choice is a bare value or the labelled shape
- * `{ value, label? }`. The engine reads `value` out of the labelled shape where
- * the choices are built, so the wire carries the value with the label as its
- * display, and every callback after `choices` receives the value: a later
- * pick's `choices` (through `ctx.args`), `validate` and `execute`. An object
- * with any other key is a value in its own right and arrives whole.
- *
- * Each case runs on a live table with the Action Panel mounted over the wiring
- * GameShell uses, and is driven both ways a player can drive it: a click on the
- * panel's button, and a custom UI's `fill()` with the value it was offered.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, ref, type Ref } from 'vue';
@@ -28,7 +14,6 @@ import type { HeadlessSession } from '../../../testing/headless-session.js';
 import { Game, Player, Action, actionStep, type GameOptions } from '../../../engine/index.js';
 
 class ValuesGame extends Game<ValuesGame, Player> {
-  /** What each callback received, in the order they ran. */
   seen: Array<{ where: string; value: unknown }> = [];
 
   constructor(options: GameOptions) {
@@ -122,7 +107,6 @@ async function choose(t: Table, label: string): Promise<void> {
   await settle();
 }
 
-/** The open pick's choices exactly as the wire delivered them. */
 function offered(t: Table): Array<{ value: unknown; display: string }> {
   const pick = t.controller.currentPick.value;
   expect(pick, 'a pick should be open').toBeTruthy();
@@ -148,8 +132,6 @@ describe('a chooseFrom value is the same on every path (#509)', () => {
     await choose(t, 'Go now');
     await choose(t, 'ok');
 
-    // A later pick's choices are also read before 'pick' is answered (with no
-    // value yet), so only the calls that saw a value are compared.
     const withValue = t.session.readGame().seen.filter((s) => s.value !== undefined);
     expect(new Set(withValue.map((s) => s.where))).toEqual(new Set(['validate', 'later choices', 'execute']));
     expect(withValue.map((s) => s.value)).toEqual(withValue.map(() => 'go'));
@@ -210,18 +192,6 @@ describe('a chooseFrom value is the same on every path (#509)', () => {
   });
 });
 
-/**
- * #509: THE PANEL LABELS A VALUE THE WAY ITS OWN BUTTONS DO.
- *
- * A pick's label is the choice's own display (its `label`, else the
- * selection's `display()`, else `labelOfValue`), and a value held without its
- * choice reads by `labelOfValue` too. Everywhere the panel shows a pick it
- * already holds -- a made pick, an ordered list's entries -- reads the same, so the breadcrumb never names a pick differently
- * from the button that made it.
- *
- * `{ id, name, display }` is the shape that tells the rules apart: `display` on
- * a value is ordinary data (#509), so it reads by its `name`.
- */
 const SHAPES: unknown[] = [
   { value: 'skip', label: 'Skip it' },
   { id: 7, name: 'Brann' },
@@ -254,7 +224,6 @@ class LabelsGame extends Game<LabelsGame, Player> {
   }
 }
 
-/** A live seat with the selection-step transport. */
 async function labelsTable(): Promise<Table> {
   const board = createBoardInteraction();
   const session = await startTable(LabelsGame, 'bs509-labels');
@@ -291,7 +260,6 @@ async function labelsTable(): Promise<Table> {
   return { session: session as unknown as HeadlessSession<ValuesGame>, controller: wiring.controller, panel };
 }
 
-/** The label each offered value's button carries, in offer order. */
 function buttonLabels(t: Table, selector: string): Array<{ value: unknown; label: string }> {
   const buttons = t.panel.findAll(selector).map((b) => b.text());
   const values = offered(t).map((c) => c.value);
@@ -299,7 +267,6 @@ function buttonLabels(t: Table, selector: string): Array<{ value: unknown; label
   return values.map((value, i) => ({ value, label: buttons[i]! }));
 }
 
-/** A copy of a value as a custom UI holds it: rebuilt from JSON, never the same object. */
 const asCustomUiHoldsIt = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
 describe('the panel labels a pick it holds the way its button did (#509)', () => {

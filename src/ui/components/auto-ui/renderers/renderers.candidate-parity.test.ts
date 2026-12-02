@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * EVERY RENDERER THAT CAN HOST AN ANCHORED CANDIDATE STAMPS THE SAME HOOK (#189).
- *
- * There are eight built-in renderers (builtin-renderers.ts registers exactly
- * that many). Before this test four of them carried `data-element-id` and none
- * of them carried the player-facing wording, so which hooks a candidate had
- * depended on which renderer the author's element happened to resolve to —
- * a caller could answer a pick on a card and not on a holding.
- *
- * Each case here puts ONE real element into `validElements` with the display
- * text the panel would have shown, mounts the renderer that claims it, and
- * asserts the node carries both the identity and that wording.
- */
 
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, provide, ref } from 'vue';
@@ -33,7 +20,6 @@ import HexBoardRenderer from './HexBoardRenderer.vue';
 const CANDIDATE_ID = 42;
 const LABEL = 'Holding 1';
 
-/** A board substrate mid-pick, offering exactly one candidate. */
 function boardOffering(id: number, display: string): BoardInteraction {
   const board = createBoardInteraction();
   board.setCurrentAction('tend', 0, 'neighbour');
@@ -41,15 +27,11 @@ function boardOffering(id: number, display: string): BoardInteraction {
   return board;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mountWith(component: any, props: Record<string, unknown>, board: BoardInteraction,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   mountOptions: Record<string, any> = {}) {
   const Wrapper = defineComponent({
     setup() {
       provideBoardInteraction(board);
-      // The context chain AutoRenderer provides — supplied here so the mounted
-      // renderer is the same component the shell renders, warnings included.
       provide('playerSeat', 0);
       provide('defaultBackImage', ref(null));
       provide('presentation', ref(undefined));
@@ -63,7 +45,6 @@ function mountWith(component: any, props: Record<string, unknown>, board: BoardI
 
 const DIE_STUB = { global: { stubs: { Die3D: { template: '<div class="stub-die3d"></div>' } } } };
 
-/** A board element of the given $type, claimed by its own renderer. */
 function leaf(type?: string) {
   return {
     id: CANDIDATE_ID,
@@ -75,7 +56,6 @@ function leaf(type?: string) {
   };
 }
 
-/** A grid/hex board whose SECOND cell is the candidate, so the hook is per-cell. */
 function boardOfCells(layout: 'grid' | 'hex-grid') {
   const coords = (i: number) =>
     layout === 'grid' ? { row: 0, col: i } : { q: i, r: 0 };
@@ -119,14 +99,11 @@ describe.each(ELEMENT_CASES)('%s — anchored candidate hook (#189)', (_name, co
   it('carries no candidate hook when nothing is being picked', () => {
     const wrapper = mountWith(component, props, createBoardInteraction(), opts);
     expect(wrapper.find('[data-bs-candidate]').exists()).toBe(false);
-    // The identity anchor is unconditional — only candidacy comes and goes.
     expect(wrapper.find(`[data-element-id="${CANDIDATE_ID}"]`).exists()).toBe(true);
     wrapper.unmount();
   });
 });
 
-// Each renderer once worked out its own board state, and the copies drifted (#1052).
-// The auto-filled first pick is offered only where it can be dragged on.
 const DRAGGABLE = new Set(['CardRenderer', 'PieceRenderer']);
 
 describe.each(ELEMENT_CASES)('%s — board state (#1052)', (name, component, props, opts) => {

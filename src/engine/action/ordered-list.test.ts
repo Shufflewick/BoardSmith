@@ -1,20 +1,3 @@
-/**
- * An ORDERED, REPEATABLE list of choices (#249).
- *
- * `multiSelect` is a SET: order is incidental and an identity may appear once,
- * which is why a repeated identity is refused with "contains duplicate
- * choices". Some rules are lists instead — Lacuna's repair order spends the
- * resources left after each entry, so repairing one building twice in one
- * command is a legal, meaningful move whose SECOND entry is computed from the
- * first. There was no way to say that.
- *
- * `orderedList` says it, as a separate option rather than a flag on
- * `multiSelect`: the two differ in what a submission MEANS (a set versus a
- * sequence), in what is refused (duplicates versus nothing), and in what the
- * panel draws (checkboxes versus a built-up list), so a reader of the call site
- * must be able to tell them apart without reading a boolean. Declaring both is
- * refused outright.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { withDevLog } from './dev-log.test-helper.js';
 import { Game, Player, Action } from '../index.js';
@@ -33,14 +16,12 @@ describe('orderedList — an ordered, repeatable list of choices (#249)', () => 
     executor = new ActionExecutor(game);
   });
 
-  /** Validate one submission against one selection, as seat 1. */
   const check = (
     selection: Selection,
     value: unknown,
     args: Record<string, unknown> = {}
   ) => executor.validateSelection(selection, value, game.getPlayer(1)!, args);
 
-  /** The ticket's own shape: up to three repairs, in the order given. */
   const repairs = () =>
     Action.create<TestGame>('repair')
       .chooseFrom('buildings', {
@@ -104,7 +85,6 @@ describe('orderedList — an ordered, repeatable list of choices (#249)', () => 
   });
 
   it('checks EVERY occurrence against the current authoritative choice set', () => {
-    // The player reads that it is gone (#393); which entry was caught is in the dev log.
     const { result, log } = withDevLog(() =>
       check(repairs().selections[0], ['university', 'observatory', 'university']),
     );
@@ -206,8 +186,7 @@ describe('orderedList — an ordered, repeatable list of choices (#249)', () => 
       .execute(() => {});
     const pick = buildPickMetadata(game, game.getPlayer(1)!, 'repair', unbounded.selections[0]);
 
-    // `Infinity` is not JSON — it serializes as `null`, which the panel read as
-    // a cap of nothing (ShufflewickPub #378). An unbounded list OMITS max.
+    // Infinity serializes as null, which the panel read as a cap of nothing, so max is omitted.
     expect(pick.orderedList).toEqual({ min: 1 });
     expect('max' in (pick.orderedList as object)).toBe(false);
   });

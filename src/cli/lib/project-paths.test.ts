@@ -2,12 +2,6 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { designRecordPath, installedBoardSmithPath, resolveDesignRelative } from './project-paths.js';
 
-/**
- * WHERE A PATH IN A DESIGN RECORD POINTS (#409). A ledger entry, a Build Manifest row, a claim's
- * `Source:` line and a verified chunk's evidence citation are all read through this one rule, so
- * the same written path can never be accepted by one check and refused by another.
- */
-
 const project = join('/work', 'game');
 
 describe('designRecordPath — the one rule for a path written in a design record', () => {

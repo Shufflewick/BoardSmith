@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Clearing an earlier pick once a pick step has finished, over a real table
- * (#1372): the server's pending action holds every answer sent with the step,
- * so the clear is refused and the action commits with the answers the server
- * holds, never a cleared one or a later answer given against it.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import type { VueWrapper } from '@vue/test-utils';
 import { mountLiveSeat, settle } from './table-wiring.test-helper.js';

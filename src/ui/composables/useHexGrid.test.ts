@@ -1,8 +1,3 @@
-/**
- * Hex-grid geometry and lookup for custom UIs (Hex, Catan-likes). The pixel
- * maths decides where every tile lands on the SVG board, so an off-by-one in
- * the axial→pixel conversion is a visibly broken board.
- */
 import { describe, it, expect } from 'vitest';
 import {
   useHexGrid,
@@ -344,7 +339,6 @@ describe('useHexGrid', () => {
   });
 });
 
-// The custom-UI path refuses as the AutoUI board does, rather than placing it at (0,0) or dropping it (#1294).
 describe('useHexGrid with a cell that has no coordinates', () => {
   const unplaced = { id: 99, className: 'Cell', name: 'lost', attributes: { q: 1 }, children: [] } as unknown as GameViewElement;
 

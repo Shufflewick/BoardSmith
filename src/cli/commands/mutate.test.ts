@@ -1,7 +1,3 @@
-/**
- * #1496: `boardsmith mutate --base <ref>`, as a user (or a merge) runs it: a sample of 3 mutants of
- * the code lines changed since the merge base with <ref>, against the unit tests only.
- */
 import { describe, it, expect, onTestFinished, vi } from 'vitest';
 import { join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -22,7 +18,6 @@ const FEE = `export function fee(price: number): number {
 }
 `;
 
-/** A game on `main` with `bid` and its test, and a branch `work` that adds `fee` with `feeTest` and `extra`. */
 async function gameWithBranch(feeTest: string, extra: Record<string, string> = {}): Promise<string> {
   const tree = tempTree('bs-mutate-');
   const dir = join(tree, 'game');
@@ -46,14 +41,12 @@ it('a higher offer wins', () => { expect(bid(3, 4)).toBe(true); });
   return dir;
 }
 
-/** A test of `fee` that catches each of its mutants. */
 const KILLS_FEE = "import { it, expect } from 'vitest';\nimport { fee } from '../src/fee';\nit('the fee is twice the price', () => { expect(fee(3)).toBe(6); });\n";
 
 describe('boardsmith mutate', () => {
   it('passes when a test catches each of the 3 sampled mutants of the change, and never runs a sim', async () => {
     const dir = await gameWithBranch(
       KILLS_FEE,
-      // A sim that imports the changed file and fails: it would make the run red if it ran.
       { 'tests/fee.sim.test.ts': "import { it, expect } from 'vitest';\nimport { fee } from '../src/fee';\nit('never runs here', () => { expect(fee(3)).toBe(0); });\n" },
     );
     const run = await spawnCli(['mutate', '--base', 'main', '--project', dir]);
@@ -97,7 +90,6 @@ describe('boardsmith mutate', () => {
       'src/spin.ts': spin('i = i + 1;'),
       'tests/spin.test.ts': "import { it, expect } from 'vitest';\nimport { spin } from '../src/spin';\nit('counts up to n', () => { expect(spin(3)).toBe(3); });\n",
     });
-    // The one mutant of the changed line removes the step, so the loop never ends.
     await write(dir, { 'src/spin.ts': spin('i++;') });
     commitAll(dir, 'step with ++');
     const run = await spawnCli(['mutate', '--base', 'HEAD~1', '--project', dir]);
@@ -149,14 +141,13 @@ describe('boardsmith mutate', () => {
   });
 
   describe('a mutant marked equivalent (#1781)', () => {
-    /** `n < 0 ? 0 : n` returns 0 at 0 either way, so `< -> <=` changes nothing a test can see. */
+    // `n < 0 ? 0 : n` returns 0 at 0 either way, so `< -> <=` changes nothing a test can see.
     const clamp = (mark: string) => `export function clamp(n: number): number {\n  ${mark}\n  return n < 0 ? 0 : n;\n}\n`;
     const CLAMP_TEST = "import { it, expect } from 'vitest';\nimport { clamp } from '../src/clamp';\nit('clamps below 0', () => { expect(clamp(-1)).toBe(0); expect(clamp(5)).toBe(5); expect(clamp(0)).toBe(0); expect(clamp(0.5)).toBe(0.5); });\n";
     const gameWithClamp = (mark: string, test = CLAMP_TEST, after = '') =>
       gameWithBranch(KILLS_FEE, { 'src/fee.ts': '', 'src/clamp.ts': clamp(mark) + after, 'tests/clamp.test.ts': test });
 
     it('leaves that one mutant out, samples the rest of its line, and names it with its reason', async () => {
-      // Text in a string that reads like a mark is not one.
       const dir = await gameWithClamp('// boardsmith-mutate-equivalent: < -> <= -- at 0 both branches return 0', CLAMP_TEST, 'export const DOC = `\n// boardsmith-mutate-equivalent: x -- y\n`;\n');
       const run = await spawnCli(['mutate', '--base', 'main', '--project', dir]);
       expect(run.stdout).toContain('3 killed by tests, 0 timed out; none survived');

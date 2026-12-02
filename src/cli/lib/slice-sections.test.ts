@@ -1,29 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import { sectionsNamed, sliceSections } from './slice-sections.js';
 
-/**
- * #415: the unit two chunks can conflict over is a SECTION of a rulebook slice, not the whole
- * slice. A section starts at a Markdown heading, or at a transcription citation prefix
- * (`p.2, Designer Decisions > Battlefield:`) whose name differs from the section in force.
- */
-
 const DECISIONS = [
-  '# Designer Decisions (p.2)', //                      1
-  '', //                                                2
-  'Source: rulebook/source/REQUIREMENTS.md', //         3
-  '', //                                                4
-  'p.2, Designer Decisions > Battlefield:', //          5
-  '- The board is 60 by 30 spaces.', //                 6
-  '', //                                                7
-  'Derived (p.2): No player deploys in the strip.', //  8
-  '', //                                                9
-  'p.2, Designer Decisions > Economy:', //             10
-  '- Income goes up by 200 each round.', //            11
-  '', //                                               12
-  '## Unit Schedules', //                              13
-  '', //                                               14
-  '### Crawler', //                                    15
-  '| 263 | 79 |', //                                   16
+  '# Designer Decisions (p.2)',
+  '',
+  'Source: rulebook/source/REQUIREMENTS.md',
+  '',
+  'p.2, Designer Decisions > Battlefield:',
+  '- The board is 60 by 30 spaces.',
+  '',
+  'Derived (p.2): No player deploys in the strip.',
+  '',
+  'p.2, Designer Decisions > Economy:',
+  '- Income goes up by 200 each round.',
+  '',
+  '## Unit Schedules',
+  '',
+  '### Crawler',
+  '| 263 | 79 |',
 ].join('\n');
 
 describe('sliceSections', () => {

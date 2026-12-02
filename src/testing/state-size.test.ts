@@ -36,10 +36,6 @@ class BudgetGame extends Game<BudgetGame, Player> {
   }
 }
 
-/**
- * `actions` one-action turns with full history, so every checkpoint is kept and
- * the multiplier is there to measure. The default keeps only the turn start.
- */
 function play(actions: number, checkpoints?: { max?: number }) {
   const runner = new GameRunner({
     GameClass: BudgetGame,
@@ -58,8 +54,6 @@ describe('measureSnapshotSize', () => {
   it('attributes the bytes to the checkpoints, not the tree', () => {
     const size = measureSnapshotSize(play(20));
     expect(size.checkpointCount).toBe(21);
-    // The point of the measurement: the tree is small and the retained copies
-    // of it are not. A game author reading only `treeBytes` sees no problem.
     expect(size.checkpointBytes).toBeGreaterThan(size.treeBytes * 10);
     expect(size.bytesPerCheckpoint).toBeGreaterThan(0);
     expect(size.totalBytes).toBeGreaterThan(size.checkpointBytes);
@@ -79,10 +73,6 @@ describe('measureSnapshotSize', () => {
   });
 });
 
-/**
- * `scout` hands its seat a follow-up into `loot`, which the step never offers,
- * so the seat holds it until a host closes the seat (`closeExpiredHeldSeat`).
- */
 class HeldSeatGame extends Game<HeldSeatGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -135,10 +125,8 @@ describe('createTestGame checkpoints policy (issue 143)', () => {
       game.runner.getSnapshot();
     }
     const size = measureSnapshotSize(game.runner.getSnapshot());
-    // One-action turns: the default keeps only the turn start, inside the cap.
     expect(size.checkpointCount).toBe(1);
     expect(game.runner.checkpointPolicy.max).toBe(3);
-    // The policy must NOT have leaked into the game's constructor options.
     expect(game.game.getConstructorOptions().checkpoints).toBeUndefined();
   });
 
@@ -156,9 +144,6 @@ describe('createTestGame checkpoints policy (issue 143)', () => {
 
 describe('projectSnapshotSize', () => {
   it('projects a full game from an early measurement, within tolerance', () => {
-    // The whole reason this exists: a measurement taken 10 actions in says
-    // nothing on its own, and measuring only what you have played is how the
-    // ceiling stays invisible until production.
     const early = measureSnapshotSize(play(10));
     const projected = projectSnapshotSize(early, 100);
     const actual = measureSnapshotSize(play(100)).totalBytes;
@@ -173,8 +158,6 @@ describe('projectSnapshotSize', () => {
     const at1000 = projectSnapshotSize(early, 1000, { maxCheckpoints: 5 });
     const uncapped = projectSnapshotSize(early, 1000);
 
-    // Capped growth is the action-history term only; uncapped is tree-sized
-    // per action, which is orders of magnitude more.
     expect(uncapped).toBeGreaterThan(at1000 * 10);
     expect(at1000).toBeLessThan(at100 * 5);
   });

@@ -1,12 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { fileLines, lineRangeProblem, splitLineLocation } from './line-location.js';
 
-/**
- * THE ONE GRAMMAR FOR A LINE LOCATION in a design record (#414). A claim's `Source:` line and a
- * cited script (`.boardsmith/scratch/probe.mjs:1-5`) are both read by it, so a location one check
- * reads is never a different file, or no file at all, to the other.
- */
-
 describe('splitLineLocation', () => {
   it('reads a single line, :N, as the range N to N', () => {
     expect(splitLineLocation('src/rules/food.ts:42')).toEqual({ path: 'src/rules/food.ts', lines: [42, 42] });

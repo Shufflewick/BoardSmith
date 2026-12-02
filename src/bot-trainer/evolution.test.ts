@@ -3,7 +3,6 @@ import type { ObjectiveWeight } from './types.js';
 import { mutateWeights, crossoverWeights, selectBest, generateOffspring } from './evolution.js';
 import { createSeededRandom } from '../utils/random.js';
 
-// Helper to create test objectives
 function createObjective(id: string, weight: number): ObjectiveWeight {
   return { id, weight };
 }
@@ -43,7 +42,6 @@ describe('evolution', () => {
 
       const mutated = mutateWeights(objectives, 1.0, rng);
 
-      // At least one weight should be different
       const original = objectives.map(o => o.weight);
       const changed = mutated.map(o => o.weight);
       expect(changed).not.toEqual(original);
@@ -81,7 +79,6 @@ describe('evolution', () => {
 
       for (let i = 0; i < draws; i++) {
         mutateWeights(objectives, 0.2, rng).forEach((o, j) => {
-          // Magnitude change, so a deliberate sign flip does not count as a nudge
           const relative = (Math.abs(o.weight) - objectives[j].weight) / objectives[j].weight;
           sumSquares[j] += relative * relative;
         });
@@ -153,7 +150,6 @@ describe('evolution', () => {
       const b = createObjective('feature-b', 2);
       const c = createObjective('feature-c', 3);
 
-      // A missing id, an extra id, and the same count with a different id.
       expect(() => crossoverWeights([a, b], [a], rng)).toThrow(/feature-b/);
       expect(() => crossoverWeights([a], [a, b], rng)).toThrow(/feature-b/);
       expect(() => crossoverWeights([a, b], [a, c], rng)).toThrow(/feature-b/);
@@ -168,7 +164,6 @@ describe('evolution', () => {
 
       const sharedFeature = child.find(o => o.id === 'shared');
       expect(sharedFeature).toBeDefined();
-      // Weight should be from one parent or the other
       expect([10, -10]).toContain(sharedFeature!.weight);
     });
 
@@ -224,7 +219,6 @@ describe('evolution', () => {
 
       const selected = selectBest(population, fitnesses, 5);
 
-      // Should return all available
       expect(selected).toHaveLength(2);
     });
   });
@@ -250,12 +244,10 @@ describe('evolution', () => {
 
       const offspring = generateOffspring(parents, 5, 1.0, rng);
 
-      // All offspring should have the same feature (from single parent)
       for (const child of offspring) {
         expect(child[0].id).toBe('a');
       }
 
-      // At least some weights should differ from parent
       const childWeights = offspring.map(o => o[0].weight);
       const allSame = childWeights.every(w => w === 5);
       expect(allSame).toBe(false);
@@ -284,7 +276,6 @@ describe('evolution', () => {
       const offspring1 = generateOffspring(parents, 5, 1.0, rng1);
       const offspring2 = generateOffspring(parents, 5, 1.0, rng2);
 
-      // Should produce identical offspring
       for (let i = 0; i < offspring1.length; i++) {
         const child1Weights = offspring1[i].map(o => o.weight);
         const child2Weights = offspring2[i].map(o => o.weight);

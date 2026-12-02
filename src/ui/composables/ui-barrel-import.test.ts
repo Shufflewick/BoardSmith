@@ -1,21 +1,8 @@
 // @vitest-environment jsdom
-/**
- * TOOL-03 (D19, Blocking) regression: `boardsmith/ui` used to read
- * `window.matchMedia(...)` at MODULE SCOPE (it is now deferred to the first
- * read of `prefersReducedMotion`, in `reducedMotion.ts`).
- * jsdom implements `window` but NOT `matchMedia`, so importing the
- * `boardsmith/ui` barrel under jsdom throws unless the caller manually
- * stubs `matchMedia` first — games can't test UI under jsdom without that
- * shim. This file deliberately installs NO `vi.stubGlobal('matchMedia', ...)`
- * — that absence is the entire point of the regression test.
- */
+// Deliberately installs no matchMedia stub: importing the barrel under jsdom without one is the test.
 import { describe, it, expect } from 'vitest';
 
-// Loaded while the file is collected, where no test timeout applies (#365):
-// the barrel compiles every UI module, which takes seconds on a busy machine.
-// There is no per-test setup to run first, and the rejection is kept rather
-// than thrown, so a throwing import still fails the first test below by name
-// instead of failing collection.
+// Loaded at collection, where no test timeout applies (#365); the rejection is kept so the first test fails by name.
 const barrel: { module?: typeof import('../index.js'); error?: unknown } = await import('../index.js').then(
   (module) => ({ module }),
   (error: unknown) => ({ error }),

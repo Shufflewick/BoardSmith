@@ -1,11 +1,3 @@
-/**
- * Weight evolution reads the weights of a game's bot.ts objectives with
- * `readObjectiveWeights` and writes the evolved ones back with
- * `updateBotWeights`. Both use one parser (#523), so an objective one can see
- * is one the other can: the round trip below holds them together. The write
- * must leave every other byte alone: hand-written checkers, imports, comments
- * and formatting all survive.
- */
 import { describe, it, expect } from 'vitest';
 import { readObjectiveWeights, updateBotWeights } from './objective-weights.js';
 import type { ObjectiveWeight } from './types.js';

@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * ControlsMenu: the "Show action help" toggle (#108, #1449).
- *
- * It is a built-in preference, so it shows in a world's menu (no `play`) as
- * well as a table's, and both read one stored value. The popover is
- * teleported to <body>, so queries use document.body.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';

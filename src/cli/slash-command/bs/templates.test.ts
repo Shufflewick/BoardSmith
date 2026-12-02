@@ -1,20 +1,3 @@
-/**
- * Drift-protection tests for the BS Skills shared reference files (TMPL-01/02/03).
- *
- * These files (state-machine.md, and later the six *.template.md skeletons) are
- * plain markdown read directly by future bs- skill instructions and by humans/
- * agents authoring game-project state files. They are NOT parsed by any runtime
- * code in this repo — the enum values, step-name lists, and rule phrases below
- * are the exact strings the skill instructions and downstream templates depend
- * on. This test exists to catch silent drift: if a future edit rewords the
- * status enum or reorders the step names, these assertions fail loudly instead
- * of the drift being discovered only when a downstream skill misbehaves.
- *
- * Extended by:
- * - Plan 02 (CHUNK.template.md / SKETCH.template.md assertions)
- * - Plan 03 (RULINGS.template.md / DECISIONS.template.md / DESIGN.template.md /
- *   ASSETS.template.md assertions)
- */
 import { describe, it, expect } from 'vitest';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -46,16 +29,10 @@ import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-/** Read a bs/ shared-reference file relative to this test file's directory. */
 function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
 }
 
-/**
- * The status enum values, in order — single source of truth for this suite.
- * Both pinned lines below are derived from this array so the enum cannot
- * drift between state-machine.md and CHUNK.template.md without a test edit.
- */
 const STATUS_ENUM_VALUES = [
   'proposed',
   'approved',
@@ -64,53 +41,28 @@ const STATUS_ENUM_VALUES = [
   'verified (user-waived)',
 ] as const;
 
-/** CHUNK-level stale marker (em-dash, not hyphen). */
 const STALE_MARKER = 'stale — re-derive before build';
 
-/**
- * Sketch-level tail-entry marker (em-dash, not hyphen). Appears in BOTH
- * state-machine.md (parse contract + consistency-check exemption) and
- * SKETCH.template.md (tail-entry Status line) and must stay byte-identical —
- * the consistency-check exemption matches this exact string.
- */
 const SKETCH_LEVEL_MARKER = 'Status: proposed (sketch-level — no CHUNK.md yet)';
 
-/**
- * Derived-pointer qualifier grammar. Appears in BOTH state-machine.md (parse
- * contract + consistency-check item 1) and SKETCH.template.md (detailed-entry
- * grammar) and must stay byte-identical — the `(derived from ...)` qualifier
- * is what distinguishes a derived pointer from CHUNK.md's authoritative line.
- */
 const DERIVED_POINTER_GRAMMAR = 'Status (derived from chunks/<slug>/CHUNK.md):';
 
-/** The exact enum line as it appears in state-machine.md ("Status Enum (exact)"). */
 const STATE_MACHINE_ENUM_LINE = STATUS_ENUM_VALUES.map((v) => `\`${v}\``).join(' | ');
 
-/** The exact enum value list as it appears in CHUNK.template.md and SKETCH.template.md. */
 const TEMPLATE_ENUM_LINE = [...STATUS_ENUM_VALUES, STALE_MARKER].join(' | ');
 
-/** The exact ASSETS.md ledger header row ("exactly these five columns, in this order"). */
 const ASSETS_HEADER_ROW = '| needed-by-chunk | requested | received | placeholder-in-use | file path |';
 
-/**
- * SKILLDEF-01: the exact clock-read command that is the ONLY sanctioned source for the session
- * lock's ISO timestamp — never fabricated. Byte-identical across SKETCH.template.md and
- * state-machine.md's "Session Lock" spec.
- */
 const LOCK_CLOCK_READ = 'date -u +%Y-%m-%dT%H:%M:%SZ';
 
-/** SKILLDEF-01: the session/chunk identity field the lock grammar carries. */
 const LOCK_SESSION_ID_MARKER = '@ <session-id>';
 
-/** SKILLDEF-01: the released/no-lock value a clean close writes as its terminal step. */
 const LOCK_RELEASED_VALUE = 'Session Lock: none';
 
-/** Extract a file's actual H2 headings, in document order. */
 function actualHeadings(content: string): string[] {
   return content.split('\n').filter((line) => line.startsWith('## '));
 }
 
-/** Extract a file's PARSE CONTRACT (TMPL-02) comment block, or fail loudly. */
 function parseContractBlock(content: string): string {
   const match = content.match(/<!-- PARSE CONTRACT \(TMPL-02\)[\s\S]*?-->/);
   expect(match, 'file must declare a PARSE CONTRACT (TMPL-02) comment').not.toBeNull();
@@ -162,14 +114,11 @@ describe('TMPL-01/02/03 — shared enum & step-name invariants', () => {
   });
 
   it('contains the exact status-enum line, verbatim and in order', () => {
-    // Pinned as one exact line — bare-word containment would pass even if the
-    // enum line were reordered or partially deleted (the words appear in prose).
     expect(stateMachine).toContain(STATE_MACHINE_ENUM_LINE);
   });
 
   it('contains the exact CHUNK-level stale marker (em-dash, not hyphen)', () => {
     expect(stateMachine).toContain('stale — re-derive before build');
-    // Guard against a hyphen regression slipping in unnoticed.
     expect(stateMachine).not.toContain('stale - re-derive before build');
   });
 });
@@ -187,13 +136,10 @@ describe('TMPL-01 — exact step names & status enum', () => {
   });
 
   it('SKETCH.template.md carries the machine anchors and markers the skills depend on', () => {
-    // /bs-insert-chunk bumps this stamp; the lock check reads this line.
     expect(sketchTemplate).toContain('Sketch Version:');
     expect(sketchTemplate).toContain('Session Lock:');
-    // Stale marker must be present (em-dash, not hyphen) in the derived-status pointer.
     expect(sketchTemplate).toContain(STALE_MARKER);
     expect(sketchTemplate).not.toContain('stale - re-derive before build');
-    // Tail entries use the exact sketch-level marker (exempt from consistency-check item 1).
     expect(sketchTemplate).toContain(SKETCH_LEVEL_MARKER);
   });
 
@@ -261,7 +207,6 @@ describe('TMPL-03 — CHUNK/SKETCH ↔ state-machine consistency', () => {
   it('sketch-level marker is byte-identical in state-machine.md and SKETCH.template.md', () => {
     expect(stateMachine).toContain(SKETCH_LEVEL_MARKER);
     expect(sketchTemplate).toContain(SKETCH_LEVEL_MARKER);
-    // Guard against a hyphen regression slipping into either copy.
     expect(stateMachine).not.toContain('(sketch-level - no CHUNK.md yet)');
     expect(sketchTemplate).not.toContain('(sketch-level - no CHUNK.md yet)');
   });
@@ -328,8 +273,6 @@ describe('TMPL-01 — six templates ship with required content', () => {
   });
 
   it('ASSETS.template.md contains the exact ledger header row, verbatim and in order', () => {
-    // Pinned as one exact row — unordered substring checks would pass even if
-    // the columns were reordered (several labels also appear in the prose).
     expect(assetsTemplate).toContain(ASSETS_HEADER_ROW);
   });
 
@@ -401,21 +344,11 @@ describe('SKILLAUTO-01 — SKETCH milestone flag', () => {
   });
 });
 
-/**
- * INDEX.template.md (Phase 170 Plan 07) — pins the exact strings the harness's
- * `checkIngestArtifacts()` asserts against a live-agent-produced `rulebook/INDEX.md`. These
- * assertions prove the template carries the required strings; they do NOT prove an agent
- * copies and fills the template rather than composing its own INDEX.md from prose memory —
- * on 2026-07-27 every contract test for this requirement was green while the real run
- * diverged on every one of these strings. The acceptance bar is `boardsmith harness-ingest`.
- */
 describe('v4.9 INGEST-01/03/04 — INDEX.template.md', () => {
   const indexTemplate = read('templates/INDEX.template.md');
 
-  /** The three literal headings, in document order — single source of truth for this block. */
   const INDEX_HEADINGS = ['## Open Rules Gaps', '## Slices', '## Term → Slice'] as const;
 
-  /** The four header labels, in the exact order they must appear at line start. */
   const HEADER_LABELS = ['Edition:', 'Source:', 'Source hash:', 'Transcribed:'] as const;
 
   it('contains each required heading, exactly, on its own line', () => {
@@ -478,13 +411,6 @@ describe('v4.9 INGEST-01/03/04 — INDEX.template.md', () => {
   });
 });
 
-/**
- * PROV-01 — the `## Verified Against` fence CHUNK.template.md scaffolds into every new chunk,
- * so the fence exists before any session could be tempted to author the block by hand
- * (171-CONTEXT.md decision 3). The fence strings are imported from the writer's own exported
- * constants rather than re-typed here — a re-typed marker is the exact duplication trap
- * `PRESENTATION_LEXICON` already had to be pinned against.
- */
 describe('PROV-01 — CHUNK.template.md scaffolds the machine-owned Verified Against fence', () => {
   const chunkTemplate = read('templates/CHUNK.template.md');
 
@@ -527,10 +453,6 @@ describe('CHUNK.template.md comments hold no copy of a heading or checklist line
 });
 
 describe('TMPL-02 — parse-contract heading lists match each template\'s actual headings', () => {
-  // The exact H2 headings each template ships, in order. A template's PARSE
-  // CONTRACT comment must enumerate exactly these, and the file body must
-  // contain exactly these — a mismatch in either direction (a heading shipped
-  // but missing from the contract, or vice versa) is the CR-01 defect class.
   const EXPECTED_HEADINGS: Record<string, string[]> = {
     'templates/CHUNK.template.md': [...CHUNK_HEADINGS],
     'templates/SKETCH.template.md': [
@@ -577,12 +499,6 @@ describe('TMPL-02 — parse-contract heading lists match each template\'s actual
   }
 });
 
-/**
- * VERIFY-05 — the rules-staleness marker (175-CONTEXT.md decisions 1, 2, 5, 18) must be
- * registered EVERYWHERE its Cold-Resume Parse Contract requires, in the SAME change that ships
- * it (decision 5: an unregistered marker is a project-wide `bs-` skill hard-fail). Constants are
- * imported from `verify-impact.ts`'s own exports — never re-typed here.
- */
 describe('VERIFY-05 — the rules-staleness marker is registered everywhere it must be', () => {
   const stateMachine = read('state-machine.md');
   const chunkTemplate = read('templates/CHUNK.template.md');
@@ -628,12 +544,6 @@ describe('VERIFY-05 — the rules-staleness marker is registered everywhere it m
   });
 });
 
-/**
- * Decision 18 orthogonality guard — 175-CONTEXT.md's central invariant: rules-staleness is NOT
- * a Status enum value, so none of the 5 sites that enumerate/pin the Status enum should ever
- * change as a side effect of this phase. If a future change needs to edit these, that is the
- * signal that orthogonality broke upstream — not expected work.
- */
 describe('decision 1 orthogonality guard — the Status enum did not move', () => {
   const stateMachine = read('state-machine.md');
   const chunkTemplate = read('templates/CHUNK.template.md');
@@ -668,12 +578,6 @@ describe('decision 1 orthogonality guard — the Status enum did not move', () =
   });
 });
 
-/**
- * #293 — the ledger rules run as code (`boardsmith ledger-check`), so the templates and the check
- * must describe the same shapes. Each test below feeds a template straight to the check: a fresh
- * scaffold must pass, and the template's own illustrative example, uncommented, must pass too. If
- * a template's example drifts from what the check accepts, a session copying it would fail close.
- */
 describe('#293 — ledger templates agree with boardsmith ledger-check', () => {
   const LEDGERS = {
     'RULINGS.md': 'templates/RULINGS.template.md',
@@ -684,7 +588,6 @@ describe('#293 — ledger templates agree with boardsmith ledger-check', () => {
     'run-log/core-loop.md': 'templates/RUN-LOG.template.md',
   } as const;
 
-  /** The template with its comment markers removed, so its examples read as real entries. */
   const uncommented = (path: string) =>
     read(path)
       .replace(/<!--|-->/g, '')
@@ -708,7 +611,6 @@ describe('#293 — ledger templates agree with boardsmith ledger-check', () => {
   });
 
   it('each ledger whose citations ledger-check reads sanctions correcting a citation in place (#1522)', () => {
-    // Every numbered ledger but FILINGS.md, which ledger-check does not read citations in.
     for (const path of [LEDGERS['RULINGS.md'], LEDGERS['DECISIONS.md'], LEDGERS['QUESTIONS.md']]) {
       expect(flat(read(path)), path).toContain('correcting a cited file in place');
     }
@@ -736,7 +638,6 @@ describe('#293 — ledger templates agree with boardsmith ledger-check', () => {
   });
 
   it("each template's own example, read as real entries, passes the check", () => {
-    // Guard against a vacuous pass: the examples must actually be read as entries.
     expect(uncommented(LEDGERS['DECISIONS.md'])).toMatch(/^### Decision 3$/m);
     expect(uncommented(LEDGERS['run-log/core-loop.md'])).toMatch(/^### Dispatch 2$/m);
 
@@ -747,7 +648,6 @@ describe('#293 — ledger templates agree with boardsmith ledger-check', () => {
     expect(checkFilingStatus(filings)).toEqual([]);
     const run = uncommented(LEDGERS['run-log/core-loop.md']);
     expect(run).toMatch(/- Finished at: \d{4}-/);
-    // The example retries a review round that asked for changes, so that shape is checked too.
     expect(run).toMatch(/- Retry of: Review Round 1/);
     expect(checkRunLog(run, 'run-log/core-loop.md', () => null, NOW, () => undefined, {})).toEqual([]);
     expect(checkNumberedLedger(uncommented(LEDGERS['QUESTIONS.md']), 'Question', 'QUESTIONS.md')).toEqual([]);

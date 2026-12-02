@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * PieceRenderer draws a sprite-sheet piece through the shared getSpriteStyle,
- * so one cell of a many-sprite sheet fills the piece's CSS box (#1020).
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import PieceRenderer from './PieceRenderer.vue';

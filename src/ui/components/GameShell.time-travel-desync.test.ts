@@ -1,30 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameShell — LIBX-04 (D31): time-travel debug view board desync (164-04).
- *
- * Bug: the board `:state` slot/prop was ALWAYS live (`:state="state"`) while
- * `:game-view` was already historical-aware (`gameView` reads `timeTravelState`
- * when set). A board click during time-travel could therefore commit against the
- * LIVE engine even while the board visually showed historical state.
- *
- * Defense in depth (per 164-CONTEXT.md):
- *   (a) `displayedState` computed (mirrors `gameView`'s existing pattern) re-wraps
- *       the historical `PlayerGameState` into a `GameState`-shaped object, used at
- *       ALL THREE `:state` sites: #sidebar-extra, the dynamic-component board
- *       branch (the old board-slot fallback is gone).
- *   (b) `useBoardActionBridge`'s four mutating functions (startAction,
- *       executeAction, setSelectionValue, toggleMultiSelectValue) early-return
- *       when `isViewingHistory` is true — an inert no-op, no live-engine mutation,
- *       independent of the display fix.
- *
- * Two testing strategies, matching this codebase's established convention for
- * GameShell-derived tests: GameShell itself requires full WS client setup to mount,
- * so (1) a harness component mirrors displayedState's exact computed logic and
- * BOTH board-render branches (Pitfall 3: dynamic-component AND slot paths), and
- * (2) the action-bridge guard is tested directly against the REAL
- * useBoardActionBridge composable (no harness — the actual production code),
- * exactly like the existing useBoardActionBridge.test.ts does.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, ref, computed, h, nextTick, type Ref } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -43,8 +17,6 @@ import type {
 // Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
 import.meta.glob(['./GameShell.vue', '../composables/useTableActionWiring.ts', '../composables/useTableSeat.ts']);
 
-// ── (1) displayedState computed — both board-render branches ─────────────────
-
 interface FakeGameState {
   flowState: unknown;
   state: { view: string; marker: string };
@@ -52,21 +24,6 @@ interface FakeGameState {
   isSpectator: boolean;
 }
 
-/**
- * Mirrors GameShell.vue's displayedState computed exactly:
- *   const displayedState = computed<DisplayedGameState | null>(() => {
- *     if (timeTravelState.value) {
- *       return state.value ? { ...state.value, state: timeTravelState.value, flowState: null } : null;
- *     }
- *     return state.value;
- *   });
- *
- * WR-02 (164 review): flowState is nulled out during time-travel -- there is no
- * historical flowState to substitute (DebugPanel.vue's own internal state view
- * has the identical constraint and nulls it out for the same reason), so a
- * custom UI reading `state.flowState` sees the gap loudly instead of silently
- * live data superimposed on a historical board.
- */
 function makeDisplayedState(
   state: Ref<FakeGameState | null>,
   timeTravelState: Ref<{ view: string; marker: string } | null>
@@ -109,9 +66,6 @@ const BoardBranchHarness = defineComponent({
     return { state, timeTravelState, displayedState, BoardStub, timeTravel, useDynamicComponent: props.useDynamicComponent };
   },
   render() {
-    // Mirrors GameShell.vue's two mutually-exclusive board-render branches
-    // (`v-if="selectedUiComponent"` dynamic-component vs. `v-else` slot), both
-    // fixed with the SAME displayedState computed (Pitfall 3).
     if (this.useDynamicComponent) {
       return h(this.BoardStub, { class: 'game-board-dynamic', state: this.displayedState } as Record<string, unknown>);
     }
@@ -152,7 +106,6 @@ describe('GameShell displayedState (LIBX-04, 164-04)', () => {
       await nextTick();
       expect(wrapper.find('.board-stub').attributes('data-marker')).toBe('action-2');
 
-      // handleTimeTravel(null, null, null) exit path.
       vm.timeTravel(null);
       await nextTick();
       expect(wrapper.find('.board-stub').attributes('data-marker')).toBe('live');
@@ -170,9 +123,7 @@ describe('GameShell displayedState (LIBX-04, 164-04)', () => {
     const displayedState = makeDisplayedState(state, timeTravelState);
 
     expect(displayedState.value).toEqual({
-      // WR-02: nulled out during time-travel, NOT the live { turn: 1 } value --
-      // there is no historical flowState to substitute, so this must be loud
-      // (null), not silently wrong (stale live data).
+      // No historical flowState exists, so time travel nulls it rather than showing stale live data.
       flowState: null,
       state: { view: 'hist-view', marker: 'hist' },
       playerSeat: 2,
@@ -190,22 +141,17 @@ describe('GameShell displayedState (LIBX-04, 164-04)', () => {
     const timeTravelState = ref<{ view: string; marker: string } | null>(null);
     const displayedState = makeDisplayedState(state, timeTravelState);
 
-    // Before time-travel: live flowState.
     expect(displayedState.value?.flowState).toEqual({ turn: 1, availableActions: ['endTurn'] });
 
-    // Enter history: flowState must be null, not the live turn/availableActions.
     timeTravelState.value = { view: 'hist-view', marker: 'hist' };
     await nextTick();
     expect(displayedState.value?.flowState).toBe(null);
 
-    // Exit history: flowState restored to live.
     timeTravelState.value = null;
     await nextTick();
     expect(displayedState.value?.flowState).toEqual({ turn: 1, availableActions: ['endTurn'] });
   });
 });
-
-// ── Direct source assertions: confirm GameShell.vue itself carries the fix ───
 
 describe('GameShell.vue source: displayedState wired at every board/sidebar site, DebugPanel stays live', () => {
   const gameShellSource = fs.readFileSync(
@@ -217,10 +163,6 @@ describe('GameShell.vue source: displayedState wired at every board/sidebar site
     expect(gameShellSource).toContain('const displayedState = computed');
   });
 
-  // Was 3 while a board slot existed and duplicated the board's props. The
-  // board's props are built by `tableBoardProps` now (#516), so the template
-  // binds displayedState once, for sidebar-extra. That the board gets the
-  // displayed state is proved on the real shell in ../board-props.shells.test.ts.
   it('the sidebar-extra site reads displayedState', () => {
     const occurrences = (gameShellSource.match(/:state="displayedState"/g) ?? []).length;
     expect(occurrences).toBe(1);
@@ -244,8 +186,6 @@ describe('GameShell.vue source: displayedState wired at every board/sidebar site
     );
   });
 });
-
-// ── (2) useBoardActionBridge isViewingHistory guard — the REAL composable ────
 
 
 const cellPick: EnrichedPickMetadata = { name: 'cell', type: 'element', prompt: 'Select a cell' };
@@ -362,8 +302,7 @@ describe('useBoardActionBridge isViewingHistory guard (LIBX-04, 164-04)', () => 
     ];
     const { controller, fill } = makeController({ pick: cellPick, action: 'placeStone', validElements });
     const isViewingHistory = ref(false);
-    // isMyTurn STAYS true throughout — the guard must be isViewingHistory itself,
-    // not a derived isMyTurn && !isViewingHistory compose (RESEARCH Anti-Pattern).
+    // isMyTurn stays true: the guard must be isViewingHistory itself, not derived through isMyTurn.
     const isMyTurn = ref(true);
 
     useBoardActionBridge({
@@ -377,7 +316,6 @@ describe('useBoardActionBridge isViewingHistory guard (LIBX-04, 164-04)', () => 
       isViewingHistory,
     } as any);
 
-    // User opens the debug panel and time-travels mid-pick.
     isViewingHistory.value = true;
     await nextTick();
 
@@ -387,10 +325,6 @@ describe('useBoardActionBridge isViewingHistory guard (LIBX-04, 164-04)', () => 
     expect(fill).not.toHaveBeenCalled();
   });
 });
-
-// ── Direct source assertions: confirm the shared action mutators carry the fix ─
-// Since #513 the bridge and the Action Panel both start, execute and answer
-// actions through actionMutators.ts, so that is where the guard lives.
 
 describe('actionMutators.ts source: isViewingHistory guard wired at every mutating function', () => {
   const mutatorsSource = fs.readFileSync(
@@ -407,12 +341,7 @@ describe('actionMutators.ts source: isViewingHistory guard wired at every mutati
     expect(mutatorsSource).toContain('isViewingHistory: () => boolean;');
   });
 
-  // FIVE: start, execute, set-selection, the multi-select toggle and the
-  // ordered-list append (#249). controller.execute() also refuses in history
-  // (#855), but that refusal toasts (#1342), so the board's auto-execute must not
-  // reach it. The count is the point of the assertion: a new mutating function
-  // added without the guard is exactly the regression this catches, so the
-  // number moves only alongside a function that carries one.
+  // A mutating function added without the guard is the regression; raise the count only with a guarded one.
   it('every mutating function guards with `if (guards.isViewingHistory())` (count == 5)', () => {
     const occurrences = (mutatorsSource.match(/if \(guards\.isViewingHistory\(\)\) return/g) ?? []).length;
     expect(occurrences).toBe(5);

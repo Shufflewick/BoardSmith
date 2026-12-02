@@ -1,12 +1,3 @@
-/**
- * Authoring errors fail loud instead of degrading (#46, #49, #50, #51).
- *
- * Each of these used to be a console line and a plausible-looking fallback:
- * the game kept running, the author saw a mislabelled button or a missing one,
- * and the single diagnostic scrolled out of the console. All of them are
- * structural mistakes in game code that nothing downstream can recover from,
- * so they throw with a message naming what to fix.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -26,7 +17,6 @@ class Token extends Piece<AnyGame, Player> {
 class Tray extends Space<AnyGame, Player> {}
 type AnyGame = Game<any, Player>;
 
-/** A minimal game whose constructor body the test supplies. */
 function makeGame(build: (game: Game<any, Player>) => void) {
   return class Built extends Game<Built, Player> {
     constructor(options: GameOptions) {
@@ -37,7 +27,6 @@ function makeGame(build: (game: Game<any, Player>) => void) {
   };
 }
 
-/** Drive the game the way a real host does, so the flow actually runs. */
 function start(GameClass: new (o: GameOptions) => Game<any, Player>) {
   const runner = new GameRunner({
     GameClass: GameClass as never,
@@ -104,9 +93,6 @@ describe('a flow step naming an action that does not exist (#51)', () => {
   });
 
   it('throws at evaluation for a function-valued action list, the static walk\'s blind spot', () => {
-    // `actions` as a function cannot be enumerated at startFlow() time, so the
-    // static reachability check skips it. That used to leave the runtime path
-    // free to warn once and filter the name out forever.
     const G = makeGame((game) => {
       game.registerAction(Action.create('real').prompt('Real').execute(() => {}));
       game.setFlow(

@@ -1,8 +1,3 @@
-/**
- * What the controller does while a request it sent is still out: a second
- * request for the same thing is refused, and a reply that arrives after the
- * action moved on is dropped instead of being applied to whatever is current.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { useActionController, type ControllerActionResult } from './useActionController.js';
@@ -77,7 +72,6 @@ describe('execute() guards itself, whoever calls it (#855)', () => {
   });
 });
 
-/** A fake server call whose replies the test hands back one by one, in the order they were asked. */
 function heldCalls<T>() {
   const pending: Array<ReturnType<typeof deferred<T>>> = [];
   const fn = vi.fn(() => {
@@ -93,7 +87,6 @@ type ChoicesReply = { success: boolean; choices?: Array<{ value: unknown; displa
 describe('a choice fetch that answers after the action moved on (#856)', () => {
   const goblin = { value: 'goblin', display: 'Goblin' };
   const orc = { value: 'orc', display: 'Orc' };
-  // Both actions name their pick `target`; attack's has one static choice, heal's two.
   const metadata: Record<string, EnrichedActionMetadata> = {
     attack: {
       name: 'attack',
@@ -158,7 +151,6 @@ describe('a choice fetch that answers after the action moved on (#856)', () => {
     controller.cancel();
     void controller.start('heal');
     await flush();
-    // Call 0 was weapon, then fill and the pick watcher share target's fetch (1); heal's is 2.
     fetches.reply(1, { success: true, choices: [goblin] });
     await flush();
 
@@ -242,7 +234,6 @@ describe('a pick step that is still awaiting the server (#854)', () => {
       autoFill: false,
       heldFollowUp,
     });
-    /** Start `action` as the follow-up the server holds for the seat, again after a cancel too. */
     const startHeldAction = async (action: string) => {
       heldFollowUp.value = { action };
       await controller.resumeFollowUp();
@@ -408,7 +399,6 @@ describe("a follow-up's first fetch that answers after the follow-up was cancell
     await flush();
     fetches.reply(1, { success: true, choices: targets });
     await flush();
-    // chase's own fetch, answered last: it offers one target, which would auto-fill.
     fetches.reply(0, { success: true, choices: [targets[0]] });
     await flush();
 

@@ -7,14 +7,7 @@ import { seatUndoDefinition } from './testing/fixtures/seat-undo-fixture.js';
 import { succeeded, refused } from './op-result.test-helper.js';
 import { createHeadlessSession } from '../testing/headless-session.js';
 
-// #1526: in a simultaneous step declared `seatUndo: true`, each seat's undo
-// takes back its own last action, one at a time, whatever the other seat did,
-// and nothing another seat is sent changes when a seat acts in secret or
-// undoes. Driven through the stateless executor, op after op, as every host
-// drives it.
-
-// Every run starts from one saved position, so two runs differ only in what
-// the seats did (see secret-action-counts.test.ts for why).
+// Every run starts from one saved position, so two runs differ only in what the seats did
 const options = { playerCount: 2, seed: 'bs1526', elementIdKey: '0000000000001526' };
 const startOptions = { playerCount: options.playerCount, seed: options.seed };
 let dealtPosition: GameStateSnapshot | undefined;
@@ -53,7 +46,6 @@ async function table() {
   };
 }
 
-/** `gameInstanceId` names the game, and two separate games are compared here. */
 function sameGameId(value: unknown): string {
   return JSON.stringify(value).replace(/"gameInstanceId":"[^"]*"/g, '"gameInstanceId":"<game>"');
 }
@@ -65,13 +57,11 @@ describe('per-seat undo in a simultaneous step (#1526)', () => {
     await game.act(2, 'placePack');
     await game.act(1, 'placePack');
 
-    // Seat 2 acted before seat 1's last action, and may still undo its own.
     expect(game.seat(2).canUndo).toBe(true);
     succeeded(await game.undo(2));
     expect(game.packs(2)).toBe(0);
     expect(game.packs(1)).toBe(2);
 
-    // Seat 1 takes back one action, then the one before it.
     expect(game.seat(1).actionsThisTurn).toBe(2);
     succeeded(await game.undo(1));
     expect(game.packs(1)).toBe(1);
@@ -83,8 +73,6 @@ describe('per-seat undo in a simultaneous step (#1526)', () => {
   });
 
   it("another seat's secret actions and undos change nothing a seat or a spectator is sent", async () => {
-    // Seat 2 takes the same two actions in both runs, the last op of each, so
-    // only what seat 1 did in between differs.
     const quiet = await table();
     await quiet.act(2, 'placePack');
     await quiet.act(2, 'placePack');
@@ -150,7 +138,6 @@ describe('per-seat undo in a simultaneous step (#1526)', () => {
     succeeded(await game.undo(1));
     expect(game.seat(1).canUndo).toBe(false);
     expect(refused(await game.undo(1)).error).toContain(reason);
-    // The other seat's undo is its own.
     expect(game.seat(2).canUndo).toBe(true);
     succeeded(await game.undo(2));
   });

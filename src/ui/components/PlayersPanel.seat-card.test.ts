@@ -1,21 +1,4 @@
 // @vitest-environment jsdom
-/**
- * PlayersPanel seat card — the turn-change cue (B12) and the two levers a game
- * has over per-seat vertical cost (B13).
- *
- * B12: the panel's only turn cue was a static few-percent background shift on
- *   one card. In a 7-seat column that is missed — players do not notice their
- *   own turn starting. A one-shot pulse marks the TRANSITION. It has to replay
- *   on each turn change (not animate forever) and disappear under
- *   prefers-reduced-motion, where the standing high-contrast border carries the
- *   cue instead.
- *
- * B13: a game's per-seat content (portrait, role, rank) could only stack below
- *   the name row, so every card was tall, and the shell's turn-status sentence
- *   was unconditional even for a game whose own slot content already said it.
- *   Both fixes are shell-level because the card and its scoped styles belong to
- *   the shell — a game cannot reach them from #player-stats.
- */
 
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
@@ -53,9 +36,7 @@ describe('B12: turn-change attention pulse', () => {
 
     const active = wrapper.findAll('.player-card')[1];
     expect(active.find('.turn-pulse').exists()).toBe(true);
-    // A CSS animation only restarts on a genuinely NEW element. The keyed
-    // `turnTick` is what forces one; were the key to stop changing, the pulse
-    // would play once at mount and never again.
+    // A CSS animation restarts only on a new element; the keyed turnTick is what forces one.
     expect(active.find('.turn-pulse').element).not.toBe(before);
   });
 
@@ -65,8 +46,6 @@ describe('B12: turn-change attention pulse', () => {
     await wrapper.setProps({ dueSeats: [1] });
     await wrapper.setProps({ dueSeats: [0] });
     await nextTick();
-    // Same seat, same card position — without the tick in the key Vue would
-    // patch the existing node in place and the player would get no cue at all.
     expect(wrapper.find('.turn-pulse').element).not.toBe(first);
   });
 
@@ -108,8 +87,6 @@ describe('B13: per-seat vertical cost', () => {
   });
 
   it('keeps every non-sentence turn cue when the sentence is suppressed', () => {
-    // Suppressing a redundant line must not cost the seat its turn identity —
-    // that would trade one game's tidiness for the panel's accessibility floor.
     const wrapper = mountPanel({ dueSeats: [1], showTurnStatus: false });
     const card = wrapper.findAll('.player-card')[1];
     expect(card.classes()).toContain('current');

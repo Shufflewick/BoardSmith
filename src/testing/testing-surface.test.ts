@@ -1,21 +1,13 @@
-/**
- * The `boardsmith/testing` barrel offers one way to do each thing. These names
- * were removed because another export already does the same job, or nothing
- * used them (#517, #518, #519). Re-adding one turns this red.
- */
 import { describe, it, expect } from 'vitest';
 import * as testingBarrel from 'boardsmith/testing';
 
 describe('boardsmith/testing export surface', () => {
   it.each([
-    // #517: one way to run an action (doAction / tryAction / action()) and one to assert it fails
     'simulateAction',
     'simulateActions',
     'assertActionSucceeds',
-    // #518: simulateRandomGames / replayRandomGame are the one play-to-the-end driver
     'playUntilComplete',
     'GameStuckError',
-    // #519: nothing used these
     'assertFlowState',
     'assertGameFinished',
     'getVisibleElements',

@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameOverlay is the in-place modal backdrop custom UIs use for round summaries
- * and confirmations. It deliberately does NOT teleport: it relies on being
- * inside GameShell's zoom container, the containing block for its `position: fixed`, so the header and Action Panel
- * stay reachable behind it.
- */
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
@@ -12,9 +6,6 @@ import GameOverlay from './GameOverlay.vue';
 
 enableAutoUnmount(afterEach);
 
-// Mounts the overlay with the real Transition, so a leave runs its frames before it ends.
-// `closed()` resolves on the next `closed` event; the leaving backdrop is no longer the
-// component's root, so the tests look for it in the page.
 function fadingOverlay() {
   let next = () => {};
   const onClosed = vi.fn(() => next());
@@ -92,9 +83,7 @@ describe('GameOverlay', () => {
 
   it('stays in place rather than teleporting, so GameShell can contain it', () => {
     const wrapper = overlay({}, { default: '<div class="modal">Round over</div>' });
-    // The overlay must be a descendant of the component's own root, not moved
-    // to document.body — teleporting would escape GameShell's zoom container
-    // and cover the header and Action Panel.
+    // Teleporting to body would escape GameShell's zoom container and cover the header and Action Panel.
     expect(wrapper.element.querySelector('.modal')).not.toBeNull();
   });
 

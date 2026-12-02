@@ -1,10 +1,5 @@
 import { constructGame, type Game, type GameOptions } from './game.js';
 
-/**
- * Round-trip a game through its serialized state into a fresh instance: the
- * restore every snapshot, undo checkpoint and `boardsmith dev` rules reload
- * makes. What survives this survives all of them.
- */
 export async function serializedRoundTrip<G extends Game>(
   original: G,
   GameClass: new (options: GameOptions) => G,

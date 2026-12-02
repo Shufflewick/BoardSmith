@@ -1,13 +1,3 @@
-/**
- * SnapshotSessionHost cannot be called in the wrong order (#537).
- *
- * - `SnapshotSessionHost.restore()` builds a host from persisted state and
- *   publishes it once, so a roster change made while the host slept reaches
- *   the pages without the platform remembering a follow-up call.
- * - The host owns the bot roster: `setBotSeats()` stores it and publishes only
- *   when whether a bot plays here changes.
- * - Every publish says why it happened (`PublishMeta.cause`).
- */
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import { flowBoundaryKey, type BoundaryKeyState } from '../engine/index.js';
 import { executeOp } from './stateless-ops.js';
@@ -27,8 +17,6 @@ const options = { playerCount: 2, seed: 'bs537' };
 
 type Published = { cause: PublishCause; views: unknown[]; spectator: unknown };
 
-/** Adapters that record every publish and push, with a bot that never moves. */
-/** What each seat's page shows once it has applied every push (#1616), starting from `shown`. */
 function adapters(onRecord?: (meta: PublishMeta) => void, shown = new Map<number, unknown>()) {
   const records: Published[] = [];
   const pushes: Array<{ cause: PublishCause; seats: number[]; views: unknown[] }> = [];
@@ -48,7 +36,6 @@ function adapters(onRecord?: (meta: PublishMeta) => void, shown = new Map<number
   return { value, records, pushes };
 }
 
-/** The pages of a host that published `views`: each shows its seat's view. */
 function shownFrom(views: Published): Map<number, unknown> {
   return new Map<number, unknown>([[0, views.spectator], ...views.views.map((view, i): [number, unknown] => [i + 1, view])]);
 }
@@ -76,8 +63,7 @@ describe('the call order is not the platform\'s to remember (#537)', () => {
     expectTypeOf<SnapshotSessionHost>().not.toHaveProperty('restoreFrom');
     expectTypeOf<SnapshotSessionHost>().not.toHaveProperty('rosterChanged');
     expectTypeOf<PublishMeta['cause']>().toEqualTypeOf<'change' | 'republish' | 'restore' | 'roster'>();
-    // The roster is stated on restore, never assumed: an omitted one would be
-    // published as "no bots" and then corrected, pushing every page twice.
+    // An omitted roster would publish as no bots and then be corrected, pushing every page twice
     expectTypeOf<HostRestore['botSeats']>().toEqualTypeOf<BotSeat[]>();
   });
 
@@ -123,7 +109,6 @@ describe('the call order is not the platform\'s to remember (#537)', () => {
     });
     expect(second.records.map((r) => r.cause)).toEqual(['restore']);
     expect(second.pushes).toEqual([]);
-    // The first change after waking pushes only the seat it changes.
     await act(host, 1, 'placePack');
     expect(second.pushes.map((p) => [p.cause, p.seats])).toEqual([['change', [1]]]);
   });
@@ -148,7 +133,6 @@ describe('the call order is not the platform\'s to remember (#537)', () => {
     host.setBotSeats([{ seat: 1 }]);
     host.setBotSeats([{ seat: 1 }, { seat: 2 }]);
     expect(records.length).toBe(before);
-    // The bot convert op reads the stored roster: seat 1 is a bot now.
     expect((await host.handleOp(1, { type: 'convertSeatToBot', seat: 1 })).success).toBe(true);
   });
 
@@ -182,8 +166,6 @@ describe('the call order is not the platform\'s to remember (#537)', () => {
     host = table.host;
     armed = true;
     await act(host, 1, 'signal');
-    // The move's record and push, then the roster's: the last view every page
-    // was pushed says a bot plays here.
     expect(table.records.slice(1).map((r) => r.cause)).toEqual(['change', 'roster']);
     expect(table.pushes.slice(1).map((p) => p.cause)).toEqual(['change', 'roster']);
     const lastPushed = new Map<number, unknown>();

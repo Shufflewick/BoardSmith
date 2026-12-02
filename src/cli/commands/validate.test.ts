@@ -71,12 +71,10 @@ import boardsmithSchema from '../lib/boardsmith.schema.json' with { type: 'json'
 
 const schema = boardsmithSchema as { properties: Record<string, Record<string, unknown>> };
 
-/** The boardsmith.json a fixture wrote, as `runValidation` hands it to a check. */
 function diskConfig(dir: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(dir, 'boardsmith.json'), 'utf-8')) as Record<string, unknown>;
 }
 
-/** The ProjectRules `runValidation` builds for a fixture project. */
 function rulesOf(dir: string): ProjectRules {
   return projectRules(dir, diskConfig(dir));
 }
@@ -86,35 +84,12 @@ describe('config-schema', () => {
     expect([...ALLOWED_TOP_LEVEL_KEYS].sort()).toEqual(Object.keys(schema.properties).sort());
   });
 
-  /**
-   * THE GATE THAT MAKES THE FORWARDING DECISION MANDATORY.
-   *
-   * Twice now a key was declared here, written faithfully into
-   * dist/manifest.json, and then dropped silently on its way to the platform
-   * because nobody added it to `buildInitiateManifest`'s list: `asyncPlay`
-   * (Phase 65.1) and then `roundDeadline` (Phase 66) — the second one four
-   * lines below a comment telling the reader to add it. Prose does not hold
-   * this.
-   *
-   * So the disposition lives IN the schema, as `x-convex-sink`, and it is
-   * REQUIRED on every top-level property. `CONVEX_SINK_KEYS` is derived from
-   * it and `buildInitiateManifest` forwards exactly that set, which makes
-   * "marked true but not forwarded" unrepresentable rather than merely
-   * discouraged. The one remaining way to be silent — adding a key and
-   * declaring nothing — is what this test refuses.
-   */
-  /**
-   * The gate's coverage is derived, not hand-listed: marking a new asset key
-   * `x-asset-path` in the schema is the whole of what it takes for
-   * `validateAssetPaths` to check that it resolves.
-   */
   it('ASSET_PATH_KEYS is exactly the set of properties marked x-asset-path', () => {
     const marked = Object.entries(schema.properties)
       .filter(([, property]) => property['x-asset-path'] === true)
       .map(([key]) => key);
 
     expect([...ASSET_PATH_KEYS].sort()).toEqual(marked.sort());
-    // The key the scaffold used to dangle must stay covered.
     expect(ASSET_PATH_KEYS).toContain('thumbnail');
   });
 
@@ -126,11 +101,6 @@ describe('config-schema', () => {
     expect(undeclared).toEqual([]);
   });
 
-  /**
-   * The derived set is the one the publish path forwards, so it must be
-   * exactly what the schema marks — a hand-maintained copy would be the same
-   * drift this whole arrangement exists to remove.
-   */
   it('CONVEX_SINK_KEYS is exactly the set of properties marked x-convex-sink', () => {
     const marked = Object.entries(schema.properties)
       .filter(([, property]) => property['x-convex-sink'] === true)
@@ -173,9 +143,6 @@ describe('config-schema', () => {
   });
 
   it('findUnknownKeys rejects a "version" key, because a game states its version in package.json', () => {
-    // ShufflewickPub #240: two places to state a version is one place too
-    // many. The build refuses one as well; this is the earlier of the two
-    // gates, so the key is caught before anything is compiled.
     expect(findUnknownKeys({ name: 'x', version: '1.0.0' })).toEqual([{ key: 'version' }]);
   });
 
@@ -185,9 +152,7 @@ describe('config-schema', () => {
   });
 
   it('accepts the editor $schema key — the shipped boardsmith.schema.json is consumed via exactly this key (CR-02 regression)', () => {
-    // Every game in ~/BoardSmithGames carries $schema; rejecting it would make
-    // validate hard-fail all of them while this repo simultaneously ships a
-    // schema with a public $id that editors can only reference through $schema.
+    // Every game in ~/BoardSmithGames carries $schema, so rejecting it would fail them all.
     const result = findUnknownKeys({
       $schema: 'https://boardsmith.io/schemas/boardsmith.schema.json',
       name: 'x',
@@ -198,7 +163,6 @@ describe('config-schema', () => {
   });
 });
 
-/** A minimal fully-valid config — spread and override per test. */
 function validConfig(): Record<string, unknown> {
   return {
     name: 'x',
@@ -263,8 +227,6 @@ describe('validate.ts checkMetadataIssues', () => {
     expect(issues).toEqual([]);
   });
 
-  // Which agent each role is dispatched as (#454). A mistake here would send a chunk's work to an
-  // agent type the project never meant, so validate refuses it before any dispatch does.
   it('passes an "agents" block that maps roles to agent types', () => {
     expect(checkMetadataIssues({ ...validConfig(), agents: { judgement: 'senior', review: 'reviewer' } })).toEqual([]);
   });
@@ -283,9 +245,6 @@ describe('validate.ts checkMetadataIssues', () => {
     ]);
   });
 
-  // The manifest no longer describes UIs — src/ui/uis.ts does. A leftover `ui`
-  // key is a migration signal, so it gets a pointed message rather than a
-  // generic did-you-mean (matching the playerCount/categories precedent).
   it("rejects a leftover 'ui' key and names src/ui/uis.ts as the replacement", () => {
     const issues = checkMetadataIssues({ ...validConfig(), ui: 'auto' });
     expect(issues).toHaveLength(1);
@@ -294,7 +253,6 @@ describe('validate.ts checkMetadataIssues', () => {
     expect(issues[0]).toContain('defineGameUIs');
   });
 
-  // Issue 930: nothing ever read `scoreboard`, so a leftover one is refused with a pointed message.
   it("rejects a leftover 'scoreboard' key and says to remove it", () => {
     const issues = checkMetadataIssues({ ...validConfig(), scoreboard: { stats: ['score'] } });
     expect(issues).toHaveLength(1);
@@ -349,9 +307,6 @@ describe('validate.ts checkTaxonomyShape', () => {
   });
 
   it('does NOT validate the audience VALUE against the platform list (validate stays offline)', () => {
-    // "obviously-not-a-real-audience" is not a platform audience; shape-wise
-    // it is a non-empty string, so offline validate must accept it. The
-    // publish preflight (network) is where the value gets checked.
     expect(checkTaxonomyShape({ ...validConfig(), audience: 'obviously-not-a-real-audience' })).toEqual([]);
   });
 
@@ -394,8 +349,6 @@ describe('validate.ts checkTaxonomyShape', () => {
 
 describe('bundle-limits', () => {
   it('MAX_UPLOAD_ZIP_BYTES is 200MB, matching the authoritative games-worker upload gate', () => {
-    // #220: the CLI carried 50MB and pointed at a repository that no longer
-    // exists, so it rejected uploads the platform would have accepted.
     expect(MAX_UPLOAD_ZIP_BYTES).toBe(200 * 1024 * 1024);
   });
 
@@ -413,8 +366,6 @@ describe('bundle-limits', () => {
   });
 
   it('encodedRulesBytes counts the JSON-encoded form the executor measures, not the bytes on disk (#221)', () => {
-    // A quote costs one extra byte, a newline costs one, a control character
-    // costs six -- plus the two enclosing quotes.
     expect(encodedRulesBytes('ab')).toBe(4);
     expect(encodedRulesBytes('"')).toBe(4);
     expect(encodedRulesBytes('\n')).toBe(4);
@@ -423,12 +374,7 @@ describe('bundle-limits', () => {
 });
 
 describe('validateBundleSize measures the real publish zip, not the raw dist (WR-05)', () => {
-  /**
-   * A dist `readDistDir` can actually package. The manifest must declare its
-   * backend and its seat count and the matching entry point must exist --
-   * without those, every measurement below silently falls into the
-   * "not measurable" branch and the assertions prove nothing.
-   */
+  // Without a backend, seat count and entry point, every measurement falls to 'not measurable' and proves nothing.
   function makeDist(
     cwd: string,
     bigFileBytes: number,
@@ -445,9 +391,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     ));
     writeFileSync(join(distDir, 'rules', 'rules.js'), rulesJs);
     writeFileSync(join(distDir, 'ui', worldMode ? 'world.html' : 'index.html'), '<!DOCTYPE html><html></html>');
-    // Highly compressible payload: zeros deflate to well under 1% of raw size.
-    // Split across files under the per-file ceiling, so a test about the TOTAL
-    // is not silently answered by the per-file gate instead.
+    // Zeros deflate to almost nothing, and files stay under the per-file ceiling so only the TOTAL gate can answer.
     const chunk = 32 * 1024 * 1024;
     let written = 0;
     for (let i = 0; written < bigFileBytes; i += 1) {
@@ -457,7 +401,6 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     }
   }
 
-  /** Build a dist in a throwaway directory, measure it, and take it away again. */
   async function measure(
     build: (cwd: string) => void,
     worldMode = false,
@@ -468,7 +411,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     return { passed: result.passed, details: (result.details ?? []).join('\n') };
   }
 
-  /** Under 1 MiB as it sits on disk, over 1 MiB once JSON-encoded (#221). */
+  // Under 1 MiB as it sits on disk, over 1 MiB once JSON-encoded (#221).
   const STRING_HEAVY_RULES = `/*${'"'.repeat(525_000)}*/`;
 
   it('PASSES a dist whose raw size exceeds the zip limit but whose zip is far under it (the server gates the zip)', async () => {
@@ -483,8 +426,6 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   });
 
   it('FAILS a rules.js under 1 MiB raw and over 1 MiB JSON-encoded, and names the encoding overhead (#221)', async () => {
-    // The exact bundle that passed validate, passed publish, and then failed
-    // EVERY start.
     expect(Buffer.byteLength(STRING_HEAVY_RULES, 'utf-8')).toBeLessThan(MAX_TABLE_RULES_ENCODED_BYTES);
     expect(encodedRulesBytes(STRING_HEAVY_RULES)).toBeGreaterThan(MAX_TABLE_RULES_ENCODED_BYTES);
 
@@ -505,7 +446,6 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   }, 30_000);
 
   it('warns while a table rules.js is still under the limit but past the warning band (#221)', async () => {
-    // ~90% of the encoded limit, all plain characters so raw ~= encoded.
     const { passed, details } = await measure((cwd) => makeDist(cwd, 1024, `/*${'x'.repeat(950_000)}*/`));
     expect(passed).toBe(true);
     expect(details).toMatch(/Warning: rules\.js is at 9\d% of/);
@@ -539,15 +479,6 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   });
 });
 
-/**
- * The platform-consumed blocks (`backend`, `roundDeadline`, `idleAction`).
- * Every one of them reaches the publishing platform through build.ts's
- * `deriveManifest` config spread, and until this change none of them was in
- * `boardsmith.schema.json`, so `boardsmith validate` / `boardsmith dev` flagged
- * an author for writing exactly the block the platform requires. The shapes
- * below mirror ShufflewickPub `games/src/manifest-schema.ts`, which is the
- * upload-time authority.
- */
 describe('platform-consumed blocks', () => {
   it('requires a backend, because a default is a backend nobody chose', () => {
     const { backend: _backend, ...noBackend } = validConfig();
@@ -561,15 +492,10 @@ describe('platform-consumed blocks', () => {
   });
 
   it('rejects the world block, which is now the compiled rules\' to declare (#171)', () => {
-    // A world's capacity was hand-written here AND in the rules, and only the
-    // rules' copy was ever enforced at run time.
     const [message] = checkMetadataIssues({ ...validConfig(), world: { maxPlayers: 200 } });
     expect(message).toContain("Unknown key 'world'");
     expect(message).toContain('"backend": "world"');
     expect(message).toContain('maxPlayers');
-    // #194: an author who read the platform's upgrade docs puts `stateVersion`
-    // here too, so the refusal has to say where that one lives as well --
-    // otherwise it is rejected with no destination named.
     expect(message).toContain('stateVersion');
   });
 
@@ -659,7 +585,6 @@ describe('platform-consumed blocks', () => {
   });
 });
 
-/** #704: publish keeps each platform's ids in its own block, because dev and prod are separate deployments. */
 describe('the platforms block', () => {
   it('accepts ids for dev and prod', () => {
     expect(checkMetadataIssues({
@@ -696,13 +621,6 @@ describe('the platforms block', () => {
 });
 
 
-/**
- * Issue 142: `boardsmith validate` reported `Asset Paths: PASS` on a manifest
- * whose `thumbnail` named a file that did not exist, because the check only
- * scanned built JS and data/*.json for path STYLE and never opened
- * boardsmith.json. A manifest that can name a file the bundle does not carry,
- * with every gate green, is the wrong path being easy.
- */
 describe('validate.ts validateAssetPaths — declared manifest assets must resolve', () => {
   let projectDir: string;
 
@@ -714,11 +632,6 @@ describe('validate.ts validateAssetPaths — declared manifest assets must resol
     writeFileSync(join(projectDir, 'boardsmith.json'), JSON.stringify(config, null, 2));
   }
 
-  /**
-   * Ship one file containing an absolute `/public`-rooted path and run the
-   * scan. The path STYLE is the defect; which shipped file carries it is the
-   * only thing the cases below differ on, so that is all each one states.
-   */
   async function scanShippedFile(relativePath: string, content: string) {
     mkdirSync(join(projectDir, 'public', 'cards'), { recursive: true });
     mkdirSync(dirname(join(projectDir, relativePath)), { recursive: true });
@@ -792,7 +705,6 @@ describe('validate.ts validateAssetPaths — declared manifest assets must resol
   });
 });
 
-/** Cover art (#1630): `src/cli/lib/cover-art.test.ts` holds each rule; this is the check validate runs. */
 describe('validate.ts validateCoverArt', () => {
   function projectWithLogo(bytes?: Uint8Array): string {
     const dir = tempTree('boardsmith-cover-art-check-');
@@ -829,19 +741,6 @@ describe('validate.ts validateCoverArt', () => {
   });
 });
 
-/**
- * THE SPLIT THIS EXISTS TO CLOSE (ShufflewickPub #260).
- *
- * `boardsmith test` runs whatever vitest globs; `boardsmith validate`
- * type-checks whatever the game's `tsconfig.json` includes. Eight of thirteen
- * catalogue games named only `src/**` in that include, so every one of their
- * test files ran in a gate that never compiled it, and 240 real type errors sat
- * there for as long as anyone had been running both commands and believing them.
- *
- * The compiler is asked rather than the config: `--listFiles` reports the
- * program from the SAME run that reports the errors, so no glob is
- * reinterpreted here and the two can never disagree.
- */
 describe('validate.ts test-type-coverage', () => {
   describe('parseProgramFiles', () => {
     it('keeps the compiled files and drops the diagnostics they are printed beside', () => {
@@ -949,15 +848,9 @@ describe('validate.ts choice cardinality (#172)', () => {
   });
 });
 
-/**
- * #306: the check loads the game through a temp dir it owns. It used to write
- * into `.boardsmith/` without creating it, so a fresh checkout that had never
- * run `dev` or `build` got ENOENT, and the catch reported that as a PASS.
- */
 describe('validateChoiceCardinality runs in a checkout with no .boardsmith (#306)', () => {
   const fixture = resolve(dirname(fileURLToPath(import.meta.url)), '../lib/choice-cardinality.fixture.ts');
 
-  /** A game project whose rules re-export a real fixture game, and no `.boardsmith/`. */
   function freshProject(rulesIndex: string | null, backend: 'table' | 'world' = 'table'): string {
     const cwd = tempTree('bs-validate-cardinality-');
     writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend }));
@@ -968,7 +861,6 @@ describe('validateChoiceCardinality runs in a checkout with no .boardsmith (#306
     return cwd;
   }
 
-  /** A rules index exporting the named fixture game with the given seat fields. */
   function rulesFor(gameClass: string, seats: string): string {
     return [
       `import { ${gameClass} } from ${JSON.stringify(fixture)};`,
@@ -976,7 +868,6 @@ describe('validateChoiceCardinality runs in a checkout with no .boardsmith (#306
     ].join('\n');
   }
 
-  /** The check did not produce a verdict: never a pass, always a warning saying why. */
   function expectNotRun(result: Awaited<ReturnType<typeof validateChoiceCardinality>>[number], why: RegExp): void {
     expect(result.passed).toBe(false);
     expect(result.severity).toBe('warning');
@@ -1002,8 +893,6 @@ describe('validateChoiceCardinality runs in a checkout with no .boardsmith (#306
     expect(readdirSync(join(cwd, '.boardsmith'))).toEqual([]);
   }, 30_000);
 
-  // #543: two validates of one game used to share `.boardsmith/validate-tmp/`, so the run that
-  // finished first deleted the bundle the other was about to import.
   it('lets two validates of the same game run at once, and both leave nothing behind', async () => {
     const cwd = freshProject(wideRules);
 
@@ -1013,8 +902,7 @@ describe('validateChoiceCardinality runs in a checkout with no .boardsmith (#306
     expect(readdirSync(join(cwd, '.boardsmith'))).toEqual([]);
   }, 60_000);
 
-  // #543: the deterministic half of the test above. Whether two runs in one process collide
-  // depends on timing; whether a run removes a directory it did not make does not.
+  // Whether two runs in one process collide depends on timing; whether one removes another's directory does not (#543).
   it('leaves the build directory of another validate still running alone', async () => {
     const cwd = freshProject(wideRules);
     const other = makeCommandBuildDir(cwd, 'validate');
@@ -1041,7 +929,6 @@ describe('validateChoiceCardinality runs in a checkout with no .boardsmith (#306
     expectNotRun(result, /could not run.*minPlayers/is);
   }, 30_000);
 
-  /** A rules index exporting a fixture world offering the named actions. */
   function worldRulesFor(actions: string[]): string {
     return [
       `import { cardinalityWorld } from ${JSON.stringify(fixture)};`,
@@ -1049,7 +936,6 @@ describe('validateChoiceCardinality runs in a checkout with no .boardsmith (#306
     ].join('\n');
   }
 
-  // #323: a world gets a real verdict, driven the way a host drives it.
   it('drives a world and reports the flat list it offers, with a world’s way out', async () => {
     const [result] = await validateChoiceCardinality(rulesOf(freshProject(worldRulesFor(['shout', 'mark']), 'world')), true);
 
@@ -1091,11 +977,6 @@ describe('validateChoiceCardinality runs in a checkout with no .boardsmith (#306
   }, 30_000);
 });
 
-/**
- * #300: the compiled rules and boardsmith.json are held to the same agreement
- * `boardsmith build` enforces, so validate refuses what build would refuse --
- * a timed step with no `idleAction` to close it among them.
- */
 describe('validate.ts rules agreement (#300)', () => {
   const timed = fixedDeployDefinition as GameDefinition;
   const untimed = untimedDeployDefinition as GameDefinition;
@@ -1117,10 +998,6 @@ describe('validate.ts rules agreement (#300)', () => {
   });
 });
 
-/**
- * #1832: a seat nobody has taken is played by a bot, so a table game that ships
- * none cannot be played without a friend. A world has no bots and is not asked.
- */
 describe('validate.ts bot (#1832)', () => {
   it('refuses a table game with no bot, saying how to add one', () => {
     const result = checkBot({});
@@ -1134,12 +1011,6 @@ describe('validate.ts bot (#1832)', () => {
   });
 });
 
-/**
- * #1021: sprite data in plain JS or JSON is not type-checked, and a sprite
- * missing a size renders as an empty card with no message. Validate builds the
- * game and holds every element's `$image` and `$images` to what
- * `getSpriteStyle` needs, so the game fails while it is being built.
- */
 describe('validate.ts sprite images (#1021)', () => {
   const definition = (gameClass: unknown, minPlayers = 2, maxPlayers = 2) =>
     ({ gameClass, gameType: 'fixture', displayName: 'Fixture', minPlayers, maxPlayers }) as GameDefinition;
@@ -1202,7 +1073,6 @@ describe('validate.ts sprite images (#1021)', () => {
     const result = await validateSpriteImages(rulesOf(cwd));
 
     expect(result.passed).toBe(false);
-    // The rules never loaded, so nothing was built: the message says which (#1303).
     expect(result.message).toMatch(/^Sprite images were not checked: your rules could not be loaded: .*run boardsmith validate again/is);
     expect(result.message).not.toMatch(/building/);
   }, 30_000);
@@ -1235,7 +1105,6 @@ describe('validate.ts sprite images (#1021)', () => {
   it('reports a build that throws and keeps every problem found at the others (#1303)', () => {
     const result = checkSpriteImages(definition(ThrowsAtThreeGame, 2, 4), undefined);
     expect(result.passed).toBe(false);
-    // Found at every table that built, so it is not marked as found at some only.
     expect(result.details).toEqual([
       expect.stringMatching(/^Card '2H', \$image: /),
       'Building this game at 3 players with the default game options threw: three players is not a table this game knows',
@@ -1285,14 +1154,6 @@ describe('validate.ts sprite images (#1021)', () => {
   });
 });
 
-/**
- * BoardSmith #168: a world and a table have different entry points.
- *
- * `Required Files` demanded `src/ui/App.vue` and `src/ui/uis.ts` of every
- * project, so the first world-only project ever scaffolded could not pass
- * validate -- and the only way to make it pass would have been to give it the
- * vestigial table half #174 is taking out of the worlds that have one.
- */
 describe('validateRequiredFiles — a world has a different entry point (#168)', () => {
   let dir: string;
 
@@ -1314,9 +1175,6 @@ describe('validateRequiredFiles — a world has a different entry point (#168)',
   function writeWorldUi(): void {
     writeFileSync(join(dir, 'world.html'), '');
     writeFileSync(join(dir, 'src', 'world-main.ts'), '');
-    // A world declares its boards in `src/ui/uis.ts` like a table (#170): #169
-    // gave it an action table, which is the whole of what `validate` used to
-    // cite for denying it a registry.
     writeFileSync(join(dir, 'src', 'ui', 'uis.ts'), '');
     writeFileSync(join(dir, 'src', 'rules', 'world.ts'), '');
   }
@@ -1376,9 +1234,8 @@ describe('validateRequiredFiles — a world has a different entry point (#168)',
 });
 
 describe("#196: what validation tells an author to do next", () => {
-  /** styleText may or may not colour, depending on where the suite runs. */
+  // styleText may or may not colour, depending on where the suite runs.
   const plain = (isWorld: boolean, warnings = 0): string =>
-    // eslint-disable-next-line no-control-regex
     successGuidance(isWorld, warnings).join('\n').replace(/\u001B\[[0-9;]*m/g, '');
 
   it('a world project is told `boardsmith dev` runs the world, not a table half', () => {
@@ -1411,8 +1268,6 @@ describe("#196: what validation tells an author to do next", () => {
     }
   });
 
-  // #306: a warning can be a check that could not run, so a run with one is
-  // never summed up as every check having passed.
   it('a run with warnings says so instead of claiming every check passed', () => {
     const text = plain(false, 2);
     expect(text).not.toContain('All validation checks passed!');
@@ -1420,15 +1275,6 @@ describe("#196: what validation tells an author to do next", () => {
   });
 });
 
-/**
- * ShufflewickPub #370: A PICTURE THAT RENDERS HERE AND IS BLOCKED THERE.
- *
- * A published bundle's HTML is served under an `img-src` allowlist, and a game
- * says what belongs on it with `boardsmith.json`'s `imageSources`. Without this
- * scan, a game whose artwork lives in another repository builds cleanly,
- * validates cleanly, publishes cleanly, and shows no pictures at all -- with the
- * only evidence a CSP violation in a console nobody is watching.
- */
 describe('remote image sources must be declared before they are used (#370)', () => {
   function project(files: Record<string, string>): string {
     const cwd = tempTree('bs-image-sources-');
@@ -1469,8 +1315,6 @@ describe('remote image sources must be declared before they are used (#370)', ()
   });
 
   it('FAILS when the declared prefix is for a DIFFERENT directory', async () => {
-    // The whole value of pinning a prefix: a declaration for last release's
-    // commit does not quietly cover this release's URLs.
     const { passed } = await scan(['https://raw.githubusercontent.com/owner/art/999999/']);
     expect(passed).toBe(false);
   });
@@ -1483,7 +1327,6 @@ describe('remote image sources must be declared before they are used (#370)', ()
     for (const [rel, contents] of [
       ['dist/ui/assets/app.css', `.board { background: url(${REMOTE}); }`],
       ['dist/rules/rules.js', `const sprite = "${REMOTE}";`],
-      // Build output has nothing to skip, so a dot folder is read too (#1048).
       ['dist/ui/.vite/chunk.js', `const sprite = "${REMOTE}";`],
     ] as const) {
       const cwd = project({ 'boardsmith.json': '{}', [rel]: contents });
@@ -1519,7 +1362,6 @@ describe('absolute asset paths are found in subfolders too (#1111)', () => {
   });
 });
 
-/** Runs validateProject in `cwd` with a passing type check, and returns what it threw and printed. */
 async function validatePrinted(cwd: string): Promise<{ thrown: unknown; printed: string }> {
   const lines: string[] = [];
   const log = vi.spyOn(console, 'log').mockImplementation((line?: unknown) => void lines.push(String(line)));
@@ -1535,7 +1377,6 @@ async function validatePrinted(cwd: string): Promise<{ thrown: unknown; printed:
 }
 
 describe('a linked folder in dist/ or data/ fails validate and every check still prints (#1114)', () => {
-  /** A built table game, with a folder `link` made at `linkAt` (relative to the project). */
   function projectWithLinkedFolder(linkAt: string): { cwd: string; link: string } {
     const cwd = tempTree('bs-validate-linked-folder-');
     writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'fixture', backend: 'table', playerCount: { min: 2, max: 4 } }));
@@ -1576,11 +1417,6 @@ describe('a linked folder in dist/ or data/ fails validate and every check still
   });
 });
 
-/**
- * #423: engine r112 changed `walkDeclaration`, and a game whose test called it
- * the old way failed validate with only the compiler's words. The failure now
- * says which revision since the game's last build changed what the errors use.
- */
 describe('typeScriptFailureDetails names the engine change a type error runs into (#423)', () => {
   const DIAGNOSTICS = [
     'tests/world.test.ts(2,11): error TS2554: Expected 4 arguments, but got 3.',
@@ -1619,7 +1455,6 @@ describe('validateProject stops by throwing, so a command running it stops too (
     const printed: string[] = [];
     const log = vi.spyOn(console, 'log').mockImplementation((line?: unknown) => void printed.push(String(line)));
     try {
-      // A type check already run, as verify hands one over, so this fixture needs no compiler.
       const typeCheck = { result: { name: 'TypeScript', passed: true, message: '' }, programFiles: [], compilerReport: [] };
       await expect(validateProject(dir, 'boardsmith validate', { typeCheck })).rejects.toThrow('Validation failed. Please fix the issues above.');
     } finally {
@@ -1679,7 +1514,6 @@ describe('a project with no vitest is told to install it, never to run npx (#595
 
 describe('listVitestFiles — only real test files, whatever else vitest prints (#846)', () => {
   it("lists a game's sims beside its unit tests, though a plain run leaves the sims out (#1494)", async () => {
-    // Validate checks every file vitest runs is type-checked, and `boardsmith test --sims` runs the sims.
     const dir = tempTree('boardsmith-vitest-list-sims-');
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}\n');
     writeFileSync(join(dir, 'vite.config.ts'), GAME_VITE_CONFIG);

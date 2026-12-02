@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A concealed zone's view carries, after one entry per child, the cards granted
- * to the seat from inside a hidden child (#961, #1208). The renderers count and
- * lay out the zone by its own children, and draw those granted cards apart
- * (#1292). The views are real seats' views from the engine.
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { Game, Card, Deck, Hand, Space, Player } from '../../../../engine/index.js';
@@ -26,7 +20,6 @@ class TableGame extends Game<TableGame, Player> {
     tray.contentsVisibleToOwner();
     for (const zone of [hand, tray]) {
       zone.create(Card, `${zone.name}-card`);
-      // Granted to seat 2 from inside a crate seat 2 cannot see.
       zone.create(Space, `${zone.name}-crate`).create(Card, `${zone.name}-gem`).addVisibleTo(2);
     }
     const pile = this.create(Deck, 'pile');

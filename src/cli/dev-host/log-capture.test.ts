@@ -20,7 +20,6 @@ describe('log-capture ring buffer (ERR-04)', () => {
     }
     const entries = getEntries();
     expect(entries.length).toBe(MAX_LOG_ENTRIES);
-    // Oldest 10 were evicted — the first entry should be entry-10.
     expect(entries[0].message).toBe('entry-10');
     expect(entries[entries.length - 1].message).toBe(`entry-${MAX_LOG_ENTRIES + 9}`);
   });

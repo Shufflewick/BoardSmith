@@ -1,11 +1,3 @@
-/**
- * The designer's session writes no file (#1674).
- *
- * The session the designer talks to only coordinates: it holds the conversation, runs commands,
- * dispatches, relays, and reads returns. Every file a step used to have it write is a `record`
- * dispatch. routing.md owns the rule; this file pins that it says so and that every step which
- * used to write in the designer's session now hands the write to an agent.
- */
 import { describe, expect, it } from 'vitest';
 import { SKILL_NAMES } from '../../commands/install-claude-command.js';
 import { flat, says, section, skillMarkdown } from '../skill-markdown.test-helper.js';
@@ -13,7 +5,6 @@ import { flat, says, section, skillMarkdown } from '../skill-markdown.test-helpe
 const read = (file: string) => skillMarkdown(`bs/${file}`);
 const ENTRY_POINTS = SKILL_NAMES.map((name) => `${name.replace(/^bs-/, '')}.md`);
 
-/** The one line each entry point carries, pointing at the rule instead of restating it. */
 const POINTER =
   "In the designer's session nothing is written by hand: " +
   '`${CLAUDE_SKILL_DIR}/../bs-shared/routing.md` "The Designer\'s Session Writes No File".';

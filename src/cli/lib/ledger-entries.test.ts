@@ -1,12 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseLedgerEntries } from './ledger-entries.js';
 
-/**
- * A chunk built on a parallel branch writes provisional headings (`### Filing @slug.n`) until
- * `chunk-merge` allocates real numbers (#294). Every ledger reader goes through
- * `parseLedgerEntries`, so a provisional heading must end the entry above it here, or each
- * reader folds the provisional entry's fields into the numbered one (#436).
- */
 describe('parseLedgerEntries', () => {
   it('treats a provisional heading as its own entry (#436)', () => {
     const text = [

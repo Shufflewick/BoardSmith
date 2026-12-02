@@ -1,11 +1,3 @@
-/**
- * #539: THE ONE DISPATCH ORDER EVERY WORLD HOST RUNS.
- *
- * Walk the declaration, read the owner's schedule allowance ONCE, apply with
- * it, plan the command's schedules against the same allowance. Driven here
- * with a host made of plain functions, so what is proved is the order and the
- * single read rather than any one host's storage.
- */
 import { describe, expect, it } from "vitest";
 import { dispatchStep, type WorldDispatchHost } from "./dispatch.js";
 import { worldBudgets } from "./budgets.js";
@@ -17,7 +9,6 @@ const BUDGETS = worldBudgets();
 const ROOM: StoredPartition = { parentId: 1, json: { id: 2 } };
 const EMPTY: ScheduleAllowance = { unkeyed: 0, keys: [], worldPending: 0 };
 
-/** A host that records every call in order and answers from what it is given. */
 function recordingHost(options: {
   schedules?: readonly ScheduleRequest[];
   allowance?: ScheduleAllowance;
@@ -30,7 +21,6 @@ function recordingHost(options: {
     async declare(supplied, when) {
       whens.push(when);
       log.push(`declare:${Object.keys(supplied).join(",")}`);
-      // Round one asks for a room; round two is satisfied.
       return round++ === 0
         ? { partitions: ["room"], seats: [], noticeBoxes: [] }
         : { partitions: [], seats: [], noticeBoxes: [] };
@@ -86,9 +76,6 @@ describe("dispatchStep (#539)", () => {
   });
 
   it("reads the allowance ONCE for a command that schedules, and plans against it", async () => {
-    // The owner already holds the whole world's queue. If the plan judged
-    // against a second read, a host whose queue moved between the two could
-    // admit what the handler was told it could not have.
     const full: ScheduleAllowance = { unkeyed: 0, keys: [], worldPending: BUDGETS.maxPendingEvents };
     const { host, allowanceReads } = recordingHost({
       schedules: [{ delayMs: 1_000, action: "tick" }],

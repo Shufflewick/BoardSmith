@@ -1,16 +1,3 @@
-// #283: a finder's predicate on the offer road is asked about ITS CLASS only.
-//
-// `boardsmith dev` spent 15-30 seconds per command with two seats attached to a
-// 1,600-sector world, and a CPU profile put ~90% of it in `readOnlyProjection`,
-// reached from `game.first(Character, (c) => c.seat === seat)` inside offer
-// declarations. The engine's finder asked that predicate about EVERY element it
-// walked -- every sector, item and marker -- before checking the class, and on
-// the offer road each of those calls first wraps the element in a read-only
-// projection. So a lookup of one character cost a projection per element of
-// the resident world, per declaration round, per action, per attached seat.
-//
-// A COUNT AND NOT A CLOCK (#281): the claim is "the predicate is asked about
-// elements of the class it was written for", which is a number of calls.
 import { describe, expect, it } from "vitest";
 import { Game, Piece, Space } from "../engine/index.js";
 import { createWorld, worldAction } from "./index.js";

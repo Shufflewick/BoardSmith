@@ -29,12 +29,10 @@ import { boundaryKeyOf } from './testing/boundary-stamp.js';
 
 const KEY = 'flow:p=1';
 
-/** What a selection step with no value is told, on every path (#594). */
 const SELECTION_VALUE_MISSING =
   'The "selectionStep" op has no "value": it is the choice for this selection. ' +
   'Send null to skip an optional selection.';
 
-/** One well-formed op of every executor type. */
 const EVERY_EXECUTOR_OP: ExecutorOp[] = [
   { type: 'start' },
   { type: 'action', actionName: 'commit', player: 1, args: {}, boundaryKey: KEY },
@@ -62,7 +60,6 @@ describe('the op kinds (#530)', () => {
       'start' | 'action' | 'expireSeat' | 'selectionStep' | 'resolveChoices' | 'cancelAction' | 'undo' | 'reoffer' | 'botSuggest'
     >();
     expectTypeOf<HostOp['type']>().toEqualTypeOf<'demoStart' | 'demoStop' | 'demoControl' | 'convertSeatToBot'>();
-    // A bot's search is an executor op, so a table host can search without changing the game (#635).
     expectTypeOf<Extract<DevOp['type'], 'botSuggest'>>().toBeNever();
   });
 
@@ -143,7 +140,6 @@ describe('parseExecutorOp (#530)', () => {
       [{ type: 'botSuggest', seats: 'all' }, /"seats" must be a list of \{ seat, level\? \}/],
       [{ type: 'botSuggest', seats: [{ seat: 1, extra: true }] }, /"seats" must be a list of \{ seat, level\? \}/],
       [{ type: 'botSuggest', seats: [{ seat: 1, level: 3 }] }, /"seats" must be a list of \{ seat, level\? \}/],
-      // A level parseBotLevel refuses is refused here, not when the bot is built (#818).
       [{ type: 'botSuggest', seats: [{ seat: 1, level: 'expert' }] }, /level a bot level: easy, medium, hard/],
       [{ type: 'botSuggest', seats: [{ seat: 1, level: 'constructor' }] }, /level a bot level/],
       [{ type: 'botSuggest', seats: [{ seat: 1, level: '100001' }] }, /level a bot level/],
@@ -161,7 +157,6 @@ describe('parseExecutorOp (#530)', () => {
   });
 
   it('treats an optional field set to undefined as left out, as the type and the wire do (#555)', () => {
-    // These literals type-check as ExecutorOp, so the parser must accept them.
     const inProcess: ExecutorOp[] = [
       { type: 'selectionStep', player: 1, selectionName: 's', value: 1, actionName: undefined, boundaryKey: KEY },
       { type: 'selectionStep', player: 1, selectionName: 's', value: 1, initialArgs: undefined, boundaryKey: KEY },
@@ -200,34 +195,26 @@ type Succeeded<T extends Op['type']> = Extract<OpResultFor<T>, { success: true }
 
 describe('the result of each op (#530, #536)', () => {
   it('says which fields each op returns', () => {
-    // A query changes nothing and answers one seat: no state at all (#450).
     expectTypeOf<Succeeded<'resolveChoices'>>().not.toHaveProperty('snapshot');
     expectTypeOf<Succeeded<'resolveChoices'>>().not.toHaveProperty('playerViews');
     expectTypeOf<Succeeded<'resolveChoices'>>().not.toHaveProperty('spectatorView');
     expectTypeOf<Succeeded<'resolveChoices'>>().toHaveProperty('choices');
-    // A move returns the game, once: its flow state and outcome are the snapshot's.
     expectTypeOf<Succeeded<'action'>['snapshot']>().toEqualTypeOf<GameStateSnapshot>();
     expectTypeOf<Succeeded<'action'>>().not.toHaveProperty('flowState');
     expectTypeOf<Succeeded<'action'>>().not.toHaveProperty('isComplete');
     expectTypeOf<Succeeded<'action'>>().not.toHaveProperty('winners');
-    // A bot's search answers with its move, or with neither a move nor a stall
-    // when no bot seat is due, or with the seat that could not move (#29, #635).
     expectTypeOf<Succeeded<'botSuggest'>['botPlayer']>().toEqualTypeOf<number | undefined>();
     expectTypeOf<Succeeded<'botSuggest'>['botStalled']>().toEqualTypeOf<{ seat: number; reason: string } | undefined>();
     expectTypeOf<Succeeded<'botSuggest'>['botWaiting']>().toEqualTypeOf<{ seat: number; until?: number } | undefined>();
-    // A search changes nothing, so it returns no state either (#675).
     expectTypeOf<Succeeded<'botSuggest'>>().not.toHaveProperty('snapshot');
     expectTypeOf<Succeeded<'botSuggest'>>().not.toHaveProperty('playerViews');
     expectTypeOf<Succeeded<'botSuggest'>>().not.toHaveProperty('spectatorView');
-    // A hint or heatmap is the host's transient teaching state; it returns no game state (#816).
     expectTypeOf<Succeeded<'hint'>>().not.toHaveProperty('snapshot');
     expectTypeOf<Succeeded<'hint'>>().not.toHaveProperty('playerViews');
     expectTypeOf<Succeeded<'heatmapToggle'>>().not.toHaveProperty('snapshot');
     expectTypeOf<Succeeded<'heatmapToggle'>>().not.toHaveProperty('spectatorView');
-    // The host's lifecycle ops publish through the host; their answer carries no state.
     expectTypeOf<Succeeded<'demoStart'>>().not.toHaveProperty('snapshot');
     expectTypeOf<Succeeded<'convertSeatToBot'>['convertedSeat']>().toEqualTypeOf<number>();
-    // Every failure has the one shape, and carries no state.
     expectTypeOf<Extract<OpResultFor<'undo'>, { success: false }>>().toEqualTypeOf<OpFailure>();
     expectTypeOf<OpFailure>().not.toHaveProperty('snapshot');
   });

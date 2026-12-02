@@ -16,30 +16,6 @@ import type { GameDefinitionLike, Op } from '../../session/stateless-ops.js';
 import { succeeded } from '../../session/op-result.test-helper.js';
 import { snapshotTree, type GameStateSnapshot } from '../utils/index.js';
 
-/**
- * A turn made of several actions has exactly two shapes in this API, and until
- * this file they behaved completely differently for undo:
- *
- *  - `actionStep({ repeatUntil })` keeps ONE action-step frame open, so
- *    `frame.data.moveCount` accumulates and `computeUndoEligibility`
- *    (`session/utils.ts`) anchors the rewind at the start of the run.
- *  - Anything that RE-ENTERS an action step -- a `loop` around it, or a
- *    `sequence` of several different steps -- creates a FRESH frame for each
- *    action, so `moveCount` is back to 0 at every decision point and undo
- *    reaches nothing.
- *
- * The second shape is the one most turns need (`repeatUntil` cannot express a
- * turn whose steps offer DIFFERENT actions), and it silently disabled undo.
- *
- * The engine cannot infer which was meant. `SoloWipeGame`
- * (`session/testing/solo-undo-authoritative.test.ts`) is a `sequence` of
- * same-seat action steps that are deliberately SEPARATE turns; Polyhedral
- * Potions' `playerTurn` is a `sequence` of same-seat action steps that are
- * deliberately ONE turn. The two are structurally identical and mean opposite
- * things, so the author has to say which -- and `turnScope` is where they say
- * it. Leaving it out on an ambiguous step is an error, not a default.
- */
-
 const opts = { playerCount: 1, seed: 't' };
 const twoSeatOpts = { playerCount: 2, seed: 't' };
 
@@ -56,7 +32,6 @@ function scoreOf(snapshot: GameStateSnapshot): unknown {
   return snapshotTree(snapshot).attributes.score;
 }
 
-/** Base game: one `act` action worth a point, plus a move counter. */
 abstract class ScoreGame extends Game<ScoreGame, Player> {
   score = 0;
   moves = 0;
@@ -75,10 +50,6 @@ abstract class ScoreGame extends Game<ScoreGame, Player> {
 
 const seatOne = (ctx: { game: Game }) => ctx.game.getPlayer(1)!;
 
-/**
- * The idiom under test: a turn loop whose body re-enters the same step, with
- * the run declared as ONE turn.
- */
 class ContinueLoopGame extends ScoreGame {
   constructor(options: GameOptions) {
     super(options);
@@ -88,8 +59,6 @@ class ContinueLoopGame extends ScoreGame {
         while: (ctx) => (ctx.game as ContinueLoopGame).moves < 4,
         maxIterations: 10,
         do: sequence(
-          // A non-action node between the actions, exactly like Go Fish's
-          // empty-hand refill: the carry must survive it.
           execute(() => {}),
           actionStep({ name: 'act-step', actions: ['act'], player: seatOne, turnScope: 'continue' }),
         ),
@@ -98,7 +67,6 @@ class ContinueLoopGame extends ScoreGame {
   }
 }
 
-/** The same loop, declared as a fresh turn per iteration. */
 class RestartLoopGame extends ScoreGame {
   constructor(options: GameOptions) {
     super(options);
@@ -113,7 +81,6 @@ class RestartLoopGame extends ScoreGame {
   }
 }
 
-/** The same loop with nothing declared -- the shape that used to go quiet. */
 class UndeclaredLoopGame extends ScoreGame {
   constructor(options: GameOptions) {
     super(options);
@@ -128,10 +95,6 @@ class UndeclaredLoopGame extends ScoreGame {
   }
 }
 
-/**
- * A turn built from DIFFERENT steps in a `sequence` -- the Polyhedral Potions
- * shape, which `repeatUntil` cannot express at all.
- */
 class SequenceTurnGame extends ScoreGame {
   constructor(options: GameOptions) {
     super(options);
@@ -152,10 +115,6 @@ class SequenceTurnGame extends ScoreGame {
   }
 }
 
-/**
- * Alternating seats: the shape Hex has. No seat is ever re-prompted after its
- * own action, so nothing here is ambiguous and nothing needs declaring.
- */
 class AlternatingGame extends ScoreGame {
   constructor(options: GameOptions) {
     super(options);
@@ -191,8 +150,6 @@ describe("turnScope: 'continue' gives a re-entered step real undo reach", () => 
     const third = succeeded(await act(session));
     expect(scoreOf(third.snapshot)).toBe(3);
 
-    // The defect this file exists for: before `turnScope`, this was refused
-    // with "No actions to undo" while the seat was still mid-turn.
     const rewound = succeeded(await undo(session));
     expect(rewound.success).toBe(true);
     expect(scoreOf(rewound.snapshot)).toBe(0);
@@ -251,16 +208,11 @@ describe('an undeclared same-seat re-entry is loud, not a silent zero', () => {
       const session = createHeadlessSession(def(UndeclaredLoopGame, 'undeclared-loop'), opts);
       await session.start();
 
-      // Nothing is ambiguous until a seat has actually committed something.
       expect(warn).not.toHaveBeenCalled();
 
-      // Committing opens the next entry, and THAT is the ambiguous one: the
-      // same seat, prompted again, in a fresh frame. The game keeps playing;
-      // the warning is the diagnostic.
       expect((await act(session)).success).toBe(true);
       expect(warn).toHaveBeenCalledTimes(1);
 
-      // Deduped -- one line per step, not one per move.
       expect((await act(session)).success).toBe(true);
       expect(warn).toHaveBeenCalledTimes(1);
 
@@ -305,9 +257,6 @@ describe('alternating seats are not ambiguous and are left alone', () => {
     const first = await act(session, 1);
     expect(first.success).toBe(true);
 
-    // Seat 1's single-action turn is over the instant it commits, so the
-    // refusal is about WHOSE turn it is -- not about undo reach. No flow shape
-    // can change that, which is why Hex is not one of the games this fixes.
     const refused = await undo(session, 1);
     expect(refused.success).toBe(false);
     expect((refused as { error?: string }).error).toBe("It's not your turn");

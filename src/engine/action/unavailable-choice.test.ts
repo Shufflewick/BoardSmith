@@ -1,20 +1,3 @@
-/**
- * #393: A CHOICE THAT IS NO LONGER LISTED IS REFUSED IN WORDS FOR THE PLAYER.
- *
- * In a world, choices go stale constantly: someone else took the offer, the
- * auction settled, a second tab acted first. The engine used to refuse the
- * submission with its own text --
- *
- *   Invalid selection for "accept": "yes:33". Valid choices: ["yes:31","no:31"]
- *
- * -- and the host showed that to the player, raw ids and all. A selection's
- * `validate` runs only after the membership check and `disabled` only covers
- * values still listed, so a game had no way to say it better.
- *
- * Now the player reads a plain sentence that says what happened and what to do,
- * a game can write its own with `unavailable`, and the engine's detailed text
- * goes to the dev log, where the author reads it.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, Player, Piece, Space, Action } from '../index.js';
 import { ActionExecutor } from './action.js';
@@ -28,7 +11,6 @@ class Offer extends Piece<Tavern> {}
 class Bar extends Space<Tavern> {}
 
 class Tavern extends Game<Tavern, Player> {
-  /** Offer ids still open; a test closes one to make a submission stale. */
   open = ['yes:31', 'no:31'];
   bar!: Bar;
   accepted: unknown[] = [];

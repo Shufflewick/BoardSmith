@@ -1,10 +1,3 @@
-/**
- * #379: WHAT A PAGE SENDS WHILE A SAVED RULES FILE IS STILL REBUILDING.
- *
- * The queue itself, with the rules and the host stood in by plain values. The
- * two roads drive it with real bundles and real sockets in
- * `multiplayer-host.rules-reload.test.ts` and `world-rules-reload.test.ts`.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorldHostClock } from './node-world-clock.js';
@@ -16,7 +9,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-/** A promise and the function that settles it. */
 function deferred<T = void>() {
   let resolve: (value: T) => void = () => {};
   let reject: (error: unknown) => void = () => {};
@@ -27,7 +19,6 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-/** A queue over a host whose rules are a version number, and a log of what happened, in order. */
 function queueOver(load: () => Promise<number>) {
   const events: string[] = [];
   const notices: RulesReloadNotice[] = [];
@@ -41,14 +32,12 @@ function queueOver(load: () => Promise<number>) {
     },
     tell: (notice) => notices.push(notice),
   });
-  /** A message that runs the rules, logging the version it ran on. */
   const move = (name: string) => ({
     run: async () => {
       events.push(`${name} on ${rules}`);
     },
     refuse: (message: string) => events.push(`${name} refused: ${message}`),
   });
-  /** A message that only reads, logging the version it read. */
   const read = (name: string) => ({
     run: async () => {
       events.push(`${name} read ${rules}`);
@@ -70,7 +59,6 @@ describe('#379: a message sent while the rules are rebuilding', () => {
     const { queue, events, notices, move } = queueOver(() => bundle.promise);
 
     const reloaded = queue.saved('src/rules/index.ts');
-    // Told before the bundle has even started, not when it lands.
     expect(notices).toEqual([{ state: 'reloading' }]);
     const moved = queue.admit(move('bump'));
     bundle.resolve(2);
@@ -88,7 +76,6 @@ describe('#379: a message sent while the rules are rebuilding', () => {
     const first = queue.admit({
       run: async () => {
         events.push('first on 2');
-        // Sent while the held messages are being delivered: it may not overtake them.
         late = queue.admit(move('late'));
       },
     });
@@ -114,7 +101,6 @@ describe('#379: a message sent while the rules are rebuilding', () => {
     expect(notices).toEqual([{ state: 'reloading' }, { state: 'failed', message: refusal }]);
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(refusal));
 
-    // Afterwards the host takes moves again, on the rules it kept.
     await queue.admit(move('next'));
     expect(events.at(-1)).toBe('next on 1');
   });
@@ -137,7 +123,6 @@ describe('#379: a message sent while the rules are rebuilding', () => {
     expect(notices.at(-1)).toEqual({ state: 'failed', message: refused[0] });
   });
 
-  /** Two saves with a move sent between them; each save's bundle is answered by hand, in order. */
   function twoSaves() {
     const bundles = [deferred<number>(), deferred<number>()];
     let loads = 0;
@@ -152,7 +137,6 @@ describe('#379: a message sent while the rules are rebuilding', () => {
     const { bundles, events, notices, first, moved, second } = twoSaves();
     bundles[0]!.resolve(2);
     await first;
-    // The first reload is in place, but the designer has saved again since.
     expect(events).toEqual(['adopt 2']);
     bundles[1]!.resolve(3);
     await Promise.all([second, moved]);
@@ -185,10 +169,6 @@ describe('#379: a message sent while the rules are rebuilding', () => {
   });
 });
 
-/**
- * #387: work the host starts itself (a timer going off) waits in the same
- * queue, and is never refused.
- */
 describe('#387: work the host starts itself while the rules are rebuilding', () => {
   it('runs at once when no reload is pending', async () => {
     const { queue, events } = queueOver(async () => 2);
@@ -221,7 +201,6 @@ describe('#388: reloadPending, which a chain of bot moves stops on', () => {
     expect(queue.reloadPending).toBe(false);
     const reloaded = queue.saved('src/rules/index.ts');
     expect(queue.reloadPending).toBe(true);
-    // Held work runs on the settled rules, so a chain it restarts goes on.
     const seen: boolean[] = [];
     queue.hold(() => void seen.push(queue.reloadPending));
     rebuild.resolve(2);
@@ -232,7 +211,6 @@ describe('#388: reloadPending, which a chain of bot moves stops on', () => {
 });
 
 describe('#387: heldClock', () => {
-  /** A clock whose one timer the test sets off, and the fires the gate is holding. */
   function gatedClock() {
     let fire: (() => void) | null = null;
     const clock: WorldHostClock = {

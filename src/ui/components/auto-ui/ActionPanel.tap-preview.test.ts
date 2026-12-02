@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A choice button's board highlight needs a path that is not the mouse (#1606).
- *
- * The highlight hung off `mouseenter` alone. A keyboard player never sees it,
- * and on touch the compatibility mouse events fire in the same gesture as the
- * click, so the choice is committed before its pieces light up. Focus now
- * previews, and on touch the first tap previews and the second commits.
- */
 import { it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, nextTick, provide, ref } from 'vue';
@@ -19,7 +11,6 @@ import { documentHasFocus } from './document-has-focus.test-helper.js';
 
 documentHasFocus();
 
-// Go Fish's ask: each rank highlights the cards it names, by id, so the panel is the surface.
 const ask: EnrichedActionMetadata = {
   name: 'ask',
   prompt: 'Ask',
@@ -71,7 +62,6 @@ async function mountPanel() {
   return { wrapper, board, sendAction, button };
 }
 
-/** A tap as the browser reports it: a touch pointerdown, then a click with a press count. */
 async function tap(el: HTMLElement): Promise<void> {
   el.dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'touch' }));
   el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
@@ -93,7 +83,6 @@ it('a first tap on a choice highlights its pieces without committing it, and a s
   await tap(button('Kings'));
   expect(board.hoveredChoice?.targetRefs).toEqual([{ id: 52 }]);
   expect(sendAction).not.toHaveBeenCalled();
-  // #1635: the armed button is the one a second tap commits, so only it says so.
   expect(button('Sevens').hasAttribute('data-bs-armed')).toBe(false);
   expect(button('Kings').hasAttribute('data-bs-armed')).toBe(true);
 

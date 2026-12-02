@@ -1,13 +1,5 @@
 // @vitest-environment jsdom
-/**
- * CardRenderer asset-fallback tests — ASSET-01
- *
- * Proves the url-image branch (Baseline 1) reveals the real <img> only after
- * its own @load fires, and reverts to the drawn .card-face fallback on @error.
- * jsdom cannot decode real images, so both cases are driven with synthetic
- * `.trigger('load')` / `.trigger('error')` events — never a `naturalWidth`
- * assertion (Pitfall 4).
- */
+// jsdom cannot decode images, so load and error are synthetic events, never a naturalWidth check.
 
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
@@ -34,7 +26,6 @@ describe('CardRenderer asset fallback (ASSET-01)', () => {
     expect(img.exists()).toBe(true);
     expect(img.classes()).not.toContain('is-loaded');
 
-    // Drawn fallback is present underneath regardless of load state.
     const fallback = wrapper.find('.card-face');
     expect(fallback.exists()).toBe(true);
     expect(fallback.text()).toContain('ace-of-spades');
@@ -63,7 +54,6 @@ describe('CardRenderer asset fallback (ASSET-01)', () => {
     await img.trigger('error');
 
     expect(wrapper.find('img.card-image').classes()).not.toContain('is-loaded');
-    // The drawn fallback stays in the DOM the whole time (zero-layout-diff).
     expect(wrapper.find('.card-face').exists()).toBe(true);
   });
 
@@ -75,9 +65,6 @@ describe('CardRenderer asset fallback (ASSET-01)', () => {
     await wrapper.find('img.card-image').trigger('load');
     expect(wrapper.find('img.card-image').classes()).toContain('is-loaded');
 
-    // Same instance re-bound to a different card's art must re-guard: the new
-    // <img> stays hidden (drawn fallback shown) until its own load/error fires,
-    // never flashing the stale image at full opacity.
     await wrapper.setProps({
       element: {
         id: 2,

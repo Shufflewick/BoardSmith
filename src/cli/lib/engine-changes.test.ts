@@ -2,13 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { engineChangeHint } from './engine-changes.js';
 import { ENGINE_CONTRACT, type EngineContractRevision } from '../../contract/index.js';
 
-/**
- * #423: a game written against an older engine revision fails its type check
- * when BoardSmith changes an API it calls, and the compiler's own words
- * ("Expected 4 arguments, but got 3") do not say what changed or what to write
- * instead. The contract history does, so validate names the revision.
- */
-
 const revision = (n: number, summary: string): EngineContractRevision => ({
   revision: n,
   date: `2026-09-${String(n).padStart(2, '0')}`,
@@ -23,7 +16,6 @@ const HISTORY = [
   revision(3, 'Bots skip illegal moves.'),
 ];
 
-/** The #423 errors, and the lines of the game's test file they point at. */
 const DIAGNOSTICS = [
   'tests/world.test.ts(129,11): error TS2554: Expected 4 arguments, but got 3.',
   'tests/world.test.ts(166,36): error TS2554: Expected 4 arguments, but got 3.',

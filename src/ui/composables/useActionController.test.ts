@@ -1,17 +1,3 @@
-/**
- * Test suite for useActionController composable
- *
- * Tests the core unified action handling for ActionPanel and custom UIs:
- * - execute() method with validation and auto-fill
- * - Step-by-step wizard mode (start, fill, skip, cancel)
- * - Auto-fill for single-choice selections
- * - Auto-execute when all selections filled
- * - Error handling and validation
- *
- * Selection-specific tests (repeating, dependsOn, filterBy, text/number,
- * element, multiSelect) are in useActionController.selections.test.ts
- */
-
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, nextTick, effectScope, type Ref } from 'vue';
 import {
@@ -90,12 +76,9 @@ describe('useActionController', () => {
         isMyTurn,
       });
 
-      // The ActionPanel auto-starts the action (sets currentAction)...
       await controller.start('playCard');
       expect(controller.currentAction.value).toBe('playCard');
 
-      // ...then a custom UI plays via direct execute(). The in-progress action must
-      // be cleared so the next auto-start isn't blocked by a stale currentAction.
       const result = await controller.execute('playCard', { card: 2 });
       expect(result.success).toBe(true);
       expect(controller.currentAction.value).toBe(null);
@@ -171,7 +154,7 @@ describe('useActionController', () => {
         isMyTurn,
       });
 
-      const result = await controller.execute('playCard', { card: 999 }); // Invalid card
+      const result = await controller.execute('playCard', { card: 999 });
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('Invalid selection');
@@ -254,7 +237,7 @@ describe('useActionController', () => {
         availableActions,
         actionMetadata,
         isMyTurn,
-        autoExecute: false, // Disable auto-execute for wizard mode tests
+        autoExecute: false,
       });
 
       controller.start('playCard');
@@ -358,7 +341,6 @@ describe('useActionController', () => {
       });
 
       await controller.start('playCard', { args: { boundByServer: 'x' } });
-      // True would tell a caller to clear the board, which cancels the action (#1366).
       expect(controller.clear('boundByServer')).toBe(false);
 
       expect(controller.currentArgs.value.boundByServer).toBe('x');
@@ -396,15 +378,12 @@ describe('useActionController', () => {
 
       await controller.start('attack');
 
-      // First selection
       expect(controller.currentPick.value?.name).toBe('attacker');
       await controller.fill('attacker', 1);
 
-      // Second selection
       expect(controller.currentPick.value?.name).toBe('target');
       await controller.fill('target', 10);
 
-      // All filled
       expect(controller.currentPick.value).toBe(null);
       expect(controller.isReady.value).toBe(true);
     });
@@ -454,7 +433,6 @@ describe('useActionController', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('not ready to start yet');
-      // The board stays interactive -- no wizard-mode action got pinned in place.
       expect(controller.currentAction.value).toBeNull();
     });
 
@@ -470,7 +448,6 @@ describe('useActionController', () => {
       const result = await controller.start('playCard');
 
       expect(result).toEqual({ success: true });
-      // Wizard mode began — the action has NOT executed yet.
       expect(sendAction).not.toHaveBeenCalled();
       expect(controller.currentAction.value).toBe('playCard');
     });
@@ -511,8 +488,7 @@ describe('useActionController', () => {
     });
 
     it('should not auto-fill optional selection with single choice', async () => {
-      // When a selection has optional set, user must consciously choose or skip,
-      // even if there's only one choice. Auto-fill would bypass the skip button.
+      // An optional pick is never auto-filled, even with one choice, or the Skip button would be bypassed.
       const controller = useActionController({
         sendAction,
         availableActions,
@@ -525,15 +501,11 @@ describe('useActionController', () => {
       await controller.start('optionalSingleChoice');
       await nextTick();
 
-      // Should NOT auto-fill - user must choose or skip
       expect(controller.currentArgs.value.item).toBeUndefined();
-      // Should show the selection with optional skip button
       expect(controller.currentPick.value?.optional).toBe('Done equipping');
     });
 
     it('should not auto-fill optional second selection even when first auto-fills', async () => {
-      // Tests the case where: first selection has 1 choice (auto-fills),
-      // second selection is optional with 1 choice (should NOT auto-fill)
       const controller = useActionController({
         sendAction,
         availableActions,
@@ -546,11 +518,8 @@ describe('useActionController', () => {
       await controller.start('twoStepOptionalSecond');
       await nextTick();
 
-      // First selection should auto-fill (not optional)
       expect(controller.currentArgs.value.first).toBe('auto');
-      // Second selection should NOT auto-fill because it's optional
       expect(controller.currentArgs.value.second).toBeUndefined();
-      // Should show the optional selection
       expect(controller.currentPick.value?.name).toBe('second');
       expect(controller.currentPick.value?.optional).toBe(true);
     });
@@ -569,7 +538,7 @@ describe('useActionController', () => {
 
       await controller.start('forcedPlay');
       await nextTick();
-      await nextTick(); // Need extra tick for auto-execute watch
+      await nextTick();
 
       expect(sendAction).toHaveBeenCalledWith('forcedPlay', { card: 42 });
     });
@@ -606,7 +575,6 @@ describe('useActionController', () => {
       controller.onBeforeAutoExecute((actionName) => {
         calls.push(`hook:${actionName}`);
       });
-      // sendAction records execution order via the calls array too
       sendAction.mockImplementation(async (name: string) => {
         calls.push(`send:${name}`);
         return { success: true };
@@ -616,7 +584,6 @@ describe('useActionController', () => {
       await nextTick();
       await nextTick();
 
-      // Hook must run before the action is sent
       expect(calls).toEqual(['hook:forcedPlay', 'send:forcedPlay']);
     });
 
@@ -630,7 +597,6 @@ describe('useActionController', () => {
         return { controller, outcomes };
       }
 
-      /** Let the auto-execute watcher, the send and the listener calls all finish. */
       async function settle(): Promise<void> {
         for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
       }
@@ -712,7 +678,6 @@ describe('useActionController', () => {
       await nextTick();
       await nextTick();
 
-      // Both hooks fire, in registration order (not replace-semantics)
       expect(calls).toEqual(['first', 'second']);
     });
 
@@ -772,11 +737,8 @@ describe('useActionController', () => {
         await nextTick();
         await nextTick();
 
-        // One consumer's buggy hook must not take down the other consumers,
-        // and executeCurrentAction() must still run — otherwise the action is
-        // permanently wedged (isReady stays true, watcher never re-fires).
+        // executeCurrentAction must still run, or the action wedges: isReady stays true and the watcher never re-fires.
         expect(calls).toEqual(['second', 'send:forcedPlay']);
-        // The hook failure is loud (console.error), not silent.
         expect(
           consoleErrorSpy.mock.calls.some((c) => String(c[0]).includes('beforeAutoExecute hook failed')),
         ).toBe(true);
@@ -796,9 +758,7 @@ describe('useActionController', () => {
         autoExecute: true,
       });
 
-      // Natural one-shot pattern: "capture positions for this action only,
-      // then remove". Splicing the live array during for...of shifted the
-      // iterator, silently skipping the hook registered right after it.
+      // Splicing the live array during for...of shifted the iterator and skipped the next hook.
       const unregisterOneShot = controller.onBeforeAutoExecute(() => {
         calls.push('one-shot');
         unregisterOneShot();
@@ -823,23 +783,19 @@ describe('useActionController', () => {
         autoExecute: true,
       });
 
-      // A board component registering in setup() runs inside a component scope.
-      // When that component unmounts (dev UI switcher, seat switch, HMR), its
-      // hook must not leak into the still-living controller — under replace
-      // semantics this self-healed; under accumulation it must auto-unregister.
+      // An unmounted component's hook must not leak into the still-living controller.
       const scope = effectScope();
       scope.run(() => {
         controller.onBeforeAutoExecute(() => { calls.push('scoped'); });
       });
       controller.onBeforeAutoExecute(() => { calls.push('outside-scope'); });
 
-      scope.stop(); // the component unmounted
+      scope.stop();
 
       await controller.start('forcedPlay');
       await nextTick();
       await nextTick();
 
-      // Only the scope-less registration survives; the stale hook is gone.
       expect(calls).toEqual(['outside-scope']);
     });
 
@@ -863,16 +819,11 @@ describe('useActionController', () => {
       await nextTick();
       await nextTick();
 
-      // Only the still-registered hook fires
       expect(calls).toEqual(['second']);
     });
   });
 
   describe('isViewingHistory guard (LIBX-04/164-CR-01)', () => {
-    // Reproduces the reviewed gap: a pick started/continued while the debug
-    // panel is time-traveling must never commit to the live engine, whether
-    // through the controller's own auto-execute watch, fill(), or start() —
-    // not just the board-click bridge (useBoardActionBridge).
     it('start() refuses to begin a new action while viewing history', async () => {
       const isViewingHistory = ref(false);
       const controller = useActionController({
@@ -904,20 +855,13 @@ describe('useActionController', () => {
         autoExecute: true,
       });
 
-      // Start (and partially fill) the pick BEFORE entering history — mirrors
-      // the reviewed repro: a selection was already in progress when the
-      // developer opened the debug panel and time-traveled.
       await controller.start('attack');
       await controller.fill('attacker', 1);
       expect(controller.currentArgs.value.attacker).toBe(1);
 
-      // Enter history mid-pick (nothing blocks this today).
       isViewingHistory.value = true;
 
-      // Complete the last remaining selection — in the pre-fix code this
-      // flips isReady, which fires the controller's OWN auto-execute watch
-      // and calls executeCurrentAction() directly, bypassing every caller-side
-      // guard (ActionPanel's isMyTurn check, useBoardActionBridge's guards).
+      // Filling the last pick fires the controller's own auto-execute watch, bypassing every caller-side guard.
       const fillResult = await controller.fill('target', 10);
       await nextTick();
       await nextTick();
@@ -940,10 +884,6 @@ describe('useActionController', () => {
         autoExecute: true,
       });
 
-      // start() itself refuses while viewing history (tested above), so this
-      // exercises the auto-execute watch's OWN guard directly: even if a
-      // caller bypassed start()'s guard (e.g. a future direct write to
-      // currentAction), the watch itself must never commit.
       await controller.start('forcedPlay');
       await nextTick();
       await nextTick();
@@ -970,7 +910,6 @@ describe('useActionController', () => {
       for (let i = 0; i < 5; i++) await nextTick();
       expect(controller.currentAction.value).toBe('loot');
 
-      // A second visit to history and back does not start it again.
       controller.cancel();
       isViewingHistory.value = true;
       await nextTick();
@@ -1011,13 +950,12 @@ describe('useActionController', () => {
       expect(controller.errorTick.value).toBe(0);
 
       await controller.start('playCard');
-      const r1 = await controller.fill('card', 999); // not in choices
-      const r2 = await controller.fill('card', 999); // SAME invalid value again
+      const r1 = await controller.fill('card', 999);
+      const r2 = await controller.fill('card', 999);
 
       expect(r1.valid).toBe(false);
       expect(r2.valid).toBe(false);
-      // lastError holds the same string both times — a watch on lastError alone
-      // would not re-fire. errorTick is the monotonic per-failure signal.
+      // lastError holds the same string both times, so only errorTick re-fires a watch.
       expect(controller.lastError.value).toBe('Invalid selection for "card"');
       expect(controller.errorTick.value).toBe(2);
     });
@@ -1097,7 +1035,6 @@ describe('useActionController', () => {
         isMyTurn,
       });
 
-      // Create a selection without choices or validElements
       const selection = { name: 'text', type: 'text' as const, prompt: 'Enter text' };
       const choices = controller.getChoices(selection);
 
@@ -1140,7 +1077,6 @@ describe('useActionController', () => {
       let executingDuringCall = false;
 
       sendAction.mockImplementation(async () => {
-        // Check if isExecuting is true during the call
         await new Promise(resolve => setTimeout(resolve, 10));
         return { success: true };
       });
@@ -1152,17 +1088,14 @@ describe('useActionController', () => {
         isMyTurn,
       });
 
-      // Before execution
       expect(controller.isExecuting.value).toBe(false);
 
       const promise = controller.execute('endTurn');
 
-      // During execution (synchronously after starting)
       expect(controller.isExecuting.value).toBe(true);
 
       await promise;
 
-      // After execution
       expect(controller.isExecuting.value).toBe(false);
     });
 
@@ -1207,12 +1140,10 @@ describe('useActionController', () => {
         autoExecute: true,
       });
 
-      // Start action with single choice (will auto-fill and auto-execute)
       await controller.start('forcedPlay');
       await nextTick();
-      await nextTick(); // Extra tick for auto-execute watch
+      await nextTick();
 
-      // After auto-execute, wizard state should be cleared
       expect(controller.currentAction.value).toBe(null);
       expect(controller.currentArgs.value).toEqual({});
       expect(sendAction).toHaveBeenCalledWith('forcedPlay', { card: 42 });
@@ -1235,7 +1166,6 @@ describe('useActionController', () => {
 
       controller.cancel();
 
-      // State should be cleared
       expect(controller.currentAction.value).toBe(null);
       expect(controller.currentArgs.value).toEqual({});
     });
@@ -1265,14 +1195,11 @@ describe('useActionController', () => {
         autoExecute: false,
       });
 
-      // Set an error
-      await controller.start('invalidAction'); // This sets lastError
+      await controller.start('invalidAction');
       expect(controller.lastError.value).toContain('not available');
 
-      // Start a valid action
       await controller.start('playCard');
 
-      // Error should be cleared
       expect(controller.lastError.value).toBe(null);
     });
   });
@@ -1309,7 +1236,6 @@ describe('useActionController', () => {
       await controller.start('attack', { args: { attacker: 1 } });
 
       expect(controller.currentArgs.value.attacker).toBe(1);
-      // Should skip to second selection since first is pre-filled
       expect(controller.currentPick.value?.name).toBe('target');
     });
 
@@ -1322,15 +1248,12 @@ describe('useActionController', () => {
         autoExecute: false,
       });
 
-      // Start first action and fill some args
       await controller.start('playCard');
       await controller.fill('card', 2);
       expect(controller.currentArgs.value.card).toBe(2);
 
-      // Start new action with different initial args
       await controller.start('attack', { args: { attacker: 1 } });
 
-      // Old args should be cleared
       expect(controller.currentArgs.value.card).toBeUndefined();
       expect(controller.currentArgs.value.attacker).toBe(1);
     });
@@ -1362,7 +1285,6 @@ describe('useActionController', () => {
         ],
       });
 
-      // Create metadata with choice selection
       const choiceMeta: Record<string, EnrichedActionMetadata> = {
         choiceAction: {
           name: 'choiceAction',
@@ -1425,13 +1347,11 @@ describe('useActionController', () => {
 
       const startPromise = controller.start('choiceAction');
 
-      // Should be loading
       expect(controller.isLoadingChoices.value).toBe(true);
 
       resolveFetch!({ success: true, choices: [] });
       await startPromise;
 
-      // Should no longer be loading
       expect(controller.isLoadingChoices.value).toBe(false);
     });
 
@@ -1476,7 +1396,6 @@ describe('useActionController', () => {
     });
 
     it('should fetch choices for all selections (always-fetch approach)', async () => {
-      // The mock returns choices for both selections - 'x' for both
       const fetchPickChoices = vi.fn().mockResolvedValue({
         success: true,
         choices: [{ value: 'x', display: 'X' }],
@@ -1515,14 +1434,11 @@ describe('useActionController', () => {
       });
 
       await controller.start('twoStepAction');
-      // First selection fetches choices
       expect(fetchPickChoices).toHaveBeenCalledWith('twoStepAction', 'first', 0, {});
 
       fetchPickChoices.mockClear();
-      // Fill with 'x' which is what was fetched
       await controller.fill('first', 'x');
 
-      // Should fetch for the second selection as well
       expect(fetchPickChoices).toHaveBeenCalledWith('twoStepAction', 'second', 0, { first: 'x' });
     });
   });
@@ -1573,12 +1489,10 @@ describe('useActionController', () => {
 
       await controller.start('playCard');
 
-      // First attempt - invalid
       let result = await controller.fill('card', 999);
       expect(result.valid).toBe(false);
       expect(controller.lastError.value).toContain('Invalid');
 
-      // Second attempt - valid
       result = await controller.fill('card', 2);
       expect(result.valid).toBe(true);
       expect(controller.currentArgs.value.card).toBe(2);
@@ -1593,11 +1507,9 @@ describe('useActionController', () => {
         autoExecute: false,
       });
 
-      // Create an error
       await controller.start('invalidAction');
       expect(controller.lastError.value).not.toBeNull();
 
-      // Start a valid action
       await controller.start('playCard');
       expect(controller.lastError.value).toBeNull();
     });
@@ -1611,12 +1523,10 @@ describe('useActionController', () => {
         actionMetadata,
         isMyTurn,
         autoExecute: false,
-        // No fetchPickChoices provided
       });
 
       await controller.start('playCard');
 
-      // Should not throw
       await controller.fill('card', 1);
     });
 
@@ -1764,7 +1674,6 @@ describe('useActionController', () => {
       await controller.start('forcedSelect');
       await nextTick();
 
-      // Should auto-fill with the only enabled choice
       expect(controller.currentArgs.value.item).toBe('b');
       expect(controller.isReady.value).toBe(true);
     });
@@ -1803,7 +1712,6 @@ describe('useActionController', () => {
       await controller.start('allDisabled');
       await nextTick();
 
-      // Should NOT auto-fill - no enabled choices
       expect(controller.currentArgs.value.item).toBeUndefined();
       expect(controller.currentPick.value?.name).toBe('item');
       expect(controller.isReady.value).toBe(false);
@@ -1882,7 +1790,6 @@ describe('useActionController', () => {
 
       await controller.start('mixedChoices');
 
-      // Enabled choice should be accepted
       const result = await controller.fill('card', 2);
       expect(result.valid).toBe(true);
       expect(controller.currentArgs.value.card).toBe(2);
@@ -1965,7 +1872,6 @@ describe('useActionController', () => {
         expect(choices[0].disabled).toBeUndefined();
         expect(choices[1].disabled).toBe('Pinned');
 
-        // currentChoices should return the same disabled values
         const currentChoices = controller.currentChoices.value;
         expect(currentChoices).toHaveLength(2);
         expect(currentChoices[0].disabled).toBeUndefined();
@@ -2004,12 +1910,10 @@ describe('useActionController', () => {
 
         await controller.start('moveWithDisabled');
 
-        // Disabled element should be rejected
         const result = await controller.fill('piece', 101);
         expect(result.valid).toBe(false);
         expect(result.error).toBe('Selection disabled: Pinned');
 
-        // Enabled element should be accepted
         const ok = await controller.fill('piece', 100);
         expect(ok.valid).toBe(true);
       });
@@ -2166,7 +2070,6 @@ describe('useActionController', () => {
   });
 
   describe('followUp + skip + auto-execute', () => {
-    /** Metadata for the followUp action: one optional selection, no other selections. */
     const followUpMeta: Record<string, EnrichedActionMetadata> = {
       collectEquipment: {
         name: 'collectEquipment',
@@ -2186,7 +2089,6 @@ describe('useActionController', () => {
       },
     };
 
-    /** Waits out queueFollowUp's deferred start, then checks `collectEquipment` opened holding `args`. */
     async function expectFollowUpOpened(
       controller: ReturnType<typeof useActionController>,
       args: Record<string, unknown>,
@@ -2210,8 +2112,6 @@ describe('useActionController', () => {
         autoFill: false,
       });
 
-      // Simulate followUp starting with pre-filled args
-      // This is what happens when Action A returns { followUp: { action: 'collectEquipment', args: { duelistId: 42, roomId: 7 } } }
       sendAction.mockResolvedValueOnce({
         success: true,
         followUp: {
@@ -2220,18 +2120,14 @@ describe('useActionController', () => {
         },
       });
 
-      // Execute the first action which triggers the followUp
       await controller.execute('endTurn');
       await expectFollowUpOpened(controller, { duelistId: 42, roomId: 7 });
 
-      // Now skip the optional equipment selection
       controller.skip('equipment');
       await nextTick();
-      await nextTick(); // Extra tick for auto-execute watch
+      await nextTick();
 
-      // The auto-execute sends the action's picks (here none: equipment was
-      // skipped). The followUp's duelistId and roomId name no pick, so the
-      // server refuses them from a client and binds its own (#662).
+      // duelistId and roomId name no pick, so the server refuses them from a client and binds its own (#662).
       const lastCall = sendAction.mock.calls[sendAction.mock.calls.length - 1];
       expect(lastCall[0]).toBe('collectEquipment');
       expect(lastCall[1]).toEqual({});
@@ -2273,8 +2169,6 @@ describe('useActionController', () => {
     });
 
     it('starts the followUp an action with NO metadata hands back, as every send path does', async () => {
-      // execute() sends an action without metadata on its own branch. That
-      // branch used to drop a followUp the other two send paths start.
       actionMetadata.value = { ...createTestMetadata(), ...followUpMeta };
       availableActions.value = [...availableActions.value, 'searchRuins'];
 
@@ -2302,10 +2196,8 @@ describe('useActionController', () => {
       await controller.start('optionalDiscard');
       controller.skip('card');
 
-      // After skip, isReady should be true
       expect(controller.isReady.value).toBe(true);
 
-      // The snapshot should have the skipped entry
       const snapshot = controller.actionSnapshot.value;
       expect(snapshot).not.toBeNull();
       const cardPick = snapshot!.collectedPicks.get('card');
@@ -2313,12 +2205,9 @@ describe('useActionController', () => {
       expect(cardPick!.skipped).toBe(true);
       expect(cardPick!.value).toBe(null);
 
-      // When auto-execute sends args, skipped entries should NOT be included as null
-      // They should be excluded (server expects undefined for optional missing args)
-      // We can verify this by checking that executeCurrentAction sends args without the skipped key
+      // Skipped entries are omitted, not sent as null: the server expects optional missing args to be absent.
       sendAction.mockClear();
 
-      // Manually trigger auto-execute path by starting and skipping with auto-execute on
       const controller2 = useActionController({
         sendAction,
         availableActions,
@@ -2333,7 +2222,6 @@ describe('useActionController', () => {
       await nextTick();
       await nextTick();
 
-      // sendAction should have been called without 'card' key (not with card: null)
       expect(sendAction).toHaveBeenCalled();
       const args = sendAction.mock.calls[sendAction.mock.calls.length - 1][1];
       expect(args).not.toHaveProperty('card');
@@ -2341,8 +2229,6 @@ describe('useActionController', () => {
   });
 
   describe('multiSelect draft (shared in-progress selection)', () => {
-    // 'discardMultiple' from createTestMetadata is a choice multiSelect { min: 2, max: 3 }.
-
     it('toggleMultiSelect accumulates in the draft, NOT in currentArgs', async () => {
       const controller = useActionController({
         sendAction,
@@ -2357,9 +2243,7 @@ describe('useActionController', () => {
       await controller.toggleMultiSelect('cards', 1);
       await controller.toggleMultiSelect('cards', 2);
 
-      // Draft holds the in-progress values...
       expect(controller.multiSelectDraft.value).toEqual({ selectionName: 'cards', values: [1, 2], copies: [0, 0] });
-      // ...but currentArgs stays undefined until confirm (games rely on this).
       expect(controller.currentArgs.value.cards).toBeUndefined();
       expect(controller.isReady.value).toBe(false);
       expect(sendAction).not.toHaveBeenCalled();
@@ -2373,7 +2257,7 @@ describe('useActionController', () => {
 
       await controller.toggleMultiSelect('cards', 1);
       await controller.toggleMultiSelect('cards', 2);
-      await controller.toggleMultiSelect('cards', 1); // remove 1
+      await controller.toggleMultiSelect('cards', 1);
 
       expect(controller.multiSelectDraft.value).toEqual({ selectionName: 'cards', values: [2], copies: [0] });
     });
@@ -2382,12 +2266,12 @@ describe('useActionController', () => {
       const controller = useActionController({
         sendAction, availableActions, actionMetadata, isMyTurn, autoExecute: false,
       });
-      await controller.start('discardMultiple'); // max: 3
+      await controller.start('discardMultiple');
 
       await controller.toggleMultiSelect('cards', 1);
       await controller.toggleMultiSelect('cards', 2);
       await controller.toggleMultiSelect('cards', 3);
-      await controller.toggleMultiSelect('cards', 4); // exceeds max — ignored
+      await controller.toggleMultiSelect('cards', 4);
 
       expect(controller.multiSelectDraft.value?.values).toEqual([1, 2, 3]);
     });
@@ -2465,7 +2349,6 @@ describe('useActionController', () => {
     });
 
     it('min === max auto-confirms: fills currentArgs and the action becomes ready', async () => {
-      // Local action with an exact-count (min === max) multiSelect.
       actionMetadata.value = {
         ...createTestMetadata(),
         discardExactly2: {
@@ -2494,10 +2377,8 @@ describe('useActionController', () => {
       await controller.start('discardExactly2');
 
       await controller.toggleMultiSelect('cards', 1);
-      // currentArgs still undefined after first pick
       expect(controller.currentArgs.value.cards).toBeUndefined();
 
-      // Second pick reaches min === max → auto-confirm runs fill()
       await controller.toggleMultiSelect('cards', 3);
 
       expect(controller.currentArgs.value.cards).toEqual([1, 3]);
@@ -2556,7 +2437,6 @@ describe('useActionController', () => {
       const controller = useActionController({
         sendAction, availableActions, actionMetadata, isMyTurn, autoExecute: false,
       });
-      // 'playCard' has a single 'card' choice selection (not multiSelect).
       await controller.start('playCard');
 
       await controller.toggleMultiSelect('card', 1);
@@ -2566,19 +2446,13 @@ describe('useActionController', () => {
     });
   });
 
-  // `validElements` is the board's candidate surface: the enumeration a custom UI
-  // or the AutoUI board offers as clickable. These cases pin the one property the
-  // panel/board split depends on — only element/elements picks ever produce board
-  // candidates, and a choice pick produces none no matter what refs its choices
-  // carry, so the panel stays the selection surface for choices.
+  // Only element picks produce board candidates, so the panel stays the selection surface for choices.
   describe('validElements (the board candidate surface)', () => {
     let anchoredActionMetadata: ReturnType<typeof ref<Record<string, EnrichedActionMetadata> | undefined>>;
 
     beforeEach(() => {
       anchoredActionMetadata = ref({
         ...createTestMetadata(),
-        // All choices are board-anchored: every choice's clickable ref is a NOTATION
-        // ref (a board cell the grid renders + makes clickable — e.g. Checkers squares).
         allAnchored: {
           name: 'allAnchored',
           selections: [{
@@ -2590,8 +2464,7 @@ describe('useActionController', () => {
             ],
           }],
         },
-        // Choices carry refs, but they are id-only HIGHLIGHT hints (Go Fish hand/card
-        // refs) — NOT a reliable board click surface.
+        // id-only refs are highlight hints (Go Fish), not a reliable board click surface.
         idHintAnchored: {
           name: 'idHintAnchored',
           selections: [{
@@ -2603,7 +2476,6 @@ describe('useActionController', () => {
             ],
           }],
         },
-        // Multi-element pick type
         selectMultiple: {
           name: 'selectMultiple',
           selections: [{
@@ -2619,7 +2491,6 @@ describe('useActionController', () => {
       const controller = useActionController({
         sendAction, availableActions, actionMetadata, isMyTurn,
       });
-      // No action started → currentPick === null
       expect(controller.currentPick.value).toBeNull();
       expect(controller.validElements.value).toEqual([]);
     });
@@ -2639,7 +2510,6 @@ describe('useActionController', () => {
     it('is empty when pick.type is element but nothing was fetched (vacuous case — the panel must stay the surface)', async () => {
       const controller = useActionController({
         sendAction, availableActions, actionMetadata, isMyTurn, autoFill: false,
-        // no fetchPickChoices → snapshot validElements stays empty
       });
       await controller.start('movePiece');
       await nextTick();
@@ -2674,7 +2544,6 @@ describe('useActionController', () => {
         actionMetadata: anchoredActionMetadata,
         isMyTurn,
         autoFill: false,
-        // no fetchPickChoices → snapshot validElements stays empty
       });
       await controller.start('selectMultiple');
       await nextTick();
@@ -2687,7 +2556,6 @@ describe('useActionController', () => {
       const controller = useActionController({
         sendAction, availableActions, actionMetadata, isMyTurn, autoFill: false, autoExecute: false,
       });
-      // 'playCard' has choice picks with no refs
       await controller.start('playCard');
       await nextTick();
 
@@ -2696,9 +2564,6 @@ describe('useActionController', () => {
     });
 
     it('is empty for a choice pick even when every choice carries a NOTATION ref', async () => {
-      // A notation ref makes a choice highlightable on the board, not a board element
-      // candidate. splitAnchoredChoices partitions those in the panel; the candidate
-      // surface stays empty, so the panel keeps every choice reachable.
       const extendedAvailable = ref([...availableActions.value, 'allAnchored']);
       const controller = useActionController({
         sendAction,
@@ -2729,19 +2594,14 @@ describe('useActionController', () => {
       await nextTick();
 
       expect(controller.currentPick.value?.type).toBe('choice');
-      // id-only refs are NOT a reliable board click surface → no board candidates.
       expect(controller.validElements.value).toEqual([]);
     });
 
     it('two-step: element pick yields board candidates, the destination choice pick yields none (Checkers move)', async () => {
-      // Step 1 element pick (piece) — fetches validElements → board candidates.
-      // Step 2 choice pick (destination) — no board candidates, but currentChoices must
-      // populate reactively from the async fetch so the panel can offer them.
       const fetchPickChoices = vi.fn(async (_action: string, selectionName: string) => {
         if (selectionName === 'piece') {
           return { success: true, validElements: [{ id: 77 }, { id: 78 }] };
         }
-        // destination: notation-anchored choices (like Checkers move destinations)
         return {
           success: true,
           choices: [
@@ -2775,31 +2635,19 @@ describe('useActionController', () => {
 
       await controller.start('twoStepMove');
       await nextTick();
-      // Step 1 is an element pick with fetchPickChoices returning validElements → anchored (D-02).
       expect(controller.currentPick.value?.name).toBe('piece');
       expect(controller.validElements.value.map((e) => e.id)).toEqual([77, 78]);
 
-      // Fill the piece → advances to the destination choice pick and fetches its choices.
       await controller.fill('piece', 77);
       await nextTick();
 
       expect(controller.currentPick.value?.name).toBe('destination');
-      // The reactive currentChoices must reflect the freshly-fetched destination choices...
       expect(controller.currentChoices.value).toHaveLength(2);
-      // ...and the choice pick contributes no board element candidates, so the panel
-      // remains the surface that offers them.
       expect(controller.validElements.value).toEqual([]);
     });
   });
 
-  // ============================================================
-  // Tutorial auto-fill suppression (Plan 104-03, TUT-02)
-  // ============================================================
   describe('tutorial suppressAutoFill', () => {
-    /**
-     * Case A: Default path unchanged — no tutorial step active.
-     * A single enabled choice auto-fills as usual.
-     */
     it('Case A (default): single enabled choice auto-fills when no tutorial step is set', async () => {
       const controller = useActionController({
         sendAction,
@@ -2813,16 +2661,10 @@ describe('useActionController', () => {
       await controller.start('forcedPlay');
       await nextTick();
 
-      // Card auto-fills because there is only one choice and no tutorial suppression
       expect(controller.currentArgs.value.card).toBe(42);
       expect(controller.isReady.value).toBe(true);
     });
 
-    /**
-     * Case B: Tutorial step-wide suppression.
-     * `suppressAutoFill: true` (no `suppressAutoFillFor`) prevents auto-fill
-     * for the selection, preserving the teaching click.
-     */
     it('Case B (suppressed): suppressAutoFill: true keeps the taught selection unfilled', async () => {
       const tutorialStep = ref<TutorialStepView | undefined>({
         stepId: 'teach-click',
@@ -2842,18 +2684,10 @@ describe('useActionController', () => {
       await controller.start('forcedPlay');
       await nextTick();
 
-      // The global autoFill is on, but tutorial suppresses the taught selection.
-      // The controller must await the learner's click rather than auto-resolving.
       expect(controller.currentArgs.value.card).toBeUndefined();
       expect(controller.currentPick.value?.name).toBe('card');
     });
 
-    /**
-     * Case C: Per-selection (scoped) suppression.
-     * `suppressAutoFillFor: 'from'` suppresses only the first selection;
-     * the second selection (not taught) still auto-fills after the learner
-     * fills the first one manually.
-     */
     it('Case C (scoped): suppressAutoFillFor scopes suppression to the taught selection; other selections auto-fill', async () => {
       const tutorialStep = ref<TutorialStepView | undefined>({
         stepId: 'teach-piece-select',
@@ -2871,37 +2705,19 @@ describe('useActionController', () => {
         tutorialStep,
       });
 
-      // Only 'from' is suppressed; 'to' should auto-fill after 'from' is provided.
       await controller.start('twoStepSingle');
       await nextTick();
 
-      // Taught selection ('from') must NOT be auto-filled
       expect(controller.currentArgs.value.from).toBeUndefined();
       expect(controller.currentPick.value?.name).toBe('from');
 
-      // Learner fills the taught selection manually
       await controller.fill('from', 'c3');
       await nextTick();
 
-      // Non-taught selection ('to') auto-fills because it is not suppressed
       expect(controller.currentArgs.value.to).toBe('d4');
     });
 
-    /**
-     * Case D (R-07): Starting a tutorial RESETS a stale in-progress action.
-     *
-     * A tutorial's setup() hook may replace the board (e.g. checkers
-     * resetToTutorialPreset deletes the standard pieces and creates preset
-     * pieces). Any action that was already in progress — including one
-     * auto-started against the PRE-tutorial position — then holds a snapshot
-     * whose picks reference removed elements. If it survives, clicking the new
-     * preset piece matches none of the stale choices and the action can never
-     * advance → the tutorial hangs on the very first move.
-     *
-     * The controller watches tutorialStep: when it transitions inactive→active
-     * it cancels the stale (non-server-pending) in-progress action so the UI
-     * re-starts it fresh against the new board.
-     */
+    // A tutorial's setup may replace the board, so a stale in-progress action would hang on removed elements.
     it('Case D (R-07): turning the tutorial on resets a stale in-progress action', async () => {
       const tutorialStep = ref<TutorialStepView | undefined>(undefined);
 
@@ -2915,27 +2731,17 @@ describe('useActionController', () => {
         tutorialStep,
       });
 
-      // An action is in progress (auto-started against the pre-tutorial board).
       await controller.start('movePiece');
       await nextTick();
       expect(controller.currentAction.value).toBe('movePiece');
 
-      // Tutorial turns ON (setup replaced the board out from under the action).
       tutorialStep.value = { stepId: 'execute-capture', suppressAutoFill: true };
       await nextTick();
 
-      // The stale action is cleared so the UI can re-start fresh against the
-      // new board. Without the fix it stays 'movePiece' with dead choices → hang.
       expect(controller.currentAction.value).toBe(null);
       expect(controller.currentArgs.value).toEqual({});
     });
 
-    /**
-     * Case E (R-07 guard): a step-to-step advance must NOT reset the action.
-     * Only the inactive→active transition resets; defined→defined (e.g.
-     * execute-capture → multi-jump-continue) leaves a live action intact, so the
-     * R-04 suppress-lift continuation path is preserved.
-     */
     it('Case E (R-07 guard): advancing between tutorial steps does not reset the action', async () => {
       const tutorialStep = ref<TutorialStepView | undefined>({
         stepId: 'execute-capture',
@@ -2956,7 +2762,6 @@ describe('useActionController', () => {
       await nextTick();
       expect(controller.currentAction.value).toBe('movePiece');
 
-      // Step advances (both defined) — must not tear down the in-progress action.
       tutorialStep.value = { stepId: 'multi-jump-continue' };
       await nextTick();
 
@@ -2964,17 +2769,7 @@ describe('useActionController', () => {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // Issue #4 — the shared disabled-action gate
-  // ---------------------------------------------------------------------------
-
-  /**
-   * A disabled action deliberately stays in `availableActions` so the Action
-   * Panel can draw it greyed out WITH its reason. That means the availability
-   * check cannot catch it, and every UI that calls the controller directly (a
-   * custom board's own button, the drag-drop bridge) would otherwise fire an
-   * action the server is about to reject. Refusing here — once — covers them all.
-   */
+  // Disabled actions stay in availableActions to show their reason, so only this gate stops direct calls.
   describe('disabledActions gate', () => {
     it('refuses execute() with the reason, without sending anything to the server', async () => {
       const controller = useActionController({
@@ -3041,18 +2836,7 @@ describe('useActionController', () => {
     });
   });
 
-  /**
-   * #272: A DRAFT BELONGS TO THE SEAT THAT STARTED IT.
-   *
-   * Both shells keep the panel mounted across a change of viewer -- the dev
-   * bar's seat switcher is the way anyone checks that one seat cannot see
-   * another's private information, and the platform's own seat switch is the
-   * same move. An action half-filled as seat 1, still on screen under seat 2,
-   * is that seat's prompt and that seat's candidates drawn over a board that
-   * belongs to somebody else.
-   */
   describe('the viewer changing seat', () => {
-    /** A controller whose viewer is the given seat, and nothing else unusual. */
     function seatedAt(playerSeat: Ref<number>, extra: Partial<Parameters<typeof useActionController>[0]> = {}) {
       return useActionController({ sendAction, availableActions, actionMetadata, isMyTurn, playerSeat, ...extra });
     }
@@ -3069,7 +2853,6 @@ describe('useActionController', () => {
       playerSeat.value = 2;
       await nextTick();
 
-      // Asked as one fact, because it is one: nothing of the draft is left.
       expect({
         action: controller.currentAction.value,
         args: controller.currentArgs.value,
@@ -3081,8 +2864,7 @@ describe('useActionController', () => {
       const playerSeat = ref(1);
       const controller = seatedAt(playerSeat);
 
-      // Two selections, so binding the first leaves the action mid-draft
-      // rather than completing and submitting it.
+      // Two selections, so binding the first leaves the action mid-draft rather than submitting it.
       controller.start('attack');
       await nextTick();
       controller.fill('attacker', 1);

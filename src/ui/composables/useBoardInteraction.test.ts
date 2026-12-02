@@ -25,18 +25,14 @@ describe('createBoardInteraction', () => {
     const interaction = createBoardInteraction();
     const onSelect = vi.fn();
 
-    // The valid element's ref carries BOTH a precise id and a colliding name.
     const validElements: BoardTarget[] = [
       { id: 5, ref: { id: 5, name: 'Guards' } },
     ];
     interaction.setValidElements(validElements, onSelect);
 
-    // Clicking a DIFFERENT element that shares the name 'Guards' but has a
-    // different id must NOT trigger selection of element 5.
     interaction.triggerElementSelect({ id: 8, name: 'Guards' });
     expect(onSelect).not.toHaveBeenCalled();
 
-    // Clicking the element with the matching id selects it.
     interaction.triggerElementSelect({ id: 5, name: 'Guards' });
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(5);
@@ -46,15 +42,12 @@ describe('createBoardInteraction', () => {
     const interaction = createBoardInteraction();
     const onSelect = vi.fn();
 
-    // Ref without id: notation is the discriminator.
     interaction.setValidElements(
       [{ id: 3, ref: { notation: 'e4', name: 'Pawn' } }],
       onSelect,
     );
-    // A different pawn at a different square must not match.
     interaction.triggerElementSelect({ id: 9, notation: 'd4', name: 'Pawn' });
     expect(onSelect).not.toHaveBeenCalled();
-    // Matching notation selects it.
     interaction.triggerElementSelect({ id: 3, notation: 'e4', name: 'Pawn' });
     expect(onSelect).toHaveBeenCalledWith(3);
   });
@@ -101,10 +94,8 @@ describe('which elements may start a drag (#1299)', () => {
 });
 
 describe('board interaction injection (F21)', () => {
-  // Outside a Vue component setup / GameShell provider, inject() yields no value.
   it('useBoardInteraction throws an actionable error outside a GameShell', () => {
     expect(() => useBoardInteraction()).toThrow('must be called inside a <GameShell>');
-    // Error names the escape hatch so misuse is self-correcting.
     expect(() => useBoardInteraction()).toThrow('tryUseBoardInteraction()');
   });
 
@@ -113,11 +104,6 @@ describe('board interaction injection (F21)', () => {
   });
 });
 
-/**
- * #172: when the panel yields a large choice to the board, something has to
- * carry FOCUS across that handoff, or the player who pressed the panel's button
- * is left on a control that just unmounted.
- */
 describe('requestBoardFocus', () => {
   it('starts at zero', () => {
     expect(createBoardInteraction().boardFocusRequest).toBe(0);
@@ -148,11 +134,6 @@ describe('requestBoardFocus', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// #313 — a board of thousands of candidates is asked about each of its spaces
-// ---------------------------------------------------------------------------
-
-/** Count every read of a target's `ref`, so the test asserts the work done (#360). */
 function counted(targets: BoardTarget[]): { targets: BoardTarget[]; reads: () => number } {
   let refReads = 0;
   const wrapped = targets.map((target) => {
@@ -169,7 +150,6 @@ function counted(targets: BoardTarget[]): { targets: BoardTarget[]; reads: () =>
 }
 
 describe('candidate lookups on a large pick (#313)', () => {
-  /** Windup Warfare's placePack: one notation-anchored candidate per space. */
   function spaces(n: number): BoardTarget[] {
     return Array.from({ length: n }, (_, i) => ({
       id: -1 - i,
@@ -180,14 +160,7 @@ describe('candidate lookups on a large pick (#313)', () => {
   }
 
   it('answers for every space of a 3,720-candidate pick without rescanning the list per space', () => {
-    // A board renders each space and asks whether it is a candidate, whether it is
-    // disabled and what it is called. Scanning the whole list for every space is
-    // 3,720 x 3,720 comparisons through reactive proxies: over forty seconds
-    // measured, on every render of the board.
-    //
-    // The proof is the work done, not the time taken (#360): every read of a
-    // candidate's `ref` is counted. Indexing the list reads each one once; a scan
-    // per question would read them millions of times.
+    // The proof is ref reads, not time (#360): indexing reads each candidate once, a scan per space millions of times.
     const { targets, reads } = counted(spaces(3720));
     const interaction = createBoardInteraction();
     interaction.setValidElements(targets, () => {});
@@ -207,8 +180,7 @@ describe('candidate lookups on a large pick (#313)', () => {
   });
 
   it('keeps the list order when two candidates match one element', () => {
-    // matchesRef precedence is per ref; across the list the FIRST match is the
-    // candidate, as it was when every lookup was a scan.
+    // matchesRef precedence is per ref; across the list the FIRST match is the candidate, as it was with scans.
     const interaction = createBoardInteraction();
     const onSelect = vi.fn();
     interaction.setValidElements(
@@ -247,10 +219,6 @@ describe('candidate lookups on a large pick (#313)', () => {
     expect(isA1.value).toBe(false);
   });
 });
-
-// ---------------------------------------------------------------------------
-// #858 — the board asks whether each space is a drop target on every dragenter
-// ---------------------------------------------------------------------------
 
 describe('drop-target lookups on a large drag (#858)', () => {
   it('answers for every space of a 3,720-target drag without rescanning the list per space', () => {

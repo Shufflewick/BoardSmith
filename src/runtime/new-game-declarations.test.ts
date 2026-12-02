@@ -1,11 +1,3 @@
-/**
- * Every host that starts a new game hands the runner the game's option
- * declarations (#708), so `GameRunner` gives every declared option it was not
- * passed its default and no host can start a game missing one. This scan finds
- * each `new GameRunner(` and `GameRunner.replay(` outside tests and fails on one
- * that passes no `declaredGameOptions`, unless its file is listed below with how
- * many it may skip and why it has none to pass.
- */
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +8,6 @@ import.meta.glob(['/src/**/*.{ts,vue}', '!**/*.test.ts']);
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
-/** Each file allowed constructions without declarations: how many, and why it has none to pass. */
 const NO_DECLARATIONS: Record<string, { count: number; reason: string }> = {
   'src/runtime/runner.ts': { count: 2, reason: 'fromSnapshot restores a save with its own options; replay forwards its caller\'s' },
   'src/contract/fingerprint.ts': { count: 1, reason: 'BoardSmith\'s own fixture game has no boardsmith.json' },
@@ -25,7 +16,6 @@ const NO_DECLARATIONS: Record<string, { count: number; reason: string }> = {
 
 const CONSTRUCTION = /(?:new GameRunner|GameRunner\.replay)\s*(?:<[^()]*?>)?\s*\(/g;
 
-/** The text of each runner construction in `source`, from the call to its closing parenthesis. */
 function constructions(source: string): string[] {
   return [...source.matchAll(CONSTRUCTION)].map((match) => {
     let depth = 0;
@@ -37,10 +27,6 @@ function constructions(source: string): string[] {
   });
 }
 
-/**
- * Each file whose constructions without `declaredGameOptions` differ in number
- * from what `excused` allows it (none for an unlisted file), with both counts.
- */
 function undeclared(
   sources: Array<{ file: string; source: string }>,
   excused: Record<string, { count: number }>,

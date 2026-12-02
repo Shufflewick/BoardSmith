@@ -1,4 +1,3 @@
-/** The benchmark's arguments (#556): `--games <n>` per player count, 3,000 by default, and `--out <file>`. */
 import { resolve } from 'node:path';
 
 export function parseArgs(args) {

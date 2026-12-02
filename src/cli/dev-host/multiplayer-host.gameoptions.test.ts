@@ -5,16 +5,6 @@ import { selectDesignerGameOptions } from '../../session/game-option-selection.j
 import type { GameOptionDefinition } from '../../session/types.js';
 import { MultiplayerHost, type HostOutbound } from './multiplayer-host.js';
 
-/**
- * D13/DEVHOST-01 (161-02): a selected gameOption/preset must reach the
- * `start` op's gameOptions — replacing the frozen `.default`-only
- * `baseGameOptions`. New file, disjoint from `multiplayer-host.test.ts`
- * (which other 161-plans touch).
- */
-
-// A game whose `difficulty` select option defaults to 'easy' but declares
-// 'hard' as a valid choice — proves a selected (non-default) value reaches
-// the start op.
 class DifficultyGame extends Game<DifficultyGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -46,9 +36,8 @@ const declaredGameOptions: Record<string, GameOptionDefinition> = {
     ],
   },
   rounds: { type: 'number', label: 'Rounds', default: 3, min: 1, max: 10 },
-  // CR-02: a boolean option — a raw string "false" must NOT arrive JS-truthy.
+  // A raw string "false" must not arrive JS-truthy.
   hardMode: { type: 'boolean', label: 'Hard mode', default: false },
-  // #687: a balance knob no player chooses; the dev host's table setup sets it.
   lootScale: { type: 'number', label: 'Loot scale', default: 1, designerOnly: true },
 };
 
@@ -67,9 +56,7 @@ const presets = [
 ];
 
 function makeHost(overrides: { baseGameOptions?: GameOptionSelection } = {}) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let startOptions: any = null;
-  /** The element id key of the game last started, read off the snapshot the host keeps (#447). */
   let startedKey: string | undefined;
   const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
   const host = new MultiplayerHost({
@@ -106,9 +93,9 @@ describe('MultiplayerHost — gameOption/preset selection reaches the start op (
 
   it('a `configure` selection REPLACES the default in the (re)started op', async () => {
     const { host, getStartOptions } = makeHost();
-    await host.handleMessage('A', { type: 'hello' }); // initial auto-start
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'configure', gameOptions: { difficulty: 'hard' } });
-    expect(getStartOptions().difficulty).toBe('hard'); // NOT 'easy' (.default)
+    expect(getStartOptions().difficulty).toBe('hard');
   });
 
   it('a `configure` sets a designer-only option: the table setup is a designer tool (#687)', async () => {
@@ -135,14 +122,10 @@ describe('MultiplayerHost — gameOption/preset selection reaches the start op (
     const err = lastOfType('A', 'error');
     expect(err).toBeTruthy();
     expect((err as Extract<HostOutbound, { type: 'error' }>).message).toMatch(/notARealOption/);
-    // The bogus key must never have reached the start op.
     expect(getStartOptions().notARealOption).toBeUndefined();
-    expect(getStartOptions().difficulty).toBe('easy'); // unchanged, still the original default
+    expect(getStartOptions().difficulty).toBe('easy');
   });
 
-  // F-18/DEVHOST-01: a configure playerCount outside the game's declared range
-  // (here maxPlayers=4) must be rejected with an actionable error, not accepted
-  // and blown up in the engine on start.
   it('rejects a configure playerCount above the game maxPlayers', async () => {
     const { host, getStartOptions, lastOfType } = makeHost();
     await host.handleMessage('A', { type: 'hello' });
@@ -153,7 +136,6 @@ describe('MultiplayerHost — gameOption/preset selection reaches the start op (
     expect((err as Extract<HostOutbound, { type: 'error' }>).message).toBe(
       'This game seats 1 to 4 players, so it cannot be dealt at 6. Choose a count from 1 to 4.',
     );
-    // No restart with the out-of-range count occurred (start op unchanged).
     expect(getStartOptions()).toBe(startBefore);
   });
 });
@@ -166,21 +148,13 @@ describe('MultiplayerHost — adversarial: preset bundle, override precedence, r
     const opts = getStartOptions();
     expect(opts.difficulty).toBe('hard');
     expect(opts.rounds).toBe(7);
-    // The preset declares 3 players (`players: [...]` length 3) — its count
-    // reaches the start op's `playerCount` field.
     expect(opts.playerCount).toBe(3);
   });
 
   it('CR-01: a preset-applied player count keeps playerOptions/playerIsBot/playerConfigs SIZED to match — no length mismatch reaches the game constructor', async () => {
-    // Host launched with 2 seats (CLI --players 2); the 'advanced' preset
-    // declares 3 players. Pre-fix: opts.playerCount === 3 but the per-seat
-    // arrays stay length 2 (built from the frozen constructor-time
-    // this.opts.playerCount) — the exact CR-01 defect. Post-fix: `configure`
-    // resizes the seat map first, so every array agrees with playerCount.
     const { host, getStartOptions, lastOfType } = makeHost();
-    await host.handleMessage('A', { type: 'hello' }); // auto-seats A -> seat 1, 2-seat host
+    await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', { type: 'configure', preset: 'advanced' });
-    // No rejection — the configure must succeed and actually start the game.
     expect(lastOfType('A', 'error')).toBeUndefined();
     const opts = getStartOptions();
     expect(opts.playerCount).toBe(3);
@@ -194,12 +168,12 @@ describe('MultiplayerHost — adversarial: preset bundle, override precedence, r
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('A', {
       type: 'configure',
-      preset: 'advanced', // sets difficulty=hard, rounds=7
-      gameOptions: { rounds: 2 }, // flag beats preset for the same key
+      preset: 'advanced',
+      gameOptions: { rounds: 2 },
     });
     const opts = getStartOptions();
-    expect(opts.difficulty).toBe('hard'); // from the preset, unchanged
-    expect(opts.rounds).toBe(2); // flag override wins
+    expect(opts.difficulty).toBe('hard');
+    expect(opts.rounds).toBe(2);
   });
 
   it('a selection PERSISTS across a subsequent restart (does not silently revert to `.default`)', async () => {
@@ -208,7 +182,7 @@ describe('MultiplayerHost — adversarial: preset bundle, override precedence, r
     await host.handleMessage('A', { type: 'configure', gameOptions: { difficulty: 'hard' } });
     expect(getStartOptions().difficulty).toBe('hard');
     await host.handleMessage('A', { type: 'restart' });
-    expect(getStartOptions().difficulty).toBe('hard'); // still selected, not reverted to 'easy'
+    expect(getStartOptions().difficulty).toBe('hard');
   });
 });
 
@@ -246,7 +220,7 @@ describe('MultiplayerHost — CR-02: configure values are coerced to their decla
     expect(err).toBeTruthy();
     expect(err?.message).toMatch(/"rounds"/);
     expect(err?.message).toMatch(/number/);
-    expect(getStartOptions().rounds).toBe(3); // unchanged, still the original default
+    expect(getStartOptions().rounds).toBe(3);
   });
 });
 
@@ -260,7 +234,7 @@ describe('MultiplayerHost — a client cannot reach the seed or the element id k
 
     const err = lastOfType('A', 'error') as Extract<HostOutbound, { type: 'error' }> | undefined;
     expect(err?.message).toMatch(new RegExp(`"${key}"`));
-    expect(getStartOptions()).toBe(startBefore); // no restart happened
+    expect(getStartOptions()).toBe(startBefore);
     expect(getStartOptions().seed).toBe('go');
     expect(getStartOptions().elementIdKey).toBeUndefined();
   });

@@ -1,37 +1,21 @@
-/**
- * A PAGE OVER A REAL SOCKET, for tests that drive a dev host's own connection
- * layer (`createDevHostConnectionHandler`, `createWorldConnections`) the way a
- * browser does.
- *
- * `serveSockets` is the server half: a real `ws` server on a free port, each
- * connection handed to the road's own handler, and a way to wait until the
- * host has RECEIVED a message a page sent, or a page's socket closing. That last part is what lets a test
- * say "this message was already at the host when the rules finished
- * rebuilding" without waiting on a clock (#379).
- */
 import { WebSocket, WebSocketServer } from 'ws';
 
 type Frame = Record<string, unknown> & { type: string };
 
 interface SocketPage {
   readonly socket: WebSocket;
-  /** Every frame this page has been sent, in order. */
   readonly frames: Frame[];
-  /** Resolves with the first frame from now on that `accept` takes. */
   next(accept: (frame: Frame) => boolean): Promise<Frame>;
   send(message: Record<string, unknown>): void;
 }
 
 interface ServedSockets {
   readonly port: number;
-  /** Resolves once the server has handed a message `accept` takes to the handler. */
   received(accept: (message: Frame) => boolean): Promise<void>;
-  /** Resolves once the server has handed a page's socket closing to the handler. */
   closed(): Promise<void>;
   close(): Promise<void>;
 }
 
-/** A real socket server handing each connection to `onConnection`. */
 export async function serveSockets(onConnection: (socket: WebSocket) => void): Promise<ServedSockets> {
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   const waiters: Array<{ accept: (message: Frame) => boolean; resolve: () => void }> = [];
@@ -41,14 +25,13 @@ export async function serveSockets(onConnection: (socket: WebSocket) => void): P
     socket.on('close', () => {
       for (const resolve of closeWaiters.splice(0)) resolve();
     });
-    // Registered AFTER the road's own handler, so by the time this sees a
-    // message the handler has already taken it.
+    // Registered after the road's own handler, so a message seen here has already been taken by it.
     socket.on('message', (raw) => {
       let message: Frame;
       try {
         message = JSON.parse(raw.toString()) as Frame;
       } catch {
-        return; // a test sending a frame that is not JSON (#879) waits on none
+        return;
       }
       for (const waiter of [...waiters]) {
         if (!waiter.accept(message)) continue;
@@ -69,12 +52,6 @@ export async function serveSockets(onConnection: (socket: WebSocket) => void): P
   };
 }
 
-/**
- * Open a page on `at` (a port on 127.0.0.1, or a whole socket URL), say hello as `clientId`, and resolve once the host
- * sends a frame `greeted` takes. `hello.runId` is the server run a page names
- * when its socket reconnects (#416); a fresh page load names none. `hello.loadId`
- * is the page load the socket belongs to (#1041).
- */
 export async function openSocketPage(
   at: number | string,
   clientId: string,

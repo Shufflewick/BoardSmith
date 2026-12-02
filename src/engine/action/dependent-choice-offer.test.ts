@@ -1,24 +1,3 @@
-/**
- * BOARDSMITH #270: AN ACTION IS OFFERED ON ITS FIRST UNSATISFIED STEP.
- *
- * A dependent `chooseFrom` has nothing to narrow by until the answer it depends
- * on exists, so the natural way to write it --
- *
- *   if (args.slot === undefined) return [];
- *
- * -- used to take the WHOLE VERB off the seat's panel: availability walked every
- * selection with `args: {}`, read the second step's empty list as "impossible",
- * and dropped the action with no warning anywhere. The documented way out was to
- * over-offer the union of every slot's items while `args.slot` was undefined,
- * which shows the player rows they will not be allowed to pick, and every
- * multi-step verb in a game had to remember to pay that tax.
- *
- * A step the player has not reached is now "not yet askable", never "empty,
- * therefore impossible". Pruning survives exactly where it is a real answer:
- * the FIRST step (the one the player is actually asked next), and a step whose
- * dependency is DECLARED (`dependsOn` / `filterBy`), which availability
- * enumerates with the earlier value bound. Both now say so out loud.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Game, Player, Action } from '../index.js';
 import { ActionExecutor } from './action.js';
@@ -35,10 +14,6 @@ const INVENTORY: Item[] = [
   { name: 'Short Sword', slot: 'hand' },
 ];
 
-/**
- * The issue's own verb, written the natural way: the item step answers nothing
- * until it knows the slot.
- */
 function equipAction() {
   return Action.create('equip')
     .chooseFrom('slot', { choices: ['head', 'hand'] })
@@ -113,7 +88,6 @@ describe('#270 — the pruning that remains is observable', () => {
     warn.mockRestore();
   });
 
-  /** Drop the action, and hand back everything the engine said while doing it. */
   const dropped = (action: ActionDefinition): string => {
     expect(executor.isActionAvailable(action, game.getPlayer(1)!)).toBe(false);
     return warn.mock.calls.map((call) => String(call[0])).join('\n');
@@ -144,11 +118,7 @@ describe('#270 — the pruning that remains is observable', () => {
   });
 
   it('says nothing about a ONE-QUESTION verb, whose absence is its own explanation', () => {
-    // The noise this must not make. A single-question verb is dropped exactly
-    // when that question has no answer, which is ordinary play -- no deck, so no
-    // draw -- and #270's confusion cannot arise: there is no later step to have
-    // been blamed. A warning here would fire for every such verb on every seat
-    // and train its reader to ignore the one that means something.
+    // A one-question verb with no answer is ordinary play, so warning here would fire on every seat.
     const said = dropped(
       Action.create('draw')
         .chooseFrom('card', { choices: [] as string[] })

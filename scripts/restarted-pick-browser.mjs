@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * A PAGE RELOADED PART WAY THROUGH A PICK-BY-PICK ACTION CAN STILL FINISH IT (#1556).
- *
- * The server keeps a seat's open action across a reload, at the pick it is
- * waiting for. The reloaded page knows nothing of it and starts the action at
- * its first pick, which the server refused, so the player could never finish.
- * The server now starts the action again from that pick. Only the real dev
- * host shows the whole road: a seat's page, a reload, and the same seat's
- * open action on the host.
- *
- * Served from `boardsmith init`'s table sample, with `play` taking two picks
- * and `draw` handing the seat `play` as a follow-up, which the server holds,
- * so the page sends each of its picks to the server on its own.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/restarted-pick-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, onFreshPage, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const ACTIONS = `import { Action, type ActionDefinition } from 'boardsmith';
@@ -64,7 +46,6 @@ const gameFrame = (page) => page.frameLocator('.dev-host__frame');
 const playOffered = (page) => gameFrame(page).locator('.action-btn[data-bs-action="play"]').waitFor({ timeout: 60_000 });
 const prompt = (frame) => frame.locator('.selection-prompt').first().innerText().catch(() => '');
 
-/** Answer the held `play`'s first pick with the first card, once the page asks it. */
 async function pickACard(page) {
   const frame = gameFrame(page);
   await waitUntil(() => prompt(frame), (text) => text.includes('Select a card to play'), 60_000);
@@ -84,7 +65,6 @@ await runBrowserRegression(
           assert(first.includes('How many times?'), `the panel shows ${JSON.stringify(first)}`);
         });
 
-        // The reloaded page starts the held `play` again at its first pick.
         await page.reload();
         const again = await pickACard(page);
         await check('after a reload, picking a card again reaches the second pick instead of a refusal (#1556)', async () => {

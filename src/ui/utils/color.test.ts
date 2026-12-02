@@ -1,17 +1,9 @@
-/**
- * Colour manipulation helpers (issue #114).
- *
- * These replace the byte-identical `lightenColor`/`darkenColor` copies that
- * had been pasted into the checkers and hex example boards.
- */
-
 import { describe, it, expect } from 'vitest';
 import { lightenColor, darkenColor, isLightColor } from './color.js';
 import { contrastInk } from './color-contrast.js';
 
 describe('lightenColor', () => {
   it('raises every channel by the given fraction of full scale', () => {
-    // 0x33 = 51, 51 + round(255 * 0.1) = 51 + 26 = 77
     expect(lightenColor('#333333', 0.1)).toBe('rgb(77, 77, 77)');
   });
 
@@ -24,7 +16,6 @@ describe('lightenColor', () => {
   });
 
   it('handles each channel independently', () => {
-    // 231+26=257->255, 76+26=102, 60+26=86
     expect(lightenColor('#e74c3c', 0.1)).toBe('rgb(255, 102, 86)');
   });
 
@@ -55,7 +46,6 @@ describe('darkenColor', () => {
   });
 
   it('handles each channel independently', () => {
-    // 231-51=180, 76-51=25, 60-51=9
     expect(darkenColor('#e74c3c', 0.2)).toBe('rgb(180, 25, 9)');
   });
 });

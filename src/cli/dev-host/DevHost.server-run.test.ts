@@ -1,21 +1,9 @@
 // @vitest-environment jsdom
-/**
- * #416: a tab left open across a `boardsmith dev` restart is not a player of
- * the new run.
- *
- * The page remembers the run it joined (`welcome`) and names it in every later
- * `hello`. Vite reloads every open page when the dev server comes back, so a
- * tab left open across a restart arrives as a new page load: the run it joined
- * survives exactly that reload, through sessionStorage, written when the socket
- * drops. On `stale_run` the page asks to be reloaded instead of showing a game
- * it holds no seat in.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import DevHost from './DevHost.vue';
 import type { DevHostConfig } from './config-types.js';
 
-/** A browser socket this suite opens, drops and speaks for by hand. */
 class ScriptedSocket extends EventTarget {
   static readonly OPEN = 1;
   readyState = 0;
@@ -71,7 +59,6 @@ async function openPage() {
   return wrapper;
 }
 
-/** Drop the socket and let the page's one-second retry open the next one. */
 function reconnect(): ScriptedSocket {
   latest().drop();
   vi.advanceTimersByTime(1000);

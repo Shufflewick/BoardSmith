@@ -15,23 +15,7 @@ import { dirname, join, relative, isAbsolute } from 'node:path';
 import { fixtureSandbox } from './fixture-sandbox.test-helper.js';
 import { tempTree } from './temp-tree.test-helper.js';
 
-/**
- * #430: a merge gate fixture's stub wrote its planted verdict over the
- * machine's real `node`, because it took its write target from an argument
- * that was missing (`argv[indexOf('--verdict-file') + 1]` is `argv[0]`, the
- * node binary). These prove a program run in a fixture sandbox cannot write
- * outside the sandbox's tree, whatever path it is handed.
- */
-
-/**
- * A runnable copy of this process's node at `<dir>/bin/node`.
- *
- * An official build is one file, but a macOS build that links its libraries
- * through `@rpath` (Homebrew's: `@rpath/libnode.*.dylib`, found through
- * `@loader_path/../lib`) dies in dyld when copied alone (#542). Each `@rpath`
- * library is copied to the same place relative to the copy as it sits
- * relative to the real binary, so the copy resolves it the same way.
- */
+// A macOS node linked through @rpath dies in dyld when copied alone, so its libraries are copied too (#542).
 function runnableNodeCopy(dir: string): string {
   const realNode = realpathSync(process.execPath);
   const copy = join(dir, 'bin', 'node');
@@ -59,7 +43,7 @@ function runnableNodeCopy(dir: string): string {
   return copy;
 }
 
-/** A copy of node outside every sandbox, so the #430 reproduction can only ever damage a copy. */
+// A copy of node outside every sandbox, so the #430 reproduction can only ever damage a copy.
 const nodeCopyDir = tempTree('bs-sandbox-node-copy-');
 const nodeCopy = runnableNodeCopy(nodeCopyDir);
 
@@ -110,7 +94,6 @@ describe('fixtureSandbox (#430)', () => {
     const sandbox = fixtureSandbox('bs-sandbox-');
     const before = readFileSync(nodeCopy);
 
-    // The #430 stub as it was: no check that --verdict-file was passed.
     const run = runNode(
       nodeCopy,
       sandbox.env,

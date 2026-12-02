@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameShell listens to its host page only (#719). Another frame or popup can post to this
- * window with any origin and any `data.source`; only `event.source` says who sent it.
- */
 
 import { describe, it, expect, afterEach } from 'vitest';
 import { nextTick } from 'vue';

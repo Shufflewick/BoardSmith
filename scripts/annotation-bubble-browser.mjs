@@ -1,28 +1,8 @@
 #!/usr/bin/env node
-/**
- * WHERE THE HINT AND TUTORIAL BUBBLE LANDS ON SCREEN (#1318).
- *
- * `AnnotationLayer.vue` keeps a bubble 8px inside its layer with a CSS clamp
- * of the bubble's own width (`--bsg-bubble-shift`), and its caret undoes that
- * shift to keep pointing at the target (#907, #1180, #1300). jsdom has no
- * layout, so `HintOverlay.test.ts` can only compare the CSS strings; this
- * measures where the bubble and caret really land.
- *
- * Served from `boardsmith init`'s table sample with a tutorial whose one step
- * points at three targets the board pins to the left edge, the right edge and
- * the bottom of the screen. Seat 1 starts the tutorial from the controls menu,
- * at 1440px and 390px. Each bubble must also be the topmost thing at its
- * corners and middle, so the action bar cannot draw over it (#1341).
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/annotation-bubble-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, playTableSampleToTheEnd, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const EDGE_MARGIN = 8;
 
-/** Long enough that the bubble is far wider than the room beside an edge target. */
 const TEXT = 'This bubble is long enough to need shifting back inside the screen, so its caret must move to keep pointing here.';
 
 const TARGETS = [
@@ -31,7 +11,6 @@ const TARGETS = [
   { name: 'edge-bottom', side: 'the bottom', caret: 'bottom' },
 ];
 
-/** Not on the board until the regression opens a game modal holding it (#1346). */
 const MODAL_ANNOTATION = { text: 'Inside the modal.', target: { kind: 'element', ref: { name: 'in-modal' } } };
 
 const RULES = `export { TableFixtureGame, TableFixturePlayer } from './game.js';
@@ -59,7 +38,6 @@ export const gameDefinition = {
 };
 `;
 
-/** Teleported to the body so no zoom or transform on the board moves them off the screen's edges. */
 const EDGES_BOARD = `<template>
   <Teleport to="body">
     <div class="edge" data-bs-el-name="edge-left" style="left: 0; top: 15%"></div>
@@ -79,7 +57,6 @@ import Edges from './components/Edges.vue';
 export default defineGameUIs({ Edges: defaultUI(Edges) });
 `;
 
-/** Each target's box, its bubble's box, its caret's box and side, and the layer's inner size. */
 function measure(frame) {
   return frame.locator('body').evaluate((body, names) => {
     const doc = body.ownerDocument;
@@ -97,7 +74,6 @@ function measure(frame) {
         const caret = bubbles[i]?.querySelector('.bsg-board-message__caret');
         const target = doc.querySelector(`[data-bs-el-name="${name}"]`);
         const r = bubbles[i]?.getBoundingClientRect();
-        // 6px in from each corner, past the rounded border, plus the middle.
         const points = r ? [[r.left + 6, r.top + 6], [r.right - 6, r.top + 6], [r.left + 6, r.bottom - 6], [r.right - 6, r.bottom - 6], [r.left + r.width / 2, r.top + r.height / 2]] : [];
         const cover = points.map(([x, y]) => doc.elementFromPoint(x, y)).find((el) => el && !bubbles[i].contains(el));
         return {
@@ -111,7 +87,6 @@ function measure(frame) {
   }, TARGETS.map(({ name }) => name));
 }
 
-/** Every way a target's bubble misses: off the layer's 8px margin, or a caret that does not point at it. */
 function misses(seen, i) {
   const { target, bubble, caret } = seen.shown[i];
   if (!target) return [`the board shows no target named ${TARGETS[i].name}`];
@@ -131,17 +106,10 @@ function misses(seen, i) {
   ].filter(([ok]) => !ok).map(([, why]) => why);
 }
 
-/**
- * What is drawn on top at the middle of the modal annotation's bubble, of a bubble
- * about the board (the right edge's), and of the action bar; at the upper half of
- * the bar's edge toggle, which overhangs the board; how many rings show; and the
- * right edge's bubble's and the test modal's boxes, with whether that bubble's
- * middle is inside the modal's box (#1799).
- */
 function topmost(frame) {
   return frame.locator('body').evaluate((body) => {
     const doc = body.ownerDocument;
-    // The game-over card makes the page behind it inert, and hit testing skips inert elements, so lift it while asking what is drawn on top.
+    // The game-over card makes the page inert, and hit testing skips inert elements, so lift it while probing.
     const inert = [...doc.querySelectorAll('[inert]')];
     for (const el of inert) el.removeAttribute('inert');
     const onTop = (el, down = 0.5) => {
@@ -174,14 +142,12 @@ function topmost(frame) {
   });
 }
 
-/** The right edge's bubble sits inside the test modal's box and the modal is drawn over its middle; a miss names both boxes. */
 function assertUnderModal(seen) {
   const boxes = `the bubble's box is ${JSON.stringify(seen.boxes.board)}, the modal's ${JSON.stringify(seen.boxes.modal)}`;
   assert(seen.boardInModal, `the middle of the right edge's bubble never came inside the modal's box: ${boxes}`);
   assert(seen.board === 'DIV.test-modal', `the middle of the right edge's bubble shows ${seen.board}, not the modal, though it is inside the modal's box: ${boxes}`);
 }
 
-/** Re-place the bubbles, as the board region scrolling would. */
 function remeasure(frame) {
   return frame.locator('[data-testid="bs-board"]').evaluate((region) => region.dispatchEvent(new Event('scroll')));
 }
@@ -208,7 +174,6 @@ await runBrowserRegression(
 
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport);
-        // Coverage is waited for too: after a resize the closed debug drawer slides to its phone position over the bubbles.
         const seen = await waitUntil(
           () => measure(frame),
           (now) => now !== null && now.frameWidth <= viewport.width
@@ -228,7 +193,6 @@ await runBrowserRegression(
         }
       }
 
-      // A game modal and the game-over scrim cover bubbles about the board, but never the action bar (#1346).
       await page.setViewportSize(VIEWPORTS[0]);
       await frame.locator('#bs-game-modal').evaluate((host) => {
         const modal = host.ownerDocument.createElement('div');
@@ -236,8 +200,6 @@ await runBrowserRegression(
         modal.style.cssText = 'position: absolute; inset: 0; background: teal';
         host.append(modal);
       });
-      // The bar is waited for too: after the resize the closed debug drawer slides from its phone spot to its desktop spot across the toggle (#1360).
-      // The modal grows into its desktop box after the resize too, so it is waited for until it spans the right edge's bubble (#1799).
       const underModal = await waitUntil(
         () => topmost(frame),
         (now) => now.bubble === 'DIV.test-modal' && now.bar === 'itself' && now.toggle === 'itself' && now.boardInModal,

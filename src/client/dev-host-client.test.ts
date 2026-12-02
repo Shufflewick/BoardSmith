@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-// Through the package entry, `boardsmith/client`, as a game imports it.
 import { createDevHostClient } from './index.js';
 import { diffView, stampRev } from '../session/view-patch.js';
 
-/** Minimal in-memory WebSocket: opens at once and records what the client sends. */
 class FakeSocket extends EventTarget {
   static readonly OPEN = 1;
   static last: FakeSocket;
@@ -46,9 +44,6 @@ describe('createDevHostClient onMessage listeners (#741)', () => {
   });
 });
 
-// #1616: after the first game_state, the host pushes a patch against the view
-// this connection holds; a subscriber is handed the whole view, and a
-// connection that does not hold the patch's base asks for the whole view.
 describe('createDevHostClient game_state patches', () => {
   const v1 = stampRev({ state: { board: 'a' } });
   const v2 = stampRev({ state: { board: 'b' } });
@@ -94,7 +89,6 @@ describe('createDevHostClient game_state patches', () => {
   it('asks for the whole view when it missed a push, and hands subscribers that', async () => {
     const views = await connected();
     FakeSocket.last.receive({ type: 'game_state', view: v1 });
-    // The push from v1 to v2 never arrived.
     FakeSocket.last.receive({ type: 'game_state', patch: { base: v2.rev, ops: diffView(v2, v3) } });
     expect(views).toEqual([v1]);
     expect(FakeSocket.last.sent.at(-1)).toEqual({ type: 'getState' });

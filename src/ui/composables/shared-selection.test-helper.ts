@@ -1,13 +1,3 @@
-/**
- * A GAME WHOSE VERBS ARE ABOUT THINGS (#1641), for the shared selection's tests.
- *
- * Three dice, each taken by two verbs (Reroll picks the element, Draft a token
- * mapped to it; the green die cannot be rerolled) and by Place a die in a later
- * pick. Two towers, each taken by Upgrade alone, and the blueprints that belong
- * to them, which Buy a blueprint lists verb first because blueprints are not on
- * the board. Buy a blueprint and Trade share the Shop group. Each die's color
- * is a related thing, which Paint takes.
- */
 import { Game, Player, Piece, Action, actionStep, subjectType, type GameOptions } from '../../engine/index.js';
 
 export class Die extends Piece<WorkshopGame> {
@@ -76,17 +66,14 @@ export class WorkshopGame extends Game<WorkshopGame, Player> {
   }
 }
 
-/** A verb that picks a die as `subject`, under `group`, and does nothing. */
 function dieVerb<G extends Game>(name: string, subject: typeof DICE, group: string[], disabled: (die: Die) => string | false = () => false) {
   return Action.create<G>(name).prompt(name[0]!.toUpperCase() + name.slice(1)).group(...group)
     .chooseElement('die', { elements: (ctx) => [...ctx.game.all(Die)], subject, disabled })
     .execute(() => {});
 }
 
-/** The first seat takes `actions`, a few times over. */
 const firstSeatTakes = (actions: string[]) => actionStep({ actions, player: (ctx) => ctx.game.getPlayer(1)!, repeatUntil: () => false, maxMoves: 5 });
 
-/** A game whose every verb is about a die, so its whole top level is the one type; the verbs share one group. */
 export class DiceTrayGame extends Game<DiceTrayGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -96,7 +83,6 @@ export class DiceTrayGame extends Game<DiceTrayGame, Player> {
   }
 }
 
-/** Dice whose own verbs sit in a group named as their type, beside a verb that takes a die later (#1653); the blue die cannot be kept. */
 export class DiceCupGame extends Game<DiceCupGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -122,7 +108,6 @@ export const CUPS: typeof DICE = subjectType<Die>({
   within: (cup, ctx) => (cup.name === 'big' ? undefined : CUPS.ref(ctx.game.first(Die, 'big')!)),
 });
 
-/** Cups whose verbs sit in a group named as their type; the small cups sit within the big one (#1653). */
 export class NestedCupsGame extends Game<NestedCupsGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -132,7 +117,6 @@ export class NestedCupsGame extends Game<NestedCupsGame, Player> {
   }
 }
 
-/** A draft whose pick lists the red die twice, as a 0 and as a 10, and the blue die once (#1654). */
 export class TenSidedGame extends Game<TenSidedGame, Player> {
   log: string[] = [];
 

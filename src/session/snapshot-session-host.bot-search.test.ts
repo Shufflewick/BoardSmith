@@ -1,15 +1,3 @@
-/**
- * A bot's search runs outside the host's one-at-a-time section (#635).
- *
- * The bot searches (`botSuggest`, which changes nothing) against the snapshot
- * the game stood on when it started, with nothing held. Its move is made,
- * inside the section, as an ordinary `action` for its seat, and only if the
- * game still stands there; otherwise it is stale, never made, and the bot
- * searches again from where the game now is. After three stale searches in a
- * row, the move is made on the table as it stands if it is still legal there
- * (#700). Every search here is a held promise the test releases, so nothing
- * depends on how long anything takes.
- */
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { executeOp, isReadOnlyOp, STALE_SUBMISSION_MESSAGE, type ExecutableOp, type GameDefinitionLike, type Op, type OpSuccess } from './stateless-ops.js';
 import { BotRunRefusedError, SnapshotSessionHost, type SeatOp, type SnapshotSessionAdapters } from './snapshot-session-host.js';
@@ -35,7 +23,6 @@ const answer = (snapshot: Snap, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** A simultaneous step that closes once every seat has committed, where a seat that committed may still commit again. */
 class CommitsUntilAllHaveGame extends Game<CommitsUntilAllHaveGame, Player> {
   committed: number[] = [];
 
@@ -62,7 +49,6 @@ const commitsUntilAllHaveDefinition: GameDefinitionLike = {
   maxPlayers: 2,
 };
 
-/** A simultaneous step in which seats 1 and 2 both still owe a move. */
 const seatsOneAndTwoDueAtOnce = {
   awaitingInput: true,
   awaitingPlayers: [
@@ -72,31 +58,19 @@ const seatsOneAndTwoDueAtOnce = {
 };
 
 interface Search {
-  /** The `v` of the snapshot the bot searched from. */
   from: number;
-  /** The seats the search was asked about, and the table's bot seats when it began. */
   asked: number[];
   roster: number[];
   released: boolean;
   release: (result: unknown) => void;
 }
 
-/** A heatmap computed from `v` = `from`, held until the test releases it. */
 interface HeatmapCompute {
   from: number;
   release: () => void;
-  /** Make the compute fail, as an executor call that throws does. */
   fail: (error: Error) => void;
 }
 
-/**
- * A two-seat table, seat 2 a bot. Every human op moves the game from `v` to
- * `v + 10` (to `complete` when `endsGame` says so), and a human action named
- * `slow` holds the section until the test releases it. A bot's move moves the
- * game from `v` to `v + 1`, unless the test queued a refusal in `refuseBot`.
- * Every bot search, hint and heatmap computed waits until the test releases it;
- * turning a heatmap off answers at once unless the test holds it.
- */
 function table(endsGame = false) {
   const searches: Search[] = [];
   const humanReads: number[] = [];
@@ -104,24 +78,20 @@ function table(endsGame = false) {
   const refuseBot: unknown[] = [];
   const heatmaps: HeatmapCompute[] = [];
   const hints: HeatmapCompute[] = [];
-  /** Set `on` to hold turning a heatmap off too, as a compute is held. */
   const holdHeatmapOff = { on: false };
   const slow: Array<() => void> = [];
   const recorded: number[] = [];
   const backgroundErrors: unknown[] = [];
   let roster = [2];
-  /** A bot search from `v` = `from`, held until the test releases it. */
   const search = (from: number, asked: number[]) =>
     new Promise((resolve) => {
       const held: Search = { from, asked, roster, released: false, release: (r) => { held.released = true; resolve(r); } };
       searches.push(held);
     });
-  /** A hint computed from `v` = `from`, held until the test releases it. */
   const hint = async (from: number, op: Extract<ExecutableOp, { type: 'hint' }>) => {
     await new Promise<void>((release, fail) => hints.push({ from, release, fail }));
     return { success: true, hintAnnotation: { seat: op.seat, annotation: { text: `from ${from}` } } };
   };
-  /** A human's op from `v` = `from` (a hint is held as {@link hint}); an action named `slow` waits until the test releases it. */
   const humanOp = async (from: number, op: ExecutableOp) => {
     if (op.type === 'hint') return hint(from, op);
     if (op.type === 'action' && op.actionName === 'slow') await new Promise<void>((resolve) => slow.push(resolve));
@@ -129,7 +99,6 @@ function table(endsGame = false) {
     if (op.type === 'action' && op.actionName === 'dueWithTheBot') return answer(snap(from + 10, seatsOneAndTwoDueAtOnce));
     return answer(snap(from + 10, endsGame ? { complete: true } : {}));
   };
-  /** A heatmap computed from `v` = `from`, held until the test releases it; turning it off answers at once unless `holdHeatmapOff` is on. */
   const heatmap = async (from: number, op: Extract<ExecutableOp, { type: 'heatmapToggle' }>) => {
     if (op.visible || holdHeatmapOff.on) await new Promise<void>((release, fail) => heatmaps.push({ from, release, fail }));
     return { success: true, heatmapUpdate: { seat: op.seat, visible: op.visible, entries: op.visible ? [{ from }] : [] } };
@@ -152,7 +121,6 @@ function table(endsGame = false) {
     onBackgroundError: (error) => backgroundErrors.push(error),
   };
   const host = new SnapshotSessionHost(adapters);
-  /** Make `seats` the table's bot seats. */
   const setRoster = (seats: number[]) => {
     roster = seats;
     host.setBotSeats(seats.map((seat) => ({ seat })));
@@ -163,12 +131,10 @@ function table(endsGame = false) {
 
 type Table = ReturnType<typeof table>;
 
-/** Let every pending promise and queued task run. */
 async function settle(): Promise<void> {
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/** Expect `op` to be answered before any held search is released, and hand back its answer. */
 async function answeredWhileSearching<T>(op: Promise<T>): Promise<T> {
   let answered = false;
   const result = op.then((res) => { answered = true; return res; });
@@ -182,11 +148,9 @@ async function untilSearches(t: Table, n: number): Promise<void> {
   expect(t.searches.length).toBe(n);
 }
 
-/** A search's answers: a move for seat 2, or nothing due. A search returns no state (#675). */
 const moved = { success: true, botPlayer: 2, suggestedAction: 'botMove', suggestedArgs: {} };
 const nothingDue = { success: true };
 
-/** Answer every search still held with "nothing due", and let every slow move go, until `work` settles. */
 async function finish(t: Table, ...work: Promise<unknown>[]): Promise<void> {
   let done = false;
   const all = Promise.all(work).finally(() => { done = true; });
@@ -211,7 +175,6 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
     const human = humanMove(t.host);
     await settle();
 
-    // The search is still held, and the human's move has already landed.
     expect(t.searches[0].released).toBe(false);
     expect(t.humanReads).toEqual([0]);
     expect((t.host.snapshot as unknown as Snap).v).toBe(10);
@@ -231,7 +194,6 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
     });
     await settle();
 
-    // The search is still held, and the pick has already been made and published.
     expect(t.searches[0].released).toBe(false);
     expect(t.humanReads).toEqual([0]);
     expect(t.recorded.at(-1)).toBe(10);
@@ -254,14 +216,13 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
 
       const human = t.host.handleOp(1, op(t.host));
       await settle();
-      t.searches[0].release(moved); // chosen from v0, which is gone
+      t.searches[0].release(moved);
       await untilSearches(t, 2);
 
       expect(t.searches[1].from).toBe(10);
       t.searches[1].release(moved);
       await finish(t, pump, human);
 
-      // The stale move, chosen at v0, was never made; the fresh one was.
       expect(t.botMoves).toEqual([10]);
       expect(t.recorded).not.toContain(1);
       expect((t.host.snapshot as unknown as Snap).v).toBe(11);
@@ -298,15 +259,12 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
       t.searches[i].release(moved);
     }
 
-    // The fourth search holds nothing: a human move sent now is made and answered while it runs.
     await untilSearches(t, 4);
     expect(t.searches[3].from).toBe(30);
     succeeded(await answeredWhileSearching(humanMove(t.host)));
     expect(t.searches[3].released).toBe(false);
     expect(t.humanReads).toEqual([0, 10, 20, 30]);
 
-    // The table changed during every search, and the bot still moves on the fourth: the
-    // move it chose at v30 is still legal at v40, so it is made there, after the human's.
     t.searches[3].release(moved);
     await settle();
     expect(t.botMoves).toEqual([40]);
@@ -315,7 +273,6 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
     await finish(t, pump, ...humans);
   });
 
-  /** Three searches thrown away, then a fourth during which a human moves the table from v30 to v40. */
   async function staleThriceThenMoved(t: Table): Promise<Promise<unknown>[]> {
     const humans: Promise<unknown>[] = [];
     for (let i = 0; i < 4; i++) {
@@ -344,7 +301,7 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
       const humans = await staleThriceThenMoved(t);
 
       t.refuseBot.push(refusal);
-      t.searches[3].release(moved); // chosen at v30, refused at v40
+      t.searches[3].release(moved);
       await untilSearches(t, 5);
       expect(t.searches[4].from).toBe(40);
       expect((t.host.snapshot as unknown as Snap).v).toBe(40);
@@ -353,7 +310,6 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
       await finish(t, pump, ...humans);
       expect(t.botMoves).toEqual([40, 40]);
       expect((t.host.snapshot as unknown as Snap).v).toBe(41);
-      // A refusal of a move chosen on another position says nothing about this one: no hold-back, nothing logged.
       expect(errors).not.toHaveBeenCalled();
       errors.mockRestore();
     },
@@ -373,7 +329,7 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
       const pump = t.host.runBotTurns();
       const humans = await staleThriceThenMoved(t);
 
-      t.searches[3].release(answer); // about v30, which is gone
+      t.searches[3].release(answer);
       await untilSearches(t, 5);
       expect(t.searches[4].from).toBe(40);
       expect(t.searches[4].asked).toEqual([2]);
@@ -394,13 +350,12 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
     const humans = await staleThriceThenMoved(t);
 
     t.refuseBot.push({ success: false, error: 'Cannot read properties of undefined.', category: 'bundle', errorCode: ErrorCode.ENGINE_ERROR });
-    t.searches[3].release(moved); // chosen at v30, crashed at v40
+    t.searches[3].release(moved);
     await untilSearches(t, 5);
     const logged = errors.mock.calls.map((call) => String(call[0]));
     expect(logged).toHaveLength(1);
     expect(logged[0]).toMatch(/REJECTED the move the bot chose for seat 2: Cannot read properties of undefined\. \(ENGINE_ERROR\)/);
     expect(logged[0]).toMatch(/searches again/);
-    // Not held back at v40, a state the bot never searched: the next search still asks seat 2.
     expect(t.searches[4].from).toBe(40);
     expect(t.searches[4].asked).toEqual([2]);
 
@@ -417,7 +372,7 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
     succeeded(await humanMove(t.host));
     const humans = await staleThriceThenMoved(t);
 
-    // Rejects only once the host makes the move, as an executor that throws does.
+    // Rejects only once the host makes the move, as an executor that throws does
     t.refuseBot.push({ then: (_resolve: unknown, reject: (e: Error) => void) => reject(new Error('The executor did not answer in time.')) });
     t.searches[3].release(moved);
     await Promise.all(humans);
@@ -443,8 +398,6 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
     }
     await untilSearches(t, 3);
 
-    // The third search goes stale behind a slow move, while more slow moves
-    // queue for the section, so the next search waits its turn for it.
     humans.push(humanMove(t.host, 'slow'));
     await settle();
     t.searches[2].release(moved);
@@ -458,7 +411,6 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
     t.slow.shift()!();
     await settle();
 
-    // The table changes its bot seats while a slow move holds the section.
     t.setRoster([]);
     await finish(t, pump, ...humans);
 
@@ -476,7 +428,7 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
       result: answer(snap(100)) as unknown as OpSuccess<'start'>,
     }));
     await settle();
-    t.searches[0].release(moved); // chosen on the old rules
+    t.searches[0].release(moved);
     await untilSearches(t, 2);
 
     expect(t.searches[1].from).toBe(100);
@@ -492,7 +444,6 @@ describe('a bot search runs outside the one-at-a-time section (#635)', () => {
     const first = t.host.runBotTurns();
     await untilSearches(t, 1);
 
-    // A second wake (a roster change and its convertSeatToBot, say) arrives mid-search.
     const second = t.host.runBotTurns();
     t.searches[0].release(nothingDue);
     await untilSearches(t, 2);
@@ -535,7 +486,6 @@ describe('a bot in a simultaneous step waits for every human due in it (#1842)',
     expect(t.held).toHaveLength(1);
     await t.releaseAll(t.host.settled());
 
-    // Round 2 opens with seat 1 due again, so the bot waits again.
     expect(await t.history()).toEqual([1, 2]);
     expect(t.due.at(-1)).toEqual([1, 2]);
     t.expectEveryChangeAdopted();
@@ -584,7 +534,6 @@ describe('a bot in a simultaneous step waits for every human due in it (#1842)',
       type: 'expireSeat', player: seat, idleAction: 'commit', args: {}, boundaryKey: boundaryKeyOfHost(t.host),
     });
     succeeded(await expire(1));
-    // The bot searches now; the deadline closes its seat before that search ends.
     await settle();
     expect(t.held).toHaveLength(1);
     await t.releaseAll(expire(2), t.host.settled());
@@ -661,12 +610,11 @@ describe("a human's op resolves once it is made, not after the bot run it wakes 
     succeeded(await humanMove(t.host));
     await untilSearches(t, 1);
 
-    // The table moves on while the bot thinks: that move is answered without waiting either.
     succeeded(await humanMove(t.host));
     expect(t.searches[0].released).toBe(false);
     expect((t.host.snapshot as unknown as Snap).v).toBe(20);
 
-    t.searches[0].release(moved); // chosen at v10, which is gone
+    t.searches[0].release(moved);
     await untilSearches(t, 2);
     expect(t.searches[1].from).toBe(20);
     t.searches[1].release(moved);
@@ -681,7 +629,6 @@ describe("a human's op resolves once it is made, not after the bot run it wakes 
     await t.host.start();
     succeeded(await humanMove(t.host));
     await untilSearches(t, 1);
-    // An executor call that throws (a timeout on a platform, say): the search rejects.
     t.searches[0].release(Promise.reject(new Error('The executor did not answer in time.')));
 
     await t.host.settled();
@@ -691,7 +638,6 @@ describe("a human's op resolves once it is made, not after the bot run it wakes 
     );
     expect((t.host.snapshot as unknown as Snap).v).toBe(10);
 
-    // The next move wakes the bots again.
     succeeded(await humanMove(t.host));
     await untilSearches(t, 2);
     t.searches[1].release(moved);
@@ -723,7 +669,6 @@ describe("a human's op resolves once it is made, not after the bot run it wakes 
     await t.host.start();
     succeeded(await humanMove(t.host));
     await untilSearches(t, 1);
-    // A platform's own wake (an alarm, say) joins the run the move woke.
     const wake = t.host.runBotTurns();
     succeeded(await humanMove(t.host));
     t.searches[0].release(Promise.reject(new Error('The executor did not answer in time.')));
@@ -768,16 +713,14 @@ describe("a human's op resolves once it is made, not after the bot run it wakes 
   it('settled() waits for work that starts while it waits and outlives the work it began waiting for', async () => {
     const t = table();
     await t.host.start();
-    // An undo wakes the bots and refreshes no heatmap: its work ends with the bot run.
     succeeded(await t.host.handleOp(1, { type: 'undo', player: 1 }));
     await untilSearches(t, 1);
     let settled = false;
     const waiting = t.host.settled().then(() => { settled = true; });
 
-    // A move made now joins that run, then refreshes seat 1's heatmap, which outlives it.
     t.host.transientTeachingState.set(1, { heatmap: { visible: true, entries: [] } });
     succeeded(await humanMove(t.host));
-    t.searches[0].release(nothingDue); // stale: the move landed during it
+    t.searches[0].release(nothingDue);
     await untilSearches(t, 2);
     t.searches[1].release(nothingDue);
     await settle();
@@ -817,7 +760,6 @@ describe("a human's op resolves once it is made, not after the bot run it wakes 
     expect(pushedBeforeBot).toBeGreaterThan(0);
 
     await t.releaseAll(t.host.settled());
-    // Round 1 has one commit from each seat; the bot goes on to commit in round 2.
     expect((await t.history()).slice(0, 2)).toEqual([1, 2]);
     const botPush = t.pushes[pushedBeforeBot];
     expect(botPush.cause).toBe('change');
@@ -845,7 +787,6 @@ describe('a refused bot move (#635)', () => {
 
     expect(t.botMoves).toEqual([0]);
     expect(String(errors.mock.calls.at(-1)?.[0])).toMatch(/Seat 2 may never move\..*move enumeration/);
-    // Nothing changed, so a wake does not ask the refused seat again.
     await t.host.runBotTurns();
     expect(t.searches).toHaveLength(1);
   });
@@ -866,14 +807,12 @@ describe('a refused bot move (#635)', () => {
     expect(t.botMoves).toEqual([0]);
     expect(t.searches).toHaveLength(1);
 
-    // The game did not change, and the owner's next wake still moves the bot.
     const second = t.host.runBotTurns();
     await untilSearches(t, 2);
     t.searches[1].release(moved);
     await finish(t, second);
     expect(t.botMoves).toEqual([0, 0]);
     expect((t.host.snapshot as unknown as Snap).v).toBe(1);
-    // The caller that joined the run was handed the failure, so the host logged nothing of its own.
     expect(errors).not.toHaveBeenCalled();
   });
 
@@ -921,7 +860,6 @@ describe('a refused bot move (#635)', () => {
     await t.host.start();
     const pump = t.host.runBotTurns();
     await untilSearches(t, 1);
-    // A platform may report a search's failure under any category, the game's own included.
     t.searches[0].release({ success: false, error: 'The bot could not load the game.', category: 'bundle' });
 
     await expect(pump).rejects.toThrow(/The bot search for seat\(s\) 2 was refused: The bot could not load the game\./);
@@ -1033,7 +971,6 @@ describe('a hint or heatmap asked for while a move lands (#742)', () => {
     const move = humanMove(t.host);
     await settle();
     expect((t.host.snapshot as unknown as Snap).v).toBe(10);
-    // The move's own refresh of seat 1's heatmap, still visible then, is held too.
     expect(t.heatmaps.map((h) => h.from)).toEqual([0, 10]);
 
     t.heatmaps[0].release();
@@ -1054,13 +991,11 @@ describe('a visible heatmap, refreshed after a move (#635)', () => {
     const first = humanMove(t.host);
     await settle();
     expect(t.heatmaps.map((h) => h.from)).toEqual([10]);
-    // Three more moves land while that heatmap computes. None starts a compute of its own.
     const more = [humanMove(t.host), humanMove(t.host), humanMove(t.host)];
     await settle();
     expect((t.host.snapshot as unknown as Snap).v).toBe(40);
     expect(t.heatmaps.map((h) => h.from)).toEqual([10]);
 
-    // The heatmap from position 10 is thrown away, and computed once more, from 40.
     t.heatmaps[0].release();
     await settle();
     expect(t.host.transientTeachingState.get(1)?.heatmap?.entries).toEqual([]);
@@ -1129,19 +1064,12 @@ describe('a visible heatmap, refreshed after a move (#635)', () => {
     t.heatmaps[0].release();
     await Promise.all([move, t.host.settled()]);
 
-    // The heatmap computed before the undo was not stored, and none was computed after it.
     expect(t.host.transientTeachingState.has(1)).toBe(false);
     expect(t.heatmaps).toHaveLength(1);
     expect(t.recorded).toHaveLength(published);
   });
 });
 
-/**
- * A real game behind a host whose bot seats are `bots`. Every bot search waits
- * until the test releases it. Records each result `executeOp` returned for an
- * op that changes the game, and each snapshot the host adopted, so a test can
- * show no game-changing result was made and then thrown away.
- */
 async function realTable(definition: GameDefinitionLike, playerCount: number, bots: number[]) {
   const options = { playerCount, seed: 'bs635' };
   const held: Array<() => void> = [];
@@ -1168,9 +1096,7 @@ async function realTable(definition: GameDefinitionLike, playerCount: number, bo
     host,
     held,
     due,
-    /** Each push: why, and the seats it went to. */
     pushes,
-    /** Release every search as it comes until all of `work` settles. */
     async releaseAll(...work: Promise<unknown>[]): Promise<void> {
       let done = false;
       const all = Promise.all(work).finally(() => { done = true; });
@@ -1180,11 +1106,9 @@ async function realTable(definition: GameDefinitionLike, playerCount: number, bo
       }
       await all;
     },
-    /** The seat of each move in the game's history, oldest first. */
     async history(): Promise<number[]> {
       return succeeded(await host.handleOp(1, { type: 'debugHistory' })).actionHistory.map((entry) => entry.player);
     },
-    /** Every game-changing result `executeOp` returned is one the host adopted. */
     expectEveryChangeAdopted(): void {
       expect(changes.filter((change) => !adopted.has(change.snapshot)).map((change) => change.op)).toEqual([]);
     },

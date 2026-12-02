@@ -1,8 +1,3 @@
-/**
- * FLOW-04 regression coverage for ElementCollection.shuffle()'s RNG
- * requirement: the `= Math.random` default was removed, making `random` a
- * required parameter (clean break, zero callers confirmed).
- */
 import { describe, it, expect } from 'vitest';
 import { ElementCollection } from './element-collection.js';
 import { Game, GameElement, Piece, Player, Space } from '../index.js';
@@ -10,7 +5,6 @@ import type { GameOptions } from '../index.js';
 
 class ShuffleGame extends Game<ShuffleGame, Player> {}
 
-/** Five pieces named 1..5, in order, as the collection a finder returns. */
 function fivePieces(): ElementCollection<Piece<ShuffleGame>> {
   const game = new ShuffleGame({ playerCount: 2, seed: 'shuffle' });
   const bag = game.create(Space<ShuffleGame>, 'bag');
@@ -22,7 +16,6 @@ describe('ElementCollection.shuffle', () => {
   it('shuffles deterministically using a stub rng', () => {
     const collection = fivePieces();
 
-    // Deterministic stub sequence for Fisher-Yates: always pick index 0.
     let calls = 0;
     const stubRng = () => {
       calls++;
@@ -31,27 +24,19 @@ describe('ElementCollection.shuffle', () => {
 
     collection.shuffle(stubRng);
 
-    // Fisher-Yates with random()=0 always swaps element i with element 0,
-    // producing a fully reversed-ish deterministic order for this input.
+    // Fisher-Yates with random()=0 swaps each element with element 0, giving this order.
     expect(collection.map((piece) => piece.name)).toEqual(['2', '3', '4', '5', '1']);
     expect(calls).toBe(4);
   });
 
   it('rejects being invoked without an rng at runtime (no Math.random default)', () => {
     const collection = fivePieces();
-    // TypeScript rejects this at compile time (shuffle(random: () => number)
-    // has no default). Simulate an untyped/JS caller bypassing the type
-    // system to assert there is no silent Math.random fallback at runtime.
+    // The type forbids omitting random; an untyped caller must still get no Math.random fallback.
     const untypedShuffle = collection.shuffle as (random?: () => number) => ElementCollection<Piece<ShuffleGame>>;
     expect(() => untypedShuffle.call(collection)).toThrow();
   });
 });
 
-// #283: a finder's predicates are typed for the class it names, so they are
-// asked about that class only. Asking them about every element walked read
-// fields that do not exist on the others and, on a world's offer road, wrapped
-// each of those elements in a read-only projection -- 90% of a 15-30 second
-// command in `boardsmith dev`.
 describe('ElementCollection finders with a class and a predicate', () => {
   class Crate extends Piece<FinderGame> {}
   class Hero extends Piece<FinderGame> {
@@ -98,7 +83,7 @@ describe('ElementCollection finders with a class and a predicate', () => {
   });
 });
 
-// #763: spreading an array into the constructor overflows the call stack on large arrays.
+// Spreading a large array into the constructor overflowed the call stack (#763).
 describe('ElementCollection on very large collections', () => {
   function bigBag(count: number) {
     const game = new ShuffleGame({ playerCount: 2, seed: 'big' });

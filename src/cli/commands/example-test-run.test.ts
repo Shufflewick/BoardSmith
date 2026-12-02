@@ -19,10 +19,6 @@ const SLICE_TEXT =
   '"If you are punched while READY, you become EXHAUSTED."\n' +
   '"If you are punched while EXHAUSTED, you stay EXHAUSTED."\n';
 
-/**
- * A chunk citing SLICE_PATH in a project that resolves 'vitest' the way a generated game does
- * (the checkout's install, symlinked in as its node_modules).
- */
 async function mkProject(dir: string): Promise<string> {
   const project = join(dir, 'project');
   await fs.mkdir(join(project, DESIGN_DIR, 'rulebook'), { recursive: true });
@@ -38,7 +34,6 @@ async function mkProject(dir: string): Promise<string> {
 
 const EXTRACTION_HASH = 'a'.repeat(64);
 
-/** A not-run record, as verify-example-record writes one, whose stored test is `testCode`. */
 function notRunRecord(lineNumber: number, testCode: string, provenance = 'quote-verified') {
   return createExampleReplayRecord({
     exampleId: `${SLICE_PATH}:${lineNumber}`,
@@ -61,7 +56,6 @@ function notRunRecord(lineNumber: number, testCode: string, provenance = 'quote-
   });
 }
 
-/** `verify-example-run --chunk punch` refuses with `message`, and every example stays not-run. */
 async function expectRunRefused(project: string, message: RegExp): Promise<void> {
   await expect(verifyExampleRunCommand({ project, chunk: 'punch' })).rejects.toThrow(message);
   for (const record of await readExampleReplayVerdicts(project)) {
@@ -104,15 +98,13 @@ describe('verifyExampleRunCommand', () => {
     const disagrees = byLine.get(3)!;
     expect(disagrees.expected).toBe('The Guard ends EXHAUSTED.');
     expect(disagrees.observed).toContain("expected 'READY' to be 'EXHAUSTED'");
-    expect(disagrees.observed).not.toMatch(/\bat\s.*:\d+:\d+/); // no stack trace
-    // Everything the record step decided survives the run.
+    expect(disagrees.observed).not.toMatch(/\bat\s.*:\d+:\d+/);
     expect(disagrees.provenance).toBe('quote-unverified');
     expect(disagrees.translation?.testCode).toBe(FAILING);
     expect(disagrees.testFilePath).toBe('tests/examples/punch.examples.test.ts');
     expect(disagrees.extractionHash).toBe(EXTRACTION_HASH);
     expect(byLine.get(2)!.provenance).toBe('quote-verified');
 
-    // The file emit writes from the ledger is unchanged by the run, so a re-run needs no re-emit.
     const again = await verifyExampleRunCommand({ project, chunk: 'punch' });
     expect(again.records.map((r) => r.verdict)).toEqual(['agrees', 'disagrees']);
   }, 60_000);
@@ -131,7 +123,6 @@ describe('verifyExampleRunCommand', () => {
   it("names vitest's report when it cannot read it, rather than saying vitest wrote none (#1174)", async () => {
     await recordExampleReplayVerdicts(project, [notRunRecord(2, PASSING)]);
     await verifyExampleEmitCommand({ project, chunk: 'punch' });
-    // A vitest that leaves a folder where its report belongs.
     const sandbox = fixtureSandbox('bs-example-run-report-');
     await fs.rm(join(project, 'node_modules'));
     await fs.mkdir(join(project, 'node_modules', '.bin'), { recursive: true });

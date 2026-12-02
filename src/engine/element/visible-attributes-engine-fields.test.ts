@@ -1,18 +1,3 @@
-/**
- * #448: `static visibleAttributes` names the GAME's own attributes only.
- *
- * The whitelist used to run over every attribute an element sends, the
- * engine's own included, so a game that wanted to withhold one field of its
- * Player had to list `name`, `$type`, `seat`, `color`, `colorLabel` and
- * `status` by hand -- and an engine field added later was withheld from other
- * seats in every such game without anyone deciding it should be.
- *
- * A player's identity fields are now the engine's, as the game root's engine
- * fields already were (#148): every seat is sent them, a game's whitelist
- * cannot withhold them, and naming one in the list is refused so the list says
- * only what it does. An ordinary element's whitelist is unchanged: it may still
- * keep the owner, position or artwork from other seats.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -43,7 +28,6 @@ class PlanGame extends Game<PlanGame, PlanPlayer> {
   }
 }
 
-/** A board that is not a Player, and whose game happens to name a field `seat`. */
 class SeatBoard extends Space<PlanGame> {
   static override visibleAttributes = ['label'];
   label = 'board';

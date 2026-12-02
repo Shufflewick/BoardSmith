@@ -1,12 +1,3 @@
-/**
- * A host rebuilt from a finished game's persisted state publishes the game's
- * real outcome (#490).
- *
- * The steps are the issue's: play a game to its end, take `durableState()` and
- * the views last handed to `record`, and restore a second host from them with
- * `SnapshotSessionHost.restore()`, which publishes. The persisted state crosses
- * a JSON round trip, the way a Durable Object's storage hands it back.
- */
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import { Game, Player, Action, execute, loop, actionStep, type GameOptions } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
@@ -21,7 +12,6 @@ import {
 } from './snapshot-session-host.js';
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 
-/** A game whose flow ends inside start(), declaring `winnerSeats` the winners, and a draw when `draw`. */
 function finishedGameDef(winnerSeats: number[], draw = false): GameDefinitionLike {
   class FinishedGame extends Game<FinishedGame, Player> {
     constructor(options: GameOptions) {
@@ -43,12 +33,6 @@ function finishedGameDef(winnerSeats: number[], draw = false): GameDefinitionLik
   return { gameClass: FinishedGame, gameType: 'finished', minPlayers: 1, maxPlayers: 4 };
 }
 
-/**
- * A game the acting seat ends with an action: `win` calls `game.finish([player])`.
- * With `flowEnds`, the loop's own `while` stops on `isFinished()`. Without it the
- * loop would go on, which before #492 left the op reporting winners for a game
- * that was not complete; the flow now ends either way.
- */
 function actionFinishDef(flowEnds: boolean): GameDefinitionLike {
   class ActionFinishGame extends Game<ActionFinishGame, Player> {
     constructor(options: GameOptions) {
@@ -70,12 +54,6 @@ function actionFinishDef(flowEnds: boolean): GameDefinitionLike {
   return { gameClass: ActionFinishGame, gameType: 'action-finish', minPlayers: 1, maxPlayers: 4 };
 }
 
-/**
- * A game that names a leader while play goes on: `getWinners()` is overridden to
- * report the seat with the most points, and the flow never ends. An op reports
- * that seat in `winners` with `isComplete` false, a state the engine really
- * produces, so `restore` must take it back.
- */
 function leaderDef(): GameDefinitionLike {
   class LeaderGame extends Game<LeaderGame, Player> {
     points: Record<number, number> = {};
@@ -117,7 +95,6 @@ function makeHost(def: GameDefinitionLike) {
   return { host: new SnapshotSessionHost(adapters), records };
 }
 
-/** The first seat the host says owes a move plays `win`. */
 async function playWin(host: SnapshotSessionHost, records: Array<{ meta: PublishMeta }>) {
   const seat = records.at(-1)!.meta.turnBoundary.dueSeats[0]!;
   const res = await host.handleOp(seat, {
@@ -131,7 +108,6 @@ async function playWin(host: SnapshotSessionHost, records: Array<{ meta: Publish
   return seat;
 }
 
-/** Step 3: restore a second host from what `first` left, through a JSON round trip. */
 function restoreSecond(def: GameDefinitionLike, first: ReturnType<typeof makeHost>) {
   const stored = JSON.parse(JSON.stringify(first.host.durableState())) as SnapshotHostState;
   const last = first.records.at(-1)!;
@@ -140,7 +116,6 @@ function restoreSecond(def: GameDefinitionLike, first: ReturnType<typeof makeHos
   return { host, records };
 }
 
-/** Steps 1-3: finish a game on one host, restore a second from what it left. */
 async function restoredFromFinished(winnerSeats: number[], draw = false) {
   const def = finishedGameDef(winnerSeats, draw);
   const first = makeHost(def);
@@ -149,7 +124,6 @@ async function restoredFromFinished(winnerSeats: number[], draw = false) {
   return restoreSecond(def, first);
 }
 
-/** Steps 1-3 for a game a seat ended with an action op. */
 async function restoredFromActionFinish(flowEnds: boolean) {
   const def = actionFinishDef(flowEnds);
   const first = makeHost(def);
@@ -276,8 +250,6 @@ describe('a host restored from a finished game publishes its outcome (#490)', ()
   });
 
   it('a game finished inside a loop that does not stop on isFinished() is restored as complete too (#492)', async () => {
-    // game.finish([player]) ends the flow whatever loop it is in, so there is
-    // no "winners but not complete" state left for restore to carry.
     const { seat, host, records } = await restoredFromActionFinish(false);
     expect(records.at(-1)!.meta).toMatchObject({ isComplete: true, winners: [seat], isDraw: false });
     expect(isCompleteOf(host.durableState())).toBe(true);

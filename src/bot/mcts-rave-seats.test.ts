@@ -1,9 +1,3 @@
-/**
- * A RAVE entry describes one seat's move, from that seat's point of view
- * (#1554). Two seats that can make the same move keep separate entries, and
- * selection reads an entry from the side of the seat choosing, as it reads the
- * child's own mean.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -19,7 +13,6 @@ import type { BotConfig, BotMove, BotStrategy } from './types.js';
 
 const SEEDS = Array.from({ length: 10 }, (_, i) => `rave-seat-${i}`);
 
-/** Seat 1 works (scored up) or ends its turn; seat 2 can only end its turn, with the same args. */
 class EndTurnGame extends Game<EndTurnGame, Player> {
   worked = 0;
 
@@ -46,12 +39,10 @@ class EndTurnGame extends Game<EndTurnGame, Player> {
   }
 }
 
-/** Every work seat 1 has done scores it up, from low in the range. */
 const workStrategy: BotStrategy = {
   objectives: () => ({ work: { weight: 1, checker: (game) => Math.min((game as EndTurnGame).worked / 10, 1) } }),
 };
 
-/** Seat 1 plays `safe` (a draw) or `risky`; seat 2 answers `risky` with `punish` (seat 2 wins) or `ignore` (seat 1 wins). */
 class PunishGame extends Game<PunishGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -78,7 +69,6 @@ class PunishGame extends Game<PunishGame, Player> {
   }
 }
 
-/** The move seat 1's bot makes from the start, for each seed. */
 async function picks<G extends Game>(
   GameClass: new (options: GameOptions) => G,
   config: Partial<BotConfig>,

@@ -4,13 +4,6 @@ import { SeededRandom, createSeededRandom, mintSeed } from './random.js';
 
 const draws = (rng: SeededRandom, count: number): number[] => Array.from({ length: count }, () => rng.next());
 
-/**
- * The generator as its documentation states it, built from Node's own SHA-256
- * and ChaCha20 rather than from this module: the key is SHA-256 of the seed's
- * UTF-16 code units (two bytes each, big-endian), the stream is ChaCha20's
- * keystream from block 0 with words 13..15 zero, and each draw takes two
- * words, high 27 bits then low 26.
- */
 function referenceDraws(seed: string, count: number): number[] {
   const encoded = Buffer.alloc(seed.length * 2);
   for (let i = 0; i < seed.length; i += 1) encoded.writeUInt16BE(seed.charCodeAt(i), i * 2);
@@ -30,8 +23,6 @@ describe('SeededRandom generator (#483)', () => {
     }
   });
 
-  // Under the old generator every seed folded to one 32-bit number
-  // (h = 31*h + charCode), so these pairs were the same game.
   it('tells apart seeds that the old 32-bit fold made identical', () => {
     expect(draws(new SeededRandom('Aa'), 10)).not.toEqual(draws(new SeededRandom('BB'), 10));
     const prefix = '9c41d7e05b2a8f3e6d1c0b9a8f7e6d';
@@ -175,7 +166,6 @@ describe('SeededRandom', () => {
         buckets[Math.floor(rng.next() * 10)]++;
       }
       for (const count of buckets) {
-        // Each bucket should hold ~10%; allow a generous ±3% band.
         expect(count / samples).toBeGreaterThan(0.07);
         expect(count / samples).toBeLessThan(0.13);
       }
@@ -340,7 +330,6 @@ describe('createSeededRandom', () => {
     const b = createSeededRandom('independent');
     a();
     a();
-    // b is untouched, so it still starts at the head of the sequence.
     expect(b()).toBe(createSeededRandom('independent')());
   });
 });

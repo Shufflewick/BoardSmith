@@ -1,46 +1,4 @@
-/**
- * The complexity ceiling `.fallowrc.json` advertises must be the ceiling the
- * gate actually enforces (#277).
- *
- * ## What was wrong
- *
- * `boardsmith audit` runs `fallow audit`, and `fallow audit` is handed no
- * Istanbul data. `.fallowrc.json` had no `health` block at all, so it took
- * fallow's defaults — `maxCyclomatic: 20`, `maxCrap: 30` — and fallow filled the
- * coverage term of `CRAP = CC^2 * (1 - cov/100)^3 + CC` from the MODULE GRAPH
- * rather than from any test run: 85% for an export a test file names by hand,
- * 40% for anything reachable only through such an export, 0% for anything no
- * test root reaches. Measured over this repository, implied coverage landed on
- * exactly those three values and nowhere else.
- *
- * So `maxCrap` was a cyclomatic rule wearing a coverage rule's name, and it was
- * three rules at once: a ceiling of 29 at the 85% tier, of 9 at the 40% tier
- * (212 of the 225 scored functions here), and of 4 at the 0% tier — while the
- * config said 20. Worse, all 225 arrived carrying fallow's `add-tests` action,
- * which for the bottom two tiers cannot be acted on: no test moves an estimate
- * that was never measured from a test. A gate whose advice cannot be followed
- * is a gate people learn to route around.
- *
- * ## Why the fix is the config and not a coverage report
- *
- * Measured, not assumed, on fallow 2.48.0: `fallow audit` had no `--coverage`
- * flag, no `health.coverage` key and ignored `FALLOW_COVERAGE`. The pinned 3.28.0
- * reads coverage in `fallow audit` through all three, but the gate runs no test
- * suite and so has no Istanbul report to hand it. A partial report is worse than
- * none: an unmatched function scores 0%.
- *
- * So `maxCrap` is parked out of reach — fallow's only way to switch CRAP off —
- * and `maxCyclomatic` carries the rule at the number the estimate was already
- * enforcing on the tier this codebase is mostly made of.
- *
- * ## What this file holds
- *
- * That the number in `.fallowrc.json` is the number fallow acts on, proven by
- * running fallow rather than by re-deriving the formula here — a formula this
- * file owned a copy of would agree with itself forever while fallow changed
- * underneath it. The fixtures are generated FROM the config, so moving the
- * threshold re-aims the test instead of stranding it.
- */
+// Proven by running fallow, not by re-deriving CRAP here: a copied formula would agree with itself forever.
 
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
@@ -50,31 +8,14 @@ import { tempTree } from '../src/testing/temp-tree.test-helper.ts';
 import { toolCommand } from '../src/cli/lib/run-tool.ts';
 import fallowrc from '../.fallowrc.json';
 
-/** The `health` block `boardsmith audit` grades against. */
 const HEALTH = fallowrc.health;
 
-/**
- * A function whose cyclomatic complexity is exactly `cc` and whose COGNITIVE
- * complexity is 1 whatever `cc` is.
- *
- * A chain of `||` over one operator is a single cognitive step by SonarSource's
- * rule while each operand is its own decision point for McCabe. That is what
- * lets this file move one metric without dragging the other over `maxCognitive`
- * and failing an assertion for a reason it is not about.
- */
+// A chain of || is one cognitive step but cc decision points, so cc moves without tripping maxCognitive.
 function functionOfComplexity(name, cc) {
   const operands = Array.from({ length: cc }, (_, i) => `n === ${i}`).join(' || ');
   return `export function ${name}(n: number): boolean {\n  return ${operands};\n}\n`;
 }
 
-/**
- * `fallow health` over a throwaway project carrying this repo's health block.
- *
- * The project has one source file, no test file and no `node_modules`, so every
- * function in it sits in the coverage estimator's WORST tier — the 0% one,
- * where the old CRAP rule bottomed out at cyclomatic 4. Anything silent here is
- * silent everywhere.
- */
 function healthFindings(source) {
   const dir = tempTree('fallow-gate-honesty-');
   writeFileSync(
@@ -118,9 +59,7 @@ describe('the audit gate enforces the complexity ceiling it advertises (#277)', 
     expect(findings[0].cyclomatic).toBe(ceiling + 1);
     expect(findings[0].exceeded).toBe('cyclomatic');
 
-    // The finding must not carry the one action nobody here can take. `add-tests`
-    // is fallow's CRAP remedy, and CRAP here is estimated from the module graph,
-    // so writing a test cannot move it.
+    // CRAP here is estimated from the module graph, so fallow's add-tests advice cannot be acted on.
     expect(findings[0].actions.map((action) => action.type)).not.toContain('add-tests');
     expect(findings[0]).not.toHaveProperty('crap');
   });

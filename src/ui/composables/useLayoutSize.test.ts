@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE ONE READING OF THE LAYOUT SIZE BOTH SHELLS USE (#1610).
- *
- * The form factor follows `BREAKPOINTS` (compact below 640px, medium below
- * 1024px, wide from there), the orientation follows the viewport's shape, and
- * both update when the viewport is resized or rotated.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { effectScope } from 'vue';
 import { useLayoutSize } from './useLayoutSize.js';

@@ -2,11 +2,6 @@ import { RuleTester } from 'eslint';
 import tseslintParser from '@typescript-eslint/parser';
 import rule from './no-element-identity-comparison.js';
 
-// First RuleTester harness in the repo. Uses the plain `eslint` package's
-// RuleTester (already a dependency) with the already-present
-// `@typescript-eslint/parser` so TS syntax (type annotations) parses.
-// Deliberately does NOT add `@typescript-eslint/rule-tester` as a new
-// dependency (CLAUDE.md: "Don't add dependencies without discussing").
 const ruleTester = new RuleTester({
   languageOptions: {
     parser: tseslintParser,
@@ -19,7 +14,6 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-element-identity-comparison', rule, {
   valid: [
-    // Already comparing by .id -- the correct pattern.
     {
       code: `
         class Card extends GameElement {}
@@ -28,29 +22,16 @@ ruleTester.run('no-element-identity-comparison', rule, {
         }
       `,
     },
-    // Plainly non-element operands.
     {
       code: `function f(count: number) { return count === 3; }`,
     },
     {
       code: `function f(name: string) { return name === 'x'; }`,
     },
-    // Documented false-negative: the heuristic is same-file-only. When a
-    // comparison involves untyped operands with no same-file evidence
-    // (no type annotation, no class declaration, no collection-call
-    // initializer) that they are GameElements, the rule cannot tell and
-    // does not flag it. This is an accepted bound of the syntactic
-    // heuristic -- true cross-file element
-    // identity comparisons of this shape are NOT caught by this rule.
+    // Accepted false negative: untyped operands with no same-file evidence are not flagged.
     {
       code: `function f(a, b) { return a === b; }`,
     },
-    // Scope-hygiene regression: the same identifier name (`card`)
-    // is a GameElement-typed variable in one function and a plain string
-    // in a different, unrelated function. Before the scope-resolution fix,
-    // the rule matched by bare name across the whole file, so the `string`
-    // comparison in the second function would have been falsely flagged
-    // because `card` was seen with a `Card` type annotation elsewhere.
     {
       code: `
         class Card extends GameElement {}
@@ -64,7 +45,6 @@ ruleTester.run('no-element-identity-comparison', rule, {
     },
   ],
   invalid: [
-    // A class expression bound to a name is an element class too (#1695).
     {
       code: `
         const C = class extends Card {};
@@ -76,7 +56,6 @@ ruleTester.run('no-element-identity-comparison', rule, {
       `,
       errors: [{ messageId: 'identityComparison' }],
     },
-    // An engine class imported under another name is still an element class (#1036).
     {
       code: `
         import { Card as BaseCard } from 'boardsmith';
@@ -88,8 +67,6 @@ ruleTester.run('no-element-identity-comparison', rule, {
       `,
       errors: [{ messageId: 'identityComparison' }],
     },
-    // Simple binary identity comparison between same-file-typed GameElement
-    // subclass operands -- auto-fixable to `.id` comparison.
     {
       code: `
         class Card extends GameElement {}
@@ -105,13 +82,11 @@ ruleTester.run('no-element-identity-comparison', rule, {
       `,
       errors: [{ messageId: 'identityComparison' }],
     },
-    // !== variant, directly typed as GameElement (no subclass needed).
     {
       code: `function f(a: GameElement, b: GameElement) { return a !== b; }`,
       output: `function f(a: GameElement, b: GameElement) { return a.id !== b.id; }`,
       errors: [{ messageId: 'identityComparison' }],
     },
-    // GameElement[]-typed array, `.includes(element)` -- no auto-fix.
     {
       code: `
         class Card extends GameElement {}
@@ -121,8 +96,6 @@ ruleTester.run('no-element-identity-comparison', rule, {
       `,
       errors: [{ messageId: 'identityIncludes' }],
     },
-    // Collection built from a known collection-returning call (`.all(...)`)
-    // is also GameElement[]-looking, even without a type annotation.
     {
       code: `
         function f(board, card) {
@@ -132,7 +105,6 @@ ruleTester.run('no-element-identity-comparison', rule, {
       `,
       errors: [{ messageId: 'identityIncludes' }],
     },
-    // Games extend the engine's element classes, not GameElement directly (#872).
     ...['Piece', 'Space', 'Card'].map((base) => ({
       code: `
         class Token extends ${base}<MyGame> {}
@@ -144,7 +116,6 @@ ruleTester.run('no-element-identity-comparison', rule, {
       `,
       errors: [{ messageId: 'identityComparison' as const }],
     })),
-    // A two-level chain through an engine class (#872).
     {
       code: `
         class Pawn extends Card {}
@@ -158,7 +129,6 @@ ruleTester.run('no-element-identity-comparison', rule, {
       `,
       errors: [{ messageId: 'identityComparison' as const }],
     },
-    // Game and Player are engine element classes, so their subclasses are elements too (#872).
     ...['Game', 'Player'].map((base) => ({
       code: `
         class Mine extends ${base} {}

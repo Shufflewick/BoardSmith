@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * AFTER A NEW GAME THE PANEL OFFERS THE NEW DEAL, NOT THE OLD ONE (#356).
- *
- * Found in `boardsmith dev` on cribbage: seat 1's Action Panel had the discard
- * multi-select open over six cards, the Dev header's New game dealt a new hand
- * at the same discard step, and the panel went on listing the old six. Ticking
- * two of them sent the old element ids and the move was refused ("Element ID 55
- * is not a valid choice for cards").
- *
- * Wired the way both shells wire it: the real controller, the real bridge and
- * the real panel, fed the runner identity the shell reads off each broadcast.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, provide, ref } from 'vue';
@@ -36,7 +24,6 @@ const discard: EnrichedActionMetadata = {
 const ACTIONS = ['discard'];
 const METADATA = { discard };
 
-/** What the server deals, by card id; the test swaps it for a new game. */
 function dealer(first: Record<number, string>) {
   let hand = first;
   return {
@@ -94,7 +81,6 @@ describe('the Action Panel after a new game (#356)', () => {
     const ticked = () => wrapper.findAll('label.multi-select-choice input').filter((i) => (i.element as HTMLInputElement).checked);
     expect(labels()).toEqual(['KH', 'JC', '8H', '10H', '6C', '4D']);
 
-    // One card ticked, then the host deals a new game at the same step.
     await wrapper.findAll('label.multi-select-choice input')[0].trigger('click');
     await settle();
     expect(ticked()).toHaveLength(1);
@@ -106,8 +92,6 @@ describe('the Action Panel after a new game (#356)', () => {
     expect(labels()).toEqual(['10C', '8S', 'AH', '6S', '9H', 'JH']);
     expect(ticked()).toHaveLength(0);
 
-    // A fresh pick from the new hand goes through with the new hand's ids: an
-    // exact-count multi-select submits itself on the second tick.
     const boxes = wrapper.findAll('label.multi-select-choice input');
     await boxes[0].trigger('click');
     await boxes[2].trigger('click');

@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE BROWSER REGRESSION FOR A CHOICE LIST IN THE ACTION BAR AT PHONE WIDTH (#1573, #1580, #1587, #1589).
- *
- * An artillery allocation offers eight checkboxes in the Action Panel. At
- * 390px only the first one or two showed and the rest sat below the screen
- * with no sign they were there, while at 1440px every one showed (#1573).
- * Survival of the Fittest answers a text field, so its chip shows, then offers
- * an optional choice: at 390px the chip and the title filled the bar and the
- * prompt and the skip button sat below its edge (#1580), and so did an
- * ordered list's and an empty element pick's (#1587), and an element pick's
- * whose candidates the board does not draw (#1589). jsdom lays nothing
- * out, so only a real browser can see which controls are on screen.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/choice-list-phone-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import {
   assert,
   barGeometry,
@@ -26,7 +9,6 @@ import {
   waitForAction,
 } from './browser-harness.mjs';
 
-/** An artillery allocation: one checkbox per hit a unit can take, some offered more than once. */
 const RULES = `import { Game, Player, Space } from 'boardsmith';
 import type { GameElement, GameOptions } from 'boardsmith';
 import type { GameDefinition } from 'boardsmith/session';
@@ -105,7 +87,6 @@ export const gameDefinition: GameDefinition = {
 };
 `;
 
-/** Draws the battery and not the rival inside it, as a board leaves out a hand (#1589). */
 const BOARD = `import { defineComponent, h } from 'vue';
 import { anchorAttrs, findElements } from 'boardsmith/ui';
 
@@ -165,7 +146,6 @@ async function onScreen(browser, hostUrl, viewport) {
       await open('allocate');
       const count = await choices.count();
       assert(count === 8, `the panel draws ${count} checkboxes, not 8`);
-      // Tick three, as the ticket's player had, so the ticked boxes must stay in view too.
       for (const index of [0, 2, 5]) await choices.nth(index).click();
       await assertAllInView(surface, [
         '.config-title',
@@ -181,7 +161,6 @@ async function onScreen(browser, hostUrl, viewport) {
       assert(bar.top >= bar.menuStrip - 1, `the bar's top is at ${bar.top}, above a menu level's cap at ${bar.menuStrip}`);
     });
 
-    // #1574: a value offered more than once ticks the copy clicked, and only the selected copies show ticked.
     await check(`${size}: clicking one copy of a repeated value ticks that copy and no other`, async () => {
       await open('mortar');
       try {
@@ -199,7 +178,6 @@ async function onScreen(browser, hostUrl, viewport) {
       }
     });
 
-    // 23 choices are more than the screen bound holds on a phone: the bar grows to it and scrolls the rest.
     await check(`${size}: a pick longer than the screen bound keeps the action and count in view, and its last choice is reachable`, async () => {
       await open('mortar');
       try {
@@ -220,9 +198,7 @@ async function onScreen(browser, hostUrl, viewport) {
       ['accuse', ['.selection-prompt', '.choice-buttons .choice-btn:not(.skip-btn)']],
       ['accuseNobody', ['.selection-prompt']],
       ['accuseInOrder', ['.selection-prompt', '.ordered-list-add', '.ordered-list-choices .done-button']],
-      // An element pick with no candidate falls back to an instruction, and grows (#1587).
       ['accuseNoElement', ['.instruction-text']],
-      // Its candidate carries a board ref, but the board does not draw it, so the list grows (#1589).
       ['accuseRival', ['.selection-prompt', '.element-selection .element-btn']],
     ];
     for (const [action, shown] of picks) {
@@ -243,7 +219,6 @@ async function onScreen(browser, hostUrl, viewport) {
       });
     }
 
-    // The board draws its candidate, so the bar keeps its cap and scrolls rather than cover it (#1573, #1587, #1589).
     await check(`${size}: an element pick the board draws under a chip keeps the cap, and its skip is reachable`, async () => {
       await surface.locator('.barrage-board .battery').waitFor({ timeout: 15_000 });
       await surface.locator('[data-bs-action="accuseElement"]').click();
@@ -265,7 +240,6 @@ async function onScreen(browser, hostUrl, viewport) {
   });
 }
 
-/** Every one of `selectors` in view inside the bar, the bar not scrolling and its top on screen. */
 async function assertAllInView(surface, selectors) {
   const bar = await barGeometry(surface, selectors);
   assert(bar.outside.length === 0, `not in view inside the bar (${bar.height}px tall, top at ${bar.top}): ${bar.outside.join(', ')}`);

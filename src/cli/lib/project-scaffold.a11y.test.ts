@@ -1,24 +1,8 @@
 // @vitest-environment jsdom
-/**
- * Executable proof for the generated a11y example harness (WR-01).
- *
- * The grep-only assertions in project-scaffold.test.ts pin that
- * `generateA11yExampleTestTs()` emits `attachTo: document.body` + an unconditional
- * `wrapper.unmount()`. This file *executes* the invariant those strings depend on:
- * axe-core scans only nodes that are IN the document, and `@vue/test-utils` `mount`
- * WITHOUT `attachTo` renders a DETACHED node (axe then throws "No elements found for
- * include in page Context"). We reproduce that attach/detach fact with the real
- * `@vue/test-utils` + jsdom stack BoardSmith already ships, so a future revert of the
- * CR-01 fix — dropping `attachTo` — turns this red rather than passing green.
- *
- * The generated example itself runs real axe in the scaffold tests that use
- * `smokeProject` (#1658); this file pins only the precondition axe requires.
- */
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
 import { describe, it, expect, afterEach } from 'vitest';
 
-// A trivial fixture standing in for the generated GameTable.vue stub.
 const Fixture = defineComponent({
   name: 'A11yFixture',
   render() {
@@ -28,14 +12,12 @@ const Fixture = defineComponent({
 
 describe('a11y example harness — attach/detach invariant (WR-01)', () => {
   afterEach(() => {
-    // Guard the shared jsdom document between cases in this file.
     document.body.innerHTML = '';
   });
 
   it('mount WITHOUT attachTo yields a detached node (why the generated test must set attachTo)', () => {
     const wrapper = mount(Fixture);
     try {
-      // This is exactly the state that makes axe.run() throw.
       expect(document.body.contains(wrapper.element)).toBe(false);
     } finally {
       wrapper.unmount();

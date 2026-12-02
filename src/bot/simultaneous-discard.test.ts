@@ -1,13 +1,3 @@
-/**
- * A bot playing a Cribbage-style discard: every seat, at the same time, puts
- * two cards from its own hidden hand into a shared crib (#314).
- *
- * This is the one place three things meet that each have their own tests
- * elsewhere: a `simultaneousActionStep`, a `multiSelect` element choice, and a
- * hand only its owner can see, so the bot searches a redacted sandbox in which
- * its opponent's cards are unknown. It is driven through `GameRunner`, the path
- * a host takes, so every move the bot returns is also checked by the engine.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -69,7 +59,6 @@ class DiscardGame extends Game<DiscardGame, Player> {
     });
   }
 
-  /** Over once both seats have discarded into the crib, with no winner. */
   override isFinished(): boolean {
     return super.isFinished() || this.crib.count(Card) === 4;
   }
@@ -100,11 +89,9 @@ const botFor = (runner: Runner, seat: number) =>
     seed: `discard-bot-${seat}`,
   });
 
-/** Ids of the cards `seat` holds, read from the authoritative game. */
 const handIds = (runner: Runner, seat: number) =>
   runner.game.handOf(seat).all(Card).map((card) => card.id);
 
-/** Ids of the cards a bot's discard names. */
 const discardedIds = (args: Record<string, unknown>) => (args.cards as number[]).map(Number);
 
 describe('a bot in a simultaneous two-card discard', () => {

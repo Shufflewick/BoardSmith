@@ -1,17 +1,3 @@
-/**
- * Every tracked Markdown file is imported by a test, or `untested` in `.agent-policy.json` names it,
- * never both (#1370).
- *
- * `agent-policy verify` runs the tests `vitest run --changed` picks, and vitest picks a test by
- * the files it imports. A test that reads Markdown with `readFileSync` imports none of it, so a
- * change to only that Markdown ran no test and could not pass verify. A test imports the Markdown
- * it reads instead (`vitest.config.ts` loads a `.md` file as its text), and Markdown no test reads
- * is listed as `untested`, so a change to it alone runs no tests. Markdown a test imports must not
- * be `untested`, or a change to it alone would skip that test.
- *
- * A scan that reads Markdown it finds by walking a folder links it with `import.meta.glob` too, as
- * `src/ui/theme.token-kinds.test.ts` does; `scripts/reads-guard` fails a run that reads one it does not link (#1504).
- */
 import { describe, it, expect } from 'vitest';
 import { createVitest } from 'vitest/node';
 import { dirname, join } from 'node:path';
@@ -19,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import policy from '../.agent-policy.json';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
-// Links this guard to the Markdown and the tests it checks, so `--changed` runs it when one changes; nothing loads.
+// Links this guard to the Markdown and tests it checks, so `--changed` runs it when one changes; nothing loads.
 import.meta.glob(['/**/*.md', '/.planning/**/*.md', '/src/**/*.test.ts', '/docs/**/*.test.ts', '/scripts/**/*.test.mjs']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');

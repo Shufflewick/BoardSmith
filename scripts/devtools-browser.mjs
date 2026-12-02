@@ -1,22 +1,6 @@
 #!/usr/bin/env node
-/**
- * `window.__BOARDSMITH_DEVTOOLS` READS THE GAME'S CURRENT STATE ON DEMAND (#960).
- *
- * The game iframe used to post its whole state to the dev host on every update,
- * read or not. Now the dev host's global calls a reader on the iframe's window
- * when it is read. This checks that the call crosses the frame: the global
- * answers with the game's state, and after a move it answers with the new one.
- *
- * Served from `boardsmith init`'s table sample. One browser holds seat 1 and
- * plays one choice through the Action Panel with the Debug panel open.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/devtools-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
-/** What the dev host's global answers right now, as JSON so two reads compare. */
 const readDevtools = (page) => page.evaluate(() => {
   const dt = window.__BOARDSMITH_DEVTOOLS;
   return dt ? JSON.stringify({ state: dt.getState(), actions: dt.getAvailableActions() }) : null;

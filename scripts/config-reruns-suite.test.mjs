@@ -1,16 +1,9 @@
-/**
- * A change to only `vitest.config.ts` reruns the whole suite under `vitest run --changed` (#1419).
- *
- * `agent-policy verify` runs the tests `--changed` picks. A config change can break any test, but no test
- * imports the config, so vitest relies on `forceRerunTriggers` to run them all. This asks vitest whether a
- * change to the config alone picks this test, which does not import it.
- */
 import { describe, it, expect } from 'vitest';
 import { createVitest } from 'vitest/node';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Links the shared rerun-trigger rule vitest.config.ts loads, so `--changed` runs this guard when it alone changes; nothing loads.
+// Links the rerun-trigger rule vitest.config.ts loads, so `--changed` runs this guard when it alone changes.
 import.meta.glob('/src/vite-config/index.js');
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');

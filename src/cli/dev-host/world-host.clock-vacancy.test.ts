@@ -1,36 +1,3 @@
-/**
- * #278: THE CHAIR A WORLD'S CLOCK FREES IS THE HOST'S TO WRITE DOWN.
- *
- * ShufflewickPub #475 built the engine half: a world declares
- * `world.vacateByClock`, that one seatless verb calls `ctx.world.vacate(seat)`,
- * and the engine answers `result.vacated` with the seat and the roster key it
- * resolved for itself. Nothing consumed that answer. `LocalWorldHost` drained
- * the occurrence, committed the game field it changed, settled the event -- and
- * left the roster row exactly where it was, so the chair the teardown had
- * finished emptying was still held by the player who was never coming back.
- *
- * Every case below is that contract, driven through the real host over a real
- * SQLite store:
- *
- * ONE CHECKPOINT OR NONE. The release rides the same write as the effects that
- * prove the ground is back and as the settlement of the occurrence that did it.
- * A checkpoint that refuses leaves the chair HELD and the estate standing --
- * the one pairing that must not come apart, because a chair handed on over an
- * estate still on the ground gives a newcomer somebody else's castle.
- *
- * IT SURVIVES THE HOST. A release that lived only in the resident roster would
- * be undone by the next `boardsmith dev`, which builds its world from the
- * store.
- *
- * A RE-DRAIN FREES ONE CHAIR. The host's own stamp says the chair is already
- * empty, the engine reports no vacancy against it, and the second occurrence is
- * an ordinary dispatch -- so a recurrence that fires again does not corrupt a
- * roster it has already emptied.
- *
- * AND THE PAGE IS TOLD. A dev client watching through that seat is looking at a
- * chair it no longer holds, and a world that took it silently is a browser that
- * quietly stops working.
- */
 import { describe, expect, it, beforeEach } from 'vitest';
 
 import {
@@ -56,21 +23,12 @@ import { leaveNothing } from '../../world/departure.test-helper.js';
 
 const DAY = 86_400_000;
 
-/**
- * WHAT THE WORLD WRITES DOWN WHEN IT TAKES AN ESTATE.
- *
- * Long enough to be the whole of a tight partition budget, which is what the
- * rollback case needs: a checkpoint that refuses on size is the reachable way
- * to make the host's one write fail AFTER the handler has already run.
- */
+// Fills a tight partition budget, so the rollback case can make the host's write fail after the handler ran.
 const KEEPSAKE = 'x'.repeat(512);
 
 class Estate extends Space<Homestead> {
-  /** What this seat still stands on. The teardown's own evidence. */
   holdings = 0;
-  /** How many teardown occurrences have committed against this estate. */
   razed = 0;
-  /** The world's note of what it took, written by the verb that takes it. */
   keepsake = '';
 }
 
@@ -83,8 +41,6 @@ class Homestead extends Game<Homestead, Player> {
 
 const estate = (seat: number): string => `estate:${seat}`;
 
-/** Ordinary play, so a case can see the chair working before the clock takes
- *  it. */
 const build = worldAction<Homestead>('build')
   .prompt('Put something up')
   .needs(({ player }) => [estate(player.seat)])
@@ -92,13 +48,6 @@ const build = worldAction<Homestead>('build')
     (ctx.world.partition(estate(ctx.player.seat)) as Estate).holdings += 1;
   });
 
-/**
- * A SEAT ARMING THE WORLD'S CLOCK AGAINST ITS OWN CHAIR.
- *
- * A RECURRENCE, because a recurrence is how a real teardown ladder re-arms --
- * and it is the reachable way to drain the same occurrence twice, which is what
- * "a retry frees exactly one chair" is asserted over.
- */
 const abandon = worldAction<Homestead>('abandon')
   .prompt('Walk away and let the world take it')
   .needs(({ player }) => [estate(player.seat)])
@@ -112,8 +61,6 @@ const abandon = worldAction<Homestead>('abandon')
     });
   });
 
-/** THE DECLARED VACANCY VERB: the ground comes back, the world writes down what
- *  it took, and the chair is handed on in the same breath. */
 const reap = worldClockAction<Homestead>('reap')
   .prompt('Take the estate of whoever stopped playing')
   .about(({ args }) => Number(args.chair))
@@ -127,7 +74,6 @@ const reap = worldClockAction<Homestead>('reap')
     world.vacate(seat);
   });
 
-/** Every arrival the world was told about, by seat (#331). */
 const arrivals: number[] = [];
 const greet = worldClockAction<Homestead>('greet')
   .prompt('The clock tells the world a seat arrived')
@@ -136,7 +82,6 @@ const greet = worldClockAction<Homestead>('greet')
     arrivals.push(Number(args.seat));
   });
 
-/** Every seat assignment the world was told about, by seat (#1583). */
 const joins: number[] = [];
 const welcome = worldClockAction<Homestead>('welcome')
   .prompt('The clock tells the world a seat was assigned')
@@ -172,7 +117,6 @@ function bundle(
   } as ConstructorParameters<typeof LocalWorldHost>[0]['definition'];
 }
 
-/** A clock nothing waits on: `arm` records the request, and a case fires it. */
 function testClock(): WorldHostClock & { advance(ms: number): void } {
   let now = 1_000_000;
   let armed: { fire: () => void } | null = null;
@@ -212,7 +156,6 @@ beforeEach(() => {
   joins.length = 0;
 });
 
-/** A launched world with one client watching through seat 1. */
 async function opened(
   budgets: WorldBudgets = worldBudgets(),
   presence?: WorldDefinition['presence'],
@@ -234,7 +177,6 @@ async function opened(
     store,
     clock,
     send: (clientId, message) => sent.push({ clientId, message: message as Record<string, unknown> }),
-    // No page in this file ever closes its socket.
     isOpen: () => true,
   });
   await host.start();
@@ -252,13 +194,10 @@ async function send(host: LocalWorldHost, action: string): Promise<void> {
   });
 }
 
-/** The world as it is ON DISK, read by a store nobody is playing through --
- *  which is the only honest way to ask what a checkpoint wrote. */
 function onDisk(): LocalWorldStore {
   return openWorldStore(worldStorePath(dir), worldBudgets());
 }
 
-/** One estate's attributes, out of the bytes a checkpoint left behind. */
 async function storedEstate(
   store: LocalWorldStore,
   seat: number,
@@ -279,8 +218,6 @@ describe('#278: a scheduled vacancy releases the seat it finalized', () => {
     clock.advance(DAY);
     await host.settled();
 
-    // THE THREE FACTS OF ONE CHECKPOINT. Two of them held before this ticket:
-    // the estate came down and the occurrence was settled. The chair did not.
     expect(await storedEstate(store, 1)).toEqual({ holdings: 0, razed: 1 });
     expect(store.pendingEvents().map((event) => event.due)).toEqual([clock.now() + DAY]);
     expect(store.seats()).toEqual([]);
@@ -295,12 +232,6 @@ describe('#278: a scheduled vacancy releases the seat it finalized', () => {
     clock.advance(DAY);
     await host.settled();
 
-    // TENANCY IS WHAT A LATER TEARDOWN ASKS, and an emptied chair must answer
-    // `empty` -- that answer is the whole of how a retried completion releases
-    // exactly once. The watermark goes with the holder: a chair still carrying
-    // the last activity of the player who left would report its NEXT occupant
-    // as idle since before they arrived, which is an inactivity sweep reaping
-    // somebody on their first day.
     expect(store.activityOf(1)).toMatchObject({ seat: 1, at: null, tenancy: 'empty' });
     expect(store.activityOf(2)).toMatchObject({ seat: 2, tenancy: 'empty' });
     await host.close();
@@ -328,18 +259,12 @@ describe('#278: a scheduled vacancy releases the seat it finalized', () => {
     clock.advance(DAY);
     await host.settled();
 
-    // The second occurrence is an ordinary dispatch over an empty chair: it
-    // commits, and it releases nothing a second time.
     expect(await storedEstate(store, 1)).toEqual({ holdings: 0, razed: 2 });
     expect(store.seats()).toEqual([]);
     await host.close();
   });
 
   it('leaves the chair HELD when the checkpoint carrying its release refuses', async () => {
-    // A BUDGET THE RAZED ESTATE CANNOT FIT IN. The handler runs, the resident
-    // tree changes, and the one write that would make any of it true is
-    // refused -- which is the reachable rollback, and the case the release must
-    // not be able to escape.
     const { host, store, sent, clock } = await opened(worldBudgets({ partitionMaxBytes: 512 }));
 
     await send(host, 'build');
@@ -349,8 +274,6 @@ describe('#278: a scheduled vacancy releases the seat it finalized', () => {
 
     expect(store.seats()).toEqual([{ player: devWorldPlayer(1), seat: 1 }]);
     expect(await storedEstate(store, 1)).toEqual({ holdings: 1, razed: 0 });
-    // AND THE OCCURRENCE STAYS QUEUED, said out loud, so the teardown is
-    // retried rather than silently abandoned halfway.
     expect(store.pendingEvents()).toHaveLength(1);
     expect(
       sent.some((one) => String(one.message.message ?? '').includes('"reap" refused')),

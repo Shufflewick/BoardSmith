@@ -1,14 +1,5 @@
-/**
- * The balance simulator speed baseline as Markdown (#556): one row per policy
- * and player count, and one per policy for all three counts in one command,
- * which is the run the acceptance target is measured on.
- */
 import { checkout, loads } from '../bench-bot/report.mjs';
 
-/**
- * @param meta `date`, `commit`, `dirty`, `node`, `cpus`, `cpuModel`, `loadBefore`, `loadAfter`, `games` (per player count)
- * @param rows one per run: `policy`, `players` (a count, or "2,4,6"), `games` and `seconds`
- */
 export function formatSpeedReport(meta, rows) {
   return [
     '# Balance simulator speed baseline',

@@ -1,12 +1,3 @@
-/**
- * A sampled world is what the search asks about next (#631).
- *
- * A pick's choices are reused while the game's state version stands still,
- * and a `determinize` sampler writes the redacted attributes of the bot's
- * sandbox directly. So sampling has to advance the version: a pick that
- * offered nothing while the attribute was withheld must offer the sampled
- * value once it is written.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Action, actionStep, type GameOptions } from '../engine/index.js';
 import { createSeatSnapshot, snapshotTree } from '../engine/utils/index.js';
@@ -24,7 +15,6 @@ afterEach(() => {
 
 class Keeper extends Player<SafeGame, Keeper> {
   static override visibleAttributes: string[] = [];
-  /** The safe's code, withheld from every other seat. */
   code = 0;
 }
 
@@ -36,7 +26,6 @@ class SafeGame extends Game<SafeGame, Keeper> {
     this.registerAction(
       Action.create<SafeGame>('dial')
         .chooseFrom('code', {
-          // The guarded read the redaction docs recommend.
           choices: (ctx) => {
             const keeper = ctx.game.getPlayer(2)!;
             return keeper.isAttributeRedacted('code') ? [] : [keeper.code];
@@ -55,7 +44,6 @@ describe('determinization and reused choices (#631)', () => {
     game.getPlayer(2)!.code = 7;
     game.startFlow();
 
-    // The seat's redacted sandbox, restored as the bot restores it.
     const snapshot = createSeatSnapshot(game, 'safe', undefined, { forSeat: 1, reseed: 'sandbox' });
     const sandbox = new SafeGame(snapshot.gameOptions as GameOptions);
     sandbox.loadSerializedState(snapshotTree(snapshot));

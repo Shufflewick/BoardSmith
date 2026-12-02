@@ -1,12 +1,3 @@
-/**
- * ONE TYPED PROP CONTRACT FOR A BOARD, SHARED BY BOTH SHELLS (#516).
- *
- * What a board component receives was written down three times, in GameShell's
- * template, in WorldShell's and in the docs, and none of them was a type a game
- * could import. These pin the exported types: what both shells give, what only
- * a table gives, what only a world gives, and that the functions each shell
- * builds its bound object with return exactly that type.
- */
 import { describe, it, expectTypeOf } from 'vitest';
 import type { BoardBaseProps, TableBoardProps, WorldBoardProps } from './index.js';
 import { tableBoardProps, worldBoardProps } from './board-props.js';

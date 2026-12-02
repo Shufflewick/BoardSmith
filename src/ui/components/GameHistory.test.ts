@@ -1,22 +1,11 @@
 // @vitest-environment jsdom
-/**
- * GameHistory — DEV-06 coverage
- *
- * Behaviors under test:
- *   1. (un-clear) clearHistory() does not re-add pre-clear messages when
- *      new messages arrive (the silent un-clear bug — GameHistory.vue watcher).
- *   2. (read-only) Sidebar mode renders no Copy or Clear button.
- *   3. (copy) copyHistory() writes the formatted message lines to the clipboard.
- */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import GameHistory from './GameHistory.vue';
 
-// ---------------------------------------------------------------------------
-// Clipboard mock — jsdom does not provide navigator.clipboard by default.
-// ---------------------------------------------------------------------------
+// jsdom does not provide navigator.clipboard.
 let writeTextMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -28,8 +17,6 @@ beforeEach(() => {
   });
 });
 
-// ---------------------------------------------------------------------------
-
 describe('GameHistory', () => {
 
   describe('un-clear fix (DEV-06)', () => {
@@ -37,34 +24,20 @@ describe('GameHistory', () => {
       const wrapper = mount(GameHistory, {
         props: { messages: ['a', 'b'] },
       });
-      // Watcher fires immediately — two messages should be present.
       await nextTick();
       expect(wrapper.findAll('.message')).toHaveLength(2);
 
-      // Clear via the exposed method.
       (wrapper.vm as any).clearHistory();
       await nextTick();
       expect(wrapper.findAll('.message')).toHaveLength(0);
 
-      // A genuinely new message arrives after the clear.
       await wrapper.setProps({ messages: ['a', 'b', 'c'] });
       await nextTick();
 
-      // Only 'c' should appear — 'a' and 'b' must NOT be re-added.
       expect(wrapper.findAll('.message')).toHaveLength(1);
     });
   });
 
-  /**
-   * #272: THE LOG IS THE LIST IT IS GIVEN, NOT EVERYTHING IT HAS EVER SEEN.
-   *
-   * The drawn log is built by appending each new source entry, which is right
-   * for the only thing a log usually does -- grow. It made the component an
-   * ACCUMULATOR though, and a list that is not an extension of what is already
-   * drawn has nowhere to go: a seat switch hands both shells a different seat's
-   * log, and every line of the seat that left stayed on screen until the page
-   * was reloaded. That is the false leak report #272 is about.
-   */
   describe('a source list that is not an append', () => {
     it('redraws from a shorter list, so a log that emptied is empty', async () => {
       const wrapper = mount(GameHistory, { props: { messages: ['a', 'b'] } });
@@ -89,7 +62,6 @@ describe('GameHistory', () => {
       expect(lines[0]).toContain('Nobody has been made on this seat.');
     });
 
-    // #748: every push is a new list, so a deep watch only re-read the whole log.
     it('appends a new line without re-reading the lines already drawn', async () => {
       let firstLineReads = 0;
       const first = { type: 'action' } as { text: string; type: string };
@@ -119,10 +91,6 @@ describe('GameHistory', () => {
     });
   });
 
-  /**
-   * #903: a game that calls `pruneMessages` sends a sliding window, with
-   * `messageOffset` saying which of the seat's lines comes first.
-   */
   describe('a pruned log (#903)', () => {
     afterEach(() => vi.useRealTimers());
 
@@ -168,7 +136,6 @@ describe('GameHistory', () => {
     });
 
     it('shows only the new window when a trim passed every line already drawn', async () => {
-      // A backgrounded tab catching up after several trims.
       const wrapper = mount(GameHistory, { props: { messages: ['a', 'b', 'c'], messageOffset: 0 } });
       await nextTick();
 
@@ -178,8 +145,6 @@ describe('GameHistory', () => {
       expect(wrapper.findAll('.message .text').map((line) => line.text())).toEqual(['x', 'y', 'z']);
     });
   });
-
-  // -------------------------------------------------------------------------
 
   describe('log header', () => {
     it('has a copy-log button but no clear button (clear lives in DebugPanel)', () => {
@@ -197,8 +162,6 @@ describe('GameHistory', () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-
   describe('copyHistory (exposed)', () => {
     it('calls navigator.clipboard.writeText with the formatted history lines', async () => {
       const wrapper = mount(GameHistory, {
@@ -206,7 +169,6 @@ describe('GameHistory', () => {
       });
       await nextTick();
 
-      // Call the exposed method.
       await (wrapper.vm as any).copyHistory();
 
       expect(writeTextMock).toHaveBeenCalledOnce();
@@ -216,21 +178,10 @@ describe('GameHistory', () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Embedded-clipboard coverage.
-  //
-  // On the platform this component runs inside a CROSS-ORIGIN iframe, where
-  // WebKit refuses navigator.clipboard outright ("NotAllowedError: The request
-  // is not allowed by the user agent or the platform in the current context")
-  // and ignores the host's allow="clipboard-write" — it does not implement
-  // Permissions Policy delegation for the clipboard. The synchronous
-  // execCommand path is not permission-gated, so it must be tried FIRST, while
-  // the click's user activation is still live.
-  // -------------------------------------------------------------------------
+  // WebKit refuses navigator.clipboard in a cross-origin iframe, so execCommand is tried first.
 
   describe('clipboard fallbacks', () => {
-    // jsdom ships no execCommand, so each test installs its own and removes it
-    // again — a leaked stub would silently change the path other tests take.
+    // jsdom has no execCommand; each test installs its own, and a leaked stub would change other tests' path.
     afterEach(() => {
       delete (document as unknown as { execCommand?: unknown }).execCommand;
     });
@@ -249,7 +200,6 @@ describe('GameHistory', () => {
       await (wrapper.vm as any).copyHistory();
 
       expect(exec).toHaveBeenCalledWith('copy');
-      // The async API is what WebKit rejects — it must not be needed at all.
       expect(writeTextMock).not.toHaveBeenCalled();
       expect(wrapper.find('.history-copy').attributes('title')).toBe('Copied!');
     });
@@ -276,7 +226,6 @@ describe('GameHistory', () => {
       await (wrapper.vm as any).copyHistory();
       await nextTick();
 
-      // The reported bug was a button that did nothing at all on failure.
       const button = wrapper.find('.history-copy');
       expect(button.classes()).toContain('history-copy--failed');
       expect(button.attributes('title')).toContain('Copy failed');
@@ -303,7 +252,6 @@ describe('per-line type reaches the DOM (#21)', () => {
     expect(entries).toHaveLength(2);
     expect(entries[0].classes()).toContain('log-type-notice');
     expect(entries[1].classes()).toContain('log-type-alert');
-    // Two lines that used to render identically now do not.
     expect(entries[0].classes()).not.toContain('log-type-alert');
   });
 
@@ -332,20 +280,6 @@ describe('per-line type reaches the DOM (#21)', () => {
   });
 });
 
-/**
- * THE LINE IS THE CONTRACT, NOT THE CONTAINER.
- *
- * This component's root promises `data-testid="bs-log"` and keeps it, but
- * everything inside it was private markup: a `<div class="message">` with no
- * per-line hook and no list element. ShufflewickPub's world e2e reader asked
- * `bs-log` for `li`, got `[]` for every world on both hosts always, and a
- * spec's NEGATIVE assertion ("the garden never hears the cellar") was satisfied
- * by that same empty array — half a claim proven by nothing.
- *
- * A class is a styling handle and restyling is free; a `data-testid` is a
- * promise. So the line carries one, and a reader outside this repo can name a
- * line without reading this file.
- */
 describe('a log line is nameable from outside', () => {
   it('marks every line with the shell-stable bs-log-line testid', async () => {
     const wrapper = mount(GameHistory, {

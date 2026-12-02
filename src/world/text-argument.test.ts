@@ -1,14 +1,3 @@
-/**
- * #394, ACROSS THE WORLD BUILDER: WHAT A PLAYER TYPES IS JUDGED BEFORE IT IS STORED.
- *
- * World text (gossip, mail, shouts) lives in a partition for months, and a
- * partition is refused on the UTF-8 bytes of its JSON. So the rule is proved
- * here on the whole road a world game's text travels, through `TestWorld`:
- * the forwarding `enterText`, the offer a host ships, and a command the world
- * runs and stores. The issue's own reproduction is the first case:
- * `.enterText('message', { maxLength: 200 })` took 200 x U+0001 and stored
- * about 1,200 bytes.
- */
 import { describe, expect, it } from 'vitest';
 import { Game, Player, Space, type GameOptions } from '../engine/index.js';
 import { worldAction, type WorldDefinition } from './index.js';
@@ -64,7 +53,6 @@ function commons() {
   return { gameClass: Commons, gameType: 'commons', displayName: 'Commons', world };
 }
 
-/** What the command was refused with, or null when it ran. */
 async function refusalOf(sent: Promise<void>): Promise<string | null> {
   return sent.then(
     () => null,
@@ -72,7 +60,6 @@ async function refusalOf(sent: Promise<void>): Promise<string | null> {
   );
 }
 
-/** The notice on the board, as the seat's view shows it. */
 async function notice(world: Awaited<ReturnType<typeof createTestWorld>>): Promise<string> {
   const found = JSON.stringify((await world.getPlayerView(1)).state).match(/"notice":("(?:[^"\\]|\\.)*")/);
   return found ? (JSON.parse(found[1]!) as string) : '';

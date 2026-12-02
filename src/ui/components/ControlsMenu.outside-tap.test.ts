@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A touch-only tap outside the open controls menu closes it (#1607). A touch
- * sends no mouse events when a pointerdown handler cancels them, as drag does.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import ControlsMenu from './ControlsMenu.vue';

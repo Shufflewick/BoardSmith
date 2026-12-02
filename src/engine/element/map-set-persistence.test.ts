@@ -9,16 +9,6 @@ import {
 import type { GameOptions } from '../index.js';
 import { serializedRoundTrip } from './serialized-round-trip.test-helper.js';
 
-/**
- * Map / Set persistence across a snapshot round-trip.
- *
- * Map and Set are not plain objects: Object.entries() returns [] for them, so the
- * attribute serializer used to flatten them to {} — losing every entry AND their
- * methods (.set/.has/.add). Restored state would carry a truthy {} that defeated
- * `if (!x) x = new Map()` guards, then throw "x.set is not a function" (a
- * duel `retreatDecisions` lockup). These tests prove Map/Set now round-trip as
- * real Map/Set, including element references stored inside them.
- */
 async function createTestGame<G extends Game>(GameClass: new (o: GameOptions) => G): Promise<G> {
   return new GameClass({ playerCount: 2, playerNames: ['P1', 'P2'] }).ready();
 }
@@ -41,7 +31,6 @@ describe('Map/Set persistence', () => {
     expect(restored.decisions).toBeInstanceOf(Map);
     expect(restored.decisions.get('1')).toEqual({ action: 'continue' });
     expect(restored.decisions.has('2')).toBe(true);
-    // The exact regression: .set must still be callable after restore.
     expect(() => restored.decisions.set('3', { action: 'continue' })).not.toThrow();
     expect(restored.decisions.size).toBe(3);
   });
@@ -93,7 +82,6 @@ describe('Map/Set persistence', () => {
     expect(restored.byId).toBeInstanceOf(Map);
     const tok = restored.byId.get('tok');
     expect(tok).toBeInstanceOf(Token);
-    // Same live element as the one in the tree, not a copy.
     expect(tok).toBe(restored.bag.all(Token)[0]);
   });
 
@@ -106,19 +94,11 @@ describe('Map/Set persistence', () => {
 
     const restored = await serializedRoundTrip(game, LootGame);
 
-    // The field must still be the live view onto settings, not the `{}` the
-    // attribute bag used to carry back over it.
     expect(restored.pendingLoot).toBeInstanceOf(PersistentMap);
     expect(restored.pendingLoot.get('room1')).toEqual(['gold']);
     restored.pendingLoot.set('room2', ['silver']);
     expect(restored.settings.pendingLoot).toEqual({ room1: ['gold'], room2: ['silver'] });
   });
-  // #149: `PersistentMap` stringified every key on the way in (`String(key)`)
-  // and asserted them back to `K` on the way out with `k as unknown as K`. A
-  // map declared `persistentMap<number, number>` therefore handed back `'1'`
-  // typed `number`, so `key + 1` produced `'11'` and a `Map<number, …>` lookup
-  // against the iterated key missed. `K` is now constrained to `string`, which
-  // is what a JSON object key actually is.
   it('hands back exactly the keys it was given, through every iteration path (#149)', () => {
     class KeyedGame extends Game<KeyedGame, Player> {
       bySeat = this.persistentMap<string, number>('bySeat');
@@ -143,8 +123,7 @@ describe('Map/Set persistence', () => {
 
   it('refuses a non-string key type at compile time (#149)', () => {
     class NumericKeyGame extends Game<NumericKeyGame, Player> {
-      // A JSON object key is a string, so a number-keyed persistentMap cannot
-      // round-trip. It must not compile rather than lie about the key type.
+      // A JSON object key is a string, so a number-keyed persistentMap cannot round-trip.
       // @ts-expect-error - K is constrained to string
       bySeat = this.persistentMap<number, number>('bySeat');
     }

@@ -4,10 +4,6 @@ import { createSeatSnapshot } from './index.js';
 import { GameRunner } from './runner.js';
 import { TestGame } from '../testing/test-game.js';
 
-// #1128: performAction encoded a submission for history before the action's
-// condition and its picks were checked, running choice callbacks on picks
-// nobody had checked and on attributes a false condition guards, and threw.
-
 const catalog: Record<string, string[]> = { Scuttlers: ['Drill'] };
 let trace: string[] = [];
 
@@ -47,7 +43,6 @@ class PurchaseGame extends Game<PurchaseGame, Buyer> {
           ctx.player.owned = [...ctx.player.owned, technology as string];
           return { success: true };
         }),
-      // The comment's case: the first pick's own labels read the guarded field.
       Action.create<PurchaseGame>('sell')
         .condition(ownershipKnown)
         .chooseFrom('pack', {
@@ -84,7 +79,6 @@ function seatTwoCopy(): GameRunner<PurchaseGame> {
   return GameRunner.fromSnapshot(snapshot, PurchaseGame);
 }
 
-/** performAction's result, with the trace of callbacks it ran and whether it left the game and its history as they were. */
 function perform(target: GameRunner<PurchaseGame>, action: string, args: Record<string, unknown>) {
   const state = () => JSON.stringify([target.game.toJSON(), target.actionHistory]);
   const before = state();
@@ -150,7 +144,6 @@ describe('history is encoded only for a submission its checks accept (#1128)', (
   });
 });
 
-/** Crates in a yard: `stow` picks two and carries the first to the shed, moving the second up the yard, then the second. */
 class Crate extends Piece<StowGame> {}
 
 class StowGame extends Game<StowGame, Player> {
@@ -163,7 +156,6 @@ class StowGame extends Game<StowGame, Player> {
     this.shed = this.create(Space, 'shed');
     this.yard.create(Crate, 'first');
     this.yard.create(Crate, 'second');
-    // Left in the yard, so stow is still offered after the move.
     this.yard.create(Crate, 'third');
     this.registerAction(
       Action.create<StowGame>('stow')

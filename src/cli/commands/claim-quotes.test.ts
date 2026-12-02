@@ -8,14 +8,6 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { spawnCli } from '../spawn-cli.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
-/**
- * `claim-quote-check` is issue #289's code gate: every `## Interpretation` claim carries the exact
- * source passage it rests on and where that passage lives, and the passage must actually be there.
- * A claim the source does not back is not a claim at all; it is an open question for the ask step,
- * and it must show where the agent looked. Both rulebook-sourced and code-sourced projects are
- * covered, because a rulebook section and a line range in archived code are cited differently.
- */
-
 let project: string;
 
 const RULEBOOK_SLICE = `# Combat
@@ -73,7 +65,6 @@ none — no hidden information in this chunk
   );
 }
 
-/** Writes the Interpretation, runs the check, and returns its refusals. */
 async function refusalsFor(interpretation: string): Promise<string[]> {
   await writeChunk(interpretation);
   return (await checkClaimQuotes(project, 'combat')).refusals;
@@ -349,12 +340,6 @@ describe('checkClaimQuotes: code-sourced claims', () => {
   });
 });
 
-/**
- * #426: a claim written at investigate often quotes the code the chunk is about to replace. After
- * build replaces it the quote is no longer at its location, and there is no honest new location.
- * `path@<commit>:N-M` cites the file as it was in a commit of the chunk's history (its base commit
- * or one of its own `chunk-<slug>/` commits), read from git.
- */
 describe('checkClaimQuotes: code as it was in a commit of the chunk (#426)', () => {
   function git(...args: string[]): string {
     return execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: project, encoding: 'utf8' }).trim();
@@ -370,7 +355,6 @@ describe('checkClaimQuotes: code as it was in a commit of the chunk (#426)', () 
    > if (winner === null) return lost;
    Source: ${source}`;
 
-  /** A chunk whose build replaced the quoted line: its commits, and the check's refusals for `source`. */
   async function builtChunk(source: (c: Record<'unrelated' | 'base' | 'investigate', string>) => string): Promise<string[]> {
     git('init', '-q');
     await write('src/rules/damage.ts', before);
@@ -538,8 +522,7 @@ describe('claimQuoteCheckCommand', () => {
 describe('claim-quote-check through the real CLI entry point', () => {
   vi.setConfig({ testTimeout: 60_000 });
 
-  // One spawn: the refusal is what has to survive the real entry point. The exit-0 path is the
-  // same command function, and the in-process tests above prove it (#340).
+  // One spawn: the refusal must survive the real entry point; in-process tests cover the exit-0 path (#340).
   it('is registered and exits 1 on an unquoted claim', async () => {
     await writeChunk(`1. **Ties go against combatant 1.**`);
     const refused = await spawnCli(['claim-quote-check', 'combat', '--project', project]);
@@ -554,7 +537,6 @@ describe('the CHUNK.md template', () => {
     await write('design/chunks/combat/CHUNK.md', template);
     const refusals = (await checkClaimQuotes(project, 'combat')).refusals;
     expect(refusals).toHaveLength(1);
-    // The unfilled placeholder is not a claim (#402), so the section has nothing in it yet.
     expect(refusals[0]).toMatch(/no claims and no open questions/);
   });
 });

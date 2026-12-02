@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { GLOBAL_SETUP_MARK, readReach } from './test-step-reach.js';
 
-/** A record folder holding `records`, each a test file's project path and the project paths its worker loaded. */
 async function reachOf(records: Record<string, string[]>, testFiles: string[], marks: string[] = []) {
   const root = tempTree('bs-reach-');
   const project = join(root, 'game');

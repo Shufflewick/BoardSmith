@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE GAME-OVER CARD STAYS OVER THE VISIBLE BOARD WHEN THE BOARD SCROLLS (#1068).
- *
- * A board wider than its region scrolls inside `.boardregion`. The game-over
- * scrim used to be a child of that scroller, so it was sized to the scroller's
- * client box and moved with the board's content: on a phone, once the player
- * had scrolled the board sideways, the card ended the game cut off on the left
- * or off screen entirely. Hex's Auto UI at 390px is where it was seen.
- *
- * Served from `boardsmith init`'s table sample at 390px. Zooming the board to
- * the slider's maximum makes it wider than the region, the way Hex's board is
- * at its smallest zoom; the board is scrolled to its right edge, the game is
- * played to its end through the Action Panel, and the card must then be
- * centred on the visible board and wholly inside it.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/gameover-scrolled-board-browser.mjs`; a missing Chromium says to
- * run `boardsmith install-browser`.
- */
 import {
   assert, check, openTableSample, playTableSampleToTheEnd, runBrowserRegression, summarise,
 } from './browser-harness.mjs';

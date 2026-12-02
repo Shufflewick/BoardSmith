@@ -8,7 +8,6 @@ import {
 } from '../index.js';
 import type { AnimationEvent } from '../index.js';
 
-// Test classes
 class TestGame extends Game<TestGame, Player> {}
 
 class Token extends Piece<TestGame> {
@@ -55,8 +54,7 @@ describe('animate - pure data events', () => {
   });
 
   it('carries no timestamp — ordering is the monotonic id, not a clock (#54)', () => {
-    // A clock reading in engine-owned state makes two runs of the same seed
-    // produce byte-different output. `id` is the ordering key, and it always was.
+    // A clock reading in engine state would make two runs of one seed differ; `id` is the ordering key.
     game.animate('score', { points: 10 });
     game.animate('score', { points: 20 });
 
@@ -123,7 +121,6 @@ describe('animate - callback', () => {
       });
     }).toThrow('Callback failed');
 
-    // The event was emitted before the callback ran, so it is still buffered.
     expect(game.pendingAnimationEvents).toHaveLength(1);
   });
 });
@@ -140,7 +137,6 @@ describe('animate - no command record (#499)', () => {
 
     expect(game.pendingAnimationEvents).toHaveLength(1);
     expect(game.pendingAnimationEvents[0].type).toBe('x');
-    // The command undo system is gone: nothing records or rolls back commands.
     // @ts-expect-error Game has no execute() (#499)
     expect(game.execute).toBeUndefined();
     // @ts-expect-error Game has no commandHistory (#499)
@@ -183,15 +179,12 @@ describe('animate - buffer lifecycle', () => {
   });
 
   it('should clear buffer at start of performAction', () => {
-    // Emit event directly
     game.animate('oldEvent', { stale: true });
     expect(game.pendingAnimationEvents).toHaveLength(1);
 
-    // Register an action that does NOT call animate
     const action = Action.create('doNothing').execute(() => {});
     game.registerAction(action);
 
-    // Performing an action clears the buffer
     game.performAction('doNothing', game.getPlayer(1)!, {});
 
     expect(game.pendingAnimationEvents).toHaveLength(0);
@@ -217,11 +210,9 @@ describe('animate - buffer lifecycle', () => {
   });
 
   it('should only contain events from the current action after performAction', () => {
-    // Emit a stale event
     game.animate('stale', { old: true });
     expect(game.pendingAnimationEvents).toHaveLength(1);
 
-    // Register an action that emits a new event
     const action = Action.create('attack').execute((_args, ctx) => {
       ctx.game.animate('combat', { fresh: true });
     });
@@ -236,7 +227,6 @@ describe('animate - buffer lifecycle', () => {
   });
 
   it('should replace previous events when a second action executes', () => {
-    // First action emits events
     const action1 = Action.create('firstAction').execute((_args, ctx) => {
       ctx.game.animate('first', { order: 1 });
     });
@@ -246,7 +236,6 @@ describe('animate - buffer lifecycle', () => {
     expect(game.pendingAnimationEvents).toHaveLength(1);
     expect(game.pendingAnimationEvents[0].type).toBe('first');
 
-    // Second action replaces the buffer
     const action2 = Action.create('secondAction').execute((_args, ctx) => {
       ctx.game.animate('second', { order: 2 });
       ctx.game.animate('bonus', { order: 3 });
@@ -261,11 +250,9 @@ describe('animate - buffer lifecycle', () => {
   });
 
   it('should persist events emitted outside performAction until next performAction clears them', () => {
-    // Emit directly (not inside an action)
     game.animate('direct', { value: 42 });
     expect(game.pendingAnimationEvents).toHaveLength(1);
 
-    // Events persist -- they are not auto-cleared
     expect(game.pendingAnimationEvents).toHaveLength(1);
     expect(game.pendingAnimationEvents[0].type).toBe('direct');
   });

@@ -8,35 +8,12 @@ import {
 import type { GameOptions } from '../index.js';
 import { serializedRoundTrip } from './serialized-round-trip.test-helper.js';
 
-// ============================================
-// Test Utilities
-// ============================================
-
-/**
- * Array state persistence across HMR.
- *
- * Declared array properties on a Game (or Player) are persisted exclusively
- * through the single toJSON attribute path - there is no dev-only Proxy and no
- * parallel `settings.__autoSync_*` shadow copy (see F3). These tests prove that
- * plain arrays survive a serialize/restore round-trip purely via toJSON,
- * with identical runtime identity (a plain Array) in every environment.
- */
-
-/**
- * Create a test game instance with given game class.
- * Waits for the post-construction volatile-state scan to complete.
- */
 async function createTestGame<G extends Game>(
   GameClass: new (options: GameOptions) => G
 ): Promise<G> {
   const game = new GameClass({ playerCount: 2, playerNames: ['P1', 'P2'] });
-  // Wait for post-construction initialization (e.g. the HMR volatile-state scan)
   return game.ready();
 }
-
-// ============================================
-// Test Element Classes
-// ============================================
 
 class Die extends Piece<TestGame> {
   sides: number = 6;
@@ -50,20 +27,11 @@ class Card extends Piece<TestGame> {
 
 class TestBoard extends Space<TestGame> {}
 
-// ============================================
-// Test Game Classes
-// ============================================
-
-// Basic game for most tests
 class TestGame extends Game<TestGame, Player> {
   setup() {
     this.registerElements([TestBoard, Die, Card]);
   }
 }
-
-// ============================================
-// TESTS
-// ============================================
 
 describe('Array persistence: Primitive Arrays', () => {
   it('number array survives HMR', async () => {
@@ -161,19 +129,19 @@ describe('Array persistence: All Mutation Methods', () => {
   });
 
   it('splice() remove persists', async () => {
-    game.items.splice(1, 2); // Remove 2 items starting at index 1
+    game.items.splice(1, 2);
     const restored = await serializedRoundTrip(game, MutationGame);
     expect(restored.items).toEqual([1, 4, 5]);
   });
 
   it('splice() insert persists', async () => {
-    game.items.splice(2, 0, 99, 98); // Insert at index 2
+    game.items.splice(2, 0, 99, 98);
     const restored = await serializedRoundTrip(game, MutationGame);
     expect(restored.items).toEqual([1, 2, 99, 98, 3, 4, 5]);
   });
 
   it('splice() replace persists', async () => {
-    game.items.splice(1, 2, 99); // Replace 2 items with 1
+    game.items.splice(1, 2, 99);
     const restored = await serializedRoundTrip(game, MutationGame);
     expect(restored.items).toEqual([1, 99, 4, 5]);
   });
@@ -198,7 +166,7 @@ describe('Array persistence: All Mutation Methods', () => {
   });
 
   it('copyWithin() persists', async () => {
-    game.items.copyWithin(0, 3); // Copy [4,5] to start
+    game.items.copyWithin(0, 3);
     const restored = await serializedRoundTrip(game, MutationGame);
     expect(restored.items).toEqual([4, 5, 3, 4, 5]);
   });
@@ -221,7 +189,7 @@ describe('Array persistence: Index Assignment', () => {
       items: number[] = [];
     }
     const game = await createTestGame(SparseGame);
-    game.items[5] = 100; // Creates sparse array
+    game.items[5] = 100;
 
     const restored = await serializedRoundTrip(game, SparseGame);
     expect(restored.items[5]).toBe(100);
@@ -295,7 +263,7 @@ describe('Array persistence: Object Arrays', () => {
     }
     const game = await createTestGame(MutateNestedGame);
     game.playerData.push({ name: 'Alice', score: 100 });
-    game.playerData[0].score = 150; // Mutate nested object
+    game.playerData[0].score = 150;
 
     const restored = await serializedRoundTrip(game, MutateNestedGame);
     expect(restored.playerData[0].score).toBe(150);
@@ -303,11 +271,6 @@ describe('Array persistence: Object Arrays', () => {
 });
 
 describe('Array persistence: Element references in arrays', () => {
-  // F3: there is no special-case element-array rejection. An array of element
-  // references is serialized like any other attribute - each element becomes a
-  // stable ref via toJSON and resolves back to the SAME live tree element on
-  // restore. (Owning the elements is still done via the tree; the array just
-  // holds references into it.)
   it('element references in a game array round-trip to the same live elements', async () => {
     class DiceGame extends Game<DiceGame, Player> {
       bag!: TestBoard;
@@ -326,17 +289,12 @@ describe('Array persistence: Element references in arrays', () => {
 
     expect(restored.dice).toHaveLength(2);
     expect(restored.dice[0]).toBeInstanceOf(Die);
-    // The array holds the very same elements that live in the tree, not copies.
     expect(restored.dice[0]).toBe(restored.bag.all(Die)[0]);
     expect(restored.dice[1]).toBe(restored.bag.all(Die)[1]);
   });
 });
 
 describe('Array persistence: Non-serializable values fail loud at serialization', () => {
-  // F3: validation happens in the single toJSON serialization path (fail fast,
-  // fail loud), not in a dev-only mutation Proxy. A circular reference cannot be
-  // represented as JSON, so capturing state throws an actionable error naming
-  // the offending property path.
   it('a circular reference in an array throws at capture (toJSON) time', async () => {
     class CircularGame extends Game<CircularGame, Player> {
       items: object[] = [];
@@ -373,7 +331,7 @@ describe('Array persistence: Multiple Arrays', () => {
       items: number[] = [];
     }
     const game = await createTestGame(ReassignGame);
-    game.items = [1, 2, 3]; // Full reassignment
+    game.items = [1, 2, 3];
 
     const restored = await serializedRoundTrip(game, ReassignGame);
     expect(restored.items).toEqual([1, 2, 3]);
@@ -398,7 +356,6 @@ describe('Array persistence: Edge Cases', () => {
       items: number[] = [];
     }
     const game = await createTestGame(EmptyGame);
-    // Don't add anything
 
     const restored = await serializedRoundTrip(game, EmptyGame);
     expect(restored.items).toEqual([]);
@@ -441,7 +398,6 @@ describe('Array persistence: Edge Cases', () => {
     }
 
     const restored = await serializedRoundTrip(game, RapidGame);
-    // Should have 100 items, each i*2
     expect(restored.items.length).toBe(100);
   });
 

@@ -1,15 +1,3 @@
-/**
- * #258, ACROSS THE WORLD BUILDER: A PRE-FILLED, LABELLED NUMBER REACHES AN OFFER.
- *
- * The ticket is reported against `src/world/action.ts`'s forwarding
- * `enterNumber`, and the forwarding version is where a declaration can silently
- * lose a field: it names every option it passes through, so an option it has
- * never heard of is dropped without a word. The engine's own unit tests
- * (`src/engine/action/number-prefill.test.ts`) prove the builder and the pick
- * metadata; this one proves the whole path a world game actually travels --
- * declaration, forwarding, the read-only offer enumeration, and the JSON a host
- * ships -- because that is the boundary the report was made from.
- */
 import { describe, expect, it } from "vitest";
 import { Game, Player, Space } from "../engine/index.js";
 import type { ElementJSON, GameOptions } from "../engine/index.js";
@@ -20,7 +8,6 @@ import { MapStore, offerStamp } from "./stored-world.test-helper.js";
 import { TEST_WORLD_ELEMENT_ID_KEY } from "../engine/element/world-element-id-key.test-helper.js";
 
 class Citizen extends Space<CensusGame> {
-  /** What the seat last told the census, and the reason a default is not a lie. */
   age = 0;
 }
 
@@ -39,7 +26,6 @@ class CensusGame extends Game<CensusGame, Player> {
 
 const CENSUS = "census:1";
 
-/** The ticket's own bands, so what is asserted is what was asked for. */
 function lifeStage(age: number): string {
   if (age <= 20) return "barely grown";
   if (age <= 30) return "young";
@@ -79,7 +65,6 @@ function genesis(): Map<string, StoredPartition> {
 
 const STAMP = offerStamp(1_700_000_000_000);
 
-/** What a host stamps a command with, matching the offer above. */
 const COMMAND_STAMP = {
   now: STAMP.now,
   allowance: { unkeyed: 0, keys: [], worldPending: 0 },
@@ -101,7 +86,6 @@ async function warmEngine(): Promise<BoardSmithWorldEngine> {
   return engine;
 }
 
-/** The pick, through the wire and back, which is the only form a panel sees. */
 async function wiredAgePick(): Promise<Record<string, unknown>> {
   const engine = await warmEngine();
   const [offer] = await engine.offersFor("player-a", STAMP);

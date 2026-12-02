@@ -1,28 +1,10 @@
 // @vitest-environment jsdom
-/**
- * The compact log toggle says there is something behind it (#22).
- *
- * Below the compact breakpoint the players panel and the log collapse behind a
- * single icon-only chevron. It rendered identically whether the log held zero
- * entries or two hundred, and identically whether they were new since the
- * player last opened it — so a player who takes damage at a round boundary sees
- * their health fall with no on-screen cue that an explanation exists.
- *
- * These test the derivation, which is the part with the rules in it: the count
- * comes from the log the shell already renders, and "read" means the player had
- * the panel open.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { nextTick } from 'vue';
 import PlayShell from './PlayShell.vue';
 import GameHistory from './GameHistory.vue';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';
 
-/**
- * Mirrors GameShell's unread derivation. Kept beside the component in the same
- * canary style as GameShell.join-fallthrough.test.ts — if the shell changes the
- * rule, this mirror must receive the same change.
- */
 function unreadCount(messageCount: number, watermark: number): number {
   return Math.max(0, messageCount - watermark);
 }
@@ -46,7 +28,6 @@ describe('unread count', () => {
   });
 
   it('never goes negative when history is rewound below the watermark', () => {
-    // Undo and time-travel both shorten the log the shell renders.
     expect(unreadCount(4, 210)).toBe(0);
   });
 });
@@ -65,11 +46,6 @@ describe('toggle label', () => {
   });
 });
 
-/**
- * The REAL shell, fed a game that prunes its log (#903): `messageOffset` is the
- * seat's line number of its first line, so the count is of lines, not of the
- * window's length, which stops growing at the cap.
- */
 describe('unread count on the mounted shell (#903)', () => {
   afterEach(leaveIframe);
 

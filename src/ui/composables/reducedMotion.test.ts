@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * ONE REDUCED-MOTION SETTING: THE DEVICE'S, OR THE PLAYER'S OWN (#1442).
- *
- * `prefersReducedMotion` is on when the device asks for less motion or the
- * player turned on Reduce motion in the controls menu, and the shells mirror
- * it as a class on `<html>` that every reduced-motion CSS rule keys on.
- */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { effectScope, nextTick } from 'vue';
 

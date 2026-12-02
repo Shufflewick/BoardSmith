@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Game, Action, sequence, actionStep, ifThen, switchOn, type GameOptions, type FlowNode } from '../index.js';
 
-/**
- * #777: a save made inside a branch the current rules no longer have must be
- * refused on restore. Before the fix the restored stack kept the `switch`/`if`
- * frame on top, `resume` skipped its allow-list check, and any action ran.
- */
 type Rules = 'old' | 'new';
 
 class BranchGame extends Game<BranchGame> {
@@ -125,7 +120,6 @@ class CaseGame extends Game<CaseGame> {
   }
 }
 
-/** Saves inside the switch under `savedUnder`, then starts a game under `rules` to restore it into. */
 function restoreUnder(rules: CaseRules, savedUnder: CaseRules = 'unchanged') {
   CaseGame.rules = savedUnder;
   const live = new CaseGame({ playerCount: 1, seed: 's' });
@@ -133,7 +127,7 @@ function restoreUnder(rules: CaseRules, savedUnder: CaseRules = 'unchanged') {
   live.continueFlow('a', {}, 1);
   expect(live.getFlowDebugInfo().step).toBe(savedUnder === 'with-default' ? 'case-default' : 'case-two');
   const saved = live.getFlowState()!;
-  // What a save from before #966 also held for case "two": its position among the cases, which must never be read.
+  // Planted as a pre-#966 save held it: the case's index, which restore must never read.
   saved.position.frameData!.__frame_1.branchIndex = 1;
 
   CaseGame.rules = rules;

@@ -4,13 +4,6 @@ import { executeOp, type GameDefinitionLike, type GamePreset } from '../../sessi
 import { MultiplayerHost, type HostOutbound } from './multiplayer-host.js';
 import { pageFrames } from './page-frames.test-helper.js';
 
-/**
- * D16/DEVHOST-04: a game's declared color palette must reach each seat's
- * `color` in the `start` op's gameOptions — not the engine red/blue/green
- * default. This file is separate from multiplayer-host.test.ts (which other
- * 161-plans also touch) to stay file-disjoint (161-01-PLAN.md).
- */
-
 class PassGame extends Game<PassGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -33,7 +26,6 @@ const def = {
 
 describe('MultiplayerHost — declared color palette reaches per-seat color (D16/DEVHOST-04)', () => {
   it('threads an explicit colorPalette into the start op playerOptions[seat].color (characterization: host already threads it)', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
     const host = new MultiplayerHost({
@@ -60,7 +52,6 @@ describe('MultiplayerHost — declared color palette reaches per-seat color (D16
   });
 
   it('adversarial: a non-default hex reaches the per-seat color, proving the engine red/blue/green is not substituted', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
     const NON_DEFAULT_HEX = '#654321';
@@ -81,7 +72,6 @@ describe('MultiplayerHost — declared color palette reaches per-seat color (D16
 
     const playerOptions = startOptions?.playerOptions as Array<{ color?: string }> | undefined;
     expect(playerOptions?.[0].color).toBe(NON_DEFAULT_HEX);
-    // The engine's DEFAULT_COLOR_PALETTE first entry must NOT have been substituted.
     expect(playerOptions?.[0].color).not.toBe('red');
     expect(playerOptions?.[0].color).not.toBe('#e74c3c');
   });
@@ -104,10 +94,6 @@ describe('MultiplayerHost — declared color palette reaches per-seat color (D16
 
     await host.handleMessage('A', { type: 'hello' });
 
-    // The first browser is auto-seated on seat 1 and receives a game_state
-    // broadcast whose view carries the actual per-seat player.color — this is
-    // exactly what GameShell renders. Pre-fix the engine ignored the palette
-    // (constructor reads only options.colors) and assigned its red/blue default.
     const gameStates = pageFrames(sent, sent.find((s) => s.msg.type === 'game_state')!.clientId);
     expect(gameStates.length).toBeGreaterThan(0);
 
@@ -124,7 +110,6 @@ describe('MultiplayerHost — declared color palette reaches per-seat color (D16
 
 describe('MultiplayerHost — each declared player option\'s default reaches every seat (#1304)', () => {
   it('seeds every seat with the defaults beside its colour', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const host = new MultiplayerHost({
       playerCount: 2,
@@ -154,7 +139,6 @@ describe('MultiplayerHost — each declared player option\'s default reaches eve
 
 describe('MultiplayerHost — a player option named like a seat field does not replace it (#1304)', () => {
   it('keeps the host\'s name, isBot and botLevel in playerConfigs', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const host = new MultiplayerHost({
       playerCount: 2,

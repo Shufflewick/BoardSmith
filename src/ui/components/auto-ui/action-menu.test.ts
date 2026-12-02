@@ -1,23 +1,3 @@
-/**
- * THE MENU IS DERIVED, AND IT IS NOT A GAME COMMAND (#228).
- *
- * A hierarchy of start buttons is arrangement, not rules. Everything in this
- * file is a pure function over the action metadata the panel was already
- * handed: nothing here can reach a controller, a socket or a game, which is
- * why "opening a menu cannot submit an order" is a fact about the types rather
- * than a behaviour somebody watched once.
- *
- * The two shapes that carry that guarantee:
- *
- *  - A GROUP NODE HAS NO ACTION NAME. `ActionMenuGroup` carries a label, a path
- *    and children; there is no field on it a `startAction(name)` call could be
- *    fed. Only `ActionMenuLeaf` carries the metadata, so the panel's group
- *    handler is incapable of naming an action even by mistake.
- *  - THE OPEN PATH IS RESOLVED, NEVER TRUSTED. `resolveMenuPath` answers with
- *    the longest prefix of a requested path that still exists, so a group that
- *    empties while somebody is standing in it lands them on its surviving
- *    parent rather than in a level that is no longer there.
- */
 import { describe, it, expect } from 'vitest';
 import {
   buildActionMenu,
@@ -33,14 +13,12 @@ import {
   type MenuItem,
 } from './action-menu.js';
 
-/** The subset of action metadata the menu model reads, and a name to tell actions apart by. */
 type Named = MenuItem & { name: string };
 
 function action(name: string, placement?: { group?: string[]; order?: number }): Named {
   return { name, ...placement };
 }
 
-/** A level, read as text: a group in brackets, an action by its name. */
 const labels = (nodes: readonly ActionMenuNode<Named>[]): string[] =>
   nodes.map((node) => (node.kind === 'group' ? `[${node.label}]` : node.item.name));
 
@@ -74,8 +52,6 @@ describe('buildActionMenu', () => {
 
     expect(labels(menu)).toEqual(['[More]']);
     const more = menu[0] as ActionMenuGroup<Named>;
-    // `Empire settings` first because `renamePlanet` named it before
-    // `skipMission` arrived: with no declared order, arrival decides.
     expect(labels(more.children)).toEqual(['[Empire settings]', 'skipMission']);
     const settings = more.children[0] as ActionMenuGroup<Named>;
     expect(settings.path).toEqual(['More', 'Empire settings']);
@@ -119,9 +95,6 @@ describe('buildActionMenu', () => {
   });
 
   it('cannot produce an empty group, because only the actions it was given build one', () => {
-    // The panel hands this function the AVAILABLE actions only, so a group
-    // whose every member went away is a group nothing names -- it is absent by
-    // construction rather than pruned by a rule that could be forgotten.
     const menu = buildActionMenu([action('build')]);
     expect(labels(menu)).toEqual(['build']);
     expect(menu.some((node) => node.kind === 'group')).toBe(false);

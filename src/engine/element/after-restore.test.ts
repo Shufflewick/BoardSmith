@@ -1,8 +1,3 @@
-/**
- * #1349: `afterRestore` runs on every element a restore rebuilds, once the
- * whole restored tree is decoded, so a game can re-apply a guard the stored
- * bytes cannot carry -- `Object.freeze` on a page it never edits in place.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -27,14 +22,12 @@ function deepFreeze<T>(value: T): T {
   return Object.freeze(value);
 }
 
-/** What each hook saw of the game around it (#1352). */
 const hookSaw: Array<{ random: string; flow: FlowState | undefined }> = [];
 
 class Page extends Space<PageGame> {
   data: PageData | null = null;
-  /** Another element, so the hook can show it sees the tree decoded. */
   next?: Page;
-  /** What `next.data` held when this element's hook ran; `_`-prefixed so it is not saved. */
+  // `_`-prefixed so it is not saved.
   _seenNextData?: unknown;
 
   protected override afterRestore(): void {

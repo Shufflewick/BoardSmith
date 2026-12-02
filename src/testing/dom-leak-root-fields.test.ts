@@ -1,20 +1,11 @@
 // @vitest-environment jsdom
-/**
- * `assertNoHiddenInfoLeak` on the Game root's top-level fields (#1064).
- *
- * The gate read only an element's `name` and `attributes`, so what `toJSON()`
- * adds beside them on the root (`settings` and the rest) never became a marker.
- * A seat's view drops another seat's `actionTempState` values from `settings`
- * (#716), and a game's `static playerView` may drop more, yet a board painting
- * either passed.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { Game, Player, Space, Action, actionStep, actionTempState, type ElementJSON, type GameOptions } from '../engine/index.js';
 import { TestGame } from './test-game.js';
 import { assertNoHiddenInfoLeak, preloadSeatRenderer } from './dom-leak.js';
 
-// #354: load the renderer's module graph while the file is collected.
+// Loads the renderer's module graph at collection, outside the first test's timeout (#354).
 await preloadSeatRenderer();
 
 class SettingsGame extends Game<SettingsGame, Player> {
@@ -73,7 +64,6 @@ class HandleGame extends Game<HandleGame, Player> {
   constructor(options: GameOptions) {
     super(options);
     this.sector = this.create(Space, 'sector');
-    // The pattern docs/common-pitfalls.md teaches: keep an element's id in temp state.
     actionTempState(this, this.getPlayer(2)!, 'explore').set('sectorId', this.sector.id);
     for (let i = 0; i < 100; i++) this.animateTo([2], 'peek', { card: 'PRIVATEPEEKXYZ' });
     this.animate('score', { points: 5 });

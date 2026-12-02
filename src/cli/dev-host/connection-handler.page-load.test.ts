@@ -1,17 +1,3 @@
-/**
- * #1041: A REQUEST ID BELONGS TO ONE PAGE LOAD.
- *
- * A page keeps its client id across reloads, and its game numbers requests
- * from `req-0` on every load. A reloaded page's `hello` can arrive before the
- * old socket closes, and the host routes by client id, so the answer to the
- * old page's `req-3` used to reach the new page, where it answered the new
- * page's own `req-3`. Each page load now names itself in `hello`, and a reply
- * is delivered only while the load that asked still holds the client's socket.
- * A socket that merely reconnects keeps its load, so its answers still arrive.
- *
- * Driven over real sockets through the handler `boardsmith dev` runs, into a
- * real `MultiplayerHost`.
- */
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { executeOp } from '../../session/index.js';
@@ -27,11 +13,6 @@ afterEach(async () => {
   for (const stop of stops.splice(0)) await stop();
 });
 
-/**
- * A dev host whose next action op waits until the test lets it finish. With
- * `reloading`, every message waits as a saved rules edit holds them, until
- * `drain` ends the reload and runs them in order (#379).
- */
 async function startHost(opts: { reloading?: boolean } = {}) {
   let reloading = opts.reloading ?? false;
   const pages = new Map<string, WebSocket>();
@@ -76,7 +57,6 @@ async function startHost(opts: { reloading?: boolean } = {}) {
     }),
   );
   stops.push(() => server.close());
-  /** Arm the hold; resolves `reached` once an action op is waiting in it. */
   const holdNextAction = () => {
     let release!: () => void;
     let reached!: () => void;
@@ -89,12 +69,10 @@ async function startHost(opts: { reloading?: boolean } = {}) {
 
 const inGame = (f: { type: string }) => f.type === 'init';
 
-/** Send a move as `requestId`; the host refuses it (no boundary key), which still answers it. */
 function sendMove(page: Page, requestId: string): void {
   page.send({ type: 'server_request', requestId, op: 'action', payload: { actionName: 'pass', args: {} } });
 }
 
-/** Resolves once every message `page` sent before now has been answered (a lobby round trip). */
 async function settled(page: Page): Promise<void> {
   const reply = page.next((f) => f.type === 'lobby' && f.requestId === 'settle');
   page.send({ type: 'getLobby', requestId: 'settle' });
@@ -112,13 +90,11 @@ describe('#1041: a request id belongs to one page load', () => {
     sendMove(oldPage, 'req-3');
     await atHold;
 
-    // The reload: the new page says hello before the old socket closes.
     const newPage = await openSocketPage(host.port, 'A', inGame, { loadId: 'load-2' });
     release();
     await settled(newPage);
     expect(answersTo(newPage, 'req-3')).toEqual([]);
 
-    // The new page's own req-3 is answered, once.
     const own = newPage.next((f) => f.type === 'server_response' && f.requestId === 'req-3');
     sendMove(newPage, 'req-3');
     await own;

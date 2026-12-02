@@ -1,11 +1,3 @@
-/**
- * The balance simulator benchmark (#556): its arguments, and one run end to end
- * at one game per player count, which checks the report's shape, not its times.
- *
- * The run is its own Node process, as the benchmark is meant to be run, and
- * happens while the file is collected, where no test timeout applies: it
- * scaffolds a project and bundles the rules eight times.
- */
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
@@ -14,10 +6,9 @@ import { parseArgs } from './args.mjs';
 
 const RUN = join(dirname(fileURLToPath(import.meta.url)), 'run.mjs');
 
-// A hang guard, so a bench that never ends fails this file instead of holding it open.
+// A hang guard, not a budget: a bench that never ends fails this file instead of holding it open.
 const ran = spawnSync(process.execPath, [RUN, '--games', '1'], { encoding: 'utf8', timeout: 300_000 });
 
-/** The table's rows: [policy, players, games]. */
 const rows = ran.stdout
   .split('\n')
   .filter((line) => /^\| (random|greedy) \|/.test(line))

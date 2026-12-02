@@ -1,15 +1,3 @@
-/**
- * A game's lobby-built constructor options (`playerConfigs`) reach every game
- * the live host rebuilds, including after the host itself is restored.
- *
- * A host hands `playerConfigs` to the game only on the `start` op (the dev host
- * and the platform build it from their lobby); every later op rebuilds the game
- * from the snapshot. So constructor-time logic that reads `playerConfigs` (a
- * role such as a sheriff, a per-seat bot flag) must find them in the
- * snapshot's own constructor options, or the rebuilt game silently diverges
- * from the one that started: after a process restart, and on every op.
- */
-
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, actionStep, loop, Action, type GameOptions } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
@@ -18,7 +6,6 @@ import { SnapshotSessionHost, type SnapshotSessionAdapters } from './snapshot-se
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import type { PlayerConfig } from './types.js';
 
-// What the most recently built game's constructor received.
 let capturedPlayerConfigs: PlayerConfig[] | undefined;
 
 class RestoreTestGame extends Game {
@@ -49,7 +36,6 @@ const playerConfigs: PlayerConfig[] = [
   { name: 'Charlie', isSheriff: true },
 ];
 
-/** Adapters the way a host builds them: lobby options on `start`, the bare seat count after. */
 function adapters(): SnapshotSessionAdapters {
   const startOptions = { playerCount: 3, seed: 'restore-configs', playerNames: ['Alice', 'Bob', 'Charlie'], playerConfigs };
   return {
@@ -74,12 +60,10 @@ describe('playerConfigs survive every rebuild of the game, including a restored 
     await host.start();
     expect(capturedPlayerConfigs).toEqual(playerConfigs);
 
-    // An op after start rebuilds the game from the snapshot alone.
     capturedPlayerConfigs = undefined;
     expect((await pass(host)).success).toBe(true);
     expect(capturedPlayerConfigs).toEqual(playerConfigs);
 
-    // A fresh process restores from what storage handed back, then plays on.
     const stored = JSON.parse(JSON.stringify(host.durableState()));
     const restored = SnapshotSessionHost.restore(adapters(), { ...stored, botSeats: [] });
     capturedPlayerConfigs = undefined;

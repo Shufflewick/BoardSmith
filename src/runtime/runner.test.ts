@@ -27,7 +27,6 @@ import {
 import type { Op } from '../session/stateless-ops.js';
 import { succeeded } from '../session/op-result.test-helper.js';
 
-// Test game classes
 class TestGame extends Game<TestGame, Player> {
   deck!: Deck;
   hands!: Hand[];
@@ -35,14 +34,11 @@ class TestGame extends Game<TestGame, Player> {
   constructor(options: { playerCount: number; playerNames?: string[]; seed?: string }) {
     super(options);
 
-    // Register classes
     this.registerElements([Card, Hand, Deck]);
 
-    // Create deck
     this.deck = this.create(Deck, 'deck');
     this.deck.contentsHidden();
 
-    // Create hands for each player
     this.hands = [];
     for (const player of this.all(Player)) {
       const hand = this.create(Hand, `hand-${player.seat}`);
@@ -51,12 +47,10 @@ class TestGame extends Game<TestGame, Player> {
       this.hands.push(hand);
     }
 
-    // Create cards
     for (let i = 0; i < 20; i++) {
       this.deck.create(Card, `card-${i}`, { suit: 'H', rank: String((i % 13) + 1) });
     }
 
-    // Deal cards
     for (let i = 0; i < 3; i++) {
       for (const hand of this.hands) {
         const card = this.deck.first(Card);
@@ -64,7 +58,6 @@ class TestGame extends Game<TestGame, Player> {
       }
     }
 
-    // Register draw action
     const drawAction = Action.create('draw')
       .prompt('Draw a card')
       .condition({
@@ -90,7 +83,6 @@ class TestGame extends Game<TestGame, Player> {
 
     this.registerActions(drawAction, passAction);
 
-    // Set up flow
     const gameFlow: FlowDefinition = {
       root: loop({
         while: (ctx: FlowContext) => (ctx.get<number>('round') ?? 1) <= 2,
@@ -115,10 +107,7 @@ class Card extends Piece<TestGame> {
 class Hand extends Space<TestGame> {}
 class Deck extends Space<TestGame> {}
 
-// A game that can run for hundreds of actions, with a tree big enough that
-// retaining a copy of it per action is measurable -- the shape the retention
-// policy exists for. TestGame's flow ends after 20 actions, which is exactly
-// the length at which this problem is invisible.
+// TestGame ends after 20 actions, too short to show per-action retention cost.
 class LongGame extends Game<LongGame, Player> {
   board!: Deck;
 
@@ -143,11 +132,6 @@ class LongGame extends Game<LongGame, Player> {
 }
 
 
-// A game whose one action REFUSES by returning `message` instead of `error`
-// (#90). The two fields sit next to each other on `ActionResult`, both are
-// plausible, and only `error` is what the flow and the runner read -- so this
-// used to be reported to the player as a SUCCESS that carried a sentence,
-// with the turn consumed and nothing done.
 class MisdeclaredRefusalGame extends Game<MisdeclaredRefusalGame, Player> {
   constructor(options: { playerCount: number; playerNames?: string[]; seed?: string }) {
     super(options);
@@ -169,9 +153,6 @@ class MisdeclaredRefusalGame extends Game<MisdeclaredRefusalGame, Player> {
   }
 }
 
-// Minimal game whose entire flow is a single simultaneous-action-step with a
-// validated action, for ENG-03 (failed simultaneous action must not be
-// recorded in actionHistory).
 class SimultaneousTestGame extends Game<SimultaneousTestGame, Player> {
   constructor(options: { playerCount: number; playerNames?: string[]; seed?: string }) {
     super(options);
@@ -191,13 +172,7 @@ class SimultaneousTestGame extends Game<SimultaneousTestGame, Player> {
   }
 }
 
-// Minimal game whose flow throws from an unguarded `execute()` node
-// immediately after the triggering action completes, so the exception
-// propagates uncaught through FlowEngine.run() -> continueFlow() and lands in
-// GameRunner.performAction's try/catch (ENGINE_ERROR gap branch coverage).
-// Unlike an exception thrown inside Action.execute() (which ActionExecutor
-// wraps and converts into a normal action-failure result), this path is
-// genuinely unguarded further up the flow-processing stack.
+// Throws from a flow execute node, not Action.execute (which ActionExecutor wraps), so nothing catches it early.
 class ThrowingFlowGame extends Game<ThrowingFlowGame, Player> {
   constructor(options: { playerCount: number; playerNames?: string[]; seed?: string }) {
     super(options);
@@ -220,11 +195,6 @@ class ThrowingFlowGame extends Game<ThrowingFlowGame, Player> {
   }
 }
 
-// WR-02: a switchOn immediately following an action step, whose `on` yields
-// an unmatched runtime value (no matching case, no default). The throw fires
-// AFTER the triggering action has committed game state, so the runner must
-// keep actionHistory consistent with the applied state instead of dropping
-// the committed action (replay/undo/snapshot divergence).
 class UnmatchedSwitchGame extends Game<UnmatchedSwitchGame, Player> {
   mode = 'initial';
 
@@ -289,13 +259,10 @@ describe('GameRunner', () => {
     it('should reject action from wrong player', () => {
       runner.start();
 
-      // Player 2 tries to act when it's player 1's turn
       const result = runner.performAction('draw', 2, {});
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('turn');
-      // The runner emits a structured code at the point of failure so callers
-      // never have to re-infer NOT_YOUR_TURN from the message prose.
       expect(result.errorCode).toBe(ErrorCode.NOT_YOUR_TURN);
     });
 
@@ -308,8 +275,6 @@ describe('GameRunner', () => {
       expect(result.errorCode).toBe(ErrorCode.INVALID_PLAYER);
     });
 
-    // #695: building every seat's view on each action was about two thirds of a
-    // simulation's time, and no caller read it. A caller that wants views asks getAllPlayerViews().
     it('builds no player view when it performs an action', () => {
       runner.start();
       const seatViews = vi.spyOn(runner.game, 'toJSONForPlayer');
@@ -337,7 +302,6 @@ describe('GameRunner', () => {
       expect(result.success).toBe(false);
       expect(result.errorCode).toBe(ErrorCode.ENGINE_ERROR);
       expect(result.error).toContain('Kaboom');
-      // Pit of success guard: never leak stack-frame text or file paths.
       expect(result.error).not.toContain(' at ');
       expect(result.error).not.toMatch(/\.ts:\d+/);
     });
@@ -345,8 +309,6 @@ describe('GameRunner', () => {
     it('should report ACTION_EXECUTION_ERROR when flowState.actionError is set', () => {
       runner.start();
 
-      // Not in the actionStep's allow-list -> engine sets flowState.actionError
-      // without throwing.
       const result = runner.performAction('nonexistent-action', 1, {});
 
       expect(result.success).toBe(false);
@@ -367,7 +329,6 @@ describe('GameRunner', () => {
       expect(result.success).toBe(false);
       expect(result.errorCode).toBe(ErrorCode.ACTION_EXECUTION_ERROR);
       expect(result.error).toContain('refuse');
-      // The turn was not consumed: a refused action is not a played one.
       expect(refusingRunner.actionHistory).toHaveLength(0);
     });
 
@@ -398,14 +359,9 @@ describe('GameRunner', () => {
 
       expect(result.success).toBe(false);
       expect(result.errorCode).toBe(ErrorCode.ENGINE_ERROR);
-      // The error must be clearly non-retryable: the game is halted by a
-      // flow-definition bug, not a per-action failure.
       expect(result.error).toContain('halted');
       expect(result.error).toContain('no matching case');
 
-      // The action committed (game state mutated) before the flow threw, so
-      // it MUST be recorded — otherwise actionHistory diverges from applied
-      // state and replay/undo/snapshot are inconsistent.
       expect(haltingRunner.game.mode).toBe('unexpected');
       expect(haltingRunner.actionHistory).toHaveLength(1);
       expect(haltingRunner.actionHistory[0]).toMatchObject({ name: 'setMode' });
@@ -421,7 +377,6 @@ describe('GameRunner', () => {
 
       expect(simRunner.actionHistory).toHaveLength(0);
 
-      // 'z' is not among the registered choices -> validation failure.
       const result = simRunner.performAction('test', 1, { choice: 'z' });
 
       expect(result.success).toBe(false);
@@ -468,9 +423,6 @@ describe('GameRunner', () => {
     });
 
     it('persists a direct tree mutation (not recorded in action history) across fromSnapshot', () => {
-      // Simulate a pending-action mutation: move a piece directly via putInto,
-      // bypassing performAction so it is not recorded in actionHistory — the
-      // exact shape that previously vanished on restore.
       const card = runner.game.deck.first(Card)!;
       const cardId = card.id;
       const hand = runner.game.hands[0];
@@ -480,8 +432,6 @@ describe('GameRunner', () => {
       const snapshot = runner.getSnapshot();
       const restored = GameRunner.fromSnapshot(snapshot, TestGame);
 
-      // The moved card must still be in the hand (not back in the deck) after the
-      // snapshot round-trip.
       expect(restored.game.hands[0].all(Card).some(c => c.id === cardId)).toBe(true);
       expect(restored.game.deck.all(Card).some(c => c.id === cardId)).toBe(false);
     });
@@ -496,7 +446,6 @@ describe('GameRunner', () => {
       });
       runner.start();
 
-      // Advance the RNG past its initial state with a few draws.
       for (let i = 0; i < 5; i++) runner.game.random();
 
       const snapshot = runner.getSnapshot();
@@ -504,9 +453,6 @@ describe('GameRunner', () => {
 
       const restored = GameRunner.fromSnapshot(snapshot, TestGame);
 
-      // The restored generator must be at the SAME position as the live one: the
-      // next draw matches, and they stay in lock-step for subsequent draws. This
-      // proves the RNG position is restored directly, not re-derived by replay.
       expect(restored.game.random()).toBe(runner.game.random());
       expect(restored.game.random()).toBe(runner.game.random());
     });
@@ -518,33 +464,22 @@ describe('GameRunner', () => {
         gameOptions: { playerCount: 2, playerNames: ['Alice', 'Bob'], seed: 'auth-test' },
       });
       runner.start();
-      // Advance the flow to player 2's turn.
       runner.performAction('draw', 1, {});
       expect(runner.game.getFlowState()?.currentPlayer).toBe(2);
 
       const snapshot = runner.getSnapshot();
 
-      // Inject an extra action that would be INVALID to replay from the restored
-      // position (player 1 is no longer awaiting). The old replay-based restore
-      // re-ran the whole actionHistory and could mis-position or throw — the exact
-      // "Player N is not awaiting action" crash class. The authoritative
-      // restore must IGNORE the history for positioning and land on player 2.
+      // An action invalid to replay from here: restore must position from state, not by replaying history.
       snapshot.actionHistory.push({ ...snapshot.actionHistory[0] });
 
       const restored = GameRunner.fromSnapshot(snapshot, TestGame);
       const fs = restored.game.getFlowState();
       expect(fs?.currentPlayer).toBe(2);
       expect(fs?.awaitingInput).toBe(true);
-      // actionHistory is still preserved for the undo op, just not replayed.
       expect(restored.actionHistory).toHaveLength(2);
     });
 
     it('restores a pending-action-gated flow (selection-step mutations) without throwing', async () => {
-      // Drive the collect flow through the real stateless path to a
-      // mid-collect snapshot: explore -> collect one item via a selection step.
-      // The item move happens inside a pending execute (recorded in NEITHER
-      // command nor action history). Restoring that snapshot directly via
-      // fromSnapshot must NOT throw and must preserve the mutation + flow.
       const session = createHeadlessSession(collectFixtureDefinition, { playerCount: 1, seed: 't' });
       await session.start();
 
@@ -569,11 +504,8 @@ describe('GameRunner', () => {
 
       const snapshot = step.snapshot as GameStateSnapshot;
 
-      // Direct authoritative restore — this is the operation that previously
-      // crashed when it replayed an incomplete actionHistory.
       const restored = GameRunner.fromSnapshot(snapshot, CollectGame);
 
-      // No throw, flow is intact, and the collected item moved out of the stash.
       expect(restored.game.getFlowState()).toBeDefined();
       const stashCount = restored.game.room.stash.all(Equipment).length;
       const heldCount = restored.game.held.all(Equipment).length;
@@ -584,9 +516,6 @@ describe('GameRunner', () => {
 
   describe('checkpoint restore', () => {
     it('restores authoritatively from a checkpoint', () => {
-      // A checkpoint carries no history to replay: it must reconstruct the exact
-      // tree, flow position, sequence, and RNG via the state-authoritative
-      // restore path.
       const runner = new GameRunner({
         GameClass: TestGame,
         gameType: 'test-game',
@@ -608,14 +537,6 @@ describe('GameRunner', () => {
 
   describe('checkpoint payload (F17)', () => {
     it('does not embed actionHistory or gameOptions in any per-action checkpoint', () => {
-      // Regression for F17: each retained per-action checkpoint used to be a full
-      // `createSnapshot`, re-embedding an O(k) `actionHistory` copy and a duplicate
-      // `gameOptions`/`gameType`/`seed`. With one checkpoint per action, a single
-      // persisted snapshot therefore carried O(N^2) action entries and N duplicate
-      // option blobs — growing per op and per game (O(N^2) storage, hitting
-      // KV/object-store value-size caps mid-session). The lean ActionCheckpoint
-      // carries ONLY the per-action-varying state; the invariants + history prefix
-      // are rehydrated from the enclosing snapshot by fromCheckpoint.
       const runner = new GameRunner({
         GameClass: TestGame,
         gameType: 'test-game',
@@ -633,9 +554,6 @@ describe('GameRunner', () => {
       const checkpoints = snapshot.actionCheckpoints?.entries ?? [];
       expect(checkpoints.length).toBeGreaterThan(1);
 
-      // No per-action checkpoint may re-embed any snapshot-wide / O(k) field. This
-      // is the heart of the fix: the OLD full-snapshot checkpoints carried all of
-      // these, producing the O(N^2) blowup; the lean ones must carry none.
       let totalEmbeddedActionEntries = 0;
       for (const checkpoint of checkpoints) {
         expect('actionHistory' in checkpoint).toBe(false);
@@ -643,21 +561,14 @@ describe('GameRunner', () => {
         expect('gameType' in checkpoint).toBe(false);
         expect('seed' in checkpoint).toBe(false);
         expect('actionCheckpoints' in checkpoint).toBe(false);
-        // The lean entry keeps exactly the per-action-varying state.
         expect(checkpoint.state).toBeDefined();
         totalEmbeddedActionEntries +=
           (checkpoint as { actionHistory?: unknown[] }).actionHistory?.length ?? 0;
       }
-      // Old design: sum(0..N) action entries embedded across checkpoints. Fixed: 0.
       expect(totalEmbeddedActionEntries).toBe(0);
     });
 
     it('fromCheckpoint rehydrates the history prefix and restores the tree authoritatively', () => {
-      // The functional contract must survive the payload fix: restoring a lean
-      // checkpoint at index k must reproduce EXACTLY the state when k actions were
-      // recorded — the history prefix (length k), the element tree, the flow
-      // position, and the RNG — by rehydrating the invariants from the enclosing
-      // snapshot. This is the single restore primitive used by undo + time-travel.
       const runner = new GameRunner({
         GameClass: TestGame,
         gameType: 'test-game',
@@ -676,7 +587,6 @@ describe('GameRunner', () => {
 
       const snapshot = runner.getSnapshot();
 
-      // Restore at each historical action index and verify the prefix + tree match.
       for (let k = 0; k < handAfter.length; k++) {
         const restored = GameRunner.fromCheckpoint(snapshot, k, TestGame);
         expect(restored).not.toBeNull();
@@ -685,20 +595,12 @@ describe('GameRunner', () => {
         expect(restored!.getFlowState()).toBeDefined();
       }
 
-      // Out-of-range index yields null (caller surfaces the actionable error).
       expect(GameRunner.fromCheckpoint(snapshot, 999, TestGame)).toBeNull();
     });
   });
-  // ==========================================================================
-  // Checkpoint retention (BUG-001)
-  // ==========================================================================
 
   describe('checkpoint retention policy', () => {
-    /**
-     * A runner `actions` actions in, under the given retention policy. LongGame
-     * turns are one action long, so the default keeps only the current turn
-     * start; the window mechanics below are exercised with full history.
-     */
+    // LongGame turns are one action long, so the default keeps only the turn start; these use full history.
     function playedRunner(actions: number, checkpoints: RunnerCheckpointPolicy = { history: 'full' }) {
       const runner = new GameRunner({
         GameClass: LongGame,
@@ -716,8 +618,6 @@ describe('GameRunner', () => {
 
     it('keeps only the checkpoints back to the current turn start by default (#504)', () => {
       const snapshot = playedRunner(12, {}).getSnapshot();
-      // The new seat has not acted yet, so its turn start is the only point any
-      // undo can restore.
       expect(snapshot.actionCheckpoints!.baseIndex).toBe(12);
       expect(snapshot.actionCheckpoints!.entries).toHaveLength(1);
     });
@@ -726,27 +626,22 @@ describe('GameRunner', () => {
       const snapshot = playedRunner(12).getSnapshot();
       expect(snapshot.actionCheckpoints).toBeDefined();
       expect(snapshot.actionCheckpoints!.baseIndex).toBe(0);
-      expect(snapshot.actionCheckpoints!.entries).toHaveLength(13); // start + 12 actions
+      expect(snapshot.actionCheckpoints!.entries).toHaveLength(13);
     });
 
     it('keeps only the most recent `max`, dropping the oldest first', () => {
       const snapshot = playedRunner(12, { history: 'full', max: 4 }).getSnapshot();
       const window = snapshot.actionCheckpoints!;
       expect(window.entries).toHaveLength(4);
-      // The retained window ENDS at the current action count: the entries are
-      // for actions 9..12, which is the range undo can still reach.
       expect(window.baseIndex).toBe(9);
     });
 
     it('holds the snapshot flat as the game runs long — the actual fix', () => {
       const short = JSON.stringify(playedRunner(10, { history: 'full', max: 5 }).getSnapshot()).length;
       const long = JSON.stringify(playedRunner(60, { history: 'full', max: 5 }).getSnapshot()).length;
-      // Not identical: actionHistory still grows by one entry per action. But
-      // the tree-sized term is capped, so 6x the actions must not cost
-      // anything like 6x the bytes.
+      // actionHistory still grows per action, but the tree-sized term is capped.
       expect(long).toBeLessThan(short * 1.5);
 
-      // Falsification: the same game with no policy DOES grow with the tree.
       const unbounded = JSON.stringify(playedRunner(60).getSnapshot()).length;
       expect(unbounded).toBeGreaterThan(short * 4);
     });
@@ -761,28 +656,21 @@ describe('GameRunner', () => {
     it('restores within the retained window and refuses below it, with an actionable reason', () => {
       const snapshot = playedRunner(12, { history: 'full', max: 4 }).getSnapshot();
 
-      // Inside the window: a real authoritative restore.
       const restored = GameRunner.fromCheckpoint(snapshot, 10, LongGame, { checkpoints: { max: 4 } });
       expect(restored).not.toBeNull();
       expect(restored!.actionHistory).toHaveLength(10);
 
-      // Below it: refused, and the message says the policy dropped it (not that
-      // something is broken) and how to reach further back.
       expect(GameRunner.fromCheckpoint(snapshot, 2, LongGame)).toBeNull();
       const why = describeCheckpointAbsence(snapshot.actionCheckpoints, 2, 'debug', 'full');
       expect(why).toContain('older than');
       expect(why).toContain('checkpoints: { max }');
       expect(why).toContain('action 2');
-      // The window kept full history, so only `max` dropped it: the turn window
-      // is not named as a cause it was not.
       expect(why).not.toContain('start of the current turn');
 
-      // Under turn-start retention the turn window is a cause, and is named.
       const turn = describeCheckpointAbsence(snapshot.actionCheckpoints, 2, 'debug', 'turn');
       expect(turn).toContain('start of the current turn');
       expect(turn).toContain('fullHistory');
 
-      // Above it: a different absence, with a different fix.
       const never = describeCheckpointAbsence(snapshot.actionCheckpoints, 999, 'debug', 'full');
       expect(never).toContain('no checkpoint was captured');
       expect(never).not.toContain('older than');
@@ -793,8 +681,6 @@ describe('GameRunner', () => {
       const pruned = describeCheckpointAbsence(snapshot.actionCheckpoints, 2, 'seat', 'turn');
       expect(pruned).toContain('older than');
       expect(pruned).toContain('checkpoints: { max }');
-      // A seat's undo target is its own turn start, which the turn window
-      // always keeps, so the turn window is never its cause.
       expect(pruned).not.toContain('start of the current turn');
       const never = describeCheckpointAbsence(snapshot.actionCheckpoints, 999, 'seat', 'turn');
       expect(never).toContain('no checkpoint was captured');
@@ -802,10 +688,7 @@ describe('GameRunner', () => {
     });
 
     it('carries the policy through a snapshot round-trip', () => {
-      // The policy is NOT persisted -- it is re-supplied on every restore. A
-      // restore that drops it silently reverts the game to unbounded retention
-      // from that point on, which is the defect reintroduced one call site at
-      // a time.
+      // The policy is not persisted; every restore must re-supply it or retention goes unbounded.
       let snapshot = playedRunner(12, { history: 'full', max: 4 }).getSnapshot();
       for (let round = 0; round < 3; round++) {
         const runner = GameRunner.fromSnapshot(snapshot, LongGame, { checkpoints: { history: 'full', max: 4 } });
@@ -832,9 +715,6 @@ describe('GameRunner', () => {
     });
 
     it('rebuilds its window at the current action count when a snapshot carries none', () => {
-      // A snapshot written with checkpoints disabled carries no window.
-      // Restoring must not leave a hole per preceding action -- those would
-      // serialize as nulls forever and read back as "missing", not "not kept".
       const snapshot = playedRunner(6, { enabled: false }).getSnapshot();
 
       const restored = GameRunner.fromSnapshot(snapshot, LongGame);
@@ -845,13 +725,7 @@ describe('GameRunner', () => {
     });
 
     it('sheds an inherited window when the policy is disabled, so turning checkpoints off is a fix that works', () => {
-      // Turning checkpoints off is the ONLY way to make snapshot size
-      // independent of action count, and it is the fix a game reaches for once
-      // a session is growing toward its host's state ceiling. If a restore
-      // inherited the window that game had already accumulated, the fix would
-      // do nothing: `captureCheckpoint` returns before it can prune when the
-      // policy is off, so those entries are never refreshed and never dropped
-      // -- they re-serialize on every snapshot for the rest of the game.
+      // captureCheckpoint returns before pruning when off, so an inherited window would never be dropped.
       const grown = playedRunner(12).getSnapshot();
       expect(grown.actionCheckpoints!.entries).toHaveLength(13);
 
@@ -861,20 +735,13 @@ describe('GameRunner', () => {
       const next = restored.getSnapshot();
       expect(next.actionCheckpoints).toBeUndefined();
 
-      // And it stays shed: every later round is emitted with no window,
-      // so the emitted window is honest evidence of the policy in force rather
-      // than of whatever policy last wrote the stored snapshot.
       expect(restored.performAction('pass', 1, {}).success).toBe(true);
       expect(restored.getSnapshot().actionCheckpoints).toBeUndefined();
 
-      // The state actually gets smaller, which is the point.
       expect(JSON.stringify(next).length).toBeLessThan(JSON.stringify(grown).length);
     });
 
     it('still inherits the window when the policy is re-enabled', () => {
-      // The shedding above is keyed to the policy, not to the restore: a game
-      // that has NOT disabled checkpoints must keep the entries undo depends
-      // on across every rehydration.
       const grown = playedRunner(12).getSnapshot();
       const restored = GameRunner.fromSnapshot(grown, LongGame, { checkpoints: { history: 'full' } });
       expect(restored.getSnapshot().actionCheckpoints!.entries).toHaveLength(13);

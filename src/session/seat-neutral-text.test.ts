@@ -1,9 +1,3 @@
-/**
- * Text a game callback writes for a player is the engine's own when the
- * callback was handed a card the acting seat cannot see (#1293): a label, a
- * disabled reason, a refusal, a prompt and an `unavailable` sentence. The rule
- * still decides with the real card, and the author's text goes to the dev log.
- */
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import {
   Game,
@@ -123,7 +117,6 @@ function findByName(node: Node, wanted: string): Node | undefined {
   return undefined;
 }
 
-/** A started game, and the ids seat 1's board shows for its own 2C and seat 2's hidden AS. */
 async function started() {
   const start = succeeded(await executeOp(definition, options, null, null, { type: 'start' }));
   const view = (start.playerViews[0] as { state: { view: Node } }).state.view;
@@ -142,7 +135,7 @@ describe('text a callback writes after it was handed a card the seat cannot see 
   const devLog = () => warn.mock.calls.map((call) => call.join(' ')).join('\n');
   beforeEach(() => {
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // The dev log says each replaced callback once per process.
+    // The dev log warns once per process, so clear it before each test
     _clearShownWarnings();
   });
   afterEach(() => warn.mockRestore());
@@ -185,7 +178,7 @@ describe('text a callback writes after it was handed a card the seat cannot see 
     const { choices, ace } = await started();
     const res = succeeded(await choices('pair', 'mine', { card: ace }));
     expect(res.validElements?.map((e) => [e.display, e.disabled])).toEqual([['2C', NEUTRAL_DISABLED], ['3D', undefined]]);
-    // Once per callback, and checking the action is open walks every hidden card, so either may be the one logged.
+    // Checking the action walks every hidden card, so either may be the one logged
     expect(devLog()).toMatch(/2C with the (AS|KH)/);
     expect(devLog()).toMatch(/The (AS|KH) blocks it/);
   });

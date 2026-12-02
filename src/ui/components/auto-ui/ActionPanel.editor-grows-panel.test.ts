@@ -1,27 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The one exception to the Action Panel's two-row cap (issue 444, ruled for
- * the #229 / #237 typed editors).
- *
- * The bar floats over the board and is capped at a two-row strip
- * (`--bsg-panel-max`). A typed editor may grow the bar past the strip WHILE it
- * is open, and only then, covering more of the board; the board never refits,
- * and the cap comes back the moment it closes.
- *
- * How far depends on the kind (#1300). A multi-line box needs six rows of text
- * plus its count and submit, so it may grow the bar to what it needs, bounded
- * by the screen. A one-line or number field stacks label, hint and field + Done
- * in three rows on a phone (#1058), and an earlier choice or a prompt that wraps
- * adds more, so it may grow the bar to what it needs, bounded by the screen (#1481).
- *
- * The editor marks itself (`data-bs-grows-panel="box"` or `"field"`) and the
- * shell's bar lifts its cap for a bar that contains the mark (`:has(...)`). So
- * the exception lives exactly as long as the editor's DOM does: closing it by
- * submitting, cancelling or putting the bar down all unmount it. Held here:
- * every typed editor carries the mark for its kind, and the mark leaves with
- * it. The CSS that reads it is held against PlayShell's real stylesheet; jsdom
- * applies no styles.
- */
 import { describe, it, expect } from 'vitest';
 import { nextTick, ref } from 'vue';
 import fs from 'node:fs';
@@ -35,7 +12,6 @@ import { BOARD_INTERACTION_KEY, createBoardInteraction, type ElementRef } from '
 // Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
 import.meta.glob('../PlayShell.vue');
 
-/** Mount options providing a board that draws exactly `drawn` (#1589). */
 function boardDrawing(drawn: ElementRef[]) {
   const interaction = createBoardInteraction();
   interaction.setDrawnElements(drawn);
@@ -78,7 +54,6 @@ describe('a typed editor may grow the panel past the strip, and only while it is
   });
 
   it('marks a one-line text field and a number field as fields (#1058, #1300)', async () => {
-    // Label, hint and field + Done are three rows; the strip holds two at 390px.
     for (const action of [setNickname, setTithe]) {
       const { wrapper } = await mountPanelAt(action);
       const marked = wrapper.findAll(MARK);
@@ -90,7 +65,6 @@ describe('a typed editor may grow the panel past the strip, and only while it is
   });
 
   it('marks a multiSelect checkbox list as choices, for a choice and an element pick (#1573)', () => {
-    // Eight checkboxes wrap to three rows at 390px under the prompt and count; the strip holds two.
     for (const type of ['choice', 'elements']) {
       const controller = stubActionController({
         currentAction: ref('allocate'),
@@ -127,7 +101,6 @@ describe('a typed editor may grow the panel past the strip, and only while it is
   });
 
   it('marks a single choice pick as choices, with choices and with none, so a chip above it cannot push its skip below the bar (#1580)', () => {
-    // A chip, the prompt, the choices and Skip wrap to three rows at 390px; the strip holds two.
     for (const choices of [[{ value: 'ana', display: 'Ana' }, { value: 'bo', display: 'Bo' }], []]) {
       const controller = stubActionController({
         currentAction: ref('accuse'),
@@ -159,7 +132,6 @@ describe('a typed editor may grow the panel past the strip, and only while it is
   });
 
   it('marks an ordered list and an element pick as choices unless the board draws a candidate, a ref alone not counting (#1587, #1589)', () => {
-    // Every element candidate carries an id ref (pick-candidates.ts), drawn or not: a hand the board leaves out is not on it.
     const onBoard = [{ ref: { id: 11 }, role: 'highlight' as const }];
     const picks = [
       { label: 'ordered list', type: 'choice', orderedList: { min: 1, max: 3 }, row: '.ordered-list-choices' },
@@ -229,7 +201,6 @@ describe("the shell's bar lifts its cap for a marked editor, and for nothing els
   );
   const style = shell.slice(shell.indexOf('<style scoped>'));
 
-  /** The body of the rule whose selector is exactly `selector`. */
   function rule(selector: string): string {
     const at = style.indexOf(`\n${selector} {`);
     expect(at, `${selector} { … } not found in PlayShell.vue`).toBeGreaterThan(-1);
@@ -248,19 +219,13 @@ describe("the shell's bar lifts its cap for a marked editor, and for nothing els
   });
 
   it('caps a bar holding a one-line or number field, or a multiSelect list, at the screen bound, never below the strip (#1481, #1573)', () => {
-    // Not a fixed row count: an earlier choice's chips and a prompt that wraps
-    // add rows, and a fixed ceiling put the field and its Done below the bar's edge.
     expect(rule(`.actionbar:has(${FIELD}, ${CHOICES})`)).toMatch(
       /max-height:\s*max\(var\(--bsg-panel-max\),\s*60dvh\);/,
     );
-    // No rule lifts the cap for an unvalued mark, which would give a field the box's ceiling.
     expect(style).not.toContain(`:has(${MARK})`);
   });
 
   it('sizes the editor ceiling to what the editor needs, bounded by the screen', () => {
-    // Not a fixed five rows: on a short landscape screen five rows is more than
-    // the screen, and on a phone it was less than the editor, so its submit and
-    // count sat below the bar's visible edge.
     const tokens = rule('.game-shell__game');
     const editorMax = tokens.match(/--bsg-panel-editor-max\s*:\s*([^;]+);/)?.[1] ?? '';
     expect(editorMax).toContain('var(--bsg-editor-chrome)');
@@ -269,18 +234,15 @@ describe("the shell's bar lifts its cap for a marked editor, and for nothing els
     expect(editorMax).toContain('60dvh');
     expect(tokens).toMatch(/--bsg-editor-chrome\s*:/);
     expect(tokens).toMatch(/--bsg-editor-text-rest\s*:/);
-    // One definition, for every tier: no media query restates the ceiling.
     expect(style.match(/--bsg-panel-editor-max\s*:/g)).toHaveLength(1);
   });
 
   it('never moves the board: nothing about the region changes with the editor', () => {
-    // No rule keyed on the mark reaches the board region.
     expect(style).not.toMatch(/boardregion[^{]*\[data-bs-grows-panel\]/);
     expect(style).not.toMatch(/:has\(\[data-bs-grows-panel\]\)[^{]*boardregion/);
   });
 });
 
-/** Let the controller's async submit settle. */
 async function vi_flush() {
   for (let i = 0; i < 5; i++) await nextTick();
 }

@@ -1,11 +1,3 @@
-/**
- * #195: A PAID ORDER SURVIVES A LOST REPLY.
- *
- * Every fact below is one sentence of that ticket, asserted on the policy both
- * hosts run: a repeat of a committed order is answered from its receipt, a
- * repeat of one that never committed simply runs, and the one case nothing can
- * answer is refused by name rather than guessed at.
- */
 import { describe, expect, it } from "vitest";
 
 import { worldBudgets } from "./budgets.js";
@@ -69,9 +61,6 @@ describe("what a host does with a command that carries an order", () => {
   });
 
   it("REPLAYS one it has a receipt for, rather than running the handler again", () => {
-    // The lost-reply case, after commit. The candidates the first attempt
-    // consumed are never revalidated, because the first attempt is what
-    // consumed them.
     const decision = resolveOrder({
       order: { id: "order-1", at: 5_000 },
       receipt: RECEIPT,
@@ -109,8 +98,6 @@ describe("what a host does with a command that carries an order", () => {
   });
 
   it("a receipt still answers an order older than the floor", () => {
-    // Sweeping is what removes a receipt. While one is on file it is the
-    // answer, whatever the floor says.
     expect(
       resolveOrder({ order: { id: "order-1", at: 1 }, receipt: RECEIPT, floorAt: 900 }).kind,
     ).toBe("replay");

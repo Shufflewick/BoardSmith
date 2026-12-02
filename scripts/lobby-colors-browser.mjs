@@ -1,30 +1,10 @@
 #!/usr/bin/env node
-/**
- * THE DEV LOBBY'S COLOUR SWATCHES STAY INSIDE THEIR CARD (#702, #703).
- *
- * `boardsmith dev` seats the first browser; every other browser lands in the
- * join lobby, which offers the game's colour palette as a row of swatches. With
- * the default 16 colours that row was wider than the lobby card at a phone
- * width, so the swatches ran out of the card and the page scrolled sideways.
- *
- * Served from `boardsmith init`'s own table sample, which declares no palette
- * and so gets the default one. A first browser takes the seat the host gives
- * it; a second, at 390px and then 1440px, lands in the lobby, where every
- * swatch must sit inside the card and the page must be no wider than the
- * viewport.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/lobby-colors-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, runBrowserRegression, summarise } from './browser-harness.mjs';
 
-/** The engine's DEFAULT_COLOR_PALETTE, which a game declaring none is offered. */
 const DEFAULT_PALETTE_SIZE = 16;
 
 const WIDTHS = [390, 1440];
 
-/** Where each swatch sits against the lobby card, and how wide the page is against the viewport. */
 function lobbyGeometry(page) {
   return page.locator('.lobby').evaluate((card) => {
     const box = card.getBoundingClientRect();

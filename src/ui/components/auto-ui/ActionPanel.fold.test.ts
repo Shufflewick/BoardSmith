@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * DISABLED ACTIONS FOLD INTO ONE ROW (#1638).
- *
- * Each menu level draws its usable actions, then one "N not available yet" row
- * that opens to the disabled ones with their reasons. A disabled action sits in
- * exactly one fold: the deepest level of the usable menu its group reaches.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -45,14 +38,12 @@ function mountPanel(actions: Meta[], extra: Partial<ActionPanelProps> = {}) {
 
 type Wrapper = ReturnType<typeof mountPanel>['wrapper'];
 
-/** The buttons of the level, folded entries left out. */
 const usable = (wrapper: Wrapper): string[] =>
   wrapper.findAll('[data-bs-action]:not([data-bs-unavailable]), [data-bs-action-group]')
     .map((b) => b.attributes('data-bs-action') ?? `[${b.attributes('data-bs-action-group')}]`);
 
 const toggle = (wrapper: Wrapper) => wrapper.find('[data-bs-unavailable-toggle]');
 
-/** Open the fold and read what it holds. */
 async function folded(wrapper: Wrapper): Promise<string[]> {
   if (toggle(wrapper).attributes('aria-expanded') !== 'true') await toggle(wrapper).trigger('click');
   return wrapper.findAll('[data-bs-unavailable]').map((b) => b.attributes('data-bs-action')!);
@@ -96,7 +87,6 @@ describe('the fold row', () => {
 
   it('opens to the disabled actions with their reasons, each in one fold only', async () => {
     const { wrapper } = mountPanel(WINDUP, { disabledActions: ROUND_ONE });
-    // Packs and Strikes hold nothing usable, so their members fold here; Buy a technology folds inside its group.
     expect(await folded(wrapper)).toEqual(['movePack', 'levelUp', 'rocket', 'cancelStrike']);
     const rocket = wrapper.find('[data-bs-unavailable][data-bs-action="rocket"]');
     expect(rocket.text()).toContain('Rocket Strike');

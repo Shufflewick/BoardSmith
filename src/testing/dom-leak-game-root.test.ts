@@ -1,21 +1,11 @@
 // @vitest-environment jsdom
-/**
- * `assertNoHiddenInfoLeak` on secrets the Game root holds itself (#908).
- *
- * The unredacted side of the diff was `game.all(GameElement)`, which leaves the
- * root out, so a Game attribute withheld from a seat never became a marker and
- * a board painting it passed. The root's bookkeeping that the seat view drops
- * on purpose (another seat's `tutorialProgress`, the public `persist` record)
- * must not become markers in its place, while the sealed `persistPrivate` one,
- * a host-only secret, must.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { Game, Player, Action, actionStep, type GameOptions } from '../engine/index.js';
 import { TestGame } from './test-game.js';
 import { assertNoHiddenInfoLeak, preloadSeatRenderer } from './dom-leak.js';
 
-// #354: load the renderer's module graph while the file is collected.
+// Loads the renderer's module graph at collection, outside the first test's timeout (#354).
 await preloadSeatRenderer();
 
 class SecretWordGame extends Game<SecretWordGame, Player> {

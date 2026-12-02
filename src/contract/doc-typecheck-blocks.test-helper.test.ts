@@ -1,9 +1,3 @@
-/**
- * A marker the doc-typecheck gates cannot act on must fail loud, never compile
- * nothing (#511 review): a misspelt kind, a game block that is not `.ts`, and
- * two game blocks that would land on one file. And a doc block that shows its
- * imports is a file an author copies, so it must carry a marker (#1050).
- */
 import { describe, expect, it } from 'vitest';
 import { gameBlockFiles, parseMarkedBlocks, unmarkedFileBlocks } from './doc-typecheck-blocks.test-helper.js';
 
@@ -68,7 +62,6 @@ describe('every doc block that shows its imports is compiled (#1050)', () => {
     const text =
       "<!-- typecheck: game src/a.ts -->\n" +
       fence('typescript', "import { Game } from 'boardsmith';\n") +
-      // docs/balance-simulator.test.ts writes these into a scaffolded game and compiles it (#556).
       "<!-- doc-test: file src/rules/game.ts -->\n" +
       fence('typescript', "import { Game } from 'boardsmith';\n") +
       fence('typescript', 'game.players.length;\n') +

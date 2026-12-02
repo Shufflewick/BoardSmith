@@ -1,14 +1,3 @@
-/**
- * `atId` answers from the game's id index (#632), and never differently from
- * a walk of the tree.
- *
- * The index is derived: the tree stays the one source of truth, and the index
- * answers only when the element it holds is still under the element asked.
- * These cases pin every way an element enters, moves within, or leaves a
- * tree (create, move, remove to the pile, in-place restore, world adoption
- * and eviction), and a seeded run of random operations compares every lookup
- * with a plain walk after each one.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, GameElement, Space, Piece, Player, type ElementJSON, type GameOptions } from '../index.js';
 import { TEST_WORLD_ELEMENT_ID_KEY } from './world-element-id-key.test-helper.js';
@@ -21,7 +10,6 @@ class IndexGame extends Game<IndexGame, Player> {
 }
 class Card extends Piece<IndexGame> {}
 class Zone extends Space<IndexGame> {}
-/** A zone whose constructor creates children, one of them with its own child. */
 class Table extends Zone {
   constructor(ctx: ConstructorParameters<typeof Zone>[0]) {
     super(ctx);
@@ -29,7 +17,6 @@ class Table extends Zone {
     this.create(Zone, 'drawer').create(Card, 'key');
   }
 }
-/** A zone whose constructor creates a Table, so creates nest two deep. */
 class Room extends Zone {
   constructor(ctx: ConstructorParameters<typeof Zone>[0]) {
     super(ctx);
@@ -37,7 +24,6 @@ class Room extends Zone {
   }
 }
 
-/** The answer a walk gives: the first element in tree order with this id, as `atId` always answered. */
 function walk(from: GameElement, id: number): GameElement | undefined {
   if (from._t.id === id) return from;
   for (const child of from._t.children) {
@@ -47,23 +33,16 @@ function walk(from: GameElement, id: number): GameElement | undefined {
   return undefined;
 }
 
-/** Every element from `root` down, in tree order. */
 function subtree(root: GameElement): GameElement[] {
   return [root, ...root._t.children.flatMap(subtree)];
 }
 
-/**
- * The elements in the game's tree and pile the id index does not hold. A
- * lookup of any of them still answers right, by walking, so only this shows
- * the index falling behind; world adoption's id-clash check relies on it (#755).
- */
 function unindexed(game: IndexGame): string[] {
   return [...subtree(game), ...subtree(game.pile)]
     .filter((element) => game._ctx._elementsById.get(element._t.id) !== element)
     .map((element) => `${element.name ?? element.constructor.name}#${element._t.id}`);
 }
 
-/** The game's state restored into a new game, as GameRunner.fromSnapshot and the bot's search do. */
 function restoredFresh(game: IndexGame): IndexGame {
   const fresh = new IndexGame({ ...game.getConstructorOptions(), playerCount: 2 } as GameOptions);
   fresh.loadSerializedState(game.toJSON());
@@ -131,7 +110,6 @@ describe('atId after an in-place restore (the undo path)', () => {
   });
 
   it('finds a card removed after the state it went back to in the tree, and not in the pile', () => {
-    // A restore puts the pile back as the state saved it (#655), so the card is only where the state put it.
     const { game, deck } = table();
     const state = game.toJSON();
     const card = deck._t.children[0] as Card;
@@ -170,8 +148,6 @@ describe('the id index holds every element in the game tree and the pile', () =>
   });
 
   it('after a restore into a fresh game, where the ids construction mints can be ids already restored', () => {
-    // Cards made in play, then moved in front of the ones the constructor
-    // made: rebuilding them mints, in order, ids the state already gave out.
     const { game, deck, hand } = table();
     for (let i = 0; i < 20; i++) hand.create(Card, `late${i}`).putInto(deck, { position: 'first' });
     expect(unindexed(restoredFresh(game))).toEqual([]);
@@ -210,7 +186,6 @@ describe('a world refuses a partition in which two elements share an id (#1579)'
   });
 });
 
-/** A card whose own constructor throws after the base constructor has run (#1093). */
 class BrokenCard extends Card {
   constructor(ctx: ConstructorParameters<typeof Card>[0]) {
     super(ctx);
@@ -218,7 +193,6 @@ class BrokenCard extends Card {
   }
 }
 
-/** A zone whose constructor creates a card in itself and then throws (#1107). */
 class BrokenZone extends Zone {
   constructor(ctx: ConstructorParameters<typeof Zone>[0]) {
     super(ctx);
@@ -232,7 +206,6 @@ describe.each([
   ['its subclass constructor throws (#1093)', (parent: GameElement) => parent.create(BrokenCard, 'bad'), /broken card/],
   ['its constructor creates a child and then throws (#1107)', (parent: GameElement) => parent.create(BrokenZone, 'bad'), /broken zone/],
 ] as const)('a create refused because %s leaves nothing in the id index', (_why, refuse, message) => {
-  /** Make the refused create, and return every id it gave out, the last one last. */
   function refusedCreate(game: IndexGame, parent: GameElement): number[] {
     const before = game._ctx.sequence;
     expect(() => refuse(parent)).toThrow(message);
@@ -253,7 +226,6 @@ describe.each([
     game.definePartition(room.id);
     const json = JSON.parse(JSON.stringify(room.toJSON())) as ElementJSON;
     game.evictSubtree(room.id);
-    // Stored bytes holding the id the refused create was given.
     json.children = json.children!.map((child) => (child.id === token.id ? { ...child, id } : child));
 
     const adopted = game.adoptSubtree(json);
@@ -296,7 +268,6 @@ describe('atId in world mode', () => {
   });
 });
 
-/** A small seeded generator, so a failing sequence can be replayed from its seed. */
 function mulberry32(seed: number): () => number {
   let a = seed;
   return () => {
@@ -321,7 +292,6 @@ describe('atId never answers differently from a walk', () => {
       for (let step = 0; step < 200; step++) {
         const spaces = [...game.all(Zone)];
         const cards = [...game.all(Card)];
-        // Each operation, as often as it appears here.
         const operations = [
           () => pick(spaces).create(Card, `c${step}`),
           () => pick(spaces).create(Card, `c${step}`),

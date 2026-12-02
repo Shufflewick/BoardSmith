@@ -1,13 +1,3 @@
-/**
- * #392: A PICK MAY ONLY DEPEND ON A PICK ASKED BEFORE IT.
- *
- * Picks are asked in the order the action declares them, optional ones
- * included. That order honours `dependsOn` and `filterBy` only when the pick
- * they name comes earlier -- a pick naming a later one would be asked while its
- * source is still unanswered and draw an empty list. So the builder refuses the
- * forward reference where the action is declared, rather than leaving the
- * player to find the empty list.
- */
 import { describe, it, expect } from 'vitest';
 import { Action } from '../index.js';
 
@@ -48,12 +38,6 @@ describe('dependsOn and filterBy name an earlier pick (#392)', () => {
   });
 });
 
-/**
- * #1173: filterBy matches ONE earlier value against each choice's key, so a
- * source pick that answers with a list (chooseElements, multiSelect,
- * orderedList) has no meaning there. Refused where the
- * action is declared, pointing to dependsOn.
- */
 describe('filterBy names a pick of one value (#1173)', () => {
   const filterByPieces = { filterBy: { key: 'from', selectionName: 'pieces' }, choices: [{ from: 1 }] };
   const refusal = /Action "move": chooseFrom\('destination'\) filters by 'pieces' \(filterBy key 'from'\), but 'pieces' answers with a list\..*dependsOn: 'pieces'/s;

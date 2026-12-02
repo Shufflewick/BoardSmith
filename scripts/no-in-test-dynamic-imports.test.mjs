@@ -1,28 +1,3 @@
-/**
- * No test loads a module with `import()` inside a function unless it says why (#365).
- *
- * A module's first load (compile and evaluation) is slow on a busy machine, and
- * the merge gate (`agent-policy merge`) runs tests at load averages past 100.
- * When the first load happens inside a test body, a helper a test calls, or a hook, it
- * counts against that test's timeout, and the test fails with nothing wrong.
- * #354, #355 and #363 were that. A static import, or a top-level `await
- * import()`, does the load while the file is collected, where no test timeout
- * applies.
- *
- * Some loads belong inside the test: a fresh module after `vi.resetModules()`,
- * a module `vi.doMock` has just replaced a dependency of, a file the test
- * itself wrote, or the import being what is under test. Those say so with a
- * comment directly above the statement, such as
- * `// Dynamic import: after vi.resetModules(), so the registry loads fresh.`
- * (see `src/ui/components/dice/die-preview-registry.fresh.test.ts`).
- *
- * The comment covers that statement and the later statements of the same
- * block, so a test that loads two modules after one reset needs it once. An
- * import in a function with no braces (`it('x', () => import('./a.js'))`) is
- * covered only by a comment directly above the statement holding it (#921). This
- * scan reads the syntax tree, so an `import(` inside a string (an ESLint rule's
- * test case) is not a finding, and a `typeof import(...)` type is not a load.
- */
 import { describe, it, expect } from 'vitest';
 import ts from 'typescript';
 import { trackedTestFiles } from './tracked-tests.test-helper.mjs';
@@ -36,11 +11,6 @@ function hasReason(sourceFile, statement) {
   );
 }
 
-/**
- * The statement holding `node`, and the statements before it in the same block.
- * Climbing out of a function with no block body (a braceless arrow) gives only
- * the statement holding that function, so an earlier reason outside it cannot cover it (#921).
- */
 function statementAndPredecessors(node) {
   let statement = node;
   let leftFunction = false;
@@ -53,7 +23,6 @@ function statementAndPredecessors(node) {
   return siblings.slice(0, siblings.indexOf(statement) + 1);
 }
 
-/** Every `import()` a source makes inside a function without a `// Dynamic import:` reason. */
 function unexplainedDynamicImports(path, source) {
   if (!source.includes('import(')) return [];
   const sourceFile = ts.createSourceFile(
@@ -160,7 +129,7 @@ describe('unexplainedDynamicImports', () => {
   });
 });
 
-// Parsing every test file is slow on a busy machine, so it runs here, where no test timeout applies (#1422).
+// Slow on a busy machine, so it runs at collection, where no test timeout applies (#1422).
 const findings = trackedTestFiles(['src', 'docs', 'scripts']).flatMap(({ path, text }) =>
   unexplainedDynamicImports(path, text).map(
     ({ line, text }) => `${path}:${line}  ${text}`,

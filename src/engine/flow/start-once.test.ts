@@ -2,13 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, eachPlayer, loop, sequence, execute, type GameOptions } from '../index.js';
 import { createTestGame } from '../../testing/test-game.js';
 
-/**
- * A game starts once (#502), and a tutorial puts the flow back on the
- * learner's turn through its own named restart that runs no game code (#546).
- *
- * `setups` counts the flow's `setup`, `openings` counts the opening
- * `execute`; both are game code a restart must not run again.
- */
 class OpeningGame extends Game<OpeningGame, Player> {
   setups = 0;
   openings = 0;
@@ -115,7 +108,6 @@ describe('restartFlowForTutorial (#546)', () => {
   });
 
   it("joins a round that has its own starting player at the named seat's place in it (#552)", () => {
-    // The round runs 2, 3, 1; joining it at seat 3 skips only seat 2.
     const tg = createTestGame(StartingPlayerGame, { playerCount: 3, seed: 'tutorial' });
     expect(tg.game.getFlowState()?.currentPlayer).toBe(2);
 
@@ -132,7 +124,6 @@ describe('restartFlowForTutorial (#546)', () => {
   });
 });
 
-/** The seat to move before each of the next `count` passes, each seat passing in turn. */
 function seatsToMove(tg: ReturnType<typeof createTestGame<OpeningGame | StartingPlayerGame>>, count: number): number[] {
   const seats: number[] = [];
   for (let i = 0; i < count; i++) {
@@ -143,7 +134,6 @@ function seatsToMove(tg: ReturnType<typeof createTestGame<OpeningGame | Starting
   return seats;
 }
 
-/** A round that always starts at seat 2, whatever turn the game is on. */
 class StartingPlayerGame extends Game<StartingPlayerGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -157,7 +147,6 @@ class StartingPlayerGame extends Game<StartingPlayerGame, Player> {
   }
 }
 
-/** An action step reached without an eachPlayer: it prompts the flow's current seat. */
 class BareStepGame extends Game<BareStepGame, Player> {
   constructor(options: GameOptions) {
     super(options);

@@ -1,19 +1,5 @@
 // @vitest-environment jsdom
-/**
- * HexBoardRenderer a11y test (A11Y-01)
- *
- * partial — SVG focus in Safari/VoiceOver requires manual verification (research Open Q3).
- *
- * Automated regression surface for hex board keyboard operability.
- * Asserts:
- *  - Each <g> hex cell has role="gridcell" with a per-cell aria-label
- *  - Exactly one cell has tabindex="0" (roving tabindex); others have "-1"
- *  - ArrowRight on the SVG root advances the roving tab stop (currentIdx moves)
- *
- * NOTE: tabindex on SVG <g> elements is spec-valid in all modern browsers.
- * Safari/VoiceOver SVG focus reliability requires manual verification per
- * research Open Question 3. Escalate to overlay buttons if VO fails.
- */
+// SVG focus in Safari/VoiceOver is not covered here and needs manual verification.
 
 import { describe, it, expect } from 'vitest';
 import { nextTick } from 'vue';
@@ -22,14 +8,9 @@ import { mountBoardRenderer } from './board-renderer-a11y.test-helper.js';
 import type { GameElement } from '../auto-ui-helpers.js';
 import { createBoardInteraction } from '../../../composables/useBoardInteraction.js';
 
-/** This suite's renderer, so every mount below reads the same as the other board's. */
 const mountBoard = (element: GameElement, interaction = createBoardInteraction()) =>
   mountBoardRenderer(HexBoardRenderer, element, interaction);
 
-/**
- * Build a hex board with `cellCount` cells in a horizontal row (r=0, q=0..N-1).
- * Uses default qCoord='q' and rCoord='r' attribute names.
- */
 function buildHexElement(cellCount: number): GameElement {
   const cells: GameElement[] = [];
   for (let q = 0; q < cellCount; q++) {
@@ -51,9 +32,6 @@ function buildHexElement(cellCount: number): GameElement {
 }
 
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 describe('HexBoardRenderer a11y — role=gridcell + roving tabindex (partial — SVG focus in Safari/VoiceOver requires manual verification, research Open Q3)', () => {
   it('SVG root has role="grid" (required ancestor for role="gridcell", WR-02)', () => {
     const { wrapper } = mountBoard(buildHexElement(3));
@@ -62,14 +40,12 @@ describe('HexBoardRenderer a11y — role=gridcell + roving tabindex (partial —
   });
 
   it('SVG root has aria-colcount matching the column count', () => {
-    // 3 cells in a single horizontal row → q=0,1,2 → hexCols = 3
     const { wrapper } = mountBoard(buildHexElement(3));
     const svg = wrapper.find('svg');
     expect(svg.attributes('aria-colcount')).toBe('3');
   });
 
   it('SVG root has aria-rowcount', () => {
-    // Single-row board → all cells have r=0 → hexRows = 1
     const { wrapper } = mountBoard(buildHexElement(3));
     const svg = wrapper.find('svg');
     expect(svg.attributes('aria-rowcount')).toBe('1');
@@ -101,7 +77,7 @@ describe('HexBoardRenderer a11y — role=gridcell + roving tabindex (partial —
     const { wrapper } = mountBoard(buildHexElement(4));
     const cells = wrapper.findAll('[role="gridcell"]');
     const negatives = cells.filter(c => c.attributes('tabindex') === '-1');
-    expect(negatives.length).toBe(3); // 4 total - 1 with tabindex=0
+    expect(negatives.length).toBe(3);
   });
 
   it('ArrowRight on the SVG root advances roving tabindex from cell 0 to cell 1', async () => {
@@ -115,10 +91,6 @@ describe('HexBoardRenderer a11y — role=gridcell + roving tabindex (partial —
   });
 });
 
-/**
- * #172 — Hex is the case this ticket is about: ~50 empty cells that the panel
- * hands to the board. The board is then the only path into the choice.
- */
 describe('HexBoardRenderer candidate focus (#172)', () => {
   function hexWithCandidates(candidateIds: number[]) {
     const interaction = createBoardInteraction();
@@ -157,13 +129,6 @@ describe('HexBoardRenderer candidate focus (#172)', () => {
   });
 });
 
-/**
- * #190 — the roving cursor and real focus must never disagree.
- *
- * The move a keyboard player makes succeeds either way; the defect is that it
- * was a different move. So every case here focuses one cell and then asserts
- * WHICH element the key resolved, not that focus moved.
- */
 describe('HexBoardRenderer keyboard activation follows focus (#190)', () => {
   function pickableHex(candidateIds: number[]) {
     const interaction = createBoardInteraction();
@@ -179,7 +144,6 @@ describe('HexBoardRenderer keyboard activation follows focus (#190)', () => {
     const { wrapper, picked } = pickableHex([102, 104]);
     await nextTick();
     const cells = wrapper.findAll('[role="gridcell"]');
-    // The cursor parks itself on the first candidate (102, index 2).
     expect(cells[2].attributes('tabindex')).toBe('0');
 
     (cells[4].element as SVGGElement).focus();
@@ -190,9 +154,7 @@ describe('HexBoardRenderer keyboard activation follows focus (#190)', () => {
   });
 
   it('Enter resolves the cell it was delivered to even when no focus event ever fired', async () => {
-    // Measured in Chrome: .focus() on a cell in a document that does not hold
-    // system focus moves document.activeElement and fires neither focus nor
-    // focusin. The key still arrives at that cell, and that is what must decide.
+    // In Chrome, .focus() in an unfocused document fires neither focus nor focusin; the key still lands there.
     const { wrapper, picked } = pickableHex([102, 104]);
     await nextTick();
     const cells = wrapper.findAll('[role="gridcell"]');
@@ -220,8 +182,6 @@ describe('HexBoardRenderer keyboard activation follows focus (#190)', () => {
     await nextTick();
     const cells = wrapper.findAll('[role="gridcell"]');
 
-    // The player focuses a cell this choice does not accept — an occupied hex,
-    // say, on the way to somewhere else.
     (cells[5].element as SVGGElement).focus();
     await nextTick();
     expect(cells[5].attributes('tabindex')).toBe('0');
@@ -236,8 +196,6 @@ describe('HexBoardRenderer keyboard activation follows focus (#190)', () => {
     expect(document.activeElement).toBe(cells[5].element);
 
     await wrapper.find('svg').trigger('keydown', { key: 'Enter' });
-    // The focused cell is not a candidate, so it resolves as a passive select.
-    // What must NOT happen is a stone landing on a cell the player never chose.
     expect(picked).toEqual([]);
     expect(interaction.isSelected({ id: 105 })).toBe(true);
     expect(cells[5].attributes('tabindex')).toBe('0');
@@ -264,11 +222,6 @@ describe('HexBoardRenderer keyboard activation follows focus (#190)', () => {
   });
 });
 
-/**
- * #897 — arrow keys on a hexagon-shaped board, where rows have different lengths
- * and start at different q. Left/Right walk a row (same r), Up/Down walk an axial
- * column (same q), and a key with no cell that way leaves the cursor where it is.
- */
 describe('HexBoardRenderer arrow keys on a hexagon-shaped board (#897)', () => {
   const RADIUS = 2;
   function hexagon(): GameElement {
@@ -282,7 +235,6 @@ describe('HexBoardRenderer arrow keys on a hexagon-shaped board (#897)', () => {
     return { id: 1, className: 'HexBoard', name: 'Hexagon', attributes: { $layout: 'hex-grid' }, children: cells };
   }
 
-  /** Press `keys` in turn and return the cell the tab stop is on after each. */
   async function walk(keys: string[]) {
     const { wrapper } = mountBoard(hexagon());
     const at = () => wrapper.findAll('[role="gridcell"]').findIndex((c) => c.attributes('tabindex') === '0');

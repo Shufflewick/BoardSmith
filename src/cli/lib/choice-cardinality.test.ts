@@ -131,9 +131,6 @@ describe('findUnboundedChoiceSteps', () => {
   });
 
   it('exempts a step whose largest observation is anchored even when an earlier one was not', () => {
-    // A selection is anchored or not by its definition, not by a moment in a
-    // game — an observation stream that disagrees means the definition changed
-    // mid-run, which cannot happen. The anchored flag therefore latches.
     expect(
       findUnboundedChoiceSteps([obs({ candidateCount: 90, boardAnchored: true }), obs({ candidateCount: 30 })]),
     ).toEqual([]);
@@ -152,8 +149,6 @@ describe('describeUnboundedChoiceStep', () => {
     expect(message).toContain('dependsOn');
   });
 
-  // #323: a world action may not declare dependsOn, so telling a world author
-  // to add one sends them into a refusal.
   it('gives a world the way out a world has: an earlier question, never dependsOn', () => {
     const message = describeUnboundedChoiceStep(step, 'world');
     expect(message).toContain('120');
@@ -162,10 +157,6 @@ describe('describeUnboundedChoiceStep', () => {
     expect(message).not.toContain('dependsOn');
   });
 });
-
-// ---------------------------------------------------------------------------
-// End-to-end: real engine, real move enumeration, real counts.
-// ---------------------------------------------------------------------------
 
 describe('auditChoiceCardinality', () => {
   it('flags a flat unanchored step and leaves a board-anchored one alone', async () => {
@@ -180,8 +171,6 @@ describe('auditChoiceCardinality', () => {
     expect((await auditChoiceCardinality(NarrowGame, { seed: 'audit', games: 1 })).unbounded).toEqual([]);
   });
 
-  // #306: a game the simulator could not play offers no choice steps to count,
-  // so an empty findings list from it would read as a clean game.
   it('refuses to report a game that crashed as having no findings', async () => {
     await expect(
       auditChoiceCardinality(ThreeSeatWideGame, { seed: 'audit', games: 1, players: 2 }),
@@ -194,17 +183,12 @@ describe('auditChoiceCardinality', () => {
     );
   });
 
-  // #317: a game built chunk by chunk stops with no move left until the chunk
-  // that ends it exists. Every choice it offered was counted, so that stop is
-  // a finished walk, not a game the simulator could not play.
   it('counts a game whose ending is not built yet, which stops with no move left', async () => {
     expect((await auditChoiceCardinality(UnfinishedWideGame, { seed: 'audit', games: 2 })).unbounded).toEqual([
       { action: 'shout', selection: 'verb', maxCandidates: 40 },
     ]);
   });
 
-  // #383: the simulator asks isResting after every move, so the audit's rest
-  // must name only the no-move stop, or the walk would end after one move.
   it('keeps walking past the first move to a step that opens later', async () => {
     expect((await auditChoiceCardinality(LateWideGame, { seed: 'audit', games: 2 })).unbounded).toEqual([
       { action: 'shout', selection: 'verb', maxCandidates: 40 },
@@ -217,12 +201,6 @@ describe('auditChoiceCardinality', () => {
     ]);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Worlds (#323): driven the way a host drives one -- seats arrive, offers are
-// enumerated per seat, later picks are re-asked with earlier answers bound,
-// random offers are taken, and what falls due is fired.
-// ---------------------------------------------------------------------------
 
 describe('auditWorldChoiceCardinality', () => {
   it('flags a flat unanchored step and leaves a board-anchored one alone', async () => {
@@ -242,7 +220,6 @@ describe('auditWorldChoiceCardinality', () => {
   });
 
   it('announces each driven seat’s arrival, so what arrivals build is counted', async () => {
-    // Ten lanterns per arrival: thirty once all three seats are here.
     expect(
       (await auditWorldChoiceCardinality(cardinalityWorld(['light', 'hang', 'nod'], 'hang'), { seed: 'audit' })).unbounded,
     ).toEqual([{ action: 'light', selection: 'lantern', maxCandidates: 30 }]);
@@ -309,11 +286,6 @@ describe('auditWorldChoiceCardinality', () => {
     );
   });
 });
-
-// ---------------------------------------------------------------------------
-// Start buttons per level (#1639): one Action Panel level shows at most nine
-// buttons that are not groups, counted the way the panel draws the level.
-// ---------------------------------------------------------------------------
 
 const verb = (name: string, over: Partial<ActionMetadata> = {}): ActionMetadata => ({ name, prompt: name, selections: [], ...over });
 const tenVerbs = Array.from({ length: 10 }, (_, i) => verb(`chore${i}`));

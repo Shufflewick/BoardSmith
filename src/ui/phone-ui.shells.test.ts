@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * BOTH SHELLS RENDER A GAME'S PHONE UI AT THE COMPACT SIZE, AND HAND EVERY
- * BOARD THE LAYOUT SIZE (#1610).
- *
- * Driven on the real shells over a viewport the test sets: the phone UI shows
- * only below `BREAKPOINTS.compact`, a game without one shows its default at
- * every size, and the board's `formFactor` and `orientation` props follow a
- * resize or rotation.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick, onMounted } from 'vue';
 import { mount, flushPromises } from '@vue/test-utils';
@@ -67,7 +58,6 @@ async function world(uis: GameUIRegistry, size: { width: number; height: number 
   return wrapper;
 }
 
-/** The one board drawn, by class, and what it was told about the layout. */
 function drawn(wrapper: ReturnType<typeof mount>): string[] {
   return wrapper.findAll('.board, .phone').map((board) => `${board.classes()[0]}: ${board.text()}`);
 }

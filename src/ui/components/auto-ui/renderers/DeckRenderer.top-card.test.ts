@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A deck's top card is children[0], the card first() and a draw take (#893).
- * The stacked cards are positioned siblings in one stacking context, so the one
- * painted last (highest z-index, then latest in the page) is the one a player sees.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';

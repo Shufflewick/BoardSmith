@@ -8,15 +8,6 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from '../lib/test-run-scope.js';
 import { INGEST_PRE_COMMIT_HOOK, ingestHookAdvice, installIngestHook } from '../lib/ingest-hook.js';
 
-/**
- * `doctor` is issue #6's migration path: design artifacts belong under `design/`, throwaway
- * scripts under `.boardsmith/scratch/`, and NOTHING is ever deleted.
- *
- * Every fixture is a real temp project (and, where tracking matters, a real temp git repo built
- * with `git init` + a commit, per `drift-check.test.ts`'s convention). No test reads or writes
- * anything under `~/BoardSmithGames/`.
- */
-
 let dir: string;
 let logSpy: ReturnType<typeof vi.spyOn>;
 
@@ -33,13 +24,6 @@ afterEach(async () => {
   process.exitCode = undefined;
 });
 
-/**
- * A minimal project: just enough for `doctor` to accept it.
- *
- * It gets a `.gitignore` that already covers `.boardsmith/`, and the vite config `init` writes,
- * by default, so neither finding shows up as noise in every other test. The tests that exercise
- * those rules pass their own files (or `{ gitignore: false }` / `{ testConfig: false }` for none).
- */
 async function project(
   files: Record<string, string> = {},
   opts: { gitignore?: boolean; testConfig?: boolean } = {},
@@ -60,7 +44,6 @@ async function project(
   return projectDir;
 }
 
-/** Turns a project into a git repo with everything committed. */
 function commitAll(projectDir: string): void {
   execSync('git init', { cwd: projectDir, stdio: 'ignore' });
   execSync('git add -A', { cwd: projectDir, stdio: 'ignore' });
@@ -72,7 +55,6 @@ function commitAll(projectDir: string): void {
 
 const read = (p: string) => fs.readFile(p, 'utf-8');
 
-/** Everything the human report printed, with colour codes stripped. */
 const printed = () =>
   logSpy.mock.calls
     .map((c) => String(c[0]))
@@ -121,7 +103,6 @@ describe('boardsmith doctor', () => {
       'chunks',
       'rulebook',
     ]);
-    // Report-only: everything is still exactly where it was.
     expect(await exists(join(projectDir, 'SKETCH.md'))).toBe(true);
     expect(await exists(join(projectDir, DESIGN_DIR, 'SKETCH.md'))).toBe(false);
     expect(process.exitCode).toBe(1);
@@ -168,7 +149,6 @@ describe('boardsmith doctor', () => {
   });
 
   it('--fix moves stray scratch scripts into .boardsmith/scratch/ rather than deleting them', async () => {
-    // The exact filenames issue #6 reported.
     const projectDir = await project({
       '_dbg.mjs': 'console.log(1)\n',
       '_dbg2.mjs': 'console.log(2)\n',
@@ -180,7 +160,6 @@ describe('boardsmith doctor', () => {
     const result = await doctorCommand({ project: projectDir, fix: true });
 
     expect(result.findings.filter((f) => f.kind === 'scratch-in-root')).toHaveLength(5);
-    // Moved, NOT deleted — content survives verbatim.
     expect(await read(join(projectDir, SCRATCH_DIR, '_dbg.mjs'))).toBe('console.log(1)\n');
     expect(await read(join(projectDir, SCRATCH_DIR, '_drive2_tmp.mjs'))).toBe('console.log(5)\n');
     expect(await exists(join(projectDir, '_dbg.mjs'))).toBe(false);
@@ -211,7 +190,6 @@ describe('boardsmith doctor', () => {
     expect(result.counts).toEqual({ moved: 0, pending: 0, conflicts: 1 });
     expect(result.findings[0].kind).toBe('move-conflict');
     expect(result.findings[0].detail).toMatch(/will not choose between them/);
-    // BOTH survive untouched.
     expect(await read(join(projectDir, 'SKETCH.md'))).toBe('root copy\n');
     expect(await read(join(projectDir, DESIGN_DIR, 'SKETCH.md'))).toBe('design copy\n');
     expect(process.exitCode).toBe(1);
@@ -255,8 +233,7 @@ describe('boardsmith doctor', () => {
 
     await doctorCommand({ project: projectDir, fix: true });
 
-    // `git mv` stages the rename; a plain fs.rename would leave the old path as an unstaged
-    // deletion and the new path untracked.
+    // git mv stages the rename; fs.rename would leave an unstaged deletion and an untracked path.
     const status = execSync('git status --porcelain', { cwd: projectDir }).toString();
     expect(status).toMatch(/^R.*SKETCH\.md/m);
     expect(status).not.toMatch(/^\?\?\s+design\//m);
@@ -296,8 +273,7 @@ describe('boardsmith doctor', () => {
   });
 
   it('untracks scratch it moved, so the junk stops being committed but stays on disk', async () => {
-    // `.gitignore` has no effect on an already-tracked path, so a bare `git mv` would leave
-    // `_dbg.mjs` committed at a tidier path — which is not what issue #6 asked for.
+    // .gitignore does not affect a tracked path, so a bare git mv would leave _dbg.mjs committed.
     const projectDir = await project({
       '.gitignore': 'node_modules/\n.boardsmith/\n',
       '_dbg.mjs': 'console.log(1)\n',
@@ -308,7 +284,6 @@ describe('boardsmith doctor', () => {
 
     const tracked = execSync('git ls-files', { cwd: projectDir }).toString();
     expect(tracked).not.toMatch(/_dbg\.mjs/);
-    // Untracked, NOT deleted.
     expect(await read(join(projectDir, SCRATCH_DIR, '_dbg.mjs'))).toBe('console.log(1)\n');
   });
 
@@ -324,7 +299,6 @@ describe('boardsmith doctor', () => {
 
     const gitignore = await read(join(projectDir, '.gitignore'));
     expect(gitignore).toMatch(/^\.boardsmith\/$/m);
-    // The designer's existing rules survive.
     expect(gitignore).toContain('node_modules/');
     expect(gitignore).toContain('dist/');
   });
@@ -393,9 +367,7 @@ describe('boardsmith doctor', () => {
     );
   });
 
-  // #298, #528: chunk worktrees live under .boardsmith/worktrees/, inside the project, and a test run
-  // that does not leave that directory out runs their unfinished tests too. The exclusions ship in
-  // defineGameViteConfig, and --fix moves a project onto it.
+  // Chunk worktrees live under .boardsmith/worktrees/, so a test run must leave them out (#298, #528).
   const OLD_VITE_CONFIG = [
     "import { defineConfig } from 'vite';",
     "import vue from '@vitejs/plugin-vue';",
@@ -528,7 +500,6 @@ describe('boardsmith doctor', () => {
     });
   });
 
-  // #1009: doctor is where a project's ingest pre-commit hook is installed and kept current.
   describe('the ingest pre-commit hook (#1009)', () => {
     const OWN_HOOK = '#!/bin/sh\necho mine\n';
     const hookPath = (projectDir: string) => join(projectDir, '.git', 'hooks', 'pre-commit');
@@ -657,7 +628,6 @@ describe('boardsmith doctor', () => {
       logSpy.mockClear();
       await doctorCommand({ project: projectDir, fix: true });
       expect((await fs.stat(hookPath(projectDir))).mode & 0o111).toBeGreaterThan(0);
-      // The line says the bit was restored, not that a hook was installed (#1321).
       expect(printed()).toContain(`fixed    ${join('.git', 'hooks', 'pre-commit')} -> the current ingest hook, now executable`);
       expect(printed()).not.toContain('installed');
     });

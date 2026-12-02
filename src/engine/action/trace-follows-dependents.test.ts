@@ -1,8 +1,3 @@
-/**
- * BOARDSMITH #1690: the availability trace walks the same path availability
- * does, so it names the step availability actually dropped the action for, and
- * counts only the choices availability counts.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Game, Player, Action, Piece } from '../index.js';
 import { _clearShownWarnings } from '../../utils/dev.js';

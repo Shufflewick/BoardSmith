@@ -3,8 +3,6 @@ import tseslintParser from '@typescript-eslint/parser';
 import rule from './no-engine-field-shadow.js';
 import { describeEngineFieldShadow } from '../../engine/element/engine-owned-fields.js';
 
-// Same harness convention as the other rules in this plugin: plain `eslint`
-// RuleTester with `@typescript-eslint/parser` for TS syntax.
 const ruleTester = new RuleTester({
   languageOptions: {
     parser: tseslintParser,
@@ -21,7 +19,6 @@ const shadow = (owner: string, field: string) => ({
 
 ruleTester.run('no-engine-field-shadow', rule, {
   valid: [
-    // A zone with a name of its own.
     {
       code: `
         class MyGame extends Game<MyGame, MyPlayer> {
@@ -33,7 +30,6 @@ ruleTester.run('no-engine-field-shadow', rule, {
         }
       `,
     },
-    // Reading and mutating engine fields is the engine's API, not a shadow.
     {
       code: `
         class MyGame extends Game {
@@ -46,7 +42,6 @@ ruleTester.run('no-engine-field-shadow', rule, {
         }
       `,
     },
-    // A class that is not a Game may use any names it likes.
     {
       code: `
         class Tableau extends Space {
@@ -56,7 +51,6 @@ ruleTester.run('no-engine-field-shadow', rule, {
         }
       `,
     },
-    // `this` inside a plain nested function is not the game.
     {
       code: `
         class MyGame extends Game {
@@ -66,7 +60,6 @@ ruleTester.run('no-engine-field-shadow', rule, {
         }
       `,
     },
-    // Layout fields the engine expects a game to set are not engine-owned.
     {
       code: `
         class MyGame extends Game {
@@ -77,7 +70,6 @@ ruleTester.run('no-engine-field-shadow', rule, {
   ],
 
   invalid: [
-    // The issue's exact shape: declaration and assignment are both reported.
     {
       code: `
         class MyGame extends Game<MyGame, MyPlayer> {
@@ -90,22 +82,18 @@ ruleTester.run('no-engine-field-shadow', rule, {
       `,
       errors: [shadow('MyGame', 'pile'), shadow('MyGame', 'pile')],
     },
-    // A field initializer.
     {
       code: `class MyGame extends Game { phase = 'draw'; }`,
       errors: [shadow('MyGame', 'phase')],
     },
-    // A type-only redeclaration still claims the engine's name.
     {
       code: `class MyGame extends Game { declare settings: MySettings; }`,
       errors: [shadow('MyGame', 'settings')],
     },
-    // Methods and accessors collide with the field just the same.
     {
       code: `class MyGame extends Game { get messages() { return []; } random() { return 4; } }`,
       errors: [shadow('MyGame', 'messages'), shadow('MyGame', 'random')],
     },
-    // An assignment inside an arrow function still targets the game.
     {
       code: `
         class MyGame extends Game {
@@ -114,7 +102,6 @@ ruleTester.run('no-engine-field-shadow', rule, {
       `,
       errors: [shadow('MyGame', 'messages')],
     },
-    // A subclass of a same-file Game subclass is a Game too.
     {
       code: `
         class BaseGame extends Game {}
@@ -122,7 +109,6 @@ ruleTester.run('no-engine-field-shadow', rule, {
       `,
       errors: [shadow('MyGame', 'tutorialProgress')],
     },
-    // ...even when the subclass is written above its base.
     {
       code: `
         class MyGame extends BaseGame { random = () => 4; }
@@ -130,12 +116,10 @@ ruleTester.run('no-engine-field-shadow', rule, {
       `,
       errors: [shadow('MyGame', 'random')],
     },
-    // A class expression, and a quoted key.
     {
       code: `const MyGame = class extends Game { 'pile' = null; };`,
       errors: [shadow('MyGame', 'pile')],
     },
-    // Game imported from boardsmith under another name is still Game (#1695).
     {
       code: `
         import { Game as BaseGame } from 'boardsmith';
@@ -143,7 +127,6 @@ ruleTester.run('no-engine-field-shadow', rule, {
       `,
       errors: [shadow('MyGame', 'pile')],
     },
-    // An anonymous class extending a class-expression Game subclass (#1695).
     {
       code: `
         const BaseGame = class extends Game {};

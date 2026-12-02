@@ -1,21 +1,4 @@
 // @vitest-environment jsdom
-/**
- * R1 (#170 §8): the chrome's per-seat cost.
- *
- * The world backend runs 500-seat worlds, and the engine spent #169 removing
- * the O(world) term from the view. The shared shell must not put it back in the
- * sidebar: measured on 2026-09-06, 500 seat cards are 4,505 DOM nodes, ~84 ms to
- * mount and ~7.5 ms to re-patch on EVERY state push, in jsdom with no layout and
- * no paint. A real browser pays more.
- *
- * The fix is not virtualisation. A 500-row scroller is a list nobody reads to
- * the end of; the panel's job is seat IDENTITY, and past a dozen rows it stops
- * doing that job whether or not it is cheap. So the panel CAPS, keeps the rows
- * that answer "who am I and who is acting", and says how many it left out.
- *
- * The cap is on by default. A panel that is only bounded when a caller
- * remembers to bound it is the 500-row sidebar with an extra step.
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import PlayersPanel, { type Player } from './PlayersPanel.vue';
@@ -24,10 +7,8 @@ function seats(n: number): Player[] {
   return Array.from({ length: n }, (_, i) => ({ seat: i, name: `Player ${i}` }));
 }
 
-/** The props `PlayersPanel` declares, as a mount passes them. */
 type PanelProps = InstanceType<typeof PlayersPanel>['$props'];
 
-/** Mounts from seat 0 unless the test names another seat. */
 function mountPanel(props: Partial<PanelProps> & Pick<PanelProps, 'players'>) {
   return mount(PlayersPanel, { props: { playerSeat: 0, ...props } });
 }
@@ -121,7 +102,6 @@ describe('R1: presence is a marking on the seat row', () => {
 });
 
 describe('R1: a seat lookup does not scan the whole roster per row (#907)', () => {
-  /** A seat list that counts how many of its entries were read. */
   function counted(list: number[]): { list: readonly number[]; reads: () => number } {
     let reads = 0;
     const proxy = new Proxy(list, {

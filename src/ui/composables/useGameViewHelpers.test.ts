@@ -1,9 +1,3 @@
-/**
- * The game-view helper family: how a custom UI walks the serialized element
- * tree it is handed and gets back the numeric ids every action call needs.
- * These are the most-used functions in `boardsmith/ui`, and a wrong answer
- * here surfaces as an action submitted against the wrong element.
- */
 import { describe, it, expect } from 'vitest';
 import {
   findElement,
@@ -37,14 +31,6 @@ const owner = (seat: number) => ({ __playerRef: seat, seat });
 const card = (id: number, rank: string, suit: string, seat?: number) =>
   element(id, 'Card', { rank, suit, ...(seat === undefined ? {} : { player: owner(seat) }) });
 
-/**
- * game
- *  ├─ hand (seat 1) ─ AH, KS
- *  ├─ hand (seat 2) ─ 2C
- *  ├─ deck (hidden, childCount 40)
- *  ├─ player element seat 1 (score 7)
- *  └─ board ─ square(a1) ─ pawn
- */
 const HAND_ONE = element(10, 'Hand', { $type: 'hand', player: owner(1) }, [
   card(11, 'A', 'H', 1),
   card(12, 'K', 'S', 1),
@@ -371,8 +357,7 @@ describe('ownership helpers', () => {
   });
 
   it('isOpponentElement is false for an unowned element', () => {
-    // An unowned board is nobody's, and calling it an opponent's would hide it
-    // from a UI that dims opponent-owned pieces.
+    // An unowned board is nobody's; calling it an opponent's would hide it from a UI that dims opponent pieces.
     expect(isOpponentElement(BOARD, 1)).toBe(false);
     expect(isOpponentElement(null, 1)).toBe(false);
   });

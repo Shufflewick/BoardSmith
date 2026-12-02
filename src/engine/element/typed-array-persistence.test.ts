@@ -2,26 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { Game, Player } from '../index.js';
 import { serializedRoundTrip } from './serialized-round-trip.test-helper.js';
 
-/**
- * Typed-array persistence across a snapshot round-trip.
- *
- * A typed array is the natural reach for bulk data in game state (a terrain map,
- * a fog-of-war mask, a visited-sector bitmap) — exactly what an author does after
- * reading the state-size guidance. Before this was handled, a `Uint8Array` was
- * not `Array.isArray`, not a `Map` and not a `Set`, so it fell into the plain
- * object branch of `encodeValue` and corrupted twice, silently:
- *
- *   1. size — `Object.entries(new Uint8Array([1,2,3]))` is `[['0',1],…]`, so it
- *      serialized as `{"0":1,"1":0,…}`: 6-8 JSON bytes per byte of data,
- *      multiplied again by the checkpoint window and by every per-seat view.
- *   2. type — it restored as a plain object, so `.subarray` / `.set` / iteration
- *      broke far from the serialization boundary that caused it.
- *
- * These tests prove typed arrays now round-trip as their exact concrete type,
- * with a compact base64 payload, and that the shapes we deliberately do NOT
- * support fail loudly instead of silently flattening to `{}`.
- */
-
 describe('typed array persistence', () => {
   it('a Uint8Array survives as a real Uint8Array with its bytes intact', async () => {
     class TerrainGame extends Game<TerrainGame, Player> {
@@ -34,7 +14,6 @@ describe('typed array persistence', () => {
 
     expect(restored.terrain).toBeInstanceOf(Uint8Array);
     expect([...restored.terrain]).toEqual([0, 1, 200, 255, 42]);
-    // The exact regression: typed-array methods must still be callable.
     expect(() => restored.terrain.subarray(1, 3)).not.toThrow();
     expect([...restored.terrain.subarray(1, 3)]).toEqual([1, 200]);
   });
@@ -48,8 +27,7 @@ describe('typed array persistence', () => {
 
     const json = JSON.stringify(game.toJSON());
 
-    // The old plain-object encoding produced {"0":7,"1":7,…} — ~28 KB for 4 KB
-    // of data. base64 is 4 chars per 3 bytes, so ~5.5 KB total.
+    // base64 is 4 chars per 3 bytes (~5.5 KB here); the old plain-object encoding was ~28 KB.
     expect(json).not.toMatch(/"0":7,"1":7,"2":7/);
     expect(json.length).toBeLessThan(4096 * 2);
   });
@@ -101,7 +79,7 @@ describe('typed array persistence', () => {
     }
     const game = await new OrderGame({ playerCount: 2 }).ready();
     const json = game.toJSON() as unknown as { attributes: Record<string, { __typedArray: string; data: string }> };
-    // 0x0102 little-endian is bytes [0x02, 0x01] -> base64 "AgE=".
+    // 0x0102 little-endian is bytes [0x02, 0x01], base64 "AgE=".
     expect(json.attributes.values).toEqual({ __typedArray: 'Uint16Array', data: 'AgE=' });
   });
 

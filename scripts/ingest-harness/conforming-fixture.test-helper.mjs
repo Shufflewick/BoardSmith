@@ -1,9 +1,3 @@
-/**
- * scripts/ingest-harness/conforming-fixture.test-helper.mjs
- *
- * The hand-built project tree that passes every produced-artifact check, shared by the checker and driver tests.
- */
-
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
