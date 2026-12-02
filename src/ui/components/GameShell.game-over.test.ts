@@ -23,9 +23,10 @@
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, nextTick, type PropType } from 'vue';
-import GameOverCard, { type Player } from './GameOverCard.vue';
+import GameOverCard from './GameOverCard.vue';
+import type { SeatIdentity } from '../seat-display.js';
 
-const PLAYERS: Player[] = [
+const PLAYERS: SeatIdentity[] = [
   { seat: 0, name: 'Alice', color: '#e74c3c' },
   { seat: 1, name: 'Bob', color: '#3498db' },
 ];
@@ -42,7 +43,7 @@ const GameOverHarness = defineComponent({
   props: {
     complete: { type: Boolean, default: true },
     winnerSeats: { type: Array as PropType<number[]>, default: () => [] },
-    players: { type: Array as PropType<Player[]>, default: () => PLAYERS },
+    players: { type: Array as PropType<SeatIdentity[]>, default: () => PLAYERS },
     isDraw: { type: Boolean, default: false },
     providesOwnGameOverUi: { type: Boolean, default: false },
     useCustomBoard: { type: Boolean, default: false },

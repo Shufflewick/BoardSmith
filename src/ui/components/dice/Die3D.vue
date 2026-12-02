@@ -761,18 +761,6 @@ function scheduleSnapshotAndDispose() {
   }
 }
 
-/**
- * Restore WebGL rendering from snapshot mode.
- * Called when rolling starts again.
- */
-function restoreWebGL() {
-  if (!webglDisposed) return;
-
-  webglDisposed = false;
-  isShowingSnapshot.value = false;
-  initScene();
-}
-
 let rebuildQueued = false;
 
 /**
@@ -824,22 +812,13 @@ async function updateTextures() {
   const color = dieColor.value;
 
   for (let i = 1; i <= props.sides; i++) {
-    if (props.faceImages && props.faceImages[i - 1]) {
-      const texture = await createImageTexture(props.faceImages[i - 1], color);
-      materials[i].map?.dispose();
-      materials[i].map = texture;
-      materials[i].needsUpdate = true;
-    } else if (props.faceLabels && props.faceLabels[i - 1]) {
-      const texture = createFaceTexture(props.faceLabels[i - 1], 100, '#ffffff', color, 1);
-      materials[i].map?.dispose();
-      materials[i].map = texture;
-      materials[i].needsUpdate = true;
-    } else {
-      const texture = createFaceTexture(String(i), 100, '#ffffff', color, 1);
-      materials[i].map?.dispose();
-      materials[i].map = texture;
-      materials[i].needsUpdate = true;
-    }
+    const image = props.faceImages?.[i - 1];
+    const texture = image
+      ? await createImageTexture(image, color)
+      : createFaceTexture(props.faceLabels?.[i - 1] || String(i), 100, '#ffffff', color, 1);
+    materials[i].map?.dispose();
+    materials[i].map = texture;
+    materials[i].needsUpdate = true;
   }
 
   // Update edge material color

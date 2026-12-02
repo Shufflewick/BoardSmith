@@ -18,13 +18,11 @@ import { effectiveBackground } from '../utils/effective-background.js';
 import { devWarn } from '../../utils/dev.js';
 import { YOUR_MOVE, describePlaying } from '../composables/liveRegionAnnouncer.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
+import type { SeatIdentity } from '../seat-display.js';
 
 syncReducedMotionClass();
 
-export interface Player {
-  seat: number;
-  name: string;
-  color?: string;
+export interface Player extends SeatIdentity {
   /**
    * Live WebSocket connection status (humans only). `undefined` means unknown —
    * e.g. bot slots or modes with no lobby — in which case no indicator is shown

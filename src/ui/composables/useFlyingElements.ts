@@ -277,12 +277,6 @@ export interface AutoWatchContainer {
   name: string;
 
   /**
-   * CSS selector for elements within this container.
-   * Defaults to '[data-element-id]'.
-   */
-  selector?: string;
-
-  /**
    * Game element that corresponds to this container.
    * Used for matching elements in the game view tree.
    * Can be a reactive getter for dynamic matching.

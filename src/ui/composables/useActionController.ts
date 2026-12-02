@@ -780,7 +780,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
    * Get available choices for a pick of the open action.
    * Priority: pickSnapshots > static metadata (for execute() and tests)
    */
-  function getChoices(selection: EnrichedPickMetadata): Array<{ value: unknown; display: string; disabled?: string }> {
+  function getChoices(selection: EnrichedPickMetadata): ChoiceWithRefs[] {
     return choicesIn(actionSnapshot.value, currentArgs.value, selection);
   }
 
@@ -795,8 +795,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     run: ActionStateSnapshot | null,
     args: Record<string, unknown>,
     selection: EnrichedPickMetadata,
-  ): Array<{ value: unknown; display: string; disabled?: string }> {
-    let choices: Array<{ value: unknown; display: string; disabled?: string }> = [];
+  ): ChoiceWithRefs[] {
+    let choices: ChoiceWithRefs[] = [];
     const openRun = run !== null && run === actionSnapshot.value;
 
     // Primary: Use pickSnapshots (populated by fetchChoicesForPick)
@@ -1030,7 +1030,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     }
     const rows: { value: unknown; subject?: PickSubject; disabled?: string }[] = selection.type === 'element'
       ? (actionSnapshot.value?.pickSnapshots.get(selection.name)?.validElements ?? []).map((element) => ({ ...element, value: element.id }))
-      : getChoices(selection) as ChoiceWithRefs[];
+      : getChoices(selection);
     const row = rows.find((candidate) => sameThing(candidate.subject, run.thing) && !candidate.disabled);
     if (!row) return false;
     void fill(selection.name, row.value);
@@ -1557,7 +1557,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     const _version = snapshotVersion.value; // reactive dependency (Maps aren't reactive)
     const pick = currentPick.value;
     if (!pick) return [];
-    return narrowed(pick.name, getChoices(pick) as ChoiceWithRefs[]);
+    return narrowed(pick.name, getChoices(pick));
   });
 
   // A held entry the open list no longer offers enabled would be counted and submitted but drawn nowhere (#1575, #1576).
@@ -2107,6 +2107,30 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   }
 
   /**
+   * Reset to a freshly opened action holding `args`, under a frozen copy of its
+   * metadata the controller owns from here on, whatever later broadcasts say.
+   */
+  function openAction(
+    opened: Pick<ActionStateSnapshot, 'actionName' | 'metadata' | 'collectedPicks' | 'prefills'>,
+    args: Record<string, unknown>,
+    serverPending: boolean,
+  ): void {
+    currentAction.value = opened.actionName;
+    actionStartTick.value++;
+    clearArgs();
+    clearAdvancedState();
+    pendingOnServer.value = serverPending;
+    Object.assign(currentArgs.value, args);
+    lastError.value = null;
+    actionSnapshot.value = {
+      ...opened,
+      metadata: JSON.parse(JSON.stringify(opened.metadata)),
+      pickSnapshots: new Map(),
+      choiceFetches: new Map(),
+    };
+  }
+
+  /**
    * Start a follow-up action (bypasses availability check).
    * Used internally when chaining actions via followUp - the server already validated this chain.
    * @param actionName The action to start
@@ -2127,30 +2151,9 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       console.warn(`[ActionController] No metadata for followUp action "${actionName}" - action may not have selections`);
     }
 
-    currentAction.value = actionName;
-    actionStartTick.value++;
-    clearArgs();
-    clearAdvancedState();
-    // A followUp action is, by definition, NOT in availableActions; the server
-    // offers it to this seat alone. Mark it server-pending so every selection (and
-    // the optional skip) routes through pickStep, which binds the followUp's args,
-    // and one with no pick left is sent whole below (#1599).
-    pendingOnServer.value = true;
-    Object.assign(currentArgs.value, initialArgs);
-    lastError.value = null;
-
-    // PIT OF SUCCESS: Create snapshot - FREEZE the metadata
-    actionSnapshot.value = {
-      actionName,
-      metadata: meta ? JSON.parse(JSON.stringify(meta)) : { name: actionName, selections: [] },
-      pickSnapshots: new Map(),
-      collectedPicks: new Map(),
-      prefills: new Map(),
-      choiceFetches: new Map(),
-    };
-
     // Store display values for any initialArgs
     // Use displayOverrides if provided (cleaner API), otherwise extract from value
+    const collectedPicks = new Map<string, CollectedPick>();
     for (const [name, value] of Object.entries(initialArgs)) {
       // Warn if a plain number is used without a display override
       if (typeof value === 'number' && !displayOverrides?.[name]) {
@@ -2169,12 +2172,22 @@ export function useActionController(options: UseActionControllerOptions): UseAct
         );
       }
 
-      actionSnapshot.value.collectedPicks.set(name, {
+      collectedPicks.set(name, {
         value,
         display: displayOverrides?.[name] ?? getDisplayFromValue(value),
         skipped: false,
       });
     }
+
+    // A followUp action is, by definition, NOT in availableActions; the server
+    // offers it to this seat alone. Mark it server-pending so every selection (and
+    // the optional skip) routes through pickStep, which binds the followUp's args,
+    // and one with no pick left is sent whole below (#1599).
+    openAction(
+      { actionName, metadata: meta ?? { name: actionName, selections: [] }, collectedPicks, prefills: new Map() },
+      initialArgs,
+      true,
+    );
 
     const selectionToFetch = meta?.selections.find(sel => initialArgs[sel.name] === undefined);
     // Only a pick sends a server-pending action, so one with no pick left is sent here (#1599).
@@ -2316,27 +2329,11 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     const initialArgs = onThing.args;
     if (sendsAtOnce(meta, initialArgs)) return sendAtOnce(actionName, initialArgs);
 
-    currentAction.value = actionName;
-    actionStartTick.value++;
-    clearArgs();
-    clearAdvancedState();
-    Object.assign(currentArgs.value, initialArgs);
-    lastError.value = null;
-
-    // PIT OF SUCCESS: Create snapshot - FREEZE the metadata
-    // Client now owns this metadata and doesn't depend on server broadcasts
-    actionSnapshot.value = {
-      actionName,
-      metadata: JSON.parse(JSON.stringify(meta)), // Deep clone
-      pickSnapshots: new Map(),
-      collectedPicks: new Map(),
-      prefills: new Map(Object.entries(prefillArgs)),
-      choiceFetches: new Map(),
-    };
-
+    const collectedPicks = new Map<string, CollectedPick>();
     for (const [name, value] of Object.entries(initialArgs)) {
-      actionSnapshot.value.collectedPicks.set(name, { value, display: startArgLabel(meta, initialArgs, opening, name, value), skipped: false });
+      collectedPicks.set(name, { value, display: startArgLabel(meta, initialArgs, opening, name, value), skipped: false });
     }
+    openAction({ actionName, metadata: meta, collectedPicks, prefills: new Map(Object.entries(prefillArgs)) }, initialArgs, false);
     thingRun.value = onThing.run ? { tick: actionStartTick.value, ...onThing.run } : null;
 
     // Fetch choices for the first selection that needs input
