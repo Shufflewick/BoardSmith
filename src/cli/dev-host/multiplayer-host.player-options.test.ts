@@ -45,7 +45,7 @@ const presets = [
 ];
 
 function table(playerCount = 3, seating: Pick<MultiplayerHostOptions, 'colorPalette' | 'presets' | 'reconnectTimer'> = {}) {
-  const starts: Array<Record<string, any>> = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const starts: Array<Record<string, any>> = [];
   const sent: HostOutbound[] = [];
   const host = new MultiplayerHost({
     playerCount,
@@ -169,7 +169,7 @@ describe('MultiplayerHost — a preset sets up each seat (#1544)', () => {
   });
 
   it('starts the first game with the seats the run was started with', async () => {
-    const starts: Array<Record<string, any>> = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const starts: Array<Record<string, any>> = [];
     const host = new MultiplayerHost({
       playerCount: 3,
       minPlayers: 1,

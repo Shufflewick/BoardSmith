@@ -59,11 +59,9 @@ function makeSelectableMock(): BoardInteraction {
 }
 
 function mountWithInteraction(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   component: any,
   props: Record<string, unknown>,
   bi: BoardInteraction,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   mountOptions: Record<string, any> = {},
 ) {
   const Wrapper = defineComponent({

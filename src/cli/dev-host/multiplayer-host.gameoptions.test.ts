@@ -56,7 +56,6 @@ const presets = [
 ];
 
 function makeHost(overrides: { baseGameOptions?: GameOptionSelection } = {}) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let startOptions: any = null;
   let startedKey: string | undefined;
   const sent: Array<{ clientId: string; msg: HostOutbound }> = [];

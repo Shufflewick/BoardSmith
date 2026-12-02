@@ -23,7 +23,7 @@ const NOT_YET_CUT = [
   ['#1894', ['src/cli/**']],
   ['#1895', ['src/session/**', 'src/runtime/**', 'src/testing/**']],
   ['#1896', ['src/bot/**', 'src/bot-trainer/**', 'src/sim/**', 'src/persistence/**', 'src/contract/**', 'src/eslint-plugin/**', 'src/vite-config/**', 'src/utils/**']],
-].map(([ticket, globs]) => ({ ticket, matches: picomatch(globs) }));
+].map(([ticket, globs]) => ({ ticket, matches: picomatch(globs, { ignore: ['**/*.test.*', '**/*.test-helper.*'] }) }));
 
 const SCANNED = /\.(?:[mc]?[jt]s|vue|css)$/;
 const NOT_CODE = /(?:^|\/)__fixtures__\/|\.fixture\./;

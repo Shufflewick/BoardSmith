@@ -27,9 +27,7 @@ function boardOffering(id: number, display: string): BoardInteraction {
   return board;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mountWith(component: any, props: Record<string, unknown>, board: BoardInteraction,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   mountOptions: Record<string, any> = {}) {
   const Wrapper = defineComponent({
     setup() {

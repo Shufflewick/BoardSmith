@@ -359,7 +359,6 @@ describe('MultiplayerHost (always-live)', () => {
 describe('MultiplayerHost — player configs', () => {
   it('passes playerConfigs with per-seat isBot to the game (production parity, drives in-flow bot)', async () => {
     // Games read playerConfigs[seat-1].isBot; without it a bot seat is played as human and MCTS finds no moves.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
     const host = new MultiplayerHost({
@@ -385,7 +384,6 @@ describe('MultiplayerHost — player configs', () => {
   });
 
   it('#1597: a game dealt while someone follows the active seat makes every seat human, since the follower plays them all', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const host = new MultiplayerHost({
       playerCount: 2,

@@ -164,7 +164,6 @@ describe('GoFish tutorial ask-for-rank — auto-fill scoping (board-path parity)
       autoFill: true,
       autoExecute: false,
       fetchPickChoices,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       tutorialStep: ref(tutorialStep) as any,
     });
   }

@@ -62,7 +62,7 @@ function makeRaceHost(
   });
   const to = (clientId: string) => sent.filter((e) => e.clientId === clientId).map((e) => e.msg);
   const lastOfType = (clientId: string, type: HostOutbound['type']) =>
-    [...to(clientId)].reverse().find((m) => m.type === type) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    [...to(clientId)].reverse().find((m) => m.type === type) as any;
   const lastLobby = () => [...sent].reverse().find((e) => e.msg.type === 'lobby')?.msg as
     | { seats: Array<{ seat: number; held: boolean; connected: boolean }> }
     | undefined;
@@ -87,7 +87,7 @@ async function seatedTable() {
 }
 
 function botCovers(host: MultiplayerHost, seat: number): boolean {
-  return (host as any).botSeats.some((s: { seat: number }) => s.seat === seat); // eslint-disable-line @typescript-eslint/no-explicit-any
+  return (host as any).botSeats.some((s: { seat: number }) => s.seat === seat);
 }
 
 describe('MultiplayerHost — D15 disconnect-mid-startGame-await race (DEVHOST-03)', () => {
@@ -106,7 +106,7 @@ describe('MultiplayerHost — D15 disconnect-mid-startGame-await race (DEVHOST-0
 
     const state = lastOfType('A', 'game_state');
     expect(state).toBeTruthy();
-    expect((host as any).botSeats.some((s: { seat: number }) => s.seat === 1)).toBe(true); // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect((host as any).botSeats.some((s: { seat: number }) => s.seat === 1)).toBe(true);
     expect(state.isComplete).toBe(false);
   });
 
@@ -133,7 +133,7 @@ describe('MultiplayerHost — D15 disconnect-mid-startGame-await race (DEVHOST-0
     host.disconnect('A');
     await graces.elapse();
 
-    expect((host as any).botSeats).toHaveLength(0); // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect((host as any).botSeats).toHaveLength(0);
   });
 
   it('reclaim: a reconnecting human takes back the bot-covered seat — the bot yields, proven by the human successfully acting on the very NEXT round (not just static state)', async () => {
@@ -148,7 +148,7 @@ describe('MultiplayerHost — D15 disconnect-mid-startGame-await race (DEVHOST-0
     gate.resolve();
     await helloPromise;
 
-    expect((host as any).botSeats.some((s: { seat: number }) => s.seat === 1)).toBe(true); // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect((host as any).botSeats.some((s: { seat: number }) => s.seat === 1)).toBe(true);
 
     const preReconnectLobby = lastLobby();
     const seat1PreReconnect = preReconnectLobby?.seats.find((s) => s.seat === 1);
@@ -156,7 +156,7 @@ describe('MultiplayerHost — D15 disconnect-mid-startGame-await race (DEVHOST-0
     expect(seat1PreReconnect?.connected).toBe(false);
 
     await host.handleMessage('A', { type: 'hello' });
-    expect((host as any).botSeats.some((s: { seat: number }) => s.seat === 1)).toBe(false); // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect((host as any).botSeats.some((s: { seat: number }) => s.seat === 1)).toBe(false);
     const postReconnectLobby = lastLobby();
     const seat1PostReconnect = postReconnectLobby?.seats.find((s) => s.seat === 1);
     expect(seat1PostReconnect?.held).toBe(true);
@@ -168,7 +168,6 @@ describe('MultiplayerHost — D15 disconnect-mid-startGame-await race (DEVHOST-0
       op: 'action',
       payload: { actionName: 'pass', args: {}, boundaryKey: clientKey('B') },
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const bResp = to('B').find((m) => m.type === 'server_response' && (m as any).requestId === 'b1') as any;
     expect(bResp?.result?.success).toBe(true);
 
@@ -178,7 +177,6 @@ describe('MultiplayerHost — D15 disconnect-mid-startGame-await race (DEVHOST-0
       op: 'action',
       payload: { actionName: 'pass', args: {}, boundaryKey: clientKey('A') },
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const aResp = to('A').find((m) => m.type === 'server_response' && (m as any).requestId === 'a2') as any;
     expect(aResp?.result?.success).toBe(true);
   });

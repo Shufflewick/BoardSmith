@@ -26,7 +26,6 @@ const def = {
 
 describe('MultiplayerHost — declared color palette reaches per-seat color (D16/DEVHOST-04)', () => {
   it('threads an explicit colorPalette into the start op playerOptions[seat].color (characterization: host already threads it)', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
     const host = new MultiplayerHost({
@@ -53,7 +52,6 @@ describe('MultiplayerHost — declared color palette reaches per-seat color (D16
   });
 
   it('adversarial: a non-default hex reaches the per-seat color, proving the engine red/blue/green is not substituted', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const sent: Array<{ clientId: string; msg: HostOutbound }> = [];
     const NON_DEFAULT_HEX = '#654321';
@@ -112,7 +110,6 @@ describe('MultiplayerHost — declared color palette reaches per-seat color (D16
 
 describe('MultiplayerHost — each declared player option\'s default reaches every seat (#1304)', () => {
   it('seeds every seat with the defaults beside its colour', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const host = new MultiplayerHost({
       playerCount: 2,
@@ -142,7 +139,6 @@ describe('MultiplayerHost — each declared player option\'s default reaches eve
 
 describe('MultiplayerHost — a player option named like a seat field does not replace it (#1304)', () => {
   it('keeps the host\'s name, isBot and botLevel in playerConfigs', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let startOptions: any = null;
     const host = new MultiplayerHost({
       playerCount: 2,
