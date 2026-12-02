@@ -98,8 +98,6 @@ const ENGINE_READ_DOOR_NAMES = [
   "has",
   "indexOfElement",
   "isEmpty",
-  "isMine",
-  "isVisible",
   "isVisibleTo",
   "last",
   "lastN",

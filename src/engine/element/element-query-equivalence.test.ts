@@ -100,8 +100,6 @@ function oracleFinderToPredicate<F extends GameElement>(finder: ElementFinder<F>
     for (const [key, value] of Object.entries(finder)) {
       if (key === 'empty') {
         if (value !== el.isEmpty()) return false;
-      } else if (key === 'mine') {
-        if (value !== el.isMine()) return false;
       } else {
         if ((el as Record<string, unknown>)[key] !== value) return false;
       }
@@ -163,7 +161,7 @@ function randomRecipe(rng: Rng): Recipe {
     case 1: return () => ({ color });
     case 2: return () => ({ color, rank });
     case 3: return () => ({ empty: bool });
-    case 4: return () => ({ mine: bool, name });
+    case 4: return () => ({ empty: bool, name });
     case 5: return () => ({});
     default: return (calls) => (el: GameElement) => {
       calls.push(el.id);
@@ -258,7 +256,6 @@ function checkAgreement(seed: string, trees: number, queriesPerTree: number): nu
   let corruptions = 0;
   for (let t = 0; t < trees; t++) {
     const { game, elements } = randomTree(rng);
-    if (rng() < 0.5) game.setPlayerContext(1);
     for (let q = 0; q < queriesPerTree; q++) {
       const target = randomTarget(rng, game, elements);
       const query = randomQuery(rng);

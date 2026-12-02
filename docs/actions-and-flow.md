@@ -284,10 +284,8 @@ obvious one-candidate-at-a-time code.
   development mode, so the saved game would depend on reuse. Never write from
   `workOut`.
 - **The key names everything the value depends on besides the game's state**,
-  such as the seat it is for. A `mine` query and `isVisible()` read the player
-  context, which is not always the seat passed in, so a value that uses either
-  needs the context's seat (`getPlayerContext()?.seat`) in its key. Two calls
-  with one key in one state get one value.
+  such as the seat it is for. Two calls with one key in one state get one
+  value.
 - **It is kept by the same state version as a pick's candidates** (above), so
   it is dropped by the same changes, and an attribute written outside game
   code that may change the game is not seen until one of those changes happens.

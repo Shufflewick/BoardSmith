@@ -1772,10 +1772,7 @@ export class Game<
    *   happen once per state in production but on every call in development
    *   mode, so the saved game would depend on reuse. Never write from it.
    * - **The key names everything the value depends on besides the game's
-   *   state**, such as the seat it is for. A `mine` query and `isVisible()`
-   *   read the player context, which is not always the seat passed in, so a
-   *   value that uses either needs the context's seat
-   *   (`getPlayerContext()?.seat`) in its key. Two calls with one key in one
+   *   state**, such as the seat it is for. Two calls with one key in one
    *   state get one value.
    * - **The game changing drops every kept value.** It is the same game state
    *   version that a pick's candidates are kept by (docs/actions-and-flow.md,
@@ -3217,27 +3214,6 @@ export class Game<
   /** Get the original constructor options, including custom ones like `playerConfigs`. */
   getConstructorOptions(): Record<string, unknown> {
     return this._constructorOptions;
-  }
-
-  /**
-   * Set the current player context for "mine" queries
-   * @param player - Player object or 1-indexed seat
-   */
-  setPlayerContext(player: P | number | undefined): void {
-    if (player === undefined) {
-      this._ctx.player = undefined;
-    } else if (typeof player === 'number') {
-      this._ctx.player = this.getPlayer(player);
-    } else {
-      this._ctx.player = player;
-    }
-  }
-
-  /**
-   * Get the current player context
-   */
-  getPlayerContext(): P | undefined {
-    return this._ctx.player as P | undefined;
   }
 
   /**

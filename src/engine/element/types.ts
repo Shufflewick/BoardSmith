@@ -79,8 +79,6 @@ export type ElementContext = {
    * serialized, and never on a copy of the game. Not public API.
    */
   _metricSink?: MetricSink;
-  /** Current player context (for "mine" queries) */
-  player?: Player;
   /** Registry of element classes by name for deserialization and commands */
   classRegistry: Map<string, ElementClass>;
   /** Random number generator (seeded for replay) */
@@ -271,7 +269,7 @@ export type ElementJSON = {
 export type ElementFinder<T extends GameElement = GameElement> =
   | string
   | ((element: T) => boolean)
-  | Partial<Record<string, unknown> & { mine?: boolean; empty?: boolean }>;
+  | Partial<Record<string, unknown> & { empty?: boolean }>;
 
 /**
  * Sorter for element collections

@@ -1,6 +1,6 @@
 {
-  "revision": 618,
-  "surfaceHash": "a59ae1433b68ca2c",
+  "revision": 619,
+  "surfaceHash": "5176558da7be8f50",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -4887,6 +4887,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Author-chosen names such as toString, constructor or __proto__ (maps, actions, selections, options, flow variables) are read and written as own keys, so they never reach or overwrite Object.prototype built-ins."
+    },
+    {
+      "revision": 619,
+      "date": "2026-12-02",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Removed the player context that nothing set: setPlayerContext, getPlayerContext, isMine() and isVisible() are gone, and { mine: ... } in an element query is now an ordinary attribute query (it used to read that context, so { mine: true } matched nothing); use player.allMy(), { player } or isVisibleTo(player) (#1907)."
     }
   ]
 }
