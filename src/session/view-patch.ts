@@ -32,7 +32,7 @@ export interface ViewPatch {
 
 type Holder = Record<string, unknown>;
 
-function isHolder(value: unknown): value is Holder {
+export function isHolder(value: unknown): value is Holder {
   return typeof value === 'object' && value !== null;
 }
 
@@ -78,14 +78,14 @@ export function digest(text: string): string {
  * page may hold that view or the one before it: `rev` leaves the events out,
  * and every patch states them whole ({@link diffPushedView}).
  */
-const EVENT_PATHS: readonly ViewPath[] = [
+export const EVENT_PATHS: readonly ViewPath[] = [
   ['state', 'animationEvents'],
   ['state', 'lastAnimationEventId'],
   ['state', 'view', 'animationEvents'],
 ];
 
 /** The value at `path` in `view`, or `undefined`. */
-function at(view: unknown, path: ViewPath): unknown {
+export function at(view: unknown, path: ViewPath): unknown {
   return path.reduce<unknown>((value, key) => (isHolder(value) ? value[key] : undefined), view);
 }
 

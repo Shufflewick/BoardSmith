@@ -2,7 +2,7 @@
  * Shared utility functions for game hosting
  */
 
-import { Player, canSeatAct, availableActionsForSeat, followUpForSeat, toPublicFlowState, isSeatUndo, type FlowState, type Game, type ActionDefinition, type ActionTrace, type PendingActionState, type FollowUpAction, type FollowUpOffer } from '../engine/index.js';
+import { Player, canSeatAct, availableActionsForSeat, followUpForSeat, toPublicFlowState, isSeatUndo, type FlowState, type Game, type ActionDefinition, type PendingActionState, type FollowUpAction, type FollowUpOffer } from '../engine/index.js';
 import { baseActionMetadata, buildActionMetadata, buildPickMetadata } from '../engine/element/action-metadata.js';
 import { formatElementCandidates, type AnnotatedCandidate } from '../engine/element/pick-candidates.js';
 import { getActiveTutorialStepView } from '../engine/tutorial/gate.js';
@@ -410,32 +410,13 @@ function computeUndoEligibility(
   return { eligible, turnStartActionIndex, actionsThisTurn };
 }
 
-/**
- * Thrown by {@link assertUndoAllowed} when a server-side undo/rewind fence
- * refuses the operation. Never a silent no-op (D-02 / T-155-04): every
- * refusal carries an actionable message naming why, and the undo and rewind
- * ops (`stateless-ops.ts`) catch it at their OpResult boundary.
- *
- * Message content is intentionally limited to the action name or the phase
- * reason -- no file paths, line numbers, or stack traces (project hard rule;
- * T-155-03), and no action index or history length: the refusal goes to a
- * seat, and an index into the whole history counts every other seat's
- * actions, secret ones included (#449).
- */
-export type UndoRefusalReason =
-  | 'non-undoable'
-  | 'finished-phase'
-  | 'execute-barrier'
-  | 'random-fence';
+/** Why nothing can be undone in a finished game, whichever check refuses it. */
+const FINISHED_UNDO_REFUSAL = 'Cannot undo: the game is finished.';
 
-export class UndoRefusedError extends Error {
-  readonly reason: UndoRefusalReason;
-
-  constructor(message: string, reason: UndoRefusalReason) {
-    super(message);
-    this.name = 'UndoRefusedError';
-    this.reason = reason;
-  }
+/** The not-undoable entry just below action `floor`, when there is one: it set the floor. */
+function notUndoableBelow(runner: GameRunner, floor: number): Exclude<HistoryEntry, SerializedSeatUndo> | undefined {
+  const below = runner.actionHistory[floor - 1 - runner.actionHistoryBase];
+  return below?.undoable === false && !isSeatUndo(below) ? below : undefined;
 }
 
 /**
@@ -479,32 +460,23 @@ export class UndoRefusedError extends Error {
  * undo simply succeeds. Callers pass the runner itself rather than its parts,
  * so there is nothing to recompute and nothing to mismatch.
  *
- * Throws {@link UndoRefusedError}; returns normally (void) when the undo/
- * rewind is allowed. This is the pit-of-success mechanic (D-02): a new call
- * site that forgets to call this guard is the ONLY way to reintroduce the
- * old client-trusted-enforcement bug -- there is no boolean flag a caller
- * could compute and then ignore.
+ * Returns the refusal, or `undefined` when the undo/rewind is allowed. A
+ * refusal is never a silent no-op (D-02 / T-155-04): it is an actionable
+ * message naming why, limited to the action name or the phase reason -- no
+ * file paths, line numbers, or stack traces (T-155-03), and no action index or
+ * history length, since an index into the whole history counts every other
+ * seat's actions, secret ones included (#449). A caller that does not check the
+ * result lets every refused undo through.
  */
-/** Why nothing can be undone in a finished game, whichever check refuses it. */
-const FINISHED_UNDO_REFUSAL = 'Cannot undo: the game is finished.';
-
-/** The not-undoable entry just below action `floor`, when there is one: it set the floor. */
-function notUndoableBelow(runner: GameRunner, floor: number): Exclude<HistoryEntry, SerializedSeatUndo> | undefined {
-  const below = runner.actionHistory[floor - 1 - runner.actionHistoryBase];
-  return below?.undoable === false && !isSeatUndo(below) ? below : undefined;
-}
-
-export function assertUndoAllowed(args: {
+export function undoRefusal(args: {
   runner: GameRunner;
   turnStartActionIndex: number;
   fenceRandomRewind: boolean;
-}): void {
+}): string | undefined {
   const { runner, turnStartActionIndex, fenceRandomRewind } = args;
   const game = runner.game;
 
-  if (game.isFinished()) {
-    throw new UndoRefusedError(FINISHED_UNDO_REFUSAL, 'finished-phase');
-  }
+  if (game.isFinished()) return FINISHED_UNDO_REFUSAL;
 
   const floor = runner.undoFloor(turnStartActionIndex);
   if (floor > turnStartActionIndex) {
@@ -512,18 +484,17 @@ export function assertUndoAllowed(args: {
     // just below it, or else the irreversible step. That entry is always kept
     // (#997), so a game that drops old history gives the same refusal.
     const blocking = notUndoableBelow(runner, floor);
-    if (blocking) throw new UndoRefusedError(notUndoableMessage(blocking), 'non-undoable');
-    throw new UndoRefusedError(
+    if (blocking) return notUndoableMessage(blocking);
+    return (
       `Cannot undo: a step marked execute({ irreversible: true }) has ` +
       `committed since the point being restored. If that step only ` +
       `changes game state (scoring, moving pieces, flow bookkeeping), drop the ` +
       `flag — state is restored by undo, and marking it needlessly blocks undo ` +
-      `for the rest of the game.`,
-      'execute-barrier',
+      `for the rest of the game.`
     );
   }
 
-  if (!fenceRandomRewind) return;
+  if (!fenceRandomRewind) return undefined;
 
   const targetRandomState = runner.randomStateAt(turnStartActionIndex);
   if (targetRandomState === undefined) {
@@ -533,23 +504,22 @@ export function assertUndoAllowed(args: {
     // sessions — telling that author to raise `max` names a knob they never
     // set). `describeCheckpointAbsence` already distinguishes them, so the
     // fence asks it rather than hardcoding one.
-    throw new UndoRefusedError(
+    return (
       `Cannot undo: this game fences undo across random draws, so it needs ` +
       `the retained checkpoint at the point being restored to tell whether a ` +
       `draw was consumed — but ` +
-      `${describeCheckpointAbsence(runner.checkpointWindow(), turnStartActionIndex, 'seat', runner.checkpointPolicy.history)}`,
-      'random-fence',
+      `${describeCheckpointAbsence(runner.checkpointWindow(), turnStartActionIndex, 'seat', runner.checkpointPolicy.history)}`
     );
   }
   if (targetRandomState !== game.getRandomState()) {
-    throw new UndoRefusedError(
+    return (
       `Cannot undo: a random draw was consumed since the point being ` +
       `restored, and this game fences undo across draws so a draw ` +
       `cannot be re-rolled by undoing and acting in a different order. ` +
-      `Nothing is wrong with the move you made — the result is simply final.`,
-      'random-fence',
+      `Nothing is wrong with the move you made — the result is simply final.`
     );
   }
+  return undefined;
 }
 
 /**
@@ -573,7 +543,7 @@ type UndoDecision =
  *     not your turn" instead of the real reason;
  *  2. it is not the seat's turn ({@link computeUndoEligibility});
  *  3. the seat has nothing to undo this turn ({@link undoUnavailableMessage});
- *  4. a fence in {@link assertUndoAllowed} refuses it: finished game,
+ *  4. a fence in {@link undoRefusal} refuses it: finished game,
  *     `.notUndoable()` action, irreversible `execute()`, or the game's
  *     `undo: { fenceRandomRewind: true }` policy;
  *  5. the runner holds no checkpoint at the turn start to restore, because
@@ -601,18 +571,12 @@ export function decideUndo(runner: GameRunner, seat: number): UndoDecision {
     return { allowed: false, error: undoUnavailableMessage(flowState), errorCode: ErrorCode.NO_ACTIONS_TO_UNDO };
   }
 
-  try {
-    assertUndoAllowed({
-      runner,
-      turnStartActionIndex,
-      fenceRandomRewind: runner.undoPolicy.fenceRandomRewind,
-    });
-  } catch (err) {
-    if (err instanceof UndoRefusedError) {
-      return { allowed: false, error: err.message, errorCode: ErrorCode.UNDO_NOT_ALLOWED };
-    }
-    throw err;
-  }
+  const refusal = undoRefusal({
+    runner,
+    turnStartActionIndex,
+    fenceRandomRewind: runner.undoPolicy.fenceRandomRewind,
+  });
+  if (refusal) return { allowed: false, error: refusal, errorCode: ErrorCode.UNDO_NOT_ALLOWED };
 
   const absence = describeCheckpointAbsence(runner.checkpointWindow(), turnStartActionIndex, 'seat', runner.checkpointPolicy.history);
   if (absence) {
@@ -936,22 +900,6 @@ export function computeElementDiff(fromView: unknown, toView: unknown): ElementC
   }
 
   return { added, removed, changed };
-}
-
-/**
- * Build action traces for debugging.
- * Returns detailed information about why each action is or isn't available.
- */
-export function buildActionTraces(
-  runner: GameRunner,
-  playerPosition: number
-): ActionTrace[] {
-  // playerPosition is 1-indexed
-  const player = runner.game.getPlayer(playerPosition);
-  if (!player) {
-    return [];
-  }
-  return runner.game.getActionTraces(player);
 }
 
 /** What a host says when it refuses a debug request because debugging is off (#481). */

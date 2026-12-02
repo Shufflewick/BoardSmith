@@ -1,4 +1,4 @@
-import { diffPushedView, digest, revOf, type ViewPatch } from './view-patch.js';
+import { at, diffPushedView, digest, EVENT_PATHS, isHolder, revOf, type ViewPatch } from './view-patch.js';
 
 /**
  * Never push a recipient a state identical to the last one it was sent (#487).
@@ -59,12 +59,6 @@ interface Sent {
 /** A frame whose `view` was replaced by the patch that turns the recipient's last view into it. */
 export type PatchedFrame<F> = Omit<F, 'view'> & { patch: ViewPatch };
 
-type Holder = Record<string, unknown>;
-
-function isHolder(value: unknown): value is Holder {
-  return typeof value === 'object' && value !== null;
-}
-
 function highestEventId(events: unknown): number {
   if (!Array.isArray(events)) return 0;
   let highest = 0;
@@ -110,40 +104,23 @@ export class StatePushGate<R, F extends { view: unknown } = { view: unknown }> {
     this.#sent.delete(recipient);
   }
 
-  /** Forget every recipient not in `present`. */
-  retainOnly(present: Iterable<R>): void {
-    const keep = new Set(present);
-    for (const recipient of [...this.#sent.keys()]) {
-      if (!keep.has(recipient)) this.#sent.delete(recipient);
-    }
-  }
-
   #measure(frame: F): Sent {
-    const playerState = playerStateOf(frame);
-    const gameView = playerState !== undefined && isHolder(playerState.view) ? playerState.view : undefined;
-    const lastEventId = Math.max(
-      highestEventId(playerState?.animationEvents),
-      highestEventId(gameView?.animationEvents),
-    );
+    const lastEventId = Math.max(...EVENT_PATHS.map((path) => highestEventId(at(frame.view, path))));
     // The keys left out of the comparison, by the object that holds them.
-    const skipped = new Map<unknown, ReadonlySet<string>>([
-      [gameView, GAME_VIEW_SKIPPED],
-      [playerState, PLAYER_STATE_SKIPPED],
-      [frame.view, VIEW_SKIPPED],
-      [frame, this.#perPush],
+    const skipped = new Map<unknown, Set<string>>([
+      [frame.view, new Set(['rev'])],
+      [frame, new Set(this.#perPush)],
     ]);
+    for (const path of EVENT_PATHS) {
+      const holder = at(frame.view, path.slice(0, -1));
+      if (!isHolder(holder)) continue;
+      const keys = skipped.get(holder) ?? new Set<string>();
+      keys.add(String(path.at(-1)));
+      skipped.set(holder, keys);
+    }
     const text = JSON.stringify(frame, function (this: unknown, key: string, value: unknown) {
       return skipped.get(this)?.has(key) ? undefined : value;
     });
     return { body: digest(text), lastEventId, view: frame.view };
   }
-}
-
-const VIEW_SKIPPED: ReadonlySet<string> = new Set(['rev']);
-const PLAYER_STATE_SKIPPED: ReadonlySet<string> = new Set(['animationEvents', 'lastAnimationEventId']);
-const GAME_VIEW_SKIPPED: ReadonlySet<string> = new Set(['animationEvents']);
-
-function playerStateOf(frame: { view: unknown }): Holder | undefined {
-  const view = frame.view;
-  return isHolder(view) && isHolder(view.state) ? view.state : undefined;
 }

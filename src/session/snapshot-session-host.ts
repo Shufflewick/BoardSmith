@@ -1022,7 +1022,7 @@ export class SnapshotSessionHost {
     return {
       key: flowBoundaryKey(flowState as BoundaryKeyState | null),
       dueSeats: this.isComplete ? [] : dueSeats(flowState as SeatActivityState | null),
-      ...(this.isComplete ? {} : timedStepFields(flowState as TimedStepState | null)),
+      ...timedStepFields(flowState as TimedStepState | null),
       ...(reofferAt === undefined ? {} : { reofferAt }),
     };
   }

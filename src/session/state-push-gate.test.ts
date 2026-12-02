@@ -80,15 +80,6 @@ describe('StatePushGate', () => {
     expect(g.toPush('a', frame('x', 2))).toBeDefined();
   });
 
-  it('retainOnly forgets every recipient that is no longer present', () => {
-    const g = gate();
-    g.toPush('a', frame('x', 1));
-    g.toPush('b', frame('x', 1));
-    g.retainOnly(['b']);
-    expect(g.toPush('a', frame('x', 2))).toBeDefined();
-    expect(g.toPush('b', frame('x', 2))).toBeUndefined();
-  });
-
   it('a frame with no player state is compared whole', () => {
     const g = new StatePushGate<string, { view: undefined; n: number }>();
     g.toPush('a', { view: undefined, n: 1 });

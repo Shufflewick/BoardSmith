@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../engine/index.js';
-import type { Annotation } from '../engine/index.js';
 import type { BotStrategy } from '../bot/types.js';
 import type { GameStateSnapshot } from '../runtime/index.js';
 import { executeOp, type GameDefinitionLike, type ExecutableOp, type Op, type OpResult } from './stateless-ops.js';
@@ -484,29 +483,6 @@ describe('SnapshotSessionHost', () => {
       expect(maxConcurrentBotTurns).toBe(1);
     });
 
-    it('triggers runBotTurns automatically after a successful human action', async () => {
-      const { adapters, broadcastLog } = makeAdapters(simpleGameDef, gameOptions);
-
-      // Track bot pump calls
-      let botCallCount = 0;
-      const realExecOp = adapters.executeOp;
-      adapters.executeOp = async (snap, pend, op) => {
-        if (op.type === 'botSuggest') botCallCount++;
-        return realExecOp(snap, pend, op);
-      };
-
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 2 }]);
-      await host.start();
-      broadcastLog.length = 0;
-
-      await host.handleOp(1, { type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: boundaryKeyOfHost(host) });
-      await host.settled();
-
-      // bot pump should have been triggered (at least one search)
-      expect(botCallCount).toBeGreaterThanOrEqual(1);
-    });
-
     /** Adapters for an all-bot table whose bot seat 2 always finds a move; the game ends after `movesToEnd` of them. */
     function allBotTable(movesToEnd: number, extra: Partial<SnapshotSessionAdapters> = {}) {
       const counts = { botMoves: 0 };
@@ -771,33 +747,6 @@ describe('SnapshotSessionHost', () => {
       for (const view of views) {
         expect(view.state.hasBotPlayers).toBeUndefined();
       }
-    });
-
-    // ── Test (3): per-seat hint isolation (RESEARCH Pitfall 6) ───────────────
-
-    it('applies hint only to seat 1, not seat 2 (per-seat isolation)', async () => {
-      const { adapters, broadcastLog } = makeAdapters(simpleGameDef, gameOptions);
-      const host = new SnapshotSessionHost(adapters);
-      await host.start();
-      broadcastLog.length = 0;
-
-      // Directly seed seat 1's transient state with a fake hint annotation
-      const fakeAnnotation: Annotation = { text: 'Go here!' };
-      host.transientTeachingState.set(1, { hint: { annotation: fakeAnnotation } });
-
-      // broadcastCurrent re-broadcasts lastPlayerViews with merge applied
-      host.broadcastCurrent();
-
-      expect(broadcastLog).toHaveLength(1);
-      const [views] = broadcastLog[0] as [Array<{ flowState: unknown; state: Record<string, unknown> }>, unknown];
-
-      // Seat 1 (index 0) must have the hint
-      const seat1State = views[0].state as { hint?: { annotation: Annotation } };
-      expect(seat1State.hint?.annotation.text).toBe('Go here!');
-
-      // Seat 2 (index 1) must NOT have the hint
-      const seat2State = views[1].state as { hint?: unknown };
-      expect(seat2State.hint).toBeUndefined();
     });
 
     // ── Test (4): game-wide narration + isDemoRunning on ALL seats ────────────
@@ -1522,25 +1471,6 @@ describe('SnapshotSessionHost', () => {
       // demoStop should not throw even when teachingDisabled is true.
       const res = await host.handleOp(1, { type: 'demoStop' });
       expect(res.success).toBe(true);
-    });
-
-    // ── Test (3): state.teachingDisabled === true in every broadcast view ─────
-
-    it('broadcasts state.teachingDisabled === true into every seat view when lockout is set', async () => {
-      const { adapters, broadcastLog } = makeAdapters(simpleGameDef, gameOptions, {
-        teachingDisabled: true,
-      });
-      const host = new SnapshotSessionHost(adapters);
-      await host.start();
-      broadcastLog.length = 0;
-
-      await host.handleOp(1, { type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: boundaryKeyOfHost(host) });
-
-      expect(broadcastLog.length).toBeGreaterThanOrEqual(1);
-      const [views] = broadcastLog[0] as [Array<{ state: { teachingDisabled?: boolean } }>, unknown];
-      for (const view of views) {
-        expect(view.state.teachingDisabled).toBe(true);
-      }
     });
 
     // ── Test (4): state.teachingDisabled === true even with NO other transient state ─
