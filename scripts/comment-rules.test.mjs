@@ -140,14 +140,21 @@ function continueRun(run, line, findings) {
   return { start: run.start, end: line, reported: true };
 }
 
+function commentsIn(path, text) {
+  if (path.endsWith('.vue')) return vueComments(path, text);
+  return path.endsWith('.css') ? styleComments(text) : scriptComments(path, text);
+}
+
+const readByATool = (comment, isTest) => TOOL_READS.some((pattern) => pattern.test(comment.text)) || (isTest && citesAnything(comment.text));
+
 function commentFindings(path, text, publicStarts = new Set()) {
-  const comments = path.endsWith('.vue') ? vueComments(path, text) : path.endsWith('.css') ? styleComments(text) : scriptComments(path, text);
+  const comments = commentsIn(path, text);
   const locate = lineLocator(text);
   const isTest = /\.test(?:-helper)?\./.test(path);
   const findings = [];
   let run;
   for (const comment of comments) {
-    if (TOOL_READS.some((pattern) => pattern.test(comment.text)) || (isTest && citesAnything(comment.text))) continue;
+    if (readByATool(comment, isTest)) continue;
     const { line, startsLine } = locate(comment.pos);
     const reason = ruleBroken(comment, publicStarts);
     if (reason) findings.push({ line, reason });

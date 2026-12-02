@@ -58,6 +58,12 @@ function unwrapExpression(node) {
   return expression;
 }
 
+function vueDefaultImport(declaration) {
+  const module = ts.findAncestor(declaration, (node) => ts.isImportDeclaration(node) || ts.isExportDeclaration(node))?.moduleSpecifier;
+  const imported = ts.isImportClause(declaration) ? 'default' : (declaration.propertyName ?? declaration.name)?.text;
+  return imported === 'default' && /^\..*\.vue$/.test(module?.text) ? resolve(dirname(declaration.getSourceFile().fileName), module.text) : undefined;
+}
+
 // Map<repository path, Array<{ pos, end }>> of the JSDoc a game author sees as hover text, by #1889's definition of public.
 export function publicJsDocBlocks() {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));
@@ -99,9 +105,8 @@ export function publicJsDocBlocks() {
   // An alias that imports a Vue file's default export makes that component public.
   const noteVueDefault = (alias) => {
     for (const declaration of alias.declarations ?? []) {
-      const module = ts.findAncestor(declaration, (node) => ts.isImportDeclaration(node) || ts.isExportDeclaration(node))?.moduleSpecifier;
-      const imported = ts.isImportClause(declaration) ? 'default' : (declaration.propertyName ?? declaration.name)?.text;
-      if (imported === 'default' && /^\..*\.vue$/.test(module?.text)) addVueComponent(resolve(dirname(declaration.getSourceFile().fileName), module.text));
+      const path = vueDefaultImport(declaration);
+      if (path) addVueComponent(path);
     }
   };
 
