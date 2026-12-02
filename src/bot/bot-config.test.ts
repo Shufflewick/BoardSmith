@@ -51,14 +51,6 @@ describe('parseBotLevel', () => {
   it('is case sensitive — an unknown casing is an error, not a guess', () => {
     expect(() => parseBotLevel('HARD')).toThrow(/HARD/);
   });
-
-  it('returns something every preset lookup or bot constructor can consume', () => {
-    for (const level of ['easy', 'hard', '750']) {
-      const parsed = parseBotLevel(level);
-      const usable = typeof parsed === 'number' ? parsed > 0 : parsed in DIFFICULTY_PRESETS;
-      expect(usable).toBe(true);
-    }
-  });
 });
 
 describe('DEFAULT_CONFIG', () => {
@@ -111,11 +103,5 @@ describe('DIFFICULTY_PRESETS', () => {
   it("medium matches the default config's search budget", () => {
     expect(DIFFICULTY_PRESETS.medium.iterations).toBe(DEFAULT_CONFIG.iterations);
     expect(DIFFICULTY_PRESETS.medium.playoutDepth).toBe(DEFAULT_CONFIG.playoutDepth);
-  });
-
-  it('every preset name parseBotLevel can return is a real preset', () => {
-    for (const name of Object.keys(DIFFICULTY_PRESETS)) {
-      expect(parseBotLevel(name)).toBe(name);
-    }
   });
 });

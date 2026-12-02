@@ -1,6 +1,6 @@
 import type {
   Game,
-  GameOptions,
+  GameClass,
   FlowState,
   ActionDefinition,
   Selection,
@@ -23,9 +23,6 @@ import { applyDeterminization } from './determinization.js';
 import { restoreSeatCopy } from './search-copy.js';
 import { SeededRandom, mintSeed } from '../utils/random.js';
 import { isDevMode } from '../utils/dev.js';
-
-/** Game class constructor type */
-type GameClass<G extends Game = Game> = new (options: GameOptions) => G;
 
 /**
  * The most moves the root keeps, and the most arg sets one action contributes
@@ -404,8 +401,8 @@ export class MCTSBot<G extends Game = Game> {
     // full-search one. For perfect-information games (no hidden zones) the
     // redacted view is byte-identical to the full view, so this is a no-op.
     this.rootSnapshot = this.captureSnapshot();
-    // #73: the first world. Every later iteration gets its own from
-    // `restoreSearchGameToRoot`, so the tree's statistics average over worlds
+    // #73: the first world. Every later iteration gets its own at the end of
+    // its runSearch step, so the tree's statistics average over worlds
     // rather than describing the one this root happened to draw.
     this.searchGame = this.restoreGame(this.rootSnapshot, this.rootSnapshot.randomState, true);
     this.dropSavedCopies();
@@ -521,10 +518,11 @@ export class MCTSBot<G extends Game = Game> {
       // nothing from this iteration is scored.
       //
       // Under a world sampler the next step starts from a fresh world drawn at
-      // the root now, as it always has (#73). Without one, the next step's
-      // selection restores the search game itself, from the deepest saved copy
-      // on its path (#633).
-      if (this.determinize) this.restoreSearchGameToRoot();
+      // the root now (#73): re-sampling per playout, not per move, is what
+      // makes the tree's statistics describe the seat's uncertainty instead of
+      // one drawn world. Without one, the next step's selection restores the
+      // search game itself, from the deepest saved copy on its path (#633).
+      if (this.determinize) this.resumeSearchGame(undefined, true);
 
       // Yield to the event loop in async mode (every iteration). Prefer the
       // Scheduler API when present: inside a Cloudflare Worker, Date.now() is
@@ -1008,8 +1006,8 @@ export class MCTSBot<G extends Game = Game> {
   private backpropagate(
     node: MCTSNode | null,
     result: SeatScores,
-    playoutMoves: TreeMove[] = [],
-    treeMoves: TreeMove[] = []
+    playoutMoves: TreeMove[],
+    treeMoves: TreeMove[],
   ): void {
     // Update RAVE table with all moves from this playout (if enabled)
     if (this.config.useRAVE !== false) {
@@ -1093,17 +1091,6 @@ export class MCTSBot<G extends Game = Game> {
     // F-07: drop the copies made last iteration; the next move in a simultaneous step makes them afresh.
     this.simultaneousBaseline = undefined;
     this.simultaneousSeatGames.clear();
-  }
-
-  /**
-   * Reset `searchGame` to the root and draw a fresh world into it. Only under
-   * a world sampler, after every step (see runSearch).
-   */
-  private restoreSearchGameToRoot(): void {
-    // #73: a fresh world for the next iteration. Re-sampling HERE — per
-    // playout, not per move — is what makes the tree's statistics describe the
-    // seat's uncertainty instead of one hypothesis it happened to draw.
-    this.resumeSearchGame(undefined, true);
   }
 
   /**
