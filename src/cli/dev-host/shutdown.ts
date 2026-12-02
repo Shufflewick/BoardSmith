@@ -1,3 +1,5 @@
+import { styleText } from 'node:util';
+
 export interface HeldResource {
   readonly name: string;
   readonly close: () => Promise<void> | void;
@@ -140,17 +142,9 @@ export function onShutdown(
   };
 }
 
-export function announceHost(args: {
-  hostUrl: string;
-  what: string;
-  join: string;
-  networkUrls: readonly string[];
-  say: (line: string) => void;
-  green: (line: string) => string;
-  cyan: (line: string) => string;
-}): void {
-  args.say(args.green(`  ${args.what} running on ${args.hostUrl}`));
+export function announceHost(args: { hostUrl: string; what: string; join: string; networkUrls: readonly string[] }): void {
+  console.log(styleText('green', `  ${args.what} running on ${args.hostUrl}`));
   for (const networkUrl of args.networkUrls) {
-    args.say(args.cyan(`  Network (${args.join}): ${networkUrl}`));
+    console.log(styleText('cyan', `  Network (${args.join}): ${networkUrl}`));
   }
 }

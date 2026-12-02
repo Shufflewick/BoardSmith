@@ -101,9 +101,6 @@ export async function startRealtimeDevServer(options: {
     what: 'Real-time host',
     join: 'others can join',
     networkUrls: served.networkUrls,
-    say: (line) => console.log(line),
-    green: (text: string) => styleText('green', text),
-    cyan: (text: string) => styleText('cyan', text),
   });
   console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${options.seats} seat(s), seed ${seed}.`));
   console.log(styleText('dim', `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each page takes the lowest free seat; a page past the last seat watches.`));

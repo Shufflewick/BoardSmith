@@ -424,9 +424,6 @@ export async function startWorldDevServer(
     what: 'World host',
     join: 'others can join this world',
     networkUrls: served.networkUrls,
-    say: (line) => console.log(line),
-    green: (text: string) => styleText('green', text),
-    cyan: (text: string) => styleText('cyan', text),
   });
   if (options.openBrowser) await open(hostUrl);
   console.log(styleText('green', '\n  Ready! Press Ctrl+C to stop.\n'));

@@ -677,9 +677,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       what: 'Dev host',
       join: 'others can join',
       networkUrls: served.networkUrls,
-      say: (line) => console.log(line),
-      green: (text: string) => styleText('green', text),
-      cyan: (text: string) => styleText('cyan', text),
     });
 
     console.log(styleText('dim', `  ${multiplayerBannerLine(isNonLocal)}`));
