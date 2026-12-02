@@ -14,6 +14,7 @@ import {
   type PersistentMap,
 } from '../index.js';
 import { serializedRoundTrip } from './serialized-round-trip.test-helper.js';
+import { buildActionMetadata } from './action-metadata.js';
 import { _clearShownWarnings } from '../../utils/dev.js';
 
 const NAMES = ['toString', 'constructor', '__proto__'] as const;
@@ -76,6 +77,14 @@ describe.each(NAMES)('an author name %s that Object.prototype also has (#1900)',
     const restored = await serializedRoundTrip(game, NamedGame);
     restored.registerAction(action);
     expect(restored.getActionRefusalReason(action, restored.getPlayer(1)!)).toBeNull();
+  });
+
+  it('is an action the metadata lists under its own name (#1900 review F3)', async () => {
+    const game = await newGame();
+    game.registerAction(Action.create(name).execute(() => {}));
+    const metadata = buildActionMetadata(game, game.getPlayer(1)!, [name]);
+    expect(Object.keys(metadata)).toEqual([name]);
+    expectNoSharedWrites();
   });
 
   it('is a selection that counts as made only when the args hold it, before and after a restore', async () => {

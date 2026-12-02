@@ -75,6 +75,35 @@ describe('useActionController picks', () => {
       expect(choices.every(c => (c.value as any).color === 'red')).toBe(true);
     });
 
+    it('applies no filter while a pick named like an inherited property is unmade, as the server does (#1900)', async () => {
+      const filterMeta: Record<string, EnrichedActionMetadata> = {
+        filterAction: {
+          name: 'filterAction',
+          prompt: 'Select with filter',
+          selections: [
+            { name: 'constructor', type: 'choice', prompt: 'Select kind', choices: [{ value: 'red', display: 'Red' }] },
+            {
+              name: 'item',
+              type: 'choice',
+              prompt: 'Select item',
+              filterBy: { key: 'color', selectionName: 'constructor' },
+              choices: [
+                { value: { id: 1, color: 'red' }, display: 'Red Apple' },
+                { value: { id: 2, color: 'blue' }, display: 'Blueberry' },
+              ],
+            },
+          ],
+        },
+      };
+      actionMetadata.value = { ...createTestMetadata(), ...filterMeta };
+      availableActions.value = [...availableActions.value, 'filterAction'];
+      const controller = useActionController({ sendAction, availableActions, actionMetadata, isMyTurn, autoFill: false, autoExecute: false });
+
+      await controller.start('filterAction');
+
+      expect(controller.getChoices(filterMeta.filterAction.selections[1])).toHaveLength(2);
+    });
+
     it('filters by an object-valued pick by its content, not its identity (#857)', async () => {
       const filterMeta: Record<string, EnrichedActionMetadata> = {
         filterAction: {

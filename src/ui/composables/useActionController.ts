@@ -4,6 +4,7 @@ import { sameThing, useSharedSelection, type ThingRun } from './sharedSelection.
 import { copyOfChoice, getDisplayFromValue, labelOfPick, actionNeedsWizardMode, multiSelectFullReason, orderedListFullReason, resolveMultiSelectConfig as resolveEffectiveMultiSelect, sendsOnLastTick, resolveOrderedListConfig as resolveEffectiveOrderedList, editorRuleRefusal, snapshotMetadata } from './actionControllerHelpers.js';
 import { createEnrichment } from './useGameViewEnrichment.js';
 import { findMatchingChoice, oneChoiceListRefusal, oneElementListRefusal, valuesEqual } from '../../engine/action/choice-matching.js';
+import { ownValue } from '../../utils/own-key.js';
 
 export type {
   ElementRef,
@@ -465,11 +466,11 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     }
 
     if (selection.filterBy && choices.length > 0) {
-      const filterValue = args[selection.filterBy.selectionName];
+      const filterValue = ownValue(args, selection.filterBy.selectionName);
       if (filterValue !== undefined) {
         choices = choices.filter(choice => {
           const choiceValue = choice.value as Record<string, unknown>;
-          return valuesEqual(choiceValue[selection.filterBy!.key], filterValue);
+          return valuesEqual(ownValue(choiceValue, selection.filterBy!.key), filterValue);
         });
       }
     }

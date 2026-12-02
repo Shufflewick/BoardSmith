@@ -115,7 +115,7 @@ function elementArgLabels(game: Game, player: Player, followUp: FollowUpAction):
     const shown = formatElementCandidates(candidates, selection, { game, player, args: before }, []);
     const at = [pick].flat().map((element) => candidates.findIndex((candidate) => candidate.value === element));
     if (at.length === 0 || at.includes(-1)) return;
-    labels[selection.name] = at.map((index) => shown[index]!.display).join(', ');
+    setOwnValue(labels, selection.name, at.map((index) => shown[index]!.display).join(', '));
   });
   return labels;
 }

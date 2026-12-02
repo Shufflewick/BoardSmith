@@ -128,6 +128,12 @@ export class ConditionEvaluationError extends Error {
 
 let conditionDepth = 0;
 
+// A plain record answers only with its own keys (#1900); a class instance, such as an element, may answer through a getter.
+function fieldOf(value: Record<string, unknown>, key: string): unknown {
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null ? ownValue(value, key) : value[key];
+}
+
 export function readingCondition(): boolean {
   return conditionDepth > 0;
 }
@@ -512,15 +518,15 @@ export class ActionExecutor {
         let filterValue: unknown;
         if (typeof previousValue === 'object' && previousValue !== null) {
           const prevObj = previousValue as Record<string, unknown>;
-          const own = ownValue(prevObj, key);
-          filterValue = own !== undefined ? own : prevObj['id'];
+          const field = fieldOf(prevObj, key);
+          filterValue = field !== undefined ? field : prevObj['id'];
         } else {
           filterValue = previousValue;
         }
 
         choices = choices.filter((choice) => {
           if (typeof choice === 'object' && choice !== null) {
-            return ownValue(choice as Record<string, unknown>, key) === filterValue;
+            return fieldOf(choice as Record<string, unknown>, key) === filterValue;
           }
           return choice === filterValue;
         });

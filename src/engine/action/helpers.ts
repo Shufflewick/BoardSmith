@@ -114,14 +114,14 @@ export function actionTempState(
     },
 
     get<T>(key: string): T | undefined {
-      const seats = game.settings[ACTION_TEMP_KEY] as ActionTempStore | undefined;
+      const seats = ownValue(game.settings, ACTION_TEMP_KEY) as ActionTempStore | undefined;
       const actions = seats && ownValue(seats, playerPosition);
       const values = actions && ownValue(actions, actionName);
       return (values && ownValue(values, key)) as T | undefined;
     },
 
     clear(): void {
-      const seats = game.settings[ACTION_TEMP_KEY] as ActionTempStore | undefined;
+      const seats = ownValue(game.settings, ACTION_TEMP_KEY) as ActionTempStore | undefined;
       const actions = seats && ownValue(seats, playerPosition);
       if (actions) {
         delete actions[actionName];

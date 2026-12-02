@@ -12,6 +12,7 @@ import { answerMark, availableActionMetadata, choiceBoardTarget, choiceCopies, m
 import { devWarn } from '../../utils/dev.js';
 import { createActionMutators } from './actionMutators.js';
 import { usableVerbs } from './sharedSelection.js';
+import { ownValue } from '../../utils/own-key.js';
 
 interface BoardActionBridgeOptions {
   controller: UseActionControllerReturn;
@@ -335,8 +336,8 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
 
       if (selection.filterBy && currentActionMeta.value) {
         const firstSel = currentActionMeta.value.selections[0];
-        if (firstSel?.type === 'element' && currentArgs.value[firstSel.name] !== undefined) {
-          const selectedPieceId = currentArgs.value[firstSel.name] as number;
+        const selectedPieceId = firstSel?.type === 'element' ? ownValue(currentArgs.value, firstSel.name) : undefined;
+        if (firstSel && typeof selectedPieceId === 'number') {
           const firstValid = controller.getValidElements(firstSel).find(ve => ve.id === selectedPieceId);
           board.setDraggableSelectedElement(firstValid ? elementClickRef(firstValid) : { id: selectedPieceId });
         }

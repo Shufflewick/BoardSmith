@@ -9,6 +9,7 @@ import type { Game } from './game.js';
 import type { Player } from '../player/player.js';
 import type { Selection, ActionContext, ActionDefinition, TextSelection, NumberSelection } from '../action/types.js';
 import type { ActionMetadata, PickMetadata, PickSubject } from '../../types/protocol.js';
+import { setOwnValue } from '../../utils/own-key.js';
 
 /**
  * Build an action's static metadata for auto-UI generation.
@@ -58,7 +59,7 @@ export function buildActionMetadata(
       pickMetas.push(pickMeta);
     }
 
-    metadata[actionName] = actionMetadataOf(actionName, actionDef, pickMetas, { game, player, args: {} });
+    setOwnValue(metadata, actionName, actionMetadataOf(actionName, actionDef, pickMetas, { game, player, args: {} }));
   }
 
   return metadata;
