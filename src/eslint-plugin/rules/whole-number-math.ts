@@ -6,6 +6,42 @@ const WHOLE_NUMBER_MATH = new Set(['abs', 'ceil', 'floor', 'max', 'min', 'round'
 const ROUNDING = new Set(['ceil', 'floor', 'round', 'trunc']);
 const FRACTION_NUMBER_MEMBERS = new Set(['EPSILON', 'MIN_VALUE']);
 
+type GlobalRead = Parameters<Parameters<typeof forEachGlobalReference>[2]>[1];
+
+// undefined marks a read the rule cannot name: an alias, a computed key or a rest element.
+function membersRead(node: GlobalRead): Array<{ member: string | undefined; at: Rule.Node }> {
+  const parent = node.parent;
+  if (parent.type === 'MemberExpression' && parent.object === node) {
+    return [{ member: staticName(parent.property, parent.computed), at: parent }];
+  }
+  if (parent.type === 'VariableDeclarator' && parent.init === node && parent.id.type === 'ObjectPattern') {
+    return parent.id.properties.map((p) => ({
+      member: p.type === 'Property' ? staticName(p.key, p.computed) : undefined,
+      at: p as Rule.Node,
+    }));
+  }
+  return [{ member: undefined, at: node as Rule.Node }];
+}
+
+function problem(name: string, member: string | undefined): { messageId: string; data?: { name: string } } | undefined {
+  if (name === 'parseFloat') return { messageId: 'parseFloat' };
+  if (name === 'Number') {
+    if (member === 'parseFloat') return { messageId: 'parseFloat' };
+    return member !== undefined && FRACTION_NUMBER_MEMBERS.has(member) ? { messageId: 'numberMember', data: { name: member } } : undefined;
+  }
+  if (member === undefined) return { messageId: 'mathAlias' };
+  // Math.random is no-nondeterministic's to report.
+  if (WHOLE_NUMBER_MATH.has(member) || member === 'random') return undefined;
+  return { messageId: 'mathMember', data: { name: member } };
+}
+
+// The argument of Math.floor(x), Math.trunc(x) and the like, whose result is whole whatever x is.
+function roundedArgument(parent: Rule.Node): unknown {
+  if (parent.type !== 'MemberExpression' || !ROUNDING.has(staticName(parent.property, parent.computed) ?? '')) return undefined;
+  const call = parent.parent as Rule.Node;
+  return call.type === 'CallExpression' && call.callee === parent && call.arguments.length === 1 ? call.arguments[0] : undefined;
+}
+
 /**
  * Real-time game rules use whole numbers only (integers, or fixed point such as 150 units
  * for 1.5 cells), so every browser running the same steps computes exactly the same state.
@@ -62,36 +98,12 @@ const rule: Rule.RuleModule = {
       'Program:exit'() {
         const rounded = new Set<unknown>();
         forEachGlobalReference(context.sourceCode, new Set(['Math', 'Number', 'parseFloat']), (name, node) => {
-          if (name === 'parseFloat') {
-            context.report({ node, messageId: 'parseFloat' });
-            return;
+          for (const { member, at } of membersRead(node)) {
+            const found = problem(name, member);
+            if (found) context.report({ node: at, ...found });
           }
-          const parent = node.parent;
-          // undefined marks a read the rule cannot name: an alias, a computed key or a rest element.
-          const members =
-            parent.type === 'MemberExpression' && parent.object === node
-              ? [{ member: staticName(parent.property, parent.computed), at: parent }]
-              : parent.type === 'VariableDeclarator' && parent.init === node && parent.id.type === 'ObjectPattern'
-                ? parent.id.properties.map((p) => ({ member: p.type === 'Property' ? staticName(p.key, p.computed) : undefined, at: p }))
-                : [{ member: undefined, at: node }];
-          for (const { member, at } of members) {
-            if (name === 'Number') {
-              if (member === 'parseFloat') context.report({ node: at, messageId: 'parseFloat' });
-              if (member !== undefined && FRACTION_NUMBER_MEMBERS.has(member)) {
-                context.report({ node: at, messageId: 'numberMember', data: { name: member } });
-              }
-            } else if (member === undefined) {
-              context.report({ node: at, messageId: 'mathAlias' });
-            } else if (!WHOLE_NUMBER_MATH.has(member) && member !== 'random') {
-              // Math.random is no-nondeterministic's to report.
-              context.report({ node: at, messageId: 'mathMember', data: { name: member } });
-            }
-          }
-          if (parent.type !== 'MemberExpression' || !ROUNDING.has(staticName(parent.property, parent.computed) ?? '')) return;
-          const call = parent.parent as Rule.Node;
-          if (call.type === 'CallExpression' && call.callee === parent && call.arguments.length === 1) {
-            rounded.add(call.arguments[0]);
-          }
+          const argument = roundedArgument(node.parent);
+          if (argument) rounded.add(argument);
         });
         for (const division of divisions) {
           if (!rounded.has(division)) context.report({ node: division, messageId: 'division' });

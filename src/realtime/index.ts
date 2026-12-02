@@ -66,17 +66,20 @@ function wholeRandom(key: readonly unknown[]): WholeRandom {
   return { int: (max) => random.nextInt(max) };
 }
 
+function checkReveal(reveal: number, index: number): void {
+  if (!Number.isInteger(reveal) || reveal < 0 || reveal >= REVEAL_LIMIT) {
+    throw new Error(
+      `Cannot play this input log: step ${index}'s reveal must be a whole number from 0 to ${REVEAL_LIMIT - 1}, got ${reveal}.`,
+    );
+  }
+}
+
 function stepInputs<Input extends InputValue>(record: StepRecord<Input>, index: number, seats: number): Map<number, Input> {
   if (typeof record !== 'object' || record === null) {
     throw new Error(`Cannot play this input log: step ${index} must be an object with inputs and reveal.`);
   }
   if (typeof record.inputs !== 'object' || record.inputs === null || Array.isArray(record.inputs)) {
     throw new Error(`Cannot play this input log: step ${index}'s inputs must be an object keyed by seat number.`);
-  }
-  if (!Number.isInteger(record.reveal) || record.reveal < 0 || record.reveal >= REVEAL_LIMIT) {
-    throw new Error(
-      `Cannot play this input log: step ${index}'s reveal must be a whole number from 0 to ${REVEAL_LIMIT - 1}, got ${record.reveal}.`,
-    );
   }
   const inputs = new Map<number, Input>();
   for (const [key, input] of Object.entries(record.inputs)) {
@@ -105,8 +108,10 @@ export function playRealtime<State, Input extends InputValue>(game: RealtimeGame
   }
   let state = game.setup({ seats, publicRandom: wholeRandom(['setup', seed]) });
   steps.forEach((record, index) => {
+    const inputs = stepInputs<Input>(record, index, seats);
+    checkReveal(record.reveal, index);
     state = game.step(state, {
-      inputs: stepInputs(record, index, seats),
+      inputs,
       publicRandom: wholeRandom(['public', seed, index]),
       revealRandom: wholeRandom(['reveal', seed, index, record.reveal]),
     });
