@@ -8,6 +8,7 @@ import noElementIdentityComparison from './rules/no-element-identity-comparison.
 import noElementArrayState from './rules/no-element-array-state.js';
 import noSilentDispatchFallthrough from './rules/no-silent-dispatch-fallthrough.js';
 import noEngineFieldShadow from './rules/no-engine-field-shadow.js';
+import wholeNumberMath from './rules/whole-number-math.js';
 
 const base = {
   meta: {
@@ -25,15 +26,17 @@ const base = {
     'no-element-array-state': noElementArrayState,
     'no-silent-dispatch-fallthrough': noSilentDispatchFallthrough,
     'no-engine-field-shadow': noEngineFieldShadow,
+    'whole-number-math': wholeNumberMath,
   },
 };
 
 type RuleName = keyof typeof base.rules;
 
 /**
- * Which rule guards what. `configs.recommended` is built from this list, and
- * `boardsmith validate` and `boardsmith lint` run `configs.recommended`, so a
- * rule added here is enforced everywhere at once. Every rule is in exactly one group.
+ * Which rule guards what. `configs.recommended` is built from every group but
+ * `wholeNumber`, and `boardsmith validate` and `boardsmith lint` run `configs.recommended`,
+ * so a rule added here is enforced everywhere at once. `configs.realtime` adds `wholeNumber`.
+ * Every rule is in exactly one group.
  */
 export const ruleGroups = {
   /**
@@ -66,25 +69,40 @@ export const ruleGroups = {
    * restore, then silently reads the engine's container instead.
    */
   ownership: ['no-engine-field-shadow'],
+  /**
+   * Enforced only by `configs.realtime`, for real-time game rules (`boardsmith/realtime`):
+   * whole numbers only, so every browser running the same steps computes the same state.
+   * Table games use fractions legitimately (`game.random() * 6`).
+   */
+  wholeNumber: ['whole-number-math'],
 } as const satisfies Record<string, readonly RuleName[]>;
 
 function ruleLevels(names: readonly RuleName[], level: Linter.RuleSeverity): Linter.RulesRecord {
   return Object.fromEntries(names.map((name) => [`boardsmith/${name}`, level]));
 }
 
+const { wholeNumber, ...tableGroups } = ruleGroups;
+
+const recommended = [
+  {
+    name: 'boardsmith/recommended',
+    plugins: { boardsmith: base },
+    rules: ruleLevels(Object.values(tableGroups).flat(), 'error'),
+  },
+  {
+    name: 'boardsmith/recommended-ui',
+    files: ['src/ui/**'],
+    rules: ruleLevels(ruleGroups.determinism, 'off'),
+  },
+] satisfies Linter.Config[];
+
 const plugin = Object.assign(base, {
   configs: {
-    recommended: [
-      {
-        name: 'boardsmith/recommended',
-        plugins: { boardsmith: base },
-        rules: ruleLevels(Object.values(ruleGroups).flat(), 'error'),
-      },
-      {
-        name: 'boardsmith/recommended-ui',
-        files: ['src/ui/**'],
-        rules: ruleLevels(ruleGroups.determinism, 'off'),
-      },
+    recommended,
+    realtime: [
+      ...recommended,
+      { name: 'boardsmith/realtime', rules: ruleLevels(wholeNumber, 'error') },
+      { name: 'boardsmith/realtime-ui', files: ['src/ui/**'], rules: ruleLevels(wholeNumber, 'off') },
     ] satisfies Linter.Config[],
   },
 }) satisfies ESLint.Plugin;

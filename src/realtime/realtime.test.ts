@@ -1,0 +1,97 @@
+import { describe, it, expect } from 'vitest';
+import { playRealtime, type InputLog, type RealtimeGame } from './index.js';
+
+type Move = { dx: number; push?: boolean };
+
+interface Race {
+  positions: number[];
+  pushes: number;
+  publicDraws: number[];
+  revealDraws: number[];
+}
+
+// Each seat moves by its input; every step draws once from each random source so a test can see both.
+const race: RealtimeGame<Race, Move> = {
+  setup: ({ seats, publicRandom }) => ({
+    positions: Array.from({ length: seats }, () => publicRandom.int(10)),
+    pushes: 0,
+    publicDraws: [],
+    revealDraws: [],
+  }),
+  step: (state, { inputs, publicRandom, revealRandom }) => ({
+    positions: state.positions.map((x, i) => x + (inputs.get(i + 1)?.dx ?? 0)),
+    pushes: state.pushes + [...inputs.values()].filter((input) => input.push).length,
+    publicDraws: [...state.publicDraws, publicRandom.int(1000)],
+    revealDraws: [...state.revealDraws, revealRandom.int(1000)],
+  }),
+};
+
+const log = (overrides: Partial<InputLog<Move>> = {}): InputLog<Move> => ({
+  seed: 'race-1',
+  seats: 3,
+  steps: [
+    { inputs: { 1: { dx: 2 }, 3: { dx: -1, push: true } }, reveal: 7 },
+    { inputs: {}, reveal: 4_000_000_000 },
+    { inputs: { 2: { dx: 5, push: true } }, reveal: 0 },
+  ],
+  ...overrides,
+});
+
+describe('playRealtime', () => {
+  it('applies each step to the state the last one returned, giving each seat its own input', () => {
+    const start = playRealtime(race, log({ steps: [] }));
+    const end = playRealtime(race, log());
+    expect(end.positions).toEqual([start.positions[0] + 2, start.positions[1] + 5, start.positions[2] - 1]);
+    expect(end.pushes).toBe(2);
+    expect(end.publicDraws).toHaveLength(3);
+  });
+
+  it('plays the same seed and input log to the same state every time', () => {
+    expect(playRealtime(race, log())).toEqual(playRealtime(race, log()));
+  });
+
+  it('draws public randomness from the seed alone, so another seed plays differently', () => {
+    const a = playRealtime(race, log());
+    const b = playRealtime(race, log({ seed: 'race-2' }));
+    expect(b.publicDraws).not.toEqual(a.publicDraws);
+  });
+
+  it('draws reveal randomness from the step\'s relay number, so it cannot be known before that step arrives', () => {
+    const steps = log().steps;
+    const changed = [steps[0], { ...steps[1], reveal: 5 }, steps[2]];
+    const a = playRealtime(race, log());
+    const b = playRealtime(race, log({ steps: changed }));
+    expect(b.publicDraws).toEqual(a.publicDraws);
+    expect(b.revealDraws[0]).toBe(a.revealDraws[0]);
+    expect(b.revealDraws[1]).not.toBe(a.revealDraws[1]);
+  });
+
+  it('keeps the two random sources apart even when a seed is built to collide them', () => {
+    // Joined with colons, seed "s:0" at step 7 and seed "s" at step 0 with reveal 7 would both read "s:0:7".
+    const steps = Array.from({ length: 8 }, () => ({ inputs: {}, reveal: 7 }));
+    const plain = playRealtime(race, log({ seed: 's', steps }));
+    const crafted = playRealtime(race, log({ seed: 's:0', steps }));
+    expect(crafted.publicDraws[7]).not.toBe(plain.revealDraws[0]);
+  });
+
+  describe('refuses a log it cannot play, saying what is wrong', () => {
+    const refusals: Array<[string, InputLog<Move>, RegExp]> = [
+      ['a seat count below one', log({ seats: 0 }), /seats must be a whole number of at least 1, got 0/],
+      ['a fractional seat count', log({ seats: 2.5 }), /seats must be a whole number of at least 1, got 2\.5/],
+      ['a seed that is not a string', log({ seed: 5 as unknown as string }), /seed must be a string/],
+      ['an input for a seat past the last', log({ steps: [{ inputs: { 4: { dx: 1 } }, reveal: 1 }] }), /step 0 has an input for seat "4", but this game has seats 1 to 3/],
+      ['an input for seat zero', log({ steps: [{ inputs: { 0: { dx: 1 } }, reveal: 1 }] }), /step 0 has an input for seat "0"/],
+      ['steps that are not a list', log({ steps: null as unknown as [] }), /steps must be a list of steps/],
+      ['a step that is not an object', log({ steps: [null as unknown as { inputs: {}; reveal: number }] }), /step 0 must be an object with inputs and reveal/],
+      ['inputs given as a list', log({ steps: [{ inputs: [{ dx: 1 }] as unknown as {}, reveal: 1 }] }), /step 0's inputs must be an object keyed by seat number/],
+      ['a fractional relay number', log({ steps: [{ inputs: {}, reveal: 1.5 }] }), /step 0's reveal must be a whole number from 0 to 4294967295, got 1\.5/],
+      ['a relay number past 32 bits', log({ steps: [{ inputs: {}, reveal: 2 ** 32 }] }), /step 0's reveal must be a whole number from 0 to 4294967295/],
+      ['a negative relay number', log({ steps: [{ inputs: {}, reveal: -1 }] }), /step 0's reveal must be a whole number/],
+    ];
+    for (const [what, bad, message] of refusals) {
+      it(what, () => {
+        expect(() => playRealtime(race, bad)).toThrow(message);
+      });
+    }
+  });
+});

@@ -90,6 +90,10 @@
       "types": "./src/world/index.ts",
       "import": "./src/world/index.ts"
     },
+    "./realtime": {
+      "types": "./src/realtime/index.ts",
+      "import": "./src/realtime/index.ts"
+    },
     "./ui/animation/drag-drop.css": "./src/ui/animation/drag-drop.css"
   },
   "scripts": {
