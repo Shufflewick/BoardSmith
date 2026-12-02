@@ -1,5 +1,5 @@
 {
-  "revision": 621,
+  "revision": 622,
   "surfaceHash": "5176558da7be8f50",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4911,6 +4911,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Adds the real-time client runtime to boardsmith/realtime (startRealtime: 20 steps a second, 2-step input delay, smoothed render loop, catch-up) and a real-time mode in boardsmith dev with a local relay."
+    },
+    {
+      "revision": 622,
+      "date": "2026-12-02",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Adds per-step state checksums and desync tools to boardsmith/realtime (stateChecksum, firstDifference, checksum and capture messages) and desync reports in the real-time dev host."
     }
   ]
 }
