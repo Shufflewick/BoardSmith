@@ -1,5 +1,5 @@
 {
-  "revision": 586,
+  "revision": 587,
   "surfaceHash": "38c2b6932610427a",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4631,6 +4631,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "The CLI refuses stray words after a command, and evolve-bot-weights points at npx boardsmith claude."
+    },
+    {
+      "revision": 587,
+      "date": "2026-12-02",
+      "surfaceHash": "38c2b6932610427a",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "Pick-level repeating selections are removed: chooseFrom, chooseElement and chooseElements no longer take repeat or repeatUntil, PendingActionState has no repeating field, pick metadata has no repeat, and a selectionStep result no longer carries done, nextChoices or warnings (#1878)."
     }
   ]
 }
