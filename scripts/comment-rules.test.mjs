@@ -41,7 +41,8 @@ const citesAnything = (text) => {
 };
 const DIVIDER_LINE = /([-=*#~_─━═])\1{3,}/;
 const QUOTED_COLOUR = /(['"`])#(?:\d{3}|\d{6}|\d{8})\1/g;
-const citesTicket = (text) => /(?<!&)#\d+\b/.test(text.replace(QUOTED_COLOUR, ''));
+// "Guards #1" is a label; a ticket number here has two digits or more.
+const citesTicket = (text) => /(?<!&)#\d{2,}\b/.test(text.replace(QUOTED_COLOUR, ''));
 
 // Scanning only between the syntax tree's nodes means text in a string, template or regex is never a comment.
 function scriptComments(path, text) {
@@ -276,8 +277,8 @@ describe('citesTicket', () => {
     for (const text of ['/** Fixed in (#1897). */', '/** See `#1897`. */', '/** ShufflewickPub#423 */', "/** '#12' */"]) expect(citesTicket(text), text).toBe(true);
   });
 
-  it('leaves a colour and an HTML entity alone', () => {
-    for (const text of ["/** Defaults to '#333'. */", '/** `#000000` or `#e74c3c` */', '/** &#123; */']) expect(citesTicket(text), text).toBe(false);
+  it('leaves a colour, an HTML entity and a one-digit label alone', () => {
+    for (const text of ["/** Defaults to '#333'. */", '/** `#000000` or `#e74c3c` */', '/** &#123; */', '/** Shown as "Guards #1", "Guards #2". */']) expect(citesTicket(text), text).toBe(false);
   });
 });
 
@@ -303,7 +304,7 @@ describe('public JSDoc (#1889)', () => {
   });
 
   it('cites no ticket, which means nothing in a game author’s editor', () => {
-    const notTrimmed = /^src\/(?:engine|ui|session|runtime|testing|bot|bot-trainer|cli|client|contract|eslint-plugin|persistence|sim|types|utils|vite-config)\//;
+    const notTrimmed = /^src\/(?:ui|session|runtime|testing|bot|bot-trainer|cli|client|contract|eslint-plugin|persistence|sim|types|utils|vite-config)\//;
     const citations = [...publicBlocks].filter(([path]) => !notTrimmed.test(path)).flatMap(([path, blocks]) => {
       const text = readFileSync(join(ROOT, path), 'utf-8');
       return blocks.filter(({ pos, end }) => citesTicket(text.slice(pos, end))).map(({ pos }) => `${path}:${text.slice(0, pos).split('\n').length}`);

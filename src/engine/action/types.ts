@@ -38,7 +38,7 @@ export interface BaseSelection<T = unknown> {
   /**
    * User-facing prompt. Can be a static string or a function that returns a string.
    * Functions are evaluated at render time with the current game state. A
-   * function's prompt is not shown when `args` holds a card the player cannot see (#1293).
+   * function's prompt is not shown when `args` holds a card the player cannot see.
    */
   prompt?: string | ((context: ActionContext) => string);
   /** Make this selection optional. If a string, shows that text instead of "Skip". */
@@ -48,16 +48,16 @@ export interface BaseSelection<T = unknown> {
    * Receives the value, the args collected so far (earlier selections are
    * present; later ones are not), and the action context.
    *
-   * Contract — the same three returns as the action-level
+   * Contract: the same three returns as the action-level
    * {@link ActionDefinition.validate}:
    * - `true` → accepted
    * - `false` → rejected, with a generic `Invalid <name>` message
    * - a string → rejected, and the string IS the player-facing message, unless
    *   the value or `args` holds a card the player cannot see: then the generic
-   *   message is shown and the string goes to the dev log (#1293)
+   *   message is shown and the string goes to the dev log
    *
    * Any other return value (notably a `{ valid, message }` object) is a
-   * programming error and is reported as one — it is never silently treated as
+   * programming error and is reported as one; it is never silently treated as
    * a rejection.
    *
    * For a rule that spans SELECTIONS, use the action-level `.validate()`
@@ -91,21 +91,17 @@ export interface MultiSelectConfig {
 }
 
 /**
- * Configuration for an ORDERED, REPEATABLE list of choices (#249).
+ * Configuration for an ORDERED, REPEATABLE list of choices.
  *
  * The bounds count ENTRIES, not distinct identities: `{ min: 0, max: 121 }`
  * takes up to 121 entries, and the same identity may fill as many of them as
  * the rules allow. Each occurrence is validated against the same authoritative
  * choice set, and the handler receives the entries in the order submitted.
  *
- * Its own option rather than a flag on {@link MultiSelectConfig}, because the
- * two differ in what a submission MEANS. A `multiSelect` is a SET — order is
- * incidental, a repeated identity is a mistake, and the panel draws checkboxes.
- * An `orderedList` is a SEQUENCE — order is the rule, a repeat is a second
- * instruction, and the panel draws a list being built. A boolean inside
- * `multiSelect` would leave both readings behind one name, and every reader of
- * `multiSelect` (the duplicate check, the checkbox widget, move enumeration)
- * would have to remember to ask which one it had.
+ * A `multiSelect` is a SET: order is incidental, a repeated identity is
+ * refused, and the panel draws checkboxes. An `orderedList` is a SEQUENCE:
+ * order is the rule, a repeat is a second instruction, and the panel draws a
+ * list being built.
  */
 export interface OrderedListConfig {
   /** Fewest entries the list may carry (default: 1) */
@@ -129,21 +125,18 @@ export interface PendingActionState {
   currentSelectionIndex: number;
   /**
    * Whether the action's `condition` held right after this seat's latest pick
-   * of it. Absent before the first pick. `GameRunner.refusalToPick` reads it to
-   * tell a condition another seat took away (refused) from one the action's
-   * own picks ended (allowed), and `GameRunner.notePickTaken` writes it (#493).
+   * of it. Absent before the first pick. Tells a condition another seat took
+   * away (refused) from one the action's own picks ended (allowed).
    */
   conditionHeld?: boolean;
   /**
    * This seat's own picks that were still on offer right after its latest pick
-   * that left the action open. `GameRunner.notePickTaken` writes it and
-   * `GameRunner.markStalePicks` reads it (#767).
+   * that left the action open.
    */
   picksOnOffer?: string[];
   /**
    * The picks another action took since this seat made them, which
    * `executePendingAction` checks are still on offer before running.
-   * `GameRunner.markStalePicks` writes it (#767).
    */
   stalePicks?: string[];
 }
@@ -154,12 +147,11 @@ export interface PendingActionState {
  */
 export interface DisabledRule<T> {
   /**
-   * Work shared by every `disabled` call of ONE evaluation of the choices
-   * (#334). Runs once each time the engine evaluates them, before the first
+   * Work shared by every `disabled` call of ONE evaluation of the choices.
+   * Runs once each time the engine evaluates them, before the first
    * `disabled` call, and its result is passed to each `disabled` call as
    * `prepared`. It is never kept between evaluations, so it always sees the
-   * game as it is now. Only meaningful alongside `disabled`; the builder
-   * refuses one without the other.
+   * game as it is now. The builder refuses `prepare` without `disabled`.
    */
   prepare?: (context: ActionContext) => unknown;
   /**
@@ -168,14 +160,14 @@ export interface DisabledRule<T> {
    * Only runs on items that passed filter (filter = visibility, disabled = selectability).
    * `prepared` is what `prepare` returned for this evaluation (undefined without one).
    * The reason is not shown for a choice the player cannot see, or while
-   * `args` holds one; the choice stays disabled (#1293).
+   * `args` holds one; the choice stays disabled.
    */
   disabled?: (choice: T, context: ActionContext, prepared: unknown) => string | false;
 }
 
 /**
  * What the player is told when the value they submitted is no longer among a
- * selection's choices (`chooseFrom`, `chooseElement`, `chooseElements`), #393.
+ * selection's choices (`chooseFrom`, `chooseElement`, `chooseElements`).
  */
 export interface UnavailableRule {
   /**
@@ -185,20 +177,20 @@ export interface UnavailableRule {
    *
    * `value` is what was submitted, so it is `unknown`: for a choice, the value
    * sent; for an element, the element if it still exists and the player can
-   * see it, otherwise the id the player knows it by (#1205), or `undefined`
-   * for an id the player may no longer use, such as a card's old id sent
-   * after the card was hidden again (#1293). Return the
-   * sentence the player reads, saying what happened and what to do next.
-   * Without it the player reads a plain default, and the engine's detailed
-   * text (the value and the current choices) goes to the dev log. The default
-   * is also shown when `context.args` holds a card the player cannot see (#1293).
+   * see it, otherwise the id the player knows it by, or `undefined` for an id
+   * the player may no longer use, such as a card's old id sent after the card
+   * was hidden again. Return the sentence the player reads, saying what
+   * happened and what to do next. Without it the player reads a plain default,
+   * and the engine's detailed text (the value and the current choices) goes to
+   * the dev log. The default is also shown when `context.args` holds a card the
+   * player cannot see.
    */
   unavailable?: (value: unknown, context: ActionContext) => string;
 }
 
 /**
  * Whether a lone enabled choice of this pick (`chooseFrom`, `chooseElement`,
- * `chooseElements`) is filled for the player (#1721).
+ * `chooseElements`) is filled for the player.
  */
 export interface AutoFillRule {
   /**
@@ -238,11 +230,17 @@ export interface ChoiceSelection<T = unknown> extends BaseSelection<T>, Disabled
   type: 'choice';
   /** Choices - can be static array or function. Each is a value or a {@link LabelledChoice}. */
   choices: unknown[] | ((context: ActionContext) => unknown[]);
-  /** Display function for choices. Not shown for a choice that is or holds a card the player cannot see (#1293). */
+  /**
+   * Display function for choices. Not shown for a choice that is or holds a card the player cannot
+   * see.
+   */
   display?: (choice: T) => string;
-  /** The Action Panel category path for a choice, outermost first, as `.group()` places an action; `[]` for the top level (#1439). */
+  /**
+   * The Action Panel category path for a choice, outermost first, as `.group()` places an action;
+   * `[]` for the top level.
+   */
   group?: (choice: T) => readonly string[];
-  /** The subject type a value is a thing of (#1640). */
+  /** The subject type a value is a thing of. */
   subject?: SubjectBinding<T, ActionContext>;
   /** Get board element references for highlighting (source/target) */
   boardRefs?: (choice: T, context: ActionContext) => ChoiceBoardRefs;
@@ -284,14 +282,14 @@ export interface ChoiceSelection<T = unknown> extends BaseSelection<T>, Disabled
    */
   multiSelect?: number | MultiSelectConfig | ((context: ActionContext) => number | MultiSelectConfig);
   /**
-   * Ask for an ORDERED, REPEATABLE list of choices instead of a set (#249).
+   * Ask for an ORDERED, REPEATABLE list of choices instead of a set.
    *
    * The value is an array in the order the player built it, and one identity may
-   * appear more than once — each occurrence is a separate instruction validated
+   * appear more than once; each occurrence is a separate instruction validated
    * against the same choices. `min`/`max` count ENTRIES.
    *
    * Mutually exclusive with `multiSelect`; declaring both is refused by the
-   * builder. See {@link OrderedListConfig} for why they are two options.
+   * builder. See {@link OrderedListConfig}.
    *
    * @example
    * // Repair up to 121 buildings, in the order given, a damaged one twice if
@@ -323,15 +321,17 @@ export interface ElementSelection<T extends GameElement = GameElement> extends B
   from?: GameElement | ((context: ActionContext) => GameElement);
   /**
    * Custom display function for the element's label (for UI buttons). If not
-   * provided, uses element.name with automatic disambiguation. Same shape as
-   * {@link ElementsSelection.display} on purpose: both element selections are
-   * formatted by the same code, so one signature covers both. Not shown when a
-   * candidate or `args` holds a card the player cannot see (#1293).
+   * provided, uses the element's notation or name, numbered when several
+   * elements share it. Not shown when a candidate or `args` holds a card the
+   * player cannot see.
    */
   display?: (element: T, context: ActionContext, allElements: T[]) => string;
-  /** The Action Panel category path for an element, outermost first, as `.group()` places an action; `[]` for the top level (#1439). */
+  /**
+   * The Action Panel category path for an element, outermost first, as `.group()` places an action;
+   * `[]` for the top level.
+   */
   group?: (element: T, context: ActionContext) => readonly string[];
-  /** The subject type a value is a thing of (#1640). */
+  /** The subject type a value is a thing of. */
   subject?: SubjectBinding<T, ActionContext>;
   /** Get board element reference for highlighting */
   boardRef?: (element: T, context: ActionContext) => ElementRef;
@@ -373,7 +373,7 @@ export interface ElementsSelection<T extends GameElement = GameElement> extends 
   /**
    * Custom display function. If not provided, uses element.name with
    * automatic disambiguation (e.g., "Guards #1", "Guards #2"). Not shown
-   * when a candidate or `args` holds a card the player cannot see (#1293).
+   * when a candidate or `args` holds a card the player cannot see.
    */
   display?: (element: T, context: ActionContext, allElements: T[]) => string;
   /** Get board element reference for highlighting */
@@ -395,62 +395,48 @@ export interface ElementsSelection<T extends GameElement = GameElement> extends 
 /**
  * The `maxLength` `enterText()` applies when a game does not set its own.
  *
- * There is no "unbounded" option, on purpose. Player-authored text lands in the
- * element tree, and the tree is copied into every retained undo checkpoint and
- * into every per-seat player view — so a text field's real cost is its length
- * multiplied by the action count AND the seat count (see `docs/state-size.md`).
- * A field with no ceiling is a state-size hazard that only shows up in
- * production, at which point the game is too large to act on.
- *
- * 256 is deliberately generous — a name, a label, a short note — and small
- * enough that no realistic number of them can blow a host's state budget on
- * their own. Games that want prose should raise it knowingly and measure.
+ * There is no unbounded option: player text is copied into every retained undo
+ * checkpoint and every seat's view, so a field costs its length times the
+ * action count and the seat count (see `docs/state-size.md`). Games that want
+ * prose should raise it knowingly.
  */
 export const DEFAULT_TEXT_MAX_LENGTH = 256;
 
 export interface TextSelection extends BaseSelection<string> {
-  /** The text names a thing of this type that no list may show (#1640). A typed pick has no list to describe, so its context is never read. */
+  /**
+   * The text names a thing of this type that no list may show. A typed pick has no list to
+   * describe, so its context is never read.
+   */
   subject?: SubjectType<string, never>;
   type: 'text';
-  /** Pattern the text must match, and the sentence a player is shown when it does not (#394). */
+  /** Pattern the text must match, and the sentence a player is shown when it does not. */
   pattern?: TextPattern;
   /** Min length */
   minLength?: number;
   /**
-   * Max length. ALWAYS set — `enterText()` applies
-   * {@link DEFAULT_TEXT_MAX_LENGTH} when the game does not, so no text
-   * selection is ever unbounded. Required (not optional) so a reader can rely
-   * on there being a bound to enforce and to surface in the UI.
+   * Max length. Always set: `enterText()` applies {@link DEFAULT_TEXT_MAX_LENGTH}
+   * when the game does not, so no text selection is unbounded.
    */
   maxLength: number;
   /**
    * The most UTF-8 bytes the text may add to a world partition, measured as the
-   * partition store measures (#394, `textStoredBytes`). Optional: with the
-   * control characters `text-rules.ts` refuses, a character costs at most three
-   * bytes, so `maxLength` already bounds the bytes at three times itself. Set
-   * this when the text is sized against a byte budget, such as a partition that
-   * holds many posts.
+   * partition store measures. Optional: a character costs at most three bytes,
+   * so `maxLength` already bounds the bytes at three times itself. Set this when
+   * the text is sized against a byte budget, such as a partition that holds many
+   * posts.
    */
   maxBytes?: number;
   /**
-   * Ask for the text in a resizable box rather than on a single line (#229).
+   * Ask for the text in a resizable box rather than on a single line.
    *
-   * PRESENTATION ONLY, and deliberately not a separate selection kind. The
-   * value is the same string, bounded by the same `minLength`/`maxLength`,
-   * admitted by the same `pattern` and judged by the same `validate` -- a
-   * `type: 'longText'` would have duplicated every one of those rules in the
-   * engine, in the metadata builder, in the bot's enumeration and in every host
-   * that switches on `type`, which is the fork the ticket asks us to avoid.
+   * Presentation, plus one rule: a multiline field admits line feed and tab,
+   * and a single-line field refuses both, as it refuses every other control
+   * character. They count toward the length like any other character. The value
+   * is otherwise the same string, under the same `minLength`, `maxLength`,
+   * `pattern` and `validate`.
    *
    * Set it when the field is prose the player has to read back as well as
-   * write: a description, a message, a log entry. It is also the one rule it
-   * changes (#394): a multiline field admits line feed and tab, and a
-   * single-line field refuses both, as it refuses every other control
-   * character. They count toward the length like any other character.
-   *
-   * Omitted from a pick's metadata rather than sent as `false` when unset, so a
-   * declaration that never heard of it adds no field to the payload a host
-   * ships and every existing game's wire bytes stay identical.
+   * write: a description, a message, a log entry.
    */
   multiline?: boolean;
 }
@@ -467,28 +453,21 @@ export interface NumberSelection extends BaseSelection<number> {
   /** Must be integer */
   integer?: boolean;
   /**
-   * The value the FIELD OPENS ON (#258).
+   * The value the field opens on. Not a default for an omitted answer: an
+   * optional pick the player skips is still absent. The player may change or
+   * clear it.
    *
-   * Not a default for an omitted answer, and deliberately not named one: an
-   * optional pick that the player skips is still absent, and the game's own
-   * fallback for that is a branch in `execute`. This is the number already in
-   * the box when the pick is asked, which the player may change or clear.
-   *
-   * Checked against this pick's own `min`/`max`/`integer` when the action is
-   * declared, because a field that opens on a value the same pick refuses at
-   * submit is a dead end the player cannot reason about.
+   * Checked against this pick's own `min`, `max` and `integer` when the action
+   * is declared.
    */
   initial?: number;
   /**
-   * What the value the player is on MEANS (#258), matching the callback the
-   * choice kinds take.
+   * What the value the player is on means, matching the callback the choice
+   * kinds take.
    *
-   * Evaluated once per value in the range when the pick's metadata is built, and
-   * shipped as a label per value -- see `number-labels.ts` for why that is the
-   * only honest evaluation point. A pick that declares this must therefore have
-   * an enumerable range (`min`, `max`, `integer: true`) within
-   * `number-labels.ts`'s `MAX_LABELLED_NUMBER_VALUES`, which `enterNumber`
-   * enforces.
+   * Evaluated once per value in the range when the pick's metadata is built, so
+   * the pick must have an enumerable range (`min`, `max`, `integer: true`) of at
+   * most 200 values, which `enterNumber` enforces.
    */
   display?: (value: number) => string;
 }
@@ -510,19 +489,16 @@ export type Selection =
  * (no `as MyGame` cast needed). When created via `Action.create<MyGame>(...)`,
  * the game type threads through every callback in the builder chain.
  *
- * @typeParam G - The concrete Game subclass. Defaults to the base `Game`.
  * @typeParam Args - What `args` holds. The action builder types it from the
- *   chain (#626): the picks declared so far and any `.followUpArgs<...>()`, so a
- *   key nothing declared is an error. Untyped code sees a plain record.
+ *   chain: the picks declared so far and any `.followUpArgs<...>()`, so a key
+ *   nothing declared is an error. Untyped code sees a plain record.
  */
 export interface ActionContext<G extends Game = Game, Args extends Record<string, unknown> = Record<string, unknown>> {
   /** The game instance, typed as the concrete game class. */
   game: G;
   /**
-   * The player taking the action, typed as the game's own Player subclass --
-   * see {@link PlayerOf}. Derived from `G` rather than taken as a second type
-   * parameter, so `Action.create<MyGame>(...)` types both halves of the context
-   * from the one name the author already wrote.
+   * The player taking the action, typed as the game's own Player subclass
+   * (see {@link PlayerOf}), derived from `G`.
    */
   player: PlayerOf<G>;
   /** Arguments collected so far */
@@ -582,61 +558,55 @@ export interface ActionDefinition {
   /** Selections required for this action */
   selections: Selection[];
   /**
-   * Condition for when this action is available.
-   *
-   * Supports two formats:
-   * - **Object (preferred):** `{ 'label': predicate }` - Enables automatic debug tracing
-   * - **Function:** `(ctx) => boolean` - No debug labels
+   * Condition for when this action is available: an object of labelled
+   * predicates, `{ 'label': predicate }`, all of which must pass. A failing
+   * label appears in debug output.
    *
    * @see ConditionConfig for details and examples
    */
   condition?: ConditionConfig;
   /**
-   * Offer the action, but greyed out, WITH the reason why.
+   * Offer the action, but greyed out, with the reason why.
    *
    * Return a reason string to disable the action's button, or `false` to leave
-   * it enabled. The reason is not optional: the only way to disable an action
-   * is to say why, so a player can never meet a dead button with no
-   * explanation. Same `string | false` contract as a selection's `disabled`
-   * (see {@link ChoiceSelection.disabled}) — one rule for both, on purpose.
+   * it enabled. The only way to disable an action is to say why, so a player
+   * never meets a dead button with no explanation. Same `string | false`
+   * contract as a selection's `disabled` (see {@link ChoiceSelection.disabled}).
    *
    * Choose between this and `condition`:
-   * - `condition` — the action is IRRELEVANT here. It vanishes from the panel
+   * - `condition`: the action is irrelevant here. It vanishes from the panel
    *   ("play a card" during someone else's turn).
-   * - `disabled` — the action is relevant but currently blocked, and the player
+   * - `disabled`: the action is relevant but currently blocked, and the player
    *   would otherwise wonder why ("Build" while you are two wood short).
    *
-   * Enforced server-side in `Game#performAction`, not merely in the projection:
-   * a disabled action is refused with its reason even if a client submits it
-   * anyway.
+   * Enforced server-side: a disabled action is refused with its reason even if
+   * a client submits it anyway.
    *
-   * Runs at availability time with EMPTY args (`ctx.args` is `{}`), like
-   * `condition` — a rule that needs the resolved selections belongs in
+   * Runs at availability time with empty args (`ctx.args` is `{}`), like
+   * `condition`; a rule that needs the resolved selections belongs in
    * `validate`. Set via `.disabled(fn)`.
    */
   disabled?: (context: ActionContext) => string | false;
   /**
-   * Whole-action gate, checked at SUBMIT time with every selection already
-   * resolved — the place for a rule that spans selections ("play at least two
+   * Whole-action gate, checked at submit time with every selection already
+   * resolved: the place for a rule that spans selections ("play at least two
    * cards", "the total must not exceed your action points") and needs to say
-   * WHY it refused.
+   * why it refused.
    *
-   * Contract — identical to the per-selection `validate` (see
-   * {@link BaseSelection.validate}), deliberately, so the two can never be
-   * confused for one another:
-   * - `true` → the action may proceed
-   * - `false` → refused, with a generic message
-   * - a string → refused, and the string IS the player-facing message, unless
+   * Same contract as the per-selection `validate` (see
+   * {@link BaseSelection.validate}):
+   * - `true`: the action may proceed
+   * - `false`: refused, with a generic message
+   * - a string: refused, and the string is the player-facing message, unless
    *   `args` holds a card the player cannot see: then the generic message is
-   *   shown and the string goes to the dev log (#1293)
+   *   shown and the string goes to the dev log
    *
-   * Any other return value (notably a `{ valid, message }` object) is a
+   * Any other return value (such as a `{ valid, message }` object) is a
    * programming error: the action is refused and the engine explains the real
-   * contract rather than guessing at intent.
+   * contract.
    *
-   * Runs AFTER `condition` and after every selection validates, and ONLY at
-   * submit time — it never affects whether the action is offered (that is
-   * `condition`'s job, which never sees picks in its args). Set via
+   * Runs after `condition` and after every selection validates, and only at
+   * submit time; it never affects whether the action is offered. Set via
    * `.validate(fn)`.
    */
   validate?: (args: Record<string, unknown>, context: ActionContext) => boolean | string;
@@ -646,48 +616,44 @@ export interface ActionDefinition {
    * Whether this action can be undone (default: true).
    * Set to false for actions that reveal hidden information (e.g., drawing cards),
    * involve randomness (e.g., dice rolls), or shouldn't be undoable for game reasons.
-   * When a non-undoable action is executed, undo is disabled for the rest of the turn.
+   * Undo cannot go back past a non-undoable action.
    */
   undoable?: boolean;
   /**
    * In a step declared `seatUndo: true`, its seat may take it back on its own
    * although it changed the shared board, until another seat's action changes
-   * or picks an element it changed (#1787). Set via `.seatUndoable()`.
+   * or picks an element it changed. Set via `.seatUndoable()`.
    */
   seatUndoable?: true;
   /**
-   * When true, a sole no-selection action is still auto-STARTED (surfaced to the
-   * player) but is never auto-EXECUTED for them — the player must take the beat
-   * themselves (e.g. a draw). Default false preserves the roadmap-locked
-   * auto-execute default for a sole no-selection action. Set via `.manual()`.
-   * This is a human-UI hint only — it does not affect the bot seat, which still
-   * plays a sole legal move unconditionally.
+   * When true, a sole no-selection action is still auto-started (surfaced to the
+   * player) but is never auto-executed for them: the player must take the beat
+   * themselves (e.g. a draw). Default false, which auto-executes a sole
+   * no-selection action. Set via `.manual()`. A human-UI hint only: a bot seat
+   * still plays a sole legal move unconditionally.
    */
   manual?: boolean;
-  /** Things the action is about without picking them, for one seat now; set via `.about()` (#1640). */
+  /** Things the action is about without picking them, for one seat now; set via `.about()`. */
   about?: ((context: ActionContext) => PickSubject[])[];
   /**
    * This verb permanently ends something, so the Action Panel draws it apart
-   * from the rest (#268). Set via `.destructive()`.
+   * from the rest. Set via `.destructive()`.
    *
    * Presentation only: it changes nothing about availability, validation or
-   * what the rules do. It is metadata rather than a board concern because the
-   * panel is shipped chrome a game cannot restyle, and the button that kills a
-   * character belongs to the shell.
+   * what the rules do.
    */
   destructive?: boolean;
   /**
-   * The Action Panel menu path this action's START BUTTON sits at, outermost
-   * first (#228). Absent means the top level. Set via `.group()`.
+   * The Action Panel menu path this action's start button sits at, outermost
+   * first. Absent means the top level. Set via `.group()`.
    *
    * Arrangement only: a path decides where a button is drawn and nothing about
    * whether the action is offered, enabled, or accepted. Each segment is both
-   * the group's label and its identity, so two actions in one group cannot
-   * disagree about what it is called and there is no id to leave dangling.
+   * the group's label and its identity.
    */
   group?: readonly string[];
   /**
-   * Sort key for this action's start button within its menu level (#228).
+   * Sort key for this action's start button within its menu level.
    * Absent sorts as `0`. Set via `.order()`.
    */
   order?: number;
@@ -698,25 +664,16 @@ export interface ActionDefinition {
    */
   help?: string;
   /**
-   * Set when the action chain was terminated via `.build()` without ever calling
-   * `.execute(fn)`, meaning `execute` is still the builder's no-op default handler.
-   * `Game#registerAction()` rejects handler-less definitions at registration time
-   * (ENG-08) — `.build()` stays available for inspection, but registering its
-   * result throws unless the chain later calls `.execute(fn)`.
+   * Set when the action chain ended with `.build()` without ever calling
+   * `.execute(fn)`, so `execute` is still the builder's no-op default.
+   * `Game#registerAction()` throws on such a definition: `.build()` output is
+   * for inspection only unless the chain later calls `.execute(fn)`.
    */
   handlerless?: boolean;
   /**
-   * THE ONE WORLD-OWNED BLOCK, and the only thing a persistent world adds to
-   * an action (#169).
-   *
-   * Typed by `boardsmith/world` and imported here as a TYPE ONLY, which is the
-   * same reversal `GameDefinition.world` already makes: the world runtime
-   * declares its own contract and the engine leaves it a slot, rather than the
-   * engine growing an opinion about partitions it has no other reason to hold.
-   * A table action never sets it and nothing on a table ever reads it.
-   *
-   * Absent on every action a table registers. Present on every action a world
-   * bundle registers, because `worldAction()` is what builds one.
+   * The world-owned block of an action. Present on every action a world bundle
+   * registers, because `worldAction()` builds one; absent on every action a
+   * table registers, and nothing on a table reads it.
    */
   world?: WorldActionBlock;
 }
@@ -763,7 +720,7 @@ export interface FollowUpOffer<TElement extends ValidElement = ValidElement> ext
 
 /**
  * What an action's `execute()` may return. The engine-only flags are typed
- * `never` so game code cannot set them; the engine also drops them at run time (#1016).
+ * `never` so game code cannot set them; the engine also drops them at run time.
  */
 export interface ExecuteResult {
   /** Whether the action succeeded */
@@ -810,28 +767,23 @@ export interface ExecuteResult {
  */
 export interface ActionResult extends Omit<ExecuteResult, 'partiallyApplied' | 'notSimulable' | 'rulesError'> {
   /**
-   * Set by the engine when the action failed AFTER it may have changed the
-   * game: `execute()` or a pick's callback threw (#44, #1142).
-   *
-   * The distinction is the whole point: a clean refusal mutated nothing, so
-   * there is nothing to undo, while these failures may have landed part of
-   * their changes before they stopped. The runner reads this to roll the game
-   * back to the pre-action checkpoint, so a failed action really did do
-   * nothing. Never set by game code.
+   * Set by the engine when the action failed after it may have changed the
+   * game: `execute()` or a pick's callback threw. The runner then rolls the
+   * game back to the pre-action checkpoint, so a failed action did nothing.
+   * Never set by game code.
    */
   partiallyApplied?: boolean;
   /**
-   * Set when the failure was a {@link NotSimulableError} — the game saying this
-   * move is legal but cannot be resolved from the information state it has
-   * (#31). A bot drops the move from its search rather than counting it as a
-   * failure; nothing is logged, and no hidden value is invented.
+   * Set when the failure was a {@link NotSimulableError}: the game saying this
+   * move is legal but cannot be resolved from the information state it has. A
+   * bot drops the move from its search rather than counting it as a failure.
    */
   notSimulable?: boolean;
   /**
-   * Set when the failure was a crash in the rules: `execute()` threw something that is not a
-   * {@link PlayerFacingError} (#847, #1141).
-   * A refusal never carries it, whatever its words, so a caller can tell the
-   * rules saying no from the rules breaking. Never set by game code.
+   * Set when the failure was a crash in the rules: `execute()` threw something
+   * that is not a {@link PlayerFacingError}. A refusal never carries it, whatever
+   * its words, so a caller can tell the rules saying no from the rules breaking.
+   * Never set by game code.
    */
   rulesError?: boolean;
 }
@@ -855,10 +807,9 @@ export interface SerializedAction {
 /**
  * A seat's part of a timed step, ended by the host because the time per turn
  * ran out while the seat held a follow-up the step offered no idle action
- * beside (#494: host deadlines always win). No action ran, so there is nothing to
- * deserialize: a replay re-applies it through `Game.expireHeldSeat`. It is
- * never undoable, because a seat cannot take back a closure the host made, and
- * it counts as one entry in the step's undo window like the actions around it.
+ * beside. No action ran: a replay re-applies it through `Game.expireHeldSeat`.
+ * It is never undoable, and it counts as one entry in the step's undo window
+ * like the actions around it.
  */
 export interface SerializedSeatExpiry {
   kind: 'seatExpiry';
@@ -869,10 +820,9 @@ export interface SerializedSeatExpiry {
 
 /**
  * A seat taking back its own last action in a simultaneous step that undoes
- * per seat (`simultaneousActionStep({ seatUndo: true })`, #1526). Only that
- * seat's own state went back; every other seat's stayed as it was, so the
- * history grows by this entry instead of being cut back. A replay re-applies
- * it through `GameRunner.undoSeatAction`.
+ * per seat (`simultaneousActionStep({ seatUndo: true })`). Only that seat's
+ * own state went back, so the history grows by this entry instead of being
+ * cut back. A replay re-applies it through `GameRunner.undoSeatAction`.
  */
 export interface SerializedSeatUndo {
   kind: 'seatUndo';
@@ -908,10 +858,7 @@ export interface ValidationResult {
   errors: string[];
 }
 
-/**
- * Detail of a condition check for deep tracing.
- * Used when game developers opt-in to detailed condition tracing.
- */
+/** Detail of a condition check for deep tracing. */
 export interface ConditionDetail {
   /** Human-readable label (e.g., "hasStash(primaryCrew)") */
   label: string;
@@ -943,10 +890,10 @@ export interface PickTrace {
   /** Name of pick this depends on (if using dependsOn) */
   dependentOn?: string;
   /**
-   * This step comes after the one the player is waiting on, so it was NOT
-   * evaluated (#270): its candidates are a function of answers that do not
-   * exist yet. `choiceCount` is not meaningful on such a step, and it is never
-   * the reason an action is or is not offered.
+   * This step comes after the one the player is waiting on, so it was not
+   * evaluated: its candidates depend on answers that do not exist yet.
+   * `choiceCount` is not meaningful on such a step, and it is never the reason
+   * an action is or is not offered.
    */
   notYetAskable?: boolean;
 }

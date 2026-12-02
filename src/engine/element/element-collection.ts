@@ -251,15 +251,7 @@ export class ElementCollection<T extends GameElement = GameElement> extends Arra
    * child B answers B for `last()` and [A, B] for `lastN(2)`.
    *
    * `classNameOrFinder` is a query method's first argument, a class or the
-   * first finder. The matches are collected into, and returned as, `result`:
-   * a new ElementCollection for a query that answers with one, a plain array
-   * for one that answers with a single element, as an ElementCollection costs
-   * more to make than the rest of a query on an empty square. Static, so
-   * `GameElement` queries walk its children array without copying it; the bot
-   * benchmark times every element walk here.
-   *
-   * It costs nothing it does not need per call (#654): bots ask a square or a
-   * cell for its piece millions of times, nearly always with 0 or 1 children.
+   * first finder. The matches are collected into, and returned as, `result`.
    */
   static _finder<F extends GameElement, R extends F[]>(
     roots: readonly GameElement[],

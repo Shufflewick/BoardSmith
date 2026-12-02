@@ -4,9 +4,9 @@
 export interface BoundaryKeyState {
   /** Whether the flow has finished. Yields the distinguished terminal key. */
   complete?: boolean;
-  /** Serialized flow position. ONLY `path` is read — see the header. */
+  /** Serialized flow position. Only `path` is read. */
   position?: {
-    /** The frame index stack — the sole material that moves at a real boundary. */
+    /** The frame index stack, the sole material that moves at a real boundary. */
     path?: number[];
   };
 }

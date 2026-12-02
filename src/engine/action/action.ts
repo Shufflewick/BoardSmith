@@ -186,7 +186,7 @@ export function evaluateConditionWithTrace<Ctx>(
 /**
  * Evaluate a condition config and return whether it passes.
  *
- * Throws {@link ConditionEvaluationError} if a predicate crashes — see
+ * Throws {@link ConditionEvaluationError} if a predicate crashes; see
  * {@link evaluateConditionWithTrace}.
  */
 export function evaluateCondition(
@@ -267,14 +267,14 @@ export interface PerformOptions {
   /**
    * The acting seat's held follow-up, when the action is it: its condition is
    * not checked, since the chain offers it, not the condition, and its args
-   * are bound over what the client sent (#662). Only the flow engine passes
-   * this, for the seat that owns the follow-up.
+   * are bound over what the client sent. Pass it only for the seat that owns
+   * the follow-up.
    */
   followUp?: FollowUpAction;
   /**
    * Called once the checks accept the submission, with the args `execute`
-   * receives, before `execute` changes the game: how a host
-   * records the move that ran without checking it a second time (#1128).
+   * receives, before `execute` changes the game, so a host can record the move
+   * that ran without checking it a second time.
    */
   onAccepted?: AcceptedArgs;
 }
@@ -321,21 +321,14 @@ export class ActionExecutor {
 
   /**
    * Resolve serialized args (player indices, element IDs) to actual objects.
-   * This is needed because network-serialized args use indices/IDs instead of objects.
    *
-   * @param action The action definition
-   * @param args The raw args from the client
    * @param player Optional player for context-dependent choice resolution
    * @param reading The game elements are looked up in and `choices` callbacks
-   *   see, when it must not be the live one. One caller: a world's read of a
-   *   draft (a quote, a re-asked pick), which hands over its read-only
-   *   projection so the elements it resolves cannot be written through
-   *   (ShufflewickPub #384, #418). Everything else passes nothing and gets the
-   *   live game.
+   *   see, when it must not be the live one, such as a read-only projection so
+   *   the elements it resolves cannot be written through. Omit it for the live
+   *   game.
    * @param checkPick Run on each pick as it resolves, with the picks before it,
-   *   before any later pick is resolved against it; it throws to refuse it. A
-   *   read refuses a pick it could not offer, so no later pick's callback is
-   *   handed one (#1223, #1293).
+   *   before any later pick is resolved against it; it throws to refuse it.
    */
   resolveArgs(
     action: ActionDefinition,
@@ -446,10 +439,8 @@ export class ActionExecutor {
    *
    * @param actionName - When provided, tutorial gate evaluation is applied:
    *   choices not permitted by the active tutorial step for the player's seat
-   *   are annotated with a gate reason. Pass `undefined` for internal calls
-   *   that should not trigger tutorial gating (e.g. debug traces). A caller
-   *   that only maps a value onto a choice wants `candidatesOf`, which judges
-   *   nothing (#364).
+   *   are annotated with a gate reason. Pass `undefined` for calls that should
+   *   not trigger tutorial gating (e.g. debug traces).
    */
   getChoices(
     selection: Selection,
@@ -457,16 +448,9 @@ export class ActionExecutor {
     args: Record<string, unknown>,
     actionName?: string,
     /**
-     * The game the CANDIDATE CALLBACKS see, when it must not be the live one.
-     *
-     * One caller: a world's offer, which runs these callbacks to describe what
-     * a seat may do and hands over a read-only projection because an offer sits
-     * on a path with no rollback and no checkpoint -- a `choices` or `elements`
-     * callback that wrote there reached every watcher's frame and was reverted
-     * at the next hibernation with nobody told (ShufflewickPub #384).
-     *
-     * Everything else passes nothing and gets the live game, so enumeration and
-     * enforcement are still one function evaluated one way.
+     * The game the candidate callbacks see, when it must not be the live one,
+     * such as a read-only projection so a `choices` or `elements` callback
+     * cannot write to the game. Omit it for the live game.
      */
     reading?: Game,
   ): AnnotatedChoice<unknown>[] {
@@ -967,18 +951,18 @@ export class ActionExecutor {
 
   /**
    * Make a pending action's picks before `selectionName` from `submitted`, in
-   * order, exactly as a player's own steps make them (#658): each is resolved,
-   * checked against what is offered with the picks before it in view, run
-   * through its `validate`. A required
-   * pick `submitted` leaves out is refused, and an optional one is skipped.
-   * A client that collected picks locally sends them with the first pick it
-   * routes to the server, so the pick it names starts where they end.
+   * order, exactly as a player's own steps make them: each is resolved,
+   * checked against what is offered with the picks before it in view, and run
+   * through its `validate`. A required pick `submitted` leaves out is refused,
+   * and an optional one is skipped. A client that collected picks locally sends
+   * them with the first pick it routes to the server, so the pick it names
+   * starts where they end.
    *
-   * A pick a held follow-up answered is the engine's and is passed over
-   * (`passBoundPick`): `submitted` is not read for it. A key of `submitted`
-   * that names no pick is refused (#662), and so is a `selectionName` that names none (#776).
+   * A pick a held follow-up answered is the engine's and is passed over:
+   * `submitted` is not read for it. A key of `submitted` that names no pick is
+   * refused, and so is a `selectionName` that names none.
    *
-   * Returns why a pick was refused, and whether the rules crashed (#1142), or
+   * Returns why a pick was refused, and whether the rules crashed, or
    * `undefined` when every pick was made.
    */
   makePicksBefore(
@@ -1004,7 +988,7 @@ export class ActionExecutor {
 
   /**
    * Why a client's `args` cannot be taken for `action`, or `undefined` when
-   * every key names one of its picks (#662). A client sends picks and nothing
+   * every key names one of its picks. A client sends picks and nothing
    * else: a follow-up's other args come from the follow-up the seat holds.
    */
   undeclaredArgsRefusal(action: ActionDefinition, args: Readonly<Record<string, unknown>>): string | undefined {
@@ -1020,7 +1004,7 @@ export class ActionExecutor {
   /**
    * The keys of `args` that name one of `action`'s picks: what a seat submits
    * for it. A follow-up's other args are the engine's, bound when it runs, so
-   * a move or a history entry carries only these (#662).
+   * a move or a history entry carries only these.
    */
   picksOf(action: ActionDefinition, args: Record<string, unknown>): Record<string, unknown> {
     return Object.fromEntries(Object.entries(args).filter(([key]) => action.selections.some(s => s.name === key)));
@@ -1303,9 +1287,8 @@ export class ActionExecutor {
   /**
    * Execute a completed pending action.
    *
-   * The action-level gate applies here too -- this is the interactive path
-   * (choice by choice), and the whole point of the gate is that it sees the
-   * COMPLETE submission, which is exactly what has just been assembled.
+   * The action-level `validate` gate applies here too, against the complete
+   * submission just assembled.
    */
   executePendingAction(
     action: ActionDefinition,

@@ -299,7 +299,7 @@ export class FlowEngine<G extends Game = Game> {
    * Whether the open step, awaiting `seat`, lists `actionName` for it, whether
    * or not the seat can take it now: what a pending action already started
    * must still be, once another seat's move has ended its condition or its
-   * choices and so dropped it from the seat's offer (#1551).
+   * choices and so dropped it from the seat's offer.
    */
   declaresAction(seat: number, actionName: string): boolean {
     const frame = this.stack[this.stack.length - 1];
@@ -321,17 +321,12 @@ export class FlowEngine<G extends Game = Game> {
   private turnRun?: TurnRun;
   private currentActionConfig?: ActionStepConfig<G>;
   /**
-   * Monotonic count of completed IRREVERSIBLE `execute()` flow nodes --
-   * those declared `{ irreversible: true }` (UNDO-02, 155-02). An ordinary
-   * `execute()` is undo-transparent and does NOT advance this: its effects
-   * live in the game state, which a checkpoint restore reproduces exactly.
+   * Count of completed irreversible `execute()` flow nodes, those declared
+   * `{ irreversible: true }`. An ordinary `execute()` does not advance it.
    *
-   * Public so `GameRunner` can read it after every recorded action and detect
-   * an advance, but it is NOT itself the durable fence -- a fresh `FlowEngine`
-   * (built on every restore) zeroes this back to 0.
-   * `GameRunner.executeBarrierIndex` (the persisted action index at which the
-   * counter last advanced) is the durable fact; this counter only signals "did
-   * a commitment happen since I last checked".
+   * Read it after each action to detect an advance. It is not itself the
+   * durable undo fence: a fresh `FlowEngine`, built on every restore, starts
+   * it at 0.
    */
   irreversibleCommitCount = 0;
   private restartSeat: number | undefined;
@@ -371,9 +366,6 @@ export class FlowEngine<G extends Game = Game> {
    * it, so the round after runs in its usual order. A round whose filter
    * leaves `seat` out is joined at its start instead, and a step that names
    * its own player still prompts that player.
-   *
-   * Used by a tutorial start (`Game.restartFlowForTutorial`) to hand the turn
-   * to the tutorial's learner seat.
    */
   restartWithoutOpening(seat: number): FlowState {
     this.resetToRoot(this.variables);
@@ -405,10 +397,9 @@ export class FlowEngine<G extends Game = Game> {
 
   /**
    * Resume flow after player action
-   * @param actionName The action to perform
-   * @param args The action arguments
-   * @param playerIndex Optional player index for simultaneous actions (if not provided, uses current player)
-   * @param onAccepted Handed the action's args once its checks accept them (`PerformOptions.onAccepted`)
+   * @param playerIndex For simultaneous actions; defaults to the current player
+   * @param onAccepted Handed the action's args once its checks accept them
+   * (`PerformOptions.onAccepted`)
    */
   resume(actionName: string, args: Record<string, unknown>, playerIndex?: number, onAccepted?: AcceptedArgs): FlowState {
     if (!this.awaitingInput) {
@@ -449,7 +440,6 @@ export class FlowEngine<G extends Game = Game> {
   /**
    * Resume flow after an action was executed externally (e.g., via pending action).
    * This is like resume() but skips the action execution since it already happened.
-   * @param result The result of the externally-executed action
    * @param seat The seat that took the action: the owner of any follow-up it returned
    */
   resumeAfterExternalAction(result: ActionResult, seat: number): FlowState {
@@ -487,10 +477,10 @@ export class FlowEngine<G extends Game = Game> {
   /**
    * A host deadline passed (a timed step's, or one the host keeps on any
    * step) while `seat` held a follow-up, and the step does not offer that
-   * seat the game's idle action. Host deadlines always win (#494): the
-   * follow-up is dropped and the seat's part ends, as if it had
-   * finished. In an action step that ends the step; in a simultaneous step the
-   * seat is marked done and the step ends when its `allDone` says so.
+   * seat the game's idle action. Host deadlines always win: the follow-up is
+   * dropped and the seat's part ends, as if it had finished. In an action step
+   * that ends the step; in a simultaneous step the seat is marked done and the
+   * step ends when its `allDone` says so.
    *
    * The runner records the expiry as an entry of the action history, so the
    * step counts it the way it counts an action: in the undo window (an action
@@ -498,9 +488,8 @@ export class FlowEngine<G extends Game = Game> {
    * `turnScope: 'continue'` step carries on from. It is not a move: the chain
    * it ended never completed, so move limits do not see it.
    *
-   * Only for a host closing a seat at a deadline: `GameRunner.closeExpiredHeldSeat`
-   * checks that the seat holds a follow-up the step's idle action cannot
-   * replace before calling this.
+   * Only for a host closing a seat at a deadline, after checking that the seat
+   * holds a follow-up the step's idle action cannot replace.
    */
   expireHeldSeat(seat: number): FlowState {
     const frame = this.stack[this.stack.length - 1];
@@ -552,12 +541,11 @@ export class FlowEngine<G extends Game = Game> {
   }
 
   /**
-   * `seat` took back its last action in the open step that undoes per seat
-   * (#1526), and its own state is already restored: count the undo in the
-   * step's window, as an expiry is counted, and settle the seat again from its
-   * restored state, putting it back in the step when the undone action had
-   * ended its part, and ending the step when the restored state is what its
-   * `allDone` waits for.
+   * `seat` took back its last action in the open step that undoes per seat,
+   * and its own state is already restored: count the undo in the step's window,
+   * as an expiry is counted, and settle the seat again from its restored state,
+   * putting it back in the step when the undone action had ended its part, and
+   * ending the step when the restored state is what its `allDone` waits for.
    */
   reopenSimultaneousSeat(seat: number): FlowState {
     const frame = this.stack[this.stack.length - 1];
@@ -737,39 +725,28 @@ export class FlowEngine<G extends Game = Game> {
   }
 
   /**
-   * Re-derive the awaiting set of the OPEN simultaneous step, admitting seats
-   * that have become eligible since it opened (#28).
+   * Re-derive the awaiting set of the open simultaneous step, admitting seats
+   * that have become eligible since it opened.
    *
-   * `simultaneousActionStep` builds each seat's `availableActions` at step
-   * entry and works every seat's out again whenever an action settles (#1551),
-   * and every submission is gated on that list. A seat whose legal actions a
-   * change OUTSIDE any action alters keeps a stale list until this is called.
-   *
-   * The set can now GROW, which is the part that was impossible: a seat absent
-   * from it because it had nothing to do is admitted the moment it does. It can
-   * also shrink, since re-deriving is re-deriving.
+   * Every seat's actions are worked out at step entry and again whenever an
+   * action settles. A seat whose legal actions a change outside any action
+   * alters keeps a stale list until this is called. The set can grow (a seat
+   * that had nothing to do is admitted once it does) or shrink.
    *
    * `skipPlayer` and `playerDone` are honoured exactly as at entry, and a seat
-   * that already completed this step is left alone — a refresh must never
-   * un-complete a commitment.
+   * that already completed this step is left alone: a refresh never
+   * un-completes a commitment. The step's `players` filter decides which seats
+   * not already in the set may join; it never removes a seat already in it.
    *
-   * The step's `players` filter is re-evaluated and decides which seats NOT
-   * already in the awaiting set may be admitted, so a refresh never brings in a
-   * seat the filter leaves out (#557). It never removes a seat already in the
-   * set: that seat was admitted under the filter and may be partway through the
-   * step, so a filter that changes mid-step only governs who joins.
-   *
-   * Inside an action's own code (its execute) the acting
-   * seat is left as it is: settling that action re-checks it by the same rules,
-   * on every route the action takes (#973).
+   * Inside an action's own code (its execute) the acting seat is left as it
+   * is: settling that action re-checks it by the same rules.
    *
    * In an open sequential action step it offers that step's seat what it
-   * would after a move (`refreshActionStep`).
+   * would after a move.
    *
    * Called from outside game code, it then ends the step when `allDone` holds,
-   * as settling an action does; a seat made done outside an action otherwise
-   * left the step open with nobody able to act (#783). Inside game code the
-   * running action's settling makes that check, so the flow runs on once.
+   * as settling an action does. Inside game code the running action's settling
+   * makes that check, so the flow runs on once.
    *
    * @param seat - Refresh only this seat. Omit to refresh every seat.
    * @returns The flow's state, once a refresh outside game code has re-checked `allDone`.
@@ -1011,7 +988,7 @@ export class FlowEngine<G extends Game = Game> {
   }
 
   /**
-   * The host's instant when the open timed step opened (#1532): `undefined`
+   * The host's instant when the open timed step opened: `undefined`
    * when the innermost frame is no step declared `timed`, `null` when the
    * host stamped no instant on the op that opened it. Not gated on
    * `awaitingInput`: a step's offers are read while it is being entered.
@@ -1022,7 +999,7 @@ export class FlowEngine<G extends Game = Game> {
     return typeof data.openedAt === 'number' ? data.openedAt : null;
   }
 
-  /** Open the open timed step again at `now`, as a new game started from a saved position does (#1532). */
+  /** Open the open timed step again at `now`, as a new game started from a saved position does. */
   reopenTimedStep(now: number): void {
     const frame = this.stack[this.stack.length - 1];
     if (frame?.data?.timed === true) frame.data = { ...frame.data, openedAt: now };
@@ -1047,7 +1024,7 @@ export class FlowEngine<G extends Game = Game> {
       && !top.data?.actionCount && !top.data?.picked;
   }
 
-  /** The open step's seat made a pick, which closes a `handoffUndo` window as an action does (#1788). */
+  /** The open step's seat made a pick, which closes a `handoffUndo` window as an action does. */
   notePick(): void {
     const top = this.stack[this.stack.length - 1];
     if (this.openStepAwaitsHandoffUndo()) top.data = { ...top.data, picked: true };
@@ -1123,8 +1100,8 @@ export class FlowEngine<G extends Game = Game> {
   }
 
   /**
-   * Restore the full flow state including awaiting state.
-   * This should be used for HMR where we want to restore exactly where we were.
+   * Restore the full flow state, including the awaiting state, so the flow is
+   * exactly where it was.
    */
   restoreFullState(state: FlowState, idRemap?: Map<number, number>): { success: true } | { success: false; error: string; validPath: number[] } {
     const result = this.tryRestore(state.position, idRemap);
@@ -1215,17 +1192,14 @@ export class FlowEngine<G extends Game = Game> {
   /**
    * The `ActionResult` the most recent action's `execute()` returned, verbatim.
    *
-   * This is the ONLY way `ActionResult.data` — an action's computed return
-   * value to the seat that took it (a map recall, a scout report, a peek at a
-   * deck) — reaches anything above the flow engine (BUG-017). `FlowState`
-   * cannot carry it: that object is fanned out to every seat and the
-   * spectator, and `data` is private to the acting seat by construction.
+   * This is the only way `ActionResult.data`, an action's computed return value
+   * to the seat that took it, reaches anything above the flow engine.
+   * `FlowState` cannot carry it: that object goes to every seat and the
+   * spectator, and `data` is private to the acting seat.
    *
    * Per-action and non-durable: replaced by the next action, cleared by
-   * `start()`, and NOT reconstructed by `restoreFullState` (a restored
-   * snapshot has no "last action" of its own). Read it immediately after the
-   * `continueFlow`/`resume` call that produced it — `GameRunner.performAction`
-   * is the one place that does.
+   * `start()`, and not reconstructed by `restoreFullState`. Read it
+   * immediately after the `continueFlow`/`resume` call that produced it.
    */
   getLastActionResult(): ActionResult | undefined {
     flowStateRead(this.game._ctx);
@@ -1316,9 +1290,9 @@ export class FlowEngine<G extends Game = Game> {
   }
 
   /**
-   * End the flow if the game is finished, as `run()` would, and say whether it
-   * ended. A restore puts the flow back without running it, so a position
-   * edited to a finished game (an arranged one, #1427) still awaits a seat.
+   * End the flow if the game is finished, as `run()` would, and say whether it ended. A restore
+   * puts the flow back without running it, so a position edited to a finished game, such as an
+   * arranged one, still awaits a seat.
    */
   endIfOver(): boolean {
     if (this.complete || !this.game.isFinished()) return false;

@@ -3,18 +3,12 @@ import type { FlowState } from './types.js';
 /**
  * The part of a {@link FlowState} that every seat and spectator is sent.
  *
- * A session hands each seat its flow state on every broadcast, and the whole
- * `FlowState` counts actions: `moveCount` (also inside the position's frame
- * data) and the position's `turnRun`. In a simultaneous step those counts
- * are the total across every seat, so a seat that knew its own actions could
- * subtract and count another seat's SECRET ones (#449). The full state stays
- * on the server, where undo needs it; this is what crosses the wire.
+ * The full `FlowState` counts actions across every seat, which in a simultaneous step would let a
+ * seat work out another seat's secret ones, so it stays on the server. Each viewer is sent only its
+ * own available actions; a spectator is sent none.
  *
- * A seat's available actions can reveal its hidden hand, so each viewer is
- * sent only its own; a spectator is sent none (#778).
- *
- * It is an allowlist. A field added to `FlowState` does not reach a client
- * until it is added here, and anything added here is sent to every seat.
+ * It is an allowlist. A field added to `FlowState` does not reach a client until it is added here,
+ * and anything added here is sent to every seat.
  */
 export interface PublicFlowState {
   /**

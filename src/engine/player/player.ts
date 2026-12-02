@@ -214,11 +214,8 @@ export class Player<G extends Game = any, P extends Player = any> extends GameEl
   /**
    * Check if this player is the current player (whose turn it is).
    *
-   * Read from the flow, like {@link Game.currentPlayer}: true for the seat
-   * the flow is running for, and for no seat while a simultaneous step awaits
-   * input.
-   *
-   * @returns `true` if this player is currently taking their turn
+   * Read from the flow, like {@link Game.currentPlayer}: true for the seat the flow is running for,
+   * and for no seat while a simultaneous step awaits input.
    *
    * @example
    * ```typescript
@@ -241,12 +238,10 @@ export class Player<G extends Game = any, P extends Player = any> extends GameEl
   /**
    * Find all elements in the game owned by this player.
    *
-   * Searches the entire game tree for elements with `player` property set to this player.
-   * This is a convenience method equivalent to `game.all(Class, { player: this })`.
+   * Searches the entire game tree for elements with `player` property set to this player. This is a
+   * convenience method equivalent to `game.all(Class, { player: this })`.
    *
-   * @param className - Element class to search for
    * @param finders - Additional filters (attribute objects or predicate functions)
-   * @returns Collection of matching elements owned by this player
    *
    * @example
    * ```typescript
@@ -275,12 +270,10 @@ export class Player<G extends Game = any, P extends Player = any> extends GameEl
   /**
    * Find the first element in the game owned by this player.
    *
-   * Searches the entire game tree for the first element with `player` property
-   * set to this player. Returns `undefined` if no matching element found.
+   * Searches the entire game tree for the first element with `player` property set to this player.
+   * Returns `undefined` if no matching element found.
    *
-   * @param className - Element class to search for
    * @param finders - Additional filters (attribute objects or predicate functions)
-   * @returns First matching element, or `undefined`
    *
    * @example
    * ```typescript

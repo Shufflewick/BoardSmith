@@ -54,8 +54,7 @@ export function settingsForSeat(settings: Record<string, unknown>, seat: number 
  *
  * Write it only from an action's `execute` or a flow step. Never write it
  * from a candidate callback (`choices`, `elements`, `from`, `filter`): those
- * run on every question about a pick, so the write happens again each time
- * (#674).
+ * run on every question about a pick, so the write happens again each time.
  *
  * @example
  * ```typescript
@@ -81,7 +80,6 @@ export function settingsForSeat(settings: Record<string, unknown>, seat: number 
  *   });
  * ```
  *
- * @param ctx - The action context (or game and player separately)
  * @param actionName - Unique name for this action's temp state namespace
  */
 export function actionTempState(ctx: ActionContext, actionName: string): ActionTempState;

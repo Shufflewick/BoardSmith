@@ -5,10 +5,7 @@ import type { ElementRef } from '../../types/protocol.js';
 export type { ElementRef };
 
 /**
- * Discriminated union describing what a tutorial annotation points at.
- *
- * Pit-of-Success: the `kind` discriminant makes invalid shapes unrepresentable
- * (T-105-01). Three variants:
+ * Discriminated union describing what a tutorial annotation points at:
  *   - `'element'` – a board element identified by `ElementRef` (id/notation/name).
  *   - `'action'`  – an action control (button) identified by action name.
  *   - `'panel'`   – the action panel as a whole.
@@ -29,14 +26,13 @@ export type AnnotationPlacement = 'auto' | 'top' | 'bottom' | 'center';
 /**
  * A single annotation attached to a tutorial step.
  *
- * An annotation always carries explanatory `text` (required — a ring-only
- * highlight still provides describing prose per UI-SPEC §4). `target` and
+ * An annotation always carries explanatory `text`, even a ring-only highlight. `target` and
  * `placement` are optional:
  *   - Without `target`: renders as a floating text bubble (no highlight ring).
  *   - Without `placement`: defaults to `'auto'` positioning.
  *
- * A step may carry multiple annotations — one annotation per target, plus an
- * optional untargeted prose bubble — so `TutorialStep.content` is an array.
+ * A step may carry multiple annotations, one per target plus an optional untargeted prose bubble,
+ * so `TutorialStep.content` is an array.
  */
 export interface Annotation {
   /** Explanatory text shown in the annotation bubble. Required. */
@@ -50,8 +46,8 @@ export interface Annotation {
 /**
  * Context passed to a predicate-style TutorialGate.
  *
- * Intentionally narrow: the predicate is evaluated inside the engine's
- * `getChoices()` / `isActionAvailable()` hot path and must NOT mutate state.
+ * The predicate is evaluated while the engine works out the learner's available actions and
+ * choices, and must not mutate state.
  */
 export interface TutorialGateContext {
   /** The current game instance. Read-only; do NOT mutate. */
@@ -116,17 +112,17 @@ export interface TutorialGateAllowList {
 }
 
 /**
- * Labeled predicate gate: each key is a human-readable label describing the
- * condition, and each value is a predicate that returns `true` when permitted.
+ * Labeled predicate gate: each key is a human-readable label describing the condition, and each
+ * value is a predicate that returns `true` when permitted.
  *
- * All predicates must return `true` for the gate to pass. The failing label is
- * surfaced in disabled-reason strings (MR-02), mirroring action `ObjectCondition`.
+ * All predicates must return `true` for the gate to pass. The failing label is surfaced in
+ * disabled-reason strings, mirroring action `ObjectCondition`.
  *
  * The predicate MUST NOT mutate game state.
  *
  * @example
  * ```typescript
- * { 'must be player turn': (ctx) => ctx.game.currentSeat === ctx.seat }
+ * { 'must be player turn': (ctx) => ctx.game.currentPlayer?.seat === ctx.seat }
  * ```
  */
 export type TutorialGateCondition = Record<string, (ctx: TutorialGateContext) => boolean>;
@@ -139,26 +135,23 @@ export type TutorialGateCondition = Record<string, (ctx: TutorialGateContext) =>
 export type TutorialGate = TutorialGateAllowList | TutorialGateCondition;
 
 /**
- * Labeled predicate record for `advanceWhen` on a tutorial step.
- *
- * Shares the same shape as `TutorialGateCondition` and is evaluated by the
- * same `evaluateConditionWithTrace` — one evaluator for all tutorial predicates.
+ * Labeled predicate record for `advanceWhen` on a tutorial step. Same shape and evaluation as
+ * `TutorialGateCondition`.
  */
 export type TutorialAdvanceCondition = Record<string, (ctx: TutorialGateContext) => boolean>;
 
 /**
  * A single step in a tutorial sequence.
  *
- * Game authors declare steps in their `TutorialDefinition.steps` array. Each
- * step carries a `gate` that restricts the learner's action space for that
- * step. Content (annotation overlay) and predicate auto-advance are reserved
- * for later phases.
+ * Game authors declare steps in their `TutorialDefinition.steps` array. Each step carries a `gate`
+ * that restricts the learner's action space for that step, and may add annotation `content` and an
+ * `advanceWhen` auto-advance.
  *
  * @example
  * ```typescript
  * {
  *   id: 'move-piece-c3',
- *   gate: { action: 'move', from: 'c3', to: 'd4' },
+ *   gate: { action: 'move', selections: { piece: { notation: 'c3' }, destination: { toNotation: 'd4' } } },
  * }
  * ```
  */
@@ -171,31 +164,29 @@ export interface TutorialStep {
   id: string;
 
   /**
-   * Gate restricting the learner's legal action set on this step.
-   * Either an allow-list shape or a predicate function.
+   * Gate restricting the learner's legal action set on this step: an allow-list or a labeled
+   * predicate record.
    */
   gate: TutorialGate;
 
   /**
-   * Annotation overlay content shown during this step (Phase 105).
+   * Annotation overlay content shown during this step.
    *
-   * An array of annotations, each describing a text bubble and an optional
-   * element/action/panel highlight. An array lets a single step combine a
-   * targeted highlight ring with an independent floating prose bubble.
+   * An array of annotations, each describing a text bubble and an optional element/action/panel
+   * highlight. An array lets a single step combine a targeted highlight ring with an independent
+   * floating prose bubble.
    *
    * When absent the step shows no annotation overlay.
    */
   content?: Annotation[];
 
   /**
-   * Labeled predicate record that automatically advances the tutorial to the
-   * next step when all predicates return `true`.
+   * Labeled predicate record that automatically advances the tutorial to the next step when all
+   * predicates return `true`.
    *
-   * Keys are human-readable labels (surfaced in debug traces when a predicate
-   * fails to fire). Values are predicates that MUST NOT mutate game state.
-   *
-   * Mirrors action `ObjectCondition` and shares the same `evaluateConditionWithTrace`
-   * evaluator, giving consistent debug traces across gates and advance triggers.
+   * Keys are human-readable labels (surfaced in debug traces when a predicate fails to fire).
+   * Values are predicates that MUST NOT mutate game state. Mirrors action `ObjectCondition`, with
+   * the same debug traces as gates.
    *
    * @example
    * ```typescript
@@ -205,16 +196,11 @@ export interface TutorialStep {
   advanceWhen?: TutorialAdvanceCondition;
 
   /**
-   * When `true`, the substrate suppresses the engine's single-enabled-choice
-   * auto-fill for selections on this step.
+   * When `true`, the UI suppresses the engine's single-enabled-choice auto-fill for selections on
+   * this step.
    *
-   * Use when the teaching goal is for the learner to explicitly click a
-   * piece/choice — if auto-fill resolves it before the learner interacts,
-   * the teaching beat is skipped.
-   *
-   * Phase 103 research (auto-fill deep-dive): `useActionController`
-   * `tryAutoFillSelection` fills exactly-one-enabled choices automatically;
-   * this flag is the substrate's suppression signal wired by Plan 104-03.
+   * Use when the teaching goal is for the learner to explicitly click a piece or choice: if
+   * auto-fill resolves it before the learner interacts, the teaching beat is skipped.
    */
   suppressAutoFill?: boolean;
 
@@ -236,12 +222,8 @@ export interface TutorialStep {
 }
 
 /**
- * A tutorial definition attached to a `GameDefinition`.
- *
- * Thread-safe static config: defined once at startup, never serialized. The
- * engine holds it on the `Game` instance as `tutorialDefinition` (in
- * `unserializableAttributes`) so gate evaluation can reach it in
- * `getChoices()` / `isActionAvailable()` without a session-layer round-trip.
+ * A tutorial definition attached to a `GameDefinition`. Static config, defined once and never
+ * serialized.
  *
  * @example
  * ```typescript
@@ -253,8 +235,8 @@ export interface TutorialStep {
  *   tutorial: {
  *     learnerSeat: 1,
  *     steps: [
- *       { id: 'intro', gate: { action: 'move', from: 'c3', to: 'd4' } },
- *       { id: 'capture', gate: { action: 'move', from: 'd4', to: 'f6' } },
+ *       { id: 'intro', gate: { action: 'move', selections: { piece: { notation: 'c3' } } } },
+ *       { id: 'capture', gate: { action: 'move', selections: { piece: { notation: 'd4' } } } },
  *     ],
  *   },
  * };
@@ -273,13 +255,9 @@ export interface TutorialDefinition {
   steps: TutorialStep[];
 
   /**
-   * Optional setup callback applied by the `startTutorial` op
-   * to put the board into the tutorial's deterministic starting position before the
-   * first step is activated.
-   *
-   * Called with the live `Game` instance immediately before `initialProgress` is set
-   * and the auto-advance pump runs, so the board state is authoritative for any
-   * `advanceWhen` predicates that fire on the very first step.
+   * Optional setup callback that `startTutorial` applies to put the board into the tutorial's
+   * deterministic starting position before the first step is activated, so the board is
+   * authoritative for any `advanceWhen` predicates on the first step.
    *
    * @example
    * ```typescript
@@ -290,15 +268,9 @@ export interface TutorialDefinition {
 }
 
 /**
- * Per-seat tutorial progress stored in the serialized game state.
- *
- * This type is intentionally JSON-plain (no functions, no element refs) so it
- * round-trips through `toJSON()` → `loadSerializedState()` without any
- * special handling.
- *
- * Stored in `Game.tutorialProgress: Map<number, TutorialProgress>` (seat →
- * progress). The Map encoding preserves numeric seat keys (via `__map`
- * tagging in `encodeValue`) unlike a plain `Record<number, …>`.
+ * Per-seat tutorial progress, stored in the serialized game state as `Game.tutorialProgress` (seat
+ * to progress). JSON-plain (no functions, no element refs), so it round-trips without special
+ * handling.
  */
 export interface TutorialProgress {
   /**
@@ -318,35 +290,24 @@ export interface TutorialProgress {
 }
 
 /**
- * The tutorial field projected into `PlayerGameState` for the client.
+ * The tutorial field projected into `PlayerGameState` for the client: the active step's id plus its
+ * authored `content`, `suppressAutoFill` and `suppressAutoFillFor`.
  *
- * This is the single named contract that:
- *   - Plan 104-04 (`buildPlayerState`) writes into
- *   - Plan 104-03 (`useActionController`) reads `suppressAutoFill` from
- *   - Phase 105 reads `content` from when rendering annotation overlays
- *
- * Pinned as a distinct export so parallel plans cannot drift from each other.
- * It is NOT the same as `TutorialProgress` (which is durable engine state);
- * this is a snapshot of the currently-active step's authored properties plus
- * the resolved step id.
+ * Not the same as `TutorialProgress`, which is durable engine state.
  */
 export interface TutorialStepView {
   /** ID of the currently active tutorial step. */
   stepId: string;
 
   /**
-   * Annotation overlay content for this step (Phase 105).
-   *
-   * Carried verbatim from `TutorialStep.content` by `getActiveTutorialStepView`.
-   * Each entry describes a text bubble and an optional targeted highlight.
-   * Absent when the step carries no annotations.
+   * Annotation overlay content for this step, carried verbatim from `TutorialStep.content`. Absent
+   * when the step carries no annotations.
    */
   content?: Annotation[];
 
   /**
-   * Whether the substrate should suppress single-enabled-choice auto-fill for
-   * selections on this step. Carried from `TutorialStep.suppressAutoFill`.
-   * Phase 104-03 wires this into `tryAutoFillSelection`.
+   * Whether the UI should suppress single-enabled-choice auto-fill for selections on this step.
+   * Carried from `TutorialStep.suppressAutoFill`.
    */
   suppressAutoFill?: boolean;
 

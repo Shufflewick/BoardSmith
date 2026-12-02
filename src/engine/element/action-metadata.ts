@@ -11,12 +11,11 @@ import type { Selection, ActionContext, ActionDefinition, TextSelection, NumberS
 import type { ActionMetadata, PickMetadata, PickSubject } from '../../types/protocol.js';
 
 /**
- * Build action metadata for auto-UI generation.
+ * Build an action's static metadata for auto-UI generation.
  *
- * SIMPLIFIED VERSION: Only includes static metadata.
  * Choices and elements are not resolved here: a seat's published state adds an
- * opening element pick's when the seat sees every candidate
- * (`PickHandler.answerOpeningPicks`), and the rest are asked for with `resolveChoices`.
+ * opening element pick's when the seat sees every candidate, and the rest are
+ * asked for with `resolveChoices`.
  */
 export function buildActionMetadata(
   game: Game,

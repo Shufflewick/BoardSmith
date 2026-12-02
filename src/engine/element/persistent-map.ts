@@ -13,15 +13,11 @@ export const ENGINE_SETTINGS_KEYS: ReadonlySet<string> = new Set([
 
 /**
  * A Map-like structure that persists through HMR by syncing to game.settings.
- * Use game.persistentMap() to create instances.
+ * Create one with `this.persistentMap()` in your Game subclass.
  *
  * Limitations:
- * - Keys must be strings. The backing store is a JSON object in
- *   `game.settings`, and a JSON object key IS a string: `K` was previously
- *   `string | number`, and a map declared with number keys handed those keys
- *   back as strings from `keys()`, `entries()`, `forEach()` and iteration
- *   while still typing them `number` (#149). Key a map by seat with
- *   `String(seat)`.
+ * - Keys must be strings, because the backing store is a JSON object. Key a
+ *   map by seat with `String(seat)`.
  * - Values must be serializable to JSON (no element references, functions, etc.)
  * - For element references, use element children instead
  */

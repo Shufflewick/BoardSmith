@@ -2,9 +2,8 @@
 
 /**
  * A `pattern` and the sentence a player is shown when their text does not
- * match it (#394). One value, so a pattern cannot be declared without saying
- * what it wants: "does not match required pattern" told a player nothing they
- * could act on.
+ * match it. One value, so a pattern cannot be declared without saying what
+ * it wants.
  */
 export interface TextPattern {
   regex: RegExp;

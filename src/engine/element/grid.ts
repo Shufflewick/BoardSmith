@@ -104,8 +104,8 @@ export class Grid<G extends Game = any, P extends Player = any> extends Space<G,
   /**
    * The first matching descendant, as {@link GameElement.first}. The cell at a
    * coordinate, `first(CellClass, { <$rowCoord>: r, <$colCoord>: c })` with exactly the
-   * grid's two coordinate attributes, is looked up rather than searched for
-   * (#632), which is why a cell's coordinates must not change while it is in
+   * grid's two coordinate attributes, is looked up rather than searched for,
+   * which is why a cell's coordinates must not change while it is in
    * the grid (see the class docs).
    */
   override first<F extends GameElement>(
