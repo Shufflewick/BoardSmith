@@ -1,15 +1,6 @@
-/**
- * The balance report (#556): one entry per player count, built from that
- * count's finished games in game-index order, so the same games always give
- * the same report. `boardsmith simulate` prints it as tables, as JSON, or as
- * long CSV rows.
- *
- * @module
- */
 import type { GameMetrics, Metric } from '../engine/metrics.js';
 import type { SingleGameResult } from './play-game.js';
 
-/** A distribution: its size, mean with a 95% interval, standard deviation, percentiles and range. */
 export interface Summary {
   n: number;
   mean: number;
@@ -23,46 +14,30 @@ export interface Summary {
   max: number;
 }
 
-/** A share with its 95% (Wilson) interval. */
 export interface Share {
   share: number;
   low: number;
   high: number;
 }
 
-/**
- * The statistics of one player count. A statistic with nothing to divide by
- * (a ratio whose denominator totals 0, a sample with no values) is Infinity or
- * NaN, which JSON writes as null.
- */
+// A statistic with nothing to divide by is Infinity or NaN, which JSON writes as null.
 export interface PlayerCountReport {
   players: number;
   games: number;
-  /** Seat -> share of games that seat won alone. */
   winShare: Record<number, Share>;
-  /** Share of games won by no seat or shared by several. */
   tieRate: Share;
-  /** Game length in actions. */
   length: Summary;
-  /** Segment -> label -> how many player-games had the label, and the share of those won alone. */
   segments: Record<string, Record<string, Share & { players: number }>>;
-  /** Final score -> its distribution over every player of every game, and the mean spread within a game. */
   scores: Record<string, Summary & { spread: number }>;
-  /** Count (not by element) -> key ('' when not keyed) -> its total per game. */
   counts: Record<string, Record<string, Summary>>;
-  /** Sample -> every value recorded. */
   samples: Record<string, Summary>;
-  /** Category -> value -> its share of the records. */
   categories: Record<string, Record<string, Share>>;
-  /** Ratio (not by element) -> key ('' when not keyed) -> numerator total over denominator total. */
   ratios: Record<string, Record<string, number>>;
-  /** Element name -> each element-keyed count (per game) and ratio (pooled). */
   elements: Record<string, Record<string, number>>;
 }
 
 const Z = 1.96;
 
-/** `values` as a distribution, its mean's 95% interval from the normal approximation. */
 export function summarize(values: number[]): Summary {
   const n = values.length;
   const sorted = [...values].sort((a, b) => a - b);
@@ -80,7 +55,6 @@ export function summarize(values: number[]): Summary {
   };
 }
 
-/** `k` of `n` as a share with its 95% Wilson interval. */
 function share(k: number, n: number): Share {
   const p = k / n;
   const z2 = Z * Z;
@@ -93,17 +67,14 @@ const totalsOf = (game: SingleGameResult, metric: string): Record<string, number
 
 const sortedKeys = (tables: Array<Record<string, number>>) => [...new Set(tables.flatMap((t) => Object.keys(t)))].sort();
 
-/** What every section of one player count's report is built from, and the report it fills. */
 interface Tally {
   metrics: Metric[];
   games: SingleGameResult[];
   report: PlayerCountReport;
-  /** The per-element table's columns, in declaration order. */
   elementColumns: Array<[string, (element: string) => number]>;
 }
 
 const soleWinner = (g: SingleGameResult) => (g.winners?.length === 1 ? g.winners[0] : undefined);
-/** Key -> the metric's total over every game. */
 function pooled(tally: Tally, name: string): Record<string, number> {
   const sums: Record<string, number> = {};
   for (const game of tally.games) {
@@ -113,7 +84,6 @@ function pooled(tally: Tally, name: string): Record<string, number> {
 }
 const countedByElement = (metric: Metric | undefined) => metric?.kind === 'count' && metric.by === 'element';
 
-/** How each kind of metric adds its section to the report. */
 const SECTIONS: { [K in Metric['kind']]: (metric: Extract<Metric, { kind: K }>, tally: Tally) => void } = {
   count: (metric, tally) => {
     if (countedByElement(metric)) {
@@ -122,7 +92,6 @@ const SECTIONS: { [K in Metric['kind']]: (metric: Extract<Metric, { kind: K }>, 
       return;
     }
     const perGame = tally.games.map((g) => totalsOf(g, metric.name));
-    // An unkeyed count is always reported, as 0 per game when nothing recorded it.
     const keys = metric.by === undefined ? [''] : sortedKeys(perGame);
     tally.report.counts[metric.name] = Object.fromEntries(
       keys.map((key) => [key, summarize(perGame.map((g) => g[key] ?? 0))]),
@@ -191,17 +160,12 @@ function playerCountReport(metrics: Metric[], players: number, games: SingleGame
   return report;
 }
 
-/**
- * The report of each player count in `games`, in the order the counts first
- * appear. Every game must have finished.
- */
 export function buildReport(metrics: GameMetrics | undefined, games: SingleGameResult[]): PlayerCountReport[] {
   const counts = [...new Set(games.map((g) => g.playerCount))];
   const declared = Object.values(metrics ?? {});
   return counts.map((players) => playerCountReport(declared, players, games.filter((g) => g.playerCount === players)));
 }
 
-/** One cell of the report: a section, the metric it belongs to ('' for built-ins), a key and a statistic. */
 interface ReportRow {
   players: number;
   section: string;
@@ -211,7 +175,6 @@ interface ReportRow {
   value: number;
 }
 
-/** The report as long rows, section by section. An element row's `stat` is the column's metric. */
 function reportRows(report: PlayerCountReport): ReportRow[] {
   const rows: ReportRow[] = [];
   const add = (section: string, metric: string, key: string, stats: object) => {
@@ -236,18 +199,11 @@ function reportRows(report: PlayerCountReport): ReportRow[] {
 
 const csvField = (field: string) => (/[",\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field);
 
-/** One variant's report, under the label a comparison gives it ('' when the run compares nothing). */
 interface VariantReport {
   variant: string;
   report: PlayerCountReport[];
 }
 
-/**
- * The reports as CSV, one statistic per row:
- * `variant,players,section,metric,key,stat,value`. `variant` is the variant's
- * label, empty when the run compares nothing; a value with nothing to divide
- * by is empty.
- */
 export function reportCsv(variants: VariantReport[]): string {
   const lines = ['variant,players,section,metric,key,stat,value'];
   for (const { variant, report } of variants) {
@@ -259,7 +215,6 @@ export function reportCsv(variants: VariantReport[]): string {
   return lines.join('\n');
 }
 
-/** Each section's table title, and the name of its key column. */
 const HEADINGS: Record<string, (metric: string) => { title: string; keyName: string }> = {
   winShare: () => ({ title: 'Win share by seat', keyName: 'seat' }),
   ties: () => ({ title: 'Ties', keyName: '' }),
@@ -283,7 +238,6 @@ function formatValue(row: ReportRow): string {
   return String(Number(row.value.toFixed(3)));
 }
 
-/** `row`'s value with its difference from `base`'s; a share's difference is in percentage points. */
 function formatWithDifference(row: ReportRow, base: ReportRow | undefined): string {
   const diff = base === undefined ? NaN : row.value - base.value;
   if (!Number.isFinite(diff)) return formatValue(row);
@@ -292,13 +246,11 @@ function formatWithDifference(row: ReportRow, base: ReportRow | undefined): stri
   return `${formatValue(row)} (${shown})`;
 }
 
-/** Pad each column to its widest cell, two spaces between columns. */
 function alignColumns(table: string[][]): string[] {
   const widths = table[0].map((_, i) => Math.max(...table.map((line) => line[i].length)));
   return table.map((line) => `  ${line.map((cell, i) => cell.padEnd(widths[i])).join('  ').trimEnd()}`);
 }
 
-/** One table: a key column (left out when every key is empty) and a column per statistic. */
 function formatTable(rows: ReportRow[]): string[] {
   const { title, keyName } = HEADINGS[rows[0].section](rows[0].metric);
   const stats = [...new Set(rows.map((r) => r.stat))];
@@ -312,7 +264,6 @@ function formatTable(rows: ReportRow[]): string[] {
   return [title, ...alignColumns(table)];
 }
 
-/** `rows` grouped by section and metric, in order. The game count is the heading, not a table. */
 function tablesOf(rows: ReportRow[]): ReportRow[][] {
   const groups = new Map<string, ReportRow[]>();
   for (const row of rows.filter((r) => r.section !== 'games')) {
@@ -323,7 +274,6 @@ function tablesOf(rows: ReportRow[]): ReportRow[][] {
   return [...groups.values()];
 }
 
-/** The report as text: per player count, a table per section and metric. */
 export function formatReport(reports: PlayerCountReport[]): string {
   const lines: string[] = [];
   for (const report of reports) {
@@ -333,12 +283,6 @@ export function formatReport(reports: PlayerCountReport[]): string {
   return lines.join('\n');
 }
 
-/**
- * Variants side by side, as text: per player count, a table per section and
- * metric with a row per key and statistic and a column per variant, numbered
- * in order. Each variant after the first shows its difference from the first.
- * Every variant must have reported the same player counts.
- */
 export function formatComparison(variants: VariantReport[]): string {
   const lines: string[] = [];
   variants[0].report.forEach((first, i) => {
@@ -346,7 +290,6 @@ export function formatComparison(variants: VariantReport[]): string {
     const byVariant = variants.map(({ report }) => reportRows(report[i]));
     const rowId = (row: ReportRow) => `${row.section}\n${row.metric}\n${row.key}\n${row.stat}`;
     const cells = byVariant.map((rows) => new Map(rows.map((row) => [rowId(row), row])));
-    // Every row any variant has, in the order the variants first give it.
     const union = [...new Map(byVariant.flat().map((row) => [rowId(row), row])).values()];
     for (const rows of tablesOf(union)) {
       const { title, keyName } = HEADINGS[rows[0].section](rows[0].metric);

@@ -1,91 +1,40 @@
-/**
- * WeightEvolver - Focused class for evolving bot weights on existing objectives.
- */
 import type { ObjectiveWeight } from './types.js';
 import { loadTrainingBundle } from './training-bundle.js';
 import { runParallelBenchmarks, type BenchmarkJob } from './parallel-benchmark.js';
 import { createSeededRandom, mintSeed } from '../utils/random.js';
 import { generateOffspring, selectBest } from './evolution.js';
 
-/**
- * Configuration for weight evolution.
- */
 export interface WeightEvolverConfig {
-  /** Number of worker threads (default: os.cpus().length - 1) */
   workerCount?: number;
-  /** Number of evolution generations (default: 5) */
   evolutionGenerations?: number;
-  /** Number of offspring per generation (default: 20) */
   evolutionLambda?: number;
-  /** Number of parents to select (default: 5) */
   evolutionMu?: number;
-  /** Games per benchmark evaluation (default: 50) */
   evolutionBenchmarkGames?: number;
-  /** MCTS iterations for benchmarking (default: 100) */
   benchmarkMCTSIterations?: number;
-  /** Max actions per game (default: 1000) */
   maxActionsPerGame?: number;
-  /**
-   * Seed for a reproducible evolution (#699): mutation, selection, every
-   * benchmark game and every search are seeded from it, and benchmarks run
-   * with no clock bound (`reproducible`), so the same seed and settings give
-   * the same weights whatever the worker count. Without one, the evolver draws
-   * a fresh seed for mutation and the games, and each search is unseeded and
-   * clock-bounded.
-   */
   seed?: string;
-  /** Receives a status line as the evolution goes */
   onProgress?: (message: string) => void;
 }
 
-/**
- * Result of weight evolution.
- */
 export interface WeightEvolutionResult {
-  /** The weights to keep: the search's pick if the confirmation accepted it, otherwise the original weights */
   objectives: ObjectiveWeight[];
-  /**
-   * The search's best score (win rate 0-1). The top of many noisy scores, so it
-   * overstates the pick's strength (#870); `confirmation` measures it.
-   */
   bestFitness: number;
-  /** Initial fitness before evolution (win rate 0-1) */
   initialFitness: number;
-  /** The rematch of the search's pick against the original, or undefined when the search kept the original */
   confirmation?: WeightConfirmation;
 }
 
-/**
- * The search's pick and the original weights, benchmarked again on the same
- * fresh games, which the search never played.
- */
 export interface WeightConfirmation {
-  /** Games each set played */
   games: number;
-  /** The original weights' win rate (0-1) */
   originalWinRate: number;
-  /** The search pick's win rate (0-1) */
   candidateWinRate: number;
-  /** Whether the pick won by enough to keep it (see {@link confirmsImprovement}) */
   accepted: boolean;
 }
 
-/** Games each set plays in the confirmation, split evenly between the seats. */
 const CONFIRMATION_GAMES = 400;
-/** One-sided 95% critical value of the standard normal. */
 const Z_95 = 1.645;
-/** Initial mutation strength, as a fraction of each weight's size; it shrinks by 10% each generation. */
 const INITIAL_SIGMA = 0.2;
 
-/**
- * Whether the pick's win rate beats the original's by more than chance explains:
- * a one-sided pooled two-proportion z-test at 5% over `games` games each.
- *
- * When the pick is no stronger, it is accepted at most about 5% of the time; the
- * shared games correlate the two scores, which only lowers that. At 400 games
- * each, a pick 10 points stronger than an original at 50% is accepted about 88%
- * of the time, 15 points about 99%, and 5 points about 41%.
- */
+// One-sided pooled two-proportion z-test at 5%: a pick no stronger than the original is accepted at most about 5% of the time.
 function confirmsImprovement(originalWinRate: number, candidateWinRate: number, games: number): boolean {
   const pooled = (originalWinRate + candidateWinRate) / 2;
   return candidateWinRate - originalWinRate > Z_95 * Math.sqrt((2 * pooled * (1 - pooled)) / games);
@@ -93,7 +42,6 @@ function confirmsImprovement(originalWinRate: number, candidateWinRate: number, 
 
 type Defaulted = Required<Omit<WeightEvolverConfig, 'seed' | 'onProgress' | 'workerCount'>>;
 
-/** Each setting's value when the config leaves it out. */
 export const EVOLUTION_DEFAULTS: Readonly<Defaulted> = {
   evolutionGenerations: 5,
   evolutionLambda: 20,
@@ -103,25 +51,12 @@ export const EVOLUTION_DEFAULTS: Readonly<Defaulted> = {
   maxActionsPerGame: 1000,
 };
 
-/**
- * WeightEvolver focuses solely on evolving weights for existing objectives.
- * Use /bs-build-bot to create objectives, then WeightEvolver to tune weights.
- */
 export class WeightEvolver {
   private gameModulePath: string;
   private gameType: string;
   private config: WeightEvolverConfig & Defaulted;
-  /** What mutation, selection and the benchmark games are seeded from: the configured seed, or a fresh one per evolver. */
   private evolutionSeed: string;
 
-  /**
-   * Create a new WeightEvolver.
-   *
-   * @param gameModulePath - Absolute path to the game's training bundle (see
-   *   `TrainingBundle`), which this process and each worker import
-   * @param gameType - The game type identifier
-   * @param config - Evolution configuration
-   */
   constructor(
     gameModulePath: string,
     gameType: string,
@@ -129,26 +64,16 @@ export class WeightEvolver {
   ) {
     this.gameModulePath = gameModulePath;
     this.gameType = gameType;
-    // A setting passed as undefined keeps its default, as an omitted one does.
     const given = Object.fromEntries(Object.entries(config).filter(([, value]) => value !== undefined));
     this.config = { ...EVOLUTION_DEFAULTS, ...given };
     this.evolutionSeed = config.seed ?? mintSeed();
   }
 
-  /**
-   * Evolve weights for the given objectives.
-   *
-   * @param objectives - Existing objectives to evolve weights for
-   * @returns Evolution result with optimized objectives and fitness
-   */
   async evolve(objectives: ObjectiveWeight[]): Promise<WeightEvolutionResult> {
-    // Every weight must name one of the game's objectives. Checked here, in
-    // this process, so a bad weight fails before any worker starts.
     const bundle = await loadTrainingBundle(this.gameModulePath);
     const { gameClass, bot } = bundle.gameDefinition;
     bundle.weightedBot(gameClass, this.gameType, bot, objectives);
 
-    // Benchmark initial objectives to get baseline
     this.config.onProgress?.('Benchmarking initial objectives...');
 
     const initialFitnesses = await runParallelBenchmarks(
@@ -164,11 +89,7 @@ export class WeightEvolver {
     return { ...(await this.confirm(objectives, search.objectives)), bestFitness: search.bestFitness, initialFitness };
   }
 
-  /**
-   * The weights to keep: the search's pick only if, benchmarked again beside the
-   * original on games seeded from a stage the search never used, it wins by more
-   * than chance, since its search score is the luckiest of many (#870).
-   */
+  // The search score is the luckiest of many, so the pick is kept only if it wins again on games the search never played (#870).
   private async confirm(
     original: ObjectiveWeight[],
     candidate: ObjectiveWeight[],
@@ -177,7 +98,6 @@ export class WeightEvolver {
     const progress = (completed: number, total: number) =>
       this.config.onProgress?.(`Confirming the best weights against the original: played ${completed}/${total} games`);
     progress(0, 2 * CONFIRMATION_GAMES);
-    // Both sets play the same games.
     const config = this.benchmarkConfig('confirm', CONFIRMATION_GAMES);
     const [originalWinRate, candidateWinRate] = await runParallelBenchmarks(
       this.gameModulePath,
@@ -193,9 +113,6 @@ export class WeightEvolver {
     };
   }
 
-  /**
-   * Run evolutionary weight optimization.
-   */
   private async runEvolution(
     initialObjectives: ObjectiveWeight[],
     initialFitness: number
@@ -203,32 +120,26 @@ export class WeightEvolver {
     const { evolutionGenerations: generations, evolutionMu: mu, evolutionLambda: lambda } = this.config;
     let sigma = INITIAL_SIGMA;
 
-    // Initialize parent population with slight variations
     const rng = createSeededRandom(`${this.evolutionSeed}-init`);
     let parents: ObjectiveWeight[][] = [initialObjectives];
 
-    // Fill initial population with mutations
     const initialOffspring = generateOffspring([initialObjectives], mu - 1, sigma * 0.5, rng);
     parents = [...parents, ...initialOffspring];
 
-    // Track best solution
     let bestObjectives = initialObjectives;
     let bestFitness = initialFitness;
 
     for (let gen = 1; gen <= generations; gen++) {
       this.config.onProgress?.(`Evolution ${gen}/${generations}: Generating ${lambda} offspring...`);
 
-      // Generate offspring
       const genRng = createSeededRandom(`${this.evolutionSeed}-gen-${gen}`);
       const offspring = generateOffspring(parents, lambda, sigma, genRng);
 
-      // Combine parents + offspring
       const population = [...parents, ...offspring];
       const config = this.benchmarkConfig(`gen-${gen}`, this.config.evolutionBenchmarkGames);
 
       this.config.onProgress?.(`Evolution ${gen}/${generations}: Evaluating ${population.length} candidates...`);
 
-      // Evaluate all candidates in parallel
       const fitnesses = await runParallelBenchmarks(
         this.gameModulePath,
         this.gameType,
@@ -237,7 +148,6 @@ export class WeightEvolver {
         (completed, total) => this.config.onProgress?.(`Evolution ${gen}/${generations}: Played ${completed}/${total} games`),
       );
 
-      // Find best from this generation
       for (let i = 0; i < fitnesses.length; i++) {
         if (fitnesses[i] > bestFitness) {
           bestFitness = fitnesses[i];
@@ -245,10 +155,8 @@ export class WeightEvolver {
         }
       }
 
-      // Select best µ as new parents
       parents = selectBest(population, fitnesses, mu);
 
-      // Decay sigma for finer search
       sigma *= 0.9;
 
       this.config.onProgress?.(`Evolution ${gen}/${generations}: Best fitness ${(bestFitness * 100).toFixed(1)}%`);
@@ -257,11 +165,6 @@ export class WeightEvolver {
     return { objectives: bestObjectives, bestFitness };
   }
 
-  /**
-   * The benchmark of `gameCount` games for `stage`, its game seed derived from the
-   * evolution's own and named by `stage`. A seeded evolution's benchmarks are also
-   * reproducible; an unseeded one's keep their clock bound (see {@link WeightEvolverConfig.seed}).
-   */
   private benchmarkConfig(stage: string, gameCount: number): BenchmarkJob['config'] {
     const seed = `${this.evolutionSeed}-${stage}`;
     return {

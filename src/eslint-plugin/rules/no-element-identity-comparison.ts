@@ -74,23 +74,10 @@ const rule: Rule.RuleModule = {
 
   create(context) {
     let elementTypeNames = new Set<string>();
-    // Scope hygiene: membership is tracked by the *declaration*
-    // Identifier AST node (the param/variable-declarator `id` node that
-    // carried the GameElement(-ish) type annotation, or was initialized
-    // from a collection-returning call) rather than by bare variable name.
-    // A used Identifier is resolved to its binding via the ESLint scope
-    // manager, then checked against these node sets -- so two unrelated
-    // same-named variables in different functions (e.g. `card: Card` in one
-    // function and `card: string` in another) are never conflated.
+    // Tracked by declaration node, not name, so same-named variables in different functions are never conflated.
     const elementVarDeclNodes = new Set<object>();
     const elementArrayVarDeclNodes = new Set<object>();
 
-    /**
-     * Resolve a used Identifier node to its declaration node(s) via the
-     * ESLint scope manager. An identifier that cannot be resolved has no
-     * declarations, so it never matches. Matching by name instead would
-     * reintroduce the cross-scope false positive this rule exists to avoid.
-     */
     function resolveDeclNodes(identifierNode: Record<string, unknown>): object[] {
       const sourceCode = context.sourceCode;
       const scope = sourceCode.getScope(identifierNode as unknown as Rule.Node);
@@ -112,9 +99,6 @@ const rule: Rule.RuleModule = {
       Program(program) {
         elementTypeNames = collectSubclassNames(program, ENGINE_ELEMENT_CLASS_NAMES);
 
-        // Pass 2: collect declaration nodes (params/variable-declarator ids)
-        // with a resolved GameElement(-ish) type annotation, and variables
-        // initialized from a known collection-returning call.
         walk(program, (node) => {
           if (node.type === 'Identifier' && node.typeAnnotation) {
             const { name, isArray } = annotatedTypeName(node.typeAnnotation);

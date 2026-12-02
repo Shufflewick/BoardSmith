@@ -1,11 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import type { TrainingBundle } from './types.js';
 
-/**
- * The training bundle at `path` (see {@link TrainingBundle}), refused with what
- * to add when it lacks the game's definition or the benchmark. The evolver
- * loads it before any benchmark runs, and each worker loads it again.
- */
 export async function loadTrainingBundle(path: string): Promise<TrainingBundle> {
   const bundle = (await import(pathToFileURL(path).href)) as Partial<TrainingBundle>;
   if (

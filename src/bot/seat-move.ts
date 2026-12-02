@@ -3,11 +3,6 @@ import { picksFromSeat } from '../engine/element/seat-placeholders.js';
 import type { MCTSBot } from './mcts-bot.js';
 import type { BotMove } from './types.js';
 
-/**
- * What `bot` found for its seat: the move as the bot names it, a wait (#1537),
- * or a stall with the bot's reason, if it gave one (#29). The live session's
- * botSuggest and {@link playSeatMove} both read a search through this (#1715).
- */
 export async function searchSeat(
   bot: MCTSBot,
 ): Promise<{ move: BotMove } | { wait: { until?: number } } | { stall: string | undefined }> {
@@ -17,12 +12,6 @@ export async function searchSeat(
   return { stall: bot.lastStallReason };
 }
 
-/**
- * The move `bot` makes for `seat` as a client would send it, the instant it
- * waits for on the step clock (#1541), undefined when it waits until the game
- * changes (#1719), or why it has no move (#29). The
- * benchmark and the sim's mcts policy both play bots through this (#1701).
- */
 export async function playSeatMove(
   bot: MCTSBot,
   game: Game,

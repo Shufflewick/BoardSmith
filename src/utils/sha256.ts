@@ -1,12 +1,4 @@
-/**
- * SHA-256 (FIPS 180-4), synchronous and in plain JavaScript.
- *
- * The seeded generator needs a hash it can call while a game is being
- * constructed, identically in Node, browsers and Workers. Web Crypto's digest
- * is asynchronous and `node:crypto` is not available everywhere the engine
- * runs, so the engine carries its own. `sha256.test.ts` holds it to the FIPS
- * vectors and to Node's implementation at every padding boundary.
- */
+// Synchronous and pure JS: the seeded generator hashes during game construction, Web Crypto is async and node:crypto is not everywhere the engine runs.
 
 const ROUND_CONSTANTS = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -25,10 +17,7 @@ const INITIAL_HASH = [
 
 const rotr = (word: number, by: number): number => (word >>> by) | (word << (32 - by));
 
-/** The SHA-256 digest of `message`, as 32 bytes. */
 export function sha256(message: Uint8Array): Uint8Array {
-  // Pad: a 1 bit, zeros, then the length in bits as a 64-bit big-endian number,
-  // to a whole number of 64-byte blocks.
   const blockCount = Math.ceil((message.length + 9) / 64);
   const padded = new Uint8Array(blockCount * 64);
   padded.set(message);

@@ -1,13 +1,3 @@
-/**
- * The engine contract: what the platform is promised, and how it knows when
- * that promise changed.
- *
- * `engine-contract.json` is the single source of truth for the engine
- * revision, the one compatibility number the platform reads.
- *
- * Read `docs/engine-contract.md` for the update and re-vendor protocol.
- */
-
 import contract from './engine-contract.json' with { type: 'json' };
 
 export interface EngineContractRevision {

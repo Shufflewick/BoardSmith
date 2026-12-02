@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import picomatch from 'picomatch';
 import postcss from 'postcss';
 import ts from 'typescript';
 import { parse as parseSfc } from 'vue/compiler-sfc';
@@ -14,11 +13,6 @@ import { trackedFiles } from './tracked-files.test-helper.mjs';
 import.meta.glob(['/src/**/*.{ts,mts,cts,js,mjs,cjs,vue,css}', '/scripts/**/*.{ts,mts,cts,js,mjs,cjs}', '!/{src,scripts}/**/__fixtures__/**']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-
-// The comment cut has not reached these yet; each slice deletes its own entry when its files pass.
-const NOT_YET_CUT = [
-  ['#1896', ['src/bot/**', 'src/bot-trainer/**', 'src/sim/**', 'src/persistence/**', 'src/contract/**', 'src/eslint-plugin/**', 'src/vite-config/**', 'src/utils/**']],
-].map(([ticket, globs]) => ({ ticket, matches: picomatch(globs, { ignore: ['**/*.test.*', '**/*.test-helper.*'] }) }));
 
 const SCANNED = /\.(?:[mc]?[jt]s|vue|css)$/;
 const NOT_CODE = /(?:^|\/)__fixtures__\/|\.fixture\./;
@@ -35,6 +29,7 @@ const TOOL_READS = [
   /\bfallow-ignore/,
   /\beslint-(?:disable|enable)\b.*\s--\s/s,
   /^\/\/\s*boardsmith-mutate-equivalent:/,
+  /^\/\/\s*@platform-limit\s/,
 ];
 // fallow counts an export these tags mark as used.
 const VISIBILITY_TAGS_ONLY = /^\/\*\*\s*(?:@(?:internal|public|alpha|beta|expected-unused)\b\s*)+\*\/$/;
@@ -208,6 +203,10 @@ describe('commentFindings', () => {
     expect(commentFindings('a.mjs', source)).toEqual([]);
   });
 
+  it('keeps a platform-limit marker below its why, which ShufflewickPub reads', () => {
+    expect(commentFindings('a.ts', ['// Copied from the platform, which refuses more.', '// @platform-limit MAX', 'const MAX = 25;'].join('\n'))).toEqual([]);
+  });
+
   it('keeps JSDoc types in a plain JavaScript file', () => {
     const source = ['/**', ' * @param {string} name', ' * @returns {number}', ' */', 'export function a(name) { return name.length; }'].join('\n');
     expect(commentFindings('a.js', source)).toEqual([]);
@@ -265,15 +264,10 @@ describe('commentFindings', () => {
 // Slow on a busy machine, so it runs at collection, where no test timeout applies (#354).
 const publicBlocks = publicJsDocBlocks();
 const scanned = trackedFiles(['src', 'scripts']).filter((path) => SCANNED.test(path) && !NOT_CODE.test(path));
-const findingsBySlice = new Map(NOT_YET_CUT.map(({ ticket }) => [ticket, 0]));
-const findings = [];
-for (const path of scanned) {
+const findings = scanned.flatMap((path) => {
   const publicStarts = new Set((publicBlocks.get(path) ?? []).map((block) => block.pos));
-  const found = commentFindings(path, readFileSync(join(ROOT, path), 'utf-8'), publicStarts);
-  const slice = NOT_YET_CUT.find(({ matches }) => matches(path));
-  if (slice) findingsBySlice.set(slice.ticket, findingsBySlice.get(slice.ticket) + found.length);
-  else findings.push(...found.map(({ line, reason }) => `${path}:${line}  ${reason}`));
-}
+  return commentFindings(path, readFileSync(join(ROOT, path), 'utf-8'), publicStarts).map(({ line, reason }) => `${path}:${line}  ${reason}`);
+});
 
 describe('public JSDoc (#1889)', () => {
   const publicText = (path, needle) =>
@@ -298,17 +292,12 @@ describe('public JSDoc (#1889)', () => {
 });
 
 describe('the comment rules (#1889)', () => {
-  it('hold in every file the comment cut has reached', () => {
+  it('hold in every file', () => {
     expect(
       findings,
       'These comments restate code or carry history. Keep a comment only when it says what the code cannot '
         + '(a non-obvious why, a hazard, a constraint, a platform quirk), in one line. '
         + 'JSDoc stays only on what a package.json export reaches, which game authors see as hover text.',
     ).toEqual([]);
-  });
-
-  it('skip only slices that still have findings', () => {
-    const done = [...findingsBySlice].filter(([, count]) => count === 0).map(([ticket]) => ticket);
-    expect(done, 'These slices pass the comment rules now; delete their entries from NOT_YET_CUT.').toEqual([]);
   });
 });

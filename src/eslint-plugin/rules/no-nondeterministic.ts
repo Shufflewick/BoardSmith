@@ -26,7 +26,6 @@ const rule: Rule.RuleModule = {
   },
 
   create(context) {
-    // Each global and the properties of it that read the clock or an unseeded generator.
     const banned: Record<string, Record<string, string>> = {
       Math: { random: 'noMathRandom' },
       Date: { now: 'noDateNow' },

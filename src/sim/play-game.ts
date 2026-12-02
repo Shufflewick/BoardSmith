@@ -1,10 +1,3 @@
-/**
- * The one game loop of the simulator (#556): plays one seeded game to its end,
- * asking each seat's policy for its moves. `simulateRandomGames` and
- * `boardsmith simulate` both play every game through {@link playGame}.
- *
- * @module
- */
 import type { Game, FlowState, PublishedFollowUp } from '../engine/index.js';
 import { followUpForSeat } from '../engine/index.js';
 import { dueSeatOffers, describeRefused } from '../engine/flow/seat-activity.js';
@@ -17,7 +10,6 @@ import { FROZEN_NOW } from '../runtime/runner.js';
 import { ClockWaits } from '../runtime/clock-waits.js';
 import type { Policy, SimulatedGame } from './policies.js';
 
-/** The move's args as the action history would write them, or a plain note when they cannot be written. */
 function describeMove(args: Record<string, unknown>, game: Game, action: string): string {
   try {
     return `the move ${JSON.stringify(encodeValue(args, game._ctx, `action '${action}'`, 'args'))}`;
@@ -86,19 +78,7 @@ export interface SingleGameResult {
   metrics: GameMetricSummary;
 }
 
-
-/**
- * The seats that can act right now (with an ENABLED action or a held
- * follow-up, #911), each with its enabled actions, plus why every refused
- * action is refused.
- *
- * An action's `.disabled()` rule (and a tutorial gate) keeps it in the flow's
- * available actions so the panel can grey it out and say why, while the
- * server refuses it. A refused action is not a move, so it is left out here,
- * through the engine's `dueSeatOffers`, the rule the bot pump and benchmark
- * read too (#318, #1133).
- * @internal
- */
+// A .disabled() or tutorial-gated action stays in the flow's actions for the panel but is not a move; dueSeatOffers is the rule bots share (#318, #1133).
 function enabledSeats(
   game: Game,
   flowState: FlowState
@@ -112,10 +92,6 @@ function enabledSeats(
   };
 }
 
-/**
- * The seats to ask for a move ({@link ClockWaits.seatsToAsk}), or why the game
- * stops: no seat can move, or every seat waits with no instant.
- */
 function seatsToAsk(testGame: TestGame<Game>, flowState: FlowState, waits: ClockWaits): ReturnType<typeof enabledSeats>['seats'] | string {
   let refused: string[] = [];
   const seats = waits.seatsToAsk(testGame.runner, () => {
@@ -132,29 +108,14 @@ function seatsToAsk(testGame: TestGame<Game>, flowState: FlowState, waits: Clock
   );
 }
 
-/**
- * Whether the game is waiting on input that no seat can give: every seat it
- * waits on has each offered action refused. This is the stop the simulator
- * reports as "no player has an enabled action to take".
- */
 export function noSeatHasEnabledAction(game: Game): boolean {
   const flowState = game.getFlowState();
   return game.isAwaitingInput() && flowState !== undefined && enabledSeats(game, flowState).seats.length === 0;
 }
 
-
-/**
- * Options the harness itself supplies to every simulated game. A caller-set
- * `gameOptions` entry with one of these names would be silently overwritten,
- * so it is refused instead.
- * @internal
- */
+// Refused rather than merged: the harness sets these after gameOptions, so a caller's value would be silently overwritten.
 const HARNESS_OWNED_OPTIONS = ['playerCount', 'playerNames', 'seed', 'autoStart', 'now'] as const;
 
-/**
- * Reject a `gameOptions` bundle that names an option the harness controls.
- * @internal
- */
 function assertGameOptionsAreGameSpecific(gameOptions: Record<string, unknown> | undefined): void {
   if (!gameOptions) return;
   const clashes = HARNESS_OWNED_OPTIONS.filter((key) => key in gameOptions);
@@ -168,12 +129,6 @@ function assertGameOptionsAreGameSpecific(gameOptions: Record<string, unknown> |
   }
 }
 
-
-/**
- * Ask the game's `isResting` about the game a move just left.
- * Returns the rest reason, or `undefined` when the game is not at a declared rest.
- * @internal
- */
 function declaredRest<G extends Game>(isResting: IsResting<G> | undefined, game: G): string | undefined {
   if (!isResting) return undefined;
   const reason = isResting(game);
@@ -187,12 +142,6 @@ function declaredRest<G extends Game>(isResting: IsResting<G> | undefined, game:
   return reason;
 }
 
-
-/**
- * The seed of game `index` at `playerCount` in a run seeded `baseSeed`.
- * Re-running with the same base seed reproduces the game, and the seed alone
- * replays it.
- */
 export function gameSeed(baseSeed: string, playerCount: number, index: number): string {
   return `${baseSeed}-${playerCount}-${index}`;
 }
@@ -210,7 +159,6 @@ export interface GameMetricSummary {
   labels: Record<string, string[]>;
 }
 
-/** Fold kept records into a game's summary, by each metric's kind. */
 function addRecords(summary: GameMetricSummary, metrics: GameMetrics, records: MetricRecord[]): void {
   for (const { metric, key, value } of records) {
     const kind = metrics[metric].kind;
@@ -225,16 +173,11 @@ function addRecords(summary: GameMetricSummary, metrics: GameMetrics, records: M
   }
 }
 
-/**
- * The author metrics of one simulated game. Only the live game gets the sink,
- * through its constructor options (`sink`), which no copy or restore inherits.
- * A definition with no metrics (`simulateRandomGames`) records nothing, as in
- * real play.
- */
+// Only the live game gets the sink, through its constructor options, which no copy or restore inherits.
 function metricRecorder(metrics: GameMetrics | undefined) {
   const sink: MetricSink = { declared: metrics ?? {}, pending: [] };
   const summary: GameMetricSummary = { totals: {}, values: {}, labels: {} };
-  /** A refused record ends the game, even when game code caught the throw. */
+  // A refused record ends the game even when game code caught the throw.
   const check = () => {
     if (sink.refused) throw sink.refused;
   };
@@ -242,23 +185,19 @@ function metricRecorder(metrics: GameMetrics | undefined) {
     summary,
     sink: metrics === undefined ? undefined : sink,
     check,
-    /** Refuse records made outside a step the simulator plays: only a policy's turn runs between steps. */
     refuseStray: (who: string) => {
       const [stray] = sink.pending;
       if (stray === undefined) return;
       throw new Error(`${who}: metric '${stray.metric}' was recorded on the simulated game while it chose a move. A policy must only read the game.`);
     },
-    /** Drop the records of a refused or rolled-back action. */
     discard: () => {
       sink.pending = [];
     },
-    /** Keep the records of the step that just committed. */
     keep: () => {
       check();
       if (metrics) addRecords(summary, metrics, sink.pending);
       sink.pending = [];
     },
-    /** Add the end-of-game reads. */
     end: (game: Game) => {
       if (metrics) addRecords(summary, metrics, endOfGameRecords(metrics, game));
     },
@@ -280,10 +219,6 @@ export interface PlayGameConfig<G extends Game> {
   isResting?: IsResting<G>;
 }
 
-/**
- * Refuse a player count outside the game's declared range, and a policy list
- * that does not give one policy per seat.
- */
 function assertSeatsMatch<G extends Game>(definition: SimulatedGame<G>, config: PlayGameConfig<G>): void {
   const { playerCount, policies } = config;
   const { minPlayers = playerCount, maxPlayers = playerCount } = definition;
@@ -335,8 +270,6 @@ export async function playGame<G extends Game>(
 
   try {
     testGame = createTestGame(definition.gameClass, {
-      // Game-specific options first: the keys the harness owns are
-      // refused up front, so nothing here can shadow them.
       ...gameOptions,
       playerCount,
       seed,
@@ -347,7 +280,6 @@ export async function playGame<G extends Game>(
     testGame.start();
     recorder.keep();
 
-    // Run game until complete or limits reached
     while (!testGame.isComplete()) {
       if (Date.now() - startTime > timeout) {
         timedOut = true;
@@ -365,7 +297,6 @@ export async function playGame<G extends Game>(
         break;
       }
 
-      // Not complete and not awaiting input: the flow is stuck.
       if (!testGame.isAwaitingInput()) {
         stuck = true;
         stopReason =
@@ -430,7 +361,6 @@ export async function playGame<G extends Game>(
         continue;
       }
 
-      // The game rejected the move a policy chose: fail the game on the first one (#910).
       recorder.discard();
       stuck = true;
       stopReason =

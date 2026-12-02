@@ -1,19 +1,6 @@
-/**
- * Bytes from the platform's cryptographic random source, as lowercase hex.
- *
- * For secrets the engine mints itself: a game's random seed and its element id
- * key. There is no fallback: a value from a predictable source would let a
- * player recover what it protects.
- *
- * @param byteCount - how many random bytes
- * @param purpose - what they are for, completing "BoardSmith needs
- *   crypto.getRandomValues to ..."
- * @param otherwise - how a caller can supply the value instead, completing
- *   "... or a Workers runtime, or ..."
- */
+// No fallback: a value from a predictable source would let a player recover the seed or element id key it protects.
 export function secureRandomHex(byteCount: number, purpose: string, otherwise: string): string {
-  // Read by its bare name, not as `globalThis.crypto`: Workers declares it
-  // `const crypto`, which `typeof globalThis` does not carry (#488).
+  // Read by its bare name, not as globalThis.crypto: Workers declares it `const crypto`, which `typeof globalThis` does not carry (#488).
   const source = typeof crypto === 'undefined' ? undefined : crypto;
   if (typeof source?.getRandomValues !== 'function') {
     throw new Error(

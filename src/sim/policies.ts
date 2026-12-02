@@ -1,16 +1,4 @@
-/**
- * Policies: what decides each seat's move in a simulated game (#556).
- *
- * A policy is handed the live game with one seat to move and answers with a
- * move. It runs read-only: the simulator refuses, naming the policy, any
- * policy whose work changes the game. Because it reads the real game, a policy
- * can read cards its seat cannot see; one that plays fair must not.
- *
- * A project lists its own policies in `src/sim/index.ts`
- * (`export const policies = { ... }`) for `boardsmith simulate --policy`.
- *
- * @module
- */
+// A policy reads the real game, so it can see cards its seat cannot; a policy that plays fair must not read them.
 import type {
   Game,
   ActionDefinition,
@@ -159,11 +147,6 @@ export function random(
   };
 }
 
-/**
- * One random move from the seat's held follow-up, or why it has none; neither
- * when it holds none. A follow-up is not among the seat's actions, and its
- * bound args come from the follow-up itself (#911).
- */
 function randomFollowUpMove(
   game: Game,
   player: Player,
@@ -225,11 +208,6 @@ export function greedy<G extends Game>(score: (game: G, move: PolicyMove, seat: 
   };
 }
 
-/**
- * Why greedy cannot list one of the seat's offered moves, or `undefined`: an
- * enabled action, or the held follow-up, with a number input its args do not
- * already answer and enumeration cannot list (#689).
- */
 function unlistableNumberInput(game: Game, actions: string[], followUp: PublishedFollowUp | undefined): string | undefined {
   const offered = [
     ...actions.map((action) => ({ action, args: {} })),
@@ -276,17 +254,8 @@ export function mcts(level: DifficultyLevel | number): Policy {
   };
 }
 
-/** An action's random args, or why the random policy has none for it. */
 type RandomArgs = { ok: true; args: Record<string, unknown> } | { ok: false; reason: string };
 
-/**
- * {@link drawPicks}, or, when the action refuses the move for its numbers or
- * sets, one of the moves enumeration lists for it (#1567): a number is drawn
- * from its min and max (#1543) and a set from its choices (#1559), and whether
- * the action takes it can depend on other picks, which only the rules know.
- * When enumeration lists none, it is drawn again instead, at most
- * {@link REFUSED_DRAWS} draws in all.
- */
 function drawAcceptedPicks(
   game: Game,
   actionDef: ActionDefinition,
@@ -310,14 +279,9 @@ function drawAcceptedPicks(
   };
 }
 
-/** How many moves the random policy draws for an action enumeration lists none for, as the smoke walk tries three (#466). */
+// Three, as the smoke walk tries three (#466).
 const REFUSED_DRAWS = 3;
 
-/**
- * Why the action refuses drawn args for their numbers or sets, or `undefined`
- * when it takes them, or refuses a pick the engine offered: that is the
- * game's to fix, and is played for the simulator to report (#910).
- */
 function drawnPicksRefusal(
   game: Game,
   actionDef: ActionDefinition,
@@ -333,11 +297,6 @@ function drawnPicksRefusal(
   return judged.errors.join(' ');
 }
 
-/**
- * Every move enumeration lists for the action, or none when it cannot list
- * every move the policy draws: a number input it cannot list, which it leaves
- * out (#689), or more moves than its budget (#691).
- */
 function listedMoves(game: Game, actionDef: ActionDefinition, player: Player): Record<string, unknown>[] {
   const unlistable = actionDef.selections.some(
     (s) => s.type === 'number' && 'unlistable' in numberInputValues(s as NumberSelection),
@@ -351,11 +310,6 @@ function listedMoves(game: Game, actionDef: ActionDefinition, player: Player): R
   }
 }
 
-/**
- * Whether the picks the engine offered pass their own checks, so a refusal is
- * the drawn numbers' and sets' or the whole move's rule. One that does not is
- * the game's to fix, and is played for the simulator to report (#910).
- */
 function offeredPicksPass(
   game: Game,
   actionDef: ActionDefinition,
@@ -371,10 +325,6 @@ function offeredPicksPass(
   return game.getActionExecutor().validateAction(offeredOnly, player, args).valid;
 }
 
-/**
- * One random pick for each selection of an action, each from the engine's
- * own choices, or why it has none.
- */
 function drawPicks(
   game: Game,
   actionDef: ActionDefinition,
@@ -382,8 +332,7 @@ function drawPicks(
   rng: SeededRandom,
   onSelectionChoices?: (observation: SelectionChoicesObservation) => void
 ): RandomArgs {
-  // Picks are kept as the elements and values offered, and submitted as they
-  // are: performAction resolves an element by its id against the live game.
+  // Picks are submitted as the offered elements and values: performAction resolves an element by its id against the live game.
   const working: Record<string, unknown> = {};
 
   for (const sel of actionDef.selections) {
@@ -420,17 +369,12 @@ function drawPicks(
       continue;
     }
 
-    // choice / element / elements -- driven by engine-provided choices
     const annotated = game.getSelectionChoices(actionDef.name, sel.name, player, working);
     const choices = annotated.filter(c => c.disabled === false).map(c => c.value);
     onSelectionChoices?.({ action: actionDef.name, selection: sel, candidateCount: choices.length });
 
-    // AN ORDERED, REPEATABLE LIST (#249) is sampled WITH replacement: the same
-    // identity may fill more than one entry, which is the one thing a set draw
-    // cannot produce and therefore the one thing a random game would never
-    // exercise if this fell through to the multiSelect path.
+    // An ordered, repeatable list (#249) is sampled with replacement, the one shape a set draw cannot produce, so it must not fall through to multiSelect.
     const ordered = resolveOrderedList(sel, ctx);
-    // 'elements' selections always yield an array; default to "any non-empty subset".
     const multi = ordered ? undefined : resolveMultiSelect(sel, ctx) ?? (sel.type === 'elements' ? { min: 1 } : undefined);
     const bounds = ordered ?? multi;
     if (bounds?.max !== undefined && bounds.max < bounds.min) {

@@ -1,81 +1,4 @@
-/**
- * THE PERSISTENCE VALIDATION CORE: pure functions, and the ONE implementation
- * of them.
- *
- * ## Why this is in the engine
- *
- * ShufflewickPub's issue #41. Two things have to agree about what a durable
- * commit is: the platform's game Durable Object (`games/src/game-session.ts`),
- * and `boardsmith dev`'s `MultiplayerHost`, which is the Node-side stand-in for
- * that Durable Object. Before this module they could not: `boardsmith dev` had
- * no persistence store at all, so a resolver could not be run even once until
- * the game was published, and the obvious fix -- an emulator with its own
- * validators -- is a second implementation of a validator, which is a second
- * thing to drift. `PERSIST_MAX_COMMIT_BYTES` had already drifted once, from
- * 1MiB to 2MiB in a docblock but not in the literal, while every arithmetic
- * test agreed the platform's real capacity was fine.
- *
- * The dependency direction settles where it goes. ShufflewickPub VENDORS
- * BoardSmith; nothing in BoardSmith may import from the platform. So the only
- * place BOTH sides can reach is here, and `games/src/persistence.ts` is now a
- * re-export of this file rather than a copy of it. The emulator IS the
- * production validator, which is the whole point.
- *
- * Nothing here is engine-specific and nothing here touches a game. It holds no
- * credentials, imports no transport, and issues no request: it is the CONTRACT
- * between a game bundle and whatever is hosting it, on both sides of the wire.
- *
- * ## The channel, and why it needs no new capability
- *
- * The bundle gains nothing. It performs no I/O, imports nothing new, and holds
- * no host handle. It receives data at start and returns data at end -- both
- * things it already does:
- *
- *   READ  (session start): the store is injected into the `start` op's
- *          gameOptions, under the `persist` key, alongside `seed`,
- *          `playerOptions` and the rest. The bundle already receives
- *          gameOptions; this is one more field in it.
- *
- *   WRITE (game over): a game sets one of two reserved GAME-ROOT ATTRIBUTES,
- *          `persist` (public) or `persistPrivate` (sealed). After every op
- *          that runs the game the executor reads both off the game root and
- *          returns them on the op result as ONE field,
- *          `StateEnvelope.persistCommit` (`{ public?, private? }`), and leaves
- *          both out of every seat's and the spectator's view (#527). The
- *          host stores the result field at game over; it never digs a commit
- *          out of a view and never strips one off a view.
- *
- * **The `persist` channel is PUBLIC**: a row it writes may be shown to anyone
- * (leaderboards, death logs, records), so it must never hold a secret, and a
- * sealed `player:` key on it is refused. It no longer rides the spectator
- * view: a commit is a record for the host to store, not board state.
- *
- * ## The PRIVATE channel
- *
- * Campaigns must store sealed scenarios and unrevealed content, and a
- * fog-of-war world must emit per-player secrets; neither can use a channel
- * that publishes what it writes. So there is a SECOND reserved game-root
- * attribute, `persistPrivate`, which no view carries. Both channels are read
- * from the one game root, so they cannot disagree between seats.
- *
- * What the private channel is NOT: it is not a READ scope of any kind. Private
- * means "does not leave the session over a broadcast path", which is what makes
- * sealed content and fog of war possible. Which rows a session can see is
- * decided by the host, not by this file.
- *
- * ## Whole document vs keyed entries -- decided: KEYED ENTRIES
- *
- * A whole-document store was rejected for two reasons. First, growth: a game
- * would have to re-send its ENTIRE history at every game over, so the cost of
- * a write scales with the store rather than with what the session contributed.
- * Second, and fatally, concurrency: two tables of the same game finishing
- * minutes apart each read the document at THEIR start and write it back at
- * their end, so the later write silently erases the earlier one's result --
- * a leaderboard that loses entries at random under exactly the load that
- * proves the game is popular. Keyed entries make each session's contribution
- * additive and independent; the only clobber possible is per-key, and it is
- * one the game asked for by naming that key.
- */
+// The one validator: ShufflewickPub's game Durable Object re-exports this file and boardsmith dev runs it too, so never fork a second copy (#41).
 import { isRecord } from "../utils/is-record.js";
 
 /** Reserved gameOptions key carrying the store INTO a session, and reserved
@@ -140,19 +63,7 @@ export const PLAYER_KEY_PREFIX = "player:";
  */
 export const PERSIST_MAX_COMMIT_BYTES = 2 * 1024 * 1024;
 
-/**
- * Convex's per-commit entry cap and key rules, COPIED from
- * `convex/persistenceQuotas.ts` (`PERSIST_MAX_ENTRIES_PER_COMMIT`,
- * `PERSIST_MAX_KEY_LENGTH`, `PERSIST_KEY_PATTERN`) so `boardsmith dev` refuses
- * what production refuses, with the same message and in the same order
- * (#949). Convex stays the authoritative gate; these only move its refusal
- * earlier.
- *
- * They are copies, not imports, because nothing in BoardSmith may import from
- * the platform. The two numbers carry `@platform-limit` markers so
- * ShufflewickPub's `scripts/platform-limits.test.mjs` holds them equal to
- * Convex's on every re-vendor; the same test compares the key pattern by name.
- */
+// Copies of convex/persistenceQuotas.ts so boardsmith dev refuses what production refuses (#949); ShufflewickPub's platform-limits test holds the marked ones equal.
 // @platform-limit PERSIST_MAX_ENTRIES_PER_COMMIT
 const PERSIST_MAX_ENTRIES_PER_COMMIT = 25;
 // @platform-limit PERSIST_MAX_KEY_LENGTH
@@ -366,15 +277,7 @@ export function readPersistCommit(commit: PersistCommit): PersistCommitResult {
   return { kind: "ok", entries };
 }
 
-/**
- * One channel's raw `entries` (empty when the attribute is unset), or why the
- * attribute is malformed. Shape errors name the attribute they came from
- * (`attributeName`), because "the game's persist attribute is malformed" is
- * not actionable when a game writes on both.
- *
- * The entry cap and the byte ceiling are NOT applied here: they bound the
- * whole commit, and the commit carries both channels.
- */
+// The entry cap and byte ceiling are not applied per channel: they bound the whole commit, which carries both channels.
 function channelEntries(raw: unknown, attributeName: string): unknown[] | string {
   if (raw === undefined || raw === null) return [];
   if (!isRecord(raw)) {
@@ -386,7 +289,6 @@ function channelEntries(raw: unknown, attributeName: string): unknown[] | string
   return raw.entries;
 }
 
-/** Convert one channel's `entries`, refusing the first bad or repeated one. */
 function parseEntries(rawEntries: unknown[], attributeName: string): PersistCommitResult {
   const entries: PersistCommitEntry[] = [];
   const seen = new Set<string>();
@@ -412,7 +314,7 @@ function parseEntries(rawEntries: unknown[], attributeName: string): PersistComm
   return { kind: "ok", entries };
 }
 
-/** Why Convex would refuse this key, in its words (convex/gamePersistence.ts validateKey), or `null`. */
+// Messages copy Convex's wording in convex/gamePersistence.ts validateKey, so the dev store refuses what Convex refuses.
 function keyFormatError(key: string): string | null {
   if (key.length === 0) return "An entry key must not be empty.";
   if (key.length > PERSIST_MAX_KEY_LENGTH) {
@@ -430,15 +332,7 @@ function keyFormatError(key: string): string | null {
   return null;
 }
 
-/**
- * Why this entry may not be written on the channel it arrived on, or `null`.
- *
- * A SEALED key on the PUBLIC channel is always an authoring mistake: the
- * `persist` attribute is for records anyone may see, while the `player:`
- * prefix declares the row one player's secret. Only this side of the
- * wire can refuse it -- Convex receives the channels merged (see
- * `PLAYER_KEY_PREFIX`).
- */
+// Only this side can refuse a sealed key on the public channel: Convex receives both channels merged.
 function sealedKeyOnPublicChannel(
   key: string,
   index: number,
@@ -454,16 +348,7 @@ function sealedKeyOnPublicChannel(
   );
 }
 
-/**
- * The first key claimed by both channels, or `null`.
- *
- * Checked HERE rather than left to Convex's duplicate-key rejection because
- * the message matters: Convex would say "a single commit names the key twice",
- * which sends a publisher looking for one bug in one attribute. Duplicates
- * WITHIN one channel are refused in `parseEntries` with Convex's own message;
- * this is the failure the platform introduced by adding a second channel, so
- * it is the platform's to explain.
- */
+// Checked here, not left to Convex, because Convex's duplicate-key message would send a publisher looking in one attribute.
 function crossChannelCollision(
   publicEntries: PersistCommitEntry[],
   privateEntries: PersistCommitEntry[],
@@ -476,7 +361,6 @@ function crossChannelCollision(
   return null;
 }
 
-/** The reason `raw` is not a well-shaped entry, or `null` if it is one. */
 function commitEntryShapeError(raw: unknown, at: string): string | null {
   if (!isRecord(raw)) return `${at} must be an object with a "key" and a "value"`;
   if (typeof raw.key !== "string") return `${at}.key must be a string`;
@@ -497,7 +381,6 @@ function buildCommitEntry(
   return { key, value, ...(schemaTag !== undefined ? { schemaTag: schemaTag as string } : {}) };
 }
 
-/** One entry, or a message saying why it is not one. */
 function toCommitEntry(
   raw: unknown,
   index: number,
@@ -508,9 +391,7 @@ function toCommitEntry(
   if (shapeError) return shapeError;
 
   const entry = raw as { key: string; value: unknown; schemaTag?: unknown };
-  // A literal `null` value is the DELETE instruction, and it is deliberately
-  // distinct from the string "null" that `JSON.stringify(null)` produces --
-  // otherwise a game could not store a legitimately-null record at all.
+  // A literal null is the delete instruction, distinct from the string "null", so a game can still store a null record.
   if (entry.value === null) return buildCommitEntry(entry.key, null, entry.schemaTag);
 
   const serialized = serialize(entry.value);
@@ -520,8 +401,6 @@ function toCommitEntry(
   return buildCommitEntry(entry.key, serialized, entry.schemaTag);
 }
 
-/** `JSON.stringify`, or `null` if the value cannot be serialized at all.
- *  `undefined` is impossible here -- the caller has already rejected it. */
 function serialize(value: unknown): string | null {
   try {
     const text = JSON.stringify(value);
@@ -577,9 +456,6 @@ export function rowsToStartPayload(
   return { payload: { entries, sessionKey, players }, dropped };
 }
 
-/** The two OPTIONAL shape fields a stored entry carries, in
- *  the one form the projection needs. Written once rather than spelled out
- *  at each field site. */
 function shapeTags(row: Record<string, unknown>): {
   schemaTag?: string;
   gameVersion?: string;
@@ -590,9 +466,6 @@ function shapeTags(row: Record<string, unknown>): {
   };
 }
 
-/** `JSON.parse` as a result rather than a throw, so a caller's shape checks
- *  and its parse failure read as one flat sequence of guards. A stored value
- *  that will not parse is a corrupt row, never a reason to throw. */
 function parseStored(text: string): { ok: true; value: unknown } | { ok: false } {
   try {
     return { ok: true, value: JSON.parse(text) };

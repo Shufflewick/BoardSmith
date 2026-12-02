@@ -3,7 +3,6 @@ import { MCTSBot } from './mcts-bot.js';
 import type { BotConfig, BotStrategy, DifficultyLevel } from './types.js';
 import { DIFFICULTY_PRESETS } from './types.js';
 
-// Re-export types
 export { MCTSBot } from './mcts-bot.js';
 export type {
   BotConfig,
@@ -16,10 +15,7 @@ export type {
   DifficultyLevel,
 } from './types.js';
 export { DIFFICULTY_PRESETS, DEFAULT_CONFIG } from './types.js';
-// `searchCopyForSeat` is exported so a GAME can test its own sampler and
-// `afterRestore` hooks on the copy the search builds, without standing up an
-// MCTSBot: it is how an author sees "you rewrote something the seat can see" as a
-// test failure instead of as a mid-session throw (#1362).
+// Exported so a game can test its own sampler and afterRestore hooks on the search copy without standing up an MCTSBot (#1362).
 export { DeterminizationError } from './determinization.js';
 export { searchCopyForSeat } from './search-copy.js';
 export type { WorldSample } from './search-copy.js';

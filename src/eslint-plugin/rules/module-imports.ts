@@ -1,11 +1,5 @@
 import type { Rule } from 'eslint';
 
-/**
- * Visitors that hand every module a file loads by a fixed name (`import x from`,
- * `export … from 'x'`, `import x = require('x')`, `import('x')`, `require('x')`)
- * to `check`, without the `node:` prefix.
- * `onComputed` gets an `import()` whose module name is computed at run time.
- */
 export function moduleImportVisitors(
   check: (name: string, node: Rule.Node) => void,
   onComputed?: (node: Rule.Node) => void,
@@ -24,7 +18,6 @@ export function moduleImportVisitors(
       if (typeof node.source.value === 'string') checkName(node.source.value, node);
     },
 
-    // TypeScript's `import x = require('x')`; ESLint's own types do not list TS nodes.
     TSExternalModuleReference(node: Rule.Node & { expression: { type: string; value?: unknown } }) {
       if (node.expression.type === 'Literal' && typeof node.expression.value === 'string') {
         checkName(node.expression.value, node);

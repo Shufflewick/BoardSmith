@@ -1,25 +1,4 @@
-/**
- * @module utils/random
- *
- * Seeded random number generation for BoardSmith.
- * Provides deterministic randomness for reproducible game states and testing.
- *
- * The generator is ChaCha20 keyed by SHA-256 of the whole seed (#483). Its
- * state is that 256-bit key and a position in the keystream, so a seed's
- * draws cannot be recovered by searching a small state space, and two seeds
- * give the same game only if their SHA-256 collides.
- *
- * @example
- * ```typescript
- * import { SeededRandom } from '../utils/random.js';
- *
- * const rng = new SeededRandom('my-seed');
- * const value = rng.next();        // 0-1 float
- * const index = rng.nextInt(10);   // 0-9 integer
- * const item = rng.pick([1,2,3]);  // random element
- * const shuffled = rng.shuffle([1,2,3]); // new shuffled array
- * ```
- */
+// ChaCha20 keyed by SHA-256 of the whole seed, so a seed's draws cannot be recovered by searching a small state space (#483).
 
 import { chacha20Block } from './chacha20.js';
 import { sha256 } from './sha256.js';
@@ -36,13 +15,11 @@ export type RandomState = string;
 
 const STATE_PATTERN = /^chacha20:([0-9a-f]{64}):([0-9a-f]{1,14})$/;
 
-/** Positions are counted in 32-bit words and must stay exact as a JS number. */
 const POSITION_LIMIT = Number.MAX_SAFE_INTEGER;
 const BLOCK_WORDS = 16;
-/** The first block whose words would reach POSITION_LIMIT. */
 const BLOCK_LIMIT = Math.floor(POSITION_LIMIT / BLOCK_WORDS);
 
-/** The seed's UTF-16 code units, two bytes each, big-endian: injective for every string. */
+// Two big-endian bytes per UTF-16 code unit, so distinct seeds never share key bytes.
 function seedBytes(seed: string): Uint8Array {
   const bytes = new Uint8Array(seed.length * 2);
   for (let i = 0; i < seed.length; i += 1) {
@@ -53,7 +30,6 @@ function seedBytes(seed: string): Uint8Array {
   return bytes;
 }
 
-/** ChaCha20 reads its key as little-endian words. */
 function keyWords(keyBytes: Uint8Array): Uint32Array {
   const view = new DataView(keyBytes.buffer, keyBytes.byteOffset, 32);
   return Uint32Array.from({ length: 8 }, (_, i) => view.getUint32(i * 4, true));
@@ -87,11 +63,7 @@ function describeRefusedState(state: unknown): string {
   );
 }
 
-/**
- * A fresh 128-bit seed, as 32 hex digits, from the platform's cryptographic
- * random source. What the engine uses when a game, session or bot is given no
- * seed: a seed from Math.random would be only as unpredictable as Math.random.
- */
+// A seed drawn from Math.random would be only as unpredictable as Math.random, so this uses the cryptographic source.
 export function mintSeed(): string {
   return secureRandomHex(16, "mint a game's random seed", 'pass a seed from a secure random source');
 }
@@ -131,11 +103,8 @@ export function mintSeed(): string {
 export class SeededRandom {
   #key: Uint32Array;
   #keyHex: string;
-  /** The keystream block the buffer is refilled from next. */
   #nextBlock = 0;
-  /** Words of `#buffer` already drawn; 16 means it must be refilled first. */
   #index = BLOCK_WORDS;
-  /** Words to skip in the next block refilled, so a restored position lands mid-block. */
   #skip = 0;
   readonly #buffer = new Uint32Array(BLOCK_WORDS);
   readonly #input = new Uint32Array(4);
@@ -191,7 +160,6 @@ export class SeededRandom {
    */
   next(): number {
     const index = this.#index;
-    // Both words in the buffered block: the common case, seven draws in eight.
     if (index <= BLOCK_WORDS - 2) {
       this.#index = index + 2;
       return ((this.#buffer[index] >>> 5) * 67108864 + (this.#buffer[index + 1] >>> 6)) / 9007199254740992;
@@ -201,7 +169,6 @@ export class SeededRandom {
     return (high * 67108864 + low) / 9007199254740992;
   }
 
-  /** Keystream words drawn so far. */
   #position(): number {
     return this.#index === BLOCK_WORDS
       ? this.#nextBlock * BLOCK_WORDS + this.#skip
@@ -302,27 +269,6 @@ export class SeededRandom {
   }
 }
 
-/**
- * Create a seeded random number generator function.
- * Returns a function that produces numbers in [0, 1).
- *
- * This is a simpler alternative to SeededRandom when you only need
- * the basic next() functionality.
- *
- * The seed is required: this generator exists for deterministic, reproducible
- * randomness (replay, testing, bot cloning). Callers that want a fresh sequence
- * must generate and pass their own seed explicitly so it can be recorded.
- *
- * @param seed - String seed for reproducibility (required)
- * @returns Function that returns random floats [0, 1)
- *
- * @example
- * ```typescript
- * const rng = createSeededRandom('my-seed');
- * const value = rng(); // 0-1 float
- * const roll = Math.floor(rng() * 6) + 1; // dice roll
- * ```
- */
 export function createSeededRandom(seed: string): () => number {
   const instance = new SeededRandom(seed);
   return () => instance.next();
