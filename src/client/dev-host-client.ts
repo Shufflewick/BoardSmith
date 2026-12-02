@@ -10,7 +10,6 @@
  * proof for the whole "scriptable dev host" phase.
  */
 
-import { resolveWsCtor } from './ws-ctor.js';
 import { applyViewPatch, type ViewPatch } from '../session/view-patch.js';
 import type { HostOutbound, LobbySeat } from '../cli/dev-host/multiplayer-host.js';
 
@@ -41,7 +40,7 @@ export interface DevHostInboundMessage {
 }
 
 export interface DevHostClientOptions {
-  /** Override for runtimes without a global `WebSocket` (Node <22.4). */
+  /** Override for a runtime without a global `WebSocket`, such as Node started with `--no-experimental-websocket`. */
   wsImplementation?: typeof WebSocket;
   /** Timeout (ms) for requestId-correlated requests before rejecting. Default 10000. */
   requestTimeoutMs?: number;
@@ -105,9 +104,15 @@ interface PendingRequest {
  * @param url - The dev host's WebSocket URL (e.g. `ws://localhost:5173/__boardsmith/ws`).
  */
 export function createDevHostClient(url: string, opts: DevHostClientOptions = {}): DevHostClient {
-  const wsCtor = resolveWsCtor(opts.wsImplementation, 'createDevHostClient');
+  const wsCtor = opts.wsImplementation ?? (globalThis as { WebSocket?: typeof WebSocket }).WebSocket;
+  if (!wsCtor) {
+    throw new Error(
+      'createDevHostClient found no global WebSocket in this runtime. Pass `wsImplementation` (for example the `ws` package) in its options.',
+    );
+  }
   const requestTimeoutMs = opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const socket = new wsCtor(url);
+  const { OPEN } = wsCtor;
 
   let requestIdCounter = 0;
   const pending = new Map<string, PendingRequest>();
@@ -118,7 +123,7 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
     socket.addEventListener(
       'error',
       () => {
-        if (socket.readyState !== wsCtor.OPEN) {
+        if (socket.readyState !== OPEN) {
           reject(new Error(`createDevHostClient: WebSocket connection to '${url}' failed before opening.`));
         }
       },
@@ -231,7 +236,7 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
   let saidHello = false;
 
   function send(message: Record<string, unknown>): void {
-    if (socket.readyState !== wsCtor.OPEN) {
+    if (socket.readyState !== OPEN) {
       throw new Error(
         `createDevHostClient: cannot send '${String(message.type)}' — socket is not open ` +
           `(readyState=${socket.readyState}). Await \`client.opened\` before sending.`,

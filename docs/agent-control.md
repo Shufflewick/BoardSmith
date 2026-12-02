@@ -489,12 +489,11 @@ sending a request whose answer would never come.
 with a fail-loud not-open guard and a timeout-reject fallback — there is no
 silent hang.
 
-`createDevHostClient` resolves its WebSocket
-constructor via `wsImplementation ?? globalThis.WebSocket`. Node **>=22.4**
-exposes `globalThis.WebSocket` natively and needs no override; on older Node
-versions, pass an explicit `wsImplementation` (e.g. the `ws` package) or
-you'll get an actionable error naming Node 22.4 and `wsImplementation`
-rather than a cryptic "WebSocket is not defined."
+`createDevHostClient` uses `wsImplementation ?? globalThis.WebSocket`. Every
+Node that BoardSmith supports has a global `WebSocket`, so it needs no
+override, unless Node was started with `--no-experimental-websocket`. Then pass
+`wsImplementation` (for example the `ws` package); without it the client fails
+at once with an error saying so, rather than a cryptic "WebSocket is not defined."
 
 <!-- typecheck: game scripts/drive-node.ts -->
 ```typescript
