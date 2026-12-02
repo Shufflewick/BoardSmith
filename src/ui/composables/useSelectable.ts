@@ -1,35 +1,8 @@
-/**
- * useSelectable — A11Y-01 keyboard operability composable
- *
- * Single source of truth for click+keydown wiring across all board renderers.
- * Two exported modes share the same triggerElementSelect wrapping:
- *
- *   useSelectable()      — element mode (cards, dice, pieces, decks, spaces)
- *   useSelectableGrid()  — grid mode with roving tabindex (GridBoardRenderer, HexBoardRenderer)
- *
- * Design constraint: this composable is a THIN keyboard+ARIA wrapper only.
- * All selection business logic (disabled checks, drop-target activation,
- * callback dispatch) lives inside triggerElementSelect() on BoardInteraction.
- * Do NOT duplicate any of that logic here.
- *
- * Custom-UI parity: accept `boardInteraction: BoardInteraction | null | undefined`
- * so the composable degrades gracefully when used outside a <GameShell>
- * (caller uses tryUseBoardInteraction() which returns undefined outside provider).
- */
 import { computed, nextTick, watch, type ComputedRef } from 'vue';
 import { ref } from 'vue';
 import { anchorAttrs, candidateAttrs } from './useBoardInteraction.js';
 import type { BoardInteraction, ElementRef } from './useBoardInteraction.js';
 
-// ---------------------------------------------------------------------------
-// useSelectable — element mode
-// ---------------------------------------------------------------------------
-
-/**
- * What `useSelectable().attrs` spreads onto an element: the ARIA button wiring
- * plus the `data-*` anchor and candidate attributes, whose names depend on the
- * element's identity.
- */
 interface SelectableAttrs {
   role: 'button';
   tabindex: '0' | '-1';
@@ -86,10 +59,6 @@ export function useSelectable(
     attrs,
   };
 }
-
-// ---------------------------------------------------------------------------
-// useSelectableGrid — grid mode (roving tabindex)
-// ---------------------------------------------------------------------------
 
 /**
  * Manage roving-tabindex keyboard navigation for a 2D grid of board cells.
@@ -159,24 +128,14 @@ export function useSelectableGrid<T>(
 ) {
   const currentIdx = ref(0);
 
-  // The cell elements themselves, in cell order. Registered by the renderer as
-  // each cell's :ref — DOM focus is not something the renderer can be trusted to
-  // keep in step with the cursor by hand, so the composable holds both ends.
   const cellEls: (HTMLElement | SVGElement)[] = [];
 
-  /** Bind as each cell's `:ref`. */
   function registerCell(el: Element | null, idx: number) {
-    // An unmounting cell reports null under its OLD index, which a live cell may hold
-    // by now; skip it, and let the trim drop slots past the grid's end.
+    // An unmounting cell reports null under its old index, which a live cell may hold by now; skip it and let the trim drop extras.
     if (el instanceof HTMLElement || el instanceof SVGElement) cellEls[idx] = el;
     cellEls.length = Math.min(cellEls.length, cells.value.length);
   }
 
-  /**
-   * Index of the cell containing `node`, or -1. Walks containment rather than
-   * matching the cell itself, because focus can land on something a cell holds
-   * (a card, a piece) and the cursor still belongs on the cell.
-   */
   function cellIndexOf(node: Node | null): number {
     if (!node) return -1;
     for (let i = 0; i < cellEls.length; i++) {
@@ -186,37 +145,20 @@ export function useSelectableGrid<T>(
     return -1;
   }
 
-  /** Does the grid hold the document's focus right now? False when rendered on a server. */
   function gridOwnsFocus(): boolean {
     if (typeof document === 'undefined') return false;
     return cellIndexOf(document.activeElement) !== -1;
   }
 
-  /**
-   * Bind to `@focusin` on the grid container: the cursor follows real focus.
-   *
-   * `focusin` bubbles and `focus` does not, which is why this lives on the
-   * container rather than on each cell — one listener that cannot be missed,
-   * and it catches focus landing inside a cell as well as on it.
-   */
   function handleGridFocusIn(e: FocusEvent) {
     const idx = cellIndexOf(e.target as Node | null);
     if (idx !== -1) currentIdx.value = idx;
   }
 
-  /** Put DOM focus on the cursor's cell, so the tab stop and the focus ring agree. */
   function focusCursorCell() {
     cellEls[currentIdx.value]?.focus();
   }
 
-  /**
-   * Indices of the cells the current choice will actually accept.
-   *
-   * #172: when the panel yields to the board for a large choice, the board is
-   * the ONLY path into it. A cursor parked on cell 0 of a 121-cell board leaves
-   * a keyboard player arrowing blind through squares that cannot be chosen, so
-   * the cursor has to know which cells are real.
-   */
   const candidateIndices = computed<number[]>(() => {
     if (!isCandidate) return [];
     const out: number[] = [];
@@ -226,11 +168,6 @@ export function useSelectableGrid<T>(
     return out;
   });
 
-  /**
-   * Move the cursor to the first cell the current choice accepts. Returns false
-   * (and leaves the cursor alone) when there is nothing to move to, so a caller
-   * can fall back rather than silently doing nothing.
-   */
   function focusFirstCandidate(): boolean {
     const first = candidateIndices.value[0];
     if (first === undefined) return false;
@@ -238,36 +175,20 @@ export function useSelectableGrid<T>(
     return true;
   }
 
-  // When a pick starts, candidates appear. Land the cursor on one — unless it
-  // already sits on a candidate, in which case moving it would fight the player.
-  // Immediate, because a board can be mounted with a pick already in progress
-  // (a followUp, a reconnect, a time-travel jump), and that cursor is just as
-  // stranded as one that never moved.
   watch(candidateIndices, (indices) => {
     if (indices.length === 0) return;
     if (indices.includes(currentIdx.value)) return;
-    // #190: never while the player is standing on the board. Candidates are
-    // re-offered on every state update, so this fires constantly during a game;
-    // moving the cursor out from under a focused cell is how Enter came to play
-    // a cell nobody chose. A player who has focus decides where the cursor is.
+    // Never move the cursor while the player has focus on the grid: candidates are re-offered every update (#190).
     if (gridOwnsFocus()) return;
     currentIdx.value = indices[0];
   }, { immediate: true });
 
-  /**
-   * Move the roving-tabindex cursor to cell i, clamped to [0, cells.length - 1].
-   * In the real DOM, callers set tabindex="-1" on the old cell and tabindex="0"
-   * + .focus() on the new cell; that DOM wiring belongs in the renderer since
-   * it requires template refs. This composable tracks the authoritative index;
-   * the renderer derives :tabindex from `currentIdx === myIdx`.
-   */
   function focusCell(i: number) {
     const len = cells.value.length;
     if (len === 0) return;
     currentIdx.value = Math.max(0, Math.min(len - 1, i));
   }
 
-  // [axis that varies, direction, farthest rather than nearest] for each navigation key.
   const MOVES: Record<string, ['row' | 'col', 1 | -1, boolean]> = {
     ArrowRight: ['col', 1, false],
     ArrowLeft: ['col', -1, false],
@@ -277,12 +198,6 @@ export function useSelectableGrid<T>(
     End: ['col', 1, true],
   };
 
-  /**
-   * Move the cursor for one navigation key to the nearest (Home/End: farthest)
-   * cell in that direction along the same row or column; it stays put at an edge.
-   * Returns false when the key is not one this grid navigates by, so the caller
-   * can leave the event alone.
-   */
   function moveCursorBy(key: string): boolean {
     const move = MOVES[key];
     if (!move) return false;
@@ -306,18 +221,7 @@ export function useSelectableGrid<T>(
     return true;
   }
 
-  /**
-   * Handle the grid's keyboard: Enter/Space activate, Arrow/Home/End navigate and
-   * carry DOM focus with them. Bind to @keydown on the `role="grid"` container.
-   *
-   * #190: the cell this acts on comes from the EVENT, not from the cursor. A key
-   * event is delivered to the focused element, so its target is the cell the player
-   * is on — the one fact that is true even when no focus event ever arrived. And
-   * one does not always arrive: measured in Chrome, `.focus()` on a cell in a
-   * document that lacks system focus moves `document.activeElement` and fires
-   * neither `focus` nor `focusin`. A handler that trusted the cursor instead played
-   * a cell the player never chose, silently, because the move still succeeded.
-   */
+  // The cell comes from the event target, not the cursor: Chrome's .focus() in an unfocused document fires no focus or focusin (#190).
   function handleGridKeydown(e: KeyboardEvent) {
     const focusedIdx = cellIndexOf(e.target as Node | null);
     if (focusedIdx !== -1) currentIdx.value = focusedIdx;
@@ -331,16 +235,9 @@ export function useSelectableGrid<T>(
 
     if (!moveCursorBy(e.key)) return;
     e.preventDefault();
-    // The cursor moved synchronously; the tab stop it implies is a render away.
     void nextTick(focusCursorCell);
   }
 
-  /**
-   * Return the anchor and candidate attributes for a single grid cell.
-   * Delegates entirely to anchorAttrs and candidateAttrs — the single sources
-   * of those attribute names.
-   * Bind via `v-bind="cellAttrs(cell)"` on each cell root element.
-   */
   function cellAttrs(cell: T): Record<string, string> {
     const identity = getIdentity(cell);
     return {

@@ -1,27 +1,9 @@
 <script setup lang="ts">
-/**
- * UnsupportedTopologyPanel — Loud honest-fail boundary panel (RENDER-04).
- *
- * Rendered when selectArchetype() returns 'unsupported' — the topology uses
- * a free-form or otherwise un-addressable layout that the auto-UI cannot render.
- *
- * Design requirements (UI-SPEC §Template 4 + Copywriting Contract):
- *   - Visually LOUD — amber/warning treatment, NOT a subtle gray placeholder
- *   - Locked copy rendered verbatim (heading + body — do not paraphrase)
- *   - Actionable: always includes a next-step instruction (custom UI guide reference)
- *   - Never shows: stack traces, element IDs, attribute names, TypeScript types
- *   - No dynamic HTML injection (CLAUDE.md: never leak implementation details; XSS guard)
- *
- * Takes no required props — the player-facing copy is fully static.
- * Dev-only guidance block is gated by import.meta.env.DEV (T-102-04).
- */
 
-// import.meta.env.DEV is statically replaced by Vite — false in production bundles.
 const isDev = import.meta.env.DEV;
 </script>
 
 <template>
-  <!-- Player-facing panel: always visible, amber/warning treatment -->
   <div class="unsupported-topology-panel">
     <h3 class="unsupported-topology-panel__heading">
       This layout cannot be auto-generated
@@ -32,7 +14,6 @@ const isDev = import.meta.env.DEV;
       — see the custom UI guide.
     </p>
 
-    <!-- Dev-only aside: quiet styling, no leaked internals (T-102-04) -->
     <aside v-if="isDev" class="unsupported-topology-panel__dev-aside">
       <p class="unsupported-topology-panel__dev-text">
         Dev: this topology has no auto-UI archetype — open the Debug panel
@@ -76,7 +57,6 @@ const isDev = import.meta.env.DEV;
   margin: 0;
 }
 
-/* Dev-only aside — quiet, clearly separate from the loud amber player panel */
 .unsupported-topology-panel__dev-aside {
   margin-top: 16px;
   padding: 12px 16px;

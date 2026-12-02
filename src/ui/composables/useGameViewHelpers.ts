@@ -1,32 +1,11 @@
-/**
- * useGameViewHelpers - Utilities for working with game view data in custom UIs
- *
- * Provides helper functions for finding elements in the game view tree,
- * handling the className mangling issue that can occur with bundlers.
- *
- * Usage:
- * ```typescript
- * import { findElement, findPlayerHand, getElementCount } from 'boardsmith/ui';
- *
- * const deck = findElement(gameView, { type: 'deck' });
- * const myHand = findPlayerHand(gameView, playerSeat);
- * const cardCount = getElementCount(deck);
- * ```
- */
-
 import type { GameViewElement, ElementMatchOptions, BaseElementAttributes } from '../types.js';
 
 export type { ElementMatchOptions as FindElementOptions };
 
-/** Helper to get typed attributes from an element */
 function getAttrs(element: GameViewElement): BaseElementAttributes & Record<string, unknown> {
   return (element.attributes ?? {}) as BaseElementAttributes & Record<string, unknown>;
 }
 
-/**
- * Whether an element satisfies every criterion given (AND). Criteria left
- * undefined are not checked; an options object with no criteria matches nothing.
- */
 function matches(element: GameViewElement, options: ElementMatchOptions): boolean {
   const { id, type, name, className } = options;
   if (id === undefined && type === undefined && name === undefined && className === undefined) {
@@ -121,13 +100,11 @@ export function findPlayerElement(
   function search(element: GameViewElement | null | undefined): GameViewElement | undefined {
     if (!element) return undefined;
 
-    // Check if this is a Player element with matching seat
     const attrs = getAttrs(element);
     if (attrs.$type === 'player' && attrs.seat === playerSeat) {
       return element;
     }
 
-    // Recursively search children
     if (element.children) {
       for (const child of element.children) {
         const found = search(child);

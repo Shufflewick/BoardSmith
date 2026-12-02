@@ -16,24 +16,6 @@ export interface DebugPanelProps {
 </script>
 
 <script setup lang="ts">
-/**
- * The in-game debug panel.
- *
- * This component owns the panel's chrome — which tab is showing, when a tab
- * refreshes itself, and what the reader has selected. Everything it does beyond
- * that is delegated (#41):
- *
- *  - `useDebugBridge` is the one place the `debug:*` wire protocol is spelled
- *    out. This file names no ops and builds no payloads.
- *  - `useDebugTimeline` owns the action history, time travel and rewind.
- *  - the Decks tab's `useDeckWorkbench` owns the deck edits and the transfer dialog.
- *  - `useStateTree` owns which rows of the State tab are open.
- *  - `debug-view-tree` derives the Elements and Decks tabs from the view tree.
- *  - `debug-format` renders values, and is shared with `TreeNode`.
- *
- * Each of those is tested on its own; `DebugPanel.characterization.test.ts`
- * pins the behaviour they add up to.
- */
 import { ref, computed, watch, onMounted, onBeforeUnmount, onUnmounted, nextTick } from 'vue';
 import { searchStateTree } from './debug/state-tree-search.js';
 import { formatState } from './debug/debug-format.js';
@@ -55,11 +37,6 @@ const props = withDefaults(defineProps<DebugPanelProps>(), {
   historyHasMessages: false,
 });
 
-/**
- * The players in the state the host sent, the same list the player cards read.
- * The Controls tab draws one "switch player" button per seat (#525), and the
- * History tab colours each seat's badge with its player's colour (#641).
- */
 const players = computed<Array<{ seat: number; color?: string }>>(() => {
   const statePlayers = props.state?.state?.players;
   return Array.isArray(statePlayers) ? statePlayers : [];
@@ -76,20 +53,12 @@ const emit = defineEmits<{
   'clear-history': [];
 }>();
 
-// All debug data/edits flow through the host bridge that GameShell provides in
-// the shell (the dev host answers from its in-process session). There is no
-// debug HTTP server, so this is the only transport.
 const bridge = useDebugBridge();
 
-// How stale a tab's data may be before re-entering it refetches. Switching back
-// and forth must not hammer the host.
 const TAB_REFRESH_MAX_AGE_MS = 2000;
-
-// ── Panel chrome ────────────────────────────────────────────────────────────
 
 const panelExpanded = ref(props.expanded);
 
-// Tab descriptor for ARIA pattern — order matters for arrow-key navigation
 const DEBUG_TABS = [
   { id: 'state' as const, label: 'State' },
   { id: 'elements' as const, label: 'Elements' },
@@ -111,9 +80,7 @@ function togglePanel() {
   emit('update:expanded', panelExpanded.value);
 }
 
-// Keyboard shortcut handler — requires Ctrl/Cmd modifier; skips form fields
 function handleKeyDown(e: KeyboardEvent) {
-  // Don't trigger when typing inside form controls or contenteditable elements
   if (
     e.target instanceof HTMLInputElement ||
     e.target instanceof HTMLTextAreaElement ||
@@ -122,14 +89,13 @@ function handleKeyDown(e: KeyboardEvent) {
   ) {
     return;
   }
-  // Ctrl+D or Cmd+D toggles the debug panel; suppress the browser bookmark dialog
+  // Ctrl/Cmd+D would otherwise open the browser's bookmark dialog.
   if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) {
     e.preventDefault();
     togglePanel();
   }
 }
 
-// Arrow-key / Home / End navigation within the tablist
 function handleTabKeydown(e: KeyboardEvent) {
   const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
   if (!keys.includes(e.key)) return;
@@ -162,15 +128,11 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown);
-  // Clear the restart-confirm timer if the component unmounts while the 5-second
-  // window is open (e.g. page transition), so the callback never writes to dead refs.
   if (restartConfirmTimer !== null) {
     clearTimeout(restartConfirmTimer);
     restartConfirmTimer = null;
   }
 });
-
-// ── Time travel, history and rewind ─────────────────────────────────────────
 
 const {
   actionHistory,
@@ -200,11 +162,7 @@ const {
   onTimeTravel: (state, actionIndex, diff) => emit('time-travel', state, actionIndex, diff),
 });
 
-// A snapshot belongs to the game it was taken in. A host that starts a new
-// game relays its first state into this same page (the dev host does not
-// reload the frame), so the old game's snapshot is dropped then, before the
-// shell draws the new game's seats beside it (#587). A rewind awaiting
-// confirmation named an action of the old game, so it is cancelled too (#589).
+// A new game relays into this same page without a reload, so the old snapshot and any pending rewind are dropped (#587, #589).
 watch(() => props.state?.state?.gameInstanceId, (game, previous) => {
   if (previous !== undefined && game !== previous) {
     clearHistoricalState();
@@ -212,18 +170,8 @@ watch(() => props.state?.state?.gameInstanceId, (game, previous) => {
   }
 });
 
-// The shell renders a snapshot only because this panel chose one, and the
-// panel is the only way back to live. When the host turns debugging off and
-// the panel goes, the shell goes back to live with it (#589).
 onBeforeUnmount(() => clearHistoricalState());
 
-/**
- * The state every tab reads from: the historical snapshot while time
- * travelling, the live props otherwise.
- *
- * `props.state` is `{ state: PlayerGameState, flowState: FlowState }`, while a
- * historical snapshot is a bare `PlayerGameState`, so it is wrapped to match.
- */
 const displayedState = computed(() => {
   if (isViewingHistory.value && historicalState.value) {
     return { state: historicalState.value, flowState: null };
@@ -231,53 +179,37 @@ const displayedState = computed(() => {
   return props.state;
 });
 
-/** The player view tree every derivation below walks. */
 const displayedView = computed(() => (displayedState.value as { state?: { view?: unknown } } | null)?.state?.view);
 
-/**
- * Every tab stays mounted, so a tab is handed state only while it is the one on
- * screen in an open drawer; otherwise a push would walk the state for each (#748).
- */
+// Every tab stays mounted, so only the shown tab gets state; otherwise each push walks the state once per tab (#748).
 const shownTab = computed<TabId | null>(() => (panelExpanded.value ? activeTab.value : null));
 const stateFor = (tab: TabId) => (shownTab.value === tab ? displayedState.value : null);
 const viewFor = (tab: TabId) => (shownTab.value === tab ? displayedView.value : undefined);
-
-// ── State tab ───────────────────────────────────────────────────────────────
 
 const showRawState = ref(false);
 const stateSearchQuery = ref('');
 
 const { expandedPaths, toggleExpand, expandAll: expandTreePaths, collapseAll } = useStateTree();
 
-/** Which rows the State tab's search box leaves standing, and what to open. */
 const stateSearch = computed(() => searchStateTree(stateFor('state'), stateSearchQuery.value));
 
-/**
- * The paths the tree renders as open: what the reader opened, plus whatever the
- * running search had to open to put its matches on screen. Merged rather than
- * replaced, so clearing the box returns the reader to the tree they had.
- */
 const treeExpandedPaths = computed(
   () => new Set([...expandedPaths.value, ...stateSearch.value.expandedPaths])
 );
 
-/** True once the reader has typed a term that matches no row at all. */
 const stateSearchFoundNothing = computed(
   () => stateSearchQuery.value.trim().length > 0 && stateSearch.value.matchCount === 0
 );
 
-/** Open every path in the LIVE state, which is what the tree is keyed against. */
 function expandAll() {
   expandTreePaths(props.state);
 }
 
 const formattedState = computed(() => (shownTab.value === 'state' && showRawState.value ? formatState(props.state) : ''));
 
-// Copy toast state
 const copyToastVisible = ref(false);
 const copyToastTimeout = ref<ReturnType<typeof setTimeout> | null>(null);
 
-/** Copy any value to the clipboard as JSON, and say so briefly. */
 async function copyNodeToClipboard(value: unknown) {
   try {
     await navigator.clipboard.writeText(JSON.stringify(value, null, 2));
@@ -305,8 +237,6 @@ function downloadState() {
   URL.revokeObjectURL(url);
 }
 
-// ── Actions tab ─────────────────────────────────────────────────────────────
-
 const actionTraces = ref<ActionTrace[]>([]);
 const tracesLoading = ref(false);
 const tracesError = ref<string | null>(null);
@@ -333,10 +263,6 @@ async function fetchActionTraces() {
   }
 }
 
-/**
- * Where the flow currently stands. A host that cannot say is not an error worth
- * showing — the Actions tab simply omits the section.
- */
 const flowStateTicket = newestWins();
 
 async function fetchFlowState() {
@@ -349,7 +275,6 @@ async function fetchFlowState() {
   }
 }
 
-/** Actions that pass their conditions but that the flow will not accept. */
 const flowRestrictedActions = computed(() => {
   if (!flowContext.value) return [];
   const flowAllowed = new Set(flowContext.value.flowAllowedActions);
@@ -358,7 +283,6 @@ const flowRestrictedActions = computed(() => {
     .sort((a, b) => a.actionName.localeCompare(b.actionName));
 });
 
-/** Actions that pass their conditions AND that the flow will accept. */
 const trulyAvailableActions = computed(() => {
   const flowAllowed = flowContext.value ? new Set(flowContext.value.flowAllowedActions) : null;
   return actionTraces.value
@@ -366,7 +290,6 @@ const trulyAvailableActions = computed(() => {
     .sort((a, b) => a.actionName.localeCompare(b.actionName));
 });
 
-/** Actions that fail their own conditions. */
 const conditionFailedActions = computed(() =>
   actionTraces.value
     .filter(t => !t.available)
@@ -380,8 +303,6 @@ async function copyAvailableActions() {
 async function copyUnavailableActions() {
   await copyNodeToClipboard(actionTraces.value.filter(t => !t.available));
 }
-
-// ── Logs tab (ERR-04) ───────────────────────────────────────────────────────
 
 const logEntries = ref<LogEntry[]>([]);
 const logsLoading = ref(false);
@@ -406,13 +327,6 @@ async function fetchLogs() {
   }
 }
 
-// ── Elements tab: the game's own debug data ─────────────────────────────────
-
-/**
- * What the game's `registerDebug()` functions report now. The host sends it
- * only to this seat and only when asked (#547), so it is fetched rather than
- * read from the state. It describes the live game, so time travel hides it.
- */
 const liveCustomDebug = ref<Record<string, unknown> | null>(null);
 const customDebugLastFetched = ref(0);
 const customDebugData = computed(() => (isViewingHistory.value ? null : liveCustomDebug.value));
@@ -429,11 +343,6 @@ async function fetchCustomDebug() {
     if (isNewest()) liveCustomDebug.value = null;
   }
 }
-
-// ── Tab-driven refreshing ───────────────────────────────────────────────────
-// Entering a tab loads it, unless it was loaded moments ago; a new game state
-// reloads whichever tab is showing, because that state is what it describes.
-// Opening the drawer reloads it too, since pushes fetch nothing while it is shut.
 
 watch(activeTab, (tab) => {
   if (tab === 'actions' && Date.now() - tracesLastFetched.value > TAB_REFRESH_MAX_AGE_MS) {
@@ -461,28 +370,15 @@ watch([() => props.state, panelExpanded], () => {
   if (shownTab.value === 'elements') fetchCustomDebug();
 });
 
-/**
- * How many decks the view holds, for the Decks tab's badge.
- *
- * The tab discovers its own decks; this is the one fact about them the CHROME
- * needs, and reading it here keeps the badge from depending on a tab that is
- * not mounted yet.
- */
 const deckCount = computed(() => (panelExpanded.value ? discoverDecks(displayedView.value).length : 0));
-
-// ── Controls tab ────────────────────────────────────────────────────────────
 
 function switchToPlayer(position: number) {
   emit('switch-player', position);
 }
 
-// Restart confirm state (two-click guard — prevents single-click data loss)
 const restartConfirming = ref(false);
-// Plain let — no reactive consumers read the timer ID; a ref would track
-// reads/writes unnecessarily (matches DevHost.vue's pattern for the same).
 let restartConfirmTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** Restart the game — first click arms, second fires, five seconds disarms. */
 function handleRestartClick() {
   if (!restartConfirming.value) {
     restartConfirming.value = true;
@@ -505,10 +401,7 @@ function handleRestartClick() {
 
 <template>
   <div class="debug-panel" :class="{ expanded: panelExpanded }">
-    <!-- Opened from the Dev header (DevHost chrome) or Ctrl/Cmd+D; closed via the
-         header toggle, the in-panel ✕, or Ctrl/Cmd+D. No floating edge tab. -->
 
-    <!-- Drawer content -->
     <div class="debug-drawer" :class="{ open: panelExpanded }">
       <div class="debug-header">
         <span class="debug-title">Debug Panel</span>
@@ -518,9 +411,7 @@ function handleRestartClick() {
         </button>
       </div>
 
-      <!-- Expanded content -->
       <div class="debug-content">
-        <!-- Tabs — ARIA tablist pattern -->
         <div class="debug-tabs" role="tablist" aria-label="Debug sections">
           <button
             v-for="tab in DEBUG_TABS"
@@ -539,7 +430,6 @@ function handleRestartClick() {
           </button>
         </div>
 
-        <!-- State Tab -->
         <StateTab
           v-show="activeTab === 'state'"
           :displayed-state="stateFor('state')"
@@ -562,7 +452,6 @@ function handleRestartClick() {
           @copy-node="copyNodeToClipboard($event)"
         />
 
-        <!-- Elements Tab -->
         <ElementsTab
           v-show="activeTab === 'elements'"
           :view="viewFor('elements')"
@@ -571,7 +460,6 @@ function handleRestartClick() {
           @highlight-element="emit('highlight-element', $event)"
         />
 
-        <!-- Decks Tab -->
         <DecksTab
           v-show="activeTab === 'decks'"
           :view="viewFor('decks')"
@@ -579,7 +467,6 @@ function handleRestartClick() {
           :history-index="selectedActionIndex"
         />
 
-        <!-- Actions Tab -->
         <ActionsTab
           v-show="activeTab === 'actions'"
           :action-traces="actionTraces"
@@ -595,7 +482,6 @@ function handleRestartClick() {
           @copy-unavailable="copyUnavailableActions"
         />
 
-        <!-- History Tab -->
         <HistoryTab
           v-show="activeTab === 'history'"
           :action-history="actionHistory"
@@ -617,7 +503,6 @@ function handleRestartClick() {
           @cancel-rewind="cancelRewind"
         />
 
-        <!-- Logs Tab (ERR-04) -->
         <LogsTab
           v-show="activeTab === 'logs'"
           :log-entries="logEntries"
@@ -626,7 +511,6 @@ function handleRestartClick() {
           @refresh="fetchLogs"
         />
 
-        <!-- Controls Tab -->
         <ControlsTab
           v-show="activeTab === 'controls'"
           :player-seat="props.playerSeat"
@@ -643,7 +527,6 @@ function handleRestartClick() {
       </div>
     </div>
 
-    <!-- Copy toast notification -->
     <Transition name="toast">
       <div v-if="copyToastVisible" class="copy-toast">
         Copied to clipboard
@@ -664,7 +547,6 @@ function handleRestartClick() {
   pointer-events: none;
 }
 
-/* Drawer panel */
 .debug-drawer {
   position: absolute;
   top: 0;
@@ -685,9 +567,6 @@ function handleRestartClick() {
   transform: translateX(0);
 }
 
-/* Phone bottom-sheet — slides up from the bottom on narrow viewports. The
-   panel has no width of its own (the drawer is absolute), so it is stretched
-   across the viewport for the sheet to fill (#639). */
 @media (width < 640px) {
   .debug-panel {
     left: 0;
@@ -950,7 +829,6 @@ function handleRestartClick() {
 }
 
 
-/* Settings Tab */
 .setting-group {
   margin-bottom: 20px;
 }
@@ -1009,7 +887,6 @@ function handleRestartClick() {
   to { opacity: 0.7; }
 }
 
-/* Copy toast */
 .copy-toast {
   position: absolute;
   bottom: 60px;
@@ -1035,7 +912,6 @@ function handleRestartClick() {
   transform: translateY(10px);
 }
 
-/* Tab badge */
 .tab-badge {
   display: inline-flex;
   align-items: center;
@@ -1087,14 +963,10 @@ function handleRestartClick() {
 
 
 
-/* Transfer dialog */
 
 
 
 
-
-
-/* Confirmation copy (the rewind dialog): the body's own gap does the spacing. */
 
 
 

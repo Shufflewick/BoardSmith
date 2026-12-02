@@ -1,9 +1,4 @@
 <script setup lang="ts">
-/**
- * A game's own player preferences (#1440) as controls menu items: an on/off
- * one is a checkbox item, a pick-from-list one a group of radio items. The
- * `.toggle` pill style comes from ControlsMenu.
- */
 import { computed, useId } from 'vue';
 import type { PlayerPreferences } from '../player-preferences.js';
 
@@ -56,8 +51,6 @@ const preferenceItems = computed(() => Object.entries(props.preferences.declarat
 </template>
 
 <style scoped>
-/* No icon, so indent to line up with the labels of items that have one
-   (10px padding + 18px icon + 11px gap). */
 .pref-toggle {
   display: flex;
   align-items: center;
@@ -73,7 +66,6 @@ const preferenceItems = computed(() => Object.entries(props.preferences.declarat
   text-align: left;
   cursor: pointer;
 }
-/* A finger's target (#1611). */
 @media (pointer: coarse) {
   .pref-toggle {
     min-height: 44px;

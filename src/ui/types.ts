@@ -1,10 +1,3 @@
-/**
- * Shared types for boardsmith/ui
- *
- * This file contains the canonical type definitions used throughout the UI package.
- * All other type definitions should import from here to ensure consistency.
- */
-
 import type { GamePhase } from '../engine/element/game.js';
 
 /**
@@ -160,23 +153,7 @@ export interface ElementMatchOptions {
   className?: string;
 }
 
-// THE PICK SHAPE IS NOT DECLARED HERE, AND NO LONGER ANYWHERE NEAR HERE (#251).
-//
-// This module used to declare its own `Pick` and `ActionMetadata`, a fourth copy
-// of the shape beside types/protocol.ts, session/types.ts and
-// useActionControllerTypes.ts -- and it had already drifted: its pick `type`
-// union offered a `player` kind the engine never emits and lacked `elements`,
-// `multiSelect`, `validElements` and every pick field added since #228. A game
-// type-checking a board against it could not describe the picks it was actually
-// being sent.
-//
-// The shape is owned by `../types/protocol.js`, and the UI's enriched view of it
-// (`ValidElement` carrying its `gameView` element, and the pick/action types
-// bound to that) lives in `composables/useActionControllerTypes.js`, which is
-// where the rest of the UI already imports it from. It is not re-exported
-// through here: this module declares `GameViewElement`, so that module imports from
-// this one, and a re-export in this direction would make the two type modules
-// import each other.
+// Pick types are not re-exported here: useActionControllerTypes imports GameViewElement from this file, so it would be a cycle.
 
 /**
  * Player information, as GameShell passes it to a game's board slot.

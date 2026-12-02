@@ -1,19 +1,4 @@
 <script setup lang="ts">
-/**
- * THE STATE TAB (#157).
- *
- * The whole game state, as a tree you can open a path at a time or as raw JSON,
- * with a search that reads property names and leaf values.
- *
- * The two states a reader must be able to tell apart are why the markup is more
- * than a tree: a time-travel read that is still running, and one that FAILED.
- * Without them the panel falls back to the LIVE state while it is still dressed
- * in the historical border, and shows the reader the current game labelled as
- * the state after action N.
- *
- * Presentational: the panel owns the tree's open paths, the search, and the
- * clipboard, and its tests cover them.
- */
 import { TreeNode } from './TreeNode.js';
 import DebugButton from './DebugButton.vue';
 import DebugSearchInput from './DebugSearchInput.vue';
@@ -23,7 +8,6 @@ defineProps<{
   formattedState: string;
   showRawState: boolean;
   stateSearchQuery: string;
-  /** Paths the search leaves visible, or null when nothing is being searched. */
   visiblePaths: Set<string> | null;
   stateSearchFoundNothing: boolean;
   treeExpandedPaths: Set<string>;
@@ -53,7 +37,6 @@ const emit = defineEmits<{
     aria-labelledby="debug-tab-state"
     class="tab-content state-tab"
   >
-        <!-- Historical state banner -->
         <div v-if="isViewingHistory" class="historical-banner">
           <span class="historical-icon">&#9200;</span>
           <span>Viewing state after action {{ selectedActionIndex }}</span>
@@ -72,7 +55,6 @@ const emit = defineEmits<{
           </label>
         </div>
 
-        <!-- Search box -->
         <div class="state-search">
           <DebugSearchInput
             :model-value="stateSearchQuery"
@@ -82,12 +64,7 @@ const emit = defineEmits<{
           />
         </div>
 
-        <!--
-          A time-travel read that is still running, or that failed. Without
-          these the panel falls back to the LIVE state while `isViewingHistory`
-          is still true, and shows it inside the historical border: the reader
-          cannot tell a failed read from a state that genuinely looks that way.
-        -->
+        <!-- Without these the panel shows the live state inside the historical border, and a failed read looks like real state. -->
         <div v-if="historicalStateLoading" class="historical-state-loading">
           Reading the state after action {{ selectedActionIndex }}&hellip;
         </div>
@@ -106,21 +83,16 @@ const emit = defineEmits<{
         >
           <pre v-if="showRawState">{{ formattedState }}</pre>
 
-          <!-- Tree View -->
           <div v-else class="state-tree">
-            <!-- Recursive tree component inline -->
             <template v-if="displayedState">
               <div class="tree-root">
-                <!-- Game info summary -->
                 <div class="tree-summary" :class="{ historical: isViewingHistory }">
                   <span class="summary-item">
                     <span class="summary-label">Phase:</span>
                     <span class="summary-value">{{ displayedState?.state?.phase || 'N/A' }}</span>
                   </span>
-                  <!-- Whose turn it is is already shown in the players panel; no need to repeat it here. -->
                 </div>
 
-                <!-- State tree (recursive component) -->
                 <TreeNode
                   v-for="(value, key) in displayedState"
                   :key="key"
@@ -147,7 +119,6 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-/* State Tab */
 .state-actions {
   display: flex;
   gap: 6px;
@@ -188,7 +159,6 @@ const emit = defineEmits<{
   white-space: pre-wrap;
   word-break: break-all;
 }
-/* Tree View */
 .state-tree {
   padding: 8px;
   font-family: var(--bsg-mono);
@@ -218,7 +188,6 @@ const emit = defineEmits<{
   text-align: center;
   padding: 20px;
 }
-/* Historical State Banner */
 .historical-banner {
   display: flex;
   align-items: center;
@@ -266,7 +235,6 @@ const emit = defineEmits<{
   font-size: 12px;
   line-height: 1.5;
 }
-/* Historical state indicator */
 .state-display.historical {
   border: 2px solid color-mix(in srgb, var(--bsg-warn) 30%, transparent);
   border-radius: 8px;

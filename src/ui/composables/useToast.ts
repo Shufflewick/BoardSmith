@@ -7,7 +7,6 @@ export interface Toast {
   duration: number;
 }
 
-// Global toast state: every call, each with its own id and timer, so each caller's remove reaches its own.
 const calls = ref<Toast[]>([]);
 let nextId = 0;
 
@@ -43,7 +42,6 @@ export function useToast() {
     }
   }
 
-  /** The player closed toast `id`: take its words down for every call showing them. */
   function dismiss(id: number) {
     const shown = calls.value.find((t) => t.id === id);
     if (shown) calls.value = calls.value.filter((t) => t !== shown && !twins(t, shown));

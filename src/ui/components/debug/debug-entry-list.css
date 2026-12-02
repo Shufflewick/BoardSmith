@@ -1,17 +1,3 @@
-/*
- * THE ENTRY-LIST LOOK, shared by the History and Logs tabs (#157).
- *
- * Both tabs are the same shape -- a header with a count and a refresh, then
- * error / loading / empty states, then a list of timestamped rows -- and both
- * carried the same class names when they lived in one file.
- *
- * A plain stylesheet pulled in with `<style scoped src="...">` rather than a
- * copy in each SFC: each component still scopes these rules to its own markup,
- * and there is one copy to change. Duplicating them into two scoped blocks is
- * exactly the drift this split was supposed to avoid.
- */
-
-/* History Tab */
 .history-tab {
   display: flex;
   flex-direction: column;
@@ -94,7 +80,6 @@
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
-  /* Filled with the player's colour; the ink is set inline from seatInk(). */
   background: var(--badge-seat, var(--bsg-accent));
 }
 .history-action-name {

@@ -1,32 +1,10 @@
-/**
- * Shared overlay utilities for annotation-based overlays (TutorialOverlay,
- * HintOverlay, HeatmapOverlay).
- *
- * Extracted from TutorialOverlay.vue so buildSelector is
- * defined once — never copy-pasted across overlay components (RESEARCH
- * anti-pattern / PLAN 107-04 acceptance criterion).
- *
- * Security: buildSelector escapes all dynamic values via escapeCssString to prevent
- * attribute-selector injection (T-105-06 / T-107-08 pattern).
- */
-
 import type { AnnotationTarget } from '../../../engine/tutorial/types.js';
 import { escapeCssString } from '../../utils/css-string.js';
 
-// One empty list for every push with nothing to show: a fresh [] would change
-// the overlay's computed and rerun its measuring on every push (#748).
+// One shared empty list: a fresh [] would change the overlay's computed and rerun its measuring on every push (#748).
 export const NOTHING_TO_SHOW: readonly never[] = Object.freeze([]);
 
-/**
- * Build an attribute selector for an AnnotationTarget, using escapeCssString to
- * prevent attribute-selector injection.
- *
- * Precedence for 'element' targets: id > notation > name (mirrors matchesRef
- * in useBoardInteraction — both must agree for parity).
- *
- * Returns an empty string when no matching field is present (caller must guard
- * against empty-string selectors to avoid querying all elements).
- */
+// Precedence id > notation > name must match matchesRef in useBoardInteraction; never query an empty result.
 export function buildSelector(target: AnnotationTarget): string {
   switch (target.kind) {
     case 'element': {
@@ -49,7 +27,6 @@ export function buildSelector(target: AnnotationTarget): string {
   }
 }
 
-/** The element an overlay anchors `target` to, or `null` when the page has none. */
 export function findAnchor(target: AnnotationTarget): Element | null {
   const selector = buildSelector(target);
   const found = selector ? document.querySelector(selector) : null;

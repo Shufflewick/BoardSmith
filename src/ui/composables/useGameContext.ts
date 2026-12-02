@@ -1,25 +1,3 @@
-/**
- * The typed contract between `GameShell` and the components inside it (#39).
- *
- * `GameShell` used to `provide()` all twelve of these under bare string keys,
- * while the library's own composables (`useBoardInteraction`, `useAnnouncer`)
- * used typed `InjectionKey` symbols. The consequence was that every consumer had
- * to cast — the shell's own overlays did — and a game author who typed
- * `inject('gameview')` got `undefined` with no error and no type help. That is
- * the opposite of making invalid states unrepresentable.
- *
- * Three ways in, and all are typed:
- *
- * - `usePlayContext()` for the half both shells publish. A component that is
- *   shared between a table and a world reads this; it works under either.
- * - `useGameContext()` for a table's whole bundle. It THROWS outside a
- *   `GameShell`, with a message saying so, rather than handing back a bag of
- *   `undefined`s.
- * - the individual `InjectionKey`s, for a component that wants one value and
- *   wants to decide for itself what a missing one means.
- *
- * @module
- */
 import { inject, type ComputedRef, type InjectionKey, type Ref } from 'vue';
 import type { GameState } from '../../client/types.js';
 import type { BoardActionController } from './useActionController.js';
@@ -39,13 +17,6 @@ export interface TimeTravelDiff {
   changed: number[];
 }
 
-/**
- * Everything `GameShell` makes available to the components it renders.
- *
- * Every field is reactive; read `.value` as usual. The shape is what the shell
- * actually provides — if a field is here, the shell provides it, and if it is
- * not, no amount of guessing at a string key will find it.
- */
 /**
  * WHAT BOTH BACKENDS PUBLISH (BoardSmith #170).
  *
@@ -126,12 +97,6 @@ export interface GameContext extends PlayContext {
   turnDeadline: ComputedRef<TurnDeadline | null>;
 }
 
-/**
- * The keys both backends publish: a world's shell publishes these and no
- * others of {@link GAME_CONTEXT_KEYS}.
- *
- * @internal
- */
 export const PLAY_CONTEXT_KEY_NAMES = [
   'gameView', 'players', 'myPlayer', 'playerSeat', 'isMyTurn', 'isViewingHistory', 'availableActions',
   'actionController', 'presentation', 'debugHighlight',
@@ -156,42 +121,19 @@ export const GAME_CONTEXT_KEYS: { [K in keyof GameContext]: InjectionKey<GameCon
   turnDeadline: Symbol('bs:turnDeadline'),
 };
 
-/**
- * The context as key/value pairs, for `useTableSeat` to publish with the rest
- * of what a table's board is given. It is the only caller: a second provider
- * would give the components below it two different answers.
- *
- * @internal
- */
 export function gameContextProvisions(context: GameContext): Array<readonly [InjectionKey<unknown>, unknown]> {
   return (Object.keys(GAME_CONTEXT_KEYS) as Array<keyof GameContext>).map(
     (key) => [GAME_CONTEXT_KEYS[key] as InjectionKey<unknown>, context[key]] as const,
   );
 }
 
-/**
- * The shared half as key/value pairs, for `useWorldSeat` to publish with the
- * rest of what a world's board is given. It is the only caller.
- *
- * The table-only keys are deliberately left UNPROVIDED rather than filled with
- * nulls: a component that reads `gameState` inside a world is asking a question
- * a world cannot answer, and `useGameContext()`'s error naming the missing
- * fields and pointing at `usePlayContext()` is a better answer than a `null` that reads as "the game has not
- * started yet".
- *
- * @internal
- */
+// Table-only keys stay unprovided, not null, so useGameContext names them instead of reading as a game not yet started.
 export function playContextProvisions(context: PlayContext): Array<readonly [InjectionKey<unknown>, unknown]> {
   return PLAY_CONTEXT_KEY_NAMES.map(
     (key) => [GAME_CONTEXT_KEYS[key] as InjectionKey<unknown>, context[key]] as const,
   );
 }
 
-/**
- * Inject `keys` and say which no shell provided. The one read both
- * `usePlayContext()` and `useGameContext()` make, so they cannot disagree about
- * what "provided" means.
- */
 function injectContext<K extends keyof GameContext>(keys: readonly K[]): { context: Pick<GameContext, K>; missing: K[] } {
   const context = {} as Pick<GameContext, K>;
   const missing: K[] = [];
@@ -205,17 +147,10 @@ function injectContext<K extends keyof GameContext>(keys: readonly K[]): { conte
 
 const ALL_CONTEXT_KEY_NAMES = Object.keys(GAME_CONTEXT_KEYS) as Array<keyof GameContext>;
 
-/** What a test does to give a component the context it reads. */
 const TEST_CONTEXT_ADVICE =
   `  In a test, mount the component with renderAsSeat, or pass tableShellContext(...).provide ` +
   `(both from boardsmith/testing) as the mount's global.provide.`;
 
-/**
- * Why `useGameContext()` cannot answer, given the fields no shell provided. A
- * world's shell provides the shared half and never a table's own fields, so
- * when only those are missing the component is in a world, and saying "no
- * GameShell" would send its author looking for a shell that is right there.
- */
 function missingContextMessage(missing: readonly string[]): string {
   const shared: readonly string[] = PLAY_CONTEXT_KEY_NAMES;
   if (missing.every((field) => !shared.includes(field))) {

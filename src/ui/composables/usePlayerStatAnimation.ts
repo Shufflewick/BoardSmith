@@ -1,38 +1,3 @@
-/**
- * Player stat animation - Utilities for animating elements to player stats in the panel
- *
- * Provides helpers for flying cards/tokens to player stat displays (scores, books, resources, etc.)
- *
- * ## Setup
- *
- * Add data attributes to your player stat elements in the #player-stats slot:
- * ```vue
- * <template #player-stats="{ player }">
- *   <div class="stat">
- *     <span>Score:</span>
- *     <span :data-player-stat="'score'" :data-player-seat="player.seat">
- *       {{ player.score }}
- *     </span>
- *   </div>
- * </template>
- * ```
- *
- * ## Usage in Custom UI
- *
- * ```typescript
- * import { flyToPlayerStat, useFlyingElements } from 'boardsmith/ui';
- *
- * const { flyingElements, flyMultiple } = useFlyingElements();
- *
- * // Fly cards to a player's stat
- * flyToPlayerStat(flyMultiple, {
- *   cards: removedCards.map(c => ({ rect: c.rect, rank: c.rank, suit: c.suit })),
- *   playerSeat: 0,
- *   statName: 'books',
- * });
- * ```
- */
-
 import type { FlyConfig, FlyingCardData } from './useFlyingElements.js';
 import { escapeCssString } from '../utils/css-string.js';
 
@@ -121,7 +86,6 @@ export function flyToPlayerStat(
         faceUp: card.faceUp ?? true,
         faceImage: card.faceImage,
         backImage: card.backImage,
-        // Pass through any extra custom properties (like playerSeat for checkers)
         ...Object.fromEntries(
           Object.entries(card).filter(([k]) => !['rect', 'rank', 'suit', 'faceUp', 'faceImage', 'backImage'].includes(k))
         ),

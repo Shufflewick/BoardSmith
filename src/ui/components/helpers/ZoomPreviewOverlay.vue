@@ -1,33 +1,12 @@
 <script lang="ts">
-// Module scope, not setup: the missing-dice warning fires once per page load,
-// not once per die preview or per remount.
+// Module scope, not setup, so the missing-dice warning fires once per page load, not per preview or remount.
 let warnedNoDiceSupport = false;
 </script>
 
 <script setup lang="ts">
-/**
- * ZoomPreviewOverlay - Renders an enlarged card or die preview
- *
- * Shows a larger version of a card or die when the user holds Alt and hovers.
- * Uses Teleport to render above all other content.
- *
- * Supports three modes:
- * 1. Card data-based: Renders card from explicit cardData (rank, suit, images)
- * 2. Die data-based: Renders die from explicit dieData (sides, value, color)
- * 3. Clone-based: Displays a scaled clone of the actual DOM element
- *
- * Usage:
- * ```vue
- * <ZoomPreviewOverlay :preview-state="previewState" />
- * ```
- */
 import { computed, ref, watchEffect } from 'vue';
 import type { PreviewState } from '../../composables/useZoomPreview.js';
-// NOT `import { Die3D }` — that reference is live in every game that mounts
-// GameShell, which is what put the ~500 kB three.js chunk into all 14 example
-// games when only 2 have dice. The renderer is looked up instead, and it is
-// present only when the game imported `boardsmith/ui/dice` (which any game
-// drawing dice already does). See dice/die-preview-registry.ts.
+// Looked up, not imported: importing Die3D put the three.js chunk into every game; it now ships only with boardsmith/ui/dice.
 import { ADD_DICE_SUPPORT_ADVICE, getDiePreviewComponent } from '../dice/die-preview-registry.js';
 import { parseImageInfo, getSpriteStyle } from '../../utils/image.js';
 import { getSuitSymbol, getSuitColor } from '../../composables/useCardDisplay.js';
@@ -40,14 +19,11 @@ const props = defineProps<{
   previewState: PreviewState;
 }>();
 
-// Default card display size (standard playing card proportion)
 const DEFAULT_CARD_WIDTH = 60;
 const DEFAULT_CARD_HEIGHT = 84;
 
-// Scale factor for preview (how much larger than the original card)
 const PREVIEW_SCALE = 3;
 
-// Dynamic preview dimensions based on card data (supports any shape)
 const previewDimensions = computed(() => {
   const cardData = props.previewState.cardData;
   const cardWidth = cardData?.width ?? DEFAULT_CARD_WIDTH;
@@ -59,7 +35,6 @@ const previewDimensions = computed(() => {
   };
 });
 
-// Get the image to show (only for data-based mode)
 const imageInfo = computed(() => {
   const cardData = props.previewState.cardData;
   if (!cardData) return null;
@@ -68,26 +43,18 @@ const imageInfo = computed(() => {
   return parseImageInfo(image);
 });
 
-// Position style
 const positionStyle = computed(() => ({
   left: `${props.previewState.x}px`,
   top: `${props.previewState.y}px`,
 }));
 
-// Check which mode we're in
 const isCloneMode = computed(() => props.previewState.clonedElement !== null);
 const isCardDataMode = computed(() => props.previewState.cardData !== null);
 const isDieDataMode = computed(() => props.previewState.dieData !== null);
 
-// Read when a die preview is requested, not at setup: the registry is not
-// reactive, and a game may import `boardsmith/ui/dice` only in a lazily loaded
-// dev UI, after this overlay mounted (#599). null in a bundle with no dice
-// support, the normal state for most games.
+// Read on request, not at setup: the registry is not reactive, and a dev UI may import boardsmith/ui/dice after mount (#599).
 const diePreview = computed(() => (props.previewState.dieData ? getDiePreviewComponent() : null));
 
-// A die preview with no renderer would silently show an empty box. Say what is
-// wrong and how to fix it, once per page load, in dev only: a player can do
-// nothing with this.
 if (import.meta.env.DEV) {
   watchEffect(() => {
     if (props.previewState.dieData && !diePreview.value && !warnedNoDiceSupport) {
@@ -100,40 +67,30 @@ if (import.meta.env.DEV) {
   });
 }
 
-// Die preview size (larger than default die size)
 const DIE_PREVIEW_SIZE = 150;
 
-// Ref for the clone container
 const cloneContainer = ref<HTMLElement | null>(null);
 
-// Watch for clonedElement changes and append to container
 watchEffect(() => {
   if (cloneContainer.value) {
-    // Clear previous content
     cloneContainer.value.innerHTML = '';
 
-    // Append new clone if present
     if (props.previewState.clonedElement) {
       cloneContainer.value.appendChild(props.previewState.clonedElement);
     }
   }
 });
 
-// Scale style for clone mode
-// Note: CSS sprite backgrounds are pre-scaled in useZoomPreview
-// because transform: scale() doesn't scale background-position/size
 const cloneScaleStyle = computed(() => ({
   transform: `scale(${props.previewState.scale})`,
   transformOrigin: 'top left',
 }));
 
-// Wrapper size for clone mode (must match scaled dimensions)
 const cloneWrapperStyle = computed(() => ({
   width: `${props.previewState.originalWidth * props.previewState.scale}px`,
   height: `${props.previewState.originalHeight * props.previewState.scale}px`,
 }));
 
-// Dynamic style for data-based preview card (supports any shape)
 const previewCardStyle = computed(() => ({
   width: `${previewDimensions.value.width}px`,
   height: `${previewDimensions.value.height}px`,
@@ -148,7 +105,6 @@ const previewCardStyle = computed(() => ({
         class="zoom-preview-overlay"
         :style="positionStyle"
       >
-        <!-- Clone-based mode: display scaled clone of the actual element -->
         <div v-if="isCloneMode" class="zoom-preview-clone-wrapper" :style="cloneWrapperStyle">
           <div
             ref="cloneContainer"
@@ -157,7 +113,6 @@ const previewCardStyle = computed(() => ({
           ></div>
         </div>
 
-        <!-- Die data-based mode: render Die3D component -->
         <div v-else-if="isDieDataMode && previewState.dieData && diePreview" class="zoom-preview-die">
           <component
             :is="diePreview"
@@ -170,31 +125,24 @@ const previewCardStyle = computed(() => ({
           />
         </div>
 
-        <!-- Card data-based mode: render from card data -->
         <div v-else-if="isCardDataMode" class="zoom-preview-card" :style="previewCardStyle">
-          <!-- Image-based card -->
           <template v-if="imageInfo">
-            <!-- URL image -->
             <img
               v-if="imageInfo.type === 'url'"
               :src="imageInfo.src"
               class="preview-image"
               :alt="previewState.cardData?.label || 'Card'"
             />
-            <!-- CSS sprite -->
             <div
               v-else-if="imageInfo.type === 'sprite'"
               class="preview-image preview-sprite"
               :style="getSpriteStyle(imageInfo, previewDimensions.width, previewDimensions.height)"
             ></div>
           </template>
-          <!-- Fallback: card back or text-based card -->
           <template v-else>
-            <!-- Card back without image - show decorative back -->
             <div v-if="previewState.cardData?.showBack" class="preview-card-back">
               <div class="card-back-pattern"></div>
             </div>
-            <!-- Face card without image - show rank/suit -->
             <div
               v-else
               class="preview-fallback"
@@ -224,7 +172,6 @@ const previewCardStyle = computed(() => ({
   gap: 8px;
 }
 
-/* Clone-based preview */
 .zoom-preview-clone-wrapper {
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(255, 255, 255, 0.2);
@@ -233,10 +180,8 @@ const previewCardStyle = computed(() => ({
 }
 
 .zoom-preview-clone {
-  /* The cloned element will be appended here and scaled */
 }
 
-/* Die preview */
 .zoom-preview-die {
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(255, 255, 255, 0.2);
@@ -244,7 +189,6 @@ const previewCardStyle = computed(() => ({
   padding: 10px;
 }
 
-/* Card data-based preview - dimensions set via inline style for shape flexibility */
 .zoom-preview-card {
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(255, 255, 255, 0.2);
@@ -310,7 +254,6 @@ const previewCardStyle = computed(() => ({
   font-size: 4rem;
 }
 
-/* Transition */
 .zoom-preview-enter-active {
   transition: opacity 0.15s ease, transform 0.15s ease;
 }
@@ -329,7 +272,6 @@ const previewCardStyle = computed(() => ({
   transform: scale(0.9);
 }
 
-/* Reduced motion */
 .bs-reduce-motion .zoom-preview-enter-active,
 .bs-reduce-motion .zoom-preview-leave-active {
   transition: opacity 0.1s ease;

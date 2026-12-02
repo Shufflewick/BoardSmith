@@ -1,32 +1,11 @@
 <script setup lang="ts">
-/**
- * THE DEBUG PANEL'S BUTTON (#157).
- *
- * Thirty call sites used to write `class="debug-btn small danger"` by hand
- * against rules that lived in DebugPanel.vue's 1810-line scoped stylesheet. That
- * is what made splitting the panel into per-tab components a bad trade: every
- * tab that owned a button would have had to carry a copy of those rules, or the
- * panel would have had to drop `scoped` and leak debug styling into every game
- * that mounts it.
- *
- * The rules travel with the button now, so a tab can move house without them.
- *
- * It keeps the `debug-btn` class name on purpose. The panel still carries a
- * handful of genuinely panel-specific rules that target it (`.debug-btn.live-btn`,
- * `.debug-btn.rewind-btn`), scoped CSS reaches a child component's root element,
- * and the panel's tests address buttons by that name.
- */
+// Keeps the debug-btn class on purpose: panel rules (.debug-btn.live-btn, .rewind-btn) and the panel's tests target it.
 withDefaults(defineProps<{
-  /** `small` is the dense variant used inside tab toolbars. */
   size?: 'default' | 'small';
-  /** `primary` affirms, `danger` destroys. Default is neither. */
   tone?: 'default' | 'primary' | 'danger';
-  /** Renders the pressed/selected state (an ARIA-independent visual). */
   active?: boolean;
   disabled?: boolean;
-  /** The tooltip, saying what an icon-sized or terse label does. */
   title?: string;
-  /** The accessible name, for a button whose content is only an icon. */
   label?: string;
 }>(), {
   size: 'default',

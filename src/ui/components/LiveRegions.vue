@@ -5,12 +5,10 @@
 </template>
 
 <script setup lang="ts">
-/** A shell's two screen-reader live regions, written by the seat's announcer (`createLiveRegion`). */
 defineProps<{ polite: string; assertive: string }>();
 </script>
 
 <style scoped>
-/* Visually hidden but kept in the accessibility tree, which display:none would remove it from. */
 .live-region {
   position: absolute;
   width: 1px;

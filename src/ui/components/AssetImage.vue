@@ -1,28 +1,4 @@
 <script setup lang="ts">
-/**
- * AssetImage — the one sanctioned way to render game art.
- *
- * A missing, unresolved, or broken `src` always leaves the caller's drawn,
- * game-semantic fallback visible; a broken `<img>` never reaches a player. The
- * real image overlays the fallback only after `@load` fires, and `@error`
- * reverts to the fallback. Fallback and `<img>` share one aspect-ratio input, so
- * swapping in the real asset causes zero layout change.
- *
- * The fallback is the caller's DEFAULT SLOT, because the placeholder that reads
- * correctly is always the game's own drawn face (a card's rank and suit, a
- * part's name and roll condition, a piece's glyph), never something this
- * component could guess at. The slot content owns its own presentation; the
- * fallback layer here is a bare `position: absolute; inset: 0` box.
- *
- * The wrapper takes the caller's class, so a game rounds its corners, crops its
- * art, or otherwise skins one of these from its own scoped stylesheet:
- *
- * ```vue
- * <AssetImage class="card-art" :src="artSrc" aspect-ratio="2 / 3" :alt="label">
- *   <div class="card-drawn">...</div>
- * </AssetImage>
- * ```
- */
 import { ref, watch } from 'vue';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 
@@ -53,9 +29,6 @@ const props = withDefaults(
 
 const loaded = ref(false);
 
-// Reset when the resolved src changes so an AssetImage reused for a different
-// asset re-guards — otherwise a stale loaded=true would flash the previous (or a
-// new, still-unresolved) image at full opacity before its own load/error fires.
 watch(
   () => props.src,
   () => {
@@ -68,7 +41,6 @@ function onLoad() {
 }
 
 function onError() {
-  // Never leave a broken <img> visible — revert to the drawn fallback.
   loaded.value = false;
 }
 </script>
@@ -78,19 +50,7 @@ function onError() {
     <div class="asset-image-fallback">
       <slot />
     </div>
-    <!--
-      `decoding="async"` denies any engine a synchronous main-thread decode of
-      what are typically many large card scans on screen at once. It is safe here
-      precisely BECAUSE of the cross-fade below: the one thing async decoding
-      costs is that a frame may paint before the bitmap is ready, and this <img>
-      starts at `opacity: 0`, so an undecoded frame lands inside a fade that is
-      still showing the drawn fallback underneath.
-
-      No intrinsic width/height, deliberately: this <img> is absolutely
-      positioned to fill the wrapper's aspect-ratio box, so CSS wins and the
-      attributes could not affect layout. There is no CLS to prevent — the
-      wrapper already reserves the box.
-    -->
+    <!-- decoding=async is safe because the img starts at opacity 0 over the fallback; no width/height since CSS fills the aspect box. -->
     <img
       v-if="props.src"
       class="asset-image-img"
@@ -130,8 +90,6 @@ function onError() {
   opacity: 1;
 }
 
-/* Reduced motion: the state change (fallback to real art) still happens, it just
-   arrives without the cross-fade. */
 .bs-reduce-motion .asset-image-img {
   transition: none;
 }

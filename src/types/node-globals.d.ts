@@ -1,10 +1,4 @@
-// Ambient declarations for Node.js globals used in isomorphic code.
-// These allow consumer projects to compile BoardSmith source without @types/node.
-// All usages are behind `typeof` guards, so they're safe in browser contexts.
-//
-// Uses the NodeJS namespace pattern so declarations MERGE with @types/node when
-// present (in BoardSmith repo) rather than conflicting, and provide standalone
-// types when absent (in consumer games).
+// Declared in the NodeJS namespace so these merge with @types/node when present and stand alone in games without it.
 
 declare namespace NodeJS {
   interface Process {

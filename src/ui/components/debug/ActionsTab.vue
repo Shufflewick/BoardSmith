@@ -1,20 +1,4 @@
 <script setup lang="ts">
-/**
- * THE ACTIONS TAB (#157).
- *
- * Why an action a player expects is not on offer, which is the question this tab
- * exists to answer. It partitions every trace three ways:
- *
- *  - AVAILABLE: passes its own conditions AND the flow will accept it,
- *  - FLOW-RESTRICTED: passes its conditions but the flow will not accept it
- *    right now (the case that reads as a bug and is not one),
- *  - CONDITION-FAILED: refused by its own conditions, with the labelled
- *    condition that failed and the value it saw.
- *
- * Presentational: the panel owns the bridge fetch and the partitioning (its own
- * tests cover both), and this renders what it is handed and emits what a click
- * means.
- */
 import { formatConditionValue } from './debug-format.js';
 import type { ActionTrace, FlowContext, FlowStateInfo } from '../../composables/useDebugBridge.js';
 import DebugButton from './DebugButton.vue';
@@ -51,7 +35,6 @@ const emit = defineEmits<{
           </DebugButton>
         </div>
 
-        <!-- Flow Context Info Box -->
         <div v-if="flowContext || flowStateInfo" class="flow-context-box">
           <div class="flow-context-header">
             <span class="flow-context-icon">⚡</span>
@@ -97,7 +80,6 @@ const emit = defineEmits<{
         </div>
 
         <div v-else class="traces-list">
-          <!-- Truly Available Actions (pass conditions AND in flow) -->
           <div class="trace-group">
             <div class="trace-group-header available">
               <span class="trace-icon">✓</span>
@@ -123,7 +105,6 @@ const emit = defineEmits<{
             </div>
           </div>
 
-          <!-- Flow-Restricted Actions (pass conditions but blocked by flow) -->
           <div v-if="flowRestrictedActions.length > 0" class="trace-group">
             <div class="trace-group-header flow-restricted">
               <span class="trace-icon">🚫</span>
@@ -148,7 +129,6 @@ const emit = defineEmits<{
             </div>
           </div>
 
-          <!-- Unavailable Actions (fail conditions) -->
           <div class="trace-group">
             <div class="trace-group-header unavailable">
               <span class="trace-icon">✗</span>
@@ -172,10 +152,8 @@ const emit = defineEmits<{
                     <template v-else-if="trace.selections.some(s => s.choiceCount === 0)">
                       no choices for: {{ trace.selections.filter(s => s.choiceCount === 0).map(s => s.name).join(', ') }}
                     </template>
-                    <!-- Don't show "condition failed" - it's noise. Details below will explain if available. -->
                   </span>
                 </div>
-                <!-- Show condition details if available -->
                 <div v-if="trace.conditionDetails && trace.conditionDetails.length > 0" class="condition-details">
                   <div
                     v-for="(detail, idx) in trace.conditionDetails"
@@ -206,7 +184,6 @@ const emit = defineEmits<{
   color: var(--bsg-ink-2);
   font-size: 12px;
 }
-/* Actions Section */
 .traces-error {
   color: var(--bsg-danger);
   padding: 8px;
@@ -253,7 +230,6 @@ const emit = defineEmits<{
 .trace-group-label {
   flex: 1;
 }
-/* Flow Context Box */
 .flow-context-box {
   background: color-mix(in srgb, var(--bsg-accent) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--bsg-accent) 30%, transparent);
@@ -312,7 +288,6 @@ const emit = defineEmits<{
   background: color-mix(in srgb, var(--bsg-ink-2) 20%, transparent);
   color: var(--bsg-away);
 }
-/* Flow-restricted action items */
 .trace-item.flow-restricted {
   padding: 6px 12px;
   display: flex;
@@ -390,7 +365,6 @@ const emit = defineEmits<{
   font-size: 10px;
   font-style: italic;
 }
-/* Detailed trace item for unavailable actions */
 .trace-item-detailed {
   padding: 8px;
   background: var(--bsg-surface-2);
@@ -410,7 +384,6 @@ const emit = defineEmits<{
   color: var(--bsg-danger);
   font-weight: 500;
 }
-/* Condition details */
 .condition-details {
   margin-top: 8px;
   padding-top: 8px;

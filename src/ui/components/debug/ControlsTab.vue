@@ -1,23 +1,10 @@
 <script setup lang="ts">
-/**
- * THE CONTROLS TAB (#157).
- *
- * The switches: whose seat the panel renders the game as, restarting, copying or
- * clearing the player-facing message log, and the panel's own settings.
- *
- * Restart is a two-click guard rather than a confirm dialog -- the confirming
- * state lives in the panel, because it also owns the timeout that cancels it --
- * so this renders the state it is handed and reports the click.
- */
 import DebugButton from './DebugButton.vue';
 
 defineProps<{
   playerSeat: number;
-  /** The seats at the table, as the host numbers them (from 1). One button each. */
   seats: readonly number[];
-  /** True while the restart button is armed and awaiting its second click. */
   restartConfirming: boolean;
-  /** Whether the game log holds anything to copy or clear. */
   historyHasMessages: boolean;
   showRawState: boolean;
 }>();
@@ -38,7 +25,6 @@ const emit = defineEmits<{
     aria-labelledby="debug-tab-controls"
     class="tab-content controls-tab"
   >
-        <!-- Player Perspective -->
         <div class="action-group">
           <h4>Player Perspective</h4>
           <div class="player-buttons">
@@ -49,7 +35,6 @@ const emit = defineEmits<{
           <p class="hint">Switch to view the game as a different player</p>
         </div>
 
-        <!-- Game Controls -->
         <div class="action-group">
           <h4>Game Controls</h4>
           <DebugButton @click="emit('restart-click')" :class="restartConfirming ? 'restart-confirming' : 'danger'" >
@@ -60,8 +45,6 @@ const emit = defineEmits<{
           </p>
         </div>
 
-        <!-- Game History — copy/clear the player-visible message log.
-             Buttons emit events; GameShell drives the live GameHistory ref. -->
         <div class="action-group">
           <h4>Game history</h4>
           <div class="player-buttons">
@@ -75,7 +58,6 @@ const emit = defineEmits<{
           <p class="hint">Copy or clear the player-facing game message log</p>
         </div>
 
-        <!-- Settings -->
         <div class="action-group">
           <h4>Settings</h4>
           <label class="setting-item">
@@ -85,7 +67,6 @@ const emit = defineEmits<{
           </label>
         </div>
 
-        <!-- Connection Info -->
         <div class="action-group">
           <h4>Connection</h4>
           <div class="state-item">
@@ -110,7 +91,6 @@ const emit = defineEmits<{
   flex-wrap: wrap;
 }
 
-/* Actions Tab */
 .action-group {
   margin-bottom: 20px;
 }

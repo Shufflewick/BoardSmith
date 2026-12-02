@@ -1,20 +1,3 @@
-/**
- * Image utilities for BoardSmith UI components.
- *
- * Provides consistent image parsing for cards, pieces, and other game elements.
- * Supports both URL-based images and CSS sprite sheets.
- *
- * @example
- * ```typescript
- * import { parseImageInfo, getSpriteStyle } from 'boardsmith/ui/utils/image';
- *
- * const info = parseImageInfo(cardData.faceImage);
- * if (info?.type === 'sprite') {
- *   const style = getSpriteStyle(cardData.faceImage);
- * }
- * ```
- */
-
 import type { CSSProperties } from 'vue';
 import type { ImageRef } from '../../engine/element/types.js';
 
@@ -59,7 +42,6 @@ const SPRITE_SIZES = ['width', 'height', 'sheetWidth', 'sheetHeight'] as const;
 export function parseImageInfo(image: unknown): ImageInfo | null {
   if (!image) return null;
 
-  // String URL
   if (typeof image === 'string') {
     return { type: 'url', src: image };
   }
@@ -73,7 +55,6 @@ export function parseImageInfo(image: unknown): ImageInfo | null {
     );
   }
 
-  // Just sprite path (no coordinates or sizes = use as URL)
   // A key set to undefined is no key: JSON, which carries the view, drops it.
   if (['x', 'y', ...SPRITE_SIZES].every((key) => spriteObj[key] === undefined)) return { type: 'url', src: sprite };
 
@@ -105,7 +86,6 @@ function isPixels(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/** A value as a message shows it: nothing, or as JSON writes it. */
 function shown(value: unknown): string {
   return value === undefined ? 'nothing' : JSON.stringify(value);
 }
@@ -161,7 +141,6 @@ export function getSpriteStyle(
 
   const base = { backgroundImage: `url(${info.sprite})`, backgroundRepeat: 'no-repeat' };
   if (displayWidth === undefined || displayHeight === undefined) {
-    // A percentage position p puts the image at (box - image) * p, so the cell's offset over the sheet's spare width gives it.
     const percent = (offset: number, cell: number, sheet: number) =>
       sheet === cell ? 0 : (offset / (sheet - cell)) * 100;
     return {

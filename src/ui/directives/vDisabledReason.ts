@@ -1,42 +1,4 @@
-/**
- * `v-disabled-reason` — the one way to disable a control in BoardSmith.
- *
- * Bind a reason string to dim a control, or `false`/`undefined` to leave it
- * alone. The reason is not optional and there is no boolean form: a greyed-out
- * button that will not explain itself reads to a player as a broken game, and
- * this directive makes that state unrepresentable.
- *
- * ```vue
- * <script setup lang="ts">
- * import { vDisabledReason } from 'boardsmith/ui';
- * </script>
- *
- * <template>
- *   <button v-disabled-reason="choice.disabled" @click="pick(choice)">
- *     {{ choice.display }}
- *   </button>
- * </template>
- * ```
- *
- * A disabled control gets, from this one binding:
- *
- *  - `aria-disabled="true"` — NOT the native `disabled` attribute, which drops
- *    the control out of the tab order, so a keyboard or screen-reader user
- *    could never reach the reason at all.
- *  - `aria-describedby` naming a hidden node of its own that holds the reason,
- *    so assistive tech has it whether or not the tooltip is open.
- *  - the shared tooltip on hover, on tap, and on focus the player moved
- *    themselves — never on focus a redraw placed, which nothing would close
- *    (#261). Tap matters as much as hover: the native `title` this replaces
- *    does nothing whatsoever on touch, so on a phone the reason simply did not
- *    exist.
- *  - an inert activation. The click and the Enter/Space keydown are swallowed in
- *    the CAPTURE phase, which at the event target runs ahead of the handlers
- *    Vue attached — so the control's own `@click` never fires and callers do not
- *    have to remember a guard.
- *
- * `data-bs-disabled-reason` carries the reason as data for tests and tooling.
- */
+// Uses aria-disabled, not native disabled, which drops the control from the tab order so keyboard users never reach the reason.
 
 import type { Directive, DirectiveBinding } from 'vue';
 import {
@@ -61,10 +23,8 @@ export function isDisabled(reason: DisabledReason): reason is string {
   return typeof reason === 'string' && reason.length > 0;
 }
 
-/** Per-element listener bundle, so `unmounted` can detach exactly what it attached. */
 interface Attached {
   reason: string;
-  /** The `hidden` node `aria-describedby` names, holding the reason (#865). */
   description: HTMLElement;
   show: () => void;
   showOnFocus: () => void;
@@ -99,8 +59,6 @@ function detach(el: HTMLElement): void {
 function attach(el: HTMLElement, reason: string): void {
   const existing = attached.get(el);
   if (existing) {
-    // Same element, new wording (a reason can be recomputed every render):
-    // update in place rather than churning listeners.
     if (existing.reason === reason) return;
     existing.reason = reason;
     existing.description.textContent = reason;
@@ -109,10 +67,7 @@ function attach(el: HTMLElement, reason: string): void {
     return;
   }
 
-  // In the document whether or not the tooltip shows, so browse mode and iOS
-  // VoiceOver read it too. `hidden` still counts for aria-describedby, and keeps
-  // the text out of the reading order. Under <body>, not beside `el`, so Vue's
-  // own patching of `el`'s siblings never meets a node it did not create.
+  // Kept in the document so browse mode and iOS VoiceOver read it; under <body> so Vue's patching of el's siblings never meets it.
   const description = el.ownerDocument.createElement('span');
   description.id = `bs-disabled-reason-${++descriptionCount}`;
   description.hidden = true;
@@ -123,26 +78,14 @@ function attach(el: HTMLElement, reason: string): void {
     reason,
     description,
     show: () => showDisabledReason(el, attached.get(el)?.reason ?? reason),
-    // Focus is the one entry point the player may not have asked for: the panel
-    // moves focus back into itself after every redraw, and a bubble opened that
-    // way has no pointer to leave and no blur coming (#261). The composable
-    // owns that judgement so every control makes it the same way.
     showOnFocus: () => showDisabledReasonOnFocus(el, attached.get(el)?.reason ?? reason),
     hide: () => hideDisabledReason(el),
-    // Touch fires no mouseenter, and Playwright/real browsers differ on whether
-    // a tap synthesizes a click at all — pointerdown is the one signal every
-    // input type sends, so the reveal hangs off it rather than off the tap's
-    // downstream click.
+    // Touch fires no mouseenter and browsers differ on whether a tap synthesizes a click; pointerdown is sent by every input type.
     revealOnPointer: () => showDisabledReason(el, attached.get(el)?.reason ?? reason),
     blockPointer: (e: Event) => {
-      // Capture phase: at the target this runs BEFORE the listeners Vue
-      // registered on the element, so stopImmediatePropagation genuinely
-      // prevents the control's own @click.
+      // Capture phase runs before Vue's listeners at the target, so stopImmediatePropagation really prevents the control's own @click.
       e.preventDefault();
       e.stopImmediatePropagation();
-      // The blocked tap IS the reveal — the player learns why instead of
-      // feeling ignored. (pointerdown above usually got there first; this
-      // covers a click with no preceding pointer event, e.g. `el.click()`.)
       showDisabledReason(el, attached.get(el)?.reason ?? reason);
     },
     blockKey: (e: KeyboardEvent) => {

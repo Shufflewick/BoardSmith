@@ -1,48 +1,16 @@
-/**
- * Board Interaction State
- *
- * Shared state between ActionPanel and game boards for bidirectional
- * interaction. When you hover a choice in ActionPanel, the board highlights.
- * When you click an element on the board, ActionPanel filters choices.
- *
- * Note: Board refs (sourceRefs, targetRefs) are now provided explicitly by
- * the ActionPanel from the action metadata, rather than being parsed from
- * choice values using regex. This makes the system work with any notation
- * format, not just chess-style notation.
- */
 import { computed, reactive, provide, inject, shallowRef, type InjectionKey, type ShallowRef } from 'vue';
 import { devWarn } from '../../utils/dev.js';
 
-// THE ELEMENT REFERENCE SHAPE IS OWNED BY ../../types/protocol.js (#263).
-//
-// This module used to declare its own, and `boardsmith/ui` exported that one
-// while `boardsmith/types` exported the protocol's — two different types under
-// one name, differing by a `className` field, with nothing telling a game which
-// of them it had imported. Imported locally (so it is usable as a type here)
-// AND re-exported, keeping the protocol layer the single source of truth.
 import type { ElementRef } from '../../types/protocol.js';
 export type { ElementRef };
 
-/** Which of its identities the board matches a ref by. */
 type BoardRefKind = 'id' | 'notation' | 'name';
 
-/** The identity the board matches a ref by: its kind, and a key unique across kinds. */
 interface BoardRefKey {
   kind: BoardRefKind;
   key: string;
 }
 
-/**
- * How the board matches a ref, in the one place that says it: by its id if it
- * carries one, else its notation, else its name. A precise id wins outright, so a
- * ref carrying both an id and a name ({ id: 5, name: 'Guards' }) never matches a
- * different element that happens to share the name.
- *
- * Every question the board answers about a ref goes through this: whether an
- * element matches one, the candidate index a board's lookups read (#313), and
- * the Action Panel's rule for handing a large choice to the board (#341), which
- * must count a candidate as on the board exactly when the board can find it.
- */
 export function boardRefKey(ref: ElementRef): BoardRefKey | undefined {
   if (ref.id !== undefined) return { kind: 'id', key: `id:${ref.id}` };
   if (ref.notation !== undefined) return { kind: 'notation', key: `notation:${ref.notation}` };
@@ -50,7 +18,6 @@ export function boardRefKey(ref: ElementRef): BoardRefKey | undefined {
   return undefined;
 }
 
-/** Every key a ref could match `element` by: one for each identity it has. */
 function elementKeys(element: { id?: number; name?: string; notation?: string }): string[] {
   return [{ id: element.id }, { notation: element.notation }, { name: element.name }]
     .map(boardRefKey)
@@ -58,7 +25,6 @@ function elementKeys(element: { id?: number; name?: string; notation?: string })
     .map(k => k.key);
 }
 
-/** Is `element` the board element `ref` names, by the ref's own identity (boardRefKey)? */
 export function matchesRef(element: { id?: number; name?: string; notation?: string }, ref: ElementRef): boolean {
   const key = boardRefKey(ref);
   return key !== undefined && elementKeys(element).includes(key.key);
@@ -141,8 +107,6 @@ export interface BoardInteractionState {
 
   /** Currently hovered drop target (for per-zone hover effects) */
   hoveredDropTarget: ElementRef | null;
-
-  // ---- Action State ----
 
   /** Currently active action name (null if no action is in progress) */
   currentAction: string | null;
@@ -245,8 +209,6 @@ export interface BoardInteractionActions {
   /** Check if an element is the currently hovered drop target */
   isHoveredDropTarget: (element: { id?: number; name?: string; notation?: string }) => boolean;
 
-  // ---- Action State Methods ----
-
   /** Set the current action (called by ActionPanel when action starts) */
   setCurrentAction: (actionName: string | null, pickIndex?: number, pickName?: string | null) => void;
 
@@ -328,21 +290,18 @@ export function createBoardInteraction(): BoardInteraction {
     draggableSelectedElement: null,
     lastDroppedElementId: null,
     hoveredDropTarget: null,
-    // Action state
     currentAction: null,
     currentPickIndex: 0,
     currentPickName: null,
     boardFocusRequest: 0,
   });
 
-  // What the board draws, and offers as candidates, by every key an anchored element matches (#1589, #1644).
   const drawnKeys = shallowRef<ReadonlySet<string>>(new Set());
   const offeredKeys = shallowRef<ReadonlySet<string>>(new Set());
   const pickSurfaces = shallowRef<ReadonlySet<string>>(new Set());
 
   function report(keys: ShallowRef<ReadonlySet<string>>, reported: string[]): void {
     const next = new Set(reported);
-    // The board reports on every DOM change; an unchanged set must not rerun what reads it.
     if (next.size !== keys.value.size || [...next].some((key) => !keys.value.has(key))) keys.value = next;
   }
 
@@ -351,31 +310,22 @@ export function createBoardInteraction(): BoardInteraction {
     return key !== undefined && keys.value.has(key.key);
   }
 
-  // Callback for when element is dropped on valid target
   let onDropCallback: ((elementId: number) => void) | null = null;
 
   function matchesAnyRef(element: { id?: number; name?: string; notation?: string }, refs: ElementRef[]): boolean {
     return refs.some(ref => matchesRef(element, ref));
   }
 
-  // #313, #858: a board asks about every element it draws -- is it a candidate,
-  // a drop target, disabled, what is it called. Scanning a list for each question
-  // is quadratic in its size: a 3,720-space pick took tens of seconds per render
-  // of the board. So each list is indexed once each time it changes, by
-  // boardRefKey -- the same key matchesRef matches by -- and each lookup is a few
-  // map reads.
+  // Indexed once per change: scanning per element was quadratic, tens of seconds per render on a 3,720-space pick (#313, #858).
   function indexByRef(list: BoardTarget[]): { list: BoardTarget[]; byKey: Map<string, number> } {
     const byKey = new Map<string, number>();
     list.forEach((target, position) => {
       const key = boardRefKey(target.ref);
-      // The first target that matches an element is THE target, as it was when
-      // every lookup was a scan, so a later duplicate never replaces it.
       if (key !== undefined && !byKey.has(key.key)) byKey.set(key.key, position);
     });
     return { list, byKey };
   }
 
-  /** The first target of an indexed list that `element` is, or undefined. */
   function findIndexed(
     { list, byKey }: ReturnType<typeof indexByRef>,
     element: { id?: number; name?: string; notation?: string },
@@ -389,7 +339,6 @@ export function createBoardInteraction(): BoardInteraction {
   const candidateIndex = computed(() => indexByRef(state.validElements));
   const dropTargetIndex = computed(() => indexByRef(state.dropTargets));
 
-  /** The candidate of the current pick that `element` is, or undefined. */
   function findCandidate(element: { id?: number; name?: string; notation?: string }): BoardTarget | undefined {
     return findIndexed(candidateIndex.value, element);
   }
@@ -408,7 +357,6 @@ export function createBoardInteraction(): BoardInteraction {
     },
 
     selectElement(ref) {
-      // Clear any previous hover state when selecting
       state.hoveredChoice = null;
       state.selectedElement = ref;
     },
@@ -448,7 +396,6 @@ export function createBoardInteraction(): BoardInteraction {
     },
 
     isValidTarget(element) {
-      // Check if this element is a target in the hovered choice
       if (!state.hoveredChoice?.targetRefs) return false;
       return matchesAnyRef(element, state.hoveredChoice.targetRefs);
     },
@@ -470,7 +417,6 @@ export function createBoardInteraction(): BoardInteraction {
     },
 
     triggerElementSelect(element) {
-      // Find the matching valid element and trigger the callback (skip disabled elements)
       const validElem = findCandidate(element);
       if (validElem && !validElem.disabled && state.onElementSelect) {
         state.onElementSelect(validElem.id);
@@ -483,7 +429,6 @@ export function createBoardInteraction(): BoardInteraction {
       if (!canStartDrag(element)) return false;
       state.draggedElement = element;
       state.isDragging = true;
-      // Clear hover state when starting drag
       state.hoveredChoice = null;
       return true;
     },
@@ -512,16 +457,13 @@ export function createBoardInteraction(): BoardInteraction {
     },
 
     triggerDrop(target) {
-      // Find the matching drop target and trigger the callback
       const dropTarget = findIndexed(dropTargetIndex.value, target);
       if (dropTarget && onDropCallback) {
-        // Store the dragged element's ID before ending drag (for animation skipping)
         const draggedId = state.draggedElement?.id;
         if (draggedId !== undefined) {
           state.lastDroppedElementId = draggedId;
         }
         onDropCallback(dropTarget.id);
-        // End drag after successful drop
         this.endDrag();
       }
     },
@@ -604,8 +546,7 @@ export function createBoardInteraction(): BoardInteraction {
     },
   };
 
-  // Merge actions into the state object to maintain reactivity
-  // (spreading would copy values, breaking reactive updates)
+  // Object.assign keeps the reactive state object; spreading would copy values and break reactivity.
   return Object.assign(state, actions) as unknown as BoardInteraction;
 }
 
@@ -639,10 +580,6 @@ export function anchorAttrs(ref: ElementRef, type: string = 'unknown'): Record<s
   const attrs: Record<string, string> = {};
   if (ref.id !== undefined) {
     attrs['data-bs-el-id'] = String(ref.id);
-    // FLIP / flying-element anchor. It used to be written inline by whichever
-    // renderer remembered to, which is why four of the eight had it and four
-    // did not; deriving it here means an element that can be animated or
-    // selected always carries it (#189).
     attrs['data-element-id'] = String(ref.id);
   }
   if (ref.notation !== undefined) attrs['data-bs-el-notation'] = String(ref.notation);
@@ -659,32 +596,25 @@ export function anchorAttrs(ref: ElementRef, type: string = 'unknown'): Record<s
   return attrs;
 }
 
-/** The attributes {@link anchorAttrs} writes an identity into, which {@link anchoredRefsIn} reads back. */
 export const ANCHOR_ATTRIBUTES = ['data-bs-el-id', 'data-bs-el-notation', 'data-bs-el-name'];
 
-/** Matches a node {@link anchorAttrs} anchored. */
 export const ANCHOR_SELECTOR = ANCHOR_ATTRIBUTES.map((name) => `[${name}]`).join(', ');
 
-/** The identity {@link anchorAttrs} wrote onto `node`. */
 export function anchoredRef(node: Element): ElementRef {
   const [id, notation, name] = ANCHOR_ATTRIBUTES.map((attribute) => node.getAttribute(attribute) ?? undefined);
   return { id: id === undefined ? undefined : Number(id), notation, name };
 }
 
-/** The identity of every node under `container` that {@link anchorAttrs} anchored: what the board draws (#1589). */
 export function anchoredRefsIn(container: ParentNode): ElementRef[] {
   return Array.from(container.querySelectorAll(ANCHOR_SELECTOR), anchoredRef);
 }
 
-/** The attribute {@link candidateAttrs} marks a candidate with. */
 export const CANDIDATE_ATTRIBUTE = 'data-bs-candidate';
 
-/** The identity of every node under `container` that {@link candidateAttrs} marks: what the board offers (#1644). */
 export function offeredRefsIn(container: ParentNode): ElementRef[] {
   return Array.from(container.querySelectorAll(`[${CANDIDATE_ATTRIBUTE}]`), anchoredRef);
 }
 
-/** The attribute {@link pickSurfaceAttrs} names a pick in. */
 export const PICK_SURFACE_ATTRIBUTE = 'data-bs-pick-surface';
 
 /**
@@ -700,7 +630,6 @@ export function pickSurfaceAttrs(pickName: string | null): Record<string, string
   return pickName === null ? {} : { [PICK_SURFACE_ATTRIBUTE]: pickName };
 }
 
-/** Every pick name a node under `container` carries in {@link pickSurfaceAttrs}. */
 export function pickSurfacesIn(container: ParentNode): string[] {
   return Array.from(container.querySelectorAll(`[${PICK_SURFACE_ATTRIBUTE}]`), (node) => node.getAttribute(PICK_SURFACE_ATTRIBUTE)!);
 }

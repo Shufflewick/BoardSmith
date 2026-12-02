@@ -1,59 +1,8 @@
-/**
- * The game UI registry — the single source of truth for which UIs a game has
- * and which one it ships.
- *
- * A game declares every board it owns in ONE file (`src/ui/uis.ts`):
- *
- * ```ts
- * import { defineGameUIs, defaultUI, devUI } from 'boardsmith/ui';
- * import HeirloomTable from './heirloom/HeirloomTable.vue';
- *
- * export default defineGameUIs({
- *   Heirloom: defaultUI(HeirloomTable),
- *   Classic:  devUI(() => import('./components/CribbageBoard.vue')),
- * });
- * ```
- *
- * A game that wants a different board on a phone adds ONE `phoneUI(Board)`
- * entry (#1610). It ships beside the default and renders at the compact size
- * only; without one, the default is the single responsive board everywhere.
- *
- * Two guarantees follow from this shape, and both are the reason it looks the
- * way it does:
- *
- * 1. EXACTLY ONE DEFAULT, PROVEN BY THE COMPILER. `defaultUI()` returns a
- *    branded type and `defineGameUIs` rejects a registry with zero or two of
- *    them at compile time (see `ExactlyOneDefault`). There is no `default:
- *    'Name'` field to fall out of sync with the entries, because the entry
- *    itself carries the fact.
- *
- * 2. DEV-ONLY UIs COST NOTHING IN PRODUCTION. `devUI()` puts its `import()`
- *    inside a branch on `import.meta.env.DEV`, which every Vite production
- *    build constant-folds to `false`. Rollup then drops the dead branch, the
- *    dynamic import goes with it, and the component's module — its JS, its
- *    compiled `<style>` CSS, and any assets it references — never enters the
- *    graph at all. This is ELIMINATION BY ABSENCE, not by inference.
- *
- *    The disposition MUST be the branch itself. A data-driven flag (say, a
- *    `ships: [...]` list read at runtime) cannot do this: Rollup can't evaluate
- *    it, so it must assume every `import()` is reachable and emits a chunk for
- *    each. Measured on cribbage: marker form ships 983,068 bytes, list form
- *    ships 1,023,013 — the whole alternate UI, as a chunk no player ever loads.
- *    If you are tempted to make this more declarative, that is the cost.
- *
- * Naming is deliberate too: `devUI` is the short, reflexive word, so the path
- * of least resistance is the one that keeps the bundle small. Shipping an extra
- * UI should be the thing you have to spell out.
- */
+// devUI must branch on import.meta.env.DEV inline: Rollup drops that branch's import(), but a runtime flag ships every UI's chunk.
 import { defineAsyncComponent, type Component } from 'vue';
 import type { FormFactor } from './composables/useLayoutSize.js';
 
-/**
- * Brand carried only by `defaultUI()` results. Type-only — it never exists at
- * runtime, so it cannot be forged by hand-writing an object literal.
- */
 declare const DEFAULT_UI_BRAND: unique symbol;
-/** Brand carried only by `phoneUI()` results, for the same reason. */
 declare const PHONE_UI_BRAND: unique symbol;
 
 /** A UI a game can render. `component` is null when the UI was eliminated from this build. */
@@ -213,16 +162,11 @@ export function defineGameUIs<T extends Record<string, GameUIEntry>>(
   const phoneNames = names.filter((name) => isPhone(entries[name]));
   const defaultNames = names.filter((name) => !entries[name].devOnly && !isPhone(entries[name]));
 
-  // The compiler already rejects these, but a game can reach here from untyped
-  // JS or a stale build. Fail loudly in dev, where the author can act on it —
-  // NEVER throw in production, where the person who sees it is a player who
-  // cannot fix it. `boardsmith validate` catches it before publish.
+  // Fail loudly only in dev: in production the person who sees the error is a player who cannot fix it.
   if (import.meta.env.DEV) refuseMalformed(names, defaultNames, phoneNames);
 
   return {
     names,
-    // In the degraded non-dev case above, fall back to the first declared UI
-    // that is not the phone's, so a desktop never gets a phone board.
     defaultName: defaultNames[0] ?? names.find((name) => !isPhone(entries[name])) ?? names[0] ?? '',
     phoneName: phoneNames[0] ?? null,
     entries,
@@ -250,19 +194,8 @@ function isPhone(entry: GameUIEntry): boolean {
   return (entry as Partial<PhoneGameUIEntry>).phone === true;
 }
 
-/** The name of the auto-UI entry the table shell adds under `boardsmith dev`. */
 const AUTO_UI_NAME = 'Auto';
 
-/**
- * The registry `GameShell` renders from: the game's own, plus a dev-only `Auto`
- * entry for the auto-UI (#525), so no game has to list it.
- *
- * Under a production build this returns the game's registry unchanged. The
- * branch reads `import.meta.env.DEV` inline for the same reason `devUI()` does:
- * a production build folds it to `false`, and the auto-UI's `import()` -- its
- * JS and its CSS -- never enters the graph. A game whose registry already names
- * an entry `Auto` (an auto-UI game whose default IS the auto-UI) keeps its own.
- */
 export function withDevAutoUI(registry: GameUIRegistry): GameUIRegistry {
   if (!import.meta.env.DEV || AUTO_UI_NAME in registry.entries) return registry;
   return {
@@ -275,16 +208,6 @@ export function withDevAutoUI(registry: GameUIRegistry): GameUIRegistry {
   };
 }
 
-/**
- * The UIs a dev switcher may offer: the default first, because the dev host
- * selects the first offer and the default is what ships, then the rest in
- * declared order.
- *
- * In a production build every devUI entry has a `null` component, so
- * listing only the resolvable ones keeps the switcher honest if it is ever
- * shown outside dev. Only the table shell has a switcher; a world renders what
- * ships (#896).
- */
 export function devUiNames(registry: GameUIRegistry): string[] {
   const isDefault = (name: string): number => Number(name === registry.defaultName);
   return registry.names
@@ -292,15 +215,6 @@ export function devUiNames(registry: GameUIRegistry): string[] {
     .sort((a, b) => isDefault(b) - isDefault(a));
 }
 
-/**
- * The board to render: the dev switcher's selection when there is one, else
- * what ships, which is the phone UI at the compact size when the game has one
- * and the default otherwise. The dev host always selects a name, so choosing
- * the default means what ships; a phone UI previews at every size by name.
- *
- * `null` only when the default entry resolved to no component — a broken
- * `uis.ts`. The table shell names that fix rather than rendering blank.
- */
 export function resolveUiComponent(
   registry: GameUIRegistry,
   selectedName: string,

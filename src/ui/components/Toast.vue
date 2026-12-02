@@ -8,9 +8,6 @@ const { toasts, dismiss } = useToast();
   <Teleport to="body">
     <div class="toast-container">
       <TransitionGroup name="toast">
-        <!-- role=alert for errors (assertive); role=status for all other types (polite).
-             Body-click dismissal is intentionally removed — only the dismiss button
-             should dismiss, giving keyboard and AT users a predictable interaction. -->
         <div
           v-for="toast in toasts"
           :key="toast.id"
@@ -37,9 +34,7 @@ const { toasts, dismiss } = useToast();
   /* Teleported out of the shell root, so it does not inherit the shell's font (#451). */
   font-family: var(--bsg-font);
   position: fixed;
-  /* Clear of the host's safe areas (#1611). */
   bottom: calc(20px + var(--bsg-safe-bottom));
-  /* Spans the viewport less a margin, so a long message wraps on a phone instead of running off it. */
   left: calc(16px + var(--bsg-safe-left));
   right: calc(16px + var(--bsg-safe-right));
   z-index: 9999;
@@ -62,7 +57,6 @@ const { toasts, dismiss } = useToast();
 }
 
 .toast-dismiss {
-  /* Keyboard-accessible dismiss target — minimum 44px touch/click surface */
   min-width: 44px;
   min-height: 44px;
   display: flex;
@@ -107,7 +101,6 @@ const { toasts, dismiss } = useToast();
   color: var(--bsg-accent-ink);
 }
 
-/* Transition animations */
 .toast-enter-active {
   transition: all 0.3s ease-out;
 }

@@ -1,8 +1,4 @@
 <script setup lang="ts">
-/**
- * The game's own commands (#1448) as controls menu items. Their style comes
- * from ControlsMenu, which closes the menu before running one.
- */
 import type { MenuCommand } from '../composables/menuCommands.js';
 
 defineProps<{ commands: readonly MenuCommand[] }>();

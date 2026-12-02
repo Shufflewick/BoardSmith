@@ -1,15 +1,4 @@
 <script setup lang="ts">
-/**
- * ElementRenderer — Registry-dispatch wrapper component.
- *
- * Resolves the highest-priority registered renderer for the given element
- * and renders it via `<component :is="...">`. When resolveRenderer returns
- * null (registry empty or no entry matches), nothing is rendered.
- *
- * Note: Built-in renderer registration (plan 93-06) guarantees a match at
- * runtime. No fallback render here — null means "no renderer registered yet,"
- * which is intentional during the renderer rebuild phase.
- */
 
 import { computed, provide } from 'vue';
 import { resolveRenderer } from '../renderer-registry.js';
@@ -20,9 +9,7 @@ import PieceDetails from './PieceDetails.vue';
 
 const props = defineProps<{
   element: GameElement;
-  /** The grid cell this element stands on, if any. */
   standsOn?: ElementRef;
-  /** The row has room to name a built-in piece in full and list its attributes beside it (#1628). */
   details?: boolean;
 }>();
 
@@ -44,7 +31,6 @@ const showsDetails = computed(() => props.details && rendererComponent.value ===
     :is="rendererComponent"
     :element="element"
   />
-  <!-- null = registry empty or no match; built-in registration (93-06) guarantees a match at runtime -->
 </template>
 
 <style scoped>

@@ -1,24 +1,3 @@
-/**
- * WHAT A BOARD COMPONENT RECEIVES, AS ONE TYPE A GAME CAN IMPORT (#516).
- *
- * A board is the component a game names in `defineGameUIs()`. `GameShell`
- * mounts it for a table and `WorldShell` for a world, and each shell builds the
- * object it binds with the function below for its kind, so a shell's template
- * cannot drift from the type a board declares:
- *
- * ```vue
- * <script setup lang="ts">
- * import type { TableBoardProps } from 'boardsmith/ui';
- * const props = defineProps<TableBoardProps>();
- * </script>
- * ```
- *
- * A board that renders in both declares {@link BoardBaseProps}. A board may
- * declare a subset with `Pick<TableBoardProps, ...>`; anything it leaves out
- * falls through onto its root element as an attribute.
- *
- * @module
- */
 import type { GameState, PublicFlowState } from '../client/types.js';
 import type { GameRootView } from './types.js';
 import type { GameContextPlayer } from './composables/useGameContext.js';
@@ -90,7 +69,6 @@ export interface WorldBoardProps extends BoardBaseProps {
   phase: WorldPhase;
 }
 
-/** What a table's shell knows that its seat does not. */
 interface TableShellBoardInput {
   state: DisplayedGameState | null;
   players: GameContextPlayer[];
@@ -102,11 +80,6 @@ interface TableShellBoardInput {
   setBoardPrompt: (prompt: string | null) => void;
 }
 
-/**
- * The object `GameShell` binds onto a table's board. Every actionability signal
- * is the seat's gated value, the same instance the chrome and the Action Panel
- * are handed, so the board cannot offer what the panel withholds.
- */
 export function tableBoardProps(seat: TableSeat, layout: LayoutSize, shell: TableShellBoardInput): TableBoardProps {
   return {
     gameView: shell.gameView,
@@ -127,7 +100,6 @@ export function tableBoardProps(seat: TableSeat, layout: LayoutSize, shell: Tabl
   };
 }
 
-/** The object `WorldShell` binds onto a world's board. */
 export function worldBoardProps(
   seat: WorldSeat,
   layout: LayoutSize,

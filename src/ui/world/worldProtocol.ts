@@ -1,31 +1,4 @@
-/**
- * THE WIRE BETWEEN A HOST PAGE AND A BUNDLE'S WORLD UI (ShufflewickPub #128).
- *
- * A resident world is not a table, and this file exists because trying to
- * pretend otherwise does not survive contact with either side.
- *
- * `GameShell` speaks the TABLE protocol: `{source:'shufflewick', type:'init'}`
- * then `{type:'game_state', view:{flowState, state}}`, where `state` is a full
- * `PlayerGameState` -- `isMyTurn`, `availableActions`, `actionMetadata`, a flow
- * boundary key stamped on every outbound op. A world has none of those and must
- * not invent them: its verbs are COMMANDS declared by the bundle's `world`
- * block, its projection is `{state, phase}` computed from the
- * partitions a seat can see, and it runs no flow at all. Feeding a world's view
- * into `GameShell` would mean fabricating a turn, a flow position and an action
- * table -- a lie the auto-UI would then render as buttons the world refuses.
- *
- * So a world UI is a SECOND ENTRY POINT in a bundle (`world.html`), mounting
- * `WorldShell` rather than `GameShell`, and these are the messages it speaks.
- *
- * ## Why the `source` strings differ from the table protocol's
- *
- * `GameShell` acts on any `{source:'shufflewick'}` message it recognises. If a
- * world host and a table shell were ever paired by mistake, a shared source
- * would let each one half-consume the other's frames -- a seat set from an
- * `init` that means something else, a `game_state` dropped silently. Distinct
- * sources make a wrong pairing INERT, and `WorldShell` says so out loud after
- * `WORLD_HELLO_TIMEOUT_MS` rather than sitting blank forever.
- */
+// Sources differ from the table protocol's so a world host paired with a table shell by mistake is inert, not half-consumed.
 
 import type { WorldActionOffer } from '../../world/contract.js';
 import type { WorldOrder } from '../../world/orders.js';
@@ -36,17 +9,9 @@ export const WORLD_HOST_SOURCE = 'shufflewick-world';
 /** What the world UI stamps on everything it sends back out. */
 export const WORLD_UI_SOURCE = 'shufflewick-world-ui';
 
-/**
- * How long the shell waits to hear ANYTHING from the host before it says so.
- *
- * A world UI that has been told nothing is indistinguishable from an empty
- * world, which is the exact confusion `world.view` was added to end
- * (ShufflewickPub #95). Twenty seconds is generous: the first frame waits on a
- * Durable Object waking and hydrating its partitions.
- */
+// Twenty seconds because the first frame waits on a Durable Object waking and hydrating its partitions.
 export const WORLD_HELLO_TIMEOUT_MS = 20_000;
 
-/** How long one command waits for its own answer before it is failed. */
 export const WORLD_COMMAND_TIMEOUT_MS = 20_000;
 
 /**
@@ -64,14 +29,6 @@ export const WORLD_COMMAND_TIMEOUT_MS = 20_000;
  */
 export const WORLD_NARRATION_KEPT = 200;
 
-/**
- * WHAT ONE ACTION LOOKS LIKE TO A SEAT.
- *
- * RE-EXPORTED, not redeclared: `src/world/contract.ts` is where the engine's
- * own answer is typed, and a second declaration of the same shape on the wire
- * side is a shape that can drift from the thing producing it. The prose about
- * why an offer carries its candidates lives with the engine that fills them in.
- */
 export type { WorldActionOffer } from '../../world/contract.js';
 
 /**

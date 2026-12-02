@@ -1,10 +1,3 @@
-/**
- * Type definitions for useActionController composable.
- *
- * These types define the public API for action handling in BoardSmith UIs.
- * They are used by both the action controller and consuming components.
- */
-
 import type { Ref, ComputedRef } from 'vue';
 import type { GameViewElement } from '../types.js';
 import type { UseAnimationEventsReturn } from './useAnimationEvents.js';
@@ -14,19 +7,6 @@ import type { SubjectEntry, SubjectIndex } from '../../engine/action/subject-ind
 import type { MultiSelectBounds, OrderedListBounds, SubjectRef } from '../../types/protocol.js';
 
 
-// THE PICK SHAPE IS OWNED BY ../../types/protocol.js (#251).
-//
-// ElementRef, RefWithRole, ChoiceWithRefs, PickMetadata and ActionMetadata were
-// all restated here (and again in session/types.ts, and again in ui/types.ts), so
-// #249's `orderedList` was three edits with nothing forcing the third and the
-// audit reported the leftovers as a 79-line unaccepted clone group. They are
-// re-exported rather than redeclared.
-//
-// The one thing this layer genuinely adds is `ValidElement.element`, expressed
-// below as an EXTENSION of the wire type and bound into the pick shape through
-// its `TElement` parameter.
-// Imported locally (so the shapes are usable as types in this module) AND
-// re-exported, keeping the protocol layer as the single source of truth.
 import type {
   ElementRef,
   RefWithRole,
@@ -148,10 +128,6 @@ export interface ActionQuoteResult {
   lines?: readonly string[] | null;
   error?: string;
 }
-
-// ============================================
-// Action State Snapshot Types (Pit of Success)
-// ============================================
 
 /** A multiSelect or ordered-list pick's in-progress answer: see `multiSelectDraft`. */
 export interface MultiSelectDraft {
@@ -390,7 +366,6 @@ export interface StartOptions {
 }
 
 export interface UseActionControllerReturn {
-  // === State ===
   /** Currently active action name */
   currentAction: Ref<string | null>;
   /** Args collected so far for current action (read-only; use fill/start/clear to change) */
@@ -495,7 +470,6 @@ export interface UseActionControllerReturn {
    */
   lastActionResult: ComputedRef<ResolvedAction | null>;
 
-  // === High-level Methods ===
   /**
    * Execute an action with all args at once.
    * - Validates args against action's selections
@@ -504,24 +478,6 @@ export interface UseActionControllerReturn {
    */
   execute: (actionName: string, args?: Record<string, unknown>) => Promise<ControllerActionResult>;
 
-  // === Step-by-step Methods (wizard mode) ===
-  /**
-   * Start an action's selection flow (async - fetches choices from server).
-   *
-   * @param actionName - The action to start
-   * @param options - Optional configuration:
-   *   - `args`: Initial args to fill immediately (for first selection)
-   *   - `prefill`: Args to auto-fill when their selection becomes active (for later selections)
-   *
-   * @example
-   * ```typescript
-   * // Start 'move' action, auto-fill 'destination' when we reach that selection
-   * await actionController.start('move', {
-   *   prefill: { destination: roomId }
-   * });
-   * // User selects crew, then destination auto-fills with roomId
-   * ```
-   */
   /**
    * Begin wizard mode for an action. With every pick in `args` the action runs at once and
    * this resolves to the server's answer, as `execute` does. Otherwise the resolved
@@ -542,7 +498,6 @@ export interface UseActionControllerReturn {
   /** Cancel the current action */
   cancel: () => void;
 
-  // === Multi-select draft (shared in-progress selection) ===
   /**
    * In-progress multiSelect "draft" — the shared source of truth for an accumulating
    * multiSelect selection, observed by both the auto ActionPanel and custom UIs so
@@ -553,7 +508,6 @@ export interface UseActionControllerReturn {
    */
   multiSelectDraft: Ref<MultiSelectDraft | null>;
 
-  // === Editor draft (shared in-progress typed value) ===
   /**
    * What the player has entered into the current number or text editor and not
    * yet submitted, or `null` when they have entered nothing.
@@ -578,7 +532,6 @@ export interface UseActionControllerReturn {
    */
   setPickDraft: (value: string | number | null) => void;
 
-  // === The draft's quote (#248) ===
   /**
    * WHAT THE GAME SAYS THE DRAFT ON SCREEN WOULD COST, or `null`.
    *
@@ -618,7 +571,6 @@ export interface UseActionControllerReturn {
    */
   confirm: () => Promise<ControllerActionResult>;
 
-  // === The action list's open level ===
   /**
    * The group path the player has navigated to in the action hierarchy (#228),
    * or an empty array at the top level.
@@ -663,7 +615,6 @@ export interface UseActionControllerReturn {
   /** Whether the multiSelect draft for the given selection holds that `copy` of a value, or with no `copy`, any copy. */
   isMultiSelectSelected: (selectionName: string, value: unknown, copy?: number) => boolean;
 
-  // === Ordered, repeatable lists (#249) ===
   /**
    * Append one entry to the in-progress draft for an `orderedList` selection.
    *
@@ -686,7 +637,6 @@ export interface UseActionControllerReturn {
    */
   removeListEntry: (selectionName: string, index: number) => void;
 
-  // === Utility ===
   /** Get available choices for a pick (handles filterBy; a dependsOn pick's choices come from the server fetch) */
   getChoices: (pick: EnrichedPickMetadata) => ChoiceWithRefs[];
   /** Get valid elements for an element/elements pick from cache */
@@ -694,13 +644,11 @@ export interface UseActionControllerReturn {
   /** Get metadata for an action */
   getActionMetadata: (actionName: string) => EnrichedActionMetadata | undefined;
 
-  // === Snapshot API (Pit of Success) ===
   /** Frozen action state - contains metadata for followUp actions not in availableActions */
   actionSnapshot: Ref<ActionStateSnapshot | null>;
   /** Get a collected pick by name (value + display) */
   getCollectedPick: (name: string) => CollectedPick | undefined;
 
-  // === Hook Registration (for GameShell users) ===
   /**
    * Add a hook that runs just before an action is auto-executed.
    * Use this to capture element positions for animations: GameShell creates
@@ -750,7 +698,6 @@ export interface UseActionControllerReturn {
    */
   onAfterAutoExecute: (listener: AfterAutoExecuteListener) => () => void;
 
-  // === Animation Gating ===
   /**
    * Whether animations are currently pending/playing.
    * True when animationEvents.isAnimating is true.

@@ -1,26 +1,8 @@
 <script setup lang="ts">
-/**
- * THE DEBUG PANEL'S MODAL (#157).
- *
- * Two dialogs -- rewind confirmation and card transfer -- each hand-built the
- * same overlay, header, close button, body and footer against rules in the
- * panel's shared stylesheet. They live in different tabs, so the split would
- * have had to copy ~110 lines of CSS into both.
- *
- * The dialogs are in-panel rather than native browser ones on purpose: a native
- * confirmation inside an iframe is refused or suppressed by the host (sandboxed
- * iframes, Chrome's suppress-dialogs box), which turns a guarded destructive
- * action into a silent no-op.
- *
- * Class names are preserved: the panel's own tests address `.debug-dialog` and
- * its parts.
- */
+// In-panel, not native: a native confirm in an iframe is refused or suppressed, turning a destructive guard into a no-op.
 defineProps<{
-  /** Accessible title, rendered in the header. */
   title: string;
-  /** Set when the dialog is a confirmation, so AT announces it as modal. */
   modal?: boolean;
-  /** What the close button and the backdrop mean. */
   closeLabel?: string;
 }>();
 
@@ -111,7 +93,6 @@ const emit = defineEmits<{ close: [] }>();
   gap: 16px;
 }
 
-/* Confirmation copy (the rewind dialog): the body's own gap does the spacing. */
 .debug-dialog-body :deep(p) {
   margin: 0;
   font-size: 13px;

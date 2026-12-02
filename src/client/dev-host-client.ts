@@ -1,19 +1,6 @@
-/**
- * Node-capable protocol client for `boardsmith dev`'s multiplayer WebSocket
- * host (DRIVE-02). It speaks the dev host's own wire protocol (`hello`/`join`/
- * `server_request`/`getState`/`getLobby`/`debugToggle`/`uiSwitch`, see
- * `multiplayer-host.ts`).
- *
- * Lets a scripted agent drive `boardsmith dev` end-to-end from Node without a
- * browser: connect, take a seat, read state, perform actions, and exercise
- * dev-only affordances (debug panel toggle, UI switcher) — the acceptance
- * proof for the whole "scriptable dev host" phase.
- */
-
 import { applyViewPatch, type ViewPatch } from '../session/view-patch.js';
 import type { HostOutbound, LobbySeat } from '../cli/dev-host/multiplayer-host.js';
 
-/** Default timeout for requestId-correlated requests. */
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 /** One seat's lobby info, exactly the host's `LobbySeat`. */
@@ -137,10 +124,7 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
       { once: true },
     );
   });
-  // Prevent an unhandled-rejection crash for callers who rely on send()'s
-  // synchronous not-open guard instead of awaiting/catching `opened` directly
-  // (Node marks a promise "handled" once ANY handler is attached, regardless
-  // of how many — external callers can still await/catch the same promise).
+  // Node marks a promise handled once any handler is attached, so this stops an unhandled rejection for callers relying on send()'s guard.
   opened.catch(() => {});
 
   socket.addEventListener(
@@ -156,7 +140,6 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
     { once: true },
   );
 
-  /** The whole view of the last `game_state` this connection got: its own copy, so a listener that edits `msg.view` cannot move the next patch's base. */
   let lastView: unknown;
 
   socket.addEventListener('message', (event: MessageEvent) => {
@@ -164,10 +147,6 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
     try {
       msg = JSON.parse(String(event.data));
     } catch (error) {
-      // #43: dropping this in silence hid the bug in the tool built to surface
-      // bugs. A pending request tied to the frame then died as a generic
-      // timeout pointing nowhere near the cause. The frame IS the bug report,
-      // so say so before dropping it.
       const raw = String(event.data);
       console.error(
         `createDevHostClient: dropping a malformed dev-host frame — it is not valid JSON. ` +
@@ -179,7 +158,6 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
     }
     if (msg.type === 'game_state' && !wholeView(msg)) return;
     settlePending(msg);
-    // #741: a throwing listener must not stop the other listeners or escape into the socket's event loop.
     for (const listener of listeners) {
       try {
         listener(msg);
@@ -192,11 +170,6 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
     }
   });
 
-  /**
-   * Give a `game_state` its whole view, as the host pushes a patch against the
-   * one this connection holds (#1616). False drops it: the connection does not
-   * hold the patch's base, so it asks the host for the whole view instead.
-   */
   function wholeView(msg: DevHostInboundMessage): boolean {
     if (msg.patch === undefined) {
       lastView = structuredClone(msg.view);
@@ -231,8 +204,7 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
     entry.resolve(msg);
   }
 
-  // The host drops anything a connection sends before `hello` (#422), so a
-  // request sent earlier could only ever time out. Refused here instead.
+  // The host drops anything sent before hello (#422), so an earlier request could only ever time out.
   let saidHello = false;
 
   function send(message: Record<string, unknown>): void {
@@ -277,13 +249,6 @@ export function createDevHostClient(url: string, opts: DevHostClientOptions = {}
     return `${prefix}-${++requestIdCounter}-${Date.now()}`;
   }
 
-  /**
-   * Minimal runtime shape guard (WR-01): a correlated reply that isn't
-   * `'error'` (already rejected before this is reached, see the message
-   * listener) must still be the EXPECTED reply type before its fields are
-   * trusted — a malformed or version-skewed host response should fail loud
-   * with an actionable message, not silently produce garbage typed as valid.
-   */
   function expectType(msg: DevHostInboundMessage, expected: string): void {
     if (msg.type !== expected) {
       throw new Error(

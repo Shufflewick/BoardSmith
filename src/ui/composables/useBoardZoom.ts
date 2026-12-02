@@ -1,31 +1,13 @@
-/**
- * useBoardZoom — the player's board magnifier (#1608).
- *
- * The board is never zoomed to fit: the auto-UI's cells, pieces and cards size
- * from the board region's width, down to the `--bsg-tap-min` floor, and the
- * region scrolls when a board cannot fit at that floor. The zoom only magnifies,
- * from 100% to 200%, and only when the player asks. PlayShell applies it as a
- * `transform: scale`, so every browser reports the magnified boxes from
- * `getBoundingClientRect` and hit-tests them the same way.
- *
- * On a touch screen the player also pinches and pans inside the board region
- * (#1609). The region is `touch-action: none`, because iOS will not let a page
- * turn its own pinch off, so one finger or a pen pans it here too. A press on
- * an element that handles its own touch (a draggable's `touch-action`, a form
- * control) is that element's, and a press that never moves is a tap.
- */
+// The region is touch-action none because iOS will not let a page turn its own pinch off, so pinch and pan are handled here.
 import { nextTick, ref, watch, type Ref } from 'vue';
 import { provideBoardZoom } from './boardRegionPin.js';
 import { DRAG_THRESHOLD } from './pointerDrag.js';
 
-/** The slider's range: a magnifier, never below the size the board reflows to. */
 export const ZOOM_MIN = 1;
 export const ZOOM_MAX = 2;
 
 export interface BoardZoomElements {
-  /** The scrolling board region the fingers pinch and pan. */
   regionEl: Readonly<Ref<HTMLElement | null>>;
-  /** The scaled board inside it, scaled from its top-left corner. */
   boardEl: Readonly<Ref<HTMLElement | null>>;
 }
 
@@ -33,12 +15,10 @@ export function useBoardZoom({ regionEl, boardEl }: BoardZoomElements) {
   const zoomLevel = ref(1);
   provideBoardZoom(zoomLevel);
 
-  /** The slider's value, kept inside its range. */
   function setZoom(value: number) {
     zoomLevel.value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
   }
 
-  /** Back to 100%. */
   function resetZoom() {
     zoomLevel.value = 1;
   }
@@ -47,12 +27,10 @@ export function useBoardZoom({ regionEl, boardEl }: BoardZoomElements) {
     if (!region) return;
     const win = region.ownerDocument.defaultView!;
     const fingers = new Map<number, { x: number; y: number }>();
-    /** Presses an element inside the region handles itself: while one is down, no finger pans or pinches. */
     const theirs = new Set<number>();
-    /** Where the fingers were, the zoom and scroll, and the board's corner when the current set of fingers came down. */
     let start: { x: number; y: number; spread: number; zoom: number; left: number; top: number; cornerX: number; cornerY: number } | null = null;
     let moved = false;
-    /** A pan ended: the click the browser may still send for it is the pan's, not a choice. */
+    // The browser may still send a click for a finished pan; it is the pan's, not a choice.
     let swallowClick = false;
 
     const span = () => {
@@ -72,7 +50,6 @@ export function useBoardZoom({ regionEl, boardEl }: BoardZoomElements) {
 
     const down = (e: PointerEvent) => {
       swallowClick = false;
-      // A mouse has the scrollbars and the wheel.
       if (e.pointerType === 'mouse') return;
       if (handlesItsOwnTouch(e.target)) {
         theirs.add(e.pointerId);
@@ -92,7 +69,6 @@ export function useBoardZoom({ regionEl, boardEl }: BoardZoomElements) {
       moved = true;
       const from = start;
       if (fingers.size === 2 && from.spread > 0) setZoom(from.zoom * (now.spread / from.spread));
-      // The board point that was under the fingers' centre stays under it, once the new zoom has laid the region out.
       const ratio = zoomLevel.value / from.zoom;
       void nextTick(() => region.scrollTo(
         from.left + (from.x - from.cornerX) * ratio + from.cornerX - now.x,

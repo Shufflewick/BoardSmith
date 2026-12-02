@@ -1,45 +1,20 @@
-/**
- * BoardSmith Drag-and-Drop Styles
- *
- * CSS classes applied by useDragDrop's pit-of-success helpers:
- * - .bs-draggable: Element can be dragged (condition passes)
- * - .bs-dragging: Element is currently being dragged
- * - .bs-drop-target: Element is a valid drop target for current drag
- * - .bs-drop-hover: A dragged element is hovering over this drop target
- *
- * Customization:
- * Override CSS variables via applyTheme() — token defaults are registered in theme.ts:
- *
- *   applyTheme({
- *     '--bsg-draggable-cursor': 'grab',
- *     '--bsg-dragging-opacity': '0.5',
- *     '--bsg-droptarget': 'color-mix(in srgb, var(--bsg-accent) 12%, transparent)',
- *     '--bsg-droptarget-hover': 'color-mix(in srgb, var(--bsg-accent) 24%, transparent)',
- *     '--bsg-droptarget-hover-scale': '1.02',
- *   });
- */
-
-/* Draggable element - ready to be dragged */
 .bs-draggable {
   cursor: var(--bsg-draggable-cursor);
   transition: var(--bsg-drag-transition);
 }
 
-/* Element currently being dragged */
 .bs-dragging {
   opacity: var(--bsg-dragging-opacity);
   transform: scale(var(--bsg-dragging-scale));
   cursor: var(--bsg-dragging-cursor);
 }
 
-/* Valid drop target for current drag operation */
 .bs-drop-target {
   background-color: var(--bsg-droptarget);
   border-color: var(--bsg-droptarget-border);
   box-shadow: var(--bsg-droptarget-shadow);
 }
 
-/* Drop target being hovered by a dragged element */
 .bs-drop-hover {
   background-color: var(--bsg-droptarget-hover);
   border-color: var(--bsg-droptarget-hover-border);
@@ -47,7 +22,6 @@
   transform: scale(var(--bsg-droptarget-hover-scale));
 }
 
-/* Accessibility: Reduce motion for users who prefer it */
 .bs-reduce-motion .bs-draggable,
 .bs-reduce-motion .bs-dragging,
 .bs-reduce-motion .bs-drop-target,

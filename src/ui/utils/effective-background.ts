@@ -1,16 +1,8 @@
-/**
- * The colour a reader sees behind an element: its own background and its
- * ancestors', composited the way the browser draws them, down to the first
- * opaque one. Used to judge whether text in a seat colour reads where it sits
- * (#1733), since the theme, a game's theme.css and a host's overrides all decide
- * that background at run time.
- */
 import { composite, type Rgb, type Rgba } from './color-contrast.js';
 
 const COMPUTED_RGB = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/;
 const COMPUTED_SRGB = /^color\(srgb ([\d.e+-]+) ([\d.e+-]+) ([\d.e+-]+)(?: \/ ([\d.]+))?\)$/;
 
-/** A computed `background-color`: `rgb()`/`rgba()`, or `color(srgb ...)`, which a `color-mix()` computes to. */
 function parseComputed(value: string): Rgba {
   const rgb = value.match(COMPUTED_RGB);
   if (rgb) return { r: +rgb[1], g: +rgb[2], b: +rgb[3], a: rgb[4] === undefined ? 1 : +rgb[4] };
@@ -22,13 +14,6 @@ function parseComputed(value: string): Rgba {
   );
 }
 
-/**
- * The opaque colour drawn behind `el`.
- *
- * @throws {Error} when nothing behind `el` is opaque, a layer paints an image or
- *   gradient, or a layer is in a colour space this cannot read: each way the
- *   contrast cannot be judged.
- */
 export function effectiveBackground(el: Element): Rgb {
   const layers: Rgba[] = [];
   for (let node: Element | null = el; node; node = node.parentElement) {

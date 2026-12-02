@@ -1,20 +1,7 @@
 <script setup lang="ts">
-/**
- * DoneButton - Reusable confirmation button for ActionPanel
- *
- * Used for:
- * - Multi-select confirmation
- * - Number input submission
- * - Text input submission
- *
- * Disabling requires a reason (`disabledReason`), which the player reads on
- * hover, focus, or tap — "Pick 2 more to continue." rather than a dead grey
- * button. See `../../directives/vDisabledReason.ts` for the contract.
- */
 import { vDisabledReason, type DisabledReason } from '../../directives/vDisabledReason.js';
 
 const props = defineProps<{
-  /** Why the button cannot be pressed yet, or `false`/omitted when it can. */
   disabledReason?: DisabledReason;
 }>();
 

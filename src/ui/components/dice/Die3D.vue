@@ -1,10 +1,4 @@
 <script setup lang="ts">
-/**
- * Die3D - Three.js polyhedral die component
- *
- * Renders realistic 3D dice using Three.js with chamfered geometry.
- * Supports d4, d6, d8, d10, d12, and d20 with smooth roll animations.
- */
 import { ref, computed, watch, onMounted, onUnmounted, inject, type PropType } from 'vue';
 import * as THREE from 'three';
 import {
@@ -21,8 +15,6 @@ import {
 import { dieAriaLabel } from './die-label.js';
 import { prefersReducedMotion } from '../../composables/reducedMotion.js';
 
-// Inject animation context from parent UI, or create a local fallback
-// Each UI tree should provide its own context so dice animate independently in each UI
 const injectedContext = inject<DieAnimationContext | null>(DIE_ANIMATION_CONTEXT_KEY, null);
 const localContext = createDieAnimationContext();
 const animationContext = injectedContext ?? localContext;
@@ -31,31 +23,19 @@ const animatedRollCounts = animationContext.animatedRollCounts;
 type DieSides = 4 | 6 | 8 | 10 | 12 | 20;
 
 const props = withDefaults(defineProps<{
-  /** Number of sides (4, 6, 8, 10, 12, or 20) */
   sides: DieSides;
-  /** Current face value */
   value: number;
-  /** Die color (CSS color string) */
   color?: string;
-  /** Size in pixels */
   size?: number;
-  /** Roll counter - animate when this changes */
   rollCount?: number;
-  /** Unique die ID for tracking animation state globally */
   dieId?: number | string;
-  /** Custom face labels (optional) */
   faceLabels?: string[];
-  /** Custom face images (optional) */
   faceImages?: string[];
 }>(), {
   size: 60,
   rollCount: 0,
 });
 
-/**
- * What this die shows, in words. The container carries it so the value reaches
- * assistive tech; the canvas and snapshot inside are decoration on top of it.
- */
 const ariaLabel = computed(() =>
   dieAriaLabel(props.sides, props.value, props.faceLabels),
 );
@@ -64,19 +44,18 @@ const emit = defineEmits<{
   click: [];
 }>();
 
-// Default colors for each die type
 const defaultColors: Record<DieSides, string> = {
-  4: '#4CAF50',   // Green
-  6: '#2196F3',   // Blue
-  8: '#9C27B0',   // Purple
-  10: '#FF9800',  // Orange
-  12: '#E91E63',  // Pink
-  20: '#F44336',  // Red
+  4: '#4CAF50',
+  6: '#2196F3',
+  8: '#9C27B0',
+  10: '#FF9800',
+  12: '#E91E63',
+  20: '#F44336',
 };
 
 const dieColor = computed(() => props.color || defaultColors[props.sides]);
 
-// Per-face Z-rotation corrections (calibrated empirically)
+// Calibrated empirically.
 const faceZCorrections: Record<string, number[]> = {
   d4: [-0.7850, -3.9266, -6.5446, -3.4030],
   d6: [1.5710, -10.9958, -3.1416, -1.5708, -3.1416, -3.1432],
@@ -86,7 +65,6 @@ const faceZCorrections: Record<string, number[]> = {
   d20: [-2.3562, -3.0543, -4.1015, 0.0000, -1.5708, -1.5708, -1.4835, -1.3090, -0.4363, -1.8326, 0.6981, 0.0873, -0.9599, -3.1416, -4.7997, -4.6251, -4.7124, -11.2574, -3.5779, -4.4506],
 };
 
-// Scale factors for consistent visual sizing
 const scaleFactors: Record<DieSides, number> = {
   4: 1.3,
   6: 1.0,
@@ -105,7 +83,6 @@ let materials: THREE.MeshPhongMaterial[] = [];
 let faceNormals: THREE.Vector3[] = [];
 let animationId: number | null = null;
 
-// Animation state
 let isAnimating = false;
 let animationStartTime = 0;
 const animationDuration = 800;
@@ -113,14 +90,11 @@ let startRotation = new THREE.Euler();
 let targetRotation = new THREE.Euler();
 let rollSpins = { x: 0, y: 0, z: 0 };
 
-// Snapshot state - to reduce WebGL context usage
 const snapshotDataUrl = ref<string | null>(null);
 const isShowingSnapshot = ref(false);
 let webglDisposed = false;
-// The 50ms wait after a scene is built; cleared on unmount so it never reaches a gone die.
 let sceneInitTimer: ReturnType<typeof setTimeout> | undefined;
 
-// Component instance ID for tracking queued renders (from shared module)
 const myComponentId = getNextComponentId();
 
 function queueRender(renderFn: () => void, componentId: number): QueuedRender {
@@ -144,7 +118,6 @@ function cancelComponentRenders(componentId: number) {
 
 let drainingQueue = false;
 
-/** Start queued renders while fewer than MAX_LIVE_DIE_CONTEXTS dice hold a WebGL context. */
 function processRenderQueue() {
   // A render that rebuilds its scene releases a context mid-call; the outer loop recounts.
   if (drainingQueue) return;
@@ -159,9 +132,6 @@ function processRenderQueue() {
   }
 }
 
-/**
- * Check if this die needs animation (new roll that hasn't been animated yet)
- */
 function shouldAnimateDie(dieId: string | number | undefined, rollCount: number): boolean {
   if (dieId === undefined || rollCount <= 0) return false;
   const lastAnimated = animatedRollCounts.get(dieId) ?? 0;
@@ -169,16 +139,12 @@ function shouldAnimateDie(dieId: string | number | undefined, rollCount: number)
   return needsAnimation;
 }
 
-/**
- * Mark a die's rollCount as animated
- */
 function markAnimated(dieId: string | number | undefined, rollCount: number) {
   if (dieId !== undefined) {
     animatedRollCounts.set(dieId, rollCount);
   }
 }
 
-// Geometry creation functions
 function calcTextureSize(approx: number): number {
   return Math.pow(2, Math.floor(Math.log(approx) / Math.log(2)));
 }
@@ -369,7 +335,6 @@ function createGeom(vertices: number[][], faces: number[][], radius: number, tab
   return result;
 }
 
-// Die geometry creators
 function createD4Geometry(radius: number) {
   const vertices = [[1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]];
   const faces = [[1, 0, 2, 1], [0, 1, 3, 2], [0, 3, 2, 3], [1, 2, 3, 4]];
@@ -558,7 +523,6 @@ function createDieMaterials(numFaces: number, color: string, textColor: string =
 
 function setFaceRotation(faceNumber: number): THREE.Euler {
   const dieType = `d${props.sides}`;
-  // A never-rolled die (value 0) rests on face 1, dimmed by the template.
   const normal = faceNormals[Math.max(faceNumber, 1) - 1];
 
   if (!normal) {
@@ -586,8 +550,6 @@ function setFaceRotation(faceNumber: number): THREE.Euler {
 function initScene() {
   if (!containerRef.value) return;
 
-  // Dispose any existing renderer before creating new one
-  // This prevents WebGL context exhaustion
   if (renderer) {
     disposeWebGL();
   }
@@ -599,13 +561,11 @@ function initScene() {
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   countDieContext(1);
   renderer.setSize(props.size, props.size);
-  // A 3x screen draws 2.25 times the pixels of 2x with no visible gain on a die.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   containerRef.value.appendChild(renderer.domElement);
 
-  // Lighting
   const ambient = new THREE.AmbientLight(0xffffff, 1.2);
   scene.add(ambient);
 
@@ -632,7 +592,6 @@ function initScene() {
 function createDieMesh() {
   if (!scene) return;
 
-  // Remove existing mesh
   if (mesh) {
     scene.remove(mesh);
     mesh.geometry.dispose();
@@ -661,7 +620,6 @@ function createDieMesh() {
   mesh = new THREE.Mesh(result.geometry, materials);
   scene.add(mesh);
 
-  // Set initial rotation
   const euler = setFaceRotation(props.value);
   mesh.rotation.copy(euler);
   targetRotation.copy(euler);
@@ -674,7 +632,6 @@ function animate() {
 
   if (isAnimating) {
     const elapsed = Date.now() - animationStartTime;
-    // With motion reduced the roll lands on its first frame.
     const progress = prefersReducedMotion.value ? 1 : Math.min(elapsed / animationDuration, 1);
     const eased = 1 - Math.pow(1 - progress, 3);
 
@@ -685,31 +642,22 @@ function animate() {
     if (progress >= 1) {
       isAnimating = false;
       mesh.rotation.copy(targetRotation);
-      // Capture snapshot and dispose WebGL after animation completes
       scheduleSnapshotAndDispose();
-      return; // Don't try to render after disposing
+      return;
     }
   }
 
   renderer.render(scene, camera);
 }
 
-/**
- * Capture the current canvas as a data URL snapshot and schedule WebGL disposal.
- * This reduces WebGL context usage - browsers limit active contexts.
- */
 function captureSnapshot(): string | null {
   if (!renderer) return null;
-  // Render one final frame to ensure the die is at final position
   if (scene && camera) {
     renderer.render(scene, camera);
   }
   return renderer.domElement.toDataURL('image/png');
 }
 
-/**
- * Dispose of WebGL resources to free up the context.
- */
 function disposeWebGL() {
   if (webglDisposed) return;
 
@@ -720,10 +668,7 @@ function disposeWebGL() {
 
   if (renderer) {
     renderer.dispose();
-    // dispose() frees GPU resources but does NOT release the WebGL context — the
-    // browser holds it until GC, so disposed dice accumulate contexts and trip
-    // the "too many active WebGL contexts" limit. forceContextLoss() releases the
-    // context immediately (via WEBGL_lose_context) so it's reclaimed now.
+    // dispose() does not release the WebGL context until GC; forceContextLoss() frees it now, before dice hit the browser's context limit.
     renderer.forceContextLoss();
     if (containerRef.value && renderer.domElement.parentNode === containerRef.value) {
       containerRef.value.removeChild(renderer.domElement);
@@ -748,10 +693,6 @@ function disposeWebGL() {
   processRenderQueue();
 }
 
-/**
- * Capture snapshot and dispose WebGL synchronously.
- * Synchronous disposal prevents WebGL context exhaustion.
- */
 function scheduleSnapshotAndDispose() {
   const snapshot = captureSnapshot();
   if (snapshot) {
@@ -763,25 +704,17 @@ function scheduleSnapshotAndDispose() {
 
 let rebuildQueued = false;
 
-/**
- * Regenerate snapshot with the current props without keeping WebGL active.
- * Creates WebGL context, renders, snapshots, then disposes immediately.
- * Queued to avoid creating too many WebGL contexts at once.
- */
 function regenerateSnapshot() {
   // The queued rebuild reads props when it runs, so one covers every change made while it waits.
   if (rebuildQueued) return;
   rebuildQueued = true;
   queueRender(() => {
     rebuildQueued = false;
-    // A roll started since this was queued: its live scene draws and snapshots the current props.
     if (!webglDisposed) return;
-    // Temporarily restore WebGL
     webglDisposed = false;
     isShowingSnapshot.value = false;
     initScene();
 
-    // Take snapshot and dispose immediately
     scheduleSnapshotAndDispose();
   }, myComponentId);
 }
@@ -821,31 +754,25 @@ async function updateTextures() {
     materials[i].needsUpdate = true;
   }
 
-  // Update edge material color
   if (materials[0]) {
     materials[0].color = new THREE.Color(color).multiplyScalar(0.8);
     materials[0].needsUpdate = true;
   }
 }
 
-// Watch for rollCount changes - trigger animation for new rolls
 watch(() => props.rollCount, (newRollCount) => {
-  // Check if this is a new roll that needs animation
   if (shouldAnimateDie(props.dieId, newRollCount)) {
     markAnimated(props.dieId, newRollCount);
 
-    // Queue the animation render
     queueRender(() => {
       // A live scene may still have its first still pending; that still would dispose the scene under this roll.
       clearTimeout(sceneInitTimer);
-      // Restore WebGL if needed
       if (isShowingSnapshot.value || webglDisposed) {
         webglDisposed = false;
         isShowingSnapshot.value = false;
         initScene();
       }
 
-      // Start animation after a brief delay for scene init
       sceneInitTimer = setTimeout(() => {
         if (mesh) {
           startRollAnimation(props.value);
@@ -857,7 +784,6 @@ watch(() => props.rollCount, (newRollCount) => {
 
 // A value set without a roll (setValue, a flip, undo) must redraw the face too (#892).
 watch(() => props.value, (value) => {
-  // A roll arriving with this value animates to it; its watcher may run after this one.
   if (shouldAnimateDie(props.dieId, props.rollCount)) return;
   if (mesh && !webglDisposed) {
     const euler = setFaceRotation(value);
@@ -868,52 +794,39 @@ watch(() => props.value, (value) => {
   }
 });
 
-// Watch for color/texture changes
 watch([() => props.color, () => props.faceLabels, () => props.faceImages], () => {
   if (materials.length && !webglDisposed) {
-    // WebGL active - update textures directly
     updateTextures();
   } else if (isShowingSnapshot.value) {
-    // In snapshot mode - regenerate snapshot with new colors/textures
     regenerateSnapshot();
   }
 }, { deep: true });
 
-// Watch for sides changes (recreate geometry)
 watch(() => props.sides, () => {
   if (scene && mesh && !webglDisposed) {
-    // Scene exists - just recreate the mesh
     createDieMesh();
   } else if (isShowingSnapshot.value) {
-    // In snapshot mode - regenerate snapshot with new geometry
     regenerateSnapshot();
   }
-  // If neither, onMounted will handle it
 });
 
-// Watch for size changes
 watch(() => props.size, (newSize) => {
   if (renderer && !webglDisposed) {
     renderer.setSize(newSize, newSize);
   } else if (isShowingSnapshot.value) {
-    // In snapshot mode - regenerate snapshot at new size
     regenerateSnapshot();
   }
 });
 
 onMounted(() => {
-  // Check if this die needs animation (new roll that hasn't been animated yet)
   const needsAnimation = shouldAnimateDie(props.dieId, props.rollCount ?? 0);
 
   if (needsAnimation) {
-    // Mark as animated before queuing
     markAnimated(props.dieId, props.rollCount ?? 0);
 
-    // Queue animation render
     queueRender(() => {
       initScene();
 
-      // Start animation after a brief delay for scene init
       sceneInitTimer = setTimeout(() => {
         if (mesh) {
           startRollAnimation(props.value);
@@ -921,11 +834,9 @@ onMounted(() => {
       }, 50);
     }, myComponentId);
   } else {
-    // No animation needed - just render static and snapshot
     queueRender(() => {
       initScene();
 
-      // Take a snapshot and dispose WebGL immediately
       sceneInitTimer = setTimeout(() => {
         scheduleSnapshotAndDispose();
       }, 50);
@@ -934,11 +845,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  // Cancel any pending queued renders from this component, then release ALL
-  // WebGL/GPU resources through the single disposal path. Routing through
-  // disposeWebGL() (instead of duplicating cleanup here) guarantees
-  // forceContextLoss() runs on unmount too — otherwise an unmounted-mid-render
-  // die would leak its context and re-trip the context limit.
+  // Through disposeWebGL so forceContextLoss runs on unmount too; a die unmounted mid-render would otherwise leak its context.
   cancelComponentRenders(myComponentId);
   clearTimeout(sceneInitTimer);
   disposeWebGL();
@@ -946,9 +853,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- The faces are drawn in WebGL, so the value on screen is pixels on a canvas
-       and nothing in the page says it. role="img" plus the face text is what
-       makes the die readable to anything that is not a pair of eyes. -->
+  <!-- The faces are WebGL pixels, so role="img" and the face text are what make the value readable to assistive tech. -->
   <div
     class="die-3d-container"
     :class="{ 'die-unrolled': value < 1 }"
@@ -957,7 +862,6 @@ onUnmounted(() => {
     :style="{ width: `${size}px`, height: `${size}px` }"
     @click="emit('click')"
   >
-    <!-- Show static snapshot image when WebGL is disposed -->
     <img
       v-if="isShowingSnapshot && snapshotDataUrl"
       :src="snapshotDataUrl"
@@ -965,7 +869,6 @@ onUnmounted(() => {
       :style="{ width: `${size}px`, height: `${size}px` }"
       alt=""
     />
-    <!-- WebGL canvas container (Three.js appends canvas here) -->
     <div
       v-show="!isShowingSnapshot"
       ref="containerRef"

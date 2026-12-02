@@ -1,94 +1,3 @@
-/**
- * useFlyingElements - Unified flying element animation composable
- *
- * Creates temporary "ghost" elements that animate from one position to another,
- * optionally flipping during the animation. Useful for:
- * - Discarding cards to a crib/pile
- * - Dealing cards to players
- * - Moving cards between zones
- * - Drawing cards from deck
- *
- * The animation tracks moving targets in real-time using requestAnimationFrame,
- * so if the target element moves during the animation, the element will follow.
- *
- * ## Flip Animation
- *
- * The `flip` option controls whether the element rotates during flight.
- * The `elementData.faceUp` controls the STARTING state:
- *
- * - `faceUp: true` + `flip: true` → Public to Private (front → back)
- *   Element starts showing front, flips to show back at end
- *
- * - `faceUp: false` + `flip: true` → Private to Public (back → front)
- *   Element starts showing back, flips to show front at end
- *
- * @example Manual flying
- * ```typescript
- * import { useFlyingElements } from 'boardsmith/ui';
- *
- * const { fly, flyMultiple, isAnimating, flyingElements } = useFlyingElements({
- *   duration: 400,
- *   holdDuration: 100,
- * });
- *
- * // Fly a single element
- * await fly({
- *   id: 'deal-card-1',
- *   startRect: deckElement.getBoundingClientRect(),
- *   endRect: () => handElement.getBoundingClientRect(),
- *   elementData: { rank: 'A', suit: 'S', faceUp: false },
- *   flip: true,
- * });
- *
- * // Fly multiple elements with stagger
- * await flyMultiple([config1, config2, config3], 50);
- * ```
- *
- * @example Fly on appear (declarative)
- * ```typescript
- * const deckRef = ref<HTMLElement | null>(null);
- * const starterRef = ref<HTMLElement | null>(null);
- * const starterCard = computed(() => findFirstCard(starterElement));
- *
- * const { flyOnAppear, flyingElements } = useFlyingElements();
- *
- * const { isFlying } = flyOnAppear({
- *   element: starterCard,
- *   sourceRef: deckRef,
- *   targetRef: starterRef,
- *   getElementData: (el) => ({ rank: el.rank, suit: el.suit }),
- *   flip: true,
- * });
- *
- * // Hide actual element while flying
- * // <div v-if="starterCard && !isFlying">...</div>
- * ```
- *
- * @example Auto-watch mode (replaces useAutoAnimations / useAutoFlyingElements)
- * ```typescript
- * const { flyingElements } = useFlyingElements({
- *   autoWatch: {
- *     gameView: () => props.gameView,
- *     containers: [
- *       { ref: handRef, name: 'hand' },
- *       { ref: playAreaRef, name: 'play-area' },
- *       { ref: cribRef, name: 'crib' },
- *     ],
- *     getElementData: (el) => ({
- *       rank: el.attributes?.rank,
- *       suit: el.attributes?.suit,
- *     }),
- *   },
- *   duration: 400,
- * });
- * ```
- *
- * @example With overlay component
- * ```vue
- * <FlyingCardsOverlay :flying-cards="flyingElements" />
- * ```
- */
-
 import { ref, shallowRef, shallowReactive, computed, watch, onUnmounted, onScopeDispose, isRef, type Ref, type ComputedRef } from 'vue';
 import { prefersReducedMotion } from './reducedMotion.js';
 import { easeOutCubic } from '../../utils/easing.js';
@@ -395,27 +304,18 @@ const DEFAULT_HOLD_DURATION = 0;
 const DEFAULT_ELEMENT_SIZE = { width: 60, height: 84 };
 const DEFAULT_Z_INDEX = 1000;
 
-/** The element or rect a start/end target names now, or null. */
 function resolveTarget(
   target: DOMRect | HTMLElement | (() => DOMRect | HTMLElement | null)
 ): DOMRect | HTMLElement | null {
   return typeof target === 'function' ? target() : target;
 }
 
-/** The screen rect of a resolved target. */
 function rectOf(target: DOMRect | HTMLElement): DOMRect {
   return target instanceof DOMRect ? target : target.getBoundingClientRect();
 }
 
-/** Recognized anchor attributes, checked in priority order. */
 const FLY_ANCHOR_ATTRS = ['data-bs-el-id', 'data-card-id', 'data-piece-id', 'data-element-id'];
 
-/**
- * Read an element's anchor identity, if it carries one. Used to derive a
- * manual fly()/flyMultiple() trace's `from`/`to` when the caller passed an
- * `HTMLElement` (not a raw `DOMRect` or moving-target function — see
- * RESEARCH A3: geometry alone carries no identity).
- */
 function getAnchorId(el: HTMLElement): string | undefined {
   for (const attr of FLY_ANCHOR_ATTRS) {
     const value = el.getAttribute(attr);
@@ -424,29 +324,12 @@ function getAnchorId(el: HTMLElement): string | undefined {
   return el.id || undefined;
 }
 
-/**
- * Derive a trace from/to identity from a start/end target. Only an
- * `HTMLElement` carries identity; a raw `DOMRect` or a moving-target function
- * has none to offer (A3 discretion — accept `undefined`, geometry lives in
- * `meta` instead).
- */
 function deriveAnchorId(
   target: DOMRect | HTMLElement | (() => DOMRect | HTMLElement | null)
 ): string | undefined {
   return target instanceof HTMLElement ? getAnchorId(target) : undefined;
 }
 
-/**
- * Fail-loud report for a start/end target that resolved null on FIRST
- * resolution (before the flying element is created / the RAF chain starts).
- * Matches the wording style of this composable's original (pre-128-05)
- * unconditional "Flying element start position returned null" throw, but
- * gated by `isDevThrowEnabled()` — throws in dev, `console.error`s and skips in
- * production — and covers BOTH start and end targets uniformly. Distinct
- * from the per-frame mid-flight re-check inside `animate()` below, which
- * deliberately stays a silent complete (a target legitimately disappearing
- * DURING flight is not an authoring error).
- */
 function reportMissingFlyTarget(which: 'start' | 'end', id: string): void {
   const message = `Flying element ${which} position resolved to null for fly() config "${id}". Ensure the ${which}Rect target (element, ref, or function) resolves to a real element or DOMRect before calling fly()/flyMultiple().`;
   if (isDevThrowEnabled()) {
@@ -472,25 +355,16 @@ export function useFlyingElements(
     elementSize: defaultElementSize = DEFAULT_ELEMENT_SIZE,
   } = options;
 
-  // Shallow: a frame replaces one card's style, never the array or a deep copy of every card.
   const flyingCards = shallowRef<FlyingCard[]>([]);
   const activeAnimations = new Map<string, { cancel: () => void }>();
   const isAnimating = ref(false);
   const boardInteraction = tryUseBoardInteraction();
   const boardZoom = injectBoardZoom();
 
-  /**
-   * The magnifier's scale where a target is (#1664): the ghost flies outside the
-   * board's zoom, so it scales itself to the cards it leaves and joins. An element
-   * says where it is; a rect does not, and is one measured on the board.
-   */
   function zoomOf(target: DOMRect | HTMLElement): number {
     return target instanceof DOMRect ? boardZoom.value : boardZoomAt(target);
   }
 
-  /**
-   * Fly a single element
-   */
   async function fly(config: FlyConfig): Promise<void> {
     const {
       id,
@@ -507,11 +381,6 @@ export function useFlyingElements(
       element: elementOverride,
     } = config;
 
-    // First-resolution fail-loud (dev-gated): the caller's start/end target
-    // must exist when fly() is invoked. This is a distinct, one-time check
-    // from the per-frame mid-flight re-check inside animate() below, which
-    // stays a silent complete for a target that legitimately disappears
-    // DURING flight (RESEARCH Pitfall 3).
     const start = resolveTarget(startTarget);
     if (!start) {
       reportMissingFlyTarget('start', id);
@@ -525,10 +394,6 @@ export function useFlyingElements(
     const startRect = rectOf(start);
     const initialEndRect = rectOf(initialEnd);
 
-    // Test mode: record one assertable {kind:'fly'} trace per flown element
-    // and resolve immediately, without running the RAF chain. Checked BEFORE
-    // prefersReducedMotion — test mode is an explicit, independent concern
-    // from the a11y reduced-motion preference (never merged).
     if (isAnimationTestModeEnabled()) {
       recordTrace({
         kind: 'fly',
@@ -540,7 +405,6 @@ export function useFlyingElements(
       return;
     }
 
-    // Skip animation if reduced motion preferred
     if (prefersReducedMotion.value) {
       return;
     }
@@ -550,17 +414,14 @@ export function useFlyingElements(
     const cardWidth = elementSize.width;
     const cardHeight = elementSize.height;
 
-    // Calculate start position - center the element on the start rect's center
     const startCenterX = startRect.left + startRect.width / 2;
     const startCenterY = startRect.top + startRect.height / 2;
     const startX = startCenterX - cardWidth / 2;
     const startY = startCenterY - cardHeight / 2;
 
-    // Determine starting flip state based on cardData.faceUp
     const startFlipped = cardData.faceUp === false;
 
-    // Created at the start position, which it keeps: the flight moves it by its
-    // transform alone, so no frame makes the page lay out again.
+    // The flight moves it by transform alone, so no frame makes the page lay out again.
     const flyingCard = shallowReactive<FlyingCard>({
       id,
       cardData,
@@ -611,10 +472,8 @@ export function useFlyingElements(
         const rawProgress = Math.min(elapsed / duration, 1);
         const progress = easeOutCubic(rawProgress);
 
-        // Get current end position (may have moved)
         const end = resolveTarget(endTarget);
         if (!end) {
-          // Target disappeared, complete the animation
           finish();
           return;
         }
@@ -622,14 +481,12 @@ export function useFlyingElements(
         const endRect = rectOf(end);
         const scale = startZoom + (zoomOf(end) - startZoom) * progress;
 
-        // Calculate current position (interpolate from start to current end)
         const endCenterX = endRect.left + endRect.width / 2;
         const endCenterY = endRect.top + endRect.height / 2;
 
         const currentCenterX = startCenterX + (endCenterX - startCenterX) * progress;
         const currentCenterY = startCenterY + (endCenterY - startCenterY) * progress;
 
-        // Flip rotation
         const flipRotation = flip ? progress * 180 : 0;
 
         // A new style object: Vue skips a style it has already applied by reference.
@@ -642,13 +499,8 @@ export function useFlyingElements(
         if (rawProgress < 1) {
           animationFrameId = requestAnimationFrame(animate);
         } else if (holdDuration > 0) {
-          // Start hold/fade-out phase
           const holdStartTime = performance.now();
 
-          // `hold*` names throughout: this frame callback is nested inside
-          // `animate`, so reusing `currentTime` would shadow the
-          // position phase's own values and make the two phases hard to tell
-          // apart at a glance.
           function animateHold(holdTime: number) {
             if (cancelled) return;
 
@@ -679,25 +531,14 @@ export function useFlyingElements(
     isAnimating.value = flyingCards.value.length > 0;
   }
 
-  /**
-   * Fly multiple elements with optional stagger (new API)
-   */
   async function flyMultiple(configs: FlyConfig[], staggerMs: number = 50): Promise<void> {
     if (configs.length === 0) {
       return;
     }
-    // NOTE: reduced-motion / test-mode gating happens per-element inside
-    // fly() — no blanket early-return here, so test
-    // mode can still record traces even when reduced motion is preferred.
 
     const promises: Promise<void>[] = [];
 
     for (let i = 0; i < configs.length; i++) {
-      // Skip the real wall-clock stagger delay in animation test mode: fly()
-      // itself already resolves instantly there, so a real setTimeout between
-      // elements would needlessly slow test suites (and defeat the
-      // instant/traced determinism useAnimationTestMode.ts promises) without
-      // any animation actually running.
       if (staggerMs > 0 && i > 0 && !isAnimationTestModeEnabled()) {
         await new Promise((r) => setTimeout(r, staggerMs));
       }
@@ -710,10 +551,6 @@ export function useFlyingElements(
   // A counter, not a timestamp: two flights in one millisecond would share an id and remove each other's ghost.
   let appearFlightCount = 0;
 
-  /**
-   * Declarative "fly when element appears" helper.
-   * Sets up a watcher and triggers animation when element becomes truthy.
-   */
   function flyOnAppear<T>(appearOptions: FlyOnAppearOptions<T>): { isFlying: Ref<boolean> } {
     const {
       element,
@@ -731,22 +568,13 @@ export function useFlyingElements(
     watch(
       () => element.value,
       async (newElement, oldElement) => {
-        // Only trigger when element becomes truthy (appears)
         if (!newElement || oldElement) return;
 
-        // NOTE: no prefersReducedMotion check here — test mode must still be
-        // able to record a trace regardless of the user's a11y preference
-        // (never merged, per useAnimationTestMode.ts). fly()
-        // checks test mode BEFORE reduced motion, and honors reduced motion
-        // internally for the real (non-test-mode) path.
-
-        // Get source and target rects
         const sourceRect = sourceRef.value?.getBoundingClientRect();
         const targetRect = targetRef.value?.getBoundingClientRect();
 
         if (!sourceRect || !targetRect) return;
 
-        // Extract element data
         const elementData = getElementData(newElement);
 
         isFlying.value = true;
@@ -769,9 +597,6 @@ export function useFlyingElements(
     return { isFlying };
   }
 
-  /**
-   * Cancel all active flying animations
-   */
   function cancelAll(): void {
     for (const { cancel } of activeAnimations.values()) {
       cancel();
@@ -784,10 +609,6 @@ export function useFlyingElements(
   // Frames from fly() keep running after unmount unless the owner's scope cancels them (#749).
   onScopeDispose(cancelAll, true);
 
-  // ============================================
-  // Auto-watch mode implementation
-  // ============================================
-
   if (options.autoWatch) {
     const {
       gameView,
@@ -798,9 +619,6 @@ export function useFlyingElements(
       staggerMs = 50,
     } = options.autoWatch;
 
-    /**
-     * Helper to unwrap containers (handles plain array, Ref, or ComputedRef)
-     */
     function getContainers(): AutoWatchContainer[] {
       if (isRef(containers)) {
         return containers.value;
@@ -808,17 +626,10 @@ export function useFlyingElements(
       return containers;
     }
 
-    // Track element locations: elementId -> containerName
     const elementLocations = new Map<number, string>();
-    // Track element data for flying animations
     const elementDataCache = new Map<number, { element: AutoWatchGameElement; wasHidden: boolean }>();
-    // Track container child counts for count-based routes
     const containerCounts = new Map<string, number>();
 
-    /**
-     * Map every element id under a container to that container's name, in one
-     * walk per container. The first container listed wins for nested ones.
-     */
     function mapElementContainers(
       containerElements: Map<string, AutoWatchGameElement | null>
     ): Map<number, string> {
@@ -835,9 +646,6 @@ export function useFlyingElements(
       return result;
     }
 
-    /**
-     * Collect all elements from the game view tree with their locations
-     */
     function collectElements(
       root: AutoWatchGameElement,
       elementContainers: Map<number, string>,
@@ -845,8 +653,6 @@ export function useFlyingElements(
     ): void {
       const container = elementContainers.get(root.id) ?? null;
 
-      // Only track elements that are in tracked containers or have been tracked before.
-      // A placeholder is not followed between frames (#1097).
       if ((container || elementLocations.has(root.id)) && !isPlaceholderId(root.id)) {
         result.set(root.id, { element: root, container, isHidden: isHiddenPlaceholder(root) });
       }
@@ -856,9 +662,6 @@ export function useFlyingElements(
       }
     }
 
-    /**
-     * Get the game element for a container
-     */
     function getContainerElement(container: AutoWatchContainer): AutoWatchGameElement | null {
       if (!container.element) return null;
       if (typeof container.element === 'function') {
@@ -867,7 +670,6 @@ export function useFlyingElements(
       return container.element;
     }
 
-    /** Flip when visibility changed since the element was last seen. */
     function visibilityChanged(element: AutoWatchGameElement): boolean {
       const cached = elementDataCache.get(element.id);
       const wasHidden = cached?.wasHidden ?? false;
@@ -875,7 +677,6 @@ export function useFlyingElements(
       return wasHidden !== isHidden;
     }
 
-    /** A flight between two tracked containers, or null while either is not on screen. */
     function flightBetween(
       from: string,
       to: string,
@@ -904,34 +705,25 @@ export function useFlyingElements(
       gameView,
       async (newView, oldView) => {
         if (!newView) return;
-        // NOTE: no blanket prefersReducedMotion early-return here — test mode
-        // must still be able to record traces regardless of the user's a11y
-        // preference (never merged, per useAnimationTestMode.ts). Each
-        // individual fly() call still honors reduced motion internally
-        // (after the test-mode check).
+        // No blanket reduced-motion return here: each fly() checks test mode first, so test mode still records traces.
 
-        // Build container element map
         const containerElements = new Map<string, AutoWatchGameElement | null>();
         for (const container of getContainers()) {
           const el = getContainerElement(container);
           containerElements.set(container.name, el);
         }
 
-        // Collect current element states
         const currentElements = new Map<number, { element: AutoWatchGameElement; container: string | null; isHidden: boolean }>();
         collectElements(newView, mapElementContainers(containerElements), currentElements);
 
 
-        // Collect current container counts
         const currentCounts = new Map<string, number>();
         for (const container of getContainers()) {
           const el = getContainerElement(container);
           currentCounts.set(container.name, getElementCount(el));
         }
 
-        // Skip on first run (no old state)
         if (!oldView) {
-          // Initialize tracking state
           for (const [id, { container, element, isHidden }] of currentElements) {
             if (container) {
               elementLocations.set(id, container);
@@ -948,43 +740,29 @@ export function useFlyingElements(
         const lastDroppedElementId = boardInteraction?.consumeLastDroppedElementId() ?? null;
         const appeared: { id: number; element: AutoWatchGameElement; container: string }[] = [];
 
-        // Check for elements that moved between containers
         for (const [id, { element, container: newContainer, isHidden }] of currentElements) {
           const oldContainer = elementLocations.get(id);
           if (!oldContainer && newContainer && !isHidden) appeared.push({ id, element, container: newContainer });
 
           if (oldContainer && newContainer && oldContainer !== newContainer) {
-            // Skip the fly animation for an element that was just drag-dropped
-            // (the drag gesture already moved it visually). CRITICAL: skip ONLY the
-            // animation, never the location-tracking update below. If we skipped
-            // tracking too, elementLocations would keep the element's PRE-drop
-            // container, and the next gameView change would mis-detect a phantom
-            // move FROM that stale container — replaying the previous drag's
-            // direction. So the move is recorded; only its animation is suppressed.
+            // Skip only the animation of a just-dropped element, never the tracking below, or the next update flies a phantom move.
             if (lastDroppedElementId !== id) {
               const flight = flightBetween(oldContainer, newContainer, `${id}`, autoWatchGetElementData(element), visibilityChanged(element), String(id));
               if (flight) flyConfigs.push(flight);
             }
           }
 
-          // Update tracking — ALWAYS, including drag-dropped elements whose
-          // animation we just skipped. Their container genuinely changed, so the
-          // tracked location must follow or the staleness described above leaks
-          // into the next update.
           if (newContainer) {
             elementLocations.set(id, newContainer);
             elementDataCache.set(id, { element, wasHidden: isHidden });
           } else {
-            // In an untracked container: forget the old one so a later move does not fly from it (#867).
             elementLocations.delete(id);
             elementDataCache.delete(id);
           }
         }
 
-        // Check for elements that disappeared (visible → hidden or removed)
         for (const [id, oldContainer] of elementLocations) {
           if (!currentElements.has(id)) {
-            // Element disappeared - check count-based routes
             const cachedData = elementDataCache.get(id);
 
             for (const route of countBasedRoutes) {
@@ -994,7 +772,6 @@ export function useFlyingElements(
               const newCount = currentCounts.get(route.to) ?? 0;
 
               if (newCount > oldCount) {
-                // Destination gained children - fly from source to destination
                 const elementData = route.getElementData?.() ??
                   (cachedData ? autoWatchGetElementData(cachedData.element) : { faceUp: false });
                 const flight = flightBetween(route.from, route.to, `count-${id}`, elementData, route.flip ?? true, String(id));
@@ -1002,18 +779,15 @@ export function useFlyingElements(
               }
             }
 
-            // Remove from tracking
             elementLocations.delete(id);
             elementDataCache.delete(id);
           }
         }
 
-        // Check for elements that appeared (hidden → visible or new)
         const flightsBetween = (from: string | null, to: string | null) =>
           flyConfigs.filter((c) => (from === null || c.from === from) && (to === null || c.to === to)).length;
         const gained = (name: string) => (currentCounts.get(name) ?? 0) - (containerCounts.get(name) ?? 0);
         for (const { id, element, container } of appeared) {
-          // One flight per card gained, each from a source that lost a card not yet flown (#1027).
           if (flightsBetween(null, container) >= gained(container)) continue;
           const route = countBasedRoutes.find((r) => r.to === container && -gained(r.from) > flightsBetween(r.from, null));
           const flight = route && flightBetween(
@@ -1022,7 +796,6 @@ export function useFlyingElements(
           if (flight) flyConfigs.push(flight);
         }
 
-        // A face-down pile has no card ids to follow: fly what its count lost and the route's destination gained (#1097).
         for (const route of countBasedRoutes) {
           const owed = Math.min(-gained(route.from) - flightsBetween(route.from, null), gained(route.to) - flightsBetween(null, route.to));
           for (let i = 0; i < owed; i++) {
@@ -1032,12 +805,10 @@ export function useFlyingElements(
           }
         }
 
-        // Update container counts
         for (const [name, count] of currentCounts) {
           containerCounts.set(name, count);
         }
 
-        // Execute fly animations
         if (flyConfigs.length > 0) {
           await flyMultiple(flyConfigs, staggerMs);
         }
@@ -1045,7 +816,6 @@ export function useFlyingElements(
       { deep: false }
     );
 
-    // Cleanup on unmount
     onUnmounted(stopWatcher);
   }
 

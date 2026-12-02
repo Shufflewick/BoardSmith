@@ -1,21 +1,6 @@
 <script setup lang="ts">
-/**
- * AutoRenderer — Host component for the auto-UI renderer system.
- *
- * Single source of truth for auto-UI rendering (D-01 — no dual path).
- * Responsibilities:
- *   1. Side-effect import of builtin-renderers.ts (registers all 8 built-ins once)
- *   2. Provide the full context chain expected by per-element renderers
- *   3. Select the archetype via selectArchetype() and dispatch to the matching template
- *   4. Claim no animation events, since it registers no handlers (#1758)
- *
- * Interaction state is not provided here: per-element renderers read it from
- * useBoardInteraction() through useElementBoardState(). No dual path for
- * interaction state.
- */
 
-// Side-effect import: registers all 8 built-in renderers at module load (Pitfall 5 guard).
-// MUST be imported before any component that uses resolveRenderer().
+// Must be imported before any component that uses resolveRenderer().
 import './builtin-renderers.js';
 
 import { computed, inject, onMounted, onUnmounted, provide, ref, watch } from 'vue';
@@ -34,9 +19,6 @@ import { useAnimationEvents } from '../../composables/useAnimationEvents.js';
 
 syncReducedMotionClass();
 
-// ---------------------------------------------------------------------------
-// Props — interaction arrays removed (useBoardInteraction provides those)
-// ---------------------------------------------------------------------------
 const props = defineProps<{
   /** The game view tree from the server */
   gameView: GameElement | null | undefined;
@@ -46,35 +28,23 @@ const props = defineProps<{
   presentation?: PresentationOverlay;
 }>();
 
-// ---------------------------------------------------------------------------
-// Die animation context — create once per UI tree, provide to all dice below
-// ---------------------------------------------------------------------------
 const dieAnimationContext = createDieAnimationContext();
 provide(DIE_ANIMATION_CONTEXT_KEY, dieAnimationContext);
 
-// ---------------------------------------------------------------------------
-// Provide context chain — consumed by all per-element renderers
-// ---------------------------------------------------------------------------
 provide('playerSeat', props.playerSeat);
-// Presentation overlay — provided as computed so injectors re-render when prop changes (D-04)
 provide('presentation', computed(() => props.presentation));
 provide(GAME_VIEW_KEY, computed(() => props.gameView));
 
 // Without this claim the queue waits 3s per event for a handler, hiding the Action Panel.
 useAnimationEvents()?.claimNoEvents();
 
-// ---------------------------------------------------------------------------
-// findDefaultBackImage — scans element tree for the first card back image
-// ---------------------------------------------------------------------------
 function findDefaultBackImage(element: GameElement | null | undefined): ImageInfo | null {
   if (!element) return null;
 
-  // Check this element's $images
   const images = element.attributes?.$images as Record<string, unknown> | undefined;
   const back = parseImageInfo(images?.back);
   if (back) return back;
 
-  // Recursively check children
   if (element.children) {
     for (const child of element.children) {
       const found = findDefaultBackImage(child);
@@ -88,22 +58,13 @@ function findDefaultBackImage(element: GameElement | null | undefined): ImageInf
 const defaultBackImage = computed(() => findDefaultBackImage(props.gameView));
 provide('defaultBackImage', defaultBackImage);
 
-// ---------------------------------------------------------------------------
-// Top-level children for archetype dispatch
-// ---------------------------------------------------------------------------
 const topLevelChildren = computed(() => {
   if (!props.gameView) return [];
   return props.gameView.children ?? [];
 });
 
-// ---------------------------------------------------------------------------
-// Archetype selection
-// ---------------------------------------------------------------------------
 const archetype = computed(() => selectArchetype(topLevelChildren.value));
 
-// ---------------------------------------------------------------------------
-// Loading skeleton state — shown while gameView is null
-// ---------------------------------------------------------------------------
 const LOAD_TIMEOUT_MS = 8000;
 const loadTimedOut = ref(false);
 let loadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -138,14 +99,12 @@ watch(
   () => props.gameView,
   (newView) => {
     if (newView) {
-      // Game state arrived — cancel the timer
       if (loadTimer !== null) {
         clearTimeout(loadTimer);
         loadTimer = null;
       }
       loadTimedOut.value = false;
     } else {
-      // Back to null (reconnect scenario) — re-arm
       armLoadTimer();
     }
   },
@@ -154,7 +113,6 @@ watch(
 
 <template>
   <div class="auto-renderer">
-    <!-- CF-3: null gameView loading state — animated skeleton + timeout retry -->
     <div v-if="!gameView" class="auto-renderer-empty">
       <div class="auto-renderer-skeleton" aria-busy="true" aria-label="Loading game…">
         <span class="sr-only">Loading game…</span>
@@ -195,7 +153,6 @@ watch(
   height: 100%;
 }
 
-/* CF-3: null gameView loading state — skeleton + retry */
 .auto-renderer-empty {
   display: flex;
   flex-direction: column;
@@ -206,7 +163,6 @@ watch(
   padding: 32px;
 }
 
-/* Skeleton container */
 .auto-renderer-skeleton {
   display: flex;
   flex-direction: column;
@@ -215,7 +171,6 @@ watch(
   max-width: 400px;
 }
 
-/* Placeholder bars */
 .skeleton-bar {
   height: 16px;
   border-radius: var(--bsg-r-sm);
@@ -237,7 +192,6 @@ watch(
   animation: none;
 }
 
-/* Retry affordance */
 .auto-renderer-retry {
   display: flex;
   flex-direction: column;

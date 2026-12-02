@@ -1,41 +1,3 @@
-/**
- * useGameGrid - Utilities for 2D grid-based game boards
- *
- * Provides helpers for working with grid-based games like Chess, Checkers,
- * Go, Tic-Tac-Toe, Connect Four, etc.
- *
- * ## Usage
- *
- * ```typescript
- * import { useGameGrid } from 'boardsmith/ui';
- *
- * const props = defineProps<{ gameView: GameViewElement; playerSeat: number }>();
- *
- * const {
- *   grid,
- *   getCellAt,
- *   getChildAt,
- *   toNotation,
- *   fromNotation,
- * } = useGameGrid({
- *   gameView: () => props.gameView,
- *   boardClassName: 'Board',
- *   cellClassName: 'Square',
- *   rowAttr: 'row',
- *   colAttr: 'col',
- * });
- *
- * // Get cell at position
- * const cell = getCellAt(3, 4);
- *
- * // Get piece on a cell
- * const piece = getChildAt(3, 4, 'CheckerPiece');
- *
- * // Convert to algebraic notation
- * const notation = toNotation(0, 0); // 'a8' for chess-style
- * ```
- */
-
 import { computed, type ComputedRef } from 'vue';
 import { findElement } from './useGameViewHelpers.js';
 import type { GameViewElement, BaseElementAttributes } from '../types.js';
@@ -93,19 +55,16 @@ export function useGameGrid<TCell = GameViewElement>(
     rowZeroAtTop = true,
   } = options;
 
-  // Find the board element
   const board = computed(() => {
     const view = gameView();
     if (!view) return null;
     return findElement(view, { className: boardClassName });
   });
 
-  /** Helper to get typed attributes */
   function getAttrs(element: GameViewElement): BaseElementAttributes & Record<string, unknown> {
     return (element.attributes ?? {}) as BaseElementAttributes & Record<string, unknown>;
   }
 
-  // Build a map of cells keyed by "row-col"
   const grid = computed<Map<string, TCell>>(() => {
     const map = new Map<string, TCell>();
     if (!board.value?.children) return map;
@@ -137,18 +96,10 @@ export function useGameGrid<TCell = GameViewElement>(
     return cell.children.find((c) => c.className === className);
   }
 
-  /**
-   * Convert row/col to algebraic notation (chess-style: a1-h8).
-   * Column 0 = 'a', column 25 = 'z', column 26 = 'aa'.
-   * Row depends on rowZeroAtTop: if true, row 0 = '8', row 7 = '1'
-   */
   function toNotation(row: number, col: number): string {
     return toAlgebraicNotation(row, col, { rows, rowZeroAtTop });
   }
 
-  /**
-   * Convert algebraic notation to row/col.
-   */
   function fromNotation(notation: string): { row: number; col: number } | null {
     return fromAlgebraicNotation(notation, { rows, cols, rowZeroAtTop });
   }

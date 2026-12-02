@@ -1,16 +1,4 @@
 <script setup lang="ts">
-/**
- * PlayersPanel - Displays the list of players with their stats.
- *
- * Each player is identified by a color + shape + letter token (IA-06).
- * The active player shows a natural turn-status sentence (IA-02 reconciliation).
- * In seat-strip mode a compact one-line variant carries the turn status for
- * phones (IA-06 compact tier).
- *
- * A11Y-04: active player's listitem carries aria-current="true".
- * A11Y-08: under reduced motion the breathe becomes a static
- *   high-contrast border instead of disappearing.
- */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import PlayerToken from './PlayerToken.vue';
 import { readsOn } from '../utils/color-contrast.js';
@@ -85,33 +73,16 @@ const props = withDefaults(defineProps<{
   playerColorMarks?: readonly PlayerColorMark[];
 }>(), {
   playerColorMarks: () => [],
-  // Vue CASTS an absent Boolean prop to `false`, not `undefined` — so an
-  // opt-OUT flag silently defaults to opted-out unless the default is stated
-  // here. Every consumer that omits the prop must get the sentence.
+  // Vue casts an absent Boolean prop to false, so this opt-out flag must state its default or every consumer opts out.
   showTurnStatus: true,
 });
 
-/**
- * Bumped whenever the set of active seats changes — i.e. on every turn change.
- *
- * Keying the pulse overlay on this remounts it, which restarts its CSS
- * animation; a class toggled on a timer would have to be cleared by hand and
- * would drift out of step with a fast rotation. The tick is the change signal
- * itself, so the cue cannot outlive the turn it belongs to.
- */
 const turnTick = ref(0);
 watch(
   () => (props.dueSeats ?? []).join(','),
   () => { turnTick.value++; },
 );
 
-// Token identity (color + shape + letter) is rendered by the shared PlayerToken
-// component — SEAT → shape keeps players distinct even when they share an
-// initial (see collision-note in the Slate mockup). Pass `player.seat`, never
-// the v-for index: this list is ordered by turn order, so an index-derived
-// shape would disagree with every seat-ordered consumer of the same token.
-
-// Sets, so a 500-seat world is not scanned once per row (#907).
 const dueSet = computed(() => new Set(props.dueSeats ?? []));
 const presentSet = computed(() => (Array.isArray(props.presentSeats) ? new Set(props.presentSeats) : null));
 
@@ -119,29 +90,12 @@ function isPlayerActive(seat: number): boolean {
   return dueSet.value.has(seat);
 }
 
-/**
- * Natural turn-status sentence for an acting player.
- * The local player gets an affirmative ("Your move"); any other acting player
- * gets a descriptive ("{name} is playing"). Returns '' for a seat not acting.
- */
 function turnStatus(player: Player): string {
   if (!isPlayerActive(player.seat)) return '';
   return player.seat === props.playerSeat ? YOUR_MOVE : describePlaying([player.name]);
 }
 
-/**
- * The seat strip's one-line headline, naming EVERY acting seat: "Your move",
- * "Bob is playing", or in a simultaneous step "Your move · Bob and Carol are
- * playing". Reads all players, not only the rows the cap kept, because an
- * acting seat the strip has no room to draw still has to be named.
- */
-/**
- * Token sizes in the seat strip: the acting seat's is drawn larger. The token
- * row reserves the acting size in every state, so the strip is as tall with no
- * seat acting (the game is over) as with one. On a phone the strip is the top
- * bar, and a bar that shrank when the game ended moved and resized the board
- * region below it (#431).
- */
+// The token row reserves the acting size, so the phone's top bar keeps its height when no seat acts (#431).
 const STRIP_TOKEN_ACTING = 34;
 const STRIP_TOKEN_IDLE = 28;
 
@@ -152,47 +106,13 @@ const stripStatus = computed(() => {
   return [youAct ? YOUR_MOVE : '', others].filter(Boolean).join(' · ');
 });
 
-/**
- * Is this seat here right now, or is that not a question this backend answers?
- *
- * `undefined` means "do not draw an indicator" and is returned for both reasons
- * a row can have no answer: a backend with no presence at all, and a host that
- * has lost its live claim (`presentSeats === null`). Presence is never
- * fabricated — an absent marking says nothing, which is the truth in both cases.
- */
 function isSeatPresent(player: Player): boolean | undefined {
   if (player.connected !== undefined) return player.connected;
   return presentSet.value?.has(player.seat);
 }
 
-/**
- * The most seat cards this panel will draw (#170 R1).
- *
- * A world runs 500 seats, and one card each is 4,505 DOM nodes re-patched on
- * every state push — the O(world) term #169 spent a ticket deleting, put back
- * in the sidebar. Virtualising it would make it cheap and still useless: the
- * panel's job is seat IDENTITY, and a list nobody reads to the end of does not
- * do that job.
- *
- * So the panel caps and SAYS SO. Twelve is above every table game in the
- * catalogue — no table's behaviour changes — and far below the point where a
- * column of cards is something a person reads. Which rows survive the cap is
- * `visiblePlayers`.
- */
 const MAX_ROWS = 12;
 
-/**
- * The rows that survive the cap, in the order they were given.
- *
- * Selection is by what a row ANSWERS, not by position: the viewer's own seat and
- * every acting seat are why the panel exists at all, and a seat that is here is
- * a better answer to "who is in this world" than one that is not. What is left
- * over fills the remaining rows in the caller's order.
- *
- * The survivors are then re-sorted back into the given order, because that order
- * is a claim — turn order, at a table — and a panel that reshuffled it while
- * capping would be answering a question nobody asked.
- */
 const visiblePlayers = computed<Player[]>(() => {
   if (props.players.length <= MAX_ROWS) return [...props.players];
 
@@ -214,11 +134,6 @@ const stripes = computed(() => props.playerColorMarks.includes('stripe'));
 const hasStripe = (player: Player) => stripes.value && !!player.color;
 const stripeStyle = (player: Player) => (hasStripe(player) ? { '--bs-seat-color': player.color } : undefined);
 
-/**
- * The seats whose name is written in their colour: those whose colour reads on
- * the card as drawn. Judged in the browser, after each render that could change
- * the card or the colour, because the theme decides the card's background.
- */
 const panelEl = ref<HTMLElement>();
 const colorNames = ref<ReadonlySet<number>>(new Set());
 const themeTick = ref(0);
@@ -244,17 +159,14 @@ function judgeNames(): void {
       if (player.color && name && nameReads(player, name)) seats.add(player.seat);
     }
   }
-  // Only a changed answer is written: each write re-renders every card, and a judge runs on each state push.
   const same = seats.size === colorNames.value.size && [...seats].every((seat) => colorNames.value.has(seat));
   if (!same) colorNames.value = seats;
 }
 
-// panelEl, because the cards mount only when the panel leaves seat-strip mode.
 const nameStyle = (player: Player) => (colorNames.value.has(player.seat) ? { color: player.color } : undefined);
 
 watch([() => props.playerColorMarks, visiblePlayers, dueSet, themeTick, panelEl], judgeNames, { flush: 'post' });
 
-// The scheme is switched on <html> (data-theme, applyTheme's token overrides) or by the device.
 const themeObserver = typeof MutationObserver === 'function'
   ? new MutationObserver(() => { themeTick.value++; })
   : undefined;
@@ -272,7 +184,6 @@ onUnmounted(() => {
   schemeQuery?.removeEventListener('change', bumpTheme);
 });
 
-/** How many seats the cap left out. Zero when nothing was cut. */
 const hiddenCount = computed(() => props.players.length - visiblePlayers.value.length);
 const overflowText = computed(() => `and ${hiddenCount.value} ${hiddenCount.value === 1 ? 'other' : 'others'}`);
 
@@ -294,11 +205,8 @@ defineSlots<{
 </script>
 
 <template>
-  <!-- ── Seat Strip: compact one-line for phone compact tier (IA-06) ───────── -->
   <div v-if="seatStrip" class="players-panel seat-strip" role="group" aria-label="Players">
-    <!-- All player tokens inline, each with the game's #player-strip-extra content -->
     <div class="strip-tokens" data-bs-scrolls="x" :style="{ minHeight: `${STRIP_TOKEN_ACTING}px` }">
-      <!-- Content under a token sits at one height whether its seat acts or not (#431). -->
       <span
         v-for="player in visiblePlayers"
         :key="player.seat"
@@ -317,15 +225,11 @@ defineSlots<{
         <slot name="player-strip-extra" :player="player"></slot>
       </span>
     </div>
-    <!-- Turn-status sentence naming every acting seat, for screen readers only: the
-         outline on the acting token is the visible cue. The only live region, so
-         changing slot content beside it does not re-read the sentence. Always
-         mounted, even empty, because a live region inserted with its text is not read. -->
+    <!-- Always mounted, even empty, because a live region inserted together with its text is not read. -->
     <span class="strip-status sr-only" role="status">{{ stripStatus }}</span>
     <span v-if="hiddenCount > 0" class="players-overflow">{{ overflowText }}</span>
   </div>
 
-  <!-- ── Standard mode: full per-player cards ──────────────────────────────── -->
   <div v-else ref="panelEl" class="players-panel" role="list" aria-label="Players">
     <div
       v-for="player in visiblePlayers"
@@ -337,11 +241,6 @@ defineSlots<{
       role="listitem"
       :aria-current="isPlayerActive(player.seat) ? 'true' : undefined"
     >
-      <!-- Turn-change attention pulse: a one-shot ring, remounted by turnTick so
-           it replays on each turn change. Animated on transform+opacity only
-           (see the PERF note on .turn-indicator-dot) and one-shot rather than a
-           loop — a permanently animating border on a tall list is noise, and a
-           seat that acts for a long time would never stop pulsing. -->
       <span
         v-if="isPlayerActive(player.seat)"
         :key="`pulse-${player.seat}-${turnTick}`"
@@ -349,21 +248,16 @@ defineSlots<{
         aria-hidden="true"
       ></span>
 
-      <!-- Player identity token: color + shape + letter (IA-06) -->
       <div class="player-token-wrap">
         <PlayerToken :name="player.name" :seat="player.seat" :color="player.color" :size="38" />
         <slot name="player-token-extra" :player="player"></slot>
       </div>
 
-      <!-- Player info: name row + turn-status sentence + stats slot -->
       <div class="player-info">
         <div class="player-name-row">
           <span v-if="isPlayerActive(player.seat)" class="turn-indicator-dot"></span>
           <span class="player-name" :style="nameStyle(player)">{{ player.name }}</span>
           <span v-if="player.seat === playerSeat" class="you-badge">(You)</span>
-          <!-- Per-player connection indicator (A11Y: distinguished by SHAPE — filled
-               dot vs hollow ring — not color alone, plus an accessible label). Only
-               rendered when connection status is actually known. -->
           <span
             v-if="isSeatPresent(player) !== undefined"
             class="conn-status"
@@ -372,8 +266,6 @@ defineSlots<{
             :aria-label="isSeatPresent(player) ? `${player.name} connected` : `${player.name} disconnected`"
           ></span>
         </div>
-        <!-- Turn-status sentence: active player only (IA-02 reconciliation),
-             and only when the game hasn't said its own slot content covers it. -->
         <div v-if="showTurnStatus && isPlayerActive(player.seat)" class="turn-status">
           {{ turnStatus(player) }}
         </div>
@@ -381,17 +273,12 @@ defineSlots<{
       </div>
     </div>
 
-    <!-- WHAT THE CAP LEFT OUT (#170 R1). A bounded list that does not say it is
-         bounded is a list that quietly lies about how many people are here. -->
     <p v-if="hiddenCount > 0" class="players-overflow">{{ overflowText }}</p>
   </div>
 </template>
 
 <style scoped>
-/* Token identity (color + shape + letter) lives in the shared PlayerToken
-   component — see PlayerToken.vue. */
 
-/* ── Standard mode: player cards ──────────────────────────────────────────── */
 .players-panel {
   display: flex;
   flex-direction: column;
@@ -410,7 +297,6 @@ defineSlots<{
   background: var(--bsg-field);
 }
 
-/* Inset, so the stripe follows the card's corner and changes nothing of its size. */
 .player-card.color-stripe {
   box-shadow: inset 4px 0 0 var(--bs-seat-color);
 }
@@ -420,10 +306,6 @@ defineSlots<{
   border-color: color-mix(in srgb, var(--bsg-accent) 35%, transparent);
 }
 
-/* The card's narrow first column. Height is content-driven, not pinned to the
-   token: #player-token-extra content (a portrait, a rank pip) stacks under the
-   token here rather than being forced into the info column, where it would add
-   its full height below the name row on every seat. */
 .player-token-wrap {
   display: flex;
   flex-direction: column;
@@ -457,8 +339,6 @@ defineSlots<{
   margin-left: 4px;
 }
 
-/* Per-player connection dot — pushed to the row end. Online = filled green dot;
-   offline = hollow grey ring (shape differs so meaning isn't color-only, SC 1.4.1). */
 .conn-status {
   width: 8px;
   height: 8px;
@@ -474,7 +354,6 @@ defineSlots<{
   border: 1.5px solid var(--bsg-away);
 }
 
-/* Turn-status sentence: natural language, no "your turn" literal */
 .turn-status {
   font-size: 12px;
   color: var(--bsg-accent);
@@ -491,15 +370,7 @@ defineSlots<{
   flex-shrink: 0;
 }
 
-/* PERF: the pulsing ring is a pseudo-element animated on transform + opacity
-   ONLY — the two properties the compositor can run off the main thread. The ring
-   itself (box-shadow) is painted once and never animated.
-
-   Animating box-shadow directly here, as this did, is a paint property: it
-   invalidated style and repainted on every frame of an infinite animation, so a
-   completely idle board burned ~700 ms of main-thread time and ~1,800 style
-   recalcs per 15 s (~4.6% busy) for one 9px dot. Keep any future change to this
-   cue on transform/opacity. */
+/* Animate transform and opacity only: animating box-shadow repainted every frame and kept an idle board busy. */
 .turn-indicator-dot::after {
   content: '';
   position: absolute;
@@ -514,16 +385,6 @@ defineSlots<{
   50% { transform: scale(1); opacity: 1; }
 }
 
-/* Turn-change attention pulse (B12): the panel's only turn cue used to be a
-   static few-percent background shift on one card, which players miss in a tall
-   7-seat column. This is a single expanding ring on the card that just became
-   active — enough motion to catch the eye at the edge of vision, gone before it
-   becomes noise.
-
-   Same PERF constraint as .turn-indicator-dot: transform + opacity ONLY, the
-   two properties the compositor runs off the main thread. Do not animate the
-   card's own border/background here — that is a paint property on a full-width
-   element, and this list can be seven of them. */
 .turn-pulse {
   position: absolute;
   inset: -1px;
@@ -540,28 +401,16 @@ defineSlots<{
   100% { opacity: 0;    transform: scale(1.04); }
 }
 
-/* A11Y-08: reduced-motion — stop breathe animation AND provide a static
-   high-contrast border so the active-player turn cue remains visible
-   (does not simply vanish under reduced-motion preference). The ring's
-   unanimated resting state is the full-size, fully-opaque ring, so the cue
-   stays visible rather than vanishing. */
 .bs-reduce-motion .turn-indicator-dot::after {
   animation: none;
 }
 .bs-reduce-motion .player-card.current {
   border: 2px solid var(--bsg-accent);
 }
-/* The pulse is pure attention-motion with no state of its own, so under
-   reduced motion it is simply removed — the static high-contrast border above
-   is the standing cue for which seat is active, and it does not vanish. */
 .bs-reduce-motion .turn-pulse {
   display: none;
 }
 
-/* ── Seat strip: the compact icon-only representation (IA-06). Used in two places:
-   the desktop rail (a ~64px column → row+wrap collapses to a vertical stack) and the
-   mobile top strip (a wide bar → stays a horizontal row). The turn-status sentence is
-   for screen readers only — the active token is emphasized and outlined instead. */
 .seat-strip {
   flex-direction: row;
   flex-wrap: wrap;
@@ -581,13 +430,9 @@ defineSlots<{
 .strip-tokens .pt {
   display: grid;
   place-items: center;
-  /* Clears the acting token's 3px outline. */
   gap: 4px;
 }
 
-/* The capped-list footer. Deliberately not a card: it is not a seat, and drawing
-   it as one would make the panel look like it holds one more player than it
-   does. */
 .players-overflow {
   margin: 2px 0 0;
   padding: 0 9px;

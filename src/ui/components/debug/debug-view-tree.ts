@@ -1,30 +1,12 @@
-/**
- * View-tree derivations for the debug panel's Elements and Decks tabs (#41).
- *
- * The Elements and Decks tabs are three near-identical recursive walks over the
- * same player view tree, plus the search predicates that filter what they found.
- * All of it was inline in `DebugPanel.vue` as `computed`s closing over
- * `displayedState`, so none of it could be exercised without mounting the panel
- * and standing up a host bridge.
- *
- * These take a view node and return plain data, so a test hands them an object
- * literal.
- *
- * @module
- */
-
-/** One element found in the view tree, with its children stripped off. */
 export interface GroupedElement {
   id: number;
   className: string;
   name?: string;
   notation?: string;
   attributes: Record<string, unknown>;
-  /** The element's own fields, without `children` — what the detail pane shows. */
   fullObject: Record<string, unknown>;
 }
 
-/** A card inside a discovered deck. */
 export interface DeckCard {
   id: number;
   name?: string;
@@ -33,7 +15,6 @@ export interface DeckCard {
   fullObject: Record<string, unknown>;
 }
 
-/** A deck found in the view tree, with the cards it holds. */
 export interface DeckInfo {
   id: number;
   name: string;
@@ -42,11 +23,6 @@ export interface DeckInfo {
   fullObject: Record<string, unknown>;
 }
 
-/**
- * Anything that can hold cards — a deck, a hand, a discard pile. Transfer
- * targets come from here rather than from `DeckInfo`, so a card can be moved
- * somewhere that is not itself a deck.
- */
 export interface CardContainerInfo {
   id: number;
   name: string;
@@ -64,13 +40,11 @@ function childrenOf(obj: Node): unknown[] {
   return Array.isArray(obj.children) ? obj.children : [];
 }
 
-/** Does this child look like a card — that is, does it have an element id? */
 function isCardLike(child: unknown): boolean {
   const obj = asNode(child);
   return obj !== null && typeof obj.id === 'number';
 }
 
-/** Walk a view tree depth-first, visiting every node that is an object. */
 function walk(root: unknown, visit: (obj: Node) => void): void {
   const obj = asNode(root);
   if (!obj) return;
@@ -78,7 +52,6 @@ function walk(root: unknown, visit: (obj: Node) => void): void {
   for (const child of childrenOf(obj)) walk(child, visit);
 }
 
-/** Every element in the tree, bucketed by class name. */
 export function groupElementsByClass(view: unknown): Record<string, GroupedElement[]> {
   const groups: Record<string, GroupedElement[]> = {};
 
@@ -99,10 +72,6 @@ export function groupElementsByClass(view: unknown): Record<string, GroupedEleme
   return groups;
 }
 
-/**
- * Every deck in the tree, with its cards. A node counts as a deck when its
- * attributes carry `$type: 'deck'` (every `Deck` does) or when its class name says so.
- */
 export function discoverDecks(view: unknown): DeckInfo[] {
   const decks: DeckInfo[] = [];
 
@@ -138,7 +107,6 @@ export function discoverDecks(view: unknown): DeckInfo[] {
   return decks;
 }
 
-/** Every element in the tree that holds card-like children. */
 export function discoverCardContainers(view: unknown): CardContainerInfo[] {
   const containers: CardContainerInfo[] = [];
   const seenIds = new Set<number>();
@@ -160,16 +128,10 @@ export function discoverCardContainers(view: unknown): CardContainerInfo[] {
   return containers;
 }
 
-/** Notation, then name, then id — the first thing the element actually has. */
 export function getElementDisplayName(element: Pick<GroupedElement, 'id' | 'name' | 'notation'>): string {
   return element.notation || element.name || `#${element.id}`;
 }
 
-/**
- * Does a card match the Decks search box? Unlike the State tab's search, an
- * empty query matches NOTHING here: this predicate only ever answers "should
- * this deck be pulled open because of what is inside it".
- */
 export function cardMatchesSearch(card: DeckCard, query: string): boolean {
   if (!query) return false;
   const lowerQuery = query.toLowerCase();
@@ -181,7 +143,6 @@ export function cardMatchesSearch(card: DeckCard, query: string): boolean {
   );
 }
 
-/** Element groups whose class, name, notation or id matches the query. */
 export function filterElementGroups(
   groups: Record<string, GroupedElement[]>,
   query: string,
@@ -204,7 +165,6 @@ export function filterElementGroups(
   return filtered;
 }
 
-/** Decks that match themselves, or that hold a card which matches. */
 export function filterDecks(decks: DeckInfo[], query: string): DeckInfo[] {
   if (!query) return decks;
 
@@ -217,10 +177,6 @@ export function filterDecks(decks: DeckInfo[], query: string): DeckInfo[] {
   );
 }
 
-/**
- * Decks the search should pull open on its own, because the match that kept
- * them in the list is on a card the reader cannot see while they are shut.
- */
 export function decksExpandedBySearch(decks: DeckInfo[], query: string): Set<number> {
   const expanded = new Set<number>();
   if (!query) return expanded;

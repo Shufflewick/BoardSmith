@@ -1,33 +1,4 @@
 <script setup lang="ts">
-/**
- * FlyingCardsOverlay - Renders flying cards during animations
- *
- * Place this component at the root of your game board to render
- * cards that are animating between positions.
- *
- * Supports three rendering modes:
- * 1. **Card images**: When `faceImage`/`backImage` are provided
- * 2. **Text cards**: When `rank`/`suit` are provided (default card face)
- * 3. **Player pieces**: When `playerSeat` is set (circular pieces in the seat's colour)
- *
- * ## Usage
- *
- * ```vue
- * <template>
- *   <div class="game-board">
- *     <!-- Basic: uses default rendering -->
- *     <FlyingCardsOverlay :flying-cards="flyingCards" />
- *
- *     <!-- Custom rendering via slot -->
- *     <FlyingCardsOverlay :flying-cards="flyingCards">
- *       <template #card="{ card }">
- *         <MyCustomCard :data="card.cardData" />
- *       </template>
- *     </FlyingCardsOverlay>
- *   </div>
- * </template>
- * ```
- */
 import type { FlyingCard } from '../../composables/useFlyingElements.js';
 import { inject, type CSSProperties } from 'vue';
 import { DEFAULT_COLOR_PALETTE } from '../../../engine/element/seat-defaults.js';
@@ -44,16 +15,8 @@ defineProps<{
   flyingCards: readonly FlyingCard[];
 }>();
 
-// The shell's players, for each seat's resolved colour; none outside a shell.
 const players = inject(GAME_CONTEXT_KEYS.players, undefined);
 
-/**
- * Determine rendering mode for a flying card:
- * - 'image': Has face/back images
- * - 'card': Has rank/suit (text-based card)
- * - 'piece': Has playerSeat (colored piece)
- * - 'default': None of the above
- */
 function getRenderMode(cardData: Record<string, unknown>): 'image' | 'card' | 'piece' | 'default' {
   if (cardData.faceImage || cardData.backImage) return 'image';
   if (cardData.rank || cardData.suit) return 'card';
@@ -61,15 +24,11 @@ function getRenderMode(cardData: Record<string, unknown>): 'image' | 'card' | 'p
   return 'default';
 }
 
-/** The seat's colour, or the one the engine gives that seat by default (seat 1 is the palette's first). */
 function getPlayerColor(playerSeat: number): string {
   return seatDisplay(players?.value ?? [], playerSeat).color
     ?? DEFAULT_COLOR_PALETTE[(playerSeat - 1) % DEFAULT_COLOR_PALETTE.length];
 }
 
-/**
- * Get piece style based on player position
- */
 function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
   const playerSeat = cardData.playerSeat as number;
   return {
@@ -88,31 +47,25 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
         :class="{ flipping: card.isFlipped }"
         :style="card.style"
       >
-        <!-- Custom card rendering via slot -->
         <slot name="card" :card="card">
-          <!-- PIECE MODE: Render as colored game piece -->
           <div
             v-if="getRenderMode(card.cardData) === 'piece'"
             class="piece-inner"
             :style="getPieceStyle(card.cardData)"
           ></div>
 
-          <!-- CARD MODE: Render with front/back faces -->
           <div v-else class="card-inner" :class="{ flipped: card.isFlipped }">
-            <!-- Front face -->
             <div
               class="card-face card-front"
               :class="{ 'has-image': card.cardData.faceImage }"
               :style="{ color: getSuitColor(card.cardData.suit || '') }"
             >
-              <!-- URL image -->
               <img
                 v-if="isUrlImage(card.cardData.faceImage)"
                 :src="getImageSrc(card.cardData.faceImage)"
                 class="card-image"
                 :alt="`${card.cardData.rank}${card.cardData.suit}`"
               />
-              <!-- CSS sprite sheet with background-position -->
               <div
                 v-else-if="isSpriteImage(card.cardData.faceImage)"
                 class="card-image card-sprite"
@@ -123,20 +76,17 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
                 <span class="suit">{{ getSuitSymbol(card.cardData.suit || '') }}</span>
               </template>
             </div>
-            <!-- Back face -->
             <div
               class="card-face card-back"
               :class="{ 'has-image': card.cardData.backImage, 'has-color': card.cardData.backColor }"
               :style="card.cardData.backColor ? { background: card.cardData.backColor } : undefined"
             >
-              <!-- URL image -->
               <img
                 v-if="isUrlImage(card.cardData.backImage)"
                 :src="getImageSrc(card.cardData.backImage)"
                 class="card-image"
                 alt="Card back"
               />
-              <!-- CSS sprite sheet with background-position -->
               <div
                 v-else-if="isSpriteImage(card.cardData.backImage)"
                 class="card-image card-sprite"
@@ -152,7 +102,6 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
 
 <style scoped>
 .flying-cards-overlay {
-  /* Teleported out of the shell root, so it does not inherit the shell's font (#451). */
   font-family: var(--bsg-font);
   position: fixed;
   top: 0;
@@ -161,16 +110,13 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
   height: 100%;
   pointer-events: none;
   z-index: 9999;
-  /* Perspective applies to child .flying-card elements */
   perspective: 1000px;
 }
 
 .flying-card {
-  /* Preserve 3D for child transforms */
   transform-style: preserve-3d;
 }
 
-/* Piece rendering (for games like checkers, chess) */
 .piece-inner {
   width: 100%;
   height: 100%;
@@ -187,14 +133,9 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
   height: 100%;
   position: relative;
   transform-style: preserve-3d;
-  /* No transition - animation is handled by JS via parent transform */
 }
 
 .card-inner.flipped {
-  /* When flipped, rotate 180deg so back face shows initially.
-     The parent's rotateY animation (0→180) then flips it to show front.
-     Without flipped: starts showing front, ends showing back.
-     With flipped: starts showing back, ends showing front. */
   transform: rotateY(180deg);
 }
 
@@ -232,10 +173,7 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
   transform: rotateY(180deg);
 }
 
-/* Custom back color - the inline style sets the background,
-   we just need to remove the default pattern pseudo-element */
 .card-back.has-color {
-  /* Don't override - let inline style apply the custom background */
 }
 
 .card-back:not(.has-image):not(.has-color)::before {
@@ -252,22 +190,18 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
   border-radius: 4px;
 }
 
-/* Card image styles */
 .card-face.has-image {
   background: transparent;
   padding: 0;
-  /* Override flex centering to let image fill container */
   display: block;
 }
 
 .card-back.has-image {
   background: transparent;
-  /* Override flex centering to let image fill container */
   display: block;
 }
 
 .card-image {
-  /* Fill the entire card face */
   position: absolute;
   top: 0;
   left: 0;
@@ -277,7 +211,6 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
   object-fit: contain;
 }
 
-/* CSS sprite sheet (uses background-position) */
 .card-sprite {
   position: absolute;
   top: 0;
@@ -288,7 +221,6 @@ function getPieceStyle(cardData: Record<string, unknown>): CSSProperties {
   background-repeat: no-repeat;
 }
 
-/* Reduced motion: instant transitions */
 .bs-reduce-motion .card-inner {
   transition: none;
 }

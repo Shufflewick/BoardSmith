@@ -1,13 +1,7 @@
 <script setup lang="ts">
-/**
- * The player's Sound switch and Volume slider as controls menu items (#1528).
- * They set audioService, the one source of those settings, which saves them
- * for every BoardSmith game in this browser. Item styles come from ControlsMenu.
- */
 import { ref, onMounted, onUnmounted } from 'vue';
 import { audioService } from '../../client/audio.js';
 
-// Copies for the template, refreshed from audioService on every change, the game's own included.
 const soundOn = ref(audioService.isEnabled());
 const volume = ref(audioService.getVolume());
 let offChange = () => {};

@@ -186,54 +186,22 @@ const props = withDefaults(defineProps<GameShellProps>(), {
   actionBarOpensForActions: true,
 });
 
-// A game runs only inside a host: ShufflewickPub in production, or the
-// `boardsmith dev` host locally. Both mount GameShell in an iframe, and the host
-// owns the session -- state arrives and every server operation leaves by
-// postMessage. Opened directly (a top-level page) there is no host to talk to,
-// so the shell says how to run the game and does nothing else (#515).
-// Read synchronously at setup, so the first render is already the right one.
+// A game runs only inside a host's iframe; opened top-level there is no host, so the shell only says how to run it (#515).
 const inHost = typeof window !== 'undefined' && window.parent !== window;
 
-// Dev build (Vite serves `boardsmith dev`); false in production embeds. Gates the
-// debug panel so it appears under `boardsmith dev` but never in a deployed game.
 const isDevBuild = import.meta.env.DEV;
-// `import.meta.env.DEV` stays inline so a production build folds it and drops the
-// panel's import, its tabs and its stylesheet from every player bundle (#1612).
+// import.meta.env.DEV stays inline so a production build folds it and drops the panel, its tabs and stylesheet (#1612).
 const DebugPanel = import.meta.env.DEV ? defineAsyncComponent(() => import('./DebugPanel.vue')) : null;
 
-// Dev-only UI switcher. `boardsmith dev` shows a dropdown of every UI the game's
-// registry declares and renders the selected one without a permanent split-screen.
-//
-// The shell adds the auto-UI to every table game's switcher itself, as a dev-only
-// `Auto` entry (`withDevAutoUI`, #525), so a game's `src/ui/uis.ts` lists only
-// its own boards. A game whose own registry already has an `Auto` keeps it.
-//
-// Elimination note, because this is the part that is easy to get wrong: a devUI
-// entry's component is null in production (see src/ui/game-uis.ts), and its
-// module never enters the graph. An SFC's `<style>` compiles to a SIDE-EFFECTFUL
-// CSS import that outlives JS tree-shaking, so "the JS got shaken out" is never
-// proof a UI is gone — AutoUI's stylesheet shipped in every custom-UI game for
-// months on exactly that assumption, reaching them through the `boardsmith/ui`
-// barrel's re-export rather than through any import anyone was looking at.
-// Elimination is a property of the WHOLE graph. Only the built artifact proves
-// it, which is what treeshake-bundle.test.ts asserts, for CSS as well as JS.
+// A devUI's SFC style is a side-effectful CSS import that survives tree-shaking; only treeshake-bundle.test.ts proves a UI is gone.
 const registry = computed(() => withDevAutoUI(props.uis));
-// The one reading of the viewport's tier: the chrome's compact layout, the
-// board's layout props and the phone UI all follow it.
 const layout = useLayoutSize();
-// True on phones (≤639px). Mobile uses its own compact-strip + overlay layout and
-// must NOT inherit the desktop rail state — otherwise a rail collapsed on desktop
-// would make the mobile overlay show icons (and hide the log) instead of the full panel.
 const { isCompact } = layout;
-// Both shells resolve a registry the same way since #170, so the two lines that
-// do it live in `game-uis.ts` beside the registry itself.
 const uiNames = computed(() => devUiNames(registry.value));
 const selectedUiName = ref('');
-/** The board to render: the dev selection when there is one, else the default. */
 const selectedUiComponent = computed(() =>
   resolveUiComponent(registry.value, selectedUiName.value, isDevBuild, layout.formFactor.value),
 );
-// Tell the dev host which UIs are available so it can populate the dropdown.
 function postDevUiList(): void {
   if (!isDevBuild || !inHost) return;
   window.parent.postMessage(
@@ -242,21 +210,15 @@ function postDevUiList(): void {
   );
 }
 
-// This seat's view of the game, exactly as the host's `game_state` message
-// carries it. The message handler below is its only writer.
 const state = shallowRef<GameState | null>(null);
 const isMyTurn = computed(() => state.value?.state.isMyTurn ?? false);
 
-// The seat this page renders, from the host's `init` message. It changes only
-// with a view of that seat: a board shown the new seat over the last seat's view
-// reads private data that is not there (#1135).
+// Changes only with a view of that seat: a board shown the new seat over the old view reads private data that is not there (#1135).
 const playerSeat = ref<number>(-1); // -1 means no seat assigned yet (spectator)
 let seatFromHost = -1;
-/** The view the host last posted, with its `rev`, sharing the parts `state` holds: what a posted patch applies to (#1629). */
 let heldView: { flowState?: unknown; state?: Record<string, unknown> } | undefined;
 const requestHostState = () => window.parent.postMessage({ source: 'shufflewick-game', type: 'request-state' }, '*');
 
-/** The view `patch` turns the held one into, or `undefined` when the shell cannot apply it and must ask for the whole view. */
 function patchedView(patch: ViewPatch): typeof heldView {
   try {
     return applyViewPatch(heldView, patch) as typeof heldView;
@@ -266,81 +228,39 @@ function patchedView(patch: ViewPatch): typeof heldView {
   }
 }
 
-/** The view a `game_state` frame carries, whole or as a patch to the held one; a patch the shell cannot apply asks the host for the whole view. */
 function viewOfFrame(data: Record<string, unknown>): typeof heldView {
   if (data.patch === undefined) return data.view as typeof heldView;
   const view = patchedView(data.patch as ViewPatch);
-  // The shell does not hold the view the patch was made against (it missed a post, or just loaded).
   if (view === undefined) requestHostState();
   return view;
 }
 
-/** Freezes `value` and all it holds that is not frozen yet, so the view a patch applies to cannot drift from the `rev` it carries. */
 function freezeView(value: unknown): void {
   if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
   Object.freeze(value);
   for (const child of Object.values(value)) freezeView(child);
 }
-// Host anti-cheat: teaching features disabled for this session.
-// Set from the platform init postMessage (data.teachingDisabled) for first-render
-// before any broadcast. The broadcast-preferred computed below (teachingDisabledProp)
-// uses the authoritative broadcast value once state is available (criterion 4 / D-03).
 const teachingDisabled = ref(false);
 
-// UI state
 const debugExpanded = ref(false);
-// #481: the dev host says whether debugging is on; the panel shows only then.
 const devDebugGate = useDevDebugGate(debugExpanded);
 const devDebugAvailable = devDebugGate.available;
-// Ref to the mounted GameHistory (lives in the players panel). GameShell mediates
-// Copy/Clear from DebugPanel without duplicating message state.
-/**
- * THE CHROME, REACHED THROUGH ITS ONE HANDLE.
- *
- * The board region, the zoom container and the log all live in `PlayShell` now,
- * and the table's own behaviour still drives them: the focus handoff returns
- * focus to the board, and the debug panel copies and clears the log. Reaching them through
- * the shell's exposed refs keeps ONE definition of each element -- a second
- * element here would be a second thing to disagree with the first.
- */
 const playShell = ref<InstanceType<typeof PlayShell> | null>(null);
 const historyPanel = computed(() => playShell.value?.historyPanel ?? null);
-const autoEndTurn = ref(true); // Auto-end turn after making a move
+const autoEndTurn = ref(true);
 
-// IA-06: Sidebar rail state, starting where the game asks (#1529). Phones ignore it
-// and show their own strip (see isCompact above).
 const sidebarRail = ref(props.sidebarStartsCollapsed);
 const { actionBarMinimized, panelPreference, seed: seedActionPanel } = useActionBarStart(props.actionBarStartsCollapsed, props.preferences);
-// Mobile only: the sidebar defaults to a compact one-line player strip; this opens
-// the full players + log as an overlay over the board (board stays the hero).
 const mobileExpanded = ref<boolean>(false);
 
-// The board is never zoomed to fit: it reflows to the region, and the zoom is
-// the player's magnifier (#1608).
 const boardregionEl = computed(() => playShell.value?.boardRegionEl ?? null);
 const zoomContainerEl = computed(() => playShell.value?.zoomContainerEl ?? null);
 const boardBoundary = ref<InstanceType<typeof BoardErrorBoundary> | null>(null);
-// No boundary mounted means no board, so nothing has failed.
 const boardFailed = computed(() => boardBoundary.value?.failed ?? false);
 const { zoomLevel, setZoom, resetZoom } = useBoardZoom({ regionEl: boardregionEl, boardEl: zoomContainerEl });
 
-// Connection health (IA-01): driven by the host's postMessage heartbeat.
-// Starts 'connecting'; a valid heartbeat sets it to 'connected' and rearms a
-// staleness timer (~10s).
 const connectionHealth = ref<'connecting' | 'connected' | 'stale'>('connecting');
 
-/**
- * THE TABLE'S HALF OF ONE SHARED INDICATOR (#170 §2.5).
- *
- * `PlayShell` draws one dot; the two backends feed it from different state
- * machines, deliberately unmerged -- a table's is socket health, a world's is an
- * attachment lifecycle with two states (`refused`, and the platform's fifth,
- * `ejected`) a table has no analogue for.
- *
- * `null` when there is nothing to say: a healthy connection surfaces nothing
- * at all, because a persistent green dot over the board reads as a mystery
- * speck (IA-01).
- */
 const connectionIndicator = computed<PlayConnection | null>(() => {
   if (connectionHealth.value === 'connected') return null;
   return {
@@ -352,30 +272,15 @@ const connectionIndicator = computed<PlayConnection | null>(() => {
 });
 let heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
 
-// Winner seats captured from the game_state postMessage (IA-07).
-// Validated as number[] on receipt; stays [] when the frame carries none.
 const winnerSeats = ref<number[]>([]);
 
-// Explicit draw signal captured from the game_state postMessage (D10/ENDGAME-01).
-// Sourced from the session (the game's own isDraw(), #1625), threaded via
-// snapshot-session-host meta -> multiplayer-host game_state frame. Absent on
-// the frame -> stays false ("unknown", not a draw) —
-// never inferred from a bare empty winnerSeats, which also occurs pre-completion.
 const isDraw = ref(false);
 
-// The host's deadline for the current step (#301), read off every game_state
-// frame: null when the frame carries none. Published as `turnDeadline` on the
-// game context, so the Action Panel and a custom UI draw one countdown.
 const turnDeadlineFrame = ref<TurnDeadlineFrame | null>(null);
 const turnDeadline = useTurnDeadline(turnDeadlineFrame);
 
-// Game-over card/slot dismissed by the player (D10), and whether this game's
-// result has been announced (#419). Both reset when a new game starts
-// (flowState.complete transitions back to false) so the next completion shows
-// the card and announces again.
 const gameOverDismissed = ref(false);
 let gameOverAnnounced = false;
-// Focus leaves the button before it goes away: the board keeps it, unless the card that appears takes it.
 function showResult(): void {
   boardregionEl.value?.focus();
   showGameOverResult();
@@ -385,28 +290,19 @@ function dismissGameOver(): void {
   nextTick(() => boardregionEl.value?.focus());
 }
 
-// Time travel state (for viewing historical game states)
 const timeTravelState = ref<PlayerGameState | null>(null);
 const timeTravelActionIndex = ref<number | null>(null);
 const timeTravelDiff = ref<{ added: number[]; removed: number[]; changed: number[] } | null>(null);
 const isViewingHistory = computed(() => timeTravelState.value !== null);
 
-// Debug highlight state (for element inspector)
 const debugHighlightedElementId = ref<number | null>(null);
-// (published with the rest of the game context below — see useTableSeat)
 
-// Toast notifications
 const toast = useToast();
 
-// Initialize audio service with the turn notification sound
 audioService.init({
   turnSoundUrl: turnNotificationSound,
 });
 
-// Play the turn sound when the turn comes to this seat: a change from "not your
-// turn" to "your turn" between two states. The first state only says whose turn
-// it already is, so loading (or reloading) the page on your own turn is silent.
-// `null` until that first state arrives.
 const turnIsMine = computed<boolean | null>(() => (state.value ? state.value.state.isMyTurn : null));
 watch(turnIsMine, (now, before) => {
   if (now === true && before === false) audioService.playTurnSound();
@@ -414,20 +310,12 @@ watch(turnIsMine, (now, before) => {
 
 const isActionHelpVisible = actionHelpPreference().use('actionHelp');
 
-// True while a simultaneous step is active (`awaitingPlayers` non-empty).
-// Single source for every D27 guard below: while true, status must never be
-// derived from a single `currentPlayer` (that identity is meaningless when
-// multiple seats are deciding independently).
 const isSimultaneous = computed(() => {
   return (state.value?.flowState?.awaitingPlayers?.length ?? 0) > 0;
 });
 
-// The panel draws no open action while history is shown.
 const hasHelpToShow = computed(() => hasActionHelp(availableActions.value, actionMetadata.value, isViewingHistory.value ? undefined : actionController.currentActionMeta.value?.help));
 
-// Game view - computed here so actionController can use it for element enrichment
-// When viewing historical state (time travel), use that instead of live state.
-// Null until the first frame arrives, as a board's `gameView` prop is typed.
 const gameView = computed<GameRootView | null>(() => {
   if (timeTravelState.value) {
     return timeTravelState.value.view;
@@ -435,24 +323,7 @@ const gameView = computed<GameRootView | null>(() => {
   return state.value?.state.view ?? null;
 });
 
-// LIBX-04 (D31): single source of truth for the board's displayed state. During
-// time-travel, timeTravelState is a raw PlayerGameState — ONE level shallower
-// than `state.value` (GameState = { flowState, state: PlayerGameState, ... }), the
-// exact same shape asymmetry gameView above already normalizes for `.view`.
-// Re-wrap the historical PlayerGameState into a GameState-shaped object here so
-// every :state consumer (board + sidebar-extra) gets a consistent shape whether
-// live or historical, with no shape-aware branching downstream.
-//
-// WR-02 (164 review): `flowState` ("turn info, available actions" per
-// `GameState.flowState`'s own doc) is nulled out during time-travel rather
-// than left pointing at LIVE data superimposed on a historical board. There is
-// no historical flowState to substitute -- DebugPanel.vue's own internal state
-// view has the identical hard constraint and null's it out for the exact same
-// reason (`{ state: historicalState.value, flowState: null }`). A custom UI
-// that reads `props.state.flowState` directly (rather than the separately-
-// passed, correctly isViewingHistory-gated `availableActions`/`isMyTurn`
-// props GameShell already computes for the auto-UI ActionPanel) now sees the
-// gap loudly (null) instead of silently-wrong live data.
+// flowState is nulled during time travel: there is no historical one, and live data over a historical board would mislead.
 const displayedState = computed<DisplayedGameState | null>(() => {
   if (timeTravelState.value) {
     return state.value ? { ...state.value, state: timeTravelState.value, flowState: null } : null;
@@ -460,17 +331,8 @@ const displayedState = computed<DisplayedGameState | null>(() => {
   return state.value;
 });
 
-// The players of the state on screen: the viewed snapshot's while the debug
-// panel shows history, so a #player-stats slot reading a score off them shows
-// it as it was then, beside the historical gameView (#578).
 const displayedPlayers = computed(() => displayedState.value?.state.players ?? []);
 
-// The viewer's own player and a seat's player, as the state on screen has them
-// (#581, #582). The players panel's rows stay live; what is handed to game code
-// beside the historical gameView is the snapshot's. Seats are fixed for a game,
-// so every snapshot holds every seat the panel shows; one that does not is a
-// broken snapshot, and displayedPlayerAt throws rather than hand the slot the
-// live player or nothing.
 const displayedMyPlayer = computed(() => displayedPlayers.value.find((player) => player.seat === playerSeat.value));
 const displayedPlayerAt = (seat: number) => {
   const player = displayedPlayers.value.find((candidate) => candidate.seat === seat);
@@ -483,39 +345,17 @@ const displayedPlayerAt = (seat: number) => {
   return player;
 };
 
-// The generic request/response bridge to the host (which relays to the games
-// worker / executor). Every server operation the embedded game needs —
-// fetching choices, stepping selections, cancelling, undo — goes through this
-// ONE helper. Adding a new server op only requires calling
-// platformRequest(op, ...) and implementing the op in the executor; the host
-// relay is generic and needs no per-op changes.
-/**
- * Narrow an untyped host response into the result type its caller expects.
- *
- * `success` and `error` are normalized by the one reader of a host reply (#1046),
- * so a reason that is not text never reaches the player (#1860).
- * Everything else is passed through untouched so `followUp` — which chains the
- * next action, e.g. explore -> take equipment — survives.
- */
 function hostResult<T extends { success: boolean; error?: string }>(raw: Record<string, unknown>): T {
   const reply = readHostReply(raw);
   return { ...raw, success: reply.accepted, error: reply.accepted ? undefined : reply.error } as T;
 }
 
 
-// The wire itself lives in `usePlatformTransport` — request ids, the pending
-// map, the timeout, and the response hand-off. What stays here is the ONE thing
-// that is the shell's own knowledge: which flow state a submission is judged
-// against.
-//
-// `state.value`, deliberately, NOT `displayedState`: during time travel the
-// displayed flow state is nulled out, and a submission must name the LIVE round
-// it will be judged against, not the historical frame on screen.
+// state, not displayedState: a submission must name the live round, and time travel nulls the displayed flow state.
 const platformTransport = usePlatformTransport({
   boundaryState: () => state.value?.flowState as BoundaryKeyState | null | undefined,
 });
 
-// The words of each NOT_CONNECTED refusal that came while the dot showed stale, each holding back one toast (#1649, #1646 review F3).
 const disconnectRefusals: string[] = [];
 
 async function platformRequest(op: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -527,43 +367,19 @@ async function platformRequest(op: string, payload: Record<string, unknown>): Pr
   return result;
 }
 
-/** Toast an error, unless it is a refusal the stale connection dot already explains (#1649). */
 function toastError(text: string): void {
   const held = disconnectRefusals.indexOf(text);
   if (held === -1) toast.error(text);
   else disconnectRefusals.splice(held, 1);
 }
 
-/** Show the player a host refusal; the transport resolves one rather than rejecting. */
 function toastRefusal(result: Record<string, unknown>, failed: string, unsupported?: string): void {
   const refusal = hostRefusal(result, failed, unsupported);
   if (refusal) toastError(refusal);
 }
 
-// Board interaction state (shared between ActionPanel and game board)
 const boardInteraction = createBoardInteraction();
 
-// EVERYTHING THE BOARD IS GIVEN, from one function that `renderAsSeat` calls
-// too (#406), so a board that mounts here mounts in a game's tests: board
-// interaction, the game context (#39), the announcer and animation events.
-//
-// The action controller (one for the ActionPanel and every custom UI: same
-// auto-fill, validation and server communication) and the board bridge that
-// feeds the board from it unconditionally, whether or not the footer panel is
-// mounted (Phase 94 board-centric default), are wired inside it by
-// useTableActionWiring (#378), which reads the action metadata, disabled
-// reasons, tutorial step and runner identity off this seat's state.
-// `isViewingHistory` goes to both halves: it is the one chokepoint that keeps
-// every commit path (board clicks, ActionPanel, auto-execute) off the live
-// engine while the debug panel shows history (LIBX-04/CR-01).
-//
-// `availableActions` is this seat's own entry in a simultaneous step, and
-// `completed` the seat's commit flag in one, which gates a re-submit (D27).
-// `dueSeats` is the LIVE table, like `isMyTurn`: time travel changes the board,
-// not whose move it is. The announcer writes the two live regions in the
-// template (only from watchers with immediate:false, never at mount).
-// `platformRequest` is how the debug panel reaches the host; `presentation` is
-// a reactive ref so the AutoRenderer -> renderers chain re-reads it (D-04).
 const tableSeat = useTableSeat({
   state,
   gameView,
@@ -574,28 +390,22 @@ const tableSeat = useTableSeat({
   isViewingHistory,
   timeTravelDiff,
   platformRequest,
-  // Covers the iframe mounting before the host sent its first game_state.
   requestHostState,
   presentation: toRef(props, 'presentation'),
   debugHighlight: debugHighlightedElementId,
   turnDeadline,
   sendAction: async (actionName, args) => {
-    // Request/response so the action RESULT (notably followUp, which chains the
-    // next action e.g. explore -> take equipment) comes back to the controller.
-    // Fire-and-forget would drop followUp.
+    // Request/response, not fire-and-forget, so followUp, which chains the next action, reaches the controller.
     const result = await platformRequest('action', { actionName, args });
     return hostResult<ControllerActionResult>(result);
   },
-  // Selection choices - fetched from server on-demand for each selection
   fetchPickChoices: async (actionName, selectionName, player, currentArgs) =>
     hostResult<PickChoicesResult>(await platformRequest('resolve_choices', {
       actionName, selectionName, player, args: currentArgs ?? {},
     })),
-  // Cancel pending action on server (a held follow-up)
   cancelPendingAction: async (player) => {
     toastRefusal(await platformRequest('cancel_action', { player }), 'Could not cancel the action.');
   },
-  // Picks the server takes step by step (follow-ups)
   pickStep: async (player, selectionName, value, actionName, initialArgs) =>
     hostResult<PickStepResponse>(await platformRequest('selection_step', {
       player, selectionName, value, actionName, initialArgs,
@@ -625,46 +435,18 @@ const {
   hideChrome,
 } = tableSeat;
 
-// The session's formatted, seat-scoped messages are the ONLY source. There used
-// to be a `state.view.messages` fallback here, reading the raw log off the game
-// tree — that copy is gone (the log is not part of `toJSON()` any more), and it
-// was never the right thing to render: it was unformatted and, before SEC-04,
-// unfiltered. If this is ever empty when it should not be, fix
-// `buildPlayerState`/`getFormattedMessages`, do not reintroduce a second source.
+// The session's formatted, seat-scoped messages are the only source; fix buildPlayerState, never add a second source.
 const gameMessages = computed(() => state.value?.state?.messages ?? []);
-// The seat's line number of its first line, once the game prunes its log (#903).
 const messageOffset = computed(() => state.value?.state?.messageOffset ?? 0);
 
-// ── Unread log entries at the compact tier (#22) ───────────────────────────
-//
-// Below the compact breakpoint the players panel and the log collapse behind a
-// single icon-only chevron. It rendered identically whether the log held zero
-// entries or two hundred, and identically whether they were new since the
-// player last looked. A player who takes damage at a round boundary sees their
-// health fall and has no on-screen cue that an explanation exists, let alone
-// that it is new.
-//
-// The count is derived from the log the shell already renders, never supplied
-// by a game — a game-supplied number would be a second definition of "how much
-// log is there".
-
-/** How many lines this seat has been sent, pruned ones included: a line number, not the window's length (#903). */
 const logEnd = computed(() => messageOffset.value + gameMessages.value.length);
 
-/** How many entries had been written when the player last had the log open. */
 const logReadWatermark = ref(0);
 
-// Never more than the log holds: lines the game pruned unread are not behind the toggle.
 const unreadLogCount = computed(() =>
   Math.min(gameMessages.value.length, Math.max(0, logEnd.value - logReadWatermark.value))
 );
 
-/**
- * Opening the log marks it read; so does new activity arriving while it is
- * already open, which is the case that would otherwise show a badge behind a
- * panel the player is looking at. Line numbers start again in a new game, and
- * are reused after an undo takes lines back, so both lower the watermark.
- */
 watch(
   [mobileExpanded, logEnd, () => state.value?.state.gameInstanceId],
   ([expanded, end, game], previous) => {
@@ -675,19 +457,7 @@ watch(
   { immediate: true }
 );
 
-/**
- * The players panel's list, ordered per the `playerOrder` prop (default: the
- * order the flow will actually take).
- *
- * Deliberately separate from `players` above: that array stays in seat order for
- * every slot and consumer that has always received it, so turning this on
- * reorders the panel and nothing else. `orderSeatsByTurn` guarantees the result
- * is total and duplicate-free — a `filter`ed round omits seats from its running
- * order, and a player who is sitting this round out still has a name, a score,
- * and a connection state to show.
- */
 const panelPlayers = computed(() => {
-  // A table names every seat; a world's names are its host's alone, so PlayersPanel adds none (#1044).
   const all = players.value.map((p) => ({ ...p, name: seatDisplayName(p.seat, p.name) }));
   if (props.playerOrder === 'seat' || all.length < 2) return all;
 
@@ -702,9 +472,6 @@ const panelPlayers = computed(() => {
     .filter((p): p is (typeof all)[number] => p !== undefined);
 });
 
-// #game-over slot prop (D10): the winning Player objects, derived the same
-// way GameOverCard derives them internally — kept here so a game's custom
-// slot content doesn't need to re-implement the seat -> Player lookup.
 const gameOverWinners = computed(() =>
   winnerSeats.value
     .map((seat) => players.value.find((p: any) => p.seat === seat))
@@ -712,21 +479,12 @@ const gameOverWinners = computed(() =>
 );
 const opponentPlayers = computed(() => players.value.filter(p => p.seat !== playerSeat.value));
 
-// D27: never derive a single-player "It is X's turn" identity while a
-// simultaneous step is active — multiple seats are deciding independently,
-// so `currentPlayer` (which may still hold a stale/unrelated value) does
-// not represent "whose turn it is" the way it does in a turn-based step.
 const currentPlayerName = computed(() => {
   if (isSimultaneous.value) return '';
   const currentPos = state.value?.state?.currentPlayer;
   if (currentPos === undefined) return '';
   return seatDisplay(players.value, currentPos).name;
 });
-// The OTHER seats a simultaneous step is still waiting on, for the Action
-// Panel's waiting line. The viewer is left out (D27): the panel shows the
-// viewer's own actions while they are due, and "waiting on you" beside them
-// would contradict it. Empty outside a simultaneous step, where the panel names
-// the one acting player from `currentPlayerName` instead.
 const awaitingPlayerNames = computed(() => {
   if (!isSimultaneous.value) return [];
   return dueSeatsNow.value
@@ -734,13 +492,6 @@ const awaitingPlayerNames = computed(() => {
     .map((seat) => seatDisplay(players.value, seat));
 });
 
-// Active player (whose turn it is) for the action-bar turn token. D27:
-// suppressed during a simultaneous step — a single PlayerToken cannot
-// represent "multiple seats deciding independently" without itself being
-// the misleading single-identity status this fix removes.
-// The token's shape comes from the SEAT, not this array's position: the players
-// panel renders the same players in turn order, and a position-derived shape
-// would draw the acting player as one shape here and another there.
 const activePlayer = computed(() => {
   if (isSimultaneous.value) return null;
   const seat = state.value?.state?.currentPlayer;
@@ -749,34 +500,6 @@ const activePlayer = computed(() => {
   return seatDisplay(players.value, seat);
 });
 
-/**
- * The identity token the action bar shows, and what it CLAIMS (B14).
- *
- * Two different statements, which is why this is not just `activePlayer`:
- *
- * - `'active'` — "this is whose turn it is". A claim about the TABLE. D27 is
- *   why it must never render during a simultaneous step: several seats are
- *   deciding independently, so no single seat is "the" active one, and drawing
- *   one would assert something false.
- * - `'you'` — "this is you". A claim about the VIEWER only, which is never
- *   ambiguous no matter how many seats are deciding. The bar is already
- *   viewer-scoped in that state (availableActions resolves to this seat's own
- *   `awaitingPlayers` entry, and re-submission gates on this seat's own
- *   `completed`), so it was showing your actions with nothing saying who you
- *   are — and the same bar carrying a token in one phase and not the next read
- *   as a bug, because the shape is otherwise a constant identity anchor.
- *
- * D27 removed a false claim about the table; it was never a reason to withhold
- * the viewer's own identity from them.
- *
- * Both render IDENTICALLY — `kind` selects WHICH seat the token names, never how
- * it is drawn. A ring/outline/opacity marking the 'you' case was tried and
- * removed: on an identity glyph a decoration reads as an unexplained
- * decoration, not as meaning, and it competes with shape, which is the stable
- * identity channel (the only one in a colourless game). The bar never shows two
- * tokens at once, so there is nothing to tell apart on screen; the prompt
- * beside it already says what is being asked.
- */
 const panelToken = computed(() => {
   if (isSimultaneous.value) {
     const me = myPlayer.value;
@@ -793,34 +516,22 @@ const currentPlayerColor = computed((): string | undefined => {
   return seatDisplay(players.value, currentPos).color;
 });
 
-// Board-provided prompt (for dynamic prompts based on UI state)
 const boardPrompt = ref<string | null>(null);
 
 function setBoardPrompt(prompt: string | null): void {
   boardPrompt.value = prompt;
 }
-// A board swap (the phone UI, the dev switcher) unmounts the board that set it.
 watch(selectedUiComponent, () => setBoardPrompt(null));
 
-// Undo actions back to turn start (called by ActionPanel and the board's `undo`)
 async function handleUndo(): Promise<void> {
-  // LIBX-04 / F-15: undo is a state-committing operation and MUST honor the
-  // time-travel guard, exactly like every action path (guarded at the
-  // controller chokepoints). The `can-undo` prop handed to custom UIs is only
-  // advisory — a custom UI that calls the `undo` slot prop while viewing
-  // history would otherwise commit an undo against the LIVE engine. Refuse here
-  // so the guard cannot be bypassed from any UI.
+  // can-undo is only advisory to custom UIs, so undo refuses here or a custom UI could undo the live game during history (F-15).
   if (isViewingHistory.value) {
     toast.error('Return to the current position before undoing.');
     return;
   }
   toastRefusal(await platformRequest('undo', { player: playerSeat.value }), 'Undo failed.');
-  // State update arrives via the game_state broadcast.
 }
 
-// The board's props, built by the one function whose return type a board
-// declares (#516), so this template cannot hand a board anything the type does
-// not name.
 const boardProps = computed(() =>
   tableBoardProps(tableSeat, layout, {
     state: displayedState.value,
@@ -834,9 +545,6 @@ const boardProps = computed(() =>
   }),
 );
 
-// Drag-and-drop orchestration (audit F36): derive drop targets generically from
-// the action controller's current pick for ANY action shape, wired once here so
-// the Action Panel AND custom UIs consume the same targets via useBoardInteraction.
 setupDragDropOrchestration({
   boardInteraction,
   actionController,
@@ -844,15 +552,8 @@ setupDragDropOrchestration({
   isMyTurn,
 });
 
-// #172: the floor beneath the panel→board handoff. AutoUI's grid/hex boards move
-// focus onto a real candidate themselves; this catches a CUSTOM board that has
-// not wired anything up, so "Choose on the board" can never leave focus on <body>.
 useBoardFocusHandoff(boardInteraction, zoomContainerEl);
 
-// ── DEV-02: devtools bridge ─────────────────────────────────────────────────
-// In a host, dev builds only: the `boardsmith dev` host page calls this reader
-// when window.__BOARDSMITH_DEVTOOLS is read, so no state is built per push (#960).
-// Guarded by isDevBuild so production builds dead-code-eliminate it.
 if (isDevBuild && inHost) {
   onUnmounted(exposeDevtoolsSnapshot(window, () => ({
     seat: playerSeat.value,
@@ -869,24 +570,16 @@ if (isDevBuild && inHost) {
   })));
 }
 
-// Zoom preview (Alt+hover to enlarge cards) - uses event delegation for all cards
 const { previewState } = useZoomPreview();
 
-// ── Teaching controls state (bot-01/02/03) ────────────────────────────────────
-// isDemoRunning is derived from broadcast state — merged into every seat's view
-// by SnapshotSessionHost while a demo runs. This ensures all connections (second window, reconnect)
-// see the correct toggle state rather than a local ref that can desync (WR-04).
 const isDemoRunning = computed(
   () => state.value?.state?.isDemoRunning ?? false
 );
 
-// Live demo playback-control state (paused, current speed delay, whether a
-// step-back is possible), broadcast by SnapshotSessionHost while a demo runs.
 const demoControls = computed(
   () => state.value?.state?.demoControls
 );
 
-// Speed presets for the demo control bar (inter-move delay, ms).
 const DEMO_SPEEDS = [
   { label: 'Slow', delay: 2200 },
   { label: 'Normal', delay: 1200 },
@@ -902,77 +595,41 @@ async function sendDemoControl(
 }
 
 function setDemoSpeed(delay: number): void {
-  // Re-assert the current play/pause state alongside the new speed so the gate
-  // re-arms its timer with the new delay immediately.
   void sendDemoControl(demoControls.value?.paused ? 'pause' : 'play', delay);
 }
 
-// Show the Teaching group when the game has a bot seat. SnapshotSessionHost
-// injects hasBotPlayers into broadcast state only while it has bot seats
-// (RESEARCH Pitfall 5).
 const showHintProp = computed(() => state.value?.state?.hasBotPlayers);
 
-// The move-quality heatmap paints a per-move score chip onto a distinct board
-// cell. That is only meaningful when each candidate move maps to its own spatial
-// cell — i.e. a grid/hex board. For gridless games (e.g. card games like Go Fish)
-// every "ask" move anchors to the same rank group, so the chips collide and the
-// overlay collapses to one chip per rank — misleading, not informative. Reuse the
-// same archetype signal the AutoUI renderer dispatches on ($layout grid/hex-grid)
-// as the single source of truth, so the toggle hides exactly when the heatmap
-// cannot render meaningfully.
 const heatmapSupportedProp = computed<boolean>(
   () => selectArchetype(gameView.value?.children ?? []) === 'grid-board'
 );
 
-// Show Tutorial group when this seat is the learner seat of the game's tutorial.
-// Reads from broadcast state (hasTutorial is set by buildPlayerState).
 const hasTutorialProp = computed<boolean>(
   () => state.value?.state?.hasTutorial ?? false
 );
 
-// Teaching lockout (LOCK-01, criterion 4): PREFER broadcast state.teachingDisabled
-// as the authoritative single source of truth — every connected seat (reconnect,
-// second window) reads the session value, not just the local init snapshot.
-// Falls back to the local `teachingDisabled` ref (set from the init postMessage)
-// for first-render before the first broadcast arrives (criterion 1 / D-02).
 const teachingDisabledProp = computed<boolean>(
   () => state.value?.state?.teachingDisabled ?? teachingDisabled.value
 );
 
-// True when this seat's tutorial is currently active (status === 'running').
-// Derived from the projected tutorial step view: when it is defined, the seat
-// is in a running tutorial. When undefined (no tutorial, or exited/completed),
-// the button reverts to "Start tutorial".
 const isTutorialRunningProp = computed(
   () => state.value?.state?.tutorial !== undefined
 );
 
-// Hint is disabled when the local player is not at a decision point.
 const hintDisabledProp = computed(
   () => !isMyTurn.value || availableActions.value.length === 0
 );
 
-// Heatmap toggle is optimistic: the server round-trip runs an MCTS search
-// (~1s), and the broadcast `heatmap.visible` only flips when it returns. Without
-// instant feedback the toggle looks unresponsive, so users click again — and
-// because the first request hasn't broadcast yet, both clicks read the stale
-// "off" state and both send visible:true ("had to click twice"). `heatmapPending`
-// holds the requested state while a toggle is in flight so the pill reflects the
-// click immediately; `heatmapToggling` guards against a duplicate request mid-flight.
+// Optimistic: the MCTS round trip takes about a second, and without instant feedback a second click sent visible:true twice.
 const heatmapPending = ref<boolean | null>(null);
 const heatmapToggling = ref(false);
 
-// Heatmap visible state: the optimistic pending value while a toggle is in
-// flight, otherwise the authoritative broadcast state.
 const isHeatmapVisibleProp = computed(() =>
   heatmapPending.value !== null
     ? heatmapPending.value
     : (state.value?.state?.heatmap?.visible ?? false)
 );
 
-// Handle 'teaching-action' emits from ControlsMenu.
-// Each action delegates to the appropriate platformRequest op so the dev bridge
-// (Phase 109) and production host can implement the server-side handler.
 const { handleTeachingAction } = useTeachingActions({
   platformRequest,
   playerSeat,
@@ -983,17 +640,7 @@ const { handleTeachingAction } = useTeachingActions({
   toast: { show: toast.show, remove: toast.remove, error: toastError },
 });
 
-// Gate for the game UI (the registry's board component): it must
-// not mount until GameShell's own DOM — including the `#bs-game-modal` teleport
-// host — is IN THE DOCUMENT. On a fresh page load the whole app tree is built
-// detached and inserted at the end of the root mount, so a game component that
-// mounts in the same pass as GameShell resolves `<Teleport to="#bs-game-modal">`
-// against the document and finds nothing. Vue then mounts the Teleport with a
-// null target, and the component's FIRST re-render throws mid-patch ("Cannot read
-// properties of null"), aborting the flush queue and wedging the entire UI (dead
-// Action Panel, stale board). Deferring the game UI by one tick (mounted hooks run
-// after the tree is inserted) guarantees the host exists in the document first,
-// so the documented plain-Teleport pattern always works.
+// On first load the tree is built detached, so a board mounted in the same pass finds no #bs-game-modal and its Teleport throws.
 const shellMounted = ref(false);
 onMounted(() => {
   shellMounted.value = true;
@@ -1001,38 +648,15 @@ onMounted(() => {
 
 syncReducedMotionClass();
 
-// Mount: the host (ShufflewickPub in prod, the boardsmith dev
-// host locally) manages the session and drives everything via postMessage.
 onMounted(async () => {
-  // TOKEN-05: Install the Slate token base stylesheet once on mount. This is the
-  // single install point for the hosted chrome; it is idempotent so repeated
-  // mounts and HMR reloads are safe. A host-supplied theme override arrives later
-  // via the init postMessage and is applied by consumeInitMessage below.
   applyTheme();
 
   if (inHost) {
-    // I AM MOUNTED (ShufflewickPub #486), and it is the table twin of
-    // `world_ready`.
-    //
-    // The host is on the far side of a cross-origin frame: it cannot read this
-    // document, its resource timings or its console, and `postMessage` reports
-    // no delivery. So without this one message a bundle whose script threw and
-    // a bundle drawing a board nobody is touching are the same thing from
-    // there, and a host that guessed from a timeout alone would tell every
-    // healthy table in the catalogue it had failed to start. Silence past the
-    // host's deadline is evidence ONLY because a live shell breaks it.
-    //
-    // Sent before anything else this branch could do, and sent unconditionally:
-    // a hello a host has to wait for a game's own readiness to receive would
-    // stop being a statement about the shell.
-    //
-    // `revealsGameOver` tells the host this shell posts `game_over_shown` (#1507),
-    // so it holds its own Game Over overlay until then.
+    // Sent first and unconditionally: a cross-origin host cannot see this frame, so only this tells a dead bundle from an idle board.
     window.parent.postMessage({ source: 'shufflewick-game', type: 'game_ready', revealsGameOver: true }, '*');
   }
 });
 
-// Cleanup on unmount
 onUnmounted(() => {
   if (heartbeatTimer !== null) clearTimeout(heartbeatTimer);
   if (platformMessageHandler) {
@@ -1041,39 +665,22 @@ onUnmounted(() => {
   platformTransport.rejectAll('GameShell unmounted');
 });
 
-// The postMessage bridge to the host. The parent page manages the session and
-// sends game state via postMessage. The game UI just
-// renders the board and sends actions back.
 let platformMessageHandler: ((event: MessageEvent) => void) | null = null;
 
 if (inHost) {
   platformMessageHandler = (event: MessageEvent) => {
-    // Origin check: event.origin is browser-enforced and cannot be spoofed by
-    // the sender, unlike fields inside event.data. isOriginAllowed passes all
-    // origins when trustedOrigins is unset (preserving existing behavior); the
-    // host locks this down via the trustedOrigins prop (HOST-02).
+    // event.origin is browser-enforced, unlike event.data; with no trustedOrigins every origin passes until the host sets them.
     if (!isOriginAllowed(event.origin, props.trustedOrigins)) return;
     // Any frame or popup can post here; only the host page may drive the shell (#719).
     if (event.source !== window.parent) return;
 
     const data = event.data;
-    // Lightweight message-shape filter: data.source is a sender-controlled field,
-    // not a security control (use trustedOrigins for that). It filters out
-    // unrelated window messages that happen to arrive while the iframe is open.
     if (!data || data.source !== 'shufflewick') return;
 
     if (data.type === 'init') {
       seatFromHost = data.seat;
-      // D-02 / LOCK-01 criterion 1: consume teachingDisabled for first-render gating
-      // before any broadcast arrives. The broadcast-preferred computed (teachingDisabledProp)
-      // will override this with the authoritative session value on first state update.
       teachingDisabled.value = data.teachingDisabled === true;
       seedActionPanel(data.actionPanel);
-      // TOKEN-05: consume any host-supplied theme override delivered at iframe init.
-      // consumeInitMessage calls applyTheme() which enforces the --bsg-* key
-      // allowlist — this prevents unknown CSS property names but does NOT prevent
-      // an attacker from overriding legitimate tokens. Origin validation (above)
-      // is the primary security control for the theme-injection path.
       consumeInitMessage(data, { applyTheme });
     }
 
@@ -1087,7 +694,6 @@ if (inHost) {
       return;
     }
 
-    // Dev-only UI switcher (boardsmith dev). Ignored in production builds.
     if (data.type === 'dev-ui-select' && isDevBuild) {
       selectedUiName.value = typeof data.name === 'string' ? data.name : '';
       return;
@@ -1097,28 +703,16 @@ if (inHost) {
       return;
     }
 
-    // Dev-only: the Dev header (DevHost chrome) owns the Debug toggle and says
-    // whether debugging is on at all (#481). GameShell echoes the panel's open
-    // state back via the debugExpanded watcher so the header stays synced.
     if (isDevBuild && devDebugGate.handleMessage(data)) return;
 
     if (data.type === 'game_state') {
       const view = viewOfFrame(data);
       if (!view?.state) return;
 
-      // The host sends { flowState, state }, where `state` is the full
-      // PlayerGameState produced by buildPlayerState. Assign it directly so the
-      // auto-UI and custom UIs receive everything (currentPlayer,
-      // awaitingPlayers via flowState, canUndo, animation events, full player
-      // attributes, action metadata, messages) with no field dropped.
-      // Hand-mapping individual fields here is what caused the recurring
-      // "works in dev, broken in the iframe" bugs, so there is deliberately no
-      // per-field reconstruction.
+      // Assigned whole: hand-mapping fields here caused the recurring 'works in dev, broken in the iframe' bugs.
       playerSeat.value = seatFromHost;
-      // Each part that did not change stays the object the shell holds (#1616), so what reads only it does not re-run.
       const incoming = { flowState: view.flowState, state: view.state };
       const held = state.value ? { flowState: state.value.flowState, state: state.value.state } : undefined;
-      // A patch already kept every part it did not change.
       const shared = held && data.patch === undefined ? (patchView(held, diffView(held, incoming)) as typeof incoming) : incoming;
       freezeView(shared);
       heldView = { ...view, ...shared };
@@ -1128,25 +722,19 @@ if (inHost) {
         isSpectator: false,
       } as any;
 
-      // Capture winners from the game_state message (IA-07, T-100-06-01).
-      // Validated as number[] before assigning — protects against tampered payloads.
       winnerSeats.value =
         Array.isArray(data.winners) &&
         (data.winners as unknown[]).every((n: unknown) => typeof n === 'number')
           ? (data.winners as number[])
           : [];
 
-      // Explicit draw signal (D10/ENDGAME-01): absent/malformed on the frame
-      // -> false ("unknown"), never fabricated from the winners array above.
       isDraw.value = data.isDraw === true;
 
-      // Every frame states the deadline afresh; one without the fields has none.
       const deadline = readTurnDeadlineFrame(data);
       if (deadline.error) console.error(deadline.error);
       turnDeadlineFrame.value = deadline.frame;
     }
 
-    // Heartbeat: host pings periodically to prove the connection is live (IA-01).
     if (data.type === 'heartbeat') {
       connectionHealth.value = 'connected';
       disconnectRefusals.length = 0;
@@ -1157,11 +745,7 @@ if (inHost) {
     }
   };
   window.addEventListener('message', platformMessageHandler);
-  // Advertise the available UIs to the dev host so it can render the switcher
-  // dropdown (dev-only; no-op in production).
   postDevUiList();
-  // Keep the Dev header's Debug toggle in sync with the panel's actual open state
-  // (it can also be toggled via the in-panel ✕ or Ctrl/Cmd+D). Dev-only.
   if (isDevBuild) {
     watch(debugExpanded, (open) => {
       window.parent.postMessage(
@@ -1170,25 +754,17 @@ if (inHost) {
       );
     });
   }
-  // NOTE: auto-executing a sole endTurn (and auto-starting any single action) is
-  // now owned by useBoardActionBridge, which runs unconditionally above — so it
-  // works whether or not the footer ActionPanel is mounted.
 }
 
-// Debug panel handlers
 function handleSwitchPlayer(position: number) {
-  // The host owns which seat the iframe renders; ask it to switch (the dev
-  // host reloads this iframe as that seat).
   void platformRequest('debug:switch-seat', { seat: position })
     .then((result) => toastRefusal(result, 'Could not switch seats.'));
 }
 
 function handleRestartGame() {
-  // Debug panel only (#902): the host owns the session; ask it to start a fresh game.
   void platformRequest('debug:restart', {}).then((result) => toastRefusal(result, 'Could not start a new game.'));
 }
 
-// Time travel handler - updates the game view to show historical state
 function handleTimeTravel(
   historicalState: PlayerGameState | null,
   actionIndex: number | null,
@@ -1199,27 +775,15 @@ function handleTimeTravel(
   timeTravelDiff.value = diff;
 }
 
-// A snapshot belongs to the game it was taken in. A host that starts a new
-// game relays its first state into this same frame (the dev host does not
-// reload it on a restart), so the old game's snapshot is dropped before the new
-// game's seats are drawn beside it (#587). The debug panel drops its own
-// selection on the same change.
 watch(() => state.value?.state.gameInstanceId, (game, previous) => {
   if (previous !== undefined && game !== previous) handleTimeTravel(null, null, null);
 });
 
-// Debug highlight handler - highlights an element on the board
 function handleHighlightElement(elementId: number | null) {
   debugHighlightedElementId.value = elementId;
 }
 
-// ── Live-region watchers (immediate: false — never write to regions at mount) ─
-
-// All writes go through announcer.announce() so every live-region write shares
-// one scheduling discipline (clear-then-set on nextTick, last-write-wins in
-// call order) and duplicates re-announce. Never assign the refs directly here —
-// a raw synchronous write races the announcer's deferred commit and can be
-// silently clobbered by a descendant's announce() from the same tick.
+// Write only through announcer.announce(): a raw write races its deferred commit and a descendant's announce can clobber it.
 
 watch(isMyTurn, (newVal) => {
   const text = announceTurnChange(newVal);
@@ -1228,8 +792,6 @@ watch(isMyTurn, (newVal) => {
   }
 }, { immediate: false });
 
-// A restart clears `complete` back to false — re-arm the dismissed card and
-// the announcement so the NEXT completion shows and says it again (D10, #419).
 watch(
   () => state.value?.flowState?.complete,
   (newComplete) => {
@@ -1241,15 +803,10 @@ watch(
   { immediate: false },
 );
 
-// Winners are captured when the flow completes, and a running bot demo stops.
-// Nothing here is shown or said: that waits for `gameOverRevealed` below.
 watch(
   () => state.value?.flowState?.complete,
   (newComplete, oldComplete) => {
     if (newComplete && !oldComplete) {
-      // Stop any running bot demo when the game completes. isDemoRunning is
-      // now derived from broadcast state (WR-04), so we only fire the request;
-      // the session broadcasts the updated state on its own.
       if (isDemoRunning.value) {
         void platformRequest('demo-stop', {}).then((result) => toastRefusal(result, 'Failed to stop demo.'));
       }
@@ -1258,31 +815,18 @@ watch(
   { immediate: false },
 );
 
-// The game-over announcement follows the same answer the card does (#419): the
-// flow is complete AND every board holding its result back has shown it. Read
-// after render (`flush: 'post'`), so a board's hold that turns on in reaction to
-// the completing frame is already in place. Said once per completion; a board
-// that hides and re-shows its result (a replay of the final moment) does not
-// repeat it. The host page hears of it at the same moment, by `game_over_shown`
-// (#1507), so its own Game Over overlay never covers a board's ending.
 watch(
   gameOverRevealed,
   (revealed) => {
     if (!revealed || gameOverAnnounced) return;
     gameOverAnnounced = true;
     if (inHost) window.parent.postMessage({ source: 'shufflewick-game', type: 'game_over_shown' }, '*');
-    // Said from the same `winnerSeats`/`isDraw` the card draws, both read off
-    // the host's validated frame, so the two can never name different results.
     const winnerNames = winnerSeats.value.map((seat) => seatDisplay(players.value, seat).name);
     announcer.announce(announceGameOver(winnerNames, isDraw.value), { assertive: true });
   },
   { flush: 'post' },
 );
 
-// Once the viewer has committed in a simultaneous step, say who is still
-// deciding. Watched as the SENTENCE, not the array: `awaitingPlayerNames` is a
-// new array on every state push, and watching it re-announced the same names
-// on every frame. A string only changes when the words do.
 watch(
   () => (isMyTurn.value ? '' : describePlaying(awaitingPlayerNames.value.map((p) => p.name))),
   (text) => {
@@ -1291,15 +835,7 @@ watch(
   { immediate: false },
 );
 
-// UIX-01: single chokepoint for action-failure feedback. actionController is
-// shared by ActionPanel AND every custom UI (via useBoardInteraction/inject),
-// so watching here covers both parity paths with exactly one toast per
-// failure — ActionPanel's own direct toast.error calls are removed (see
-// ActionPanel.vue) so this watch is the ONLY place a failed action surfaces.
-// Watch source is errorTick, NOT lastError (CR-01): fill()-path failures never
-// null-clear lastError between attempts, so a retried IDENTICAL failure leaves
-// the string unchanged and a watch on lastError would silently drop the retry's
-// toast. errorTick bumps on every failure; the message is read from lastError.
+// The only place a failed action toasts; watches errorTick because a retried identical failure leaves lastError unchanged (CR-01).
 watch(actionController.errorTick, () => {
   const err = actionController.lastError.value;
   if (!err) return;
@@ -1307,24 +843,13 @@ watch(actionController.errorTick, () => {
   announcer.announce(err, { assertive: true });
 }, { immediate: false });
 
-// A hold cancelling the open action is this screen's own state, not a failure, so it is a notice (#1461).
 watch(actionController.holdNotice, (notice) => {
   if (!notice) return;
   toast.info(notice.reason, 4000);
   announcer.announce(notice.reason);
 });
 
-// UIX-03: dev-mode diagnostic when a responsive custom board silently collapses
-// to 0×0 inside the zoom container (`.game-shell__zoom-container { width:
-// max-content }` — DO NOT modify that CSS: the board keeps its natural size
-// and the region scrolls when it is bigger). Fires ONCE per session
-// (WR-01 latch — this reports a structural CSS bug, so re-logging on every
-// state broadcast while collapsed would flood the console in bot-vs-bot dev
-// games); gated on game state having arrived (non-null gameView), the slot
-// having mounted children (RESEARCH Pitfall 2: startup transient), AND the
-// board actually being rendered — a display:none ancestor (v-show behind a
-// modal, dev-host layout state) reports 0×0 rects even when the sizing CSS
-// is correct, so hidden boards are skipped, not reported.
+// Do not change the zoom container's max-content width; this warns once per session about a 0x0 board, skipping hidden ones.
 if (isDevBuild) {
   let warned0x0 = false;
   let pending0x0Check: ReturnType<typeof setTimeout> | undefined;
@@ -1332,17 +857,13 @@ if (isDevBuild) {
   watch(gameView, async (view) => {
     if (!view || warned0x0) return;
     await nextTick();
-    // Only one settle-check in flight at a time — each broadcast would
-    // otherwise leave another SETTLE_MS timer pending.
     if (pending0x0Check !== undefined) clearTimeout(pending0x0Check);
     pending0x0Check = setTimeout(() => {
       pending0x0Check = undefined;
       if (warned0x0) return;
       const el = zoomContainerEl.value;
       if (!el || el.children.length === 0) return;
-      // Hidden, not collapsed: any display:none ancestor makes offsetParent
-      // null (position:fixed elements also have a null offsetParent but ARE
-      // rendered, so they still get measured).
+      // A display:none ancestor nulls offsetParent, but so does position:fixed while rendered, so fixed boards are still measured.
       if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return;
       const rect = el.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) {
@@ -1359,10 +880,6 @@ if (isDevBuild) {
   }, { immediate: false });
 }
 
-// Expose to parent/slots. `gameView` is the historical view while the debug
-// panel shows history, so turn and actions are the same history-gated values
-// the board gets (#576), and state and players are the viewed snapshot's
-// (#581, #582).
 defineExpose({
   state: displayedState,
   gameView,
@@ -1377,34 +894,18 @@ defineExpose({
 </script>
 
 <template>
-  <!-- Opened directly, outside any host: say how to run the game (#515). -->
   <div v-if="!inHost" class="game-shell game-shell--outside-host">
     <p class="outside-host">This game runs inside a host. Start it with <code>boardsmith dev</code> or play it on Shufflewick.</p>
   </div>
-  <!-- data-bs-game-over marks the ending on screen whoever draws it, so the smoke walk sees a game a board ends itself (#1463). -->
   <div v-else class="game-shell" :data-bs-game-over="gameOverRevealed || undefined">
-    <!-- Skip link: visually hidden until focused; .sr-skip in global style block -->
     <a class="sr-skip" href="#main">Skip to game board</a>
 
-    <!-- Visually-hidden page title for AT landmarks -->
     <h1 class="vh">BoardSmith — game board</h1>
 
-    <!-- Written only from watchers with immediate:false so ATs register the
-         regions before any content appears (Pitfall 2). -->
     <LiveRegions :polite="politeMessage" :assertive="assertiveMessage" />
-    <!-- Always-mounted prompt region: value is empty when not the player's turn.
-         Replaces the conditionally-mounted duplicate that was inside the actionbar
-         v-if block (WR-04). Mounting the region before writing content is required
-         for ATs to register it (Pitfall 2). -->
+    <!-- Always mounted: assistive tech registers a live region only if it exists before its text arrives. -->
     <span class="vh" aria-live="polite">{{ (isMyTurn || awaitingPlayerNames.length) ? (boardPrompt ?? actionController.currentPick.value?.prompt) : '' }}</span>
 
-    <!-- GAME SCREEN -->
-    <!-- `may-act` is the LIVE `isMyTurn` on purpose: it decides whether the
-         action bar is up, and the bar carries the time-travel banner
-         (#actionbar-extra below), which a browse must not hide. Nothing in the
-         bar can act on it: the Action Panel there is this shell's own, handed
-         `gatedIsMyTurn`. A board's `useHideChrome` gives way during a browse for
-         the same reason (#1538). -->
     <PlayShell
       ref="playShell"
       :board-failed="boardFailed"
@@ -1439,22 +940,7 @@ defineExpose({
       :is-compact="isCompact"
       @undo="handleUndo"
     >
-      <!-- The table's own overlays over the board region: the game-over card,
-           the tutorial, the bot hint and heatmap, the demo narration and its
-           playback bar. Every one of them reads a table fact -- `flowState`,
-           `state.hint`, `state.heatmap` -- so none of them is the shell's. -->
       <template #board-overlays>
-        <!-- Game Over result card: overlays the board behind a Slate scrim (IA-07, D10).
-             Scrim is absolute over .board-viewport, outside the board's scroller, so it stays over the visible board (#1068); cannot cover the .actionbar sibling
-             or browser chrome (T-100-06-02). winnerSeats degrades to [] in dev-WS mode;
-             isDraw distinguishes that degrade from a genuine draw.
-             It appears when `gameOverRevealed` says the ending is on screen -- the same answer
-             the game-over announcement follows -- so a board holding its result back
-             (holdGameOverUntil) holds the card back too (#419).
-             A filled #game-over slot replaces the default card entirely; providesOwnGameOverUi
-             suppresses BOTH (the game renders its own end state on its own board). Dismissing
-             (close button / Escape) reveals the board without leaving. There is no
-             New Game or Rematch: a deployed host has no restart op (#902). -->
         <template v-if="gameOverRevealed && !props.providesOwnGameOverUi && !gameOverDismissed">
           <slot
             v-if="$slots['game-over']"
@@ -1472,8 +958,6 @@ defineExpose({
             @dismiss="dismissGameOver"
           />
         </template>
-        <!-- A board's hold keeps the finished game's result back; this lets the player
-             release it, so a hold that never releases cannot hide the result for good. -->
         <button
           v-if="gameOverHeld"
           type="button"
@@ -1481,35 +965,14 @@ defineExpose({
           data-testid="bs-show-result"
           @click="showResult"
         >Show result</button>
-        <!-- Tutorial annotation overlay: mounts once here so it appears over BOTH
-             the registry's board component (default or dev-switcher selection)
-             path. Its bubbles teleport to body (AnnotationLayer, position: fixed, z-index: 31).
-             Sits above the action bar (z-30), below game modals and the game-over scrim (z-32)
-             unless a target is inside an open game modal, and below modals (z-50) (#1346).
-             No props — injects gameState and renders only when tutorial.content
-             is present (v-if internal). Not inside zoom-container so it measures
-             boardregion rects unscaled by --zoom-level. -->
         <TutorialOverlay />
-        <!-- bot hint overlay (bot-01): renders when state.hint is set.
-             Shares z-index 31 with TutorialOverlay — both may coexist (Phase 109).
-             Teleports to body (position:fixed); resolves data-bs-el-* anchors the
-             same way TutorialOverlay does — no renderer coupling (project hard-rule). -->
         <HintOverlay />
-        <!-- Heatmap overlay (bot-03): renders when state.heatmap.visible is true.
-             z-index 15 — below TutorialOverlay/HintOverlay, above turn prompt (z-5).
-             pointer-events:none throughout. Resolves same data-bs-el-* anchors. -->
         <HeatmapOverlay />
-        <!-- bot demo narration card (bot-02): announces each move before it executes.
-             Rendered via BoardMessage variant="narration" (position:fixed, top, z-10).
-             Text is from broadcast state.narration (engine-derived, plain string —
-             never v-html, T-107-08 mitigated). -->
         <BoardMessage
           v-if="state?.state?.narration?.text"
           variant="narration"
           :visible="true"
         >{{ state?.state?.narration?.text }}</BoardMessage>
-        <!-- bot demo playback controls — speed + step so the learner follows at
-             their own pace. Fixed bottom-center (never over the board). -->
         <div
           v-if="isDemoRunning && demoControls"
           class="bsg-demo-controls"
@@ -1561,28 +1024,7 @@ defineExpose({
       </template>
 
       <template #board>
-        <!-- The board receives exactly `TableBoardProps` (#516), built by
-             `tableBoardProps()` below; `actionController` is its one write path. -->
-        <!-- ONE render path for the board: the registry's default UI, or the
-             dev switcher's selection. GameShell has no slot for the board — a second
-             way to name the default UI would be a second thing to disagree
-             with `src/ui/uis.ts`, and props drifted between the two paths for
-             real while both existed (the slot never received flow-state).
-             Games declare boards in defineGameUIs(); nothing else. -->
-        <!-- `shellMounted` gate: the game UI mounts one tick after GameShell's
-             DOM is in the document, so a game's `<Teleport to="#bs-game-modal">`
-             always resolves its target (see the shellMounted declaration). -->
-        <!-- TIME TRAVEL (LIBX-04/D31): a custom board is a PEER of the auto-UI,
-             so it gets the identical treatment the auto ActionPanel gets below
-             — `isViewingHistory` STATED as a prop, and every actionability
-             signal pre-gated on it. Ungated is not a smaller bug than
-             undocumented: what the board DRAWS comes from the historical
-             `gameView`, so an ungated `is-my-turn`/`available-actions` lets it
-             offer a real, clickable control positioned from a state that is no
-             longer true, and the click commits against the LIVE game. Every
-             gated value is `useTableSeat`'s, the same instance the chrome, the
-             Action Panel and the game context are handed, so none of them can
-             disagree (#520, #516). -->
+        <!-- Every actionability signal is gated on isViewingHistory: the board draws history, and an ungated click commits to the live game (#520). -->
         <template v-if="shellMounted">
         <BoardErrorBoundary v-if="selectedUiComponent" ref="boardBoundary" :state="gameView" :board="selectedUiComponent">
           <component
@@ -1590,8 +1032,6 @@ defineExpose({
             v-bind="boardProps"
           />
         </BoardErrorBoundary>
-        <!-- Only reachable if the registry's default entry resolved to no
-             component — a broken uis.ts. Name the fix, don't render blank. -->
         <div v-else class="empty-game-area">
           <p>No board to render. Mark one UI with defaultUI() in src/ui/uis.ts.</p>
         </div>
@@ -1615,7 +1055,6 @@ defineExpose({
         ></slot>
       </template>
 
-      <!-- Only when the game fills it: an unused slot must not read a snapshot's players. -->
       <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
         <slot
           name="player-strip-extra"
@@ -1625,11 +1064,6 @@ defineExpose({
         ></slot>
       </template>
 
-      <!-- Expose interaction state so a game's player-stats can be actionable
-           (e.g. tap your own special ability to use it), not just informational.
-           `gameView` is the historical view while time-traveling, so turn and
-           actions are the same history-gated values the board gets (#554), and
-           `players` and `player` are the viewed snapshot's (#578, #581). -->
       <template #player-stats="{ player }">
         <slot
           name="player-stats"
@@ -1644,8 +1078,6 @@ defineExpose({
       </template>
 
       <template #controls>
-        <!-- ⋯ controls menu: always available at the far-left of the bar (the sole
-             control surface). -->
         <ControlsMenu
           class="actionbar-controls"
           :play="{ autoEndTurn, zoom: zoomLevel, canUndo: gatedCanUndo }"
@@ -1690,8 +1122,6 @@ defineExpose({
         </slot>
       </template>
 
-      <!-- Time travel banner: a table fact by construction -- a world
-           checkpoints on dirty and has no per-action snapshot to rewind to. -->
       <template #actionbar-extra>
         <div v-if="isViewingHistory" class="time-travel-banner">
           <span class="time-travel-icon">⏰</span>
@@ -1700,9 +1130,6 @@ defineExpose({
       </template>
 
       <template v-if="isDevBuild && devDebugAvailable" #debug>
-    <!-- Debug Panel: dev only. Renders inside the dev host iframe (a dev
-         build), and only while the dev host has debugging on (#481); never in a
-         deployed/production embed. -->
     <DebugPanel
       v-if="isDevBuild && devDebugAvailable"
       :state="state"
@@ -1722,10 +1149,6 @@ defineExpose({
 
     <ZoomPreviewOverlay :preview-state="previewState" />
 
-    <!-- The page's two singletons, mounted by the ROOT shell, never inside
-         PlayShell (#308). WorldShell mounts its own pair the same way.
-         The tooltip is the one every dimmed control borrows to explain itself;
-         the toast is where a refusal you only discover by trying is spoken. -->
     <DisabledReasonTooltip />
     <Toast />
   </div>
@@ -1734,22 +1157,12 @@ defineExpose({
 <!-- Global (non-scoped) a11y primitives owned by GameShell — covers all
      descendant components including those in slots and child trees. -->
 <style>
-/* ─── Visible focus ring ────────────────────────────────────────────────────
-   Replaces UA default outline with a token-colored ring that satisfies WCAG
-   2.2 Focus Appearance (3:1 minimum contrast). Non-scoped so it applies
-   everywhere — child components no longer need per-element outline rules.
-   Source: mockup boardsmith-chrome.html:59, 101-RESEARCH.md A11Y-06. */
 :focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--bsg-bg), 0 0 0 4px var(--bsg-accent);
   border-radius: var(--bsg-r-sm);
 }
 
-/* ─── Visually-hidden utility ────────────────────────────────────────────────
-   Hides content visually while keeping it in the accessibility tree.
-   MUST NOT use display:none (that removes it from the a11y tree entirely).
-   Used for live regions, skip link target h1, and other SR-only text.
-   Source: mockup boardsmith-chrome.html:60. */
 .vh {
   position: absolute !important;
   width: 1px;
@@ -1759,10 +1172,6 @@ defineExpose({
   white-space: nowrap;
 }
 
-/* ─── Skip link ──────────────────────────────────────────────────────────────
-   Visually hidden until focused; jumps keyboard users to #main bypassing
-   repeated header chrome. Source: mockup boardsmith-chrome.html:61-64,
-   101-RESEARCH.md A11Y-10:589-594. */
 .sr-skip {
   position: fixed;
   top: calc(8px + var(--bsg-safe-top));
@@ -1774,7 +1183,6 @@ defineExpose({
   border-radius: var(--bsg-r-sm);
   padding: 10px 14px;
   font-weight: 700;
-  /* Wholly above the frame, wherever the top safe area puts it. */
   transform: translateY(calc(-100% - 8px - var(--bsg-safe-top)));
   transition: transform .15s;
   text-decoration: none;
@@ -1786,10 +1194,7 @@ defineExpose({
 </style>
 
 <style scoped>
-/* Embedded in the host iframe. Paint the Slate ground (var(--bsg-bg)) rather
-   than `transparent` — an iframe's own document defaults to opaque white, so a
-   transparent shell reveals white, not the host. The host re-themes by
-   overriding --bsg-bg via applyTheme, so this stays host-controllable. */
+/* An iframe's document defaults to opaque white, so a transparent shell would show white, not the host. */
 .game-shell {
   min-height: 100%;
   height: 100vh; /* fallback: browsers without dvh support */
@@ -1804,7 +1209,6 @@ defineExpose({
   height: 100%;
 }
 
-/* Outside a host: one centred sentence. */
 .game-shell--outside-host {
   display: flex;
   align-items: center;
@@ -1818,13 +1222,12 @@ defineExpose({
   text-align: center;
 }
 
-/* ── Show result: releases a finished game's held ending ────────────────────── */
 .bsg-show-result {
   position: absolute;
   bottom: calc(var(--bsg-bar-clearance) + 12px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 34; /* above a game modal (z-32), which a stuck replay may hold open, as the demo bar is */
+  z-index: 34;
   min-height: 44px;
   padding: 0 18px;
   background: var(--bsg-surface-2);
@@ -1841,14 +1244,12 @@ defineExpose({
     background: var(--bsg-selectable);
   }
 }
-/* ── bot demo playback control bar ─────────────────────────────────────────── */
 .bsg-demo-controls {
   position: fixed;
-  /* One row-gap above the Action Panel's measured top, whatever its height. */
   bottom: calc(var(--bsg-bar-clearance) + var(--bsg-panel-gap));
   left: 50%;
   transform: translateX(-50%);
-  z-index: 34; /* above game modals (z-32) and tutorial and hint bubbles (z-31, 33), below modals */
+  z-index: 34;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1905,15 +1306,12 @@ defineExpose({
   font-size: 0.8rem;
   color: var(--bsg-ink-2);
 }
-/* Last among the demo-button rules so it wins on order against every variant:
-   a disabled control lands on the token pair whatever else it is. */
 .bsg-demo-btn:disabled {
   background: var(--bsg-disabled-surface);
   color: var(--bsg-disabled-ink);
   border-color: var(--bsg-line);
   cursor: not-allowed;
 }
-/* Time travel banner */
 .time-travel-banner {
   background: color-mix(in srgb, var(--bsg-warn) 20%, transparent);
   border: 1px solid var(--bsg-warn);

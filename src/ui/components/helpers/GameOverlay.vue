@@ -1,49 +1,4 @@
 <script setup lang="ts">
-/**
- * GameOverlay - Modal overlay constrained to the game content area
- *
- * This overlay renders in-place (no Teleport) and uses `position: fixed`.
- * When rendered inside GameShell's zoom-container (whose transform makes it the
- * containing block for `position: fixed`), the fixed positioning is trapped within that container. This keeps the
- * header and ActionPanel accessible while the overlay is shown.
- *
- * ## Usage
- *
- * ```vue
- * <template>
- *   <GameOverlay :active="showModal" @click="closeModal">
- *     <div class="my-modal-content" @click.stop>
- *       <!-- Modal content here -->
- *       <button @click="closeModal">Close</button>
- *     </div>
- *   </GameOverlay>
- * </template>
- * ```
- *
- * ## Styling the content
- *
- * For best results, use these styles on your modal content:
- *
- * ```css
- * .my-modal-content {
- *   position: sticky;
- *   top: 10px;
- *   margin: 0 auto;
- *   max-height: calc(100vh - 150px);
- *   overflow: auto;
- * }
- * ```
- *
- * The `position: sticky` keeps the content visible in the viewport,
- * and `max-height` with `overflow: auto` handles tall content.
- *
- * ## Important
- *
- * - Must be rendered inside a container that contains `position: fixed`, as GameShell's zoom container does
- * - Use `@click.stop` on content to prevent backdrop clicks from closing
- * - The `@click` event fires when clicking the backdrop (outside content)
- * - The `@closed` event fires once the fade-out has finished after `active` turns false
- */
 import { computed, onBeforeUnmount } from 'vue';
 
 interface Props {
@@ -73,7 +28,6 @@ onBeforeUnmount(() => {
   if (fadingOut) fadeOutEnded();
 });
 
-// Computed style for backdrop
 const backdropStyle = computed(() => ({
   background: 'rgba(0, 0, 0, 0.85)',
   backdropFilter: props.backdrop ? 'blur(4px)' : 'none',
@@ -95,11 +49,7 @@ const backdropStyle = computed(() => ({
 
 <style scoped>
 .game-overlay {
-  /*
-   * Renders in-place (no Teleport). When inside a container that contains fixed boxes (GameShell's),
-   * position: fixed is trapped within that container instead of covering the viewport.
-   * This keeps header and ActionPanel accessible.
-   */
+  /* No Teleport: GameShell's transformed zoom container traps position: fixed, so the header and Action Panel stay usable. */
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -107,7 +57,6 @@ const backdropStyle = computed(() => ({
   padding: 10px 0;
 }
 
-/* Transitions */
 .game-overlay-enter-active,
 .game-overlay-leave-active {
   transition: opacity 0.3s ease;

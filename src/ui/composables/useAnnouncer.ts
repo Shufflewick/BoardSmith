@@ -1,25 +1,3 @@
-/**
- * Screen-reader announcer composable
- *
- * Lets any game component (custom UI or AutoUI) announce state changes to
- * screen readers by writing through the shell's live regions (GameShell's or
- * WorldShell's, each built by `createLiveRegion` and drawn by `LiveRegions`).
- *
- * Uses provide/inject for component tree access (following the
- * useAnimationEvents/useBoardInteraction pattern).
- *
- * @example
- * ```typescript
- * // In GameShell setup (root component)
- * const announcer = createAnnouncer({ politeMessage, assertiveMessage });
- * provide(ANNOUNCER_KEY, announcer);
- *
- * // In any descendant component (custom UI or AutoUI)
- * const { announce } = useAnnouncer();
- * announce('3 cards remain');
- * announce('Invalid move', { assertive: true });
- * ```
- */
 import { nextTick, ref, type Ref, type InjectionKey, inject } from 'vue';
 import { devWarn } from '../../utils/dev.js';
 
@@ -77,13 +55,11 @@ export function createAnnouncer(options: CreateAnnouncerOptions): UseAnnouncerRe
   return { announce };
 }
 
-/** The text of a shell's two live regions: render them with `LiveRegions`. */
 export interface LiveRegion {
   polite: Ref<string>;
   assertive: Ref<string>;
 }
 
-/** A seat's live regions and the announcer that writes them, one for a table and a world alike (#1464). */
 export function createLiveRegion(): { liveRegion: LiveRegion; announcer: UseAnnouncerReturn } {
   const liveRegion = { polite: ref(''), assertive: ref('') };
   const announcer = createAnnouncer({
@@ -100,7 +76,6 @@ export function createLiveRegion(): { liveRegion: LiveRegion; announcer: UseAnno
  * returns a no-op announcer and warns once (dev mode only).
  */
 export function useAnnouncer(): UseAnnouncerReturn {
-  // Pass undefined as default to suppress Vue's "injection not found" warning.
   const instance = inject(ANNOUNCER_KEY, undefined);
   if (instance) return instance;
 

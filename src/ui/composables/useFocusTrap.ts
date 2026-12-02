@@ -1,34 +1,4 @@
-/**
- * useFocusTrap — A11Y-07 shared focus-trap composable
- *
- * Single source of truth for focus management in all three dialogs:
- *   ControlsMenu popover, GameOverCard overlay.
- *
- * Capabilities:
- *   - open(): saves document.activeElement, then on nextTick focuses first
- *     focusable element inside the dialog; makes the page behind it inert.
- *     Opening an open trap does nothing.
- *   - close(): restores focus to the previously-focused element; hands inert
- *     back to the trap below, if any. Closing a closed trap does nothing.
- *   - handleKeydown(e): traps Tab within the focusable set (cycle on boundaries);
- *     closes via onClose on Escape ONLY when escapeToClose is true. The caller
- *     wires it to the dialog's keydown.
- *   - A focused item that turns disabled or is removed while the trap is the
- *     top one hands focus to the next item (or the one before, or the dialog),
- *     so the dialog's keydown keeps hearing every key. Give the dialog
- *     tabindex="-1" so focus has somewhere to go when no item is left.
- *
- * Pitfall 3 guard: `aria-modal="true"` is an AT hint, not DOM enforcement.
- * `inert` on background siblings is the only mechanism that prevents Tab from
- * escaping the dialog for keyboard-only users.
- *
- * The trap closes itself when its owning scope (the component) is disposed,
- * so callers need no unmount cleanup.
- *
- * GameOverCard usage (D10):
- *   useFocusTrap(dialogRef, { escapeToClose: true, onClose: () => emit('dismiss') })
- *   → Tab stays trapped; Escape dismisses the card (same as the close button).
- */
+// aria-modal is only an assistive-tech hint; inert on the background is what keeps Tab inside the dialog.
 import { nextTick, onScopeDispose, type Ref } from 'vue';
 import { handleEscape } from '../utils/escape.js';
 
@@ -38,10 +8,6 @@ export interface FocusTrapOptions {
   /** Called when the trap decides the dialog should close (Escape key, when enabled). */
   onClose?: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Internal helper: collect all keyboard-focusable elements within a container
-// ---------------------------------------------------------------------------
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -70,22 +36,7 @@ export function getFocusable(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(canTakeFocus);
 }
 
-// ---------------------------------------------------------------------------
-// Inert (CR-01, #863)
-//
-// Only the newest open trap is modal: the siblings of its dialog and of each
-// of the dialog's ancestors up to <body> are inert, so a dialog nested inside
-// the app (GameOverCard, anything teleported to #bs-game-modal) leaves the
-// board and Action Panel unreachable. Every open or close recomputes this from
-// the stack of open traps, so traps can close in any order, and a dialog that
-// opens inside an older trap's background (the game ends while ControlsMenu is
-// open) is reachable until it closes. Only `inert` this module added is ever
-// removed; `inert` the page set itself is left alone, even on the dialog's path.
-// An element marked `data-bs-outside-modal` (the dev-only Debug panel, #1106)
-// is not part of the page a dialog covers, so it is never made inert. Neither is
-// a `hidden` one: it takes no focus, and not every browser reads an inert
-// aria-describedby target, such as v-disabled-reason's reason text (#1028).
-// ---------------------------------------------------------------------------
+// Only the newest trap is modal and inert is recomputed from the stack; outside-modal and hidden nodes stay live (#863, #1028).
 
 const openTraps: Array<Ref<HTMLElement | null>> = [];
 let inertAdded: HTMLElement[] = [];
@@ -110,10 +61,6 @@ function syncInert() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// useFocusTrap
-// ---------------------------------------------------------------------------
-
 export function useFocusTrap(
   dialogRef: Ref<HTMLElement | null>,
   options?: FocusTrapOptions,
@@ -121,12 +68,12 @@ export function useFocusTrap(
   const escapeToClose = options?.escapeToClose ?? true;
   let previouslyFocused: HTMLElement | null = null;
 
-  // A browser drops focus from a disabled or removed item to <body>, out of reach of the dialog's keydown (#1453, #1457).
+  // A browser drops focus from a disabled or removed item to body, out of reach of the dialog's keydown (#1453, #1457).
   function refocusDisabledItem(e: FocusEvent) {
     const dialog = dialogRef.value;
     const lost = e.target as HTMLElement;
     if (e.relatedTarget || !dialog?.contains(lost)) return;
-    // A removed item is still attached when its focusout fires, so look once the change is done; refocusRemovedItem takes removals.
+    // A removed item is still attached when its focusout fires, so look once the change is done.
     queueMicrotask(() => {
       if (topTrap() !== dialogRef || document.activeElement !== document.body) return;
       if (!lost.isConnected || (!lost.matches(':disabled') && canTakeFocus(lost))) return;
@@ -136,7 +83,6 @@ export function useFocusTrap(
     });
   }
 
-  // A removed item has no place left in the document, so its slot among the items is kept to find the next one.
   let focusedItem: HTMLElement | null = null;
   let focusedSlot = 0;
   function track(el: EventTarget | null) {
@@ -157,10 +103,6 @@ export function useFocusTrap(
     (focusable[Math.min(focusedSlot, focusable.length - 1)] ?? dialog).focus();
   });
 
-  // --------------------------------------------------------------------------
-  // open() — save context, apply inert, focus first element
-  // --------------------------------------------------------------------------
-
   function open() {
     if (openTraps.includes(dialogRef)) return;
     previouslyFocused = document.activeElement as HTMLElement | null;
@@ -176,10 +118,6 @@ export function useFocusTrap(
       track(document.activeElement);
     });
   }
-
-  // --------------------------------------------------------------------------
-  // close() — restore context, remove inert
-  // --------------------------------------------------------------------------
 
   function close() {
     const index = openTraps.indexOf(dialogRef);
@@ -198,10 +136,6 @@ export function useFocusTrap(
     close();
   });
 
-  // --------------------------------------------------------------------------
-  // handleKeydown() — Tab trap + Escape gate
-  // --------------------------------------------------------------------------
-
   function handleKeydown(e: KeyboardEvent) {
     if (escapeToClose && options?.onClose) handleEscape(e, options.onClose);
 
@@ -214,13 +148,11 @@ export function useFocusTrap(
     const last = focusable[focusable.length - 1];
 
     if (e.shiftKey) {
-      // Shift+Tab from first → wrap to last
       if (document.activeElement === first) {
         e.preventDefault();
         last.focus();
       }
     } else {
-      // Tab from last → wrap to first
       if (document.activeElement === last) {
         e.preventDefault();
         first.focus();

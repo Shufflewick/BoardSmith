@@ -1,28 +1,4 @@
 <script setup lang="ts">
-/**
- * ActionHelpPopover — shared reveal surface for action help text.
- *
- * Renders a circled "?" trigger button that opens a Teleport-to-body fixed-positioned
- * popover on mouse hover, or on click, tap or Enter. A click on help a hover opened keeps
- * it open, and the next click closes it (#1451). A disabled action's reason is not shown
- * here: the Action Panel's fold shows it as text (#1638).
- *
- * Parity: this single shared component is used by both ActionPanel (AutoUI) and custom
- * UI slots — identical rendering from the same props (project hard-rule: no per-UI branching).
- *
- * Security:
- *  - T-108-03: helpText rendered via Vue text interpolation only.
- *    Only text interpolation, never raw HTML binding. Mirrors TutorialOverlay T-105-05 rule.
- *
- * Accessibility:
- *  - trigger: role=button, aria-label="Help for {triggerLabel}", aria-expanded, aria-controls
- *  - aria-describedby applied to trigger ONLY when popover is mounted (Pitfall 3)
- *  - popover: role=tooltip, aria-live=polite
- *  - Dismiss: outside pointerdown, Escape key, the mouse leaving the trigger and the popover
- *  - Help taller than the room scrolls inside the popover: by mouse over it, by
- *    arrow and Page keys on the trigger (#1454)
- *  - Reduced motion: `.bs-reduce-motion` → transition: none
- */
 
 import { ref, computed, nextTick, onMounted, onUnmounted, useId } from 'vue';
 import { computePopoverPosition, type PopoverPosition } from './popover-position.js';
@@ -31,36 +7,22 @@ import { handleEscape } from '../../utils/escape.js';
 
 syncReducedMotionClass();
 
-// ── Props ─────────────────────────────────────────────────────────────────────
-
 const props = defineProps<{
-  /** Names the tooltip's id, which also carries a per-instance part. */
   actionName: string;
-  /** From ActionMetadata.help (Plan 01). Display-only; never a predicate. */
   helpText?: string;
-  /** The action prompt/display name — aria-label "Help for {triggerLabel}". */
   triggerLabel: string;
 }>();
-
-// ── State ─────────────────────────────────────────────────────────────────────
 
 // Per instance: an action's button "?" popover can still be fading out when the open action's "?" opens its own (#1460).
 const instanceId = useId();
 const tipId = computed(() => `${props.actionName}-help-tip-${instanceId}`);
 
 const isOpen = ref(false);
-/** Open because the mouse is over the trigger, so the click that follows keeps it open. */
 let openedByHover = false;
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const popoverRef = ref<HTMLDivElement | null>(null);
 const scrollRef = ref<HTMLDivElement | null>(null);
 
-// ── Position ──────────────────────────────────────────────────────────────────
-
-/**
- * Conservative fallback height used when offsetHeight is unavailable (e.g. jsdom).
- * 220 px covers a long help text.
- */
 const POPOVER_FALLBACK_HEIGHT = 220;
 const POPOVER_MAX_WIDTH = 240;
 
@@ -74,19 +36,13 @@ const popoverStyle = computed(() => ({
   zIndex: '60',
 }));
 
-// ── Open/close ────────────────────────────────────────────────────────────────
-
 async function show() {
   const el = triggerRef.value;
   if (!el) return;
-  // Phase 1: place popover at an initial position so the element mounts and can be measured.
   // Capped only at the window, which is taller than the room on either side, so the measure decides the side.
   const rect = el.getBoundingClientRect();
   position.value = { top: rect.bottom + 4, left: rect.left, caretSide: 'top', caretLeft: rect.width / 2, maxHeight: window.innerHeight };
   isOpen.value = true;
-  // Phase 2: after Vue renders the teleported element, measure its actual rendered size and
-  // place it with the shared maths the disabled-reason tooltip uses, so the two flip and clamp
-  // identically (WR-01). Stale position on scroll is accepted (RESEARCH.md Pitfall 4).
   await nextTick();
   if (!isOpen.value) return; // hide() was called during the async tick
   const box = popoverRef.value;
@@ -121,7 +77,6 @@ function hoverOpen(event: PointerEvent) {
   show();
 }
 
-// Moving between the trigger and the popover keeps it open, so the mouse can scroll the popover.
 function hoverClose(event: PointerEvent) {
   const to = event.relatedTarget as Node | null;
   if (event.pointerType !== 'mouse' || triggerRef.value?.contains(to) || popoverRef.value?.contains(to)) return;
@@ -135,7 +90,6 @@ const SCROLL_KEYS: Record<string, (page: number) => number> = {
   PageUp: (page) => -page,
 };
 
-// The popover is teleported out of the tab order, so its scroll keys work from the trigger.
 function scrollPopover(event: KeyboardEvent) {
   const scroller = scrollRef.value;
   const step = SCROLL_KEYS[event.key];
@@ -144,13 +98,9 @@ function scrollPopover(event: KeyboardEvent) {
   scroller.scrollBy({ top: step(scroller.clientHeight) });
 }
 
-// ── Outside-click + Escape dismiss ───────────────────────────────────────────
-// Pattern from ControlsMenu.vue lines 102-118.
-
 function handleOutsideClick(event: PointerEvent) {
   const target = event.target as Node;
   const trigger = triggerRef.value;
-  // If the click is inside the trigger button, let the @click handler manage state
   if (trigger && trigger.contains(target)) return;
   // A press inside the popover is a drag on its scrollbar.
   if (popoverRef.value?.contains(target)) return;
@@ -175,11 +125,6 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!--
-    .action-help-btn — the "?" affordance trigger.
-    aria-describedby only when popover is mounted (RESEARCH Pitfall 3).
-    Inline SVG: circled question mark, 14×14px, aria-hidden (decorative).
-  -->
   <button
     ref="triggerRef"
     type="button"
@@ -193,7 +138,6 @@ onUnmounted(() => {
     @pointerleave="hoverClose"
     @keydown="scrollPopover"
   >
-    <!-- Circled question mark — 14×14 viewBox (UI-SPEC §2) -->
     <svg
       width="14"
       height="14"
@@ -213,11 +157,7 @@ onUnmounted(() => {
     </svg>
   </button>
 
-  <!--
-    Teleport to body: escapes .actionbar overflow clipping (same pattern as
-    HeatmapOverlay, TutorialOverlay, ControlsMenu).
-    z-index 60 keeps it above all action bar content (z-15 heatmap, z-31 tutorial).
-  -->
+  <!-- Teleported to body to escape the action bar's overflow clip; z-index 60 keeps it above the bar's overlays. -->
   <Teleport to="body">
     <Transition name="action-help-popover">
       <div
@@ -231,10 +171,6 @@ onUnmounted(() => {
         :style="popoverStyle"
         @pointerleave="hoverClose"
       >
-        <!-- Caret: points toward trigger (upward when popover is below, downward when above).
-             --ahp-caret-left tracks the trigger's horizontal center relative to the
-             (possibly right-edge-clamped) popover box so the caret always points at the
-             "?" button even when the popover has been shifted left (WR-02). -->
         <span
           class="ahp-caret"
           :class="`ahp-caret--${position.caretSide}`"
@@ -243,7 +179,6 @@ onUnmounted(() => {
         ></span>
 
         <div ref="scrollRef" class="ahp-scroll">
-        <!-- Help text section — text interpolation only (T-108-03, no raw HTML binding) -->
         <p v-if="helpText" class="ahp-help-body">{{ helpText }}</p>
         </div>
       </div>
@@ -252,10 +187,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* ── "?" affordance trigger button ───────────────────────────────────────── */
-/* Self-contained styles so the button is correctly sized when ActionHelpPopover is used
-   in both ActionPanel (AutoUI) and custom UI slots (IN-02 parity fix). It sits in the
-   flow beside what it helps with, never over it (#1806). */
 .action-help-btn {
   display: inline-grid;
   place-items: center;
@@ -269,7 +200,6 @@ onUnmounted(() => {
   font-family: inherit;
   line-height: 1;
 }
-/* A finger's target (#1636). */
 @media (pointer: coarse) {
   .action-help-btn {
     min-width: 44px;
@@ -287,11 +217,8 @@ onUnmounted(() => {
   color: var(--bsg-accent);
 }
 
-/* ── Popover container ────────────────────────────────────────────────────── */
 .action-help-popover {
-  /* Teleported out of the shell root, so it does not inherit the shell's font (#451). */
   font-family: var(--bsg-font);
-  /* position: fixed provided via inline :style binding (computed from trigger rect) */
   z-index: 60;
   max-width: 240px;
   min-width: 120px;
@@ -302,20 +229,17 @@ onUnmounted(() => {
   border-radius: var(--bsg-r-md);
   box-shadow: var(--bsg-shadow-sm);
 
-  /* The inline max-height is the room beside the trigger; .ahp-scroll shrinks into it and scrolls (#1454). */
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
 }
 
-/* The scroller lives inside the box so the caret, which sits outside the box, is not clipped. */
 .ahp-scroll {
   min-height: 0;
   overflow-y: auto;
-  padding: var(--bsg-s2) var(--bsg-s3); /* 8px 12px (UI-SPEC) */
+  padding: var(--bsg-s2) var(--bsg-s3);
 }
 
-/* Bridges the gap to the trigger, so the mouse never leaves both on its way into the popover. */
 .action-help-popover::before {
   content: '';
   position: absolute;
@@ -332,15 +256,12 @@ onUnmounted(() => {
   bottom: -6px;
 }
 
-/* ── Caret (border-trick, mirrors BoardMessage.vue lines 258-308) ────────── */
-/* ActionHelpPopover uses var(--bsg-surface-3) fill (UI-SPEC), not surface-2. */
 .ahp-caret {
   position: absolute;
   width: 0;
   height: 0;
 }
 
-/* caret--top: popover is BELOW the trigger, caret points UP */
 .ahp-caret--top {
   top: -8px;
   left: var(--ahp-caret-left, 50%);
@@ -360,7 +281,6 @@ onUnmounted(() => {
   border-bottom: 7px solid var(--bsg-surface-3);
 }
 
-/* caret--bottom: popover is ABOVE the trigger, caret points DOWN */
 .ahp-caret--bottom {
   bottom: -8px;
   left: var(--ahp-caret-left, 50%);
@@ -380,15 +300,13 @@ onUnmounted(() => {
   border-top: 7px solid var(--bsg-surface-3);
 }
 
-/* ── Help text body ───────────────────────────────────────────────────────── */
 .ahp-help-body {
-  font-size: var(--bsg-text-sm); /* 14px */
+  font-size: var(--bsg-text-sm);
   color: var(--bsg-ink-2);
-  line-height: var(--bsg-line-normal); /* 1.5 */
+  line-height: var(--bsg-line-normal);
   margin: 0;
 }
 
-/* ── Enter/leave transition ───────────────────────────────────────────────── */
 .action-help-popover-enter-active,
 .action-help-popover-leave-active {
   transition: opacity var(--bsg-dur-fast) var(--bsg-ease),
@@ -401,7 +319,6 @@ onUnmounted(() => {
   transform: translateY(-2px);
 }
 
-/* Reduced motion: instant show/hide, no animation (UI-SPEC §3, mirrors BoardMessage) */
 .bs-reduce-motion .action-help-popover-enter-active,
 .bs-reduce-motion .action-help-popover-leave-active {
   transition: none;

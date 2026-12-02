@@ -1,23 +1,3 @@
-/**
- * Pure WCAG relative-luminance contrast helper (no DOM dependency).
- *
- * Given a seat color, computes whether black or white ink reads more legibly
- * on it (WCAG 2.1 §1.4.3 relative luminance) and derives a `text-shadow` halo
- * that reinforces the chosen ink rather than fighting it (dark halo under
- * white ink, dropped entirely under black ink).
- *
- * Deliberately DOM-free: browser-only color-normalization APIs are not
- * implemented by plain jsdom and would require a native rendering-backed
- * dependency (forbidden without discussion per CLAUDE.md). A small
- * hand-rolled parser covers the CSS Color 4 colours that need no page to
- * resolve: hex, rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch(), color()
- * and the named colors (`CSS_NAMED_COLORS`), since boardsmith.json's
- * `colorPalette` accepts any legal CSS color string. It fails loud (throws) on
- * anything else rather than silently guessing wrong contrast. A render path
- * calls `seatInk()` instead, which degrades to a safe default ink rather than
- * crashing.
- */
-
 import { devWarn } from '../../utils/dev.js';
 
 export interface ContrastInk {
@@ -31,12 +11,10 @@ export interface Rgb {
   b: number;
 }
 
-/** A colour with its alpha, 0 (clear) to 1 (opaque). */
 export interface Rgba extends Rgb {
   a: number;
 }
 
-/** `over` drawn on the opaque `under`, as the browser composites it. */
 export function composite(over: Rgba, under: Rgb): Rgb {
   return {
     r: over.r * over.a + under.r * (1 - over.a),
@@ -48,13 +26,6 @@ export function composite(over: Rgba, under: Rgb): Rgb {
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const COLOR_FN = /^([a-z-]+)\((.*)\)$/i;
 
-/**
- * The 148 standard CSS Color Module Level 4 named colors (147 legacy names +
- * `rebeccapurple`), lowercase name -> `#rrggbb`, plus `transparent`. Covers the common case of a
- * custom game author supplying `'crimson'`, `'tomato'`, etc. in
- * boardsmith.json's `colorPalette`, which accepts any CSS color string with no
- * format restriction.
- */
 const CSS_NAMED_COLORS: Record<string, string> = {
   aliceblue: '#f0f8ff', antiquewhite: '#faebd7', aqua: '#00ffff', aquamarine: '#7fffd4',
   azure: '#f0ffff', beige: '#f5f5dc', bisque: '#ffe4c4', black: '#000000',
@@ -102,12 +73,10 @@ function multiply(m: Matrix, [x, y, z]: Vec3): Vec3 {
   return m.map(([a, b, c]) => a * x + b * y + c * z) as Vec3;
 }
 
-/** An sRGB-style transfer function, applied to each channel's magnitude so negatives mirror. */
 function signed(f: (abs: number) => number): (v: Vec3) => Vec3 {
   return (v) => v.map((c) => Math.sign(c) * f(Math.abs(c))) as Vec3;
 }
 
-// Matrices and transfer curves are the CSS Color 4 sample code's (drafts.csswg.org/css-color-4/conversions.js).
 const linSrgb = signed((c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
 const gamSrgb = signed((c) => (c > 0.0031308 ? 1.055 * Math.pow(c, 1 / 2.4) - 0.055 : 12.92 * c));
 
@@ -128,7 +97,6 @@ const D50_TO_D65: Matrix = [
 ];
 const D50: Vec3 = [0.3457 / 0.3585, 1, (1 - 0.3457 - 0.3585) / 0.3585];
 
-/** Each `color()` space, to CIE XYZ relative to D65. */
 const COLOR_SPACES: Record<string, (v: Vec3) => Vec3> = {
   srgb: (v) => multiply(SRGB_TO_XYZ, linSrgb(v)),
   'srgb-linear': (v) => multiply(SRGB_TO_XYZ, v),
@@ -184,13 +152,11 @@ function oklabToXyz(lab: Vec3): Vec3 {
   ], lms.map((c) => c ** 3) as Vec3);
 }
 
-/** A polar lightness/chroma/hue triple as its rectangular lightness/a/b. */
 function polar([l, c, h]: Vec3): Vec3 {
   const rad = (h * Math.PI) / 180;
   return [l, Math.max(0, c) * Math.cos(rad), Math.max(0, c) * Math.sin(rad)];
 }
 
-/** HSL (h in degrees, s/l in 0-100) as sRGB, 0-1 per channel. */
 function hslToSrgb(h: number, s: number, l: number): Vec3 {
   const sat = s / 100;
   const light = l / 100;
@@ -201,7 +167,6 @@ function hslToSrgb(h: number, s: number, l: number): Vec3 {
   return [f(0), f(8), f(4)];
 }
 
-/** HWB (h in degrees, w/b in 0-100) as sRGB, 0-1 per channel. */
 function hwbToSrgb(h: number, w: number, b: number): Vec3 {
   const white = w / 100;
   const black = b / 100;
@@ -227,10 +192,6 @@ function component(text: string): Component | undefined {
   return { kind: 'angle', value: Number(m[1]) * TURN[unit] };
 }
 
-/**
- * The components and alpha of a colour function's arguments, in the legacy
- * comma form (`rgb(1, 2, 3, 0.5)`) or the space form (`rgb(1 2 3 / 50%)`).
- */
 function splitArgs(body: string, legacyAllowed: boolean): { parts: string[]; alpha?: string; legacy: boolean } | undefined {
   if (body.includes(',')) {
     if (!legacyAllowed) return undefined;
@@ -243,15 +204,6 @@ function splitArgs(body: string, legacyAllowed: boolean): { parts: string[]; alp
   return { parts: channels.trim().split(/\s+/), alpha: alpha?.trim(), legacy: false };
 }
 
-/**
- * Parse any CSS Color 4 colour the library can resolve without a page into
- * 0-255 sRGB channels and its alpha. A colour outside sRGB is clipped to it.
- *
- * Shared with `./color.ts` so that every colour helper in the library agrees
- * on exactly which formats are legal and fails loud on the same inputs.
- *
- * @throws {Error} on an unsupported format or an out-of-range rgb()/hsl() component.
- */
 export function parseColor(input: string): Rgba {
   const trimmed = input.trim();
   const named = Object.hasOwn(CSS_NAMED_COLORS, trimmed.toLowerCase()) ? CSS_NAMED_COLORS[trimmed.toLowerCase()] : undefined;
@@ -277,19 +229,15 @@ function xyzToSrgb(xyz: Vec3): Vec3 {
   return gamSrgb(multiply(XYZ_TO_SRGB, xyz));
 }
 
-/** A lightness clamped to 0..`max`, as CSS clamps it when it parses lab() and its kin. */
 function clampL([l, x, y]: Vec3, max: number): Vec3 {
   return [Math.min(max, Math.max(0, l)), x, y];
 }
 
-/** A component's value at 100%, or `hue` for an angle. */
 type Reference = number | 'hue';
 
 interface ColorFunction {
   refs: [Reference, Reference, Reference];
-  /** Whether the legacy comma form is allowed with these component kinds; absent when it never is. */
   legacy?: (kinds: Component['kind'][]) => boolean;
-  /** The resolved components as sRGB, 0-1 per channel. */
   toSrgb: (v: Vec3, input: string) => Vec3;
 }
 
@@ -326,7 +274,6 @@ const COLOR_FUNCTIONS: Record<string, ColorFunction> = {
   oklch: { refs: [1, 0.4, 'hue'], toSrgb: (v) => xyzToSrgb(oklabToXyz(polar(clampL(v, 1)))) },
 };
 
-/** `color(<space> ...)` as the colour function for that space, with the space's name removed from the body. */
 function colorSpaceFunction(body: string): { fn: ColorFunction; body: string } | undefined {
   const match = body.match(/^([a-z0-9-]+)\s+(.*)$/i);
   const toXyz = match && Object.hasOwn(COLOR_SPACES, match[1].toLowerCase()) ? COLOR_SPACES[match[1].toLowerCase()] : undefined;
@@ -334,7 +281,6 @@ function colorSpaceFunction(body: string): { fn: ColorFunction; body: string } |
   return { fn: { refs: [1, 1, 1], toSrgb: (v) => xyzToSrgb(toXyz(v)) }, body: match[2] };
 }
 
-/** A component resolved against its reference: a percentage scaled so 100% is `ref`, `none` as zero. */
 function resolve(c: Component, ref: Reference): number | undefined {
   if (c.kind === 'none') return 0;
   if (ref === 'hue') return c.kind === 'percent' ? undefined : c.value;
@@ -347,7 +293,6 @@ function lookupFunction(name: string, body: string): { fn: ColorFunction; body: 
   return Object.hasOwn(COLOR_FUNCTIONS, name) ? { fn: COLOR_FUNCTIONS[name], body } : undefined;
 }
 
-/** The three components and the alpha written in a colour function's body, or undefined when the browser would not draw it. */
 function readComponents(fn: ColorFunction, body: string): Component[] | undefined {
   const args = splitArgs(body, fn.legacy !== undefined);
   if (!args || args.parts.length !== 3) return undefined;
@@ -377,7 +322,6 @@ function relativeLuminance({ r, g, b }: Rgb): number {
   return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;
 }
 
-/** WCAG 2.1 contrast ratio between two opaque colours, 1 to 21. */
 export function contrastRatio(a: Rgb, b: Rgb): number {
   const l1 = relativeLuminance(a);
   const l2 = relativeLuminance(b);
@@ -410,35 +354,15 @@ export function contrastInk(seatColor: string): ContrastInk {
   return { ink, textShadow };
 }
 
-/** WCAG 2.1 AA contrast for normal-size text (SC 1.4.3). */
 const TEXT_CONTRAST = 4.5;
 
-/**
- * Whether text in `color` reads on `background` at WCAG AA (4.5:1), judged on
- * the colour as drawn: a translucent one composited over the background.
- *
- * @throws {Error} if `color` is unparseable, as `contrastInk()` does.
- */
 export function readsOn(color: string, background: Rgb): boolean {
   const drawn = composite(parseColor(color), background);
   return contrastRatio(drawn, background) >= TEXT_CONTRAST;
 }
 
-/** The ink for a seat with no colour, drawn in the accent colour: white with a dark halo. */
 const DEFAULT_SEAT_INK: ContrastInk = { ink: '#ffffff', textShadow: '0 1px 2px rgba(0,0,0,.5)' };
 
-/**
- * The ink for text drawn on a player's colour, for any component that fills
- * with `player.color` (PlayerToken, GameOverCard, the Debug History badge), so
- * they all read alike.
- *
- * A seat with no colour gets the default white ink, matching the accent fill
- * those components fall back to. `player.color` is a plain string at the
- * `colorPalette` boundary, so it can be a legal CSS colour
- * `contrastInk()` cannot parse; rather than crash the render, that also gets
- * the default ink, with one warning per colour naming `renderer` so the game
- * author can see why.
- */
 export function seatInk(color: string | undefined, renderer: string): ContrastInk {
   if (!color) return DEFAULT_SEAT_INK;
   try {

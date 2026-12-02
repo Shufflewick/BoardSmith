@@ -1,31 +1,11 @@
-/**
- * presentation — Pure module for per-UI presentation overlay resolution.
- *
- * Pure module: no Vue reactivity, no DOM access.
- * Imports only `type Component` from 'vue' and the engine's import-free
- * hidden-placeholder check — no runtime vue or engine-element import.
- *
- * Precedence: byName > byClass > byAttribute (first match wins, no field merging).
- * SECURITY (PRESENT-02): hidden placeholders have image and stats stripped.
- * The renderer must route through resolvePresentation — never index overlay maps directly.
- */
-
 import type { Component } from 'vue';
 import { isHiddenPlaceholder } from '../../../engine/element/hidden-placeholder.js';
 
-// ---------------------------------------------------------------------------
-// Local element interface
-// Mirrors the minimal shape needed for presentation resolution.
-// ---------------------------------------------------------------------------
 interface ElementForPresentation {
   name?: string;
   className: string;
   attributes?: Record<string, unknown>;
 }
-
-// ---------------------------------------------------------------------------
-// Exported types
-// ---------------------------------------------------------------------------
 
 export interface PresentationEntry {
   /** URL for the element's face image. Ignored for a hidden placeholder. */
@@ -46,10 +26,6 @@ export interface PresentationOverlay {
   /** Keyed by attribute key → attribute value → entry. Middle precedence. */
   byAttribute?: Record<string, Record<string, PresentationEntry>>;
 }
-
-// ---------------------------------------------------------------------------
-// resolvePresentation
-// ---------------------------------------------------------------------------
 
 /**
  * Resolve the presentation entry for a given element.
@@ -74,13 +50,10 @@ export function resolvePresentation(
 
   let entry: PresentationEntry | null = null;
 
-  // byName — highest precedence
   if (element.name && overlay.byName?.[element.name]) {
     entry = overlay.byName[element.name];
-  // byClass — middle precedence
   } else if (overlay.byClass?.[element.className]) {
     entry = overlay.byClass[element.className];
-  // byAttribute — lowest precedence, first matching key/value wins
   } else if (overlay.byAttribute) {
     for (const [attrKey, valueMap] of Object.entries(overlay.byAttribute)) {
       const attrVal = String(element.attributes?.[attrKey] ?? '');
@@ -93,9 +66,7 @@ export function resolvePresentation(
 
   if (!entry) return null;
 
-  // PRESENT-02: guard — hidden elements must not receive identity-bearing overlay fields
-  // image and stats could encode card identity; label is safe (generic); render is
-  // author's explicit responsibility.
+  // image and stats could reveal a hidden card's identity; label is generic and render is the author's responsibility.
   if (isHiddenPlaceholder(element)) {
     return { label: entry.label, render: entry.render };
   }
