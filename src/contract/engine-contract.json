@@ -1,5 +1,5 @@
 {
-  "revision": 612,
+  "revision": 613,
   "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4839,6 +4839,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "World module public JSDoc trimmed; comments only, no behaviour change (#1897)"
+    },
+    {
+      "revision": 613,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Engine module public JSDoc trimmed; comments only, no behaviour change (#1897)"
     }
   ]
 }
