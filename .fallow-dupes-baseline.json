@@ -3,13 +3,13 @@
   "clone_groups": [
     "src/session/testing/fixtures/bookkeeping-execute-fixture.ts:15-30|src/session/testing/fixtures/execute-barrier-fixture.ts:15-31",
     "src/ui/components/auto-ui/renderers/HandRenderer.vue:377-383|src/ui/components/auto-ui/renderers/SpaceRenderer.vue:239-245",
-    "src/ui/components/auto-ui/ActionPanel.vue:1184-1192|src/ui/components/auto-ui/ActionPanel.vue:1285-1293",
+    "src/ui/components/auto-ui/ActionPanel.vue:1172-1180|src/ui/components/auto-ui/ActionPanel.vue:1273-1281",
     "src/cli/commands/verify-enumerate.ts:717-724|src/cli/commands/verify-enumerate.ts:831-838",
     "src/session/testing/fixtures/collect-fixture.ts:45-55|src/session/testing/fixtures/collect-turns-fixture.ts:50-60",
     "src/session/testing/fixtures/simultaneous-fixture.ts:24-34|src/session/testing/fixtures/simultaneous-fixture.ts:43-53",
     "src/engine/element/game-element.ts:843-849|src/engine/element/game-element.ts:897-903",
     "src/cli/commands/verify-classify.ts:1095-1102|src/cli/commands/verify-classify.ts:513-520",
-    "src/ui/components/auto-ui/ActionPanel.vue:1210-1222|src/ui/components/auto-ui/ActionPanel.vue:1315-1327"
+    "src/ui/components/auto-ui/ActionPanel.vue:1198-1210|src/ui/components/auto-ui/ActionPanel.vue:1303-1315"
   ],
   "clone_fingerprints": [
     "dup:b0033234:2",
