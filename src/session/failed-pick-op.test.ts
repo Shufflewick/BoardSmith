@@ -3,8 +3,7 @@
  * open action are left as they were before that op, so the player can retry
  * the pick or cancel. A host saves nothing for a failed op; the in-memory
  * routes (the session's on a long-lived runner, and a PickHandler handed back
- * its pending state each step, as a host does) match it. The two routes agree
- * on a repeating pick whose action then fails (#983). Another seat's move in
+ * its pending state each step, as a host does) match it. Another seat's move in
  * between changes nothing about it (#1177). Neither does another seat's
  * failed action (#1185).
  */
@@ -30,7 +29,6 @@ class UndoGame extends Game<UndoGame, Player> {
   to!: Zone;
   taps = 0;
   cancels = 0;
-  selects = 0;
 
   constructor(options: GameOptions) {
     super(options);
@@ -49,21 +47,11 @@ class UndoGame extends Game<UndoGame, Player> {
     const ask = (name: string) => Action.create(name).chooseFrom('first', first).chooseFrom('second', { choices: ['b'] });
 
     this.registerActions(
+      // Its second pick's onSelect moves 'two' and then crashes, unless the player picks 'done'.
       Action.create('gather')
-        .chooseFrom('items', {
-          choices: ['one', 'two', 'done'],
-          repeat: {
-            onEach: (_ctx, item) => { move(item as string); if (item === 'two') crash(); },
-            until: (_ctx, item) => item === 'done',
-          },
-        })
+        .chooseFrom('items', { choices: ['one'], onSelect: () => move('one') })
+        .chooseFrom('more', { choices: ['two', 'done'], onSelect: (more) => { if (more === 'two') { move('two'); crash(); } } })
         .execute(() => {}),
-      Action.create('gatherRefused')
-        .chooseFrom('items', {
-          choices: ['one', 'two'],
-          repeat: { onEach: (_ctx, item) => move(item as string), until: (_ctx, item) => item === 'two' },
-        })
-        .execute(refuse as () => void),
       pair('pairRefused', refuse),
       pair('pairCrash', crash),
       ask('askRefused').execute(refuse as () => void),
@@ -71,27 +59,10 @@ class UndoGame extends Game<UndoGame, Player> {
       Action.create('tap').execute(() => { this.taps++; }),
       Action.create('smash').execute(() => { move('two'); crash(); }),
       Action.create('pairSelectCrash').chooseFrom('first', first).chooseFrom('second', { choices: ['b'], onSelect: crash }).execute(() => {}),
-      Action.create('pairRepeatCrash')
-        .chooseFrom('first', first)
-        .chooseFrom('items', { choices: ['x', 'done'], onSelect: crash, repeat: { until: (_ctx, item) => item === 'done' } })
-        .execute(() => {}),
-      Action.create('repeatMoveCrash')
-        .chooseFrom('items', { choices: ['x', 'done'], onSelect: () => { move('one'); crash(); }, repeat: { until: (_ctx, item) => item === 'done' } })
-        .execute(() => {}),
-      Action.create('gatherUntilCrash')
-        .chooseFrom('items', { choices: ['one', 'two', 'done'], repeat: { until: (_ctx, item) => (item === 'two' ? crash() : item === 'done') } })
-        .execute(() => {}),
-      Action.create('tallyEachCrash')
-        .chooseFrom('items', {
-          choices: ['x', 'done'],
-          onSelect: () => { this.selects++; },
-          repeat: { onEach: (_ctx, item) => { if (item === 'x') crash(); }, until: (_ctx, item) => item === 'done' },
-        })
-        .execute(() => {}),
     );
     this.setFlow({
       root: simultaneousActionStep({
-        actions: ['gather', 'gatherRefused', 'pairRefused', 'pairCrash', 'askRefused', 'askVetoed', 'tap', 'smash', 'pairSelectCrash', 'pairRepeatCrash', 'repeatMoveCrash', 'gatherUntilCrash', 'tallyEachCrash'],
+        actions: ['gather', 'pairRefused', 'pairCrash', 'askRefused', 'askVetoed', 'tap', 'smash', 'pairSelectCrash'],
         playerDone: () => false,
       }),
     });
@@ -112,7 +83,7 @@ const moved = (game: UndoGame) => game.to.all(Token).map((token) => token.name);
 interface Route {
   game: UndoGame;
   pick(selection: string, value: unknown, initialArgs?: Record<string, unknown>): Promise<{ success: boolean; errorCode?: ErrorCode }>;
-  pending(): { currentSelectionIndex: number; collectedArgs: Record<string, unknown>; repeating?: { accumulated: unknown[] } } | undefined;
+  pending(): { currentSelectionIndex: number; collectedArgs: Record<string, unknown> } | undefined;
 }
 
 function sessionRoute(action: string, r = runner()): Route & { cancel(): void } {
@@ -147,7 +118,6 @@ const held = (route: Route) => {
   return pending && JSON.parse(JSON.stringify({
     at: pending.currentSelectionIndex,
     args: pending.collectedArgs,
-    accumulated: pending.repeating?.accumulated,
   }));
 };
 
@@ -162,19 +132,19 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('a failed pick-by-pick op keeps nothing (#1169)', () => {
   for (const [name, route] of Object.entries(routes)) {
-    it(`undoes an onEach that moved an element and threw, and keeps the action open, on the ${name} route`, async () => {
+    it(`undoes an onSelect that moved an element and threw, and keeps the action open, on the ${name} route`, async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const seat = route('gather');
       expect((await seat.pick('items', 'one')).success).toBe(true);
       const before = held(seat);
 
-      const failed = await seat.pick('items', 'two') as { success: boolean; error?: string; errorCode?: ErrorCode };
+      const failed = await seat.pick('more', 'two') as { success: boolean; error?: string; errorCode?: ErrorCode };
 
       expect(failed).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
       expect(failed.error).toMatch(/ Nothing was changed\.$/);
       expect(moved(seat.game)).toEqual(['one']);
       expect(held(seat)).toEqual(before);
-      expect(await seat.pick('items', 'done')).toMatchObject({ success: true, actionComplete: true });
+      expect(await seat.pick('more', 'done')).toMatchObject({ success: true, actionComplete: true });
     });
 
     for (const action of ['pairRefused', 'pairCrash']) {
@@ -223,7 +193,7 @@ describe('a failed pick-by-pick op keeps nothing (#1169)', () => {
       const seat = route('gather', runner(false));
       await seat.pick('items', 'one');
 
-      const failed = await seat.pick('items', 'two') as { error?: string };
+      const failed = await seat.pick('more', 'two') as { error?: string };
 
       expect(failed).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
       expect(failed.error).toMatch(/may still hold its partial changes/);
@@ -274,22 +244,6 @@ describe('a failed pick-by-pick op keeps nothing (#1169)', () => {
   });
 });
 
-describe('a repeating pick whose action then fails (#983)', () => {
-  it('ends in the same state on the session and PickHandler routes: the last pick undone, the action open', async () => {
-    const ends = [];
-    for (const route of Object.values(routes)) {
-      const seat = route('gatherRefused');
-      expect((await seat.pick('items', 'one')).success).toBe(true);
-      const before = held(seat);
-      expect(await seat.pick('items', 'two')).toMatchObject({ success: false, errorCode: ErrorCode.ACTION_EXECUTION_ERROR });
-      expect(held(seat)).toEqual(before);
-      ends.push({ moved: moved(seat.game), held: held(seat) });
-    }
-    expect(ends[0]).toEqual({ moved: ['one'], held: expect.anything() });
-    expect(ends[1]).toEqual(ends[0]);
-  });
-});
-
 describe("another seat's move between a seat's picks (#1177)", () => {
   for (const [name, route] of Object.entries(routes)) {
     it(`undoes only the failed op, keeping the other seat's move and the earlier picks, on the ${name} route`, async () => {
@@ -331,22 +285,22 @@ describe("another seat's move between a seat's picks (#1177)", () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const def = platformDef(checkpoints);
       const options = platformOptions;
-      const step = (snapshot: unknown, pendingState: Record<string, unknown> | null, value: string) =>
+      const step = (snapshot: unknown, pendingState: Record<string, unknown> | null, selectionName: string, value: string) =>
         executeOp(def, options, snapshot, pendingState, {
-          type: 'selectionStep', player: 1, selectionName: 'items', value, actionName: 'gather', boundaryKey: boundaryKeyOf(snapshot),
+          type: 'selectionStep', player: 1, selectionName, value, actionName: 'gather', boundaryKey: boundaryKeyOf(snapshot),
         });
       const start = succeeded(await executeOp(def, options, null, null, { type: 'start' }));
-      const first = succeeded(await step(start.snapshot, null, 'one'));
+      const first = succeeded(await step(start.snapshot, null, 'items', 'one'));
       const tapped = succeeded(await executeOp(def, options, first.snapshot, null, {
         type: 'action', player: 2, actionName: 'tap', args: {}, boundaryKey: boundaryKeyOf(first.snapshot),
       }));
 
-      const failed = await step(tapped.snapshot, first.pendingState, 'two');
+      const failed = await step(tapped.snapshot, first.pendingState, 'more', 'two');
       expect(failed).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
       // The host keeps the game from before the op, so nothing it did is kept (#1254).
       expect((failed as { error: string }).error).toMatch(/ Nothing was changed\.$/);
 
-      const done = succeeded(await step(tapped.snapshot, first.pendingState, 'done'));
+      const done = succeeded(await step(tapped.snapshot, first.pendingState, 'more', 'done'));
       expect(done).toMatchObject({ actionComplete: true, pendingState: null });
       const game = GameRunner.fromSnapshot(done.snapshot as GameStateSnapshot, UndoGame).game;
       expect(moved(game)).toEqual(['one']);
@@ -368,10 +322,10 @@ describe("another seat's failed action after a seat's pick (#1185)", () => {
       expect(smash.error).toMatch(/ Nothing was changed\.$/);
       expect(moved(r.game)).toEqual(['one']);
 
-      expect(await seat.pick('items', 'done')).toMatchObject({ success: true, actionComplete: true });
+      expect(await seat.pick('more', 'done')).toMatchObject({ success: true, actionComplete: true });
       expect(moved(r.game)).toEqual(['one']);
       expect(r.actionHistory).toHaveLength(1);
-      expect(r.actionHistory[0]).toMatchObject({ name: 'gather', player: 1, args: { items: ['one', 'done'] } });
+      expect(r.actionHistory[0]).toMatchObject({ name: 'gather', player: 1, args: { items: 'one', more: 'done' } });
     });
   }
 });
@@ -415,12 +369,12 @@ describe('a failed action op on the platform route with checkpoints off (#1254)'
   });
 });
 
-describe('a whole submission whose repeating pick moved, then crashed in onSelect (#1241)', () => {
+describe('a whole submission whose pick moved, then crashed in onSelect (#1241)', () => {
   it('is rolled back, as a pick that changed the game', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const r = runner();
 
-    const result = r.performAction('repeatMoveCrash', 1, { items: ['x', 'done'] });
+    const result = r.performAction('gather', 1, { items: 'one', more: 'two' });
 
     expect(result).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
     expect(result.error).toMatch(/ Nothing was changed\.$/);
@@ -445,7 +399,7 @@ describe('the platform route (a failed op returns an error and no state)', () =>
     expect(failed).toEqual({ success: false, error: 'Not today.', errorCode: ErrorCode.ACTION_EXECUTION_ERROR, category: 'bundle' });
   });
 
-  it('answers a failed onEach op exactly as before', async () => {
+  it('answers a failed onSelect op exactly as before', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const start = succeeded(await executeOp(def, options, null, null, { type: 'start' }));
     const first = succeeded(await executeOp(def, options, start.snapshot, null, {
@@ -453,7 +407,7 @@ describe('the platform route (a failed op returns an error and no state)', () =>
     }));
 
     const failed = await executeOp(def, options, first.snapshot, first.pendingState, {
-      type: 'selectionStep', player: 1, selectionName: 'items', value: 'two', actionName: 'gather', boundaryKey: boundaryKeyOf(first.snapshot),
+      type: 'selectionStep', player: 1, selectionName: 'more', value: 'two', actionName: 'gather', boundaryKey: boundaryKeyOf(first.snapshot),
     });
 
     expect(failed).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
@@ -463,7 +417,7 @@ describe('the platform route (a failed op returns an error and no state)', () =>
 
 describe('checkpoints off: onCancel runs once per pick (#1189)', () => {
   for (const [name, route] of Object.entries(routes)) {
-    for (const [action, selection, value] of [['pairSelectCrash', 'second', 'b'], ['pairRepeatCrash', 'items', 'x']]) {
+    for (const [action, selection, value] of [['pairSelectCrash', 'second', 'b']]) {
       it(`runs onCancel only on the player's cancel after an onSelect crash in '${action}', on the ${name} route`, async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const seat = route(action, runner(false));
@@ -506,42 +460,5 @@ describe('checkpoints off: onCancel runs once per pick (#1189)', () => {
         expect(r.actionHistory).toHaveLength(0);
       });
     }
-  }
-});
-
-describe('checkpoints off: a repeating pick whose onEach or until crashed is dropped from the repeat (#1317)', () => {
-  for (const [name, route] of Object.entries(routes)) {
-    for (const action of ['gather', 'gatherUntilCrash']) {
-      it(`keeps only the picks before the crashed one in '${action}', so a retry does not add it twice, on the ${name} route`, async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-        const r = runner(false);
-        const seat = route(action, r);
-        expect((await seat.pick('items', 'one')).success).toBe(true);
-        const repeat = { selectionName: 'items', accumulated: ['one'], iterationCount: 1 };
-        expect(seat.pending()?.repeating).toEqual(repeat);
-
-        expect(await seat.pick('items', 'two')).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
-        expect(seat.pending()?.repeating).toEqual(repeat);
-        expect(await seat.pick('items', 'two')).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
-        expect(seat.pending()?.repeating).toEqual(repeat);
-
-        expect(await seat.pick('items', 'done')).toMatchObject({ success: true, actionComplete: true });
-        expect(r.actionHistory.at(-1)).toMatchObject({ args: { items: ['one', 'done'] } });
-      });
-    }
-
-    it(`keeps the repeat and does not run onSelect again after the first pick's onEach crashed, on the ${name} route`, async () => {
-      vi.spyOn(console, 'error').mockImplementation(() => {});
-      const r = runner(false);
-      const seat = route('tallyEachCrash', r);
-
-      expect(await seat.pick('items', 'x')).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
-      expect(seat.pending()?.repeating).toMatchObject({ accumulated: [], iterationCount: 0 });
-      expect(r.game.selects).toBe(1);
-
-      expect(await seat.pick('items', 'done')).toMatchObject({ success: true, actionComplete: true });
-      expect(r.game.selects).toBe(1);
-      expect(r.actionHistory.at(-1)).toMatchObject({ args: { items: ['done'] } });
-    });
   }
 });

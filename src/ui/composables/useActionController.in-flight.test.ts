@@ -208,11 +208,6 @@ describe('a pick step that is still awaiting the server (#854)', () => {
         { name: 'bonus', type: 'choice', prompt: 'Bonus', optional: true, choices: [{ value: 'x', display: 'X' }, { value: 'y', display: 'Y' }] },
       ],
     },
-    collect: {
-      name: 'collect',
-      prompt: 'Collect',
-      selections: [{ name: 'gem', type: 'choice', prompt: 'Gem', repeat: { hasOnEach: false }, choices: [{ value: 'ruby', display: 'Ruby' }, { value: 'opal', display: 'Opal' }] }],
-    },
     draw: {
       name: 'draw',
       prompt: 'Draw',
@@ -237,7 +232,7 @@ describe('a pick step that is still awaiting the server (#854)', () => {
     const cancelPendingAction = vi.fn(async () => {});
     const controller = useActionController({
       sendAction,
-      availableActions: ref(['move', 'shift', 'collect', 'draw', 'board']),
+      availableActions: ref(['move', 'shift', 'draw', 'board']),
       actionMetadata: ref(metadata),
       isMyTurn: ref(true),
       pickStep: steps.fn,
@@ -247,7 +242,7 @@ describe('a pick step that is still awaiting the server (#854)', () => {
     return { controller, sendAction, steps, cancelPendingAction };
   }
 
-  async function cancelMidStepThenDraw(action: 'move' | 'collect', pick: string, value: string) {
+  async function cancelMidStepThenDraw(action: 'move', pick: string, value: string) {
     const t = controllerWithHeldSteps();
     await t.controller.start(action);
     const fill = t.controller.fill(pick, value);
@@ -282,24 +277,6 @@ describe('a pick step that is still awaiting the server (#854)', () => {
     expect(t.controller.currentAction.value).toBe('draw');
     expect(t.controller.currentArgs.value).toEqual({});
     expect(t.steps.fn).toHaveBeenCalledTimes(1);
-  });
-
-  it('a repeating pick reply that completes after the action was cancelled and started again is published, leaving the new one alone', async () => {
-    const { controller, steps } = controllerWithHeldSteps();
-    await controller.start('collect');
-    const stale = controller.fill('gem', 'ruby');
-    controller.cancel();
-    await controller.start('collect');
-    const fresh = controller.fill('gem', 'opal');
-    steps.reply(0, { success: true, actionComplete: true, data: { gems: ['ruby'] } });
-    await stale;
-    await flush();
-
-    expect(controller.currentAction.value).toBe('collect');
-    expect(controller.repeatingState.value?.accumulated.map(a => a.value)).toEqual(['opal']);
-    expect(controller.lastActionResult.value?.result.data).toEqual({ gems: ['ruby'] });
-    steps.reply(1, { success: true });
-    await fresh;
   });
 
   it('a step that fails after its action was cancelled shows no error', async () => {

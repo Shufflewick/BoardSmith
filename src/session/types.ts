@@ -537,11 +537,9 @@ export interface PlayerGameState {
  * it holds, never what they hold. The engine keeps a held element as the real
  * element, so a card picked blind would otherwise reach the seat's page whole.
  */
-export type SeatPendingAction = Omit<SerializedPendingActionState, 'collectedArgs' | 'repeating' | 'branchesBeforePicks'> & {
+export type SeatPendingAction = Omit<SerializedPendingActionState, 'collectedArgs' | 'branchesBeforePicks'> & {
   /** The names of the picks that hold a value so far: answered, or bound by the follow-up that started the action. */
   heldPicks: string[];
-  /** The repeating pick still taking answers, and how many it has taken. */
-  repeating?: { selectionName: string; iterationCount: number };
 };
 
 /**
@@ -558,11 +556,6 @@ export interface SerializedPendingActionState {
   actionName: string;
   playerPosition: number;
   collectedArgs: Record<string, unknown>;
-  repeating?: {
-    selectionName: string;
-    accumulated: unknown[];
-    iterationCount: number;
-  };
   currentSelectionIndex: number;
   onSelectFired?: number[];
   conditionHeld?: boolean;

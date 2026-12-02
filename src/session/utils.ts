@@ -98,7 +98,7 @@ export function actionForSeat(
  * plain `number[]` (`JSON.stringify(new Set(...))` produces `"{}"`, silently
  * dropping the accumulated indices).
  *
- * Also copies `collectedArgs` and `repeating.accumulated` one level deep, so
+ * Also copies `collectedArgs` one level deep, so
  * the returned object is never the live mutable state a caller could
  * continue to observe mutate via subsequent selection steps (CR-01).
  *
@@ -109,7 +109,6 @@ export function serializePendingActionState(s: PendingActionState): SerializedPe
   return {
     ...s,
     collectedArgs: { ...s.collectedArgs },
-    repeating: s.repeating ? { ...s.repeating, accumulated: [...s.repeating.accumulated] } : undefined,
     onSelectFired: s.onSelectFired ? Array.from(s.onSelectFired) : undefined,
   };
 }
@@ -132,12 +131,11 @@ export function deserializePendingState(s: SerializedPendingActionState | Record
  * pending state, which completing the action needs.
  */
 export function pendingActionForSeat(pending: Record<string, unknown>): SeatPendingAction {
-  const { collectedArgs, repeating, branchesBeforePicks: _persistedOnly, ...shown } =
+  const { collectedArgs, branchesBeforePicks: _persistedOnly, ...shown } =
     serializePendingActionState(pending as unknown as PendingActionState);
   return {
     ...shown,
     heldPicks: Object.keys(collectedArgs),
-    ...(repeating && { repeating: { selectionName: repeating.selectionName, iterationCount: repeating.iterationCount } }),
   };
 }
 

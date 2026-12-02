@@ -11,8 +11,7 @@
  *   seat but the one whose turn the flow says it is.
  * - {@link CardsGame} is go-fish's shape: a shuffled deck (random draws), a
  *   `choices` callback that reads an earlier pick, a deep attribute write
- *   (`asked.push`) in `execute`, and a repeating pick whose `onEach` moves
- *   cards.
+ *   (`asked.push`) in `execute`, and a pick whose `onSelect` moves a card.
  * - {@link RememberingDuelGame} is {@link DuelGame} with its whole-position
  *   computation remembered per game state through `oncePerState` (#673).
  */
@@ -209,17 +208,16 @@ export class CardsGame extends Game<CardsGame, Player> {
     this.registerAction(
       Action.create<CardsGame>('discard')
         .condition({ 'two cards in hand': (ctx) => ctx.game.handOf(ctx.player).all(Card).length >= 2 })
-        .chooseElement('cards', {
+        .chooseElement('card', {
           elementClass: Card,
           from: (ctx) => ctx.game.handOf(ctx.player),
-          repeat: {
-            until: (ctx) => ctx.game.discards.all(Card).length % 2 === 0,
-            onEach: (ctx, card) => {
-              card.putInto(ctx.game.discards);
-            },
-          },
+          onSelect: (card) => card.putInto(this.discards),
         })
-        .execute(() => ({ success: true })),
+        .chooseElement('second', { elementClass: Card, from: (ctx) => ctx.game.handOf(ctx.player), filter: (card, ctx) => card !== ctx.args.card })
+        .execute((args, ctx) => {
+          args.second.putInto(ctx.game.discards);
+          return { success: true };
+        }),
     );
 
     this.setFlow({

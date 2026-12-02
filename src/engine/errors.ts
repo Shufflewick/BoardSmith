@@ -188,8 +188,7 @@ export function orNoMoveWhenWithheld<T>(
  * moves; enumeration stops at its budget rather than build them, and says so
  * rather than return a list that is not all of them. Catch it to drive that
  * action another way, such as picking each selection at random. The budget
- * counts a multiSelect's combinations and a repeating selection's picks like
- * any other values (#692).
+ * counts a multiSelect's combinations like any other values (#692).
  */
 export class MoveListTooLargeError extends Error {
   constructor(message: string) {

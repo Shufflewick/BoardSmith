@@ -112,8 +112,7 @@ export interface SelectionChoicesObservation {
  * plays one of them. A move refused for its numbers or sets is replaced by
  * one move enumeration lists, or drawn again, three draws in all, when it
  * cannot list them (#1543, #1559, #1567). `onSelectionChoices` sees
- * every choice, element and elements step it builds for an action (not a
- * repeating one, whose candidates exist only on a scratch copy); it cannot
+ * every choice, element and elements step it builds for an action; it cannot
  * change the game. A follow-up's move comes from move enumeration instead, so
  * its open number input needs `integer: true` as well as min and max to be
  * listed, and `onSelectionChoices` never sees its choice steps: the
@@ -140,7 +139,7 @@ export function random(
           reasons.push(`action '${action}' is not registered on the game`);
           continue;
         }
-        const built = buildRandomArgs(game, actionDef, player, rng, options.onSelectionChoices);
+        const built = drawAcceptedPicks(game, actionDef, player, rng, options.onSelectionChoices);
         if (built.ok) moves.push({ action, args: built.args });
         else reasons.push(built.reason);
       }
@@ -281,40 +280,6 @@ export function mcts(level: DifficultyLevel | number): Policy {
 type RandomArgs = { ok: true; args: Record<string, unknown> } | { ok: false; reason: string };
 
 /**
- * Build one random, valid set of arguments for an action using the engine's
- * own choice introspection. Returns the buildable args, or a reason the action
- * cannot be randomly driven (so the caller can surface it instead of spinning).
- * @internal
- */
-function buildRandomArgs(
-  game: Game,
-  actionDef: ActionDefinition,
-  player: Player,
-  rng: SeededRandom,
-  onSelectionChoices?: (observation: SelectionChoicesObservation) => void
-): RandomArgs {
-  // A repeating selection's picks change the game (`onEach`) as they are made,
-  // so what each pick may be is only known by making them. The engine's move
-  // enumerator does exactly that on a scratch copy (#325); one of its moves is
-  // the random move; above enumeration's budget (#692) it draws one at random
-  // instead. Its selections are not reported to `onSelectionChoices`: their
-  // candidates exist only on that copy.
-  if (game.getActionExecutor().hasRepeatingSelections(actionDef)) {
-    const moves = enumerateActionMoves(game, actionDef, player, { sampleAboveBudget: { count: 1, random: rng } });
-    if (moves.length === 0) {
-      return {
-        ok: false,
-        reason:
-          `action '${actionDef.name}' has a repeating selection and no sequence of picks found that ends it ` +
-          `(above enumeration's budget, the sequences tried are a few drawn at random)`,
-      };
-    }
-    return { ok: true, args: rng.pick(moves) };
-  }
-  return drawAcceptedPicks(game, actionDef, player, rng, onSelectionChoices);
-}
-
-/**
  * {@link drawPicks}, or, when the action refuses the move for its numbers or
  * sets, one of the moves enumeration lists for it (#1567): a number is drawn
  * from its min and max (#1543) and a set from its choices (#1559), and whether
@@ -407,8 +372,8 @@ function offeredPicksPass(
 }
 
 /**
- * One random pick for each selection of an action with no repeating
- * selection, each from the engine's own choices, or why it has none.
+ * One random pick for each selection of an action, each from the engine's
+ * own choices, or why it has none.
  */
 function drawPicks(
   game: Game,

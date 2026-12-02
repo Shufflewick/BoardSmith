@@ -15,7 +15,6 @@ import type {
   NumberSelection,
   ChoiceBoardRefs,
   DependentFilter,
-  RepeatConfig,
   MultiSelectConfig,
   OrderedListConfig,
   ConditionConfig,
@@ -62,37 +61,6 @@ type PickContext<G extends Game, A extends Record<string, unknown>> = ActionCont
  * it instead of passing through.
  */
 export type AddArg<A, K extends string, T, O = false> = A & ([O] extends [false] ? { [P in K]: T } : { [P in K]?: T });
-
-/**
- * The options that make a selection REPEAT (#325, #347): `repeat`,
- * `repeatUntil`, or both. A repeating selection is picked one value at a time,
- * each pick running `repeat.onEach` before the next is offered, until
- * `repeat.until` (or the `repeatUntil` value) ends it. The argument `execute`
- * receives is then every pick, in order, ending with the one that ended it --
- * which is why a selection given either option is typed as an array.
- */
-type RepeatingOptions<G extends Game, T, C extends Record<string, unknown>> =
-  | {
-      /** Repeat until `until` says the last pick ended it; `onEach` runs once per pick. */
-      repeat: RepeatConfig<T, G, C>;
-      /** Shorthand for a `repeat.until` that ends when this value is picked. */
-      repeatUntil?: T;
-    }
-  | { repeat?: RepeatConfig<T, G, C>; repeatUntil: T };
-
-/**
- * What `ctx.args` holds in a repeating pick's callbacks that compute its
- * choices (`choices`, `elements`, `disabled`, ...): the picks before it, and
- * this pick's earlier values as an array. That array is `unknown[]` rather
- * than the pick's type because the pick's type is inferred from those same
- * callbacks; naming it there would leave nothing to infer it from. Its
- * `validate`, `repeat.until` and `repeat.onEach` get the typed array, since
- * none of them is where the type is inferred from (#652, #657).
- */
-type RepeatContextArgs<A, K extends string> = AddArg<A, K, unknown[]>;
-
-/** A selection that does not repeat names neither repeat option. */
-type NonRepeatingOptions = { repeat?: undefined; repeatUntil?: undefined };
 
 /**
  * A selection's per-choice `disabled` rule, and the work every call of it
@@ -158,10 +126,9 @@ function assertReadsEarlierPick(
   );
 }
 
-/** Whether a pick answers with an array: a chooseElements, a multiSelect or orderedList chooseFrom, or any repeating pick. */
+/** Whether a pick answers with an array: a chooseElements, or a multiSelect or orderedList chooseFrom. */
 export function answersWithList(selection: Selection): boolean {
   if (selection.type === 'text' || selection.type === 'number') return false;
-  if (selection.repeat !== undefined || selection.repeatUntil !== undefined) return true;
   return selection.type === 'elements'
     || (selection.type === 'choice' && (selection.multiSelect !== undefined || selection.orderedList !== undefined));
 }
@@ -178,8 +145,8 @@ function assertFiltersByOneValue(action: string, name: string, declared: readonl
   throw new Error(
     `Action "${action}": chooseFrom('${name}') filters by '${source.name}' (filterBy key '${filterBy.key}'), ` +
     `but '${source.name}' answers with a list. filterBy keeps the choices whose '${filterBy.key}' equals ` +
-    `one earlier value, so it needs a pick of one value (chooseElement, or chooseFrom without multiSelect, ` +
-    `orderedList or repeat). To narrow the choices by a list, declare dependsOn: '${source.name}' instead ` +
+    `one earlier value, so it needs a pick of one value (chooseElement, or chooseFrom without multiSelect ` +
+    `or orderedList). To narrow the choices by a list, declare dependsOn: '${source.name}' instead ` +
     `and read ctx.args.${source.name} in choices.`
   );
 }
@@ -188,10 +155,10 @@ function assertFiltersByOneValue(action: string, name: string, declared: readonl
 function assertBindsOneValue(
   method: string,
   name: string,
-  options: { subject?: SubjectBinding<never, never>; multiSelect?: unknown; orderedList?: unknown; repeat?: unknown; repeatUntil?: unknown },
+  options: { subject?: SubjectBinding<never, never>; multiSelect?: unknown; orderedList?: unknown },
 ): void {
   if (options.subject === undefined) return;
-  const many = (['multiSelect', 'orderedList', 'repeat', 'repeatUntil'] as const).find((option) => options[option] !== undefined);
+  const many = (['multiSelect', 'orderedList'] as const).find((option) => options[option] !== undefined);
   if (many === undefined) return;
   throw new Error(
     `${method}('${name}') binds subject ${options.subject.types.map((type) => type.options.name).join(' or ')} and takes several values with ${many}. `
@@ -200,25 +167,22 @@ function assertBindsOneValue(
 }
 
 /**
- * Every `chooseFrom` option except the repeat options ({@link RepeatingOptions})
- * and the disabled rule ({@link DisabledOptions}).
+ * Every `chooseFrom` option except the disabled rule ({@link DisabledOptions}).
  *
  * `T` is the type of one entry in `choices`; every callback after `choices`
  * receives `ChoiceValue<T>`, the value the engine delivers: a `{ value, label? }`
  * choice's `value`, and any other choice itself (#509). `validate` and
  * `onSelect` judge the whole pick, so they receive `V`: the array, for a
- * `multiSelect` or `orderedList` (#627). `O` is the declared `optional`. `C` is
- * what `ctx.args` holds in the callbacks other than `validate`; see
- * {@link RepeatContextArgs}.
+ * `multiSelect` or `orderedList` (#627). `O` is the declared `optional`.
  */
-type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, V = ChoiceValue<T>, C extends Record<string, unknown> = A> = AutoFillRule & {
-  prompt?: string | ((context: PickContext<G, C>) => string);
+type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, V = ChoiceValue<T>> = AutoFillRule & {
+  prompt?: string | ((context: PickContext<G, A>) => string);
   /**
    * The choices: each a value, or `{ value, label }` to give a value its own
    * label. Only an object with `value` and nothing but an optional string
    * `label` is read that way; any other object is a value and arrives whole.
    */
-  choices: T[] | ((context: PickContext<G, C>) => T[]);
+  choices: T[] | ((context: PickContext<G, A>) => T[]);
   /** The label for a choice that did not bring its own. */
   display?: (choice: ChoiceValue<T>) => string;
   /**
@@ -231,10 +195,10 @@ type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, 
   /** The subject type a choice is a thing of: `PACKS`, or `PACKS.of((value, ctx) => thing)` (#1640). Not on a pick that takes several values. */
   subject?: SubjectBinding<ChoiceValue<T>, ActionContext<G>>;
   optional?: O;
-  /** `args` holds the picks declared before this one (on a repeating pick, also this pick's earlier values). */
+  /** `args` holds the picks declared before this one. */
   validate?: (value: V, args: A, context: ActionContext<G, A>) => boolean | string;
   /** Get board element references for highlighting (source/target) */
-  boardRefs?: (choice: ChoiceValue<T>, context: PickContext<G, C>) => ChoiceBoardRefs;
+  boardRefs?: (choice: ChoiceValue<T>, context: PickContext<G, A>) => ChoiceBoardRefs;
   /** Keep the choices whose `key` equals an earlier pick's value; that pick must answer with one value, not a list. */
   filterBy?: DependentFilter;
   /**
@@ -249,14 +213,14 @@ type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, 
    * returns a count, so the value is an array in every state; it returns
    * `{ min: 1, max: 1 }` for a single pick.
    */
-  multiSelect?: CountOption<G, C, MultiSelectConfig>;
+  multiSelect?: CountOption<G, A, MultiSelectConfig>;
   /**
    * Ask for an ORDERED, REPEATABLE list rather than a set (#249): the value
    * is an array in the order the player built it, one identity may appear
    * more than once, and `min`/`max` count ENTRIES. Mutually exclusive with
    * `multiSelect`.
    */
-  orderedList?: CountOption<G, C, OrderedListConfig>;
+  orderedList?: CountOption<G, A, OrderedListConfig>;
   /** Called after this step is resolved. Receives the resolved value and a restricted context. */
   onSelect?: (value: V, context: OnSelectContext) => void;
   /** Called if the action is cancelled after onSelect fired but before execute(). */
@@ -275,39 +239,38 @@ type ManyOptions<G extends Game, A extends Record<string, unknown>> =
 type OneOptions = { multiSelect?: undefined; orderedList?: undefined };
 
 /**
- * Every `chooseElement` option except the repeat options ({@link RepeatingOptions})
- * and the disabled rule ({@link DisabledOptions}). `C` is as in {@link ChooseFromOptions}.
+ * Every `chooseElement` option except the disabled rule ({@link DisabledOptions}).
  */
-type ChooseElementOptions<G extends Game, A extends Record<string, unknown>, T extends GameElement, O, C extends Record<string, unknown> = A> = AutoFillRule & {
-  prompt?: string | ((context: PickContext<G, C>) => string);
+type ChooseElementOptions<G extends Game, A extends Record<string, unknown>, T extends GameElement, O> = AutoFillRule & {
+  prompt?: string | ((context: PickContext<G, A>) => string);
   elementClass?: ElementClass<T>;
-  from?: GameElement | ((context: PickContext<G, C>) => GameElement);
+  from?: GameElement | ((context: PickContext<G, A>) => GameElement);
   /**
    * Narrows the candidates. With `elementClass`, every candidate is that class,
    * so `element` is typed as it. `NoInfer`: the type comes from `elementClass`
    * or `elements` only, because without them filter sees every board element
    * and an annotated parameter must not narrow what the pick claims to hold.
    */
-  filter?: (element: NoInfer<T>, context: PickContext<G, C>) => boolean;
+  filter?: (element: NoInfer<T>, context: PickContext<G, A>) => boolean;
   /**
    * Precomputed candidates (alternative to elementClass/from/filter).
    * Custom UIs send the element ID directly.
    */
-  elements?: T[] | ((context: PickContext<G, C>) => T[]);
+  elements?: T[] | ((context: PickContext<G, A>) => T[]);
   optional?: O;
-  /** `args` holds the picks declared before this one (on a repeating pick, also this pick's earlier values). */
+  /** `args` holds the picks declared before this one. */
   validate?: (value: T, args: A, context: ActionContext<G, A>) => boolean | string;
   /**
    * Custom label for each element (for UI buttons). Receives the whole
    * candidate list too, so a label can disambiguate against its siblings.
    */
-  display?: (element: T, context: PickContext<G, C>, allElements: T[]) => string;
+  display?: (element: T, context: PickContext<G, A>, allElements: T[]) => string;
   /** The Action Panel category an element sits under, as `group` on `chooseFrom` (#1439). */
-  group?: (element: T, context: PickContext<G, C>) => readonly string[];
+  group?: (element: T, context: PickContext<G, A>) => readonly string[];
   /** The subject type an element is a thing of, as `subject` on `chooseFrom` (#1640). */
   subject?: SubjectBinding<T, ActionContext<G>>;
   /** Get board element reference for highlighting */
-  boardRef?: (element: T, context: PickContext<G, C>) => ElementRef;
+  boardRef?: (element: T, context: PickContext<G, A>) => ElementRef;
   /**
    * Name of a previous selection this depends on.
    * When specified, availability checking will verify that at least one
@@ -785,8 +748,6 @@ export class Action<
    * @param options.boardRefs - Get board element references for highlighting
    * @param options.filterBy - Filter choices based on a previous selection value
    * @param options.dependsOn - Name of previous selection this depends on
-   * @param options.repeat - Configuration for repeating this selection
-   * @param options.repeatUntil - Value that terminates a repeat loop
    * @param options.multiSelect - Enable multi-select with checkboxes; the value is an array
    * @param options.orderedList - Ask for an ordered, repeatable list; the value is an array
    * @returns The builder for chaining
@@ -814,28 +775,22 @@ export class Action<
    */
   chooseFrom<K extends string, T, P = undefined, O extends boolean | string = false>(
     name: K,
-    options: ChooseFromOptions<G, AddArg<A, K, ChoiceValue<T>[]>, T, O, ChoiceValue<T>, RepeatContextArgs<A, K>> & DisabledOptions<G, RepeatContextArgs<A, K>, ChoiceValue<T>, P> & RepeatingOptions<G, ChoiceValue<T>, AddArg<A, K, ChoiceValue<T>[]>>
+    options: ChooseFromOptions<G, A, T, O, ChoiceValue<T>[]> & DisabledOptions<G, A, ChoiceValue<T>, P> & ManyOptions<G, A>
   ): Action<G, AddArg<A, K, ChoiceValue<T>[], O>>;
   chooseFrom<K extends string, T, P = undefined, O extends boolean | string = false>(
     name: K,
-    options: ChooseFromOptions<G, A, T, O, ChoiceValue<T>[]> & DisabledOptions<G, A, ChoiceValue<T>, P> & NonRepeatingOptions & ManyOptions<G, A>
-  ): Action<G, AddArg<A, K, ChoiceValue<T>[], O>>;
-  chooseFrom<K extends string, T, P = undefined, O extends boolean | string = false>(
-    name: K,
-    options: ChooseFromOptions<G, A, T, O> & DisabledOptions<G, A, ChoiceValue<T>, P> & NonRepeatingOptions & OneOptions
+    options: ChooseFromOptions<G, A, T, O> & DisabledOptions<G, A, ChoiceValue<T>, P> & OneOptions
   ): Action<G, AddArg<A, K, ChoiceValue<T>, O>>;
   // Whether it asks for one value or many is known only at run time (a caller
   // forwarding an optional count, as the world builder does), so the arg is
   // typed as either.
   chooseFrom<K extends string, T, P = undefined, O extends boolean | string = false>(
     name: K,
-    options: ChooseFromOptions<G, A, T, O, ChoiceValue<T> | ChoiceValue<T>[]> & DisabledOptions<G, A, ChoiceValue<T>, P> & NonRepeatingOptions
+    options: ChooseFromOptions<G, A, T, O, ChoiceValue<T> | ChoiceValue<T>[]> & DisabledOptions<G, A, ChoiceValue<T>, P>
   ): Action<G, AddArg<A, K, ChoiceValue<T> | ChoiceValue<T>[], O>>;
   chooseFrom<K extends string, T, P = undefined, O extends boolean | string = false>(
     name: K,
-    // The implementation's validate args are the repeating overload's, the
-    // narrowest of the overloads, so every overload's validate is accepted.
-    options: ChooseFromOptions<G, AddArg<A, K, ChoiceValue<T>[]>, T, O, ChoiceValue<T> | ChoiceValue<T>[], RepeatContextArgs<A, K>> & DisabledOptions<G, RepeatContextArgs<A, K>, ChoiceValue<T>, P> & Partial<RepeatingOptions<G, ChoiceValue<T>, AddArg<A, K, ChoiceValue<T>[]>>>
+    options: ChooseFromOptions<G, A, T, O, ChoiceValue<T> | ChoiceValue<T>[]> & DisabledOptions<G, A, ChoiceValue<T>, P>
   ): Action<G, AddArg<A, K, ChoiceValue<T> | ChoiceValue<T>[], O>> {
     this.refuseIfFinished('chooseFrom');
     assertPrepareHasDisabled('chooseFrom', name, options);
@@ -876,8 +831,6 @@ export class Action<
       boardRefs: options.boardRefs,
       filterBy: options.filterBy,
       dependsOn: options.dependsOn,
-      repeat: options.repeat,
-      repeatUntil: options.repeatUntil,
       multiSelect: options.multiSelect,
       orderedList: options.orderedList,
       prepare: options.prepare,
@@ -952,17 +905,8 @@ export class Action<
    */
   chooseElement<K extends string, T extends GameElement, P = undefined, O extends boolean | string = false>(
     name: K,
-    options: ChooseElementOptions<G, AddArg<A, K, T[]>, T, O, RepeatContextArgs<A, K>> & DisabledOptions<G, RepeatContextArgs<A, K>, T, P> & RepeatingOptions<G, T, AddArg<A, K, T[]>>
-  ): Action<G, AddArg<A, K, T[], O>>;
-  chooseElement<K extends string, T extends GameElement, P = undefined, O extends boolean | string = false>(
-    name: K,
-    options?: ChooseElementOptions<G, A, T, O> & DisabledOptions<G, A, T, P> & NonRepeatingOptions
-  ): Action<G, AddArg<A, K, T, O>>;
-  chooseElement<K extends string, T extends GameElement, P = undefined, O extends boolean | string = false>(
-    name: K,
-    // Validate args as the repeating overload's: the narrowest, so every overload's validate is accepted.
-    options: ChooseElementOptions<G, AddArg<A, K, T[]>, T, O, RepeatContextArgs<A, K>> & DisabledOptions<G, RepeatContextArgs<A, K>, T, P> & Partial<RepeatingOptions<G, T, AddArg<A, K, T[]>>> = {}
-  ): Action<G, AddArg<A, K, T, O>> | Action<G, AddArg<A, K, T[], O>> {
+    options: ChooseElementOptions<G, A, T, O> & DisabledOptions<G, A, T, P> = {}
+  ): Action<G, AddArg<A, K, T, O>> {
     this.refuseIfFinished('chooseElement');
     assertPrepareHasDisabled('chooseElement', name, options);
     assertReadsEarlierPick('chooseElement', name, this.definition.selections, options.dependsOn, 'depends on');
@@ -983,8 +927,6 @@ export class Action<
       subject: options.subject as ElementSelection<T>['subject'],
       boardRef: options.boardRef as ElementSelection<T>['boardRef'],
       dependsOn: options.dependsOn,
-      repeat: options.repeat,
-      repeatUntil: options.repeatUntil,
       prepare: options.prepare,
       disabled: options.disabled,
       unavailable: options.unavailable,
@@ -1062,17 +1004,6 @@ export class Action<
        * dependent selection and sent to the client as a map.
        */
       dependsOn?: string;
-      /**
-       * Repeat this selection until termination condition is met.
-       * When used, the selection value becomes an array of all elements selected.
-       * Each selection round-trips to the server for state updates.
-       */
-      repeat?: RepeatConfig<T, G, AddArg<A, K, T[]>>;
-      /**
-       * Shorthand for repeat.until that terminates when this element is selected.
-       * Equivalent to: repeat: { until: (ctx, el) => el === repeatUntil }
-       */
-      repeatUntil?: T;
       /** Called after this step is resolved. Receives the resolved value and a restricted context. */
       onSelect?: (value: T[], context: OnSelectContext) => void;
       /** Called if the action is cancelled after onSelect fired but before execute(). */
@@ -1095,8 +1026,6 @@ export class Action<
       validate: options.validate as ElementsSelection<T>['validate'],
       boardRef: options.boardRef,
       dependsOn: options.dependsOn,
-      repeat: options.repeat,
-      repeatUntil: options.repeatUntil,
       prepare: options.prepare,
       disabled: options.disabled,
       unavailable: options.unavailable,

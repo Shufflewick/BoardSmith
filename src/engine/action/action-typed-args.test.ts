@@ -281,7 +281,7 @@ describe('chooseFrom args are typed as the delivered value (#509)', () => {
  * - A `chooseElement` given `elementClass: Coin` only ever offers coins, so its
  *   `filter` receives a `Coin`, not the base `GameElement`.
  * - A selection's `validate` receives `args` typed from the picks declared
- *   before it; on a repeating pick, also this pick's earlier values.
+ *   before it.
  *
  * Each positive assignment compiles only with the fix (without it these are
  * `GameElement`/`unknown`). Each `@ts-expect-error` fails the build as an unused
@@ -328,28 +328,6 @@ describe('builder callbacks are typed from the chain (#510)', () => {
       .chooseElements('coins', {
         elements: (ctx) => [...ctx.game.all(Coin)],
         validate: (_coins, args) => args.count > 0,
-      });
-  });
-
-  it('types a repeating pick validate with its own earlier values', () => {
-    Action.create<TypedGame>('collect')
-      .chooseFrom('n', { choices: [1, 2] })
-      .chooseFrom('runes', {
-        choices: ['ice', 'fire', 'stop'],
-        repeatUntil: 'stop',
-        validate: (rune, args) => {
-          const before: string[] = args.runes;
-          const n: number = args.n;
-          return !before.includes(rune) || n > 1;
-        },
-      })
-      .chooseElement('coins', {
-        elementClass: Coin,
-        repeat: { until: () => true },
-        validate: (coin, args) => {
-          const before: Coin[] = args.coins;
-          return !before.includes(coin);
-        },
       });
   });
 
@@ -509,8 +487,7 @@ describe('builder types match what the engine passes (#627)', () => {
  *   `prompt`, `choices`, `filter`, `display`, `disabled`, `condition`, the
  *   action's `disabled`), `ctx.args` holds the picks declared before it, each
  *   possibly absent: the engine also evaluates them with nothing picked yet, to
- *   decide whether the action is offered at all. A repeating pick sees its own
- *   earlier values as an array.
+ *   decide whether the action is offered at all.
  * - In the action's `validate` and in `execute`, every pick is made, so
  *   `ctx.args` is typed exactly as `args` is.
  * - A key nothing declared is an error. Args a follow-up is started with
@@ -538,18 +515,14 @@ describe('ctx.args is typed from the chain (#626)', () => {
       })
       .chooseFrom('runes', {
         choices: (ctx) => {
-          // A repeating pick's own earlier values: an array, typed `unknown[]`
-          // because this callback is what the pick's type is inferred from.
-          expectTypeOf(ctx.args.runes).toEqualTypeOf<unknown[] | undefined>();
           expectTypeOf(ctx.args.coin).toEqualTypeOf<Coin | undefined>();
           return ['ice', 'stop'];
         },
-        repeatUntil: 'stop',
       })
       .chooseFrom('m', {
         choices: [1],
         multiSelect: (ctx) => {
-          expectTypeOf(ctx.args.runes).toEqualTypeOf<string[] | undefined>();
+          expectTypeOf(ctx.args.runes).toEqualTypeOf<string | undefined>();
           return 1;
         },
         disabled: (_m, ctx) => {
@@ -664,181 +637,5 @@ describe('ctx.args is typed from the chain (#626)', () => {
     );
     expect(result.success, result.error).toBe(true);
     expect(seen).toEqual({ filterSector: sector, executeSector: sector });
-  });
-});
-
-/**
- * #652: a repeat's `until` and `onEach` get `ctx.args` typed from the chain.
- *
- * They run after a pick is made, so the picks before the repeating one are
- * present (an optional one may be absent), and so are declared follow-up args.
- * The repeating pick's own values so far are typed as the pick, as its
- * `validate` gets them (#657). The pick's type is still inferred from
- * `choices` or `elements`.
- */
-describe('repeat until and onEach get typed ctx.args (#652)', () => {
-  it('types until and onEach ctx.args as the earlier picks, the follow-up args and the values so far', () => {
-    Action.create<TypedGame>('repeatCtx')
-      .followUpArgs<{ sector: Coin }>()
-      .chooseFrom('n', { choices: [1, 2] })
-      .enterText('note', { optional: true })
-      .chooseFrom('runes', {
-        choices: ['ice', 'fire', 'stop'],
-        repeat: {
-          onEach: (ctx, rune) => {
-            expectTypeOf(rune).toEqualTypeOf<string>();
-            expectTypeOf(ctx.args.n).toEqualTypeOf<number>();
-            expectTypeOf(ctx.args.note).toEqualTypeOf<string | undefined>();
-            expectTypeOf(ctx.args.sector).toEqualTypeOf<Coin>();
-            expectTypeOf(ctx.args.runes).toEqualTypeOf<string[]>();
-            expectTypeOf(ctx.game).toEqualTypeOf<TypedGame>();
-            // @ts-expect-error - 'nn' was never declared.
-            void ctx.args.nn;
-          },
-          until: (ctx, rune) => {
-            expectTypeOf(rune).toEqualTypeOf<string>();
-            expectTypeOf(ctx.args.n).toEqualTypeOf<number>();
-            // @ts-expect-error - 'rune' is misspelt; the pick is 'runes'.
-            void ctx.args.rune;
-            return rune === 'stop';
-          },
-        },
-      })
-      .chooseElement('coins', {
-        elementClass: Coin,
-        repeat: {
-          until: (ctx, coin) => {
-            expectTypeOf(coin).toEqualTypeOf<Coin>();
-            expectTypeOf(ctx.args.runes).toEqualTypeOf<string[]>();
-            expectTypeOf(ctx.args.coins).toEqualTypeOf<Coin[]>();
-            // @ts-expect-error - 'coin' is misspelt; the pick is 'coins'.
-            void ctx.args.coin;
-            return true;
-          },
-        },
-      })
-      .chooseElements('piles', {
-        elements: (ctx) => [...ctx.game.all(Coin)],
-        repeat: {
-          onEach: (ctx, pile) => {
-            expectTypeOf(pile).toEqualTypeOf<Coin>();
-            expectTypeOf(ctx.args.coins).toEqualTypeOf<Coin[]>();
-            expectTypeOf(ctx.args.piles).toEqualTypeOf<Coin[]>();
-            // @ts-expect-error - 'pile' is misspelt; the pick is 'piles'.
-            void ctx.args.pile;
-          },
-          until: () => true,
-        },
-      })
-      .execute((args) => {
-        expectTypeOf(args.runes).toEqualTypeOf<string[]>();
-        expectTypeOf(args.coins).toEqualTypeOf<Coin[]>();
-        return { success: true };
-      });
-  });
-
-  it('still infers the pick type from a choices function alongside until and onEach', () => {
-    Action.create<TypedGame>('inferred')
-      .chooseFrom('n', { choices: [1, 2] })
-      .chooseFrom('amount', {
-        choices: (ctx) => [ctx.game.treasury, 0],
-        repeat: {
-          onEach: (ctx, amount) => { ctx.game.treasury -= amount + (ctx.args.n); },
-          until: (_ctx, amount) => amount === 0,
-        },
-      })
-      .execute((args) => {
-        expectTypeOf(args.amount).toEqualTypeOf<number[]>();
-        return { success: true };
-      });
-  });
-
-  it('passes the earlier picks and the values so far to until and onEach at run time', () => {
-    const seen: { onEach: unknown[]; until: unknown[] } = { onEach: [], until: [] };
-    const game = new TypedGame({ playerCount: 2 });
-    game.registerAction(
-      Action.create<TypedGame>('repeatRun')
-        .chooseFrom('n', { choices: [2, 3] })
-        .chooseFrom('runes', {
-          choices: ['ice', 'stop'],
-          repeat: {
-            onEach: (ctx) => { seen.onEach.push({ n: ctx.args.n, runes: [...ctx.args.runes] }); },
-            until: (ctx, rune) => { seen.until.push({ n: ctx.args.n, runes: [...ctx.args.runes] }); return rune === 'stop'; },
-          },
-        })
-        .execute(() => ({ success: true })),
-    );
-    const result = game.getActionExecutor().executeAction(
-      game.getAction('repeatRun')!,
-      game.getPlayer(1)!,
-      { n: 3, runes: ['ice', 'stop'] },
-    );
-    expect(result.success, result.error).toBe(true);
-    const expected = [{ n: 3, runes: ['ice'] }, { n: 3, runes: ['ice', 'stop'] }];
-    expect(seen).toEqual({ onEach: expected, until: expected });
-  });
-
-  // #657: the values so far are what validate and execute get (elements, or
-  // the choice values), not the ids the pending repeat stores.
-  it('passes a repeating element pick its values so far as elements', () => {
-    const game = new TypedGame({ playerCount: 2 });
-    const a = game.create(Coin, 'a', { faceValue: 1 });
-    const b = game.create(Coin, 'b', { faceValue: 2 });
-    const seen: Record<string, unknown[][]> = { coinsEach: [], coinsUntil: [], pilesEach: [], pilesUntil: [] };
-    game.registerAction(
-      Action.create<TypedGame>('elementRun')
-        .chooseElement('coins', {
-          elementClass: Coin,
-          repeat: {
-            onEach: (ctx) => { seen.coinsEach.push([...ctx.args.coins]); },
-            until: (ctx, coin) => { seen.coinsUntil.push([...ctx.args.coins]); return coin === b; },
-          },
-        })
-        .chooseElements('piles', {
-          elements: (ctx) => [...ctx.game.all(Coin)],
-          repeat: {
-            onEach: (ctx) => { seen.pilesEach.push([...ctx.args.piles]); },
-            until: (ctx, pile) => { seen.pilesUntil.push([...ctx.args.piles]); return pile === a; },
-          },
-        })
-        .execute(() => ({ success: true })),
-    );
-    const result = game.getActionExecutor().executeAction(
-      game.getAction('elementRun')!,
-      game.getPlayer(1)!,
-      { coins: [a, b], piles: [b, a] },
-    );
-    expect(result.success, result.error).toBe(true);
-    expect(seen).toEqual({
-      coinsEach: [[a], [a, b]],
-      coinsUntil: [[a], [a, b]],
-      pilesEach: [[b], [b, a]],
-      pilesUntil: [[b], [b, a]],
-    });
-  });
-
-  it('passes a repeating chooseFrom of objects its values so far as the objects', () => {
-    const game = new TypedGame({ playerCount: 2 });
-    const ice = { rune: 'ice' };
-    const stop = { rune: 'stop' };
-    const seen: { onEach: unknown[][]; until: unknown[][] } = { onEach: [], until: [] };
-    game.registerAction(
-      Action.create<TypedGame>('objectRun')
-        .chooseFrom('runes', {
-          choices: [ice, stop],
-          repeat: {
-            onEach: (ctx) => { seen.onEach.push([...ctx.args.runes]); },
-            until: (ctx, rune) => { seen.until.push([...ctx.args.runes]); return rune.rune === 'stop'; },
-          },
-        })
-        .execute(() => ({ success: true })),
-    );
-    const result = game.getActionExecutor().executeAction(
-      game.getAction('objectRun')!,
-      game.getPlayer(1)!,
-      { runes: [ice, stop] },
-    );
-    expect(result.success, result.error).toBe(true);
-    expect(seen).toEqual({ onEach: [[ice], [ice, stop]], until: [[ice], [ice, stop]] });
   });
 });

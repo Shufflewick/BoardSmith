@@ -144,7 +144,6 @@ function aboutOf(actionDef: ActionDefinition, ctx: ActionContext): { about?: Pic
  * - name, type, prompt, optional
  * - dependsOn - client needs to know what args to send
  * - filterBy - client needs to know what args to send
- * - repeat - client needs repeat behavior info
  * - multiSelect - only if static (not function-based)
  * - elementClassName - for CSS targeting
  * - min, max, integer, pattern, etc. - for number/text validation
@@ -259,14 +258,6 @@ export function buildPickMetadata(
         base.filterBy = choiceSel.filterBy;
       }
 
-      // Include repeat info if present
-      if (choiceSel.repeat || choiceSel.repeatUntil !== undefined) {
-        base.repeat = {
-          hasOnEach: !!choiceSel.repeat?.onEach,
-          terminator: choiceSel.repeatUntil,
-        };
-      }
-
       // Resolve multiSelect (static or function-valued) via the SAME shared
       // helper enumeration uses, so the panel and MCTS never disagree
       // (bot-01 / C.2). A concrete result emits base.multiSelect so the
@@ -300,14 +291,6 @@ export function buildPickMetadata(
       if (elemSel.dependsOn) {
         base.dependsOn = elemSel.dependsOn;
       }
-
-      // Include repeat info if present
-      if (elemSel.repeat || elemSel.repeatUntil !== undefined) {
-        base.repeat = {
-          hasOnEach: !!elemSel.repeat?.onEach,
-          terminator: elemSel.repeatUntil,
-        };
-      }
       break;
     }
 
@@ -317,14 +300,6 @@ export function buildPickMetadata(
       // Include dependsOn info so client knows what args to send when fetching
       if (elementsSel.dependsOn) {
         base.dependsOn = elementsSel.dependsOn;
-      }
-
-      // Include repeat info if present
-      if (elementsSel.repeat || elementsSel.repeatUntil !== undefined) {
-        base.repeat = {
-          hasOnEach: !!elementsSel.repeat?.onEach,
-          terminator: elementsSel.repeatUntil,
-        };
       }
 
       // Resolve multiSelect (static or function-valued) via the SAME shared

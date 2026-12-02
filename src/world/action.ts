@@ -913,7 +913,7 @@ function forwardCount<G extends Game, C>(
  * context re-typed, so what an author writes is the engine's own builder with
  * `ctx.world` in scope and one method -- `.needs()` -- added. It deliberately
  * does NOT expose the core builder's `from`/`filter`/`elementClass` element
- * form, `dependsOn`, `filterBy` or `repeat`: each of those makes an
+ * form, `dependsOn` or `filterBy`: each of those makes an
  * enumeration whose size is a function of the RESIDENT tree rather than of the
  * declaration, and the resident tree is a function of what every other player
  * recently touched. `assertWorldAction` refuses them on a definition built by
@@ -1323,11 +1323,8 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
    * A GROUP of elements off the board, from a list this step's declaration
    * named (#376).
    *
-   * The plural of `chooseElement`, and the method two of this module's own
-   * refusals already told authors to reach for -- "ask for the whole set in one
-   * `chooseElements`" is what a world action is told when it tries to `repeat`
-   * a selection. It was not on this facade, so that advice named a door that
-   * did not exist and the only way to pick a crew was to pick one member.
+   * The plural of `chooseElement`. Without it the only way to pick a crew was
+   * to pick one member.
    *
    * `elements:` is required for the reason it is on the singular form: a world
    * holds what its declaration named plus whatever anybody left resident, so a
@@ -1710,8 +1707,6 @@ type WorldSelectionShape = Selection & {
   elements?: unknown;
   dependsOn?: unknown;
   filterBy?: unknown;
-  repeat?: unknown;
-  repeatUntil?: unknown;
 };
 
 /** The per-selection half of the rule above: two rules, named separately
@@ -1774,15 +1769,6 @@ function assertIndependentSelection(action: string, shape: WorldSelectionShape):
         "world offers a seat every selection's candidates at once, so a dependent selection " +
         "would have to be enumerated once per value of the one it depends on -- a hydration per " +
         "candidate. Split it into one action per shape, each with its own declaration.",
-    );
-  }
-  if (shape.repeat !== undefined || shape.repeatUntil !== undefined) {
-    throw worldRefusal(
-      "invalid-world-action",
-      `The "${action}" action's "${selection.name}" selection repeats. A repeating selection ` +
-        "round-trips to the world once per iteration, and each trip is a declaration and a " +
-        "hydration; a world action asks its questions once. Ask for the whole set in one " +
-        "`chooseElements`, or make each iteration its own action.",
     );
   }
 }

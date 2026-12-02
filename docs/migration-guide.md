@@ -1,5 +1,12 @@
 # Migration Guide
 
+## Repeating selections (`repeat`, `repeatUntil`, `onEach`) are removed (#1878)
+
+- `chooseFrom`, `chooseElement` and `chooseElements` no longer take `repeat` or `repeatUntil`. Ask for the whole answer at once with `multiSelect`, `orderedList` or `chooseElements`, or make each pick its own action (a `followUp` chain). Work that ran in `onEach` goes in `onSelect` or `execute`.
+- `RepeatConfig` and `RepeatingSelectionState` are no longer exported, and `PendingActionState` has no `repeating` field.
+- `useActionController` has no `repeatingState`, a pick's metadata has no `repeat`, and a selection step's result has no `done`, `nextChoices` or `warnings`.
+- The lint rule `cost-in-oneach` is gone.
+
 ## `WorldMigrationHooks` is no longer exported from `boardsmith/world` (#1858)
 
 - Nothing a game calls takes or returns it. Type a migration as `WorldMigration`, which `worldMigration()` returns.

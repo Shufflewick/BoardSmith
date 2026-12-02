@@ -216,8 +216,7 @@ describe('a chooseFrom value is the same on every path (#509)', () => {
  * A pick's label is the choice's own display (its `label`, else the
  * selection's `display()`, else `labelOfValue`), and a value held without its
  * choice reads by `labelOfValue` too. Everywhere the panel shows a pick it
- * already holds -- a made pick, a repeated pick's entries, an ordered list's
- * entries -- reads the same, so the breadcrumb never names a pick differently
+ * already holds -- a made pick, an ordered list's entries -- reads the same, so the breadcrumb never names a pick differently
  * from the button that made it.
  *
  * `{ id, name, display }` is the shape that tells the rules apart: `display` on
@@ -229,7 +228,6 @@ const SHAPES: unknown[] = [
   'plain',
   { id: 9, name: 'Ada', display: 'Lovelace' },
 ];
-const STOP = 'stop';
 
 class LabelsGame extends Game<LabelsGame, Player> {
   constructor(options: GameOptions) {
@@ -241,18 +239,13 @@ class LabelsGame extends Game<LabelsGame, Player> {
         .execute(() => ({ success: true })),
     );
     this.registerAction(
-      Action.create<LabelsGame>('repeated')
-        .chooseFrom('picks', { choices: [...SHAPES, STOP], repeatUntil: STOP })
-        .execute(() => ({ success: true })),
-    );
-    this.registerAction(
       Action.create<LabelsGame>('ordered')
         .chooseFrom('list', { choices: SHAPES, orderedList: { min: 1, max: 8 } })
         .execute(() => ({ success: true })),
     );
     this.setFlow({
       root: actionStep({
-        actions: ['made', 'repeated', 'ordered'],
+        actions: ['made', 'ordered'],
         player: (ctx) => ctx.game.getPlayer(1)!,
         repeatUntil: () => false,
         maxMoves: 20,
@@ -261,7 +254,7 @@ class LabelsGame extends Game<LabelsGame, Player> {
   }
 }
 
-/** A live seat with the selection-step transport, which a repeating pick needs. */
+/** A live seat with the selection-step transport. */
 async function labelsTable(): Promise<Table> {
   const board = createBoardInteraction();
   const session = await startTable(LabelsGame, 'bs509-labels');
@@ -331,23 +324,6 @@ describe('the panel labels a pick it holds the way its button did (#509)', () =>
 
       expect(t.panel.findAll('.selected-value .value-display').map((c) => c.text())).toEqual([button.label]);
       for (const w of mounted.splice(0)) w.unmount();
-    }
-  });
-
-  it('shows each repeated pick entry as its button read, on every pass', async () => {
-    const t = await labelsTable();
-    await t.controller.start('repeated');
-    await settle();
-
-    const pressed: string[] = [];
-    for (const index of SHAPES.keys()) {
-      const buttons = buttonLabels(t, '.choice-buttons .choice-btn:not(.skip-btn)');
-      expect(buttons.map((b) => b.label)).toEqual(['Skip it', 'Brann', 'plain', 'Ada', STOP]);
-      await t.controller.fill('picks', asCustomUiHoldsIt(buttons[index]!.value));
-      await settle();
-      pressed.push(buttons[index]!.label);
-
-      expect(t.panel.findAll('.accumulated-chip').map((c) => c.text())).toEqual(pressed);
     }
   });
 

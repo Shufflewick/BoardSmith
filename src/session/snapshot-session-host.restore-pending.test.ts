@@ -15,10 +15,10 @@ import {
   type SnapshotSessionAdapters,
 } from './snapshot-session-host.js';
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
-// A repeating selection whose picks live ONLY in the pending state, and whose
-// onEach moves a token during the selection, so the persisted snapshot holds a
+// A pick-by-pick action whose picks live ONLY in the pending state, and whose
+// onSelect moves a token during the action, so the persisted snapshot holds a
 // mutation that belongs to an unfinished action.
-import { repeatingCollectDefinition as collectDef } from './testing/fixtures/repeating-collect-fixture.js';
+import { pickCollectDefinition as collectDef } from './testing/fixtures/pick-collect-fixture.js';
 import { succeeded } from './op-result.test-helper.js';
 import type { SeatPendingAction } from './types.js';
 import { snapshotTree } from '../engine/utils/index.js';
@@ -52,24 +52,22 @@ function restoredHost(state: HostRestore) {
   return { host: SnapshotSessionHost.restore(adapters, state), ...rest };
 }
 
-function pick(host: SnapshotSessionHost, value: string) {
+function pick(host: SnapshotSessionHost, selectionName: string, value: string) {
   return host.handleOp(1, {
     type: 'selectionStep',
     player: 1,
-    selectionName: 'token',
+    selectionName,
     value,
     actionName: 'collect',
     boundaryKey: boundaryKeyOfHost(host),
   });
 }
 
-type RepeatingPending = { repeating?: { accumulated: unknown[] } };
-
 describe('SnapshotSessionHost restores in-progress selections (#320)', () => {
   it('persist hands out the whole durable state, and durableState() returns the same thing', async () => {
     const { host, persisted } = makeHost();
     await host.start();
-    await pick(host, 'p1');
+    await pick(host, 'first', 'p1');
 
     const last = persisted.at(-1)!;
     expect(Object.keys(last).sort()).toEqual(['pendingStates', 'snapshot']);
@@ -77,20 +75,20 @@ describe('SnapshotSessionHost restores in-progress selections (#320)', () => {
     expect(JSON.parse(JSON.stringify(host.durableState()))).toEqual(last);
   });
 
-  it('a repeating selection paused across a restore keeps its picks and completes on the fresh host', async () => {
+  it('an action paused between its picks across a restore keeps its picks and completes on the fresh host', async () => {
     const first = makeHost();
     await first.host.start();
-    expect((await pick(first.host, 'p1')).success).toBe(true);
+    expect((await pick(first.host, 'first', 'p1')).success).toBe(true);
 
     // The process dies. A fresh host is built from storage alone.
     const stored = first.persisted.at(-1)!;
     const second = restoredHost({ ...stored, botSeats: [] });
 
-    const next = succeeded(await pick(second.host, 'p2'));
+    const next = succeeded(await pick(second.host, 'second', 'p2'));
     expect(next.success).toBe(true);
-    expect((next.pendingState as RepeatingPending).repeating?.accumulated).toEqual(['p1', 'p2']);
+    expect((next.pendingState as { collectedArgs: Record<string, unknown> }).collectedArgs).toEqual({ first: 'p1', second: 'p2' });
 
-    const done = succeeded(await pick(second.host, 'stop'));
+    const done = succeeded(await pick(second.host, 'done', 'stop'));
     expect(done.success).toBe(true);
     expect(done.actionComplete).toBe(true);
     expect(snapshotTree(second.host.snapshot!).attributes.collected).toEqual(['p1', 'p2', 'stop']);
@@ -99,20 +97,20 @@ describe('SnapshotSessionHost restores in-progress selections (#320)', () => {
   it("a restored seat's pending action is broadcast to that seat only", async () => {
     const first = makeHost();
     await first.host.start();
-    await pick(first.host, 'p1');
+    await pick(first.host, 'first', 'p1');
     const lastViews = first.broadcasts.at(-1)!;
 
     const second = restoredHost({ ...first.persisted.at(-1)!, playerViews: lastViews, botSeats: [] });
 
     const views = second.broadcasts.at(-1) as Array<{ state: { pendingAction?: SeatPendingAction } }>;
-    expect(views[0]!.state.pendingAction?.repeating?.iterationCount).toBe(1);
+    expect(views[0]!.state.pendingAction?.heldPicks).toEqual(['first']);
     expect(views[1]!.state.pendingAction).toBeUndefined();
   });
 
   it('restore refuses pending states keyed by anything but a seat of this table', async () => {
     const first = makeHost();
     await first.host.start();
-    await pick(first.host, 'p1');
+    await pick(first.host, 'first', 'p1');
     const stored = first.persisted.at(-1)!;
     const pending = stored.pendingStates['1']!;
 
@@ -134,7 +132,7 @@ describe('SnapshotSessionHost restores in-progress selections (#320)', () => {
   it('a refused action keeps the pending selection, in memory and in storage alike', async () => {
     const first = makeHost();
     await first.host.start();
-    await pick(first.host, 'p1');
+    await pick(first.host, 'first', 'p1');
     const saved = first.persisted.at(-1)!.pendingStates;
     expect(Object.keys(saved)).toEqual(['1']);
     const saves = first.persisted.length;
@@ -143,7 +141,7 @@ describe('SnapshotSessionHost restores in-progress selections (#320)', () => {
       type: 'action',
       actionName: 'collect',
       player: 1,
-      args: { token: ['nope'] },
+      args: { first: 'nope', second: 'p2', done: 'stop' },
       boundaryKey: boundaryKeyOfHost(first.host),
     });
     expect(refused.success).toBe(false);

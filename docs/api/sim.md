@@ -158,7 +158,7 @@ export const metrics = defineMetrics(({ count, ratio, sample, category, segment,
 // src/rules/index.ts
 export const gameDefinition = { gameClass: MyGame, /* ... */ metrics };
 
-// in the game's constructor, an action's execute, a pick's onSelect or onEach, or a flow step:
+// in the game's constructor, an action's execute, a pick's onSelect, or a flow step:
 metrics.built.add(game, card);              // count by element: keyed by the element's name
 metrics.shortOf.add(game, 'wood', 2);       // count by category, adding 2
 metrics.draftChoice.record(game, 'both');   // one of the declared values
@@ -189,14 +189,13 @@ The kinds:
 - **Real play records nothing.** Without the simulator, every `add` and
   `record` returns at once and changes neither the game nor its snapshot.
 - **Only the game the simulator plays records.** The games an MCTS seat
-  searches, and the scratch copies used to list a repeating pick's moves, are
-  games of their own and record nothing.
+  searches are games of their own and record nothing.
 - **Only committed actions count.** An action's records are kept when it
   commits; an action that is refused or rolled back (its `execute` threw)
   leaves none. Records made in the game's constructor (a deal), while the flow
   starts and in flow steps are kept.
 - **Record only in code that builds or changes the game**: the game's
-  constructor, an action's `execute`, a pick's `onSelect` or `onEach`, or a
+  constructor, an action's `execute`, a pick's `onSelect`, or a
   flow step. In a simulation, a record made anywhere else (a `choices` or
   `filter` callback, a condition, a policy), of a metric
   `gameDefinition.metrics` does not declare (or with no `gameDefinition.metrics`

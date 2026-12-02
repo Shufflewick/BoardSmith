@@ -175,20 +175,6 @@ describe('dev host bridge', () => {
     // shapeResult is an allowlist (RESEARCH Pitfall 4): a pick's warnings are
     // invisible on the wire unless explicitly forwarded.
 
-    it('forwards a selection step\'s warnings', () => {
-      const r = shapeResult('selectionStep', {
-        success: true,
-        ...ENVELOPE,
-        pendingState: null,
-        done: true,
-        actionComplete: true,
-        warnings: [{ code: 'DISPLAY_ERROR', message: 'display boom', source: 'display(...)' }],
-      });
-      expect(r.warnings).toEqual([{ code: 'DISPLAY_ERROR', message: 'display boom', source: 'display(...)' }]);
-      expect(r).not.toHaveProperty('pendingState');
-      expect(r).not.toHaveProperty('playerViews');
-    });
-
     it('forwards a choices answer\'s warnings', () => {
       const r = shapeResult('resolveChoices', {
         success: true,

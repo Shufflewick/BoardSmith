@@ -91,12 +91,10 @@ export interface PickValidationResult {
   error?: string;
 }
 
-/** Result from a pick step (repeating picks) */
+/** Result from a pick step */
 export interface PickStepResponse {
   success: boolean;
   error?: string;
-  done?: boolean;
-  nextChoices?: ChoiceWithRefs[];
   actionComplete?: boolean;
   /**
    * `ActionResult.data` from the action this step completed (BUG-017). Present
@@ -114,8 +112,8 @@ export interface PickStepResponse {
  *
  * This is the ONE place a UI reads an action's return value, whichever transport
  * carried it: `execute()`/`executeCurrentAction()` return their `ControllerActionResult`
- * to their caller, but a pick-driven action (an `onSelect` selection, or a
- * repeating one) completes inside `fill()` — often triggered by an ActionPanel
+ * to their caller, but a pick-driven action (an `onSelect` selection)
+ * completes inside `fill()` — often triggered by an ActionPanel
  * click that no board code called at all — so a return value would reach nobody.
  * Watch `lastActionResult` and every path is covered on the same terms.
  *
@@ -278,7 +276,7 @@ export interface UseActionControllerOptions {
   heldActions?: Readonly<Ref<Record<string, string>>>;
   /** Game view (for enriching validElements with full element data) */
   gameView?: Ref<GameViewElement | null | undefined>;
-  /** Player seat (needed for fetching choices/repeating features) */
+  /** Player seat (needed for fetching choices and pick steps) */
   playerSeat?: Ref<number>;
   /** Enable auto-fill for single-choice selections (default: true). Can be reactive. */
   autoFill?: boolean | Ref<boolean>;
@@ -313,8 +311,8 @@ export interface UseActionControllerOptions {
     player: number,
   ) => Promise<ActionQuoteResult>;
   /**
-   * Function to process a repeating pick step.
-   * Required for picks with `repeat` config.
+   * Function to process one pick step on the server.
+   * Required for picks with an `onSelect` callback and for follow-up actions.
    */
   pickStep?: (
     player: number,
@@ -359,15 +357,6 @@ export interface UseActionControllerOptions {
    * time-travel.
    */
   isViewingHistory?: Ref<boolean>;
-}
-
-/** State for repeating selections */
-export interface RepeatingState {
-  selectionName: string;
-  /** Accumulated values with their displays (for UI) */
-  accumulated: Array<{ value: unknown; display: string }>;
-  awaitingServer: boolean;
-  currentChoices?: Array<{ value: unknown; display: string }>;
 }
 
 /** An action's opening element pick and the candidates it offers. */
@@ -451,8 +440,6 @@ export interface UseActionControllerReturn {
   holdNotice: Readonly<Ref<{ readonly reason: string } | null>>;
   /** Whether choices are being fetched from server */
   isLoadingChoices: Ref<boolean>;
-  /** Repeating selection state (for repeating selections) */
-  repeatingState: Ref<RepeatingState | null>;
   /**
    * Whether a followUp action is pending (scheduled but not yet started).
    * Use this to prevent starting new actions while a followUp is queued.
@@ -469,8 +456,7 @@ export interface UseActionControllerReturn {
    */
   pendingOnServer: Readonly<Ref<boolean>>;
   /**
-   * True while a pick step of the current action (an onSelect or repeating
-   * pick) is on its way to the server and its reply has not landed. The server
+   * True while a pick step of the current action (an onSelect pick) is on its way to the server and its reply has not landed. The server
    * may already hold the action then, so `cancel()` tells the server too.
    */
   stepOutstanding: Readonly<Ref<boolean>>;
@@ -545,11 +531,11 @@ export interface UseActionControllerReturn {
    * watcher, observable through `lastError`, not through this return value.
    */
   start: (actionName: string, options?: StartOptions) => Promise<ControllerActionResult>;
-  /** Fill a selection with a value (async for repeating selections) */
+  /** Fill a selection with a value (async for picks the server takes step by step) */
   fill: (selectionName: string, value: unknown) => Promise<PickValidationResult>;
   /** Skip an optional selection */
   skip: (selectionName: string) => void;
-  /** Clear a selection's value and the value of every selection after it, since those were answered against the old value. False, with lastError set, when refused because the name is not one of the action's picks (a follow-up's server-bound value, say), because a pick step still awaits the server, or because the server holds an answer to it or a later pick (a pick the held follow-up answered, or any step of a repeating pick, included). */
+  /** Clear a selection's value and the value of every selection after it, since those were answered against the old value. False, with lastError set, when refused because the name is not one of the action's picks (a follow-up's server-bound value, say), because a pick step still awaits the server, or because the server holds an answer to it or a later pick (a pick the held follow-up answered included). */
   clear: (selectionName: string) => boolean;
   /** Whether clear() would take this value back now, by the same rules it refuses by. Draw a clear control only where this is true, as the action panel does. */
   canClear: (selectionName: string) => boolean;
@@ -579,8 +565,8 @@ export interface UseActionControllerReturn {
    * (#235: collapsing the action bar unmounts it).
    *
    * SEPARATE from `currentArgs`, which receives the value only when the player
-   * submits it. A draft belongs to one action asking one selection in one round
-   * of a repeating pick, and reads as `null` outside that -- so a value typed
+   * submits it. A draft belongs to one action asking one selection, and reads
+   * as `null` outside that -- so a value typed
    * into one field can never open another one prefilled.
    */
   currentPickDraft: ComputedRef<string | number | null>;
@@ -744,7 +730,7 @@ export interface UseActionControllerReturn {
    * The hooks run only when a pick completes an action under auto-execute
    * (the last selection fills in). They do not run for an explicit
    * `execute()` call, for actions the server completes step by step
-   * (follow-up actions, repeating selections, selections with
+   * (follow-up actions, selections with
    * `onSelect: pendingOnServer`), or while viewing history.
    *
    * When called inside a component/effect scope (the normal case, a board

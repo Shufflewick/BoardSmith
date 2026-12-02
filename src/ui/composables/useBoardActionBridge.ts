@@ -425,8 +425,8 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
   // position the way the runner watcher above does, a no-selection action
   // staying a deliberate press.
   //
-  // Except an action the server already holds (a follow-up, a repeating pick
-  // after its first step, an onSelect pick), or may hold because a step is still
+  // Except an action the server already holds (a follow-up, an onSelect
+  // pick), or may hold because a step is still
   // out (#1388): cancelling it sends cancel_action to the LIVE game and throws
   // the chain away for good, so it stays open, as the availableActions teardown
   // above spares a held one. A step refused while history is on screen leaves

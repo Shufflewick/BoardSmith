@@ -18,20 +18,14 @@ Pass your concrete game class to `Action.create<MyGame>(...)`. The builder then
   casts, and a typo'd key (`args.crad`) is a compile error instead of silently
   returning `undefined`.
 - A selection's `validate(value, args, ctx)` gets `args` typed the same way,
-  from the picks declared before it (a repeating pick also sees its own earlier
-  picks as an array), so `args.amount` is a `number`, not `unknown`.
+  from the picks declared before it, so `args.amount` is a `number`, not `unknown`.
 - `ctx.args` is typed from the chain too, and a key nothing declared is a
   compile error. In `validate` and `execute` it holds every pick, typed as
   `args` is. In the callbacks that run while the action is being filled in
   (`prompt`, `choices`, `filter`, `display`, `disabled`, `condition`) it holds
   the picks declared before that callback, each possibly `undefined`, because
   the engine also runs them with nothing picked to decide whether the action is
-  offered at all. A repeating pick sees its own earlier picks there as an
-  `unknown[]`; its `validate` gets them typed. A repeat's `until` and `onEach`
-  run after a pick, so there the earlier picks are present, not `undefined`
-  (a skipped optional pick may be absent), and the repeating pick's values so
-  far are typed as its `validate` gets them: elements for an element pick,
-  the choice values for `chooseFrom`. Args a follow-up starts with are declared with
+  offered at all. Args a follow-up starts with are declared with
   `.followUpArgs<...>()` (see
   [Action Chaining with `followUp`](#action-chaining-with-followup)).
 - A `chooseElement` given `elementClass: Cell` hands its `filter` a `Cell`, since
@@ -163,72 +157,22 @@ longer offers enabled is taken out of the draft and `lastError` says which. Bots
 allowed there is no cap that makes "every possible list" tractable, so every move
 offered is a real one and a longer sequence is reached by acting again.
 
-#### One pick at a time, until it ends: a repeating selection (`repeat`)
+#### Picks taken one at a time on the server
 
-`multiSelect` and `orderedList` take the whole answer at once. A **repeating**
-selection takes it one pick at a time, and each pick can change the game before
-the next is offered:
+A pick with an `onSelect`, and every pick of a held follow-up, goes to the
+server as its own step, so its callback runs before the next pick is offered.
 
-```typescript
-.chooseFrom('token', {
-  choices: (ctx) => [...ctx.game.stash.all(Token).map((t) => t.name), 'stop'],
-  repeat: {
-    until: (_ctx, last) => last === 'stop',             // the pick that ends it
-    onEach: (ctx, pick) => { /* runs once per pick, before the next is offered */ },
-  },
-})
-.execute((args) => {
-  // Every pick, in order, ending with the one that ended it: ['p2', 'p1', 'stop']
-  const picks: string[] = args.token;
-});
-```
-
-(`repeatUntil: value` is shorthand for an `until` that ends on that value.) For
-`chooseElement`, `execute` receives the picked elements. Either option types the
-argument as an array, so the type says what `execute` receives (#347).
-
-A repeat means the same thing however the move arrives (#325). A player clicking
-picks, a whole `action` submission, a bot's move, the random simulator and
-`enumerateLegalMoves` all go through the one protocol in
-`ActionExecutor.processRepeatingStep`: each pick is checked against the choices
-the previous pick's `onEach` left, then against the selection's own `validate`,
-then `onEach` runs for it, and `until` is tested.
-
-- **The selection's `validate` judges one pick at a time** (#352). It is called
-  with the pick (an element for `chooseElement`), `args` holding the picks made
-  before it under the selection's name (elements for `chooseElement`), and the
-  context, and it follows the usual contract: `true`, `false`, or a message. A
-  refused pick runs no `onEach` and leaves the repeat open, so a player can pick
-  again; a whole submission containing it is refused as
-  `Pick 2 of "rune": <your message>`; bots, the simulator and
-  `enumerateLegalMoves` never offer it. A rule about the finished array belongs
-  in the action-level `.validate()`, which sees `args.rune` as the whole array.
-
-  ```typescript
-  .chooseFrom('rune', {
-    choices: ['ice', 'fire', 'stop'],
-    repeatUntil: 'stop',
-    validate: (pick, args) =>                          // pick: string
-      !(pick === 'fire' && args.rune.includes('ice')) || 'Fire cannot follow ice.',
-  })
-  ```
-
-- **A whole submission is the picks as an array**, in order, ending with the
-  pick that ends the repeat. A single value, an array that never reaches the
-  end, or picks after the end are refused with a message saying which. When a
-  submission is refused after `onEach` has run for some of its picks, the
-  runner rolls the game back, so a refused move changed nothing.
 - **A pick-by-pick step that fails keeps nothing** (#1169): a pick whose
-  `onSelect`, `onEach` or `until` throws, or the last pick whose action is then
-  refused or throws, leaves the game and the open action as they were before
-  that step, on every route. The action stays open at the last good pick, so
-  the player can pick again or cancel; `onCancel` runs only on that cancel,
-  for each pick whose `onSelect` ran. The one exception is an in-memory game running
-  with `checkpoints: { enabled: false }`, which has nothing to restore: a
-  failed step that changed the game keeps its changes, the action closes when
-  its last pick failed, and the player is told the game may still hold the
-  step's partial changes and to check the board or restart from a save. A step
-  whose callbacks did not run, refused by the action's `validate` or by an
+  `onSelect` throws, or the last pick whose action is then refused or throws,
+  leaves the game and the open action as they were before that step, on every
+  route. The action stays open at the last good pick, so the player can pick
+  again or cancel; `onCancel` runs only on that cancel, for each pick whose
+  `onSelect` ran. The one exception is an in-memory game running with
+  `checkpoints: { enabled: false }`, which has nothing to restore: a failed
+  step that changed the game keeps its changes, the action closes when its last
+  pick failed, and the player is told the game may still hold the step's
+  partial changes and to check the board or restart from a save. A step whose
+  callbacks did not run, refused by the action's `validate` or by an
   `execute()` that returns `{ success: false }`, changed nothing, so it is
   undone there too and the player is told only the refusal.
 - **Undo takes back a pick-by-pick action whole** (#1796): it restores the
@@ -237,18 +181,10 @@ then `onEach` runs for it, and `until` is tested.
   step, an action whose first pick came before another seat's recorded action
   keeps the changes of the picks made before that action, since undo cannot
   take back one without the other.
-- **Bots and the simulator find repeats by making the picks** on a scratch copy
-  of the game, shortest sequences first, within enumeration's budget of 10,000
-  values for one action (see [agent control](./agent-control.md)). The game
-  being searched is never touched. Past the budget, `enumerateLegalMoves` and
-  the greedy policy refuse the action by name, while MCTS bots and random play
-  draw moves one random pick at a time (#692).
 
-`onEach` runs once per pick, so it is the wrong place for a once-per-action cost
-(see [common pitfalls](./common-pitfalls.md)). An `onEach` may not create an
-element that a later selection of the same action then picks: a whole move
-cannot name something that exists only after part of it has run, and
-enumeration says so by name. World actions cannot repeat at all.
+An `onSelect` may not create an element that a later selection of the same
+action then picks: history names each pick where it was before the action, and
+that element did not exist then.
 
 #### Work a `disabled` rule shares across every choice: `prepare`
 
@@ -302,7 +238,7 @@ Nothing in the game has to change to get this.
   a list that reads `ctx.args.target` runs once per target.
 - **Dropped when the game changes.** The game has a state version, and these
   advance it: an element created, moved, removed or shuffled; an action's
-  `execute`; a pick's `onSelect`, `onCancel` or `onEach`; a flow `execute`
+  `execute`; a pick's `onSelect` or `onCancel`; a flow `execute`
   step, the flow's `setup` and phase hooks; a space's `onEnter` and `onExit`
   handlers; a bot's `determinize` sampler; a tutorial's `setup`; a random
   draw; a write through `actionTempState`; a restore; the game's phase
@@ -847,8 +783,8 @@ refuses a forward reference when the action is declared.
 
 `filterBy` keeps the choices whose `key` equals the one value an earlier pick
 gave, so it needs a pick of one value: a `chooseElement`, or a `chooseFrom`
-without `multiSelect`, `orderedList` or `repeat`. A pick that answers with a
-list (`chooseElements`, `multiSelect`, `orderedList`, any repeating pick) is
+without `multiSelect` or `orderedList`. A pick that answers with a
+list (`chooseElements`, `multiSelect`, `orderedList`) is
 refused as a `filterBy` source when the action is declared. To narrow choices
 by a list, declare `dependsOn` and read the list from `ctx.args` in `choices`.
 
@@ -1085,8 +1021,8 @@ availability is:
   (`'build' is no longer available to you: the game changed since your last choice, and 'the stone is still in the quarry' no longer holds.`).
   Nothing is run or recorded, and the seat's pending action stays open, so it
   can cancel it or finish it if the condition comes back.
-- An action whose **own** picks end its condition still completes. A repeat
-  whose `onEach` spends the energy its condition counts is not refused for
+- An action whose **own** picks end its condition still completes. A pick
+  whose `onSelect` spends the energy its condition counts is not refused for
   having spent it: the condition was checked before those picks ran, and they
   are part of the action. Once its own picks have ended the condition, the
   game as other seats alone would have left it no longer exists, so the
@@ -1109,9 +1045,6 @@ pick is not taken.
 A step that names the seat's open action and a pick it has already passed
 starts that action again (#1556): a client that lost track of it, after a page
 reload or from another controller for the seat, starts at the first pick.
-A repeating pick's step also sends that pick's earlier answers under its own
-name in `initialArgs`, and a step that names the repeating pick the action is
-at with a different count of them starts the action again too.
 `onCancel` runs for the dropped picks, then the step is made as the first step
 of a new action, and if it fails the step keeps nothing, so the open action is
 as it was.
@@ -1129,8 +1062,7 @@ changed what its filter reads (a gem marked reserved in place), or another
 seat's own pick claimed it. The action's own
 changes do not count: a pick its own `onSelect` took off the offer is already
 off the offer right after it, so it still completes, even when another seat
-acts in between. A repeating pick and a pick a held follow-up answered are
-never checked again. `GameRunner.markStalePicks` marks the taken picks before
+acts in between. A pick a held follow-up answered is never checked again. `GameRunner.markStalePicks` marks the taken picks before
 each of the seat's picks.
 
 #### Why not just refuse inside `execute`?
@@ -1733,7 +1665,7 @@ row or in `.about()`, whatever the pick's value is: its key, label and id would
 name it.
 
 A pick that takes several values (`chooseElements`, `multiSelect`,
-`orderedList`, `repeat`) binds no subject: it is a type error or refused when
+`orderedList`) binds no subject: it is a type error or refused when
 declared, since a subject names one thing.
 
 **Which verbs take which thing.** `subjectIndex(actions)` inverts the offered

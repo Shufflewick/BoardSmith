@@ -63,12 +63,6 @@ class BlindGame extends Game<BlindGame, Player> {
           for (const card of cards) take(card);
           return { success: true };
         }),
-      Action.create<BlindGame>('stealUntilTwo')
-        .chooseElement<'card', Card>('card', {
-          elements: theirs,
-          repeat: { until: (ctx) => theirs(ctx as { game: BlindGame }).length === 0, onEach: (_ctx, card) => take(card) },
-        })
-        .execute(() => ({ success: true })),
       // A blind pick, then a question that reads it.
       Action.create<BlindGame>('stealAndSay')
         .chooseElement<'card', Card>('card', { elements: theirs, onSelect: (card) => take(card) })
@@ -84,7 +78,7 @@ class BlindGame extends Game<BlindGame, Player> {
         maxIterations: 10,
         do: eachPlayer({
           do: actionStep({
-            actions: ['steal', 'draw', 'drawTwo', 'stealFirst', 'stealTwo', 'stealUntilTwo', 'stealAndSay', 'stealNowhere'],
+            actions: ['steal', 'draw', 'drawTwo', 'stealFirst', 'stealTwo', 'stealAndSay', 'stealNowhere'],
           }),
         }),
       }),
@@ -173,7 +167,7 @@ describe('pick candidates the seat cannot see (#715)', () => {
       boundaryKey: boundaryKeyOf(start.snapshot),
     }));
 
-    expect(step.done).toBe(true);
+    expect(step.actionComplete).toBe(true);
     const seat1 = (step.playerViews[0] as { state: { view: Node } }).state.view;
     expect(findByName(seat1, 'hand-1')!.children!.map((c) => c.name)).toEqual(['AS']);
   });
@@ -201,22 +195,6 @@ describe('pick candidates the seat cannot see (#715)', () => {
 
     const seat1 = (after.playerViews[0] as { state: { view: Node } }).state.view;
     expect(findByName(seat1, 'hand-1')!.children!.map((c) => c.name).sort()).toEqual(['AS', 'KH']);
-  });
-
-  it("offers a repeating pick's next hidden candidates by placeholder, without names", async () => {
-    const start = await started();
-    const [firstId, secondId] = boardIdsOfHand2(start);
-
-    const step = succeeded(await executeOp(definition, options, start.snapshot, null, {
-      type: 'selectionStep', player: 1, selectionName: 'card', value: firstId!, actionName: 'stealUntilTwo',
-      boundaryKey: boundaryKeyOf(start.snapshot),
-    }));
-
-    // The card left behind is reissued with the pile, so neither id it had names it now.
-    const [left] = boardIdsOfHand2(step);
-    expect(left).toBeLessThan(0);
-    expect([firstId, secondId]).not.toContain(left);
-    expect(step.nextChoices?.map((c) => [c.value, c.display])).toEqual([[left, 'Card #1']]);
   });
 
   // A hidden card's name is refused exactly as a card that is not there, so a

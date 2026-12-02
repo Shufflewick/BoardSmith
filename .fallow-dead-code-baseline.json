@@ -52,7 +52,6 @@
   "unused_class_members": [
     "src/cli/commands/verify-enumerate.ts:QuoteVerifiedProvenance.covers",
     "src/engine/action/action.ts:ActionExecutor.hasFollowUpChoices",
-    "src/engine/action/action.ts:ActionExecutor.repeatingPickCandidates",
     "src/engine/action/action.ts:ActionExecutor.pendingActionRefusal"
   ],
   "unused_store_members": [],

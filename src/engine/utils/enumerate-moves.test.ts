@@ -367,16 +367,14 @@ describe('enumerateLegalMoves: choices with an undefined value', () => {
 
 describe('enumerateLegalMoves: plain-object choices shaped like element references (#774)', () => {
   /** A game whose one pick offers plain data carrying `id` and `className`, one naming a real element's id, and that element. */
-  function slotGame(repeat: boolean): Game {
+  function slotGame(): Game {
     class SlotGame extends Game<SlotGame, Player> {
       constructor(options: GameOptions) {
         super(options);
         const board = this.create(Space<SlotGame>, 'board');
         const choices = () => [{ id: board.id, className: 'Slot', label: 'x' }, { id: 999, className: 'Slot', label: 'y' }, board];
-        const claim = Action.create<SlotGame>('claim');
         this.registerAction(
-          (repeat ? claim.chooseFrom('slot', { choices, repeat: { until: () => true } }) : claim.chooseFrom('slot', { choices }))
-            .execute(() => ({ success: true })),
+          Action.create<SlotGame>('claim').chooseFrom('slot', { choices }).execute(() => ({ success: true })),
         );
         this.setFlow({ root: loop({ maxIterations: 10, do: eachPlayer({ do: actionStep({ actions: ['claim'] }) }) }) });
       }
@@ -386,21 +384,18 @@ describe('enumerateLegalMoves: plain-object choices shaped like element referenc
     return game;
   }
 
-  it.each([['a single pick', false], ['a repeating pick', true]] as const)(
-    'lists each plain choice of %s as the object it is and the element as the live element, and every move is accepted',
-    (_name, repeat) => {
-    const game = slotGame(repeat);
+  it('lists each plain choice as the object it is and the element as the live element, and every move is accepted', () => {
+    const game = slotGame();
     const board = game.first(Space)!;
-    const pick = (value: unknown) => (repeat ? [value] : value);
 
     const moves = enumerateLegalMoves(game, 1);
 
     expect(moves.map((move) => move.args.slot)).toEqual([
-      pick({ id: board.id, className: 'Slot', label: 'x' }),
-      pick({ id: 999, className: 'Slot', label: 'y' }),
-      pick(board),
+      { id: board.id, className: 'Slot', label: 'x' },
+      { id: 999, className: 'Slot', label: 'y' },
+      board,
     ]);
-    expect([moves[2].args.slot].flat()[0]).toBe(board);
+    expect(moves[2].args.slot).toBe(board);
     for (const move of moves) {
       expect(game.performAction('claim', game.getPlayer(1)!, move.args).error).toBeUndefined();
     }
@@ -468,27 +463,22 @@ describe('enumerateLegalMoves with an orderedList selection (#249)', () => {
 
 // #627: a follow-up may pre-fill an optional pick as `null`, meaning skipped.
 // The runner binds that null back when the follow-up runs, so enumeration must
-// treat the pick as answered on both of its paths, not offer it again.
+// treat the pick as answered, not offer it again.
 describe('a follow-up that pre-fills an optional pick as null (#627)', () => {
-  /** Declares 'chained' in its constructor, so the scratch copy a repeating pick is enumerated on has it too. */
   class SkipGame extends Game<SkipGame, Player> {
-    constructor(options: GameOptions & { repeating?: boolean }) {
+    constructor(options: GameOptions) {
       super(options);
-      const base = Action.create<SkipGame>('chained').chooseFrom('a', { choices: [1, 2], optional: true });
       this.registerAction(
-        (options.repeating
-          ? base.chooseFrom('b', { choices: ['x', 'y'], repeat: { until: () => true } })
-          : base.chooseFrom('b', { choices: ['x', 'y'] })
-        ).execute(() => ({ success: true })),
+        Action.create<SkipGame>('chained')
+          .chooseFrom('a', { choices: [1, 2], optional: true })
+          .chooseFrom('b', { choices: ['x', 'y'] })
+          .execute(() => ({ success: true })),
       );
     }
   }
 
-  it.each([
-    ['an ordinary action', false],
-    ['an action with a repeating pick', true],
-  ])('treats the pick as answered for %s', (_kind, repeating) => {
-    const game = new SkipGame({ playerCount: 2, repeating });
+  it('treats the pick as answered', () => {
+    const game = new SkipGame({ playerCount: 2 });
     const moves = enumerateActionMoves(game, game.getAction('chained')!, game.getPlayer(1)!, {
       followUp: { action: 'chained', args: { a: null } },
     });
@@ -502,25 +492,20 @@ describe('a follow-up that pre-fills an optional pick as null (#627)', () => {
 // engine accepts.
 describe('an action-level validate sees a pre-filled null pick as absent (#648)', () => {
   class SkipValidateGame extends Game<SkipValidateGame, Player> {
-    constructor(options: GameOptions & { repeating?: boolean }) {
+    constructor(options: GameOptions) {
       super(options);
-      const base = Action.create<SkipValidateGame>('chained').chooseFrom('a', { choices: [1, 2], optional: true });
       this.registerAction(
-        (options.repeating
-          ? base.chooseFrom('b', { choices: ['x', 'y'], repeat: { until: () => true } })
-          : base.chooseFrom('b', { choices: ['x', 'y'] })
-        )
+        Action.create<SkipValidateGame>('chained')
+          .chooseFrom('a', { choices: [1, 2], optional: true })
+          .chooseFrom('b', { choices: ['x', 'y'] })
           .validate((args) => args.a === undefined || (args.a as number) > 0)
           .execute(() => ({ success: true })),
       );
     }
   }
 
-  it.each([
-    ['an ordinary action', false],
-    ['an action with a repeating pick', true],
-  ])('enumerates the move execution accepts for %s', (_kind, repeating) => {
-    const game = new SkipValidateGame({ playerCount: 2, repeating });
+  it('enumerates the move execution accepts', () => {
+    const game = new SkipValidateGame({ playerCount: 2 });
     const action = game.getAction('chained')!;
     const player = game.getPlayer(1)!;
     const followUp = { action: 'chained', args: { a: null } };
@@ -542,9 +527,9 @@ describe("a later pick's callbacks see a pre-filled null pick as absent (#659)",
   const skipped = (ctx: { args: Record<string, unknown> }) => ctx.args.a === undefined;
 
   class SkipCallbackGame extends Game<SkipCallbackGame, Player> {
-    constructor(options: GameOptions & { shape: Shape; repeating: boolean }) {
+    constructor(options: GameOptions & { shape: Shape }) {
       super(options);
-      const { shape, repeating } = options;
+      const { shape } = options;
       type Ctx = { args: Record<string, unknown> };
       const base = Action.create<SkipCallbackGame>('chained').chooseFrom('a', { choices: [1, 2], optional: true });
       const pick = {
@@ -557,9 +542,7 @@ describe("a later pick's callbacks see a pre-filled null pick as absent (#659)",
       this.registerAction(
         (shape === 'multiSelect'
           ? base.chooseFrom('b', { ...pick, multiSelect: (ctx) => (skipped(ctx) ? { min: 1, max: 1 } : { min: 2, max: 2 }) })
-          : repeating
-            ? base.chooseFrom('b', { ...pick, repeat: { until: () => true } })
-            : base.chooseFrom('b', pick)
+          : base.chooseFrom('b', pick)
         )
           .execute(() => ({ success: true })),
       );
@@ -570,24 +553,18 @@ describe("a later pick's callbacks see a pre-filled null pick as absent (#659)",
   const singles = ['x', 'y', 'z'];
   const lists = [['x'], ['y'], ['z'], ['x', 'y']];
 
-  it.each([
-    ['choices', false],
-    ['choices', true],
-    ['disabled', false],
-    ['disabled', true],
-    ['multiSelect', false],
-  ] as const)('enumerates exactly what execution accepts when b uses %s (repeating: %s)', (shape, repeating) => {
-    const game = new SkipCallbackGame({ playerCount: 2, shape, repeating });
+  it.each(['choices', 'disabled', 'multiSelect'] as const)('enumerates exactly what execution accepts when b uses %s', (shape) => {
+    const game = new SkipCallbackGame({ playerCount: 2, shape });
     const action = game.getAction('chained')!;
     const player = game.getPlayer(1)!;
     const followUp = { action: 'chained', args: { a: null } };
     const moves = enumerateActionMoves(game, action, player, { followUp });
     const accepts = (b: unknown) =>
-      game.getActionExecutor().executeAction(action, player, { a: null, b: repeating ? [b] : b }, { followUp })
+      game.getActionExecutor().executeAction(action, player, { a: null, b }, { followUp })
         .success;
 
     for (const move of moves) expect(move.a).toBe(null);
-    const offered = moves.map((move) => (repeating ? (move.b as unknown[])[0] : move.b));
+    const offered = moves.map((move) => move.b);
     const expected = shape === 'multiSelect' ? [['x'], ['y']] : ['x', 'y'];
     expect(offered).toEqual(expected);
     expect((shape === 'multiSelect' ? lists : singles).filter(accepts)).toEqual(expected);
@@ -699,10 +676,6 @@ class NumberInputGame extends Game<NumberInputGame, Player> {
         .enterNumber('count', { min: 1, max: 3, integer: true })
         .chooseFrom('pile', { choices: (ctx) => Array.from({ length: ctx.args.count ?? 0 }, (_, i) => i) })
         .execute(() => ({ success: true })),
-      Action.create<NumberInputGame>('mark')
-        .chooseFrom('symbol', { choices: ['x', 'o'], repeat: { until: () => true } })
-        .enterNumber('weight', { min: 1, max: 2, integer: true })
-        .execute(() => ({ success: true })),
       Action.create<NumberInputGame>('unbounded')
         .enterNumber('page', { min: 1, integer: true })
         .execute(() => ({ success: true })),
@@ -717,14 +690,6 @@ class NumberInputGame extends Game<NumberInputGame, Player> {
         .execute(() => ({ success: true })),
       Action.create<NumberInputGame>('refused')
         .enterNumber('n', { min: 1, max: 3, integer: true, optional: true, validate: () => 'Your hand is empty.' })
-        .execute(() => ({ success: true })),
-      Action.create<NumberInputGame>('markRefused')
-        .chooseFrom('symbol', { choices: ['x'], repeat: { until: () => true } })
-        .enterNumber('n', { min: 1, max: 3, integer: true, optional: true, validate: () => 'Your hand is empty.' })
-        .execute(() => ({ success: true })),
-      Action.create<NumberInputGame>('markHuge')
-        .chooseFrom('symbol', { choices: ['x'], repeat: { until: () => true } })
-        .enterNumber('credits', { min: 0, max: MAX_MULTISELECT_COMBINATIONS, integer: true })
         .execute(() => ({ success: true })),
     );
     this.setFlow({ root: loop({ maxIterations: 10, do: eachPlayer({ do: actionStep({ actions: ['bid'] }) }) }) });
@@ -751,13 +716,6 @@ describe('enumeration lists a bounded whole-number input (#689)', () => {
     ]);
   });
 
-  it('lists a number input that follows a repeating selection', () => {
-    expect(movesOf('mark')).toEqual([
-      { symbol: ['x'], weight: 1 }, { symbol: ['x'], weight: 2 },
-      { symbol: ['o'], weight: 1 }, { symbol: ['o'], weight: 2 },
-    ]);
-  });
-
   it('lists no move for a required input without both bounds, a whole-number rule, or with more values than the cap', () => {
     expect(movesOf('unbounded')).toEqual([]);
     expect(movesOf('fraction')).toEqual([]);
@@ -768,24 +726,19 @@ describe('enumeration lists a bounded whole-number input (#689)', () => {
     expect(movesOf('maybe')).toEqual([{}]);
   });
 
-  it('skips an optional input whose validate refuses every value, after a repeating selection too', () => {
+  it('skips an optional input whose validate refuses every value', () => {
     expect(game.performAction('refused', game.getPlayer(1)!, {}).success).toBe(true);
     expect(movesOf('refused')).toEqual([{}]);
-    expect(movesOf('markRefused')).toEqual([{ symbol: ['x'] }]);
   });
 
-  it('says once why a required input it cannot list contributes no moves, after a repeating selection too', () => {
+  it('says once why a required input it cannot list contributes no moves', () => {
     _clearShownWarnings();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       movesOf('huge');
       movesOf('huge');
-      movesOf('markHuge');
       expect(warn.mock.calls.map(([message]) => message)).toEqual([
         `[BoardSmith] Action "huge" contributed no moves because its number input "credits" cannot be listed: ` +
-          `its range 0 to ${MAX_MULTISELECT_COMBINATIONS} holds ${MAX_MULTISELECT_COMBINATIONS + 1} values, ` +
-          `and at most ${MAX_MULTISELECT_COMBINATIONS} may be listed. Narrow the range.`,
-        `[BoardSmith] Action "markHuge" contributed no moves because its number input "credits" cannot be listed: ` +
           `its range 0 to ${MAX_MULTISELECT_COMBINATIONS} holds ${MAX_MULTISELECT_COMBINATIONS + 1} values, ` +
           `and at most ${MAX_MULTISELECT_COMBINATIONS} may be listed. Narrow the range.`,
       ]);
@@ -821,39 +774,31 @@ describe('numberInputValues (#689)', () => {
 // An optional multiSelect with fewer candidates than its min can still be skipped (#773).
 describe('enumerateLegalMoves: optional multiSelect with too few candidates', () => {
   for (const shape of ['chooseElements', 'chooseFrom'] as const) {
-    for (const repeating of [false, true]) {
-      it(`${shape}${repeating ? ' before a repeating pick' : ''} lists the skip move, as getAvailableActions and performAction accept it`, () => {
-        class SkipGame extends Game<SkipGame, Player> {
-          constructor(options: GameOptions) {
-            super(options);
-            const board = this.create(Space<SkipGame>, 'board');
-            const only = board.create(Piece<SkipGame>, 'only');
-            const base = Action.create<SkipGame>('keep');
-            const optional = { optional: 'Keep all', multiSelect: { min: 2 } };
-            const done = () => ({ success: true });
-            const repeat = { choices: ['x'], repeat: { until: () => true } };
-            // The two shapes build different Action types, so each is finished in its own branch.
-            if (shape === 'chooseElements') {
-              const first = base.chooseElements('cards', { ...optional, elements: () => [only] });
-              this.registerAction(repeating ? first.chooseFrom('b', repeat).execute(done) : first.execute(done));
-            } else {
-              const first = base.chooseFrom('cards', { ...optional, choices: ['a'] });
-              this.registerAction(repeating ? first.chooseFrom('b', repeat).execute(done) : first.execute(done));
-            }
-            this.setFlow({ root: loop({ maxIterations: 10, do: eachPlayer({ do: actionStep({ actions: ['keep'] }) }) }) });
-          }
+    it(`${shape} lists the skip move, as getAvailableActions and performAction accept it`, () => {
+      class SkipGame extends Game<SkipGame, Player> {
+        constructor(options: GameOptions) {
+          super(options);
+          const board = this.create(Space<SkipGame>, 'board');
+          const only = board.create(Piece<SkipGame>, 'only');
+          const base = Action.create<SkipGame>('keep');
+          const optional = { optional: 'Keep all', multiSelect: { min: 2 } };
+          const done = () => ({ success: true });
+          this.registerAction(shape === 'chooseElements'
+            ? base.chooseElements('cards', { ...optional, elements: () => [only] }).execute(done)
+            : base.chooseFrom('cards', { ...optional, choices: ['a'] }).execute(done));
+          this.setFlow({ root: loop({ maxIterations: 10, do: eachPlayer({ do: actionStep({ actions: ['keep'] }) }) }) });
         }
-        const game = new SkipGame({ playerCount: 2, playerNames: ['A', 'B'], seed: 'bs773' });
-        game.startFlow();
-        const player = game.getPlayer(1)!;
+      }
+      const game = new SkipGame({ playerCount: 2, playerNames: ['A', 'B'], seed: 'bs773' });
+      game.startFlow();
+      const player = game.getPlayer(1)!;
 
-        const moves = enumerateLegalMoves(game, 1).map((m) => m.args);
-        expect(moves.length).toBeGreaterThan(0);
-        expect(moves.every((args) => !('cards' in args))).toBe(true);
-        expect(game.getAvailableActions(player).map((a) => a.name)).toContain('keep');
-        expect(game.performAction('keep', player, repeating ? { b: ['x'] } : {}).success).toBe(true);
-      });
-    }
+      const moves = enumerateLegalMoves(game, 1).map((m) => m.args);
+      expect(moves.length).toBeGreaterThan(0);
+      expect(moves.every((args) => !('cards' in args))).toBe(true);
+      expect(game.getAvailableActions(player).map((a) => a.name)).toContain('keep');
+      expect(game.performAction('keep', player, {}).success).toBe(true);
+    });
   }
 });
 
@@ -864,32 +809,23 @@ describe('a min-0 pick with no enabled choice offers the empty pick, which perfo
     'an orderedList whose choices are all disabled': { choices: () => ['A'], disabled: () => 'not allowed', orderedList: { min: 0, max: 1 } },
   };
   for (const [name, options] of Object.entries(shapes)) {
-    for (const repeating of [false, true]) {
-      it(`${name}${repeating ? ', after a repeating pick' : ''}`, () => {
-        class HireGame extends Game<HireGame, Player> {
-          constructor(gameOptions: GameOptions) {
-            super(gameOptions);
-            // An earlier pick keeps the action offered, as a held follow-up is.
-            const hire = Action.create<HireGame>('hire');
-            const done = () => ({ success: true });
-            // The two firsts build different Action types, so each is finished in its own branch.
-            if (repeating) {
-              const first = hire.chooseFrom('who', { choices: ['x'], repeat: { until: () => true } });
-              this.registerAction(first.chooseFrom('picked', options).execute(done));
-            } else {
-              this.registerAction(hire.chooseFrom('who', { choices: ['x'] }).chooseFrom('picked', options).execute(done));
-            }
-            this.setFlow({ root: actionStep({ actions: ['hire'] }) });
-          }
+    it(name, () => {
+      class HireGame extends Game<HireGame, Player> {
+        constructor(gameOptions: GameOptions) {
+          super(gameOptions);
+          // An earlier pick keeps the action offered, as a held follow-up is.
+          this.registerAction(
+            Action.create<HireGame>('hire').chooseFrom('who', { choices: ['x'] }).chooseFrom('picked', options).execute(() => ({ success: true })),
+          );
+          this.setFlow({ root: actionStep({ actions: ['hire'] }) });
         }
-        const game = new HireGame({ playerCount: 1, playerNames: ['A'], seed: 'bs1546' });
-        game.startFlow();
-        const who = repeating ? ['x'] : 'x';
+      }
+      const game = new HireGame({ playerCount: 1, playerNames: ['A'], seed: 'bs1546' });
+      game.startFlow();
 
-        expect(enumerateLegalMoves(game, 1).map((m) => m.args)).toEqual([{ who, picked: [] }]);
-        expect(game.performAction('hire', game.getPlayer(1)!, { who, picked: [] }).success).toBe(true);
-      });
-    }
+      expect(enumerateLegalMoves(game, 1).map((m) => m.args)).toEqual([{ who: 'x', picked: [] }]);
+      expect(game.performAction('hire', game.getPlayer(1)!, { who: 'x', picked: [] }).success).toBe(true);
+    });
   }
 });
 

@@ -254,48 +254,6 @@ This prevents the filter from being forgotten in different parts of your code.
 
 ---
 
-## 4. Action Cost Placement
-
-### The Problem
-
-If you place action cost logic inside a `repeat.onEach` callback, the cost is charged **per item selected**, not once per action:
-
-```typescript
-// WRONG - charges 1 action for EACH equipment piece selected
-Action.create('equip')
-  .chooseElement('equipment', {
-    repeat: { max: 3 },
-    onEach: (equipment, ctx) => {
-      hero.useAction(1);  // Called 3 times if player selects 3 items!
-    }
-  })
-  .execute((args) => { ... });
-```
-
-### The Solution
-
-Place action costs in the `execute` block, which runs once:
-
-```typescript
-// CORRECT - charges once in execute
-Action.create('equip')
-  .chooseElement('equipment', {
-    repeat: { max: 3 }
-  })
-  .execute((args, ctx) => {
-    // Charge action cost once
-    hero.useAction(1);
-
-    // Process all selected equipment
-    const items = args.equipment as Equipment[];
-    for (const item of items) {
-      hero.equip(item);
-    }
-  });
-```
-
----
-
 ## 5. Player Data Serialization
 
 ### The Problem
@@ -2061,7 +2019,6 @@ class MyGame extends Game<MyGame, MyPlayer> {
 | Element equality | `el1 === el2` | `el1.equals(el2)` |
 | Multi-step filter | `args.previous.prop` | `args?.previous?.prop` with fallback |
 | Dead elements | `crew.all(Hero)` | `crew.getLivingHeroes()` |
-| Action costs | In `onEach` callback | In `execute` block |
 | Element refs on Player | `selectedCard: Card` | `selectedCardId: number` |
 | Loop safety | No `maxIterations` (now a construction-time throw) | `loop({ maxIterations: 100, ... })` |
 | Class registration | Forget to register a custom class | `registerElements([MyClass])` (built-ins like `Die`/`Card` are auto-registered) |

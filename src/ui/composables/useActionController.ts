@@ -62,7 +62,6 @@
  * ✅ filterBy - Choices filtered by previous selection value
  * ✅ dependsOn - Choices looked up from choicesByDependentValue
  * ✅ Deferred choices - Fetched from server at selection time
- * ✅ Repeating selections - Selections that repeat until terminator
  *
  * ## Board Interaction
  * For highlighting elements on hover, use `useBoardInteraction()` (or `tryUseBoardInteraction()` when there may be no shell).
@@ -70,7 +69,7 @@
  *
  * @example
  * ```typescript
- * // Full-featured controller with selection fetching and repeating selections
+ * // Full-featured controller with selection fetching
  * const controller = useActionController({
  *   sendAction,
  *   availableActions,
@@ -112,7 +111,6 @@ export type {
   PickValidationResult,
   ActionStateSnapshot,
   UseActionControllerOptions,
-  RepeatingState,
   UseActionControllerReturn,
   BoardActionController,
   StartCandidates,
@@ -136,7 +134,6 @@ import type {
   PickValidationResult,
   ActionStateSnapshot,
   UseActionControllerOptions,
-  RepeatingState,
   UseActionControllerReturn,
   StartCandidates,
   StartOptions,
@@ -327,22 +324,18 @@ export function useActionController(options: UseActionControllerOptions): UseAct
    * completed its action still reached the server first, so that action really
    * committed and its result is published under its own name (as sendAndResolve
    * does); its followUp is left to the server, which holds it for the seat.
-   * `earlier` is a repeating pick's answers before this one, which the server
-   * counts to tell a page that started the action again from one going on (#1556).
    */
   async function sendStep(
     stepFn: NonNullable<typeof options.pickStep>,
     selectionName: string,
     value: unknown,
-    earlier?: unknown[],
   ): Promise<PickStepResponse | null> {
     const seq = actionStartTick.value;
     const actionName = currentAction.value as string;
     const player = playerSeat?.value ?? 0;
     stepSeq.value = seq;
     try {
-      const args = earlier ? { ...buildServerArgs(), [selectionName]: earlier } : buildServerArgs();
-      const result = await stepFn(player, selectionName, value, actionName, args);
+      const result = await stepFn(player, selectionName, value, actionName, buildServerArgs());
       if (actionMovedOn(seq)) return lateStepReply(actionName, player, result);
       // Set before the step stops being outstanding, so the action never reads unheld in between (#1388).
       pendingOnServer.value ||= result.success;
@@ -408,9 +401,6 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   // Selection choices loading state
   const isLoadingChoices = ref(false);
 
-  // Repeating selections state
-  const repeatingState = ref<RepeatingState | null>(null);
-
   // Tracks whether the current action has server-side pending state (via pickStep/onSelect routing).
   // Once a step is accepted every later pick must continue it: sending the whole action would repeat its picks (#325).
   const pendingOnServer = ref(false);
@@ -439,7 +429,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   // UNMOUNTS it, and 1,000 characters of empire description went with it.
   //
   // The identity is the whole design. A draft belongs to ONE action asking ONE
-  // selection in ONE round of a repeating pick, and it is stored WITH that
+  // selection, and it is stored WITH that
   // identity so `currentPickDraft` can resolve on read -- the same
   // requested-never-trusted shape the panel's menu path uses. That is what makes
   // the opposite bug unrepresentable rather than merely fixed: #229 had to
@@ -534,7 +524,6 @@ export function useActionController(options: UseActionControllerOptions): UseAct
 
   /** Clear all selection state */
   function clearAdvancedState(): void {
-    repeatingState.value = null;
     actionSnapshot.value = null;
     pendingOnServer.value = false;
     // The torn-down action's fetches are no longer in use (#663), so loading ends here.
@@ -651,7 +640,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   /**
    * The label a pick's value is stored with in collectedPicks: what the pick's
    * choices call it, from wherever they came, and each entry's for a list,
-   * joined as a repeat's are (#1298).
+   * joined by commas (#1298).
    */
   function labelForPick(
     selection: EnrichedPickMetadata,
@@ -679,10 +668,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       ?? prefillRuleRefusal(selection, label, resolved, entries);
   }
 
-  /**
-   * Whether a prefill matched no choice. A repeat's refusals are set aside for
-   * the server, so a lone value is judged by the choice it names.
-   */
+  /** Whether a prefill matched no choice. */
   function matchedNothing(resolved: ResolvedPick, entries: unknown[] | undefined): boolean {
     return 'unmatched' in resolved || (!entries && !resolved.choice && !resolved.refusal);
   }
@@ -815,14 +801,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     let choices: Array<{ value: unknown; display: string; disabled?: string }> = [];
     const openRun = run !== null && run === actionSnapshot.value;
 
-    // For repeating selections with dynamic choices from server
-    if (openRun && selection.repeat && repeatingState.value?.selectionName === selection.name) {
-      if (repeatingState.value.currentChoices) {
-        choices = repeatingState.value.currentChoices;
-      }
-    }
     // Primary: Use pickSnapshots (populated by fetchChoicesForPick)
-    else if (run) {
+    if (run) {
       const snapshot = run.pickSnapshots.get(selection.name);
 
       if (snapshot) {
@@ -926,18 +906,6 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     value: unknown,
     run: ActionStateSnapshot | null = actionSnapshot.value,
     args: Record<string, unknown> = currentArgs.value,
-  ): ResolvedPick {
-    const resolved = matchOffered(selection, value, run, args);
-    // A repeat's choices move with each step, so the server judges its picks.
-    return selection.repeat ? { value: resolved.value, choice: resolved.choice } : resolved;
-  }
-
-  /** {@link resolvePick} before a repeat's refusals are set aside. */
-  function matchOffered(
-    selection: EnrichedPickMetadata,
-    value: unknown,
-    run: ActionStateSnapshot | null,
-    args: Record<string, unknown>,
   ): ResolvedPick {
     const elementRefusal = selection.type === 'element' ? oneElementListRefusal(selection.name, value) : undefined;
     if (elementRefusal) return { value, refusal: elementRefusal };
@@ -1043,7 +1011,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
 
     const { value } = resolved;
     // A pick the server takes step by step goes there through fill, with its guards and its routing (#1298).
-    if (selection.repeat || selection.hasOnSelect || pendingOnServer.value) {
+    if (selection.hasOnSelect || pendingOnServer.value) {
       void fill(selection.name, value);
       return true;
     }
@@ -1351,14 +1319,11 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   /**
    * Which question a draft would belong to, as one opaque string.
    *
-   * The action, the selection and the round of a repeating pick: each of those
-   * is a fresh question, and the same selection name recurs across all three.
+   * The action and the selection: each is a fresh question, and the same
+   * selection name recurs across actions.
    */
   function draftIdentityFor(selectionName: string): string {
-    const round = repeatingState.value?.selectionName === selectionName
-      ? repeatingState.value.accumulated.length
-      : 0;
-    return `${currentAction.value ?? ''}/${selectionName}/${round}`;
+    return `${currentAction.value ?? ''}/${selectionName}`;
   }
 
   /** The two pick types the panel draws an editor for, and nothing else. */
@@ -1926,7 +1891,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
    * The hooks run only when a pick completes an action under auto-execute
    * (the last selection fills in). They do not run for an explicit
    * `execute()` call, for actions the server completes step by step
-   * (follow-up actions with a pick left, repeating selections, selections with
+   * (follow-up actions with a pick left, selections with
    * `onSelect: pendingOnServer`), or while viewing history.
    *
    * When called inside a component/effect scope (the normal case, a board
@@ -2247,8 +2212,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
 
   /**
    * The refusal for a start() arg the controller can see is malformed: a list
-   * for a pick that takes one element (a repeating one takes its picks as a
-   * list, #325). Every other arg is held as given and judged by the server,
+   * for a pick that takes one element. Every other arg is held as given and judged by the server,
    * since the run has fetched no choices to name it by; `prefill` is the way
    * to have the controller resolve a value against the pick's choices once
    * they arrive.
@@ -2256,7 +2220,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   function startArgsRefusal(meta: EnrichedActionMetadata, initialArgs: Record<string, unknown>): string | undefined {
     for (const [name, value] of Object.entries(initialArgs)) {
       const selection = meta.selections.find((s) => s.name === name);
-      const refusal = selection?.type === 'element' && !selection.repeat ? oneElementListRefusal(name, value) : undefined;
+      const refusal = selection?.type === 'element' ? oneElementListRefusal(name, value) : undefined;
       if (refusal) return refusal;
     }
     return undefined;
@@ -2490,11 +2454,6 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       return { valid: false, error: listRefusal };
     }
 
-    // Handle repeating selections
-    if (selection.repeat) {
-      return await handleRepeatingFill(selection, offered);
-    }
-
     // Route through server when selection has onSelect callback or action is already pending on server
     if (selection.hasOnSelect || pendingOnServer.value) {
       return await handleOnSelectFill(selection, offered);
@@ -2527,97 +2486,6 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     }
     setError(refusal);
     return { valid: false, error: refusal };
-  }
-
-  /** Handle fill for repeating picks */
-  async function handleRepeatingFill(selection: EnrichedPickMetadata, value: unknown): Promise<PickValidationResult> {
-    const stepFn = options.pickStep;
-    if (!stepFn || !currentAction.value) {
-      const error = 'pickStep function not provided for repeating pick';
-      setError(error);
-      return { valid: false, error };
-    }
-
-    const player = playerSeat?.value ?? 0;
-
-    // Initialize repeating state if needed, from the choices the first pass offered
-    if (!repeatingState.value || repeatingState.value.selectionName !== selection.name) {
-      const offered = getChoices(selection);
-      repeatingState.value = {
-        selectionName: selection.name,
-        accumulated: [],
-        awaitingServer: false,
-        currentChoices: offered,
-      };
-    }
-
-    // Add to accumulated with the label its button carried
-    const state = repeatingState.value;
-    const display = labelOfPick(value, state.currentChoices ?? []);
-    const earlier = state.accumulated.map(a => a.value);
-    state.accumulated.push({ value, display });
-    state.awaitingServer = true;
-
-    try {
-      const result = await sendStep(stepFn, selection.name, value, earlier);
-      if (!result || !repeatingState.value) return MOVED_ON;
-
-      if (!result.success) {
-        // Remove from accumulated on error
-        repeatingState.value.accumulated.pop();
-        const error = result.error || 'Selection step failed';
-        setError(error);
-        return { valid: false, error };
-      }
-
-      // Check if action is complete (termination condition met)
-      if (result.actionComplete) {
-        // Capture the action name before it is nulled below, then publish the
-        // resolution for this terminal (repeating-selection) path too.
-        const completedActionName = currentAction.value;
-        // Action completed - clear everything
-        repeatingState.value = null;
-        currentAction.value = null;
-        clearArgs();
-        clearAdvancedState();
-
-        // The server ran execute() on THIS step, so its return value rides this
-        // response (BUG-017/BUG-012). Publishing it here is what makes a repeating
-        // action's `data` reach the board on the same terms as a single-step one's.
-        resolveStep(completedActionName ?? '', player, result);
-
-        // Handle followUp: chain to next action (same pattern as executeCurrentAction)
-        if (result.followUp) {
-          queueFollowUp(result.followUp);
-        }
-
-        return { valid: true };
-      }
-
-      // Check if this repeating selection is done but action continues
-      if (result.done) {
-        // Move accumulated values to args (server expects raw values, not {value, display} objects)
-        const { accumulated } = repeatingState.value;
-        currentArgs.value[selection.name] = accumulated.map(a => a.value);
-        actionSnapshot.value?.collectedPicks.set(selection.name, {
-          value: currentArgs.value[selection.name],
-          display: accumulated.map(a => a.display).join(', '),
-          skipped: false,
-        });
-        repeatingState.value = null;
-        return { valid: true };
-      }
-
-      // More iterations needed - update choices if provided
-      if (result.nextChoices) {
-        repeatingState.value.currentChoices = result.nextChoices;
-      }
-
-      return { valid: true };
-    } finally {
-      // This step's own state: by now repeatingState may belong to an action started since.
-      state.awaitingServer = false;
-    }
   }
 
   /**
@@ -2795,16 +2663,12 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     actionSnapshot.value?.collectedPicks.delete(name);
     if (multiSelectDraft.value?.selectionName === name) multiSelectDraft.value = null;
     if (pickDraft.value?.identity === draftIdentityFor(name)) pickDraft.value = null;
-    // Only reached when the server holds none of its rounds, so it starts again from the first.
-    if (repeatingState.value?.selectionName === name) repeatingState.value = null;
   }
 
   /** Whether the server holds an answer to any of these picks: it then takes no pick at or before it again (#1365, #1371). */
   function serverHoldsAnswer(picks: EnrichedPickMetadata[]): boolean {
-    const repeating = repeatingState.value;
     // Once the action is pending every step carries all answers so far, so the server holds each one.
-    return pendingOnServer.value && picks.some(s =>
-      s.name in currentArgs.value || (s.name === repeating?.selectionName && repeating.accumulated.length > 0));
+    return pendingOnServer.value && picks.some(s => s.name in currentArgs.value);
   }
 
   /** Why this value cannot be cleared, or undefined when it can; the panel's clear button and clear() both ask it (#1373). */
@@ -3229,7 +3093,6 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     errorTick: readonly(errorTick),
     holdNotice: readonly(holdNotice),
     isLoadingChoices,
-    repeatingState,
     pendingFollowUp,         // Use to prevent starting new actions during followUp transition
     // True while the current action is a server-pending action (a followUp started
     // via startFollowUp, or an onSelect-routed selection). Such actions are NEVER

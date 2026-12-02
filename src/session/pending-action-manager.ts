@@ -1,17 +1,13 @@
 /**
  * PendingActionManager - Encapsulates pending action state machine
  *
- * Handles the step-by-step processing of actions with repeating selections.
+ * Handles the step-by-step processing of actions picked one selection at a time.
  */
 
 import type { PendingActionState, Game, FollowUpOffer } from '../engine/index.js';
 import type { GameRunner } from '../runtime/index.js';
 import { pickFailureCode } from '../runtime/runner.js';
-import {
-  ErrorCode,
-  type WarningEntry,
-  type ChoiceWithRefs,
-} from './types.js';
+import { ErrorCode } from './types.js';
 import { actionForSeat, deserializePendingState, offerFollowUp, serializePendingActionState } from './utils.js';
 
 /**
@@ -27,8 +23,6 @@ export interface PickStepResult {
    * upstream errorCode was produced — never fabricated.
    */
   errorCode?: ErrorCode;
-  done?: boolean;
-  nextChoices?: ChoiceWithRefs[];
   actionComplete?: boolean;
   /**
    * `ActionResult.data` from the completed multi-step action (BUG-017), so a
@@ -42,13 +36,6 @@ export interface PickStepResult {
   partiallyApplied?: boolean;
   /** The follow-up the completed action chained to, with its action's metadata. */
   followUp?: FollowUpOffer;
-  /**
-   * Structured warnings forwarded from an underlying pick response (e.g. a
-   * throwing boardRefs()/display()/boardRef() encountered while formatting
-   * choices for the next step). Never flips success:false. Undefined when
-   * there are none — never fabricated.
-   */
-  warnings?: WarningEntry[];
 }
 
 /** A pick as the runner's per-seat undo is told it: the action it is for, and every element its action has been handed so far. */
@@ -59,7 +46,7 @@ function pickOp(pending: PendingActionState | undefined, value: unknown, actionN
 /**
  * Manages pending actions for players.
  *
- * Handles the state machine for actions with repeating selections,
+ * Handles the state machine for actions picked step by step,
  * tracking progress through multi-step action flows.
  *
  * Every step that changes the game records the op's checkpoint
@@ -79,7 +66,7 @@ export class PendingActionManager<G extends Game = Game> {
 
   /**
    * Start a pending action for a player.
-   * Used when an action has repeating selections and needs step-by-step processing.
+   * Used when an action is picked step by step on the server.
    */
   startPendingAction(actionName: string, playerPosition: number): {
     success: boolean;
@@ -102,12 +89,10 @@ export class PendingActionManager<G extends Game = Game> {
 
   /**
    * Process a selection step for a pending action.
-   * Handles both regular selections and repeating selections.
    * Auto-creates the pending action if it doesn't exist.
    * @param initialArgs - The picks the client made before this one, made as
    *   their own steps would be when this step starts the pending action (e.g.,
-   *   actingHero before equipment), and, for a repeating pick, its earlier
-   *   answers, whose count tells a fresh start from a continued one (#1556)
+   *   actingHero before equipment)
    */
   async processSelectionStep(
     playerPosition: number,
@@ -142,7 +127,7 @@ export class PendingActionManager<G extends Game = Game> {
     actionName: string | undefined,
     initialArgs: Record<string, unknown> | undefined,
   ): PickStepResult {
-    pendingState = this.#openActionKept(playerPosition, pendingState, selectionName, actionName, initialArgs);
+    pendingState = this.#openActionKept(playerPosition, pendingState, selectionName, actionName);
     // Auto-create pending action if it doesn't exist and actionName is provided
     if (!pendingState && actionName) {
       const startResult = this.startPendingAction(actionName, playerPosition);
@@ -164,20 +149,14 @@ export class PendingActionManager<G extends Game = Game> {
 
     const taken = this.#runner.takePick(pendingState, playerPosition, selectionName, value);
     if (!taken.success) {
-      return { success: false, error: taken.error, errorCode: taken.errorCode, nextChoices: taken.nextChoices, partiallyApplied: taken.partiallyApplied };
+      return { success: false, error: taken.error, errorCode: taken.errorCode, partiallyApplied: taken.partiallyApplied };
     }
 
     if (taken.complete) return this.#completePendingAction(pendingState, playerPosition);
     this.#runner.game.notePick();
     this.#runner.captureCheckpoint();
 
-    return {
-      success: true,
-      done: taken.done,
-      nextChoices: taken.nextChoices,
-      warnings: taken.warnings,
-      actionComplete: false,
-    };
+    return { success: true, actionComplete: false };
   }
 
   /**
@@ -224,8 +203,7 @@ export class PendingActionManager<G extends Game = Game> {
   /**
    * The seat's open action, or none once dropped (running `onCancel`) when the
    * step starts it again: it names that action and a pick before the one the
-   * action is at, or the repeating pick it is at with a different count of
-   * that pick's earlier answers. A client that lost track of the action (a
+   * action is at. A client that lost track of the action (a
    * page reload, another controller for the seat) sends that, and refusing it
    * would leave the player no way to finish (#1556).
    */
@@ -234,12 +212,10 @@ export class PendingActionManager<G extends Game = Game> {
     pendingState: PendingActionState | undefined,
     selectionName: string,
     actionName: string | undefined,
-    initialArgs: Record<string, unknown> | undefined,
   ): PendingActionState | undefined {
     if (!pendingState || pendingState.actionName !== actionName) return pendingState;
     const index = this.#runner.game.getAction(actionName)?.selections.findIndex((s) => s.name === selectionName) ?? -1;
-    const passed = index >= 0 && index < pendingState.currentSelectionIndex;
-    if (!passed && !repeatStartsAgain(pendingState.repeating, selectionName, initialArgs)) return pendingState;
+    if (index < 0 || index >= pendingState.currentSelectionIndex) return pendingState;
     this.#dropPendingAction(playerPosition);
     return undefined;
   }
@@ -289,7 +265,7 @@ export class PendingActionManager<G extends Game = Game> {
   }
 
   #completePendingAction(pendingState: PendingActionState, playerPosition: number): PickStepResult {
-    // The UNIQUE completion path for multi-step / repeating-selection actions
+    // The UNIQUE completion path for multi-step actions
     // on the session layer; the runner records, advances or rolls back.
     const actionResult = this.#runner.executeCollectedAction(pendingState, playerPosition);
     this.#pendingActions.delete(playerPosition);
@@ -300,7 +276,6 @@ export class PendingActionManager<G extends Game = Game> {
       success: actionResult.success,
       error: actionResult.error,
       errorCode: actionResult.errorCode,
-      done: true,
       actionComplete: true,
       followUp: offerFollowUp(this.#runner.game, this.#runner.getFlowState(), playerPosition),
       // Hoisted beside followUp so a multi-step action's return value reaches
@@ -312,13 +287,3 @@ export class PendingActionManager<G extends Game = Game> {
   }
 }
 
-/** Whether a step at the repeating pick in progress holds a different count of its earlier answers than the pick took (#1556). */
-function repeatStartsAgain(
-  repeating: PendingActionState['repeating'],
-  selectionName: string,
-  initialArgs: Record<string, unknown> | undefined,
-): boolean {
-  const earlier = initialArgs?.[selectionName];
-  if (repeating?.selectionName !== selectionName || earlier === undefined) return false;
-  return !Array.isArray(earlier) || earlier.length !== repeating.accumulated.length;
-}

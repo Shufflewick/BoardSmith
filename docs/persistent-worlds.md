@@ -1491,11 +1491,10 @@ worldAction<Clans>('send')
   .execute(/* ... */);
 ```
 
-**(d) A world action may not declare a dependent (`dependsOn`, `filterBy`) or
-repeating (`repeat`, `repeatUntil`) selection.** A dependent selection asks the
-engine to compute candidates for *every* value of the selection it depends on,
-which in a world is a declaration and a hydration per candidate; a repeating one
-round-trips once per iteration, and each trip is a declaration and a hydration.
+**(d) A world action may not declare a dependent (`dependsOn`, `filterBy`)
+selection.** A dependent selection asks the engine to compute candidates for
+*every* value of the selection it depends on, which in a world is a declaration
+and a hydration per candidate.
 The world protocol is single-shot, so an offer would have to carry the whole
 product. The fix is **one action per shape** -- if a game wants kind-dependent
 arguments, write an action per kind -- which is also what makes each one's
@@ -3091,7 +3090,7 @@ thing next time.
 | `rules-error` | A seated or clock action's `execute`, `onSelect` or `.needs()` round, or a seated action's condition, `validate` or `choices`, threw something that is not a `PlayerFacingError` (including a move of a partition root away from the game, #1170; #1015), so the player was told the action "could not be completed because of an error in the game's rules" and nothing it changed was kept. The rules saying no (a `PlayerFacingError`, a failed `validate`, `{ success: false, error }`) carries no code. |
 | `bundle-not-a-world` | The manifest declares `"backend": "world"` and the compiled rules export no `world.actions`, no `world.view`, no `world.maxPlayers`, a `world.maxPlayers` the host will not seat, a `world.stateVersion` that is not a whole number from 0 up, or a `world.migration` that is not usable (no `from`, a `from` at or past this version, a hook -- `partition`, `event`, `derive`, `create` or `finalize` -- that is not a function, a `survey` that is not `{ initial, root, maxBytes }`, or a migration declaring both `survey` and `finalize`). |
 | `world-migration-unavailable` | A world's recorded `stateVersion` and its bundle's differ, and no migration in that bundle can cross the gap: none declared, one declared from a different version, or a bundle older than the world. Also a `create` or `derive` hook whose answer is not `name -> element`, or that names a partition the world already holds; a hook that allocated a top-level element and never answered it as a partition root (#246); a survey digest past `survey.maxBytes` or past the host's own ceiling, whether it was folded on this call or carried into it as bytes (#255); and a paged survey migration run with no `pass`, or a transform pass handed no digest. The world is not changed. |
-| `invalid-world-action` | A world action the platform cannot offer or cannot bound: an action not built with `worldAction()`, an unbounded `from`/`filter`/`elementClass` element form, an element selection with no `elements:`, a candidate outside what the step declared, a selection past `maxCandidatesPerSelection`, a dependent or repeating selection, a seatless action that asks a question, or a round declared before a step the action does not have. |
+| `invalid-world-action` | A world action the platform cannot offer or cannot bound: an action not built with `worldAction()`, an unbounded `from`/`filter`/`elementClass` element form, an element selection with no `elements:`, a candidate outside what the step declared, a selection past `maxCandidatesPerSelection`, a dependent selection, a seatless action that asks a question, or a round declared before a step the action does not have. |
 | `not-in-a-world` | An action built with `worldAction()` reached `ctx.world` with no world running it -- registered on a table, or reached after the dispatch that bound its facilities finished. |
 | `undeclared-partition` | `execute` read, or emitted an event in, a partition the action's own walk did not declare. |
 | `read-only-write` | An action changed a partition it loads only with `.reads()`, which is never saved. The command is refused and nothing it changed is kept. Load the partition with `.needs()` if the action writes to it. |

@@ -17,7 +17,7 @@ import {
   type GameOptions,
 } from '../engine/index.js';
 import { playGame, type SingleGameResult } from './play-game.js';
-import { random, greedy, mcts, type Policy } from './index.js';
+import { random, mcts, type Policy } from './index.js';
 
 const metrics = defineMetrics(({ count, segment, finalScore }) => ({
   dealt: count(),
@@ -115,48 +115,6 @@ describe('author metrics in a simulated game (#556)', () => {
     expect(result.metrics.labels.parity).toEqual(['odd', 'even', 'odd']);
     expect(result.metrics.values.score).toHaveLength(3);
     expect(Math.max(...result.metrics.values.score)).toBeGreaterThanOrEqual(6);
-  });
-});
-
-const pickMetrics = defineMetrics(({ count, sample }) => ({
-  picks: count(),
-  committedPicks: sample({ atEnd: (game: PickGame) => game.picksCommitted }),
-}));
-
-/** One move: two picks, each recorded; the scratch copies enumerating it record nothing. */
-class PickGame extends Game<PickGame, Player> {
-  picksCommitted = 0;
-
-  constructor(options: GameOptions) {
-    super(options);
-    this.registerAction(
-      Action.create<PickGame>('pick')
-        .chooseFrom('letters', {
-          choices: ['a', 'b'],
-          repeat: {
-            until: (ctx) => ctx.game.picksCommitted % 2 === 0,
-            onEach: (ctx) => {
-              pickMetrics.picks.add(ctx.game);
-              ctx.game.picksCommitted++;
-            },
-          },
-        })
-        .execute(() => {}),
-    );
-    this.setFlow({ root: eachPlayer({ do: actionStep({ actions: ['pick'] }) }) });
-  }
-}
-
-describe('a repeating pick enumerated on scratch copies (#556)', () => {
-  it('keeps only the picks of the moves played', async () => {
-    const result = await playGame(
-      { gameClass: PickGame, metrics: pickMetrics },
-      { playerCount: 2, seed: 'scratch', policies: [greedy(() => 0), greedy(() => 0)], maxActions: 10 },
-    );
-    expect(result.error).toBeUndefined();
-    expect(result.completed).toBe(true);
-    expect(result.metrics.values.committedPicks).toEqual([4, 4]);
-    expect(total(result, 'picks')).toBe(4);
   });
 });
 

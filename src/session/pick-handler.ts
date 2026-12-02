@@ -183,8 +183,7 @@ export class PickHandler<G extends Game = Game> {
   }
 
   /**
-   * Process one selection step for an action with a multi-step or repeating
-   * selection, statelessly. The caller (e.g. the ShufflewickPub executor)
+   * Process one selection step for a multi-step action, statelessly. The caller (e.g. the ShufflewickPub executor)
    * persists `priorPendingState` between steps and passes it back; on the first
    * step it is omitted and the pending action is auto-created from `actionName`
    * + `initialArgs`. Mutates the underlying game when a

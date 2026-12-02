@@ -8,22 +8,20 @@ import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import { succeeded } from './op-result.test-helper.js';
 
 // #1144: a pending (pick-by-pick) action's history was encoded after its
-// onSelect/onEach had moved the picks, so it recorded where they ended up and
+// onSelect had moved the picks, so it recorded where they ended up and
 // replay could not make the same picks. A history entry names each pick where
 // it was before the action (#1128), whatever the action's callbacks moved since.
 
 class Token extends Piece<ShiftGame> {}
 
 /**
- * `shift` picks tokens one at a time and onEach moves each to `to`; `stow`
- * picks two and the first's onSelect moves it; `conjure`'s first pick creates
- * a token its second pick may take.
+ * `stow` picks two and the first's onSelect moves it; `conjure`'s first pick
+ * creates a token its second pick may take; `jostle`'s onSelect moves its pick
+ * and then throws.
  */
 class ShiftGame extends Game<ShiftGame, Player> {
   from!: Space;
   to!: Space;
-  /** Whether `jostle`'s onEach has thrown yet: it throws once, after its move. */
-  jostled = false;
 
   constructor(options: GameOptions) {
     super(options);
@@ -31,16 +29,6 @@ class ShiftGame extends Game<ShiftGame, Player> {
     this.to = this.create(Space, 'to');
     for (const name of ['first', 'second', 'third', 'fourth']) this.from.create(Token, name);
     this.registerActions(
-      Action.create<ShiftGame>('shift')
-        .chooseElement('tokens', {
-          elementClass: Token,
-          from: (ctx) => ctx.game.from,
-          repeat: {
-            onEach: (ctx, token) => (token as Token).putInto(ctx.game.to),
-            until: (ctx) => (ctx.args.tokens as unknown[]).length === 2,
-          },
-        })
-        .execute(() => ({ success: true })),
       Action.create<ShiftGame>('stow')
         .chooseElement('crate', {
           elementClass: Token,
@@ -64,14 +52,9 @@ class ShiftGame extends Game<ShiftGame, Player> {
         .chooseElement('tokens', {
           elementClass: Token,
           from: (ctx) => ctx.game.from,
-          repeat: {
-            onEach: (ctx, token) => {
-              (token as Token).putInto(ctx.game.to);
-              if (ctx.game.jostled) return;
-              ctx.game.jostled = true;
-              throw new Error('jostle threw after its move');
-            },
-            until: (ctx) => (ctx.args.tokens as unknown[]).length === 2,
+          onSelect: (token) => {
+            token.putInto(this.to);
+            throw new Error('jostle threw after its move');
           },
         })
         .execute(() => ({ success: true })),
@@ -79,7 +62,7 @@ class ShiftGame extends Game<ShiftGame, Player> {
     this.setFlow({
       root: loop({
         maxIterations: 10,
-        do: actionStep({ actions: ['shift', 'stow', 'conjure', 'jostle'], player: (ctx) => ctx.game.getPlayer(1)! }),
+        do: actionStep({ actions: ['stow', 'conjure', 'jostle'], player: (ctx) => ctx.game.getPlayer(1)! }),
       }),
     });
   }
@@ -90,9 +73,8 @@ const options = { GameClass: ShiftGame, gameType: 'shift', gameOptions };
 const definition: GameDefinitionLike = { gameClass: ShiftGame, gameType: 'shift', minPlayers: 2, maxPlayers: 2 };
 const places = (game: ShiftGame) => [game.from, game.to].map((space) => space.all(Token).map((token) => token.name));
 
-/** Each case: the action and its picks in order (a repeating pick once per pick), the tokens `first` then `second`. */
+/** Each case: the action and its picks in order, the tokens `first` then `second`. */
 const cases = [
-  ['a repeating pick whose onEach moves each token', 'shift', ['tokens', 'tokens']],
   ['an onSelect that moves an earlier pick', 'stow', ['crate', 'next']],
 ] as const;
 const picked = ['first', 'second'];
@@ -101,7 +83,6 @@ const picked = ['first', 'second'];
 function argsBefore(picks: readonly string[]) {
   const game = new GameRunner(options).game;
   const ref = (name: string) => ({ __elementRef: game.from.first(Token, name)!.branch() });
-  if (picks[0] === 'tokens') return { tokens: picked.map(ref) };
   return Object.fromEntries(picks.map((pick, i) => [pick, ref(picked[i]!)]));
 }
 
@@ -176,7 +157,7 @@ describe('a pending action records its picks where they were before the action (
     picks.startPendingAction('conjure', 1);
     expect((await picks.processSelectionStep(1, 'source', idOf(live.game, 'first'))).error).toBeUndefined();
     await expect(picks.processSelectionStep(1, 'made', idOf(live.game, 'conjured'))).rejects.toThrow(
-      /Cannot record action 'conjure': 'args.made' is "conjured", which an earlier pick's onSelect or onEach created/,
+      /Cannot record action 'conjure': 'args.made' is "conjured", which an earlier pick's onSelect created/,
     );
     expect(live.actionHistory).toEqual([]);
   });
@@ -232,22 +213,6 @@ describe('a pending action records its picks where they were before the action (
     succeeded(await pickOn(host, 'stow', 'crate', 'third'));
     succeeded(await pickOn(host, 'stow', 'next', 'second'));
     expect(host.snapshot!.actionHistory.map((entry) => 'name' in entry && entry.name)).toEqual(['stow']);
-  });
-
-  it('drops a pick whose callback threw, keeping its move with checkpoints off, and records the picks after it where they were (#1317)', async () => {
-    const live = new GameRunner({ ...options, checkpoints: { enabled: false } });
-    live.start();
-    const picks = new PendingActionManager(live);
-    const before = new GameRunner(options).game;
-    const ref = (name: string) => ({ __elementRef: before.from.first(Token, name)!.branch() });
-
-    picks.startPendingAction('jostle', 1);
-    expect((await picks.processSelectionStep(1, 'tokens', idOf(live.game, 'first'))).error).toMatch(/"jostle" action could not be/);
-    expect(live.game.to.first(Token, 'first')).toBeDefined();
-    expect((await picks.processSelectionStep(1, 'tokens', idOf(live.game, 'second'))).error).toBeUndefined();
-    expect((await picks.processSelectionStep(1, 'tokens', idOf(live.game, 'third'))).error).toBeUndefined();
-
-    expect(live.actionHistory).toEqual([{ name: 'jostle', player: 1, args: { tokens: [ref('second'), ref('third')] } }]);
   });
 
   it('undoes a pick callback that moved a token and threw, and its note of where the token was (#1169)', async () => {

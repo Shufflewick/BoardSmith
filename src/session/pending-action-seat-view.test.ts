@@ -44,16 +44,8 @@ class PouchGame extends Game<PouchGame, Player> {
         })
         .chooseFrom('how', { choices: ['gently', 'quickly'] })
         .execute(() => {}),
-      // Blind picks, one per step, each turned face up onto the tray as it is taken.
-      Action.create<PouchGame>('grab')
-        .chooseElement<'cards', Coin>('cards', {
-          elements: inPouch,
-          repeat: { until: () => false, onEach: (_ctx, card) => (card as Coin).putInto(this.first(Tray)!) },
-        })
-        .chooseFrom('how', { choices: ['gently', 'quickly'] })
-        .execute(() => {}),
     );
-    this.setFlow({ root: actionStep({ actions: ['fish', 'hide', 'grab'], player: (ctx) => ctx.game.getPlayer(1)! }) });
+    this.setFlow({ root: actionStep({ actions: ['fish', 'hide'], player: (ctx) => ctx.game.getPlayer(1)! }) });
   }
 }
 
@@ -112,19 +104,6 @@ describe("a seat's own pending action (#1204)", () => {
     const flow = succeeded(await executeOp(definition, options, step.snapshot, persisted, { type: 'debugFlowState', player: 1 }, { debug: true }));
     expect(flow.pendingAction!.heldPicks).toEqual(['card']);
     expect(JSON.stringify(flow.pendingAction)).not.toContain('gold');
-  });
-
-  it("names a repeat's pick while it is open, without the cards it took", async () => {
-    const session = createHeadlessSession(definition, { ...options, playerNames: ['Ann', 'Bob'] });
-    await session.start();
-    const res = await session.send(1, { type: 'resolveChoices', actionName: 'grab', selectionName: 'cards', player: 1, args: {} });
-    if (!res.success) throw new Error(res.error);
-    const one = await session.send(1, { type: 'selectionStep', player: 1, selectionName: 'cards', value: res.validElements![0].id, actionName: 'grab' });
-    if (!one.success) throw new Error(one.error);
-
-    const pending = session.playerState(1).pendingAction!;
-    expect(pending.repeating).toEqual({ selectionName: 'cards', iterationCount: 1 });
-    expect(JSON.stringify(pending)).not.toContain('gold');
   });
 
   it('does not say where a pick it hid came from (#1144)', async () => {

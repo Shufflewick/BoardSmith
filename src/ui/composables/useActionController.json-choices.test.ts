@@ -371,18 +371,6 @@ describe('every call that takes a pick value resolves it by the same rule (#857)
     return { controller, pickStep };
   }
 
-  it('sends a repeat pick the offered value and labels it as its button', async () => {
-    const { controller, pickStep } = fruitController({ repeat: { hasOnEach: false } });
-    pickStep.mockResolvedValueOnce({ success: true, done: false }).mockResolvedValueOnce({ success: true, done: true });
-
-    await controller.start('eat');
-    await controller.fill('fruit', 'a');
-    await controller.fill('fruit', 'Banana');
-
-    expect(pickStep.mock.calls.map((c) => c[2])).toEqual([FRUIT[0], FRUIT[1]]);
-    expect(controller.getCollectedPick('fruit')).toEqual({ value: FRUIT, display: 'Apple, Banana', skipped: false });
-  });
-
   it('sends an onSelect pick the offered value and labels it as its button', async () => {
     const { controller, pickStep } = fruitController({ hasOnSelect: true });
 
@@ -412,15 +400,6 @@ describe('every call that takes a pick value resolves it by the same rule (#857)
     expect(result).toEqual({ success: false, error });
     expect(controller.lastError.value).toBe(error);
     expect(controller.currentAction.value).toBe(null);
-  });
-
-  it("starts an action with a list for a repeating element pick, which is that pick's shape", async () => {
-    const { controller } = fruitController({ type: 'element', repeat: { hasOnEach: false } });
-
-    const result = await controller.start('eat', { args: { fruit: [1, 2] } });
-
-    expect(result).toEqual({ success: true });
-    expect(controller.currentArgs.value.fruit).toEqual([1, 2]);
   });
 });
 

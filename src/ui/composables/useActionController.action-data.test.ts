@@ -11,7 +11,7 @@
  *
  * That boundary is where the fix was initially incomplete. `execute()` returns
  * its `ControllerActionResult` verbatim, so single-step actions looked fine. A pick-driven
- * action (an `onSelect` selection, or a repeating one) completes INSIDE `fill()`,
+ * action (an `onSelect` selection) completes INSIDE `fill()`,
  * usually from an ActionPanel click no board code called, so there is no caller
  * to return to: the controller has to publish the result, and it did not. The
  * board got `undefined` with the action point already spent — the original
@@ -51,8 +51,8 @@ async function flush(n = 6): Promise<void> {
 }
 
 /**
- * Three ways to reach the same `execute()`: no selections, an `onSelect`
- * selection (server-routed per step), and a repeating selection.
+ * Two ways to reach the same `execute()`: no selections, and an `onSelect`
+ * selection (server-routed per step).
  */
 class ReportingGame extends Game<ReportingGame, Player> {
   constructor(options: GameOptions) {
@@ -84,22 +84,12 @@ class ReportingGame extends Game<ReportingGame, Player> {
         }))
     );
 
-    this.registerAction(
-      Action.create('survey')
-        .chooseFrom('legs', { choices: ['north', 'south', 'done'], repeatUntil: 'done' })
-        .execute((args: Record<string, unknown>) => ({
-          success: true,
-          data: { route: (args.legs as string[]).join('>') },
-          message: NARRATION,
-        }))
-    );
-
     this.setFlow(
       {
         root: loop({
           maxIterations: 1000,
           do: actionStep({
-            actions: ['viewMap', 'scout', 'survey'],
+            actions: ['viewMap', 'scout'],
             player: (ctx) => ctx.game.getPlayer(1)!,
             repeatUntil: () => false,
           }),
@@ -264,32 +254,6 @@ describe('BUG-017 — an action result reaches the board on every transport', ()
     expect(controller.lastActionResult.value?.seat).toBe(1);
     expect(controller.lastActionResult.value?.result.success).toBe(true);
     expect(controller.lastActionResult.value?.result.data).toEqual({ report: 'scouted b2' });
-    expect(controller.lastActionResult.value?.result.message).toBe(NARRATION);
-  });
-
-  it('repeating selection: the terminating fill() publishes the completed data', async () => {
-    const host = createHost();
-    await host.start();
-    const controller = createController(host);
-    await flush();
-
-    await controller.start('survey');
-    await flush();
-
-    await controller.fill('legs', 'north');
-    await flush();
-    // Mid-chain: nothing has executed yet, so there is nothing to publish.
-    expect(controller.lastActionResult.value).toBeNull();
-
-    await controller.fill('legs', 'south');
-    await flush();
-    expect(controller.lastActionResult.value).toBeNull();
-
-    await controller.fill('legs', 'done');
-    await flush();
-
-    expect(controller.lastActionResult.value?.action).toBe('survey');
-    expect(controller.lastActionResult.value?.result.data).toEqual({ route: 'north>south>done' });
     expect(controller.lastActionResult.value?.result.message).toBe(NARRATION);
   });
 

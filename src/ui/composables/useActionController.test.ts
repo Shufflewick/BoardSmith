@@ -1058,34 +1058,6 @@ describe('useActionController', () => {
       expect(controller.errorTick.value).toBe(1);
     });
 
-    it('fill() on a repeating selection without a pickStep fn sets lastError', async () => {
-      actionMetadata.value = {
-        ...createTestMetadata(),
-        collectItems: {
-          name: 'collectItems',
-          prompt: 'Collect items',
-          selections: [
-            {
-              name: 'items',
-              type: 'choice',
-              prompt: 'Pick items',
-              repeat: {},
-              choices: [{ value: 1, display: 'One' }],
-            } as unknown as EnrichedActionMetadata['selections'][number],
-          ],
-        },
-      };
-      availableActions.value = [...availableActions.value, 'collectItems'];
-      const controller = buildController();
-      await controller.start('collectItems');
-
-      const result = await controller.fill('items', 1);
-
-      expect(result.valid).toBe(false);
-      expect(controller.lastError.value).toBe('pickStep function not provided for repeating pick');
-      expect(controller.errorTick.value).toBe(1);
-    });
-
     it('fill() on an onSelect-routed selection without a pickStep fn sets lastError', async () => {
       actionMetadata.value = {
         ...createTestMetadata(),

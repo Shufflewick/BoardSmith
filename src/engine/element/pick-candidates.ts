@@ -160,32 +160,6 @@ export function formatElementCandidates(
 }
 
 /**
- * Format a repeating pick's candidates for a later pass (its `nextChoices`),
- * by the rule its first pass was drawn with (#605).
- *
- * A choice pick's rows are `formatChoiceCandidates`'s. An element pick's are
- * `formatElementCandidates`'s, carried as `{ value: id, ... }` because a
- * repeat's next choices are one wire shape for every kind. Candidates whose
- * value is not a live element cannot be picked by id and are left out. Soft
- * failures go into `warnings` exactly as on the first pass.
- */
-export function formatRepeatCandidates(
-  candidates: readonly AnnotatedCandidate[],
-  selection: ChoiceSelection | ElementSelection | ElementsSelection,
-  ctx: CandidateContext,
-  warnings: WarningEntry[],
-): ChoiceWithRefs[] {
-  if (selection.type === 'choice') return formatChoiceCandidates(candidates, selection, ctx, warnings);
-  const elements = candidates.filter((c) => isElement(c.value));
-  return formatElementCandidates(elements, selection, ctx, warnings).map(({ id, display, refs, disabled, group }) => {
-    const choice: ChoiceWithRefs = { value: id, display: display!, refs };
-    if (disabled !== undefined) choice.disabled = disabled;
-    if (group !== undefined) choice.group = group;
-    return choice;
-  });
-}
-
-/**
  * Give a candidate its category path as the seat may be sent it (#1439): none
  * at the top level, and none for a candidate the seat cannot see, since its
  * category could name it (#1293).
