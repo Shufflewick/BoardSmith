@@ -333,9 +333,7 @@ export function contrastRatio(a: Rgb, b: Rgb): number {
  * most legibly against `seatColor`, per WCAG 2.1 relative-luminance contrast.
  *
  * @throws {Error} if `seatColor` is not a colour `parseColor()` reads, is
- *   translucent, or an rgb()/hsl() colour has an out-of-range channel/component — fails loud
- *   rather than guessing wrong contrast. A render path uses `seatInk()`,
- *   which catches this.
+ *   translucent, or an rgb()/hsl() colour has an out-of-range channel or component.
  */
 export function contrastInk(seatColor: string): ContrastInk {
   const rgb = parseColor(seatColor);

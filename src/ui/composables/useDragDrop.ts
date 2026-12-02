@@ -88,9 +88,9 @@ export interface DropResult {
 
 export interface UseDragDropReturn {
   /**
-   * Returns props to make an element draggable. Honors `options.when` (UIX-04)
-   * and the board's rule that a disabled candidate drags for nothing (#1299):
-   * when either refuses, it returns only the click handler.
+   * Returns props to make an element draggable. Honors `options.when` and the
+   * board's rule that a disabled candidate drags for nothing: when either refuses,
+   * it returns only the click handler.
    */
   dragProps: (ref: ElementRef, options?: DragOptions) => DragProps;
   /** Returns props to make an element a drop target */
@@ -102,16 +102,15 @@ export interface UseDragDropReturn {
   /** Check if a dragged element is hovering over this drop target */
   isOver: (ref: ElementRef) => boolean;
   /**
-   * PIT OF SUCCESS: Combined props + classes for draggable elements.
-   * Returns props (conditional) and CSS classes in one call.
+   * Combined props and classes for a draggable element, in one call. The props
+   * are conditional on whether it may drag.
    * @example
    * <div v-bind="drag({ id: card.id }, { when: canDrag }).props"
    *      :class="drag({ id: card.id }, { when: canDrag }).classes">
    */
   drag: (ref: ElementRef, options?: DragOptions) => DragResult;
   /**
-   * PIT OF SUCCESS: Combined props + classes for drop targets.
-   * Returns props and CSS classes in one call.
+   * Combined props and classes for a drop target, in one call.
    * @example
    * <div v-bind="drop({ id: zone.id }).props"
    *      :class="drop({ id: zone.id }).classes">

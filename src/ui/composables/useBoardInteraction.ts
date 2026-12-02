@@ -43,17 +43,13 @@ export interface HighlightableChoice {
 }
 
 /**
- * A board element the player can click right now — a highlight target or a drop
+ * A board element the player can click right now: a highlight target or a drop
  * target.
  *
- * NOT the same thing as `BoardTarget` in useActionControllerTypes.ts, which is
- * a choice the action controller is offering (`{ id, refs: RefWithRole[], element }`).
- * Both used to be called `BoardTarget`, which meant `boardsmith/ui` exported one
- * of them while board code meant the other — a game reading `element.ref` got
- * "Property 'ref' does not exist… Did you mean 'refs'?" and no way to tell the two
- * apart by name. They are genuinely different: useBoardActionBridge converts a
- * controller choice into one of these (see `elementClickRef`), collapsing the
- * role-tagged refs down to the single ref the board clicks.
+ * Not the same thing as an `EnrichedValidElement`, a choice the action controller
+ * offers (`{ id, refs: RefWithRole[], ... }`). useBoardActionBridge converts each
+ * such choice into one of these, collapsing its role-tagged refs to the single ref
+ * the board clicks.
  */
 export interface BoardTarget {
   id: number;
@@ -63,10 +59,8 @@ export interface BoardTarget {
   /**
    * The text the action panel would have shown for this candidate ("Holding 1"),
    * as opposed to the element's internal name the board writes ("holding-1").
-   *
-   * #189: when the panel yields an element pick to the board, the board is the
-   * only surface the candidate appears on, so the player-facing wording has to
-   * travel with it or nothing outside the app can name what it is looking at.
+   * When the panel hands an element pick to the board, the board is the only
+   * surface the candidate appears on, so the player-facing wording travels with it.
    */
   display?: string;
 }
@@ -120,11 +114,9 @@ export interface BoardInteractionState {
   /**
    * Monotonic counter, bumped by {@link BoardInteractionActions.requestBoardFocus}.
    *
-   * #172: a large choice that the panel hands to the board needs FOCUS to make
-   * the same journey, or the keyboard player who pressed "choose on the board"
-   * is left standing on a control that has just unmounted. A board watches this
-   * and puts focus on its first candidate. It is a counter and not a boolean so
-   * a second handoff for the same pick still fires, and it never rewinds.
+   * A board watches it and puts keyboard focus on its first candidate when the panel
+   * hands a pick to the board. It is a counter and not a boolean so a second handoff
+   * for the same pick still fires, and it never rewinds.
    */
   boardFocusRequest: number;
 }
@@ -133,13 +125,13 @@ export interface BoardInteractionState {
  * Board interaction actions
  */
 export interface BoardInteractionActions {
-  /** Set the hovered choice (called by ActionPanel) */
+  /** Set the hovered choice. */
   setHoveredChoice: (choice: HighlightableChoice | null) => void;
 
-  /** Set the selected element (called by board) */
+  /** Set the selected element. */
   selectElement: (ref: ElementRef | null) => void;
 
-  /** Set valid elements for current selection (called by ActionPanel) */
+  /** Set valid elements for the current selection. */
   setValidElements: (elements: BoardTarget[], onSelect: (elementId: number) => void) => void;
 
   /** Clear all interaction state */
@@ -162,24 +154,27 @@ export interface BoardInteractionActions {
 
   /**
    * The player-facing text for this element as a candidate of the pick in
-   * progress, or null when it is not one (#189).
+   * progress, or null when it is not one.
    *
    * Feeds {@link candidateAttrs}, so every board renderer stamps the same hook
    * from one place rather than each deciding for itself what a candidate is.
    */
   candidateLabel: (element: { id?: number; name?: string; notation?: string }) => string | null;
 
-  /** Trigger element selection (called by board when clicking a valid element) */
+  /** Trigger element selection. Call it when the player clicks a valid element on the board. */
   triggerElementSelect: (element: { id?: number; name?: string; notation?: string }) => void;
 
   /**
    * Whether a drag may begin from this element: a disabled candidate chooses
    * nothing, so it drags for nothing, unless it is the auto-filled source of
-   * the pick in progress (#1190, #1299).
+   * the pick in progress.
    */
   canStartDrag: (element: ElementRef) => boolean;
 
-  /** Start dragging an element (called by board when drag starts). Returns false, starting nothing, when {@link canStartDrag} refuses it. */
+  /**
+   * Start dragging an element. Returns false, starting nothing, when {@link canStartDrag} refuses
+   * it.
+   */
   startDrag: (element: ElementRef) => boolean;
 
   /** End drag operation (called when drag ends or is cancelled) */
@@ -194,7 +189,7 @@ export interface BoardInteractionActions {
   /** Check if an element is the currently dragged element */
   isDraggedElement: (element: { id?: number; name?: string; notation?: string }) => boolean;
 
-  /** Trigger drop on target (called by board when element is dropped) */
+  /** Drop the dragged element on `target` when it is a valid drop target. */
   triggerDrop: (target: { id?: number; name?: string; notation?: string }) => void;
 
   /** Set the element that is selected and can be dragged (for auto-select) */
@@ -203,19 +198,19 @@ export interface BoardInteractionActions {
   /** Check if an element is the draggable selected element */
   isDraggableSelectedElement: (element: { id?: number; name?: string; notation?: string }) => boolean;
 
-  /** Set the hovered drop target (called by board during dragover) */
+  /** Set the hovered drop target. */
   setHoveredDropTarget: (element: ElementRef | null) => void;
 
   /** Check if an element is the currently hovered drop target */
   isHoveredDropTarget: (element: { id?: number; name?: string; notation?: string }) => boolean;
 
-  /** Set the current action (called by ActionPanel when action starts) */
+  /** Set the current action, and its pick step (default 0, no pick name). */
   setCurrentAction: (actionName: string | null, pickIndex?: number, pickName?: string | null) => void;
 
   /** Update the current pick step */
   setCurrentPick: (pickIndex: number, pickName: string | null) => void;
 
-  /** Set the callback for choice selection (called by ActionPanel) */
+  /** Set the callback for choice selection. */
   setChoiceSelectCallback: (callback: ((selectionName: string, value: unknown) => void) | null) => void;
 
   /** Trigger choice selection (called by custom UI for non-element choices like suit selection) */
@@ -224,15 +219,12 @@ export interface BoardInteractionActions {
   /** Read and clear the most recent dropped element ID (for animation suppression) */
   consumeLastDroppedElementId: () => number | null;
 
-  /**
-   * Ask the board to take keyboard focus, on its first valid target for the
-   * current pick. Called when the panel hands a choice to the board (#172).
-   */
+  /** Ask the board to take keyboard focus, on its first valid target for the current pick. */
   requestBoardFocus: () => void;
 
   /**
    * Report every element the board draws, by the identities its
-   * `data-bs-el-*` anchors carry (#1589). The shell calls it whenever the board's
+   * `data-bs-el-*` anchors carry. The shell calls it whenever the board's
    * DOM changes, so a board that spreads {@link anchorAttrs} reports itself.
    */
   setDrawnElements: (elements: ElementRef[]) => void;
@@ -242,7 +234,7 @@ export interface BoardInteractionActions {
 
   /**
    * Report every element the board offers as a candidate of the open pick: those it
-   * marks with {@link candidateAttrs} as well as {@link anchorAttrs} (#1644). A board
+   * marks with {@link candidateAttrs} as well as {@link anchorAttrs}. A board
    * may show only state, so drawing an element is not offering it.
    */
   setOfferedCandidates: (elements: ElementRef[]) => void;
@@ -253,7 +245,7 @@ export interface BoardInteractionActions {
   /**
    * Report every pick a surface of the board takes whole, by the names its
    * {@link pickSurfaceAttrs} carry: a board that offers a pick's candidates on one
-   * surface (a cursor over a field) rather than one node each (#1644).
+   * surface (a cursor over a field) rather than one node each.
    */
   setPickSurfaces: (pickNames: string[]) => void;
 
@@ -267,16 +259,13 @@ export type BoardInteraction = BoardInteractionState & BoardInteractionActions;
  * The injection key `<GameShell>` provides board interaction under.
  *
  * Exported so a test harness can stand in for the shell and provide a real
- * interaction of its own — `renderAsSeat`/`assertNoHiddenInfoLeak` mount a
- * board outside any shell, and a board that calls {@link useBoardInteraction}
- * would otherwise throw in `setup()` before a node rendered (#260). A
- * component in the app never needs this: it calls `useBoardInteraction()`.
+ * interaction of its own: a board that calls {@link useBoardInteraction} outside
+ * a shell throws in `setup()`. A component in the app never needs this: it calls
+ * `useBoardInteraction()`.
  */
 export const BOARD_INTERACTION_KEY: InjectionKey<BoardInteraction> = Symbol('boardInteraction');
 
-/**
- * Create board interaction state (call in GameShell)
- */
+/** Create board interaction state. */
 export function createBoardInteraction(): BoardInteraction {
   const state = reactive<BoardInteractionState>({
     hoveredChoice: null,
@@ -553,28 +542,15 @@ export function createBoardInteraction(): BoardInteraction {
 /**
  * Map an ElementRef to its stable `data-bs-el-*` anchor attributes.
  *
- * Emits only the keys that are present on the ref (undefined keys are omitted).
- * All values are String()-coerced so they are safe to bind as HTML attributes.
+ * Emits only the keys present on the ref, each String()-coerced so it is safe to
+ * bind as an HTML attribute. This is the single source of the anchor attribute
+ * names (`data-bs-el-id`, `data-bs-el-notation`, `data-bs-el-name` and the
+ * `data-element-id` animation alias); no other file may write them as string literals.
  *
- * This is the SINGLE SOURCE for all anchor attribute names — no other file may
- * define `data-bs-el-id`, `data-bs-el-notation`, `data-bs-el-name`, or the
- * `data-element-id` animation alias as string literals. Overlay targeting queries only these attributes; emitting all
- * present keys means a notation- or name-keyed custom UI can still be matched by
- * the overlay without duplicating the matchesRef precedence logic here.
- *
- * @param ref - Element identity (id/notation/name)
- * @param type - Optional caller-supplied label for the missing-anchor dev
- *   warning's dedup key (e.g. `'card'`, `'piece'`, `'grid-cell'`). The
- *   warning only fires when `ref.id`/`ref.notation`/`ref.name` are ALL
- *   `undefined` — none of those fields can supply a "type" at that point, so
- *   without this parameter every missing-anchor bug across the whole board
- *   collapses into one `'unknown'` bucket, permanently hiding all but the
- *   first distinct bug. Callers that know their own element kind (renderer
- *   components via `useSelectable`/`useSelectableGrid`) should pass it so
- *   distinct bugs (e.g. `CardRenderer` AND `PieceRenderer` both missing
- *   anchors) each warn once instead of only the first ever surfacing.
- *   Defaults to `'unknown'` when omitted (preserves prior behavior for
- *   direct callers that don't supply one).
+ * @param type - Your element kind (e.g. `'card'`, `'piece'`, `'grid-cell'`), the
+ *   dedup key of the dev warning fired when the ref has no id, notation or name.
+ *   Pass it so each kind of renderer missing anchors warns once, instead of all
+ *   sharing one bucket. Defaults to `'unknown'`.
  */
 export function anchorAttrs(ref: ElementRef, type: string = 'unknown'): Record<string, string> {
   const attrs: Record<string, string> = {};
@@ -619,7 +595,7 @@ export const PICK_SURFACE_ATTRIBUTE = 'data-bs-pick-surface';
 
 /**
  * Mark the node that offers every candidate of the pick `pickName` on its own, as
- * one surface (a cursor over a field) rather than one node per candidate (#1644).
+ * one surface (a cursor over a field) rather than one node per candidate.
  *
  * The Action Panel hands a pick too large to list to the board only when the
  * board offers every candidate: each marked with {@link candidateAttrs}, or the
@@ -637,19 +613,11 @@ export function pickSurfacesIn(container: ParentNode): string[] {
 /**
  * Map a candidate label to its stable `data-bs-candidate` attribute.
  *
- * Present ONLY while the element is a candidate of the pick in progress, and
- * valued with the text the action panel would have shown for it. That makes an
- * anchored candidate answerable by what a player reads — `[data-bs-candidate="Holding 1"]`
- * — rather than by the internal element name the board happens to print, or by a
- * pointer landing where someone already knows the candidate to be (#189).
- *
- * One attribute rather than two: the identity is already on the same node as
- * `data-bs-el-id` via {@link anchorAttrs}, so a second copy of it would be a
- * second thing to keep true. What was missing is the player-facing wording and
- * a marker saying "this node answers the open selection", and this is both.
- *
- * This is the SINGLE SOURCE for the candidate attribute name — no other file may
- * write `data-bs-candidate` as a string literal.
+ * Present only while the element is a candidate of the pick in progress, and
+ * valued with the text the action panel would have shown for it, so a candidate
+ * can be found by what a player reads (`[data-bs-candidate="Holding 1"]`).
+ * This is the single source of the attribute name; no other file may write
+ * `data-bs-candidate` as a string literal.
  *
  * @param label - Candidate display text from {@link BoardInteractionActions.candidateLabel},
  *   or null when the element is not a candidate right now.
@@ -658,19 +626,16 @@ export function candidateAttrs(label: string | null): Record<string, string> {
   return label === null ? {} : { [CANDIDATE_ATTRIBUTE]: label };
 }
 
-/**
- * Provide board interaction (call in GameShell setup)
- */
+/** Provide board interaction to the components below. Call it in `setup`. */
 export function provideBoardInteraction(interaction: BoardInteraction): void {
   provide(BOARD_INTERACTION_KEY, interaction);
 }
 
 /**
- * Use board interaction (call in ActionPanel or game board).
+ * Use board interaction from a component inside a `<GameShell>`.
  *
- * Throws if called outside a `<GameShell>` (which always provides board
- * interaction) instead of silently returning undefined. If board interaction is genuinely optional for a component,
- * use {@link tryUseBoardInteraction} instead.
+ * Throws outside one. If board interaction is optional for a component, use
+ * {@link tryUseBoardInteraction} instead.
  */
 export function useBoardInteraction(): BoardInteraction {
   const interaction = inject(BOARD_INTERACTION_KEY);

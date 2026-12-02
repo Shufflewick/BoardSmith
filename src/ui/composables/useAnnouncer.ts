@@ -6,11 +6,11 @@ import { devWarn } from '../../utils/dev.js';
  */
 export interface UseAnnouncerReturn {
   /**
-   * Announce a message to screen readers via GameShell's live regions.
-   * Polite by default; pass `{ assertive: true }` for urgent/interrupting announcements.
+   * Announce a message to screen readers via the shell's live regions.
+   * Polite by default; pass `{ assertive: true }` for urgent, interrupting announcements.
    *
    * Repeated identical messages are clear-then-set so screen readers re-announce
-   * the duplicate. Collisions with GameShell's own announcements are last-write-wins.
+   * the duplicate. Collisions with the shell's own announcements are last-write-wins.
    */
   announce: (message: string, options?: { assertive?: boolean }) => void;
 }
@@ -35,9 +35,6 @@ export const ANNOUNCER_KEY: InjectionKey<UseAnnouncerReturn> = Symbol('announcer
  *
  * Call this in a root component (e.g., GameShell) and provide it to descendants,
  * passing GameShell's EXISTING live-region refs.
- *
- * @param options Configuration options
- * @returns Announcer controller
  */
 export function createAnnouncer(options: CreateAnnouncerOptions): UseAnnouncerReturn {
   const { politeMessage, assertiveMessage } = options;
@@ -72,8 +69,8 @@ export function createLiveRegion(): { liveRegion: LiveRegion; announcer: UseAnno
 /**
  * Use the announcer from an ancestor component (custom UI or AutoUI).
  *
- * Never returns undefined: when called outside a GameShell-provided tree,
- * returns a no-op announcer and warns once (dev mode only).
+ * Never returns undefined: outside a GameShell or WorldShell tree it returns a
+ * no-op announcer and warns once (dev mode only).
  */
 export function useAnnouncer(): UseAnnouncerReturn {
   const instance = inject(ANNOUNCER_KEY, undefined);

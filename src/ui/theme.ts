@@ -1,13 +1,10 @@
 /**
- * BoardSmith Slate Token Engine
+ * BoardSmith Slate token engine.
  *
  * Single source of truth for all --bsg-* CSS custom properties.
  * Emits the full Slate dark/light token set and provides `applyTheme()`
  * as the sole host-overridable theming knob. A game's own theme.css, loaded
- * after these tokens, overrides them (docs/ui-components.md "Theming").
- *
- * COLOR LITERALS ARE ALLOWED ONLY IN THIS FILE.
- * All other source files must reference var(--bsg-*) tokens.
+ * after these tokens, overrides them.
  */
 
 // CSS @media cannot read custom properties, so .vue @media literals must match these half-open tiers; breakpoints.test.ts checks.

@@ -158,7 +158,7 @@ type SizedElement = Pick<GameViewElement, 'childCount' | 'zoneVisibility'> & { c
 /**
  * Get the count of children in an element, handling hidden contents.
  * A concealed zone's `childCount` wins over its `children`, which may also
- * carry granted cards nested below its children (#961, #1208). A zone whose
+ * carry granted cards nested below its children. A zone whose
  * size the seat is not told (`isSizeHidden`) counts only what it was sent.
  */
 export function getElementCount(element: SizedElement | null | undefined): number {
@@ -169,7 +169,7 @@ export function getElementCount(element: SizedElement | null | undefined): numbe
 /**
  * Whether the seat is not told how many children `element` holds: a 'hidden'
  * zone sends neither its cards nor their count, only the cards it grants the
- * seat (#1056, #961).
+ * seat.
  */
 export function isSizeHidden(element: SizedElement | null | undefined): boolean {
   return !!element && element.childCount === undefined && element.zoneVisibility?.mode === 'hidden';
@@ -177,8 +177,7 @@ export function isSizeHidden(element: SizedElement | null | undefined): boolean 
 
 /**
  * An element's own children: without the cards a concealed zone's view
- * carries after them, granted to the seat from inside a hidden child
- * (#961, #1208).
+ * carries after them, granted to the seat from inside a hidden child.
  */
 export function directChildren<T>(element: { childCount?: number; children?: T[] } | null | undefined): T[] {
   const children = element?.children ?? [];

@@ -32,74 +32,60 @@ export interface WorldHostOptions {
    *  what `boardsmith dev` needs and what a deployed host overrides. */
   trustedOrigins?: string[];
   /**
-   * WHERE THIS PAGE WRITES DOWN THE ORDERS IT HAS NOT HEARD BACK ABOUT (#195).
-   *
-   * Defaults to a book over the browser's own storage. Injectable for the
-   * reason the transport is: recovery across a reload is the behaviour, and a
-   * test proves it by handing the same book to a second host.
+   * Where this page writes down the orders it has not heard back about, so they
+   * can be recovered after a reload. Defaults to a book over the browser's own storage.
    */
   orders?: OrderBook;
 }
 
 export interface WorldHost {
   phase: Ref<WorldPhase>;
-  /** This seat's own view: the frame's shared body with its placeholder ids put back (#1326). */
+  /** This seat's own view: the frame's shared body with its placeholder ids put back. */
   view: ShallowRef<unknown>;
   seat: Ref<number | null>;
   /**
    * What this seat may do, enumerated by the world over what it can see.
-   *
-   * `shallowRef` for the reason `view` is one: an offer carries every
-   * selection's candidates resolved (#169), so a deep `ref` would install
-   * proxies over every candidate of every action on every state push -- a
-   * per-frame cost proportional to what the seat may do. It is only ever
-   * REPLACED, never mutated in place.
+   * Only ever replaced, never mutated in place.
    */
   actions: ShallowRef<readonly WorldActionOffer[]>;
   /**
-   * TRUE WHILE THE WORLD ON SCREEN HAS NO OFFERS YET (BoardSmith #244).
+   * True while the world on screen has no offers yet.
    *
-   * The view and the offers are two frames, so there is a moment after every
-   * committed change where this page knows what the world IS and not yet what
-   * it may do in it. `actions` is empty through that moment, and empty is
-   * otherwise a real answer -- "this seat may do nothing here". This is the
-   * flag that tells the two apart, so a surface can say "working out what you
-   * can do" instead of drawing a world with no verbs in it.
+   * The view and the offers arrive as two frames, so after every committed change
+   * `actions` is briefly empty. Empty is otherwise a real answer ("this seat may
+   * do nothing here"); this flag tells the two apart.
    */
   offersPending: Ref<boolean>;
   notice: Ref<string | null>;
   worldName: Ref<string | null>;
-  /** How the host says the action panel starts for a player who has not chosen (#1826), if it has. */
+  /** How the host says the action panel starts for a player who has not chosen, if it has. */
   actionPanelSeed: Ref<'open' | 'closed' | undefined>;
-  /** Who holds an open connection right now, or `null` when the host has no
-   *  live claim. The contract, in full, is on `world_state` in
-   *  `worldProtocol.ts`; this is that field, copied and nothing more. */
+  /**
+   * Who holds an open connection right now, or `null` when the host has no
+   * live claim. Same contract as `presence` on the `world_state` message in
+   * `worldProtocol.ts`.
+   */
   presence: Ref<readonly number[] | null>;
   /**
-   * WHO THE SEATS ARE, as the host composed them, or empty when it sent
+   * Who the seats are, as the host composed them, or empty when it sent
    * nothing. The shell renders seat numbers without it and never derives a name
-   * of its own -- the reasoning is on `WorldPlayer` in `worldProtocol.ts`.
+   * of its own. See `WorldPlayer`.
    */
   players: ShallowRef<readonly WorldPlayer[]>;
   /**
-   * WHAT THE WORLD HAS NARRATED TO THIS SEAT, oldest first
-   * (ShufflewickPub #331).
+   * What the world has narrated to this seat, oldest first.
    *
-   * The log a world UI renders as lines that scroll past. It APPENDS -- every
-   * `world_events` message is news that has not been sent before -- and is
-   * bounded at `WORLD_NARRATION_KEPT`, dropping the oldest.
-   *
-   * IT IS NOT A HISTORY. It starts empty on every mount, holds only what
-   * arrived while this frame was listening, and is gone on reload. A game that
-   * wants a newcomer to hear what was said before they arrived keeps that in
-   * its own state, where it is durable and where the game decides what it
-   * costs.
+   * Each `world_events` message is appended; the log is bounded at
+   * `WORLD_NARRATION_KEPT`, dropping the oldest. It is not a history: it starts
+   * empty on every mount, holds only what arrived while this frame was listening,
+   * and is gone on reload. A game that wants newcomers to hear earlier lines keeps
+   * them in its own state.
    */
   events: ShallowRef<readonly WorldNarration[]>;
   /**
    * How many lines (events with `text`) the bound on `events` has dropped
-   * since this seat's log began: the log's line number of its first line
-   * (#1066). It counts only what this page was told, so it reveals nothing
+   * since this seat's log began: the log's line number of its first line.
+   * It counts only what this page was told, so it reveals nothing
    * about any other seat.
    */
   linesDropped: Ref<number>;
@@ -110,8 +96,7 @@ export interface WorldHost {
   /** True while at least one command of this player's is unanswered. */
   acting: Ref<boolean>;
   /**
-   * TRUE WHILE THIS PAGE IS ASKING ABOUT AN ORDER IT DID NOT HEAR AN ANSWER TO
-   * (#195).
+   * True while this page is asking about an order it did not hear an answer to.
    *
    * A page that reloads mid-order re-sends it, with the same identity, as soon
    * as it is attached and seated. The world answers a committed one from its
@@ -121,19 +106,19 @@ export interface WorldHost {
   /** What became of a recovered order, in a sentence for the player, or `null`
    *  when there was nothing to recover. */
   recoveryNotice: Ref<string | null>;
-  /** Whether an order sent by this page could be recovered after a reload at
-   *  all. False in a browser that refuses storage, and the shell says so rather
-   *  than implying a safety net that is not there. */
+  /**
+   * Whether an order sent by this page could be recovered after a reload at
+   * all. False in a browser that refuses storage.
+   */
   ordersDurable: boolean;
   act(command: string, args?: Record<string, unknown>): Promise<WorldActionOutcome>;
   /**
-   * RE-ASK ONE PICK with the arguments bound so far (ShufflewickPub #378).
+   * Re-ask one pick with the arguments bound so far.
    *
    * A world's offer resolves only the first selection's candidates, against
-   * nothing bound, and carries every later selection's shape (#1345, #1355). A
-   * later selection's list and SHAPE may read an earlier selection's value -- a
-   * crew whose size is the chosen ship's cargo hold -- so it is asked here with
-   * the answers so far.
+   * nothing bound, and carries every later selection's shape. A later
+   * selection's list and shape may read an earlier selection's value, so it is
+   * asked here with the answers so far.
    */
   resolvePick(
     action: string,
@@ -141,16 +126,15 @@ export interface WorldHost {
     args: Record<string, unknown>,
   ): Promise<WorldPickOutcome>;
   /**
-   * WHAT THE DRAFT IN FRONT OF THE PLAYER WOULD COST (#248).
+   * What the draft in front of the player would cost.
    *
-   * The action and every argument as the player has it SO FAR -- a number typed
-   * into the panel's field and not yet submitted included -- answered by the
-   * game's own `.quote()` as the lines to show them.
+   * The action and every argument as the player has it so far, including a number
+   * typed into the panel's field and not yet submitted, answered by the game's own
+   * `.quote()` as the lines to show them.
    *
-   * A QUESTION, like `resolvePick`: no order, nothing to recover, nothing spent.
-   * And advisory: the order that follows is validated against whatever the world
-   * holds when it arrives, so a quote is what the player was told rather than a
-   * price anybody is held to.
+   * A question, like `resolvePick`: no order, nothing to recover, nothing spent.
+   * Advisory only: the order that follows is validated against whatever the world
+   * holds when it arrives.
    */
   quoteDraft(
     action: string,
@@ -165,12 +149,9 @@ export interface WorldHost {
 }
 
 /**
- * WHAT A WORLD SEAT IS BUILT FROM (#413): the host's state for one seat and the
+ * What a world seat is built from: the host's state for one seat and the
  * three questions it answers, without the transport's lifecycle.
- *
- * `useWorldSeat` takes this rather than a whole `WorldHost` so `renderAsSeat`
- * can build a seat from a `TestWorld`: a test has a frame and a world to ask,
- * and no window to listen on.
+ * `useWorldSeat` takes this, so a seat can be built without a window to listen on.
  */
 export type WorldSeatHost = Pick<
   WorldHost,

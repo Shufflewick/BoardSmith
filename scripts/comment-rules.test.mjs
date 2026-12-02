@@ -304,7 +304,7 @@ describe('public JSDoc (#1889)', () => {
   });
 
   it('cites no ticket, which means nothing in a game author’s editor', () => {
-    const notTrimmed = /^src\/(?:ui|session|runtime|testing|bot|bot-trainer|cli|client|contract|eslint-plugin|persistence|sim|types|utils|vite-config)\//;
+    const notTrimmed = /^src\/(?:session|runtime|testing|bot|bot-trainer|cli|client|contract|eslint-plugin|persistence|sim|types|utils|vite-config)\//;
     const citations = [...publicBlocks].filter(([path]) => !notTrimmed.test(path)).flatMap(([path, blocks]) => {
       const text = readFileSync(join(ROOT, path), 'utf-8');
       return blocks.filter(({ pos, end }) => citesTicket(text.slice(pos, end))).map(({ pos }) => `${path}:${text.slice(0, pos).split('\n').length}`);

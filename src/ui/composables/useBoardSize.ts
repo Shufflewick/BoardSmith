@@ -9,21 +9,23 @@ export function useBoardSize(boardEl: Ref<HTMLElement | null>) {
    *  change resizes nothing a ResizeObserver sees. */
   const zoom = injectBoardZoom();
 
-  /** Width available to the board, in CSS pixels: the region's content box
-   *  with its vertical scrollbar showing, whether or not it shows (#1343), or
-   *  the parent's client box less padding outside a region. 0 until measured. */
+  /**
+   * Width available to the board, in CSS pixels: the region's content box
+   * with its vertical scrollbar showing, whether or not it shows, or
+   * the parent's client box less padding outside a region. 0 until measured.
+   */
   const availWidth = ref(0);
 
   const inRegion = ref(false);
 
   const overhang = ref(0);
 
-  /** Bind to the board root. Empty until measured, so the board keeps its
-   *  natural size for the first paint rather than flashing at width 0. In a
-   *  region the pin is capped at `100cqw`, the region's content box at layout
-   *  time: the pin is re-measured only after layout, and a pin from before the
-   *  region narrowed would otherwise overflow it sideways for a frame (#1336).
-   *  Less the scrollbar `100cqw` leaves out where the region has no gutter (#1353). */
+  /**
+   * Bind to the board root. Empty until measured, so the board keeps its
+   * natural size for the first paint rather than flashing at width 0. In a
+   * region the pin is capped at `100cqw` (less any scrollbar `100cqw` leaves out),
+   * so a pin measured before the region narrowed never overflows it sideways.
+   */
   const boardStyle = computed(() => {
     if (!availWidth.value) return {};
     const pin = `${availWidth.value}px`;

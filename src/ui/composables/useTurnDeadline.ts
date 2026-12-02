@@ -14,7 +14,7 @@ export interface TurnDeadline {
   deadlineAt: number;
   /** Time left before the host closes the step, floored at zero. Includes any watching still to come. */
   remainingMs: number;
-  /** Host clock, epoch ms, when the watching the turn opened with ends (#1831), or null when it has none. */
+  /** Host clock, epoch ms, when the watching the turn opened with ends, or null when it has none. */
   watchEndsAt: number | null;
   /** Watching left before the time to act begins, floored at zero; 0 when the turn has none. */
   watchRemainingMs: number;

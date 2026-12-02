@@ -22,7 +22,10 @@ export interface BoardBaseProps {
   isMyTurn: boolean;
   /** The action names the viewer may take now. Empty while a table shows history. */
   availableActions: string[];
-  /** The one write path for taking an action: select, start, fill, cancel. No execute: a board starts a verb, so the panel shows it (#1641). */
+  /**
+   * The one write path for taking an action: select, start, fill, cancel. No execute: a board
+   * starts a verb, so the panel shows it.
+   */
   actionController: BoardActionController;
   /** Action name to the reason it is disabled. None while a table shows history. */
   disabledActions?: Record<string, string>;

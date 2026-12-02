@@ -19,10 +19,9 @@ export type SpriteData = Exclude<ImageRef, string>;
 const SPRITE_SIZES = ['width', 'height', 'sheetWidth', 'sheetHeight'] as const;
 
 /**
- * Parse image data from cardData - handles both string URLs and sprite objects.
+ * Parse image data from cardData: a string URL or a sprite object.
  *
- * @param image - Image data (string URL or SpriteData object)
- * @returns Parsed image info or null if invalid
+ * @returns null when `image` is empty or neither a string nor an object.
  *
  * @example
  * ```typescript
@@ -37,7 +36,6 @@ const SPRITE_SIZES = ['width', 'height', 'sheetWidth', 'sheetHeight'] as const;
  *
  * @throws for an image object that is not one of the two shapes: `{ sprite }` alone, shown whole
  *   as a URL, or `{ sprite, x, y, width, height, sheetWidth, sheetHeight }` with every one a number.
- *   Anything else would draw the wrong thing, or nothing, with no message (#864, #1303).
  */
 export function parseImageInfo(image: unknown): ImageInfo | null {
   if (!image) return null;
@@ -115,14 +113,15 @@ export function getImageSrc(image: unknown): string {
 }
 
 /**
- * Get CSS background styles for displaying a sprite.
- * With no size, the styles are relative to the element, so one sprite cell fills whatever box the caller's CSS gives it.
- * With a size, they are in pixels for an element of exactly that size. The element's own size is always left to the caller's CSS.
+ * Get CSS background styles for displaying a sprite. Returns `{}` for an image that is not a
+ * sprite.
+ * With no size, the styles are relative to the element, so one sprite cell fills whatever box the
+ * caller's CSS gives it.
+ * With a size, they are in pixels for an element of exactly that size. The element's own size is
+ * always left to the caller's CSS.
  *
- * @param image - Image data (should be sprite type)
- * @param displayWidth - Display width in pixels, given together with displayHeight
- * @param displayHeight - Display height in pixels
- * @returns CSS properties for the sprite element
+ * @param displayWidth - In pixels, given together with displayHeight.
+ * @param displayHeight - In pixels.
  *
  * @example
  * ```vue

@@ -14,8 +14,10 @@ import type { GameRootView } from '../types.js';
 
 /** Everything a world hands the shared shell and the shared controller. */
 export interface WorldPlay {
-  /** The serialized element tree for this seat -- the same call's output a
-   *  table's `PlayerGameState.view` carries, which is why AutoUI renders both. */
+  /**
+   * The serialized element tree for this seat, the same shape a
+   * table's `PlayerGameState.view` carries.
+   */
   gameView: ComputedRef<GameRootView | null>;
   /** The seat rows the chrome draws. */
   players: ComputedRef<GameContextPlayer[]>;
@@ -25,23 +27,22 @@ export interface WorldPlay {
   mayAct: ComputedRef<boolean>;
   /** The names of the actions the world enumerated for this seat. */
   availableActions: ComputedRef<string[]>;
-  /** Those actions' metadata, by name -- the table's own shape, untranslated. */
+  /** Those actions' metadata, by name, in the table's own shape. */
   actionMetadata: ComputedRef<Record<string, EnrichedActionMetadata>>;
   /** Action name to why it is offered but cannot be taken. */
   disabledActions: ComputedRef<Record<string, string>>;
   /** The lines the game asked the shell to say. */
   messages: ComputedRef<HistoryMessage[]>;
-  /** The line number of `messages[0]`, so a trimmed tail is still an append (#1066). */
+  /** The line number of `messages[0]`, so a trimmed tail is still an append. */
   messageOffset: ComputedRef<number>;
   /** Take an action. Single-shot: every selection's value at once. */
   sendAction: (actionName: string, args: Record<string, unknown>) => Promise<ControllerActionResult>;
   /**
    * Resolve one pick's candidates and its bounds.
    *
-   * Off the wire while nothing is bound -- the offer already carries them --
-   * and BY re-asking the world once something is (ShufflewickPub #378), because
-   * a selection's shape may read an earlier selection's value and the offer was
-   * enumerated before any of them had one.
+   * The first pick, with nothing bound, is answered from the offer. Any other
+   * pick re-asks the world with the arguments so far, because a selection's
+   * shape may read an earlier selection's value.
    */
   fetchPickChoices: (
     actionName: string,
@@ -50,12 +51,10 @@ export interface WorldPlay {
     currentArgs: Record<string, unknown>,
   ) => Promise<PickChoicesResult>;
   /**
-   * WHAT THE DRAFT IN FRONT OF THE PLAYER WOULD COST (#248).
+   * What the draft in front of the player would cost.
    *
-   * ALWAYS off the wire, unlike a pick: a quote is a function of what the player
-   * has drafted, and the offer was enumerated before they drafted anything. There
-   * is nothing older that could answer it, which is the whole reason the price of
-   * two weeks could not be shown before this existed.
+   * Always asks the world: a quote depends on what the player has drafted, and
+   * the offer was enumerated before they drafted anything.
    */
   fetchActionQuote: (
     actionName: string,

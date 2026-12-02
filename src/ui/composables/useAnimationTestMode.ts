@@ -33,9 +33,8 @@ export function enableAnimationTestMode(): void {
 }
 
 /**
- * Disable animation test mode. Stops further recording but does NOT clear
- * already-recorded entries — call `clearAnimationTrace()` separately for
- * that (mirrors `_clearShownWarnings()`'s explicit-reset pattern).
+ * Disable animation test mode. Stops further recording but does not clear
+ * already-recorded entries; call `clearAnimationTrace()` for that.
  */
 export function disableAnimationTestMode(): void {
   enabled = false;
@@ -55,10 +54,7 @@ export function getAnimationTrace(): readonly AnimationTrace[] {
   return trace;
 }
 
-/**
- * Clear the recorded trace buffer (test isolation between cases). Mirrors
- * `_clearShownWarnings()` in `src/utils/dev.ts`.
- */
+/** Clear the recorded trace buffer (test isolation between cases). */
 export function clearAnimationTrace(): void {
   trace = [];
 }

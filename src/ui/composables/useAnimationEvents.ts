@@ -44,14 +44,13 @@ export interface AnimationFrame {
   animationEvents?: AnimationEvent[];
   /**
    * The game, how many times its runner was restored, and the seat whose
-   * numbers the ids are (UNDO-04, #489). Each seat numbers only the events it
-   * may see, and a restore numbers them again, so a CHANGE in these starts a
-   * new timeline: the queue skips what it still holds and takes in the new
-   * timeline's events above the highest id it ever queued in that timeline,
-   * so a return to a seat never replays what it played there. A frame that
-   * does not name all three gives no signal, which is never a change.
-   * It is not an action count: a count of every seat's actions would let a
-   * seat count another seat's secret ones (#449).
+   * numbers the ids are. Each seat numbers only the events it may see, and a
+   * restore numbers them again, so a change in these starts a new timeline: the
+   * queue skips what it still holds and takes in the new timeline's events above
+   * the highest id it ever queued in that timeline, so a return to a seat never
+   * replays what it played there. A frame that does not name all three gives no
+   * signal, which is never a change. It is not an action count: a count of every
+   * seat's actions would let a seat count another seat's secret ones.
    */
   gameInstanceId?: string;
   restoreEpoch?: number;
@@ -141,9 +140,6 @@ export function useAnimationEvents(): UseAnimationEventsReturn | undefined {
  * Create an animation events instance.
  *
  * Call this in a root component (e.g., GameShell) and provide it to descendants.
- *
- * @param options Configuration options
- * @returns Animation events controller
  */
 export function createAnimationEvents(options: UseAnimationEventsOptions): UseAnimationEventsReturn {
   const { frame: getFrame, handlerWaitTimeout = 3000 } = options;

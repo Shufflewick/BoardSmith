@@ -80,32 +80,20 @@ export interface GameUIRegistry {
  * Exactly one entry per game must use this; `defineGameUIs` will not compile
  * otherwise.
  *
- * Takes the component itself, NOT a loader — so import it statically:
+ * Takes the component itself, NOT a loader, so import it statically:
  *
  * ```ts
  * import HeirloomTable from './heirloom/HeirloomTable.vue';
  * export default defineGameUIs({ HeirloomTable: defaultUI(HeirloomTable), ... });
  * ```
  *
- * This is deliberate and it is the one asymmetry in this API. A lazily-loaded
- * default board can fail to arrive on its own — a dropped chunk request leaves
- * a player staring at a shell with no game in it, a failure mode that does not
- * exist when the board is part of the bundle that is already running. Splitting
- * the board buys nothing in package size (identical bytes, different files);
- * it only reorders paint. That is not worth a way for the game to half-load.
+ * A lazily loaded default board can fail to arrive and leave a player with no
+ * game. A board with a heavy dependency should split that dependency inside
+ * itself, behind a loading state the component owns.
  *
- * A board with a genuinely heavy dependency should split THAT, inside itself —
- * `const scene = await import('./three/scene.js')` behind a loading state the
- * component owns. Then the board is always there to render the loading state,
- * which is the layering you want.
- *
- * `devUI()` is lazy because it must be: the dynamic import inside a folded
- * branch is what makes elimination possible, and a dev-only chunk failing is a
- * problem the author sees instantly.
- *
- * So a function is refused: at compile time by `NotAFunction`, and here for
- * untyped JS or a cast. That also refuses a bare functional component; wrap one
- * in `defineComponent`.
+ * A function is refused: at compile time by `NotAFunction`, and with a thrown
+ * error for untyped JS or a cast. That also refuses a bare functional component;
+ * wrap one in `defineComponent`.
  */
 export function defaultUI<C extends Component>(component: C & NotAFunction<C>): DefaultGameUIEntry {
   refuseLoader('defaultUI', component);
@@ -133,13 +121,9 @@ function refuseLoader(marker: 'defaultUI' | 'phoneUI', component: Component): vo
 }
 
 /**
- * A UI available only in `boardsmith dev` — an old board kept for comparison,
- * a debug view. (The table shell adds the auto-UI itself; see `withDevAutoUI`.) Eliminated wholesale from production builds.
- *
- * The ternary below is load-bearing and must stay inline: `import.meta.env.DEV`
- * is a literal Vite substitution, so the production branch folds away and takes
- * the caller's `import()` with it. Do not hoist it, do not make it a variable,
- * and do not replace it with a runtime flag.
+ * A UI available only in `boardsmith dev`, such as an old board kept for
+ * comparison or a debug view. Eliminated from production builds. The table
+ * shell adds the auto-UI itself; see `withDevAutoUI`.
  */
 export function devUI(loader: GameUILoader): GameUIEntry {
   return import.meta.env.DEV
