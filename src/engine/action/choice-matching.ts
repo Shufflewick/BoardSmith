@@ -144,5 +144,5 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 function isObjectSubset(subset: unknown, full: unknown): boolean {
   if (!isPlainObject(subset) || !isPlainObject(full)) return false;
   const keys = Object.keys(subset);
-  return keys.length > 0 && keys.every((key) => key in full && valuesEqual(subset[key], full[key]));
+  return keys.length > 0 && keys.every((key) => Object.hasOwn(full, key) && valuesEqual(subset[key], full[key]));
 }

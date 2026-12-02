@@ -25,6 +25,7 @@ import {
 } from './visibility.js';
 import { devWarn, isDevMode } from '../../utils/dev.js';
 import { RedactedAttributeError, type RedactionReason } from '../errors.js';
+import { setOwnValue } from '../../utils/own-key.js';
 import {
   decodeTypedArray,
   encodeTypedArray,
@@ -584,6 +585,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     element.game = this.game;
 
     if (attributes) {
+      // eslint-disable-next-line no-restricted-syntax -- a field may be a class accessor, which lives on the prototype.
       const unknownKey = Object.keys(attributes).find((key) => !(key in element));
       if (unknownKey !== undefined) throw new Error(notAFieldMessage(elementClass.name, name, unknownKey));
       try {
@@ -1155,7 +1157,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       !unserializable.has(key) &&
       !engineOwned.has(key) &&
       !isKnown(key) &&
-      !(key in json.attributes)
+      !Object.hasOwn(json.attributes, key)
     ));
     if (reason === 'hidden-element' && json.name === undefined) withheld.push('name');
     element._redactAttributes(withheld, reason);
@@ -1422,15 +1424,6 @@ export function withheldFromSeat(element: GameElement): boolean {
   return element._ctx?._seatView === true && element.branch().startsWith(PILE_BRANCH);
 }
 
-// Assignment would turn a `__proto__` key into a prototype change and lose the entry (#761).
-function setOwnKey(target: Record<string, unknown>, key: string, value: unknown): void {
-  if (key === '__proto__') {
-    Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
-  } else {
-    target[key] = value;
-  }
-}
-
 export function encodeValue(
   value: unknown,
   ctx: ElementContext | undefined,
@@ -1533,7 +1526,7 @@ function encodeAt(
             `Rename the key, or keep player-supplied keys in a Map.`
         );
       }
-      setOwnKey(result, k, encode(v, `${path}.${k}`));
+      setOwnValue(result, k, encode(v, `${path}.${k}`));
     }
     return result;
   } finally {
@@ -1570,7 +1563,7 @@ export function decodeValue(value: unknown, game: Game): unknown {
   if (isElement(value) || value instanceof PersistentMap || ArrayBuffer.isView(value)) {
     return value;
   }
-  const marker = CODEC_MARKER_KEYS.find((key) => key in value);
+  const marker = CODEC_MARKER_KEYS.find((key) => Object.hasOwn(value, key));
   if (marker) {
     return TAG_DECODERS[marker](value, game);
   }
@@ -1579,7 +1572,7 @@ export function decodeValue(value: unknown, game: Game): unknown {
   }
   const result: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value)) {
-    setOwnKey(result, k, decodeValue(v, game));
+    setOwnValue(result, k, decodeValue(v, game));
   }
   return result;
 }

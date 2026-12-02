@@ -4,6 +4,7 @@ import { isElement } from '../engine/element/game-element.js';
 import type { HistoryEntry } from '../engine/action/types.js';
 import { isSeatExpiry } from '../engine/action/types.js';
 import { heldFollowUpIn } from '../engine/flow/engine.js';
+import { ownValue, setOwnValue } from '../utils/own-key.js';
 import type { SeatUndoEntry, SeatUndoFence, SeatUndoStack, SeatUndoState } from '../engine/utils/snapshot.js';
 
 interface SeatParts {
@@ -154,7 +155,7 @@ export function watchSeatOp(host: SeatUndoHost, seat: number, op: SeatOp): (() =
     fenceBoardDependents(state, touched, seat);
     const othersChanged = fenceOtherSeats(state, before, after, seat);
     const lines = linesFor(host.game, before.messageCount, seat);
-    const stack = (state.seats[seat] ??= { entries: [] });
+    const stack = ownValue(state.seats, seat) ?? setOwnValue<SeatUndoStack, SeatUndoStack>(state.seats, seat, { entries: [] });
     const fence = othersChanged ? 'outside' : fenceOf(before, after, seat, lines, undeclaredBoardChange(host.game, op, board));
     const taken = takenSoFar(stack.opening ?? { player: before.players.get(seat)!, followUp, lines: [] }, lines, fence, board);
     const recorded = host.actionCount > countBefore ? host.actionHistory.at(-1) : undefined;

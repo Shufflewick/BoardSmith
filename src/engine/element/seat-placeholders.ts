@@ -6,6 +6,7 @@ import type { Selection } from '../action/types.js';
 import { outermostConcealer } from './concealed-refs.js';
 import { isSerializedElement } from '../action/choice-matching.js';
 import { answersWithList } from '../action/action-builder.js';
+import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 function namedByPlaceholder(element: GameElement, seat: number): boolean {
   return !element.isVisibleTo(seat) && outermostConcealer(element, seat) !== undefined;
@@ -95,11 +96,11 @@ export function picksFromSeat(
   if (action === undefined) return out;
   const read = seatReader(game, seat);
   for (const selection of action.selections) {
-    const value = picks[selection.name];
+    const value = ownValue(picks, selection.name);
     if (value === undefined) continue;
-    out[selection.name] = Array.isArray(value) && (selection.type !== 'choice' || answersWithList(selection))
+    setOwnValue(out, selection.name, Array.isArray(value) && (selection.type !== 'choice' || answersWithList(selection))
       ? value.map((one) => itemFromSeat(selection, one, read))
-      : itemFromSeat(selection, value, read);
+      : itemFromSeat(selection, value, read));
   }
   return out;
 }

@@ -1,6 +1,7 @@
 // A reference inside what a seat cannot see would reveal the element's place or identity, so it names the concealer.
 import type { Game } from './game.js';
 import { deepestRevealed, hidesContents, ownVisibilityAllows, WITHHELD_PILE_BRANCH, type GameElement } from './game-element.js';
+import { setOwnValue } from '../../utils/own-key.js';
 
 export function concealRefsForSeat<T>(value: T, game: Game, position: number): T {
   if (value === null || typeof value !== 'object') return value;
@@ -12,8 +13,7 @@ export function concealRefsForSeat<T>(value: T, game: Game, position: number): T
     const next = concealRefsForSeat(entry, game, position);
     if (next === entry) continue;
     copy ??= (Array.isArray(value) ? [...value] : { ...value }) as Record<string, unknown>;
-    // defineProperty, so a `__proto__` key stays an own entry (#761).
-    Object.defineProperty(copy, key, { value: next, writable: true, enumerable: true, configurable: true });
+    setOwnValue(copy, key, next);
   }
   return (copy ?? value) as T;
 }

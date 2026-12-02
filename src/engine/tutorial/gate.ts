@@ -1,6 +1,7 @@
 import type { Game } from '../element/game.js';
 import type { SelectionMatcher, TutorialGate, TutorialGateAllowList, TutorialStep, TutorialStepView } from './types.js';
 import { evaluateConditionWithTrace } from '../action/action.js';
+import { setOwnValue } from '../../utils/own-key.js';
 
 // Ref precedence (id, then notation, then name) must mirror matchesRef in useBoardInteraction.
 function selectionMatchesValue(matcher: SelectionMatcher, value: unknown): boolean {
@@ -47,7 +48,7 @@ export function getGateReasonForValue(
     return null;
   }
 
-  if (gate.selections && selectionName in gate.selections) {
+  if (gate.selections && Object.hasOwn(gate.selections, selectionName)) {
     const matcher = gate.selections[selectionName];
     if (selectionMatchesValue(matcher, value)) return null;
     return `Tutorial step requires a specific ${selectionName}: ${JSON.stringify(matcher)}`;
@@ -73,7 +74,7 @@ export function getActionLevelDisabledReasons(
       const failingLabel = details.find(d => !d.passed)?.label
         ?? 'tutorial gate condition not met';
       for (const actionName of availableActionNames) {
-        result[actionName] = `Tutorial step blocked: "${failingLabel}"`;
+        setOwnValue(result, actionName, `Tutorial step blocked: "${failingLabel}"`);
       }
     }
     return result;
@@ -81,7 +82,7 @@ export function getActionLevelDisabledReasons(
 
   for (const actionName of availableActionNames) {
     if (actionName !== gate.action) {
-      result[actionName] = `Tutorial step requires using the "${gate.action}" action`;
+      setOwnValue(result, actionName, `Tutorial step requires using the "${gate.action}" action`);
     }
   }
 

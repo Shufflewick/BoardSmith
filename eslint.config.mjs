@@ -1,6 +1,15 @@
 import parser from '@typescript-eslint/parser';
 import plugin from '@typescript-eslint/eslint-plugin';
 
+const ownKeyMessage =
+  'A name like "toString" or "constructor" is found on every object\'s prototype, so this finds the built-in for a key the ' +
+  'record does not hold, and a write through it lands on an object every game shares (#1900). Use ownValue or setOwnValue ' +
+  'from src/utils/own-key.ts, or Object.hasOwn.';
+const ownKeyRules = [
+  { selector: "BinaryExpression[operator='in'][left.type!='Literal'][left.type!='PrivateIdentifier']", message: ownKeyMessage },
+  { selector: "AssignmentExpression[operator='??='][left.computed=true][left.property.type!='Literal']", message: ownKeyMessage },
+];
+
 export default [
   // Global ignores (must be a separate config object)
   {
@@ -30,9 +39,15 @@ export default [
     },
   },
   {
+    files: ['src/engine/**/*.ts', 'src/session/**/*.ts', 'src/runtime/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...ownKeyRules],
+    },
+  },
+  {
     files: ['src/engine/element/**/*.ts', 'src/engine/player/**/*.ts'],
     rules: {
-      'no-restricted-syntax': ['error', {
+      'no-restricted-syntax': ['error', ...ownKeyRules, {
         selector: 'PropertyDefinition[value=null][declare=false]:not([key.type="PrivateIdentifier"])',
         message:
           'A class field with no initializer exists on a new element only when its compiler defines class fields, and Vite compiles ' +

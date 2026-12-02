@@ -41,6 +41,7 @@ import { textRuleErrors } from './text-rules.js';
 import { actingFor } from '../element/state-version.js';
 import { reusedCandidates } from './choice-cache.js';
 import { resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
+import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 export { Action };
 
@@ -343,13 +344,13 @@ export class ActionExecutor {
     const before: Record<string, unknown> = { ...nonPicks };
 
     for (const selection of action.selections) {
-      const value = args[selection.name];
+      const value = ownValue(args, selection.name);
       if (value === null) delete resolved[selection.name];
       if (value === undefined || value === null) continue;
       const pick = this.resolveOne(selection, value, player, resolved, game);
       checkPick?.(selection, pick, { ...before });
-      resolved[selection.name] = pick;
-      before[selection.name] = pick;
+      setOwnValue(resolved, selection.name, pick);
+      setOwnValue(before, selection.name, pick);
     }
 
     return resolved;
@@ -361,14 +362,14 @@ export class ActionExecutor {
     // Bare numbers are never coerced: an undeclared arg that collides with an element id must stay a number.
     for (const [key, value] of Object.entries(args)) {
       if (selectionNames.has(key)) continue;
-      resolved[key] = value;
+      setOwnValue(resolved, key, value);
       if (!isSerializedElement(value)) continue;
 
       // The class must match too, or a wrong-class element reaches the handler; left unresolved, it fails loudly downstream.
       const serialized = value as { id: number; className: string };
       const element = game.getElementById(serialized.id);
       if (element && element.constructor.name === serialized.className) {
-        resolved[key] = element;
+        setOwnValue(resolved, key, element);
       } else if (element) {
         devWarn(
           `followup-arg-class-mismatch:${key}`,
@@ -505,20 +506,21 @@ export class ActionExecutor {
 
     if (choiceSel.filterBy) {
       const { key, selectionName } = choiceSel.filterBy;
-      const previousValue = context.args[selectionName];
+      const previousValue = ownValue(context.args, selectionName);
 
       if (previousValue !== undefined) {
         let filterValue: unknown;
         if (typeof previousValue === 'object' && previousValue !== null) {
           const prevObj = previousValue as Record<string, unknown>;
-          filterValue = prevObj[key] !== undefined ? prevObj[key] : prevObj['id'];
+          const own = ownValue(prevObj, key);
+          filterValue = own !== undefined ? own : prevObj['id'];
         } else {
           filterValue = previousValue;
         }
 
         choices = choices.filter((choice) => {
           if (typeof choice === 'object' && choice !== null) {
-            return (choice as Record<string, unknown>)[key] === filterValue;
+            return ownValue(choice as Record<string, unknown>, key) === filterValue;
           }
           return choice === filterValue;
         });
@@ -888,14 +890,14 @@ export class ActionExecutor {
     }
 
     for (const selection of action.selections) {
-      const value = args[selection.name];
+      const value = ownValue(args, selection.name);
       if (value === undefined || value === null) {
         if (!selection.optional) return { error: `Missing required selection: ${selection.name}` };
         continue;
       }
       const pick = this.checkPick(action, selection, value, player, resolved);
       if ('error' in pick) return pick;
-      resolved[selection.name] = pick.value;
+      setOwnValue(resolved, selection.name, pick.value);
     }
 
     const error = this.checkActionValidate(action, { game: this.game, player, args: resolved });
@@ -980,7 +982,7 @@ export class ActionExecutor {
     }
     while (pendingState.currentSelectionIndex < target) {
       const selection = action.selections[pendingState.currentSelectionIndex];
-      const step = this.processSelectionStep(action, player, pendingState, selection.name, submitted[selection.name]);
+      const step = this.processSelectionStep(action, player, pendingState, selection.name, ownValue(submitted, selection.name));
       if (step.error !== undefined) return { error: step.error, rulesError: step.rulesError };
     }
     return undefined;
@@ -1252,7 +1254,7 @@ export class ActionExecutor {
 
     const pick = this.checkPick(action, selection, value, player, this.resolveArgs(action, pendingState.collectedArgs, player));
     if ('error' in pick) return { success: false, error: pick.error };
-    pendingState.collectedArgs[selectionName] = pick.value;
+    setOwnValue(pendingState.collectedArgs, selectionName, pick.value);
     pendingState.currentSelectionIndex++;
 
     return { success: true };
@@ -1322,7 +1324,7 @@ export class ActionExecutor {
   ): string | null {
     for (const selection of action.selections) {
       if (!pendingState.stalePicks?.includes(selection.name)) continue;
-      const result = this.validateSelection(selection, args[selection.name], player, args, action.name);
+      const result = this.validateSelection(selection, ownValue(args, selection.name), player, args, action.name);
       if (!result.valid) return result.errors.join('; ');
     }
     return null;

@@ -165,9 +165,9 @@ export function dueSeatOffers(
 ): DueSeatOffer[] {
   return dueSeats(flowState).map((seat) => {
     const refused = game.getDisabledActions(seat);
-    const enabled = availableActionsForSeat(flowState, seat).filter((name) => !(name in refused));
+    const enabled = availableActionsForSeat(flowState, seat).filter((name) => !Object.hasOwn(refused, name));
     const followUp = followUpForSeat(flowState, seat)?.action;
-    return { seat, enabled, refused, canMove: enabled.length > 0 || (followUp !== undefined && !(followUp in refused)) };
+    return { seat, enabled, refused, canMove: enabled.length > 0 || (followUp !== undefined && !Object.hasOwn(refused, followUp)) };
   });
 }
 

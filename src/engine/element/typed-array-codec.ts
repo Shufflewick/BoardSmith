@@ -153,7 +153,7 @@ function base64ToBytes(text: string, describe: () => string): Uint8Array {
 }
 
 export function isEncodableTypedArray(value: object): boolean {
-  return ArrayBuffer.isView(value) && value.constructor.name in CODECS;
+  return ArrayBuffer.isView(value) && Object.hasOwn(CODECS, value.constructor.name);
 }
 
 export function encodeTypedArray(value: ArrayBufferView, path: string): SerializedTypedArray {

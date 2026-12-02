@@ -10,6 +10,7 @@ import type { GameRunner } from '../runtime/index.js';
 import type { HistoryEntry, SerializedSeatUndo } from '../engine/action/types.js';
 import type { PlayerGameState, ActionMetadata, SerializedFlowDebugInfo, SeatPendingAction } from './types.js';
 import type { ElementJSON } from '../engine/index.js';
+import { ownValue, setOwnValue } from '../utils/own-key.js';
 
 export { buildActionMetadata } from '../engine/element/action-metadata.js';
 
@@ -126,7 +127,9 @@ export function offerFollowUp(game: Game, flowState: FlowState | undefined, seat
   if (owned.args !== undefined) followUp.args = owned.args;
   const player = game.getPlayer(seat);
   const display = { ...owned.display };
-  for (const [name, label] of Object.entries(player ? elementArgLabels(game, player, followUp) : {})) display[name] ??= label;
+  for (const [name, label] of Object.entries(player ? elementArgLabels(game, player, followUp) : {})) {
+    if (ownValue(display, name) == null) setOwnValue(display, name, label);
+  }
   if (Object.keys(display).length > 0) followUp.display = display;
   const metadata = player ? buildSingleActionMetadata(game, player, followUp.action, followUp.args) : undefined;
   return { ...followUp, metadata };
@@ -391,7 +394,7 @@ export function buildPlayerState(
       actionMetadata = buildActionMetadata(runner.game, player, availableActions);
       reconciledAvailableActions = Object.keys(actionMetadata);
 
-      const dropped = availableActions.filter((a) => !(a in actionMetadata!));
+      const dropped = availableActions.filter((a) => !Object.hasOwn(actionMetadata!, a));
       if (dropped.length > 0) {
         if (reconciledAvailableActions.length === 0 && isMyTurn) {
           devWarn(

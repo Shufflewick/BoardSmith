@@ -810,7 +810,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       const executor = this.game.getActionExecutor();
       const sent = executor.picksOf(actionDef, args);
       argsToSerialize = resolved
-        ? Object.fromEntries(Object.keys(sent).filter((name) => name in resolved).map((name) => [name, resolved[name]]))
+        ? Object.fromEntries(Object.keys(sent).filter((name) => Object.hasOwn(resolved, name)).map((name) => [name, resolved[name]]))
         : executor.resolveArgs(actionDef, sent, player);
     }
 

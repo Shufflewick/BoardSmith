@@ -31,6 +31,7 @@ import type {
 } from './types.js';
 import { flowChildCount, resolveFlowChild, SWITCH_DEFAULT_KEY } from './flow-navigation.js';
 import { resolveWatchSeconds, timedStepFields } from './timed-step.js';
+import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 interface StepResult {
   awaitingInput: boolean;
@@ -91,7 +92,7 @@ function encodeFlowValue(value: unknown): unknown {
   }
   const result: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value)) {
-    result[key] = encodeFlowValue(entry);
+    setOwnValue(result, key, encodeFlowValue(entry));
   }
   return result;
 }
@@ -140,7 +141,7 @@ function relinkFlowValue(
   }
   const result: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value)) {
-    result[key] = relinkFlowValue(entry, game, idRemap, kind, path === undefined ? key : `${path}.${key}`);
+    setOwnValue(result, key, relinkFlowValue(entry, game, idRemap, kind, path === undefined ? key : `${path}.${key}`));
   }
   return result;
 }
@@ -155,10 +156,10 @@ function createContext<G extends Game>(
     player,
     variables,
     set: (name: string, value: unknown) => {
-      variables[name] = value;
+      setOwnValue(variables, name, value);
     },
     get: <T = unknown>(name: string): T | undefined => {
-      if (!(name in variables)) {
+      if (!Object.hasOwn(variables, name)) {
         devWarn(
           `flow-get-unset:${name}`,
           `ctx.get('${name}') read a flow variable that was never set.\n` +
@@ -169,7 +170,7 @@ function createContext<G extends Game>(
           `    - Initialization: setVar('${name}', <initial>) before reading it (e.g. in flow setup).`
         );
       }
-      return variables[name] as T | undefined;
+      return ownValue(variables, name) as T | undefined;
     },
   };
 }
@@ -1513,7 +1514,7 @@ export class FlowEngine<G extends Game = Game> {
       return { awaitingInput: false };
     }
 
-    this.variables[config.as] = items[itemIndex];
+    setOwnValue(this.variables, config.as, items[itemIndex]);
 
     this.stack.push({ node: config.do, index: 0, completed: false });
     frame.data = { ...frame.data, itemIndex: itemIndex + 1 };

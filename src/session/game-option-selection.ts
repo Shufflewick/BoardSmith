@@ -3,6 +3,7 @@ import { ENGINE_OWNED_GAME_OPTION_KEYS } from '../engine/element/game.js';
 import { PERSIST_KEY } from '../persistence/persistence.js';
 import type { GameOptionDefinition, NumberOption, SelectOption } from '../types/protocol.js';
 import type { GamePreset } from './types.js';
+import { ownValue, setOwnValue } from '../utils/own-key.js';
 
 /**
  * Every option name a player's selection may not use: each `GameOptions`
@@ -277,14 +278,9 @@ function select(
   for (const [name, value] of Object.entries(raw)) {
     if (value === undefined) continue;
     const def = choosable(declared, name, designer);
-    defineOption(selection, name, coerce(name, def, value));
+    setOwnValue(selection, name, coerce(name, def, value));
   }
   return fillGameOptionDefaults(declared, selection) as GameOptionSelection;
-}
-
-// Defined, never assigned: assigning "__proto__" would set the prototype instead of a key.
-function defineOption(options: Record<string, unknown>, name: string, value: unknown): void {
-  Object.defineProperty(options, name, { value, enumerable: true, writable: true, configurable: true });
 }
 
 export function fillGameOptionDefaults<O extends Record<string, unknown>>(
@@ -293,7 +289,7 @@ export function fillGameOptionDefaults<O extends Record<string, unknown>>(
 ): O {
   const filled: Record<string, unknown> = { ...options };
   for (const [name, def] of Object.entries(declared ?? {})) {
-    if (filled[name] === undefined) defineOption(filled, name, coerce(name, def, def.default));
+    if (ownValue(filled, name) === undefined) setOwnValue(filled, name, coerce(name, def, def.default));
   }
   return filled as O;
 }
@@ -309,7 +305,7 @@ function choosable(
     );
   }
   // Own keys only: raw is client JSON, and names like "constructor" are found on every prototype.
-  const def = declared !== undefined && Object.hasOwn(declared, name) ? declared[name] : undefined;
+  const def = declared === undefined ? undefined : ownValue(declared, name);
   if (!def) {
     const known = Object.keys(declared ?? {});
     throw new GameOptionSelectionError(
@@ -360,7 +356,7 @@ export function parseGameOptionList(list: unknown): Record<string, GameOptionDef
           `set it to true or leave it out.`,
       );
     }
-    defineOption(declared, id, def);
+    setOwnValue<unknown, unknown>(declared, id, def);
   });
   assertDeclarableGameOptions(declared);
   return deepFreeze(declared) as Record<string, GameOptionDefinition>;

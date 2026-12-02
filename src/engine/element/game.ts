@@ -105,6 +105,7 @@ import { PersistentMap } from './persistent-map.js';
 import { PERSIST_KEY, PERSIST_PRIVATE_KEY } from '../../persistence/persistence.js';
 import { ENGINE_OWNED_GAME_FIELDS, describeEngineFieldShadow } from './engine-owned-fields.js';
 import { DEFAULT_COLOR_PALETTE, DEFAULT_COLOR_LABELS, seatDisplayName } from './seat-defaults.js';
+import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 export const PARTITION_ROOT_RULE =
   'a partition root must be a direct child of the game. A world stores and wakes every ' +
@@ -1949,7 +1950,7 @@ export class Game<
         () => (name === followUp || this._actionExecutor.isActionAvailable(action, player) ? this.getActionRefusalReason(action, player) : null),
         (error) => error.message.split('\n')[0],
       );
-      if (reason) reasons[name] = reason;
+      if (reason) setOwnValue(reasons, name, reason);
     }
     return reasons;
   }
@@ -1992,7 +1993,7 @@ export class Game<
    * the disabled rule, which may read what only that condition makes safe.
    */
   getActionRefusalReason(action: ActionDefinition, player: P): string | null {
-    return getActionLevelDisabledReasons(this, player.seat, [action.name])[action.name]
+    return ownValue(getActionLevelDisabledReasons(this, player.seat, [action.name]), action.name)
       ?? this.getActionDisabledReason(action, player);
   }
 
@@ -4000,7 +4001,7 @@ export class Game<
     }
 
     // Removed after playerView so no hook can put the host's persistence commit back into a view (#527).
-    if (PERSIST_KEY in view.attributes || PERSIST_PRIVATE_KEY in view.attributes) {
+    if (Object.hasOwn(view.attributes, PERSIST_KEY) || Object.hasOwn(view.attributes, PERSIST_PRIVATE_KEY)) {
       const { [PERSIST_KEY]: _public, [PERSIST_PRIVATE_KEY]: _sealed, ...attributes } = view.attributes;
       view.attributes = attributes;
     }

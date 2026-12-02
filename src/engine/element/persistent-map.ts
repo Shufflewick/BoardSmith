@@ -1,5 +1,6 @@
 import type { Game } from './game.js';
 import { ACTION_TEMP_KEY } from '../action/helpers.js';
+import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 export const ENGINE_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   'playerCount',
@@ -33,17 +34,15 @@ export class PersistentMap<K extends string, V> implements Map<K, V> {
         `persistentMap("${key}") is refused: "${key}" is a setting the engine keeps for itself. Pick another name for this map.`,
       );
     }
-    if (!(key in game.settings)) {
-      game.settings[key] = {};
-    }
+    if (!Object.hasOwn(game.settings, key)) setOwnValue(game.settings, key, {});
   }
 
   #getData(): Record<string, V> {
-    return (this.#game.settings[this.#key] as Record<string, V>) ?? {};
+    return (ownValue(this.#game.settings, this.#key) as Record<string, V> | undefined) ?? {};
   }
 
   #setData(data: Record<string, V>): void {
-    this.#game.settings[this.#key] = data;
+    setOwnValue(this.#game.settings, this.#key, data);
   }
 
   #toMap(): Map<K, V> {
@@ -58,16 +57,12 @@ export class PersistentMap<K extends string, V> implements Map<K, V> {
 
   get(key: K): V | undefined {
     const data = this.#getData();
-    return Object.hasOwn(data, key) ? data[key] : undefined;
+    return ownValue(data, key);
   }
 
   set(key: K, value: V): this {
     const data = this.#getData();
-    if (key === '__proto__') {
-      Object.defineProperty(data, key, { value, writable: true, enumerable: true, configurable: true });
-    } else {
-      data[key] = value;
-    }
+    setOwnValue(data, key, value);
     this.#setData(data);
     return this;
   }
