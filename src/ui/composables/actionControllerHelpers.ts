@@ -9,7 +9,7 @@ import type { ActionStateSnapshot, EnrichedActionMetadata, ChoiceWithRefs, Eleme
 import { choiceValueKey, findMatchingChoice, labelOfValue, valuesEqual } from '../../engine/action/choice-matching.js';
 import { numberRuleErrors } from '../../engine/action/number-rules.js';
 import { textPickRefusal } from '../../engine/action/text-rules.js';
-import type { MultiSelectBounds } from '../../types/protocol.js';
+import type { MultiSelectBounds, OrderedListBounds } from '../../types/protocol.js';
 
 // ============================================
 // MultiSelect Resolution (Pit of Success — single source of truth)
@@ -99,7 +99,7 @@ export function resolveMultiSelectConfig(
 export function resolveOrderedListConfig(
   selection: EnrichedPickMetadata,
   pickSnapshot?: PickSnapshot
-): { min: number; max?: number } | undefined {
+): OrderedListBounds | undefined {
   if (pickSnapshot?.orderedList) return pickSnapshot.orderedList;
   return selection.orderedList;
 }
@@ -118,7 +118,7 @@ export function resolvePickCounts(
   pickSnapshots?: Map<string, PickSnapshot>
 ): {
   multiSelect?: MultiSelectBounds;
-  orderedList?: { min: number; max?: number };
+  orderedList?: OrderedListBounds;
 } {
   if (!selection) return {};
   // The snapshot LOOKUP is in here too, and not at the two call sites, because

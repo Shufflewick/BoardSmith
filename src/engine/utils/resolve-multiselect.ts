@@ -28,13 +28,13 @@
  *    boundary should let it surface.
  */
 import type { ActionContext, Selection } from '../index.js';
-import type { MultiSelectBounds } from '../../types/protocol.js';
+import type { MultiSelectBounds, OrderedListBounds } from '../../types/protocol.js';
 
 /**
  * A resolved count config (`number | { min?, max? }`) as `{ min, max? }`, with
  * `max` absent when unbounded. The one place both resolvers decide that.
  */
-function boundsOf(resolved: unknown, selection: Selection, option: string): { min: number; max?: number } {
+function boundsOf(resolved: unknown, selection: Selection, option: string): OrderedListBounds {
   if (resolved === undefined) {
     throw new Error(
       `Selection "${selection.name}": its ${option} function returned undefined. A declared ${option} ` +
@@ -60,7 +60,7 @@ function boundsOf(resolved: unknown, selection: Selection, option: string): { mi
 export function resolveOrderedList(
   selection: Selection,
   ctx: ActionContext,
-): { min: number; max?: number } | undefined {
+): OrderedListBounds | undefined {
   const orderedList = (selection as { orderedList?: unknown }).orderedList;
 
   if (orderedList === undefined) return undefined;

@@ -22,7 +22,7 @@
  */
 import { availableActionsForSeat, type ActionDefinition, type Game, type GameOptions } from '../../engine/index.js';
 import { buildActionMetadata } from '../../engine/element/action-metadata.js';
-import type { ActionMetadata } from '../../types/protocol.js';
+import type { ActionMetadata, MultiSelectBounds, OrderedListBounds } from '../../types/protocol.js';
 import { buildActionMenu, levelButtons } from '../../ui/components/auto-ui/action-menu.js';
 import { simulateRandomGames } from '../../testing/random-simulation.js';
 import { noSeatHasEnabledAction } from '../../sim/play-game.js';
@@ -533,14 +533,14 @@ function drawAnswer(pick: OfferedPick, candidates: unknown[], rng: SeededRandom)
 }
 
 /** An ordered list: entries drawn with replacement, as many as its bounds allow. */
-function drawSequence(bounds: { min: number; max?: number }, candidates: unknown[], rng: SeededRandom): unknown[] | undefined {
+function drawSequence(bounds: OrderedListBounds, candidates: unknown[], rng: SeededRandom): unknown[] | undefined {
   if (candidates.length === 0) return bounds.min <= 0 ? [] : undefined;
   const max = bounds.max ?? Math.max(bounds.min, candidates.length);
   return Array.from({ length: bounds.min + rng.nextInt(max - bounds.min + 1) }, () => rng.pick(candidates));
 }
 
 /** A multi-select: distinct candidates, as many as its bounds and the candidates allow. */
-function drawSet(bounds: { min: number; max?: number }, candidates: unknown[], rng: SeededRandom): unknown[] | undefined {
+function drawSet(bounds: MultiSelectBounds, candidates: unknown[], rng: SeededRandom): unknown[] | undefined {
   if (candidates.length < bounds.min) return undefined;
   const max = Math.min(bounds.max ?? candidates.length, candidates.length);
   return rng.shuffle(candidates).slice(0, bounds.min + rng.nextInt(max - bounds.min + 1));

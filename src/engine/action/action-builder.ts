@@ -1,6 +1,6 @@
 import type { GameElement } from '../element/game-element.js';
 import type { Game } from '../element/game.js';
-import type { ElementRef } from '../../types/protocol.js';
+import type { ElementRef, PickFilter } from '../../types/protocol.js';
 import type { SubjectBinding, SubjectType } from './subject-type.js';
 import type {
   ActionDefinition,
@@ -14,7 +14,6 @@ import type {
   TextSelection,
   NumberSelection,
   ChoiceBoardRefs,
-  DependentFilter,
   MultiSelectConfig,
   OrderedListConfig,
   ConditionConfig,
@@ -137,7 +136,7 @@ export function answersWithList(selection: Selection): boolean {
  * a source that answers with a list has no meaning there. Refused where the
  * action is declared; `dependsOn` is how a pick reads a list.
  */
-function assertFiltersByOneValue(action: string, name: string, declared: readonly Selection[], filterBy: DependentFilter | undefined): void {
+function assertFiltersByOneValue(action: string, name: string, declared: readonly Selection[], filterBy: PickFilter | undefined): void {
   if (filterBy === undefined) return;
   const source = declared.find((selection) => selection.name === filterBy.selectionName);
   if (source === undefined || !answersWithList(source)) return;
@@ -199,7 +198,7 @@ type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, 
   /** Get board element references for highlighting (source/target) */
   boardRefs?: (choice: ChoiceValue<T>, context: PickContext<G, A>) => ChoiceBoardRefs;
   /** Keep the choices whose `key` equals an earlier pick's value; that pick must answer with one value, not a list. */
-  filterBy?: DependentFilter;
+  filterBy?: PickFilter;
   /**
    * Name of a previous selection this choice depends on.
    * When specified, choices are computed for each possible value of the
