@@ -41,8 +41,8 @@ const citesAnything = (text) => {
 };
 const DIVIDER_LINE = /([-=*#~_─━═])\1{3,}/;
 const QUOTED_COLOUR = /(['"`])#(?:\d{3}|\d{6}|\d{8})\1/g;
-// "Guards #1" is a label; a ticket number here has two digits or more.
-const citesTicket = (text) => /(?<!&)#\d{2,}\b/.test(text.replace(QUOTED_COLOUR, ''));
+const QUOTED_LABEL = /"[A-Za-z]+ #\d+"/g;
+const citesTicket = (text) => /(?<!&)#\d+\b/.test(text.replace(QUOTED_COLOUR, '').replace(QUOTED_LABEL, ''));
 
 // Scanning only between the syntax tree's nodes means text in a string, template or regex is never a comment.
 function scriptComments(path, text) {
@@ -274,11 +274,11 @@ const findings = scanned.flatMap((path) => {
 
 describe('citesTicket', () => {
   it('finds a ticket number however it is written', () => {
-    for (const text of ['/** Fixed in (#1897). */', '/** See `#1897`. */', '/** ShufflewickPub#423 */', "/** '#12' */"]) expect(citesTicket(text), text).toBe(true);
+    for (const text of ['/** Fixed in (#1897). */', '/** The private half (#3). */', '/** See `#1897`. */', '/** ShufflewickPub#423 */', "/** '#12' */"]) expect(citesTicket(text), text).toBe(true);
   });
 
-  it('leaves a colour, an HTML entity and a one-digit label alone', () => {
-    for (const text of ["/** Defaults to '#333'. */", '/** `#000000` or `#e74c3c` */', '/** &#123; */', '/** Shown as "Guards #1", "Guards #2". */']) expect(citesTicket(text), text).toBe(false);
+  it('leaves a colour, an HTML entity and a quoted label alone', () => {
+    for (const text of ["/** Defaults to '#333'. */", '/** `#000000` or `#e74c3c` */', '/** &#123; */', '/** Shown as "Guards #1" up to "Guards #10". */']) expect(citesTicket(text), text).toBe(false);
   });
 });
 

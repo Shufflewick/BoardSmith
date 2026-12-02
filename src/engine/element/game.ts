@@ -317,6 +317,7 @@ export function animationFloorOf(state: unknown): AnimationFloor {
  * `RestoreOnlyRootField` are derived from it.
  */
 function withoutRestoreOnlyFields(root: ReturnType<Game['toJSON']>) {
+  // Rebuilt, never `delete`d from: delete deoptimizes the shape on a per-seat, per-playout path.
   const { messagesEvicted: _evicted, messagesEvictedPublic: _public, messagesEvictedTo: _to, messagesShownFrom: _shownFrom, animationEventSeq: _seq, animationSeqBySeat: _seqBySeat, pile: _pile, ...seatView } = root;
   return seatView;
 }
