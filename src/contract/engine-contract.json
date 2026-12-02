@@ -1,6 +1,6 @@
 {
-  "revision": 587,
-  "surfaceHash": "38c2b6932610427a",
+  "revision": 588,
+  "surfaceHash": "fb54157a7f5cdfb8",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -4639,6 +4639,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "Pick-level repeating selections are removed: chooseFrom, chooseElement and chooseElements no longer take repeat or repeatUntil, PendingActionState has no repeating field, pick metadata has no repeat, and a selectionStep result no longer carries done, nextChoices or warnings (#1878)."
+    },
+    {
+      "revision": 588,
+      "date": "2026-12-02",
+      "surfaceHash": "fb54157a7f5cdfb8",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "Space onEnter and onExit handlers are removed: Space has no onEnter, onExit or triggerEvent, ElementEventHandler is no longer exported, and a restore no longer captures or rebinds handlers (#1879)."
     }
   ]
 }
