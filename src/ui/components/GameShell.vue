@@ -595,7 +595,7 @@ const tableSeat = useTableSeat({
   cancelPendingAction: async (player) => {
     toastRefusal(await platformRequest('cancel_action', { player }), 'Could not cancel the action.');
   },
-  // Phase 3: Repeating selections - processed step by step on server
+  // Picks the server takes step by step (onSelect picks, follow-ups)
   pickStep: async (player, selectionName, value, actionName, initialArgs) =>
     hostResult<PickStepResponse>(await platformRequest('selection_step', {
       player, selectionName, value, actionName, initialArgs,

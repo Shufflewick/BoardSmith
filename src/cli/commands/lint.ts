@@ -122,14 +122,6 @@ const lintRules = (elementClasses: string[]) => ({
     negativePattern: /maxIterations/,
   },
 
-  // Cost in onEach callback
-  'cost-in-oneach': {
-    pattern: /onEach\s*:\s*[^,}]*(?:useAction|spendAction|payAction|deductAction)/g,
-    severity: 'warning' as const,
-    message: 'Action cost in onEach callback - cost will be charged per item selected',
-    suggestion: 'Move action costs to the execute() block to charge once per action',
-  },
-
   // Element reference on player
   'player-element-ref': {
     pattern: new RegExp(String.raw`class\s+\w+Player[^{]*\{[^}]*:\s*(?:${['Card', 'Piece', 'Element', ...elementClasses].join('|')})(?:\s*\||\s*;|\s*=)`, 'g'),

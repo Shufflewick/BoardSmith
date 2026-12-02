@@ -18,7 +18,6 @@ import {
   type ActionCheckpoint,
   type ActionCheckpointWindow,
   type PendingActionState,
-  type ActionDefinition,
   type CheckpointPolicy,
   type UndoPolicy,
 } from '../engine/index.js';
@@ -479,7 +478,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * Called from `captureCheckpoint()` rather than directly from
    * `performAction`/`executeCollectedAction`: an execute() node immediately
    * following an action-step frequently runs INSIDE the completion of the
-   * NEXT flow step, which for the multi-step / repeating-selection funnel
+   * NEXT flow step, which for the multi-step funnel
    * (`PendingActionManager`) happens via `continueFlowAfterPendingAction` -- called AFTER
    * `executeCollectedAction` already pushed to history. `captureCheckpoint()`
    * is the one chokepoint the executor already calls, via `getSnapshot()`,
@@ -919,9 +918,9 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     // refs are the positions the action acts on, and only from picks the
     // action's checks accepted, since encoding reads its choice callbacks
     // (#1128): the executor hands over the args its one check accepted.
-    const checkedOnCopy = this.checkOnCopy(actionName, playerObj, args);
-    if ('success' in checkedOnCopy) return checkedOnCopy;
-    const history = this.historyRecorder(actionName, playerObj, args, checkedOnCopy.entry);
+    const unencodable = this.unencodableRefusal(actionName, playerObj, args);
+    if (unencodable) return unencodable;
+    const history = this.historyRecorder(actionName, playerObj, args);
 
     this.ensureHeadCheckpoint();
     // A move refused before any action ran leaves the last move's result in place, so only a new one is this move's.
@@ -960,8 +959,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       // Read before the rollback, which restores a flow with no last action.
       const last = this.game.getLastActionResult();
       const failed = last === earlier ? undefined : last;
-      // #44: a clean refusal mutated nothing, but a THROW out of execute(), or
-      // a repeating selection refused after onEach ran for some picks (#325),
+      // #44: a clean refusal mutated nothing, but a THROW out of execute()
       // may have applied part of its changes before it stopped — leaving the tree
       // half-moved while the player is told nothing happened, and persisting
       // that disagreement at the next snapshot. Undo it.
@@ -993,26 +991,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * What only a check on a copy of the game can settle before the move: the
-   * history entry of a repeating action the copy accepts, since its picks
-   * change the game while they are checked (#1101), and the refusal of picks
-   * that cannot be encoded as sent and that the game does not take (#1070).
-   * No entry for any other submission, which costs no extra check.
-   */
-  private checkOnCopy(
-    actionName: string,
-    player: Player,
-    args: Record<string, unknown>
-  ): ActionExecutionResult | { entry: SerializedAction | undefined } {
-    const action = this.game.getAction(actionName);
-    const repeating = action !== undefined && this.game.getActionExecutor().hasRepeatingSelections(action);
-    const unencodable = this.unencodableRefusal(actionName, player, action, args);
-    if (!repeating && !unencodable) return { entry: undefined };
-    if (!acceptsSubmission(this.game, actionName, player.seat, args)) return unencodable ?? { entry: undefined };
-    return { entry: repeating ? this.serializeForHistory(actionName, player, args) : undefined };
-  }
-
-  /**
    * The refusal of a submission the game does not take whose picks cannot be
    * encoded at all: that is the caller's bad input (#1070). Its picks are
    * encoded as sent, so no game callback runs on them.
@@ -1020,26 +998,26 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   private unencodableRefusal(
     actionName: string,
     player: Player,
-    action: ActionDefinition | undefined,
     args: Record<string, unknown>
   ): ActionExecutionResult | undefined {
+    const action = this.game.getAction(actionName);
     try {
       serializeAction(actionName, player, action ? this.game.getActionExecutor().picksOf(action, args) : args, this.game);
       return undefined;
     } catch (error) {
       if (!(error instanceof Error)) throw error;
+      if (acceptsSubmission(this.game, actionName, player.seat, args)) return undefined;
       return { success: false, error: error.message, errorCode: ErrorCode.INVALID_PICK };
     }
   }
 
   /**
-   * A move's history entry: `entry` when it is already known, or else encoded
-   * by `onAccepted` from the args the action's checks accepted, with `failure`
-   * the error it threw when they cannot be encoded.
+   * A move's history entry, encoded by `onAccepted` from the args the action's
+   * checks accepted, with `failure` the error it threw when they cannot be encoded.
    */
-  private historyRecorder(actionName: string, player: Player, args: Record<string, unknown>, entry: SerializedAction | undefined) {
+  private historyRecorder(actionName: string, player: Player, args: Record<string, unknown>) {
     const history = {
-      entry,
+      entry: undefined as SerializedAction | undefined,
       failure: undefined as unknown,
       onAccepted: (resolved: Record<string, unknown>): void => {
         try {
@@ -1053,18 +1031,10 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return history;
   }
 
-  /**
-   * The history entry of an action that ran. Only a repeating action, checked
-   * on a copy first, can run without one: when the copy refused what the game
-   * then took.
-   */
+  /** The history entry of an action that ran, which its accepted checks encoded. */
   private recorded(actionName: string, serializedAction: SerializedAction | undefined): SerializedAction {
     if (!serializedAction) {
-      throw new Error(
-        `Action '${actionName}' ran, but the same picks were refused when they were checked on a copy of the game, ` +
-          `so the move has no history entry. Its rules read something the game's state does not hold, such as a ` +
-          `module-level variable or which game object they were handed: keep everything they read in the game's state.`,
-      );
+      throw new Error(`Action '${actionName}' ran without its checks accepting its picks, so the move has no history entry.`);
     }
     return serializedAction;
   }
@@ -1078,7 +1048,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * the action's checks already resolved and accepted. This is the single place the
    * `actionHistory` entry shape is produced, shared by:
    *   - `performAction` (single-step actions), and
-   *   - `executeCollectedAction` (multi-step / repeating-selection actions).
+   *   - `executeCollectedAction` (multi-step actions).
    * Keeping both paths on this one helper guarantees every `actionHistory` entry
    * is identical in shape regardless of how the action was driven, so replay,
    * undo, and bot history treat them the same.
@@ -1245,7 +1215,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    *   its condition checked first, so letting it complete would record a move
    *   that is not legal where it is recorded.
    * - When the condition already failed right after the seat's own previous
-   *   pick (a repeat's `onEach` spent what the condition counts), the pick is
+   *   pick (its `onSelect` spent what the condition counts), the pick is
    *   not refused: its picks are part of the action, and the condition was
    *   checked before they ran.
    *
@@ -1319,7 +1289,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * The seat's own non-repeating picks of `pending` that a whole submission
+   * The seat's own picks of `pending` that a whole submission
    * would take now. A pick a held follow-up answered is the engine's and is
    * left out.
    */
@@ -1332,7 +1302,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return action.selections
       .filter((selection) => args[selection.name] !== undefined
         && !Object.hasOwn(bound, selection.name)
-        && !executor.isRepeatingSelection(selection)
         && executor.validateSelection(selection, args[selection.name], player, args, action.name).valid)
       .map((selection) => selection.name);
   }
@@ -1457,22 +1426,12 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     }
 
     const executor = this.game.getActionExecutor();
-    const repeating = executor.isRepeatingSelection(selection);
-    let step: Omit<ReturnType<ActionExecutor['processRepeatingStep']>, 'error' | 'rulesError'> = { done: true };
-    if (repeating) {
-      const result = executor.processRepeatingStep(action, player, pendingState, value);
-      if (result.error) {
-        return { success: false as const, error: result.error, errorCode: pickFailureCode(result), nextChoices: result.nextChoices, partiallyApplied: result.partiallyApplied };
-      }
-      step = result;
-    } else {
-      const result = executor.processSelectionStep(action, player, pendingState, selectionName, value);
-      if (!result.success) return { success: false as const, error: result.error, errorCode: pickFailureCode(result), partiallyApplied: result.partiallyApplied };
-    }
+    const result = executor.processSelectionStep(action, player, pendingState, selectionName, value);
+    if (!result.success) return { success: false as const, error: result.error, errorCode: pickFailureCode(result), partiallyApplied: result.partiallyApplied };
 
-    const complete = step.done && executor.isPendingActionComplete(action, pendingState);
+    const complete = executor.isPendingActionComplete(action, pendingState);
     if (!complete) this.notePickTaken(pendingState, playerPosition);
-    return { success: true as const, complete, repeating, done: step.done, nextChoices: step.nextChoices, warnings: step.warnings };
+    return { success: true as const, complete };
   }
 
   /**

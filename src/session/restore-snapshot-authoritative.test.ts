@@ -3,14 +3,14 @@
  *
  * A host restores game state from its stored snapshot, NOT by replaying the
  * action history. Replay is unsound: selection-step / pending-completed
- * mutations (e.g. a Piece moved inside a repeating selection's onEach) are
+ * mutations (e.g. a Piece moved inside a pick's onSelect) are
  * recorded in neither command nor action history, so replaying an incomplete
  * actionHistory mis-positions the flow and loses those mutations.
  *
  * These run on the live session host: `SnapshotSessionHost.restore` takes back
  * the JSON round-trip of `durableState()` (a cold restart), and every op it then
  * runs rebuilds the game from that snapshot. They prove:
- *   1. A multi-step / repeating-selection action's pending mutations survive a
+ *   1. A multi-step action's pending mutations survive a
  *      save -> (JSON round-trip, simulating a cold restart) -> restore EXACTLY.
  *   2. The restored host rebuilds its game with GameRunner.fromSnapshot and
  *      NEVER GameRunner.replay.
@@ -42,10 +42,10 @@ import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import { succeeded } from './op-result.test-helper.js';
 import type { PlayerGameState } from './types.js';
 import type { TutorialDefinition } from '../engine/tutorial/types.js';
-// The test game is a repeating selection whose onEach moves pieces. The moves
+// The test game is a pick-by-pick action whose onSelect moves pieces. The moves
 // happen DURING the multi-step selection (not in execute), so they are exactly
 // the kind of "pending mutation" that action-history replay cannot reproduce.
-import { RepeatingCollectGame as CollectGame, Token } from './testing/fixtures/repeating-collect-fixture.js';
+import { PickCollectGame as CollectGame, Token } from './testing/fixtures/pick-collect-fixture.js';
 
 /** What a store hands back after a cold restart: a JSON round-trip of what the host persisted. */
 function coldStored(state: SnapshotHostState): SnapshotHostState {
@@ -80,12 +80,12 @@ async function buildPlayedSession() {
   await session.start();
 
   // Drive one full multi-step 'collect': pick p1, pick p2, then stop. The two
-  // picks move p1 and p2 into the hand via onEach before execute() runs.
-  const pick = (value: string) =>
-    session.send(1, { type: 'selectionStep', player: 1, selectionName: 'token', value, actionName: 'collect' });
-  expect((await pick('p1')).success).toBe(true);
-  expect((await pick('p2')).success).toBe(true);
-  const done = succeeded(await pick('stop'));
+  // picks move p1 and p2 into the hand via onSelect before execute() runs.
+  const pick = (selectionName: string, value: string) =>
+    session.send(1, { type: 'selectionStep', player: 1, selectionName, value, actionName: 'collect' });
+  expect((await pick('first', 'p1')).success).toBe(true);
+  expect((await pick('second', 'p2')).success).toBe(true);
+  const done = succeeded(await pick('done', 'stop'));
   expect(done.actionComplete).toBe(true);
 
   return { session, stored: coldStored(session.host.durableState()) };
@@ -113,7 +113,7 @@ describe('F42: a restored SnapshotSessionHost is snapshot-authoritative', () => 
     const { host } = restoredHost(collectDef, collectOptions, stored);
 
     // The restored tree is byte-for-byte identical to the live one — the pending
-    // onEach moves survived because state, not action history, was authoritative.
+    // onSelect moves survived because state, not action history, was authoritative.
     const restoredGame = runnerFromSnapshot(host.snapshot!, { ...collectDef, randomness: 'allowed' }).game as CollectGame;
     expect(JSON.stringify(restoredGame.toJSON())).toEqual(liveJson);
     expect(tokenNames(restoredGame.hand)).toEqual(['p1', 'p2']);
@@ -156,7 +156,7 @@ describe('F42: a restored SnapshotSessionHost is snapshot-authoritative', () => 
     // per-action undo checkpoints were never reconstructed. With fromSnapshot the
     // snapshot carries them, so undo succeeds and rewinds the action history.
     //
-    // (Note: a multi-step action's onEach mutations fold into the turn-start
+    // (Note: a multi-step action's onSelect mutations fold into the turn-start
     // checkpoint, so the board view is not asserted here — that fold is an
     // orthogonal, pre-existing checkpoint property. What F42 fixes is that undo is
     // no longer DEAD after a restore.)

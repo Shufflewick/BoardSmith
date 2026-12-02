@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { useActionController } from './useActionController.js';
-import type { ControllerActionResult, EnrichedActionMetadata, PickStepResponse } from './useActionControllerTypes.js';
+import type { ControllerActionResult, EnrichedActionMetadata } from './useActionControllerTypes.js';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -154,45 +154,5 @@ describe('auto-execute hooks and listeners are told which run they belong to (#1
     await flush();
 
     expect(listener).not.toHaveBeenCalled();
-  });
-});
-
-describe("a repeating pick's reply after the player moved on leaves the new run's state alone", () => {
-  it('does not mark the new run as no longer waiting for the server', async () => {
-    const replies: Array<ReturnType<typeof deferred<PickStepResponse>>> = [];
-    const pickStep = vi.fn(() => {
-      const reply = deferred<PickStepResponse>();
-      replies.push(reply);
-      return reply.promise;
-    });
-    const controller = useActionController({
-      sendAction: vi.fn(async (): Promise<ControllerActionResult> => ({ success: true })),
-      availableActions: ref(['collect']),
-      actionMetadata: ref({
-        collect: {
-          name: 'collect',
-          prompt: 'Collect',
-          selections: [{ name: 'gem', type: 'choice', prompt: 'Gem', repeat: { hasOnEach: false }, choices: cards }],
-        },
-      }),
-      isMyTurn: ref(true),
-      pickStep,
-      cancelPendingAction: vi.fn(async () => {}),
-      autoFill: false,
-    });
-
-    await controller.start('collect');
-    const stale = controller.fill('gem', 1);
-    controller.cancel();
-    await controller.start('collect');
-    const fresh = controller.fill('gem', 2);
-    replies[0].resolve({ success: true });
-    await stale;
-    await flush();
-
-    expect(controller.repeatingState.value?.awaitingServer).toBe(true);
-    replies[1].resolve({ success: true });
-    await fresh;
-    expect(controller.repeatingState.value?.awaitingServer).toBe(false);
   });
 });

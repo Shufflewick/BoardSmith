@@ -47,18 +47,16 @@ class SpyGame extends Game<SpyGame, Player> {
           display: (card) => card.rank,
         })
         .execute(() => ({ success: true })),
-      // Digging east spends the seat's only energy, ending the condition.
+      // Digging east spends seat 1's only energy, ending the condition.
       Action.create<SpyGame>('dig')
         .condition({ 'you have energy left': (ctx) => ctx.game.energy[ctx.player.seat] > 0 })
         .chooseFrom('spot', {
-          choices: ['east', 'stop'],
-          repeat: {
-            until: (_ctx, last) => last === 'stop',
-            onEach: (ctx, pick) => {
-              if (pick === 'east') (ctx.game as SpyGame).energy[ctx.player.seat] -= 1;
-            },
+          choices: ['east', 'west'],
+          onSelect: (spot) => {
+            if (spot === 'east') this.energy[1] -= 1;
           },
         })
+        .chooseFrom('depth', { choices: ['shallow', 'deep'] })
         .execute(() => ({ success: true })),
       Action.create<SpyGame>('scry')
         .condition({ 'you have energy left': (ctx) => ctx.game.energy[ctx.player.seat] > 0 })
@@ -108,19 +106,19 @@ describe('resolveChoices refuses a seat that may not take the action now (#714)'
     expect(JSON.stringify(res)).not.toContain('ACE-of-seat-2');
   });
 
-  it("answers a repeating pick whose own earlier pick ended the condition", async () => {
+  it("answers a later pick of an action whose own earlier pick ended the condition", async () => {
     const snapshot = await started();
     const step = succeeded(await executeOp(definition, options, snapshot, null, {
       type: 'selectionStep', player: 1, selectionName: 'spot', value: 'east', actionName: 'dig',
       boundaryKey: boundaryKeyOf(snapshot),
     }));
-    expect(step.done).toBe(false);
+    expect(step.actionComplete).toBe(false);
 
     const res = succeeded(await executeOp(definition, options, step.snapshot, step.pendingState ?? null, {
-      type: 'resolveChoices', actionName: 'dig', selectionName: 'spot', player: 1, args: {},
+      type: 'resolveChoices', actionName: 'dig', selectionName: 'depth', player: 1, args: { spot: 'east' },
     }));
 
-    expect(res.choices?.map((c) => c.value)).toEqual(['east', 'stop']);
+    expect(res.choices?.map((c) => c.value)).toEqual(['shallow', 'deep']);
   });
 
   it("refuses another action whose condition the open pending action's picks ended", async () => {

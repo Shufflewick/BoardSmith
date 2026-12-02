@@ -42,17 +42,13 @@ class HireGame extends Game<HireGame, Player> {
     this.registerActions(
       hire(Action.create<HireGame>('hire')),
       hire(Action.create<HireGame>('hireOffer').condition({ 'only as a follow-up': () => false })),
-      Action.create<HireGame>('haul')
-        .chooseFrom('cart', { choices: ['small', 'big'] })
-        .chooseFrom('loads', { choices: ['gold', 'gems', 'done'], repeat: { until: (_ctx, load) => load === 'done' } })
-        .execute((args) => { this.hired.push({ ...args }); }),
       Action.create<HireGame>('scout').execute((_args, ctx) => ({
         success: true,
         followUp: { action: 'hireOffer', args: { by: ctx.player.seat } },
       })),
     );
     this.setFlow({
-      root: actionStep({ actions: ['hire', 'haul', 'scout'], player: (ctx) => ctx.game.getPlayer(1)! }),
+      root: actionStep({ actions: ['hire', 'scout'], player: (ctx) => ctx.game.getPlayer(1)! }),
     });
   }
 }
@@ -136,26 +132,6 @@ describe('a restarted pick-by-pick action answers its first pick again (#1556)',
       expect(seat.table()).toMatchObject({ team: ['ann'], pool: ['bob'] });
       expect(await seat.pick('gear', 'rifle')).toMatchObject({ success: true, actionComplete: true });
       expect(seat.table().hired).toEqual([{ hero: 'ann', gear: 'rifle' }]);
-    });
-
-    it(`restarts 'haul' at its repeating pick when the step holds fewer of its answers, on the ${name} route`, async () => {
-      const seat = await route('haul');
-      expect((await seat.pick('loads', 'gold', { cart: 'small', loads: [] })).success).toBe(true);
-
-      // The reloaded page made its plain pick again and starts the repeat afresh.
-      expect((await seat.pick('loads', 'gems', { cart: 'big', loads: [] })).success).toBe(true);
-      expect(await seat.pick('loads', 'done', { cart: 'big', loads: ['gems'] })).toMatchObject({ success: true, actionComplete: true });
-
-      expect(seat.table().hired).toEqual([{ cart: 'big', loads: ['gems', 'done'] }]);
-    });
-
-    it(`goes on with 'haul' when the step holds every answer its repeating pick took, on the ${name} route`, async () => {
-      const seat = await route('haul');
-      expect((await seat.pick('loads', 'gold', { cart: 'small', loads: [] })).success).toBe(true);
-      expect((await seat.pick('loads', 'gems', { cart: 'small', loads: ['gold'] })).success).toBe(true);
-      expect(await seat.pick('loads', 'done', { cart: 'small', loads: ['gold', 'gems'] })).toMatchObject({ success: true, actionComplete: true });
-
-      expect(seat.table().hired).toEqual([{ cart: 'small', loads: ['gold', 'gems', 'done'] }]);
     });
   }
 });

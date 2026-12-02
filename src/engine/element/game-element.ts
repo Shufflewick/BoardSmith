@@ -1961,7 +1961,7 @@ function encodeElementRef(
   if (before === null) {
     throw new Error(
       `Cannot record ${subject}: '${path}' is "${value.name ?? value.constructor.name}", which an earlier pick's ` +
-        `onSelect or onEach created, so it did not exist when the action began. History names each pick where it ` +
+        `onSelect created, so it did not exist when the action began. History names each pick where it ` +
         `was before the action, so a pick cannot take an element the same action's callbacks create: create it in ` +
         `execute, or offer it in a later action.`
     );

@@ -10,7 +10,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Space, Piece, Action, simultaneousActionStep, type GameOptions } from '../engine/index.js';
 import { MCTSBot } from './mcts-bot.js';
 import { searchCopyForSeat } from './search-copy.js';
-import { acceptsSubmission } from '../engine/utils/enumerate-moves.js';
 
 class Card extends Piece<DrawGame> {}
 
@@ -41,9 +40,6 @@ class DrawGame extends Game<DrawGame, Player> {
         .execute((_args, ctx) => {
           (ctx.game as DrawGame).kept.push(ctx.player.seat);
         }),
-      Action.create<DrawGame>('call')
-        .chooseFrom('suit', { choices: ['hearts', 'spades'], repeat: { until: () => true } })
-        .execute(() => {}),
     );
     this.setFlow({
       root: simultaneousActionStep<DrawGame>({
@@ -114,14 +110,6 @@ describe('a pick refused inside the bot search (#1809)', () => {
     const warn = refusedPickWarnings();
 
     expect(copy.continueFlow('keep', { card: copy.deck.first(Card)!.id }, 1).actionError).toBeDefined();
-    expect(warned(warn)).toEqual([]);
-  });
-
-  it('logs no player warning for a repeating pick refused on a scratch copy of the search copy', () => {
-    const copy = searchCopyForSeat(newGame(), 1, 'draw');
-    const warn = refusedPickWarnings();
-
-    expect(acceptsSubmission(copy, 'call', 1, { suit: ['clubs'] })).toBe(false);
     expect(warned(warn)).toEqual([]);
   });
 });

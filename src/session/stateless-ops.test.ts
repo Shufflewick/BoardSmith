@@ -6,7 +6,6 @@ import { boundaryKeyOf } from './testing/boundary-stamp.js';
 import { playThenAcknowledgeFixtureDefinition } from './testing/fixtures/play-then-acknowledge-fixture.js';
 import { botGameDef, botGameOptions } from './testing/fixtures/bot-game-fixture.js';
 import { ErrorCode } from '../types/protocol.js';
-import { PickHandler } from './pick-handler.js';
 import { succeeded, refused } from './op-result.test-helper.js';
 import { buildPlayerState } from './utils.js';
 
@@ -497,45 +496,6 @@ describe('executeOp', () => {
         expect(result.warnings!.some(w => w.code === 'BOARD_REFS_ERROR')).toBe(true);
       } finally {
         consoleSpy.mockRestore();
-      }
-    });
-  });
-
-  // ── selectionStep warnings threading (ERR-01) ────────────────────────────
-  //
-  // A repeating pick's later passes carry warnings from labelling their
-  // nextChoices (#605, held in repeating-pick-format.test.ts). This test proves
-  // the WIRING: handleSelectionStep forwards step.warnings onto
-  // OpResult.warnings whenever the pick response carries them, by spying on
-  // PickHandler.processSelectionStep.
-
-  describe('selectionStep warnings threading', () => {
-    it('forwards warnings from the pick response onto OpResult', async () => {
-      const startResult = succeeded(await startGame(twoStepGameDef, twoStepGameOptions));
-      expect(startResult.success).toBe(true);
-
-      const spy = vi.spyOn(PickHandler.prototype, 'processSelectionStep').mockResolvedValueOnce({
-        success: true,
-        done: false,
-        actionComplete: false,
-        pendingState: { actionName: 'pick', playerPosition: 1, collectedArgs: { color: 'red' }, currentSelectionIndex: 1 },
-        warnings: [{ code: 'DISPLAY_ERROR', message: 'display boom', source: 'display(...)' }],
-      });
-
-      try {
-        const step1 = succeeded(await executeOp(
-          twoStepGameDef,
-          twoStepGameOptions,
-          startResult.snapshot,
-          null,
-          { type: 'selectionStep', player: 1, selectionName: 'color', value: 'red', actionName: 'pick', boundaryKey: boundaryKeyOf(startResult.snapshot) },
-        ));
-
-        expect(step1.success).toBe(true);
-        expect(step1.warnings).toBeDefined();
-        expect(step1.warnings![0].code).toBe('DISPLAY_ERROR');
-      } finally {
-        spy.mockRestore();
       }
     });
   });

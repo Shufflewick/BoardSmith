@@ -408,14 +408,6 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
    * at all for a selection whose rules it already knows.
    */
   multiline?: boolean;
-  // Repeating selection properties
-  /** For repeating picks: configuration for repeat behavior */
-  repeat?: {
-    /** Whether the pick has an onEach callback (requires server round-trip) */
-    hasOnEach: boolean;
-    /** The terminator value (if using repeatUntil shorthand) */
-    terminator?: unknown;
-  };
   /** Whether this selection has an onSelect callback (requires server round-trip per step) */
   hasOnSelect?: boolean;
 }

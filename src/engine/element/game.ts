@@ -2526,12 +2526,12 @@ export class Game<
    * outside game code (a host's re-offer, #1545), the step's seat is offered
    * what it would be after a move, and the step ends when that is nothing.
    * No-op when neither step is open.
-   * Inside a seat's own action (its `execute`, `onSelect` or `onEach`) that
+   * Inside a seat's own action (its `execute` or `onSelect`) that
    * seat is left for the action's settling to decide (#973).
    *
    * When every seat is then done (the step's `allDone`), the step ends: at
    * once when called from outside game code, and when the running action
-   * settles when called from inside one (its `execute`, a pick's `onEach`).
+   * settles when called from inside one (its `execute`, a pick's `onSelect`).
    *
    * @param seat - Refresh only this seat (1-indexed). Omit for every seat.
    *
@@ -2827,12 +2827,7 @@ export class Game<
     }
 
     // A refused action is not a new batch, so the buffer is cleared only once
-    // the checks accept the submission (#1128). A repeating pick changes the
-    // game while it is checked, so that action's batch starts before its picks.
-    if (this._actionExecutor.hasRepeatingSelections(action)) {
-      this._animationEvents = [];
-      return this._actionExecutor.executeAction(action, player, args, options);
-    }
+    // the checks accept the submission (#1128).
     const onAccepted = (accepted: Record<string, unknown>): void => {
       options?.onAccepted?.(accepted);
       this._animationEvents = [];
@@ -3280,7 +3275,7 @@ export class Game<
 
   /**
    * Continue flow after a pending action was executed externally.
-   * Used when an action with repeating selections completes via the action executor.
+   * Used when an action picked step by step completes via the action executor.
    * @param result The result of the executed action
    * @param seat The seat that took the action: the owner of any follow-up it returned
    */

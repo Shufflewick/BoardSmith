@@ -233,11 +233,8 @@
       "complexity_critical": {
         "count": 1
       },
-      "complexity_high": {
-        "count": 2
-      },
       "complexity_moderate": {
-        "count": 4
+        "count": 5
       }
     },
     "src/engine/element/action-metadata.ts": {
@@ -340,7 +337,7 @@
     },
     "src/runtime/runner.ts": {
       "complexity_moderate": {
-        "count": 4
+        "count": 3
       }
     },
     "src/session/move-summary.ts": {
@@ -538,7 +535,7 @@
         "count": 2
       },
       "complexity_moderate": {
-        "count": 11
+        "count": 10
       }
     },
     "src/ui/composables/useBoardActionBridge.ts": {
@@ -613,25 +610,25 @@
   "runtime_coverage_findings": [],
   "target_keys": [
     "src/cli/lib/source-files.ts:high impact",
-    "src/ui/composables/useActionController.ts:complexity",
     "src/cli/lib/player-options.ts:high impact",
     "src/ui/components/debug/debug-format.ts:high impact",
     "src/engine/action/choice-matching.ts:high impact",
     "src/engine/action/action.ts:circular dependency",
     "src/ui/components/auto-ui/auto-ui-helpers.ts:high impact",
+    "src/sim/policies.ts:complexity",
     "src/cli/dev-host/multiplayer-host.ts:complexity",
     "src/ui/components/auto-ui/ActionPanel.vue:complexity",
     "src/bot/mcts-bot.ts:complexity",
+    "src/sim/report.ts:high impact",
     "src/engine/element/game-element.ts:circular dependency",
     "src/engine/element/seat-placeholders.ts:high impact",
+    "src/session/snapshot-session-host.ts:complexity",
     "src/engine/element/game.ts:complexity",
     "src/ui/components/GameShell.vue:complexity",
-    "src/session/snapshot-session-host.ts:complexity",
     "src/ui/composables/useBoardActionBridge.ts:high impact",
     "src/ui/composables/sharedSelection.ts:high impact",
     "src/engine/action/subject-type.ts:high impact",
     "src/eslint-plugin/rules/element-types.ts:high impact",
-    "src/engine/element/action-metadata.ts:complexity",
     "src/cli/lib/config.ts:dead code",
     "src/testing/dom-leak.ts:complexity",
     "src/cli/commands/chunk-provenance.ts:complexity",
@@ -650,19 +647,18 @@
     "src/cli/lib/test-run-scope.ts:high impact",
     "src/cli/commands/trace-check.ts:complexity",
     "src/engine/tutorial/progress.ts:complexity",
-    "src/ui/components/PlayersPanel.vue:complexity",
     "src/cli/commands/test-step-ast.ts:high impact",
+    "src/ui/components/PlayersPanel.vue:complexity",
     "src/engine/tutorial/gate.ts:circular dependency",
-    "src/cli/commands/verify-classify.ts:complexity",
     "src/cli/lib/read-if-exists.ts:high impact",
     "src/session/view-patch.ts:high impact",
     "src/cli/commands/dev.ts:complexity",
     "src/cli/lib/mutation-budget.ts:high impact",
     "src/ui/components/helpers/ZoomPreviewOverlay.vue:complexity",
     "src/cli/commands/drift-check.ts:complexity",
-    "src/sim/policies.ts:complexity",
     "src/cli/commands/publish.ts:complexity",
     "src/cli/dev-host/DevHost.vue:complexity",
+    "src/cli/commands/verify-classify.ts:complexity",
     "src/ui/composables/useFlyingElements.ts:complexity",
     "src/cli/commands/verify-derive-check.ts:circular dependency",
     "src/cli/lib/cover-art.ts:high impact",

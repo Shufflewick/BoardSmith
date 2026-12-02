@@ -215,10 +215,7 @@ is not every move, it throws `MoveListTooLargeError` (exported from
 selection at random, or narrow the action's choices or split it in two.
 
 The same budget covers every shape of selection: each combination of a
-`multiSelect` counts as one value, and an action with a repeating selection
-counts the values offered for each next pick of every partial move, and each
-pick replayed to reach that partial move (#692), so a deep repeat costs no more
-than a wide one.
+`multiSelect` counts as one value (#692).
 Enumeration never returns a list that is cut short.
 
 Pass `{ maxPerAction: N }` to keep only the first N moves of each action. It
@@ -512,10 +509,9 @@ const client = createDevHostClient(url, { wsImplementation: WebSocket as unknown
 
 ### `OpResult.warnings` / `errorCode`
 
-Session ops (`action`, `selectionStep`, `resolveChoices`, etc.) can carry
-**structured, non-fatal warnings** alongside a successful result, and a
-machine-checkable **`errorCode`** alongside a failure — instead of forcing a
-caller to string-match `error` messages.
+Session ops carry a machine-checkable **`errorCode`** alongside a failure, and
+`resolveChoices` carries **structured, non-fatal warnings** alongside a
+successful result, instead of forcing a caller to string-match `error` messages.
 
 ```typescript
 interface WarningEntry {
@@ -530,19 +526,18 @@ interface WarningEntry {
 import { ErrorCode } from 'boardsmith/session';
 import type { HeadlessSession } from 'boardsmith/testing';
 
-export async function step(
+export async function choicesFor(
   session: HeadlessSession,
   seat: number,
   actionName: string,
   selectionName: string,
-  value: string | number,
 ): Promise<void> {
   const result = await session.send(seat, {
-    type: 'selectionStep',
+    type: 'resolveChoices',
     player: seat,
-    selectionName,
-    value,
     actionName,
+    selectionName,
+    args: {},
   });
   if (!result.success) {
     // Branch on errorCode, not on result.error's exact wording.

@@ -333,11 +333,8 @@ const SHAPERS: { [T in Op['type']]: (result: OpResultFor<T>) => Reply } = {
     r.success
       ? {
           success: true,
-          done: r.done,
-          nextChoices: r.nextChoices,
           actionComplete: r.actionComplete,
           followUp: r.followUp,
-          warnings: r.warnings,
           // Present only on the step that completes the action (BUG-017/BUG-012).
           data: r.data,
           message: r.message,

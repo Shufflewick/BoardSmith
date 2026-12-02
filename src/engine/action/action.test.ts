@@ -2530,57 +2530,6 @@ describe('onSelect in processSelectionStep', () => {
   });
 });
 
-describe('onSelect in processRepeatingStep', () => {
-  let game: TestGame;
-  let executor: ActionExecutor;
-
-  beforeEach(() => {
-    game = new TestGame({ playerCount: 2 });
-    executor = new ActionExecutor(game);
-  });
-
-  it('fires onSelect on first iteration only', () => {
-    const onSelectCalls: unknown[] = [];
-    const action = Action.create('test')
-      .chooseFrom('items', {
-        choices: ['a', 'b', 'c', 'done'],
-        repeatUntil: 'done',
-        onSelect: (value) => { onSelectCalls.push(value); },
-      })
-      .execute(() => {});
-
-    const player = game.getPlayer(1)!;
-    const pendingState = executor.createPendingActionState('test', 1);
-
-    executor.processRepeatingStep(action, player, pendingState, 'a');
-    expect(onSelectCalls).toHaveLength(1);
-    expect(onSelectCalls[0]).toBe('a');
-
-    executor.processRepeatingStep(action, player, pendingState, 'b');
-    expect(onSelectCalls).toHaveLength(1); // Still 1
-
-    executor.processRepeatingStep(action, player, pendingState, 'done');
-    expect(onSelectCalls).toHaveLength(1); // Still 1
-  });
-
-  it('tracks onSelectFired for repeating selections', () => {
-    const action = Action.create('test')
-      .chooseFrom('items', {
-        choices: ['a', 'b', 'done'],
-        repeatUntil: 'done',
-        onSelect: () => {},
-      })
-      .execute(() => {});
-
-    const player = game.getPlayer(1)!;
-    const pendingState = executor.createPendingActionState('test', 1);
-    executor.processRepeatingStep(action, player, pendingState, 'a');
-
-    expect(pendingState.onSelectFired).toBeDefined();
-    expect(pendingState.onSelectFired!.has(0)).toBe(true);
-  });
-});
-
 describe('onCancel callbacks', () => {
   let game: TestGame;
   let executor: ActionExecutor;
@@ -2840,17 +2789,6 @@ describe('a throwing onSelect (F35, #1189)', () => {
     expect(events).toEqual(['onSelect:color', 'onCancel:color']);
   });
 
-  it("says a repeating step whose onEach threw may have changed the game (#1242)", () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const action = Action.create('test')
-      .chooseFrom('items', { choices: ['x', 'done'], repeat: { until: (_ctx, item) => item === 'done', onEach: () => { throw new Error('each blew up'); } } })
-      .execute(() => {});
-    const pendingState = executor.createPendingActionState('test', 1);
-
-    const step = executor.processSelectionStep(action, game.getPlayer(1)!, pendingState, 'items', 'x');
-
-    expect(step).toMatchObject({ success: false, partiallyApplied: true });
-  });
 });
 
 // Regression test for F23/F28: the three overlapping element-selection methods
@@ -3138,40 +3076,6 @@ describe('Object-subset choice resolution (custom-UI partial choice objects)', (
   });
 });
 
-describe('repeating element selection with an unresolvable choice', () => {
-  let game: TestGame;
-  let executor: ActionExecutor;
-  let hand: Hand;
-
-  beforeEach(() => {
-    game = new TestGame({ playerCount: 2 });
-    hand = game.create(Hand, 'hand');
-    executor = new ActionExecutor(game);
-  });
-
-  // A `choices`/`elements` closure that reads redacted state yields `undefined`
-  // entries (see enumerate-moves' undefined-choice-value warning). Validating a
-  // repeating element step must report that as a refused selection, not crash
-  // reading `.id` off nothing.
-  it('refuses the step instead of throwing when a choice has no element', () => {
-    const card = hand.create(Card, 'ace');
-    const action = Action.create('discard')
-      .chooseElement('cards', {
-        elements: () => [card, undefined as unknown as Card],
-        repeatUntil: card,
-      })
-      .execute(() => {});
-
-    const player = game.getPlayer(1)!;
-    const pendingState = executor.createPendingActionState('discard', 1);
-
-    const result = executor.processRepeatingStep(action, player, pendingState, 999999);
-    expect(result.done).toBe(false);
-    // The same refusal any pick of a value not on offer gets (#393, #507).
-    expect(result.error).toMatch(/no longer available/);
-  });
-});
-
 describe('whole-move submission checks each pick before a later pick reads it (#772)', () => {
   let game: TestGame;
   let executor: ActionExecutor;
@@ -3185,49 +3089,44 @@ describe('whole-move submission checks each pick before a later pick reads it (#
   });
 
   // Pick 2's choices read pick 1 as an element, as a step-by-step player always hands them.
-  // A repeating pick 3 sends the submission down the selection-step path instead (#325).
-  function discardAction(repeating: boolean) {
+  function discardAction() {
     const destinationsRead: unknown[] = [];
-    const picks = Action.create('discard')
+    const action = Action.create('discard')
       .chooseElement('card', { elements: () => [...hand.all(Card)] })
       .chooseFrom('to', {
         choices: (ctx) => { destinationsRead.push(ctx.args.card); return [(ctx.args.card as Card).parent!.name]; },
-      });
-    const action = (repeating ? picks.chooseFrom('extra', { choices: ['done'], repeatUntil: 'done' }) : picks).execute(() => {});
+      })
+      .execute(() => {});
     return { action, destinationsRead };
   }
 
-  for (const repeating of [false, true]) {
-    it(`refuses an unknown card without running pick 2's choices${repeating ? ' (with a repeating pick 3)' : ''}`, () => {
-      const { action, destinationsRead } = discardAction(repeating);
-      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-      try {
-        const result = executor.executeAction(action, game.getPlayer(1)!, { card: 'x', to: 'hand', ...(repeating && { extra: ['done'] }) });
-        expect(result).toEqual({ success: false, error: expect.stringMatching(/no longer available|Invalid selection for "card"/) });
-        expect(destinationsRead).toEqual([]);
-        expect(errors).not.toHaveBeenCalled();
-      } finally {
-        errors.mockRestore();
-      }
-    });
-  }
+  it("refuses an unknown card without running pick 2's choices", () => {
+    const { action, destinationsRead } = discardAction();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const result = executor.executeAction(action, game.getPlayer(1)!, { card: 'x', to: 'hand' });
+      expect(result).toEqual({ success: false, error: expect.stringMatching(/no longer available|Invalid selection for "card"/) });
+      expect(destinationsRead).toEqual([]);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
 
   // A condition is typed as seeing resolved picks or none: at submit time it gets none, as availability does.
-  for (const repeating of [false, true]) {
-    it(`takes a valid whole submission whose condition reads a pick${repeating ? ' (with a repeating pick 3)' : ''}`, () => {
-      const picks = Action.create('discard')
-        .chooseElement('card', { elements: () => [...hand.all(Card)] })
-        .chooseFrom('to', { choices: ['hand'] })
-        .condition({ 'the card is in hand': (ctx) => ctx.args.card === undefined || ctx.args.card.parent!.name === 'hand' });
-      const action = (repeating ? picks.chooseFrom('extra', { choices: ['done'], repeatUntil: 'done' }) : picks).execute(() => {});
-      const card = hand.first(Card)!;
-      const result = executor.executeAction(action, game.getPlayer(1)!, { card: card.id, to: 'hand', ...(repeating && { extra: ['done'] }) });
-      expect(result).toEqual({ success: true });
-    });
-  }
+  it('takes a valid whole submission whose condition reads a pick', () => {
+    const action = Action.create('discard')
+      .chooseElement('card', { elements: () => [...hand.all(Card)] })
+      .chooseFrom('to', { choices: ['hand'] })
+      .condition({ 'the card is in hand': (ctx) => ctx.args.card === undefined || ctx.args.card.parent!.name === 'hand' })
+      .execute(() => {});
+    const card = hand.first(Card)!;
+    const result = executor.executeAction(action, game.getPlayer(1)!, { card: card.id, to: 'hand' });
+    expect(result).toEqual({ success: true });
+  });
 
   it('still takes a valid whole submission', () => {
-    const { action, destinationsRead } = discardAction(false);
+    const { action, destinationsRead } = discardAction();
     const card = hand.first(Card)!;
     expect(executor.executeAction(action, game.getPlayer(1)!, { card: card.id, to: 'hand' })).toEqual({ success: true });
     expect(destinationsRead.every((read) => read === card)).toBe(true);

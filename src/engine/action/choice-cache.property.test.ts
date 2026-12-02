@@ -59,9 +59,7 @@ async function makeMove(runner: GameRunner<Game>, playerCount: number, seat: num
   const picks = new PendingActionManager(runner);
   const action = runner.game.getAction(move.action)!;
   for (const selection of action.selections) {
-    const value = move.args[selection.name];
-    const values = Array.isArray(value) && 'repeat' in selection && selection.repeat ? value : [value];
-    for (const pick of values) expect((await picks.processSelectionStep(seat, selection.name, pick, move.action)).error).toBeUndefined();
+    expect((await picks.processSelectionStep(seat, selection.name, move.args[selection.name], move.action)).error).toBeUndefined();
   }
 }
 

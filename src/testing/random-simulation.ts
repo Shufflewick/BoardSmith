@@ -46,9 +46,7 @@ export interface SimulateRandomGamesOptions<G extends Game = Game> {
   gameOptions?: Record<string, unknown>;
   /**
    * Called for every choice / element / elements selection the simulator
-   * enumerates, with the count of candidates it found. An action with a
-   * repeating selection is not reported: its moves are found on a scratch copy
-   * of the game, where each pick's `onEach` has run. Purely observational —
+   * enumerates, with the count of candidates it found. Purely observational —
    * it cannot affect the run, so a seeded simulation produces the same games
    * with or without it.
    */

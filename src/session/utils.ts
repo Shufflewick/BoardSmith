@@ -98,7 +98,7 @@ export function actionForSeat(
  * plain `number[]` (`JSON.stringify(new Set(...))` produces `"{}"`, silently
  * dropping the accumulated indices).
  *
- * Also copies `collectedArgs` and `repeating.accumulated` one level deep, so
+ * Also copies `collectedArgs` one level deep, so
  * the returned object is never the live mutable state a caller could
  * continue to observe mutate via subsequent selection steps (CR-01).
  *
@@ -109,7 +109,6 @@ export function serializePendingActionState(s: PendingActionState): SerializedPe
   return {
     ...s,
     collectedArgs: { ...s.collectedArgs },
-    repeating: s.repeating ? { ...s.repeating, accumulated: [...s.repeating.accumulated] } : undefined,
     onSelectFired: s.onSelectFired ? Array.from(s.onSelectFired) : undefined,
   };
 }
@@ -129,15 +128,20 @@ export function deserializePendingState(s: SerializedPendingActionState | Record
  * picks it holds, never their values, which can be a blind pick's real element
  * (#1204), and never `branchesBeforePicks`, which names where this action's
  * callbacks moved elements from (#1144, #655). Both stay in the persisted
- * pending state, which completing the action needs.
+ * pending state, which completing the action needs. Built field by field, so a
+ * field a saved state carries that this engine does not know is never shown (#1878).
  */
 export function pendingActionForSeat(pending: Record<string, unknown>): SeatPendingAction {
-  const { collectedArgs, repeating, branchesBeforePicks: _persistedOnly, ...shown } =
-    serializePendingActionState(pending as unknown as PendingActionState);
+  const s = serializePendingActionState(pending as unknown as PendingActionState);
   return {
-    ...shown,
-    heldPicks: Object.keys(collectedArgs),
-    ...(repeating && { repeating: { selectionName: repeating.selectionName, iterationCount: repeating.iterationCount } }),
+    actionName: s.actionName,
+    playerPosition: s.playerPosition,
+    currentSelectionIndex: s.currentSelectionIndex,
+    onSelectFired: s.onSelectFired,
+    conditionHeld: s.conditionHeld,
+    picksOnOffer: s.picksOnOffer,
+    stalePicks: s.stalePicks,
+    heldPicks: Object.keys(s.collectedArgs),
   };
 }
 

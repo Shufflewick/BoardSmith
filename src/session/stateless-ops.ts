@@ -428,15 +428,7 @@ export interface OpSuccessFields {
   selectionStep: MoveOutcome & {
     /** The acting seat's half-made selection, or `null` once the action completed or was dropped. */
     pendingState: Record<string, unknown> | null;
-    done?: boolean;
-    nextChoices?: ChoiceWithRefs[];
     actionComplete?: boolean;
-    /**
-     * Structured, inspectable warnings carried up from the pick (e.g.
-     * boardRefs()/display()/boardRef() throwing but recovering via a graceful
-     * fallback). A warning never refuses the op — see WarningEntry.
-     */
-    warnings?: WarningEntry[];
   };
   resolveChoices: {
     choices?: ChoiceWithRefs[];
@@ -968,11 +960,8 @@ async function handleSelectionStep(
     success: true,
     ...stateEnvelope(runner, gameOptions.playerCount),
     pendingState: step.pendingState,
-    done: step.done,
-    nextChoices: step.nextChoices,
     actionComplete: step.actionComplete,
     followUp: step.followUp,
-    warnings: step.warnings,
     // Present only on the step that completes the action (BUG-017/BUG-012).
     data: step.data,
     message: step.message,

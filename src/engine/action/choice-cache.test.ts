@@ -68,15 +68,6 @@ class ProbeGame extends Game<ProbeGame, Player> {
         .execute(probe('execute')),
     );
     this.registerAction(
-      Action.create<ProbeGame>('gather')
-        .chooseFrom('y', {
-          choices: [1, 2, 3],
-          onSelect: probe('onSelect'),
-          repeat: { until: (_ctx, y) => y === 3, onEach: probe('onEach') },
-        })
-        .execute(() => ({ success: true })),
-    );
-    this.registerAction(
       Action.create<ProbeGame>('risky')
         .chooseFrom('a', { choices: [1], onSelect: () => {}, onCancel: probe('onCancel') })
         .chooseFrom('b', {
@@ -107,7 +98,7 @@ class ProbeGame extends Game<ProbeGame, Player> {
             loop({
               while: (ctx) => !(ctx.game as ProbeGame).ended,
               maxIterations: 20,
-              do: actionStep({ actions: ['act', 'gather', 'risky', 'end'], player: (ctx) => ctx.game.getPlayer(1)! }),
+              do: actionStep({ actions: ['act', 'risky', 'end'], player: (ctx) => ctx.game.getPlayer(1)! }),
             }),
           ),
         }),
@@ -289,7 +280,8 @@ describe('every change to the game is seen by the next question', () => {
     const cancelled = picks.startPendingAction('act', 1).pendingState!;
     await picks.processSelectionStep(1, 'x', 2);
     game.getActionExecutor().fireOnCancelCallbacks(act, cancelled);
-    expect(runner.performAction('gather', 1, { y: [1, 3] }).success).toBe(true);
+    // A later move checkpoints the cancel, so the rollback below keeps it.
+    expect(runner.performAction('act', 1, { x: 1, z: 1 }).success).toBe(true);
     // An onSelect that throws: the action is rolled back, its probes with it (#1142).
     expect(runner.performAction('risky', 1, { a: 1, b: 1 }).success).toBe(false);
     expect(runner.performAction('end', 1, {}).success).toBe(true);
@@ -307,8 +299,7 @@ describe('every change to the game is seen by the next question', () => {
       'onSelect:true',
       'onCancel:true',
       'onSelect:true',
-      'onEach:true',
-      'onEach:true',
+      'execute:true',
       'onExitPhase:true',
       'onEnter:true',
     ]);

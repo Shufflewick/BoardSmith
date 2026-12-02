@@ -18,7 +18,6 @@ import type {
   ValidationResult,
   ActionTrace,
   PickTrace,
-  RepeatConfig,
   PendingActionState,
   ConditionConfig,
   ConditionDetail,
@@ -35,7 +34,7 @@ import { PlayerFacingError, NotSimulableError } from '../errors.js';
 import { getActiveStep, getGateReasonForValue } from '../tutorial/gate.js';
 import { findMatchingChoice, isSerializedElement, oneChoiceListRefusal, oneElementListRefusal, trySmartResolveChoice, valuesEqual } from './choice-matching.js';
 import { numberRuleErrors } from './number-rules.js';
-import { asElementRefs, formatRepeatCandidates } from '../element/pick-candidates.js';
+import { asElementRefs } from '../element/pick-candidates.js';
 import { namesNothing, seatIdOf } from '../element/seat-placeholders.js';
 import { hidesFrom, NEUTRAL_DISABLED, seatText } from './seat-text.js';
 import type { ChoiceWithRefs, WarningEntry } from '../../types/protocol.js';
@@ -56,7 +55,7 @@ const NO_LONGER_AVAILABLE =
 
 /**
  * Turn a throw out of game code that changes the game (`execute()`, and a
- * pick's `onSelect`, `onEach` and `until`) into a failure result: the shared
+ * pick's `onSelect`) into a failure result: the shared
  * crash handling of {@link gameCodeThrew}, marked `partiallyApplied`, so the
  * runner knows the action may have applied part of its changes before it
  * stopped and rolls the game back (#44, #1142). A clean refusal carries no such
@@ -71,12 +70,9 @@ function pickHookThrew(action: ActionDefinition, hook: string, selection: Select
   return failedExecute(action.name, error, `${hook} of '${selection.name}' in action '${action.name}'`);
 }
 
-/** What one fed pick says: why it was refused, whether the game changed, and whether the rules crashed (#1141). */
-type FedPick = { error?: string; applied: boolean; rulesError?: boolean };
-
 /**
- * Turn a throw out of game code an action runs (`execute`, `onSelect`, a
- * repeat's `onEach` and `until`, #1120) into a failure result. The full error,
+ * Turn a throw out of game code an action runs (`execute`, `onSelect`, #1120)
+ * into a failure result. The full error,
  * stack and all, is logged where the game runs and NOT put on the wire (#47). A
  * raw `TypeError: Cannot read properties of undefined (reading 'suit')`
  * reaching a player leaks implementation detail and tells them nothing they
@@ -429,7 +425,7 @@ function countErrors(
  * - Validating selections against available choices
  * - Checking action availability (conditions and selection paths)
  * - Executing action handlers with resolved arguments
- * - Supporting repeating selections and pending action state
+ * - Supporting pending action state
  */
 /** How an action is being taken, when it is not an ordinary offered action. */
 export interface PerformOptions {
@@ -443,9 +439,7 @@ export interface PerformOptions {
   /**
    * Called once the checks accept the submission, with the args `execute`
    * receives, before `onSelect` or `execute` changes the game: how a host
-   * records the move that ran without checking it a second time (#1128). Not
-   * called for an action with a repeating selection, whose picks change the
-   * game while they are checked.
+   * records the move that ran without checking it a second time (#1128).
    */
   onAccepted?: AcceptedArgs;
 }
@@ -613,8 +607,8 @@ export class ActionExecutor {
    * produce. A value that names nothing is returned as sent, for
    * `matchOffered` to refuse.
    *
-   * The one resolver: a whole submission (`resolveArgs`), a selection step and
-   * a repeating pick all call it, so a pick means the same thing on every path
+   * The one resolver: a whole submission (`resolveArgs`) and a selection step
+   * both call it, so a pick means the same thing on every path
    * (#507). Raw ids and display text must never reach `onSelect` or `execute`.
    *
    * Smart choice resolution needs the player the choices are built for, so
@@ -632,12 +626,8 @@ export class ActionExecutor {
   ): unknown {
     switch (selection.type) {
       case 'element':
-        // A repeating chooseElement's picks: one element per pick, in the
-        // order they were made (#325). Any other array is left as sent, for
-        // validateSelection to refuse.
-        if (Array.isArray(value)) {
-          return this.isRepeatingSelection(selection) ? value.map(v => this.resolveElementItem(v, game)) : value;
-        }
+        // An array is left as sent, for validateSelection to refuse.
+        if (Array.isArray(value)) return value;
         return this.resolveElementItem(value, game);
       case 'elements':
         return Array.isArray(value)
@@ -1154,8 +1144,7 @@ export class ActionExecutor {
    * tutorial gate is in them.
    *
    * The one membership rule: `validateSelection` (every selection of a whole
-   * submission, and each selection step) and `processRepeatingStep` all ask
-   * it, so no path can accept what another refuses (#507).
+   * submission, and each selection step) asks it, so no path can accept what another refuses (#507).
    */
   private matchOffered(
     selection: ChoiceSelection | ElementSelection | ElementsSelection,
@@ -1282,9 +1271,7 @@ export class ActionExecutor {
   }
 
   /**
-   * Validate all arguments for an action. A repeating selection's picks are
-   * not made here, since their `onEach` changes the game: `acceptsSubmission`
-   * (utils/enumerate-moves) judges those on a copy (#1101).
+   * Validate all arguments for an action.
    */
   validateAction(
     action: ActionDefinition,
@@ -1365,15 +1352,6 @@ export class ActionExecutor {
     const refusal = this.undeclaredArgsRefusal(action, args);
     if (refusal) return { success: false, error: refusal };
 
-    // A repeating selection is a protocol, not a value: each pick is checked
-    // against the choices the previous pick's onEach left, runs onEach, and is
-    // tested against `until`. That protocol lives in processRepeatingStep, so a
-    // whole submission runs the same selection steps a player's picks do
-    // (#325) rather than a second, repeat-blind validation.
-    if (this.hasRepeatingSelections(action)) {
-      return this.executeThroughSelectionSteps(action, player, args, options);
-    }
-
     const checked = this.checkSubmission(action, player, args, options);
     if ('error' in checked) return { success: false, error: checked.error };
     const resolvedArgs = checked.args;
@@ -1426,100 +1404,10 @@ export class ActionExecutor {
   }
 
   /**
-   * Execute a whole submission of an action that has a repeating selection by
-   * feeding it through the selection steps, one value at a time (#325).
-   *
-   * A repeating selection's value is its picks as an array, in the order they
-   * were made, ending with the pick that ends the repeat: exactly what
-   * `execute` receives when a player makes the picks one by one. Each pick goes
-   * through `processRepeatingStep`, so `onEach` runs for it and the next pick is
-   * checked against the choices that left. Every other selection goes through
-   * `processSelectionStep`, as it does for a player.
-   *
-   * `onEach` changes the game while the picks are still being checked, so a
-   * submission refused after it ran is marked `partiallyApplied` and the runner
-   * rolls the game back.
-   */
-  private executeThroughSelectionSteps(
-    action: ActionDefinition,
-    player: Player,
-    args: Record<string, unknown>,
-    options?: PerformOptions,
-  ): ActionResult {
-    const fed = this.feedThroughSelectionSteps(action, player, args, options);
-    if ('error' in fed) {
-      return { success: false, error: fed.error, rulesError: fed.rulesError, ...(fed.applied && { partiallyApplied: true }) };
-    }
-    const result = this.executePendingAction(action, player, fed.pendingState);
-    return !result.success && fed.applied ? { ...result, partiallyApplied: true } : result;
-  }
-
-  /**
-   * A whole submission's picks made through the selection steps, as
-   * {@link executeThroughSelectionSteps} makes them before `execute`: the
-   * pending action they complete, or why they were refused. `applied` says
-   * whether a callback that can change the game (`onSelect`, `onEach`) ran, so
-   * the game is not as it was. Ask {@link pendingActionRefusal} of the pending
-   * action for the action-level gate.
-   */
-  feedThroughSelectionSteps(
-    action: ActionDefinition,
-    player: Player,
-    args: Record<string, unknown>,
-    options?: PerformOptions,
-  ): { pendingState: PendingActionState; applied: boolean } | { error: string; applied: boolean; rulesError?: boolean } {
-    // The condition first, with no picks, as the offer checks it; the picks are checked one at a time below (#772, #1129).
-    if (!options?.followUp && !this.conditionHolds(action, player)) {
-      return { error: 'Action is not available', applied: false };
-    }
-
-    const pendingState = this.createPendingActionState(action.name, player.seat);
-    Object.assign(pendingState.collectedArgs, options?.followUp?.args);
-    let applied = false;
-    for (const selection of action.selections) {
-      if (this.passBoundPick(action, pendingState)) continue;
-      const step = this.feedSelection(action, player, pendingState, selection, args[selection.name]);
-      applied ||= step.applied;
-      if (step.error !== undefined) {
-        this.fireOnCancelCallbacks(action, pendingState);
-        return { error: step.error, applied, rulesError: step.rulesError };
-      }
-    }
-    return { pendingState, applied };
-  }
-
-  /**
-   * Feed one selection's whole submitted value through the selection steps.
-   * `applied` says whether a callback that can change the game (`onSelect`,
-   * `onEach`) has run, so a refusal after it must be rolled back.
-   */
-  private feedSelection(
-    action: ActionDefinition,
-    player: Player,
-    pendingState: PendingActionState,
-    selection: Selection,
-    value: unknown
-  ): FedPick {
-    if (!this.isRepeatingSelection(selection)) {
-      const step = this.processSelectionStep(action, player, pendingState, selection.name, value);
-      return { error: step.success ? undefined : step.error, applied: step.partiallyApplied === true, rulesError: step.rulesError };
-    }
-    if (value === undefined || value === null) {
-      if (!selection.optional) return { error: `Missing required selection: ${selection.name}`, applied: false };
-      pendingState.currentSelectionIndex++;
-      return { applied: false };
-    }
-    if (!Array.isArray(value) || value.length === 0) {
-      return { error: this.repeatShapeError(selection, value), applied: false };
-    }
-    return this.feedRepeatPicks(action, player, pendingState, selection, value);
-  }
-
-  /**
    * Make a pending action's picks before `selectionName` from `submitted`, in
    * order, exactly as a player's own steps make them (#658): each is resolved,
    * checked against what is offered with the picks before it in view, run
-   * through its `validate`, and fires its `onSelect` or `onEach`. A required
+   * through its `validate`, and fires its `onSelect`. A required
    * pick `submitted` leaves out is refused, and an optional one is skipped.
    * A client that collected picks locally sends them with the first pick it
    * routes to the server, so the pick it names starts where they end.
@@ -1545,10 +1433,9 @@ export class ActionExecutor {
       return { error: `'${action.name}' has no pick named '${selectionName}'. It takes: ${action.selections.map(s => s.name).join(', ')}.` };
     }
     while (pendingState.currentSelectionIndex < target) {
-      if (this.passBoundPick(action, pendingState)) continue;
       const selection = action.selections[pendingState.currentSelectionIndex];
-      const { error, rulesError } = this.feedSelection(action, player, pendingState, selection, submitted[selection.name]);
-      if (error !== undefined) return { error, rulesError };
+      const step = this.processSelectionStep(action, player, pendingState, selection.name, submitted[selection.name]);
+      if (step.error !== undefined) return { error: step.error, rulesError: step.rulesError };
     }
     return undefined;
   }
@@ -1585,89 +1472,9 @@ export class ActionExecutor {
    */
   private passBoundPick(action: ActionDefinition, pendingState: PendingActionState): boolean {
     const selection = action.selections[pendingState.currentSelectionIndex];
-    if (!selection || pendingState.repeating || !Object.hasOwn(pendingState.collectedArgs, selection.name)) return false;
+    if (!selection || !Object.hasOwn(pendingState.collectedArgs, selection.name)) return false;
     pendingState.currentSelectionIndex++;
     return true;
-  }
-
-  /**
-   * Feed a repeating selection's picks, in order, through `processRepeatingStep`,
-   * so each pick runs `onEach` and is checked against the choices the previous
-   * one left. The picks must end exactly where the repeat ends.
-   */
-  private feedRepeatPicks(
-    action: ActionDefinition,
-    player: Player,
-    pendingState: PendingActionState,
-    selection: Selection,
-    picks: unknown[]
-  ): FedPick {
-    const index = pendingState.currentSelectionIndex;
-    let applied = false;
-    for (const [pickIndex, pick] of picks.entries()) {
-      if (pendingState.currentSelectionIndex !== index) {
-        return { error: this.repeatEndedEarlyError(selection, pickIndex, picks.length), applied };
-      }
-      const step = this.feedRepeatPick(action, player, pendingState, selection, pick);
-      applied ||= step.applied;
-      // The shared crash sentence stands alone, as on every other route.
-      if (step.rulesError) return { ...step, applied };
-      if (step.error) return { error: `Pick ${pickIndex + 1} of "${selection.name}": ${step.error}`, applied };
-    }
-    if (pendingState.repeating) {
-      return {
-        error:
-          `Selection "${selection.name}" repeats and its ${picks.length} pick(s) did not end it: the repeat ` +
-          `still expects another pick. End the array with the pick that ends the repeat.`,
-        applied,
-      };
-    }
-    return { applied };
-  }
-
-  /** One pick through `processRepeatingStep`. */
-  private feedRepeatPick(
-    action: ActionDefinition,
-    player: Player,
-    pendingState: PendingActionState,
-    selection: Selection,
-    pick: unknown
-  ): FedPick {
-    const step = this.processRepeatingStep(action, player, pendingState, this.repeatPickValue(selection, pick));
-    // A pick that got past validation has run onSelect/onEach, even when they
-    // then failed, so the game may have changed.
-    const applied = !step.error || step.partiallyApplied === true;
-    return { error: step.error, applied, rulesError: step.rulesError };
-  }
-
-  private repeatShapeError(selection: Selection, value: unknown): string {
-    const shown = Array.isArray(value) ? value : this.describeSubmittedValue(value);
-    return (
-      `Selection "${selection.name}" repeats, so its value is its picks as an array, in the order ` +
-      `they are made, ending with the pick that ends the repeat (for example [first, second, last]). ` +
-      `Got ${JSON.stringify(shown)}.`
-    );
-  }
-
-  private repeatEndedEarlyError(selection: Selection, pickIndex: number, total: number): string {
-    return (
-      `Selection "${selection.name}" repeats and pick ${pickIndex} of ${total} ended it, so the ` +
-      `${total - pickIndex} pick(s) after the pick that ended it cannot be made. End the array with ` +
-      `the pick that ends the repeat.`
-    );
-  }
-
-  /** A pick in the form processRepeatingStep takes: an element selection's is the element's id. */
-  private repeatPickValue(selection: Selection, pick: unknown): unknown {
-    if (selection.type !== 'element' && selection.type !== 'elements') return pick;
-    if (isElement(pick)) return pick.id;
-    if (this.looksLikeSerializedElement(pick)) return (pick as { id: number }).id;
-    return pick;
-  }
-
-  /** An element is named by its id in an error, not dumped whole. */
-  private describeSubmittedValue(value: unknown): unknown {
-    return isElement(value) ? { id: value.id, name: knownName(value) } : value;
   }
 
   /**
@@ -1948,275 +1755,6 @@ export class ActionExecutor {
     return false;
   }
 
-  // ============================================
-  // Repeating Selections Support
-  // ============================================
-
-  /**
-   * Check if a selection is configured for repeating.
-   */
-  isRepeatingSelection(selection: Selection): boolean {
-    if (selection.type === 'text' || selection.type === 'number') return false;
-    const rs = selection as ChoiceSelection | ElementSelection | ElementsSelection;
-    return rs.repeat !== undefined || rs.repeatUntil !== undefined;
-  }
-
-  /**
-   * Check if an action has any repeating selections.
-   */
-  hasRepeatingSelections(action: ActionDefinition): boolean {
-    return action.selections.some(s => this.isRepeatingSelection(s));
-  }
-
-  /**
-   * The args a repeating selection's callbacks see: the resolved answers so far,
-   * with the repeating selection bound to its picks so far.
-   *
-   * Element/player IDs are resolved first because a choices function (e.g.
-   * equipment) may depend on a previously selected element (e.g. actingHero).
-   */
-  private repeatingSelectionArgs(
-    action: ActionDefinition,
-    player: Player,
-    pendingState: PendingActionState,
-    selectionName: string
-  ): Record<string, unknown> {
-    const selection = action.selections.find(s => s.name === selectionName);
-    const picks = pendingState.repeating?.accumulated ?? [];
-    return {
-      ...this.resolveArgs(action, pendingState.collectedArgs, player),
-      // A repeating chooseElement's picks are held as ids; its callbacks see
-      // the elements, as `execute` does.
-      [selectionName]: selection?.type === 'element' || selection?.type === 'elements'
-        ? picks.map(p => this.resolveElementItem(p, this.game))
-        : [...picks],
-    };
-  }
-
-  /**
-   * Why a repeating selection's own `validate` refuses one pick, or `null` when
-   * it accepts it or there is none (#352). It is called with the pick (an
-   * element for an element selection), `args` holding the picks made before it
-   * under the selection's name, and the action context. A rule about the
-   * finished array belongs in the action-level `.validate()`.
-   */
-  private repeatPickRefusal(
-    action: ActionDefinition,
-    selection: Selection,
-    pick: unknown,
-    context: ActionContext
-  ): string | null {
-    if (!selection.validate) return null;
-    const validate = selection.validate as (v: unknown, a: Record<string, unknown>, c: ActionContext) => boolean | string;
-    return interpretValidateResult(
-      validate(pick, context.args, context),
-      `validate for selection '${selection.name}' of action '${action.name}'`,
-      `Invalid ${selection.name}`,
-      hidesFrom(context.player.seat, [pick, context.args]),
-    );
-  }
-
-  /**
-   * The values the repeating selection a pending action has reached will accept
-   * as its NEXT pick, in the form `processRepeatingStep` takes them (an element
-   * selection's are element ids).
-   *
-   * This is how move enumeration learns what a repeat offers after the picks
-   * already made (#325): from the same choices `processRepeatingStep` checks a
-   * pick against, not from a copy of that rule.
-   */
-  repeatingPickCandidates(
-    action: ActionDefinition,
-    player: Player,
-    pendingState: PendingActionState
-  ): unknown[] {
-    const selection = action.selections[pendingState.currentSelectionIndex];
-    if (!selection || !this.isRepeatingSelection(selection)) {
-      throw new Error(
-        `repeatingPickCandidates: action '${action.name}' is not at a repeating selection ` +
-        `(it is at selection ${pendingState.currentSelectionIndex}).`
-      );
-    }
-    const args = this.repeatingSelectionArgs(action, player, pendingState, selection.name);
-    const enabled = this.getChoices(selection, player, args, action.name).filter(c => c.disabled === false);
-    if (selection.type === 'element' || selection.type === 'elements') {
-      return enabled.flatMap(c => (isElement(c.value) ? [c.value.id] : []));
-    }
-    return enabled.map(c => c.value);
-  }
-
-  /**
-   * Process one step of a repeating selection.
-   * This handles adding a value to the accumulated selections, running onEach,
-   * and checking the termination condition.
-   *
-   * Supports choice, element, and elements selection types.
-   *
-   * @returns Object with:
-   *   - done: true if the repeating selection is complete
-   *   - nextChoices: the next iteration's choices (if not done), labelled for
-   *     a surface exactly as the first iteration's were
-   *   - error: error message if something went wrong
- *   - partiallyApplied: a pick callback threw, so the game may hold part of its changes
-   *   - warnings: soft failures (a throwing `display()` or `boardRefs()`) met
-   *     while labelling nextChoices, reported as the first pass reports them
-   */
-  processRepeatingStep(
-    action: ActionDefinition,
-    player: Player,
-    pendingState: PendingActionState,
-    value: unknown
-  ): { done: boolean; nextChoices?: ChoiceWithRefs[]; error?: string; rulesError?: boolean; partiallyApplied?: boolean; warnings?: WarningEntry[] } {
-    if (this.passBoundPick(action, pendingState)) return { done: true };
-    const selection = action.selections[pendingState.currentSelectionIndex];
-    if (!selection) {
-      return { done: true, error: `Selection at index ${pendingState.currentSelectionIndex} not found` };
-    }
-
-    if (selection.type === 'text' || selection.type === 'number') {
-      return { done: true, error: `Selection ${selection.name} type ${selection.type} does not support repeat` };
-    }
-    const isElementSelection = selection.type === 'element' || selection.type === 'elements';
-    const repeatSelection = selection as ChoiceSelection | ElementSelection | ElementsSelection;
-    const repeatConfig = repeatSelection.repeat as RepeatConfig<unknown> | undefined;
-    const repeatUntil: unknown = repeatSelection.repeatUntil;
-
-    if (!repeatConfig && repeatUntil === undefined) {
-      return { done: true, error: `Selection ${selection.name} is not repeating` };
-    }
-    const warnings: WarningEntry[] = [];
-    const said = () => (warnings.length > 0 ? warnings : undefined);
-
-    // Initialize repeating state if needed
-    if (!pendingState.repeating) {
-      pendingState.repeating = {
-        selectionName: selection.name,
-        accumulated: [],
-        iterationCount: 0,
-      };
-    }
-
-    // The pick is resolved and checked exactly as any other pick is (#507),
-    // against the choices the picks before it left.
-    const context: ActionContext = {
-      game: this.game,
-      player,
-      args: this.repeatingSelectionArgs(action, player, pendingState, selection.name),
-    };
-    const currentChoices = this.getChoices(selection, player, context.args, action.name);
-    const resolved = this.resolveOne(selection, value, player, context.args, this.game, currentChoices);
-    const offered = this.matchOffered(repeatSelection, resolved, currentChoices, context, action.name);
-    if ('refusal' in offered) {
-      const nextChoices = formatRepeatCandidates(currentChoices, repeatSelection, context, warnings);
-      return { done: false, error: offered.refusal, nextChoices, warnings: said() };
-    }
-    // What the callbacks receive (the element, or the choice value), and the
-    // pick as the repeat holds it (an element selection's is the element's id).
-    const chosen = offered.match.value;
-    const pick = isElementSelection ? (chosen as GameElement).id : chosen;
-
-    // The selection's own `validate` judges this ONE pick (#352), with the
-    // picks made before it in `args`, before anything can change the game: a
-    // refused pick leaves the repeat open and runs no onSelect/onEach.
-    const validateError = this.repeatPickRefusal(action, selection, chosen, context);
-    if (validateError) {
-      return { done: false, error: validateError };
-    }
-
-    // Add to accumulated values
-    const repeating = pendingState.repeating;
-    repeating.accumulated.push(pick);
-    repeating.iterationCount++;
-    // A crashed onEach or until drops just this pick; onSelect has run and is not run again (#1317).
-    const dropPick = (hook: 'onEach' | 'until', error: unknown) => {
-      repeating.accumulated.pop();
-      repeating.iterationCount--;
-      const crashed = pickHookThrew(action, hook, selection, error);
-      return { done: true, error: crashed.error, rulesError: crashed.rulesError, partiallyApplied: true };
-    };
-
-    // Fire onSelect once per repeat, on its first pick (after validation passes)
-    if (selection.onSelect && !pendingState.onSelectFired?.has(pendingState.currentSelectionIndex)) {
-      try {
-        const ctx = this.createOnSelectContext();
-        this.runPickCallback(pendingState, () => (selection.onSelect as (value: unknown, ctx: OnSelectContext) => void)(chosen, ctx));
-
-        if (!pendingState.onSelectFired) {
-          pendingState.onSelectFired = new Set();
-        }
-        pendingState.onSelectFired.add(pendingState.currentSelectionIndex);
-      } catch (error) {
-        // Fail loud. onCancel runs only on the player's cancel, so it runs once per pick (#1189).
-        // The repeat's first pick is undone, so a retry runs onSelect again (#1241).
-        pendingState.repeating = undefined;
-        const crashed = pickHookThrew(action, 'onSelect', selection, error);
-        return { done: false, error: crashed.error, rulesError: crashed.rulesError, partiallyApplied: true };
-      }
-    }
-
-    // onEach and until see this pick's values so far as validate saw the ones
-    // before it (resolved, in a fresh array), now ending with this one.
-    (context.args[selection.name] as unknown[]).push(chosen);
-
-    // Run onEach callback if present
-    if (repeatConfig?.onEach) {
-      try {
-        this.runPickCallback(pendingState, () => repeatConfig.onEach!(context, chosen));
-      } catch (error) {
-        return dropPick('onEach', error);
-      }
-    }
-
-    // Check termination condition
-    let isDone = false;
-    if (repeatUntil !== undefined) {
-      // Simple termination: check if value matches repeatUntil
-      // For elements, repeatUntil would be an element, so compare IDs
-      if (isElementSelection) {
-        const untilId = typeof repeatUntil === 'number' ? repeatUntil : isElement(repeatUntil) ? repeatUntil.id : undefined;
-        isDone = pick === untilId;
-      } else {
-        isDone = valuesEqual(pick, repeatUntil);
-      }
-    } else if (repeatConfig?.until) {
-      // Custom termination function
-      try {
-        isDone = repeatConfig.until(context, chosen);
-      } catch (error) {
-        return dropPick('until', error);
-      }
-    }
-
-    if (isDone) {
-      // Move accumulated values to collected args
-      pendingState.collectedArgs[selection.name] = pendingState.repeating.accumulated;
-      pendingState.repeating = undefined;
-      pendingState.currentSelectionIndex++;
-      return { done: true };
-    }
-
-    // Get next choices (choices may have changed after onEach)
-    // Re-resolve args in case they changed, and use resolved args for choices
-    const nextContext: ActionContext = {
-      game: this.game,
-      player,
-      args: this.repeatingSelectionArgs(action, player, pendingState, selection.name),
-    };
-    const nextAnnotated = this.getChoices(selection, player, nextContext.args, action.name);
-    const nextEnabled = nextAnnotated.filter(c => c.disabled === false);
-
-    // If no more enabled choices available, terminate
-    if (nextEnabled.length === 0) {
-      pendingState.collectedArgs[selection.name] = pendingState.repeating.accumulated;
-      pendingState.repeating = undefined;
-      pendingState.currentSelectionIndex++;
-      return { done: true };
-    }
-
-    const nextChoices = formatRepeatCandidates(nextAnnotated, repeatSelection, nextContext, warnings);
-    return { done: false, nextChoices, warnings: said() };
-  }
-
   /**
    * Create initial pending action state for an action. `recorded` when a host
    * records the action in its history: its picks' callbacks then note where
@@ -2233,7 +1771,7 @@ export class ActionExecutor {
   }
 
   /**
-   * Run a pick's `onSelect` or `onEach`. In a recorded pending action, note in
+   * Run a pick's `onSelect`. In a recorded pending action, note in
    * `branchesBeforePicks` the branch each element had before the first such
    * callback that moved it, and `null` for one it created, so the history
    * entry can name every pick where it was before the action (#1144).
@@ -2261,7 +1799,7 @@ export class ActionExecutor {
   }
 
   /**
-   * Process a non-repeating selection step.
+   * Process one selection step.
    * This handles regular selections during a pending action flow.
    */
   processSelectionStep(
@@ -2283,12 +1821,6 @@ export class ActionExecutor {
     if (this.passBoundPick(action, pendingState)) return { success: true };
 
     const selection = action.selections[selectionIndex];
-
-    // If it's a repeating selection, delegate to processRepeatingStep
-    if (this.isRepeatingSelection(selection)) {
-      const result = this.processRepeatingStep(action, player, pendingState, value);
-      return { success: !result.error, error: result.error, rulesError: result.rulesError, partiallyApplied: result.partiallyApplied };
-    }
 
     // Skipping an optional selection: a null/undefined value means "no choice".
     // Mirror the bulk validateAction path (which treats null/undefined on an
@@ -2362,7 +1894,7 @@ export class ActionExecutor {
    * Check if a pending action is complete (all selections processed).
    */
   isPendingActionComplete(action: ActionDefinition, pendingState: PendingActionState): boolean {
-    return pendingState.currentSelectionIndex >= action.selections.length && !pendingState.repeating;
+    return pendingState.currentSelectionIndex >= action.selections.length;
   }
 
   /**

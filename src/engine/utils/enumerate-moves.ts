@@ -18,9 +18,9 @@
 // twice, plus `index -> utils/index -> enumerate-moves -> index`). Breaking it
 // here breaks all three, because a barrel import is never load-bearing: every
 // name below has exactly one defining module.
-import { constructGame, type Game, type GameOptions } from '../element/game.js';
+import type { Game } from '../element/game.js';
 import type { Player } from '../player/player.js';
-import type { ActionDefinition, FollowUpAction, NumberSelection, PendingActionState, Selection } from '../action/types.js';
+import type { ActionDefinition, FollowUpAction, NumberSelection, Selection } from '../action/types.js';
 import { availableActionsForSeat, followUpForSeat } from '../flow/seat-activity.js';
 import type { PerformOptions } from '../action/action.js';
 import { resolveMultiSelect, resolveOrderedList } from './resolve-multiselect.js';
@@ -54,7 +54,7 @@ import type { SeededRandom } from '../../utils/random.js';
  *   lists (see `ActionWalk`), rather than return a list that is not all of
  *   them (#691). `maxPerAction` truncates a complete list, so it does not
  *   lift that budget. The budget covers every selection, a multiSelect's
- *   combinations and a repeating selection's picks included (#692).
+ *   combinations included (#692).
  *
  * @returns Array of `{ action, args }` pairs (element args are GameElement
  *   objects, not numeric IDs)
@@ -202,11 +202,7 @@ export function enumerateActionMoves(
     // the condition, which guards it as performAction's does (#1129).
     if (game.getActionRefusalReason(actionDef, player)) return [];
 
-    // #325: a repeating selection's picks change the game (`onEach`) while
-    // they are being made, so its moves can only be found by making them.
-    const legal = executor.hasRepeatingSelections(actionDef)
-      ? enumerateThroughSelectionSteps(game, actionDef, player, bound, sampleAboveBudget)
-      : enumerateGatedSelections(game, actionDef, player, bound, followUp, sampleAboveBudget);
+    const legal = enumerateGatedSelections(game, actionDef, player, bound, followUp, sampleAboveBudget);
     const moves = legal.map((args) => executor.picksOf(actionDef, args));
 
     // Apply maxPerAction truncation only when caller opts in (D-07: full enumeration default)
@@ -326,323 +322,21 @@ function argsCallbacksSee(actionDef: ActionDefinition, args: Record<string, unkn
   return seen;
 }
 
-// ─── Repeating selections ────────────────────────────────────────────────────
-
-/** One answer on the way to a move, in a form that survives a tree rebuild. */
-interface EnumerationStep {
-  selection: Selection;
-  /** Element objects are held as `{ id, className }`, never as live objects. */
-  value: unknown;
-}
-
 /**
  * Whether `game` takes `args` from `seat` for `actionName` now, judged as
  * `executeAction` judges a submission up to `execute`, with a held follow-up's
- * args, and without changing `game`. A repeating selection's picks change the
- * game while they are checked (`onEach`), so they are made on a scratch copy
- * of it, one at a time (#1101).
+ * args, and without changing `game`.
  */
 export function acceptsSubmission(game: Game, actionName: string, seat: number, args: Record<string, unknown>): boolean {
   const action = game.getAction(actionName);
   if (!action || game.getActionExecutor().undeclaredArgsRefusal(action, args)) return false;
-  if (!game.getActionExecutor().hasRepeatingSelections(action)) {
-    return game.getActionExecutor().validateAction(action, game.getPlayer(seat)!, args, heldFollowUp(game, actionName, seat)).valid;
-  }
-  const scratch = scratchCopy(game);
-  scratch.reset();
-  const executor = scratch.game.getActionExecutor();
-  const copied = scratch.game.getAction(actionName)!;
-  const player = scratch.game.getPlayer(seat)!;
-  const fed = executor.feedThroughSelectionSteps(copied, player, args, heldFollowUp(scratch.game, actionName, seat));
-  return !('error' in fed) && executor.pendingActionRefusal(copied, player, fed.pendingState) === null;
+  return game.getActionExecutor().validateAction(action, game.getPlayer(seat)!, args, heldFollowUp(game, actionName, seat)).valid;
 }
 
 /** The follow-up `seat` holds for `actionName` in `game`, as `executeAction` takes it. */
 function heldFollowUp(game: Game, actionName: string, seat: number): PerformOptions | undefined {
   const followUp = followUpForSeat(game.getFlowState(), seat);
   return followUp?.action === actionName ? { followUp } : undefined;
-}
-
-/**
- * Every legal move of an action that has a repeating selection, found by
- * making its picks on a scratch copy of the game (#325), or, above the budget,
- * `sample.count` of them drawn at random when the caller asked for a sample.
- *
- * A repeat's value is its picks in order, ending with the one that ends it, and
- * what each pick may be depends on what the previous pick's `onEach` did. So
- * the moves are found through the executor's own selection steps
- * (`processSelectionStep`, `processRepeatingStep`), the same ones a whole
- * submission and a player's picks go through, and never on the game that was
- * asked about: its state is untouched. Moves are breadth-first, shortest first.
- *
- * The walk spends the same budget as any other ({@link ActionWalk}): each
- * value a partial move's next selection judges is counted before the partial
- * moves it leads to are built, and each pick a partial move replays to reach
- * where it stands is counted before it is replayed. So the picks made and the
- * values judged together stay within the budget, however deep the repeat: a
- * partial move of 100 picks costs 100. A repeat whose picks rarely end it is
- * an unbounded space, and it throws {@link MoveListTooLargeError} rather than
- * offer only its shortest moves.
- */
-function enumerateThroughSelectionSteps(
-  game: Game,
-  actionDef: ActionDefinition,
-  player: Player,
-  bound: Record<string, unknown>,
-  sample: MoveSample | undefined,
-): Record<string, unknown>[] {
-  const scratch = scratchCopy(game);
-  try {
-    return listSelectionSteps(game, scratch, actionDef, player, bound);
-  } catch (error) {
-    if (!(error instanceof MoveListTooLargeError) || !sample) throw error;
-    return sampleThroughSelectionSteps(game, scratch, actionDef, player, bound, sample);
-  }
-}
-
-/** The breadth-first walk of {@link enumerateThroughSelectionSteps}, on one budget. */
-function listSelectionSteps(
-  game: Game,
-  scratch: ReturnType<typeof scratchCopy>,
-  actionDef: ActionDefinition,
-  player: Player,
-  bound: Record<string, unknown>,
-): Record<string, unknown>[] {
-  const walk: ActionWalk = { left: MAX_MULTISELECT_COMBINATIONS };
-  const moves: Record<string, unknown>[] = [];
-  const queue: EnumerationStep[][] = [[]];
-  // An index, not shift(): the queue holds up to the budget's partial moves.
-  for (let next = 0; next < queue.length; next++) {
-    const steps = queue[next];
-    if (steps.length > 0) charge(walk, actionDef, steps[steps.length - 1].selection, steps.length);
-    // A value the selection offered can still be refused by its own
-    // `validate`: that path is simply not a move.
-    const at = scratch.replay(actionDef.name, player.seat, steps, bound);
-    if (!at) continue;
-    const step = nextStep(scratch.game, actionDef, at, walk);
-    if ('accepted' in step) {
-      if (step.accepted) moves.push({ ...bound, ...liveArgs(game, steps) });
-      continue;
-    }
-    for (const value of step.values) {
-      queue.push([...steps, { selection: step.selection, value: holdElements(value) }]);
-    }
-  }
-  return moves;
-}
-
-/**
- * `sample.count` moves of an action with a repeating selection and more moves
- * than enumeration lists, each drawn by making one pick at a time, chosen with
- * the caller's own random source, until the move is complete, so a seeded bot
- * draws the same moves every time. As in {@link sampleSelections}, each pick is
- * uniform over what is offered at that point, and the sample makes at most 2
- * draws per move asked for. A draw makes its picks one after another on the
- * scratch copy, never replaying them, so its picks are bounded by the values it
- * judges. A repeat's draw has no fixed length, so the whole sample also spends
- * one budget of values judged, and a sample that spends it keeps the moves
- * drawn so far: none, for a repeat that never ends.
- */
-function sampleThroughSelectionSteps(
-  game: Game,
-  scratch: ReturnType<typeof scratchCopy>,
-  actionDef: ActionDefinition,
-  player: Player,
-  bound: Record<string, unknown>,
-  sample: MoveSample,
-): Record<string, unknown>[] {
-  const walk: ActionWalk = { left: MAX_MULTISELECT_COMBINATIONS, random: sample.random };
-  const moves: Record<string, unknown>[] = [];
-  try {
-    for (let draw = 0; draw < 2 * sample.count && moves.length < sample.count; draw++) {
-      const steps = drawSelectionSteps(scratch, actionDef, player, bound, walk);
-      if (steps) moves.push({ ...bound, ...liveArgs(game, steps) });
-    }
-  } catch (error) {
-    if (!(error instanceof MoveListTooLargeError)) throw error;
-  }
-  warnSampled(actionDef, moves.length);
-  sample.onSampled?.();
-  return moves;
-}
-
-/** The picks of one move drawn with `walk.random`, or `null` when the rules refuse where the draw led. */
-function drawSelectionSteps(
-  scratch: ReturnType<typeof scratchCopy>,
-  actionDef: ActionDefinition,
-  player: Player,
-  bound: Record<string, unknown>,
-  walk: ActionWalk,
-): EnumerationStep[] | null {
-  const at = scratch.start(actionDef.name, player.seat, bound);
-  const steps: EnumerationStep[] = [];
-  for (;;) {
-    const step = nextStep(scratch.game, actionDef, at, walk);
-    if ('accepted' in step) return step.accepted ? steps : null;
-    if (step.values.length === 0) return null;
-    const pick = { selection: step.selection, value: holdElements(step.values[0]) };
-    if (!scratch.apply(at, pick)) return null;
-    steps.push(pick);
-  }
-}
-
-/**
- * Where a pending action stands: complete, and whether its rules accept the
- * move, or the next selection and the values `walk` tries for it, charged to
- * the walk as {@link spend} charges any selection. An optional selection with
- * nothing to offer is skipped (`null`).
- */
-function nextStep(
-  game: Game,
-  actionDef: ActionDefinition,
-  { action, seatPlayer, pending }: PendingAt,
-  walk: ActionWalk,
-): { accepted: boolean } | { selection: Selection; values: unknown[] } {
-  const executor = game.getActionExecutor();
-  if (executor.isPendingActionComplete(action, pending)) {
-    return { accepted: executor.pendingActionRefusal(action, seatPlayer, pending) === null };
-  }
-  const selection = action.selections[pending.currentSelectionIndex];
-  if (executor.isRepeatingSelection(selection)) {
-    const candidates = executor.repeatingPickCandidates(action, seatPlayer, pending);
-    return { selection, values: spend(walk, actionDef, selection, { values: candidates, judged: candidates.length }) ?? [] };
-  }
-  const args = executor.resolveArgs(action, pending.collectedArgs, seatPlayer);
-  const offer = selectionValues(game, action, seatPlayer, selection, args, walk);
-  const tried = spend(walk, actionDef, selection, offer);
-  return { selection, values: tried?.length ? tried : selection.optional ? [null] : [] };
-}
-
-/**
- * A move's args bound to the LIVE game's own objects: element references are
- * looked up there by id, and a repeating selection's value is its picks as an
- * array. A skipped optional selection is left out, as a player's skip is.
- */
-function liveArgs(game: Game, steps: EnumerationStep[]): Record<string, unknown> {
-  const args: Record<string, unknown> = {};
-  const executor = game.getActionExecutor();
-  for (const { selection, value } of steps) {
-    if (value === null) continue;
-    if (executor.isRepeatingSelection(selection)) {
-      const picks = (args[selection.name] as unknown[] | undefined) ?? [];
-      const isElementPick = selection.type === 'element' || selection.type === 'elements';
-      picks.push(isElementPick ? liveElement(game, selection, { id: value as number }) : liveValue(game, selection, value));
-      args[selection.name] = picks;
-    } else {
-      args[selection.name] = liveValue(game, selection, value);
-    }
-  }
-  return args;
-}
-
-/** The references {@link holdElements} made, so a plain choice of the same `{ id, className }` shape is never taken for an element (#774). */
-const heldElements = new WeakSet<object>();
-
-/** A pick's value with each element held as an `{ id, className }` reference, which survives a tree rebuild. */
-function holdElements(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(holdElements);
-  if (!isElement(value)) return value;
-  const ref = { id: value.id, className: value.constructor.name };
-  heldElements.add(ref);
-  return ref;
-}
-
-function liveValue(game: Game, selection: Selection, value: unknown): unknown {
-  if (Array.isArray(value)) return value.map((v) => liveValue(game, selection, v));
-  if (typeof value === 'object' && value !== null && heldElements.has(value)) {
-    return liveElement(game, selection, value as { id: number });
-  }
-  return value;
-}
-
-function liveElement(game: Game, selection: Selection, ref: { id: number }): unknown {
-  const element = game.getElementById(ref.id);
-  if (!element) {
-    throw new Error(
-      `Enumerating moves for "${selection.name}" reached element ${ref.id}, which this game does not ` +
-        `have: an earlier pick's onEach created it. A move cannot name an element that exists only ` +
-        `after part of the move has run. Offer an element that already exists, or split the action ` +
-        `in two so the created element is chosen by the second.`,
-    );
-  }
-  return element;
-}
-
-/**
- * An independent copy of a game that can be put back, tree and flow, to the
- * moment it was copied, for trying picks whose callbacks change the game. The
- * flow is restored with the tree so it holds that tree's elements (#682).
- */
-function scratchCopy(source: Game) {
-  const GameClass = source.constructor as new (options: GameOptions) => Game;
-  const game = constructGame(GameClass, source.getConstructorOptions() as GameOptions);
-  game._hostNow = source._hostNow;
-  game._ctx._searchCopy = source._ctx._searchCopy;
-  // A step-clock "not yet" read on the copy says when the source's moves change (#1537).
-  Object.defineProperty(game, '_reofferAt', {
-    get: () => source._reofferAt,
-    set: (at: number | undefined) => { source._reofferAt = at; },
-  });
-  const state = source.toJSON();
-  const messageLog = source.serializeMessageLog();
-  const sequence = source._ctx.sequence;
-  const randomState = source.getRandomState();
-  const flowState = source.getFlowState();
-
-  const reset = (): void => {
-    game.loadSerializedState(state, { messageLog });
-    game._ctx.sequence = sequence;
-    game.setRandomState(randomState);
-    if (flowState) game.restoreFlowState(flowState);
-    game._afterRestoreSubtree();
-  };
-
-  /** Put the copy back and open the action for `seat`, with no picks made. */
-  const start = (actionName: string, seat: number, bound: Record<string, unknown>): PendingAt => {
-    reset();
-    const action = game.getAction(actionName)!;
-    const pending = game.getActionExecutor().createPendingActionState(actionName, seat);
-    // A follow-up's pre-filled args, as a seat's pending follow-up starts.
-    Object.assign(pending.collectedArgs, bound);
-    while (
-      pending.currentSelectionIndex < action.selections.length
-      && Object.prototype.hasOwnProperty.call(bound, action.selections[pending.currentSelectionIndex].name)
-    ) {
-      pending.currentSelectionIndex++;
-    }
-    return { action, seatPlayer: game.getPlayer(seat)!, pending };
-  };
-
-  /** Make one pick as a player would; `false` if it was refused. */
-  const apply = ({ action, seatPlayer, pending }: PendingAt, { selection, value }: EnumerationStep): boolean => {
-    const executor = game.getActionExecutor();
-    if (executor.isRepeatingSelection(selection)) {
-      return !executor.processRepeatingStep(action, seatPlayer, pending, value).error;
-    }
-    return executor.processSelectionStep(action, seatPlayer, pending, selection.name, value).success;
-  };
-
-  return {
-    game,
-    reset,
-    start,
-    apply,
-    /**
-     * Put the copy back, then make `steps` as a player would. Returns where
-     * that left the pending action, or `null` if a step was refused.
-     */
-    replay(actionName: string, seat: number, steps: EnumerationStep[], bound: Record<string, unknown>): PendingAt | null {
-      const at = start(actionName, seat, bound);
-      return steps.every((step) => apply(at, step)) ? at : null;
-    },
-  };
-}
-
-/** A pending action on a scratch copy, and the seat making it. */
-interface PendingAt {
-  action: ActionDefinition;
-  seatPlayer: Player;
-  pending: PendingActionState;
 }
 
 // ─── Selection combinatorics ─────────────────────────────────────────────────
@@ -692,16 +386,12 @@ function enumerateSelections(
  * one action may cost to list, when a bot samples 20 and greedy scores each.
  *
  * A multiSelect counts each of its combinations, and is refused before any
- * is built when they are more than the budget (#692). An action with a
- * repeating selection is walked through {@link enumerateThroughSelectionSteps}
- * on the same budget, each partial move's next values and replayed picks
- * counted.
+ * is built when they are more than the budget (#692).
  *
  * Going over throws {@link MoveListTooLargeError}, which `enumerateLegalMoves`
  * and greedy pass on rather than cut the list short. A caller that samples
  * anyway (the MCTS bot, random play) walks again with `random` choosing one
- * value per selection (see {@link sampleSelections} and
- * {@link sampleThroughSelectionSteps}).
+ * value per selection (see {@link sampleSelections}).
  */
 interface ActionWalk {
   /** Values this walk may still try. */
@@ -713,14 +403,11 @@ interface ActionWalk {
 }
 
 function tooManyMoves(actionDef: ActionDefinition, selection: Selection): MoveListTooLargeError {
-  const { repeat, repeatUntil } = selection as { repeat?: unknown; repeatUntil?: unknown };
-  const advice = repeat !== undefined || repeatUntil !== undefined
-    ? 'Give its `until` a pick that ends it sooner, or offer fewer choices per pick.'
-    : 'Narrow the choices or ranges of its selections, or split it into two actions.';
   return new MoveListTooLargeError(
     `Action "${actionDef.name}" has too many moves to list: its selections multiply past the ` +
       `${BUDGET_TEXT} values enumeration tries for one action (each value of each selection, under every ` +
-      `pick before it, refused ones too), and the count crossed it at selection "${selection.name}". ${advice}`,
+      `pick before it, refused ones too), and the count crossed it at selection "${selection.name}". ` +
+      'Narrow the choices or ranges of its selections, or split it into two actions.',
   );
 }
 

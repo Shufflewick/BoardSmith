@@ -72,29 +72,6 @@ class HopGame extends Game<HopGame, Player> {
   }
 }
 
-/** A follow-up with an arg no pick declares and a repeating pick: each coin is its own server step. */
-class SweepGame extends Game<SweepGame, Player> {
-  swept: string[] = [];
-
-  constructor(options: GameOptions) {
-    super(options);
-    this.registerActions(
-      Action.create<SweepGame>('begin')
-        .prompt('Begin')
-        .execute(() => ({ success: true, followUp: { action: 'sweep', args: { by: 'engine' } } })),
-      Action.create<SweepGame>('sweep')
-        .prompt('Sweep')
-        .followUpArgs<{ by: string }>()
-        .condition({ 'only as a follow-up': () => false })
-        .chooseFrom('coins', { choices: ['a', 'stop'], repeat: { until: (_ctx, last) => last === 'stop' } })
-        .execute((args) => {
-          this.swept.push(`${args.by}:${args.coins.join(',')}`);
-        }),
-    );
-    this.setFlow({ root: loop({ maxIterations: 4, do: eachPlayer({ do: actionStep({ actions: ['begin'] }) }) }) });
-  }
-}
-
 const mounted: VueWrapper[] = [];
 afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount();
@@ -152,21 +129,5 @@ describe('locally collected picks travel as initialArgs (#658)', () => {
     } finally {
       warn.mockRestore();
     }
-  });
-
-  it("plays a follow-up's repeating pick step by step, with the engine's follow-up args", async () => {
-    const { session, wiring } = await mountLiveSeat(SweepGame, 'initial-args-repeating-follow-up', mounted, { withPickStep: true });
-    const { controller } = wiring;
-
-    await controller.execute('begin');
-    await settle();
-    expect(controller.currentAction.value).toBe('sweep');
-    await controller.fill('coins', 'a');
-    await settle();
-    await controller.fill('coins', 'stop');
-    await settle();
-
-    expect(controller.lastError.value).toBe(null);
-    expect(session.readGame().swept).toEqual(['engine:a,stop']);
   });
 });

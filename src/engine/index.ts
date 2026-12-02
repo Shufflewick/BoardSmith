@@ -169,9 +169,6 @@ export type {
   // Human-readable debug types
   PickDebugInfo,
   ActionDebugInfo,
-  // Repeating selections types
-  RepeatConfig,
-  RepeatingSelectionState,
   PendingActionState,
 } from './action/index.js';
 

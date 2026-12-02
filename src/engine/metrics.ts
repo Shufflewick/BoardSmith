@@ -16,7 +16,7 @@
  * ```
  *
  * and records from game code that builds or changes the game (its
- * constructor, an action's `execute`, a pick's `onSelect` or `onEach`, a flow
+ * constructor, an action's `execute`, a pick's `onSelect`, a flow
  * step): `metrics.built.add(game, card)`,
  * `metrics.draftChoice.record(game, 'both')`, `metrics.buildsPerRound.add(game, 2)`.
  *
@@ -146,7 +146,7 @@ function refusalOf(game: Game, sink: MetricSink, metric: Metric, value: number, 
   }
   if (game._ctx._setupComplete === true && game._ctx._changingDepth === 0) {
     return 'it was recorded outside game code that changes the game. Record in the game\'s constructor, an ' +
-      'action\'s execute, a pick\'s onSelect or onEach, or a flow step; never in choices, a condition, a ' +
+      'action\'s execute, a pick\'s onSelect, or a flow step; never in choices, a condition, a ' +
       'filter or a policy.';
   }
   return problem ?? (Number.isFinite(value) ? undefined : `it was given ${value}, which is not a finite number.`);

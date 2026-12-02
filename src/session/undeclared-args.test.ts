@@ -49,15 +49,6 @@ class DuelGame extends Game<DuelGame, Player> {
         .execute((args) => {
           this.runs.push({ action: 'buy', ...args });
         }),
-      Action.create<DuelGame>('gather')
-        // Each coin once, so its moves can be listed (#692): an unbounded repeat is too many.
-        .chooseFrom('coins', {
-          choices: (ctx) => ['a', 'b', 'stop'].filter((coin) => !((ctx.args.coins as string[] | undefined) ?? []).includes(coin)),
-          repeat: { until: (_ctx, last) => last === 'stop' },
-        })
-        .execute((args) => {
-          this.runs.push({ action: 'gather', ...args });
-        }),
       Action.create<DuelGame>('rest').execute((args) => {
         this.runs.push({ action: 'rest', ...args });
       }),
@@ -77,22 +68,11 @@ class DuelGame extends Game<DuelGame, Player> {
             ? { success: true, followUp: { action: 'jump', args: { stone: args.stone.id, chain } } }
             : { success: true };
         }),
-      Action.create<DuelGame>('start').execute(() => ({
-        success: true,
-        followUp: { action: 'sweep', args: { by: 'engine' } },
-      })),
-      Action.create<DuelGame>('sweep')
-        .followUpArgs<{ by: string }>()
-        .condition({ 'only as a follow-up': () => false })
-        .chooseFrom('coins', { choices: ['a', 'stop'], repeat: { until: (_ctx, last) => last === 'stop' } })
-        .execute((args) => {
-          this.runs.push({ action: 'sweep', coins: args.coins, by: args.by });
-        }),
     );
 
     this.setFlow({
       root: actionStep({
-        actions: ['buy', 'gather', 'rest', 'jump', 'start'],
+        actions: ['buy', 'rest', 'jump'],
         player: (ctx) => ctx.game.getPlayer(1)!,
         repeatUntil: () => false,
         maxMoves: 50,
@@ -128,18 +108,6 @@ describe('a whole submission carries only declared picks (#662)', () => {
     expect(result).toMatchObject({
       success: false,
       error: "'buy' was sent 'discount', which is not one of its picks. It takes: color, pay.",
-    });
-    expect(game.runs).toEqual([]);
-  });
-
-  it('refuses one on an action with a repeating pick the same way', () => {
-    const { runner, game } = duel();
-
-    const result = runner.performAction('gather', 1, { coins: ['a', 'stop'], bonus: 1 });
-
-    expect(result).toMatchObject({
-      success: false,
-      error: "'gather' was sent 'bonus', which is not one of its picks. It takes: coins.",
     });
     expect(game.runs).toEqual([]);
   });
@@ -190,15 +158,6 @@ describe('a whole submission carries only declared picks (#662)', () => {
       { action: 'jump', stone: 'A', to: 'A-to-2', chain: 2 },
     ]);
     expect(runner.getFlowState()?.followUps ?? []).toEqual([]);
-  });
-
-  it("gives a held follow-up with a repeating pick its engine args", () => {
-    const { runner, game } = duel();
-    expect(runner.performAction('start', 1, {}).success).toBe(true);
-
-    expect(runner.performAction('sweep', 1, { coins: ['a', 'stop'] }).success).toBe(true);
-
-    expect(game.runs).toEqual([{ action: 'sweep', coins: ['a', 'stop'], by: 'engine' }]);
   });
 });
 

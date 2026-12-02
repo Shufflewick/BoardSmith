@@ -12,7 +12,7 @@
  * must hold. At a later step the action is refused only when the condition
  * held right after the seat's own previous pick and does not hold now: only
  * then is it certain that something other than the action's own picks took it
- * away. An action whose own picks (a repeat's `onEach`) end its condition
+ * away. An action whose own picks (an `onSelect`) end its condition
  * still completes, and a held follow-up is never gated by its condition.
  *
  * Each case is driven through all three pending-action paths: the pick-by-pick
@@ -75,21 +75,18 @@ class QuarryGame extends Game<QuarryGame, Player> {
       Action.create<QuarryGame>('rest').prompt('Rest').execute((_a, ctx) => {
         ctx.game.ran.push(`rest:${ctx.player.seat}`);
       }),
-      // Each pick spends the seat's own energy, so its own first pick ends its
-      // condition. It must still complete.
+      // Digging east spends the digger's energy, so its own first pick can end
+      // its condition. It must still complete. Only seat 1 digs here.
       Action.create<QuarryGame>('dig')
         .prompt('Dig')
         .condition({ 'you have energy left': (ctx) => ctx.game.energy[ctx.player.seat] > 0 })
         .chooseFrom('spot', {
-          choices: ['east', 'west', 'stop'],
-          repeat: {
-            until: (_ctx, last) => last === 'stop',
-            // Digging east costs energy; west and stop are free.
-            onEach: (ctx, pick) => {
-              if (pick === 'east') (ctx.game as QuarryGame).energy[ctx.player.seat] -= 1;
-            },
+          choices: ['east', 'west'],
+          onSelect: (spot) => {
+            if (spot === 'east') this.energy[1] -= 1;
           },
         })
+        .chooseFrom('then', { choices: ['stop'] })
         .execute((_a, ctx) => {
           ctx.game.ran.push(`dig:${ctx.player.seat}`);
         }),
@@ -202,7 +199,7 @@ describe('PendingActionManager on a runner, pick by pick', () => {
     expect(r.game.energy[1]).toBe(0);
 
     expect(r.performAction('rest', 2, {}).success).toBe(true);
-    const step = await picks.processSelectionStep(1, 'spot', 'stop');
+    const step = await picks.processSelectionStep(1, 'then', 'stop');
 
     expect(step).toMatchObject({ success: true, actionComplete: true });
     expect(r.game.ran).toEqual(['rest:2', 'dig:1']);
@@ -221,7 +218,7 @@ describe('PendingActionManager on a runner, pick by pick', () => {
     r.game.energy[1] = 0;
     expect(r.performAction('rest', 2, {}).success).toBe(true);
 
-    expect(await picks.processSelectionStep(1, 'spot', 'stop')).toEqual({
+    expect(await picks.processSelectionStep(1, 'then', 'stop')).toEqual({
       success: false,
       error:
         "'dig' is no longer available to you: the game changed since your last choice, " +
@@ -296,7 +293,7 @@ describe('live session host', () => {
     expect((await s.pick('spot', 'east', 'dig')).success).toBe(true);
     expect((await s.act('rest', 2)).success).toBe(true);
 
-    const step = await s.pick('spot', 'stop');
+    const step = await s.pick('then', 'stop');
 
     expect(step).toMatchObject({ success: true, actionComplete: true });
     expect(await s.history()).toEqual(['rest:2', 'dig:1']);
@@ -374,7 +371,7 @@ describe('stateless selectionStep op', () => {
     expect(first.success).toBe(true);
     const rested = await act(first, 'rest', 2);
 
-    const step = await pick(rested, first, 'dig', 'spot', 'stop');
+    const step = await pick(rested, first, 'dig', 'then', 'stop');
 
     expect(step).toMatchObject({ success: true, actionComplete: true });
   });
@@ -385,7 +382,7 @@ describe('stateless selectionStep op', () => {
     const { conditionHeld: _dropped, ...withoutRecord } = first.pendingState as Record<string, unknown>;
     const rested = await act(first, 'rest', 2);
 
-    const step = await pick(rested, { ...first, pendingState: withoutRecord }, 'dig', 'spot', 'stop');
+    const step = await pick(rested, { ...first, pendingState: withoutRecord }, 'dig', 'then', 'stop');
 
     expect(step).toMatchObject({
       success: false,
@@ -399,7 +396,7 @@ describe('stateless selectionStep op', () => {
     expect(first.pendingState).toMatchObject({ conditionHeld: true });
     const sapped = await act(first, 'sap', 2);
 
-    const step = await pick(sapped, first, 'dig', 'spot', 'stop');
+    const step = await pick(sapped, first, 'dig', 'then', 'stop');
 
     expect(step).toMatchObject({
       success: false,

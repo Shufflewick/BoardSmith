@@ -44,16 +44,8 @@ class PouchGame extends Game<PouchGame, Player> {
         })
         .chooseFrom('how', { choices: ['gently', 'quickly'] })
         .execute(() => {}),
-      // Blind picks, one per step, each turned face up onto the tray as it is taken.
-      Action.create<PouchGame>('grab')
-        .chooseElement<'cards', Coin>('cards', {
-          elements: inPouch,
-          repeat: { until: () => false, onEach: (_ctx, card) => (card as Coin).putInto(this.first(Tray)!) },
-        })
-        .chooseFrom('how', { choices: ['gently', 'quickly'] })
-        .execute(() => {}),
     );
-    this.setFlow({ root: actionStep({ actions: ['fish', 'hide', 'grab'], player: (ctx) => ctx.game.getPlayer(1)! }) });
+    this.setFlow({ root: actionStep({ actions: ['fish', 'hide'], player: (ctx) => ctx.game.getPlayer(1)! }) });
   }
 }
 
@@ -114,17 +106,20 @@ describe("a seat's own pending action (#1204)", () => {
     expect(JSON.stringify(flow.pendingAction)).not.toContain('gold');
   });
 
-  it("names a repeat's pick while it is open, without the cards it took", async () => {
-    const session = createHeadlessSession(definition, { ...options, playerNames: ['Ann', 'Bob'] });
-    await session.start();
-    const res = await session.send(1, { type: 'resolveChoices', actionName: 'grab', selectionName: 'cards', player: 1, args: {} });
-    if (!res.success) throw new Error(res.error);
-    const one = await session.send(1, { type: 'selectionStep', player: 1, selectionName: 'cards', value: res.validElements![0].id, actionName: 'grab' });
-    if (!one.success) throw new Error(one.error);
-
-    const pending = session.playerState(1).pendingAction!;
-    expect(pending.repeating).toEqual({ selectionName: 'cards', iterationCount: 1 });
-    expect(JSON.stringify(pending)).not.toContain('gold');
+  it('shows none of the fields a saved pending state carries beyond what a seat is shown (#1878)', async () => {
+    const start = succeeded(await executeOp(definition, options, null, null, { type: 'start' }));
+    const choices = succeeded(await executeOp(definition, options, start.snapshot, null, {
+      type: 'resolveChoices', actionName: 'fish', selectionName: 'card', player: 1, args: {},
+    }));
+    const [blind] = choices.validElements!.map((e) => e.id);
+    const step = succeeded(await executeOp(definition, options, start.snapshot, null, {
+      type: 'selectionStep', player: 1, selectionName: 'card', value: blind, actionName: 'fish', boundaryKey: boundaryKeyOf(start.snapshot),
+    }));
+    // A pending state an older engine saved mid-repeat held the picks themselves.
+    const saved = { ...JSON.parse(JSON.stringify(step.pendingState)), repeating: { selectionName: 'card', accumulated: ['gold'] } };
+    const flow = succeeded(await executeOp(definition, options, step.snapshot, saved, { type: 'debugFlowState', player: 1 }, { debug: true }));
+    expect(flow.pendingAction!.heldPicks).toEqual(['card']);
+    expect(flow.pendingAction).not.toHaveProperty('repeating');
   });
 
   it('does not say where a pick it hid came from (#1144)', async () => {

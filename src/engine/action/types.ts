@@ -75,10 +75,6 @@ export interface BaseSelection<T = unknown> {
    * For a rule that spans SELECTIONS, use the action-level `.validate()`
    * instead: hanging a whole-submission rule on one field breaks the moment the
    * selection order changes or that selection is optional and skipped.
-   *
-   * On a REPEATING selection (`repeat`/`repeatUntil`) it judges one pick at a
-   * time (#352): `value` is the pick, and `args[name]` holds the picks made
-   * before it. A refused pick runs no `onEach`.
    */
   validate?: (value: T, args: Record<string, unknown>, context: ActionContext) => boolean | string;
   /** Called after this step is resolved. Receives the resolved value and a restricted context. */
@@ -102,31 +98,6 @@ export interface DependentFilter {
   key: string;
   /** Name of the previous selection to match against */
   selectionName: string;
-}
-
-// ============================================
-// Repeating Selections Types
-// ============================================
-
-/**
- * Configuration for repeating selections.
- * Allows a selection to be shown multiple times until a termination condition is met.
- *
- * @typeParam Args - What `context.args` holds. The action builder types it
- *   from the chain (#652): the picks before the repeating one and any
- *   `.followUpArgs<...>()`, with the repeating pick's values so far as an array.
- */
-export interface RepeatConfig<T = unknown, G extends Game = Game, Args extends Record<string, unknown> = Record<string, unknown>> {
-  /**
-   * Condition to stop repeating. Called after each selection.
-   * Return true to stop repeating and complete this selection.
-   */
-  until: (context: ActionContext<G, Args>, lastChoice: T) => boolean;
-  /**
-   * Callback after each selection, before computing next choices.
-   * Can modify game state (e.g., equip an item, update available choices).
-   */
-  onEach?: (context: ActionContext<G, Args>, choice: T) => void;
 }
 
 /**
@@ -170,19 +141,7 @@ export interface OrderedListConfig {
 }
 
 /**
- * State for an in-progress repeating selection
- */
-export interface RepeatingSelectionState {
-  /** Name of the selection being repeated */
-  selectionName: string;
-  /** Accumulated values so far */
-  accumulated: unknown[];
-  /** Number of iterations completed */
-  iterationCount: number;
-}
-
-/**
- * State for a pending action with repeating selections.
+ * State for a pending action.
  * Tracked by the session to support step-by-step selection flow.
  */
 export interface PendingActionState {
@@ -192,8 +151,6 @@ export interface PendingActionState {
   playerPosition: number;
   /** Collected args for completed selections */
   collectedArgs: Record<string, unknown>;
-  /** Current repeating selection state (if any) */
-  repeating?: RepeatingSelectionState;
   /** Index of current selection in action.selections */
   currentSelectionIndex: number;
   /** Indices of selections whose onSelect callback has fired */
@@ -218,7 +175,7 @@ export interface PendingActionState {
    */
   stalePicks?: string[];
   /**
-   * Where this action's own picks' `onSelect` and `onEach` moved elements from:
+   * Where this action's own picks' `onSelect` moved elements from:
    * element id to its branch before the first of them that changed it, or
    * `null` for one they created. The history entry names each pick by it, so
    * it says where the pick was before the action (#1144). Present only on a
@@ -335,17 +292,6 @@ export interface ChoiceSelection<T = unknown> extends BaseSelection<T>, Disabled
    */
   dependsOn?: string;
   /**
-   * Repeat this selection until termination condition is met.
-   * When used, the selection value becomes an array of all choices made.
-   * Each selection round-trips to the server for state updates.
-   */
-  repeat?: RepeatConfig<T>;
-  /**
-   * Shorthand for repeat.until that terminates when this value is selected.
-   * Equivalent to: repeat: { until: (ctx, choice) => choice === repeatUntil }
-   */
-  repeatUntil?: T;
-  /**
    * Enable multi-select mode with checkboxes instead of radio buttons.
    * Result will be an array of selected values.
    *
@@ -432,17 +378,6 @@ export interface ElementSelection<T extends GameElement = GameElement> extends B
    * Use this when elements are dynamically filtered based on previous selections.
    */
   dependsOn?: string;
-  /**
-   * Repeat this selection until termination condition is met.
-   * When used, the selection value becomes an array of all elements selected.
-   * Each selection round-trips to the server for state updates.
-   */
-  repeat?: RepeatConfig<T>;
-  /**
-   * Shorthand for repeat.until that terminates when this element is selected.
-   * Equivalent to: repeat: { until: (ctx, el) => el === repeatUntil }
-   */
-  repeatUntil?: T;
 }
 
 /**
@@ -491,17 +426,6 @@ export interface ElementsSelection<T extends GameElement = GameElement> extends 
    * Use this when elements are dynamically filtered based on previous selections.
    */
   dependsOn?: string;
-  /**
-   * Repeat this selection until termination condition is met.
-   * When used, the selection value becomes an array of all elements selected.
-   * Each selection round-trips to the server for state updates.
-   */
-  repeat?: RepeatConfig<T>;
-  /**
-   * Shorthand for repeat.until that terminates when this element is selected.
-   * Equivalent to: repeat: { until: (ctx, el) => el === repeatUntil }
-   */
-  repeatUntil?: T;
 }
 
 /**
@@ -930,9 +854,7 @@ export interface ExecuteResult {
 export interface ActionResult extends Omit<ExecuteResult, 'partiallyApplied' | 'notSimulable' | 'rulesError'> {
   /**
    * Set by the engine when the action failed AFTER it may have changed the
-   * game: `execute()` or a pick's callback threw (#44, #1142), or a whole submission of a repeating
-   * selection was refused after `onEach` had already run for some of its picks
-   * (#325).
+   * game: `execute()` or a pick's callback threw (#44, #1142).
    *
    * The distinction is the whole point: a clean refusal mutated nothing, so
    * there is nothing to undo, while these failures may have landed part of
@@ -950,7 +872,7 @@ export interface ActionResult extends Omit<ExecuteResult, 'partiallyApplied' | '
   notSimulable?: boolean;
   /**
    * Set when the failure was a crash in the rules: `execute()` or a pick's
-   * `onSelect`, `onEach` or `until` threw something that is not a
+   * `onSelect` threw something that is not a
    * {@link PlayerFacingError} (#847, #1141).
    * A refusal never carries it, whatever its words, so a caller can tell the
    * rules saying no from the rules breaking. Never set by game code.

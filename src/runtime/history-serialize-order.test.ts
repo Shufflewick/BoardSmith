@@ -10,8 +10,6 @@ import { TestGame } from '../testing/test-game.js';
 
 const catalog: Record<string, string[]> = { Scuttlers: ['Drill'] };
 let trace: string[] = [];
-/** The game whose `scavenge` offers a part: its copies offer none. */
-let partsOnlyIn: Game | undefined;
 
 class Buyer extends Player<PurchaseGame, Buyer> {
   static override visibleAttributes = [];
@@ -59,30 +57,12 @@ class PurchaseGame extends Game<PurchaseGame, Buyer> {
           },
         })
         .execute(() => ({ success: true })),
-      // The same guard in front of a repeating pick, judged pick by pick (#1101).
-      Action.create<PurchaseGame>('salvage')
-        .condition(ownershipKnown)
-        .chooseFrom('part', {
-          choices: (ctx) => {
-            trace.push('part choices');
-            return [{ value: 'gear', label: `Gear (${ctx.player.owned.length} owned)` }];
-          },
-          repeat: { until: () => true },
-        })
-        .execute(() => ({ success: true })),
-      // Rules that read something the game's state does not hold: a copy of the game answers differently.
-      Action.create<PurchaseGame>('scavenge')
-        .chooseFrom('part', {
-          choices: (ctx) => (ctx.game === partsOnlyIn ? ['gear'] : []),
-          repeat: { until: () => true },
-        })
-        .execute(() => ({ success: true })),
       Action.create<PurchaseGame>('pass').execute(() => ({ success: true })),
     );
     this.setFlow({
       root: simultaneousActionStep({
         name: 'shopping',
-        actions: ['buy', 'sell', 'salvage', 'scavenge', 'pass'],
+        actions: ['buy', 'sell', 'pass'],
         playerDone: () => false,
       }),
     });
@@ -145,7 +125,6 @@ describe('history is encoded only for a submission its checks accept (#1128)', (
   it.each([
     ['a dependent labelled pick', 'buy', { unit: 'Scuttlers', technology: 'Drill' }, 'technology choices'],
     ['a first labelled pick', 'sell', { pack: 'fielded:1' }, 'pack choices'],
-    ['a repeating labelled pick', 'salvage', { part: ['gear'] }, 'part choices'],
   ])('in a redacted seat copy, a false condition refuses %s before its labels read the hidden field', (_name, action, args, choices) => {
     const redacted = seatTwoCopy();
     expect(redacted.game.getPlayer(1)!.isAttributeRedacted('owned')).toBe(true);
@@ -168,17 +147,6 @@ describe('history is encoded only for a submission its checks accept (#1128)', (
 
     expect(result.success).toBe(false);
     expect(trace).not.toContain('technology choices');
-  });
-
-  it('says loudly when a repeating action ran though its picks were refused on a copy, and records nothing', () => {
-    const target = new GameRunner({ GameClass: PurchaseGame, gameType: 'history-serialize-order', gameOptions });
-    partsOnlyIn = target.game;
-    target.start();
-
-    expect(() => target.performAction('scavenge', 1, { part: ['gear'] })).toThrow(
-      /^Action 'scavenge' ran, but the same picks were refused when they were checked on a copy of the game/,
-    );
-    expect(target.actionHistory).toEqual([]);
   });
 });
 

@@ -216,18 +216,6 @@ const currentAction = actionController.currentAction;
 const isSubmitting = computed(() => actionController.isExecuting.value || actionController.stepOutstanding.value);
 const isLoadingChoices = actionController.isLoadingChoices;
 
-// Repeating state from controller
-const repeatingState = computed(() => {
-  const rs = actionController.repeatingState.value;
-  if (!rs) return null;
-  return {
-    selectionName: rs.selectionName,
-    accumulated: rs.accumulated,
-    awaitingServer: rs.awaitingServer,
-    currentChoices: rs.currentChoices as ChoiceWithRefs[] | undefined,
-  };
-});
-
 // Multi-select draft now lives in the shared controller (actionController.multiSelectDraft)
 // so the auto ActionPanel and custom UIs share one source of truth and stay in parity.
 // Convenience accessor for the current draft's selected values.
@@ -660,8 +648,8 @@ watch(() => actionController.currentPickDraft.value, () => {
  * A NEW PICK IS NOT REFUSING ANYTHING YET.
  *
  * The VALUE opening empty is the controller's business now: a draft is stamped
- * with the action, the selection and the repeating round it belongs to, and
- * reads as empty outside them, which is what #229's leak needed (a 200
+ * with the action and the selection it belongs to, and reads as empty outside
+ * them, which is what #229's leak needed (a 200
  * character creed opening a 20 character nickname already too long). The
  * refusal is this component's, because it is about the player's last press
  * rather than about anything they wrote, so it does not follow them to the next
@@ -822,8 +810,7 @@ const panelRoot = ref<HTMLElement | null>(null);
 const stepIdentity = computed(() => {
   const action = currentAction.value ?? '(idle)';
   const pick = currentPick.value?.name ?? '(none)';
-  const accumulated = repeatingState.value?.accumulated.length ?? 0;
-  return `${action}/${pick}/${accumulated}`;
+  return `${action}/${pick}`;
 });
 
 /** Focus is stranded when it is nowhere, on the body, or on a removed node. */
@@ -1279,13 +1266,6 @@ function clearSelection(selectionName: string) {
 // ActionPanel is purely presentational and no longer drives these reactively.
 
 /**
- * Check if a pick is repeating
- */
-function isRepeatingSelection(sel: EnrichedPickMetadata): boolean {
-  return sel.repeat !== undefined;
-}
-
-/**
  * Check if a value is currently selected in multi-select mode (reads shared draft)
  */
 function isMultiSelectValueSelected(value: unknown, copy?: number): boolean {
@@ -1449,7 +1429,7 @@ const mutators = createActionMutators(actionController, boardInteraction, {
 });
 
 function cancelAction() {
-  // Delegate cancel to controller (handles repeating selection + multiSelect draft cleanup)
+  // Delegate cancel to controller (handles multiSelect draft cleanup)
   actionController.cancel();
 
   // Clear ActionPanel-specific state
@@ -1819,19 +1799,6 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
             </div>
           </template>
         </div>
-      </div>
-
-      <!-- Accumulated selections for repeating selection in progress -->
-      <div v-if="repeatingState && repeatingState.accumulated.length > 0" class="accumulated-selections">
-        <span class="accumulated-label">Selected:</span>
-        <span
-          v-for="(val, idx) in repeatingState.accumulated"
-          :key="idx"
-          class="accumulated-chip"
-        >
-          {{ val.display }}
-        </span>
-        <span v-if="repeatingState.awaitingServer" class="loading-indicator">...</span>
       </div>
 
       <!-- WHAT THIS DRAFT WOULD COST, ACCORDING TO THE GAME (#248).
@@ -2609,37 +2576,6 @@ button {
   padding: 4px 10px;
   border-radius: 6px;
   font-size: 0.85rem;
-}
-
-/* Accumulated selections for repeating choices */
-.accumulated-selections {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  background: var(--bsg-selectable);
-  border-radius: 6px;
-  border: 1px solid var(--bsg-line-2);
-}
-
-.accumulated-label {
-  font-size: 0.8rem;
-  color: var(--bsg-ink-2);
-  margin-right: 4px;
-}
-
-.accumulated-chip {
-  background: var(--bsg-selectable);
-  padding: 3px 8px;
-  border-radius: 4px;
-  font-size: 0.85rem;
-  color: var(--bsg-accent);
-}
-
-.loading-indicator {
-  color: var(--bsg-ink-3);
-  animation: pulse 1s infinite;
 }
 
 @keyframes pulse {

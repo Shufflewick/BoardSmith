@@ -757,11 +757,10 @@ An editor's value is **not** held in `ActionPanel`. It lives in
   state, and a value only the panel could read was a piece of that state a custom
   UI had no way to show.
 
-**The lifetime is exact.** A draft belongs to one action asking one selection in
-one round of a repeating pick, and it is stored with that identity and resolved
-against it on every read. So it survives any number of collapses and re-renders,
-and reads as empty the moment the question changes -- a new action, the next
-selection, the next round, a cancel, a submit. That direction matters as much:
+**The lifetime is exact.** A draft belongs to one action asking one selection,
+and it is stored with that identity and resolved against it on every read. So it
+survives any number of collapses and re-renders, and reads as empty the moment
+the question changes -- a new action, the next selection, a cancel, a submit. That direction matters as much:
 before the draft was reset at all, cancelling a 200-character creed opened a
 20-character nickname prefilled and already refusing its own contents.
 
@@ -2312,10 +2311,9 @@ A game that declares no subject type has no things and no selection, and its boa
 | `errorTick` | `Readonly<Ref<number>>` | Goes up on every failure that sets `lastError`, even a repeat of the same message. Watch it to show each failure once |
 | `holdNotice` | `Readonly<Ref<{ reason: string } \| null>>` | Why the open action was just cancelled by a hold on this screen (`useActionHolds`), a new object each time. Not a failure, so the shells show it as a notice, not through `lastError` |
 | `isLoadingChoices` | `Ref<boolean>` | Whether choices are being fetched from the server |
-| `repeatingState` | `Ref<RepeatingState \| null>` | Progress of a repeating selection: `{ selectionName, accumulated, awaitingServer, currentChoices? }` |
 | `pendingFollowUp` | `Ref<boolean>` | True between the server handing back a follow-up and it starting. Don't start another action meanwhile |
 | `pendingOnServer` | `Readonly<Ref<boolean>>` | True while the current action is a follow-up or an `onSelect` selection. These are never in `availableActions`, so don't cancel the action for being missing from it |
-| `stepOutstanding` | `Readonly<Ref<boolean>>` | True while an `onSelect` or repeating pick step is on its way to the server. `cancel()` tells the server too then |
+| `stepOutstanding` | `Readonly<Ref<boolean>>` | True while an `onSelect` pick step is on its way to the server. `cancel()` tells the server too then |
 | `heldFollowUp` | `ComputedRef<FollowUpOffer \| undefined>` | The follow-up the server holds for this seat, if any. The seat keeps its turn while it is held; offer `resumeFollowUp` to start it again |
 | `actionStartTick` | `Readonly<Ref<number>>` | Goes up each time an action starts, including a restart of the action that just finished. Watch it with `currentAction` |
 | `actionCompletedTick` | `Readonly<Ref<number>>` | Goes up each time an action chain fully resolves (once per chain, not per action) |
@@ -2351,7 +2349,7 @@ watch(actionController.lastActionResult, (resolved) => {
 });
 ```
 
-Set at every resolution — single-step, `onSelect`-routed, repeating, each link of
+Set at every resolution — single-step, `onSelect`-routed, each link of
 a `followUp` chain, and failures as well as successes. A fresh object is assigned
 each time, so a `watch` fires even when two consecutive results are identical.
 `data` reaches the acting seat only: it never rides `flowState`, a player view, or

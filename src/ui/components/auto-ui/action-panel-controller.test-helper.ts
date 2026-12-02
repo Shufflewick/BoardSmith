@@ -45,7 +45,6 @@ export function stubActionController(overrides: Record<string, unknown> = {}) {
     // Refs the panel wraps in a computed.
     animationsPending: ref(false),
     showActionPanel: ref(true),
-    repeatingState: ref(null),
     currentArgs: ref<Record<string, unknown>>({}),
     currentPick: ref(null),
     currentChoices: ref([]),

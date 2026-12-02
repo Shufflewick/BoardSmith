@@ -507,8 +507,7 @@ export interface FlowState {
   actionError?: string;
   /**
    * True when the failed action may have changed the game before it stopped:
-   * author code THREW inside `execute()` (#44), or a whole submission of a
-   * repeating selection was refused after `onEach` ran for some picks (#325).
+   * author code THREW inside `execute()` (#44).
    * A clean refusal or a validation rejection never sets it. The runner rolls
    * the game back to the pre-action checkpoint when it sees this.
    */

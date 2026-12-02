@@ -6,7 +6,7 @@
  * can take.
  *
  * #973: a refresh inside the acting seat's own action leaves that seat for the
- * action's settling to decide, so a pick-by-pick action whose onEach makes its
+ * action's settling to decide, so a pick-by-pick action whose onSelect makes its
  * seat done settles the same as the action taken whole.
  */
 import { describe, it, expect } from 'vitest';
@@ -33,17 +33,14 @@ class WaitGame extends Game<WaitGame, Player> {
         .prompt('Pick, bench seat 2, then fail')
         .chooseFrom('x', { choices: ['a'] })
         .execute((_a, ctx) => benchSeat2ThenThrow(ctx.game)),
+      // The one choice is the acting seat, so its onSelect knows whose seat to make done.
       Action.create<WaitGame>('settle')
         .prompt('Settle')
-        .chooseFrom('picks', {
-          choices: ['x'],
-          repeat: {
-            until: () => true,
-            onEach: (ctx) => {
-              const game = ctx.game as WaitGame;
-              game.done[ctx.player.seat] = true;
-              game.refreshAwaitingActions();
-            },
+        .chooseFrom('seat', {
+          choices: (ctx) => [ctx.player.seat],
+          onSelect: (seat) => {
+            this.done[seat] = true;
+            this.refreshAwaitingActions();
           },
         })
         .execute(() => {}),
@@ -85,7 +82,7 @@ describe('an action that refreshes the awaiting seats and then fails (#972)', ()
 
     expect(runner.game.done).toEqual({});
     expect(awaiting(runner)).toEqual(before);
-    expect(runner.performAction('settle', 2, { picks: ['x'] }).success).toBe(true);
+    expect(runner.performAction('settle', 2, { seat: 2 }).success).toBe(true);
   });
 
   it('leaves the awaiting seats as they were, taken pick by pick', async () => {
@@ -112,13 +109,13 @@ describe('an action that refreshes the awaiting seats and then fails (#972)', ()
   });
 });
 
-describe("a pick-by-pick action whose onEach makes its own seat done and refreshes (#973)", () => {
+describe("a pick-by-pick action whose onSelect makes its own seat done and refreshes (#973)", () => {
   it('settles the same as the action taken whole', async () => {
     const whole = started();
-    expect(whole.performAction('settle', 1, { picks: ['x'] }).success).toBe(true);
+    expect(whole.performAction('settle', 1, { seat: 1 }).success).toBe(true);
 
     const byPick = started();
-    expect(await new PendingActionManager(byPick).processSelectionStep(1, 'picks', 'x', 'settle')).toMatchObject({ success: true, actionComplete: true });
+    expect(await new PendingActionManager(byPick).processSelectionStep(1, 'seat', 1, 'settle')).toMatchObject({ success: true, actionComplete: true });
 
     expect(byPick.getFlowState()).toEqual(whole.getFlowState());
     expect(awaiting(byPick)).toEqual([
@@ -130,9 +127,9 @@ describe("a pick-by-pick action whose onEach makes its own seat done and refresh
   it('runs the flow on once the other seat settles too', async () => {
     const runner = started();
     const picks = new PendingActionManager(runner);
-    await picks.processSelectionStep(1, 'picks', 'x', 'settle');
+    await picks.processSelectionStep(1, 'seat', 1, 'settle');
 
-    expect((await picks.processSelectionStep(2, 'picks', 'x', 'settle')).success).toBe(true);
+    expect((await picks.processSelectionStep(2, 'seat', 2, 'settle')).success).toBe(true);
     expect(runner.game.afterRound).toBe(1);
   });
 });

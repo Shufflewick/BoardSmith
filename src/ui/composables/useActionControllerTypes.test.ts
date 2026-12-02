@@ -37,7 +37,6 @@ const MEMBERS: {
   errorTick: 'Controller State',
   holdNotice: 'Controller State',
   isLoadingChoices: 'Controller State',
-  repeatingState: 'Controller State',
   pendingFollowUp: 'Controller State',
   pendingOnServer: 'Controller State',
   stepOutstanding: 'Controller State',

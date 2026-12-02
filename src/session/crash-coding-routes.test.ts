@@ -5,7 +5,6 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Piece, Space, Action, actionStep, execute, loop, sequence, type GameOptions } from '../engine/index.js';
-import { rulesErrorSentence } from '../engine/action/rules-error.js';
 import { GameRunner } from '../runtime/index.js';
 import { PendingActionManager } from './pending-action-manager.js';
 import { ErrorCode } from './types.js';
@@ -46,15 +45,12 @@ class CrashGame extends Game<CrashGame, Player> {
       Action.create('again')
         .chooseFrom('n', { choices: (ctx) => [(ctx.game.getLastActionResult()?.data?.marked as number | undefined) ?? 0] })
         .execute(() => {}),
-      Action.create('gather')
-        .chooseFrom('items', { choices: ['a', 'done'], repeat: { onEach: () => { move('one'); crash(); }, until: () => false } })
-        .execute(() => {}),
     );
     this.setFlow({
       root: loop({
         maxIterations: 5,
         do: sequence(
-          actionStep({ player: (ctx) => ctx.game.getPlayer(1)!, actions: ['crash', 'halt', 'moveThenThrow', 'throwFirst', 'gather', 'mark', 'again', 'refuse'] }),
+          actionStep({ player: (ctx) => ctx.game.getPlayer(1)!, actions: ['crash', 'halt', 'moveThenThrow', 'throwFirst', 'mark', 'again', 'refuse'] }),
           execute((ctx) => { if ((ctx.game as CrashGame).haltAfter) crash(); }),
         ),
       }),
@@ -88,20 +84,8 @@ describe('crash and halt coding across routes', () => {
     }
   });
 
-  it('codes a crash in a whole submission of a repeating pick as a rules error, without a pick prefix (#1141)', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { runner, game } = setup();
-    const result = runner.performAction('gather', 1, { items: ['a', 'done'] });
-    expect(result.errorCode).toBe(ErrorCode.ENGINE_ERROR);
-    expect(result.error?.startsWith(rulesErrorSentence('gather'))).toBe(true);
-    expect(where(game)).toEqual([]);
-  });
-
   it('codes a crash in a pending pick as a rules error, not a bad pick (#1142)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const repeating = await setup().manager.processSelectionStep(1, 'items', 'a', 'gather');
-    expect(repeating).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
-
     const { manager } = setup();
     expect((await manager.processSelectionStep(1, 'first', 'a', 'moveThenThrow')).success).toBe(true);
     const regular = await manager.processSelectionStep(1, 'second', 'b');
@@ -121,7 +105,6 @@ describe('crash and halt coding across routes', () => {
     };
     const cases: Array<[Array<[string, unknown]>, string | undefined, ErrorCode]> = [
       [[['first', 'a'], ['second', 'b']], 'moveThenThrow', ErrorCode.ENGINE_ERROR],
-      [[['items', 'a']], 'gather', ErrorCode.ENGINE_ERROR],
       [[['x', 'a']], 'refuse', ErrorCode.ACTION_EXECUTION_ERROR],
       [[['x', 'nope']], 'refuse', ErrorCode.INVALID_PICK],
       [[['x', 'a']], undefined, ErrorCode.PICK_NOT_FOUND],

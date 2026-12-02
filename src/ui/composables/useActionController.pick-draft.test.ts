@@ -17,8 +17,8 @@
  * is unreadable everywhere else.
  *
  * The lifetime is one sentence: a draft belongs to one action asking one
- * selection in one round of a repeating pick, and it is resolved against that
- * identity on every read rather than trusted to have been cleared.
+ * selection, and it is resolved against that identity on every read rather
+ * than trusted to have been cleared.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref, nextTick, watch } from 'vue';
@@ -173,40 +173,6 @@ describe('the editor draft dies with the question it belonged to', () => {
     await nextTick();
 
     expect(controller.currentPick.value?.name).toBe('blurb');
-    expect(controller.currentPickDraft.value).toBeNull();
-  });
-
-  it('does not carry from one round of a repeating pick into the next', async () => {
-    // The same selection, asked again. `accumulated.length` is the third part
-    // of a draft's identity for exactly this: round two is a fresh question
-    // that happens to have round one's name.
-    const pickStep = vi.fn().mockResolvedValue({ success: true, done: false, nextChoices: [] });
-    const repeated: EnrichedActionMetadata = {
-      name: 'stockpile',
-      prompt: 'Stockpile',
-      selections: [
-        { name: 'amount', type: 'number', prompt: 'How much', min: 1, repeat: { hasOnEach: false } },
-      ],
-    };
-    const controller = useActionController({
-      sendAction: vi.fn().mockResolvedValue({ success: true }),
-      availableActions: ref([repeated.name]),
-      actionMetadata: ref({ [repeated.name]: repeated }),
-      isMyTurn: ref(true),
-      autoFill: false,
-      autoExecute: false,
-      pickStep,
-    });
-    await controller.start(repeated.name, {});
-    await nextTick();
-    controller.setPickDraft(4);
-    expect(controller.currentPickDraft.value).toBe(4);
-
-    await controller.fill('amount', 4);
-    await nextTick();
-
-    expect(controller.repeatingState.value?.accumulated).toHaveLength(1);
-    expect(controller.currentPick.value?.name).toBe('amount');
     expect(controller.currentPickDraft.value).toBeNull();
   });
 

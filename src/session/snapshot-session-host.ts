@@ -311,8 +311,8 @@ export interface TurnBoundary {
  *
  * `pendingStates` is each seat's half-finished multi-step selection, keyed by
  * seat number (a string key, because this value crosses JSON). It is part of
- * the durable state rather than UI state: a repeating selection's picks exist
- * only here, and its `onEach` has already changed `snapshot`, so a snapshot
+ * the durable state rather than UI state: a seat's picks exist only here, and
+ * a pick's `onSelect` may already have changed `snapshot`, so a snapshot
  * restored without them holds a move that no selection owns (#320).
  */
 export interface SnapshotHostState {
@@ -918,8 +918,8 @@ export class SnapshotSessionHost {
    *   published with no outcome (#490).
    * - `pendingStates` is each seat's in-progress selection, captured with that
    *   snapshot. Without it a player who paused mid-action loses their picks,
-   *   and a repeating selection's `onEach` moves stay on the board with no
-   *   action left to finish (#320).
+   *   and a pick's `onSelect` moves stay on the board with no action left to
+   *   finish (#320).
    *
    * The views given ({@link HostRestore.playerViews}) are taken as what every
    * page already shows, so the publish pushes only what differs from them (a

@@ -259,7 +259,7 @@ describe('game.refreshAwaitingActions() honours the step\'s players filter', () 
 /**
  * A seat that becomes done while the step is open must not leave the step
  * stuck (#783). Outside game code the refresh finishes the step itself; inside
- * an action (its `execute` or a pick's `onEach`) it only re-derives the set,
+ * an action (its `execute` or a pick's `onSelect`) it only re-derives the set,
  * since settling that action re-checks `allDone` and must be what runs the
  * flow on, exactly once.
  */
@@ -287,13 +287,9 @@ class DoneGame extends Game<DoneGame, Player> {
         .prompt('Bump')
         .chooseFrom('picks', {
           choices: () => ['x'],
-          repeat: {
-            until: (ctx) => (ctx.game as DoneGame).done[2] === true,
-            onEach: (ctx) => {
-              const game = ctx.game as DoneGame;
-              game.done[1] = game.done[2] = true;
-              game.refreshAwaitingActions();
-            },
+          onSelect: () => {
+            this.done[1] = this.done[2] = true;
+            this.refreshAwaitingActions();
           },
         })
         .execute(() => {}),
@@ -347,10 +343,10 @@ describe('game.refreshAwaitingActions() finishes a step every seat is done with 
     expect(game.getFlowState()?.moveCount).toBe(0);
   });
 
-  it('runs the flow on once when a pick\'s onEach makes every seat done and refreshes', () => {
+  it('runs the flow on once when a pick\'s onSelect makes every seat done and refreshes', () => {
     const game = startedDone();
 
-    const state = game.continueFlow('bump', { picks: ['x'] }, 1);
+    const state = game.continueFlow('bump', { picks: 'x' }, 1);
 
     expect(state.actionError).toBeUndefined();
     expect(game.afterRound).toBe(1);

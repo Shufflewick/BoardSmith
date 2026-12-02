@@ -338,7 +338,6 @@ export {
   // Other types
   type ControllerActionResult,
   type PickValidationResult,
-  type RepeatingState,
   type ActionStateSnapshot,
   type UseActionControllerOptions,
   type UseActionControllerReturn,

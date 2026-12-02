@@ -10,7 +10,6 @@ import {
   Space,
   Action,
   actionStep,
-  enumerateLegalMoves,
   RedactedAttributeError,
   type FlowState,
   type GameOptions,
@@ -79,14 +78,8 @@ class PageGame extends Game<PageGame, Player> {
         throw new Error('fails after a draw');
       }),
     );
-    // A repeating pick is enumerated on a scratch copy of the game.
-    this.registerAction(
-      Action.create('stack')
-        .chooseFrom('picks', { choices: ['x'], repeat: { until: () => true } })
-        .execute(() => {}),
-    );
     this.setFlow({
-      root: actionStep({ actions: ['write', 'drawThenFail', 'stack'], player: (ctx) => ctx.game.getPlayer(1)!, repeatUntil: () => false, maxMoves: 10 }),
+      root: actionStep({ actions: ['write', 'drawThenFail'], player: (ctx) => ctx.game.getPlayer(1)!, repeatUntil: () => false, maxMoves: 10 }),
     });
   }
 }
@@ -184,19 +177,6 @@ describe('afterRestore (#1349)', () => {
     for (const saw of hookSaw) {
       expect(saw.random).toBe(runner.game.getRandomState());
       expect(saw.flow).toEqual(runner.game.getFlowState());
-    }
-  });
-
-  it('runs on a scratch copy once its turn order and random state are back (#1352)', () => {
-    const game = startedRunner().game;
-    hookSaw.length = 0;
-
-    expect(enumerateLegalMoves(game, 1)).toContainEqual({ action: 'stack', args: { picks: ['x'] } });
-
-    expect(hookSaw.length).toBeGreaterThan(0);
-    for (const saw of hookSaw) {
-      expect(saw.random).toBe(game.getRandomState());
-      expect(saw.flow).toEqual(game.getFlowState());
     }
   });
 

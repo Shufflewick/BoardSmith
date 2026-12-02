@@ -160,8 +160,6 @@ describe('what a subject declaration refuses', () => {
     expect(() => Action.create<PackGame>('x').chooseFrom('unit', multi)).toThrow(/chooseFrom\('unit'\) binds subject Unit types.*multiSelect/);
     const ordered = { choices: ['Fusiliers'], subject: UNIT_TYPES, orderedList: 2 } as never;
     expect(() => Action.create<PackGame>('x').chooseFrom('unit', ordered)).toThrow(/orderedList/);
-    expect(() => Action.create<PackGame>('x').chooseElement('pack', { elementClass: Pack, subject: PACKS, repeatUntil: 'done', repeat: {} } as never))
-      .toThrow(/chooseElement\('pack'\) binds subject Packs.*repeat/);
   });
 
   it('refuses an eitherSubject whose earlier type would claim every value', () => {

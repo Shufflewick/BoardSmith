@@ -51,27 +51,6 @@ const sites: Record<string, (thrower: Thrower) => Outcome> = {
     const action = Action.create('act').chooseFrom('pick', { choices: ['a'], onSelect: thrower }).execute(() => {});
     return executor.processSelectionStep(action, player, executor.createPendingActionState('act', 1), 'pick', 'a');
   },
-  'onSelect in processRepeatingStep': (thrower) => {
-    const { executor, player } = setup();
-    const action = Action.create('act')
-      .chooseFrom('items', { choices: ['a', 'done'], repeatUntil: 'done', onSelect: thrower })
-      .execute(() => {});
-    return executor.processRepeatingStep(action, player, executor.createPendingActionState('act', 1), 'a');
-  },
-  'repeat onEach': (thrower) => {
-    const { executor, player } = setup();
-    const action = Action.create('act')
-      .chooseFrom('items', { choices: ['a', 'done'], repeat: { onEach: thrower, until: () => false } })
-      .execute(() => {});
-    return executor.processRepeatingStep(action, player, executor.createPendingActionState('act', 1), 'a');
-  },
-  'repeat until': (thrower) => {
-    const { executor, player } = setup();
-    const action = Action.create('act')
-      .chooseFrom('items', { choices: ['a', 'done'], repeat: { until: thrower } })
-      .execute(() => {});
-    return executor.processRepeatingStep(action, player, executor.createPendingActionState('act', 1), 'a');
-  },
 };
 
 function setup() {
@@ -129,11 +108,11 @@ it('a crash in onSelect through executeAction is coded as one, and a NotSimulabl
 
 it('names the hook and the pick in the log (#1120)', () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  sites['repeat onEach'](() => { throw new Error(SECRET); });
-  expect(String(log.mock.calls[0][0])).toContain("onEach of 'items' in action 'act'");
+  sites['onSelect in processSelectionStep'](() => { throw new Error(SECRET); });
+  expect(String(log.mock.calls[0][0])).toContain("onSelect of 'pick' in action 'act'");
 });
 
-it('listing moves through an onSelect or onEach that refuses values in words logs nothing (#31, #1120)', () => {
+it('listing moves through an onSelect that refuses values in words logs nothing (#31, #1120)', () => {
   const refuseB = (value: unknown) => {
     if (value === 'b') throw new PlayerFacingError(REFUSAL);
   };
@@ -142,17 +121,12 @@ it('listing moves through an onSelect or onEach that refuses values in words log
       super(options);
       this.registerActions(
         Action.create('onSelectRefuses').chooseFrom('pick', { choices: ['a', 'b'], onSelect: refuseB }).execute(() => {}),
-        Action.create('onEachRefuses')
-          .chooseFrom('items', { choices: ['a', 'b', 'done'], repeat: { onEach: (_ctx, value) => refuseB(value), until: () => true } })
-          .execute(() => {}),
       );
     }
   }
   const game = new RefusingGame({ playerCount: 2, seed: 'refuse' });
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  for (const name of ['onSelectRefuses', 'onEachRefuses']) {
-    expect(enumerateActionMoves(game, game.getAction(name)!, game.getPlayer(1)!)).not.toEqual([]);
-  }
+  expect(enumerateActionMoves(game, game.getAction('onSelectRefuses')!, game.getPlayer(1)!)).not.toEqual([]);
   expect(log).not.toHaveBeenCalled();
 });
 
@@ -230,31 +204,3 @@ describe('FlowHaltedError (#1120)', () => {
     expect(new FlowHaltedError(new Error(SECRET)).message).toContain(`(${SECRET})`);
   });
 });
-
-describe('a whole submission of a repeating pick (#1141)', () => {
-  const hooks: Record<string, (thrower: Thrower) => Action> = {
-    onSelect: (thrower) => Action.create('act').chooseFrom('items', { choices: ['a', 'done'], repeatUntil: 'done', onSelect: thrower }),
-    onEach: (thrower) => Action.create('act').chooseFrom('items', { choices: ['a', 'done'], repeat: { onEach: thrower, until: () => false } }),
-    until: (thrower) => Action.create('act').chooseFrom('items', { choices: ['a', 'done'], repeat: { until: thrower } }),
-  };
-
-  it.each(Object.entries(hooks))('codes a crash in %s as a rules error, told in the shared sentence alone', (_hook, build) => {
-    devThrow.enabled = false;
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { executor, player } = setup();
-    const result = executor.executeAction(build(crashing).execute(() => {}), player, { items: ['a', 'done'] });
-    expect(result).toMatchObject({ success: false, error: rulesErrorSentence('act'), rulesError: true, partiallyApplied: true });
-  });
-
-  it('keeps the pick prefix on a refusal the game wrote', () => {
-    const { executor, player } = setup();
-    const refuse = () => { throw new PlayerFacingError(REFUSAL); };
-    const result = executor.executeAction(hooks.onEach(refuse).execute(() => {}), player, { items: ['a', 'done'] });
-    expect(result.error).toBe(`Pick 1 of "items": ${REFUSAL}`);
-    expect(result.rulesError).toBeUndefined();
-  });
-});
-
-function crashing(): never {
-  throw new TypeError(SECRET);
-}
