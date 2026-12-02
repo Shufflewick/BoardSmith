@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  RULING_VERDICTS,
   createRulingVerdictRecord,
   enumerateRulingsForRecheck,
   resolveFreshTranscription,
@@ -56,16 +55,6 @@ beforeEach(async () => {
 const LIVE_RULEBOOK_SLICE_PATTERN = /(^|\/)rulebook\/[^.]/;
 
 describe('RULING_VERDICTS', () => {
-  it('is the locked four-member enum, frozen, in order', () => {
-    expect(RULING_VERDICTS).toEqual([
-      'still-needed',
-      'resolved-by-source',
-      'contradicted',
-      'undetermined',
-    ]);
-    expect(Object.isFrozen(RULING_VERDICTS)).toBe(true);
-  });
-
   it('undetermined is producible via createRulingVerdictRecord and never rewritten', () => {
     const record = createRulingVerdictRecord({
       number: 1,

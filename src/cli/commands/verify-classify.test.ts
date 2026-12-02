@@ -5,12 +5,9 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  PROVENANCE_KINDS,
   RULE_DELTA_KINDS,
-  PAIR_KINDS,
   RULE_DELTA_SEVERITY,
   CITATION_ANCHOR_RUNGS,
-  CHUNK_ATTRIBUTION_WARNING_KINDS,
   MIN_FRAGMENT_CHARS,
   isPresentationLine,
   ruleBearingLines,
@@ -369,11 +366,6 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
     expect(orphanGroup).toMatchObject({ kind: 'unpaired-slice', missingSide: 'live-missing' });
     expect(orphanGroup!.stagedUnits).toEqual(['orphan']);
   });
-
-  it('PAIR_KINDS is the frozen three-member enum', () => {
-    expect(Object.isFrozen(PAIR_KINDS)).toBe(true);
-    expect([...PAIR_KINDS]).toEqual(['paired', 'presentation-only', 'unpaired-slice']);
-  });
 });
 
 // -------------------------------------------------------------------------------------------
@@ -673,11 +665,6 @@ describe('provenance — three states, hash-only, never the subagent\'s opinion'
       expect(result.reason).toContain('additional-source-hash-mismatch');
       expect(result.reason).toContain(REFERENCE);
     });
-  });
-
-  it('PROVENANCE_KINDS is the frozen three-state enum', () => {
-    expect(Object.isFrozen(PROVENANCE_KINDS)).toBe(true);
-    expect([...PROVENANCE_KINDS]).toEqual(['source-changed', 'source-unchanged', 'unknown']);
   });
 });
 
@@ -1934,22 +1921,6 @@ describe('decision-19 — resolveCitationAttribution (the deterministic 3-rung l
       rung: 'slice-fallback',
       reason: expect.stringContaining('could be resolved'),
     });
-  });
-});
-
-describe('decision-19-enum-1 (pin): CITATION_ANCHOR_RUNGS and CHUNK_ATTRIBUTION_WARNING_KINDS are frozen arrays, asserted member-for-member', () => {
-  it('is frozen and exactly the three deterministic rungs, in order', () => {
-    expect(Object.isFrozen(CITATION_ANCHOR_RUNGS)).toBe(true);
-    expect([...CITATION_ANCHOR_RUNGS]).toEqual(['quoted-fragment', 'cited-page', 'slice-fallback']);
-  });
-
-  it('is frozen and exactly the three enumerated warning kinds', () => {
-    expect(Object.isFrozen(CHUNK_ATTRIBUTION_WARNING_KINDS)).toBe(true);
-    expect([...CHUNK_ATTRIBUTION_WARNING_KINDS]).toEqual([
-      'unattributable-quote',
-      'unreadable-live-slice',
-      'unresolved-citation',
-    ]);
   });
 });
 

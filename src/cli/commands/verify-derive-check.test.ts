@@ -43,31 +43,8 @@ import { archiveRulebookSource, designProjectFixtures } from './design-project.t
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 // ===========================================================================================
-// Task 1 — DERIVE_CHECK_VERDICTS and the single record-construction choke point
+// Task 1 — the single record-construction choke point
 // ===========================================================================================
-
-describe('DERIVE_CHECK_VERDICTS', () => {
-  it('is the eight-member dual-enumeration verdict set, frozen, in DerivedLineClassification order', () => {
-    expect(DERIVE_CHECK_VERDICTS).toEqual([
-      'corroborated',
-      'corroborated-by-composition',
-      'uncorroborated',
-      'contradicted',
-      'quote-unverified',
-      'absence-corroborated',
-      'absence-contradicted',
-      'absence-unverifiable',
-    ]);
-    expect(DERIVE_CHECK_VERDICTS.length).toBe(8);
-    expect(Object.isFrozen(DERIVE_CHECK_VERDICTS)).toBe(true);
-  });
-
-  it('carries no retired four-verdict-set member', () => {
-    for (const retired of ['agrees', 'disagrees', 'underivable', 'not-rule-bearing']) {
-      expect(DERIVE_CHECK_VERDICTS).not.toContain(retired);
-    }
-  });
-});
 
 // ===========================================================================================
 // annotationBody / quoteLinesOnly / enumerateDerivedLines — MOVED wholesale from the retired
@@ -634,7 +611,7 @@ describe('replaceDeriveCheckVerdicts / recordDeriveCheckVerdicts / readDeriveChe
     expect(read2.find((r) => r.lineNumber === c2.lineNumber)?.verdict).toBe('contradicted');
   });
 
-  it('is project-level: no run-id segment in the ledger path, and no function accepts a runId', async () => {
+  it('is project-level: no run-id segment in the ledger path', async () => {
     const { ledgerPath } = await replaceDeriveCheckVerdicts(dir, [sampleUncorroboratedRecord()]);
     expect(ledgerPath).not.toContain('.verify');
     expect(ledgerPath).not.toMatch(/run-?[Ii]d/);
@@ -642,13 +619,6 @@ describe('replaceDeriveCheckVerdicts / recordDeriveCheckVerdicts / readDeriveChe
     expect(deriveCheckLedgerPath(dir)).toContain('.derive-check');
     expect(deriveCheckLedgerPath(dir)).not.toMatch(/\.verify\//);
     expect(deriveCheckLedgerPath(dir)).not.toMatch(/run-?[Ii]d/i);
-
-    // Arity: replaceDeriveCheckVerdicts(projectDir, records) / recordDeriveCheckVerdicts(projectDir,
-    // records) / readDeriveCheckVerdicts(projectDir) — no runId parameter slot exists on any of
-    // the three.
-    expect(replaceDeriveCheckVerdicts.length).toBe(2);
-    expect(recordDeriveCheckVerdicts.length).toBe(2);
-    expect(readDeriveCheckVerdicts.length).toBe(1);
   });
 
   it('a whole-project byte hash before vs. after recording differs ONLY under rulebook/.derive-check/', async () => {

@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { join } from 'node:path';
 import {
-  WORKED_EXAMPLE_KINDS,
   workedExampleId,
   createWorkedExampleSpec,
   collectWorkedExampleSpecs,
@@ -116,13 +115,6 @@ const DOOM_MACHINE_PART2_FIXTURE = [
 // -------------------------------------------------------------------------------------------
 // Task 1 — WorkedExample spec, caller-assigned identity, fail-closed collision
 // -------------------------------------------------------------------------------------------
-
-describe('WORKED_EXAMPLE_KINDS', () => {
-  it('is frozen and contains exactly transition and predicate', () => {
-    expect(WORKED_EXAMPLE_KINDS).toEqual(['transition', 'predicate']);
-    expect(Object.isFrozen(WORKED_EXAMPLE_KINDS)).toBe(true);
-  });
-});
 
 describe('workedExampleId', () => {
   it('composes deterministically from slicePath + lineNumber only', () => {

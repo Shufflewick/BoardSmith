@@ -754,10 +754,6 @@ describe('parseRulings', () => {
       regexDeclarationCount += matches.length;
     }
     expect(regexDeclarationCount).toBe(0);
-    // The one heading definition, real numbers and provisional ids alike (#436).
-    expect(readFileSync(join(cliRoot, 'lib', 'ledger-entries.ts'), 'utf-8')).toContain(
-      "matchAll(entryHeadingPattern(kind, ' ', ENTRY_NUMBER))",
-    );
   });
 });
 

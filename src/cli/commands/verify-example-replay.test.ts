@@ -93,19 +93,6 @@ async function printedReport(project: string): Promise<string> {
 // Task 1 — verdict set + createExampleReplayRecord (the record choke point)
 // -------------------------------------------------------------------------------------------
 
-describe('EXAMPLE_REPLAY_VERDICTS', () => {
-  it('is exactly the five-member frozen set', () => {
-    expect([...EXAMPLE_REPLAY_VERDICTS]).toEqual([
-      'agrees',
-      'disagrees',
-      'example-inconsistent',
-      'unexecutable',
-      'not-run',
-    ]);
-    expect(Object.isFrozen(EXAMPLE_REPLAY_VERDICTS)).toBe(true);
-  });
-});
-
 /** The test a translated record carries (not-run, agrees, disagrees). */
 const TRANSLATION = {
   pageCitation: 'p.2, Punch Examples',

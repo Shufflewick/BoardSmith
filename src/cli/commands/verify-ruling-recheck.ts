@@ -50,7 +50,7 @@ import { projectDirOption } from '../lib/user-path.js';
  * has already applied to `drift-unknown`, `unknown` provenance, `unclassified`, and
  * `unknown-drift`. Never collapse `undetermined` into one of the other three.
  */
-export const RULING_VERDICTS = Object.freeze([
+const RULING_VERDICTS = Object.freeze([
   'still-needed',
   'resolved-by-source',
   'contradicted',
