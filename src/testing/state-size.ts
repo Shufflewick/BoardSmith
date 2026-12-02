@@ -1,54 +1,10 @@
-/**
- * State-size measurement for CI.
- *
- * A game's saved state is not its board. It is one full copy of the element
- * tree per retained checkpoint, the newest of which is the board itself (#804).
- * A hosted table retains them back to the start of the current turn, so:
- *
- *     saved size  ~=  tree size  x  (undoable actions in the longest turn + 1)  +  history  +  log
- *
- * `boardsmith dev` retains one per action (full history), so there the tree is
- * multiplied by the whole game's action count.
- *
- * These helpers make that measurable, so a game can assert its own budget in
- * CI instead of discovering it in production:
- *
- * ```ts
- * import { createTestGame, measureSnapshotSize, assertStateBudget } from 'boardsmith/testing';
- *
- * it('fits the host state budget for a full game', () => {
- *   const game = createTestGame(MyGame, { playerCount: 8 });
- *   // Check after every action, as a host snapshots: the largest saved
- *   // state is usually mid-turn.
- *   while (!game.isComplete()) {
- *     game.doAction(seat, 'play', args);
- *     assertStateBudget(measureSnapshotSize(game.runner.getSnapshot()), hostBudgetBytes);
- *   }
- * });
- * ```
- *
- * `hostBudgetBytes` is the host's published budget, read from where the host
- * publishes it.
- *
- * The two costs that dominate in practice, and that neither shows up until
- * measured:
- *   - The message log. It is stored ONCE per snapshot (`messageLogBytes`), so it
- *     is no longer multiplied by the checkpoint count — but it is the one term
- *     that never stops growing, so on a long narration-heavy game it can still
- *     dominate everything else put together.
- *   - Named-key objects cost roughly 6x positional arrays
- *     (`{beastLore: 3, ...}` = 137 bytes vs `[3, ...]` = 23).
- *
- * See `docs/state-size.md`, and `GameDefinition.checkpoints` for capping a
- * long turn's checkpoints instead of shrinking the tree.
- */
+// Saved size is roughly the tree times the checkpoints in the longest turn, plus history and log (#804).
 
 import { checkpointCount } from '../engine/index.js';
 import { snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
 import { actionCountOf } from '../engine/utils/snapshot.js';
 import { parsePositiveWholeNumber } from '../utils/positive-whole-number.js';
 
-/** Byte length of a value's JSON encoding (UTF-8 bytes, not UTF-16 units). */
 function jsonByteLength(value: unknown): number {
   if (value === undefined) return 0;
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
@@ -167,9 +123,7 @@ export function projectSnapshotSize(
     measurement.actionHistoryBytes -
     measurement.messageLogBytes;
 
-  // Per-action rates divide by the actions actually TAKEN, not by the retained
-  // checkpoint count — under a `max` policy those differ by orders of magnitude
-  // and dividing by the wrong one silently inflates the projection.
+  // Divides by actions taken, not checkpoints kept: under a max policy those differ by orders of magnitude.
   const observed = Math.max(1, measurement.observedActionCount);
   const historyBytes = measurement.actionHistoryTrimmed
     ? measurement.actionHistoryBytes

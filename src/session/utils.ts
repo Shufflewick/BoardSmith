@@ -1,7 +1,3 @@
-/**
- * Shared utility functions for game hosting
- */
-
 import { Player, canSeatAct, availableActionsForSeat, followUpForSeat, toPublicFlowState, isSeatUndo, type FlowState, type Game, type ActionDefinition, type PendingActionState, type FollowUpAction, type FollowUpOffer } from '../engine/index.js';
 import { baseActionMetadata, buildActionMetadata, buildPickMetadata } from '../engine/element/action-metadata.js';
 import { formatElementCandidates, type AnnotatedCandidate } from '../engine/element/pick-candidates.js';
@@ -15,15 +11,8 @@ import type { HistoryEntry, SerializedSeatUndo } from '../engine/action/types.js
 import type { PlayerGameState, ActionMetadata, SerializedFlowDebugInfo, SeatPendingAction } from './types.js';
 import type { ElementJSON } from '../engine/index.js';
 
-// Re-exported for the session barrel
 export { buildActionMetadata } from '../engine/element/action-metadata.js';
 
-/**
- * Recursively locate a node by element id within an already-filtered
- * `ElementJSON` tree (SEC-03 / F8). Used to derive `state.players` from the
- * same per-viewer-filtered `truthView` that backs `state.view`, instead of a
- * parallel unfiltered `player.toJSON()` pass -- see `buildPlayerState` below.
- */
 export function findElementJSONById(json: ElementJSON, id: number): ElementJSON | undefined {
   if (json.id === id) return json;
   if (!json.children) return undefined;
@@ -34,18 +23,7 @@ export function findElementJSONById(json: ElementJSON, id: number): ElementJSON 
   return undefined;
 }
 
-/**
- * Serialize `game.getFlowDebugInfo()` into the shared plain-object shape
- * (`SerializedFlowDebugInfo`) that travels over the wire. Flow position is
- * public game structure (T-123-08) — safe to compute once and reuse across
- * every seat/spectator. `describe()` is a METHOD on the engine's
- * FlowDebugInfo and does NOT survive serialization, so it is captured here
- * into a plain `description` string before anything is sent to a client.
- *
- * Single shared serializer reused by every op's state envelope and the
- * debug:flow-state op — one source of truth for the wire shape (Pit of
- * Success: no divergent per-host copies).
- */
+// describe() is a method and does not survive serialization, so it is captured as a plain string here.
 export function serializeFlowDebugInfo(game: Game): SerializedFlowDebugInfo {
   const info = game.getFlowDebugInfo();
   return {
@@ -57,19 +35,12 @@ export function serializeFlowDebugInfo(game: Game): SerializedFlowDebugInfo {
   };
 }
 
-/** Why a seat may not pick for an action: the seat is not at the table, or the game has no such action. */
 export interface SeatActionRefusal {
   success: false;
   error: string;
   errorCode: ErrorCode;
 }
 
-/**
- * The action `actionName` names, for `seat` at a table of `playerCount`, or the
- * refusal when the seat is not at the table or the game has no such action.
- * `PendingActionManager` and `PickHandler` both ask it first, so a pick and a
- * step are refused the same way.
- */
 export function actionForSeat(
   game: Game,
   seat: number,
@@ -92,35 +63,16 @@ export function actionForSeat(
   return { action };
 }
 
-/**
- * Copy a live `PendingActionState` for the wire or a host to persist,
- * `collectedArgs` one level deep, so
- * the returned object is never the live mutable state a caller could
- * continue to observe mutate via subsequent selection steps (CR-01).
- *
- * The persisted form, which holds each pick's value: what a seat is shown
- * goes through `pendingActionForSeat` instead (#1204).
- */
+// Copied so a caller never watches the live pending state change under later picks (CR-01); seats see pendingActionForSeat instead (#1204).
 export function serializePendingActionState(s: PendingActionState): PendingActionState {
   return { ...s, collectedArgs: { ...s.collectedArgs } };
 }
 
-/**
- * Restore a pending action's state from the form a host persisted, copied as
- * `serializePendingActionState` copies it, so a step never changes the form an
- * in-memory caller handed in (#1169).
- */
 export function deserializePendingState(s: PendingActionState | Record<string, unknown>): PendingActionState {
   return serializePendingActionState(s as unknown as PendingActionState);
 }
 
-/**
- * A seat's own pending action as its client is shown it: the names of the
- * picks it holds, never their values, which can be a blind pick's real element
- * (#1204). They stay in the persisted pending state, which completing the
- * action needs. Built field by field, so a
- * field a saved state carries that this engine does not know is never shown (#1878).
- */
+// Pick names only, never values, which can be a blind pick's real element (#1204); built field by field so unknown saved fields never show (#1878).
 export function pendingActionForSeat(pending: Record<string, unknown>): SeatPendingAction {
   const s = serializePendingActionState(pending as unknown as PendingActionState);
   return {
@@ -134,13 +86,6 @@ export function pendingActionForSeat(pending: Record<string, unknown>): SeatPend
   };
 }
 
-/**
- * Build metadata for a single action by name.
- * Used for followUp actions that aren't in the current available actions.
- * Does NOT check the action's condition (followUp actions bypass conditions).
- *
- * @param knownArgs Optional args to use when evaluating dynamic prompts (for followUp actions)
- */
 export function buildSingleActionMetadata(
   game: Game,
   player: Player,
@@ -154,16 +99,10 @@ export function buildSingleActionMetadata(
     return undefined;
   }
 
-  // No menu fields (#228): a followUp is reached by chaining, not by a button the panel places.
   const pickMetas = actionDef.selections.map((selection) => buildPickMetadata(game, player, actionName, selection, knownArgs));
   return baseActionMetadata(actionName, actionDef, pickMetas, { game, player, args: knownArgs ?? {} });
 }
 
-/**
- * Labels for a follow-up's element picks the game pre-filled, each read off
- * that pick's own choices (its display(), else notation or name, numbered among
- * its siblings), so the panel never shows a raw id (#1378).
- */
 function elementArgLabels(game: Game, player: Player, followUp: FollowUpAction): Record<string, string> {
   const action = game.getAction(followUp.action);
   if (!action || !followUp.args) return {};
@@ -180,14 +119,6 @@ function elementArgLabels(game: Game, player: Player, followUp: FollowUpAction):
   return labels;
 }
 
-/**
- * The follow-up the flow holds for `seat`, as that seat's client receives it:
- * with the metadata of the action it names, which is usually not in that
- * seat's available actions. `undefined` when the flow holds no follow-up, or
- * one that belongs to another seat ({@link followUpForSeat}). The one place a
- * {@link FollowUpOffer} is built (#377). `metadata` is absent when `seat`
- * names no player.
- */
 export function offerFollowUp(game: Game, flowState: FlowState | undefined, seat: number): FollowUpOffer | undefined {
   const owned = followUpForSeat(flowState, seat);
   if (!owned) return undefined;
@@ -197,57 +128,28 @@ export function offerFollowUp(game: Game, flowState: FlowState | undefined, seat
   const display = { ...owned.display };
   for (const [name, label] of Object.entries(player ? elementArgLabels(game, player, followUp) : {})) display[name] ??= label;
   if (Object.keys(display).length > 0) followUp.display = display;
-  // followUp.args reach the metadata so a dynamic prompt can read them (e.g. a room's name).
   const metadata = player ? buildSingleActionMetadata(game, player, followUp.action, followUp.args) : undefined;
   return { ...followUp, metadata };
 }
 
-/**
- * A game's action history as the runner keeps it: entry `i` is action
- * `actionHistoryBase + i`, because `checkpoints: { actionHistory: 'undo' }`
- * drops the entries no undo reads (#997). A `GameRunner` is one.
- */
+// Entry i is action actionHistoryBase + i, because undo-only history drops entries no undo reads (#997).
 export interface KeptHistory {
   readonly actionHistory: ReadonlyArray<{ player: number; undoable?: boolean }>;
   readonly actionHistoryBase: number;
 }
 
-/**
- * The minimal `FlowState` shape {@link computeUndoEligibility} reads, kept
- * structural the same way `seat-activity.ts`'s `SeatActivityState` is, so it
- * names only the fields undo eligibility depends on.
- */
 interface UndoFlowState {
   currentPlayer?: number;
   moveCount?: number;
   awaitingPlayers?: Array<{ playerIndex: number; completed: boolean; availableActions?: string[] }>;
-  /**
-   * Set by the engine when the active action-step frame was entered by
-   * re-prompting the seat that had just acted, and the step did not say
-   * whether that continues the seat's turn (`ActionStepConfig.turnScope`).
-   * `moveCount` is 0 there for a STRUCTURAL reason, not because the seat has
-   * done nothing -- see {@link undoUnavailableMessage}.
-   */
+  // moveCount is 0 here for a structural reason, not because the seat has not acted.
   turnScopeUndeclared?: string;
-  /** Set while the open simultaneous step undoes per seat (#1526). */
   seatUndo?: true;
-  /** Set while the open action step undoes one action at a time (#1759). */
   undoEachAction?: true;
-  /** Set while the open action step lets the seat that acted last undo it (#1788). */
   handoffUndo?: true;
 }
 
-/**
- * The refusal a seat gets when it is eligible to undo but `actionsThisTurn`
- * is 0, shared by `stateless-ops.ts` `handleUndo` and every seat's `canUndo`
- * so the two cannot drift.
- *
- * Normally that genuinely means "you have not acted yet this turn". But a
- * seat that just acted and was immediately re-prompted in a fresh action-step
- * frame ALSO reads as 0, and reporting "No actions to undo" there is what made
- * an undeclared `turnScope` look like a deliberate no-undo design for so long
- * (issues 144/145). When the engine has flagged that case, say so instead.
- */
+// A seat re-prompted right after acting also reads 0, so an undeclared turnScope is named instead of 'No actions to undo'.
 function undoUnavailableMessage(flowState: UndoFlowState | undefined): string {
   const step = flowState?.turnScopeUndeclared;
   if (!step) return 'No actions to undo';
@@ -259,52 +161,12 @@ function undoUnavailableMessage(flowState: UndoFlowState | undefined): string {
   );
 }
 
-/**
- * Whether `seat` is a participant of the CURRENT simultaneous step --
- * present in `awaitingPlayers`, regardless of its own `completed` flag.
- * Deliberately NOT `canSeatAct`/`dueSeats` (`engine/flow/seat-activity.ts`):
- * those answer "can seat N act RIGHT NOW", which is false the instant a
- * seat commits -- exactly the seat whose OWN undo we need to allow (D4:
- * "allow undo for any seat that... was awaiting and has committed this
- * step").
- */
+// Not canSeatAct: that turns false the instant a seat commits, which is exactly the seat whose undo must be allowed.
 function isSimultaneousParticipant(flowState: UndoFlowState | undefined, seat: number): boolean {
   return !!flowState?.awaitingPlayers?.some((p) => p.playerIndex === seat);
 }
 
-/**
- * Per-seat rewind boundary for a simultaneous-step undo (D4). Unlike
- * the sequential path of {@link computeUndoEligibility} (single-actor turn boundary), a
- * simultaneous step can have MULTIPLE seats acting independently within the
- * same step -- the boundary must come from the REQUESTING seat's own
- * action(s) in history, never from `moveCount` directly (moveCount is the
- * step-wide total across every seat, not this seat's own scope).
- *
- * **Step-window bound (load-bearing, D4 plan-check WARNING -- the
- * simultaneous analogue of the same-player-across-phases guard
- * `computeUndoEligibility`'s doc comment calls out for the sequential path):** the
- * search for the seat's own action is bounded to
- * `[actionHistory.length - moveCount, actionHistory.length)` -- the CURRENT
- * simultaneous step's action window (160-02 taught `FlowState.moveCount` to
- * also publish for an active simultaneous step, engine.ts
- * `executeSimultaneousActionStep`/`resumeSimultaneousAction`) -- and never
- * scans further back into a PRIOR step/phase where the same seat may also
- * have acted. Without this bound, a seat that acted once in an EARLIER
- * step and once in the CURRENT one -- with no OTHER seat's action between
- * them -- would have its undo silently reach back and discard the earlier
- * step's action too.
- *
- * **Co-decider boundary (T-160-04, elevation-of-privilege mitigation; F-05
- * fix):** the boundary is the START OF THE TRAILING RUN of the requesting
- * seat's OWN actions -- i.e. only the seat that acted LAST may undo, and it
- * rewinds exactly its own contiguous actions at the end of history. Because
- * that run extends to the end, restoring to it discards no co-decider action
- * (the restore target is a single linear point in `actionHistory`, not a
- * per-seat diff). A seat that is not the last actor is refused (`undefined`).
- * Anchoring on the seat's FIRST action instead (the pre-F-05 bug) refused
- * every seat on common interleavings like `[A, B, A]`, leaving nobody able to
- * undo.
- */
+// Bounded to the current step's window so a seat's undo never reaches back into an earlier step where it also acted.
 export function simultaneousUndoBoundary(
   history: KeptHistory,
   moveCount: number | undefined,
@@ -313,18 +175,10 @@ export function simultaneousUndoBoundary(
   const { actionHistory, actionHistoryBase: base } = history;
   if (moveCount === undefined || actionHistory.length === 0) return undefined;
 
-  // The run is followed only as far as the history is kept. A run reaching
-  // past it crosses the kept entry that fences undo, so it is refused either way.
+  // A run reaching past the kept history crosses the entry that fences undo, so it is refused either way.
   const windowStart = Math.max(0, actionHistory.length - moveCount);
 
-  // F-05 (SIM-02): anchor on the START OF THE TRAILING RUN of this seat's own
-  // actions, not its FIRST action in the window. The checkpoint restore target
-  // is a single linear point in `actionHistory`, so undo must not reach past a
-  // co-decider's action. Only the seat that acted LAST can undo (its own
-  // trailing run extends to the end of history, so nothing else is discarded).
-  // With `[A, B, A]` the old first-action anchor saw `B` after `A₁` and refused
-  // for BOTH seats — leaving nobody able to undo. The trailing run of A is just
-  // `A₂`, which A may soundly undo.
+  // Anchored on the seat's trailing run, so only the last actor undoes and no co-decider's action is discarded (F-05).
   const last = actionHistory.length - 1;
   if (actionHistory[last].player !== seat) return undefined;
 
@@ -336,36 +190,7 @@ export function simultaneousUndoBoundary(
   return { turnStartActionIndex: base + runStart, actionsThisTurn: actionHistory.length - runStart };
 }
 
-/**
- * Where `seat`'s undo would rewind to, and whether the seat is the one whose
- * turn it is (D4). {@link decideUndo} builds the whole undo decision on it,
- * and `buildPlayerState` reads it for the published `actionsThisTurn` (the
- * seat's own count). `turnStartActionIndex` stays on the server: it is an index
- * into every seat's history, so publishing it would count other seats' actions
- * (#449).
- *
- * Branches on whether the flow is CURRENTLY in a simultaneous step
- * (`flowState.awaitingPlayers?.length > 0`): sequential undo keeps the
- * `moveCount`/`currentPlayer` contract (UNDO-03), restoring the point
- * before the last action alone in a step that undoes each action, while a
- * simultaneous step routes through {@link isSimultaneousParticipant} +
- * {@link simultaneousUndoBoundary} instead of the `currentPlayer` pin.
- *
- * Sequentially, `moveCount` (published for every active action step) is the
- * SOLE source of the boundary, and an absent one means undo is unavailable.
- * There is no fallback that scans history for a change of player: a solo game
- * has no such change, so that scan rewound the whole game on first undo (D5).
- * `moveCount` resets for each action-step frame, so a seat that ends one phase
- * and starts the next cannot undo back across the phase boundary.
- *
- * `eligible` is deliberately the SEAT-IDENTITY check only (sequential:
- * `currentPlayer === seat`; simultaneous: seat is a participant of the
- * current step) -- NOT folded together with `actionsThisTurn > 0`.
- * {@link decideUndo} checks these as two SEPARATE gates with two DIFFERENT
- * refusal messages ("It's not your turn" vs "No actions to undo"). Folding
- * them into one boolean would report "not your turn" for a seat that IS
- * eligible but simply hasn't acted yet.
- */
+// eligible is seat identity only, kept apart from actionsThisTurn so 'not your turn' and 'no actions to undo' stay distinct.
 function computeUndoEligibility(
   runner: GameRunner,
   flowState: UndoFlowState | undefined,
@@ -380,15 +205,10 @@ function computeUndoEligibility(
       return { eligible: false, turnStartActionIndex: count, actionsThisTurn: 0 };
     }
 
-    // A step that undoes per seat counts the seat's own undoable actions alone (#1526).
     if (flowState?.seatUndo) {
       return { eligible: true, turnStartActionIndex: count, actionsThisTurn: runner.seatUndoStack(seat)?.entries.length ?? 0 };
     }
 
-    // Participant, but either hasn't acted yet this step OR its own action
-    // is not undo-safe (a co-decider acted afterward, T-160-04) -- reported
-    // as "no actions to undo" (actionsThisTurn 0), NOT "not your turn": the
-    // seat unambiguously IS part of this step.
     const boundary = simultaneousUndoBoundary(history, flowState?.moveCount, seat);
     if (!boundary) {
       return { eligible: true, turnStartActionIndex: count, actionsThisTurn: 0 };
@@ -397,77 +217,24 @@ function computeUndoEligibility(
     return { eligible: true, ...boundary };
   }
 
-  // Sequential (UNDO-03): `moveCount` alone bounds the rewind, and its absence means no undo.
   const actionsThisTurn = flowState?.currentPlayer === undefined || count === 0 ? 0 : flowState.moveCount ?? 0;
   const turnStartActionIndex = Math.max(0, count - actionsThisTurn);
   const eligible = flowState?.currentPlayer === seat;
-  // A step waiting on a seat that has not picked or acted lets the seat that acted last take that action back (#1788).
   if (!eligible && flowState?.handoffUndo && history.actionHistory.at(-1)?.player === seat) {
     return { eligible: true, turnStartActionIndex: count - 1, actionsThisTurn: 1 };
   }
-  // A step that undoes each action restores the point just before the last one (#1759).
   if (flowState?.undoEachAction && actionsThisTurn > 0) return { eligible, turnStartActionIndex: count - 1, actionsThisTurn };
   return { eligible, turnStartActionIndex, actionsThisTurn };
 }
 
-/** Why nothing can be undone in a finished game, whichever check refuses it. */
 const FINISHED_UNDO_REFUSAL = 'Cannot undo: the game is finished.';
 
-/** The not-undoable entry just below action `floor`, when there is one: it set the floor. */
 function notUndoableBelow(runner: GameRunner, floor: number): Exclude<HistoryEntry, SerializedSeatUndo> | undefined {
   const below = runner.actionHistory[floor - 1 - runner.actionHistoryBase];
   return below?.undoable === false && !isSeatUndo(below) ? below : undefined;
 }
 
-/**
- * Single shared server-side undo/rewind guard (D-01/D-09) consumed by both
- * undo/rewind entry points -- `stateless-ops.ts`'s `handleUndo` and
- * `handleDebugRewind`. This is the fix for UNDO-01 (`.notUndoable()` was never
- * enforced server-side -- only hidden via the client's advisory `canUndo`)
- * and UNDO-02 (the `finished`-phase fence AND the durable execute()-barrier
- * fence).
- *
- * Three independent, composable checks (order does not matter -- Open
- * Question 2, 155-RESEARCH.md -- each is O(1)/O(k) and evaluates against the
- * SAME inputs regardless of what ran before it):
- *  1. Phase fence: refuse up front once `game.isFinished()` (D-04) --
- *     checked before any checkpoint lookup, never by silently rolling the
- *     phase back via a pre-finish checkpoint.
- *  2. Floor fence: refuse when `runner.undoFloor(turnStartActionIndex)` lies
- *     past the target -- the same floor the runner's turn-anchored checkpoint
- *     window starts at, so the two cannot disagree. The floor is raised by an
- *     entry recorded with `undoable === false` (`.notUndoable()` ->
- *     `action-builder.ts`), and by `executeBarrierIndex`: a completed
- *     `execute({ irreversible: true })` node, taking back something a state
- *     restore cannot honestly take back (above all, information a human has
- *     already seen: a dealt hand, a revealed role). An ordinary bookkeeping
- *     `execute()` does NOT fence undo -- its effects are state, and state
- *     restores. The refusal names what set the floor: the not-undoable action
- *     just below it, or else the irreversible step.
- *  3. Random fence (#18): opt-in per game via
- *     `GameDefinition.undo: { fenceRandomRewind: true }` and passed here as
- *     `fenceRandomRewind`. Refuse when the seeded RNG position at the target
- *     checkpoint differs from the live one -- i.e. a random draw was consumed
- *     inside the span being rewound. Undo already restores `randomState`, so
- *     redoing the SAME action cannot re-roll; what scums is REORDERING (undo,
- *     act differently first, then draw again on a different generator
- *     position), which a private session with unlimited undo can repeat
- *     unobserved. Off by default: it costs a cooperative game a legitimate
- *     take-back, and only a competitive session needs it.
- *
- * Every argument is REQUIRED, including `fenceRandomRewind`. An optional
- * fence is a fence a new call site forgets, and forgetting is silent -- the
- * undo simply succeeds. Callers pass the runner itself rather than its parts,
- * so there is nothing to recompute and nothing to mismatch.
- *
- * Returns the refusal, or `undefined` when the undo/rewind is allowed. A
- * refusal is never a silent no-op (D-02 / T-155-04): it is an actionable
- * message naming why, limited to the action name or the phase reason -- no
- * file paths, line numbers, or stack traces (T-155-03), and no action index or
- * history length, since an index into the whole history counts every other
- * seat's actions, secret ones included (#449). A caller that does not check the
- * result lets every refused undo through.
- */
+// Every argument is required: an optional fence is one a new call site forgets, and the undo silently succeeds.
 export function undoRefusal(args: {
   runner: GameRunner;
   turnStartActionIndex: number;
@@ -480,9 +247,7 @@ export function undoRefusal(args: {
 
   const floor = runner.undoFloor(turnStartActionIndex);
   if (floor > turnStartActionIndex) {
-    // The floor decides. It is named by what set it: the not-undoable entry
-    // just below it, or else the irreversible step. That entry is always kept
-    // (#997), so a game that drops old history gives the same refusal.
+    // That entry is always kept (#997), so a game that drops old history gives the same refusal.
     const blocking = notUndoableBelow(runner, floor);
     if (blocking) return notUndoableMessage(blocking);
     return (
@@ -498,12 +263,7 @@ export function undoRefusal(args: {
 
   const targetRandomState = runner.randomStateAt(turnStartActionIndex);
   if (targetRandomState === undefined) {
-    // The CAUSE is not assumed here. A missing checkpoint is `pruned` (a
-    // `checkpoints: { max }` the author can raise) or `uncaptured` (above all
-    // `checkpoints: { enabled: false }`, which the epic mandates on resolver
-    // sessions — telling that author to raise `max` names a knob they never
-    // set). `describeCheckpointAbsence` already distinguishes them, so the
-    // fence asks it rather than hardcoding one.
+    // A missing checkpoint may be pruned or never captured, which need different fixes, so describeCheckpointAbsence names which.
     return (
       `Cannot undo: this game fences undo across random draws, so it needs ` +
       `the retained checkpoint at the point being restored to tell whether a ` +
@@ -522,37 +282,12 @@ export function undoRefusal(args: {
   return undefined;
 }
 
-/**
- * The answer to "may `seat` undo right now?", with the refusal it gets if not.
- */
 type UndoDecision =
-  /** `scope: 'game'` restores the checkpoint at `turnStartActionIndex`; `'seat'` takes back the seat's own last action (#1526). */
   | { allowed: true; scope: 'game'; turnStartActionIndex: number; actionsThisTurn: number }
   | { allowed: true; scope: 'seat'; actionsThisTurn: number }
   | { allowed: false; error: string; errorCode: ErrorCode };
 
-/**
- * THE undo rule (#373). The undo op (`stateless-ops.ts` `handleUndo`) calls
- * it to decide an undo, and `buildPlayerState` calls it to set `canUndo`, so the control a
- * seat is offered and the undo the server takes are one decision and cannot
- * disagree. A seat is offered Undo exactly when this allows it.
- *
- * In order, the undo is refused when:
- *  1. the game is finished. A finished game's flow is complete and prompts
- *     no seat (#492), so without this first every seat would be told "It's
- *     not your turn" instead of the real reason;
- *  2. it is not the seat's turn ({@link computeUndoEligibility});
- *  3. the seat has nothing to undo this turn ({@link undoUnavailableMessage});
- *  4. a fence in {@link undoRefusal} refuses it: finished game,
- *     `.notUndoable()` action, irreversible `execute()`, or the game's
- *     `undo: { fenceRandomRewind: true }` policy;
- *  5. the runner holds no checkpoint at the turn start to restore, because
- *     the game sets `checkpoints: { enabled: false }` or its
- *     `checkpoints: { max }` window no longer reaches back that far.
- *
- * When it is allowed the checkpoint at `turnStartActionIndex` exists, so the
- * caller's restore from it succeeds.
- */
+// The undo op and canUndo both decide here, so the control offered and the undo taken cannot disagree (#373).
 export function decideUndo(runner: GameRunner, seat: number): UndoDecision {
   if (runner.game.isFinished()) {
     return { allowed: false, error: FINISHED_UNDO_REFUSAL, errorCode: ErrorCode.UNDO_NOT_ALLOWED };
@@ -590,12 +325,6 @@ export function decideUndo(runner: GameRunner, seat: number): UndoDecision {
   return { allowed: true, scope: 'game', turnStartActionIndex, actionsThisTurn };
 }
 
-/**
- * {@link decideUndo} in a step that undoes per seat (#1526): the seat may take
- * back its own last action when it has one its undo still reaches. Only that
- * seat's own actions decide it, and no checkpoint is restored, but a game that
- * turns checkpoints off has no undo here either.
- */
 function decideSeatUndo(runner: GameRunner, seat: number, actionsThisTurn: number): UndoDecision {
   if (!runner.checkpointPolicy.enabled) {
     const absence = describeCheckpointAbsence(runner.checkpointWindow(), runner.actionCount, 'seat', runner.checkpointPolicy.history);
@@ -618,54 +347,30 @@ export function buildPlayerState(
 ): PlayerGameState {
   const flowState = runner.getFlowState();
 
-  // Truth view -- always the current game state
   const playerView = runner.getPlayerView(playerPosition);
   const truthView = playerView.state;
 
   const isMyTurn = canSeatAct(flowState, playerPosition);
 
-  // Get available actions for this seat. Handles both simultaneous steps
-  // (awaitingPlayers) and sequential steps (currentPlayer); for sequential
-  // flows only the current player sees available actions, which prevents
-  // clients from prematurely starting actions during another player's turn.
   const availableActions = availableActionsForSeat(flowState, playerPosition);
 
-  // Undo boundary -- awaiting-aware (D4/SIM-02): a sequential step keeps the
-  // exact `moveCount`/`currentPlayer` contract (UNDO-03); a
-  // simultaneous step allows any awaiting-or-completed-this-step seat, with
-  // the boundary from THAT seat's own action(s), not the turn-wide moveCount.
-  // See computeUndoEligibility's doc comment.
   const { eligible: canUndoEligible, actionsThisTurn } = computeUndoEligibility(
     runner,
     flowState,
     playerPosition
   );
 
-  // Offered by the same decision the undo executors take (#373), so a game
-  // whose checkpoint or undo policy refuses the undo never shows the control.
   const canUndo = decideUndo(runner, playerPosition).allowed;
 
-  // Get the full player data including custom properties (abilities, score, etc.)
-  // for the UI.
-  //
-  // SEC-03 (F8): this MUST be derived from `truthView` -- the already
-  // per-viewer-filtered tree that also backs `state.view` -- rather than a
-  // second, unfiltered `player.toJSON()` pass. A raw pass bypasses every
-  // visibility mechanism (zone/element hiding AND the SEC-02
-  // `visibleAttributes` whitelist), broadcasting every custom Player
-  // attribute to every seat and spectator regardless of what the truth view
-  // redacted. Routing through `truthView` makes `state.players` inherit all
-  // of that filtering for free -- one chokepoint, not two parallel channels.
+  // Built from the filtered truthView, never player.toJSON(), which would send every hidden player attribute to every seat (SEC-03).
   const allPlayers = runner.game.players;
   const fullPlayerData = allPlayers.map((player: any) => {
     const node = findElementJSONById(truthView, player.id);
     if (node) {
-      // Flatten attributes to root level so UI can access p.color, p.position directly
       const flattened: { name: string; seat: number; [key: string]: unknown } = {
         ...node,
         name: node.name ?? player.name,
         ...(node.attributes || {}),
-        // Ensure seat is set (use player.seat, which is the 1-indexed position)
         seat: player.seat,
       };
       delete flattened.attributes;
@@ -674,21 +379,10 @@ export function buildPlayerState(
 
       return flattened;
     }
-    // The Player node itself was filtered out of this viewer's truthView
-    // entirely (e.g. individually hidden) -- fall back to the minimal public
-    // identity rather than leaking anything from the raw player object.
     return { name: player.name, seat: player.seat };
   });
 
-  // D26/SPACE-05: `availableActions` (raw, from the flow's action-step
-  // snapshot -- see comment above) and `actionMetadata` (condition-checked
-  // at broadcast time) must be the SAME set for a real seat, or the client
-  // can be offered an action it cannot start ("No metadata for action",
-  // stranding the panel). Reconcile here: when metadata is built for a real
-  // seat, `state.availableActions` is derived from the metadata's own keys
-  // -- the condition-checked set -- rather than the raw snapshot. Spectators
-  // (position 0) and the no-metadata-requested path keep the raw list; they
-  // never receive metadata and so cannot strand a panel on it.
+  // availableActions is narrowed to the metadata keys, or a seat could be offered an action it cannot start.
   let reconciledAvailableActions = availableActions;
   let actionMetadata: Record<string, ActionMetadata> | undefined;
   if (options?.includeActionMetadata && availableActions.length > 0 && playerPosition > 0) {
@@ -697,17 +391,9 @@ export function buildPlayerState(
       actionMetadata = buildActionMetadata(runner.game, player, availableActions);
       reconciledAvailableActions = Object.keys(actionMetadata);
 
-      // F-10/SPACE-05: the reconciliation above silently narrows the flow's
-      // offered `availableActions` to the condition-checked set. That narrowing
-      // hides a real game bug — the flow's actionStep offered an action whose
-      // own conditions are false — so surface it loudly instead (fail fast and
-      // loud). devWarn dedups per key, so this is one line per offending set.
       const dropped = availableActions.filter((a) => !(a in actionMetadata!));
       if (dropped.length > 0) {
         if (reconciledAvailableActions.length === 0 && isMyTurn) {
-          // Every offered action failed its conditions AND it is this seat's
-          // turn: the board is STRANDED (isMyTurn with no startable action, the
-          // flow still awaiting it). This never resolves on its own.
           devWarn(
             `stranded-seat-no-startable-action:${playerPosition}:${dropped.sort().join(',')}`,
             `Seat ${playerPosition} is on-turn but EVERY action the flow offered ` +
@@ -737,65 +423,40 @@ export function buildPlayerState(
     isMyTurn,
     view: truthView,
     canUndo,
-    // Gated on `canUndoEligible`, not `isMyTurn` (D4/SIM-02): a seat that
-    // has already committed its simultaneous action is no longer "due"
-    // (`isMyTurn`/`canSeatAct` is false the instant it commits) but IS
-    // still eligible to see/undo its own actions.
+    // Not isMyTurn: a seat that committed its simultaneous action is no longer due but can still undo it.
     actionsThisTurn: canUndoEligible ? actionsThisTurn : 0,
     messages: playerView.messages.length > 0 ? playerView.messages : undefined,
     messageOffset: playerView.messageOffset,
-    // Unconditional: how many restores this timeline has had -- see
-    // PlayerGameState.restoreEpoch.
     restoreEpoch: runner.restoreEpochFor(playerPosition),
-    // Unconditional too: which game this is -- see PlayerGameState.gameInstanceId.
     gameInstanceId: runner.gameInstanceId,
-    // Unconditional too: whose numbers the animation ids are -- see
-    // PlayerGameState.viewerSeat.
     viewerSeat: playerPosition,
   };
 
-  // Action metadata was built above (single-source reconciliation with
-  // availableActions, D26/SPACE-05) -- attach it here if present.
   if (actionMetadata) {
     state.actionMetadata = actionMetadata;
   }
 
-  // The follow-up the flow holds for this seat, in this seat's state alone, so
-  // a page that never saw the action result it arrived in (a reload mid-chain)
-  // can still start it. Built when metadata is, since the offer carries its own.
   if (options?.includeActionMetadata && playerPosition > 0) {
     const followUp = offerFollowUp(runner.game, flowState, playerPosition);
     if (followUp) state.followUp = followUp;
   }
 
-  // Include the animation events this seat may see, if any are pending. Read
-  // from `truthView`, which `toJSONForPlayer` has already cut to each
-  // `animateTo` event's audience: the game's own buffer holds every seat's
-  // private events (#23, #487).
+  // Read from truthView, already cut to each event's audience, since the game's buffer holds every seat's private events (#487).
   const animationEvents = (truthView as { animationEvents?: PlayerGameState['animationEvents'] }).animationEvents ?? [];
   if (animationEvents.length > 0) {
     state.animationEvents = animationEvents;
     state.lastAnimationEventId = animationEvents[animationEvents.length - 1].id;
   }
 
-  // Signal that this seat can start the game's tutorial (for ControlsMenu gating).
-  // Only the tutorial's learner seat can, so only its state carries the flag (#678).
   if (runner.game.tutorialDefinition?.learnerSeat === playerPosition) {
     state.hasTutorial = true;
   }
 
-  // Tutorial projection — parity with createPlayerView (T-104-07).
-  // Uses the shared getActiveTutorialStepView helper so this call site and
-  // createPlayerView cannot diverge. Skip for spectators (position 0).
   if (playerPosition > 0) {
     const tutorial = getActiveTutorialStepView(runner.game, playerPosition);
     if (tutorial !== undefined) {
       state.tutorial = tutorial;
     }
-    // Disabled-action reasons are NOT tutorial-only: an action's own
-    // `.disabled()` rule applies in ordinary play. Projected for every seated
-    // player (spectators have no actions to disable), parity with
-    // createPlayerView.
     const disabled = runner.game.getDisabledActions(playerPosition);
     if (Object.keys(disabled).length > 0) {
       state.disabledActions = disabled;
@@ -804,10 +465,6 @@ export function buildPlayerState(
 
   return state;
 }
-
-// ============================================
-// Element diffing (time-travel debugging)
-// ============================================
 
 /**
  * The added/removed/changed element IDs between two state views.
@@ -825,28 +482,17 @@ interface ComparableElement {
   attrs: string;
 }
 
-/**
- * Serialize the game-state attributes of a view node for comparison.
- * Excludes player objects and internal metadata so that diffs reflect
- * actual game state changes only.
- */
 function comparableAttrs(node: Record<string, unknown>): string {
   const attrs = node.attributes as Record<string, unknown> | undefined;
   if (!attrs) return '';
   const filtered: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(attrs)) {
-    // Skip player objects and internal metadata
     if (key === 'player' || key === 'game' || key.startsWith('_')) continue;
     filtered[key] = value;
   }
   return JSON.stringify(filtered);
 }
 
-/**
- * Walk a view tree, collecting every id-bearing element keyed by id, along
- * with its parent id and comparable attributes. Nodes without an id are
- * transparent: recursion continues with the same parent.
- */
 function collectElements(
   node: unknown,
   map: Map<number, ComparableElement>,
@@ -864,17 +510,6 @@ function collectElements(
   }
 }
 
-/**
- * Compute the element-level diff between two player-state view trees.
- *
- * An element is:
- * - `added` if its id appears only in `toView`,
- * - `removed` if its id appears only in `fromView`,
- * - `changed` if it moved to a different parent OR its comparable
- *   attributes changed.
- *
- * The `debugStateDiff` op answers with it.
- */
 export function computeElementDiff(fromView: unknown, toView: unknown): ElementChanges {
   const fromElements = new Map<number, ComparableElement>();
   const toElements = new Map<number, ComparableElement>();
@@ -890,7 +525,6 @@ export function computeElementDiff(fromView: unknown, toView: unknown): ElementC
     if (!from) {
       added.push(id);
     } else if (from.parentId !== to.parentId || from.attrs !== to.attrs) {
-      // Element moved to a different parent OR its attributes changed
       changed.push(id);
     }
   }
@@ -908,14 +542,7 @@ export function debuggingOffMessage(requestName: string): string {
     'Debug tools run only in a session whose host turns debugging on, such as `boardsmith dev`.';
 }
 
-// Public observer view. Position 0 is the spectator sentinel: no player has
-// seat 0, so only mode:'all' elements are visible — mode:'owner'/'hidden'
-// element contents are omitted. includeActionMetadata:false ensures
-// spectators receive no action prompts. Built from `runner` (the caller's
-// current runner, whether freshly constructed by `handleStart` or restored via
-// `runnerFromSnapshot`/`GameRunner.fromSnapshot`) — zone visibility now
-// round-trips through serialization (SEC-01/F1/F7: `Space.toJSON`/
-// `_restoreZoneVisibility`), so both cases redact identically.
+// Seat 0 is the spectator sentinel: no player holds it, so only mode:'all' contents are visible.
 export function buildSpectatorView(runner: GameRunner): unknown {
   return {
     flowState: toPublicFlowState(runner.getFlowState(), 0),

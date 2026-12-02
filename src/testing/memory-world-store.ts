@@ -1,23 +1,4 @@
-/**
- * A WORLD'S DURABLE STORE, IN MEMORY, for a test that drives one (#262).
- *
- * `boardsmith dev` keeps a world in SQLite because the capability it is
- * emulating is CROSS-SESSION state, and restarting the CLI is exactly the seam
- * a persistent world spans. A test spans no such seam: it wants the world a
- * host would have, built in a millisecond, with nothing on disk to clean up.
- *
- * WHAT IT STILL HAS TO GET RIGHT is the one thing the SQLite store exists for:
- * A CHECKPOINT IS ONE FACT WITH SEVERAL HALVES. The partitions a command
- * dirtied, the dirty marks they satisfy, the events it settled, the events it
- * armed, its receipt and its activity watermark all become true together. In
- * memory that is free -- nothing here yields between the first write and the
- * last -- which is why every method below is a plain synchronous mutation and
- * there is no transaction machinery to read.
- *
- * It is NOT a place to prove durability. A test about "the world is still there
- * after a restart" needs bytes that outlive a process, and that test lives
- * beside the store that has them (`world-store.durability.test.ts`).
- */
+// Nothing here yields between writes, so a checkpoint's halves land together without transactions; durability is tested against SQLite.
 import {
   assertPartitionWithinBudget,
   assertStorablePartitionName,
@@ -45,27 +26,13 @@ import {
   type WorldStore,
 } from '../world/host/index.js';
 
-/** One stored partition, as this store holds it: the bytes as a STRING, so a
- *  test cannot hand the engine the same object twice and prove adoption works
- *  without ever running it (ShufflewickPub's test-fixtures guide). */
+// Held as a string so a test cannot hand the engine the same object twice and skip adoption.
 interface PartitionRow {
   readonly parentId: number;
   json: string;
 }
 
-/**
- * Build a world store that lives for as long as the test does.
- *
- * `elementIdKey` is the world's id key (#482), which a host mints once when it
- * creates a world (`mintWorldElementIdKey`). It is required because this store
- * IS the world's creation: a store that minted one for itself would be the
- * engine minting a world key silently, and a test that wants the same ids
- * twice has to be able to name the key.
- *
- * `budgets` is passed rather than defaulted at each use for the reason every
- * other world surface takes it: a ceiling read rather than passed is one two
- * hosts can silently disagree about.
- */
+// The id key is required: a store minting its own would be the engine silently minting a world key (#482).
 export function createMemoryWorldStore(
   elementIdKey: string,
   budgets: WorldBudgets = worldBudgets(),
@@ -75,7 +42,6 @@ export function createMemoryWorldStore(
   const events = new Map<string, PlannedEvent>();
   const roster = new Map<string, { seat: number; seatedAt: number }>();
   const activity = new Map<number, number>();
-  /** One box per seat with something waiting (ShufflewickPub #521). */
   const noticeBoxes = new Map<number, WorldNoticeBox>();
   const receipts = new Map<string, WorldReceipt>();
   let launched = false;
@@ -97,39 +63,28 @@ export function createMemoryWorldStore(
     }
   }
 
-  /** Ordered `(due, seq)`, the order `nextDueBatch` sorts by -- a world's
-   *  behaviour must not depend on how a store happened to return ties. */
+  // Sorted by (due, seq) so a world never depends on how a store returns ties.
   function queued(): PlannedEvent[] {
     return [...events.values()].sort((a, b) => a.due - b.due || a.seq - b.seq);
   }
 
-  /** Insert-or-replace, so an event re-armed under its own id and one whose
-   *  arguments a migration rewrote take the same path. */
   function writeEvents(planned: readonly PlannedEvent[]): void {
     for (const event of planned) events.set(event.id, event);
   }
 
-  /**
-   * THE ORDER LEDGER'S AND THE WATERMARK'S SHARE OF ONE CHECKPOINT (#195, #383).
-   *
-   * Part of the same write as the effects: "the world changed", "this order
-   * changed it" and "this seat was here" become true together, or a crash
-   * between them leaves an order whose effects are durable and whose receipt is
-   * not -- and the page's retry then pays for it twice.
-   */
+  // Written with the effects, or a crash between them leaves a receipt-less order a retry pays for twice (#195, #383).
   function writeLedger(extras: WorldCheckpointExtras): void {
     if (extras.receipt !== undefined) {
       receipts.set(receiptKey(extras.receipt.player, extras.receipt.orderId), extras.receipt);
     }
     if (extras.receiptFloorAt !== undefined && extras.receiptFloorAt > receiptFloor) {
       receiptFloor = extras.receiptFloorAt;
-      // A world running for months does not keep every answer it ever gave.
       for (const [key, receipt] of receipts) {
         if (receipt.at < receiptFloor) receipts.delete(key);
       }
     }
     if (extras.activity !== undefined) {
-      // A high-water mark, as the SQLite store's `max(at, excluded.at)` keeps it.
+      // A high-water mark, as the SQLite store's max(at, excluded.at) keeps it.
       const { seat, at } = extras.activity;
       activity.set(seat, Math.max(at, activity.get(seat) ?? at));
     }
@@ -137,8 +92,6 @@ export function createMemoryWorldStore(
     releaseChair(extras.vacate);
   }
 
-  /** The boxes a checkpoint's dispatch changed (ShufflewickPub #521). An empty
-   *  box is no row, so a seat with nothing waiting costs nothing. */
   function writeNoticeBoxes(settled: readonly SettledNoticeBox[]): void {
     for (const { seat, box } of settled) {
       if (isEmptyNoticeBox(box)) noticeBoxes.delete(seat);
@@ -146,9 +99,6 @@ export function createMemoryWorldStore(
     }
   }
 
-  /** A chair the world's clock handed on (#278), matched on both keys and
-   *  taking the holder's watermark and notice box with it -- the rule is `WorldStore`'s
-   *  `vacate`, and the SQLite store keeps the same one in SQL. */
   function releaseChair(
     vacancy: { readonly seat: number; readonly player: string } | undefined,
   ): void {
@@ -168,9 +118,7 @@ export function createMemoryWorldStore(
     },
 
     createOne(name: string, built: WorldCreatedPartition): void {
-      // ALREADY THERE IS ALREADY DONE. Two declarations can reach for the same
-      // absent root; the first writes it and the second must find that one
-      // rather than replacing it with a fresh empty element.
+      // Two declarations can reach for the same absent root; the second must find the first, not replace it.
       if (partitions.has(name)) return;
       assertStorablePartitionName(name);
       const json = JSON.stringify(built.partition.json);
@@ -180,10 +128,7 @@ export function createMemoryWorldStore(
     },
 
     async createAll(genesis: WorldGenesis, version = 0): Promise<void> {
-      // EVERY NAME AND EVERY SIZE FIRST, through the shared check: a genesis
-      // refused for one bad name writes nothing at all -- the launched flag
-      // most of all, because a world marked launched with nothing in it is
-      // wedged forever.
+      // Every name and size is checked first: a world marked launched with nothing in it is wedged forever.
       const rows = storablePartitionRows(genesis.partitions, budgets);
       for (const row of rows) partitions.set(row.name, { parentId: row.parentId, json: row.json });
       stateVersion = version;
@@ -198,20 +143,17 @@ export function createMemoryWorldStore(
       if (extras.endedAt !== undefined && endedAt !== undefined) throw secondEndingRefused(endedAt);
       const rows = rewrittenPartitionRows(checkpoint.partitions, parentOf, budgets);
       writePartitions(rows);
-      // THE STAMP LANDS WITH THE BYTES IT MINTED (#224).
       allocation = checkpoint.nextElementId;
-      // SETTLED BEFORE ARMED, so a recurrence that re-arms under the id it just
-      // ran is not deleted by its own settlement.
+      // Settled before armed, so a recurrence re-armed under the id it just ran is not deleted by its own settlement.
       for (const id of extras.settle ?? []) events.delete(id);
       writeEvents(extras.schedule ?? []);
       const highestSeq = (extras.schedule ?? []).reduce(
         (high, event) => Math.max(high, event.seq),
         -1,
       );
-      // The sequence advances with the events that used it, never beside them.
       if (highestSeq >= 0) seq = Math.max(seq, highestSeq + 1);
       writeLedger(extras);
-      // THE ENDING EMPTIES THE QUEUE IN THE SAME WRITE (#395).
+      // The ending empties the queue in the same write (#395).
       if (extras.endedAt !== undefined) {
         events.clear();
         endedAt = extras.endedAt;
@@ -272,12 +214,9 @@ export function createMemoryWorldStore(
       const at = activity.get(seat);
       return {
         seat,
-        // NULL IS THE ANSWER for a seat this world has not seen act since it
-        // began recording, and it is a different answer from `since`.
+        // Null means not seen acting since recording began, a different answer from `since`.
         at: at === undefined ? null : at,
-        // THE LATER OF THE TWO FLOORS (#423): the world's recording epoch, and
-        // the instant this chair was granted. Measuring a newcomer from the
-        // first would report them idle for the whole life of the world.
+        // The later floor, or a newcomer reads idle for the whole life of the world (#423).
         since: Math.max(recordingSince, chair?.seatedAt ?? 0),
         tenancy: chair === undefined ? 'empty' : 'held',
       };
@@ -314,16 +253,13 @@ export function createMemoryWorldStore(
 
     migrate({ partitions: written, created, events: planned, toStateVersion }): void {
       const rows = rewrittenPartitionRows(written, parentOf, budgets);
-      // NEW ROOTS CARRY THEIR OWN PARENT, because there is no row to read one
-      // from -- checked here, before anything lands, because a migration
-      // refused halfway is the one failure this method exists to prevent.
+      // Checked before anything lands, since a migration refused halfway is what this method must prevent.
       const minted = storablePartitionRows(created.created, budgets);
       writePartitions(rows);
       for (const row of minted) partitions.set(row.name, { parentId: row.parentId, json: row.json });
       writeEvents(planned);
       allocation = created.nextElementId;
-      // LAST: the version is the claim that everything above is written, so it
-      // must not become true before they are.
+      // Last: the version claims everything above is written.
       stateVersion = toStateVersion;
     },
 

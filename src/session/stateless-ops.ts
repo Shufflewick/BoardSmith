@@ -1,14 +1,3 @@
-/**
- * Pure stateless op executor — the single source of truth for running one
- * BoardSmith game operation against a snapshot and returning a new snapshot.
- *
- * Lifted from ShufflewickPub/executor/src/runner.ts so both the production
- * executor worker and the `boardsmith dev` parity harness share the same logic.
- *
- * `executeOp` is intentionally pure: no I/O, no module-level mutable state,
- * no memory between calls.
- */
-
 import type { Game, GameClass, TutorialDefinition, Annotation, ElementRef, FlowState, FollowUpOffer } from '../engine/index.js';
 import type { BotMove, BotStrategy } from '../bot/types.js';
 import type { HistoryEntry } from '../engine/action/types.js';
@@ -53,10 +42,6 @@ import {
   pendingActionForSeat,
 } from './utils.js';
 
-// ---------------------------------------------------------------------------
-// Op discriminated union
-// ---------------------------------------------------------------------------
-
 /**
  * The staleness token a SUBMISSION carries: the identity of the flow position
  * the submission was composed against ({@link flowBoundaryKey}).
@@ -96,21 +81,7 @@ export type ExecutorOp =
       player: number;
       args: Record<string, unknown>;
     } & BoundaryStamped)
-  /**
-   * A host closing one seat still due because a deadline the host keeps has
-   * passed: a timed step's, or any deadline of the host's own on any
-   * step, timed or not (#494: host deadlines always win). Only a host composes
-   * it, from its own timer: no client message maps to it, so nothing a client
-   * sends can become one. The seat is closed the way the step allows: the
-   * game's idle action, `idleAction` with `args`, runs as the seat's own action
-   * when the step offers it (which drops any follow-up the seat held);
-   * otherwise, when the seat holds a follow-up, the follow-up is dropped and the
-   * seat's part ends without an action (`GameRunner.closeExpiredHeldSeat`),
-   * recorded in the history as a seat expiry. Refused when the seat can take
-   * neither. Stamped with the boundary the host armed its timer under, so a
-   * round a human closed first refuses it as stale instead of landing it in the
-   * next round.
-   */
+  // Only a host composes it, stamped with its timer's boundary so a round a human already closed refuses it as stale.
   | ({
       type: 'expireSeat';
       player: number;
@@ -138,22 +109,7 @@ export type ExecutorOp =
     }
   | { type: 'cancelAction'; player: number }
   | { type: 'undo'; player: number }
-  /**
-   * The views again, built at this op's instant, with the game unchanged
-   * (#1536): a host sends it when the instant the snapshot names as
-   * `reofferAt` has come, so an action `game.stepOpenFor()` greyed is
-   * offered once its time has passed. Host-internal:
-   * `SnapshotSessionHost.handleOp` refuses it; the host sends it through
-   * `SnapshotSessionHost.reoffer()`.
-   */
   | { type: 'reoffer' }
-  /**
-   * A bot's search: the move one due bot seat among `seats` would make, found
-   * WITHOUT making it. Read-only: the game is left as it was. A host makes the
-   * move as an ordinary `action` op for that seat, once it has checked the game
-   * still stands where the search began (#635). Host-internal:
-   * `SnapshotSessionHost.handleOp` refuses it (#1100).
-   */
   | { type: 'botSuggest'; seats: Array<{ seat: number; level?: string }> };
 
 /**
@@ -163,39 +119,18 @@ export type ExecutorOp =
  * does not accept them ({@link parseExecutorOp} refuses every one).
  */
 export type DevOp =
-  // Debug ops: the debug panel issues these over the dev bridge. Read-only ops
-  // report state without mutating; the rest edit state like a move.
   | { type: 'debugHistory' }
   | { type: 'debugStateAt'; actionIndex: number; player: number }
   | { type: 'debugStateDiff'; fromIndex: number; toIndex: number; player: number }
   | { type: 'debugActionTraces'; player: number }
-  // debugFlowState: the FLOW-01 locked "debug:* WS op family" channel — returns the
-  // same SerializedFlowDebugInfo shape as the session broadcast, plus the requesting
-  // seat's own pending action (perspective-scoped via the threaded pendingState).
   | { type: 'debugFlowState'; player: number }
-  // debugCustomData: what the game's `registerDebug()` functions report right
-  // now, for the asking seat's Debug panel only (#547). It is never part of a
-  // view, so no other seat and no spectator is sent it.
   | { type: 'debugCustomData'; player: number }
   | { type: 'debugRewind'; actionIndex: number }
   | { type: 'debugReorder'; cardId: number; targetIndex: number }
   | { type: 'debugTransfer'; cardId: number; targetDeckId: number; position: 'first' | 'last' }
   | { type: 'debugShuffle'; deckId: number }
-  // debugDeckView: the whole table with nothing hidden, so the Decks tab can
-  // list a face-down deck's real cards by the ids its edits send (#898).
   | { type: 'debugDeckView' }
-  // debugDeckViewAt: the same unfiltered table as it stood after action
-  // `actionIndex`, for the Decks tab while time travelling (#1071).
   | { type: 'debugDeckViewAt'; actionIndex: number }
-  /**
-   * restoreEarlier: go back to a WHOLE earlier snapshot of this game that the
-   * host kept itself -- a demo stepping back one move. Run against the CURRENT
-   * snapshot, and a restore in every sense a client sees
-   * (`restoreEarlierSnapshot`): the restore epoch advances, so seats drop stale
-   * element ids and reset their animation watermark. Only the host composes it
-   * (`SnapshotSessionHost`'s demo, and the headless session's `arrange`); no
-   * client message maps to it.
-   */
   | { type: 'restoreEarlier'; snapshot: unknown }
   | { type: 'startTutorial'; player: number }
   | { type: 'exitTutorial'; player: number }
@@ -211,26 +146,8 @@ export type DevOp =
 export type HostOp =
   | { type: 'demoStart'; delay?: number }
   | { type: 'demoStop' }
-  // demoControl: live playback control for a running demo (pause/play/step one move/
-  // step back one move) and speed (inter-move delay in ms).
   | { type: 'demoControl'; control: 'pause' | 'play' | 'step' | 'back'; delay?: number }
-  /**
-   * convertSeatToBot: a seat is now played by a bot.
-   *
-   * It exists so a conversion is an EVENT THE ENGINE ACKNOWLEDGES AND ACTS ON.
-   * The host's bot pump reads the roster the platform last stated with
-   * `SnapshotSessionHost.setBotSeats` on every iteration, but `setBotSeats`
-   * does not wake the pump, so a table converted between moves would just sit
-   * there. This op is the wake, and it refuses a seat the roster does not name.
-   *
-   * **It deliberately carries NO level, and must never grow one.** The roster is
-   * the one statement of which seats a bot plays and how strongly: a seat's
-   * level comes from the `setBotSeats` list, and a platform whose bots may act
-   * only inside a window (a caretaker) states that by calling `setBotSeats`
-   * again when the window changes. A `level` here would be a second statement
-   * that could disagree with it. Set the level on the roster; this op says only
-   * "the roster changed: acknowledge it and go".
-   */
+  // Carries no level on purpose: the setBotSeats roster is the one statement of bot levels, and a second could disagree.
   | { type: 'convertSeatToBot'; seat: number };
 
 /** Every op a `SnapshotSessionHost` accepts through `handleOp`. */
@@ -250,15 +167,6 @@ export type ExecutableOp = ExecutorOp | DevOp;
 /** The op types that carry a player's intent, and therefore a boundary key. */
 export type SubmissionOpType = Extract<ExecutorOp, BoundaryStamped>['type'];
 
-/**
- * The submission op types, enumerated ONCE.
- *
- * The `Record<SubmissionOpType, true>` makes the enumeration exhaustive: adding
- * a `BoundaryStamped` member to `Op` without listing it here is a compile
- * error. It exists for CALLERS that stamp their own current key (the headless
- * driver); the engine's own staleness guard needs no list at all — it keys on
- * the presence of `boundaryKey`, so it cannot fall out of step with the union.
- */
 const SUBMISSION_OP_TYPE_MAP: Record<SubmissionOpType, true> = {
   action: true,
   selectionStep: true,
@@ -281,13 +189,7 @@ export const SUBMISSION_OP_TYPES: ReadonlySet<Op['type']> = new Set(
 /** Every debug op: the op types whose name starts with `debug`. */
 export type DebugOpType = Extract<Op['type'], `debug${string}`>;
 
-/**
- * The debug ops, enumerated ONCE (#481). Each runs only when the host turns
- * debugging on (`executeOp`'s `hostOptions.debug`, `SnapshotSessionHost`'s
- * `debug` adapter). The `Record` makes the list exhaustive: an op named
- * `debug…` that is missing here is a compile error, so a new debug op cannot
- * slip past the gate.
- */
+// The Record makes an unlisted debug op a compile error, so none slips past the debug gate (#481).
 const DEBUG_OP_TYPE_MAP: Record<DebugOpType, true> = {
   debugHistory: true,
   debugStateAt: true,
@@ -328,10 +230,6 @@ export const READ_ONLY_OP_TYPES: ReadonlySet<Op['type']> = new Set(Object.keys(R
 export function isReadOnlyOp(op: Op): op is Extract<Op, { type: ReadOnlyOpType }> {
   return READ_ONLY_OP_TYPES.has(op.type);
 }
-
-// ---------------------------------------------------------------------------
-// OpResult
-// ---------------------------------------------------------------------------
 
 /** Where a refusal came from: the game's own rules, the executor, or the op itself. */
 export type OpFailureCategory = 'bundle' | 'executor' | 'protocol';
@@ -546,10 +444,6 @@ export interface ElementDiff extends ElementChanges {
   toIndex: number;
 }
 
-// ---------------------------------------------------------------------------
-// GameDefinitionLike
-// ---------------------------------------------------------------------------
-
 export interface GameDefinitionLike {
   /**
    * The author's game class, typed exactly as {@link GameDefinition.gameClass}
@@ -606,29 +500,12 @@ export interface GameDefinitionLike {
   undo?: UndoPolicy;
 }
 
-/**
- * A game definition with this op's HOST session policy resolved onto it.
- *
- * `executeOp` builds one on every call and hands it to every handler, so the
- * three runner-construction sites in this module (`handleStart`,
- * `runnerFromSnapshot`, `runnerFromCheckpoint`) can read the policy without
- * threading an extra parameter through twenty handler signatures — the kind of
- * plumbing where one missed call site silently re-allows randomness.
- *
- * `randomness` is REQUIRED and is written unconditionally from `hostOptions`,
- * so a published bundle cannot declare it (or smuggle a value through) — the
- * host is the only authority on whether a session may draw.
- */
+// randomness is written from hostOptions every time, so a bundle can never declare or smuggle it.
 type RunnerDef = GameDefinitionLike & {
   readonly randomness: RandomnessPolicy;
-  /** The host's instant for this op (`hostOptions.now`), never read off the bundle. */
   readonly now?: number;
   readonly checkpoints: RunnerCheckpointPolicy & { readonly history: 'turn' | 'full' };
 };
-
-// ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
 
 /**
  * Each seat's published view, indexed by seat - 1: its cut of the flow state and
@@ -646,32 +523,21 @@ export function buildViews(runner: GameRunner, playerCount: number): unknown[] {
 }
 
 function stateEnvelope(runner: GameRunner, playerCount: number): StateEnvelope {
-  // getSnapshot() records the op's checkpoint, so it runs before any view is
-  // built: each view's canUndo reads the settled checkpoint window (#385).
+  // getSnapshot records the op's checkpoint, so it runs before any view reads canUndo (#385).
   const taken = runner.getSnapshot();
   const playerViews = buildViews(runner, playerCount);
   const spectatorView = buildSpectatorView(runner);
-  // Read once the offers are built, which is where a disabled rule read the step clock (#1536).
   const reofferAt = runner.reofferAt();
   const snapshot = reofferAt === undefined ? taken : { ...taken, reofferAt };
   return {
     snapshot,
     playerViews,
     spectatorView,
-    // Computed once for every seat.
-    // SnapshotSessionHost merges this into every per-seat view's `state`
-    // alongside its own per-seat pendingAction lookup (see
-    // SnapshotSessionHost.mergeTransientState / lastFlowDebugInfo).
     flowDebugInfo: serializeFlowDebugInfo(runner.game),
     persistCommit: persistCommitOf(snapshot),
   };
 }
 
-/**
- * The reserved commit attributes of the game `snapshot` holds, as the game
- * set them. Read from the snapshot's own serialization of the game root, the
- * one place both channels live, so the commit is the game's and no view's.
- */
 function persistCommitOf(snapshot: GameStateSnapshot): PersistCommit {
   const attributes = snapshotTree(snapshot).attributes;
   const commit: PersistCommit = {};
@@ -694,10 +560,6 @@ function errorResult(
   };
 }
 
-/**
- * The refusal for a throw out of an op (#1045). A `PlayerFacingError` was written to be read and
- * travels verbatim; anything else is a crash, logged here and replaced by a fixed sentence.
- */
 function unexpectedErrorResult(error: unknown): OpFailure {
   if (error instanceof PlayerFacingError) return errorResult(error, 'executor');
   console.error('[BoardSmith] An op failed unexpectedly:', error);
@@ -731,36 +593,14 @@ export function debugOpRefusal(op: Op, debug: boolean): OpFailure | null {
 export const STALE_SUBMISSION_MESSAGE =
   'The round you acted in has closed; reload to see the current round.';
 
-/**
- * The ONE staleness comparison in the codebase.
- *
- * Keyed on the PRESENCE of `boundaryKey` rather than on a list of op types, so
- * an op that is later given a boundary key is guarded the moment it has one:
- * a token-bearing op that bypasses this guard is not expressible. Two
- * comparison sites would be the duplicate-enforcement shape the motto forbids.
- *
- * Returns a refusal, or `undefined` to mean "carry on to the checks that
- * already existed". Those are its only two outcomes — it can narrow what is
- * permitted and can never widen it.
- */
+// Keyed on the presence of boundaryKey, so any op given one is guarded without a list to keep in step.
 function refuseStaleSubmission(snapshot: GameStateSnapshot | null, op: ExecutableOp): OpFailure | undefined {
   if (!('boundaryKey' in op)) return undefined;
-  // Equality against the key this very snapshot's flow position mints. No
-  // parsing, no structural tolerance, and no default for an absent or
-  // wrong-typed value: anything that is not equal is stale.
   if (op.boundaryKey === flowBoundaryKey(snapshot?.flowState as BoundaryKeyState | undefined)) return undefined;
-  // The engine's own outcome, with its own code (#535): a stale refusal is
-  // normal (the round resolved without this seat), and a host must tell it
-  // apart from every other refusal without reading the message.
+  // Its own error code, so a host can tell a normal stale refusal apart without reading the message (#535).
   return errorResult(STALE_SUBMISSION_MESSAGE, 'protocol', ErrorCode.STALE_SUBMISSION);
 }
 
-/**
- * The due bot seat to search: the first that can move, since a seat offered
- * only disabled actions has nothing to search (#1133). When no due seat at
- * all can move, the first due bot seat is reported stalled, with the reasons,
- * so a table stuck on disabled actions is said out loud rather than gone quiet.
- */
 function selectDueBotSeat(
   flowState: FlowState,
   game: Game,
@@ -778,20 +618,13 @@ function selectDueBotSeat(
   return { stalled: { seat: dueBot.seat, reason } };
 }
 
-// ---------------------------------------------------------------------------
-// Op handlers
-// ---------------------------------------------------------------------------
-
 function handleStart(
   def: RunnerDef,
   gameOptions: { playerCount: number; [key: string]: unknown },
   seedSnapshot?: GameStateSnapshot,
   keepStepClock?: boolean,
 ): OpResultFor<'start'> {
-  // A new game mints its own element id key (#447). The only key a start op
-  // could carry is one a client wrote into the host's options, and a client
-  // that chooses the key can decode every id it is sent; a host restoring a
-  // game it holds passes the snapshot, whose gameOptions carry the key.
+  // A client that chose the element id key could decode every id it is sent (#447).
   if (gameOptions.elementIdKey !== undefined) {
     return errorResult(
       'A start op cannot carry gameOptions.elementIdKey: the engine mints a new game\'s element id ' +
@@ -801,21 +634,10 @@ function handleStart(
     );
   }
 
-  // Seed plug-in point (FEAT-01/168-02): when a seed snapshot rides in via
-  // hostOptions (NEVER gameOptions — same WR-04/D-01 rationale as
-  // teachingDisabled: gameOptions persists into snapshot.gameOptions and
-  // would leak this transient host directive into game state), the first
-  // started state IS the seed's state — restored via the SAME
-  // runnerFromSnapshot + stateEnvelope primitives every other op uses, not
-  // a rebuilt load path. No seed => unchanged fresh-start behavior below.
-  //
-  // Every start is a NEW game, a start from the same saved position included,
-  // so the seed's own `gameInstanceId` is not adopted: each restart from it
-  // would otherwise be published as the game it replaced (#356).
+  // The seed rides hostOptions, not gameOptions, which persist into the snapshot; its gameInstanceId is dropped so a restart is a new game (#356).
   if (seedSnapshot) {
     const { gameInstanceId: _seedsGame, ...position } = seedSnapshot;
     const runner = runnerFromSnapshot(position, def);
-    // A new game: its open timed step opens at this op's instant, not when the position was saved (#1532).
     if (keepStepClock !== true) runner.game.reopenStepClock();
     return {
       success: true,
@@ -823,9 +645,6 @@ function handleStart(
     };
   }
 
-  // Thread tutorial definition un-serialized.
-  // The game constructor strips `tutorial` from _constructorOptions so it is not
-  // persisted in the snapshot; runnerFromSnapshot re-supplies it on restore.
   const effectiveOptions = def.tutorial
     ? { ...gameOptions, tutorial: def.tutorial }
     : gameOptions;
@@ -836,9 +655,6 @@ function handleStart(
     checkpoints: def.checkpoints,
     randomness: def.randomness,
     undo: def.undo,
-    // Every option the bundle declares starts at its default unless the host
-    // passed one (#701): a designer-only option is in no manifest, so no
-    // platform lobby passes it.
     declaredGameOptions: declaredGameOptionsOf(def),
   });
   // Stamped before start(), so the opening step opens at this op's instant (#1532).
@@ -852,7 +668,6 @@ function handleStart(
   };
 }
 
-/** Advance the tutorial of every seat whose tutorial is running. */
 function advanceRunningTutorials(game: Game): void {
   for (const [seat, progress] of game.tutorialProgress) {
     if (progress.status === 'running') {
@@ -875,7 +690,6 @@ function handleAction(
     return errorResult(actionResult.error ?? 'Action failed', 'bundle', actionResult.errorCode);
   }
 
-  // This is the CR-01 fix: stateless-ops was the only non-test path missing this pump.
   const game = runner.game as Game;
   advanceRunningTutorials(game);
 
@@ -883,18 +697,11 @@ function handleAction(
     success: true,
     ...stateEnvelope(runner, gameOptions.playerCount),
     followUp: offerFollowUp(game, actionResult.flowState, op.player),
-    // The acting seat's return value from execute() (BUG-017/BUG-012).
     data: actionResult.data,
     message: actionResult.message,
   };
 }
 
-/**
- * The host's deadline close of one seat: the idle action as the seat's own
- * action when the step offers it, else the held seat's expiry. The result carries the
- * state envelope only: the host is the caller, not a seat, so there is no
- * follow-up to offer and no return value to hand back.
- */
 function handleExpireSeat(
   def: RunnerDef,
   gameOptions: { playerCount: number; [key: string]: unknown },
@@ -921,8 +728,7 @@ async function handleSelectionStep(
   pendingState: Record<string, unknown> | null,
   op: Extract<Op, { type: 'selectionStep' }>,
 ): Promise<OpResultFor<'selectionStep'>> {
-  // A caller that skipped parseExecutorOp gets its answer: undefined is what a
-  // JSON hop turns into a missing value, never a skip (#594).
+  // undefined is what a JSON hop makes of a missing value, so it is refused, never skipped (#594).
   if (op.value === undefined) return errorResult(missingFieldMessage('selectionStep', 'value'), 'protocol');
   const runner = runnerFromSnapshot(snapshot, def);
 
@@ -940,8 +746,6 @@ async function handleSelectionStep(
     return errorResult(step.error ?? 'Selection step failed', 'bundle', step.errorCode);
   }
 
-  // Fired after every selection step (not just actionComplete) so predicates
-  // that depend on mid-action state still evaluate correctly.
   advanceRunningTutorials(runner.game as Game);
 
   return {
@@ -950,7 +754,6 @@ async function handleSelectionStep(
     pendingState: step.pendingState,
     actionComplete: step.actionComplete,
     followUp: step.followUp,
-    // Present only on the step that completes the action (BUG-017/BUG-012).
     data: step.data,
     message: step.message,
   };
@@ -972,10 +775,7 @@ function handleResolveChoices(
     return errorResult(result.error ?? 'Failed to resolve choices', 'bundle', result.errorCode);
   }
 
-  // The answer and nothing else (#450): this result goes to the ONE seat that
-  // asked, and every host used to pass it through whole -- the unredacted
-  // snapshot and every seat's view with it. A query changes no state, so it
-  // has none to report.
+  // The answer alone goes to the asking seat, never the snapshot or other seats' views (#450).
   return {
     success: true,
     choices: result.choices,
@@ -1012,7 +812,6 @@ function handleUndo(
 ): OpResultFor<'undo'> {
   const runner = runnerFromSnapshot(snapshot, def);
 
-  // Validate player seat (1-indexed).
   if (op.player < 1 || op.player > gameOptions.playerCount) {
     return errorResult(
       `Invalid player: ${op.player}. Player seats are 1-indexed (1 to ${gameOptions.playerCount}).`,
@@ -1021,25 +820,13 @@ function handleUndo(
     );
   }
 
-  // The one undo rule (#373), shared with the `canUndo` every seat is sent, so the
-  // offer and this decision cannot disagree. It is also the server-side
-  // enforcement (UNDO-01/UNDO-02): the client's `canUndo` is never trusted.
   const decision = decideUndo(runner, op.player);
   if (!decision.allowed) {
     const category = decision.errorCode === ErrorCode.UNDO_NOT_ALLOWED ? 'executor' : 'bundle';
     return errorResult(decision.error, category, decision.errorCode);
   }
 
-  // Restore the turn-start state AUTHORITATIVELY from the per-action checkpoint
-  // captured at that action count — NOT by replaying actionHistory. Replay
-  // re-runs `start()` + recorded actions, which never re-applies pending/
-  // selection mutations (Piece.putInto, recorded in neither command nor action
-  // history); it loses prior-turn equipment and mis-positions the flow (a later
-  // action by another player then throws "Not Player N's turn"). The checkpoint
-  // is the exact serialized state at the turn boundary, so restoring it keeps
-  // every prior mutation and the correct flow position. fromCheckpoint
-  // rehydrates the lean checkpoint and carries the prefix
-  // `[0..turnStartActionIndex]` forward so further undos still resolve.
+  // Restored from the checkpoint, never replayed: replay loses pick-time mutations and misplaces the flow.
   if (decision.scope === 'seat') {
     runner.undoSeatAction(op.player);
     return { success: true, undoScope: 'seat', ...stateEnvelope(runner, gameOptions.playerCount) };
@@ -1060,11 +847,6 @@ function handleUndo(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Teaching op handlers (hint / heatmapToggle)
-// ---------------------------------------------------------------------------
-
-/** The board element a move targets: the game's `hintTargetFromMove`, else the first destination arg. */
 function moveTarget(bot: BotStrategy, move: BotMove): ElementRef | undefined {
   if (bot.hintTargetFromMove) return bot.hintTargetFromMove(move);
   for (const key of DEST_KEYS) {
@@ -1075,7 +857,6 @@ function moveTarget(bot: BotStrategy, move: BotMove): ElementRef | undefined {
   return undefined;
 }
 
-/** The bot hint and heatmap search with for `seat`: the game's own hooks, at medium strength. */
 function teachingBot(def: RunnerDef, runner: GameRunner, seat: number) {
   return createBot(runner.game as Game, def.gameClass, def.gameType, seat, parseBotLevel('medium'), def.bot);
 }
@@ -1087,16 +868,12 @@ async function handleHint(
   op: Extract<Op, { type: 'hint' }>,
   teachingDisabled: boolean,
 ): Promise<OpResultFor<'hint'>> {
-  // Fail-loud: teaching features locked out by the host (via hostOptions —
-  // deliberately NOT gameOptions, see WR-04/D-01 on executeOp).
   if (teachingDisabled) {
     return errorResult('Teaching features are disabled for this session.', 'protocol');
   }
-  // Fail-loud: no bot config means hint is impossible.
   if (!def.bot?.objectives) {
     return errorResult('No bot configuration on this game — hint is unavailable.', 'protocol');
   }
-  // Fail-loud: seat out of range.
   if (op.seat < 1 || op.seat > gameOptions.playerCount) {
     return errorResult(
       `Invalid seat ${op.seat}: must be between 1 and ${gameOptions.playerCount}.`,
@@ -1106,7 +883,6 @@ async function handleHint(
 
   const runner = runnerFromSnapshot(snapshot, def);
 
-  // Fail-loud: seat not awaiting input (per-spec: hint only when the seat can act).
   if (!canSeatAct(runner.getFlowState(), op.seat)) {
     return errorResult(`Cannot hint: seat ${op.seat} is not awaiting input`, 'protocol');
   }
@@ -1115,8 +891,6 @@ async function handleHint(
 
   const move = await bot.play();
   if (!move) {
-    // Nothing searchable from this seat's own view (#29) — there is no hint to
-    // give, and saying so beats highlighting an arbitrary square.
     return errorResult(
       bot.lastStallReason ?? 'No hint is available: the bot found no move it could evaluate from this seat\'s view.',
       'bundle',
@@ -1143,17 +917,12 @@ async function handleHeatmapToggle(
   op: Extract<Op, { type: 'heatmapToggle' }>,
   teachingDisabled: boolean,
 ): Promise<OpResultFor<'heatmapToggle'>> {
-  // Fail-loud: teaching features locked out by the host (via hostOptions —
-  // deliberately NOT gameOptions, see WR-04/D-01 on executeOp).
   if (teachingDisabled) {
     return errorResult('Teaching features are disabled for this session.', 'protocol');
   }
 
   const runner = runnerFromSnapshot(snapshot, def);
 
-  // WR-02: validate seat range before the visible=false short-circuit so that
-  // out-of-range seats (e.g. seat:0 or seat:99) fail-loud on BOTH paths,
-  // matching the visible=true validation contract (CLAUDE.md fail-fast rule).
   if (op.seat < 1 || op.seat > gameOptions.playerCount) {
     return errorResult(
       `Invalid seat ${op.seat}: must be between 1 and ${gameOptions.playerCount}.`,
@@ -1161,8 +930,6 @@ async function handleHeatmapToggle(
     );
   }
 
-  // visible=false short-circuit: clear heatmap entries without running the bot
-  // (no MCTS needed to hide the overlay).
   if (!op.visible) {
     return {
       success: true,
@@ -1170,8 +937,6 @@ async function handleHeatmapToggle(
     };
   }
 
-  // visible=true: compute heatmap entries via bot.playWithStats().
-  // Fail-loud: no bot config means heatmap is impossible.
   if (!def.bot?.objectives) {
     return errorResult('No bot configuration on this game — heatmap is unavailable.', 'protocol');
   }
@@ -1184,8 +949,6 @@ async function handleHeatmapToggle(
 
   const { stats } = await bot.playWithStats();
 
-  // Deduplicate by cell key.
-  // Keep the highest normalizedValue per cell key; mark exactly one isBest=true.
   const byCell = new Map<string, HeatmapEntry>();
   for (const stat of stats) {
     const ref = moveTarget(def.bot, stat.move);
@@ -1210,10 +973,6 @@ async function handleHeatmapToggle(
   };
 }
 
-/**
- * Start a tutorial for `op.player` through {@link startTutorial}, the same
- * start `simulateTutorial` uses (#914). A refusal leaves the game as it was.
- */
 function handleStartTutorial(
   def: RunnerDef,
   gameOptions: { playerCount: number; [key: string]: unknown },
@@ -1221,35 +980,21 @@ function handleStartTutorial(
   op: Extract<Op, { type: 'startTutorial' }>,
   teachingDisabled: boolean,
 ): OpResultFor<'startTutorial'> {
-  // Fail-loud: teaching features locked out by the host (via hostOptions,
-  // deliberately NOT gameOptions, see WR-04/D-01 on executeOp).
   if (teachingDisabled) {
     return errorResult('Teaching features are disabled for this session.', 'protocol');
   }
   if (!def.tutorial) {
     return errorResult('No tutorial definition on this game.', 'protocol');
   }
-  // IN-01: validate definition BEFORE constructing the runner (fail-loud before expensive work).
   validateTutorialDefinition(def.tutorial);
   const seatRefusal = learnerSeatRefusal(def.tutorial.learnerSeat, op.player, gameOptions.playerCount);
   if (seatRefusal) return errorResult(seatRefusal, 'protocol');
   const runner = runnerFromSnapshot(snapshot, def);
-  // A refusal discards this runner, so the caller's snapshot is untouched.
   const refusal = startTutorial(runner.game as Game, def.tutorial, op.player);
   if (refusal) return errorResult(refusal, 'protocol');
   return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
 }
 
-// ---------------------------------------------------------------------------
-// botSuggest op handler (a bot's search)
-// ---------------------------------------------------------------------------
-
-/**
- * Search for the move a due bot seat among `op.seats` would make, WITHOUT
- * making it, and answer with the move alone, no state (#675). The table host's
- * bot pump and its demo both search this way and then make the move as an
- * `action` op, so a move is only ever made against the game it was searched on.
- */
 async function handleBotSuggest(
   def: RunnerDef,
   snapshot: GameStateSnapshot,
@@ -1264,12 +1009,7 @@ async function handleBotSuggest(
   const botPlayer = due.seat;
 
   const seatLevel = op.seats.find((s) => s.seat === botPlayer)?.level;
-  // `def.bot` MUST be threaded through — it carries the game's MCTS hooks
-  // (objectives, moveOrdering, playoutPolicy, threatResponseMoves, candidateMoves, uctConstant).
-  // Omitting it silently downgrades every bot move to a hookless generic search
-  // that treats concede-style actions (resign / offer draw) as ordinary moves and,
-  // at low iteration budgets, picks them — chess bots resigned on move one.
-  // A game with no bot configuration is still searched, with generic defaults.
+  // def.bot carries the game's MCTS hooks; without it a bot treats resign as an ordinary move and can resign on move one.
   const bot = createBot(
     runner.game as Game,
     def.gameClass,
@@ -1279,10 +1019,7 @@ async function handleBotSuggest(
     def.bot,
   );
 
-  // #29: a bot that throws or finds nothing to search from its own redacted
-  // view is this seat's problem alone. It is reported as stalled, which stalls
-  // one seat instead of locking the session: a simultaneous step could
-  // otherwise never close its round, and the whole table would wait forever.
+  // A bot that throws stalls its own seat, not the session, or a simultaneous round could wait forever (#29).
   let found: Awaited<ReturnType<typeof searchSeat>>;
   try {
     found = await searchSeat(bot);
@@ -1300,7 +1037,6 @@ async function handleBotSuggest(
       },
     };
   }
-  // Seat args stay as the bot named them: the action op decodes them once, against the game it runs on.
   return {
     success: true,
     botPlayer,
@@ -1309,36 +1045,21 @@ async function handleBotSuggest(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Debug op handlers
-// ---------------------------------------------------------------------------
-
-/**
- * Reconstruct the runner at a historical action index AUTHORITATIVELY from the
- * snapshot's per-action checkpoints — never by replay. `actionCheckpoints[k]` is
- * the exact serialized state when k actions had been recorded (the same data the
- * undo op restores from), so time-travel and rewind preserve every prior
- * mutation instead of re-deriving them. Returns null if the checkpoint is absent.
- */
 function runnerFromCheckpoint(
   def: RunnerDef,
   snap: GameStateSnapshot,
   actionIndex: number,
   options?: { discardBufferedAnimations: true },
 ): GameRunner | null {
-  // Carry checkpoints up to and including the restore point so a later getSnapshot
-  // keeps the linear history coherent (mirrors the undo op).
   const runner = GameRunner.fromCheckpoint(snap, actionIndex, def.gameClass, { ...restorePolicies(def), ...options });
   return runner && withHostState(runner, def);
 }
 
-/** A debug op's refusal when `snapshot` holds no checkpoint at `actionIndex`, naming why. */
 function missingCheckpoint(def: RunnerDef, snapshot: GameStateSnapshot, actionIndex: number): OpFailure {
   const why = describeCheckpointAbsence(snapshot.actionCheckpoints, actionIndex, 'debug', def.checkpoints.history);
   return errorResult(`No checkpoint at action index ${actionIndex}: ${why}`, 'executor');
 }
 
-/** The live runner and the game as it stood after `actionIndex`, or why that position cannot be shown. */
 function runnersAt(
   def: RunnerDef,
   snapshot: GameStateSnapshot,
@@ -1438,8 +1159,6 @@ function handleDebugActionTraces(
 
   const flowState = runner.getFlowState();
 
-  // Canonical seat-activity predicates collapse the simultaneous/sequential
-  // split: a seat that cannot act has no flow-allowed actions.
   const isMyTurn = canSeatAct(flowState, op.player);
   const flowAllowedActions = availableActionsForSeat(flowState, op.player);
 
@@ -1468,15 +1187,11 @@ function handleDebugFlowState(
   }
   const runner = runnerFromSnapshot(snapshot, def);
 
-  // SECURITY (T-123-10): pendingAction is derived ONLY from the passed-in
-  // pendingState — the requesting seat's own persisted pending state, threaded
-  // by the host (naturally seat-scoped) — never by reading another seat's state.
+  // pendingAction comes only from the asking seat's own pending state, never another seat's (T-123-10).
   const pendingAction = pendingState ? pendingActionForSeat(pendingState) : undefined;
 
   return {
     success: true,
-    // stateEnvelope() already computes flowDebugInfo (same shared serializer);
-    // spread it through rather than recomputing.
     ...stateEnvelope(runner, gameOptions.playerCount),
     pendingAction,
   };
@@ -1542,8 +1257,6 @@ function handleDebugRewind(
       ErrorCode.INVALID_ACTION_INDEX,
     );
   }
-  // A target at or past the current history length is a forward rewind, not a
-  // no-op — reject it.
   if (op.actionIndex >= historyLength) {
     return errorResult(
       `Cannot rewind forward: target ${op.actionIndex} >= current ${historyLength}`,
@@ -1552,14 +1265,11 @@ function handleDebugRewind(
     );
   }
 
-  // The same fence handleUndo's decision applies (T-155-02): the debug rewind twin must
-  // not be a bypass route around the notUndoable/finished-phase fences.
+  // The same fence as undo, so debug rewind is no way around notUndoable or the finished phase.
   const refusal = undoRefusal({
     runner: current,
     turnStartActionIndex: op.actionIndex,
-    // Deliberately UNFENCED against random draws: debug rewind is dev-time
-    // travel (`boardsmith dev`), the debug ops never run in a deployed
-    // session, and rewinding across a draw is the point of the tool.
+    // Not fenced against draws: debug ops never run deployed, and rewinding across a draw is the point.
     fenceRandomRewind: false,
   });
   if (refusal) return errorResult(refusal, 'executor', ErrorCode.UNDO_NOT_ALLOWED);
@@ -1582,10 +1292,6 @@ function handleDebugCommand(
   }
   return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
 }
-
-// ---------------------------------------------------------------------------
-// Main dispatch
-// ---------------------------------------------------------------------------
 
 /**
  * Execute one operation against the given snapshot and return the new snapshot
@@ -1635,9 +1341,7 @@ export async function executeOp<T extends ExecutableOp['type']>(
   op: OpOfType<T>,
   hostOptions?: ExecuteOpHostOptions | null,
 ): Promise<OpResultFor<T>> {
-  // `runOp` answers each op from the case that matched its type, so its answer
-  // is this op's. TypeScript narrows `op` inside a switch but cannot carry that
-  // narrowing back out to a generic return type, so it is stated here, once.
+  // TypeScript cannot carry the switch's narrowing out to a generic return type, so it is asserted once here.
   return (await runOp(definition, gameOptions, snapshot, pendingState, op, hostOptions)) as OpResultFor<T>;
 }
 
@@ -1705,26 +1409,15 @@ async function runOp(
   hostOptions: ExecuteOpHostOptions | null | undefined,
 ): Promise<OpResult> {
   try {
-    // #481: debug ops read every seat's history and edit the game outside its
-    // rules, so they are refused unless the host turns debugging on. Off is the
-    // default: a host that says nothing gets no debug ops.
+    // Debug ops read every seat's history and edit outside the rules, so they are off unless the host turns them on (#481).
     const debugRefused = debugOpRefusal(op, hostOptions?.debug === true);
     if (debugRefused) return debugRefused;
     const teachingDisabled = hostOptions?.teachingDisabled ?? false;
-    // Written unconditionally from hostOptions, never read off the bundle: the
-    // host is the sole authority on whether this session may draw, and every
-    // handler below builds its runner from this `def`.
     const randomness: RandomnessPolicy = hostOptions?.randomness ?? 'allowed';
-    // How much checkpoint history to keep is the host's call too (#504):
-    // `boardsmith dev` keeps it all for time travel, a hosted table keeps back
-    // to the turn start.
     const history = hostOptions?.fullHistory === true ? 'full' : 'turn';
     const def: RunnerDef = { ...definition, randomness, now: hostOptions?.now, checkpoints: { ...definition.checkpoints, history } };
     const { playerCount } = gameOptions;
-    // A BUNDLE WITH NO SEAT RANGE HAS NO TABLE, and is refused by name rather
-    // than compared against `undefined` -- `playerCount < undefined` is false,
-    // so every bound check here would pass and a world-only bundle would be run
-    // as a table until it failed somewhere deep in game code (#354).
+    // Checked by name since playerCount < undefined is false, which would pass every bound check (#354).
     if (def.minPlayers === undefined || def.maxPlayers === undefined) {
       return errorResult(
         `Game "${def.gameType}" declares no minPlayers/maxPlayers, so it has no table to seat ` +
@@ -1743,12 +1436,8 @@ async function runOp(
       return handleStart(def, gameOptions, hostOptions?.seedSnapshot, hostOptions?.keepStepClock);
     }
 
-    // All ops below require an existing snapshot
     const snap = snapshot as GameStateSnapshot;
 
-    // BSMITH-05: a submission composed against a boundary that has since closed
-    // is refused here, BEFORE any action is performed. See
-    // docs/simultaneous-and-interrupt-semantics.md.
     const stale = refuseStaleSubmission(snap, op);
     if (stale) return stale;
 
@@ -1814,9 +1503,7 @@ async function runOp(
       case 'heatmapToggle':
         return await handleHeatmapToggle(def, gameOptions, snap, op, teachingDisabled);
       case 'botSuggest':
-        // Refused up front, not left to throw from inside the search: an MCTS
-        // playout draws thousands of times, and an order-entry session has no
-        // bot seats to begin with. Naming the mode is what makes it fixable.
+        // Refused up front: an MCTS playout draws thousands of times, and naming the mode makes it fixable.
         if (randomness === 'forbidden') {
           return errorResult(
             'bot turns are unavailable in an order-entry session: bot playouts ' +
@@ -1830,10 +1517,7 @@ async function runOp(
       case 'exitTutorial':
         return handleExitTutorial(def, gameOptions, snap, op);
     }
-    // Every op type has a case above, so `op` is `never` here: an op added to
-    // `ExecutorOp` or `DevOp` without a case is a compile error on this line.
-    // Only a caller that bypassed the type (a host's lifecycle op, an op read
-    // off a wire without `parseExecutorOp`) arrives, and it is refused by name.
+    // op is never here, so an op without a case is a compile error; only a caller that bypassed the type arrives.
     const unhandled: never = op;
     return errorResult(
       `executeOp does not run '${(unhandled as { type: unknown }).type}' ops. A host lifecycle op ` +

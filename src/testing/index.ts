@@ -1,30 +1,3 @@
-/**
- * boardsmith/testing - Test utilities for BoardSmith games
- *
- * Provides utilities for testing BoardSmith games including:
- * - Test game creation and management
- * - Action simulation and assertions
- * - Debug utilities for diagnosing issues
- * - Random game simulation for completeness testing
- *
- * @example
- * ```typescript
- * import { createTestGame, assertActionAvailable } from 'boardsmith/testing';
- *
- * test('player can draw a card', () => {
- *   const game = createTestGame(MyGame, { playerCount: 2 });
- *
- *   // Throws with the availability trace, flow position and seed if it fails.
- *   game.doAction(1, 'draw');
- *
- *   assertActionAvailable(game, 1, 'play');
- * });
- * ```
- *
- * @packageDocumentation
- */
-
-// Test game utilities
 export {
   TestGame,
   createTestGame,
@@ -32,14 +5,11 @@ export {
   type TestGameOptions,
 } from './test-game.js';
 
-// A game started as `boardsmith dev --preset` starts it (#1565).
 export { presetStartOptions } from '#testing/project-game-options';
 
-// A whole session in process, over the host every platform runs. It lives here,
-// not in boardsmith/session, because it reads the project's boardsmith.json (#701).
+// Lives here, not in boardsmith/session, because it reads the project's boardsmith.json (#701).
 export { createHeadlessSession, type HeadlessSession, type HeadlessGameOptions } from './headless-session.js';
 
-// Random game simulation
 export {
   simulateRandomGames,
   replayRandomGame,
@@ -50,7 +20,6 @@ export {
 export type { SingleGameResult, IsResting } from '../sim/play-game.js';
 export type { SelectionChoicesObservation } from '../sim/policies.js';
 
-// Assertion helpers
 export {
   assertActionAvailable,
   assertActionFails,
@@ -59,17 +28,14 @@ export {
   assertVisible,
 } from './assertions.js';
 
-// Hidden-info visibility utilities (VIS-01)
 export { isElementVisible } from './visibility.js';
 
-// Per-seat view diffing (VIS-02)
 export {
   diffPlayerViews,
   type DiffableView,
   type ViewDiffResult,
 } from './view-diff.js';
 
-// Persistent-world harness (#262): TestGame's sibling for a resident world.
 export {
   TestWorld,
   createTestWorld,
@@ -78,7 +44,6 @@ export {
   type WorldSeatView,
 } from './test-world.js';
 
-// DOM-leak test utility (VIS-03), which takes either of the two above (#262)
 export {
   renderAsSeat,
   tableShellContext,
@@ -95,10 +60,8 @@ export {
   type ShellContextOptions,
 } from './dom-leak.js';
 
-// What a rendered seat announces, read from its live regions (#1468)
 export { watchLiveRegion } from './live-region.js';
 
-// Debug utilities
 export {
   toDebugString,
   traceAction,
@@ -109,7 +72,6 @@ export {
   type ActionTraceDetail,
 } from './debug.js';
 
-// Tutorial DSL
 export {
   simulateTutorial,
   type TutorialScenarioMove,
@@ -119,22 +81,10 @@ export {
 
 export { assertTutorialCompletes } from './tutorial-assertions.js';
 
-// ActionBuilder — multi-step / dependent-selection builder (TEST-05)
 export { ActionBuilder } from './action-builder.js';
 
-// The asset-reachability build gate (TOOL-02) is deliberately NOT re-exported
-// here. It reads the filesystem (`node:fs`/`node:path`), and this barrel is
-// what every game imports for `createTestGame`, so re-exporting it dragged
-// Node's types into the type graph of games that never call it — a game whose
-// tsconfig includes tests/ then failed `boardsmith validate` with
-// "Cannot find module 'node:fs'" unless it added @types/node it had no other
-// reason to want.
-//
-// It has its own subpath instead: `import { scanAssetReachability } from
-// 'boardsmith/asset-scan'`. Games that want the gate opt into the Node
-// dependency; games that just want a test harness don't pay for it.
+// The asset-reachability gate is not re-exported: it drags node:fs types into every game's tests; it lives at boardsmith/asset-scan.
 
-// Animation test-mode + trace (ANIM-01)
 export {
   enableAnimationTestMode,
   disableAnimationTestMode,
@@ -143,9 +93,6 @@ export {
   type AnimationTrace,
 } from '../ui/composables/useAnimationTestMode.js';
 
-// State-size measurement (BUG-001) — a game's saved state is its tree
-// multiplied by its action count. These make that assertable in CI instead of
-// discoverable in production. See docs/state-size.md.
 export {
   assertStateBudget,
   measureSnapshotSize,

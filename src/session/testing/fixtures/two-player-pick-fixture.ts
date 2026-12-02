@@ -1,8 +1,4 @@
-/**
- * Two players take turns picking one of three options, forever (up to 20
- * rounds). Three choices, so a bot's search does not short-circuit to the
- * single-move path; endless turns, so a test can always find a decision point.
- */
+// Three choices so a bot's search does not take the single-move path, and endless turns so a test always finds a decision.
 import { Game, Player, Action, loop, eachPlayer, actionStep, type GameOptions } from '../../../engine/index.js';
 import type { GameDefinitionLike } from '../../stateless-ops.js';
 

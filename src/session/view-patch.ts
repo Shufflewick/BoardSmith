@@ -1,15 +1,4 @@
-/**
- * What changed in a seat's view between two pushes (#1616).
- *
- * A host pushes a page the whole view once (on connect, reconnect, a change of
- * seat), then only a {@link ViewPatch} against the view it last pushed. Every
- * view a host hands out carries `rev`, a digest of its content
- * ({@link stampRev}), and a patch names the `rev` it was made against, so a page
- * that does not hold that view (it missed a push, or was served a newer view of
- * record) knows it, and asks the host for the whole view instead.
- *
- * Imports nothing, so it runs wherever `SnapshotSessionHost` does, and on the page.
- */
+// Imports nothing, so it runs wherever SnapshotSessionHost does, and on the page.
 
 /** Where in a view: object keys and array indices, from the root. */
 export type ViewPath = ReadonlyArray<string | number>;
@@ -36,14 +25,7 @@ export function isHolder(value: unknown): value is Holder {
   return typeof value === 'object' && value !== null;
 }
 
-/**
- * cyrb128's four independently mixed 32-bit lanes over `text`.
- * Not cryptographic, which it need not be: no one chooses the views compared
- * here to collide, and with the text's length appended, two different views
- * of one seat sharing a digest by accident is vanishingly unlikely.
- * Synchronous and import-free, because it runs inside a Worker as well as in
- * Node and on the page.
- */
+// Not cryptographic, since no one chooses these views to collide; synchronous and import-free as it also runs in a Worker.
 function lanes(text: string): [number, number, number, number] {
   let h1 = 1779033703;
   let h2 = 3144134277;
@@ -89,7 +71,6 @@ export function at(view: unknown, path: ViewPath): unknown {
   return path.reduce<unknown>((value, key) => (isHolder(value) ? value[key] : undefined), view);
 }
 
-/** `view` without its animation events, sharing everything else with it. */
 function withoutEvents(view: unknown): unknown {
   return EVENT_PATHS.reduce((stripped, path) => (at(stripped, path) === undefined ? stripped : patchView(stripped, [['del', path]])), view);
 }
@@ -107,12 +88,10 @@ export function revOf(view: unknown): string | undefined {
   return typeof rev === 'string' ? rev : undefined;
 }
 
-/** An object's keys as JSON has them: a key holding `undefined` is not sent. */
 function keysOf(holder: Holder): string[] {
   return Object.keys(holder).filter((key) => holder[key] !== undefined);
 }
 
-/** True when `a` and `b` are the same JSON value. */
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!isHolder(a) || !isHolder(b) || Array.isArray(a) !== Array.isArray(b)) return false;
@@ -151,12 +130,7 @@ function diffObject(ops: ViewPatchOp[], path: Array<string | number>, from: Hold
   }
 }
 
-/**
- * Arrays change at their ends (a log line, a card drawn) far more than in the
- * middle, so the items both ends share are kept, and lines pruned from the
- * front of a log are dropped rather than every later line resent. What is left
- * is changed in place when it kept its length, and replaced when it did not.
- */
+// Arrays change at their ends far more than the middle, so shared ends are kept and front-pruned log lines dropped.
 function diffArray(ops: ViewPatchOp[], path: Array<string | number>, from: unknown[], to: unknown[]): void {
   const dropped = frontDropped(from, to);
   if (dropped > 0) ops.push(['splice', [...path], 0, dropped, []]);
@@ -171,7 +145,6 @@ function diffArray(ops: ViewPatchOp[], path: Array<string | number>, from: unkno
   }
 }
 
-/** How many items `a` and `b` share at their start, and then at their end. */
 function sharedEnds(a: unknown[], b: unknown[]): [number, number] {
   let head = 0;
   while (head < a.length && head < b.length && same(a[head], b[head])) head++;
@@ -180,7 +153,6 @@ function sharedEnds(a: unknown[], b: unknown[]): [number, number] {
   return [head, tail];
 }
 
-/** How many items were dropped from the front of `from` to start `to`: `to` begins with all the rest. 0 when none were. */
 function frontDropped(from: unknown[], to: unknown[]): number {
   if (from.length === 0 || to.length === 0 || same(from[0], to[0])) return 0;
   for (let k = 1; k < from.length; k++) {
@@ -219,7 +191,7 @@ export function patchView(held: unknown, ops: readonly ViewPatchOp[]): unknown {
   for (const op of ops) {
     const [kind, path] = op;
     const steps: Array<string | number> = ['value', ...path];
-    const key = steps.pop()!; // Never undefined: steps starts with 'value'.
+    const key = steps.pop()!;
     const parent = steps.reduce<Holder>((container, step) => writable(container, step, fresh), root);
     // Defined, not assigned: JSON.parse makes `__proto__` an own key, and assigning one would set the prototype.
     if (kind === 'set') Object.defineProperty(parent, key, { value: op[2], writable: true, enumerable: true, configurable: true });
@@ -229,7 +201,6 @@ export function patchView(held: unknown, ops: readonly ViewPatchOp[]): unknown {
   return root.value;
 }
 
-/** `container[key]`, copied into `container` first unless this patch already copied it. */
 function writable(container: Holder, key: string | number, fresh: Set<object>): Holder {
   const child = container[key];
   if (!isHolder(child)) {

@@ -1,27 +1,3 @@
-// @vitest-environment jsdom
-/**
- * DOM-leak test utility for hidden info (VIS-03).
- *
- * Renders a game's AutoUI headlessly as a given seat and fails when a hidden
- * element's identity (rank/suit/face-image, or any custom attribute) leaks
- * into the rendered markup.
- *
- * Forbidden markers are derived by diffing each element's FULL unfiltered
- * `el.toJSON()` identity against what actually SURVIVES into seat N's FINAL
- * per-seat tree (`game.toJSONForPlayer(seat)`, post-`playerView`,
- * game.ts:2671-2819) — never from a hardcoded field list ('rank'/'suit'/...)
- * and never by trusting the engine's own redaction allowlist
- * (`redactHiddenElementAttrs`'s `SAFE_LAYOUT_KEYS`) as ground truth. This
- * closes two blind spots:
- *   1. Unknown/custom per-game attribute names are covered (not just a fixed
- *      identity-field list).
- *   2. Content a game's `static playerView` hook strips AFTER the engine's
- *      own visibility filter is still treated as forbidden — the matcher
- *      never trusts `isVisibleTo` alone (see `visibility.ts`, VIS-01).
- *
- * @module
- */
-
 import type { Component, ComponentPublicInstance } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
 import type { default as AutoUIComponent } from '../ui/components/auto-ui/AutoUI.vue';
@@ -101,25 +77,7 @@ export interface SeatProjection {
  */
 export type HiddenInfoGameView = GameRootView;
 
-// ---------------------------------------------------------------------------
-// THE BROWSER APIS JSDOM OMITS, supplied as a browser would answer them here.
-// They do not stub or alter any BoardSmith behavior.
-//
-// `window.matchMedia`: `reducedMotion.ts` reads it (`prefersReducedMotion`
-// top-level ref) on first read, and AutoRenderer imports it through
-// `syncReducedMotionClass()`. Importing no longer throws without
-// it, but a real mount of `AutoUI` (no stubs; we need the actual renderers to
-// exercise the real leak surface) still reads it, so it is installed before
-// `AutoUI.vue`'s module graph is evaluated. A static `import AutoUI from '...'`
-// at the top of this file would be hoisted and evaluated before ANY of this
-// file's own code runs (ESM import ordering), which is too late. So `AutoUI` is
-// loaded via a runtime dynamic `import()` (see `loadAutoUI`).
-//
-// `ResizeObserver` (#404): a board that sizes itself from its own element
-// observes it once mounted, and every browser has one. jsdom lays nothing out,
-// so no element ever changes size, and an observer that never reports is
-// exactly what a browser would report for it.
-// ---------------------------------------------------------------------------
+// AutoUI is imported dynamically: a static import would be evaluated before these jsdom stubs are installed.
 function ensureBrowserApis(): void {
   if (typeof window === 'undefined') return;
   if (typeof window.matchMedia !== 'function') {
@@ -147,7 +105,6 @@ function ensureBrowserApis(): void {
 
 let autoUIComponentPromise: Promise<typeof AutoUIComponent> | undefined;
 
-/** Supply the browser APIs jsdom omits, then dynamically import AutoUI (cached). */
 function loadAutoUI(): Promise<typeof AutoUIComponent> {
   if (!autoUIComponentPromise) {
     ensureBrowserApis();
@@ -158,30 +115,9 @@ function loadAutoUI(): Promise<typeof AutoUIComponent> {
   return autoUIComponentPromise;
 }
 
-// ---------------------------------------------------------------------------
-// THE PROJECT'S OWN `@vue/test-utils`, NEVER THIS PACKAGE'S (#389).
-//
-// A game installs `boardsmith` as a symlink to a checkout, and the checkout
-// carries its own devDependencies, `vue` and `@vue/test-utils` among them. The
-// game's `resolve.dedupe: ['vue']` points every `import 'vue'` -- its
-// components' and BoardSmith's UI source alike -- at the game's copy, but it
-// cannot reach a bare `import('@vue/test-utils')` written here: vitest hands a
-// package in `node_modules` to Node, and Node resolves it from this file's real
-// location, the checkout, whose `@vue/test-utils` loads the checkout's `vue`.
-// The board then rendered on one Vue runtime while its computeds ran on the
-// other, so `setProps` changed nothing on screen.
-//
-// So it is resolved from the project the tests run in (vitest's working
-// directory, the root its config resolves `dedupe` against), exactly as the
-// project's own test files resolve it, and it then loads the project's `vue`.
-// It is loaded on first use, never at import time, so a consumer of the
-// `boardsmith/testing` barrel that never renders needs no `@vue/test-utils`
-// installed at all (a game may have none). The resolving takes Node, so it lives in
-// `project-test-utils.node.ts`, which a game's compiler never sees (#411).
-// ---------------------------------------------------------------------------
+// Resolved from the project the tests run in, or a symlinked checkout's @vue/test-utils loads a second Vue (#389).
 let mountFnPromise: Promise<typeof import('@vue/test-utils').mount> | undefined;
 
-/** The project's `@vue/test-utils` `mount`, checked to share BoardSmith's Vue (cached). */
 function loadMount(): Promise<typeof import('@vue/test-utils').mount> {
   mountFnPromise ??= loadProjectMount();
   return mountFnPromise;
@@ -193,18 +129,7 @@ async function loadProjectMount(): Promise<typeof import('@vue/test-utils').moun
   return mount;
 }
 
-/**
- * Refuse to render when the project's `@vue/test-utils` and BoardSmith's UI
- * run on two copies of Vue.
- *
- * `import('vue')` here resolves the way BoardSmith's UI source does in this
- * project, so it is the Vue the board interaction, the action controller and
- * (with the scaffold's dedupe) the game's own components use. A mount on any
- * other copy renders once and then never updates, which is the silent failure
- * of #389. The check is a render, because that is the one thing the two copies
- * do not share: Vue deliberately shares the current component instance across
- * copies, so `getCurrentInstance()` cannot tell them apart.
- */
+// The check is a render because Vue shares the current instance across copies, so getCurrentInstance cannot tell them apart.
 async function requireOneVue(mount: typeof import('@vue/test-utils').mount): Promise<void> {
   const { h, ref } = await import('vue');
   const shown = ref('before');
@@ -223,7 +148,6 @@ async function requireOneVue(mount: typeof import('@vue/test-utils').mount): Pro
   );
 }
 
-/** Every entry point that renders needs jsdom; say so rather than fail inside Vue. */
 function requireDom(): void {
   if (typeof document === 'undefined') {
     throw new Error(
@@ -233,25 +157,12 @@ function requireDom(): void {
   }
 }
 
-/** A table's shell or a world's: what a stub stands in for, and what its refusals name. */
 type ShellKind = 'table' | 'world';
 
 const SHELL_NAME: Record<ShellKind, string> = { table: 'GameShell', world: 'WorldShell' };
 
 let shellProvidedKeysPromise: Promise<Record<ShellKind, ReadonlySet<symbol>>> | undefined;
 
-/**
- * THE KEYS EACH SHELL PROVIDES THE BOARD IT MOUNTS (#453), read from the same
- * key constants `useTableSeat` and `useWorldSeat` publish under.
- *
- * A stub needs its own shell's keys, which it has from the seat it built, and
- * the other shell's, to refuse a key only the other one provides. The parity
- * tests (`dom-leak-shell-context.test.ts`, `dom-leak-world-context.test.ts`)
- * hold both lists equal to what the real GameShell and WorldShell are probed
- * to provide, so a key added to a shell fails there until it is added here.
- * Loaded when first asked for, like the seat wiring, so a test that never
- * renders never loads Vue.
- */
 export function shellProvidedKeys(): Promise<Record<ShellKind, ReadonlySet<symbol>>> {
   shellProvidedKeysPromise ??= Promise.all([
     import('../ui/composables/useBoardInteraction.js'),
@@ -297,7 +208,6 @@ export function shellProvidedKeys(): Promise<Record<ShellKind, ReadonlySet<symbo
   return shellProvidedKeysPromise;
 }
 
-/** Why a stub for `kind` will not provide `key`, which only the other shell provides. */
 function keyTheShellLacks(kind: ShellKind, caller: string, key: string): string {
   const shell = SHELL_NAME[kind];
   const where = kind === 'world' ? 'in a real world' : 'at a real table';
@@ -312,7 +222,6 @@ function keyTheShellLacks(kind: ShellKind, caller: string, key: string): string 
   );
 }
 
-/** Refuses any key in `provide` that the other shell provides and `kind`'s does not. */
 async function refuseKeysTheShellLacks(kind: ShellKind, provide: Record<string | symbol, unknown>, caller: string): Promise<void> {
   const keys = await shellProvidedKeys();
   const other: ShellKind = kind === 'table' ? 'world' : 'table';
@@ -566,29 +475,19 @@ export function worldShellContext(world: TestWorld, seat: number, options: Shell
   return shellContext(world, seat, options, 'worldShellContext');
 }
 
-/** A mounted board, and everything it has failed with so far. */
 interface MountedForSeat<C extends Component> {
   readonly wrapper: VueWrapper<RenderedInstance<C>>;
   readonly raised: unknown[];
-  /** The last prompt the board set with `setBoardPrompt`, which the seat is shown; null when none is set. */
   readonly boardPrompt: () => string | null;
-  /** Every text the board's announcer wrote to the seat's live regions, a replaced one included. */
   readonly spoken: readonly Spoken[];
-  /** The seat's `#bs-game-modal` host, in the page, which a board's Teleported modal renders into. */
   readonly modalHost: HTMLElement;
 }
 
-/** One announcement, and which live region spoke it. */
 interface Spoken {
   level: keyof LiveRegion;
   text: string;
 }
 
-/**
- * Let the mounted tree finish what it deferred, then raise anything it failed
- * with. A macrotask, because a board's deferred work is a promise chain and a
- * chain of any length has settled by the time one of those has run.
- */
 async function raiseWhatTheBoardDeferred(raised: unknown[], seat: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
   const failures = raised.splice(0, raised.length);
@@ -607,24 +506,7 @@ async function raiseWhatTheBoardDeferred(raised: unknown[], seat: number): Promi
   );
 }
 
-/**
- * ONE MOUNT, PLUS WHATEVER IT RAISED AFTER IT RENDERED (#267).
- *
- * `mount()` returns as soon as the first paint is done, and a board's work is
- * not always finished by then: an async lifecycle hook, a watcher, or a promise
- * started in `setup()` all fail LATER. Vue routes those into the app's own
- * error handler, and with no handler installed they escape to the process as an
- * unhandled rejection -- which arrives after this gate's assertion has already
- * resolved. Vitest then attributes the failure to nothing and the test PASSES,
- * so a suite whose only hidden-information check is this gate goes green while
- * checking nothing. That is the defect in #267 and it is the reason this
- * function exists rather than `renderAsSeat` mounting directly.
- *
- * So the app collects instead of escaping, the mount is given a turn to finish
- * what it deferred, and anything collected is RAISED TO THE CALLER as a failed
- * assertion. `raised` stays live afterwards because a board can still fail
- * during unmount, which the scan checks after its own `finally`.
- */
+// Deferred errors are collected and raised, since one escaping as an unhandled rejection lets the test pass unchecked (#267).
 async function mountForSeat<C extends Component = typeof AutoUIComponent>(
   subject: HiddenInfoSubject,
   seat: number,
@@ -636,36 +518,18 @@ async function mountForSeat<C extends Component = typeof AutoUIComponent>(
   const seatContext = await stubbedSeat(subject, seat, options, 'renderAsSeat');
   const { gameView, provide } = seatContext;
 
-  // AutoUI takes only (gameView, playerSeat); a custom board declares the
-  // shell's board contract (TableBoardProps or WorldBoardProps) or part of it.
-  // Supplying the whole contract means the common custom-UI case needs no
-  // `componentProps` at all — but it is then FILTERED to what the component
-  // actually declares. An undeclared prop would otherwise fall through to the
-  // root element as a real DOM attribute, which both spams Vue warnings and
-  // adds attacker-free surface strings this very scan would go on to inspect.
+  // Filtered to declared props, since an undeclared one lands on the root as a DOM attribute this scan would inspect.
   const props: Record<string, unknown> = options.component
     ? {
         ...retainDeclaredProps(options.component, {
           ...seatContext.contract,
           ...options.componentProps,
         }),
-        // Non-negotiable: the scan is only meaningful against the real
-        // per-seat view, so this wins over any caller-supplied `gameView`.
         gameView,
       }
     : { gameView, playerSeat: seat };
 
-  // The props are assembled at runtime (filtered to what the component declares),
-  // so they cannot be checked against one component's prop type -- hence mount's
-  // own generic pinned to the base `Component`. The wrapper is then re-stated as
-  // being over the component that was passed, which is what the signature promises
-  // and what a caller inspecting its own board's props needs.
-  //
-  // COLLECTED, NEVER ESCAPED. See {@link raiseWhatTheBoardDeferred} -- this
-  // handler is the whole of why a deferred failure can reach the caller at all.
-  // The seat's wiring lives exactly as long as the app it was made for.
   const raised: unknown[] = [];
-  // The board's app and the live regions side by side, as a shell draws them beside its board, and never inside the board's element.
   const frame = document.createElement('div');
   const removeRegions = await drawLiveRegions(seatContext.liveRegion, frame);
   const { spoken, stopRecording } = await recordAnnouncements(seatContext.liveRegion);
@@ -676,7 +540,6 @@ async function mountForSeat<C extends Component = typeof AutoUIComponent>(
     removeRegions();
     stopRecording();
   };
-  // Now, and again before what Vue defers to after the render (a `defer` Teleport), since another seat may render in between.
   const claim = () => {
     claimModalHost(modalHost);
     queuePostFlushCb(() => claimModalHost(modalHost));
@@ -692,13 +555,12 @@ async function mountForSeat<C extends Component = typeof AutoUIComponent>(
         plugins: [
           {
             install: (app) => {
-              // Before each of the board's renders and teardowns, so a Teleport or lookup finds this seat's host and not another mounted seat's.
+              // Before each render and teardown, so a Teleport finds this seat's host and not another mounted seat's.
               app.mixin({
                 beforeMount: claim,
                 beforeUpdate: claim,
                 beforeUnmount: claim,
                 unmounted(this: ComponentPublicInstance) {
-                  // The root's, once the board's own teardown is done with the host.
                   if (this.$parent === null) closeModalHost(modalHost);
                 },
               });
@@ -727,15 +589,10 @@ async function mountForSeat<C extends Component = typeof AutoUIComponent>(
   return { wrapper, raised, boardPrompt: seatContext.boardPrompt, spoken, modalHost };
 }
 
-/** Every mounted seat's modal host, in the order the seats were mounted. */
 const modalHosts: HTMLElement[] = [];
-/** The one holding the `#bs-game-modal` id; only one may, as in a shell's own page. */
 let modalHostHolder: HTMLElement | null = null;
 
-/**
- * A seat's modal host, put in the page, where a Teleport's document-wide lookup
- * finds it. The board itself is not: seats mounted together would share ids.
- */
+// In the page so a Teleport's document-wide lookup finds it; the board is not, since seats mounted together would share ids.
 function openModalHost(): HTMLElement {
   const host = document.createElement('div');
   document.body.append(host);
@@ -750,7 +607,6 @@ function claimModalHost(host: HTMLElement): void {
   modalHostHolder = host;
 }
 
-/** Takes the host out of the page, giving the id to the latest seat still mounted. */
 function closeModalHost(host: HTMLElement): void {
   const at = modalHosts.indexOf(host);
   if (at === -1) return;
@@ -762,7 +618,6 @@ function closeModalHost(host: HTMLElement): void {
   if (latest) claimModalHost(latest);
 }
 
-/** Records each text written to the seat's live regions as it is written, so a later announcement cannot hide an earlier one. */
 async function recordAnnouncements(liveRegion: LiveRegion): Promise<{ spoken: Spoken[]; stopRecording: () => void }> {
   const { watch } = await import('vue');
   const spoken: Spoken[] = [];
@@ -774,7 +629,6 @@ async function recordAnnouncements(liveRegion: LiveRegion): Promise<{ spoken: Sp
   return { spoken, stopRecording: () => stops.forEach((stop) => stop()) };
 }
 
-/** The seat's live regions drawn into `frame` with `LiveRegions`, the shells' own component. */
 async function drawLiveRegions(liveRegion: LiveRegion, frame: HTMLElement): Promise<() => void> {
   const [{ h, render }, { default: LiveRegions }] = await Promise.all([
     import('vue'),
@@ -787,37 +641,18 @@ async function drawLiveRegions(liveRegion: LiveRegion, frame: HTMLElement): Prom
   return () => render(null, element);
 }
 
-/** What a seat's board is mounted with, and how to let go of it afterwards. */
 interface SeatContext {
-  /** The per-seat tree the board draws. */
   readonly gameView: GameRootView | null;
-  /** The shell's board contract, before it is filtered to what the board declares. */
   readonly contract: TableBoardProps | WorldBoardProps;
-  /** The seat's action controller, as its shell wires it. */
   readonly controller: UseActionControllerReturn;
-  /** What the board can inject, as GameShell provides it; the caller's `provide` is merged over it. */
   readonly provide: Record<string | symbol, unknown>;
-  /** Opens an action on the seat's controller, for `startAction`; throws, saying why, when it cannot. */
   readonly openAction: (request: NonNullable<RenderAsSeatOptions['startAction']>) => Promise<void>;
-  /** The last prompt the board set with `setBoardPrompt`, or null. A world board has no setter, so always null. */
   readonly boardPrompt: () => string | null;
-  /** The text the seat's announcer writes, drawn beside the board as its shell draws it. */
   readonly liveRegion: LiveRegion;
-  /** Stops whatever was wired for this mount. */
   readonly stop: () => void;
 }
 
-/**
- * WHAT A TEST MOUNTS A SEAT'S BOARD UNDER, standing in for its shell (#406,
- * #413, #453): the seat built the way its shell builds it (`seatContextFor`),
- * with the caller's `provide` merged over. A key only the other shell provides
- * is refused, since a board reading it would pass its test and throw in play.
- *
- * The interaction is the REAL one, not an inert shape: a board reads it in
- * setup() and again on every render. A caller's own interaction replaces it,
- * and is then the one a table's controller feeds, so the board and its
- * controller still share one.
- */
+// A key only the other shell provides is refused, since a board reading it would pass its test and throw in play.
 async function stubbedSeat(
   subject: HiddenInfoSubject,
   seat: number,
@@ -832,7 +667,6 @@ async function stubbedSeat(
   const boardInteraction =
     (options.provide?.[BOARD_INTERACTION_KEY as symbol] as BoardInteraction | undefined) ?? createBoardInteraction();
   const seatContext = await seatContextFor(shell, seat, options, boardInteraction);
-  // Both shells provide it, for the automatic UI to say it is on screen (#1826).
   const [{ AUTO_UI_ON_SCREEN }, { ref }] = await Promise.all([import('../ui/composables/actionBarStart.js'), import('vue')]);
   return {
     ...seatContext,
@@ -845,10 +679,8 @@ async function stubbedSeat(
   };
 }
 
-/** A seat's subject, as the shell it is mounted in. */
 type ShellSubject = { kind: 'table'; table: TestGame } | { kind: 'world'; world: TestWorld };
 
-/** Which shell `subject`'s seat is mounted in, or a refusal naming what `caller` takes. */
 function shellOf(subject: HiddenInfoSubject, seat: number, caller: string): ShellSubject {
   if (subject instanceof TestGame) return { kind: 'table', table: subject };
   if (subject instanceof TestWorld) return { kind: 'world', world: subject };
@@ -858,23 +690,7 @@ function shellOf(subject: HiddenInfoSubject, seat: number, caller: string): Shel
   );
 }
 
-/**
- * The seat's view and the scaffold's contract props.
- *
- * A TABLE IS MOUNTED THE WAY GAMESHELL MOUNTS IT (#390, #406). Its frame is the
- * one a session publishes (`buildPlayerState`, action metadata included, under
- * the runner's flow state), and everything the board is given -- its
- * controller and board bridge, the game context, the announcer and animation
- * events -- comes from `useTableSeat`, the one function GameShell builds them
- * with, fed the same interaction the board injects. Reading the seat's actions
- * off `getPlayerView(seat)` instead is what #390 was: a table's player view
- * carries them under `flowState`, so every table board was told it had nothing
- * to do.
- *
- * A WORLD IS MOUNTED THE WAY WORLDSHELL MOUNTS IT (#413): from the frame a host
- * sends the seat, through `useWorldSeat`, the one function WorldShell builds
- * its seat with.
- */
+// Seat actions come from the published frame, not getPlayerView, which carries them under flowState (#390).
 async function seatContextFor(
   shell: ShellSubject,
   seat: number,
@@ -884,32 +700,17 @@ async function seatContextFor(
   if (shell.kind === 'table') {
     const { table } = shell;
     const seatState = buildPlayerState(table.runner, seat, { includeActionMetadata: true });
-    // As a session publishes it (buildViews): the opening picks the seat sees answered (#1615).
     new PickHandler(table.runner).answerOpeningPicks(seat, seatState.actionMetadata);
     const gameView =
       options.gameViewOverride !== undefined ? options.gameViewOverride : seatState.view;
     return wireTableSeat(table, seat, seatState, gameView, boardInteraction);
   }
-  // AWAITED, because a world's projection is a read of its store: `viewsFor`
-  // settles the bundle's own `world.view` declaration and hydrates whatever it
-  // names before it can answer.
   const frame = await shell.world.getPlayerView(seat);
   const gameView = options.gameViewOverride !== undefined ? options.gameViewOverride : frame.state;
   return wireWorldSeat(shell.world, seat, frame, gameView, boardInteraction);
 }
 
-/**
- * Build a table seat with `useTableSeat`, inside an effect scope the mount stops
- * when it unmounts.
- *
- * Where GameShell's inputs come from a host, these say there is none. Two more
- * things differ from a live shell, and both keep a render a render. Auto mode is
- * off (GameShell's player-facing toggle), so mounting never starts or completes
- * an action by itself. And the transport answers a pick's choices from the game
- * but refuses to take a move, saying how to take it: a hidden-information scan
- * that changed the game would not be a scan, and a board that has moved must be
- * rendered again to show it.
- */
+// Auto mode is off and the transport refuses moves, so a hidden-information scan never changes the game.
 async function wireTableSeat(
   table: TestGame,
   seat: number,
@@ -926,21 +727,17 @@ async function wireTableSeat(
     import('../ui/composables/useLayoutSize.js'),
   ]);
   const picks = new PickHandler(table.runner);
-  // The frame a host hands GameShell: the session's seat state under the flow state.
   const frame = {
     flowState: table.runner.getFlowState(),
     state: seatState,
     playerSeat: seat,
     isSpectator: false,
   } as GameState;
-  // GameShell shows the board's prompt in the action bar in place of the pick's,
-  // so it is text the seat reads and the leak scan checks it (#564).
   let boardPrompt: string | null = null;
   const scope = effectScope(true);
   let tableSeat!: TableSeat;
   let layout!: LayoutSize;
   scope.run(() => {
-    // The size the page's matchMedia reports, read as GameShell reads it; jsdom's stub reports wide.
     layout = useLayoutSize();
     tableSeat = useTableSeat({
       state: ref(frame),
@@ -978,11 +775,8 @@ async function wireTableSeat(
   });
   return {
     gameView,
-    // What GameShell binds, built by the same function (#516). A test mount has
-    // no action bar, so the prompt the board sets is recorded instead of drawn.
     contract: tableBoardProps(tableSeat, layout, {
       state: frame,
-      // A rendered seat shows no history, so the players on screen are the seat's.
       players: tableSeat.players.value,
       myPlayer: tableSeat.myPlayer.value,
       gameView,
@@ -1007,16 +801,7 @@ async function wireTableSeat(
   };
 }
 
-/**
- * Build a world seat with `useWorldSeat`, inside an effect scope the mount
- * stops when it unmounts.
- *
- * Where WorldShell's host is a window it listens on, this one is the frame a
- * host would send (`TestWorld.getPlayerView`) and the world itself. It answers
- * a pick and a quote by asking the world, as a host does, and refuses to take
- * a move, saying how to take it: a render that changed the world would not be
- * a render. It has heard no narration, as a page that has just attached has not.
- */
+// Refuses to take a move, since a render that changed the world would not be a render.
 async function wireWorldSeat(
   world: TestWorld,
   seat: number,
@@ -1031,8 +816,6 @@ async function wireWorldSeat(
   ]);
   const host: WorldSeatHost = {
     phase: ref('watching'),
-    // The envelope a host sends, carrying the tree the board is handed, so the
-    // board's props and everything it injects agree.
     view: shallowRef(Object.assign({}, frame.view, { state: gameView })),
     seat: ref(seat),
     actions: shallowRef(frame.offers),
@@ -1074,7 +857,6 @@ async function wireWorldSeat(
   });
   return {
     gameView,
-    // What WorldShell binds, built by the same function (#516).
     contract: worldBoardProps(worldSeat, layout, host),
     controller: worldSeat.controller,
     provide: Object.fromEntries(worldSeat.provisions),
@@ -1086,15 +868,10 @@ async function wireWorldSeat(
   };
 }
 
-/** A pick or quote the world refused, answered as a host answers it. */
 function refusedQuestion(error: unknown): { ok: false; message: string; code?: string } {
   return { ok: false, message: messageOf(error), ...(error instanceof WorldRefusal ? { code: error.code } : {}) };
 }
 
-/**
- * Open `request` on a seat's controller and wait for its targets to reach the
- * board, or say why it could not be held open.
- */
 async function openSeatAction(
   controller: UseActionControllerReturn,
   { name, args }: NonNullable<RenderAsSeatOptions['startAction']>,
@@ -1108,10 +885,7 @@ async function openSeatAction(
         `startAction opens an action the seat may take now, and seat ${seat} may take ${mayTake}.`,
     );
   }
-  // One the seat may take but that is refused, or has nothing to choose and is sent at once (#1641), does not stay open, said below.
   await controller.start(name, args ? { args } : undefined);
-  // The first pick's choices are fetched and handed to the board by watchers;
-  // a macrotask is after every one of them has run.
   await new Promise((resolve) => setTimeout(resolve, 0));
   if (controller.currentAction.value !== name) {
     const held = controller.holdNotice.value?.reason;
@@ -1125,13 +899,7 @@ async function openSeatAction(
   }
 }
 
-/**
- * Drop any entry the component does not declare as a prop, so it cannot fall
- * through to the rendered root as a DOM attribute. When a component's props
- * cannot be introspected (no `props` option at all — a render function taking
- * only attrs), everything is kept: filtering to nothing would render a board
- * with no state, and a scan of an empty board proves nothing.
- */
+// Props that cannot be introspected are all kept: filtering to nothing would scan an empty board and prove nothing.
 function retainDeclaredProps(
   component: Component,
   candidate: Record<string, unknown>,
@@ -1208,7 +976,6 @@ interface ForbiddenMarker {
   elementLabel: string;
 }
 
-/** Depth-first index of an ElementJSON tree by node id (real ids AND synthetic negative ids). */
 function indexNodesById(node: ElementJSON, into: Map<number, ElementJSON>): void {
   into.set(node.id, node);
   if (node.children) {
@@ -1218,24 +985,12 @@ function indexNodesById(node: ElementJSON, into: Map<number, ElementJSON>): void
   }
 }
 
-/**
- * Coerce a primitive attribute value to its string identity form (rank/suit/etc.).
- *
- * Booleans are deliberately excluded: `true`/`false` are near-universal
- * substrings (e.g. `data-animatable="true"`, `aria-pressed="true"` appear on
- * essentially every interactive element), so treating a boolean attribute
- * (like `Card.faceUp`) as an identity candidate would false-positive on
- * almost any rendered page — the same class of problem as the short-numeric
- * collision risk this utility already scopes its DOM scan to avoid
- * (RESEARCH Pitfall 3), just guaranteed rather than merely likely.
- */
 function stringifyScalar(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
   if (typeof value === 'number') return String(value);
   return undefined;
 }
 
-/** Coerce a `$image`/`$images.<side>` value (string URL or sprite descriptor) to an identity string. */
 function stringifyImageValue(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
   if (value && typeof value === 'object' && 'sprite' in (value as Record<string, unknown>)) {
@@ -1245,25 +1000,7 @@ function stringifyImageValue(value: unknown): string | undefined {
   return undefined;
 }
 
-/**
- * Extract identity candidate values from an element's FULL unfiltered
- * `toJSON()` output: `name` plus every non-`$`-prefixed attribute (game data
- * like rank/suit/etc.), plus `$image`/`$images.face` specifically (the
- * identity-bearing image refs). Other `$`-prefixed keys ($type, $layout,
- * $direction, ...) are structural/layout metadata shared by every element of
- * that shape, never per-element secret identity, so they are not candidates
- * (this is an independent judgment call, NOT a reliance on
- * `redactHiddenElementAttrs`'s allowlist as ground truth for what is caught).
- *
- * `$images.back` is deliberately excluded too: by design (and by every
- * renderer's own T-93-04 behavior) a card's back image is shown for EVERY
- * hidden card of that type regardless of identity — it is intentionally
- * NOT identity-bearing (the whole point of a card back is that it looks the
- * same face-down). Treating it as forbidden would false-positive on every
- * correctly-redacted hidden card whose anonymized placeholder legitimately
- * renders that same back image (see `redactHiddenElementAttrs`, which keeps
- * `$images.back` for exactly this reason).
- */
+// $images.back is not identity: every hidden card of a type shows the same back.
 function extractIdentityCandidates(
   json: ElementJSON,
 ): Array<{ attribute?: string; value: string }> {
@@ -1283,14 +1020,14 @@ function extractIdentityCandidates(
       const images = value as Record<string, unknown> | undefined;
       if (images && typeof images === 'object') {
         for (const [side, imgVal] of Object.entries(images)) {
-          if (side === 'back') continue; // not identity-bearing — see doc comment above
+          if (side === 'back') continue;
           const s = stringifyImageValue(imgVal);
           if (s) candidates.push({ attribute: `$images.${side}`, value: s });
         }
       }
       continue;
     }
-    if (key.startsWith('$')) continue; // structural/layout system metadata — not identity
+    if (key.startsWith('$')) continue;
     for (const s of identityStringsIn(value)) {
       candidates.push({ attribute: key, value: s });
     }
@@ -1299,57 +1036,21 @@ function extractIdentityCandidates(
   return candidates;
 }
 
-/** @internal exported for the library's own shape test — not public API. */
 export const _identityCandidatesForTests = extractIdentityCandidates;
 
-/**
- * Every identity-bearing string reachable inside an attribute value.
- *
- * A bare `stringifyScalar` returned `undefined` for anything that was not a
- * string or a number, so a game that packs private state into positional arrays
- * or nested objects contributed ZERO forbidden markers for those fields (#20) —
- * and the assertion then passed over an almost-empty marker set, which is worse
- * than no coverage because it reads as coverage.
- *
- * Booleans stay excluded at every depth for the same reason `stringifyScalar`
- * excluded them: "true" and "false" appear on almost any rendered page, so they
- * would false-positive rather than detect.
- *
- * So are serialized ELEMENT and PLAYER references. Their contents are ids and
- * seat numbers — public handles that the page is expected to render, and short
- * numerics besides, which is the collision class this utility already scopes
- * its DOM scan to avoid. A ref's identity, if it is secret, is the referenced
- * element's own to protect, and that element is walked in its own right.
- */
+// Element and player references are skipped: their ids and seats are public, short numbers that collide.
 function identityStringsIn(value: unknown, seen = new Set<unknown>()): string[] {
   const direct = stringifyScalar(value);
   if (direct !== undefined) return [direct];
   return nestedIdentityStrings(value, seen);
 }
 
-/**
- * The shortest numeric marker worth trusting from INSIDE a container.
- *
- * A container of small integers — a positional stat block, a per-skill array —
- * contributes markers like "3", and this utility's whole surface-scoping
- * discipline exists because a short numeric collides with the turn counters,
- * scores and indices any page is full of (RESEARCH Pitfall 3). A one- or
- * two-digit number reached by recursion is not evidence of anything: it says a
- * "3" is on screen, not that THIS "3" is.
- *
- * Strings are kept at any length — a species name or a card face is distinctive
- * in a way a digit is not — and a number that is an attribute's WHOLE value is
- * still a marker at any length, because that was already the contract and the
- * attribute name scopes it.
- */
+// Short numbers from inside a container collide with counters and scores on any page, so they are not markers.
 const MIN_NESTED_NUMERIC_MARKER_DIGITS = 3;
 
-/** {@link identityStringsIn}, for a value that is not itself a scalar. */
 function nestedIdentityStrings(value: unknown, seen: Set<unknown>): string[] {
   if (value === null || typeof value !== 'object') return [];
   if (isSerializedReference(value)) return [];
-  // A game's state can hold a cycle (an element referencing its container);
-  // walking one is not worth crashing the assertion that exists to protect it.
   if (seen.has(value)) return [];
   seen.add(value);
 
@@ -1364,7 +1065,6 @@ function nestedIdentityStrings(value: unknown, seen: Set<unknown>): string[] {
   });
 }
 
-/** Every attribute value (+ name) that survives on a FINAL tree node (excluding `__hidden`). */
 function collectSurvivingValues(node: ElementJSON): Set<string> {
   const values = new Set<string>();
   if (node.name) values.add(node.name);
@@ -1383,10 +1083,7 @@ function collectSurvivingValues(node: ElementJSON): Set<string> {
       if (s) values.add(s);
       continue;
     }
-    // The SAME extraction the forbidden-marker walk uses. It has to be: a value
-    // that survived redaction inside an array or a nested object would
-    // otherwise be absent from this set and therefore read as forbidden, so
-    // every game packing state positionally would fail on its own data (#20).
+    // Must match the forbidden-marker extraction, or nested values that survived would read as forbidden (#20).
     for (const identity of identityStringsIn(value)) {
       values.add(identity);
     }
@@ -1395,20 +1092,14 @@ function collectSurvivingValues(node: ElementJSON): Set<string> {
   return values;
 }
 
-/**
- * A root attribute the seat view drops on purpose without it being a game secret
- * (#908): an engine root field, whose audience the engine settles (another seat's
- * `tutorialProgress`), or the public persistence record (#527). The sealed
- * `persistPrivate` half is a host-only secret, so it stays a marker.
- */
+// The seat view drops these on purpose without them being secrets (#908); the sealed persistPrivate half still is one.
 function isRootBookkeeping(key: string): boolean {
   return isEngineRootField(key) || key === PERSIST_KEY;
 }
 
-/** The fields a seat's view carries on its root beside the element's own. */
 type SeatRootField = Exclude<keyof SeatViewJSON, keyof ElementJSON>;
 
-// `satisfies Record`, so a field added to or dropped from the seat view fails the type check here.
+// satisfies Record, so a field added to or dropped from the seat view fails the type check here.
 const SEAT_ROOT_FIELDS = Object.keys({
   phase: true,
   isFinished: true,
@@ -1416,19 +1107,11 @@ const SEAT_ROOT_FIELDS = Object.keys({
   animationEvents: true,
 } satisfies Record<SeatRootField, true>) as SeatRootField[];
 
-/** A root field's value with the engine's event numbering left out: it counts events, it is not one (#489). */
 function comparableRootField(root: SeatViewJSON, field: SeatRootField): unknown {
   if (field !== 'animationEvents') return root[field];
   return root.animationEvents?.map(({ id: _id, seatIds: _seatIds, ...event }: AnimationEvent) => event);
 }
 
-/**
- * Each value the root holds in a field `Game.toJSON()` writes beside its
- * attributes (`settings` and the rest) that the seat is not sent anywhere in its
- * view (#1064): another seat's `actionTempState`, a key the game's `playerView`
- * withholds, another seat's private animation event. A value the view carries
- * elsewhere, such as the id of an element the seat can see, is no secret.
- */
 function rootFieldCandidates(root: SeatViewJSON, seatView: SeatViewJSON): Array<{ attribute: string; value: string }> {
   const sent = new Set(identityStringsIn(seatView));
   return SEAT_ROOT_FIELDS.flatMap((field) =>
@@ -1438,27 +1121,12 @@ function rootFieldCandidates(root: SeatViewJSON, seatView: SeatViewJSON): Array<
   );
 }
 
-/** Result of {@link deriveLeakDetectionData}: forbidden markers plus, for every
- * VISIBLE element, the set of values that are that element's OWN legitimate
- * rendered identity (name/attributes it is actually allowed to show). */
 interface LeakDetectionData {
   markers: ForbiddenMarker[];
-  /** elementId -> the element's own surviving (legitimate) identity values. */
   ownValuesById: Map<number, Set<string>>;
 }
 
-/**
- * Derive the forbidden-marker set for `seat` (for every live element, compare
- * its FULL unfiltered identity against what survives into seat N's FINAL
- * per-seat tree — `game.toJSONForPlayer(seat)`, post-`playerView`) AND, for
- * every element that IS visible, its own surviving identity values.
- *
- * The `ownValuesById` map is what makes the D20/CR-01/#1720 exemption precise
- * (see {@link assertNoHiddenInfoLeak}): on a surface attributed to an owner
- * element other than the marker's, only the text that is one of THAT owner's
- * own values containing the marker is exempted, and the rest of the surface is
- * still checked — never the whole surface merely because the ids differ.
- */
+// Exempts only an owner's own values containing the marker, never a whole surface just because ids differ (#1720).
 function deriveLeakDetectionData(
   unredacted: readonly ElementJSON[],
   finalTree: SeatViewJSON,
@@ -1486,8 +1154,6 @@ function deriveLeakDetectionData(
     const elementHidden = !node || isHiddenPlaceholder(node);
 
     if (elementHidden) {
-      // Absent from the final tree, or present only as a `__hidden` placeholder:
-      // every identity candidate is forbidden.
       for (const c of candidates) {
         markers.push({
           value: c.value,
@@ -1497,10 +1163,6 @@ function deriveLeakDetectionData(
         });
       }
     } else {
-      // Element is visible in the final tree — only candidates the final tree
-      // did NOT preserve (stripped by redaction OR a `static playerView` hook)
-      // are forbidden. The full surviving set is this element's OWN
-      // legitimate identity, recorded for the surface-exemption check.
       const surviving = collectSurvivingValues(node);
       ownValuesById.set(unfiltered.id, surviving);
       for (const c of candidates) {
@@ -1516,30 +1178,12 @@ function deriveLeakDetectionData(
     }
   }
 
-  // Never treat an empty string as a marker — every value would trivially match.
   return { markers: markers.filter((m) => m.value.length > 0), ownValuesById };
 }
 
-/**
- * Text-bearing accessibility/metadata attributes scanned in addition to
- * `data-*`. BoardSmith's own `AutoUI` renderers actively write
- * element-derived identity (e.g. a card's `name`/notation) into exactly
- * these attributes — `CardRenderer.vue`'s `ariaLabel`/`displayLabel`
- * (aria-label/alt), `GridBoardRenderer.vue`'s cell `title`, and similar
- * `aria-label` bindings across `PieceRenderer.vue`/`DieRenderer.vue`/
- * `SpaceRenderer.vue`/`DeckRenderer.vue`/`HexBoardRenderer.vue`. A hidden
- * element's identity leaking through any of these would otherwise go
- * completely undetected (CR-01).
- */
+// AutoUI renderers write element identity into these attributes, so a leak here would otherwise go unseen.
 const IDENTITY_BEARING_ATTRS = ['aria-label', 'alt', 'title', 'aria-description', 'aria-roledescription'];
 
-/**
- * A DOM surface string plus the id of the element it is ATTRIBUTED to (the
- * nearest ancestor, inclusive, carrying `data-element-id` — the same anchor
- * `useFLIP` reads). `undefined` means the surface could not be
- * attributed to any specific element (no `data-element-id` ancestor at all)
- * and must be checked conservatively against every marker (D20).
- */
 const MODAL_WITHOUT_OWNER =
   "the seat's modal, where no data-element-id says which element it shows " +
   "(a board's modal is outside the board, so put data-element-id on what it shows if that is the seat's own element)";
@@ -1547,19 +1191,9 @@ const MODAL_WITHOUT_OWNER =
 interface SurfaceString {
   value: string;
   ownerId?: number;
-  /** Where the value is shown, when it is not the rendered markup. */
   source?: string;
 }
 
-/**
- * Walk up from `el` (inclusive) to the nearest ancestor carrying
- * `data-element-id`, returning its numeric value. This is what makes a
- * scanned surface string attributable to a specific element (D20): every
- * `AutoUI` renderer (CardRenderer, PieceRenderer, DieRenderer,
- * SpaceRenderer, ...) stamps its element's own id onto `data-element-id`, so
- * a `data-*`/aria/img-src/style surface INSIDE that subtree belongs to that
- * element, not to a same-named sibling elsewhere in the tree.
- */
 function findOwningElementId(el: Element): number | undefined {
   let current: Element | null = el;
   while (current) {
@@ -1573,28 +1207,7 @@ function findOwningElementId(el: Element): number | undefined {
   return undefined;
 }
 
-/**
- * Scan ONLY the surfaces a hidden identity value could realistically leak
- * through: `data-*` attribute values, `img[src]`, inline
- * `style="background-image: url(...)"` fragments (sprite-sheet rendering),
- * and the text-bearing accessibility/metadata attributes in
- * {@link IDENTITY_BEARING_ATTRS} (aria-label/alt/title/etc. — CR-01).
- *
- * Deliberately NOT a blind `wrapper.text()` substring search — a bare text
- * scan false-positives on short numeric ranks/suits colliding with visible
- * turn counters, scores, or player names (RESEARCH Pitfall 3).
- *
- * Each surface is attributed to its owning element id (D20 — see
- * {@link findOwningElementId}) so symmetric-deck siblings sharing an
- * identity `value` (e.g. two same-named cards) remain distinguishable by
- * WHICH element actually rendered the surface. The owner is only the
- * NEAREST ancestor carrying `data-element-id` — it may be a container that
- * merely happens to enclose the surface (e.g. an aggregating cell, or the
- * enclosing Space when nothing closer stamps its own id), not necessarily
- * the element whose identity the surface displays. See {@link
- * assertNoHiddenInfoLeak}'s exemption logic (CR-01) for how that distinction
- * is enforced.
- */
+// Not a blind text search: short numeric ranks collide with turn counters and scores on any page.
 function collectScopedSurfaceStrings(root: Element): SurfaceString[] {
   const surfaces: SurfaceString[] = [];
 
@@ -1625,20 +1238,14 @@ function collectScopedSurfaceStrings(root: Element): SurfaceString[] {
   return surfaces;
 }
 
-/**
- * The shortest marker an announcement is checked for. A spoken sentence is full
- * of seat numbers, counts and short words, so a one- or two-character rank or
- * suit in one says nothing about which card is meant (RESEARCH Pitfall 3).
- */
+// A spoken sentence is full of short words and numbers, so a one- or two-character marker proves nothing.
 const MIN_SPOKEN_MARKER_LENGTH = 3;
 
-/** `word` in lowercase, with its plural in s, or in es after s, x, z, ch or sh: "king" and "kings", "glass" and "glasses". */
 function spokenForms(word: string): string[] {
   const base = word.toLowerCase();
   return [base, `${base}s`, ...(/(s|x|z|ch|sh)$/.test(base) ? [`${base}es`] : [])];
 }
 
-/** Whether `text` says one of `word`'s {@link spokenForms} with no letter or digit directly before or after it: "King" in "the king" and "two Kings", not in "Kingdom". */
 function saysWord(text: string, word: string): boolean {
   const said = text.toLowerCase();
   const joined = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
@@ -1650,7 +1257,7 @@ function saysWord(text: string, word: string): boolean {
   });
 }
 
-/** `text` with every occurrence of each `own` value that contains `marker` blanked out as NULs, so the marker is found only where it is not part of one. A shorter own value is skipped because it could cut the marker apart and hide a leak. */
+// A shorter own value is skipped because it could cut the marker apart and hide a leak.
 function withoutOwnValues(text: string, own: Iterable<string> | undefined, marker: string): string {
   if (!own) return text;
   const covered = new Array<boolean>(text.length).fill(false);
@@ -1664,7 +1271,6 @@ function withoutOwnValues(text: string, own: Iterable<string> | undefined, marke
     .join('');
 }
 
-/** Throws on the first announcement that says a marker the seat is not shown anywhere, as a whole word of {@link MIN_SPOKEN_MARKER_LENGTH} or more characters. */
 function refuseSpokenLeak(
   spoken: readonly Spoken[],
   markers: readonly ForbiddenMarker[],
@@ -1751,14 +1357,9 @@ export async function assertNoHiddenInfoLeak(
   seat: number,
   options: AssertNoHiddenInfoLeakOptions = {},
 ): Promise<void> {
-  // THE DIFF, AND BOTH HALVES OF IT COME FROM THE SUBJECT. What it holds
-  // against what this seat is sent -- never a hand-written field list, and
-  // never a second implementation of the projection (#262).
+  // Both halves of the diff come from the subject, never a hand-written field list or a second projection (#262).
   const unredacted = await subject.unredactedElements();
-  // A GATE WITH NOTHING ON THE OTHER SIDE OF THE DIFF CANNOT FAIL (#267). The
-  // same rule as the allowlist check below, one step earlier: a subject holding
-  // no elements makes every marker set empty, so the scan would report a clean
-  // result for any board at all -- including one painting the whole world.
+  // With no elements every marker set is empty, so the gate could never fail (#267).
   if (unredacted.length === 0) {
     throw new Error(
       'assertNoHiddenInfoLeak: the subject holds no elements at all, so there is nothing for ' +
@@ -1783,10 +1384,7 @@ export async function assertNoHiddenInfoLeak(
       )
     : markers;
 
-  // IN-01: a matcher that can't fail is worse than none. If there WERE
-  // forbidden markers to check but the caller's allowlist predicate
-  // suppressed every single one, the predicate is over-broad -- fail loud
-  // rather than silently passing with zero real coverage.
+  // An allow predicate that filters every marker leaves a check that cannot fail, so it is refused.
   if (markers.length > 0 && activeMarkers.length === 0) {
     throw new Error(
       `assertNoHiddenInfoLeak: the \`allow\` predicate filtered out all ${markers.length} ` +
@@ -1798,35 +1396,23 @@ export async function assertNoHiddenInfoLeak(
 
   if (activeMarkers.length === 0) return;
 
-  // Every render option reaches the mount. Picking them out one by one is how
-  // `provide` was accepted here and silently dropped (#405).
+  // Every render option is passed through; picking them one by one silently dropped provide (#405).
   const { wrapper, raised, boardPrompt, spoken, modalHost } = await mountForSeat(subject, seat, options);
   try {
-    // The board and whatever it Teleported into its modal host, where the board's own element ids are not its ancestors (#1717).
+    // Teleported modal content has none of the board's element ids as ancestors (#1717).
     const surfaces = [
       ...collectScopedSurfaceStrings(wrapper.element),
       ...collectScopedSurfaceStrings(modalHost).map((surface) =>
         surface.ownerId === undefined ? { ...surface, source: MODAL_WITHOUT_OWNER } : surface,
       ),
     ];
-    // The action bar shows the board's prompt to the seat, so it is checked
-    // against every marker, as an unattributed surface is (#564).
+    // The action bar shows the board's prompt, so it is checked against every marker (#564).
     const prompt = boardPrompt();
     if (prompt !== null) surfaces.push({ value: prompt, source: 'the board prompt (setBoardPrompt)' });
 
     for (const marker of activeMarkers) {
       for (const surface of surfaces) {
-        // D20/CR-01/#1720: on a surface attributed to a DIFFERENT element than
-        // the marker's owning element, that owner's OWN legitimate rendered
-        // identity (ownValuesById) is taken out before the check, so the
-        // owner showing its own values explains the collision — a same-named
-        // symmetric-deck sibling, or a visible "AK-47 with Burst Fire" beside
-        // a hidden "AK-47". Whatever is left is still checked: an ancestor
-        // that AGGREGATES a hidden descendant's identity into its own surface
-        // (HexBoardRenderer's cell aria-label/<title> folding in occupant
-        // piece names — CR-01) is not explained by the owner's own identity.
-        // Un-attributed surfaces (no owning `data-element-id` found) are
-        // always checked whole against every marker.
+        // A different owner's own values explain a collision, but an ancestor folding in a hidden child's name does not (#1720).
         const explained =
           surface.ownerId === undefined || surface.ownerId === marker.elementId
             ? undefined
@@ -1845,9 +1431,6 @@ export async function assertNoHiddenInfoLeak(
   } finally {
     wrapper.unmount();
   }
-  // A BOARD CAN STILL FAIL ON THE WAY OUT -- an unmounted watcher, a teardown
-  // hook -- and that failure is as deferred as any other. Checked after the
-  // scan rather than inside its `finally` so a real leak is still the error the
-  // caller is told about.
+  // Checked after the scan, not in its finally, so a real leak is still the error reported.
   await raiseWhatTheBoardDeferred(raised, seat);
 }

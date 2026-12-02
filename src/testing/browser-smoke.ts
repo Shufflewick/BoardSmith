@@ -1,44 +1,5 @@
 /// <reference path="../types/node-globals.d.ts" />
-/**
- * THE IN-BROWSER SMOKE TEST (#453), `boardsmith/testing/browser`.
- *
- * A game's `tests/browser/smoke.spec.ts` calls {@link defineSmokeTest} once. `boardsmith smoke`
- * serves the game with `boardsmith dev` from a fresh state and runs that
- * file in Chromium, where the walk:
- *
- *   1. opens the dev host and takes a seat, at a table or in a world, as a player's browser does. At
- *      a table it then follows the active seat (the dev host's "Follow active seat"), so it acts
- *      for every seat in turn and reaches an action one seat has only after another acts. In a world
- *      it plays the seats the spec's `seats` names, each in a browser of its own, a step each in
- *      turn (#471), so an action that needs another player there can be taken;
- *   2. takes every action the action panel offers, following the panel's own offers so it keeps
- *      up with the game: it answers each choice the panel asks for, pressing the board's own
- *      candidate for a pick the board shows and typing the value the spec's `inputs` give a field
- *      the game checks (#470), and presses every other control on the board once,
- *      from the keyboard when the control is invisible and takes no pointer. While a modal dialog
- *      is open it presses only what is in it, each control once, then closes it as a player does;
- *   3. at a table, deals each game from a seed (#460): the spec's `seed`, one or a list walked in
- *      turn, else {@link DEFAULT_SMOKE_SEED}, so every run walks the same games and a failure can be
- *      walked again with `boardsmith smoke`. A world is dealt by `boardsmith dev` from its own seed;
- *   4. starts a new game when a game ends with listed actions still to take, and stops taking an
- *      action again once taking it has ended every game it was taken in;
- *   5. fails on any uncaught error in the page, any console error, any failed request to the dev
- *      host, and any offered action that then fails, on an action the game offers that the spec
- *      does not list, or one it lists that the walk never took (with the panel's reason, for one it
- *      only ever showed greyed out, #472), on a table game that offers no seat anything while
- *      it is not over (#473), and on anything that scrolls sideways on a phone, which it lays the
- *      game out on at every step (#1797).
- *
- * A game with no actions yet lists none, and its walk still loads, seats a player and fails on
- * any error. Each chunk that adds an action adds its name to `actions`. One the deal decides (offered
- * only when a player is dealt the right cards) is reached by choosing a `seed` whose deal offers it;
- * one no walk from a fresh game can reach whatever the deal is named in `unreachable`, with the reason.
- *
- * This file runs under Playwright, never under vitest. `boardsmith smoke` bundles the spec with
- * this module, so the game needs no Playwright of its own: it imports only this module.
- *
- * @module
- */
+// Runs under Playwright, never vitest: `boardsmith smoke` bundles it with the spec, so a game needs no Playwright of its own.
 import { test, type Browser, type BrowserContext, type CDPSession, type Frame, type Locator, type Page } from '@playwright/test';
 import {
   actWithinPageTime,
@@ -186,26 +147,18 @@ export interface SmokeTestOptions {
   readonly seats?: number | readonly number[];
 }
 
-/** How many actions a walk takes at most on each deal, unless the spec asks for more. */
 const DEFAULT_SMOKE_STEPS = 60;
 
-/** The iframe path the table's dev host serves the game at, and the world's. */
 const GAME_FRAME_PATHS = ['/__boardsmith-play', '/__boardsmith-world'];
 
-// Every wait below is counted on the page's clock (#609, `browser-smoke-clock`): only time in which
-// the page and `boardsmith dev` answered counts, so a machine too loaded to run them stretches a
-// wait rather than failing it, and a stuck game on a page that answers fails when it always did.
+// Every wait counts on the page's clock, so a loaded machine stretches a wait rather than failing it (#609).
 
-/** How long the game gets to show its shell after the page opens: Vite prepares it on first load. */
 const SHELL_WAIT_MS = 90_000;
 
-/** How long the walk waits for the other seats (bots at a table) to hand it a turn, or the dev host to deal or seat it. */
 const TURN_WAIT_MS = 30_000;
 
-/** How long one press, or one read of an element, gets before it counts as not pressable (#464). */
 const PRESS_MS = 5_000;
 
-/** How many actions the walk goes on taking after it has seen nothing new, before it stops. */
 const IDLE_STEPS = 5;
 
 /**
@@ -236,7 +189,6 @@ export function defineSmokeTest(options: SmokeTestOptions): void {
         await walkTheGame(plays, walk, memories[0], walk.steps);
       }
     } catch (error) {
-      // Reported after the errors the page showed first, which usually say why the walk stopped.
       note(walk, walkStopped(error, PRESS_MS / 1000));
     } finally {
       await closeTheWalk(page, browsers);
@@ -249,7 +201,6 @@ export function defineSmokeTest(options: SmokeTestOptions): void {
   });
 }
 
-/** Stops the clock of `page` and of every page in `browsers`, the world's other seats, and closes those browsers. */
 async function closeTheWalk(page: Page, browsers: readonly BrowserContext[]): Promise<void> {
   clocks.get(page)?.stop();
   for (const opened of browsers) {
@@ -258,7 +209,6 @@ async function closeTheWalk(page: Page, browsers: readonly BrowserContext[]): Pr
   }
 }
 
-/** Walks a table's game dealt as each of `seeds` says in turn (#460, #1602, #1684, #1686), remembering each deal's walk in `memories`. */
 async function walkEveryDeal(page: Page, seeds: readonly SmokeDeal[], walk: SmokeWalk, memories: WalkMemory[]): Promise<void> {
   const form = await dealForm(page);
   for (const deal of seeds) {
@@ -274,12 +224,10 @@ async function walkEveryDeal(page: Page, seeds: readonly SmokeDeal[], walk: Smok
   }
 }
 
-/** Why a table's spec cannot name seats (#471). */
 const TABLE_TAKES_NO_SEATS =
   `This game is played at a table, where the walk acts for every seat in turn, so \`seats\` in ${SMOKE_SPEC_PATH} has ` +
   'nothing to choose. Remove `seats` there.';
 
-/** Why a world's spec cannot name a seed. */
 const WORLD_TAKES_NO_SEED =
   `This game is a persistent world, which \`boardsmith dev\` deals from the one seed it gives that world, so \`seed\` in ` +
   `${SMOKE_SPEC_PATH} cannot choose its deal. Remove \`seed\` there (and run \`boardsmith smoke\` without \`--seed\`).`;
@@ -305,23 +253,12 @@ function newWalk(options: SmokeTestOptions): SmokeWalk {
   };
 }
 
-// -------------------------------------------------------------------------------------------
-// What counts as an error
-// -------------------------------------------------------------------------------------------
-
-/**
- * What each browser of a world walk of several seats is called in a problem found in it (#471): "In
- * seat 4's browser: ", set when the seats are taken (`seatTheWorld`). A browser with none, the one
- * browser of a table or of a world walked from one seat, reports its problems unnamed.
- */
 const browserNames = new WeakMap<Page, string>();
 
-/** Records `problem`, found in `page`'s browser, on the walk once, after the name of that browser. */
 function noteIn(page: Page, walk: SmokeWalk, problem: string): void {
   note(walk, `${browserNames.get(page) ?? ''}${problem}`);
 }
 
-/** Sets up a player's browser before it opens the dev host: its errors, what it shows, its pointer and its clock. */
 async function watchAPlayersPage(page: Page, walk: SmokeWalk): Promise<void> {
   watchForErrors(page, walk);
   await recordWhatThePageShows(page);
@@ -329,7 +266,6 @@ async function watchAPlayersPage(page: Page, walk: SmokeWalk): Promise<void> {
   startClock(page);
 }
 
-/** Records every uncaught error, console error and failed request to the dev host, once each. */
 function watchForErrors(page: Page, walk: SmokeWalk): void {
   const devHost = (url: string) => {
     const base = page.url();
@@ -349,18 +285,14 @@ function watchForErrors(page: Page, walk: SmokeWalk): void {
   });
   page.on('requestfailed', (request) => {
     const reason = request.failure()?.errorText ?? 'no reason given';
-    // An aborted request is one the page itself stopped, by navigating on; nothing failed.
+    // An aborted request is one the page stopped by navigating on, so nothing failed.
     if (reason !== 'net::ERR_ABORTED' && devHost(request.url())) {
       noted(`${request.method()} ${new URL(request.url()).pathname} failed: ${reason}.`);
     }
   });
 }
 
-/**
- * Keeps every `boardsmith:action-resolved` event a frame fires, for {@link drainThePage}, and the
- * text of every error toast it shows, for {@link noteErrorToasts}: a toast can go before the walk
- * next looks, most of all on a busy machine (#1626).
- */
+// Recorded as they fire, since a toast can go before the walk next looks on a busy machine (#1626).
 async function recordWhatThePageShows(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const resolved: unknown[] = [];
@@ -377,25 +309,17 @@ async function recordWhatThePageShows(page: Page): Promise<void> {
       read();
     };
     watch();
-    // A frame's first document is about:blank, and the game's page then takes over its window without this script running again.
+    // A frame starts on about:blank, and the game's page then takes its window without rerunning this script.
     window.addEventListener('readystatechange', watch, true);
   });
 }
 
-/** What `frame` did since the last look: the actions it resolved, and the selection its board and panel show. */
 interface PageDid {
   readonly resolved: ResolvedAction[];
-  /** What the board marks selected (`selectedAttrs`). */
   readonly marked: string[];
-  /** The panel's shared selection, null for none; undefined when no panel is on the page. */
   readonly selection: string | null | undefined;
 }
 
-/**
- * What `frame` did since the last call, recorded: a board selection that is not the panel's (#1642) is
- * reported after the press that led there (`WalkMemory.lastPress`); the actions resolved are recorded (`recordResolved`). Returns
- * the actions resolved, in order.
- */
 async function drainThePage(frame: Frame, walk: SmokeWalk, memory: WalkMemory): Promise<ResolvedAction[]> {
   const page = frame.page();
   const did = await inPageTime(page, 'reading what the page did', () =>
@@ -415,7 +339,6 @@ async function drainThePage(frame: Frame, walk: SmokeWalk, memory: WalkMemory): 
   return did.resolved;
 }
 
-/** Reports the board's marked selection when it is not the panel's (`selectionsDiffer`), once for each time the two change. */
 function noteASelectionApart(page: Page, walk: SmokeWalk, memory: WalkMemory, marked: readonly string[], selection: string | null, after: string): void {
   const seen = JSON.stringify([marked, selection]);
   if (memory.selections.get(page) === seen) return;
@@ -424,12 +347,10 @@ function noteASelectionApart(page: Page, walk: SmokeWalk, memory: WalkMemory, ma
   if (problem !== undefined) noteIn(page, walk, problem);
 }
 
-/** "at step 3 of the game dealt from seed "smoke"", or "at step 3" in a world: where the walk is now. */
 function stepWhere(memory: WalkMemory): string {
   return stepAt(memory.step, memory.dealt);
 }
 
-/** Reports each error toast the game showed a player since the last call, once, except one repeating a refused number (#466). */
 async function noteErrorToasts(frame: Frame, walk: SmokeWalk, memory: WalkMemory): Promise<void> {
   const shown = () =>
     frame.evaluate(() => {
@@ -443,14 +364,6 @@ async function noteErrorToasts(frame: Frame, walk: SmokeWalk, memory: WalkMemory
   }
 }
 
-// -------------------------------------------------------------------------------------------
-// The page's clock (#609)
-// -------------------------------------------------------------------------------------------
-
-/**
- * Starts `page`'s clock: every tick it asks each of the page's frames for nothing and `boardsmith
- * dev` for {@link DEV_HOST_ALIVE_PATH}, and counts the time only once all have answered.
- */
 function startClock(page: Page): void {
   const alive = new URL(DEV_HOST_ALIVE_PATH, test.info().project.use.baseURL).href;
   const clock = new PageClock(() =>
@@ -460,32 +373,15 @@ function startClock(page: Page): void {
   clock.start();
 }
 
-/**
- * Runs `call`, one call into `page` that Playwright gives no time limit (a script run in the page, a
- * count of elements, a move of the mouse), within {@link PRESS_MS} of the page's time, so a board
- * that hangs during it fails the walk saying the page stopped answering, as any timed wait does,
- * rather than holding it until the limit on the whole run (#618). `what` names the call in the
- * {@link PageTimeOverrun} it throws.
- */
 function inPageTime<T>(page: Page, what: string, call: () => Promise<T>): Promise<T> {
   return actWithinPageTime(page, PRESS_MS, what, call);
 }
 
-/** {@link actWithinPageTime} for a press into one of the dev host's menus, given {@link PRESS_MS} of `page`'s time. */
 function pressWithin(page: Page): PressWithin {
   return (what, act, meanwhile) => actWithinPageTime(page, PRESS_MS, what, () => act(), meanwhile);
 }
 
-/**
- * The dev host menu `toggle` opens, showing `items`, choosing `item` from it, which has taken effect
- * once `taken` shows, waited for within {@link TURN_WAIT_MS} of the page's time and saying `late`
- * when it has not.
- *
- * The item is pressed with a `click` sent to it whole, not with the pointer: the menu closes when the
- * game's frame takes focus (#610), and a frame that does so between the pointer pressing and lifting
- * on the item, as one on a loaded machine does, takes the item away before the click it would make,
- * while Playwright, which checks only where the pointer pressed, reports the press done (#646).
- */
+// The item gets a dispatched click, not the pointer: a frame taking focus mid-press closes the menu while Playwright reports success (#646).
 function devHostMenu(page: Page, menu: { toggle: Locator; items: Locator; item: Locator; taken: Locator; late: string }): DevHostMenu {
   return {
     pressItem: () => menu.item.dispatchEvent('click', undefined, { timeout: 0 }),
@@ -496,18 +392,12 @@ function devHostMenu(page: Page, menu: { toggle: Locator; items: Locator; item: 
   };
 }
 
-/** A handler that throws `message` in place of the error it is given, unless that is the page having stopped answering. */
 const saying =
   (message: string) =>
   (error: unknown): never => {
     throw error instanceof PageFrozen ? error : new Error(message);
   };
 
-// -------------------------------------------------------------------------------------------
-// Taking a seat
-// -------------------------------------------------------------------------------------------
-
-/** The frame the game renders in, once the dev host has put it on the page. */
 async function gameFrame(page: Page): Promise<Frame> {
   const found = () => page.frames().find((f) => GAME_FRAME_PATHS.some((path) => new URL(f.url(), 'http://x').pathname === path));
   const frame = await lookWithinPageTime(page, SHELL_WAIT_MS, found);
@@ -518,10 +408,6 @@ async function gameFrame(page: Page): Promise<Frame> {
   );
 }
 
-/**
- * Takes a seat as a player's browser does. A table seats the first browser by itself and a world
- * attaches it to a free seat; a table that shows its lobby instead is asked for the first open seat.
- */
 async function takeASeat(page: Page): Promise<void> {
   const lobbySeat = page.locator('button[aria-label^="Take seat"]').first();
   const frameShown = page.locator('iframe.dev-host__frame, iframe.world-dev__frame').first();
@@ -538,10 +424,6 @@ async function takeASeat(page: Page): Promise<void> {
   );
 }
 
-/**
- * At a table, turns on the dev host's "Follow active seat", so the page acts for whichever seat is
- * due and the bots stand down. A world's dev host has no seats to follow, and is left as it is.
- */
 async function followTheActiveSeat(page: Page): Promise<void> {
   const switcher = page.getByTestId('seat-switcher');
   if ((await inPageTime(page, 'looking for the seat switcher', () => switcher.count())) === 0) return;
@@ -558,25 +440,18 @@ async function followTheActiveSeat(page: Page): Promise<void> {
   await chooseFromMenu(menu, pressWithin(page), 'pressing "Follow active seat"');
 }
 
-/** The dev host's "Table setup" toggle, which a table's dev host has and a world's has not. */
 const tableSetup = (page: Page) => page.getByTestId('table-setup-toggle').filter({ visible: true }).first();
 
-/** Whether the dev host deals its games from a seed the page names: a table's does, a world's does not. */
 async function canDeal(page: Page): Promise<boolean> {
   return (await inPageTime(page, 'looking for "Table setup"', () => tableSetup(page).count())) > 0;
 }
 
-/** How a table's deal is dealt: at how many players, with each game option field set as {@link dealOptionStates} says, and the options it names. */
 interface TableDeal {
   readonly players: number;
   readonly options: readonly DealOptionState[];
   readonly named: Readonly<Record<string, unknown>> | undefined;
 }
 
-/**
- * Table setup's deal form before the walk deals anything: the fewest and most players its Players
- * field takes, and each game option field as it stands (#1684), which a deal naming none is dealt with.
- */
 async function dealForm(page: Page): Promise<{ min: number; max: number; options: DealOptionField[] }> {
   await actWithinPageTime(page, PRESS_MS, 'opening "Table setup"', (timeout) => tableSetup(page).click({ timeout }));
   const range = await inPageTime(page, 'reading how many players the game seats', () =>
@@ -589,7 +464,6 @@ async function dealForm(page: Page): Promise<{ min: number; max: number; options
   return { ...range, options };
 }
 
-/** Each game option field as it stands, run in the page, so it calls nothing of the walk's. */
 function readOptionFields(fields: Element[]): DealOptionField[] {
   return fields.map((field) => {
     const id = (field as HTMLElement).dataset.testid!.slice('deal-option-'.length);
@@ -601,7 +475,6 @@ function readOptionFields(fields: Element[]): DealOptionField[] {
   });
 }
 
-/** Sets one game option field in Table setup as `option` says. */
 async function setOption(page: Page, option: DealOptionState): Promise<void> {
   const field = page.getByTestId(`deal-option-${option.id}`);
   await actWithinPageTime(page, PRESS_MS, `setting game option "${option.id}"`, async (timeout) => {
@@ -611,12 +484,6 @@ async function setOption(page: Page, option: DealOptionState): Promise<void> {
   });
 }
 
-/**
- * Deals a new game from `seed` as `table` says in the dev host's Table setup (#460, #1602, #1684),
- * and waits until the game frame has been handed that game. Follow-mode carries over the new game,
- * so no bot moves in it: the same seed and the same walk make the same game. Throws with the
- * reason Table setup gives when its form refuses a field set, such as a number above its most.
- */
 async function dealFrom(page: Page, seed: string, table: TableDeal): Promise<void> {
   const options = table.named === undefined ? '' : ` with game options ${JSON.stringify(table.named)}`;
   console.log(`smoke: dealing a game from seed "${seed}" at ${table.players} players${options}`);
@@ -632,7 +499,7 @@ async function dealFrom(page: Page, seed: string, table: TableDeal): Promise<voi
       return field === undefined ? null : `its "${field.closest('label')?.textContent?.trim()}" field says "${field.validationMessage}"`;
     }),
   );
-  // The page would not send a deal its form refuses, so pressing Deal would only wait for a game that never comes.
+  // The page never sends a deal its form refuses, so pressing Deal would wait for a game that never comes.
   if (invalid !== null) throw new Error(`Table setup cannot deal a game from seed "${seed}"${options}: ${invalid}.`);
   await actWithinPageTime(page, PRESS_MS, 'pressing "Deal"', (timeout) => page.getByTestId('deal').click({ timeout }));
   await withinPageTime(page, TURN_WAIT_MS, 'waiting for the game to be dealt', (timeout) =>
@@ -641,44 +508,20 @@ async function dealFrom(page: Page, seed: string, table: TableDeal): Promise<voi
   await actWithinPageTime(page, PRESS_MS, 'closing "Table setup"', (timeout) => tableSetup(page).click({ timeout }));
 }
 
-/**
- * One browser the walk plays in, what its panel last offered, and what the last step in it did. At
- * a table there is one, which follows the active seat; in a world, one for each seat the spec's
- * `seats` names (#471): the first walks the world, and the others follow it (`companionStep`).
- */
 interface SeatPlay {
   readonly page: Page;
-  /** The world seat it plays, or null where the dev host chose it: at a table, and in a world walked from one seat. */
   readonly seat: number | null;
-  /** The actions its panel offered ready to take when the walk last saw its buttons. */
   offered: readonly string[];
-  /** The action it took last from the panel's buttons, and the step it took it at. */
   took: { readonly name: string; readonly step: number } | undefined;
-  /** The step of the first seat's action this one last followed (`companionStep`). */
   followed: number;
-  /** The ways into the panel's menu (`Way`) the walk has opened in this browser, by selector, with how many actions had been taken then, the one opened longest ago first. */
   readonly opened: Map<string, number>;
-  /** How many actions had been taken when the walk last went back out of a level here, which ends its look into levels opened before (`nextPress`). */
   wentBackAt: number | undefined;
-  /** Whether a level opened because the panel offered nothing else is open here, so the walk takes what it offers rather than go back out (`nextPress`). */
   lastResort: boolean;
-  /** Whether the last step here found a modal dialog open (#461). */
   inDialog: boolean;
-  /** The board control the last step here pressed, which opened a dialog the next step finds open. */
   boardPress: string | undefined;
-  /** The dialog control the last step here pressed, which closed its dialog when the next step finds none. */
   dialogPress: string | undefined;
-  /**
-   * The dialog the last step here pressed a control to close, and that control by name: one that did
-   * not close it leaves the next step finding the same dialog still open.
-   */
   closing: { readonly dialog: string; readonly closer: string } | undefined;
-  /**
-   * The open action the walk last answered here until it resolved, until the walk next takes an
-   * action from the panel's buttons: the same action open again is a follow-up re-opening it (#1596).
-   */
   resolvedOpen: string | undefined;
-  /** Where this step plays, in a game whose action bar started closed (#1827); undefined in one that started open. */
   layout: SmokeLayout | undefined;
 }
 
@@ -686,11 +529,6 @@ function newPlay(page: Page, seat: number | null): SeatPlay {
   return { page, seat, offered: [], took: undefined, followed: 0, opened: new Map(), wentBackAt: undefined, lastResort: false, inDialog: false, boardPress: undefined, dialogPress: undefined, closing: undefined, resolvedOpen: undefined, layout: undefined };
 }
 
-/**
- * The browsers a world walk plays in (#471): `page` alone, at the seat the world gave it, when the
- * spec names no `seats`; else one for each seat it names, `page` taking the first and a browser of
- * its own (`browsers`, closed when the walk ends) taking each other, as players in different places do.
- */
 async function seatTheWorld(
   page: Page,
   browser: Browser,
@@ -720,11 +558,6 @@ async function seatTheWorld(
   return plays;
 }
 
-/**
- * Seats `page` at world seat `seat` with the dev host's seat switcher, as an author being two players
- * does, unless the world already seated it there. Throws, naming the seats the world has, for one it
- * has not.
- */
 async function takeWorldSeat(page: Page, seat: number): Promise<void> {
   const switcher = page.getByTestId('world-seat-switcher');
   const holding = (held: number) => page.locator(`[data-testid="world-seat-switcher"][data-seat="${held}"]`);
@@ -751,16 +584,7 @@ async function takeWorldSeat(page: Page, seat: number): Promise<void> {
   await chooseFromMenu(menu, pressWithin(page), `choosing seat ${seat}`);
 }
 
-// -------------------------------------------------------------------------------------------
-// The walk
-// -------------------------------------------------------------------------------------------
-
-/**
- * Waits until the panel has sent the action in flight, if any, and has its offers, and the page has
- * painted what the last press changed. While an action is in flight the panel greys every button
- * (`data-bs-submitting`), and a world's offers arrive after it in a frame of their own: read in
- * between, the panel would seem to offer nothing (#474).
- */
+// Read before this, the panel seems to offer nothing: a send greys every button and a world's offers arrive a frame later (#474).
 async function settle(frame: Frame): Promise<void> {
   await withinPageTime(frame.page(), TURN_WAIT_MS, 'waiting for the panel to send the last action', (timeout) => frame.locator('[data-bs-submitting]').waitFor({ state: 'detached', timeout })).catch(
     saying(`The panel was still sending the last action after ${TURN_WAIT_MS / 1000}s.`),
@@ -771,37 +595,21 @@ async function settle(frame: Frame): Promise<void> {
   await framesPass(frame);
 }
 
-/**
- * A panel button that opens a level of its menu: a group, by path, since two may share a label
- * (#1639), and by the menu it is drawn in, since a selected thing's menu may hold a group of the same
- * path as the top level's (#1794), or a thing, by mark. `press` is both the button's selector and the
- * key the walk remembers it by (`SeatPlay.opened`).
- */
+// Groups are keyed by path and menu, since two may share a label (#1639) and a thing's menu may repeat a top-level path (#1794).
 interface Way {
   readonly press: string;
   readonly what: string;
 }
 
-/** What the page offers now: its action buttons, the open action, and the board's untried controls. */
 interface Offers {
-  /** The actions the panel shows that may be taken now. */
   readonly enabled: string[];
-  /** The actions the panel shows greyed out, for a reason of their own: none while an action in flight greys them all. */
   readonly greyed: string[];
-  /** The groups the panel shows, each a menu of more actions, then the things it lists, each selected to reach its verbs (#1651). */
   readonly ways: Way[];
-  /** Whether the panel is showing a group's or a thing's menu, which has a way back. */
   readonly inGroup: boolean;
-  /** The action the panel has open, if any. */
   readonly open: string | null;
-  /** Whether the panel had settled when read: no action in flight, and its offers not on their way (#474). */
   readonly settled: boolean;
 }
 
-/**
- * What the panel offers now, recorded on the walk: every action it shows, those ready to take, and
- * the reasons it gives for those greyed out (#472), unless an action in flight greys them all.
- */
 async function readOffers(frame: Frame, walk: SmokeWalk): Promise<Offers> {
   const offers = await inPageTime(frame.page(), "reading the panel's offers", () => frame.evaluate(() => {
     const buttons = [...document.querySelectorAll<HTMLElement>('[data-bs-action]')];
@@ -822,7 +630,6 @@ async function readOffers(frame: Frame, walk: SmokeWalk): Promise<Offers> {
   const open = offers.open === null ? [] : [offers.open];
   for (const name of [...offers.all, ...open]) walk.offered.add(name);
   for (const name of [...offers.enabled, ...open]) walk.enabled.add(name);
-  // An action in flight greys every button for itself, which is no reason of the action's own.
   if (!offers.submitting) recordGreyed(walk, offers.greyed);
   const ways = [
     ...offers.groups.map((path) => groupWay(path, offers.thingLevel)),
@@ -831,27 +638,21 @@ async function readOffers(frame: Frame, walk: SmokeWalk): Promise<Offers> {
   return { enabled: offers.enabled, greyed: offers.submitting ? [] : offers.greyed.map(([name]) => name), ways, inGroup: offers.inGroup, open: offers.open, settled: !offers.submitting && !offers.pending };
 }
 
-/** A selector for `name` set to `value`, quoted as a CSS string: JSON's quoting reads a newline in a game's key as another string. */
+// Quoted as a CSS string, since JSON's quoting reads a newline in a game's key as another string.
 function attributeIs(name: string, value: string): string {
   const quoted = value.replace(/["\\]/g, '\\$&').replace(/[\n\r\f]/g, (end) => `\\${end.charCodeAt(0).toString(16)} `);
   return `[${name}="${quoted}"]`;
 }
 
-/** The way into the group at `path` of the menu of the thing marked `thing`, or of the top-level menu when there is none. */
 function groupWay(path: string, thing: string | undefined): Way {
   const group = attributeIs('data-bs-group-path', path);
   if (thing === undefined) return { press: `[data-bs-menu-level]:not(:has([data-bs-thing-level])) ${group}`, what: `group "${path}"` };
   return { press: `[data-bs-menu-level]:has(${attributeIs('data-bs-thing-level', thing)}) ${group}`, what: `group "${path}" of thing "${thing}"` };
 }
 
-/** How many times the walk settles a panel that was unsettled again by the time it was read. */
 const SETTLE_TRIES = 5;
 
-/**
- * What the panel offers once it has settled (`settle`), read again when it was unsettled by the time
- * it was read: in a world, any seat's command pushes every page a new state whose offers follow, at
- * any moment (#474).
- */
+// In a world any seat's command can push a new state at any moment, so unsettled offers are read again (#474).
 async function settledOffers(frame: Frame, walk: SmokeWalk): Promise<Offers> {
   for (let tries = 1; ; tries++) {
     await settle(frame);
@@ -860,25 +661,13 @@ async function settledOffers(frame: Frame, walk: SmokeWalk): Promise<Offers> {
   }
 }
 
-/**
- * A control one look at the page found (`pageControls`), the locator that presses it, its frame,
- * and how it was found, so it can be found again just before it is pressed (`stillThere`).
- */
 interface Control extends PageControl {
-  /**
-   * The control's own element: the one at its place among the matches when it was found, until
-   * `stillThere` has found it again for a press and marked it, which pins it wherever the page moves it.
-   */
   readonly target: Locator;
   readonly frame: Frame;
   readonly selector: string;
   readonly within: Locator | undefined;
 }
 
-/**
- * The visible controls `selector` matches in `frame` (within `within` when given) that a player can
- * reach, read in one look at the page, so none can go away between being found and being read (#464).
- */
 async function controlsOf(frame: Frame, selector: string, within?: Locator): Promise<Control[]> {
   const visible = visibleMatches(frame, selector, within);
   return (await inPageTime(frame.page(), 'looking for controls', () => visible.evaluateAll(pageControls))).map((control) => ({
@@ -890,16 +679,7 @@ async function controlsOf(frame: Frame, selector: string, within?: Locator): Pro
   }));
 }
 
-/**
- * `control` as the page has it now, pinned to its element: the page may have moved another element
- * into its place among the matches since it was found, so it is found again by what it stands for
- * and marked in the same look (`pageControls`), and the press reaches the marked element wherever the
- * page moves it. A redraw can take it away for a moment, so it is looked for again until it comes
- * back; one still gone after {@link PRESS_MS} went away. It must still be pressable too: one found
- * disabled is waited for the same way, and reported if it stays so. A pick's candidate is the one
- * exception, since what it stands for, and whether the game refuses that, can depend on where the
- * pointer is, which `aimAndClick` settles once it has pointed at it.
- */
+// Found again and marked before the press, since the page may have moved another element into its place among the matches.
 async function stillThere(control: Control): Promise<Control> {
   const { frame, selector, within } = control;
   const mark = String(++pressMarks);
@@ -916,15 +696,12 @@ async function stillThere(control: Control): Promise<Control> {
   return { ...found, target: frame.locator(`[${PRESS_MARK}="${mark}"]`), frame, selector, within };
 }
 
-/** The elements `selector` matches in `frame` (within `within` when given) that a player can see. */
 function visibleMatches(frame: Frame, selector: string, within?: Locator): Locator {
   return (within ?? frame).locator(selector).filter({ visible: true });
 }
 
-/** How many controls the walk has marked to press (`stillThere`), so each mark is its own. */
 let pressMarks = 0;
 
-/** Takes the walk's press marks and its pointer watch off the page again, so the game's page is left as the game drew it. */
 async function unmark(frame: Frame): Promise<void> {
   await inPageTime(frame.page(), "taking the walk's marks off the page", () =>
     frame.locator(`[${PRESS_MARK}]`).evaluateAll((marked, name) => marked.forEach((element) => element.removeAttribute(name)), PRESS_MARK),
@@ -932,7 +709,6 @@ async function unmark(frame: Frame): Promise<void> {
   await inPageTime(frame.page(), "taking the walk's pointer watch off the page", () => frame.evaluate(pointerTookIt));
 }
 
-/** The first enabled control matched by the first of `selectors` that matches one, or undefined. */
 async function firstPressable(frame: Frame, selectors: readonly string[]): Promise<Control | undefined> {
   for (const selector of selectors) {
     const enabled = (await controlsOf(frame, selector)).find((control) => control.enabled);
@@ -941,19 +717,14 @@ async function firstPressable(frame: Frame, selectors: readonly string[]): Promi
   return undefined;
 }
 
-/** Why a press failed when something in front of a control kept the pointer from it. */
 const COVERED = 'another element covers it, so a pointer cannot reach it';
 
-/** Why a press failed when the control left the page between being found and being pressed. */
 const GONE = 'it went away before the press landed';
 
-/** Why a press failed when the control was disabled by the time the walk went to press it, and stayed so. */
 const DISABLED = `it was disabled when the walk went to press it, and still was ${PRESS_MS / 1000}s later`;
 
-/** A press that found a toast over the control, which goes by itself. */
 class UnderAToast extends Error {}
 
-/** Why a press did not land, as a player would put it. */
 async function whyNotPressed(target: Locator, error: unknown): Promise<string> {
   if ((await inPageTime(target.page(), 'looking for the control', () => target.count())) === 0) return GONE;
   const message = error instanceof Error ? error.message : String(error);
@@ -962,34 +733,15 @@ async function whyNotPressed(target: Locator, error: unknown): Promise<string> {
   return message.split('\n')[0].replace(/\.$/, '');
 }
 
-/** `error` as an {@link UnderAToast} when it is Playwright's click finding a toast on top of the control, else itself. */
 function toastOnTop(error: unknown): unknown {
   const toast = error instanceof Error && /class="[^"]*\btoast\b[^"]*"[^\n]*intercepts pointer events/.test(error.message);
   return toast ? new UnderAToast(COVERED) : error;
 }
 
-/**
- * Presses `control` as a player would: with the pointer, or, for a keyboard-only control (invisible
- * and taking no pointer, `pageControls`), by focusing it and pressing Enter (#457). A pick's
- * candidate is aimed at first (`aimAndClick`, #468), and any other control on the board is clicked
- * where it shows (`clickWhereReachable`): the walk points at both itself, so a card that lifts, a
- * board that never stands still and a control partly under a tray are pressed as a player presses
- * them. A control in the panel is clicked by Playwright. A toast over the control goes by itself, so
- * the walk reads it, waits for it to go, as a player does, and presses again. A press
- * that does not land, because the control went away, something covers it or it never becomes
- * pressable, is reported and the walk goes on. So is one that replaced the game's page, taking the
- * frame the walk pressed in away with whatever the press did: the walk goes on in the frame the
- * page shows next. With `wentByItself`, a control that went away by itself, not taken away by the
- * pointer reaching it (`watchThePointer`, #464), is the caller's to handle (#1475, #1483), and is not
- * reported. Returns whether the press landed.
- */
 async function press(control: Control, what: string, walk: SmokeWalk, memory: WalkMemory, wentByItself?: () => void): Promise<boolean> {
   memory.lastPress.set(control.frame.page(), `after the walk pressed ${what} ${stepWhere(memory)}`);
   const replaced = `Pressing ${what} replaced the game's page, so the walk could not see what the press did.`;
-  // A page that redraws the control as a new element mid-press takes away the element marked for
-  // it, and one look at the control (LOOK_MS) may run out before it stands still or is uncovered:
-  // the walk finds the control again and presses that, for PRESS_MS in all. What was on top when
-  // the time ran out says whether a toast covered it.
+  // A redraw mid-press takes the marked element away, so the walk finds the control again, for PRESS_MS in all.
   let current = control;
   const pressIt = async () => {
     const over = stopwatch(control.frame.page());
@@ -1006,8 +758,7 @@ async function press(control: Control, what: string, walk: SmokeWalk, memory: Wa
     }
   };
   try {
-    // A toast on top is waited out on its own time, not the press's, and the press starts afresh
-    // once it has gone: a game may show a second toast as the first leaves.
+    // A toast is waited out on its own time, since a game may show a second toast as the first leaves.
     for (let toasts = 0; ; toasts++) {
       try {
         await pressIt();
@@ -1023,9 +774,7 @@ async function press(control: Control, what: string, walk: SmokeWalk, memory: Wa
     noteIn(control.frame.page(), walk, control.frame.isDetached() ? replaced : `Pressing ${what} did not work: ${await whyNotPressed(control.target, error)}.`);
     return false;
   } finally {
-    // The marks went with the page that was replaced; the press is reported once, whichever read saw it go.
-    // Any other failure, as a page that stopped answering (#618) or a call that ran past its page
-    // time (#666), was not a replaced page, and ends the walk.
+    // Only a replaced page is survived here; any other failure, such as a page that stopped answering, ends the walk (#618, #666).
     await unmark(control.frame).catch((error: unknown) => {
       if (!control.frame.isDetached()) throw error;
       noteIn(control.frame.page(), walk, replaced);
@@ -1033,21 +782,12 @@ async function press(control: Control, what: string, walk: SmokeWalk, memory: Wa
   }
 }
 
-/**
- * `control` as the next try at pressing it finds it: a candidate the walk aimed at may stand for
- * another choice now, which is how it is found (#1523), so it takes the key its element `pinned`
- * has, while that element is on the page. One in a frame the press replaced is read no more.
- */
 async function standingNow(control: Control, pinned: Control): Promise<Control> {
   if (!pinned.candidate || pinned.frame.isDetached()) return control;
   const [stands] = await inPageTime(pinned.target.page(), 'reading what the candidate stands for now', () => pinned.target.evaluateAll(pageControls));
   return stands === undefined ? control : { ...control, key: stands.key };
 }
 
-/**
- * Hands a press that failed because its control went away, when the pointer reaching it did not take
- * it away (`pointerTookIt`), to `wentByItself`, when there is one (#1475, #1483). Returns whether it did.
- */
 async function handedBack(error: unknown, frame: Frame, wentByItself: (() => void) | undefined): Promise<boolean> {
   if (wentByItself === undefined || frame.isDetached() || !(error instanceof Error) || error.message !== GONE) return false;
   if (await inPageTime(frame.page(), 'reading whether the pointer took the control away', () => frame.evaluate(pointerTookIt))) return false;
@@ -1055,44 +795,24 @@ async function handedBack(error: unknown, frame: Frame, wentByItself: (() => voi
   return true;
 }
 
-/**
- * One attempt at pressing `control`, as `press` describes. A pointer press first leaves the previous
- * hover so its help cannot cover the next control. A control off the board is clicked by
- * Playwright, which waits for it to be visible, still and on top, for one look ({@link LOOK_MS}):
- * a panel that redraws its buttons as new elements takes the element away, and `press` finds the
- * control again rather than waiting on an element that is gone.
- */
 async function pressOnce(control: Control): Promise<void> {
   if (control.keyboardOnly) return actWithinPageTime(control.frame.page(), PRESS_MS, 'pressing Enter on it', (timeout) => control.target.press('Enter', { timeout }));
   const page = control.frame.page();
-  // Playwright waits for an uncovered target before moving there, so first leave the previous hover.
+  // Playwright waits for an uncovered target before moving there, so leave the previous hover first.
   await inPageTime(page, 'leaving the previous hovered control', () => page.mouse.move(-1, -1));
   if (control.candidate) return aimAndClick(control);
   return control.onBoard ? clickWhereReachable(control) : clickInThePanel(control);
 }
 
-/**
- * Clicks a panel `control` with Playwright, for one look ({@link LOOK_MS}), and records whether the
- * click reached it (`landsOnlyOn`). A page too busy to answer the click within the look still
- * received it, so a click that reached the control landed, and pressing it again would press an
- * action that is already taken (#562).
- */
+// A click that reached the control landed even if the busy page timed out, so pressing again would repeat the action (#562).
 async function clickInThePanel(control: Control): Promise<void> {
   if (!(await landsOnlyOn(control, () => control.target.click({ timeout: LOOK_MS })))) throw new Error(COVERED);
 }
 
-/** The longest a toast stays: an error toast goes after 4 seconds. */
 const TOAST_WAIT_MS = 8_000;
 
-/** How many toasts in a row the walk waits out for one press, before what is on top counts as covering the control. */
 const TOASTS_WAITED = 3;
 
-/**
- * Waits for every toast to go, in the game's frame and in the page around it (#478), as a player
- * does before pressing what is under one. What an error toast in the game says is read before it
- * goes, so waiting it out hides nothing. A toast still there after {@link TOAST_WAIT_MS} covers the
- * control for good (an {@link UnderAToast}).
- */
 async function waitOutTheToast(frame: Frame, walk: SmokeWalk, memory: WalkMemory): Promise<void> {
   await noteErrorToasts(frame, walk, memory);
   const over = stopwatch(frame.page());
@@ -1108,47 +828,28 @@ async function waitOutTheToast(frame: Frame, walk: SmokeWalk, memory: WalkMemory
   }
 }
 
-/** The frames `frame` is shown in, innermost first: the dev host's page around the game's frame. */
 function pagesAround(frame: Frame): Frame[] {
   const around: Frame[] = [];
   for (let outer = frame.parentFrame(); outer !== null; outer = outer.parentFrame()) around.push(outer);
   return around;
 }
 
-/** A grid of points from 10 to 90 percent across and down a control, `every` twentieths apart. */
 function aimGrid(every: number): Array<readonly [number, number]> {
   const lines = Array.from({ length: 16 / every + 1 }, (_, i) => (2 + i * every) / 20);
   return lines.flatMap((y) => lines.map((x) => [x, y] as const));
 }
 
-/**
- * Where on a board control the walk points (#468), as fractions of its width and height: its centre
- * first, then a 5 x 5 grid over the rest of it, for a control partly covered or a candidate refused
- * at its centre.
- */
 const AIM_POINTS: ReadonlyArray<readonly [number, number]> = [[0.5, 0.5], ...aimGrid(4).filter(([x, y]) => x !== 0.5 || y !== 0.5)];
 
-/**
- * Where on a pick's candidate the walk points (#1476): {@link AIM_POINTS}, then the points a 9 x 9
- * and a 17 x 17 grid add, for a placement surface that accepts only a few spaces away from them.
- */
 const FINE_AIM_POINTS = [...new Map([...AIM_POINTS, ...aimGrid(2), ...aimGrid(1)].map((point) => [point.join(), point])).values()];
 
-/** What lies on top at a point of a control: the control itself, a toast, or something else. */
 type OnTop = 'it' | 'toast' | 'other';
 
-/**
- * How long one look at a control the walk is pointing at may wait for it: one that went away is
- * found again by `press` while its time lasts, rather than waited on.
- */
 const LOOK_MS = 1_000;
 
-/** What lies on top at fractions (x, y) of `control`'s box, scrolled into view where it shows. */
 function onTopAt(control: Control, x: number, y: number): Promise<OnTop> {
   return inPageTime(control.frame.page(), 'looking at what is on top of the control', () => control.target.evaluate(
     (element, [fx, fy]): OnTop => {
-      // Scrolled into view as little as it takes first, then to the middle, the top and the bottom
-      // of its scroller, as a player scrolls a control out from under a bar fixed along an edge.
       let hit: Element | null = null;
       for (const block of ['nearest', 'center', 'start', 'end'] as const) {
         element.scrollIntoView({ block, inline: 'nearest' });
@@ -1163,19 +864,12 @@ function onTopAt(control: Control, x: number, y: number): Promise<OnTop> {
   ));
 }
 
-/** Where fractions (x, y) of `control`'s box are on the page. */
 async function placeOf(control: Control, x: number, y: number): Promise<{ x: number; y: number }> {
   const box = await inPageTime(control.frame.page(), 'measuring the control', () => control.target.boundingBox({ timeout: LOOK_MS }));
   if (box === null) throw new Error(GONE);
   return { x: box.x + box.width * x, y: box.y + box.height * y };
 }
 
-/**
- * Moves the pointer to fractions (x, y) of `control`'s box when the control is on top there, and
- * returns where that is on the page, else what lies on top. It moves the mouse itself rather than
- * waiting for the control to stand still, as a player does: a board that animates, or pans as the
- * pointer moves over it, is pointed at all the same.
- */
 async function pointAt(control: Control, x: number, y: number): Promise<{ x: number; y: number } | Exclude<OnTop, 'it'>> {
   const top = await onTopAt(control, x, y);
   if (top !== 'it') return top;
@@ -1186,13 +880,10 @@ async function pointAt(control: Control, x: number, y: number): Promise<{ x: num
   return at;
 }
 
-/** How far, in pixels, a control may move between two looks and still count as where it was. */
 const STILL_PX = 2;
 
-/** How many looks, two painted frames apart, the walk gives a control to settle under the pointer. */
 const SETTLE_LOOKS = 10;
 
-/** Waits for the page to paint twice, or a second in a frame the browser does not paint. */
 async function framesPass(frame: Frame): Promise<void> {
   await inPageTime(frame.page(), 'waiting for the page to paint', () =>
     frame.evaluate(
@@ -1205,15 +896,6 @@ async function framesPass(frame: Frame): Promise<void> {
   );
 }
 
-/**
- * Clicks fractions (x, y) of `control`, where the pointer was moved to `at`, provided the control is
- * still on top there, else returns what covers it so the caller can aim elsewhere. A control that
- * pointing at it removed (#464) is not pressed. One that moves when pointed at (a card that lifts
- * under the pointer) is followed until it settles, and one that never settles (a board that keeps
- * panning) is clicked where it is once it has had its
- * looks. A click that would land on anything but the control, because the page moved something
- * else under the pointer at that instant, is stopped (`landsOnlyOn`), and the walk looks again.
- */
 async function clickAt(control: Control, at: { x: number; y: number }, x: number, y: number): Promise<void | Exclude<OnTop, 'it'>> {
   const page = control.frame.page();
   let pointer = at;
@@ -1231,20 +913,8 @@ async function clickAt(control: Control, at: { x: number; y: number }, x: number
   throw new Error('it kept moving out from under the pointer, so no click landed on it');
 }
 
-/** Why a press failed when the click reached nothing in the game's frame. */
 const OVER_THE_FRAME = "the click reached nothing in the game, so something over the game's frame (the page around it) took it";
 
-/**
- * Runs `click` with every pointer and mouse event that would reach anything but `control` stopped
- * before the page sees it, as Playwright's own click does (`guardClicks`), in the game's frame and
- * in the page around it (#478), and says whether the click reached `control` (`clickReached`). A
- * click that reached something else in the game did nothing, so the walk can look again and click
- * once more. One that reached a toast, in the game or in the page around it, is an
- * {@link UnderAToast}, which `press` waits out. One that reached anything else in the page around
- * the game landed on what that page has over the frame, where no look inside the frame can see it,
- * so the control is not pressable. A `click` that failed, as one that ran out of time waiting for a
- * busy page to answer, still landed if it reached `control`; one that did not fails as `click` did.
- */
 async function landsOnlyOn(control: Control, click: () => Promise<void>): Promise<boolean> {
   const page = control.frame.page();
   const around = pagesAround(control.frame);
@@ -1255,8 +925,7 @@ async function landsOnlyOn(control: Control, click: () => Promise<void>): Promis
   await inPageTime(page, 'clicking the control', click).catch((error: unknown) => {
     failed = { error };
   });
-  // The page around the game is read first: it stays when the click replaced the game's frame,
-  // and must be left unguarded whatever the frame's read finds.
+  // The outer page is read first: it survives a click that replaced the game's frame and must be unguarded whatever the frame shows.
   for (const outer of around) reached.push(await inPageTime(page, 'reading what the click reached', () => outer.evaluate(clickReached)));
   const arrived = failed !== undefined && (await inPageTime(page, 'reading whether the click arrived', () => control.frame.evaluate(clickArrived)));
   reached.push(await inPageTime(page, 'reading what the click reached', () => control.frame.evaluate(clickReached)));
@@ -1270,11 +939,6 @@ async function landsOnlyOn(control: Control, click: () => Promise<void>): Promis
   return inTheGame === 'it';
 }
 
-/**
- * Clicks a board control at the first of {@link AIM_POINTS} where it, not something on top of it, is
- * under the pointer (`clickAt`), trying the next point if it becomes covered after pointing, as a
- * player clicks the part of a card a tray leaves showing.
- */
 async function clickWhereReachable(control: Control): Promise<void> {
   const covers = new Set<Exclude<OnTop, 'it'>>();
   for (const [x, y] of AIM_POINTS) {
@@ -1286,22 +950,11 @@ async function clickWhereReachable(control: Control): Promise<void> {
   unreachable(covers);
 }
 
-/** Throws why no point of a control could be pressed: a toast over it, or something else. */
 function unreachable(covers: ReadonlySet<Exclude<OnTop, 'it'>>): never {
   if (covers.has('toast')) throw new UnderAToast(COVERED);
   throw new Error(COVERED);
 }
 
-/**
- * Clicks a pick's candidate as a player does: points at it, and clicks where it then stands for a
- * choice the game accepts (#468). A candidate that stands for one choice accepts the click at its
- * centre. One that stands for whatever lies under the pointer (a placement surface whose
- * `data-bs-candidate` follows the pointer) may be refused (`aria-disabled`) at its centre, so the
- * walk aims at other points on it ({@link FINE_AIM_POINTS}) until one is accepted and remains
- * reachable after pointing, and clicks there.
- * None accepted while a toast covered some of them is an {@link UnderAToast}, which `press` waits
- * out before aiming again (#1478).
- */
 async function aimAndClick(control: Control): Promise<void> {
   const covers = new Set<Exclude<OnTop, 'it'>>();
   let reached = 0;
@@ -1326,18 +979,12 @@ async function aimAndClick(control: Control): Promise<void> {
       acceptedButCovered = true;
     } else reached++;
   }
-  // The points it never reached are named too: there the game may accept it, as under a panel listing every choice (#1671).
+  // Unreached points are named too, since the game may accept the choice there (#1671).
   const rest = unreached > 0 ? `, and something on top of it, or out of sight, kept the walk from the other ${unreached}` : '';
   if (reached > 0 && !acceptedButCovered && !covers.has('toast')) throw new Error(`at each of the ${reached} points the walk aimed at on it, it stands for a choice the game refuses${rest}`);
   unreachable(covers);
 }
 
-/**
- * Presses what `selector` matches first in `frame`, the panel's `what`, which the panel showed a
- * moment before. A panel redrawing its buttons has none for a moment, so one not there is looked for
- * again until it comes back; one still gone after {@link PRESS_MS} is reported, not skipped: the
- * panel took back what it offered. `wentByItself` is `press`'s. Returns the control when the press landed.
- */
 async function pressThePanels(frame: Frame, selector: string, what: string, walk: SmokeWalk, memory: WalkMemory, wentByItself?: () => void): Promise<Control | undefined> {
   const control = await lookWithinPageTime(frame.page(), PRESS_MS, async () => (await controlsOf(frame, selector))[0]);
   if (control !== undefined) return (await press(control, `the panel's ${what}`, walk, memory, wentByItself)) ? control : undefined;
@@ -1345,31 +992,19 @@ async function pressThePanels(frame: Frame, selector: string, what: string, walk
   return undefined;
 }
 
-/**
- * One open action being answered: the walk, what it remembers, the action, the step, and the board
- * candidates this pick has chosen, since the board does not mark them.
- */
 interface Answering {
   readonly frame: Frame;
   readonly walk: SmokeWalk;
   readonly memory: WalkMemory;
   readonly name: string;
   readonly step: number;
-  /** The other world seats the walk plays (#471), which the spec's `inputs` may name. */
   readonly otherSeats: readonly number[];
   readonly picked: Set<string>;
-  /** The refused board candidates that name the same choice wherever they are pointed at (#468). */
   readonly refused: Set<string>;
-  /** Whether the action is a follow-up re-opening itself once the walk answered it (`SeatPlay.resolvedOpen`). */
   readonly reopened: boolean;
-  /**
-   * Why the walk stops answering before the action resolves (#470): a field the spec's `inputs`
-   * give no value for yet, or a spec input that failed.
-   */
   stop?: { readonly wanting: string } | { readonly problem: string };
 }
 
-/** A board candidate of the open pick that this pick has not chosen yet, recorded in `picked`. */
 async function unpickedCandidate({ frame, picked }: Answering): Promise<Control | undefined> {
   for (const candidate of await controlsOf(frame, BOARD_CANDIDATES)) {
     if (picked.has(candidate.key) || !candidate.enabled) continue;
@@ -1379,17 +1014,14 @@ async function unpickedCandidate({ frame, picked }: Answering): Promise<Control 
   return undefined;
 }
 
-/** How the walk names a control: its label, else, for one with no words on it, what it stands for. */
 const nameOf = (control: Control) => (control.label === '' ? control.key : control.label);
 
-/** Presses `answer` to a choice of the open action, saying what it pressed. Returns its name. */
 async function pressAnswer(answer: Control, { walk, memory, name, step }: Answering): Promise<string> {
   narrate(step, `pressing "${nameOf(answer)}" for "${name}"`);
   await press(answer, `"${nameOf(answer)}" while answering "${name}"`, walk, memory);
   return nameOf(answer);
 }
 
-/** Where a list pick's panel shows its choices: every one, one it can still add, and those it has. */
 interface ListPick {
   readonly choices: string;
   readonly addable: string;
@@ -1402,21 +1034,13 @@ const MULTI_SELECT: ListPick = {
   chosen: '.action-config .multi-select-choice input:checked',
 };
 
-/** An ordered list (#1582): its Add buttons stay pressable for repeats until max, so only Done ends it. */
+// Its Add buttons stay pressable for repeats until max, so only Done ends it (#1582).
 const ORDERED_LIST: ListPick = {
   choices: '.action-config .ordered-list-add',
   addable: '.action-config .ordered-list-add',
   chosen: '.action-config .ordered-list-entry',
 };
 
-/**
- * Answers one step of an open multi-select pick (#459) or ordered list (#1582), as a player makes
- * one: one more choice (one the panel can still add, else a board candidate the pick has not
- * chosen) until the pick has at least one and its Done button is ready, then Done. The pick's own
- * min and max decide through the panel: Done is ready from min on, every choice left is refused at
- * max, and a multi-select whose min is its max has no Done at all and completes on its last choice,
- * unless both are 0, when Done answers it empty. Returns what it pressed.
- */
 async function answerListPick(answering: Answering, pick: ListPick): Promise<string | undefined> {
   const { frame, picked } = answering;
   const count = (selector: string) => inPageTime(frame.page(), 'counting the choices', () => frame.locator(selector).count());
@@ -1430,14 +1054,6 @@ async function answerListPick(answering: Answering, pick: ListPick): Promise<str
   return next === undefined ? undefined : pressAnswer(next, answering);
 }
 
-/**
- * Answers one choice of the open action, as a player would: a multi-select or ordered list one choice at a
- * time, else the board's own candidate first (so the board's controls are pressed, not only the
- * panel's), then the panel's choices, a value for a number or text field, and the button that
- * finishes a step. A follow-up re-opening the action it follows is skipped when its pick can be
- * (#1596), so one that re-opens after every choice does not take the rest of the deal's steps.
- * Returns what it pressed, or undefined when there was nothing to answer.
- */
 async function answerOneChoice(answering: Answering): Promise<string | undefined> {
   const { frame } = answering;
   const skip = answering.reopened ? await firstPressable(frame, ['.action-config .skip-btn']) : undefined;
@@ -1446,7 +1062,6 @@ async function answerOneChoice(answering: Answering): Promise<string | undefined
   const given = await pressGivenChoice(answering);
   if (given !== NOT_GIVEN) return given;
   const shown = (selector: string) => inPageTime(frame.page(), 'looking for a list pick', () => frame.locator(selector).count());
-  // An ordered list shows a multi-select's count too, marked as its own.
   if ((await shown('.action-config .ordered-list-count')) > 0) return answerListPick(answering, ORDERED_LIST);
   if ((await shown('.action-config .multi-select-count')) > 0) return answerListPick(answering, MULTI_SELECT);
 
@@ -1462,25 +1077,14 @@ async function answerOneChoice(answering: Answering): Promise<string | undefined
   return target === undefined ? undefined : pressAnswer(target, answering);
 }
 
-/** {@link pressGivenChoice}'s answer when the spec's `inputs` give nothing for the open pick, so the walk answers it its own way. */
 const NOT_GIVEN = Symbol('not given');
 
-/** The open pick of choices, which `data-bs-pick` names (#1598). */
 const CHOICE_LIST = '.action-config .choice-buttons[data-bs-pick]';
 
-/** Its choices and categories (#1439), and those it anchors to the board, drawn outside the list. */
 const GIVEN_CHOICES = `${CHOICE_LIST} .choice-btn:not(.skip-btn), .action-config .anchored-choice-btn`;
 
-/** How a path to a choice names each level: as the panel heads a category it is in, "Sheriffs / Hale". */
 const PATH_SEPARATOR = ' / ';
 
-/**
- * Presses the choice the spec's `inputs` give the open pick of choices (#1598), by the name the
- * panel shows on it. A choice inside a category is given by its path, and each press takes one
- * level of it: the deepest the panel shows. A choice the pick does not show stops the answering
- * (`Answering.stop`), as {@link choiceGiven} may. Returns what it pressed, undefined when the choices
- * have not arrived or the answering has stopped, or {@link NOT_GIVEN} when there is no such input.
- */
 async function pressGivenChoice(answering: Answering): Promise<string | undefined | typeof NOT_GIVEN> {
   const given = answering.stop === undefined ? await choiceGiven(answering) : undefined;
   if (given === undefined || given === NOT_GIVEN) return given;
@@ -1493,11 +1097,6 @@ async function pressGivenChoice(answering: Answering): Promise<string | undefine
   return undefined;
 }
 
-/**
- * What the spec's `inputs` give the open pick of choices, by its pick name, recording the pick as
- * met (`SmokeWalk.fieldsMet`): {@link NOT_GIVEN} when they give nothing for it, and undefined, with
- * the answering stopped (`Answering.stop`), when the input gives none yet or fails.
- */
 async function choiceGiven(answering: Answering): Promise<{ readonly pick: string; readonly value: string } | undefined | typeof NOT_GIVEN> {
   const { frame, walk, memory, name, otherSeats } = answering;
   if (!Object.hasOwn(walk.inputs, name)) return NOT_GIVEN;
@@ -1514,9 +1113,7 @@ async function choiceGiven(answering: Answering): Promise<{ readonly pick: strin
   return undefined;
 }
 
-/** The open pick's choices a player can press, each with the name a player reads on it (#1598). */
 async function choicesShown(frame: Frame): Promise<Array<{ readonly choice: Control; readonly shown: string }>> {
-  // A category's own name, as its button also says what is in it, else the button's text.
   const shown = await inPageTime(frame.page(), 'reading the choices', () =>
     visibleMatches(frame, GIVEN_CHOICES).evaluateAll((buttons) =>
       buttons.map((button) => ((button as HTMLElement).dataset.bsChoiceGroup ?? (button as HTMLElement).innerText).replace(/\s+/g, ' ').trim()),
@@ -1525,18 +1122,9 @@ async function choicesShown(frame: Frame): Promise<Array<{ readonly choice: Cont
   return (await controlsOf(frame, GIVEN_CHOICES)).filter((choice) => choice.enabled).map((choice) => ({ choice, shown: shown[choice.index] }));
 }
 
-/** A pick's candidates on the board. */
 const BOARD_CANDIDATES = '[data-testid="bs-board"] [data-bs-candidate]';
 
-/**
- * A refused board candidate that stands for whatever lies under the pointer (#468), found by
- * pointing at the {@link AIM_POINTS} on it until it names two different choices: aimed elsewhere, it
- * may stand for one the game accepts, so it is pressed (`aimAndClick` finds where). A point the walk
- * cannot point at, as one its board clips (#1521), or where it names no choice, says nothing. A refused candidate that names the
- * same choice at every point the walk can point at is refused, and is not looked at again while
- * this action is answered. Each candidate is pinned to its element (`stillThere`) before the pointer
- * moves, since pointing at it changes what it stands for, which is how it was known.
- */
+// Pointing at a candidate changes what it stands for, so each is pinned to its element before the pointer moves (#468).
 async function aimedElsewhere(answering: Answering): Promise<Control | undefined> {
   const { frame, refused } = answering;
   try {
@@ -1561,11 +1149,6 @@ async function aimedElsewhere(answering: Answering): Promise<Control | undefined
   }
 }
 
-/**
- * `control`, pinned to its element by `stillThere`, read again as that element stands now: pointing
- * at it changed what it stands for. Its place among the matches is its target again, as `controlsOf`
- * gives it, since the pin comes off once the pointing is done.
- */
 async function asItStandsNow(control: Control): Promise<Control> {
   const [now] = await inPageTime(control.frame.page(), 'reading the control again', () => control.target.evaluateAll(pageControls));
   if (now === undefined) throw new Error(GONE);
@@ -1573,10 +1156,6 @@ async function asItStandsNow(control: Control): Promise<Control> {
   return { ...control, label: now.label, key: now.key, enabled: now.enabled, target: visibleMatches(frame, selector, within).nth(control.index) };
 }
 
-/**
- * What a spec's `inputs` function reads of the game's frame (#470): the visible text a player reads,
- * and the other world seats the walk plays (#471).
- */
 function inputView(frame: Frame, otherSeats: readonly number[], seed: string | null): SmokeInputView {
   return {
     texts: async (selector) =>
@@ -1588,14 +1167,6 @@ function inputView(frame: Frame, otherSeats: readonly number[], seed: string | n
   };
 }
 
-/**
- * Fills the open action's text or number field, as a player types before pressing Done, recording
- * the field as met (`SmokeWalk.fieldsMet`): the value the spec's `inputs` give that field
- * (`data-bs-pick` names it, #470), typed over one it opens filled with (#1802), else, in an empty
- * field, "smoke test" in a text field, and in a number field a value its own min, max and step
- * accept, moved up past each one the game refused before (#465, #466, `numberToEnter`). An input
- * that gives no value yet, or fails, stops the answering (`Answering.stop`) with the field left as it was.
- */
 async function fillAField(answering: Answering): Promise<void> {
   const { frame, walk, memory, name, step } = answering;
   const field = await firstPressable(frame, [
@@ -1618,7 +1189,6 @@ async function fillAField(answering: Answering): Promise<void> {
   await withinPageTime(frame.page(), PRESS_MS, 'typing into the field', (timeout) => field.target.fill(typed.value, { timeout }));
 }
 
-/** The pick the open action's text or number `field` answers (`data-bs-pick`), and which of the two it is. */
 async function fieldPick(field: Control): Promise<{ readonly pick: string; readonly kind: 'text' | 'number' }> {
   const page = field.frame.page();
   const pick = await withinPageTime(page, PRESS_MS, 'reading which pick the field answers', (timeout) =>
@@ -1628,11 +1198,6 @@ async function fieldPick(field: Control): Promise<{ readonly pick: string; reado
   return { pick, kind: type === 'number' ? 'number' : 'text' };
 }
 
-/**
- * The value to type in the open action's `field`, which answers `pick`: the spec's input for it
- * (#470), else the walk's own. Undefined, with the answering stopped (`Answering.stop`), when the
- * spec's input gives no value yet or fails.
- */
 async function valueToType(answering: Answering, field: Control, pick: string, kind: 'text' | 'number'): Promise<TypedValue | undefined> {
   const { frame, walk, memory, name, otherSeats } = answering;
   const page = frame.page();
@@ -1648,7 +1213,6 @@ async function valueToType(answering: Answering, field: Control, pick: string, k
   return { field: pick, value, from: 'walk', kind };
 }
 
-/** {@link answerOneChoice}, given the time a pick's choices take to arrive from the game. */
 async function answerWhenOffered(answering: Answering): Promise<string | undefined> {
   const done = await lookWithinPageTime(answering.frame.page(), PRESS_MS, async () => {
     const pressed = await answerOneChoice(answering);
@@ -1657,7 +1221,6 @@ async function answerWhenOffered(answering: Answering): Promise<string | undefin
   return done?.pressed;
 }
 
-/** The open action's panel, as text, to tell whether a press changed anything: empty when it has closed. */
 async function openActionState(frame: Frame): Promise<string> {
   const texts = await inPageTime(frame.page(), 'reading the open action', () =>
     frame.locator('.action-config').evaluateAll((panels) => panels.map((panel) => (panel as HTMLElement).innerText)),
@@ -1665,25 +1228,15 @@ async function openActionState(frame: Frame): Promise<string> {
   return texts.join('\n').replace(/\s+/g, ' ').trim();
 }
 
-/**
- * Gives up on the open action `name` after `problem`, pressing its Cancel when it has one. The
- * action counts as failed (#467): it is not taken again while the panel offers anything else, so
- * the rest of the game still gets its steps.
- */
+// A failed action is not retried while anything else is offered, so the rest of the game keeps its steps (#467).
 async function abandon(frame: Frame, walk: SmokeWalk, memory: WalkMemory, name: string, problem: string): Promise<void> {
   noteIn(frame.page(), walk, problem);
   memory.failed.add(name);
-  // An action that closed by itself, or that has no way to back out of it, has no Cancel to press.
   const cancel = '.action-config .cancel-btn';
   if ((await inPageTime(frame.page(), 'looking for Cancel', () => frame.locator(cancel).count())) > 0) await pressThePanels(frame, cancel, 'Cancel', walk, memory);
 }
 
-/**
- * Cancels the open action `name` because the spec's `inputs` give no value for its field `field`
- * yet (#470). It is not failed: once another action has been taken, the page may show the value,
- * so the walk takes it again in its turn among the actions taken before (`nextPress`). It stays
- * required, so an input that never gives one fails the walk (`smokeProblems`).
- */
+// Put off, not failed: a later action may make the page show the value, and the action stays required (#470).
 async function putOff(frame: Frame, walk: SmokeWalk, memory: WalkMemory, name: string, field: string, step: number): Promise<void> {
   narrate(step, `\`inputs\` gives no value for "${field}" of "${name}" yet; cancelling it until the game moves on`);
   recordPutOff(walk, memory.attempts.values(), name, field);
@@ -1691,11 +1244,6 @@ async function putOff(frame: Frame, walk: SmokeWalk, memory: WalkMemory, name: s
   await pressThePanels(frame, '.action-config .cancel-btn', 'Cancel', walk, memory);
 }
 
-/**
- * Fills the open action one choice at a time until it resolves or closes, and gives up on it when
- * {@link answered} says to (#463): nothing to press, no change, a loop back to a state it showed, or
- * too many presses. `otherSeats` are the other world seats the walk plays, for the spec's `inputs`.
- */
 async function finishOpenAction(
   play: SeatPlay,
   frame: Frame,
@@ -1719,7 +1267,6 @@ async function finishOpenAction(
         : abandon(frame, walk, memory, name, answering.stop.problem);
     }
     await settle(frame);
-    // Resolved: whatever is open now (the same action again on a later turn) is a later step's.
     if ((await drainThePage(frame, walk, memory)).length > 0) {
       play.resolvedOpen = name;
       return;
@@ -1729,24 +1276,13 @@ async function finishOpenAction(
   }
 }
 
-/** The board's controls: every button or `[role="button"]` on it a keyboard can reach, other than a pick's candidate. */
 const BOARD_CONTROLS = ':is(button, [role="button"]):not([data-bs-candidate]):not([tabindex="-1"])';
 
-/**
- * The board's own controls (`BOARD_CONTROLS` inside the board), read in one look. An element only
- * script can focus, such as a card in a stack, is not one; a keyboard-only control, invisible and
- * taking no pointer, is (#457). Each is known by the game element it stands for when it has one,
- * since its label can change with the game ("deck, 30 cards"), else by its label.
- */
+// Keyed by the game element when there is one, since a label can change with the game ("deck, 30 cards").
 async function boardControls(frame: Frame): Promise<Control[]> {
   return (await controlsOf(frame, `[data-testid="bs-board"] ${BOARD_CONTROLS}`)).filter((control) => control.enabled);
 }
 
-/**
- * Presses `control`, one of the board's or a dialog's, named `what`, saying so (`said`, else
- * "pressing" and `what`); counts it when the press lands. Returns whether it did. `wentByItself`
- * is `press`'s.
- */
 async function pressABoardControl(
   control: Control,
   what: string,
@@ -1761,15 +1297,8 @@ async function pressABoardControl(
   return landed;
 }
 
-/** How many times a control may go away by itself as the walk goes to press it, before that is reported (#1475). */
 const WENT_AWAY_TIMES = 3;
 
-/**
- * `press`'s `wentByItself` for the control known as `key`, named `name`: a control the game took
- * away by itself, as a real-time game's clock does, is said and left to `pressAgain`, so it is
- * pressed when it shows again; one that goes so {@link WENT_AWAY_TIMES} times in a row, with no press
- * of it landing in between, is reported (#1475, #1483).
- */
 function goneByItself(frame: Frame, walk: SmokeWalk, memory: WalkMemory, step: number, key: string, name: string, pressAgain: () => void): () => void {
   return () => {
     const times = (memory.wentAway.get(key) ?? 0) + 1;
@@ -1783,14 +1312,6 @@ function goneByItself(frame: Frame, walk: SmokeWalk, memory: WalkMemory, step: n
   };
 }
 
-/**
- * Presses one board control the walk has not pressed yet, other than those in `leadsControls`; in a
- * game whose action bar started closed, one it has not pressed at this step's layout, with an action
- * open or with none as there is now (#1827), pressed
- * as a closed bar leaves it when nothing is open (`pressUnderAClosedBar`). One the game took away by
- * itself is pressed again when it shows (`goneByItself`). Returns undefined when every one was
- * pressed, else the action the press started under a closed bar, if any.
- */
 async function pressAnUntriedControl(
   play: SeatPlay,
   frame: Frame,
@@ -1800,7 +1321,6 @@ async function pressAnUntriedControl(
   step: number,
   leadsControls: ReadonlySet<string>,
 ): Promise<{ readonly started: string | undefined } | undefined> {
-  // Under a closed bar, a press with an action open credits nothing, so it leaves the control to press again with nothing open.
   const tried = (key: string) => `${play.layout === 'phone' ? 'phone:' : ''}${play.layout !== undefined && offers.open !== null ? 'open:' : ''}${key}`;
   const control = (await boardControls(frame)).find((found) => !memory.pressed.has(tried(found.key)) && !leadsControls.has(found.key));
   if (control === undefined) return undefined;
@@ -1818,14 +1338,6 @@ async function pressAnUntriedControl(
   return { started: pressed === false ? undefined : pressed };
 }
 
-/**
- * Presses a board control with nothing open, in a game whose action bar started closed (#1827), as a
- * player who keeps the bar closed does: the walk closes the bar, presses, and opens it again, then
- * credits the board at `layout` with the action the press started, if it started one. That is the
- * first action to resolve after it, failed or not, else the action open once it has settled: a
- * follow-up opens or resolves only after the action before it resolved. Returns false when the press
- * did not land, else the action it started, if any.
- */
 async function pressUnderAClosedBar(frame: Frame, walk: SmokeWalk, memory: WalkMemory, layout: SmokeLayout, pressIt: () => Promise<boolean>): Promise<string | undefined | false> {
   await drainThePage(frame, walk, memory);
   await setTheBar(frame, 'collapse');
@@ -1840,14 +1352,7 @@ async function pressUnderAClosedBar(frame: Frame, walk: SmokeWalk, memory: WalkM
   return started;
 }
 
-/**
- * In a game whose action bar started closed, presses the board's controls the walk has not pressed at
- * this layout, before the walk goes to the panel again for an action it offers there that it has taken
- * and no board press has started (#1827), so a board that offers the action can start it. It presses
- * until one starts an action, since a press that starts nothing leaves the game where it was. An
- * action not taken yet is left to the panel, which may offer it only for a moment (#1659). The action
- * stops being given presses once none is left untried at this layout. Returns whether it pressed.
- */
+// An action not taken yet is left to the panel, which may offer it only for a moment (#1659).
 async function giveTheBoardAFirstPress(
   play: SeatPlay,
   plays: readonly SeatPlay[],
@@ -1874,15 +1379,9 @@ async function giveTheBoardAFirstPress(
   }
 }
 
-/** How many times the walk opens a dialog again to reach one control in it, before it leaves that control be. */
 const REOPENS = 2;
 
-/**
- * Opens a dialog again, with the board control that opened it, while a control seen in it has not
- * been pressed (#461): a dialog whose first control closes it, as a discard viewer whose Close comes
- * first does, shows the rest only to a player who opens it again. Returns false when no dialog has a
- * control left to reach, or what opened it is no longer on the board.
- */
+// A dialog whose first control closes it shows the rest only to a player who opens it again (#461).
 async function reopenADialog(play: SeatPlay, frame: Frame, walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean> {
   for (const [key, opener] of memory.dialogControls) {
     const tries = memory.reopened.get(key) ?? 0;
@@ -1897,31 +1396,17 @@ async function reopenADialog(play: SeatPlay, frame: Frame, walk: SmokeWalk, memo
   return false;
 }
 
-/** The open modal dialog on top, if any (`pageDialogs`), and the locator that reaches it. */
 async function openDialog(frame: Frame): Promise<{ name: string; target: Locator } | undefined> {
   const dialogs = frame.locator(MODAL_DIALOGS).filter({ visible: true });
   const top = (await inPageTime(frame.page(), 'looking for an open dialog', () => dialogs.evaluateAll(pageDialogs))).at(-1);
   return top === undefined ? undefined : { name: top.name, target: dialogs.nth(top.index) };
 }
 
-/** What the last step did to the dialog found open now, as the walk remembers it (`SeatPlay`). */
 interface LastStep {
-  /** The board control the last step pressed, which opened this dialog. */
   readonly opener: string | undefined;
-  /** The control the last step pressed to close this dialog, which did not close it. */
   readonly didNotClose: string | undefined;
 }
 
-/**
- * While a modal dialog is open, it is all a player can reach (#461). The walk presses each control
- * in it once, whichever opening of the dialog shows it, remembering the board control that opened
- * the dialog (so `reopenADialog` can open it again for the controls one that closed it hid) and
- * which controls closed it. Once every control in it has been pressed, it closes the dialog as a
- * player would: with a control that closed a dialog before, else with Escape, the key a modal dialog
- * closes on. A dialog that control left open is reported, since a player who presses it stays in the
- * dialog, and Escape is pressed instead; one still open after Escape is reported too, and ends the
- * walk: a player in it has no way back to the game. Returns whether the walk goes on.
- */
 async function answerTheDialog(
   play: SeatPlay,
   frame: Frame,
@@ -1947,11 +1432,6 @@ async function answerTheDialog(
   return closeTheDialog(play, dialog, controls, last, walk, memory, step);
 }
 
-/**
- * Closes `dialog`, every one of its `controls` pressed, as `answerTheDialog` says: with a control that
- * closed a dialog before, unless the last step pressed one (`last.didNotClose`) and the dialog is
- * still open, which is reported; else with Escape. Returns whether the walk goes on.
- */
 async function closeTheDialog(
   play: SeatPlay,
   dialog: { name: string; target: Locator },
@@ -2000,38 +1480,22 @@ async function closeTheDialog(
   return false;
 }
 
-/** What the walk presses next when no action is open and every board control has been pressed. */
 type NextPress = { press: string; what: string } | { take: string } | undefined;
 
-/**
- * Whether taking `name` has ended every game it was taken in, as resigning does. The walk takes
- * such an action again only when the panel offers nothing else, so it does not cut each game short.
- */
 function endsTheGame(name: string, memory: WalkMemory): boolean {
   const ended = memory.endings.get(name) ?? 0;
   return ended > 0 && ended >= (memory.resolved.get(name) ?? 0);
 }
 
-/**
- * The listed actions still to take, less those that failed when taken: the failure is already a
- * problem, and trying them again would only spend the steps the rest of the game needs. Declared
- * `unreachable` ones count too, so a declaration never changes the walk (#1593): an action the
- * walk takes with it declared is taken once the declaration is removed.
- */
+// Declared unreachable actions count too, so a declaration never changes the walk (#1593).
 function stillToTake(walk: SmokeWalk, memory: WalkMemory): string[] {
   return walk.listed.filter((name) => !walk.taken.has(name) && !memory.failed.has(name));
 }
 
-/** Whether the walk still has `name` to take: not taken, failed, nor put off for want of an input (#470). */
 function untaken(name: string, walk: SmokeWalk, memory: WalkMemory): boolean {
   return !walk.taken.has(name) && !memory.failed.has(name) && !memory.putOff.has(name);
 }
 
-/**
- * Whether `play`'s browser has an action the walk still has to take (`untaken`): the one it has
- * open, else one its panel offers (`freshAction`), less, for a world seat after the first, what the
- * first seat's panel offers, read now (`readTheLead`), which is left to that seat (`companionStep`).
- */
 async function actionLeftFor(play: SeatPlay, plays: readonly SeatPlay[], offers: Offers, walk: SmokeWalk, memory: WalkMemory): Promise<boolean> {
   if (offers.open !== null) return untaken(offers.open, walk, memory);
   const [lead] = plays;
@@ -2040,29 +1504,16 @@ async function actionLeftFor(play: SeatPlay, plays: readonly SeatPlay[], offers:
   return freshAction(offers.enabled.filter((name) => !lead.offered.includes(name)), walk, memory) !== undefined;
 }
 
-/**
- * The first of `names` the walk still has to take (`untaken`) whose button has not gone away by
- * itself since it was last pressed (`goneByItself`), so one that keeps going is taken in turn with
- * the rest, not at every step.
- */
 function freshAction(names: readonly string[], walk: SmokeWalk, memory: WalkMemory): string | undefined {
   return names.find((name) => untaken(name, walk, memory) && !memory.wentAway.has(actionButton(name)));
 }
 
-/** The panel's button for the action `name`. */
 const actionButton = (name: string): string => attributeIs('data-bs-action', name);
 
-/** Whether `name` was put off for want of an input (#470) and no action has been taken since. */
 function puttingOff(name: string, memory: WalkMemory): boolean {
   return memory.putOff.get(name) === memory.moves;
 }
 
-/**
- * The actions in `offered` not taken nor failed yet, whether or not they were put off for want of an
- * input (#470), that are ready to take because the page gives their inputs a value now
- * (`readyToTake`, #471). One taken already is not hurried again: once is what the walk requires. The
- * spec's functions are asked here as well as when the walk types, so they only read the page.
- */
 async function readyNow(offered: readonly string[], view: SmokeInputView, walk: SmokeWalk, memory: WalkMemory): Promise<Set<string>> {
   const ready = new Set<string>();
   for (const name of offered) {
@@ -2072,28 +1523,20 @@ async function readyNow(offered: readonly string[], view: SmokeInputView, walk: 
   return ready;
 }
 
-/** Opens `way` in `play`'s browser, remembering it as the one opened last. */
 function openWay(play: SeatPlay, way: Way, moves: number): NextPress {
   play.opened.delete(way.press);
   play.opened.set(way.press, moves);
   return way;
 }
 
-/** The ways into the menu `offers` shows, the one `play`'s browser opened longest ago first, less those it never opened. */
 const oldestFirst = (offers: Offers, play: SeatPlay): Way[] => [...play.opened.keys()].flatMap((key) => offers.ways.filter((way) => way.press === key));
 
-/**
- * The way into the menu to open next: one this browser never opened, else, until it next goes back
- * out of a level, the one opened longest ago before the last action taken, since what it holds may
- * have changed.
- */
 function wayIn(offers: Offers, play: SeatPlay, moves: number): Way | undefined {
   const fresh = offers.ways.find((way) => !play.opened.has(way.press));
   if (fresh !== undefined || play.wentBackAt === moves) return fresh;
   return oldestFirst(offers, play).find((way) => play.opened.get(way.press)! < moves);
 }
 
-/** A panel that offers only ways into its menu: the one opened longest ago, whose actions are then taken, else the way back. */
 function lastResort(offers: Offers, play: SeatPlay, moves: number): NextPress {
   const [oldest] = oldestFirst(offers, play);
   if (oldest === undefined) return offers.inGroup ? { press: '[data-bs-menu-back]', what: 'way back' } : undefined;
@@ -2101,18 +1544,6 @@ function lastResort(offers: Offers, play: SeatPlay, moves: number): NextPress {
   return openWay(play, oldest, moves);
 }
 
-/**
- * An action whose input reads a value off the page now (`ready`, #471), else an action not taken,
- * failed or put off for want of an input (#470) yet whose button has not just gone away by itself
- * (`freshAction`), else a way into the menu (a group, or a thing
- * to select, #1651) this browser has not opened yet (`opened`), else, once for each action taken,
- * the one opened longest ago before that action, since what it holds may have changed, else the way
- * back out of a level, else the action taken least, preferring one that has neither ended the game
- * nor failed, nor been put off with no action taken since, else the way opened longest ago, as the
- * last resort of a panel that offers only ways in. So an action put off whose input still gives
- * nothing is tried again in turn with the actions taken before, not after every move, and however
- * many are put off, the rest of the game keeps its steps. Undefined when the panel offers nothing.
- */
 function nextPress(offers: Offers, walk: SmokeWalk, memory: WalkMemory, ready: ReadonlySet<string>, play: SeatPlay): NextPress {
   const now = offers.enabled.find((name) => ready.has(name));
   if (now !== undefined) return { take: now };
@@ -2130,13 +1561,8 @@ function nextPress(offers: Offers, walk: SmokeWalk, memory: WalkMemory, ready: R
   return least === undefined ? lastResort(offers, play, memory.moves) : { take: least };
 }
 
-/** The shell's mark of a game whose ending is on screen, drawn by the shell's card or by the board itself (#1463). */
 const GAME_OVER = '[data-bs-game-over]';
 
-/**
- * Waits for the panel to offer a seat something, in any of `frames`: its turn at a table, its offers
- * in a world. Returns whether one was offered something within {@link TURN_WAIT_MS}.
- */
 async function waitForATurn(frames: readonly Frame[]): Promise<boolean> {
   const offered = (frame: Frame, timeout: number) =>
     frame.locator(`[data-bs-action]:not([aria-disabled="true"]), [data-bs-thing], [data-bs-open-action], ${GAME_OVER}`).first().waitFor({ timeout });
@@ -2144,50 +1570,27 @@ async function waitForATurn(frames: readonly Frame[]): Promise<boolean> {
   return anyWithinPageTime(frames[0].page(), TURN_WAIT_MS, 'waiting for a turn', frames.map((frame) => (timeout: number) => offered(frame, timeout)));
 }
 
-/**
- * What the walk remembers from step to step, and from game to game, on one deal: what recording a
- * resolved action keeps (`ResolvedMemory`), and the rest.
- */
 interface WalkMemory extends ResolvedMemory {
-  /** The controls tried, by key: the board's, and each dialog opening's. */
   readonly pressed: Set<string>;
-  /** How many board and dialog control presses landed. */
   controls: number;
-  /** How many times each action was pressed. */
   readonly times: Map<string, number>;
-  /** How many games ended right after each action resolved. */
   readonly endings: Map<string, number>;
-  /** How many games the walk has played on this deal, this one included. */
   games: number;
-  /** The seed the spec dealt this walk from; null in a world, which `boardsmith dev` deals itself. */
   readonly seed: string | null;
-  /** How this walk's deal is dealt, its every new game included (#1602, #1684); null in a world. */
   readonly table: TableDeal | null;
-  /** The seed the game being played was dealt from: `seed`, then `seed/2`, `seed/3`... for each new game. */
   dealt: string | null;
-  /** Which of the walk's browsers (`SeatPlay`) the next step is tried in first: each takes a step in turn (#471). */
   turn: number;
-  /** Every control seen in a dialog, with the board control that opened the dialog it was seen in. */
   readonly dialogControls: Map<string, string | undefined>;
-  /** The dialog controls that closed their dialog when pressed. */
   readonly closers: Set<string>;
-  /** How many times the walk has opened a dialog again to reach each of its controls. */
   readonly reopened: Map<string, number>;
-  /** How many times in a row each board control, by key, and panel action button, by selector, went away by itself (#1475, #1483). */
   readonly wentAway: Map<string, number>;
-  /** The actions put off for want of an input (#470), with how many actions had been taken then. */
   readonly putOff: Map<string, number>;
-  /** What the walk typed and had refused in each browser, which plays one seat (#1677). */
   readonly attempts: Map<Page, SeatAttempts>;
-  /** The step the walk is taking. */
   step: number;
-  /** The last press in each browser and where, said of what the page does next (#1642). */
   readonly lastPress: Map<Page, string>;
-  /** The board's marked selection and the panel's as each browser last showed them, so a disagreement is reported once (#1642). */
   readonly selections: Map<Page, string>;
 }
 
-/** What the walk typed and had refused in the seat `page` plays (#1677). */
 function attemptsIn(memory: WalkMemory, page: Page): SeatAttempts {
   const kept = memory.attempts.get(page);
   if (kept !== undefined) return kept;
@@ -2224,13 +1627,8 @@ function newMemory(seed: string | null, table: TableDeal | null): WalkMemory {
   };
 }
 
-/** A browser whose panel offers nothing now: the walk tries the next, and waits for a turn once none has anything. */
 const IDLE = 'idle';
 
-/**
- * Presses what `play`'s panel offers next (see `nextPress`), reading the page through `view` for the
- * actions whose input reads it. Returns {@link IDLE} when it offers nothing, else that the walk goes on.
- */
 async function pressWhatThePanelOffers(
   play: SeatPlay,
   frame: Frame,
@@ -2251,11 +1649,6 @@ async function pressWhatThePanelOffers(
   return true;
 }
 
-/**
- * Presses the panel's button for the action `name` in `play`'s browser, saying so (`said`, else
- * "taking" it). A button the game took away by itself leaves the action untaken, so it is taken at
- * a later step (`goneByItself`, #1483).
- */
 async function takeAction(
   play: SeatPlay,
   frame: Frame,
@@ -2281,17 +1674,6 @@ async function takeAction(
   walk.fieldsMet.get(name)?.set(pressed.answers.pick, pressed.answers.kind);
 }
 
-/**
- * What a world seat after the first does in its step once it has nothing open (#471). It may take
- * only what the first seat's (`lead`) panel does not offer now (accepting what another seat offered
- * it, or what the place it is in offers when the two have come apart), as `readTheLead` read it at
- * the start of this step; one of
- * those not taken yet comes first, and so does opening a group of its panel it has not opened, and
- * leaving the one it is in, as the first seat does. Otherwise it follows the first seat: it takes the action that
- * seat took last, when its own panel offers it, so the two go where the other goes and see what the
- * other sees, as players travelling together do. Returns true when it followed, else what it may
- * choose from.
- */
 async function companionStep(
   play: SeatPlay,
   lead: SeatPlay,
@@ -2302,7 +1684,6 @@ async function companionStep(
   step: number,
 ): Promise<true | Offers> {
   const mine = offers.enabled.filter((name) => !lead.offered.includes(name));
-  // A group or thing this browser has not opened may hold what only it is offered, and one open is left first.
   const ownBusiness = freshAction(mine, walk, memory) !== undefined || offers.inGroup || offers.ways.some((way) => !play.opened.has(way.press));
   const { took } = lead;
   if (!ownBusiness && took !== undefined && took.step !== play.followed && offers.enabled.includes(took.name)) {
@@ -2313,12 +1694,7 @@ async function companionStep(
   return { ...offers, enabled: mine };
 }
 
-/**
- * Waits for a turn when no browser of the walk is offered anything. Returns false when none is for
- * {@link TURN_WAIT_MS}, which ends the walk as a stall: at a table, a game that hangs (#473).
- */
 async function waitOutAQuietWorld(plays: readonly SeatPlay[], walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean> {
-  // No seat acts while the walk waits, so none is announced.
   acting.now = acting.said;
   narrate(step, 'nothing is offered; waiting for a turn');
   if (await waitForATurn(await Promise.all(plays.map((play) => gameFrame(play.page))))) return true;
@@ -2327,12 +1703,6 @@ async function waitOutAQuietWorld(plays: readonly SeatPlay[], walk: SmokeWalk, m
   return false;
 }
 
-/**
- * The game is over. Credits the action it ended on, then deals a new game when listed actions are
- * still to take, from the next seed of this walk's deal (`seed/2`, `seed/3`...), so the run repeats.
- * Returns false when the walk is over: every listed action is taken (or failed), or it is a world's,
- * which has no new game.
- */
 async function afterTheGame(page: Page, walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean> {
   if (memory.lastResolved !== undefined) memory.endings.set(memory.lastResolved, (memory.endings.get(memory.lastResolved) ?? 0) + 1);
   memory.lastResolved = undefined;
@@ -2352,12 +1722,6 @@ async function afterTheGame(page: Page, walk: SmokeWalk, memory: WalkMemory, ste
   return true;
 }
 
-/**
- * Answers the modal dialog open now in `play`'s browser, if any (`answerTheDialog`), with what the
- * last step there did to it: pressed the board control that opened it, or pressed a control to close
- * it that did not. With no dialog open, a dialog control the last step pressed closed its dialog, and
- * is remembered as a closer. Returns whether the walk goes on, or undefined when no dialog is open.
- */
 async function answerAnOpenDialog(play: SeatPlay, frame: Frame, walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean | undefined> {
   const { boardPress, dialogPress, closing } = play;
   play.boardPress = undefined;
@@ -2373,27 +1737,13 @@ async function answerAnOpenDialog(play: SeatPlay, frame: Frame, walk: SmokeWalk,
   return undefined;
 }
 
-/**
- * One step in `play`'s browser: deal a new game after one that ended, press a control of an open
- * modal dialog (#461), answer or take an action the walk still has to take (`actionLeftFor`), skip
- * the step clock's wait (`skipAWait`), press an untried board control, answer the open action, or
- * press what the panel offers; {@link IDLE} when it offers nothing. An action still to take comes
- * before the skip and the board, since the game may offer it only for a moment, as Windup Warfare
- * offers its 2x vote only while a battle plays back, which a skip ends (#1659). Game over is looked for first, and
- * the game-over card's own controls are never the board's (#462), so the walk cannot dismiss the end
- * of a game it has not seen. A board control comes before an open action taken before because a
- * player can press the board while a pick is open, and because the walk acts for every seat at a
- * table, where a game that opens each turn's action by itself never has a moment with nothing open.
- */
+// Game over is checked first (#462), and an action still to take comes before skip and board, since a game may offer it only briefly (#1659).
 async function stepIn(play: SeatPlay, plays: readonly SeatPlay[], walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean | typeof IDLE> {
-  // Looked up at every step: the dev host puts up a new frame when the game restarts.
   const frame = await gameFrame(play.page);
-  // A world seat's step reads the lead's frame too (`leftToTheLead`, `companionStep`).
   const read = plays.flatMap((other) => other.page.frames());
   try {
     return await stepInFrame(play, plays, frame, walk, memory, step);
   } catch (error) {
-    // A closed page detaches its frames too, and is no frame put up again.
     const replaced = read.some((f) => f.isDetached()) && plays.every((other) => !other.page.isClosed());
     if (error instanceof PageFrozen || !replaced) throw error;
     narrate(step, "the game's frame was put up again while the walk read it, so the walk goes on in the new one");
@@ -2401,11 +1751,7 @@ async function stepIn(play: SeatPlay, plays: readonly SeatPlay[], walk: SmokeWal
   }
 }
 
-/**
- * {@link stepIn} in `frame`, the game's frame at the start of the step. The dev host may put up a new
- * frame in any seat's page at any moment, as it does when its socket drops on a loaded machine
- * (#1656), and `stepIn` then goes on at the next step, in the new frames.
- */
+// The dev host may replace a seat's frame at any moment, as when its socket drops on a loaded machine (#1656).
 async function stepInFrame(play: SeatPlay, plays: readonly SeatPlay[], frame: Frame, walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean | typeof IDLE> {
   await settle(frame);
   await checkOnPhones(frame, walk, memory);
@@ -2423,18 +1769,11 @@ async function stepInFrame(play: SeatPlay, plays: readonly SeatPlay[], frame: Fr
   });
 }
 
-/** What the panel offers ready to take, read once a collapsed action bar is opened (`setTheBar`). */
 async function openOffers(frame: Frame, walk: SmokeWalk): Promise<string[]> {
   await setTheBar(frame, 'open');
   return (await settledOffers(frame, walk)).enabled;
 }
 
-/**
- * The rest of {@link stepInFrame}, once no game over or dialog called for it, at the layout it plays
- * at: press the board first for an action a closed bar would hide (`giveTheBoardAFirstPress`), then
- * answer or take an action the walk still has to take, skip the step clock's wait, open a dialog
- * again, press an untried board control, or answer the open action or take what the panel offers.
- */
 async function playTheStep(play: SeatPlay, plays: readonly SeatPlay[], frame: Frame, walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean | typeof IDLE> {
   await setTheBar(frame, 'open');
   const offers = await settledOffers(frame, walk);
@@ -2447,10 +1786,8 @@ async function playTheStep(play: SeatPlay, plays: readonly SeatPlay[], frame: Fr
   return answerOrTake(play, plays, frame, offers, walk, memory, step);
 }
 
-/** The DevTools session each page's touch is switched on and off through (`setTouch`), opened the first time it is needed. */
 const touchSessions = new WeakMap<Page, Promise<CDPSession>>();
 
-/** Switches touch on or off in `page`, as a phone has it: `(pointer: coarse)` and `(hover: none)` match while it is on. */
 async function setTouch(page: Page, enabled: boolean): Promise<void> {
   let session = touchSessions.get(page);
   if (session === undefined) {
@@ -2460,11 +1797,6 @@ async function setTouch(page: Page, enabled: boolean): Promise<void> {
   await (await session).send('Emulation.setTouchEmulationEnabled', { enabled, maxTouchPoints: enabled ? 5 : undefined });
 }
 
-/**
- * Lays the game out on each phone of {@link PHONE_VIEWPORTS}, with touch, and reports each box that
- * scrolls sideways there, once (#1797), then lays it out again as the walk found it. A step's board
- * state is measured before the walk reads it, so what the walk then presses is laid out as before.
- */
 async function checkOnPhones(frame: Frame, walk: SmokeWalk, memory: WalkMemory): Promise<void> {
   const page = frame.page();
   await asAPhone(frame, async () => {
@@ -2480,16 +1812,10 @@ async function checkOnPhones(frame: Frame, walk: SmokeWalk, memory: WalkMemory):
   });
 }
 
-/**
- * Runs `run` with touch on in `frame`'s page, as a phone has it, then puts touch and the page's size
- * back as they were, so whatever size `run` lays the game out at, the walk goes on as it found it. A
- * frame put up again meanwhile has no layout to wait for, so the size alone goes back then.
- */
 async function asAPhone<T>(frame: Frame, run: () => Promise<T>): Promise<T> {
   const page = frame.page();
   const before = page.viewportSize();
   if (before === null) throw new Error('The smoke walk needs a fixed viewport to lay the game out on phones, and its page has none. Report this as a BoardSmith bug.');
-  // Off the game, so a board the resize moves under a resting pointer is not hovered by it.
   await inPageTime(page, 'moving the pointer off the game', () => page.mouse.move(0, 0));
   const hadTouch = await inPageTime(page, 'reading whether the page has touch', () => frame.evaluate(() => navigator.maxTouchPoints > 0));
   await inPageTime(page, 'switching on touch', () => setTouch(page, true));
@@ -2502,13 +1828,7 @@ async function asAPhone<T>(frame: Frame, run: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * Resizes `frame`'s page to `size` and waits for the game to lay itself out there: for the
- * transitions the resize set off (a sidebar sliding shut) to end, so the walk measures, and then
- * presses, the layout a player sees once it stops moving rather than one on its way there. A
- * transition or animation that was already running (a turn timer's bar) is the game's own, and is
- * not waited for.
- */
+// Waits only for transitions the resize started, so the walk measures the settled layout; an already running one is the game's own.
 async function resize(frame: Frame, size: { width: number; height: number }): Promise<void> {
   const page = frame.page();
   const from = await inPageTime(page, 'reading the page\'s time', () => frame.evaluate(() => document.timeline.currentTime));
@@ -2527,14 +1847,7 @@ async function resize(frame: Frame, size: { width: number; height: number }): Pr
   await framesPass(frame);
 }
 
-/**
- * Presses the dev bar's "Skip wait" when the panel greys an action the walk still has to take and
- * the host's step clock offers the actions again before the step closes (#1547): a player who needs
- * that action would wait, and the walk, far quicker than a player, would otherwise end the step
- * first. The host does not say which action its clock greys, so the walk waits whatever greys this
- * one; each skip moves to a later instant before the deadline, so it skips only so often. Waits until
- * the host has skipped to that instant. Returns whether it pressed.
- */
+// The walk is far quicker than a player and would end the step before a greyed action returns, so it skips the wait (#1547).
 async function skipAWait(page: Page, offers: Offers, walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean> {
   const left = stillToTake(walk, memory);
   const waiting = offers.greyed.find((name) => left.includes(name));
@@ -2542,7 +1855,6 @@ async function skipAWait(page: Page, offers: Offers, walk: SmokeWalk, memory: Wa
   const skip = page.getByTestId('skip-wait').filter({ visible: true }).first();
   if ((await inPageTime(page, 'looking for "Skip wait"', () => skip.count())) === 0) return false;
   const at = await inPageTime(page, 'reading when "Skip wait" skips to', () => skip.getAttribute('data-reoffer-at'));
-  // Gone between the two looks: the host offered again by itself.
   if (at === null) return false;
   narrate(step, `skipping the step clock's wait, with "${waiting}" still to take and greyed`);
   await actWithinPageTime(page, PRESS_MS, 'pressing "Skip wait"', (timeout) => skip.click({ timeout }));
@@ -2552,12 +1864,7 @@ async function skipAWait(page: Page, offers: Offers, walk: SmokeWalk, memory: Wa
   return true;
 }
 
-/**
- * Opens or collapses the action bar with its toggle, unless it already is so. Read and pressed in one
- * look: the bar also opens by itself when an action starts. Waits for the page to paint the change.
- * The walk opens a collapsed bar before it reads the panel, since that holds the panel's buttons out
- * of the page (#1482).
- */
+// A collapsed bar holds the panel's buttons out of the page, so it is opened before the panel is read (#1482).
 async function setTheBar(frame: Frame, to: 'open' | 'collapse'): Promise<void> {
   const pressed = await inPageTime(frame.page(), to === 'open' ? 'opening a collapsed action bar' : 'collapsing the action bar', () =>
     frame.evaluate((expanded) => {
@@ -2569,13 +1876,7 @@ async function setTheBar(frame: Frame, to: 'open' | 'collapse'): Promise<void> {
   if (pressed) await framesPass(frame);
 }
 
-/**
- * Whether the game in `frame` started its action bar closed (#1826, #1827): the shell's
- * `action-bar-minimized`, the player's own pick with the automatic UI's exception applied, read the
- * first time the walk looks in each page the frame loads, before the walk's toggle changes it. Not
- * the toggle's `aria-expanded`, which says whether the bar shows now: an action opens it over a
- * closed pick. False, and read again next time, while the shell has not mounted.
- */
+// Reads the shell's starting pick, not aria-expanded, since an action opens the bar over a closed pick (#1827).
 function barStartedClosed(frame: Frame): Promise<boolean> {
   return inPageTime(frame.page(), 'reading how the action bar started', () =>
     frame.evaluate(() => {
@@ -2588,28 +1889,16 @@ function barStartedClosed(frame: Frame): Promise<boolean> {
   );
 }
 
-/**
- * Records what the first seat's (`lead`) panel offers now, once it has settled (`settledOffers`), as
- * `lead.offered`, for a world seat after the first, which leaves those to it (#471); while the lead
- * has an action open, or a group or thing's menu, which shows only that level, it keeps what the
- * lead's panel showed last.
- */
 async function readTheLead(lead: SeatPlay, walk: SmokeWalk): Promise<void> {
   const leading = await settledOffers(await gameFrame(lead.page), walk);
   if (leading.open === null && !leading.inGroup) lead.offered = leading.enabled;
 }
 
-/** The board controls a world seat after the first leaves to the first seat (#471): one may take it away. None for the first seat. */
 async function leftToTheLead(play: SeatPlay, plays: readonly SeatPlay[]): Promise<Set<string>> {
   const [lead] = plays;
   return play === lead ? new Set() : new Set((await boardControls(await gameFrame(lead.page))).map((control) => control.key));
 }
 
-/**
- * The rest of a step in `play`'s browser (`stepIn`), once no dialog or board control called for it:
- * answers the open action, or takes what the panel offers, as the first seat or as one following it
- * (`companionStep`). Returns {@link IDLE} when it offers nothing, else that the walk goes on.
- */
 async function answerOrTake(
   play: SeatPlay,
   plays: readonly SeatPlay[],
@@ -2631,11 +1920,6 @@ async function answerOrTake(
   return pressWhatThePanelOffers(play, frame, walk, memory, choices, step, inputView(frame, otherSeats, memory.seed));
 }
 
-/**
- * One step of the walk (`stepIn`), in the browser whose turn it is, or the next one that has
- * something to do: each of a world's seats takes a step in turn (#471). With nothing offered in any,
- * it waits for a turn (`waitOutAQuietWorld`). Returns whether the walk goes on.
- */
 async function walkOneStep(plays: readonly SeatPlay[], walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean> {
   for (let tried = 0; tried < plays.length; tried++) {
     const at = (memory.turn + tried) % plays.length;
@@ -2648,12 +1932,6 @@ async function walkOneStep(plays: readonly SeatPlay[], walk: SmokeWalk, memory: 
   return waitOutAQuietWorld(plays, walk, memory, step);
 }
 
-/**
- * Walks the game a step at a time (`walkOneStep`) until its `steps` run out, the walk is over, or
- * every listed action and every offer has been taken and a few more steps turned up nothing new.
- * A step that cannot go on (a page that stops answering, #464) is reported with the step it was,
- * and ends the walk of this deal.
- */
 async function walkTheGame(plays: readonly SeatPlay[], walk: SmokeWalk, memory: WalkMemory, steps: number): Promise<void> {
   let idle = 0;
   for (let step = 1; step <= steps && idle < IDLE_STEPS; step++) {
@@ -2680,14 +1958,8 @@ async function walkTheGame(plays: readonly SeatPlay[], walk: SmokeWalk, memory: 
   await lastErrorsLand(plays.map((play) => play.page));
 }
 
-/**
- * The world seat the walk acts as now, and the one it last said it acts as, so a world walk of
- * several seats (#471) says so each time it moves to another; null for the one browser of a table
- * or of a world walked from one seat, which never says it.
- */
 const acting: { now: number | null; said: number | null } = { now: null, said: null };
 
-/** Says what the walk does at each step, for whoever watches `boardsmith smoke`. */
 function narrate(step: number, what: string): void {
   if (acting.now !== acting.said) {
     acting.said = acting.now;

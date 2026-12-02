@@ -1,23 +1,4 @@
-/**
- * How a player's choice of game options becomes something a host may store or
- * hand to a game constructor.
- *
- * A game declares the options its players may set in one place, the
- * `gameOptions` list in `boardsmith.json` (a number, a boolean, a select, each
- * with a default; read by {@link parseGameOptionList}, #701). Everything else
- * in `GameOptions` is minted
- * by the engine or the host (`seed`, `elementIdKey`, `playerCount`, the colour
- * palette, ...), and a client that could write one of those would choose the
- * game's shuffles or decode its element ids (#447). So a selection is admitted
- * only through {@link selectGameOptions}, which refuses an undeclared key, a
- * host-owned key, a value that is not of the declared type, and a number
- * outside its declared `min`/`max` or off its `step`, and the
- * session's types take a {@link GameOptionSelection}, which nothing else can
- * produce. An option declared `designerOnly` is refused there too: only
- * {@link selectDesignerGameOptions}, which `boardsmith simulate` and the dev
- * host's table setup call, admits it (#687). A host that spreads a client's object straight into a constructor
- * is then a type error, not a leak found in review.
- */
+// Selections are admitted only through selectGameOptions: a client that could set seed would choose the shuffles (#447).
 import { ENGINE_OWNED_GAME_OPTION_KEYS } from '../engine/element/game.js';
 import { PERSIST_KEY } from '../persistence/persistence.js';
 import type { GameOptionDefinition, NumberOption, SelectOption } from '../types/protocol.js';
@@ -58,15 +39,6 @@ declare const selected: unique symbol;
  */
 export type GameOptionSelection = Readonly<Record<string, unknown>> & { readonly [selected]: true };
 
-/**
- * Refuse a game's option declarations if one is named for a field the host
- * owns, is not a number, boolean or select option, is a number option whose
- * `min`, `max` or `step` no value could satisfy (not a finite number, `min`
- * above `max`, a `step` that is not positive), or has no `default` or one its
- * own declaration refuses. Such an option could never be chosen, or would start
- * a game on a value no player could choose, so the game is wrong, not the
- * player; this says so when the game is loaded rather than at its first lobby.
- */
 export function assertDeclarableGameOptions(declared: Record<string, GameOptionDefinition> | undefined): void {
   if (!declared) return;
   for (const [name, def] of Object.entries(declared)) {
@@ -82,7 +54,6 @@ export function assertDeclarableGameOptions(declared: Record<string, GameOptionD
   }
 }
 
-/** Throws, naming the option, when it is not a labelled number, boolean or select option with choices. */
 function assertDeclarableShape(name: string, def: GameOptionDefinition): void {
   const type: unknown = def.type;
   if (type !== 'number' && type !== 'boolean' && type !== 'select') {
@@ -102,11 +73,7 @@ function assertDeclarableShape(name: string, def: GameOptionDefinition): void {
   if (def.type === 'select') assertStringValues(name, def);
 }
 
-/**
- * Throws, naming the value, when a select option's choice is unlabelled or a
- * choice value or default is not a string: the platform's lobby carries only
- * strings, so it would refuse the game at publish (#1816).
- */
+// The platform lobby carries only strings, so it would refuse a non-string choice at publish (#1816).
 function assertStringValues(name: string, def: SelectOption): void {
   const choices: unknown[] = def.choices;
   if (!choices.every((c) => typeof c === 'object' && c !== null && typeof (c as { label?: unknown }).label === 'string')) {
@@ -123,17 +90,10 @@ function assertStringValues(name: string, def: SelectOption): void {
     if (typeof value !== 'string') throw refuse('choice value', 'value', value);
   }
   const initial: unknown = def.default;
-  // An absent default is left to assertDeclarableDefault, which says to give one.
   if (initial !== undefined && typeof initial !== 'string') throw refuse('default', 'default', initial);
 }
 
-/**
- * Every option is filled with its default when nobody chooses it (see
- * {@link fillGameOptionDefaults}), so every option needs one, and one its own
- * declaration admits.
- */
 function assertDeclarableDefault(name: string, def: GameOptionDefinition): void {
-  // Untyped boardsmith.json can leave out what the type requires.
   const initial: unknown = def.default;
   if (initial === undefined) {
     throw new Error(
@@ -153,13 +113,6 @@ function assertDeclarableDefault(name: string, def: GameOptionDefinition): void 
   }
 }
 
-/**
- * Refuse a game's presets if one sets an option a player could not choose: a
- * preset is a shortcut a player picks, so its options must pass
- * {@link selectGameOptions}. A preset naming a designer-only option, an
- * undeclared option or a value its option refuses is the game's mistake, so
- * this says so when the game is loaded, naming the preset.
- */
 export function assertPresetsSelectable(
   declared: Record<string, GameOptionDefinition> | undefined,
   presets: readonly GamePreset[] | undefined,
@@ -174,7 +127,6 @@ export function assertPresetsSelectable(
   }
 }
 
-/** Throws, naming the field, when a number option declares a bound or default that is not a finite number. */
 function assertFiniteBoundFields(name: string, def: NumberOption): void {
   for (const field of ['min', 'max', 'step', 'default'] as const) {
     const value: unknown = def[field];
@@ -210,34 +162,21 @@ function assertDeclarableBounds(name: string, def: NumberOption): void {
   }
 }
 
-/** A number as a person would write it, without binary rounding noise (0.30000000000000004 is 0.3). */
 function plain(n: number): string {
   return String(Number(n.toPrecision(12)));
 }
 
-/**
- * What a number option admits, said for a message, if `n` is outside the
- * option's declared range or off its step; `undefined` if `n` is admitted.
- *
- * The step counts from `min`, or from 0 when there is no `min`, as an HTML
- * number input counts it, so the lobby's spinner and this check agree on what
- * is reachable; a `max` that is off the step can therefore never be chosen.
- * `n` is compared with the nearest step value it rounds to, within a tolerance
- * that does not grow with the distance from the base (0.3 is not an exact
- * multiple of 0.1 in binary, but 1000000001 is plainly not a multiple of 2).
- */
+// The step counts from min, as an HTML number input does, so the lobby spinner and this check agree.
 export function numberBoundsProblem(def: Pick<NumberOption, 'min' | 'max' | 'step'>, n: number): string | undefined {
   return rangeProblem(def, n) ?? stepProblem(def, n);
 }
 
-/** The option's range, said for a message, if `n` is outside it. */
 function rangeProblem({ min, max }: Pick<NumberOption, 'min' | 'max'>, n: number): string | undefined {
   if ((min === undefined || n >= min) && (max === undefined || n <= max)) return undefined;
   if (min === undefined) return `at most ${plain(max as number)}`;
   return max === undefined ? `at least ${plain(min)}` : `between ${plain(min)} and ${plain(max)}`;
 }
 
-/** The option's step, said for a message, if `n` is off it (see `numberBoundsProblem`). */
 function stepProblem({ min, step }: Pick<NumberOption, 'min' | 'step'>, n: number): string | undefined {
   if (step === undefined) return undefined;
   const base = min ?? 0;
@@ -247,13 +186,6 @@ function stepProblem({ min, step }: Pick<NumberOption, 'min' | 'step'>, n: numbe
   return `in steps of ${plain(step)} from ${plain(base)} (${examples}, ...)`;
 }
 
-/**
- * Freeze the declarations, and every plain object and array inside them, in
- * place. The same declarations start every later game in the process (the dev
- * host restarts from them), so code that could change one would change it for
- * the next game; frozen, the write throws instead. Anything that is not a
- * plain object or array is left as it is.
- */
 function deepFreeze(value: unknown): unknown {
   if (Array.isArray(value)) {
     value.forEach(deepFreeze);
@@ -266,9 +198,7 @@ function deepFreeze(value: unknown): unknown {
 }
 
 function coerce(name: string, def: GameOptionDefinition, raw: unknown): unknown {
-  // A lobby text field and a `--game-option` flag both send strings, so a
-  // string is read as the declared type; whatever arrives, the value is
-  // checked against that type before it is admitted.
+  // Lobby fields and --game-option flags both send strings, so a string is read as the declared type.
   switch (def.type) {
     case 'number':
       return coerceNumber(name, def, raw);
@@ -330,12 +260,6 @@ export function selectGameOptions(
   return select(declared, raw, false);
 }
 
-/**
- * Admit the game designer's selection: {@link selectGameOptions}, except that
- * an option declared `designerOnly` may be set too. Only `boardsmith simulate`
- * (`--game-option`, `--compare`) and the dev host's table setup call this; a
- * host taking a player's choice never does.
- */
 export function selectDesignerGameOptions(
   declared: Record<string, GameOptionDefinition> | undefined,
   raw: Record<string, unknown>,
@@ -358,23 +282,11 @@ function select(
   return fillGameOptionDefaults(declared, selection) as GameOptionSelection;
 }
 
-/**
- * Defined as an own data property, never assigned: assigning "__proto__"
- * would set the object's prototype instead of a key.
- */
+// Defined, never assigned: assigning "__proto__" would set the prototype instead of a key.
 function defineOption(options: Record<string, unknown>, name: string, value: unknown): void {
   Object.defineProperty(options, name, { value, enumerable: true, writable: true, configurable: true });
 }
 
-/**
- * A copy of `options` in which every declared option that is missing or
- * `undefined` holds its declared default, so a game reads `options.x` and never
- * repeats a default in code (#701). Both selections end here, and so does every
- * new `GameRunner` given `declaredGameOptions` (#708), which the `start` op
- * (with the declarations the game's bundle carries, see
- * {@link withDeclaredGameOptions}), `createTestGame` and the bot benchmark pass,
- * so every host starts a game with every option it declares.
- */
 export function fillGameOptionDefaults<O extends Record<string, unknown>>(
   declared: Record<string, GameOptionDefinition> | undefined,
   options: O,
@@ -386,7 +298,6 @@ export function fillGameOptionDefaults<O extends Record<string, unknown>>(
   return filled as O;
 }
 
-/** The declaration of option `name` if this selection may set it; throws {@link GameOptionSelectionError} if not. */
 function choosable(
   declared: Record<string, GameOptionDefinition> | undefined,
   name: string,
@@ -397,8 +308,7 @@ function choosable(
       `Game option "${name}" cannot be chosen: the engine or the host sets it for every game.`,
     );
   }
-  // Own declarations only: `raw` is parsed client JSON, and a name such as
-  // "constructor" or "toString" is found on every object's prototype.
+  // Own keys only: raw is client JSON, and names like "constructor" are found on every prototype.
   const def = declared !== undefined && Object.hasOwn(declared, name) ? declared[name] : undefined;
   if (!def) {
     const known = Object.keys(declared ?? {});
@@ -416,7 +326,6 @@ function choosable(
   }
   return def;
 }
-
 
 /**
  * Read `boardsmith.json`'s `gameOptions` list, the one place a game declares
@@ -457,23 +366,9 @@ export function parseGameOptionList(list: unknown): Record<string, GameOptionDef
   return deepFreeze(declared) as Record<string, GameOptionDefinition>;
 }
 
-/**
- * The registered symbol under which a loaded game definition carries its option
- * declarations: a key no game writes by accident, and one every copy of the
- * engine (the CLI's, a bundle's, a platform runner's) reads alike.
- * `boardsmith build` writes it into the published rules (`rulesEntrySource`).
- */
 export const DECLARED_GAME_OPTIONS_KEY = 'boardsmith.declaredGameOptions';
 const DECLARED_GAME_OPTIONS = Symbol.for(DECLARED_GAME_OPTIONS_KEY);
 
-/**
- * The game definition with `boardsmith.json`'s option list attached, as every
- * BoardSmith command loads it (`boardsmith dev`, `simulate`, `validate`, and
- * `build`, which writes the same declarations into the rules it publishes), so
- * the `start` op fills even a designer-only option, which no manifest lists,
- * with its default. Refuses a definition that still declares `gameOptions`
- * itself, saying where they go.
- */
 export function withDeclaredGameOptions<D extends object>(definition: D, list: unknown): D {
   if (Object.hasOwn(definition, 'gameOptions')) {
     throw new Error(
@@ -485,11 +380,6 @@ export function withDeclaredGameOptions<D extends object>(definition: D, list: u
   return { ...definition, [DECLARED_GAME_OPTIONS]: parseGameOptionList(list) };
 }
 
-/**
- * The option declarations a loaded game definition carries (see
- * {@link withDeclaredGameOptions}), or `undefined` for a definition imported
- * straight from source, as a game's own tests do.
- */
 export function declaredGameOptionsOf(definition: object): Record<string, GameOptionDefinition> | undefined {
   return (definition as { [DECLARED_GAME_OPTIONS]?: Record<string, GameOptionDefinition> })[DECLARED_GAME_OPTIONS];
 }

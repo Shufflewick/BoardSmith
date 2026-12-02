@@ -1,20 +1,3 @@
-/**
- * The shape of cribbage's play-then-score hand, reduced to its bones (#321).
- * Each seat plays the one card in its hand in an ordinary action step, then
- * every seat acknowledges the score in ONE simultaneous step, and the game
- * is over once every seat has acknowledged.
- *
- * Entering the simultaneous step used to leave the last action step's
- * `currentPlayer` and `availableActions` on the flow state beside the new
- * `awaitingPlayers`, so the state said seat 2 could still `playCard` from an
- * empty hand. Every reader that checked those fields first believed it.
- *
- * Usable two ways: the direct `Game` API (`new PlayThenAcknowledgeGame(...)`,
- * `startFlow`, `continueFlow`) for engine tests, and
- * `createHeadlessSession(playThenAcknowledgeFixtureDefinition, ...)` for the
- * session layer's broadcasts.
- */
-
 import {
   Game,
   Player,

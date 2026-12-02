@@ -45,14 +45,8 @@ export interface StatePushGateOptions {
 }
 
 interface Sent {
-  /**
-   * A 128-bit digest of the frame as compared (everything but per-push fields,
-   * animation events and the view's `rev`, which names the events too).
-   */
   body: string;
-  /** The highest animation event id in the frame. */
   lastEventId: number;
-  /** The view the frame carried, which the next push is a patch against. */
   view: unknown;
 }
 
@@ -106,7 +100,6 @@ export class StatePushGate<R, F extends { view: unknown } = { view: unknown }> {
 
   #measure(frame: F): Sent {
     const lastEventId = Math.max(...EVENT_PATHS.map((path) => highestEventId(at(frame.view, path))));
-    // The keys left out of the comparison, by the object that holds them.
     const skipped = new Map<unknown, Set<string>>([
       [frame.view, new Set(['rev'])],
       [frame, new Set(this.#perPush)],

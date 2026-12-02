@@ -29,10 +29,7 @@ import type { PlayerGameState } from '../session/types.js';
 type WithOptionalBoundary<T> = T extends { boundaryKey: string }
   ? Omit<T, 'boundaryKey'> & { boundaryKey?: string }
   : T;
-// Distributes over the `Op` union (naked type parameter), so each submission
-// member keeps its OWN fields. A non-distributive `Omit<Extract<Op, ...>, ...>`
-// would collapse `action` and `selectionStep` into their common keys and make
-// `args`/`value` unrepresentable.
+// Distributes over the Op union so each submission member keeps its own fields.
 export type HeadlessOp = HeadlessOpOf<SeatOpType>;
 
 /** The headless op of type `T`, so `send` answers with that op's own result. */
@@ -41,7 +38,6 @@ type HeadlessOpOf<T extends SeatOpType> = { [K in T]: WithOptionalBoundary<OpOfT
 /** The `meta` object the host hands to every broadcast, captured verbatim. */
 type BroadcastMeta = Parameters<SnapshotSessionAdapters['record']>[1];
 
-/** One seat's published view, as the host hands it to `record`. */
 interface SeatView {
   state: PlayerGameState;
 }
@@ -117,10 +113,6 @@ export function createHeadlessSession<G extends Game = Game>(
   botSeats: BotSeat[] = [],
 ) {
   const { options, teachingDisabled, fullHistory, now, ...table } = tableOptions;
-  // The players' choice, with every option the project's boardsmith.json
-  // declares that it leaves out at its default, as createTestGame fills them
-  // (#701); then the table's own fields, so a selection cannot name the seat
-  // count, the names or the seed. Seats get boardsmith.json's colours, as createTestGame gives them (#1560).
   const gameOptions = {
     ...projectColorOptions(table.playerCount),
     ...fillGameOptionDefaults(projectGameOptions(), { ...options }),
@@ -130,28 +122,18 @@ export function createHeadlessSession<G extends Game = Game>(
   const metas: BroadcastMeta[] = [];
   const pushes: Array<ReadonlyArray<SeatPush>> = [];
   const spectatorViews: unknown[] = [];
-  // The roster this harness owns. The positional `botSeats` argument seeds it,
-  // and `makeSeatBot` below changes it mid-game, telling the host each time
-  // (`setBotSeats`), as a platform does when a seat passes to the bot.
   const botRoster: BotSeat[] = [...botSeats];
   const host = new SnapshotSessionHost({
     playerCount: gameOptions.playerCount,
-    // Debug ops run (#481): a headless session has one in-process caller
-    // driving every seat, so there is no other player to keep a view from. A
-    // seat-view debug op still answers only for the seat `send` names.
+    // One in-process caller drives every seat, so there is no other player to keep a view from (#481).
     debug: true,
     teachingDisabled,
     executeOp: (snap, pend, op) =>
       executeOp(def, gameOptions, snap, pend, op, { debug: true, teachingDisabled, fullHistory, now: now?.() }),
     record: (views, meta) => {
-      // structuredClone here mirrors the production postMessage boundary: a
-      // broadcast carrying a live game object would throw a DataCloneError.
+      // Cloned to mirror the production postMessage boundary, where a live game object would throw.
       broadcasts.push(structuredClone(views.players));
       spectatorViews.push(structuredClone(views.spectator));
-      // `meta` crosses the SAME boundary in production (the dev host's bridge
-      // hands it to postGameState, the platform DO puts it on the wire), so it
-      // is cloned for the same reason: a meta that is not structured-cloneable
-      // would be a live defect, and this harness exists to surface exactly that.
       metas.push(structuredClone(meta));
     },
     push: (changed) => {
@@ -205,20 +187,16 @@ export function createHeadlessSession<G extends Game = Game>(
       await host.start();
     },
     async send<T extends SeatOpType>(seat: number, op: HeadlessOpOf<T>): Promise<OpResultFor<T>> {
-      structuredClone(op); // throws DataCloneError if a payload carries a non-cloneable game object
-      // Stamp the host's CURRENT boundary only when the caller supplied none.
-      // Never `??` over a supplied key — an explicit key, including a stale one,
-      // is the caller's statement of which round it composed against.
+      structuredClone(op); // Throws if a payload holds a non-cloneable game object.
+      // An explicit key, even a stale one, is the caller's statement of the round it composed against, so it is never overwritten.
       const needsStamp =
         SUBMISSION_OP_TYPES.has(op.type) && (op as { boundaryKey?: string }).boundaryKey === undefined;
-      // With its key stamped, the op is the `T` op the host takes.
       const stamped = (
         needsStamp
           ? { ...op, boundaryKey: flowBoundaryKey(host.flowState as BoundaryKeyState | null) }
           : op
       ) as OpOfType<T>;
       const result = await host.handleOp(seat, stamped);
-      // The host answers once the op is made; a test reads the table once the bots have replied too (#698).
       await host.settled();
       return result;
     },
@@ -255,7 +233,6 @@ export function createHeadlessSession<G extends Game = Game>(
       edit(runner.game as G);
       const result = await host.restoreEarlier(runner.getSnapshot());
       if (!result.success) throw new Error(`The arranged position could not be restored: ${result.error}`);
-      // The restore wakes the bots like a move does; a test reads the table after they replied.
       await host.settled();
     },
   };

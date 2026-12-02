@@ -1,17 +1,4 @@
-/**
- * Assertion helpers for tutorial DSL tests.
- *
- * Provides `assertTutorialCompletes`, following the same
- * throw-with-actionable-message style as the `assertions.ts` helpers.
- *
- * @module
- */
-
 import type { SimulateTutorialResult } from './simulate-tutorial.js';
-
-// ============================================
-// assertTutorialCompletes
-// ============================================
 
 /**
  * Assert that a tutorial run ended in the completed state.

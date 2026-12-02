@@ -1,5 +1,5 @@
 {
-  "revision": 609,
+  "revision": 610,
   "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4815,6 +4815,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Comment cut in src/cli: comments only, no behaviour change (#1894)"
+    },
+    {
+      "revision": 610,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Cut comments from src/session, src/runtime and src/testing source files; code unchanged (#1895)"
     }
   ]
 }

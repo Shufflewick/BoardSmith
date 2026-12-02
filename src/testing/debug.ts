@@ -1,20 +1,5 @@
-/**
- * Debug utilities for BoardSmith game development.
- *
- * These tools help diagnose issues with game state, actions, and flow.
- * Use during development to understand what's happening in your game.
- *
- * @module
- */
-
 import { Player, type Game, type GameElement, type ActionDebugInfo } from '../engine/index.js';
 
-/**
- * The "Selections:" lines of an action-availability failure: one line per
- * selection, marked passed or failed, with its choice count and note. Shared
- * by `TestGame.doAction` and `assertActionAvailable` so both failures read
- * the same. Returns an empty string for an action with no selections.
- */
 export function formatSelectionLines(debugInfo: ActionDebugInfo): string {
   return debugInfo.details.selections
     .map(s =>
@@ -66,7 +51,6 @@ export function toDebugString(game: Game, options: DebugStringOptions = {}): str
 
   const lines: string[] = [];
 
-  // Game header
   lines.push(`Game: ${game.constructor.name}`);
   if ((game as any).phase) {
     lines.push(`Phase: ${(game as any).phase}`);
@@ -74,25 +58,18 @@ export function toDebugString(game: Game, options: DebugStringOptions = {}): str
   if (game.currentPlayer) {
     lines.push(`Current Player: ${game.currentPlayer.name} (seat ${game.currentPlayer.seat})`);
   }
-  // Human-readable flow position (FLOW-01 locked decision: integrated into
-  // toDebugString() as the one source of truth all layers reuse). Reuses
-  // Game.getFlowDebugInfo() — never recomputes flow position here; degrades
-  // gracefully to "no active flow" when there is none.
   lines.push(`Flow position: ${game.getFlowDebugInfo().describe()}`);
   lines.push('');
 
-  // Players summary
   lines.push('Players:');
   for (const player of game.all(Player)) {
     const attrs: string[] = [];
     const playerAny = player as any;
 
-    // Common attributes
     if (typeof playerAny.score === 'number') attrs.push(`score=${playerAny.score}`);
     if (typeof playerAny.actionsRemaining === 'number') attrs.push(`actions=${playerAny.actionsRemaining}`);
     if (player.status !== 'active') attrs.push(player.status.toUpperCase());
 
-    // Count elements in player spaces
     const handCount = playerAny.hand?.all?.()?.length;
     const boardCount = playerAny.board?.all?.()?.length;
     if (handCount) attrs.push(`hand(${handCount})`);
@@ -102,7 +79,6 @@ export function toDebugString(game: Game, options: DebugStringOptions = {}): str
   }
   lines.push('');
 
-  // Element tree
   lines.push('Elements:');
   printElementTree(game, lines, 1, maxDepth);
 
@@ -129,7 +105,6 @@ function printElementTree(
 
     const attrs: string[] = [];
     const childAny = child as any;
-    // Common game element attributes
     if (typeof childAny.value !== 'undefined') attrs.push(`value=${childAny.value}`);
     if (typeof childAny.suit !== 'undefined') attrs.push(`suit=${childAny.suit}`);
     if (typeof childAny.rank !== 'undefined') attrs.push(`rank=${childAny.rank}`);
@@ -189,8 +164,6 @@ export function traceAction(
 ): ActionTraceResult {
   const subject = player ?? game.currentPlayer;
 
-  // A trace is always about a specific seat: conditions and selections are
-  // evaluated for a player, so without one there is nothing to report.
   if (!subject) {
     return {
       actionName,
@@ -204,10 +177,7 @@ export function traceAction(
     };
   }
 
-  // Delegates to the engine's own availability tracer rather than re-walking
-  // the action internals here. Two readers of the same private shape drift,
-  // and this one did: it read a `game.actions` property that does not exist,
-  // so every action of every real game traced as "not found".
+  // Uses the engine's tracer, since a second reader of the private action shape drifted and traced every action as not found.
   const info = game.debugActionAvailability(actionName, subject);
 
   const details: ActionTraceDetail[] = [{

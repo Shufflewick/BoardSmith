@@ -1,34 +1,3 @@
-/**
- * THE BACKEND, AND THE CAPABILITY SET IT RESOLVES TO.
- *
- * BoardSmith is one engine with two BACKENDS. A **table** holds its whole
- * element tree resident, snapshots per action, and keeps history; a **world**
- * keeps only named partitions resident and checkpoints what a command dirtied.
- * Same element tree, same action system, same shell -- different storage and
- * checkpoint policy, the way two storage engines sit under one database.
- *
- * What each backend can therefore PROMISE is this module. Before it, the
- * backend choice was the presence or absence of a `world` block and what that
- * implied was written nowhere, so every consumer re-derived it: the platform
- * projected `hasTable`, `asyncPlaySupported` and `supportsCampaigns` with three
- * separate manifest parsers, and each surface read whichever flag it happened
- * to know about. `boardsmith build` now resolves ONE object and stamps it into
- * `dist/manifest.json`, and every reader -- the shell, the CLI, the publishing
- * platform -- reads that object instead of the backend's NAME.
- *
- * ## Derived, not restated
- *
- * A capability an author can declare inconsistently with their own game is a
- * capability that will drift, and every member below is therefore derived from
- * the BACKEND plus the COMPILED game definition.
- *
- * `capabilityContradictions` is the other half of the same rule: where an
- * author must declare something, a declaration that contradicts the code is
- * refused by name rather than silently believed. It is what `boardsmith
- * validate` and `boardsmith build` both call, so the two cannot disagree about
- * what a legal bundle is.
- */
-
 import type { GameClass } from '../engine/index.js';
 import type { GameOptionDefinition } from '../types/protocol.js';
 import { valuesEqual } from '../engine/action/choice-matching.js';
@@ -163,30 +132,18 @@ export interface CapabilityInputs {
   };
 }
 
-/**
- * The most times `boardsmith build` or `validate` will construct a game to find
- * its timed steps. A game whose defaults already time a step needs no search;
- * past that, 256 still covers a six-seat range with five boolean options, at a
- * few milliseconds per construction, while ten booleans alone would need 1024.
- */
+// 256 covers six seats with five boolean options; ten booleans alone would need 1024.
 const MAX_FLOW_BUILDS = 256;
 
-/** A table this game can be built as: a seat count, and the options chosen away from their defaults. */
 export interface TableBuild {
   playerCount: number;
   choices: Record<string, unknown>;
 }
 
-/** A build whose compiled flow has a timed step, or one that reports watch time, and those steps' names. */
 interface TimedBuild extends TableBuild {
   steps: string[];
 }
 
-/**
- * The values a player can choose for an option other than its default. Number
- * and designer-only options have none here: a player never picks a
- * designer-only one, and a number has too many values to build each.
- */
 function nonDefaultValues(def: GameOptionDefinition): unknown[] {
   if (def.designerOnly) return [];
   if (def.type === 'boolean') return [!def.default];
@@ -194,7 +151,6 @@ function nonDefaultValues(def: GameOptionDefinition): unknown[] {
   return [];
 }
 
-/** Every set of non-default choices among the declared options, the all-defaults set first. */
 function optionChoiceSets(declared: Record<string, GameOptionDefinition>): Array<Record<string, unknown>> {
   let sets: Array<Record<string, unknown>> = [{}];
   for (const [name, def] of Object.entries(declared)) {
@@ -204,10 +160,6 @@ function optionChoiceSets(declared: Record<string, GameOptionDefinition>): Array
   return sets;
 }
 
-/**
- * The game built as `build`, its seats given `boardsmith.json`'s `colorPalette`
- * as a host gives them, so a build fails only where real play would (#1552).
- */
 export function constructBuild(
   definition: { gameClass: GameClass },
   colorPalette: unknown,
@@ -218,12 +170,6 @@ export function constructBuild(
   return constructGame(definition.gameClass, { ...options, ...paletteGameOptions(colorPalette, build.playerCount), playerCount: build.playerCount, seed });
 }
 
-/**
- * The timed steps of the flow this game builds at `playerCount` with `choices`,
- * and those that report watch time (none if it builds no flow). A constructor
- * that throws is rethrown naming the build, since the author may never have
- * played that combination.
- */
 function timedStepsOf(
   definition: CapabilityInputs['definition'],
   colorPalette: unknown,
@@ -240,20 +186,7 @@ function timedStepsOf(
   return timedStepNames(root ? [root] : []);
 }
 
-/**
- * THE FIRST TABLE OF THIS GAME WHOSE FLOW HAS A TIMED STEP, or, with `want`
- * `'watching'`, one that reports watch time (#1831), or why it cannot be
- * looked for.
- *
- * A game builds its flow in its constructor, so the only way to read the flow
- * is to construct the game, and a constructor may build a different flow for a
- * different seat count or game options (#812). So every seat count is built
- * with every combination of boolean and select options, the defaults first, and
- * the search stops at the first timed step, or for `'watching'` at the first
- * watching one, which only a declared `maxWatchSeconds` asks for. A table
- * without integer minPlayers/maxPlayers yields nothing here because
- * `capabilityContradictions` refuses it by name.
- */
+// A constructor may build a different flow per seat count or options, so every combination is built (#812).
 function findTimedBuild(
   definition: CapabilityInputs['definition'],
   colorPalette: unknown,
@@ -267,15 +200,8 @@ function findTimedBuild(
   return (cached.searches[want] ??= searchTimedBuild(definition, colorPalette, want));
 }
 
-/**
- * The first build with a timed step, the first with a step reporting watch
- * time, and why the search could not build every table. With `timed` found,
- * `refusal` means only that `watching` may be missing.
- */
 type TimedBuildSearch = { timed?: TimedBuild; watching?: TimedBuild; refusal?: string };
 
-// `boardsmith build` asks both `capabilityContradictions` and `resolveCapabilities`
-// about one compiled definition and palette, and each search constructs the game per seat count.
 const timedBuildSearches = new WeakMap<
   CapabilityInputs['definition'],
   { colorPalette: unknown; searches: Partial<Record<'timed' | 'watching', TimedBuildSearch>> }
@@ -286,7 +212,6 @@ function searchTimedBuild(
   colorPalette: unknown,
   want: 'timed' | 'watching',
 ): TimedBuildSearch {
-  // `tableContradictions` refuses a seat range that holds no seat count, by name.
   if (seatRangeProblem(definition) !== undefined) return {};
   const { builds, refusal } = tableBuilds(definition, 'to find every step declared timed: true');
   let timed: TimedBuild | undefined;
@@ -299,19 +224,15 @@ function searchTimedBuild(
   return { timed, refusal: timed === undefined ? untimedRefusal(refusal, builds.length) : refusal };
 }
 
-/** `build` naming `steps`, or undefined when there are none. */
 function buildWith(build: TableBuild, steps: string[]): TimedBuild | undefined {
   return steps.length > 0 ? { ...build, steps } : undefined;
 }
 
-/** Why a search that built fewer tables than the game has and found no timed step is not an answer. */
 function untimedRefusal(refusal: string | undefined, built: number): string | undefined {
-  // Only when the defaults were built at every seat count does timing one of them end the search.
   if (refusal === undefined || built === 0) return refusal;
   return `${refusal} If the game has timed steps, time a step with its default options, which ends the search at the first build.`;
 }
 
-/** Why this game's seat range holds no seat count to build it at, or undefined when it holds one. */
 function seatRangeProblem(definition: { minPlayers?: unknown; maxPlayers?: unknown }): string | undefined {
   const { minPlayers, maxPlayers } = definition;
   if (!Number.isInteger(minPlayers) || !Number.isInteger(maxPlayers)) {
@@ -333,17 +254,7 @@ function seatRangeProblem(definition: { minPlayers?: unknown; maxPlayers?: unkno
   return undefined;
 }
 
-/**
- * EVERY TABLE THIS GAME CAN BE BUILT AS, for a check that must build each (#812, #1303): each seat
- * count with each combination of its boolean and select options, the all-defaults set first. A
- * game builds its flow and its elements in its constructor, and may build them differently for a
- * different table, so a check that builds only one table misses the others.
- *
- * Past `MAX_FLOW_BUILDS` builds there is a `refusal`, saying what to change, and `builds` keeps only
- * the default options at each seat count, or nothing once the seat counts alone are too many.
- * `purpose` finishes "This game would have to be built N times ...". A seat range that holds no
- * seat count is refused with {@link seatRangeProblem}'s words.
- */
+// A game may build its flow and elements differently per table, so a check that builds one misses the others (#1303).
 export function tableBuilds(
   definition: { minPlayers?: unknown; maxPlayers?: unknown },
   purpose: string,
@@ -361,7 +272,6 @@ export function tableBuilds(
   return { builds: seats <= MAX_FLOW_BUILDS ? atEverySeat([{}]) : [], refusal };
 }
 
-/** Why a game with too many tables to build is not built at each, and what to change. */
 function tooManyBuildsRefusal(combinations: number, seats: number, purpose: string): string {
   return (
     `This game would have to be built ${combinations * seats} times ${purpose} ` +
@@ -372,7 +282,6 @@ function tooManyBuildsRefusal(combinations: number, seats: number, purpose: stri
   );
 }
 
-/** A table, for a message: its seat count and non-default choices. */
 export function describeBuild({ playerCount, choices }: TableBuild): string {
   const chosen = Object.entries(choices).map(([name, value]) => `${name}: ${JSON.stringify(value)}`);
   return `at ${playerCount} players with ` +
@@ -403,7 +312,6 @@ export function resolveCapabilities(inputs: CapabilityInputs): GameCapabilities 
   };
 }
 
-/** `timedSteps`, refusing to guess for a game too large to search (`capabilityContradictions` names it first). */
 function timedStepsResolved(backend: GameBackend, definition: CapabilityInputs['definition'], colorPalette: unknown): boolean {
   if (backend !== 'table') return false;
   const { timed, refusal } = findTimedBuild(definition, colorPalette);
@@ -411,10 +319,6 @@ function timedStepsResolved(backend: GameBackend, definition: CapabilityInputs['
   return timed !== undefined;
 }
 
-/**
- * A world's SEATS: the block that declares them, the number inside it, and the
- * table roster that must not be there beside it.
- */
 function worldSeatContradictions(definition: CapabilityInputs['definition']): string[] {
   const issues: string[] = [];
   const world = definition.world;
@@ -447,15 +351,7 @@ function worldSeatContradictions(definition: CapabilityInputs['definition']): st
   return issues;
 }
 
-/**
- * THE FIELDS A WORLD MUST NOT WRITE, each with the reason it says nothing.
- *
- * A field that says nothing is a field the next reader will believe, which is
- * why every one of these is refused rather than ignored. Persistence the
- * backend already ANSWERS (a world's partitions are the state that survives);
- * two are ROUND policy, and a world has no rounds; one is a bot, and a world
- * has no turn to take it.
- */
+// A field that says nothing would be believed by the next reader, so each is refused rather than ignored.
 function worldFieldContradictions(
   definition: CapabilityInputs['definition'],
   declared: CapabilityInputs['declared'],
@@ -487,7 +383,6 @@ function worldFieldContradictions(
   return refusals.filter((refusal) => refusal.present).map((refusal) => refusal.message);
 }
 
-/** Everything a TABLE-backed bundle can get wrong. */
 function tableContradictions(definition: CapabilityInputs['definition']): string[] {
   const issues: string[] = [];
 
@@ -505,15 +400,7 @@ function tableContradictions(definition: CapabilityInputs['definition']): string
   return issues;
 }
 
-/**
- * A step that closes on a clock needs the action that closes it.
- *
- * The engine only STATES a step's window; the host closes the step when it
- * elapses by submitting `idleAction` for every seat still due. Without one the
- * host has nothing to submit, and the window is a number nobody can enforce. A
- * bot is not an alternative: the seat's player is present and slow, not absent,
- * so the host never hands a timed-out seat to a bot.
- */
+// The host closes a timed step by submitting idleAction; a bot is no substitute, as the player is present, just slow.
 function timedStepContradictions(
   definition: CapabilityInputs['definition'],
   declared: CapabilityInputs['declared'],
@@ -533,14 +420,7 @@ function timedStepContradictions(
   ];
 }
 
-/**
- * Watch time and its cap come together (#1831). The host adds at most
- * `maxWatchSeconds` of a step's watch time to its turn, so a step that reports
- * watch time with no cap would get none, and a cap with no such step says
- * something about the game that is not true. Without a cap only the first
- * timed table is read for a watching step, so the timed search stays as short
- * as before; with one, every table is built until a watching step turns up.
- */
+// The host adds at most maxWatchSeconds of watch time, so watch time without a cap gets none (#1831).
 function watchTimeContradictions(
   definition: CapabilityInputs['definition'],
   declared: CapabilityInputs['declared'],
