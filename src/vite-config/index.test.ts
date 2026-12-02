@@ -146,7 +146,6 @@ describe('defineGameViteConfig', () => {
     ["import { playGame } from 'boardsmith/sim';", 'playGame from boardsmith/sim'],
     ["import { createBot, searchCopyForSeat } from 'boardsmith/bot';", 'createBot from boardsmith/bot'],
     ["import { MCTSBot } from 'boardsmith/bot';", 'MCTSBot from boardsmith/bot'],
-    ["import { benchmarkBot, WeightEvolver } from 'boardsmith/bot-trainer';", 'benchmarkBot and WeightEvolver from boardsmith/bot-trainer'],
   ])('names the sim tool a plain test file uses: %s (#1494)', (code, named) => {
     expect(refusal(code, '/p/game/tests/x.spec.ts')).toContain(`tests/x.spec.ts uses ${named}, which plays whole games.`);
     expect(refusal(code, '/p/game/tests/x.spec.ts')).toContain('rename it to tests/x.sim.spec.ts');

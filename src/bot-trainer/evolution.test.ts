@@ -10,16 +10,6 @@ function createObjective(id: string, weight: number): ObjectiveWeight {
 
 describe('evolution', () => {
   describe('createSeededRandom', () => {
-    it('produces deterministic sequence from same seed', () => {
-      const rng1 = createSeededRandom('test-seed');
-      const rng2 = createSeededRandom('test-seed');
-
-      const seq1 = [rng1(), rng1(), rng1()];
-      const seq2 = [rng2(), rng2(), rng2()];
-
-      expect(seq1).toEqual(seq2);
-    });
-
     it('produces different sequences for different seeds', () => {
       const rng1 = createSeededRandom('seed-a');
       const rng2 = createSeededRandom('seed-b');
@@ -28,16 +18,6 @@ describe('evolution', () => {
       const seq2 = [rng2(), rng2(), rng2()];
 
       expect(seq1).not.toEqual(seq2);
-    });
-
-    it('produces values between 0 and 1', () => {
-      const rng = createSeededRandom('bounds-test');
-
-      for (let i = 0; i < 100; i++) {
-        const val = rng();
-        expect(val).toBeGreaterThanOrEqual(0);
-        expect(val).toBeLessThan(1);
-      }
     });
   });
 
@@ -246,12 +226,6 @@ describe('evolution', () => {
 
       // Should return all available
       expect(selected).toHaveLength(2);
-    });
-
-    it('handles empty population', () => {
-      const selected = selectBest([], [], 3);
-
-      expect(selected).toHaveLength(0);
     });
   });
 

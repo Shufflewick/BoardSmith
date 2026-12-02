@@ -75,9 +75,9 @@ const won = (win: boolean): GameOutcome => ({ wins: win ? 1 : 0, losses: win ? 0
 
 const run = (
   population: ObjectiveWeight[][],
-  options?: { workerCount?: number },
+  workerCount?: number,
   onProgress?: (completed: number, total: number) => void,
-) => runParallelBenchmarks('/game.js', 'test', population.map((weights) => ({ weights, config })), options, onProgress);
+) => runParallelBenchmarks('/game.js', 'test', population.map((weights) => ({ weights, config })), workerCount, onProgress);
 
 /**
  * The fake workers answer in microtasks, so the run has settled by the next
@@ -121,7 +121,7 @@ describe('runParallelBenchmarks', () => {
   });
 
   it('indexes each result by its weight set, not by arrival order', async () => {
-    expect(await run([objectives(3), objectives(1), objectives(2)], { workerCount: 3 })).toEqual([0.3, 0.1, 0.2]);
+    expect(await run([objectives(3), objectives(1), objectives(2)], 3)).toEqual([0.3, 0.1, 0.2]);
   });
 
   it('mixes scored and empty weight sets correctly', async () => {
@@ -141,7 +141,7 @@ describe('runParallelBenchmarks', () => {
   });
 
   it('passes the game module, type, weights and config, with the one game to play, through to the worker', async () => {
-    await run([objectives(1)], { workerCount: 1 });
+    await run([objectives(1)], 1);
     expect(createdWorkers[0].received[0]).toMatchObject({
       gameModulePath: '/game.js',
       gameType: 'test',
@@ -155,30 +155,30 @@ describe('runParallelBenchmarks', () => {
     await runParallelBenchmarks('/game.js', 'test', [
       { weights: objectives(1), config: seeded('a') },
       { weights: objectives(1), config: seeded('b') },
-    ], { workerCount: 1 });
+    ], 1);
     expect(createdWorkers[0].received.map((request) => request.config)).toEqual([
       { ...seeded('a'), game: 0 }, { ...seeded('a'), game: 1 }, { ...seeded('b'), game: 0 }, { ...seeded('b'), game: 1 },
     ]);
   });
 
   it('honours an explicit worker count', async () => {
-    await run([objectives(1), objectives(2), objectives(3), objectives(4)], { workerCount: 2 });
+    await run([objectives(1), objectives(2), objectives(3), objectives(4)], 2);
     expect(createdWorkers).toHaveLength(2);
   });
 
   it("shares one weight set's games across the whole pool (#1307)", async () => {
-    await run([objectives(5)], { workerCount: 4 });
+    await run([objectives(5)], 4);
     expect(createdWorkers).toHaveLength(4);
     expect(createdWorkers.every((worker) => worker.received.length > 0)).toBe(true);
   });
 
   it('never starts more workers than there are games', async () => {
-    await runParallelBenchmarks('/game.js', 'test', [{ weights: objectives(1), config: { ...config, gameCount: 1 } }], { workerCount: 8 });
+    await runParallelBenchmarks('/game.js', 'test', [{ weights: objectives(1), config: { ...config, gameCount: 1 } }], 8);
     expect(createdWorkers).toHaveLength(1);
   });
 
   it('starts at least one worker even when asked for none', async () => {
-    await run([objectives(1)], { workerCount: 0 });
+    await run([objectives(1)], 0);
     expect(createdWorkers).toHaveLength(1);
   });
 
@@ -188,13 +188,13 @@ describe('runParallelBenchmarks', () => {
   });
 
   it('terminates every worker once the run finishes', async () => {
-    await run([objectives(1), objectives(2)], { workerCount: 2 });
+    await run([objectives(1), objectives(2)], 2);
     expect(terminated).toBe(2);
   });
 
   it('reports progress once per game played, ending at the total (#1307)', async () => {
     const progress: Array<[number, number]> = [];
-    await run([objectives(1), objectives(2)], { workerCount: 1 }, (completed, total) => progress.push([completed, total]));
+    await run([objectives(1), objectives(2)], 1, (completed, total) => progress.push([completed, total]));
     expect(progress).toEqual(Array.from({ length: 20 }, (_, i) => [i + 1, 20]));
   });
 
@@ -203,7 +203,7 @@ describe('runParallelBenchmarks', () => {
       ? { error: 'benchmark blew up' }
       : won(true);
     const outcome = await settledBeforeNextMacrotask(
-      run([objectives(1), objectives(2), objectives(3)], { workerCount: 3 }),
+      run([objectives(1), objectives(2), objectives(3)], 3),
     );
     expect(outcome).toBeInstanceOf(Error);
     expect((outcome as Error).message).toBe(
@@ -215,7 +215,7 @@ describe('runParallelBenchmarks', () => {
   it('rejects instead of hanging when a worker exits without an error event', async () => {
     behaviour = (request) => request.weights[0].weight === 1 && request.config.game === 0 ? 'exit' : won(true);
     const outcome = await settledBeforeNextMacrotask(
-      run([objectives(1), objectives(2)], { workerCount: 2 }),
+      run([objectives(1), objectives(2)], 2),
     );
     expect(outcome).toBeInstanceOf(Error);
     expect((outcome as Error).message).toBe(
@@ -235,19 +235,19 @@ describe('runParallelBenchmarks', () => {
       return fair(request);
     };
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(await run([objectives(1), objectives(2)], { workerCount: 2 })).toEqual([0.1, 0.2]);
+    expect(await run([objectives(1), objectives(2)], 2)).toEqual([0.1, 0.2]);
   });
 
   it('rejects with an actionable error when every worker crashes', async () => {
     behaviour = () => 'crash';
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    await expect(run([objectives(1)], { workerCount: 1 }))
+    await expect(run([objectives(1)], 1))
       .rejects.toThrow('All benchmark workers crashed');
   });
 
   it('completes a population larger than the pool by reusing workers', async () => {
     const population = Array.from({ length: 7 }, (_, i) => objectives(i + 1));
-    const result = await run(population, { workerCount: 2 });
+    const result = await run(population, 2);
     expect(result).toEqual([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]);
     expect(createdWorkers).toHaveLength(2);
   });

@@ -7,7 +7,7 @@ import type { TrainingBundle } from './types.js';
  * loads it before any benchmark runs, and each worker loads it again.
  */
 export async function loadTrainingBundle(path: string): Promise<TrainingBundle> {
-  const bundle = (await import(path.startsWith('file://') ? path : pathToFileURL(path).href)) as Partial<TrainingBundle>;
+  const bundle = (await import(pathToFileURL(path).href)) as Partial<TrainingBundle>;
   if (
     !bundle.gameDefinition?.gameClass ||
     typeof bundle.benchmarkBot !== 'function' ||
@@ -15,8 +15,8 @@ export async function loadTrainingBundle(path: string): Promise<TrainingBundle> 
   ) {
     throw new Error(
       `${path} must export the game's gameDefinition, benchmarkBot and weightedBot, built into one module ` +
-        "so the bot plays on the game's own engine. Add `export { benchmarkBot, weightedBot } from " +
-        "'boardsmith/bot-trainer';` to the entry it is built from.",
+        "so the bot plays on the game's own engine. `boardsmith evolve-bot-weights` builds it that way, " +
+        'so this is a BoardSmith bug: report it with the command you ran.',
     );
   }
   return bundle as TrainingBundle;

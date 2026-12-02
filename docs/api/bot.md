@@ -247,5 +247,5 @@ The bot automatically handles:
 ## See Also
 
 - [Bot System Guide](../bot-system.md) - Detailed bot system documentation
-- [boardsmith/bot-trainer](./bot-trainer.md) - Train and improve bot weights
+- [Tuning objective weights](../bot-system.md#tuning-objective-weights) - Evolve the weights with `boardsmith evolve-bot-weights`
 - [boardsmith/session](./session.md) - Bot seats on the session host

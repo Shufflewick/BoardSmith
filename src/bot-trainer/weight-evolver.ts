@@ -1,8 +1,7 @@
 /**
  * WeightEvolver - Focused class for evolving bot weights on existing objectives.
- * This is the streamlined replacement for auto-discovery training.
  */
-import type { ObjectiveWeight, TrainingProgress } from './types.js';
+import type { ObjectiveWeight } from './types.js';
 import { loadTrainingBundle } from './training-bundle.js';
 import { runParallelBenchmarks, type BenchmarkJob } from './parallel-benchmark.js';
 import { createSeededRandom, mintSeed } from '../utils/random.js';
@@ -20,8 +19,6 @@ export interface WeightEvolverConfig {
   evolutionLambda?: number;
   /** Number of parents to select (default: 5) */
   evolutionMu?: number;
-  /** Initial mutation strength, as a fraction of each weight's size (default: 0.2) */
-  evolutionSigma?: number;
   /** Games per benchmark evaluation (default: 50) */
   evolutionBenchmarkGames?: number;
   /** MCTS iterations for benchmarking (default: 100) */
@@ -37,8 +34,8 @@ export interface WeightEvolverConfig {
    * clock-bounded.
    */
   seed?: string;
-  /** Progress callback */
-  onProgress?: (progress: TrainingProgress) => void;
+  /** Receives a status line as the evolution goes */
+  onProgress?: (message: string) => void;
 }
 
 /**
@@ -77,6 +74,8 @@ export interface WeightConfirmation {
 const CONFIRMATION_GAMES = 400;
 /** One-sided 95% critical value of the standard normal. */
 const Z_95 = 1.645;
+/** Initial mutation strength, as a fraction of each weight's size; it shrinks by 10% each generation. */
+const INITIAL_SIGMA = 0.2;
 
 /**
  * Whether the pick's win rate beats the original's by more than chance explains:
@@ -99,7 +98,6 @@ export const EVOLUTION_DEFAULTS: Readonly<Defaulted> = {
   evolutionGenerations: 5,
   evolutionLambda: 20,
   evolutionMu: 5,
-  evolutionSigma: 0.2,
   evolutionBenchmarkGames: 50,
   benchmarkMCTSIterations: 100,
   maxActionsPerGame: 1000,
@@ -144,10 +142,6 @@ export class WeightEvolver {
    * @returns Evolution result with optimized objectives and fitness
    */
   async evolve(objectives: ObjectiveWeight[]): Promise<WeightEvolutionResult> {
-    if (objectives.length === 0) {
-      throw new Error('No objectives provided for evolution');
-    }
-
     // Every weight must name one of the game's objectives. Checked here, in
     // this process, so a bad weight fails before any worker starts.
     const bundle = await loadTrainingBundle(this.gameModulePath);
@@ -155,27 +149,19 @@ export class WeightEvolver {
     bundle.weightedBot(gameClass, this.gameType, bot, objectives);
 
     // Benchmark initial objectives to get baseline
-    this.config.onProgress?.({
-      iteration: 0,
-      totalIterations: this.config.evolutionGenerations,
-      gamesCompleted: 0,
-      totalGames: this.config.evolutionBenchmarkGames,
-      bestWinRate: 0,
-      objectiveCount: objectives.length,
-      message: 'Benchmarking initial objectives...',
-    });
+    this.config.onProgress?.('Benchmarking initial objectives...');
 
     const initialFitnesses = await runParallelBenchmarks(
       this.gameModulePath,
       this.gameType,
       [{ weights: objectives, config: this.benchmarkConfig('initial', this.config.evolutionBenchmarkGames) }],
-      { workerCount: this.config.workerCount }
+      this.config.workerCount,
     );
 
     const initialFitness = initialFitnesses[0];
 
     const search = await this.runEvolution(objectives, initialFitness);
-    return { ...(await this.confirm(objectives, search)), bestFitness: search.bestFitness, initialFitness };
+    return { ...(await this.confirm(objectives, search.objectives)), bestFitness: search.bestFitness, initialFitness };
   }
 
   /**
@@ -185,20 +171,11 @@ export class WeightEvolver {
    */
   private async confirm(
     original: ObjectiveWeight[],
-    { objectives: candidate, bestFitness }: { objectives: ObjectiveWeight[]; bestFitness: number },
+    candidate: ObjectiveWeight[],
   ): Promise<{ objectives: ObjectiveWeight[]; confirmation?: WeightConfirmation }> {
     if (candidate === original) return { objectives: original };
-    const generations = this.config.evolutionGenerations;
-    const progress = (gamesCompleted: number, totalGames: number) =>
-      this.config.onProgress?.({
-        iteration: generations,
-        totalIterations: generations,
-        gamesCompleted,
-        totalGames,
-        bestWinRate: bestFitness,
-        objectiveCount: candidate.length,
-        message: `Confirming the best weights against the original on ${CONFIRMATION_GAMES} fresh games each...`,
-      });
+    const progress = (completed: number, total: number) =>
+      this.config.onProgress?.(`Confirming the best weights against the original: played ${completed}/${total} games`);
     progress(0, 2 * CONFIRMATION_GAMES);
     // Both sets play the same games.
     const config = this.benchmarkConfig('confirm', CONFIRMATION_GAMES);
@@ -206,7 +183,7 @@ export class WeightEvolver {
       this.gameModulePath,
       this.gameType,
       [{ weights: original, config }, { weights: candidate, config }],
-      { workerCount: this.config.workerCount },
+      this.config.workerCount,
       progress,
     );
     const accepted = confirmsImprovement(originalWinRate, candidateWinRate, CONFIRMATION_GAMES);
@@ -224,7 +201,7 @@ export class WeightEvolver {
     initialFitness: number
   ): Promise<{ objectives: ObjectiveWeight[]; bestFitness: number }> {
     const { evolutionGenerations: generations, evolutionMu: mu, evolutionLambda: lambda } = this.config;
-    let sigma = this.config.evolutionSigma;
+    let sigma = INITIAL_SIGMA;
 
     // Initialize parent population with slight variations
     const rng = createSeededRandom(`${this.evolutionSeed}-init`);
@@ -239,15 +216,7 @@ export class WeightEvolver {
     let bestFitness = initialFitness;
 
     for (let gen = 1; gen <= generations; gen++) {
-      this.config.onProgress?.({
-        iteration: gen,
-        totalIterations: generations,
-        gamesCompleted: 0,
-        totalGames: lambda,
-        bestWinRate: bestFitness,
-        objectiveCount: bestObjectives.length,
-        message: `Evolution ${gen}/${generations}: Generating ${lambda} offspring...`,
-      });
+      this.config.onProgress?.(`Evolution ${gen}/${generations}: Generating ${lambda} offspring...`);
 
       // Generate offspring
       const genRng = createSeededRandom(`${this.evolutionSeed}-gen-${gen}`);
@@ -256,35 +225,16 @@ export class WeightEvolver {
       // Combine parents + offspring
       const population = [...parents, ...offspring];
       const config = this.benchmarkConfig(`gen-${gen}`, this.config.evolutionBenchmarkGames);
-      const games = population.length * config.gameCount;
 
-      this.config.onProgress?.({
-        iteration: gen,
-        totalIterations: generations,
-        gamesCompleted: 0,
-        totalGames: games,
-        bestWinRate: bestFitness,
-        objectiveCount: bestObjectives.length,
-        message: `Evolution ${gen}/${generations}: Evaluating ${population.length} candidates...`,
-      });
+      this.config.onProgress?.(`Evolution ${gen}/${generations}: Evaluating ${population.length} candidates...`);
 
       // Evaluate all candidates in parallel
       const fitnesses = await runParallelBenchmarks(
         this.gameModulePath,
         this.gameType,
         population.map((weights) => ({ weights, config })),
-        { workerCount: this.config.workerCount },
-        (completed, total) => {
-          this.config.onProgress?.({
-            iteration: gen,
-            totalIterations: generations,
-            gamesCompleted: completed,
-            totalGames: total,
-            bestWinRate: bestFitness,
-            objectiveCount: bestObjectives.length,
-            message: `Evolution ${gen}/${generations}: Played ${completed}/${total} games`,
-          });
-        }
+        this.config.workerCount,
+        (completed, total) => this.config.onProgress?.(`Evolution ${gen}/${generations}: Played ${completed}/${total} games`),
       );
 
       // Find best from this generation
@@ -301,15 +251,7 @@ export class WeightEvolver {
       // Decay sigma for finer search
       sigma *= 0.9;
 
-      this.config.onProgress?.({
-        iteration: gen,
-        totalIterations: generations,
-        gamesCompleted: games,
-        totalGames: games,
-        bestWinRate: bestFitness,
-        objectiveCount: bestObjectives.length,
-        message: `Evolution ${gen}/${generations}: Best fitness ${(bestFitness * 100).toFixed(1)}%`,
-      });
+      this.config.onProgress?.(`Evolution ${gen}/${generations}: Best fitness ${(bestFitness * 100).toFixed(1)}%`);
     }
 
     return { objectives: bestObjectives, bestFitness };

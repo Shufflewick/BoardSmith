@@ -13,29 +13,9 @@ export interface ObjectiveWeight {
 }
 
 /**
- * Weight evolution progress update
- */
-export interface TrainingProgress {
-  /** Current generation (1-indexed; 0 while the starting weights are benchmarked) */
-  iteration: number;
-  /** Total generations */
-  totalIterations: number;
-  /** How much of the current step is done, in the units `message` names (games or candidates) */
-  gamesCompleted: number;
-  /** How much the current step has to do, in the same units */
-  totalGames: number;
-  /** Current best win rate */
-  bestWinRate: number;
-  /** Number of objectives whose weights are being evolved */
-  objectiveCount: number;
-  /** Status message */
-  message: string;
-}
-
-/**
  * A game's rules module built together with this trainer's benchmark (#697):
- * its entry exports the game's `gameDefinition` beside
- * `export { benchmarkBot, weightedBot } from 'boardsmith/bot-trainer';`. Built
+ * `boardsmith evolve-bot-weights` builds an entry that exports the game's
+ * `gameDefinition` beside `benchmarkBot` and `weightedBot` from `benchmark.ts`. Built
  * as one module, the bot and the game's elements share one copy of the
  * engine; driven from a separate copy, the bot does not recognise the game's
  * own errors (such as a read of an attribute its seat cannot see) and every

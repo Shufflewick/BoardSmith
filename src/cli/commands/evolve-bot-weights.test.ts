@@ -36,8 +36,8 @@ const evolverCalls: EvolverCall[] = [];
 /** What the next evolution's confirmation reports. */
 let nextConfirmation: { games: number; originalWinRate: number; candidateWinRate: number; accepted: boolean };
 
-vi.mock('../../bot-trainer/index.js', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../bot-trainer/index.js')>();
+vi.mock('../../bot-trainer/weight-evolver.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../bot-trainer/weight-evolver.js')>();
   class RecordingEvolver {
     constructor(
       private readonly modulePath: string,

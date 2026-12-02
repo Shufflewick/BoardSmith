@@ -110,10 +110,6 @@ export function selectBest(
   fitnesses: number[],
   mu: number
 ): ObjectiveWeight[][] {
-  if (population.length === 0) {
-    return [];
-  }
-
   // Pair population with fitnesses
   const paired = population.map((individual, i) => ({
     individual,

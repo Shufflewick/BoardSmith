@@ -78,10 +78,6 @@
       "types": "./src/bot/index.ts",
       "import": "./src/bot/index.ts"
     },
-    "./bot-trainer": {
-      "types": "./src/bot-trainer/index.ts",
-      "import": "./src/bot-trainer/index.ts"
-    },
     "./client": {
       "types": "./src/client/index.ts",
       "import": "./src/client/index.ts"

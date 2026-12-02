@@ -5,7 +5,7 @@
  * the generation count, and that the best candidate ever seen is what comes out.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ObjectiveWeight, TrainingProgress } from './types.js';
+import type { ObjectiveWeight } from './types.js';
 // Type imports are erased; this links the test to the file for verify's related-tests check.
 import './types.js';
 import type { WeightEvolverConfig } from './weight-evolver.js';
@@ -24,7 +24,7 @@ let fitnessOf: (objectives: ObjectiveWeight[], config?: BenchmarkConfig) => numb
 const benchmarkCalls: ObjectiveWeight[][][] = [];
 
 vi.mock('./parallel-benchmark.js', () => ({
-  runParallelBenchmarks: vi.fn(async (_path: string, _type: string, jobs: BenchmarkJob[], _options: unknown, onProgress?: (completed: number, total: number) => void) => {
+  runParallelBenchmarks: vi.fn(async (_path: string, _type: string, jobs: BenchmarkJob[], _workerCount: unknown, onProgress?: (completed: number, total: number) => void) => {
     benchmarkCalls.push(jobs.map((job) => job.weights));
     const games = jobs.reduce((sum, job) => sum + job.config.gameCount, 0);
     onProgress?.(games, games);
@@ -99,10 +99,6 @@ beforeEach(() => {
 });
 
 describe('WeightEvolver.evolve', () => {
-  it('refuses an empty objective list with an actionable error', async () => {
-    await expect(evolver().evolve([])).rejects.toThrow('No objectives provided for evolution');
-  });
-
   it('refuses, in this process and before benchmarking, a bundle built without the benchmark (#697)', async () => {
     const dir = tempTree('bs-weight-evolver-697-');
     const bundlePath = join(dir, 'rules.mjs');
@@ -212,18 +208,23 @@ describe('WeightEvolver.evolve', () => {
   });
 
   it('reports progress from setup through the final generation', async () => {
-    const progress: TrainingProgress[] = [];
-    await evolver({ evolutionGenerations: 2, onProgress: (p) => progress.push(p) })
+    const progress: string[] = [];
+    await evolver({ evolutionGenerations: 2, onProgress: (message) => progress.push(message) })
       .evolve(objectives(5));
-    expect(progress[0].message).toContain('Benchmarking initial');
-    expect(progress.at(-1)!.iteration).toBe(2);
-    expect(progress.at(-1)!.totalIterations).toBe(2);
+    expect(progress[0]).toContain('Benchmarking initial');
+    expect(progress.at(-1)).toBe('Evolution 2/2: Best fitness 50.0%');
   });
 
   it('reports a non-decreasing best win rate as it goes', async () => {
     const rates: number[] = [];
     fitnessOf = (individual) => Math.min(1, Math.abs(totalWeight(individual)) / 20);
-    await evolver({ onProgress: (p) => rates.push(p.bestWinRate) }).evolve(objectives(5));
+    await evolver({
+      onProgress: (message) => {
+        const best = /Best fitness ([\d.]+)%/.exec(message);
+        if (best) rates.push(Number(best[1]));
+      },
+    }).evolve(objectives(5));
+    expect(rates).toHaveLength(2);
     expect(rates).toEqual([...rates].sort((a, b) => a - b));
   });
 
@@ -240,15 +241,15 @@ describe('WeightEvolver.evolve', () => {
   });
 
   it('uses the default for a setting passed as undefined (#1307)', async () => {
-    const progress: TrainingProgress[] = [];
+    const progress: string[] = [];
     await evolver({
       evolutionGenerations: undefined, evolutionBenchmarkGames: undefined, benchmarkMCTSIterations: undefined,
-      maxActionsPerGame: undefined, evolutionSigma: undefined, evolutionMu: undefined, evolutionLambda: undefined,
-      onProgress: (p) => progress.push(p),
+      maxActionsPerGame: undefined, evolutionMu: undefined, evolutionLambda: undefined,
+      onProgress: (message) => progress.push(message),
     }).evolve(objectives(5));
     expect(benchmarkConfigs()[0]).toEqual([expect.objectContaining({ gameCount: 50, mctsIterations: 100, maxActions: 1000 })]);
     expect(benchmarkConfigs()[1]).toHaveLength(25);
-    expect(progress.at(-1)!.totalIterations).toBe(5);
+    expect(progress.at(-1)).toMatch(/^Evolution 5\/5: /);
     expect(benchmarkCalls[1].flat().every((o) => Number.isFinite(o.weight))).toBe(true);
   });
 
@@ -335,30 +336,31 @@ describe('WeightEvolver confirms the search pick on fresh games before keeping i
     fitnessOf = noisy((individual) => (isOriginal(individual) ? 0.5 : 0.7));
     await evolver({ seed: 'fresh', benchmarkMCTSIterations: 7, maxActionsPerGame: 9, workerCount: 16 }).evolve(original);
     const [confirm, ...search] = benchmarkConfigs().reverse();
-    const [, , jobs, options] = vi.mocked(runParallelBenchmarks).mock.calls.at(-1)!;
+    const [, , jobs, workerCount] = vi.mocked(runParallelBenchmarks).mock.calls.at(-1)!;
 
     expect(jobs.map((job) => job.weights === original)).toEqual([true, false]);
     expect(confirm).toEqual([0, 1].map(() => ({ gameCount: 400, mctsIterations: 7, maxActions: 9, seed: 'fresh-confirm', reproducible: true })));
-    expect(options).toEqual({ workerCount: 16 });
+    expect(workerCount).toBe(16);
     expect(search.flat().some((c) => c.seed!.includes('confirm'))).toBe(false);
   });
 
   it('reports the confirmation in games, ending with all 800 played (#1307)', async () => {
     fitnessOf = noisy((individual) => (isOriginal(individual) ? 0.5 : 0.7));
-    const progress: TrainingProgress[] = [];
-    await evolver({ seed: 'stronger', ...defaultSearch, onProgress: (p) => progress.push(p) }).evolve(original);
-    const confirming = progress.filter((p) => p.message.startsWith('Confirming'));
+    const progress: string[] = [];
+    await evolver({ seed: 'stronger', ...defaultSearch, onProgress: (message) => progress.push(message) }).evolve(original);
 
-    expect(confirming.map((p) => [p.gamesCompleted, p.totalGames])).toEqual([[0, 800], [800, 800]]);
+    expect(progress.filter((message) => message.startsWith('Confirming'))).toEqual([
+      'Confirming the best weights against the original: played 0/800 games',
+      'Confirming the best weights against the original: played 800/800 games',
+    ]);
   });
 
   it('reports each generation in games played, not candidates (#1307)', async () => {
-    const progress: TrainingProgress[] = [];
-    await evolver({ evolutionGenerations: 1, onProgress: (p) => progress.push(p) }).evolve(objectives(5));
-    // 2 parents and 3 offspring, 4 games each.
-    const generation = progress.filter((p) => p.iteration === 1 && !p.message.includes('Generating'));
+    const progress: string[] = [];
+    await evolver({ evolutionGenerations: 1, onProgress: (message) => progress.push(message) }).evolve(objectives(5));
 
-    expect(generation.map((p) => [p.gamesCompleted, p.totalGames])).toEqual([[0, 20], [20, 20], [20, 20]]);
+    // 2 parents and 3 offspring, 4 games each.
+    expect(progress.filter((message) => message.includes('games'))).toEqual(['Evolution 1/1: Played 20/20 games']);
   });
 
   it('confirms nothing when the search kept the original', async () => {

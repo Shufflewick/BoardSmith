@@ -38,7 +38,6 @@ export default defineConfig({
       '@boardsmith/engine': resolve(__dirname, 'src/engine/index.ts'),
       '@boardsmith/runtime': resolve(__dirname, 'src/runtime/index.ts'),
       '@boardsmith/bot': resolve(__dirname, 'src/bot/index.ts'),
-      '@boardsmith/bot-trainer': resolve(__dirname, 'src/bot-trainer/index.ts'),
       '@boardsmith/session': resolve(__dirname, 'src/session/index.ts'),
       '@boardsmith/ui': resolve(__dirname, 'src/ui/index.ts'),
       '@boardsmith/testing': resolve(__dirname, 'src/testing/index.ts'),

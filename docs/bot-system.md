@@ -489,6 +489,73 @@ A fail at a small `--games` can be noise: more games narrow the interval. A
 bot that still fails needs better hooks (objectives, a playout policy, or a
 `determinize` sampler in a game with hidden information).
 
+## Tuning objective weights
+
+`boardsmith evolve-bot-weights` tunes the weights of the objectives the game's
+bot already plays with, `gameDefinition.bot.objectives`. Run it from the game
+project:
+
+```bash
+npx boardsmith evolve-bot-weights --generations 5 --population 20
+```
+
+It bundles the rules from source, together with the benchmark, into a fresh
+`.boardsmith/evolve-bot-weights-tmp-<run>/` (removed when it ends), reads the
+weights of the objectives in the rules directory's `bot.ts`, evolves them with a
+µ+λ strategy by benchmarking the game's own bot in worker threads, and writes
+the new weights back into that `bot.ts` only if they are confirmed stronger (see
+below). Each candidate is played with the game's objectives function, its
+checkers unchanged and only the weights replaced by id. The command refuses a
+game whose `gameDefinition` has no `bot.objectives`, a weight not written as a
+number, an id two objectives share, and a weight whose id the objectives
+function does not return, before any game is played. Every other byte of
+`bot.ts` is kept.
+
+### How weights are nudged
+
+Each mutation nudges every weight by a random amount in proportion to its own
+size, so a weight of 50 and a weight of 2 each move by about the same fraction
+(#1029). Only the ratios between weights matter to the bot, so a fixed nudge
+would barely move the large weights and swamp the small ones. A weight below 1,
+including one an earlier run wrote back with a decimal such as 0.3, is
+deliberately nudged by a fixed amount instead of in proportion, so that a zero
+weight can still move.
+
+The nudge starts at 20% of the weight. The first parents are nudged by half of
+it, and it shrinks by 10% each generation for a finer search.
+
+### Confirming an improvement
+
+The search scores about 125 candidates on 50 games each and picks the highest.
+Scores that noisy make the highest one lucky: when no candidate is stronger
+than the original, the best still scores around 68% against the original's
+50% (#870). So before keeping the pick, the command plays it and the original
+again, on 400 new games each that the search never played, the same games for
+both. Like every benchmark, they are shared out across the worker pool one game
+at a time (#1307), and a seeded run plays the same games on any machine. The
+pick is kept only if it wins a one-sided two-proportion test at 5%: a pick no
+stronger than the original is kept at most about 1 run in 20, and a pick 10
+points stronger is kept about 88% of the time (15 points: about 99%).
+Otherwise `bot.ts` is left as it was. A kept pick's weights are written to
+`bot.ts` exactly as measured, unrounded. The reported improvement is the
+confirmation's, not the search score.
+
+### Reproducible runs
+
+By default each run draws a fresh seed for mutation and for the benchmark
+games, so every run and every generation plays new games, and every bot search
+is unseeded and cut off by the clock. Two runs with the same settings therefore
+give different weights. Pass `--seed` for a run you can repeat (#699):
+
+```bash
+npx boardsmith evolve-bot-weights --generations 5 --population 20 --seed tuning-1
+```
+
+The seed drives mutation and selection, every benchmark game and every move's
+search. Each search runs exactly its `--mcts` iterations with no time limit, so
+the same seed and settings give the same weights move for move, on any number
+of workers.
+
 ## Limitations
 
 - **No learning**: The bot doesn't learn from past games. Each game starts fresh.

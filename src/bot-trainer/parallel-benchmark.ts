@@ -16,14 +16,6 @@ import type {
 } from './benchmark-worker.js';
 
 /**
- * Options for parallel benchmark evaluation
- */
-export interface ParallelBenchmarkOptions {
-  /** Number of worker threads (default: os.cpus().length - 1) */
-  workerCount?: number;
-}
-
-/**
  * How to start a benchmark worker (#401): its entry file is `benchmark-worker`
  * beside this module, with this module's own extension.
  *
@@ -85,7 +77,7 @@ export type BenchmarkProgressCallback = (completed: number, total: number) => vo
  * @param gameModulePath - Absolute path to the compiled game module (.js)
  * @param gameType - Game type identifier
  * @param jobs - Each weight set to benchmark, with its own benchmark configuration
- * @param options - Worker pool configuration
+ * @param workerCount - Worker threads (default: {@link defaultWorkerCount}), at least 1 and at most one per game
  * @param onProgress - Optional progress callback, once per game played
  * @returns Each job's win rate, its wins over the games it decided, in the order of `jobs`
  * @throws When a benchmark game fails or a worker stops unexpectedly; the
@@ -95,7 +87,7 @@ export async function runParallelBenchmarks(
   gameModulePath: string,
   gameType: string,
   jobs: BenchmarkJob[],
-  options?: ParallelBenchmarkOptions,
+  workerCount: number = defaultWorkerCount(),
   onProgress?: BenchmarkProgressCallback
 ): Promise<number[]> {
   // An empty weight set is scored 0 and plays no game.
@@ -110,19 +102,14 @@ export async function runParallelBenchmarks(
     return winRates();
   }
 
-  const workerCount = Math.max(1, Math.min(options?.workerCount ?? defaultWorkerCount(), pieces.length));
+  const poolSize = Math.max(1, Math.min(workerCount, pieces.length));
   let completedCount = 0;
   const workQueue = pieces.map((_, index) => index);
 
   // Create worker pool
   const { url: workerUrl, execArgv } = benchmarkWorker();
 
-  interface WorkerState {
-    worker: Worker;
-    busy: boolean;
-  }
-
-  const workers: WorkerState[] = [];
+  const workers: Worker[] = [];
   const inFlightWork = new Map<Worker, number>();
 
   return new Promise((resolve, reject) => {
@@ -139,19 +126,14 @@ export async function runParallelBenchmarks(
     }
 
     // Create workers
-    for (let i = 0; i < workerCount; i++) {
+    for (let i = 0; i < poolSize; i++) {
       const worker = new Worker(workerUrl, { execArgv });
-      const workerState: WorkerState = {
-        worker,
-        busy: false,
-      };
-      workers.push(workerState);
+      workers.push(worker);
 
       // Handle worker messages
       worker.on('message', (message: BenchmarkResponse | BenchmarkErrorResponse) => {
         if (settled) return;
         inFlightWork.delete(worker);
-        workerState.busy = false;
 
         if ('error' in message) {
           fail(`Benchmark ${describePiece(message.piece)} for "${gameType}" failed: ${message.error}`);
@@ -172,7 +154,7 @@ export async function runParallelBenchmarks(
         }
 
         // Assign more work if available
-        assignWork(workerState);
+        assignWork(worker);
       });
 
       // Handle worker errors/crashes
@@ -190,7 +172,7 @@ export async function runParallelBenchmarks(
         }
 
         // Remove crashed worker from pool
-        const idx = workers.indexOf(workerState);
+        const idx = workers.indexOf(worker);
         if (idx !== -1) {
           workers.splice(idx, 1);
         }
@@ -202,17 +184,15 @@ export async function runParallelBenchmarks(
         }
 
         // Try to redistribute work to remaining workers
-        for (const ws of workers) {
-          if (!ws.busy) {
-            assignWork(ws);
-          }
+        for (const remaining of workers) {
+          assignWork(remaining);
         }
       });
 
       // A crash emits 'error' first and has already left the pool; any other exit
       // before the run settles (game code calling process.exit) is a failure.
       worker.on('exit', (code) => {
-        if (settled || !workers.includes(workerState)) return;
+        if (settled || !workers.includes(worker)) return;
         const lostIndex = inFlightWork.get(worker);
         const during = lostIndex === undefined ? '' : ` while playing benchmark ${describePiece(lostIndex)}`;
         fail(`A benchmark worker for "${gameType}" stopped (exit code ${code})${during}.`);
@@ -222,14 +202,13 @@ export async function runParallelBenchmarks(
     /**
      * Assign work to a worker
      */
-    function assignWork(workerState: WorkerState): void {
-      if (workerState.busy || workQueue.length === 0) {
+    function assignWork(worker: Worker): void {
+      if (inFlightWork.has(worker) || workQueue.length === 0) {
         return;
       }
 
       const index = workQueue.shift()!;
-      workerState.busy = true;
-      inFlightWork.set(workerState.worker, index);
+      inFlightWork.set(worker, index);
 
       const { jobIndex, game } = pieces[index];
       const request: BenchmarkRequest = {
@@ -240,23 +219,23 @@ export async function runParallelBenchmarks(
         config: { ...jobs[jobIndex].config, game },
       };
 
-      workerState.worker.postMessage(request);
+      worker.postMessage(request);
     }
 
     /**
      * Terminate all workers
      */
     function terminateAllWorkers(): void {
-      for (const ws of workers) {
-        ws.worker.terminate().catch(() => {
+      for (const worker of workers) {
+        worker.terminate().catch(() => {
           // Ignore termination errors
         });
       }
     }
 
     // Start assigning work to all workers
-    for (const ws of workers) {
-      assignWork(ws);
+    for (const worker of workers) {
+      assignWork(worker);
     }
   });
 }
