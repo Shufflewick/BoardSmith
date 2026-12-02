@@ -687,7 +687,7 @@ export interface UseActionControllerReturn {
   removeListEntry: (selectionName: string, index: number) => void;
 
   // === Utility ===
-  /** Get available choices for a pick (handles filterBy, dependsOn) */
+  /** Get available choices for a pick (handles filterBy; a dependsOn pick's choices come from the server fetch) */
   getChoices: (pick: EnrichedPickMetadata) => ChoiceWithRefs[];
   /** Get valid elements for an element/elements pick from cache */
   getValidElements: (pick: EnrichedPickMetadata) => EnrichedValidElement[];

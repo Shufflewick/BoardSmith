@@ -789,7 +789,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
    * pick belongs to, or null for a pick of an action that is not open, which
    * has only its static metadata. A snapshot of another action is never `run`:
    * its fetched choices are that action's, not this one's. `args` are the
-   * picks of that same run, which a `dependsOn` or `filterBy` pick reads (#1030).
+   * picks of that same run, which a `filterBy` pick reads (#1030).
    */
   function choicesIn(
     run: ActionStateSnapshot | null,
@@ -797,7 +797,6 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     selection: EnrichedPickMetadata,
   ): ChoiceWithRefs[] {
     let choices: ChoiceWithRefs[] = [];
-    const openRun = run !== null && run === actionSnapshot.value;
 
     // Primary: Use pickSnapshots (populated by fetchChoicesForPick)
     if (run) {
