@@ -28,7 +28,8 @@ import {
   type RunnerCheckpointPolicy,
   type UndoPolicy,
 } from '../runtime/index.js';
-import { restoreEarlierSnapshot, describeCheckpointAbsence, type RandomnessPolicy } from '../runtime/runner.js';
+import { restoreEarlierSnapshot, describeCheckpointAbsence } from '../runtime/runner.js';
+import type { RandomnessPolicy } from '../engine/element/game.js';
 import { snapshotTree } from '../engine/utils/index.js';
 import { createBot, parseBotLevel } from '../bot/index.js';
 import { searchSeat } from '../bot/seat-move.js';

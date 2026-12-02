@@ -5,7 +5,8 @@ import {
   type RunnerCheckpointPolicy,
   type UndoPolicy,
 } from '../runtime/index.js';
-import type { RestorePolicies, RandomnessPolicy } from '../runtime/runner.js';
+import type { RestorePolicies } from '../runtime/runner.js';
+import type { RandomnessPolicy } from '../engine/element/game.js';
 
 /** What rebuilding a runner reads off a game definition, with the host's randomness and history policies resolved. */
 interface RunnerPolicies {

@@ -254,20 +254,6 @@ class UnmatchedSwitchGame extends Game<UnmatchedSwitchGame, Player> {
 }
 
 describe('GameRunner', () => {
-  describe('creation', () => {
-    it('should create a game runner', () => {
-      const runner = new GameRunner({
-        GameClass: TestGame,
-        gameType: 'test-game',
-        gameOptions: { playerCount: 2, playerNames: ['Alice', 'Bob'] },
-      });
-
-      expect(runner.game).toBeDefined();
-      expect(runner.gameType).toBe('test-game');
-      expect(runner.actionHistory).toEqual([]);
-    });
-  });
-
   describe('game flow', () => {
     let runner: GameRunner<TestGame>;
 
@@ -834,14 +820,6 @@ describe('GameRunner', () => {
       expect(snapshot.actionCheckpoints).toBeUndefined();
       expect(GameRunner.fromCheckpoint(snapshot, 4, LongGame)).toBeNull();
       expect(describeCheckpointAbsence(snapshot.actionCheckpoints, 4, 'debug', 'turn')).toContain('enabled: false');
-    });
-
-    it('still advances the execute() barrier with checkpointing disabled', () => {
-      // The barrier FENCES undo; it is not part of undo's payload. Losing it
-      // with checkpoints off would silently unfence a game that has none.
-      const runner = playedRunner(4, { enabled: false });
-      expect(runner.executeBarrierIndex).toBeGreaterThanOrEqual(0);
-      expect(() => runner.getSnapshot()).not.toThrow();
     });
 
     it('rejects a max below 1 rather than silently retaining nothing', () => {

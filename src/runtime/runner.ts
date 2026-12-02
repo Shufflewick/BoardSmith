@@ -1,6 +1,6 @@
 import { secureRandomHex } from '../utils/secure-random.js';
 import { NOTHING_CHANGED, rulesErrorSentence, withDevDetail } from '../engine/action/rules-error.js';
-import { ActionExecutor, evaluateConditionWithTrace } from '../engine/action/action.js';
+import { evaluateConditionWithTrace } from '../engine/action/action.js';
 import {
   createActionCheckpoint,
   checkpointAt,
@@ -48,16 +48,6 @@ import type { MessageEntry } from '../engine/index.js';
 import { withHeldFollowUp } from '../engine/flow/engine.js';
 import type { OpenPicks, SeatUndoStack, SeatUndoState } from '../engine/utils/snapshot.js';
 import { seatUndoStepStart, treeWithSeatRestored, watchSeatOp, type SeatOp } from './seat-undo.js';
-
-/**
- * Re-exported so `boardsmith/runtime` keeps naming these policy types alongside
- * `GameRunnerOptions`. Their single definitions live in the engine
- * (`engine/utils/snapshot.ts`, and `engine/element/game.ts` for
- * `RandomnessPolicy`, which is also a `GameOptions` field) so a published
- * bundle can name them from the two modules it is allowed to import —
- * `boardsmith` and `boardsmith/session`.
- */
-export type { CheckpointPolicy, UndoPolicy, RandomnessPolicy };
 
 /**
  * A game's `CheckpointPolicy` plus the one retention choice that belongs to the
@@ -172,10 +162,6 @@ export interface ActionExecutionResult {
 }
 
 /**
- * GameRunner manages game execution with action history tracking
- * and provides serialization utilities for client-server sync
- */
-/**
  * A checkpoint's tree paired with the live log as it stood at that boundary (#25).
  *
  * The watermark is ABSOLUTE — entries ever written — so a log a game has pruned
@@ -268,6 +254,10 @@ function refusalNotYourTurn(flowState: FlowState | undefined, seat: number): Ref
   return canSeatAct(flowState, seat) ? undefined : { error: "It's not your turn.", errorCode: ErrorCode.NOT_YOUR_TURN };
 }
 
+/**
+ * GameRunner manages game execution with action history tracking
+ * and provides serialization utilities for client-server sync
+ */
 export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptions> {
   /** The game instance */
   readonly game: G;
@@ -420,14 +410,8 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     this.ensureHeadCheckpoint();
     const tree = treeWithSeatRestored(this.game, seat, entry);
     const flow = withHeldFollowUp(this.game.getFlowState()!, seat, entry.followUp);
-    const sequence = this.game._ctx.sequence;
-    const random = this.game.getRandomState();
     this.game.withdrawMessages(entry.lines);
-    this.game.loadSerializedState(tree, { messageLog: this.game.messages });
-    this.game.rollBackFlow(flow);
-    this.game._ctx.sequence = sequence;
-    this.game.setRandomState(random);
-    this.game._afterRestoreSubtree();
+    this.restoreGame(tree, this.game.messages, flow, this.game._ctx.sequence, this.game.getRandomState());
     this.game.reopenSimultaneousSeat(seat);
     this.actionHistory.push({ kind: 'seatUndo', player: seat });
     this.seatRestoreEpochs[String(seat)] = (this.seatRestoreEpochs[String(seat)] ?? 0) + 1;
@@ -805,12 +789,23 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     if (!checkpoint) return false;
     if (!checkpoint.flowState) throw new Error('The checkpoint before the failed action holds no flow state, so the action cannot be rolled back.');
     const { state, messageLog } = checkpointWithLiveLog(checkpoint, this.game.messages ?? [], this.game.logEviction);
-    this.game.loadSerializedState(state, { messageLog });
-    this.game.rollBackFlow(checkpoint.flowState);
-    this.game._ctx.sequence = checkpoint.sequence;
-    this.game.setRandomState(checkpoint.randomState);
-    this.game._afterRestoreSubtree();
+    this.restoreGame(state, messageLog, checkpoint.flowState, checkpoint.sequence, checkpoint.randomState);
     return true;
+  }
+
+  /** Put the game's tree, log, flow, sequence and RNG back as given. */
+  private restoreGame(
+    tree: ReturnType<Game['toJSON']>,
+    messageLog: MessageEntry[],
+    flow: FlowState,
+    sequence: number,
+    random: RandomState,
+  ): void {
+    this.game.loadSerializedState(tree, { messageLog });
+    this.game.rollBackFlow(flow);
+    this.game._ctx.sequence = sequence;
+    this.game.setRandomState(random);
+    this.game._afterRestoreSubtree();
   }
 
   /** The state version just before the pick op in progress ran `execute()`, set by `executeCollectedAction` for `runPickOp`. */
@@ -1062,14 +1057,14 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     args: Record<string, unknown>,
     resolved?: Record<string, unknown>
   ): SerializedAction {
-    const actionDef = (this.game as any)._actions?.get(actionName);
+    const actionDef = this.game.getAction(actionName);
     const isUndoable = actionDef?.undoable;
 
     let argsToSerialize = args;
     if (actionDef) {
       // Only the picks: a follow-up's other args are bound again by the engine
       // when the entry is replayed (#662). A skipped pick is absent (#627).
-      const executor = new ActionExecutor(this.game);
+      const executor = this.game.getActionExecutor();
       const sent = executor.picksOf(actionDef, args);
       argsToSerialize = resolved
         ? Object.fromEntries(Object.keys(sent).filter((name) => name in resolved).map((name) => [name, resolved[name]]))
