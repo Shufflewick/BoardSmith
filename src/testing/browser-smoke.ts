@@ -903,15 +903,16 @@ async function controlsOf(frame: Frame, selector: string, within?: Locator): Pro
 async function stillThere(control: Control): Promise<Control> {
   const { frame, selector, within } = control;
   const mark = String(++pressMarks);
-  let same: PageControl | undefined = undefined;
+  const last: { same?: PageControl } = {};
   const found = await lookWithinPageTime(frame.page(), PRESS_MS, async () => {
     const now = await inPageTime(frame.page(), 'looking for the control again', () =>
       visibleMatches(frame, selector, within).evaluateAll(pageControls, { key: control.key, index: control.index, mark }),
     );
-    same = now.find((c) => c.marked);
+    const same = now.find((c) => c.marked);
+    last.same = same;
     return same !== undefined && (same.enabled || control.candidate) ? same : undefined;
   });
-  if (found === undefined) throw new Error(same === undefined ? GONE : DISABLED);
+  if (found === undefined) throw new Error(last.same === undefined ? GONE : DISABLED);
   return { ...found, target: frame.locator(`[${PRESS_MARK}="${mark}"]`), frame, selector, within };
 }
 

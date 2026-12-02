@@ -6,8 +6,7 @@
  *     PlayerStateView (IDE surfaces the type; no JSON parsing required).
  * (2) Hidden-info exclusion: the perspective filter is in effect — a player
  *     cannot see another player's hand contents through their own view.
- * (3) Typed per-game access: testGame.game exposes the concrete game class so
- *     custom properties are readable without casts.
+ * (3) testGame.game is the same instance the runner plays.
  *
  * Cross-layer boundary: testing → engine (createPlayerView / toJSONForPlayer)
  */

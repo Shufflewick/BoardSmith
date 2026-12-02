@@ -24,7 +24,8 @@ export function unmountAfterEach(after?: () => void | Promise<void>) {
     },
     unmountAll,
     unmount(wrapper: Mounted): void {
-      mounted.splice(mounted.indexOf(wrapper), 1);
+      const at = mounted.indexOf(wrapper);
+      if (at >= 0) mounted.splice(at, 1);
       wrapper.unmount();
     },
   };
