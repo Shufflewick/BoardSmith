@@ -1481,7 +1481,7 @@ describe('Dependent Selection Filtering (filterBy)', () => {
     const action = Action.create('move')
       .chooseFrom('piece', { choices: [{ id: 7 }] })
       .chooseFrom('destination', {
-        choices: [{ constructor: 7, dest: 'A' }, { dest: 'B' }],
+        choices: [{ constructor: 7, dest: 'A' }, { constructor: 8, dest: 'B' }],
         filterBy: { key: 'constructor', selectionName: 'piece' },
       })
       .execute(() => {});
