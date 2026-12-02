@@ -5,9 +5,9 @@ import tseslintParser from '@typescript-eslint/parser';
 import plugin from '../eslint-plugin/index.js';
 import { SeededRandom } from '../utils/random.js';
 import { playRealtime, type StepRecord } from './index.js';
-import { shove, type ShoveInput, type ShoveState } from './shove-fixture.js';
+import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
 
-const fixtureSource = readFileSync(new URL('./shove-fixture.ts', import.meta.url), 'utf8');
+const fixtureSource = readFileSync(new URL('./shove.test-helper.ts', import.meta.url), 'utf8');
 
 type Step = StepRecord<ShoveInput>;
 const play = (seats: number, steps: Step[], seed = 'shove-1'): ShoveState => playRealtime(shove, { seed, seats, steps });
