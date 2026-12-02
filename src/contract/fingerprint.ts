@@ -929,6 +929,7 @@ async function computeWorldFixture(): Promise<{
   const stored = new Map<string, { parentId: number; json: unknown }>();
   const commons = born.create(WorldFixtureCommons, 'commons', { embers: 3 });
 
+  // A granted, an ungranted and a denied reader in one fan-out, so a redaction change moves payloadHash (ShufflewickPub #414).
   const wellhouse = commons.create(WorldFixtureCommons, 'wellhouse', { embers: 1 });
   wellhouse.create(WorldFixtureHolding, 'well', { seat: 0, standing: 1 });
   wellhouse.contentsHidden();

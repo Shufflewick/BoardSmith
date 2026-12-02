@@ -31,6 +31,7 @@ export function restoreSeatCopy<G extends Game>(
   const game = constructGame(GameClass, gameOptions as GameOptions);
   game._ctx._searchCopy = true;
 
+  // The seat's filtered log rides along, so rules that read game.messages search the same world.
   game.loadSerializedState(snapshotTree(snapshot), { messageLog: snapshot.messageLog ?? [] });
   adoptSeatView(game, seat);
 
