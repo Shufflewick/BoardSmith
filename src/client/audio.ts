@@ -23,6 +23,9 @@ function reportRefusedChime(err: unknown): void {
   console.warn('The turn chime could not play:', err);
 }
 
+/**
+ * Audio service singleton for playing game notification sounds
+ */
 class AudioService {
   private enabled: boolean = true;
   private volume: number = 0.5;
@@ -40,12 +43,18 @@ class AudioService {
     return true;
   }
 
+  /**
+   * Initialize the audio service with its turn sound, pre-creating the audio element for faster playback
+   */
   init(options: AudioServiceOptions): void {
     if (options.turnSoundUrl === this.turnSoundUrl && this.audioElement) return;
     if (options.turnSoundUrl) this.setTurnSoundUrl(options.turnSoundUrl);
     else this.turnSoundUrl = options.turnSoundUrl;
   }
 
+  /**
+   * Set the turn sound URL (for lazy initialization)
+   */
   setTurnSoundUrl(url: string): void {
     this.turnSoundUrl = url;
     if (typeof window !== 'undefined') {
@@ -55,6 +64,9 @@ class AudioService {
     }
   }
 
+  /**
+   * Play the turn notification sound
+   */
   async playTurnSound(): Promise<void> {
     if (!this.enabled) return;
     if (!this.turnSoundUrl || !this.audioElement) return;
@@ -68,6 +80,9 @@ class AudioService {
     }
   }
 
+  /**
+   * Enable or disable sound notifications
+   */
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (typeof localStorage !== 'undefined') {
@@ -76,10 +91,16 @@ class AudioService {
     this.notify();
   }
 
+  /**
+   * Check if sound is enabled
+   */
   isEnabled(): boolean {
     return this.enabled;
   }
 
+  /**
+   * Set volume level (0-1)
+   */
   setVolume(volume: number): void {
     if (!this.applyVolume(volume)) return;
     if (typeof localStorage !== 'undefined') {
@@ -88,15 +109,26 @@ class AudioService {
     this.notify();
   }
 
+  /**
+   * Call `listener` after each `loadPreferences`, `setEnabled` or accepted `setVolume`, so a game
+   * that synthesizes sound or shows its own control follows the shell's menu.
+   * Returns the unsubscribe.
+   */
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Get current volume level
+   */
   getVolume(): number {
     return this.volume;
   }
 
+  /**
+   * Load preferences from localStorage
+   */
   loadPreferences(): void {
     if (typeof localStorage === 'undefined') return;
 

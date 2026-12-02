@@ -180,12 +180,14 @@ export function publicJsDocBlocks() {
       overloads?.filter((overload) => overload.kind === node.kind).forEach(addNode);
       addSignature(node);
     }],
-    [(node) => ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node) || ts.isParameter(node) || ts.isPropertyAssignment(node), (node) => {
+    [(node) => ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node) || ts.isParameter(node) || ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node), (node) => {
       addTypeNode(node.type);
       addValue(node.initializer);
+      if (!node.type) addType(checker.getTypeAtLocation(node.name));
     }],
     [ts.isExportAssignment, (node) => {
       addValue(node.expression);
+      addType(checker.getTypeAtLocation(node.expression));
       if (ts.isIdentifier(node.expression)) addSymbol(checker.getSymbolAtLocation(node.expression));
     }],
   ];

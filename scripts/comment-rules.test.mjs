@@ -290,6 +290,10 @@ describe('public JSDoc (#1889)', () => {
     expect(publicBlocks.get('src/ui/components/GameShell.vue')?.length).toBeGreaterThan(0);
   });
 
+  it('holds the members of a class an unannotated export infers', () => {
+    expect(publicText('src/client/audio.ts', 'Returns the unsubscribe')).not.toEqual([]);
+  });
+
   it('leaves out a private member', () => {
     expect(publicText('src/runtime/runner.ts', 'checking it for the open step')).toEqual([]);
   });
