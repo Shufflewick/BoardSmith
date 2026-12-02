@@ -213,15 +213,11 @@ function checkUnusedActions(filePath: string, content: string, allFiles: Map<str
   return issues;
 }
 
-async function runPitfallLint(cwd: string, realtime: boolean): Promise<number> {
+async function runPitfallLint(cwd: string): Promise<number> {
+  const config = await readProjectConfig(cwd, { command: 'boardsmith lint', purpose: 'tell a real-time game from a table game' });
   console.log(styleText('cyan', '\nChecking for BoardSmith pitfalls...\n'));
 
   const files = collectSourceFiles(join(cwd, 'src'), SOURCE_EXTENSIONS.filter((ext) => ext !== 'vue'));
-
-  if (files.length === 0) {
-    console.log(styleText('yellow', 'No game source files found in src/'));
-    return 0;
-  }
 
   const fileContents = new Map<string, string>();
   for (const file of files) {
@@ -248,7 +244,7 @@ async function runPitfallLint(cwd: string, realtime: boolean): Promise<number> {
   }
 
   // Sandbox rules come from the AST ESLint plugin shared with validate, and are errors because they break MCTS cloning and multiplayer sync.
-  for (const v of scanSandboxViolations(cwd, realtime)) {
+  for (const v of scanSandboxViolations(cwd, resolveRealtimeMode(config))) {
     result.issues.push({
       file: join(cwd, v.file),
       line: v.line,
@@ -440,9 +436,7 @@ export async function lintCommand(options: LintOptions): Promise<void> {
   }
 
   if (existsSync(join(cwd, 'boardsmith.json'))) {
-    const config = await readProjectConfig(cwd, { command: 'boardsmith lint', purpose: 'tell a real-time game from a table game' });
-    const realtime = resolveRealtimeMode(config);
-    checks.push({ name: 'BoardSmith pitfalls', run: () => runPitfallLint(cwd, realtime) });
+    checks.push({ name: 'BoardSmith pitfalls', run: () => runPitfallLint(cwd) });
   }
 
   if (checks.length === 0) {

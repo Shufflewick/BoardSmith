@@ -457,3 +457,36 @@ describe('lint checks a real-time game\'s math whatever ESLint config the game h
     expect(await lintFails('realtime', 'src/ui/draw.ts')).toBe(false);
   });
 });
+
+describe('lint runs every check it can, and scans every game source (#1911)', () => {
+  const originalCwd = process.cwd();
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.chdir(originalCwd);
+  });
+
+  it('runs ESLint before refusing a boardsmith.json that is not valid JSON', async () => {
+    const dir = tempTree('boardsmith-lint-bad-config-');
+    writeFileSync(join(dir, 'boardsmith.json'), '{ "name": "x", }');
+    writeFileSync(join(dir, 'eslint.config.mjs'), 'export default [];\n');
+    process.chdir(dir);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await expect(lintCommand({})).rejects.toThrow('boardsmith.json');
+    expect(vi.mocked(runTool)).toHaveBeenCalledWith('eslint', ['src/'], { cwd: process.cwd() });
+  });
+
+  it('scans a game whose only source is .vue files', async () => {
+    const dir = tempTree('boardsmith-lint-vue-only-');
+    writeFileSync(join(dir, 'boardsmith.json'), '{}');
+    mkdirSync(join(dir, 'src', 'ui'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'ui', 'App.vue'), '<script setup lang="ts">\nfetch(\'/x\');\n</script>\n');
+    process.chdir(dir);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+
+    await lintCommand({});
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+});

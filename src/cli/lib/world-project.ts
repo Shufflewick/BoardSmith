@@ -7,7 +7,7 @@ export function resolveWorldMode(config: { backend?: unknown }): boolean {
   return config.backend === 'world';
 }
 
-// Only `boardsmith dev` runs a real-time game so far; build and validate still refuse the backend until the platform has a relay.
+// Only `boardsmith dev` runs a real-time game so far, and lint and validate pick its lint rules by it; build and validate still refuse the backend until the platform has a relay.
 export function resolveRealtimeMode(config: { backend?: unknown }): boolean {
   return config.backend === 'realtime';
 }

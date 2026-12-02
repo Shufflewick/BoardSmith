@@ -7,7 +7,7 @@
 These rules are the single source of truth for the BoardSmith sandbox guardrails (no network, no filesystem, no timers, no non-determinism, no eval). They are run automatically by the CLI:
 
 - `boardsmith lint` and `boardsmith validate` execute this plugin's AST rules across **all** of `src/` (rules, UI `.vue` components, and shared helpers) — not just `src/rules`. `validate` also runs as part of `boardsmith publish`, so a `Math.random()` or `fetch()` anywhere reachable from game state fails the build.
-- For a game whose `boardsmith.json` says `"backend": "realtime"`, they run `configs.realtime`, so `whole-number-math` applies without the game opting in. Every other game gets `configs.recommended`. Keep a real-time game's step code under `src/` outside `src/ui/`; `src/ui/**` is exempt from `whole-number-math`. `boardsmith lint` scans only when `src/` holds a script file that is not `.vue`, which a real-time game's step code is.
+- For a game whose `boardsmith.json` says `"backend": "realtime"`, they run `configs.realtime`, so `whole-number-math` applies without the game opting in. Every other game gets `configs.recommended`. Keep a real-time game's step code under `src/` outside `src/ui/`; `src/ui/**` is exempt from `whole-number-math`.
 - Scaffolded games get a `lint` script (`npx boardsmith lint`) wired in by default, so no per-game ESLint config is required.
 
 Import from `boardsmith/eslint-plugin` directly only if you want the same rules inside your editor's ESLint integration or your own `eslint.config.js`.

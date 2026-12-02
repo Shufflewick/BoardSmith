@@ -26,9 +26,12 @@ const PARSER_CONFIG: Linter.Config = {
   },
 };
 
+const TABLE_LINT_CONFIG: Linter.Config[] = [PARSER_CONFIG, ...plugin.configs.recommended];
+const REALTIME_LINT_CONFIG: Linter.Config[] = [PARSER_CONFIG, ...plugin.configs.realtime];
+
 // A real-time game's rules get the whole-number rules too, whatever ESLint config the game has (#1911).
 export function sandboxLintConfig(realtime: boolean): Linter.Config[] {
-  return [PARSER_CONFIG, ...(realtime ? plugin.configs.realtime : plugin.configs.recommended)];
+  return realtime ? REALTIME_LINT_CONFIG : TABLE_LINT_CONFIG;
 }
 
 function extractVueScript(content: string): string {
