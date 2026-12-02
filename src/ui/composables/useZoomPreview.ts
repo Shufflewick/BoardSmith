@@ -228,8 +228,8 @@ export function useZoomPreview(): ZoomPreviewReturn {
   function scalePixelPair(value: string, factor: number): string | undefined {
     const match = value.match(/(-?\d+(?:\.\d+)?)(px|%)\s+(-?\d+(?:\.\d+)?)(px|%)/);
     if (!match) return undefined;
-    const scale = (amount: string, unit: string) => `${unit === 'px' ? parseFloat(amount) * factor : parseFloat(amount)}${unit}`;
-    return `${scale(match[1], match[2])} ${scale(match[3], match[4])}`;
+    const scaled = (amount: string, unit: string) => `${unit === 'px' ? parseFloat(amount) * factor : parseFloat(amount)}${unit}`;
+    return `${scaled(match[1], match[2])} ${scaled(match[3], match[4])}`;
   }
 
   /**
