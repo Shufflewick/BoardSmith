@@ -796,7 +796,7 @@ const dirty = game.takeTouchedPartitions();
 // the previous take already captured -- nothing is serialized to get it
 const bytes = game.partitionBaseline(regionId);   // the region's serialized bytes
 
-game.evictSubtree(regionId);     // residency change, not a game move: no onExit fires
+game.evictSubtree(regionId);     // residency change, not a game move
 ```
 
 Three things to know before using it:
@@ -817,11 +817,6 @@ Three things to know before using it:
   so two players sharing "Red" is a true fact about the world's size. Snapshot
   mode still refuses to overrun its palette, because a table asking for more
   seats than any host will run is a mistake worth failing on.
-- **A partition's `Space` handlers belong in its own constructor.** `adoptSubtree`
-  runs the grafted class's constructor; it has no earlier incarnation to
-  re-capture `onEnter`/`onExit` from. A handler registered in the `Game`
-  constructor for a partition that was not resident at construction time
-  attaches to nothing and is silently lost.
 - **The engine tracks touches, not contents.** It stores no partition names and
   no partition contents — the platform already knows what it hydrated. What the
   platform cannot see is which partitions a *move* dirtied, so that is the one

@@ -7,9 +7,8 @@
  * and the rest, which pass through `childrenChanged`); every call into game
  * code that runs inside {@link changing} (an action's `execute`, a pick's
  * `onSelect` and `onCancel`, the flow's `setup`, `execute` steps and
- * phase hooks, a space's `onEnter`/`onExit` handlers, a bot's `determinize`
- * sampler and a tutorial's `setup`); a random draw; a restore of the tree;
- * every write of `game.phase` (`start()`, `finish()`, the flow starting and
+ * phase hooks, a bot's `determinize` sampler and a tutorial's `setup`); a
+ * random draw; a restore of the tree; every write of `game.phase` (`start()`, `finish()`, the flow starting and
  * ending); and a write through `actionTempState`.
  *
  * WHAT IT DOES NOT SEE: an attribute is a bare property with no write

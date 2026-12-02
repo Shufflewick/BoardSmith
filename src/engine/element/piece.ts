@@ -65,7 +65,6 @@ export class Piece<G extends Game = any, P extends Player = any> extends GameEle
    * Move this piece into another container.
    *
    * The piece is removed from its current parent and added to the destination.
-   * Triggers `onExit` on the old parent and `onEnter` on the new parent.
    *
    * @param destination - The Space or Piece to move into
    * @param options.position - Where to insert: 'first' (top/front) or 'last' (bottom/back).

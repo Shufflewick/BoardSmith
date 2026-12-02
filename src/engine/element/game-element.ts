@@ -946,11 +946,11 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     }
 
     // WR-03 (phase 131), DEV-only: detect a move into a DETACHED tree. The
-    // classic cause is a restored onEnter/onExit handler whose closure
-    // captured a constructor-local element (`const scorePile = this.create(...)`):
-    // after a snapshot restore the closure still points at the DISCARDED
-    // pre-restore tree, so the moved element silently vanishes from the
-    // serialized game with no error. A detached destination has an ancestor
+    // classic cause is a closure built in the game constructor (an action's
+    // execute, a flow step) that captured a constructor-local element
+    // (`const scorePile = this.create(...)`): after a snapshot restore it still
+    // points at the DISCARDED pre-restore tree, so the moved element silently
+    // vanishes from the serialized game with no error. A detached destination has an ancestor
     // whose recorded parent no longer contains it (the restore rebuilt the
     // parent's children). `game.pile` is exempt by construction (no parent).
     if (isDevMode()) {
@@ -960,8 +960,8 @@ export class GameElement<G extends Game = any, P extends Player = any> {
             `detached-destination:${destination.name ?? destination.constructor.name}`,
             `putInto() destination "${destination.name ?? destination.constructor.name}" is detached ` +
             `from the live element tree — the moved element will NOT appear in the serialized game. ` +
-            `This usually means a restored onEnter/onExit handler is holding a stale reference to an ` +
-            `element from before a snapshot restore. Handlers must reach elements via game attributes ` +
+            `This usually means a closure built in the game constructor (an action or flow step) is holding ` +
+            `a stale reference to an element from before a snapshot restore. Reach elements via game attributes ` +
             `(this.scorePile) or queries (element.game.first(...)), never via captured local variables.`
           );
           break;
@@ -992,7 +992,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     // alone loses it. Placed AFTER the guard throws above, so a move they
     // reject marks nothing, and BEFORE the splice, so the source walk still
     // sees the pre-move parent chain. A move refused below (parent does not
-    // list the element, or an exit handler throws) leaves both marked, which
+    // list the element) leaves both marked, which
     // only costs an extra partition write. In snapshot mode there are no
     // partitions at all and this costs one undefined check.
     // Walking from `this` rather than from `oldParent` also covers the case
@@ -1006,36 +1006,17 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       const index = oldParent._t.children.indexOf(this);
       if (index === -1) {
         // Completing the move would leave the element in two places at once, and
-        // that tree is what the next snapshot captures (#45). The common cause is
-        // an onExit handler moving the element mid-move (#762).
+        // that tree is what the next snapshot captures (#45).
         const elementName = `"${this.name ?? this.constructor.name}" (id: ${this.id})`;
         const parentName = `"${oldParent.name ?? oldParent.constructor.name}" (id: ${oldParent.id})`;
         throw new Error(
           `Cannot move ${elementName}: its parent ${parentName} does not list it among its children.\n` +
-          `  If an onExit handler on ${parentName} moved this element, it is already part way through ` +
-          `a move. Move it from the destination's onEnter handler instead, or after this move completes.\n` +
-          `  Otherwise something wrote _t.children directly. Use putInto()/moveTo(), which keep the ` +
+          `  Something wrote _t.children directly. Use putInto()/moveTo(), which keep the ` +
           `parent reference and the children array in step.`
         );
       }
       oldParent._t.children.splice(index, 1);
       childrenChanged(oldParent);
-
-      // Trigger exit event if parent is a Space. Duck-typed (rather than
-      // `instanceof Space`) to avoid a circular import between
-      // game-element.ts and space.ts (Space extends GameElement) — mirrors
-      // `getParentZoneVisibility`'s duck-typed `getZoneVisibility` check
-      // above and `fromJSON`'s duck-typed `_restoreZoneVisibility` call.
-      if (isChildEventTarget(oldParent)) {
-        try {
-          oldParent.triggerEvent('exit', this);
-        } catch (error) {
-          // A refused exit must not leave the element listed by no parent (#762).
-          oldParent._t.children.splice(index, 0, this);
-          childrenChanged(oldParent);
-          throw error;
-        }
-      }
     }
 
     // Add to new parent
@@ -1052,11 +1033,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     // A seat that cannot see into either pile must not read where it went in or which card left from the ids that stayed (#715).
     if (hiddenFromSomeSeat(destination)) reissuePlaceholders(destination);
     if (oldParent && oldParent !== destination && hiddenFromSomeSeat(oldParent)) reissuePlaceholders(oldParent);
-
-    // Trigger enter event if moving to a Space (duck-typed, see above).
-    if (isChildEventTarget(destination)) {
-      destination.triggerEvent('enter', this);
-    }
   }
 
   // ============================================
@@ -2180,25 +2156,6 @@ function isSealableContainer(value: unknown): value is SealableContainer {
     typeof value === 'object' &&
     value !== null &&
     typeof (value as Partial<SealableContainer>).sealed === 'boolean'
-  );
-}
-
-/** An element that receives enter/exit notifications for its children (i.e. a Space). */
-interface ChildEventTarget {
-  triggerEvent(type: 'exit' | 'enter', element: GameElement): void;
-}
-
-/**
- * Narrow an element to one that receives child enter/exit events.
- *
- * Duck-typed rather than `instanceof Space` for the same reason as
- * {@link hasZoneVisibility}: `Space` imports from this module.
- */
-function isChildEventTarget(value: unknown): value is ChildEventTarget {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as Partial<ChildEventTarget>).triggerEvent === 'function'
   );
 }
 

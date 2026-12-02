@@ -37,14 +37,12 @@ class Zone extends Space<Board, Player> {}
 class Board extends Game<Board, Player> {
   left!: Zone;
   right!: Zone;
-  far!: Zone;
 
   constructor(options: GameOptions) {
     super(options);
     this.registerElements([Token, Zone]);
     this.left = this.create(Zone, 'left');
     this.right = this.create(Zone, 'right');
-    this.far = this.create(Zone, 'far');
     this.left.createMany(3, Token, 'token');
   }
 }
@@ -87,37 +85,12 @@ describe('moveToInternal, on a parent that does not list its child', () => {
 describe.each([
   ['development', true],
   ['production', false],
-])('an onExit handler that moves the leaving element, in %s mode (#762)', (_mode, dev) => {
+])('a move from a parent that does not list the element, in %s mode (#762)', (_mode, dev) => {
   beforeEach(() => {
     devModeState.override = dev;
   });
 
-  it('is refused with an error that says what to do instead', () => {
-    const token = game.left.first(Token)!;
-    game.left.onExit((el: Token) => el.putInto((el.game as Board).far), Token);
-
-    expect(() => token.putInto(game.right)).toThrow(/onExit handler.*onEnter/s);
-  });
-
-  it('leaves the element where it was, listed once, in a tree that still traverses', () => {
-    const token = game.left.all(Token)[1];
-    const before = game.left.all(Token).map((t) => t.id);
-    game.left.onExit((el: Token) => el.putInto((el.game as Board).far), Token);
-    const entered: Token[] = [];
-    game.right.onEnter((el: Token) => entered.push(el), Token);
-
-    expect(() => token.putInto(game.right)).toThrow();
-
-    expect(entered).toEqual([]);
-
-    expect(token.parent).toBe(game.left);
-    expect(game.left.all(Token).map((t) => t.id)).toEqual(before);
-    expect(game.right.all(Token)).toHaveLength(0);
-    expect(game.far.all(Token)).toHaveLength(0);
-    expect(game.all(Token)).toHaveLength(3);
-  });
-
-  it('refuses a move from a parent that does not list the element', () => {
+  it('is refused', () => {
     const token = game.left.first(Token)!;
     const children = (game.left as unknown as { _t: { children: unknown[] } })._t.children;
     children.splice(children.indexOf(token as unknown as never), 1);

@@ -32,7 +32,7 @@
  *                    `constructGame` refuses the game.
  *   'engine-set'   — an engine API a game constructor may call (`setFlow`,
  *                    `startFlow`, `pruneMessages`, `animate`, `setVisibility`,
- *                    `onEnter`, ...) reassigns it,
+ *                    ...) reassigns it,
  *                    or it starts out unset, so the value alone cannot say who
  *                    wrote it. Only the lint rule catches a shadow of these.
  *                    Every `_`-prefixed one is TypeScript-private or engine
@@ -53,7 +53,6 @@ export const ENGINE_OWNED_GAME_FIELDS = {
   _visibility: 'engine-set',
   _redactedAttributes: 'engine-set',
   _viewChildCount: 'engine-set',
-  _eventHandlers: 'engine-set',
   _zoneVisibility: 'engine-set',
 
   // --- Game's own -------------------------------------------------------
