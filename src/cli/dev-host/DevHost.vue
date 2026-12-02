@@ -1525,7 +1525,7 @@ onUnmounted(() => {
   margin-left: 8px;
 }
 
-/* A finger's target, as the shell's controls have (#1611, #1668); a checkbox or radio keeps its glyph size and its label is the target. */
+/* A finger's target, as the shell's controls have; a checkbox or radio keeps its glyph size and its label is the target. */
 @media (pointer: coarse) {
   .dev-host button,
   .dev-host select,
