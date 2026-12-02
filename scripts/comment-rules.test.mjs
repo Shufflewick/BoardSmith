@@ -1,0 +1,282 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import picomatch from 'picomatch';
+import postcss from 'postcss';
+import ts from 'typescript';
+import { parse as parseSfc } from 'vue/compiler-sfc';
+import { scanTestCitations } from '../src/cli/commands/trace-check.ts';
+import { publicJsDocBlocks, vueAsScript } from './public-jsdoc.test-helper.mjs';
+import { trackedFiles } from './tracked-files.test-helper.mjs';
+
+// Links the files this check reads, so `vitest run --changed` runs it when one changes; nothing loads (#1504).
+import.meta.glob(['/src/**/*.{ts,mts,js,mjs,cjs,vue,css}', '/scripts/**/*.{ts,mjs,js,cjs}', '!/{src,scripts}/**/__fixtures__/**']);
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+// The comment cut has not reached these yet; each slice deletes its own entry when its files pass.
+const NOT_YET_CUT = [
+  ['#1890', ['scripts/**', 'src/**/*.test.*', 'src/**/*.test-helper.*']],
+  ['#1891', ['src/engine/**']],
+  ['#1892', ['src/world/**']],
+  ['#1893', ['src/ui/**', 'src/client/**', 'src/types/**']],
+  ['#1894', ['src/cli/**']],
+  ['#1895', ['src/session/**', 'src/runtime/**', 'src/testing/**']],
+  ['#1896', ['src/bot/**', 'src/bot-trainer/**', 'src/sim/**', 'src/persistence/**', 'src/contract/**', 'src/eslint-plugin/**', 'src/vite-config/**', 'src/utils/**']],
+].map(([ticket, globs]) => ({ ticket, matches: picomatch(globs) }));
+
+const SCANNED = /\.(?:[mc]?[jt]s|vue|css)$/;
+const NOT_CODE = /(?:^|\/)__fixtures__\/|\.fixture\./;
+
+const NOT_PUBLIC = 'not reachable from a package.json export; make it a one-line // why or delete it.';
+const TOO_LONG = 'longer than one line; keep one line that says why, or delete it.';
+const DIVIDER = 'a divider line; delete it.';
+
+const TOOL_READS = [
+  /^\/\/\/\s*<reference\b/,
+  /@ts-expect-error\b/,
+  /@vitest-environment\s/,
+  /^\/\/\s*Dynamic import:\s*\S/,
+  /\bfallow-ignore/,
+  /\beslint-(?:disable|enable)\b.*\s--\s/s,
+  /^\/\/\s*boardsmith-mutate-equivalent:/,
+];
+// fallow counts an export these tags mark as used.
+const VISIBILITY_TAGS_ONLY = /^\/\*\*\s*(?:@(?:internal|public|alpha|beta|expected-unused)\b[^@\n]*?)+\s*\*\/$/;
+// In a plain JavaScript file these type the signature, and removing them widens it.
+const JS_TYPE_TAG = /@(?:type|typedef|callback|template|satisfies|import)\b|@(?:param|returns?)\s*\{/;
+const DIVIDER_LINE = /([-=*#~_─━═])\1{3,}/;
+
+// Scanning only between the syntax tree's nodes means text in a string, template or regex is never a comment.
+function scriptComments(path, text) {
+  const kind = /\.[mc]?js$/.test(path) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, text);
+  const comments = [];
+  const scan = (from, to) => {
+    if (from >= to) return;
+    scanner.resetTokenState(from);
+    while (scanner.getTokenEnd() < to) {
+      const token = scanner.scan();
+      if (token === ts.SyntaxKind.EndOfFileToken) break;
+      if (token === ts.SyntaxKind.SingleLineCommentTrivia || token === ts.SyntaxKind.MultiLineCommentTrivia) {
+        comments.push({ pos: scanner.getTokenStart(), text: scanner.getTokenText(), script: true });
+      }
+    }
+  };
+  const visit = (node) => {
+    const children = [];
+    ts.forEachChild(node, (child) => void children.push(child));
+    if (children.length === 0) return scan(node.pos, node.getStart(source));
+    let cursor = node.pos;
+    for (const child of children) {
+      scan(cursor, child.pos);
+      visit(child);
+      cursor = child.end;
+    }
+    scan(cursor, node.end);
+  };
+  visit(source);
+  return comments;
+}
+
+function vueComments(path, text) {
+  const { descriptor } = parseSfc(text);
+  const comments = descriptor.script || descriptor.scriptSetup ? scriptComments(`${path}.ts`, vueAsScript(text)) : [];
+  const visit = (node) => {
+    if (node.type === 3) comments.push({ pos: node.loc.start.offset, text: node.loc.source });
+    node.children?.forEach(visit);
+  };
+  if (descriptor.template?.ast) visit(descriptor.template.ast);
+  for (const style of descriptor.styles) comments.push(...styleComments(style.content, style.loc.start.offset));
+  return comments.sort((a, b) => a.pos - b.pos);
+}
+
+function styleComments(css, offset = 0) {
+  const comments = [];
+  postcss.parse(css).walkComments((comment) => {
+    comments.push({ pos: offset + comment.source.start.offset, text: css.slice(comment.source.start.offset, comment.source.end.offset) });
+  });
+  return comments;
+}
+
+function commentFindings(path, text, publicStarts = new Set()) {
+  const comments = path.endsWith('.vue') ? vueComments(path, text) : path.endsWith('.css') ? styleComments(text) : scriptComments(path, text);
+  const lineStarts = [0];
+  for (let i = 0; i < text.length; i++) if (text[i] === '\n') lineStarts.push(i + 1);
+  const lineOf = (pos) => {
+    let low = 0;
+    let high = lineStarts.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (lineStarts[middle] <= pos) low = middle;
+      else high = middle - 1;
+    }
+    return low + 1;
+  };
+  const isTest = /\.test(?:-helper)?\./.test(path);
+  const findings = [];
+  let previous;
+  for (const comment of comments) {
+    const line = lineOf(comment.pos);
+    const startsLine = text.slice(lineStarts[line - 1], comment.pos).trim() === '';
+    const oneLine = !comment.text.includes('\n');
+    if (TOOL_READS.some((pattern) => pattern.test(comment.text)) || (isTest && scanTestCitations(comment.text).claims.length > 0)) continue;
+    const jsDoc = comment.script && comment.text.startsWith('/**') && !comment.text.startsWith('/**/');
+    if (jsDoc) {
+      const allowed = publicStarts.has(comment.pos)
+        || (oneLine && VISIBILITY_TAGS_ONLY.test(comment.text))
+        || (/\.[mc]?js$/.test(path) && JS_TYPE_TAG.test(comment.text));
+      if (!allowed) findings.push({ line, reason: NOT_PUBLIC });
+      previous = undefined;
+      continue;
+    }
+    if (!oneLine) findings.push({ line, reason: TOO_LONG });
+    else if (DIVIDER_LINE.test(comment.text)) findings.push({ line, reason: DIVIDER });
+    else if (startsLine && previous?.line === line - 1) {
+      if (!previous.reported) findings.push({ line: previous.start, reason: TOO_LONG });
+      previous = { line, start: previous.start, reported: true };
+      continue;
+    }
+    previous = startsLine && oneLine ? { line, start: line, reported: false } : undefined;
+  }
+  return findings;
+}
+
+describe('commentFindings', () => {
+  it('allows a one-line why, before code or after it', () => {
+    const source = ['// The server sorts these, so order is stable.', 'const a = 1; // seconds, not ms', 'const b = 2;'].join('\n');
+    expect(commentFindings('a.ts', source)).toEqual([]);
+  });
+
+  it('refuses a block comment over two lines, and two line comments in a row', () => {
+    const source = ['/* one', '   two */', 'const a = 1;', '// one', '// two', '// three', 'const b = 2;'].join('\n');
+    expect(commentFindings('a.ts', source)).toEqual([
+      { line: 1, reason: TOO_LONG },
+      { line: 4, reason: TOO_LONG },
+    ]);
+  });
+
+  it('refuses a divider line', () => {
+    expect(commentFindings('a.ts', '// ---------- Helpers ----------\nconst a = 1;')).toEqual([{ line: 1, reason: DIVIDER }]);
+  });
+
+  it('refuses a JSDoc block that is not public, and keeps one that is, whatever it says', () => {
+    const source = ['/** Not public. */', 'function a() {}', '/**', ' * Public.', ' *', ' * ---------', ' */', 'export function b() {}'].join('\n');
+    expect(commentFindings('a.ts', source, new Set([source.indexOf('/**\n')]))).toEqual([{ line: 1, reason: NOT_PUBLIC }]);
+  });
+
+  it('reads comments where a syntax tree puts them, not inside strings and templates', () => {
+    const source = ['const a = "/* not a comment */";', 'const b = `// nor', '// this`;', 'const c = /\\/\\/ nor this/;'].join('\n');
+    expect(commentFindings('a.ts', source)).toEqual([]);
+  });
+
+  it('reads a comment trailing a statement and one before a closing brace', () => {
+    const source = ['function a() {', '  return 1; /* one', '  two */', '  /** three */', '}'].join('\n');
+    expect(commentFindings('a.ts', source)).toEqual([
+      { line: 2, reason: TOO_LONG },
+      { line: 4, reason: NOT_PUBLIC },
+    ]);
+  });
+
+  it('leaves alone the comments tools read', () => {
+    const source = [
+      '#!/usr/bin/env node',
+      '/// <reference path="./global.d.ts" />',
+      '// @vitest-environment jsdom',
+      '// Dynamic import: after vi.resetModules(), so it loads fresh.',
+      '// @ts-expect-error the test passes a wrong type on purpose',
+      '/* eslint-disable no-console',
+      '   -- a CLI prints */',
+      '// fallow-ignore-next-line unused-class-member',
+      '// boardsmith-mutate-equivalent: <mutant> -- why',
+      '/** @internal */',
+      'export const a = 1;',
+    ].join('\n');
+    expect(commentFindings('a.mjs', source)).toEqual([]);
+  });
+
+  it('keeps JSDoc types in a plain JavaScript file', () => {
+    const source = ['/**', ' * @param {string} name', ' * @returns {number}', ' */', 'export function a(name) { return name.length; }'].join('\n');
+    expect(commentFindings('a.js', source)).toEqual([]);
+    expect(commentFindings('a.ts', source)).toEqual([{ line: 1, reason: NOT_PUBLIC }]);
+  });
+
+  it('keeps a test citation, which `boardsmith test` reads', () => {
+    const source = ['// Covers claims 3 and 4: the dealer', '// shuffles before the deal.', "it('deals', () => {});"].join('\n');
+    expect(commentFindings('a.test.ts', source)).toEqual([]);
+  });
+
+  it('reads a Vue file: script, template and style', () => {
+    const source = [
+      '<script setup lang="ts">',
+      '/** Not public. */',
+      'const a = 1;',
+      '</script>',
+      '<template>',
+      '  <!-- one',
+      '       two -->',
+      '  <div><!-- ======== --></div>',
+      '</template>',
+      '<style scoped>',
+      '/* one */',
+      '/* two */',
+      '.a {}',
+      '</style>',
+    ].join('\n');
+    expect(commentFindings('A.vue', source)).toEqual([
+      { line: 2, reason: NOT_PUBLIC },
+      { line: 6, reason: TOO_LONG },
+      { line: 8, reason: DIVIDER },
+      { line: 11, reason: TOO_LONG },
+    ]);
+  });
+});
+
+// Building the public set and reading every file is slow on a busy machine, so it runs here, where no test timeout applies (#354).
+const { blocks: publicBlocks } = publicJsDocBlocks();
+const scanned = trackedFiles(['src', 'scripts']).filter((path) => SCANNED.test(path) && !NOT_CODE.test(path));
+const findingsBySlice = new Map(NOT_YET_CUT.map(({ ticket }) => [ticket, 0]));
+const findings = [];
+for (const path of scanned) {
+  const publicStarts = new Set((publicBlocks.get(path) ?? []).map((block) => block.pos));
+  const found = commentFindings(path, readFileSync(join(ROOT, path), 'utf-8'), publicStarts);
+  const slice = NOT_YET_CUT.find(({ matches }) => matches(path));
+  if (slice) findingsBySlice.set(slice.ticket, findingsBySlice.get(slice.ticket) + found.length);
+  else findings.push(...found.map(({ line, reason }) => `${path}:${line}  ${reason}`));
+}
+
+describe('public JSDoc (#1889)', () => {
+  const publicText = (path, needle) =>
+    (publicBlocks.get(path) ?? []).map(({ pos, end }) => readFileSync(join(ROOT, path), 'utf-8').slice(pos, end)).filter((text) => text.includes(needle));
+
+  it('holds the blocks tests read verbatim', () => {
+    expect(publicText('src/engine/action/action-builder.ts', 'group(')).not.toEqual([]);
+    expect(publicText('src/testing/debug.ts', 'toDebugString(')).not.toEqual([]);
+  });
+
+  it('holds an exported Vue component’s props', () => {
+    expect(publicBlocks.get('src/ui/components/GameShell.vue')?.length).toBeGreaterThan(0);
+  });
+
+  it('leaves out a private member', () => {
+    expect(publicText('src/runtime/runner.ts', 'checking it for the open step')).toEqual([]);
+  });
+});
+
+describe('the comment rules (#1889)', () => {
+  it('hold in every file the comment cut has reached', () => {
+    expect(
+      findings,
+      'These comments restate code or carry history. Keep a comment only when it says what the code cannot '
+        + '(a non-obvious why, a hazard, a constraint, a platform quirk), in one line. '
+        + 'JSDoc stays only on what a package.json export reaches, which game authors see as hover text.',
+    ).toEqual([]);
+  });
+
+  it('skip only slices that still have findings', () => {
+    const done = [...findingsBySlice].filter(([, count]) => count === 0).map(([ticket]) => ticket);
+    expect(done, 'These slices pass the comment rules now; delete their entries from NOT_YET_CUT.').toEqual([]);
+  });
+});
