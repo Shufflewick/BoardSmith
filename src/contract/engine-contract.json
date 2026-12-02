@@ -1,5 +1,5 @@
 {
-  "revision": 601,
+  "revision": 602,
   "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4751,6 +4751,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "CLI cleanup: shared ledger and fenced-section helpers, fewer exports and tests; no behaviour change"
+    },
+    {
+      "revision": 602,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Types only: DependentFilter is removed (use PickFilter), ordered-list bounds are named OrderedListBounds, and ChoiceWithRefs and ValidElement share one base; the wire shape is unchanged."
     }
   ]
 }
