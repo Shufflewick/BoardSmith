@@ -348,7 +348,6 @@ export class FlowEngine<G extends Game = Game> {
   private awaitingPlayers: PlayerAwaitingState[] = [];
   /** Current named phase (for UI display) */
   private currentPhase?: string;
-  /** Track warned actions to avoid console spam */
   /**
    * Refuse a flow step that names an action the game never registered.
    *
@@ -965,18 +964,6 @@ export class FlowEngine<G extends Game = Game> {
     this.moveCount = 0;
   }
 
-  /**
-   * Resume a simultaneous action step after a player's action.
-   *
-   * Handles multi-player concurrent action scenarios where all players can act
-   * independently. Validates the acting player, executes their action, then
-   * re-evaluates completion conditions:
-   * - playerDone: Per-player completion check (called after each action)
-   * - allDone: Global completion check (step completes when true)
-   * - Auto-completes players with no remaining available actions
-   *
-   * Continues awaiting input until all players are done or allDone returns true.
-   */
   /**
    * F-06/SIM-03: warn (dev-only, deduped) when a simultaneous step is in the
    * "no eligible actor yet allDone is false" deadlock shape -- every awaiting
@@ -2058,19 +2045,6 @@ export class FlowEngine<G extends Game = Game> {
   // Purpose: Action step and simultaneous action step execution
   // ============================================================================
 
-  /**
-   * Execute an action step - the primary player interaction point.
-   *
-   * Handles complex move counting logic:
-   * - maxMoves: Maximum actions allowed (auto-completes when reached)
-   * - repeatUntil: Condition-based completion
-   *
-   * Move counting only increments when a full action chain completes (no followUp),
-   * preventing followUp chains from counting against move limits.
-   *
-   * Filters available actions to those actually valid for the current player,
-   * warning once about unknown action names to help catch typos.
-   */
   /**
    * The move and action counts a FRESH action-step frame starts at.
    *

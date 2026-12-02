@@ -308,7 +308,7 @@ type Complete<T extends true> = T;
  * Compiles only while `ENGINE_OWNED_GAME_OPTION_KEYS` names every
  * `GameOptions` field; the error names the field that is missing.
  */
-export type EngineOwnedGameOptionKeysAreComplete = Complete<[UnlistedGameOption] extends [never] ? true : UnlistedGameOption>;
+type EngineOwnedGameOptionKeysAreComplete = Complete<[UnlistedGameOption] extends [never] ? true : UnlistedGameOption>;
 
 /**
  * A game's class, as the session, the runner's callers and the bots take it:

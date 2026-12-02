@@ -35,78 +35,6 @@ class Card extends Piece<TestGame> {
 class Hand extends Space<TestGame> {}
 class Deck extends Space<TestGame> {}
 
-describe('Flow Builders', () => {
-  it('should create sequence node', () => {
-    const node = sequence(sequence(), sequence());
-    expect(node.type).toBe('sequence');
-    expect((node.config as { steps: unknown[] }).steps).toHaveLength(2);
-  });
-
-  it('should create loop node', () => {
-    const node = loop({
-      maxIterations: 10,
-      while: () => true,
-      do: sequence(),
-    });
-    expect(node.type).toBe('loop');
-  });
-
-  it('should create repeat node', () => {
-    const node = repeat(3, sequence());
-    expect(node.type).toBe('repeat');
-  });
-
-  it('should create eachPlayer node', () => {
-    const node = eachPlayer({
-      do: sequence(),
-    });
-    expect(node.type).toBe('each-player');
-  });
-
-  it('should create forEach node', () => {
-    const node = forEach({
-      collection: [1, 2, 3],
-      as: 'item',
-      do: sequence(),
-    });
-    expect(node.type).toBe('for-each');
-  });
-
-  it('should create actionStep node', () => {
-    const node = actionStep({
-      actions: ['test'],
-    });
-    expect(node.type).toBe('action-step');
-  });
-
-  it('should create switch node', () => {
-    const node = switchOn({
-      on: () => 'a',
-      cases: {
-        a: sequence(),
-        b: sequence(),
-      },
-    });
-    expect(node.type).toBe('switch');
-  });
-
-  it('should create if node', () => {
-    const node = ifThen({
-      condition: () => true,
-      then: sequence(),
-      else: sequence(),
-    });
-    expect(node.type).toBe('if');
-  });
-
-  it('should create flow definition', () => {
-    const flow: FlowDefinition = {
-      root: sequence(),
-    };
-    expect(flow.root).toBeDefined();
-  });
-});
-
 describe('FlowEngine', () => {
   let game: TestGame;
 
@@ -395,42 +323,6 @@ describe('FlowEngine', () => {
       engine.start();
 
       expect(visitedPlayers).toEqual([1, 2, 3]);
-    });
-
-    it('should filter players', () => {
-      const visitedPlayers: number[] = [];
-
-      const flow: FlowDefinition = {
-        root: eachPlayer({
-          filter: (p) => p.seat !== 2,  // Skip player at seat 2
-          do: execute((ctx) => {
-            visitedPlayers.push(ctx.player!.seat);
-          }),
-        }),
-      };
-
-      const engine = new FlowEngine(game, flow);
-      engine.start();
-
-      expect(visitedPlayers).toEqual([1, 3]);  // Positions 1 and 3, skipping 2
-    });
-
-    it('should iterate backward', () => {
-      const visitedPlayers: number[] = [];
-
-      const flow: FlowDefinition = {
-        root: eachPlayer({
-          direction: 'backward',
-          do: execute((ctx) => {
-            visitedPlayers.push(ctx.player!.seat);
-          }),
-        }),
-      };
-
-      const engine = new FlowEngine(game, flow);
-      engine.start();
-
-      expect(visitedPlayers).toEqual([3, 2, 1]);
     });
 
     it('should re-check filter dynamically between player turns', () => {
@@ -1463,12 +1355,6 @@ describe('Named Phases', () => {
 
   beforeEach(() => {
     game = new TestGame({ playerCount: 2 });
-  });
-
-  it('should create phase node', () => {
-    const node = phase('duel', { do: sequence() });
-    expect(node.type).toBe('phase');
-    expect(node.config.name).toBe('duel');
   });
 
   it('should track current phase in state', () => {

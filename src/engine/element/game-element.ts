@@ -18,6 +18,8 @@ import type { VisibilityMode, VisibilityState } from './visibility.js';
 import {
   canPlayerSee,
   copyVisibilityState,
+  grantSeats,
+  hideSeats,
   resolveVisibility,
   visibilityFromMode,
 } from './visibility.js';
@@ -213,7 +215,7 @@ function markNearestPartition(
 }
 
 /** World mode: record that a command wrote to `element`'s partition; in snapshot mode there are no partitions and this does nothing. */
-export function markTouchedPartition(element: GameElement): void {
+function markTouchedPartition(element: GameElement): void {
   const roots = element._ctx?._partitionRoots;
   if (!roots || roots.size === 0) return;
   element._ctx._touchedPartitions ??= new Set<number>();
@@ -361,7 +363,7 @@ const RESERVED_ELEMENT_KEYS: ReadonlySet<string> = new Set(['id', '_t', '_ctx'])
  * Thrown when `create()`/`createMany()` is handed an attribute that would
  * overwrite an element's identity or internals.
  */
-export class ReservedAttributeError extends Error {
+class ReservedAttributeError extends Error {
   constructor(
     readonly key: string,
     readonly className: string,
@@ -1391,13 +1393,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    */
   hideFrom(...players: (Player | number)[]): void {
     const positions = players.map((p) => (typeof p === 'number' ? p : p.seat));
-    const own: VisibilityState = this._visibility?.explicit ? this._visibility : { mode: 'all', explicit: true };
-    const addPlayers = own.addPlayers?.filter((seat) => !positions.includes(seat));
-    this._visibility = {
-      ...own,
-      ...(addPlayers && { addPlayers }),
-      exceptPlayers: Array.from(new Set([...(own.exceptPlayers ?? []), ...positions])),
-    };
+    this._visibility = hideSeats(this._visibility?.explicit ? this._visibility : { mode: 'all', explicit: true }, positions);
   }
 
   /**
@@ -1413,13 +1409,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   addVisibleToInternal(players: number[]): void {
     // Without a setting of its own the card stores only the seats and keeps following its current zone (#758);
     // 'hidden' is what this state alone shows everyone else, which keeps projection signatures apart.
-    const own: VisibilityState = this._visibility ?? { mode: 'hidden', explicit: false };
-    const exceptPlayers = own.exceptPlayers?.filter((seat) => !players.includes(seat));
-    this._visibility = {
-      ...own,
-      addPlayers: Array.from(new Set([...(own.addPlayers ?? []), ...players])),
-      ...(exceptPlayers && { exceptPlayers }),
-    };
+    this._visibility = grantSeats(this._visibility ?? { mode: 'hidden', explicit: false }, players);
   }
 
   // ============================================

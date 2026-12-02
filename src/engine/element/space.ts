@@ -4,7 +4,7 @@ import type { ElementJSON } from './types.js';
 import type { Player } from '../player/player.js';
 import type { Game } from './game.js';
 import type { VisibilityMode, VisibilityState } from './visibility.js';
-import { copyVisibilityState, visibilityFromMode } from './visibility.js';
+import { copyVisibilityState, grantSeats, hideSeats, visibilityFromMode } from './visibility.js';
 
 /**
  * Layout direction for Space children
@@ -172,9 +172,8 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
   override toJSON(): ElementJSON {
     const json = super.toJSON();
     if (this._zoneVisibility?.explicit) {
-      // Emit a COPY — `addZoneVisibleTo`/`hideContentsFrom` mutate
-      // `_zoneVisibility` in place, and a snapshot/checkpoint sharing the
-      // live object would be retroactively corrupted by later mutations (CR-02).
+      // Emit a COPY — a snapshot/checkpoint sharing the live object would be
+      // retroactively corrupted by later mutations (CR-02).
       json.zoneVisibility = copyVisibilityState(this._zoneVisibility);
     }
     return json;
@@ -247,14 +246,7 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
    */
   addZoneVisibleTo(...players: (P | number)[]): void {
     const positions = players.map((p) => (typeof p === 'number' ? p : p.seat));
-    if (!this._zoneVisibility) {
-      this._zoneVisibility = { mode: 'all', explicit: true };
-    }
-    this._zoneVisibility.addPlayers = Array.from(
-      new Set([...(this._zoneVisibility.addPlayers ?? []), ...positions])
-    );
-    const exceptPlayers = this._zoneVisibility.exceptPlayers?.filter((seat) => !positions.includes(seat));
-    if (exceptPlayers) this._zoneVisibility.exceptPlayers = exceptPlayers;
+    this._zoneVisibility = grantSeats(this._zoneVisibility ?? { mode: 'all', explicit: true }, positions);
   }
 
   /**
@@ -262,15 +254,8 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
    * For one seat, the later of `hideContentsFrom` and `addZoneVisibleTo` wins.
    */
   hideContentsFrom(...players: (P | number)[]): void {
-    if (!this._zoneVisibility) {
-      this._zoneVisibility = { mode: 'all', explicit: true };
-    }
     const positions = players.map((p) => (typeof p === 'number' ? p : p.seat));
-    this._zoneVisibility.exceptPlayers = Array.from(
-      new Set([...(this._zoneVisibility.exceptPlayers ?? []), ...positions])
-    );
-    const addPlayers = this._zoneVisibility.addPlayers?.filter((seat) => !positions.includes(seat));
-    if (addPlayers) this._zoneVisibility.addPlayers = addPlayers;
+    this._zoneVisibility = hideSeats(this._zoneVisibility ?? { mode: 'all', explicit: true }, positions);
   }
 
   // ============================================
