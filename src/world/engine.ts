@@ -145,8 +145,11 @@ import { PlayerFacingError, StaleAllocationStampError } from "../engine/errors.j
 /** The function one call projects through, so its reads share one identity (#1438). */
 type Projecting = ReturnType<typeof readOnlyScope>;
 
-/** Each resident partition's id and serialized bytes from before a command, by name. */
-type RestorePoint = ReadonlyMap<string, { readonly id: number; readonly bytes: string }>;
+/** One resident partition's id and serialized bytes from before a command. */
+type RestoreEntry = { readonly id: number; readonly bytes: string };
+
+/** Every resident partition's `RestoreEntry`, by name. */
+type RestorePoint = ReadonlyMap<string, RestoreEntry>;
 
 /** `passMemo` answers, keyed on a pass's projected root, so they die with the pass that projected it (#1584). */
 const passMemos = new WeakMap<object, Map<string, unknown>>();
@@ -3266,7 +3269,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
    * a shared attribute value cannot corrupt the copy the rollback restores.
    */
   private snapshotResident(): RestorePoint {
-    const before = new Map<string, { readonly id: number; readonly bytes: string }>();
+    const before = new Map<string, RestoreEntry>();
     for (const [name, id] of this.residentIds) {
       const bytes = this.game.partitionBaseline(id);
       if (bytes === undefined) {

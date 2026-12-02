@@ -4670,7 +4670,7 @@
       "surfaceHash": "f19ef7f05ad89438",
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
-      "summary": "Internal tidy of src/world: no behaviour change. WorldDispatchDeclaration is now a type alias of WorldDispatchNeeds and WorldApplyRequest extends WorldEventStamp (same fields); refusal messages and codes are unchanged."
+      "summary": "Internal tidy of src/world: no behaviour change. WorldDispatchDeclaration is removed: runner.declare answers WorldDispatchNeeds, the same shape. WorldApplyRequest extends WorldEventStamp (same fields); refusal messages and codes are unchanged."
     }
   ]
 }

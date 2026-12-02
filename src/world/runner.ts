@@ -848,13 +848,6 @@ export interface WorldDeclaration {
 }
 
 /**
- * What a DISPATCH's `declare` answers (ShufflewickPub #423): the engine's
- * `WorldDispatchNeeds`, less the partitions this child already holds. A shape
- * apart from `WorldDeclaration` because only a dispatch can name a chair.
- */
-export type WorldDispatchDeclaration = WorldDispatchNeeds;
-
-/**
  * WHY ONE PLAYER GOT NO VIEW, IN THE FORM THE ENVELOPE ALREADY CARRIES (#310).
  *
  * The same two fields `world-runner-entry.ts` puts on a refused answer, and
@@ -1136,7 +1129,7 @@ export function createWorldRunner(
       supplied: Readonly<Record<string, StoredPartition>>,
       when: WorldDispatchWhen,
       answered: WorldWalkAnswers,
-    ): Promise<WorldDispatchDeclaration> {
+    ): Promise<WorldDispatchNeeds> {
       // WHAT THE LAST ROUND ASKED FOR, MADE RESIDENT (#122). Adopted rather
       // than merely held, because a declaration reads through the ENGINE's live
       // tree and bytes sitting in the store answer nothing.
@@ -1840,6 +1833,6 @@ export interface WorldRunnerHandle {
     supplied: Readonly<Record<string, StoredPartition>>,
     when: WorldDispatchWhen,
     answered: WorldWalkAnswers,
-  ): Promise<WorldDispatchDeclaration>;
+  ): Promise<WorldDispatchNeeds>;
   apply(request: WorldApplyRequest): Promise<WorldCommandResult>;
 }

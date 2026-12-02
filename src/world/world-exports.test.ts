@@ -85,7 +85,6 @@ const TYPES = [
   'WorldDeclaration',
   'WorldDeclarationFacilities',
   'WorldDefinition',
-  'WorldDispatchDeclaration',
   'WorldDispatchHost',
   'WorldDispatchNeeds',
   'WorldDispatchRequest',
