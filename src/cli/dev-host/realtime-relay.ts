@@ -6,7 +6,6 @@ interface RelayPage {
 }
 
 export interface RelayConnection {
-  /** Take one message the page sent. Throws, saying why, on one the relay cannot place. */
   receive(data: string): void;
   leave(): void;
 }
@@ -27,10 +26,7 @@ function inputOf(data: string): { step: number; input: InputValue } {
   return { step: step as number, input: input as InputValue };
 }
 
-/**
- * The relay `boardsmith dev` plays in place of the platform's: it seats pages, plays a step each
- * tick of its own clock with whatever inputs have arrived for it, and never reads an input.
- */
+// Stands in for the platform's relay, so like it this never reads an input, only carries it.
 export function createRealtimeRelay(options: { seats: number; seed: string; reveal(): number }) {
   const pages = new Set<RelayPage>();
   const played: StepRecord<InputValue>[] = [];
