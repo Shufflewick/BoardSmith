@@ -1,5 +1,5 @@
 {
-  "revision": 619,
+  "revision": 620,
   "surfaceHash": "5176558da7be8f50",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4895,6 +4895,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Removed the player context that nothing set: setPlayerContext, getPlayerContext, isMine() and isVisible() are gone, and { mine: ... } in an element query is now an ordinary attribute query (it used to read that context, so { mine: true } matched nothing); use player.allMy(), { player } or isVisibleTo(player) (#1907)."
+    },
+    {
+      "revision": 620,
+      "date": "2026-12-02",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Adds boardsmith/realtime (real-time step-function games, input log, headless runner) and the whole-number-math lint rule with configs.realtime."
     }
   ]
 }
