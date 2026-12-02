@@ -74,11 +74,12 @@ describe('boardsmith dev on a real-time project', () => {
     expect((await run.ended).code).toBe(0);
   });
 
-  it('refuses table-only flags, naming them', async () => {
-    const run = spawnDev(realtimeProject(), await freePort(), ['--bot', '2', '--preset', 'quick']);
+  it('refuses table-only flags, naming them, before reading any of them', async () => {
+    const flags = ['--bot', '2', '--bot-level', 'nope', '--preset', 'quick', '--seed', 'missing.json'];
+    const run = spawnDev(realtimeProject(), await freePort(), flags);
     endsWithTest(run.child);
     const ended = await run.ended;
     expect(ended.code).not.toBe(0);
-    expect(ended.output).toContain('--bot, --preset do not apply to a real-time game');
+    expect(ended.output).toContain('--bot, --bot-level, --preset, --seed do not apply to a real-time game');
   });
 });

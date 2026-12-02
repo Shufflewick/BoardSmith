@@ -68,6 +68,30 @@ describe('the dev relay', () => {
     expect(steps(page.heard).map((step) => step.inputs)).toEqual([{}, {}, { 1: { move: 'left' } }]);
   });
 
+  it('loses no input: a late one that lands on a step its seat already has an input for plays at the step after', () => {
+    const relay = relayOf(1);
+    const page = listener();
+    const seat = relay.join(page.send);
+    relay.tick();
+    seat.receive(JSON.stringify({ type: 'input', step: 0, input: { move: 'left', push: true } }));
+    seat.receive(JSON.stringify({ type: 'input', step: 1, input: { move: 'down' } }));
+    relay.tick();
+    relay.tick();
+    expect(steps(page.heard).map((step) => step.inputs)).toEqual([{}, { 1: { move: 'left', push: true } }, { 1: { move: 'down' } }]);
+  });
+
+  it('drops the inputs a page left waiting when it leaves, so the next page in its seat does not play them', () => {
+    const relay = relayOf(1);
+    const leaving = relay.join(listener().send);
+    leaving.receive(JSON.stringify({ type: 'input', step: 1, input: { move: 'down' } }));
+    leaving.leave();
+    const next = listener();
+    relay.join(next.send);
+    relay.tick();
+    relay.tick();
+    expect(steps(next.heard).map((step) => step.inputs)).toEqual([{}, {}]);
+  });
+
   it('gives a page that joins late every step played so far', () => {
     const relay = relayOf(2);
     const seat = relay.join(listener().send);
@@ -89,6 +113,14 @@ describe('the dev relay', () => {
     expect(() => seat.receive(JSON.stringify({ type: 'input', step: 1.5, input: {} }))).toThrow(
       'The relay takes { "type": "input", "step": <whole number of at least 0>, "input": <value> }, got {"type":"input","step":1.5,"input":{}}.',
     );
+    expect(() => seat.receive(JSON.stringify({ type: 'input', step: 3, input: {} }))).toThrow(
+      'This page sent an input for step 3, but the relay takes inputs only up to step 2, 2 steps past the next one it plays (step 0).',
+    );
+    seat.receive(JSON.stringify({ type: 'input', step: 1, input: {} }));
+    seat.receive(JSON.stringify({ type: 'input', step: 1, input: {} }));
+    expect(() => seat.receive(JSON.stringify({ type: 'input', step: 1, input: {} }))).toThrow(
+      'This page already has an input waiting for every step up to step 2, so it is sending more than one a step.',
+    );
   });
 });
 
@@ -103,7 +135,14 @@ describe('pages on the dev relay', () => {
     const held: ShoveInput[] = [{ move: 'down' }, { move: 'right' }];
     const drawn: RealtimeView<ShoveState>[][] = [[], []];
     const pages = held.map((input, index) => {
-      startRealtime({ game: shove, readInput: () => input, draw: (view) => drawn[index].push(view) });
+      startRealtime({
+        game: shove,
+        readInput: () => input,
+        draw: (view) => drawn[index].push(view),
+        stopped: (error) => {
+          throw error;
+        },
+      });
       const socket: FakeSocket = browser.socket();
       return { socket, seat: relay.join((message) => socket.receive(message)) };
     });

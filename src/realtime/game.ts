@@ -59,7 +59,8 @@ export interface InputLog<Input extends InputValue> {
   readonly steps: readonly StepRecord<Input>[];
 }
 
-const REVEAL_LIMIT = 2 ** 32;
+/** One past the largest relay number a step may carry. */
+export const REVEAL_LIMIT = 2 ** 32;
 
 function wholeRandom(key: readonly unknown[]): WholeRandom {
   const random = new SeededRandom(JSON.stringify(key));

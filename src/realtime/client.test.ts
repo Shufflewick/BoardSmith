@@ -1,18 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INPUT_DELAY_STEPS, STEP_MS, playRealtime, startRealtime, type RealtimeView, type StepRecord } from './index.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
+import type { RealtimeGame } from './index.js';
 import { fakeBrowser } from './fake-browser.test-helper.js';
 
 type Step = StepRecord<ShoveInput>;
 const right: Step = { inputs: { 1: { move: 'right' } }, reveal: 7 };
 const still: Step = { inputs: {}, reveal: 9 };
 
-function page(held: ShoveInput | null = null) {
+function page(held: ShoveInput | null = null, game: RealtimeGame<ShoveState, ShoveInput> = shove, draw = (_view: RealtimeView<ShoveState>) => {}) {
   const browser = fakeBrowser();
   const views: RealtimeView<ShoveState>[] = [];
+  const stops: string[] = [];
   const input = { held };
-  const client = startRealtime({ game: shove, readInput: () => input.held, draw: (view) => views.push(view) });
-  return { ...browser, views, input, client };
+  const client = startRealtime({
+    game,
+    readInput: () => input.held,
+    draw: (view) => {
+      draw(view);
+      views.push(view);
+    },
+    stopped: (error) => stops.push(error.message),
+  });
+  return { ...browser, views, stops, input, client };
 }
 
 const start = (seat: number | null, steps: Step[] = []) => ({ type: 'start', seed: 's', seats: 2, seat, steps });
@@ -81,28 +91,58 @@ describe('startRealtime, the client runtime', () => {
     expect(socket().sent).toEqual([]);
   });
 
-  it('refuses a step the relay sends out of order, since playing it would split this page from the others', () => {
-    const { socket } = page();
+  it('stops on a step the relay sends out of order, since playing it would split this page from the others', () => {
+    const { socket, frame, views, stops } = page();
     socket().receive(start(1, [still]));
-    expect(() => socket().receive({ type: 'step', index: 3, step: still })).toThrow(
-      'The relay sent step 3, but this page expected step 1 next.',
-    );
-  });
-
-  it('says so when the relay closes the connection, and draws no more', () => {
-    const { socket, frame, views } = page();
-    socket().receive(start(1));
-    expect(() => socket().close()).toThrow('The relay closed the connection, so this game has stopped. Reload the page to rejoin.');
+    socket().receive({ type: 'step', index: 3, step: still });
     frame(10);
+    expect(stops).toEqual(['The relay sent step 3, but this page expected step 1 next.']);
     expect(views).toHaveLength(0);
   });
 
-  it('stops drawing and closes the socket when the page stops it', () => {
-    const { socket, frame, views, client } = page();
+  it('tells the page when the relay closes the connection, and draws no more', () => {
+    const { socket, frame, views, stops } = page();
+    socket().receive(start(1));
+    socket().close();
+    frame(10);
+    expect(stops).toEqual(['The relay closed the connection, so this game has stopped. Reload the page to rejoin.']);
+    expect(views).toHaveLength(0);
+  });
+
+  it('tells the page once and draws no more when a step throws, rather than freezing on the last frame', () => {
+    const broken: RealtimeGame<ShoveState, ShoveInput> = {
+      setup: shove.setup,
+      step: () => {
+        throw new Error('This step cannot run.');
+      },
+    };
+    const { socket, frame, views, stops } = page(null, broken);
+    socket().receive(start(1));
+    frame(10);
+    socket().receive({ type: 'step', index: 0, step: still });
+    frame(20);
+    frame(30);
+    expect(stops).toEqual(['This step cannot run.']);
+    expect(views).toHaveLength(1);
+  });
+
+  it('tells the page and draws no more when its own draw throws', () => {
+    const { socket, frame, stops } = page(null, shove, () => {
+      throw new Error('The canvas is gone.');
+    });
+    socket().receive(start(1));
+    frame(10);
+    frame(20);
+    expect(stops).toEqual(['The canvas is gone.']);
+  });
+
+  it('stops drawing and closes the socket when the page stops it, without calling that a failure', () => {
+    const { socket, frame, views, stops, client } = page();
     socket().receive(start(1));
     client.stop();
     frame(10);
     expect(socket().closed).toBe(true);
     expect(views).toHaveLength(0);
+    expect(stops).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 export {
   playRealtime,
+  REVEAL_LIMIT,
   type InputLog,
   type InputValue,
   type RealtimeGame,

@@ -6,13 +6,11 @@ import { styleText } from 'node:util';
 import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
 
-import { REALTIME_RELAY_PATH, STEP_MS, STEPS_PER_SECOND } from '../../realtime/index.js';
+import { REALTIME_RELAY_PATH, REVEAL_LIMIT, STEP_MS, STEPS_PER_SECOND } from '../../realtime/index.js';
 import { createRealtimeRelay } from '../dev-host/realtime-relay.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import { TABLE_UI_ENTRY } from '../lib/game-project.js';
 import { answerAlive, claimWebSocketPath, devNotFoundMiddleware, resolveDevHostDir, serveDevDocuments, serveVite } from './dev-server.js';
-
-const REVEAL_LIMIT = 2 ** 32;
 
 function realtimeDevPlugin(entryPath: string): VitePlugin {
   return {

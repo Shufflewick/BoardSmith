@@ -43,6 +43,8 @@ export interface RealtimeClientOptions<State, Input extends InputValue> {
   readInput(): Input | null;
   /** Called every animation frame with the latest state, after any steps that arrived since the last frame have run. */
   draw(view: RealtimeView<State>): void;
+  /** Called once if the game stops on its own: the relay closed, or a step or draw threw. Show the player why. */
+  stopped(error: Error): void;
 }
 
 interface Match<State, Input extends InputValue> extends RealtimeMatch {
@@ -67,8 +69,21 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   let running = true;
 
   const send = (message: InputMessage<Input>) => socket.send(JSON.stringify(message));
+  const fail = (error: unknown) => {
+    if (!running) return;
+    running = false;
+    socket.close();
+    options.stopped(error instanceof Error ? error : new Error(String(error)));
+  };
+  const guarded = <Args extends unknown[]>(run: (...args: Args) => void) => (...args: Args) => {
+    try {
+      run(...args);
+    } catch (error) {
+      fail(error);
+    }
+  };
 
-  socket.addEventListener('message', (event) => {
+  socket.addEventListener('message', guarded((event: MessageEvent) => {
     const message = JSON.parse(String(event.data)) as RelayMessage<Input>;
     if (message.type === 'start') {
       const state = startState(options.game, message);
@@ -83,15 +98,11 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     match.pending.push(message.step);
     const input = match.seat === null ? null : options.readInput();
     if (input !== null) send({ type: 'input', step: message.index + INPUT_DELAY_STEPS, input });
-  });
+  }));
 
-  socket.addEventListener('close', () => {
-    if (!running) return;
-    running = false;
-    throw new Error('The relay closed the connection, so this game has stopped. Reload the page to rejoin.');
-  });
+  socket.addEventListener('close', () => fail(new Error('The relay closed the connection, so this game has stopped. Reload the page to rejoin.')));
 
-  const frame = (now: number) => {
+  const frame = guarded((now: number) => {
     if (!running) return;
     if (match !== null) {
       catchUp(options.game, match, now);
@@ -99,7 +110,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
       options.draw({ previous: match.previous, current: match.current, alpha, seat: match.seat, seats: match.seats });
     }
     requestAnimationFrame(frame);
-  };
+  });
   requestAnimationFrame(frame);
 
   return {
