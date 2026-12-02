@@ -1,4 +1,4 @@
-import { at, diffPushedView, digest, EVENT_PATHS, isHolder, revOf, type Holder, type ViewPatch } from './view-patch.js';
+import { at, diffPushedView, digest, EVENT_PATHS, isHolder, revOf, type ViewPatch } from './view-patch.js';
 
 /**
  * Never push a recipient a state identical to the last one it was sent (#487).

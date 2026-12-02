@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../engine/index.js';
-import type { Annotation } from '../engine/index.js';
 import type { BotStrategy } from '../bot/types.js';
 import type { GameStateSnapshot } from '../runtime/index.js';
 import { executeOp, type GameDefinitionLike, type ExecutableOp, type Op, type OpResult } from './stateless-ops.js';
@@ -1474,6 +1473,7 @@ describe('SnapshotSessionHost', () => {
       expect(res.success).toBe(true);
     });
 
+    // ── Test (4): state.teachingDisabled === true even with NO other transient state ─
     //
     // This is the critical criterion 4 case: a lockout-only session with no hint/heatmap/
     // demo/bot seats must STILL reflect the flag.

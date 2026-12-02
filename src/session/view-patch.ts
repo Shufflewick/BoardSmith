@@ -30,7 +30,7 @@ export interface ViewPatch {
   ops: ViewPatchOp[];
 }
 
-export type Holder = Record<string, unknown>;
+type Holder = Record<string, unknown>;
 
 export function isHolder(value: unknown): value is Holder {
   return typeof value === 'object' && value !== null;

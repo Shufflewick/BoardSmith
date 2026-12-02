@@ -410,6 +410,15 @@ function computeUndoEligibility(
   return { eligible, turnStartActionIndex, actionsThisTurn };
 }
 
+/** Why nothing can be undone in a finished game, whichever check refuses it. */
+const FINISHED_UNDO_REFUSAL = 'Cannot undo: the game is finished.';
+
+/** The not-undoable entry just below action `floor`, when there is one: it set the floor. */
+function notUndoableBelow(runner: GameRunner, floor: number): Exclude<HistoryEntry, SerializedSeatUndo> | undefined {
+  const below = runner.actionHistory[floor - 1 - runner.actionHistoryBase];
+  return below?.undoable === false && !isSeatUndo(below) ? below : undefined;
+}
+
 /**
  * Single shared server-side undo/rewind guard (D-01/D-09) consumed by both
  * undo/rewind entry points -- `stateless-ops.ts`'s `handleUndo` and
@@ -456,17 +465,9 @@ function computeUndoEligibility(
  * message naming why, limited to the action name or the phase reason -- no
  * file paths, line numbers, or stack traces (T-155-03), and no action index or
  * history length, since an index into the whole history counts every other
- * seat's actions, secret ones included (#449).
+ * seat's actions, secret ones included (#449). A caller that does not check the
+ * result lets every refused undo through.
  */
-/** Why nothing can be undone in a finished game, whichever check refuses it. */
-const FINISHED_UNDO_REFUSAL = 'Cannot undo: the game is finished.';
-
-/** The not-undoable entry just below action `floor`, when there is one: it set the floor. */
-function notUndoableBelow(runner: GameRunner, floor: number): Exclude<HistoryEntry, SerializedSeatUndo> | undefined {
-  const below = runner.actionHistory[floor - 1 - runner.actionHistoryBase];
-  return below?.undoable === false && !isSeatUndo(below) ? below : undefined;
-}
-
 export function undoRefusal(args: {
   runner: GameRunner;
   turnStartActionIndex: number;
