@@ -1,6 +1,6 @@
 {
-  "revision": 598,
-  "surfaceHash": "f19ef7f05ad89438",
+  "revision": 599,
+  "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -4727,6 +4727,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Internal runtime cleanup: GameRunner shares one restore helper between per-seat undo and failed-op rollback, and boardsmith/runtime takes CheckpointPolicy and UndoPolicy straight from the engine; no behaviour or surface change (#1882)"
+    },
+    {
+      "revision": 599,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "StatePushGate.retainOnly is gone (nothing called it since #529; use forget per closed connection); session internals tidied: the undo guard returns its refusal instead of throwing, ReadOnlyOpType is derived from its op map, and the push gate shares the view's animation event paths; no behaviour change (#1883)"
     }
   ]
 }
