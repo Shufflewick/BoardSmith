@@ -1,5 +1,5 @@
 {
-  "revision": 593,
+  "revision": 594,
   "surfaceHash": "f19ef7f05ad89438",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4687,6 +4687,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Bot internals tidied (src/bot downsize); search behaviour unchanged."
+    },
+    {
+      "revision": 594,
+      "date": "2026-12-02",
+      "surfaceHash": "f19ef7f05ad89438",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Removes the boardsmith/bot-trainer subpath, which only the evolve-bot-weights CLI used, and tidies its worker pool (#1874); gameplay and payloads unchanged."
     }
   ]
 }
