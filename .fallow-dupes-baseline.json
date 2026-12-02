@@ -2,29 +2,35 @@
   "kind": "dupes",
   "clone_groups": [
     "src/session/testing/fixtures/bookkeeping-execute-fixture.ts:34-51|src/session/testing/fixtures/execute-barrier-fixture.ts:31-51",
-    "src/ui/components/auto-ui/renderers/HandRenderer.vue:450-456|src/ui/components/auto-ui/renderers/SpaceRenderer.vue:259-265",
+    "src/ui/components/auto-ui/renderers/HandRenderer.vue:377-383|src/ui/components/auto-ui/renderers/SpaceRenderer.vue:239-245",
+    "src/ui/components/auto-ui/ActionPanel.vue:1184-1192|src/ui/components/auto-ui/ActionPanel.vue:1285-1293",
     "src/cli/commands/verify-enumerate.ts:1295-1302|src/cli/commands/verify-enumerate.ts:1418-1425",
     "src/session/testing/fixtures/collect-fixture.ts:65-82|src/session/testing/fixtures/collect-turns-fixture.ts:68-81",
     "src/session/testing/fixtures/simultaneous-fixture.ts:56-71|src/session/testing/fixtures/simultaneous-fixture.ts:83-93",
     "src/engine/element/game-element.ts:874-880|src/engine/element/game-element.ts:935-941",
-    "src/cli/commands/verify-classify.ts:1496-1503|src/cli/commands/verify-classify.ts:728-735"
+    "src/cli/commands/verify-classify.ts:1496-1503|src/cli/commands/verify-classify.ts:728-735",
+    "src/ui/components/auto-ui/ActionPanel.vue:1210-1222|src/ui/components/auto-ui/ActionPanel.vue:1315-1327"
   ],
   "clone_fingerprints": [
     "dup:3551213f:2",
     "dup:d3c05801:2",
+    "dup:893191f2:2",
     "dup:58325c49:2",
     "dup:55865142:2",
     "dup:e68013f8:2",
     "dup:56a4b332:2",
-    "dup:3647c322:2"
+    "dup:3647c322:2",
+    "dup:b6fcc5fe:2"
   ],
   "normalized_clone_fingerprints": [
+    "dup:c77b3abb6f87acd9-r4:2",
+    "dup:c77b3abb6f87acd9-r8:2",
+    "dup:c77b3abb6f87acd9-r7:2",
+    "dup:c77b3abb6f87acd9-r9:2",
+    "dup:c77b3abb6f87acd9-r2:2",
     "dup:c77b3abb6f87acd9-r3:2",
     "dup:c77b3abb6f87acd9-r6:2",
-    "dup:c77b3abb6f87acd9-r7:2",
-    "dup:c77b3abb6f87acd9-r1:2",
-    "dup:c77b3abb6f87acd9-r2:2",
     "dup:c77b3abb6f87acd9-r5:2",
-    "dup:c77b3abb6f87acd9-r4:2"
+    "dup:c77b3abb6f87acd9-r1:2"
   ]
 }
