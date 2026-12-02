@@ -6,6 +6,9 @@
  * A module of its own, importing nothing, so the CLI can read it without loading vite.
  */
 
+/** The vite mode `boardsmith test --sims` runs vitest in. */
+export const SIM_MODE = 'sims';
+
 /** A sim's file name, `*.sim.test.ts` or any other spelling vitest collects: a random-game sim, a whole match, a bot game or a pace or budget run. */
 export const SIM_FILES = '**/*.sim.{test,spec}.?(c|m)[jt]s?(x)';
 export const SIM_FILE = /\.sim\.(test|spec)\.[cm]?[jt]sx?$/;

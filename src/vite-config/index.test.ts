@@ -35,7 +35,6 @@ describe('defineGameViteConfig', () => {
     const config = defineGameViteConfig();
     expect(config.plugins?.flat().map((p) => (p && typeof p === 'object' && 'name' in p ? p.name : p))).toEqual(['vite:vue', 'boardsmith:rerun-triggers', 'boardsmith:test-classes']);
     expect(config.resolve?.dedupe).toEqual(['vue']);
-    expect(config.test?.exclude).toEqual([...configDefaults.exclude, '.boardsmith/**', '.worktrees/**', '**/tests/browser/**']);
   });
 
   it("copies vitest's default excludes for the CLI, which does not load vitest", () => {

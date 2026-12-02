@@ -3,23 +3,8 @@ import { PersistenceStore } from './store.js';
 import type { PersistPlayer } from './persistence.js';
 
 /**
- * ShufflewickPub #47 -- THE SEAL HAS NO BYPASS LEFT.
- *
- * The round era had one: a `resolution` session was SEATLESS -- its single seat
- * was host-held -- so `allow only what you are seated by` would have refused it
- * every sealed row it existed to rewrite. It was therefore trusted with all of
- * them, on read and on write.
- *
- * A resident world is the opposite shape. A player attaches, is seated, and the
- * world applies THAT player's command and answers with THAT player's view, so
- * there is never a moment when the writer does not know whose row it is
- * touching. The bypass is deleted rather than inherited, and the platform side
- * agrees: `convex/gamePersistence.ts` gates every campaign-scope commit with
- * `validatePlayerKeys({ allow: "seated" })`, chosen by SCOPE and never by kind,
- * so a bypass here would only mean the dev host accepting a commit production
- * refuses.
- *
- * These cases are the store's own. The wire rules they sit behind belong to
+ * The seal has no bypass (ShufflewickPub #47); `store.ts` says why. These cases
+ * are the store's own. The wire rules they sit behind belong to
  * `readPersistCommit` and are proved against production in the platform's
  * `scripts/persistence-conformance.test.mjs`.
  */

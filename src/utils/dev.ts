@@ -75,9 +75,8 @@ export function _resolveDevThrowEnabled(source: {
  * requires a *positive* dev/test signal before allowing a genuine throw.
  * An unset/unlabeled/custom-named environment (a common real-world
  * misconfiguration) falls through to `false` here, so a live game degrades
- * to `console.error` + skip instead of crashing on a missing anchor —
- * per CONTEXT.md's ANIM-03 requirement that animation failures are cosmetic
- * and must never crash a live game.
+ * to `console.error` + skip instead of crashing on a missing anchor, because
+ * animation failures are cosmetic and must never crash a live game.
  *
  * Do NOT use this for `devWarn`/non-fatal diagnostics — those should keep
  * using {@link isDevMode}'s broader "not positively production" semantics.

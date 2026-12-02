@@ -81,7 +81,7 @@ export function summarize(values: number[]): Summary {
 }
 
 /** `k` of `n` as a share with its 95% Wilson interval. */
-export function share(k: number, n: number): Share {
+function share(k: number, n: number): Share {
   const p = k / n;
   const z2 = Z * Z;
   const centre = (p + z2 / (2 * n)) / (1 + z2 / n);
@@ -237,7 +237,7 @@ function reportRows(report: PlayerCountReport): ReportRow[] {
 const csvField = (field: string) => (/[",\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field);
 
 /** One variant's report, under the label a comparison gives it ('' when the run compares nothing). */
-export interface VariantReport {
+interface VariantReport {
   variant: string;
   report: PlayerCountReport[];
 }

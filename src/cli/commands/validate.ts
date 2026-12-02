@@ -55,6 +55,7 @@ import { isRecord } from '../../utils/is-record.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { unstartedFixtures } from './test-step-check.js';
 import { FIXTURE_FORMS } from './test-step-ast.js';
+import { SIM_MODE } from '../../vite-config/test-files.js';
 
 interface ValidationResult {
   name: string;
@@ -732,7 +733,7 @@ export async function listVitestFiles(cwd: string): Promise<{ ok: boolean; files
   const scratch = mkdtempSync(join(tmpdir(), 'boardsmith-vitest-list-'));
   try {
     const files = new Set<string>();
-    for (const [i, mode] of [[], ['--mode', 'sims', '--passWithNoTests']].entries()) {
+    for (const [i, mode] of [[], ['--mode', SIM_MODE, '--passWithNoTests']].entries()) {
       const listPath = join(scratch, `files-${i}.json`);
       // Not `runVitestRecorded`: that runs tests and records their progress, and this only lists them.
       let code: number;

@@ -1,7 +1,7 @@
 /**
  * Direct unit tests for src/utils/dev.ts.
  *
- * Covers CR-04: `isDevThrowEnabled()` must require a POSITIVE dev/test signal
+ * `isDevThrowEnabled()` must require a POSITIVE dev/test signal
  * before enabling the animation composables' fail-loud throws — an
  * unlabeled/unknown environment must fall through to `false` (never throw),
  * unlike `isDevMode()` (unchanged, used only by non-fatal `devWarn`), which

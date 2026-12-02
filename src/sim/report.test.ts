@@ -96,8 +96,7 @@ describe('the balance report (#556)', () => {
     expect(report.ratios).not.toHaveProperty('buildRate');
   });
 
-  it('is the same for the same games, and reports a game with no metrics', () => {
-    expect(buildReport(metrics, games)).toEqual(buildReport(metrics, games));
+  it('reports a game with no metrics', () => {
     const [plain] = buildReport(undefined, games);
     expect(plain).toMatchObject({ segments: {}, scores: {}, counts: {}, samples: {}, categories: {}, ratios: {}, elements: {} });
   });

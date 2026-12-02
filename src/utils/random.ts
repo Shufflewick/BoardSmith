@@ -300,22 +300,6 @@ export class SeededRandom {
     }
     return result;
   }
-
-  /**
-   * Create a SeededRandom from a string seed.
-   * Convenience factory method.
-   *
-   * @param seed - String seed
-   * @returns New SeededRandom instance
-   *
-   * @example
-   * ```typescript
-   * const rng = SeededRandom.fromString('game-session-123');
-   * ```
-   */
-  static fromString(seed: string): SeededRandom {
-    return new SeededRandom(seed);
-  }
 }
 
 /**

@@ -8,7 +8,7 @@ import { requireGameProject } from '../lib/game-project.js';
 import { gameTestRunProblem } from '../lib/test-run-scope.js';
 import { runTypecheck } from './typecheck.js';
 import { projectGitNames } from '../lib/git-output.js';
-import { SIM_FILE } from '../../vite-config/test-files.js';
+import { SIM_FILE, SIM_MODE } from '../../vite-config/test-files.js';
 
 /**
  * The vitest config of BoardSmith's browser regressions (`scripts/*-browser.mjs`), which
@@ -146,7 +146,7 @@ function explainNoRelatedTests(cwd: string, changed: string[], base: string): vo
 function vitestArgs(patterns: string[], options: TestOptions): string[] {
   const args: string[] = [];
   if (options.browser) args.push('--config', BROWSER_SUITE_CONFIG);
-  if (options.sims) args.push('--mode', 'sims');
+  if (options.sims) args.push('--mode', SIM_MODE);
   if (options.coverage) args.push('--coverage');
   // passWithNoTests: a run of no test is judged by explainNoRelatedTests, which names the files.
   if (options.changed !== undefined) args.push('--changed', options.changed, '--passWithNoTests');
