@@ -37,7 +37,7 @@ import { runnerFromSnapshot } from './runner-from-snapshot.js';
 import { executeOp, type ExecuteOpHostOptions, type GameDefinitionLike } from './stateless-ops.js';
 import type { PlayerGameState } from './types.js';
 import { succeeded } from './op-result.test-helper.js';
-import { UndoRefusedError, assertUndoAllowed } from './utils.js';
+import { undoRefusal } from './utils.js';
 
 const ACTIONS_PER_TURN = 3;
 const SEATS = 3;
@@ -386,7 +386,7 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
 
 describe('#683: the retained window and the undo refusal agree on the floor', () => {
   /**
-   * The oldest point in the current step that `assertUndoAllowed` lets an undo
+   * The oldest point in the current step that `undoRefusal` lets an undo
    * restore. Under turn-anchored retention this must be exactly where the
    * window starts: one later and an allowed undo finds no checkpoint, one
    * earlier and the window keeps checkpoints nothing can reach.
@@ -396,12 +396,7 @@ describe('#683: the retained window and the undo refusal agree on the floor', ()
     const runner = runnerFromSnapshot(table.snapshot, { ...def, randomness: 'allowed' });
     const length = runner.actionHistory.length;
     for (let target = length - moveCountOf(table); target < length; target++) {
-      try {
-        assertUndoAllowed({ runner, turnStartActionIndex: target, fenceRandomRewind: false });
-        return target;
-      } catch (err) {
-        if (!(err instanceof UndoRefusedError)) throw err;
-      }
+      if (undoRefusal({ runner, turnStartActionIndex: target, fenceRandomRewind: false }) === undefined) return target;
     }
     return length;
   }

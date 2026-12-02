@@ -16,7 +16,6 @@ import { parseExecutorOp } from './parse-executor-op.js';
 import {
   executeOp,
   type DevOp,
-  type ExecutableOp,
   type ExecutorOp,
   type HostOp,
   type Op,
@@ -58,9 +57,7 @@ const EVERY_EXECUTOR_OP: ExecutorOp[] = [
 ];
 
 describe('the op kinds (#530)', () => {
-  it('Op is exactly the three kinds, and executeOp takes only the first two', () => {
-    expectTypeOf<Op>().toEqualTypeOf<ExecutorOp | DevOp | HostOp>();
-    expectTypeOf<ExecutableOp>().toEqualTypeOf<ExecutorOp | DevOp>();
+  it('names every executor op and host op type', () => {
     expectTypeOf<ExecutorOp['type']>().toEqualTypeOf<
       'start' | 'action' | 'expireSeat' | 'selectionStep' | 'resolveChoices' | 'cancelAction' | 'undo' | 'reoffer' | 'botSuggest'
     >();

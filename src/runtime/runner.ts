@@ -317,7 +317,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * completed. An ordinary bookkeeping `execute()` never moves it -- its
    * effects are game state, and a checkpoint restore reproduces them exactly,
    * so undo may cross it freely (see `ExecuteConfig.irreversible`).
-   * Read by the session layer's shared `assertUndoAllowed` guard
+   * Read by the session layer's shared `undoRefusal` guard
    * (`session/utils.ts`) to refuse an undo/rewind that would cross it.
    * Public (like `actionHistory`) rather than accessed via a getter -- there
    * is nothing to compute on read; the invariant lives entirely in how this
@@ -644,7 +644,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * (`computeUndoEligibility`, `simultaneousUndoBoundary` in session/utils.ts), and
    * with no frame open no undo is possible at all. Nor does any undo cross a
    * `.notUndoable()` action or an irreversible `execute()` (`undoFloor`, which
-   * `assertUndoAllowed` refuses by), so it starts after the last of those when
+   * `undoRefusal` refuses by), so it starts after the last of those when
    * it lies inside the frame. A step that undoes per seat restores no
    * checkpoint, so it keeps none behind the head (#1526).
    */
@@ -675,7 +675,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * action after the last `.notUndoable()` entry since `from`, or
    * `executeBarrierIndex`, whichever is later, and never before `from`. The one
    * definition of what undo cannot cross: under `'turn'` history the retained
-   * window starts at `undoFloor(frame start)`, and `assertUndoAllowed`
+   * window starts at `undoFloor(frame start)`, and `undoRefusal`
    * (session/utils.ts) refuses any target below `undoFloor(target)`.
    */
   undoFloor(from: number): number {
@@ -1854,7 +1854,7 @@ export function restoreEarlierSnapshot<G extends Game>(
  *
  * Takes the WINDOW rather than the enclosing snapshot so the live runner
  * (`GameRunner.checkpointWindow()`) can ask it too — the random fence in
- * `assertUndoAllowed` runs before any restore is attempted and has no snapshot
+ * `undoRefusal` runs before any restore is attempted and has no snapshot
  * in hand, and it must not re-guess a cause this function already knows.
  *
  * `audience` is required, because the two readers must be told different

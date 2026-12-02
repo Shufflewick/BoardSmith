@@ -44,12 +44,10 @@ import {
   offerFollowUp,
   buildPlayerState,
   buildSpectatorView,
-  buildActionTraces,
   computeElementDiff,
   type ElementChanges,
   serializeFlowDebugInfo,
-  assertUndoAllowed,
-  UndoRefusedError,
+  undoRefusal,
   decideUndo,
   debuggingOffMessage,
   pendingActionForSeat,
@@ -311,19 +309,7 @@ export const DEBUG_OP_TYPES: ReadonlySet<Op['type']> = new Set(Object.keys(DEBUG
  * read-only debug ops, and a bot's search. A host runs them without
  * applying, publishing or persisting anything.
  */
-export type ReadOnlyOpType =
-  | 'resolveChoices'
-  | 'debugHistory'
-  | 'debugStateAt'
-  | 'debugStateDiff'
-  | 'debugActionTraces'
-  | 'debugFlowState'
-  | 'debugCustomData'
-  | 'debugDeckView'
-  | 'debugDeckViewAt'
-  | 'botSuggest';
-
-const READ_ONLY_OP_TYPE_MAP: Record<ReadOnlyOpType, true> = {
+const READ_ONLY_OP_TYPE_MAP = {
   resolveChoices: true,
   debugHistory: true,
   debugStateAt: true,
@@ -334,7 +320,8 @@ const READ_ONLY_OP_TYPE_MAP: Record<ReadOnlyOpType, true> = {
   debugDeckView: true,
   debugDeckViewAt: true,
   botSuggest: true,
-};
+} as const satisfies Partial<Record<Op['type'], true>>;
+export type ReadOnlyOpType = keyof typeof READ_ONLY_OP_TYPE_MAP;
 export const READ_ONLY_OP_TYPES: ReadonlySet<Op['type']> = new Set(Object.keys(READ_ONLY_OP_TYPE_MAP) as ReadOnlyOpType[]);
 
 /** Whether `op` reports without changing the game ({@link ReadOnlyOpType}). */
@@ -1446,7 +1433,8 @@ function handleDebugActionTraces(
     return errorResult(`Invalid player seat: ${op.player}.`, 'protocol');
   }
   const runner = runnerFromSnapshot(snapshot, def);
-  const traces = buildActionTraces(runner, op.player);
+  const player = runner.game.getPlayer(op.player);
+  const traces = player ? runner.game.getActionTraces(player) : [];
 
   const flowState = runner.getFlowState();
 
@@ -1566,21 +1554,15 @@ function handleDebugRewind(
 
   // The same fence handleUndo's decision applies (T-155-02): the debug rewind twin must
   // not be a bypass route around the notUndoable/finished-phase fences.
-  try {
-    assertUndoAllowed({
-      runner: current,
-      turnStartActionIndex: op.actionIndex,
-      // Deliberately UNFENCED against random draws: debug rewind is dev-time
-      // travel (`boardsmith dev`), the debug ops never run in a deployed
-      // session, and rewinding across a draw is the point of the tool.
-      fenceRandomRewind: false,
-    });
-  } catch (err) {
-    if (err instanceof UndoRefusedError) {
-      return errorResult(err, 'executor', ErrorCode.UNDO_NOT_ALLOWED);
-    }
-    throw err;
-  }
+  const refusal = undoRefusal({
+    runner: current,
+    turnStartActionIndex: op.actionIndex,
+    // Deliberately UNFENCED against random draws: debug rewind is dev-time
+    // travel (`boardsmith dev`), the debug ops never run in a deployed
+    // session, and rewinding across a draw is the point of the tool.
+    fenceRandomRewind: false,
+  });
+  if (refusal) return errorResult(refusal, 'executor', ErrorCode.UNDO_NOT_ALLOWED);
 
   const restored = runnerFromCheckpoint(def, snapshot, op.actionIndex);
   if (!restored) return missingCheckpoint(def, snapshot, op.actionIndex);
