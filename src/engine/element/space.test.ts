@@ -113,20 +113,14 @@ describe('Space.sealed (SPACE-01/D22): append-only child removal guard', () => {
     expect(token.parent).toBe(other);
   });
 
-  it('a sealed flag and its onExit-driven state survive a snapshot restore round-trip', () => {
+  it('a sealed flag survives a snapshot restore round-trip', () => {
     class Marker extends Piece<MarkerGame> {}
     class MarkerGame extends Game<MarkerGame, Player> {
       sealedZone!: Space<MarkerGame>;
-      overflow!: Space<MarkerGame>;
-      exitCount = 0;
 
       constructor(options: GameOptions) {
         super(options);
         this.sealedZone = this.create<Space<MarkerGame>>(Space, 'sealed-zone');
-        this.overflow = this.create<Space<MarkerGame>>(Space, 'overflow');
-        this.sealedZone.onExit(() => {
-          this.exitCount += 1;
-        });
         this.sealedZone.create(Marker, 'marker');
 
         this.registerAction(Action.create('noop').execute(() => ({ success: true })));
@@ -150,39 +144,23 @@ describe('Space.sealed (SPACE-01/D22): append-only child removal guard', () => {
     });
     runner.start();
 
-    // Fire the onExit side-effect legitimately (space is NOT sealed yet).
-    const marker = runner.game.sealedZone.first(Marker)!;
-    marker.putInto(runner.game.overflow);
-    expect(runner.game.exitCount).toBe(1);
-
-    // Now seal the (now-empty) zone and restore must NOT re-run the seal
-    // check (restore rebuilds children via addChild, not moveToInternal).
+    // Restore rebuilds children without moveToInternal, so it never runs the seal check.
     runner.game.sealedZone.sealed = true;
 
     const snapshot = roundTripJson(runner.getSnapshot());
     const restored = GameRunner.fromSnapshot<MarkerGame>(snapshot, MarkerGame);
 
     expect(restored.game.sealedZone.sealed).toBe(true);
-    expect(restored.game.exitCount).toBe(1);
+    expect(restored.game.sealedZone.first(Marker)).toBeDefined();
   });
 });
 
 describe('Space re-parent (SPACE-02/D23): a Space can be removed/re-parented', () => {
-  it('re-parents a Space: its own onExit fires once on the old parent, children ride along with no child exit events', () => {
+  it('re-parents a Space, and its children ride along', () => {
     const game = new TestGame({ playerCount: 2, seed: 'reparent-1' });
     const parentA = game.create(Space, 'parent-a');
     const parentB = game.create(Space, 'parent-b');
-
-    let aExitCount = 0;
-    let childExitCount = 0;
-    parentA.onExit(() => {
-      aExitCount += 1;
-    });
-
     const childSpace = parentA.create(Space, 'child-space');
-    childSpace.onExit(() => {
-      childExitCount += 1;
-    });
     const token = childSpace.create(Token, 'token', { label: 'z' });
 
     (childSpace as unknown as { reparent: (dest: Space) => void }).reparent(parentB);
@@ -190,111 +168,6 @@ describe('Space re-parent (SPACE-02/D23): a Space can be removed/re-parented', (
     expect(childSpace.parent).toBe(parentB);
     expect(childSpace._t.children).toContain(token);
     expect(token.parent).toBe(childSpace);
-    expect(aExitCount).toBe(1);
-    expect(childExitCount).toBe(0);
-  });
-
-  it('F-03 (SPACE-02): onEnter survives a Space remove() + snapshot restore (sibling re-indexing)', () => {
-    class MobilityGame extends Game<MobilityGame, Player> {
-      annex!: Space<MobilityGame>;
-      slotA!: Space<MobilityGame>;
-      slotB!: Space<MobilityGame>;
-      slotC!: Space<MobilityGame>;
-      token!: Token;
-      cEnter = 0;
-
-      constructor(options: GameOptions) {
-        super(options);
-        this.annex = this.create<Space<MobilityGame>>(Space, 'annex');
-        this.slotA = this.create<Space<MobilityGame>>(Space, 'slot-a');
-        this.slotB = this.create<Space<MobilityGame>>(Space, 'slot-b');
-        this.slotC = this.create<Space<MobilityGame>>(Space, 'slot-c');
-        this.slotC.onEnter(() => {
-          this.cEnter += 1;
-        });
-        this.token = this.annex.create(Token, 'token', { label: 't' });
-
-        this.registerAction(Action.create('noop').execute(() => ({ success: true })));
-        this.setFlow(
-          {
-            root: actionStep({
-              actions: ['noop'],
-              player: (ctx) => ctx.game.getPlayer(1)!,
-              repeatUntil: () => false,
-              maxMoves: 10,
-            }),
-          }
-        );
-      }
-    }
-
-    const runner = new GameRunner<MobilityGame>({
-      GameClass: MobilityGame,
-      gameType: 'mobility-remove-test',
-      gameOptions: { playerCount: 2, seed: 'mobility-remove' },
-    });
-    runner.start();
-
-    // Remove slot-b -> slot-c's Space-sibling index shifts. Its onEnter must
-    // still fire after a restore keyed by stable identity, not tree position.
-    runner.game.slotB.remove();
-
-    const snapshot = roundTripJson(runner.getSnapshot());
-    const restored = GameRunner.fromSnapshot<MobilityGame>(snapshot, MobilityGame);
-
-    restored.game.token.putInto(restored.game.slotC);
-    expect(restored.game.slotC.first(Token)).toBeDefined();
-    expect(restored.game.cEnter).toBe(1);
-  });
-
-  it('F-03 (SPACE-02): onEnter survives a Space reparent() + snapshot restore', () => {
-    class MobilityGame extends Game<MobilityGame, Player> {
-      annex!: Space<MobilityGame>;
-      slotA!: Space<MobilityGame>;
-      slotB!: Space<MobilityGame>;
-      token!: Token;
-      aEnter = 0;
-
-      constructor(options: GameOptions) {
-        super(options);
-        this.annex = this.create<Space<MobilityGame>>(Space, 'annex');
-        this.slotA = this.create<Space<MobilityGame>>(Space, 'slot-a');
-        this.slotB = this.create<Space<MobilityGame>>(Space, 'slot-b');
-        this.slotA.onEnter(() => {
-          this.aEnter += 1;
-        });
-        this.token = this.slotB.create(Token, 'token', { label: 't' });
-
-        this.registerAction(Action.create('noop').execute(() => ({ success: true })));
-        this.setFlow(
-          {
-            root: actionStep({
-              actions: ['noop'],
-              player: (ctx) => ctx.game.getPlayer(1)!,
-              repeatUntil: () => false,
-              maxMoves: 10,
-            }),
-          }
-        );
-      }
-    }
-
-    const runner = new GameRunner<MobilityGame>({
-      GameClass: MobilityGame,
-      gameType: 'mobility-reparent-test',
-      gameOptions: { playerCount: 2, seed: 'mobility-reparent' },
-    });
-    runner.start();
-
-    // Reparent slot-a under annex -> its ancestor path changes. onEnter must
-    // still fire after restore.
-    runner.game.slotA.reparent(runner.game.annex);
-
-    const snapshot = roundTripJson(runner.getSnapshot());
-    const restored = GameRunner.fromSnapshot<MobilityGame>(snapshot, MobilityGame);
-
-    restored.game.token.putInto(restored.game.slotA);
-    expect(restored.game.aEnter).toBe(1);
   });
 
   it('a sealed Space can still be re-parented (seal fences child removal, not the Space itself)', () => {

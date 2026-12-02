@@ -27,7 +27,6 @@ import {
   Piece,
   Player,
   type ElementJSON,
-  type ElementContext,
   type GameOptions,
   DEFAULT_COLOR_PALETTE,
 } from '../index.js';
@@ -52,18 +51,7 @@ class Token extends Piece<WorldGame> {
   tags?: string[];
 }
 
-/** A Space that registers its own handler in ITS OWN constructor. */
-class Room extends Space<WorldGame> {
-  entered: string[] = [];
-
-  constructor(ctx: Partial<ElementContext>) {
-    super(ctx);
-    this.entered = [];
-    this.onEnter<Token>((token) => {
-      this.entered.push(token.name!);
-    }, Token);
-  }
-}
+class Room extends Space<WorldGame> {}
 
 /** Simulate a cold-storage round-trip (matches production storage adapters). */
 function roundTripJson<T>(value: T): T {
@@ -291,20 +279,6 @@ describe('Game.adoptSubtree', () => {
     const bJson = roundTripJson(roomB.toJSON() as ElementJSON);
 
     expect(() => game.adoptSubtree(bJson)).toThrow(/worldMode: true/);
-  });
-
-  it('keeps a Space handler registered in its own class constructor', () => {
-    const game = new WorldGame({ playerCount: 2, seed: 'handlers' , worldMode: true, elementIdKey: TEST_WORLD_ELEMENT_ID_KEY });
-    const room = game.create(Room, 'kitchen');
-    const outside = game.create(Space, 'outside');
-    const token = outside.create(Token, 'spoon', { label: 'spoon' });
-
-    const roomJson = roundTripJson(room.toJSON() as ElementJSON);
-    game.evictSubtree(room.id);
-    const adopted = game.adoptSubtree(roomJson) as Room;
-
-    token.putInto(adopted);
-    expect(adopted.entered).toEqual(['spoon']);
   });
 
   it('does not visit the resident tree or the pile to check for an id clash (#755)', () => {

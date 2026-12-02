@@ -1,19 +1,10 @@
 import { GameElement, forEachInSubtree, reissuePlaceholders } from './game-element.js';
 import { childrenChanged } from './cell-index.js';
-import { changing } from './state-version.js';
-import type { ElementClass, ElementAttributes, ElementJSON } from './types.js';
+import type { ElementJSON } from './types.js';
 import type { Player } from '../player/player.js';
 import type { Game } from './game.js';
 import type { VisibilityMode, VisibilityState } from './visibility.js';
 import { copyVisibilityState, visibilityFromMode } from './visibility.js';
-
-/**
- * Event handler for element enter/exit events
- */
-export type ElementEventHandler<T extends GameElement> = {
-  callback: (element: T) => void;
-  elementClass?: ElementClass;
-};
 
 /**
  * Layout direction for Space children
@@ -36,7 +27,6 @@ export type LayoutAlignment = 'start' | 'center' | 'end' | 'stretch';
  *
  * **Key features:**
  * - Zone visibility: Control who sees contents via `contentsHidden()`, `contentsVisibleToOwner()`
- * - Events: React to elements entering/exiting via `onEnter()`, `onExit()`
  * - Shuffle: Randomize children order via `shuffle()`
  * - Layout: Configure visual arrangement via `$direction`, `$overlap`, `$fan`
  *
@@ -50,11 +40,6 @@ export type LayoutAlignment = 'start' | 'center' | 'end' | 'stretch';
  * // Create a player's hand visible only to owner
  * const hand = game.create(Hand, 'hand', { player });
  * hand.contentsVisibleToOwner();
- *
- * // React to cards entering a discard pile
- * discardPile.onEnter((card: Card) => {
- *   game.message('{{player}} discarded {{card}}', { player, card });
- * }, Card);
  * ```
  *
  * @typeParam G - The Game subclass type
@@ -137,13 +122,11 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
 
   /**
    * Re-parent this Space under a new destination, reusing the shared
-   * `GameElement.moveToInternal` (163-01) so the cycle guards, this Space's
-   * OWN `onExit` (fired on the parent it leaves), and the destination's
-   * `onEnter` (if it is a Space) all fire exactly as they do for a Piece.
+   * `GameElement.moveToInternal` (163-01) so the cycle guards apply exactly
+   * as they do for a Piece.
    *
    * This Space's children are NOT re-parented individually — they remain
-   * children of `this` (only `this._t.parent` changes), so they fire NO
-   * exit/enter events of their own.
+   * children of `this` (only `this._t.parent` changes).
    *
    * A sealed Space can still be re-parented: `sealed` fences REMOVAL OF A
    * CHILD from this Space (D22), not this Space's own relocation (D23) —
@@ -157,8 +140,7 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
 
   /**
    * Remove this Space from play, moving it to `game.pile` (mirrors
-   * `Piece.remove()`). Its own `onExit` fires on the parent it leaves; its
-   * children ride along unchanged.
+   * `Piece.remove()`). Its children ride along unchanged.
    */
   remove(): void {
     if (this.game.pile) {
@@ -170,26 +152,8 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
   // Internal State
   // ============================================
 
-  /** Event handlers for enter/exit events */
-  private _eventHandlers: {
-    enter: ElementEventHandler<GameElement>[];
-    exit: ElementEventHandler<GameElement>[];
-  } = { enter: [], exit: [] };
-
   /** Visibility mode for contents (not the space itself) */
   private _zoneVisibility?: VisibilityState = undefined;
-
-  static override unserializableAttributes = [
-    ...GameElement.unserializableAttributes,
-    '_eventHandlers',
-    // '_zoneVisibility' intentionally NOT listed here (SEC-01/F1/F7): the
-    // `_`-prefix already excludes it from the generic attribute-loop in
-    // GameElement.toJSON/loadSerializedState, so listing it here was a no-op
-    // for serialization — it only ever gated the (nonexistent) generic
-    // restore path. The explicit `toJSON`/`_restoreZoneVisibility` round-trip
-    // below is the actual serialize/restore mechanism, mirroring how
-    // `_visibility` is handled on GameElement.
-  ];
 
   // ============================================
   // Serialization (SEC-01/F1/F7)
@@ -307,125 +271,6 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
     );
     const addPlayers = this._zoneVisibility.addPlayers?.filter((seat) => !positions.includes(seat));
     if (addPlayers) this._zoneVisibility.addPlayers = addPlayers;
-  }
-
-  // ============================================
-  // Event Handlers
-  // ============================================
-
-  /**
-   * Register a callback for when elements enter this space
-   *
-   * **Snapshot-restore constraint (WR-03, phase 131):** handler closures are
-   * captured from the constructor-built tree and re-attached to the rebuilt
-   * tree on every snapshot restore (undo, rewind, cold restore). The closure
-   * itself survives, but any ELEMENT it captured lexically still points at
-   * the discarded pre-restore tree. Reach elements via game attributes or
-   * queries, never via captured locals:
-   *
-   * ```typescript
-   * // WRONG — `scorePile` is a stale reference after any restore; the card
-   * // silently vanishes into the discarded tree:
-   * const scorePile = this.create(Space, 'score');
-   * this.discard.onEnter((card) => card.putInto(scorePile));
-   *
-   * // RIGHT — re-resolved through the live game on every call:
-   * this.scorePile = this.create(Space, 'score');
-   * this.discard.onEnter((card) => card.putInto((card.game as MyGame).scorePile));
-   * ```
-   *
-   * In dev mode, `putInto()` warns when its destination is detached from the
-   * live tree (the signature of this mistake).
-   */
-  onEnter<T extends GameElement>(
-    callback: (element: T) => void,
-    elementClass?: ElementClass<T>
-  ): void {
-    this._eventHandlers.enter.push({ callback: callback as (element: GameElement) => void, elementClass });
-  }
-
-  /**
-   * Register a callback for when elements exit this space
-   *
-   * **Snapshot-restore constraint:** same as {@link onEnter} — never capture
-   * elements lexically in the handler closure; reach them via game
-   * attributes or `element.game` queries.
-   *
-   * The handler runs part way through the move, so it must not move the
-   * leaving element: that throws. Move it from the destination's `onEnter`
-   * instead. A handler that throws leaves the element where it was.
-   */
-  onExit<T extends GameElement>(
-    callback: (element: T) => void,
-    elementClass?: ElementClass<T>
-  ): void {
-    this._eventHandlers.exit.push({ callback: callback as (element: GameElement) => void, elementClass });
-  }
-
-  /**
-   * Trigger an event for an element
-   */
-  triggerEvent(type: 'enter' | 'exit', element: GameElement): void {
-    for (const handler of this._eventHandlers[type]) {
-      if (!handler.elementClass || element instanceof handler.elementClass) {
-        changing(this._ctx, () => handler.callback(element));
-      }
-    }
-  }
-
-  // ============================================
-  // Event Handler Restore (RST-01/F10)
-  // ============================================
-
-  /**
-   * Internal accessor returning this Space's registered `onEnter`/`onExit`
-   * handlers (RST-01/F10). Not part of the public API — `_eventHandlers`
-   * stays private; this is the scoped cross-class accessor (mirrors
-   * `_restoreZoneVisibility` and the codebase's `_t` convention) that lets
-   * `Game.loadSerializedState` capture live handler closures from the
-   * constructor-built tree BEFORE it is discarded on restore. Handlers are
-   * live closures and cannot be serialized, so they must be captured from
-   * the live tree and re-attached to the rebuilt tree by stable identity.
-   */
-  _captureEventHandlers(): {
-    enter: ElementEventHandler<GameElement>[];
-    exit: ElementEventHandler<GameElement>[];
-  } {
-    return this._eventHandlers;
-  }
-
-  /**
-   * Internal accessor for re-attaching previously captured `onEnter`/`onExit`
-   * handlers to a freshly-restored Space instance (RST-01/F10). See
-   * `_captureEventHandlers` for context. Not part of the public API.
-   *
-   * Copies the handler arrays into a fresh container (WR-05): adopting the
-   * captured object by reference would alias `_eventHandlers` between the
-   * captured source and this Space, so a later `onEnter`/`onExit`
-   * registration on one would silently mutate the other.
-   */
-  _restoreEventHandlers(handlers: {
-    enter: ElementEventHandler<GameElement>[];
-    exit: ElementEventHandler<GameElement>[];
-  }): void {
-    this._eventHandlers = { enter: [...handlers.enter], exit: [...handlers.exit] };
-  }
-
-  // ============================================
-  // Element Creation (override to trigger events)
-  // ============================================
-
-  override create<T extends GameElement>(
-    elementClass: ElementClass<T>,
-    name: string,
-    attributes?: ElementAttributes<T>
-  ): T {
-    const element = super.create(elementClass, name, attributes);
-
-    // Trigger enter event
-    this.triggerEvent('enter', element);
-
-    return element;
   }
 
   // ============================================

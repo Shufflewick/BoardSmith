@@ -84,9 +84,6 @@ class ProbeGame extends Game<ProbeGame, Player> {
         return { success: true };
       }),
     );
-    this.registerElements([Space, Piece]);
-    this.create(Space, 'there').onEnter(probe('onEnter'));
-    this.create(Piece, 'token');
     this.setFlow({
       setup: probe('setup'),
       onEnterPhase: probe('onEnterPhase'),
@@ -285,8 +282,6 @@ describe('every change to the game is seen by the next question', () => {
     // An onSelect that throws: the action is rolled back, its probes with it (#1142).
     expect(runner.performAction('risky', 1, { a: 1, b: 1 }).success).toBe(false);
     expect(runner.performAction('end', 1, {}).success).toBe(true);
-    // A space's handler, for a move made by code outside the game.
-    game.first(Piece, 'token')!.putInto(game.first(Space, 'there')!);
 
     expect(game.probes).toEqual([
       'setup:true',
@@ -301,7 +296,6 @@ describe('every change to the game is seen by the next question', () => {
       'onSelect:true',
       'execute:true',
       'onExitPhase:true',
-      'onEnter:true',
     ]);
   });
 

@@ -239,10 +239,10 @@ Nothing in the game has to change to get this.
 - **Dropped when the game changes.** The game has a state version, and these
   advance it: an element created, moved, removed or shuffled; an action's
   `execute`; a pick's `onSelect` or `onCancel`; a flow `execute`
-  step, the flow's `setup` and phase hooks; a space's `onEnter` and `onExit`
-  handlers; a bot's `determinize` sampler; a tutorial's `setup`; a random
-  draw; a write through `actionTempState`; a restore; the game's phase
-  changing (`start()`, `finish()`, the flow starting and ending). While any of
+  step, the flow's `setup` and phase hooks; a bot's `determinize` sampler; a
+  tutorial's `setup`; a random draw; a write through `actionTempState`; a
+  restore; the game's phase changing (`start()`, `finish()`, the flow starting
+  and ending). While any of
   that game code is running, nothing is reused, so it may ask, write and ask
   again. An attribute write anywhere else is not seen until one of these
   happens.

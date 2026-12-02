@@ -1,4 +1,4 @@
-import { Space, type ElementEventHandler } from './space.js';
+import { Space } from './space.js';
 import { mintElementIdKey, opaqueElementIds, worldElementIds } from './element-ids.js';
 import {
   GameElement,
@@ -2197,27 +2197,14 @@ export class Game<
    * pointed at one subtree instead of the whole game, so an adopted
    * element is indistinguishable from one that was never evicted.
    *
-   * Two passes that bracket `loadSerializedState`'s rebuild are deliberately
-   * NOT repeated here:
-   *
-   * - **Space `onEnter`/`onExit` re-binding.** `loadSerializedState` captures
-   *   handlers off the constructor-built tree before discarding it, because
-   *   that tree is the only place those closures exist. An adoption discards
-   *   nothing: the subtree is new to this process and has no earlier
-   *   incarnation to capture from, so there is nothing a re-bind pass could
-   *   recover. The handlers of a grafted Space come from ITS OWN class
-   *   constructor, which `fromJSON` runs — so in world mode a Space that needs
-   *   `onEnter`/`onExit` must register them in its own constructor, never in
-   *   the Game constructor. A Game-constructor handler for a partition that is
-   *   not resident at construction time has nothing to attach to and is
-   *   silent game-logic loss.
-   * - **`resolveElementReferences(this)` over the whole game.** Run over the
-   *   GRAFTED SUBTREE only. Whole-game resolution is the O(world) pass this
-   *   mode exists to remove, and every attribute outside the graft already
-   *   holds live objects. References pointing OUT of the graft into a
-   *   partition that is not resident stay as `{ __elementId }` ref objects
-   *   rather than becoming `undefined`, so they survive to the next
-   *   checkpoint (see `decodeValue`).
+   * One pass of `loadSerializedState` is deliberately NOT repeated here:
+   * `resolveElementReferences(this)` over the whole game. It runs over the
+   * GRAFTED SUBTREE only. Whole-game resolution is the O(world) pass this
+   * mode exists to remove, and every attribute outside the graft already
+   * holds live objects. References pointing OUT of the graft into a
+   * partition that is not resident stay as `{ __elementId }` ref objects
+   * rather than becoming `undefined`, so they survive to the next
+   * checkpoint (see `decodeValue`).
    *
    * @returns the grafted subtree's root, now a partition root.
    */
@@ -2331,8 +2318,7 @@ export class Game<
    *
    * The subtree simply stops being in the tree, so nothing after this pays to
    * traverse it. Deliberately NOT routed through `moveToInternal`: eviction is
-   * a residency change, not a game move, and firing a Space's `onExit` for it
-   * would run game logic for an event that did not happen in the world.
+   * a residency change, not a game move.
    *
    * A move-touch already recorded against this partition is kept. The
    * partition was dirtied while it was resident; dropping the mark because it
@@ -5509,45 +5495,6 @@ export class Game<
       this._animationSeqBySeat = savedBySeat;
     }
 
-    // Capture Space onEnter/onExit handlers from the constructor-built tree
-    // BEFORE it is discarded below (RST-01/F10). Handlers are live closures
-    // registered in the game's constructor (e.g. `space.onEnter(fn)`) — they
-    // are correctly excluded from serialization (closures cannot serialize),
-    // but that also means the rebuilt tree below starts with zero handlers
-    // unless we explicitly re-bind them here.
-    //
-    // F-03 (v4.8, SPACE-02): key handlers by the Space's STABLE ELEMENT ID, not
-    // by tree position. A positional key (Space-sibling index + ancestor path)
-    // is invalidated by the SPACE-02 mobility APIs: `reparent()`/`remove()`
-    // change the moved Space's ancestor path AND every later sibling's index.
-    // Capture runs on the freshly-constructed tree (constructor positions);
-    // match runs on the rebuilt snapshot tree (post-mobility positions) — so a
-    // reparented/removed Space (and its shifted siblings) got a divergent key
-    // and its onEnter/onExit handlers were silently dropped across every restore
-    // path (undo, action-reject rollback, reconnect, cold restore).
-    //
-    // The element `id` is assigned deterministically in constructor order and is
-    // PRESERVED verbatim across serialize/restore, so a constructor-created
-    // Space has the same id on the constructor tree and the rebuilt tree
-    // regardless of any mobility that happened in between. Ids are unique, so
-    // each key names exactly one Space on each tree.
-    // (Handlers are constructor-registered closures; only constructor-created
-    // Spaces ever have handlers to capture, and those are exactly the Spaces
-    // whose ids round-trip.)
-    //
-    // Handlers are saved from, and given back to, Spaces in the pile as well as
-    // the tree (#656, #655): a removed Space keeps its handlers, and the state
-    // being restored may hold it in either place.
-    const spaceHandlerKey = (space: Space): string => String(space.id);
-    type CapturedHandlers = { enter: ElementEventHandler<GameElement>[]; exit: ElementEventHandler<GameElement>[] };
-    const capturedHandlers = new Map<string, CapturedHandlers>();
-    for (const space of [...this.all(Space), ...this.pile.all(Space)]) {
-      const handlers = space._captureEventHandlers();
-      if (handlers.enter.length > 0 || handlers.exit.length > 0) {
-        capturedHandlers.set(spaceHandlerKey(space), handlers);
-      }
-    }
-
     // Rebuild the tree and the pile from JSON (#655), then rebuild the id index
     // from the finished tree and pile (#632), so nothing the restore discarded stays in
     // it and every rebuilt element is in it.
@@ -5572,32 +5519,6 @@ export class Game<
     this._ctx._elementsById.clear();
     for (const root of [this, this.pile]) {
       forEachInSubtree(root, (element) => this._ctx._elementsById.set(element._t.id, element));
-    }
-
-    // Re-attach captured handlers to the rebuilt tree by element id
-    // (RST-01/F10). Any handler that cannot be matched is dropped LOUDLY
-    // via devWarn — never silently, since a dropped handler is silent
-    // game-logic loss (e.g. a scoring trigger that stops firing).
-    if (capturedHandlers.size > 0) {
-      for (const space of [...this.all(Space), ...this.pile.all(Space)]) {
-        const key = spaceHandlerKey(space);
-        const handlers = capturedHandlers.get(key);
-        if (handlers) {
-          space._restoreEventHandlers(handlers);
-          capturedHandlers.delete(key);
-        }
-      }
-      for (const key of capturedHandlers.keys()) {
-        devWarn(
-          `unbound-event-handlers:${key}`,
-          `Space "${key}" had onEnter/onExit handlers registered before a snapshot ` +
-          `restore, but the restored state has no Space with that element id, so these ` +
-          `handlers were dropped. The Space structure changed between save and restore ` +
-          `(for example, a Space created only under some condition in the constructor): ` +
-          `create every Space that has onEnter/onExit handlers in the constructor, always, ` +
-          `and in the same order.`
-        );
-      }
     }
 
     // Re-apply the game's OWN serialized attributes (e.g. convenience element

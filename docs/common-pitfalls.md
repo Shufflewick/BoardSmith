@@ -568,7 +568,7 @@ and any undo attempted there is refused with that reason rather than with
 ### The Rule
 
 Register every custom element class you create **during play** (in an action,
-a flow `execute` node or an `onEnter` hook) with `registerElements([...])` in
+a flow `execute` node or a phase hook) with `registerElements([...])` in
 your Game constructor. A class you create in the constructor registers itself,
 because the constructor runs again on every restore.
 
@@ -1881,19 +1881,24 @@ game.message(`Rolled ${rolled}!`);
 
 ---
 
-## 21. onEnter/onExit Handlers Must Not Capture Elements Lexically
+## 21. Constructor Closures Must Not Capture Elements Lexically
 
 ### The Problem
 
-`Space.onEnter`/`onExit` handler closures are captured from the constructor-built tree and re-attached to the rebuilt tree on every snapshot restore (undo, rewind, cold restore, dev-host op). The closure keeps firing, but any element it captured as a **local variable** still points at the discarded pre-restore tree:
+A snapshot restore (undo, rewind, cold restore, dev-host op) runs your Game constructor and then replaces the tree it built with the restored one. A closure built in the constructor (an action's `execute`, a flow step) keeps any element it captured as a **local variable** pointing at that discarded tree:
 
 ```typescript
 // WRONG — scorePile is a constructor local captured by the closure
 const scorePile = this.create(Space, 'score');
-this.discard.onEnter((card) => card.putInto(scorePile));
+this.registerAction(
+  Action.create('bank').execute((_args, ctx) => {
+    ctx.game.first(Card)?.putInto(scorePile);
+    return { success: true };
+  }),
+);
 ```
 
-After any restore, this handler moves the card into an **orphaned tree**: the card silently vanishes from the serialized game with no error.
+After any restore, this action moves the card into an **orphaned tree**: the card silently vanishes from the serialized game with no error.
 
 ### The Solution
 
@@ -1902,14 +1907,17 @@ Reach elements through the live game — via game attributes or queries — so t
 ```typescript
 // CORRECT — game attribute, re-pointed at the restored tree automatically
 this.scorePile = this.create(Space, 'score');
-this.discard.onEnter((card) => card.putInto((card.game as MyGame).scorePile));
+this.registerAction(
+  Action.create('bank').execute((_args, ctx) => {
+    ctx.game.first(Card)?.putInto((ctx.game as MyGame).scorePile);
+    return { success: true };
+  }),
+);
 ```
-
-Handlers that only touch game-level state (`this.enterCount++`) or query via `element.game` are safe.
 
 ### Symptoms of This Bug
 
-- An element disappears from all views after an undo/restore, exactly when a handler fires
+- An element disappears from all views after an undo/restore, exactly when the action runs
 - Dev-mode warning: `putInto() destination "..." is detached from the live element tree`
 
 ---
