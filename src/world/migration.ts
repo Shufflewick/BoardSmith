@@ -60,7 +60,7 @@
  * accept the same worlds for the same stated reasons.
  */
 import type { Game, GameElement } from "../engine/index.js";
-import { worldRefusal, type WorldRefusal } from "./refusals.js";
+import { migrationUnavailable, worldRefusal, type WorldRefusal } from "./refusals.js";
 
 /** What a queued event looks like to a migration: the verb, and the arguments
  *  frozen when it was scheduled. */
@@ -474,8 +474,7 @@ export function planMigration(args: {
   if (declared < stored) {
     return {
       kind: "refuse",
-      refusal: worldRefusal(
-        "world-migration-unavailable",
+      refusal: migrationUnavailable(
         `This world was written under state version ${stored} and these rules declare ` +
           `${declared}, which is older. A world is never migrated backwards: the bytes it holds ` +
           "were written by rules that knew more about them than these do. Run the world on the " +
@@ -487,8 +486,7 @@ export function planMigration(args: {
   if (migration === undefined) {
     return {
       kind: "refuse",
-      refusal: worldRefusal(
-        "world-migration-unavailable",
+      refusal: migrationUnavailable(
         `This world was written under state version ${stored} and these rules declare ` +
           `${declared}, so they read its stored state differently -- and they declare no ` +
           "migration from it. Either publish these rules with " +
@@ -501,8 +499,7 @@ export function planMigration(args: {
   if (migration.from !== stored) {
     return {
       kind: "refuse",
-      refusal: worldRefusal(
-        "world-migration-unavailable",
+      refusal: migrationUnavailable(
         `This world was written under state version ${stored}, and these rules declare a ` +
           `migration from ${migration.from}. A migration is one step, written against a world ` +
           "its author has seen -- running this one would be running it against a world nobody " +
@@ -758,8 +755,7 @@ export function declaredSources(
   authorMax: number,
 ): readonly string[] {
   if (!Array.isArray(answered)) {
-    throw worldRefusal(
-      "world-migration-unavailable",
+    throw migrationUnavailable(
       `This world's migration answered ${JSON.stringify(answered)} from \`join.sources\` for the ` +
         `root "${root}". It answers the ORIGINAL roots that root's transform reads, as an array ` +
         "of names -- `[]` for a root that reads none. The world was not changed.",
@@ -767,16 +763,14 @@ export function declaredSources(
   }
   for (const name of answered as readonly unknown[]) {
     if (typeof name !== "string" || name.length === 0) {
-      throw worldRefusal(
-        "world-migration-unavailable",
+      throw migrationUnavailable(
         `This world's migration named ${JSON.stringify(name)} as an original source of the root ` +
           `"${root}". A source is the NAME a root is stored under, and a host reads a row by ` +
           "that name. The world was not changed.",
       );
     }
     if (name === root) {
-      throw worldRefusal(
-        "world-migration-unavailable",
+      throw migrationUnavailable(
         `This world's migration named "${root}" as an original source of itself. The element the ` +
           "transform is handed IS that root's original -- `derive` runs on it exactly as stored, " +
           "and `partition` runs on it before anything else has -- so asking a host to send a " +
@@ -787,8 +781,7 @@ export function declaredSources(
   }
   const unique = [...new Set(answered as readonly string[])].sort();
   if (unique.length > authorMax) {
-    throw worldRefusal(
-      "world-migration-unavailable",
+    throw migrationUnavailable(
       `This world's migration named ${unique.length} original sources for the root "${root}", ` +
         `past the ceiling of ${authorMax} this migration declares in \`join.maxSources\`. A page ` +
         "must carry the root being transformed AND every original it names, inside one call: a " +
@@ -817,8 +810,7 @@ export function migratedArgs(
   if (migration.event === undefined) return { ...event.args };
   const answered = migration.event(event);
   if (typeof answered !== "object" || answered === null || Array.isArray(answered)) {
-    throw worldRefusal(
-      "world-migration-unavailable",
+    throw migrationUnavailable(
       `This world's migration answered ${JSON.stringify(answered)} for the queued "${event.action}" ` +
         "event's arguments. An event's arguments are an object of named values -- the same shape " +
         "the event was scheduled with -- and a host cannot store anything else. The world was " +
@@ -841,8 +833,7 @@ export function assertCreatedRoots(
   existing: readonly string[],
 ): asserts built is Record<string, GameElement> {
   if (typeof built !== "object" || built === null || Array.isArray(built)) {
-    throw worldRefusal(
-      "world-migration-unavailable",
+    throw migrationUnavailable(
       `This world's migration answered ${JSON.stringify(built)} from \`create\`. It answers the new ` +
         "partition roots as an object of `name -> element` -- the same shape `world.genesis` " +
         "answers -- and `{}` for a version that adds none. The world was not changed.",
@@ -851,16 +842,14 @@ export function assertCreatedRoots(
   const taken = new Set(existing);
   for (const [name, element] of Object.entries(built as Record<string, unknown>)) {
     if (name.length === 0) {
-      throw worldRefusal(
-        "world-migration-unavailable",
+      throw migrationUnavailable(
         "This world's migration answered a partition root with an empty name. A partition is " +
           "addressed by its name -- a command declares it, a view names it, the store keys it -- " +
           "so a nameless one could never be reached again. The world was not changed.",
       );
     }
     if (taken.has(name)) {
-      throw worldRefusal(
-        "world-migration-unavailable",
+      throw migrationUnavailable(
         `This world's migration tried to create a partition named "${name}", which this world ` +
           "already holds. Creating it would replace a live partition's stored bytes with a fresh " +
           "element, which is not a migration, it is a deletion. `ctx.existing` lists every name " +
@@ -868,8 +857,7 @@ export function assertCreatedRoots(
       );
     }
     if (typeof element !== "object" || element === null) {
-      throw worldRefusal(
-        "world-migration-unavailable",
+      throw migrationUnavailable(
         `This world's migration answered ${JSON.stringify(element)} for the new partition ` +
           `"${name}". Each entry is the ELEMENT the hook created on the game, exactly as ` +
           "`world.genesis` answers them. The world was not changed.",
@@ -918,8 +906,7 @@ export function assertAnsweredAllocations(
           : "`finalize` writes ACROSS the roots that already exist and cannot answer a new one. " +
             "A root the version adds is `create`'s answer; anything else belongs inside a root " +
             "that is already there.";
-  throw worldRefusal(
-    "world-migration-unavailable",
+  throw migrationUnavailable(
     `This world's migration allocated ${one ? "a top-level element" : `${discarded.length} top-level elements`} ` +
       `in its \`${hook}\` hook and never answered ${one ? "it as a partition root" : "them as partition roots"}: ` +
       `${discarded.join(", ")}. ${advice} An element that hangs from the game root and is no ` +

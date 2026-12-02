@@ -125,7 +125,7 @@ import {
   type ScheduleCancel,
   type ScheduleRequest,
 } from "./schedule-api.js";
-import { worldRefusal, WorldRefusal } from "./refusals.js";
+import { migrationUnavailable, worldRefusal, WorldRefusal } from "./refusals.js";
 import {
   applyNoticeWrite,
   NOTICE_SCOPE,
@@ -144,6 +144,9 @@ import { PlayerFacingError, StaleAllocationStampError } from "../engine/errors.j
 
 /** The function one call projects through, so its reads share one identity (#1438). */
 type Projecting = ReturnType<typeof readOnlyScope>;
+
+/** Each resident partition's id and serialized bytes from before a command, by name. */
+type RestorePoint = ReadonlyMap<string, { readonly id: number; readonly bytes: string }>;
 
 /** `passMemo` answers, keyed on a pass's projected root, so they die with the pass that projected it (#1584). */
 const passMemos = new WeakMap<object, Map<string, unknown>>();
@@ -895,8 +898,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
         // THE ENGINE'S OWN FAULT IF IT HAPPENS: the runner checks every
         // declared name against what the host sent before a hook runs, so
         // reaching here means those two lists parted.
-        throw worldRefusal(
-          "world-migration-unavailable",
+        throw migrationUnavailable(
           `This world's migration asked for the original of "${name}", which this call was ` +
             "not sent. That is a fault in the engine rather than in this world's migration: " +
             "the names a root declares are checked against the bytes the host sent before any " +
@@ -904,8 +906,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
         );
       }
       if (this.buildSourceGame === undefined) {
-        throw worldRefusal(
-          "world-migration-unavailable",
+        throw migrationUnavailable(
           "This world's migration declares `join`, and this world was built without the second " +
             "game an original source is hydrated into. That is a fault in the platform rather " +
             "than in this world's migration -- `createWorld` supplies it from the bundle's own " +
@@ -1318,16 +1319,12 @@ export class BoardSmithWorldEngine implements WorldEngine {
     project: Projecting,
   ): Promise<WorldActionOffer | null> {
     const named: string[] = [];
-    // AN OFFER IS A SEAT'S, so nothing accumulates here: a seated action may
-    // not declare an activity round at all (ShufflewickPub #423), which
-    // `assertWorldAction` refuses at construction.
-    const namedSeats: number[] = [];
     const facilities = this.readOnlyFacilities(definition.name, named, stamp, project);
     bindWorldFacilities(this.game, facilities);
     try {
       // ROUND ONE (and any round that shares its place), before anything is
       // asked of the player.
-      await this.hydrateRounds(definition, 0, seat, {}, named, namedSeats, null, arrivalAt(stamp.now), project);
+      await this.hydrateRounds(definition, 0, seat, {}, named, arrivalAt(stamp.now), project);
 
       // WITH EMPTY ARGS, exactly as a table evaluates availability. An action
       // whose condition is false is not offered and no further round runs, so a
@@ -1472,12 +1469,10 @@ export class BoardSmithWorldEngine implements WorldEngine {
     const project = readOnlyScope();
     const acting = project(this.playerFor(seat));
     const named: string[] = [];
-    // As `offerOf`: this is a seat's own read, and a seat's verb declares no chair.
-    const namedSeats: number[] = [];
     bindWorldFacilities(this.game, this.readOnlyFacilities(definition.name, named, stamp, project));
     try {
       for (const step of positionsThrough(definition, through)) {
-        await this.hydrateRounds(definition, step, seat, args, named, namedSeats, null, arrivalAt(stamp.now), project);
+        await this.hydrateRounds(definition, step, seat, args, named, arrivalAt(stamp.now), project);
         // AFTER ROUND ZERO, as offerOf: a read answers only what the offer shows (#798).
         if (step === 0 && !this.conditionHolds(definition, acting, project)) {
           throw worldRefusal(
@@ -1771,7 +1766,52 @@ export class BoardSmithWorldEngine implements WorldEngine {
     // READ-ONLY FOR THE WHOLE PICK (#384/#295). Everything below runs the
     // bundle's own callbacks, and every one of them is answering a question
     // rather than taking a moment.
-    return this.game.readingOnly(() => this.pickMetadata(definition, index, acting, named, args, project));
+    return this.game.readingOnly(() => {
+      const selection = definition.selections[index]!;
+      // THE GAME AN OFFER'S OWN CALLBACKS SEE IS PROJECTED (ShufflewickPub #384),
+      // for the reason a declaration's is: an offer runs on a path with no
+      // rollback and no checkpoint, so a `prompt`, a `display` or a `multiSelect`
+      // that wrote would reach every watcher's frame and be reverted at the next
+      // hibernation with nobody told.
+      const reading = project(this.game);
+      const pick = buildPickMetadata(reading, acting, definition.name, selection, { ...args });
+      if (selection.type === "number" || selection.type === "text") return pick;
+
+      const candidates = this.game
+        .getActionExecutor()
+        // PROJECTED (#384): `choices` and `elements` are the offer's own callbacks
+        // and they must not be able to write the world they are describing.
+        .getChoices(
+          selection,
+          acting,
+          { ...args },
+          definition.name,
+          reading,
+        ) as AnnotatedCandidate[];
+
+      // (c) THE PER-SELECTION CAP, this host's own number.
+      assertCandidateBudget(definition.name, selection.name, candidates.length, this.budgets, definition.world!.tooMany?.[selection.name]);
+
+      const context = { game: reading, player: acting, args: { ...args } };
+      // Warnings are the SESSION's channel for a soft-failed display callback and
+      // a world has no frame to carry them; collected so the formatters have
+      // somewhere to put one, and dropped, because the console already has it.
+      const warnings: never[] = [];
+      if (selection.type === "choice") {
+        pick.choices = formatChoiceCandidates(candidates, selection, context, warnings);
+        return pick;
+      }
+
+      // (b) EVERY CANDIDATE INSIDE A DECLARED PARTITION, checked with the same
+      // predicate the dispatch path uses. Two copies of a residency rule is
+      // exactly how a world comes to offer a player a choice its own dispatch
+      // then refuses.
+      for (const candidate of candidates) {
+        assertDeclared(definition.name, this.partitionOf(candidate.value as GameElement), named);
+      }
+      pick.validElements = formatElementCandidates(candidates, selection, context, warnings);
+      return pick;
+    });
   }
 
   /** A pick's shape with no candidates, read-only as `pickOf`: what an offer
@@ -1786,60 +1826,6 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return this.game.readingOnly(() =>
       buildPickMetadata(project(this.game), acting, definition.name, selection),
     );
-  }
-
-  private pickMetadata(
-    definition: ActionDefinition,
-    index: number,
-    acting: Player,
-    named: readonly string[],
-    args: Readonly<Record<string, unknown>>,
-    project: Projecting,
-  ): PickMetadata {
-    const selection = definition.selections[index]!;
-    // THE GAME AN OFFER'S OWN CALLBACKS SEE IS PROJECTED (ShufflewickPub #384),
-    // for the reason a declaration's is: an offer runs on a path with no
-    // rollback and no checkpoint, so a `prompt`, a `display` or a `multiSelect`
-    // that wrote would reach every watcher's frame and be reverted at the next
-    // hibernation with nobody told.
-    const reading = project(this.game);
-    const pick = buildPickMetadata(reading, acting, definition.name, selection, { ...args });
-    if (selection.type === "number" || selection.type === "text") return pick;
-
-    const candidates = this.game
-      .getActionExecutor()
-      // PROJECTED (#384): `choices` and `elements` are the offer's own callbacks
-      // and they must not be able to write the world they are describing.
-      .getChoices(
-        selection,
-        acting,
-        { ...args },
-        definition.name,
-        reading,
-      ) as AnnotatedCandidate[];
-
-    // (c) THE PER-SELECTION CAP, this host's own number.
-    assertCandidateBudget(definition.name, selection.name, candidates.length, this.budgets, definition.world!.tooMany?.[selection.name]);
-
-    const context = { game: reading, player: acting, args: { ...args } };
-    // Warnings are the SESSION's channel for a soft-failed display callback and
-    // a world has no frame to carry them; collected so the formatters have
-    // somewhere to put one, and dropped, because the console already has it.
-    const warnings: never[] = [];
-    if (selection.type === "choice") {
-      pick.choices = formatChoiceCandidates(candidates, selection, context, warnings);
-      return pick;
-    }
-
-    // (b) EVERY CANDIDATE INSIDE A DECLARED PARTITION, checked with the same
-    // predicate the dispatch path uses. Two copies of a residency rule is
-    // exactly how a world comes to offer a player a choice its own dispatch
-    // then refuses.
-    for (const candidate of candidates) {
-      assertDeclared(definition.name, this.partitionOf(candidate.value as GameElement), named);
-    }
-    pick.validElements = formatElementCandidates(candidates, selection, context, warnings);
-    return pick;
   }
 
   /**
@@ -1935,10 +1921,9 @@ export class BoardSmithWorldEngine implements WorldEngine {
     args: Readonly<Record<string, unknown>>,
     when: WorldDispatchWhen,
     action: string,
-    named: { readonly namedSeats: number[]; readonly namedBoxes: number[] | null },
+    named: WriteWalk,
   ): void {
     const into = round.kind === "activity" ? named.namedSeats : named.namedBoxes;
-    if (into === null) return;
     const asked = this.namedSeatOf(round, seat, args, when, action);
     if (asked !== null && !into.includes(asked)) into.push(asked);
   }
@@ -2085,14 +2070,11 @@ export class BoardSmithWorldEngine implements WorldEngine {
     seat: number | null,
     args: Readonly<Record<string, unknown>>,
     named: string[],
-    namedSeats: number[],
-    /** Null on a seat's read roads -- an offer, a pick, a quote -- which read no
-     *  notice box, so their notice rounds are not even asked (#521). */
-    namedBoxes: number[] | null,
     when: WorldDispatchWhen,
     project: Projecting,
-    /** The names a `.needs()` round gave, on the write path only (#1334). */
-    writable?: Set<string>,
+    /** Absent on a seat's read roads -- an offer, a pick, a quote -- which name
+     *  no chair (#423) and read no notice box (#521). */
+    write?: WriteWalk,
   ): Promise<void> {
     for (const round of definition.world!.needs) {
       if (round.before !== step) continue;
@@ -2104,12 +2086,12 @@ export class BoardSmithWorldEngine implements WorldEngine {
       // `activityOf` and `notices` admit is exactly what the host was asked for
       // and nothing else.
       if (round.kind !== "partitions") {
-        this.noteNamedSeat(round, seat, args, when, definition.name, { namedSeats, namedBoxes });
+        if (write) this.noteNamedSeat(round, seat, args, when, definition.name, write);
         continue;
       }
       for (const name of this.declareRound(round, seat, args, when, definition.name, project)) {
         if (!named.includes(name)) named.push(name);
-        if (!round.readOnly) writable?.add(name);
+        if (!round.readOnly) write?.writable.add(name);
         await this.ensureResident(name);
       }
     }
@@ -2444,86 +2426,23 @@ export class BoardSmithWorldEngine implements WorldEngine {
     state: ElementJSON,
     named: readonly string[],
   ): { state: ElementJSON; phase: Game["phase"] } {
-    // Computed from the live objects on demand. The fog of war is
-    // `toJSONForPlayer`'s, already written and tested in the engine, and the
-    // cost is what this seat can see rather than what the world contains.
+    // STATE, NOT A TURN (#126). A table's `createPlayerView` evaluates every
+    // registered action, which reaches for partitions a world deliberately left
+    // unloaded; a world's verbs come from `offersFor()` and its narration from
+    // events (#163), and it runs no flow, so state and phase are all it says.
     //
-    // AND IT IS STATE, NOT A TURN (#126). This used to be
-    // `createPlayerView(game, seat)`, the projection a TABLE sends -- and that
-    // one then called `getDisabledActions` -> `getAvailableActions`, which
-    // evaluated EVERY action the bundle registered for the table, selection
-    // choices and all, to decide which were open right now.
-    //
-    // A world may not pay that and may not survive it. A table action is
-    // written for a table, where the whole board is there; a resident world
-    // holds only the partitions its declaration named (#95, #122), so a
-    // perfectly correct table action that offers "the rooms you can walk to"
-    // reaches for a partition that is deliberately absent and throws the game's
-    // own refusal. The MUD example did exactly that, and the failure looked like a
-    // wake bug because the instance that ran `world.genesis` holds every
-    // partition: the view was right once and threw on every view afterwards.
-    //
-    // A WORLD'S VERBS ARE ANSWERED BY `offersFor()`, which enumerates them
-    // under the bounded contract `assertWorldAction` enforces -- one action at
-    // a time, hydrating each one's own declaration as it goes, rather than
-    // evaluating every registered action against whatever happens to be
-    // resident. Its flow does not run -- `definition.ts:createWorld` never
-    // starts one -- so there is no turn to report, and the three things below
-    // are the whole of what a world has to say to one seat.
-    //
-    // AND NO MESSAGES (#163). The game root's message log lives outside every
-    // partition, so a checkpoint never persisted it: a `messages` surface here
-    // was unbounded while the isolate lived, O(history) in every view, and
-    // silently empty after every wake -- "messages since the last hibernation"
-    // wearing the face of "all messages". A world's narration is its EVENTS,
-    // routed per command to the seats that can see the scope; there is no
-    // second, lying channel beside them.
-    // AND SCOPED TO WHAT THE DECLARATION NAMED (#183). `toJSONForPlayer`
-    // serializes the whole resident tree, and residency is everybody's doing:
-    // every partition anybody recently commanded or looked at is still
-    // resident, so a view built from the raw projection grew with the world's
-    // POPULARITY -- 260 KB per view for example-rts at 500 seats with the
-    // village resident, against the two partitions seat's declaration actually
-    // names (measured 2026-08-31). The
-    // interface has always said the named set "is the whole of what this
-    // method is allowed to look at"; pruning the unnamed resident partitions
-    // makes the view's content a function of the DECLARATION rather than of
-    // what other players happened to leave loaded -- the same tree a fresh
-    // instance with only the named partitions resident would project. The fog
-    // of war stays `toJSONForPlayer`'s: pruning only ever REMOVES subtrees,
-    // after the engine's own redaction has run.
-    //
-    // BOTH PRUNES WRITE INTO `state`, which is why the caller hands one in
-    // rather than this reaching for it: a batched fan-out (#408) shares the
-    // seat-independent SERIALIZATION underneath these copies, never a redacted
-    // tree, so every seat still gets its own to cut down.
+    // PRUNED TO THE DECLARATION (#183) AND WITHOUT THE ROSTER (#181,
+    // ShufflewickPub #408), so the body is a function of the tree and the
+    // declaration rather than of what other players left resident. The fog of
+    // war stays `toJSONForPlayer`'s: the prune only removes subtrees after it.
+    // It writes into `state`, so a batched fan-out hands each group its own copy.
     const namedNames = new Set(named);
-    const unnamedIds = new Set<number>();
+    const dropped = new Set(this.game.players.map((player) => player.id));
     for (const [name, id] of this.residentIds) {
-      if (!namedNames.has(name)) unnamedIds.add(id);
+      if (!namedNames.has(name)) dropped.add(id);
     }
-    // AND THE ROSTER GOES WITH IT (#181, and ALL of it since ShufflewickPub
-    // #408). The game root's player list is in no partition, so the prune above
-    // never reached it: a 500-seat world shipped 500 serialized `Player`
-    // elements to every seat on every look, which is O(world) per view and the
-    // one cost the partitioned model exists to delete. #181 left the seat doing
-    // the looking, on the ground that it is what a board renders as `mine`;
-    // measured, no client reads it -- `useWorldPlay` takes `state` out of the
-    // view and nothing else, and its `mine` comes from the seat the platform
-    // put on the frame. Keeping it made every body in a fan-out different for
-    // no reader at all. No player survives; see `pruneRoster` for why nothing
-    // dangles.
-    return {
-      state: pruneRoster(
-        pruneUnnamedPartitions(state, unnamedIds),
-        new Set(this.game.players.map((player) => player.id)),
-      ),
-      phase: this.game.phase,
-    };
+    return { state: pruneRootChildren(state, dropped), phase: this.game.phase };
   }
-
-  // (pruneUnnamedPartitions and pruneRoster, the two module-scope helpers
-  // `projectView` ends with, are defined at the bottom of this file.)
 
   async serializePartitions(
     dirty: readonly string[],
@@ -2613,11 +2532,9 @@ export class BoardSmithWorldEngine implements WorldEngine {
         seat,
         command.args,
         named,
-        namedSeats,
-        namedBoxes,
         when,
         project,
-        writable,
+        { namedSeats, namedBoxes, writable },
       );
     }
 
@@ -2987,12 +2904,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
       // can outlive this dispatch (#144).
       presence: new Set(charge.presence),
       activity: seatActivity(charge.activity),
-      // ONE ANSWER PER CHAIR THE WALK NAMED (ShufflewickPub #423), and the
-      // refusal is `partition()`'s: what a handler may read is what its
-      // declaration named. Two refusals and not one, because they are two
-      // different mistakes -- a game reading a chair it never declared, and a
-      // host that did not answer one it was asked for -- and telling them apart
-      // is the difference between fixing a bundle and fixing a host.
+      // ONE ANSWER PER CHAIR THE WALK NAMED (ShufflewickPub #423); see `answeredSeat`.
       activityOf: (seat: number): DeclaredSeatActivity => {
         const answered = answeredSeat(seat);
         return { ...answered, inactiveSince: answered.at ?? answered.since };
@@ -3338,67 +3250,22 @@ export class BoardSmithWorldEngine implements WorldEngine {
   /**
    * EVERY RESIDENT PARTITION AS IT STANDS BEFORE THIS COMMAND RUNS (#68, #294).
    *
-   * NOT the forbidden per-action snapshot. `src/world/contract.ts` prohibits
-   * `createSnapshot(game)`, which is the whole WORLD -- history, flow, players,
-   * every partition in storage -- and is the cost this mode exists to delete.
-   * This is the RESIDENT set, which is what the world is paying for in memory
-   * already and what `WorldBudgets.maxResidentPartitions` bounds, applied by
-   * the host on eviction.
+   * Not the forbidden whole-world `createSnapshot(game)`: the resident set,
+   * which the world already holds and `WorldBudgets.maxResidentPartitions`
+   * bounds.
    *
-   * IT COVERS WHAT THE COMMAND DID NOT DECLARE, and that is the whole point of
-   * the change (#294). It used to snapshot the declaration alone, and a handler
-   * is expressly allowed to reach further: a cross-partition move travels on an
-   * element reference a declared partition is holding, and the engine reports
-   * the reached partition dirty on success. On a throw there was nothing to
-   * restore that partition from, so it was RELEASED -- discarding every
-   * un-checkpointed change to it, including changes an earlier, successful
-   * command in the same drain batch had made, and leaving the parent asking a
-   * child that no longer held it to serialize it at the batch checkpoint.
+   * IT COVERS WHAT THE COMMAND DID NOT DECLARE (#294). A handler may reach an
+   * undeclared partition through an element reference or a query over the live
+   * tree, so the set it could touch IS the resident set, and a snapshot of
+   * anything smaller leaves a partition with nothing to restore it from.
    *
-   * The declaration cannot bound this. A handler reaches an undeclared
-   * partition through a query over the live tree, so the set it could touch IS
-   * the resident set; a snapshot of anything smaller has a hole in it exactly
-   * where the bug was.
-   *
-   * WHAT IT COSTS: NOTHING, and that is the point of #316. It used to serialize
-   * every resident partition here, on the reasoning that the engine already
-   * made two such passes per command so a third was not a new order of cost.
-   * The reasoning was wrong twice over. Three whole-residency serializations
-   * are three times one, and one was already the whole cost -- measured on the
-   * platform's own instrument, a command at 500 resident partitions took 19 ms
-   * against the 5 ms `WORLD_EVENT_HANDLER_BUDGET_MS` that
-   * `WORLD_DRAIN_BATCH` is derived from.
-   *
-   * The bytes were never new. BoardSmith holds one serialized copy of every
-   * resident partition already -- the baseline its dirty-set comparison is
-   * against -- captured at the end of the previous command, which is exactly
-   * "before this one". `Game#partitionBaseline` hands those over, so the
-   * rollback copy is a map lookup per resident partition and the engine's
-   * single remaining pass is the only serialization a command pays for.
-   *
-   * SERIALIZED RATHER THAN HELD, and still deliberately. `toJSON()` may hand
-   * back structures that share array and object identity with live attribute
-   * values, and a handler mutating through one of those would corrupt the very
-   * copy the rollback restores from. The baselines are strings, so the bytes
-   * cannot be mutated by anything.
-   *
-   * STILL WHOLE, AND STILL CURRENT, AFTER #295. The engine now compares only
-   * the partitions a command REACHED, so a partition's baseline can be older
-   * than the last command -- it is from the last command that could have
-   * written it. That is exactly what "before this command" means for a
-   * partition nothing has touched since: unreached is unwritten, so the bytes
-   * on file are the bytes in the tree. Taking the copy over the whole resident
-   * set therefore stays both correct and free, which is why it is not scoped
-   * as well.
+   * IT COSTS NOTHING (#316). The bytes are `Game#partitionBaseline`, the
+   * strings the dirty-set comparison already holds, which are current for every
+   * partition nothing has reached since (#295). Strings, so a handler mutating
+   * a shared attribute value cannot corrupt the copy the rollback restores.
    */
-  private snapshotResident(): ReadonlyMap<
-    string,
-    { readonly id: number; readonly bytes: string }
-  > {
-    const before = new Map<
-      string,
-      { readonly id: number; readonly bytes: string }
-    >();
+  private snapshotResident(): RestorePoint {
+    const before = new Map<string, { readonly id: number; readonly bytes: string }>();
     for (const [name, id] of this.residentIds) {
       const bytes = this.game.partitionBaseline(id);
       if (bytes === undefined) {
@@ -3443,10 +3310,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
    * `partition-vanished`, which parks the world.
    */
   private rollback(
-    before: ReadonlyMap<
-      string,
-      { readonly id: number; readonly bytes: string }
-    >,
+    before: RestorePoint,
     declared: readonly string[],
     touched: ReadonlySet<number>,
   ): void {
@@ -3706,14 +3570,9 @@ function resetPlayer(player: Player, fresh: Readonly<Record<string, unknown>>, g
 /**
  * MAY THIS COMMAND REACH THIS PARTITION?
  *
- * A NAMED PREDICATE AND NOT AN INLINE CHECK, deliberately (#169). It was
- * written inside the per-dispatch `partition:` closure, which was the only
- * place that asked the question -- and the moment a second place asks it, an
- * inline check is copied rather than called. The second place is coming: under
- * Actions, ENUMERATION has to answer "which of this action's choices can this
- * seat actually reach?" against the same declaration, and two copies of a
- * residency rule is exactly how a world comes to offer a player a choice its
- * own dispatch then refuses.
+ * A named predicate (#169) because dispatch, enumeration (`pickOf`) and the
+ * read lane all ask it, and two copies of a residency rule is how a world comes
+ * to offer a choice its own dispatch then refuses.
  *
  * `declared` is what the command's `partitions()` named on its last round --
  * everything the host loaded and everything this command is reported to have
@@ -3818,78 +3677,21 @@ function projectGroups(
 }
 
 /**
- * Drop every resident partition the view's declaration did NOT name (#183).
+ * Drop the root's children with these ids: the partitions a view did not name
+ * and the roster.
  *
- * Runs on the OUTPUT of `toJSONForPlayer`, so the engine's fog of war has
- * already redacted everything it redacts; this only ever removes whole
- * subtrees, which is exactly what the same view would look like on an
- * instance where those partitions had never been loaded. Partition roots keep
- * their real ids through redaction (the engine's single-hidden-element and
- * count-only branches both preserve `json.id`), which is what makes an
- * id-keyed prune sound.
- *
- * One level is all there is to prune: every partition root is a direct child
- * of the game (#795 refuses a nested root at creation, #1170 refuses moving one),
- * so no partition sits inside another and dropping an unnamed one never drops a
- * named one.
+ * Runs on `toJSONForPlayer`'s output, whose redaction keeps a partition root's
+ * real id, so an id-keyed prune is sound. One level is all there is: every
+ * partition root and every player is a direct child of the game (#795, #1170),
+ * so dropping one never drops another. Nothing dangles when the roster goes:
+ * `encodeValue` writes a player-valued attribute inline as
+ * `{ __playerRef, seat, color, name }`, resolved by seat.
  */
-function pruneUnnamedPartitions(json: ElementJSON, unnamed: ReadonlySet<number>): ElementJSON {
-  if (unnamed.size > 0) json.children = json.children?.filter((child) => !unnamed.has(child.id));
+function pruneRootChildren(json: ElementJSON, dropped: ReadonlySet<number>): ElementJSON {
+  if (dropped.size > 0) json.children = json.children?.filter((child) => !dropped.has(child.id));
   return json;
 }
 
-/**
- * Drop every player this view is not about (#181).
- *
- * The roster is not a partition, so `pruneUnnamedPartitions` never saw it, and
- * a view's size stayed a function of how many people the WORLD holds rather
- * than of what the seat declared: 500 serialized `Player` elements on every
- * look, in a view whose declaration named two rooms. That is the O(world) cost
- * the partitioned model exists to delete, paid on the read path by everybody.
- *
- * NOTHING DANGLES WHEN THEY GO. A player-valued attribute does not serialize as
- * a pointer at a node: `encodeValue` writes
- * `{ __playerRef, seat, color, name }` for one, which resolves BY SEAT and
- * carries the three facts a board reads inline. So example-rts's
- * `holding.player` is answered in full by the holding's own bytes, and the
- * roster it points into is not part of the answer.
- *
- * AND THERE IS NOTHING ELSE ON THEM TO SHIP. A player element is in no
- * partition, so nothing checkpoints a write to one -- the same fact that makes
- * an element outside every partition an illegal candidate (see
- * `docs/persistent-worlds.md`). A world's Player carries what its constructor
- * gave it and no more, which is exactly what the reference already inlined.
- *
- * NO PLAYER HOLDS A PARTITION. Every partition root is a direct child of the
- * game (#795, #1170 refuse anything else), and so is every player, so the roster
- * is one level of the root and dropping it never drops a room.
- *
- * THE VIEWER USED TO SURVIVE TOO, and no longer does (ShufflewickPub #408).
- * #181 kept it on the ground that the seat doing the looking is the one player
- * a view is definitionally about and is what a board renders as `mine`. Neither
- * half held up when it was measured: `useWorldPlay` takes `state` out of the
- * view and reads nothing else, and its `mine` is found from the seat the
- * PLATFORM puts on the frame that seats you, never from the tree. So the
- * element was one reader-less difference between two otherwise identical
- * bodies, and it cost a 500-seat public room 500 encodings instead of one.
- *
- * WHICH MAKES THIS PRUNE SEAT-BLIND, and that is now the load-bearing property:
- * what comes out is a function of the roster and the declaration, so two seats
- * that named the same partitions get the same bytes.
- */
-function pruneRoster(json: ElementJSON, roster: ReadonlySet<number>): ElementJSON {
-  if (roster.size > 0) json.children = json.children?.filter((child) => !roster.has(child.id));
-  return json;
-}
-
-/**
- * A question with no answer.
- *
- * Every candidate greyed out counts as none: a selection whose only options
- * carry a reason they cannot be taken leaves the player nothing to do, and an
- * action offered on that basis is a button whose every press is refused --
- * which is what `disabled` on the ACTION exists to say instead.
- */
 /**
  * THE FIRST QUESTION DECIDES THE OFFER, AND ONLY THE FIRST (BoardSmith #270).
  *
@@ -3946,6 +3748,14 @@ function warnDropped(definition: ActionDefinition, seat: number): null {
   return null;
 }
 
+/**
+ * A question with no answer.
+ *
+ * Every candidate greyed out counts as none: a selection whose only options
+ * carry a reason they cannot be taken leaves the player nothing to do, and an
+ * action offered on that basis is a button whose every press is refused --
+ * which is what `disabled` on the ACTION exists to say instead.
+ */
 function candidateless(pick: PickMetadata): boolean {
   const candidates = pick.validElements ?? pick.choices;
   if (candidates === undefined) return false;
@@ -4109,6 +3919,15 @@ function noticeBoxAnsweredWrong(action: string, asked: number, answered: number 
           `${answered}'s. A declared box is answered in the order it was asked, so this host and ` +
           "this world disagree about which box the action names.",
   );
+}
+
+/** What only the write path's declaration walk collects: the chairs and notice
+ *  boxes its handler may read (ShufflewickPub #423, #521) and the names a
+ *  `.needs()` round gave, which it may write (#1334). */
+interface WriteWalk {
+  readonly namedSeats: number[];
+  readonly namedBoxes: number[];
+  readonly writable: Set<string>;
 }
 
 interface DispatchLedger {
