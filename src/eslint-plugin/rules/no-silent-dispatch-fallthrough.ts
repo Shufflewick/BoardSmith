@@ -1,6 +1,6 @@
 import type { Rule } from 'eslint';
 
-// Syntactic only: SANDBOX_LINT_CONFIG parses without a TypeScript project, so this rule has no type information (#161).
+// Syntactic only: sandboxLintConfig parses without a TypeScript project, so this rule has no type information (#161).
 
 const MIN_DISPATCH_BRANCHES = 2;
 

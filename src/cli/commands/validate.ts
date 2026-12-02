@@ -31,7 +31,7 @@ import { requireGameProject, resolveRulesDir, tableUiState, TABLE_UI_ENTRY } fro
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { runToolCapturingStdout } from '../lib/run-tool.js';
 import { runVueTsc } from '../lib/vue-tsc.js';
-import { resolveWorldMode, WORLD_AUTHORING_DOC } from '../lib/world-project.js';
+import { resolveRealtimeMode, resolveWorldMode, WORLD_AUTHORING_DOC } from '../lib/world-project.js';
 import { GAME_BACKENDS, capabilityContradictions, isGameBackend, maxWatchSecondsProblem, shipsBot, timePerTurnProblem } from '../../session/index.js';
 import { type TableBuild, constructBuild, describeBuild, tableBuilds } from '../../session/capabilities.js';
 import type { GameDefinition } from '../../session/index.js';
@@ -103,7 +103,7 @@ async function runValidation(
 
   results.push(await validateTestTypeCoverage(cwd, typeCheck.programFiles));
 
-  results.push(await validateSecurity(cwd));
+  results.push(await validateSecurity(cwd, resolveRealtimeMode(config)));
 
   results.push(await validateAssetPaths(cwd, config));
 
@@ -588,7 +588,7 @@ export async function listVitestFiles(cwd: string): Promise<{ ok: boolean; files
   }
 }
 
-async function validateSecurity(cwd: string): Promise<ValidationResult> {
+async function validateSecurity(cwd: string, realtime: boolean): Promise<ValidationResult> {
   const srcDir = join(cwd, 'src');
   if (!existsSync(srcDir)) {
     return {
@@ -599,7 +599,7 @@ async function validateSecurity(cwd: string): Promise<ValidationResult> {
   }
 
   // Scans all of src/, UI included, because nondeterminism anywhere reachable from game state breaks replays, undo, bots and sync.
-  const violations = scanSandboxViolations(cwd);
+  const violations = scanSandboxViolations(cwd, realtime);
   const details = violations.map((v) => `${v.file}:${v.line}:${v.column} - ${v.message}`);
 
   return {

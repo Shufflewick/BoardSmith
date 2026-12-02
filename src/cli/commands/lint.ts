@@ -5,9 +5,11 @@ import { styleText } from 'node:util';
 import { ESLint } from 'eslint';
 import { scanSandboxViolations } from '../lib/sandbox-scan.js';
 import { SOURCE_EXTENSIONS, collectSourceFiles } from '../lib/source-files.js';
+import { readProjectConfig } from '../lib/agent-roles.js';
 import { requireBoardsmithWorkspace } from '../lib/project-context.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { runTool } from '../lib/run-tool.js';
+import { resolveRealtimeMode } from '../lib/world-project.js';
 
 export interface LintOptions {
   fix?: boolean;
@@ -211,7 +213,7 @@ function checkUnusedActions(filePath: string, content: string, allFiles: Map<str
   return issues;
 }
 
-async function runPitfallLint(cwd: string): Promise<number> {
+async function runPitfallLint(cwd: string, realtime: boolean): Promise<number> {
   console.log(styleText('cyan', '\nChecking for BoardSmith pitfalls...\n'));
 
   const files = collectSourceFiles(join(cwd, 'src'), SOURCE_EXTENSIONS.filter((ext) => ext !== 'vue'));
@@ -246,7 +248,7 @@ async function runPitfallLint(cwd: string): Promise<number> {
   }
 
   // Sandbox rules come from the AST ESLint plugin shared with validate, and are errors because they break MCTS cloning and multiplayer sync.
-  for (const v of scanSandboxViolations(cwd)) {
+  for (const v of scanSandboxViolations(cwd, realtime)) {
     result.issues.push({
       file: join(cwd, v.file),
       line: v.line,
@@ -438,7 +440,9 @@ export async function lintCommand(options: LintOptions): Promise<void> {
   }
 
   if (existsSync(join(cwd, 'boardsmith.json'))) {
-    checks.push({ name: 'BoardSmith pitfalls', run: () => runPitfallLint(cwd) });
+    const config = await readProjectConfig(cwd, { command: 'boardsmith lint', purpose: 'tell a real-time game from a table game' });
+    const realtime = resolveRealtimeMode(config);
+    checks.push({ name: 'BoardSmith pitfalls', run: () => runPitfallLint(cwd, realtime) });
   }
 
   if (checks.length === 0) {
