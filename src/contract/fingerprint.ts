@@ -10,7 +10,7 @@
  * answering it from memory is exactly how the `Deck` visibility default
  * silently stopped reporting draw-pile counts for months.
  *
- * This module answers it mechanically instead, with two fingerprints:
+ * This module answers it mechanically instead, with three fingerprints:
  *
  * - `surfaceHash` — the runtime export names of every entrypoint the platform
  *   can reach and, with their kinds, the members of each exported class or
@@ -28,8 +28,8 @@
  *   ShufflewickPub can move a world onto a newer runner at all
  *   (ShufflewickPub #390).
  *
- * Neither is a guess about intent, and neither can be forgotten:
- * `engine-contract.test.ts` recomputes both on every test run and fails when
+ * None is a guess about intent, and none can be forgotten:
+ * `engine-contract.test.ts` recomputes all three on every test run and fails when
  * they drift from the committed contract.
  *
  * KNOWN LIMITS, stated so nobody over-trusts this:
@@ -597,7 +597,7 @@ function sha256(input: string): string {
  * One platform-reachable entrypoint: the module the platform loads, and the
  * TypeScript source it is compiled from.
  */
-export interface SurfaceEntrypoint {
+interface SurfaceEntrypoint {
   readonly specifier: string;
   /**
    * The entrypoint's source file. It is read for INSTANCE FIELDS, which no
@@ -2624,7 +2624,7 @@ export async function computeFormatHash(): Promise<string> {
   return sha256(canonicalize({ golden, fresh, alone, both }));
 }
 
-export interface ComputedFingerprints {
+interface ComputedFingerprints {
   surfaceHash: string;
   payloadHash: string;
   formatHash: string;

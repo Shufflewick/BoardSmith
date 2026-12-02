@@ -1,5 +1,5 @@
 {
-  "revision": 603,
+  "revision": 604,
   "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4767,6 +4767,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "The eslint plugin drops its named rules and configs exports (use the default export's rules and configs); rule behaviour is unchanged."
+    },
+    {
+      "revision": 604,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Downsize src/contract: comments and unexported types only, no fingerprint moved (#1888)"
     }
   ]
 }

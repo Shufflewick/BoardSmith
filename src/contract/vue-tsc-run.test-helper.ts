@@ -13,14 +13,11 @@
  */
 import { expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import { INSTALLED_MODULES } from '../testing/installed-modules.test-helper.js';
 
-export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-
-/** The compiler both gates drive, named once so a sandbox can quote it. */
+/** The compiler every gate drives, named once so a sandbox can quote it. */
 export const VUE_TSC = join(INSTALLED_MODULES, 'vue-tsc/bin/vue-tsc.js');
 
 /** What `vueTscErrorLines` reads from a finished `spawnSync`. */
@@ -51,24 +48,14 @@ export function vueTscErrorLines(run: VueTscRun): string[] {
 }
 
 /**
- * Compile `project` from `cwd` and return the error lines, in order.
- *
- * The exit code is deliberately not consulted: what a gate asserts is an EMPTY
- * LIST, because the list is what its failure message has to print.
- */
-export function vueTscErrors(cwd: string, project: string): string[] {
-  return vueTscErrorLines(
-    spawnSync(process.execPath, [VUE_TSC, '--noEmit', '-p', project], { cwd, encoding: 'utf8' }),
-  );
-}
-
-/**
  * Compile `project` from `root` and fail unless it reports no error, printing
  * every error and the command that repeats the run. `compiling` names what was
  * compiled; `remedy` says what an error there means and what to change.
  */
 export function expectCleanCompile(root: string, project: string, compiling: string, remedy: string): void {
-  const errors = vueTscErrors(root, project);
+  const errors = vueTscErrorLines(
+    spawnSync(process.execPath, [VUE_TSC, '--noEmit', '-p', project], { cwd: root, encoding: 'utf8' }),
+  );
   expect(
     errors,
     errors.length === 0

@@ -12,14 +12,14 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-import { packedFiles } from './npm-pack.test-helper.js';
-import { REPO_ROOT } from './vue-tsc-run.test-helper.js';
+import { npmPackedFiles } from '../cli/lib/npm-packed-files.js';
+import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/**/*.{ts,vue,js,mjs}', '!**/*.test.ts', '!**/*.test.mjs', '!**/*.test-helper.mjs']);
 
 // Slow one-time setup lives here, where no test timeout applies.
-const SHIPPED = new Set(packedFiles(REPO_ROOT));
+const SHIPPED = new Set(npmPackedFiles(REPO_ROOT));
 
 const DOC_PATH = /\bdocs\/[\w/.-]+\.md\b/g;
 const INSTALLED = 'node_modules/boardsmith/';
