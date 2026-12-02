@@ -66,19 +66,11 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 
 /**
- * MCTS (Monte-Carlo Tree Search) Bot
- *
- * Implements the UCT algorithm for game-agnostic bot:
+ * MCTS (Monte-Carlo Tree Search) bot, using UCT:
  * 1. SELECT: Walk tree using UCT formula to find promising leaf
  * 2. EXPAND: Try one unexplored action from that leaf
  * 3. PLAYOUT: Random moves until game ends (up to playoutDepth)
  * 4. BACKPROPAGATE: Update win counts up the tree
- *
- * Each iteration restores the search game whole, from the root snapshot or
- * from a saved copy of a node on its path, then the rest of the tree path and
- * the playout moves are applied to it. Moves are never undone. The restore
- * costs time in proportion to the game's element tree, once per iteration;
- * a saved copy spares making the moves above it again (#633).
  */
 export class MCTSBot<G extends Game = Game> {
   private game: G;
@@ -141,14 +133,14 @@ export class MCTSBot<G extends Game = Game> {
 
   /**
    * Why the last {@link play} returned `null`, or `undefined` when it returned
-   * a move. Read this to report a stalled seat rather than infer one (#29).
+   * a move. Read this to report a stalled seat rather than infer one.
    */
   lastStallReason?: string;
 
   /**
    * Set when the last {@link play} returned `null` because the game's
    * `candidateMoves` returned no moves for this seat, which says the seat
-   * waits (#1537). `until` is the host instant, epoch ms, at which a
+   * waits. `until` is the host instant, epoch ms, at which a
    * `game.stepOpenFor()` read made while listing those moves answers
    * differently, so a host asks the bot again then; absent when none did.
    */
@@ -158,18 +150,10 @@ export class MCTSBot<G extends Game = Game> {
    * Run MCTS and return the best move, or `null` when this bot's own
    * information state offers nothing to search.
    *
-   * `null` is NOT an error (#29). The search sandbox is built from this seat's
-   * REDACTED payload — which is right, a bot must search what it can actually
-   * know — so per-seat redaction can empty the very choice list the seat's only
-   * action draws from, while the authoritative game offers that seat a full move
-   * list. Throwing there escaped through `executeOp` as a raw exception, the
-   * dev host logged it and returned, the covered seat never acted, and a
-   * simultaneous step could not close its round: one seat's blind spot locked
-   * the whole table. A `null` stalls that seat alone, and {@link lastStallReason}
-   * says why so the host can report it.
-   *
-   * The underlying gap — that a bot cannot search a state it cannot see —
-   * is #19/#31, and this does not close it.
+   * `null` is not an error. The search sees only this seat's redacted view,
+   * which can leave the seat nothing to search while the real game offers it
+   * moves. A `null` stalls that seat alone, and {@link lastStallReason} says
+   * why so the host can report it.
    */
   async play(): Promise<BotMove | null> {
     const subSearches = Math.min(this.config.parallel ?? 1, this.config.iterations);
@@ -182,12 +166,8 @@ export class MCTSBot<G extends Game = Game> {
   /**
    * Run MCTS and return the best move together with per-candidate evaluation stats.
    *
-   * Always runs a single-mode search regardless of the `parallel` config value.
-   * Parallel ensemble searches aggregate by vote count across independent trees,
-   * which loses per-child stats — forcing single mode is intentional.
-   *
-   * Stats are captured from root.children BEFORE the post-search cleanup discards
-   * the tree, so callers always receive a valid (possibly empty) stats array.
+   * Always runs a single search, ignoring `parallel`, because an ensemble of
+   * searches loses per-child stats. `stats` may be empty.
    */
   async playWithStats(): Promise<{ move: BotMove | null; stats: BotMoveStats[] }> {
     const { move, root } = await this.runSearch();

@@ -21,20 +21,14 @@ export { searchCopyForSeat } from './search-copy.js';
 export type { WorldSample } from './search-copy.js';
 
 /**
- * Create an MCTS bot for a game
+ * Create an MCTS bot for a game.
  *
- * @param game - The game instance
- * @param GameClass - The game class constructor (needed for cloning during simulation)
- * @param gameType - The game type identifier
- * @param playerIndex - Which player this bot controls
- * @param difficulty - Difficulty level or iteration count
- * @param botStrategy - Optional bot configuration with objectives
- * @param reproducible - Pass `{ seed }` for a search that picks the same move
- *   every time it is given the same position (tests, tactical fixtures,
- *   benchmarks). Without it the bot draws from a fresh random seed. The seed
- *   also turns off the difficulty's wall-clock `timeout`, because a search the
- *   clock can cut short is not reproducible whatever its seed: it runs exactly
- *   the difficulty's `iterations`, however long that takes.
+ * @param playerIndex - The seat this bot plays (1-indexed)
+ * @param reproducible - `{ seed }` makes the search pick the same move every
+ *   time it is given the same position. The seed also turns off the
+ *   difficulty's wall-clock `timeout`, so the search runs exactly the
+ *   difficulty's `iterations`, however long that takes. Without it the bot
+ *   draws from a fresh random seed.
  *
  * @example
  * ```typescript
@@ -73,10 +67,9 @@ export function createBot<G extends Game>(
 }
 
 /**
- * The most search iterations a numeric bot level may ask for. Each iteration
- * adds up to one node to the search tree held in memory, and a seeded search
- * (`boardsmith simulate`, `reproducible`) has no time limit, so the count is
- * the only bound on its memory and time. 100,000 is 200 times the hard preset.
+ * The most search iterations a numeric bot level may ask for. A seeded search
+ * (`boardsmith simulate`, `reproducible`) has no time limit, so this count is
+ * the only bound on its memory and time.
  */
 export const MAX_BOT_ITERATIONS = 100_000;
 

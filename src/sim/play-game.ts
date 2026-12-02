@@ -23,12 +23,11 @@ function describeMove(args: Record<string, unknown>, game: Game, action: string)
  * reason it rests there, or `false` when it is not there. The simulator asks it
  * after every move it applies to a game that has not ended, handing it the game
  * as that move left it, and stops the game as `resting` the first time it
- * returns a reason. So it can check the resting state as well as name it.
+ * returns a reason.
  *
- * A game built chunk by chunk has no ending until a later chunk adds one. Its
- * random games either stop with no move left, which without this is `stuck`,
- * the same verdict a flow deadlock gets (#317), or keep acting forever, which
- * without this runs to `timeout` or `maxActions` (#383).
+ * A game built chunk by chunk has no ending until a later chunk adds one.
+ * Without this its random games either stop with no move left, as `stuck`,
+ * or run to `timeout` or `maxActions`.
  */
 export type IsResting<G extends Game> = (game: G) => string | false;
 

@@ -8,7 +8,10 @@ export type DevHostSeatInfo = LobbySeat;
 
 /** Reply shape for `getLobby()`: the host's `lobby` message, minus wire framing. */
 export type DevHostLobbyReply = Omit<Extract<HostOutbound, { type: 'lobby' }>, 'type' | 'requestId' | 'gameOptions'> & {
-  /** The game options the next (re)start uses (#541); unbranded, since JSON from the socket was never checked by `selectGameOptions`. */
+  /**
+   * The game options the next (re)start uses; unbranded, since JSON from the socket was never
+   * checked by `selectGameOptions`.
+   */
   gameOptions: Record<string, unknown>;
 };
 
@@ -37,41 +40,40 @@ export interface DevHostClient {
   /** Resolves once the underlying socket has opened. Await before sending anything. */
   readonly opened: Promise<void>;
   /**
-   * Identify this connection to the host — the FIRST client to do so auto-seats
+   * Identify this connection to the host. The first client to do so is seated
    * and starts the game. Call it before anything else: the host answers nothing
    * a connection sends before `hello`, so every other method throws (or
-   * rejects) until it has been called (#422).
+   * rejects) until it has been called.
    */
   hello(): void;
-  /** Take over an open/bot seat (works mid-game). */
+  /** Give up the held seat. While a game is in play a bot takes it over. */
   join(seat: number, opts?: { name?: string; color?: string }): void;
   /** Give up the currently held seat — it reverts to bot. */
   leave(): void;
   /** Restart the game with the same seats and a fresh seed. */
   restart(): void;
-  /** Toggle "follow active seat" mode. */
+  /** Fetch this connection's own seat view. Rejects on host-reported error or timeout. */
   follow(enabled: boolean): void;
-  /** Fetch this connection's own seat view (DRIVE-01). Rejects on host-reported error or timeout. */
+  /**
+   * Fetch the lobby payload, once `hello()` has been called. Rejects on host-reported error or
+   * timeout.
+   */
   getState(): Promise<DevHostStateReply>;
   /** Fetch the lobby payload (DRIVE-01), once `hello()` has been called. Rejects on host-reported error or timeout. */
   getLobby(): Promise<DevHostLobbyReply>;
   /**
    * Perform a server op (e.g. `action`) and resolve with its result payload.
    *
-   * A SUBMISSION op (`action`, `selection_step`) must carry
-   * `payload.boundaryKey` — the identity of the flow position it was composed
-   * against, read off the last `game_state` this client received
-   * (`flowBoundaryKey(view.flowState)`). It is not defaulted for you: an
-   * absent key names no round, and the host refuses it with "The round you
-   * acted in has closed; reload to see the current round." Nothing is stamped
-   * on a caller's behalf here precisely because this client can be driven
-   * hours after it read its state. See
-   * `docs/simultaneous-and-interrupt-semantics.md`.
+   * A submission op (`action`, `selection_step`) must carry
+   * `payload.boundaryKey`, read off the last `game_state` this client received
+   * (`flowBoundaryKey(view.flowState)`). It is never defaulted: a missing or
+   * stale key is refused with "The round you acted in has closed; reload to
+   * see the current round." See `docs/simultaneous-and-interrupt-semantics.md`.
    */
   serverRequest(op: string, payload: Record<string, unknown>): Promise<Record<string, unknown>>;
-  /** Relay-only: fan out a debug-panel toggle to every connected client (DRIVE-03). */
+  /** Relay-only: fan out a debug-panel toggle to every connected client. */
   debugToggle(): void;
-  /** Relay-only: fan out a UI-switch request to every connected client (DRIVE-03). */
+  /** Relay-only: fan out a UI-switch request to every connected client. */
   uiSwitch(name: string): void;
   /** Subscribe to every inbound message (including non-correlated broadcasts). Returns an unsubscribe function. */
   onMessage(handler: (msg: DevHostInboundMessage) => void): () => void;

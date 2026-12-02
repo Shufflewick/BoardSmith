@@ -44,7 +44,8 @@ class AudioService {
   }
 
   /**
-   * Initialize the audio service with its turn sound, pre-creating the audio element for faster playback
+   * Set the turn sound. In a browser this creates the audio element now, ready
+   * to play; outside one it only stores the URL. An empty URL turns the chime off.
    */
   init(options: AudioServiceOptions): void {
     if (options.turnSoundUrl === this.turnSoundUrl && this.audioElement) return;

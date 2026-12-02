@@ -76,12 +76,6 @@ export function mintSeed(): string {
  * in Node, browsers and Workers, and `getState`/`setState` capture and restore
  * the exact position.
  *
- * The key is SHA-256 of the seed's UTF-16 code units (two bytes each,
- * big-endian). The stream is ChaCha20's keystream from block 0, with the
- * block number in words 12 (low 32 bits) and 13 (high bits) and words 14 and
- * 15 zero. Each draw takes the next two words and makes a 53-bit fraction from
- * the first word's high 27 bits and the second word's high 26.
- *
  * @example
  * ```typescript
  * // Create from string seed
@@ -151,8 +145,6 @@ export class SeededRandom {
   /**
    * Get the next random float in [0, 1), with 53 bits of resolution.
    *
-   * @returns Random number between 0 (inclusive) and 1 (exclusive)
-   *
    * @example
    * ```typescript
    * const value = rng.next(); // e.g., 0.7234...
@@ -184,10 +176,10 @@ export class SeededRandom {
   }
 
   /**
-   * Restore a state taken from `getState`. A state this engine did not write,
-   * including a numeric one saved before #483, is refused and the generator
-   * is left as it was. Restoring a state with this generator's own key (bot
-   * search does it every iteration) does not parse the key again.
+   * Restore a state taken from `getState`.
+   *
+   * @throws If the state is not one this engine wrote, including an old numeric
+   * state; the generator is left as it was.
    */
   setState(state: RandomState): void {
     const match = typeof state === 'string' ? STATE_PATTERN.exec(state) : null;
@@ -209,8 +201,6 @@ export class SeededRandom {
   /**
    * Get a random integer in [0, max).
    *
-   * @param max - Upper bound (exclusive)
-   * @returns Integer from 0 to max-1
    * @throws If max is not a whole number of at least 1
    *
    * @example
@@ -229,8 +219,6 @@ export class SeededRandom {
   /**
    * Pick a random element from an array.
    *
-   * @param array - Array to pick from
-   * @returns Random element from the array
    * @throws If array is empty
    *
    * @example
@@ -249,9 +237,6 @@ export class SeededRandom {
   /**
    * Return a new array with elements shuffled (original unchanged).
    * Uses Fisher-Yates shuffle algorithm.
-   *
-   * @param array - Array to shuffle
-   * @returns New array with shuffled elements
    *
    * @example
    * ```typescript

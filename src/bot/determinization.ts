@@ -11,12 +11,11 @@ import { canPlayerSee } from '../engine/element/visibility.js';
 import { HIDDEN_PLACEHOLDER_ATTRIBUTE, isPlaceholderId } from '../engine/element/hidden-placeholder.js';
 
 /**
- * A game's determinization sampler broke the one contract it has (#73).
+ * A game's determinization sampler broke its contract.
  *
- * Deliberately NOT a `NotSimulableError`: that family means "this information
- * state cannot answer the question", and the engine's answer to it is to drop
- * the move quietly. A sampler that invents a contradictory world is a bug in
- * the game, and a quietly dropped move would hide it for the whole session.
+ * Not a `NotSimulableError`: that family means the information state cannot
+ * answer the question, and the engine drops the move quietly. A sampler that
+ * invents a contradictory world is a bug in the game, so it fails loudly.
  */
 export class DeterminizationError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {

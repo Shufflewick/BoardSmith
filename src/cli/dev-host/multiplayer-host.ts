@@ -60,9 +60,9 @@ export interface LobbySeat {
   name: string;
   color?: string;
   connected: boolean;
-  /** A bot plays this seat now: the live roster, not the startup `--bot` list (#887). */
+  /** A bot plays this seat now: the live roster, not the startup `--bot` list. */
   bot: boolean;
-  /** The seat's player options, colour aside, which Table setup shows and sets (#1323). */
+  /** The seat's player options, colour aside, which Table setup shows and sets. */
   playerOptions: Record<string, unknown>;
 }
 
@@ -84,34 +84,33 @@ type GameStateFields = {
   isComplete: boolean;
   winners: number[];
   /**
-   * Explicit draw signal (D10/ENDGAME-01): the game is complete and declared a draw (#1625).
-   * Absent/false does NOT mean "not a draw" — it means the field carries no
-   * claim either way; the client must not fabricate "Draw" from a bare [].
+   * True when the game is complete and ended in a draw. Read this rather than
+   * inferring a draw from an empty `winners` list.
    */
   isDraw: boolean;
   /**
    * Host clock, epoch ms, when the open step closes, or null when it
-   * declared no time window (#301's platform contract, enforced here by
-   * #302). The page counts down with `serverNow` and its own `receivedAt`.
+   * declared no time window. The page counts down with `serverNow` and its
+   * own `receivedAt`.
    */
   deadlineAt: number | null;
   /**
-   * Host clock, epoch ms, when the watching the open step started with ends
-   * (#1831), or null when it reported no watch time.
+   * Host clock, epoch ms, when the watch time the open step started with ends,
+   * or null when it reported no watch time.
    */
   watchEndsAt: number | null;
   /**
    * Host clock, epoch ms, when an offer the step clock greyed goes out of
-   * date before the step closes (#1536), or null when none does. The dev
-   * bar shows "Skip wait" while it is set (#1547).
+   * date before the step closes, or null when none does. The dev bar shows
+   * "Skip wait" while it is set.
    */
   reofferAt: number | null;
   /** Host clock, epoch ms, when this frame was sent. */
   serverNow: number;
   /**
-   * The seed this game was dealt from (#460), which a `restart` naming it
-   * deals again. Null for a game restored from a recorded state that names
-   * none (`boardsmith dev --seed <file>`).
+   * The seed this game was dealt from, which a `restart` naming it deals again.
+   * Null for a game restored from a recorded state that names none
+   * (`boardsmith dev --seed <file>`).
    */
   seed: string | null;
   requestId?: string | null;
@@ -121,7 +120,7 @@ type GameStateFields = {
 export type HostOutbound =
   | {
       type: 'lobby';
-      /** Whether debugging is on (#481); see `MultiplayerHost.debugOn`. */
+      /** Whether debugging is on; see `MultiplayerHost.debugOn`. */
       debug: boolean;
       phase: LobbyPhase;
       seats: LobbySeat[];
@@ -129,8 +128,8 @@ export type HostOutbound =
       playerCount: number;
       /**
        * The game options the next (re)start uses: `--game-option`/`--preset`
-       * at startup, then each accepted `configure` (#541). The page shows
-       * these, never the declared defaults, which may not be what is applied.
+       * at startup, then each accepted `configure`. The page shows these, never
+       * the declared defaults, which may not be what is applied.
        */
       gameOptions: GameOptionSelection;
       requestId?: string | null;
