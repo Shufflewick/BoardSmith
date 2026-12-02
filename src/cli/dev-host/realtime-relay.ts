@@ -38,6 +38,22 @@ type DesyncPage = { readonly page: number; readonly seat: number | null; readonl
 const CHECKSUM_LIMIT = 2 ** 32;
 
 const isWholeBelow = (value: unknown, limit: number) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < limit;
+const isStep = (value: unknown) => isWholeBelow(value, Infinity);
+
+const PAGE_MESSAGES: Readonly<Record<PageMessage<InputValue>['type'], { shape: string; valid(fields: Record<string, unknown>): boolean }>> = {
+  input: {
+    shape: '{ "type": "input", "step": <whole number of at least 0>, "input": <value> }',
+    valid: ({ step, input }) => isStep(step) && input !== undefined,
+  },
+  checksums: {
+    shape: `{ "type": "checksums", "from": <whole number of at least 0>, "checksums": [<whole number from 0 to ${CHECKSUM_LIMIT - 1}>, ...] }`,
+    valid: ({ from, checksums }) => isStep(from) && Array.isArray(checksums) && checksums.every((checksum) => isWholeBelow(checksum, CHECKSUM_LIMIT)),
+  },
+  state: {
+    shape: '{ "type": "state", "step": <whole number of at least 0>, "state": <value> }',
+    valid: ({ step }) => isStep(step),
+  },
+};
 
 function pageMessageOf(data: string): PageMessage<InputValue> {
   let message: unknown;
@@ -47,25 +63,10 @@ function pageMessageOf(data: string): PageMessage<InputValue> {
     throw new Error(`The relay takes JSON messages, got ${JSON.stringify(data)}.`);
   }
   const fields = (typeof message === 'object' && message !== null ? message : {}) as Record<string, unknown>;
-  if (fields.type === 'input') {
-    if (!isWholeBelow(fields.step, Infinity) || fields.input === undefined) {
-      throw new Error(`The relay takes { "type": "input", "step": <whole number of at least 0>, "input": <value> }, got ${data}.`);
-    }
-    return { type: 'input', step: fields.step as number, input: fields.input as InputValue };
-  }
-  if (fields.type === 'checksums') {
-    const { from, checksums } = fields;
-    if (!isWholeBelow(from, Infinity) || !Array.isArray(checksums) || !checksums.every((checksum) => isWholeBelow(checksum, CHECKSUM_LIMIT))) {
-      throw new Error(
-        `The relay takes { "type": "checksums", "from": <whole number of at least 0>, "checksums": [<whole number from 0 to ${CHECKSUM_LIMIT - 1}>, ...] }, got ${data}.`,
-      );
-    }
-    return { type: 'checksums', from: from as number, checksums: checksums as number[] };
-  }
-  if (fields.type === 'state' && isWholeBelow(fields.step, Infinity)) {
-    return { type: 'state', step: fields.step as number, state: fields.state };
-  }
-  throw new Error(`The relay takes "input", "checksums" and "state" messages, got ${data}.`);
+  const kind = typeof fields.type === 'string' && Object.hasOwn(PAGE_MESSAGES, fields.type) ? PAGE_MESSAGES[fields.type as keyof typeof PAGE_MESSAGES] : null;
+  if (kind === null) throw new Error(`The relay takes "input", "checksums" and "state" messages, got ${data}.`);
+  if (!kind.valid(fields)) throw new Error(`The relay takes ${kind.shape}, got ${data}.`);
+  return fields as unknown as PageMessage<InputValue>;
 }
 
 // A state that cannot be checked is what a desync can look like, so it goes in the report rather than being refused.
@@ -200,6 +201,21 @@ const shown = (value: unknown) => {
 
 type Compared = DesyncPage & { readonly state: unknown };
 
+const replayed = (page: DesyncPage): page is Compared => 'state' in page && stateChecksum(page.state) === page.checksum;
+
+// What a page that is not among the agreeing pages did, or null for one that agrees.
+function pageLine(page: DesyncPage, majority: number, reference: Compared | undefined): string | null {
+  const name = capitalized(nameOf(page));
+  if ('missing' in page) return `  ${name} sent no state to compare: ${page.missing}.`;
+  if (!replayed(page)) {
+    return `  ${name} played the steps again to a different state than it had live, so its game is not deterministic on that page: look for a clock, Math.random, or a state changed in place.`;
+  }
+  if (page.checksum === majority) return null;
+  const difference = reference === undefined ? null : firstDifference(page.state, reference.state);
+  if (difference === null || reference === undefined) return `  ${name} differs from the most pages, but none of them sent a state to compare.`;
+  return `  ${name} first differs at ${difference.path}: ${shown(difference.a)} there, ${shown(difference.b)} on page ${reference.page}.`;
+}
+
 /** Says which pages agree after a desync's step, and where each other page first differs from them. */
 export function describeDesync(report: DesyncReport): string {
   const counts = new Map<number, number>();
@@ -207,31 +223,11 @@ export function describeDesync(report: DesyncReport): string {
   // The most pages agreeing wins; a tie goes to the page that joined first, as the platform's host breaks ties.
   const byJoin = [...report.pages].sort((a, b) => a.page - b.page);
   const majority = byJoin.reduce((best, page) => (counts.get(page.checksum)! > counts.get(best)! ? page.checksum : best), byJoin[0].checksum);
-  const replayed = (page: DesyncPage): page is Compared => 'state' in page && stateChecksum(page.state) === page.checksum;
   const agreeing = byJoin.filter((page): page is Compared => page.checksum === majority && replayed(page));
-  const reference = agreeing.at(0);
-
-  const lines = [`Pages disagree after step ${report.step}.`];
-  if (agreeing.length > 1) {
-    const names = agreeing.map(nameOf);
-    lines.push(`  ${capitalized(`${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)} agree.`);
-  }
-  for (const page of byJoin) {
-    const name = capitalized(nameOf(page));
-    if ('missing' in page) {
-      lines.push(`  ${name} sent no state to compare: ${page.missing}.`);
-    } else if (!replayed(page)) {
-      lines.push(
-        `  ${name} played the steps again to a different state than it had live, so its game is not deterministic on that page: look for a clock, Math.random, or a state changed in place.`,
-      );
-    } else if (page.checksum !== majority) {
-      const difference = reference === undefined ? null : firstDifference(page.state, reference.state);
-      lines.push(
-        difference === null || reference === undefined
-          ? `  ${name} differs from the most pages, but none of them sent a state to compare.`
-          : `  ${name} first differs at ${difference.path}: ${shown(difference.a)} there, ${shown(difference.b)} on page ${reference.page}.`,
-      );
-    }
-  }
-  return lines.join('\n');
+  const names = agreeing.map(nameOf);
+  return [
+    `Pages disagree after step ${report.step}.`,
+    ...(names.length > 1 ? [`  ${capitalized(`${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)} agree.`] : []),
+    ...byJoin.flatMap((page) => pageLine(page, majority, agreeing.at(0)) ?? []),
+  ].join('\n');
 }

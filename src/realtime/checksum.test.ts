@@ -29,6 +29,7 @@ describe('stateChecksum', () => {
       ['a class instance', { at: new (class Cell {})() }, 'state.at is a Cell'],
       ['a function', { next: () => 1 }, 'state.next is a function'],
       ['a missing list entry', { cells: [1, undefined] }, 'state.cells[1] is undefined'],
+      ['a hole in a list', { cells: new Array(2) }, 'state.cells[0] is undefined'],
       ['an unsafe whole number', { big: 2 ** 60 }, `state.big is ${2 ** 60}`],
     ];
     for (const [what, state, where] of refusals) {
