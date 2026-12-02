@@ -23,7 +23,7 @@ export function vueAsScript(text) {
   const { descriptor } = parseSfc(text);
   const blanked = text.replace(/[^\n]/g, ' ').split('');
   for (const block of [descriptor.script, descriptor.scriptSetup]) {
-    if (block) blanked.splice(block.loc.start.offset, block.content.length, ...block.content);
+    if (block) blanked.splice(block.loc.start.offset, block.content.length, ...block.content.split(''));
   }
   return blanked.join('');
 }
@@ -82,6 +82,7 @@ export function publicJsDocBlocks() {
     if (seenVue.has(path)) return;
     seenVue.add(path);
     const source = program.getSourceFile(path);
+    if (!source) throw new Error(`${relative(ROOT, path)} is exported as a component but the TypeScript program did not load it; check the import path.`);
     const module = checker.getSymbolAtLocation(source);
     if (module) checker.getExportsOfModule(module).forEach(addSymbol);
     const visit = (node) => {
@@ -102,7 +103,7 @@ export function publicJsDocBlocks() {
       const specifier = ts.isImportSpecifier(declaration) || ts.isExportSpecifier(declaration) ? declaration : undefined;
       const module = clause?.parent.moduleSpecifier ?? (ts.isExportSpecifier(declaration) ? declaration.parent.parent.moduleSpecifier : specifier?.parent.parent.parent.moduleSpecifier);
       const imported = clause ? 'default' : (specifier?.propertyName ?? specifier?.name)?.text;
-      if (module && ts.isStringLiteral(module) && module.text.endsWith('.vue') && imported === 'default') {
+      if (module && ts.isStringLiteral(module) && module.text.startsWith('.') && module.text.endsWith('.vue') && imported === 'default') {
         addVueComponent(resolve(dirname(declaration.getSourceFile().fileName), module.text));
       }
     }
@@ -219,5 +220,5 @@ export function publicJsDocBlocks() {
     if (!blocks.has(path)) blocks.set(path, []);
     if (!blocks.get(path).some((block) => block.pos === last.pos)) blocks.get(path).push({ pos: last.pos, end: last.end });
   }
-  return { blocks, vueComponents: [...seenVue].map((path) => relative(ROOT, path).split(sep).join('/')) };
+  return blocks;
 }

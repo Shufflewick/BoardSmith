@@ -11,7 +11,7 @@ import { publicJsDocBlocks, vueAsScript } from './public-jsdoc.test-helper.mjs';
 import { trackedFiles } from './tracked-files.test-helper.mjs';
 
 // Links the files this check reads, so `vitest run --changed` runs it when one changes; nothing loads (#1504).
-import.meta.glob(['/src/**/*.{ts,mts,js,mjs,cjs,vue,css}', '/scripts/**/*.{ts,mjs,js,cjs}', '!/{src,scripts}/**/__fixtures__/**']);
+import.meta.glob(['/src/**/*.{ts,mts,cts,js,mjs,cjs,vue,css}', '/scripts/**/*.{ts,mts,cts,js,mjs,cjs}', '!/{src,scripts}/**/__fixtures__/**']);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -43,9 +43,13 @@ const TOOL_READS = [
   /^\/\/\s*boardsmith-mutate-equivalent:/,
 ];
 // fallow counts an export these tags mark as used.
-const VISIBILITY_TAGS_ONLY = /^\/\*\*\s*(?:@(?:internal|public|alpha|beta|expected-unused)\b[^@\n]*?)+\s*\*\/$/;
+const VISIBILITY_TAGS_ONLY = /^\/\*\*\s*(?:@(?:internal|public|alpha|beta|expected-unused)\b\s*)+\*\/$/;
 // In a plain JavaScript file these type the signature, and removing them widens it.
 const JS_TYPE_TAG = /@(?:type|typedef|callback|template|satisfies|import)\b|@(?:param|returns?)\s*\{/;
+const citesAnything = (text) => {
+  const { claims, rulings } = scanTestCitations(text);
+  return claims.length + rulings.length > 0;
+};
 const DIVIDER_LINE = /([-=*#~_─━═])\1{3,}/;
 
 // Scanning only between the syntax tree's nodes means text in a string, template or regex is never a comment.
@@ -61,7 +65,7 @@ function scriptComments(path, text) {
       const token = scanner.scan();
       if (token === ts.SyntaxKind.EndOfFileToken) break;
       if (token === ts.SyntaxKind.SingleLineCommentTrivia || token === ts.SyntaxKind.MultiLineCommentTrivia) {
-        comments.push({ pos: scanner.getTokenStart(), text: scanner.getTokenText(), script: true });
+        comments.push({ pos: scanner.getTokenStart(), text: scanner.getTokenText(), script: true, javaScript: kind === ts.ScriptKind.JS });
       }
     }
   };
@@ -83,7 +87,8 @@ function scriptComments(path, text) {
 
 function vueComments(path, text) {
   const { descriptor } = parseSfc(text);
-  const comments = descriptor.script || descriptor.scriptSetup ? scriptComments(`${path}.ts`, vueAsScript(text)) : [];
+  const script = descriptor.scriptSetup ?? descriptor.script;
+  const comments = script ? scriptComments(`${path}.${script.lang ?? 'js'}`, vueAsScript(text)) : [];
   const visit = (node) => {
     if (node.type === 3) comments.push({ pos: node.loc.start.offset, text: node.loc.source });
     node.children?.forEach(visit);
@@ -122,12 +127,12 @@ function commentFindings(path, text, publicStarts = new Set()) {
     const line = lineOf(comment.pos);
     const startsLine = text.slice(lineStarts[line - 1], comment.pos).trim() === '';
     const oneLine = !comment.text.includes('\n');
-    if (TOOL_READS.some((pattern) => pattern.test(comment.text)) || (isTest && scanTestCitations(comment.text).claims.length > 0)) continue;
+    if (TOOL_READS.some((pattern) => pattern.test(comment.text)) || (isTest && citesAnything(comment.text))) continue;
     const jsDoc = comment.script && comment.text.startsWith('/**') && !comment.text.startsWith('/**/');
     if (jsDoc) {
       const allowed = publicStarts.has(comment.pos)
         || (oneLine && VISIBILITY_TAGS_ONLY.test(comment.text))
-        || (/\.[mc]?js$/.test(path) && JS_TYPE_TAG.test(comment.text));
+        || (comment.javaScript && JS_TYPE_TAG.test(comment.text));
       if (!allowed) findings.push({ line, reason: NOT_PUBLIC });
       previous = undefined;
       continue;
@@ -204,8 +209,25 @@ describe('commentFindings', () => {
   });
 
   it('keeps a test citation, which `boardsmith test` reads', () => {
-    const source = ['// Covers claims 3 and 4: the dealer', '// shuffles before the deal.', "it('deals', () => {});"].join('\n');
-    expect(commentFindings('a.test.ts', source)).toEqual([]);
+    const claim = ['// Covers claims 3 and 4: the dealer', '// shuffles before the deal.', "it('deals', () => {});"].join('\n');
+    const ruling = ['// Ruling 5: the reserve price is hidden', '// and only the seller sees it.', "it('hides', () => {});"].join('\n');
+    expect(commentFindings('a.test.ts', claim)).toEqual([]);
+    expect(commentFindings('a.test.ts', ruling)).toEqual([]);
+  });
+
+  it('refuses prose after a visibility tag', () => {
+    expect(commentFindings('a.ts', '/** @internal */\nexport const a = 1;')).toEqual([]);
+    expect(commentFindings('a.ts', '/** @internal Rebuilds the view. */\nexport const a = 1;')).toEqual([{ line: 1, reason: NOT_PUBLIC }]);
+  });
+
+  it('places the second Vue script after a character outside the BMP in the first', () => {
+    const source = ['<script lang="ts">', "export const icon = '🚫';", '</script>', '<script setup lang="ts">', '// one', '// two', 'const a = 1;', '</script>'].join('\n');
+    expect(commentFindings('A.vue', source)).toEqual([{ line: 5, reason: TOO_LONG }]);
+  });
+
+  it('keeps JSDoc types in a plain JavaScript Vue script', () => {
+    const source = ['<script>', "/** @type {import('vue').PropType<string>} */", 'export const a = String;', '</script>'].join('\n');
+    expect(commentFindings('A.vue', source)).toEqual([]);
   });
 
   it('reads a Vue file: script, template and style', () => {
@@ -235,7 +257,7 @@ describe('commentFindings', () => {
 });
 
 // Building the public set and reading every file is slow on a busy machine, so it runs here, where no test timeout applies (#354).
-const { blocks: publicBlocks } = publicJsDocBlocks();
+const publicBlocks = publicJsDocBlocks();
 const scanned = trackedFiles(['src', 'scripts']).filter((path) => SCANNED.test(path) && !NOT_CODE.test(path));
 const findingsBySlice = new Map(NOT_YET_CUT.map(({ ticket }) => [ticket, 0]));
 const findings = [];
