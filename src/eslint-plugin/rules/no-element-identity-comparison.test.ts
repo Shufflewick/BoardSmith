@@ -40,12 +40,12 @@ ruleTester.run('no-element-identity-comparison', rule, {
     // (no type annotation, no class declaration, no collection-call
     // initializer) that they are GameElements, the rule cannot tell and
     // does not flag it. This is an accepted bound of the syntactic
-    // heuristic (see RESEARCH Pitfall #3) -- true cross-file element
+    // heuristic -- true cross-file element
     // identity comparisons of this shape are NOT caught by this rule.
     {
       code: `function f(a, b) { return a === b; }`,
     },
-    // Scope-hygiene regression (WR-03): the same identifier name (`card`)
+    // Scope-hygiene regression: the same identifier name (`card`)
     // is a GameElement-typed variable in one function and a plain string
     // in a different, unrelated function. Before the scope-resolution fix,
     // the rule matched by bare name across the whole file, so the `string`

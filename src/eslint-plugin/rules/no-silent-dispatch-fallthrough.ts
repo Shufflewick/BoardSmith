@@ -14,9 +14,9 @@ import type { Rule } from 'eslint';
  * The fix is a `switch` over the discriminant returning an outcome, which
  * TypeScript can then prove exhaustive, or an `else` that records one.
  *
- * SYNTACTIC-ONLY HEURISTIC (no type information available -- this repo's
- * eslint.config.mjs sets `parserOptions.project: false`), matching the
- * convention of the other rules in this plugin. A loop is flagged when ALL of:
+ * SYNTACTIC-ONLY HEURISTIC (no type information: SANDBOX_LINT_CONFIG in
+ * cli/lib/sandbox-scan.ts parses without a TypeScript project), like the
+ * other rules in this plugin. A loop is flagged when ALL of:
  *
  *   (a) Its body is a block whose LAST statement is an `if` with no `else`
  *       whose consequent ends in `continue` -- so an item matching no branch

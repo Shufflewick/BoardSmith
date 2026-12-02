@@ -24,11 +24,6 @@ const rule: Rule.RuleModule = {
   },
 
   create(context) {
-    // One entry per forbidden module, each naming its OWN hazard. Previously a
-    // ternary chain fell through to 'noChildProcess' for anything that was not
-    // fs or path, so `import os` told the author child-process execution was
-    // banned — sending them hunting for a spawn() they never wrote. A map makes
-    // adding a module without its own message impossible.
     const forbiddenModules: Record<string, 'noFs' | 'noPath' | 'noChildProcess' | 'noOs'> = {
       'fs': 'noFs',
       'fs/promises': 'noFs',

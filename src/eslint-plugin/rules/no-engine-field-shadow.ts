@@ -23,7 +23,8 @@ import { collectSubclassNames, staticName, superClassName } from './element-type
  * Reading and mutating engine fields (`this.settings.variant = ...`,
  * `this.pile.all()`) is the engine's API and is not reported.
  *
- * SYNTACTIC, like the other rules here (`parserOptions.project` is off): a
+ * SYNTACTIC, like the other rules here (SANDBOX_LINT_CONFIG parses without
+ * type information): a
  * class whose Game ancestry passes through an import from another file is not
  * recognised. `constructGame` refuses the same mistake at runtime for the
  * fields whose value it can check, which covers that case for those.

@@ -98,7 +98,3 @@ const plugin = Object.assign(base, {
 }) satisfies ESLint.Plugin;
 
 export default plugin;
-
-// Also export individual rules for flexibility
-export const rules = plugin.rules;
-export const configs = plugin.configs;
