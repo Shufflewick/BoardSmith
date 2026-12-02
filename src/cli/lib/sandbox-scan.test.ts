@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SANDBOX_LINT_CONFIG, scanSandboxViolations, scanSourceForSandboxViolations } from './sandbox-scan.js';
-import { configs } from '../../eslint-plugin/index.js';
+import plugin from '../../eslint-plugin/index.js';
 import { enabledRules } from '../../eslint-plugin/enabled-rules.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
@@ -219,7 +219,7 @@ describe('scanSandboxViolations', () => {
 describe('the rules boardsmith validate enforces (#534)', () => {
   it('are the plugin\'s recommended config, file for file', async () => {
     for (const file of ['src/rules/game.ts', 'src/shared/deck.ts', 'src/ui/App.vue', 'src/ui/animate.ts']) {
-      expect(await enabledRules(SANDBOX_LINT_CONFIG, file), file).toEqual(await enabledRules(configs.recommended, file));
+      expect(await enabledRules(SANDBOX_LINT_CONFIG, file), file).toEqual(await enabledRules(plugin.configs.recommended, file));
     }
   });
 });

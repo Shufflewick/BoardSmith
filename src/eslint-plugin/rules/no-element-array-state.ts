@@ -17,9 +17,9 @@ import { ENGINE_ELEMENT_CLASS_NAMES, annotatedTypeName, collectSubclassNames, is
  * why the array was being stored (id-list vs. re-query), which requires a
  * human decision.
  *
- * SYNTACTIC-ONLY HEURISTIC (no type information available -- this repo's
- * eslint.config.mjs sets `parserOptions.project: false`), matching the
- * convention established in no-element-identity-comparison.ts:
+ * SYNTACTIC-ONLY HEURISTIC (no type information: SANDBOX_LINT_CONFIG in
+ * cli/lib/sandbox-scan.ts parses without a TypeScript project), like
+ * no-element-identity-comparison.ts:
  *
  *   (a) A `class X extends Y` declaration in the same file, where `Y` is
  *       an engine element class (ENGINE_ELEMENT_CLASS_NAMES in
@@ -41,14 +41,12 @@ import { ENGINE_ELEMENT_CLASS_NAMES, annotatedTypeName, collectSubclassNames, is
  *       (a class property), never for locals, in any class, element
  *       classes included.
  *
- * SCOPE HYGIENE (WR-03 audit note): unlike no-element-identity-comparison.ts,
+ * SCOPE HYGIENE: unlike no-element-identity-comparison.ts,
  * this rule never aggregates matched variables/fields into a file-wide
  * bare-name set -- (b) checks each `PropertyDefinition`'s own type
  * annotation directly, and (c) checks each assignment's own call shape
- * directly. Both are therefore already scoped per-declaration/per-site, not
- * per-name, so the same-named-variable-in-a-different-scope false positive
- * that affected no-element-identity-comparison.ts does not apply here. See
- * the regression fixture in this rule's .test.ts confirming this.
+ * directly. Both are therefore scoped per-declaration/per-site, not
+ * per-name, so a same-named variable in a different scope is not flagged.
  *
  * ACCEPTED BOUNDS (documented, not bugs):
  *   - False negatives: a persisted element array with no same-file type
@@ -59,23 +57,11 @@ import { ENGINE_ELEMENT_CLASS_NAMES, annotatedTypeName, collectSubclassNames, is
  *   - False positives: a same-file class/type happening to be named after
  *     a GameElement subclass without actually extending GameElement (or a
  *     shadowing local type of the same name) could be flagged incorrectly.
- *     Considered acceptable risk for an authoring lint (see RESEARCH
- *     Pitfall #3) -- real games are exercised in a later phase, not here.
+ *     Considered acceptable risk for an authoring lint.
  *
  * Not auto-fixable: whether the fix is "query at point of use" or "store
  * IDs instead" depends on intent, so this rule reports only.
  */
-
-/** Is this a `this.<prop>` member expression (a persistent class property target)? */
-function isThisPropertyTarget(node: Record<string, unknown> | null | undefined): boolean {
-  if (!node) return false;
-  if (node.type === 'MemberExpression') {
-    const object = node.object as { type?: string } | undefined;
-    return object?.type === 'ThisExpression';
-  }
-  // A bare PropertyDefinition key counts as a persistent class property too.
-  return false;
-}
 
 const rule: Rule.RuleModule = {
   meta: {
@@ -140,21 +126,21 @@ const rule: Rule.RuleModule = {
 
       AssignmentExpression(node) {
         if (node.operator !== '=') return;
-        const left = node.left as unknown as Record<string, unknown>;
-        if (!isThisPropertyTarget(left)) return;
+        const left = node.left;
+        if (left.type !== 'MemberExpression' || left.object.type !== 'ThisExpression') return;
 
         const right = node.right as unknown as Record<string, unknown>;
         if (!isCollectionCall(right)) return;
 
         const callee = (right.callee as { property?: { name?: string } }).property;
-        const propKey = (left as { property?: { type?: string; name?: string } }).property;
+        const propKey = left.property;
 
         context.report({
           node: node as unknown as Rule.Node,
           messageId: 'elementArrayAssignment',
           data: {
             methodName: callee?.name ?? '',
-            propName: propKey?.type === 'Identifier' ? propKey.name ?? '' : '',
+            propName: propKey.type === 'Identifier' ? propKey.name : '',
           },
         });
       },

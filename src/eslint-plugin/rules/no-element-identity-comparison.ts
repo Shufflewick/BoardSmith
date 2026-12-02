@@ -13,8 +13,8 @@ import { annotatedTypeName, ENGINE_ELEMENT_CLASS_NAMES, collectSubclassNames, is
  * `===` internally) is therefore an unreliable footgun; comparing `.id` is
  * the correct, reliable pattern.
  *
- * SYNTACTIC-ONLY HEURISTIC (no type information available -- this repo's
- * eslint.config.mjs sets `parserOptions.project: false`). An operand is
+ * SYNTACTIC-ONLY HEURISTIC (no type information: SANDBOX_LINT_CONFIG in
+ * cli/lib/sandbox-scan.ts parses without a TypeScript project). An operand is
  * considered "GameElement-looking" using same-file evidence only:
  *
  *   (a) A variable/parameter whose declared TS type annotation names
@@ -29,7 +29,7 @@ import { annotatedTypeName, ENGINE_ELEMENT_CLASS_NAMES, collectSubclassNames, is
  *       `.lastN(...)`) is treated as GameElement[]-looking for the
  *       `.includes()` check, regardless of type annotation.
  *
- * SCOPE RESOLUTION (WR-03 fix): a used Identifier is matched against the
+ * SCOPE RESOLUTION: a used Identifier is matched against the
  * evidence in (a)/(c) by resolving it to its actual binding via the ESLint
  * scope manager (`sourceCode.getScope(node)` + the resolved `Reference`),
  * not by bare variable name. This means two unrelated same-named variables
@@ -46,8 +46,7 @@ import { annotatedTypeName, ENGINE_ELEMENT_CLASS_NAMES, collectSubclassNames, is
  *   - False positives: a same-file class/type happening to be named after
  *     a GameElement subclass without actually extending GameElement (or a
  *     shadowing local type of the same name) could be flagged incorrectly.
- *     Considered acceptable risk for an authoring lint (see RESEARCH
- *     Pitfall #3) -- real games are exercised in a later phase, not here.
+ *     Considered acceptable risk for an authoring lint.
  *
  * Auto-fix: `===`/`!==` is only flagged between two identifiers, so it is
  * always rewritten to compare `.id` on each side. `.includes()` matches are
@@ -75,7 +74,7 @@ const rule: Rule.RuleModule = {
 
   create(context) {
     let elementTypeNames = new Set<string>();
-    // Scope-hygiene fix (WR-03): membership is tracked by the *declaration*
+    // Scope hygiene: membership is tracked by the *declaration*
     // Identifier AST node (the param/variable-declarator `id` node that
     // carried the GameElement(-ish) type annotation, or was initialized
     // from a collection-returning call) rather than by bare variable name.

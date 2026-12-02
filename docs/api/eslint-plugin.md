@@ -34,8 +34,6 @@ This is the same configuration `boardsmith lint` and `boardsmith validate` run, 
 
 ### Named Exports
 
-- `rules` - Individual rules object
-- `configs` - Configuration presets
 - `ruleGroups` - Every rule, grouped by what it guards (`security`, `determinism`, `identity`, `silence`, `ownership`). `configs.recommended` and `boardsmith validate` are built from it
 
 ## Rules

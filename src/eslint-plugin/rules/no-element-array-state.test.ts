@@ -32,7 +32,7 @@ ruleTester.run('no-element-array-state', rule, {
         }
       `,
     },
-    // Documented false-negative (heuristic bound, see RESEARCH Pitfall #3):
+    // Documented false-negative (heuristic bound):
     // a persisted element array with no same-file type evidence (the field
     // has no type annotation and the assignment's receiver/argument are not
     // recognizable in this file) is not flagged. This is an accepted scope
@@ -65,7 +65,7 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayField' }, { messageId: 'elementArrayAssignment' }],
     },
-    // Scope-hygiene regression (WR-03): a same-named field (`items`) in two
+    // Scope-hygiene regression: a same-named field (`items`) in two
     // classes. This rule checks each PropertyDefinition by its own type
     // annotation, not a file-wide bare-name set, so only the Piece[] field
     // is flagged, never the unrelated `items: string[]`.
