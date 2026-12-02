@@ -1,21 +1,4 @@
-/**
- * A simultaneous SECRET deployment (#449): every seat may place any number of
- * packs -- a count only that seat may see -- and then declares itself done.
- *
- *  - `placePack` changes nothing another seat can see: the count lives in
- *    `packs`, which `static visibleAttributes` withholds from every other seat
- *    and from spectators.
- *  - `burnPack` is the same, but `.notUndoable()`, so a seat's undo after it is
- *    refused -- the refusal is what a seat reads, and it must not count the
- *    other seats' actions either.
- *  - `done` is public: `isDone` is visible, and it closes the seat's part.
- *  - `placePack` also plays an animation only the placing seat may see
- *    (`animateTo`), and `signal` plays a public one (`animate`) while changing
- *    nothing else, so a test can tell a new event apart from a changed board.
- *
- * Whatever seat 1 does with `placePack`/`burnPack`, what seat 2 and a spectator
- * receive must be the same, or seat 2 can count seat 1's secret actions.
- */
+// Whatever seat 1 does with placePack or burnPack, seat 2 and a spectator must receive the same, or seat 2 can count its secret actions (#449).
 
 import {
   Game,

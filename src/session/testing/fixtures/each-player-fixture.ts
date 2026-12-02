@@ -1,9 +1,3 @@
-/**
- * Minimal `eachPlayer` fixture: a game using it survives the structured-clone
- * broadcast/postMessage and executor-RPC boundaries (where a live element would
- * throw DataCloneError) and still round-trips through a snapshot.
- */
-
 import {
   Game,
   Player,
@@ -25,10 +19,7 @@ class EachPlayerGame extends Game<EachPlayerGame, Player> {
       root: loop({
         maxIterations: 100,
         do: eachPlayer({
-          // At a one-seat table `eachPlayer` re-prompts the same seat every
-          // iteration; each of those is its own turn.
-          // At a one-seat table `eachPlayer` re-prompts the same seat every
-          // iteration; each of those is its own turn.
+          // At a one-seat table eachPlayer re-prompts the same seat every iteration, and each of those is its own turn.
           do: actionStep({ actions: ['pass'], turnScope: 'restart' }),
         }),
       }),

@@ -1,16 +1,8 @@
-/**
- * READING WHAT A SEAT ANNOUNCES, the way a screen reader hears it: from the
- * live regions its shell draws (`LiveRegions`, written by `createLiveRegion`'s
- * announcer). `renderAsSeat` draws the same regions beside the board, so a board
- * test and a shell test read announcements alike.
- */
-
 /** A mounted wrapper, as `renderAsSeat` or `mount()` returns it. */
 interface MountedWrapper {
   readonly element: Element;
 }
 
-/** The nearest `level` region around `element`: a shell's own, or the one renderAsSeat draws beside the board. */
 function regionAround(element: Element, level: 'polite' | 'assertive'): Element | null {
   for (let node: Element | null = element; node; node = node.parentElement) {
     const region = node.querySelector(`[data-bs-live-region="${level}"]`);
@@ -55,7 +47,7 @@ export function watchLiveRegion(wrapper: MountedWrapper, level: 'polite' | 'asse
   const observer = new MutationObserver(record);
   observer.observe(region, { childList: true });
   return async () => {
-    // Loaded here so that importing boardsmith/testing never loads Vue for a test that renders nothing.
+    // Loaded here so importing boardsmith/testing never loads Vue for a test that renders nothing.
     const { nextTick } = await import('vue');
     await nextTick();
     await nextTick();

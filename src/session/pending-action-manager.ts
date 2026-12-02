@@ -1,9 +1,3 @@
-/**
- * PendingActionManager - Encapsulates pending action state machine
- *
- * Handles the step-by-step processing of actions picked one selection at a time.
- */
-
 import type { PendingActionState, Game, FollowUpOffer } from '../engine/index.js';
 import type { GameRunner } from '../runtime/index.js';
 import { pickFailureCode } from '../runtime/runner.js';
@@ -38,24 +32,11 @@ export interface PickStepResult {
   followUp?: FollowUpOffer;
 }
 
-/** A pick as the runner's per-seat undo is told it: the action it is for, and every element its action has been handed so far. */
 function pickOp(pending: PendingActionState | undefined, value: unknown, actionName: string | undefined, initialArgs: Record<string, unknown> | undefined) {
   return { action: actionName ?? pending?.actionName, named: [value, pending?.collectedArgs, initialArgs] };
 }
 
-/**
- * Manages pending actions for players.
- *
- * Handles the state machine for actions picked step by step,
- * tracking progress through multi-step action flows.
- *
- * Every step that changes the game records the op's checkpoint
- * (`runner.captureCheckpoint()`). It builds no seat view: the caller builds
- * every view once, after the step (#813).
- *
- * `PickHandler` builds one per selection step, seeded with the seat's pending
- * state, and the host persists what is left of it.
- */
+// Builds no seat view: the caller builds every view once, after the step (#813).
 export class PendingActionManager<G extends Game = Game> {
   readonly #runner: GameRunner<G>;
   readonly #pendingActions: Map<number, PendingActionState> = new Map();
@@ -64,10 +45,6 @@ export class PendingActionManager<G extends Game = Game> {
     this.#runner = runner;
   }
 
-  /**
-   * Start a pending action for a player.
-   * Used when an action is picked step by step on the server.
-   */
   startPendingAction(actionName: string, playerPosition: number): {
     success: boolean;
     error?: string;
@@ -79,20 +56,13 @@ export class PendingActionManager<G extends Game = Game> {
 
     const executor = this.#runner.game.getActionExecutor();
     const pendingState = executor.createPendingActionState(actionName, playerPosition);
-    // A held follow-up's published args are the engine's, bound before any client pick.
+    // A held follow-up's args are the engine's, bound before any client pick.
     this.#runner.bindFollowUpArgs(pendingState, playerPosition);
     this.#pendingActions.set(playerPosition, pendingState);
 
     return { success: true, pendingState };
   }
 
-  /**
-   * Process a selection step for a pending action.
-   * Auto-creates the pending action if it doesn't exist.
-   * @param initialArgs - The picks the client made before this one, made as
-   *   their own steps would be when this step starts the pending action (e.g.,
-   *   actingHero before equipment)
-   */
   async processSelectionStep(
     playerPosition: number,
     selectionName: string,
@@ -106,7 +76,6 @@ export class PendingActionManager<G extends Game = Game> {
     if (refused) return refused;
     if (pendingState) this.#runner.markStalePicks(pendingState, playerPosition);
 
-    // A failed step keeps nothing: the game and this pending action are as before it (#1169).
     const before = pendingState && serializePendingActionState(pendingState);
     const { result, undone } = this.#runner.runPickOp(
       playerPosition,
@@ -127,7 +96,6 @@ export class PendingActionManager<G extends Game = Game> {
     initialArgs: Record<string, unknown> | undefined,
   ): PickStepResult {
     pendingState = this.#openActionKept(playerPosition, pendingState, selectionName, actionName);
-    // Auto-create pending action if it doesn't exist and actionName is provided
     if (!pendingState && actionName) {
       const startResult = this.startPendingAction(actionName, playerPosition);
       if (!startResult.success) {
@@ -158,36 +126,21 @@ export class PendingActionManager<G extends Game = Game> {
     return { success: true, actionComplete: false };
   }
 
-  /**
-   * Get the current pending action for a player.
-   */
   getPendingAction(playerPosition: number): PendingActionState | undefined {
     return this.#pendingActions.get(playerPosition);
   }
 
-  /**
-   * Seed a pending action's state directly. Used by stateless hosts (e.g. the
-   * ShufflewickPub executor) that persist the pending state externally between
-   * selection steps and restore it before each step.
-   */
   setPendingAction(playerPosition: number, state: PendingActionState): void {
     this.#pendingActions.set(playerPosition, state);
   }
 
-  /** Cancel a pending action for a player. */
   cancelPendingAction(playerPosition: number): void {
     this.#runner.runCancelOp(playerPosition, this.#pendingActions.get(playerPosition)?.actionName, () => {
       this.#pendingActions.delete(playerPosition);
     });
   }
 
-  /**
-   * The seat's open action, or none once dropped when the
-   * step starts it again: it names that action and a pick before the one the
-   * action is at. A client that lost track of the action (a
-   * page reload, another controller for the seat) sends that, and refusing it
-   * would leave the player no way to finish (#1556).
-   */
+  // A client that lost track of the action resends an earlier pick, and refusing it would strand the player (#1556).
   #openActionKept(
     playerPosition: number,
     pendingState: PendingActionState | undefined,
@@ -201,14 +154,6 @@ export class PendingActionManager<G extends Game = Game> {
     return undefined;
   }
 
-  /**
-   * Nothing of a pending action may run unless the flow offers it to this
-   * seat now: not on a finished game, and not as another seat's move (#492),
-   * and not once another seat's move took its condition away (#493,
-   * `GameRunner.refusalToPick`). The action is the open pending one, else the
-   * one about to be started. With neither there is nothing to check; the
-   * caller reports that.
-   */
   #refuseUnofferedAction(
     playerPosition: number,
     pendingState: PendingActionState | undefined,
@@ -220,13 +165,6 @@ export class PendingActionManager<G extends Game = Game> {
     return refusal && { success: false, error: refusal.error, errorCode: refusal.errorCode };
   }
 
-  /**
-   * Make the picks a client sent as `initialArgs` with the first step of a
-   * new pending action: the picks it collected before `selectionName`, each
-   * made as its own step would be, in order (#658). A pick a held follow-up
-   * answered is the engine's and is not taken from the client, and an arg
-   * that names no pick is refused (#662). A refusal cancels the action.
-   */
   #makeInitialPicks(
     pendingState: PendingActionState,
     playerPosition: number,
@@ -243,8 +181,6 @@ export class PendingActionManager<G extends Game = Game> {
   }
 
   #completePendingAction(pendingState: PendingActionState, playerPosition: number): PickStepResult {
-    // The UNIQUE completion path for multi-step actions
-    // on the session layer; the runner records, advances or rolls back.
     const actionResult = this.#runner.executeCollectedAction(pendingState, playerPosition);
     this.#pendingActions.delete(playerPosition);
 
@@ -256,8 +192,6 @@ export class PendingActionManager<G extends Game = Game> {
       errorCode: actionResult.errorCode,
       actionComplete: true,
       followUp: offerFollowUp(this.#runner.game, this.#runner.getFlowState(), playerPosition),
-      // Hoisted beside followUp so a multi-step action's return value reaches
-      // the ops layer on the same footing as a single-step one (BUG-017).
       data: actionResult.data,
       message: actionResult.message,
       partiallyApplied: actionResult.partiallyApplied,

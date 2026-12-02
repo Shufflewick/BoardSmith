@@ -1,10 +1,3 @@
-/**
- * PickHandler - Encapsulates pick choice resolution logic
- *
- * Handles choice, element, elements, number, and text pick types.
- * A "pick" represents a choice the player must make during action resolution.
- */
-
 import type {
   ActionContext,
   ActionDefinition,
@@ -37,19 +30,11 @@ import {
   type AnnotatedCandidate,
 } from '../engine/element/pick-candidates.js';
 
-/** The picks a pending action of `actionName` already holds, resolved to real elements when made. */
 function picksHeldBy(pendingState: Record<string, unknown> | null, actionName: string): Record<string, unknown> {
   return pendingState?.actionName === actionName ? deserializePendingState(pendingState).collectedArgs : {};
 }
 
-/**
- * What the executor says this pick's candidates are, or the response that says
- * the game's own callback threw while being asked.
- *
- * Written once for both pick kinds: they differ in the word in the message and
- * in nothing else, and two copies of "what a throwing choices() becomes on the
- * wire" is how the two would come to answer it differently.
- */
+// One function for both pick kinds, so they cannot come to answer a throwing choices() differently.
 function evaluateCandidates(
   executor: ReturnType<Game['getActionExecutor']>,
   action: ActionDefinition,
@@ -59,15 +44,12 @@ function evaluateCandidates(
 ): { candidates: AnnotatedCandidate[] } | { refusal: PickChoicesResponse } {
   const actionName = action.name;
   try {
-    // The action's name, so a running tutorial's per-pick gate greys what it does not allow (#1248).
     const candidates = executor.getChoices(selection, player, args, actionName) as AnnotatedCandidate[];
     const refusal = subjectListRefusal(action, selection, candidates.length);
     return refusal ? { refusal } : { candidates };
   } catch (error) {
-    // The engine's own crash handling (#1045, #1248): a refusal travels, anything else is logged and replaced.
     const thrown = gameCodeThrew(actionName, `Evaluating '${selection.name}' of action '${actionName}'`, error);
-    // A crash is ENGINE_ERROR, as on every other route (#1141), so a caller tells it from a refusal (#1156).
-    // A game that cannot simulate here is no refusal by its rules (#31).
+    // A crash is ENGINE_ERROR so callers tell it from a refusal; a game that cannot simulate here is no rules refusal (#1156, #31).
     const errorCode = thrown.rulesError || thrown.notSimulable
       ? ErrorCode.ENGINE_ERROR
       : selection.type === 'choice' ? ErrorCode.CHOICES_EVALUATION_ERROR : ErrorCode.ELEMENTS_EVALUATION_ERROR;
@@ -75,15 +57,6 @@ function evaluateCandidates(
   }
 }
 
-/**
- * One pick with candidates, answered: its rows, its bounds, or the reason it
- * cannot be answered at all.
- *
- * ONE BODY FOR ALL THREE KINDS. A choice, an element and a set of elements
- * differ in which formatter draws their rows and in which bounds ride along --
- * and three bodies that agreed about everything else is how they came to
- * disagree about a label, and then about whether an empty step says anything.
- */
 function answerPick(
   executor: ReturnType<Game['getActionExecutor']>,
   action: ActionDefinition,
@@ -95,19 +68,13 @@ function answerPick(
   const evaluated = evaluateCandidates(executor, action, selection, player, ctx.args);
   if ('refusal' in evaluated) return evaluated.refusal;
 
-  // AFTER THE FORMATTERS RUN, NEVER BEFORE: a soft-failing `display()` or
-  // `boardRefs()` is what puts anything in here, so reading the array early
-  // would ship an answer that drops the very warnings it is meant to carry.
+  // Read only after the formatters run: a soft-failing display() or boardRefs() is what adds warnings.
   const said = () => (warnings.length > 0 ? warnings : undefined);
-
 
   if (selection.type === 'choice') {
     const choices = formatChoiceCandidates(evaluated.candidates, selection, ctx, warnings);
     const multiSelect = resolveMultiSelect(selection, ctx);
-    // The ORDERED-LIST bounds for THIS step (#249), resolved here for the
-    // reason multiSelect is: a bound that reads an earlier selection's value
-    // is only knowable once that value is bound, and the static metadata was
-    // resolved with no arguments at all.
+    // Resolved here because a bound can read an earlier pick's value, which the static metadata never had (#249).
     const orderedList = resolveOrderedList(selection, ctx);
     if (choices.length === 0 && !answersEmpty(selection, orderedList ?? multiSelect)) return deadEnd(action, selection, ctx);
     return { success: true, choices, multiSelect, orderedList, warnings: said() };
@@ -119,7 +86,6 @@ function answerPick(
   return { success: true, validElements, multiSelect, warnings: said() };
 }
 
-/** A subject first pick's list rides in every state push, so one over the cap is refused (#1640). */
 function subjectListRefusal(action: ActionDefinition, selection: ChoiceSelection | ElementSelection | ElementsSelection, rows: number): PickChoicesResponse | undefined {
   if (selection !== action.selections[0] || selection.type === 'elements' || !selection.subject || rows <= MAX_SUBJECT_ROWS) return undefined;
   const types = selection.subject.types.map((type) => type.options.name).join(' or ');
@@ -131,26 +97,11 @@ function subjectListRefusal(action: ActionDefinition, selection: ChoiceSelection
   };
 }
 
-/** Whether a pick with nothing to pick still has an answer: skipping an optional one, or [] for a min-0 list (#1558). */
 function answersEmpty(selection: Selection, listBounds: { min: number } | undefined): boolean {
   return selection.optional === true || listBounds?.min === 0;
 }
 
-/**
- * A STEP THE PLAYER REACHED AND CANNOT ANSWER (#270).
- *
- * An offered action can now walk a player to a later question that, with its
- * input bound, has nothing to pick -- which is the honest state of the game and
- * is exactly what the old pruning hid by deleting the verb. Drawing it as an
- * empty list under a prompt would trade one silence for another, so it refuses
- * on the channel a refused pick already travels (#227): both shells watch that
- * channel, so the action panel and a custom board say the same thing without
- * either of them learning a new field.
- *
- * Only a REQUIRED step, and only a genuinely EMPTY one. Skipping is the answer
- * to an optional step, and a step whose candidates are all greyed already tells
- * the player more than this could -- every row carries its own reason.
- */
+// Refused on the refused-pick channel so the panel and a custom board say the same thing (#270, #227).
 function deadEnd(action: ActionDefinition, selection: Selection, ctx: ActionContext): PickChoicesResponse {
   const prompt = evaluatePrompt(action.name, selection, ctx);
   return {
@@ -165,7 +116,6 @@ function deadEnd(action: ActionDefinition, selection: Selection, ctx: ActionCont
   };
 }
 
-/** A pick the client sent that its action does not offer, refused before a later pick sees it. */
 class PickNotOffered extends Error {}
 
 /**
@@ -207,7 +157,6 @@ export class PickHandler<G extends Game = Game> {
       manager.setPendingAction(playerPosition, deserializePendingState(priorPendingState));
     }
 
-    // What the seat sent, in the server's ids (#715); a pending action names its own action.
     const sentFor = actionName ?? (priorPendingState?.actionName as string | undefined);
     const fromSeat = (picks: Record<string, unknown>) => picksFromSeat(this.#runner.game, sentFor, picks, playerPosition);
     const result = await manager.processSelectionStep(
@@ -259,13 +208,11 @@ export class PickHandler<G extends Game = Game> {
     if (refusal) return refusal;
     const { action } = found;
 
-    // Find the pick
     const selection = action.selections.find(s => s.name === selectionName);
     if (!selection) {
       return { success: false, error: `Pick not found: ${selectionName}`, errorCode: ErrorCode.PICK_NOT_FOUND };
     }
 
-    // Build context with current args (playerPosition is 1-indexed seat number)
     const player = this.#runner.game.getPlayer(playerPosition);
     if (!player) {
       return { success: false, error: `Player not found at seat ${playerPosition}`, errorCode: ErrorCode.INVALID_PLAYER };
@@ -277,12 +224,8 @@ export class PickHandler<G extends Game = Game> {
     if ('refusal' in asked) return asked.refusal;
     const { ctx } = asked;
 
-    // Aggregated structured warnings for this call's soft-fail sites
-    // (boardRefs()/display()/boardRef() throwing) — attached to the response
-    // as a top-level array. Never flips success:false (T-126-08).
     const warnings: WarningEntry[] = [];
 
-    // A number or text pick has no choices.
     if (selection.type === 'number' || selection.type === 'text') return { success: true };
     return answerPick(executor, action, selection, player, ctx, warnings);
   }
@@ -302,10 +245,6 @@ export class PickHandler<G extends Game = Game> {
     }
   }
 
-  /**
-   * A subject choice pick's rows when every one is a thing (#1640), else `undefined`. A row the seat
-   * cannot see is given no thing, so a list naming one stays with resolveChoices, as an element list does.
-   */
   #carrySubjectList(actionName: string, pick: PickMetadata, seat: number): void {
     let answer: PickChoicesResponse;
     try {
@@ -326,7 +265,6 @@ export class PickHandler<G extends Game = Game> {
     if (elements) pick.validElements = elements;
   }
 
-  /** An opening pick's candidates when the seat sees every one, else `undefined`. */
   #openingAnswer(actionName: string, pickName: string, seat: number): ValidElement[] | undefined {
     let answer: PickChoicesResponse;
     try {
@@ -340,11 +278,7 @@ export class PickHandler<G extends Game = Game> {
     return answer.success && answer.validElements?.every((element) => seen(element.id)) ? answer.validElements : undefined;
   }
 
-  /**
-   * Why `seat` may not see this action's choices now, or `undefined`. Choices
-   * can name what only other seats see, so only a seat the flow would let take
-   * the pick is answered (#714). The pending state counts only for its own action.
-   */
+  // Choices can name what only other seats see, so only a seat the flow lets take the pick is answered (#714).
   #refusalToPick(
     actionName: string,
     seat: number,
@@ -355,14 +289,7 @@ export class PickHandler<G extends Game = Game> {
     return refusal && { success: false, ...refusal };
   }
 
-  /**
-   * What a pick's choices see: the client's picks so far, with the picks the
-   * pending action already holds and the seat's held follow-up's args bound
-   * over them, resolved. A held pick wins because it is what the action will
-   * take; the card it names may since have left the seat's sight, where the
-   * client's placeholder for it names nothing (#715).
-   * The client sends picks only, so any other key is refused (#662).
-   */
+  // A held pick wins because it is what the action will take, even after its card left the seat's sight (#715).
   #choiceContext(
     action: ActionDefinition,
     asked: Selection,
@@ -375,8 +302,7 @@ export class PickHandler<G extends Game = Game> {
     if (refusal) return { refusal: { success: false, error: refusal, errorCode: ErrorCode.INVALID_PICK } };
     const followUp = this.#runner.followUpArgsFor(action.name, player.seat);
     const bound = { ...currentArgs, ...heldPicks, ...followUp };
-    // A pick before the asked one that only the client sends is checked as offered before a later
-    // pick is resolved against it, so no callback is handed a card the seat was never offered (#1293).
+    // A client-only earlier pick is checked as offered first, so no callback is handed a card the seat was never offered (#1293).
     const askedAt = action.selections.indexOf(asked);
     const checked = (selection: Selection) => action.selections.indexOf(selection) < askedAt
       && selection.name in currentArgs && !(selection.name in heldPicks) && !(selection.name in followUp);

@@ -1,24 +1,9 @@
-/**
- * CI-verifiable tutorial authoring DSL.
- *
- * Provides `simulateTutorial` — a driver that runs a scripted scenario through a
- * `TestGame`, asserting gate-legality, predicate firing, and non-completion using
- * the SAME engine machinery (`autoAdvanceTutorial`, `getDisabledActions`,
- * `getActiveStep`) that the server uses at runtime. There is no second evaluator.
- *
- * @module
- */
-
 import type { Game } from '../engine/index.js';
 import type { TutorialDefinition } from '../engine/tutorial/types.js';
 import { autoAdvanceTutorial, initialProgress, validateTutorialDefinition } from '../engine/tutorial/progress.js';
 import { startTutorial } from '../engine/tutorial/start.js';
 import { getActiveStep } from '../engine/tutorial/gate.js';
 import type { TestGame } from './test-game.js';
-
-// ============================================
-// Scenario types
-// ============================================
 
 /**
  * A single scripted player action in a tutorial scenario.
@@ -51,10 +36,6 @@ export interface TutorialScenarioMove {
    */
   expectStep?: string;
 }
-
-// ============================================
-// Options and result types
-// ============================================
 
 /**
  * Options for `simulateTutorial`.
@@ -118,10 +99,6 @@ export interface SimulateTutorialResult {
   seed: string;
 }
 
-// ============================================
-// Driver
-// ============================================
-
 /**
  * Run a scripted tutorial scenario through a `TestGame` and assert engine
  * invariants at each step.
@@ -178,9 +155,7 @@ export function simulateTutorial<G extends Game>(
   tutorialDef: TutorialDefinition,
   options: SimulateTutorialOptions<G>,
 ): SimulateTutorialResult {
-  // 0. Seed-expectation check (fail-loud): an already-started game cannot be
-  //    reseeded, so a mismatched options.seed means the run would NOT be
-  //    governed by the seed the caller named. Throw before touching the game.
+  // An already-started game cannot be reseeded, so a mismatched seed is refused before touching the game.
   if (options.seed !== undefined && options.seed !== testGame.seed) {
     throw new Error(
       `simulateTutorial: options.seed ('${options.seed}') does not match the TestGame's seed ('${testGame.seed}'). ` +
@@ -189,15 +164,11 @@ export function simulateTutorial<G extends Game>(
     );
   }
 
-  // 1. Fail-loud validation (MR-03): surfaces structural problems at call time.
   validateTutorialDefinition(tutorialDef);
   const seat = tutorialDef.learnerSeat;
 
-  // 2. Attach the tutorial definition to the game instance.
   testGame.game.tutorialDefinition = tutorialDef;
 
-  // 3. Track steps visited (deduplicated, visit order). The first step is
-  //    visited even when the start's auto-advance pump moves straight past it.
   const stepsVisited: string[] = [];
   let lastRecordedStep: string | null = null;
 
@@ -209,17 +180,13 @@ export function simulateTutorial<G extends Game>(
   const recordCurrentStep = () => recordStep(testGame.game.tutorialProgress.get(seat)?.stepId);
   recordStep(initialProgress(tutorialDef).stepId);
 
-  // 4. Start the tutorial exactly as the server's startTutorial op does (#914).
   const refusal = startTutorial(testGame.game, tutorialDef, seat);
   if (refusal) throw new Error(`simulateTutorial: ${refusal}`);
   recordCurrentStep();
 
-  // 5. Execute each scripted move, built from the board setup left.
   for (const move of options.scenario(testGame.game)) {
     const moveSeat = move.seat ?? seat;
 
-    // Step A: gate-legality check.
-    // assert the scripted action is NOT a key of getDisabledActions(moveSeat).
     const disabledActions = testGame.game.getDisabledActions(moveSeat);
     if (move.action in disabledActions) {
       const activeStep = getActiveStep(testGame.game, moveSeat);
@@ -230,9 +197,7 @@ export function simulateTutorial<G extends Game>(
       );
     }
 
-    // Step B: perform the action and assert success.
-    // Uses tryAction (not doAction) so the tutorial-specific error message
-    // below (which names the active step id) replaces the generic throw.
+    // tryAction, so the error below can name the active tutorial step.
     const result = testGame.tryAction(moveSeat, move.action, move.args ?? {});
     if (!result.success) {
       const activeStep = getActiveStep(testGame.game, seat);
@@ -242,22 +207,16 @@ export function simulateTutorial<G extends Game>(
       );
     }
 
-    // Step C: auto-advance for every seat that has a running tutorial.
-    // Mirrors the server's post-action hook that calls autoAdvanceTutorial
-    // for each participant.
     for (const [s, progress] of testGame.game.tutorialProgress.entries()) {
       if (progress.status === 'running') {
         autoAdvanceTutorial(testGame.game, s);
       }
     }
 
-    // Record step after action + auto-advance.
     recordCurrentStep();
 
-    // Step D: expectStep assertion.
     if (move.expectStep !== undefined) {
-      // Use the raw progress stepId so we also catch the completed state where
-      // getActiveStep returns null (completed tutorials still have a stepId).
+      // The raw stepId, since getActiveStep returns null once the tutorial completes.
       const currentProgress = testGame.game.tutorialProgress.get(seat);
       const actualStepId = currentProgress?.stepId ?? null;
 
@@ -271,7 +230,6 @@ export function simulateTutorial<G extends Game>(
     }
   }
 
-  // 6. Build and return the result.
   const finalProgress = testGame.game.tutorialProgress.get(seat);
   const completed = finalProgress?.status === 'completed';
   const finalStepId = finalProgress?.stepId ?? null;

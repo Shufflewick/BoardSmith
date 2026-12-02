@@ -1,28 +1,3 @@
-/**
- * ActionBuilder — ergonomic multi-step / dependent-selection builder.
- *
- * Lets test authors drive actions with multiple selections fluently instead
- * of hand-constructing args or dropping to low-level engine calls.
- *
- * Only enabled choices are exposed — disabled choices (c.disabled !== false)
- * are filtered out so test authors cannot accidentally select an invalid value.
- *
- * @example
- * ```typescript
- * // Via factory (recommended):
- * const validDestinations = testGame.action('move', 1).getChoices('destination');
- * testGame.action('move', 1).select('destination', validDestinations[0]).execute();
- *
- * // Directly:
- * const builder = new ActionBuilder(testGame, 'categorize', 1);
- * builder.select('category', 'A');
- * const items = builder.getChoices('item'); // only enabled items for category='A'
- * builder.select('item', items[0]).execute();
- * ```
- *
- * @module
- */
-
 import type { TestGame } from './test-game.js';
 
 /**

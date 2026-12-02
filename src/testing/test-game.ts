@@ -1,11 +1,3 @@
-/**
- * Test game utilities for BoardSmith game development.
- *
- * Provides a convenient wrapper around GameRunner for writing game tests.
- *
- * @module
- */
-
 import {
   Game,
   Player,
@@ -141,7 +133,7 @@ export class ActionExecutionError extends Error {
     this.playerSeat = playerSeat;
     this.args = args;
     this.result = result;
-    // Required for correct instanceof checks when extending built-in classes in TS.
+    // Required for instanceof to work when extending Error in TS.
     Object.setPrototypeOf(this, ActionExecutionError.prototype);
   }
 }
@@ -200,15 +192,11 @@ export class TestGame<G extends Game = Game> {
     GameClass: new (options: GameOptions) => G,
     options: TestGameOptions
   ): TestGame<G> {
-    // Deterministic by default: a fixed literal seed, NEVER Date.now()/Math.random,
-    // so two seedless TestGame.create() calls produce identical shuffles /
-    // command history. Pass an explicit `seed` option to vary the run.
+    // A fixed seed, never Date.now or Math.random, so seedless games repeat exactly.
     const seed = options.seed ?? 'test-seed';
     const playerNames = options.playerNames ??
       Array.from({ length: options.playerCount }, (_, i) => seatDisplayName(i + 1));
 
-    // Separate known TestGame fields from extra game-specific options so the
-    // extras can be forwarded to the game constructor unchanged.
     const {
       playerCount,
       playerNames: _pn,
@@ -225,15 +213,12 @@ export class TestGame<G extends Game = Game> {
       gameOptions: {
         // Seats get boardsmith.json's colours, as a host gives them, unless the test passes its own (#1552).
         ...projectColorOptions(playerCount),
-        // Game-specific options (e.g. tutorialSetup, variant flags).
         ...extraOptions,
         playerCount,
         playerNames,
         seed,
       },
       checkpoints,
-      // Every option the project's boardsmith.json declares that the test left
-      // out starts at its default (#701).
       declaredGameOptions: projectGameOptions(),
     });
 
@@ -397,9 +382,7 @@ export class TestGame<G extends Game = Game> {
       `Action '${actionName}' failed for seat ${playerSeat}: ${result.error ?? 'unknown error'}\n` +
       `Seed: ${this.seed}`;
 
-    // Build the richer debugActionAvailability trace on the failure path only
-    // (no cost on success). Falls back to the plain message above if the seat
-    // has no player (getPlayer throws for an out-of-range seat).
+    // Built on failure only, and skipped for a seat with no player, where getPlayer throws.
     try {
       const player = this.getPlayer(playerSeat);
       const debugInfo = this.game.debugActionAvailability(actionName, player);

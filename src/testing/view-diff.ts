@@ -1,42 +1,4 @@
-/**
- * Per-seat view diffing for testing BoardSmith games (VIS-02).
- *
- * `diffPlayerViews` tells a developer exactly which elements/fields two seats
- * see differently, so hidden information can be verified as hidden.
- *
- * Consumes `PlayerStateView.state` — the tree produced by
- * `game.toJSONForPlayer(seat)` AFTER a `GameClass.playerView` post-transform
- * (game.ts:2813-2816). Because this is the FINAL per-seat output (the same
- * bytes a real client receives), any content a `playerView` hook hides for
- * one seat is already absent from that seat's tree and surfaces here as a
- * legitimate `onlyIn` difference — there is no playerView blind spot.
- *
- * The engine deliberately anonymizes ids for zone-hidden/count-only children
- * (fresh synthetic negative ids per serialization call, game.ts:2750-2756)
- * while KEEPING the real, stable id for a standalone individually-hidden
- * element sitting in an otherwise-visible parent (game.ts:2722-2731, kept for
- * FLIP animation correlation). Raw id-only diffing would therefore misreport
- * identical anonymized zones as spurious adds and removes.
- *
- * So this module pairs two seats' children BY ELEMENT IDENTITY and falls back
- * to position only where the engine took identity away — a hidden zone's
- * fungible children, anonymous by design. Each pair is then classified on its
- * `__hidden` flags, which is what keeps the individually-hidden case (a stable
- * id that toggles hidden per seat) reported exactly once.
- *
- * ## Why position alone was not enough (#267)
- *
- * A table's two seats hold the SAME tree with different things redacted out of
- * it, so a position meant the same element on both sides. A WORLD's do not: a
- * seat's frame is pruned to the partitions its own `world.view` named, so seat
- * 1's frame holds seat 1's room and seat 2's holds seat 2's — one node each, in
- * the same place, and unrelated to one another. Positionally that read as one
- * room whose every field disagreed, with both `onlyIn` buckets empty. The
- * guarantee a world actually needs is that the other seat's room is ABSENT, and
- * absence is a thing only identity can express.
- *
- * @module
- */
+// Children pair by element id, not position: two world seats' frames hold different rooms in the same place (#267).
 
 import type { ElementJSON, Game } from '../engine/index.js';
 import { isHiddenPlaceholder, isPlaceholderId } from '../engine/element/hidden-placeholder.js';
@@ -79,8 +41,6 @@ export interface ViewDiffResult {
   describe(): string;
 }
 
-
-/** Readable label for a node: its `name` when present, else `ClassName[index]`. */
 function describeNode(node: ElementJSON, index: number): string {
   return node.name ? node.name : `${node.className}[${index}]`;
 }
@@ -90,15 +50,6 @@ function childPath(parentPath: string, node: ElementJSON, index: number): string
   return parentPath ? `${parentPath}.${label}` : label;
 }
 
-/**
- * Walk one PAIRED pair of nodes from viewA/viewB (see {@link pairChildren}),
- * classifying into onlyInA / onlyInB / attributeDiffs.
- *
- * Pairing is by identity; CLASSIFICATION is purely `__hidden`-flag based, which
- * is what keeps the individually-hidden case (a stable id whose hidden flag
- * toggles per seat) reported once, on the correct side, rather than as a
- * removal and an addition.
- */
 function walk(
   nodeA: ElementJSON | undefined,
   nodeB: ElementJSON | undefined,
@@ -110,9 +61,6 @@ function walk(
 ): void {
   if (!nodeA && !nodeB) return;
 
-  // Structural absence: one side's tree has no node at this position at all
-  // (e.g. a GameClass.playerView hook stripped it entirely for one seat, or
-  // unequal-length child arrays). Present-in-exactly-one-tree.
   if (nodeA && !nodeB) {
     onlyInA.push(childPath(parentPath, nodeA, index));
     return;
@@ -127,30 +75,20 @@ function walk(
   const hiddenA = isHiddenPlaceholder(a);
   const hiddenB = isHiddenPlaceholder(b);
 
-  // Prefer the non-hidden side for the readable label (hidden placeholders
-  // drop `name` for identity-bearing elements).
   const labelSource = !hiddenA ? a : !hiddenB ? b : a;
   const path = childPath(parentPath, labelSource, index);
 
   if (hiddenA !== hiddenB) {
-    // Present on both sides structurally, but redacted on exactly one --
-    // visible to exactly one seat. Never diff attribute contents here: doing
-    // so would leak the hidden side's identity/value through the diff.
+    // Never diff attributes here: that would leak the hidden side's value through the diff.
     if (!hiddenA) onlyInA.push(path);
     else onlyInB.push(path);
     return;
   }
 
   if (hiddenA && hiddenB) {
-    // Hidden on BOTH sides -- whether an individually-hidden stable-id
-    // element neither seat can see, or a zone-anonymized child whose
-    // synthetic negative id is fresh per serialization call. Never surface
-    // redacted attribute contents, and never recurse (there is no reliable
-    // subtree behind a redacted placeholder).
     return;
   }
 
-  // Both visible: diff own (non-hidden) attributes.
   const attrsA = a.attributes ?? {};
   const attrsB = b.attributes ?? {};
   const attrKeys = new Set([...Object.keys(attrsA), ...Object.keys(attrsB)]);
@@ -162,37 +100,18 @@ function walk(
     }
   }
 
-  // Recurse into children, paired by identity where the engine left one.
   for (const pair of pairChildren(a.children ?? [], b.children ?? [])) {
     walk(pair.a, pair.b, path, pair.index, onlyInA, onlyInB, attributeDiffs);
   }
 }
 
-/** One child of A lined up with the child of B that is the SAME element, or
- *  with nothing when the other seat's frame does not hold it. */
 interface ChildPair {
   a?: ElementJSON;
   b?: ElementJSON;
-  /** Where this child sat in its own parent, for the `ClassName[index]` label. */
   index: number;
 }
 
-/**
- * Pair two seats' children of the same parent (#267).
- *
- * BY ID FIRST, which is what lets a diff say that a whole room one seat holds
- * is absent from the other's frame rather than reporting it as the room that
- * IS there with every field changed.
- *
- * WHAT THE LEFTOVERS DO. A child with no counterpart of the same id is paired
- * positionally with the other side's next leftover ONLY when one of the two is
- * a redacted placeholder, which is the case where identity was deliberately
- * withheld: a hand one seat sees in full and the other sees as anonymized
- * stand-ins is the same hand, and must be reported once rather than as a
- * removal and an addition of the same cards. Two leftovers that are both plain
- * visible elements are NOT the same element -- that is the world case, and
- * pairing them is precisely the defect -- so each is reported on its own side.
- */
+// Leftovers pair by position only when one is a placeholder; two visible leftovers are different elements (#267).
 function pairChildren(
   childrenA: readonly ElementJSON[],
   childrenB: readonly ElementJSON[],
@@ -318,18 +237,13 @@ export function diffPlayerViews<G extends Game>(
   }
 
   if (typeof viewBOrSeatA === 'number') {
-    // Atomic overload: fetch both views back-to-back, right here, with no
-    // gap for caller code to mutate game state between captures.
     const testGame = viewAOrSubject as TestGame<G>;
     viewA = assertFrameArrived(testGame.getPlayerView(viewBOrSeatA), viewBOrSeatA);
     viewB = assertFrameArrived(testGame.getPlayerView(seatB as number), seatB as number);
   } else {
     viewA = viewAOrSubject as DiffableView;
     viewB = viewBOrSeatA;
-    // A view-pair caller may have hand-built either side. A player attribute
-    // written as `{ seat }` renders identically to the real
-    // `{ __playerRef, seat, color, name }`, so the drift is invisible unless
-    // something refuses it here (#160).
+    // A hand-built `{ seat }` renders like a real player ref, so the drift is invisible unless refused here (#160).
     assertViewFixtureShape(viewA.state, `seat ${viewA.player} view`);
     assertViewFixtureShape(viewB.state, `seat ${viewB.player} view`);
   }
@@ -337,13 +251,7 @@ export function diffPlayerViews<G extends Game>(
   return diffOf(viewA, viewB);
 }
 
-/**
- * A world's two seats, captured back-to-back.
- *
- * Nothing here knows how a world's frame is built: it asks the harness, which
- * asks the host core (#262). A second implementation of the projection would be
- * a diff of something no player is sent.
- */
+// Asks the harness for the frame: a second projection would diff something no player is sent (#262).
 async function diffWorldViews(
   world: TestWorld,
   seatA: number,
@@ -354,13 +262,7 @@ async function diffWorldViews(
   return diffOf({ player: seatA, state: a.state }, { player: seatB, state: b.state });
 }
 
-/**
- * ONE FRAME, OR A SENTENCE SAYING WHY THERE IS NONE (#267).
- *
- * A subject whose frames are a read of a store answers a PROMISE, and diffing
- * one of those walks two `undefined` trees: an empty diff, reported as though
- * it were a clean one, from an assertion that could never have failed.
- */
+// A store-read subject answers a promise, and diffing that would pass on two undefined trees (#267).
 function assertFrameArrived(view: unknown, seat: number): DiffableView {
   const state = (view as DiffableView | undefined)?.state;
   if (state === null || typeof state !== 'object') {
@@ -375,7 +277,6 @@ function assertFrameArrived(view: unknown, seat: number): DiffableView {
   return view as DiffableView;
 }
 
-/** The three buckets and their summary, for a pair of frames already captured. */
 function diffOf(viewA: DiffableView, viewB: DiffableView): ViewDiffResult {
   const onlyInA: string[] = [];
   const onlyInB: string[] = [];

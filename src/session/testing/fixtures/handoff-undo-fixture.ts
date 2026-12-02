@@ -1,11 +1,3 @@
-/**
- * A two-seat sequence whose second step is declared `handoffUndo` (#1788):
- * seat 1 takes one action in `mover`, then `waiter` stays open on seat 2,
- * whose `answer` takes two picks.
- *
- *  - `move` changes `moved`; `lock` does too and is `.notUndoable()`.
- *  - `roll` draws a random number.
- */
 import {
   Action,
   Game,

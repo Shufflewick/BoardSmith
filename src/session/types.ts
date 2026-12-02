@@ -1,10 +1,3 @@
-/**
- * Shared types for game hosting.
- *
- * Protocol-level types (game options, player configs) are owned by
- * '../types/protocol.js' and only imported or re-exported here, never restated.
- */
-
 import type { FlowState, Game, GameClass, AnimationEvent } from '../engine/index.js';
 import type { PlayerStateView } from '../engine/utils/index.js';
 import type { BotStrategy } from '../bot/index.js';
@@ -21,29 +14,10 @@ import type {
   PlayerConfig,
 } from '../types/protocol.js';
 
-// ============================================
-// Error Codes
-// ============================================
-
-/**
- * Standard error codes for programmatic error handling.
- *
- * Re-exported from the protocol layer (`types/protocol.ts`), which is the single
- * source of truth so that lower layers (runtime) can emit codes at the point an
- * error originates and higher layers pass them through unchanged.
- */
-// Import locally (so ErrorCode is usable as a type in this module) AND re-export
-// it, keeping the protocol layer as the single source of truth.
 import { ErrorCode } from '../types/protocol.js';
 export { ErrorCode };
 
-// Re-export debug tracing types from engine for convenience
 export type { PickTrace } from '../engine/index.js';
-
-// ============================================
-// Game Class Types
-// ============================================
-
 
 /**
  * Game definition for registering games
@@ -164,12 +138,6 @@ export interface GameDefinition {
   undo?: UndoPolicy;
 }
 
-// ============================================
-// Game Option Metadata Types
-// ============================================
-
-// Game option definitions are owned by ../types/protocol.js (single source of
-// truth) and re-exported here for the session surface.
 export type { NumberOption, SelectOption, BooleanOption, GameOptionDefinition };
 
 /**
@@ -274,20 +242,7 @@ export interface PresetSeat {
   playerOptions?: Record<string, unknown>;
 }
 
-// ============================================
-// Game State Types
-// ============================================
-
-// THE PICK SHAPE IS OWNED BY ../types/protocol.js (#251).
-//
-// It used to be declared here as well, and a third time in
-// ui/composables/useActionControllerTypes.ts, so #249's `orderedList` had to be
-// added in three places and the audit reported the result as a 79-line
-// unaccepted clone group. The wire module is the one place it belongs: the
-// session emits these shapes onto the wire, and the engine now builds them
-// from the same declaration.
-// Imported locally (so the shapes are usable as types in this module) AND
-// re-exported, keeping the protocol layer as the single source of truth.
+// Pick shapes live only in types/protocol.ts, since copies here and in the UI drifted apart (#251).
 import type {
   ElementRef,
   ChoiceWithRefs,
@@ -569,5 +524,4 @@ export interface SerializedFlowDebugInfo {
   description: string;
 }
 
-// PlayerConfig is owned by ../types/protocol.js (#375); re-exported for the session surface.
 export type { PlayerConfig };

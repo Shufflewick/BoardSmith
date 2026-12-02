@@ -1,12 +1,3 @@
-/**
- * Assertion helpers for testing BoardSmith games.
- *
- * Provides test assertions for action availability, action failure and
- * per-seat element visibility.
- *
- * @module
- */
-
 import type { TestGame } from './test-game.js';
 import { canSeatAct, availableActionsForSeat, type GameElement } from '../engine/index.js';
 import { formatSelectionLines } from './debug.js';
@@ -99,8 +90,6 @@ export function assertActionAvailable(
 
   const availableActions = availableActionsForSeat(flowState, playerSeat);
   if (!availableActions.includes(actionName)) {
-    // Resolve the player object and call debugActionAvailability to produce an
-    // actionable trace — called ONLY on the failure path (no perf regression).
     const player = testGame.getPlayer(playerSeat);
     const debugInfo = testGame.game.debugActionAvailability(actionName, player);
     const selLines = formatSelectionLines(debugInfo);
@@ -137,9 +126,6 @@ export function assertActionNotAvailable(
 ): void {
   const flowState = testGame.getFlowState();
 
-  // If the seat cannot act at all, the action is definitely not available.
-  // Uses canSeatAct() to handle both sequential (currentPlayer) and
-  // simultaneous (awaitingPlayers) turns correctly.
   if (!canSeatAct(flowState, playerSeat)) {
     return;
   }

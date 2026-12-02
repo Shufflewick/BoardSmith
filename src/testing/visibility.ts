@@ -1,18 +1,9 @@
-/**
- * Hidden-info visibility utilities for testing BoardSmith games (VIS-01).
- *
- * Provides `isElementVisible`, a visibility predicate derived from the SAME
- * serialization path the wire uses (`Game.toJSONForPlayer(seat)`), so tests
- * never drift from what a seat's client actually receives.
- *
- * @module
- */
+// Built on toJSONForPlayer, the wire's own path, so tests never drift from what a client receives.
 
 import type { GameElement, ElementJSON } from '../engine/index.js';
 import { isHiddenPlaceholder } from '../engine/element/hidden-placeholder.js';
 import { findElementJSONById } from '../session/utils.js';
 
-/** `element`'s node in `seat`'s final per-seat tree, or `undefined` when the seat cannot see it. */
 export function visibleNode(element: GameElement, seat: number): ElementJSON | undefined {
   const node = findElementJSONById(element.game.toJSONForPlayer(seat), element.id);
   return node === undefined || isHiddenPlaceholder(node) ? undefined : node;

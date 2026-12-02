@@ -1,9 +1,4 @@
-/**
- * Two seats, each with a role only that seat may see (`static visibleAttributes`
- * withholds `secretRole`), and a pick seat 2 makes over and over. Seat 1's role
- * is the string `SEAT-ONE-SECRET-ROLE`, so a test can search anything seat 2
- * is sent for it (#450).
- */
+// Seat 1's role is a searchable string, so a test can check nothing sent to seat 2 contains it (#450).
 
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../../../engine/index.js';
 import type { GameDefinitionLike } from '../../stateless-ops.js';

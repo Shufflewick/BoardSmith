@@ -161,26 +161,12 @@ export interface ActionExecutionResult {
   partiallyApplied?: boolean;
 }
 
-/**
- * A checkpoint's tree paired with the live log as it stood at that boundary (#25).
- *
- * The watermark is ABSOLUTE — entries ever written — so a log a game has pruned
- * still restores exactly the lines that existed at the boundary and survive:
- * front eviction shifts every position by a known amount, and that amount is
- * what `evicted` carries.
- *
- * The restored tree takes the LIVE eviction count, not the checkpoint's own:
- * the log handed back is a slice of the live log, so its first entry sits at
- * the live offset. Keeping the checkpoint's older count would make the next
- * restore from this one slice the wrong boundary (#803).
- */
+// The restored tree takes the live eviction count, since the log handed back is a slice of the live log (#803).
 function checkpointWithLiveLog(
   checkpoint: ActionCheckpoint,
   log: MessageEntry[],
   live: LogEviction,
 ): { state: ActionCheckpoint['state']; messageLog: MessageEntry[] } {
-  // Every count is replaced, absent ones included: the per-seat offsets (#903)
-  // describe the live log's front exactly as the total does.
   const state = {
     ...checkpoint.state,
     messagesEvicted: live.messagesEvicted,
@@ -189,53 +175,32 @@ function checkpointWithLiveLog(
     messagesShownFrom: live.messagesShownFrom,
   };
   const evicted = live.messagesEvicted ?? 0;
-  // The watermark counts entries EVER WRITTEN; `evicted` says how many of those
-  // are no longer in the log. The difference is the boundary's position in the
-  // log as it stands now — negative when every line from that boundary has
-  // since been evicted, which honestly restores nothing rather than guessing.
+  // Negative when every line since the boundary was evicted, which restores nothing rather than guessing.
   return { state, messageLog: log.slice(0, Math.max(0, checkpoint.messageCount - evicted)) };
 }
 
-/**
- * The refusal for a flow that halted after `actionName` committed, its cause logged once (#1120).
- * Every live completion route reports through here, since the message carries the cause only in
- * dev and nothing logs a halt when it is created, which keeps a bot's search copies quiet (#31).
- * Coded as a crash in the rules is, on every route (#1143).
- */
+// Every live completion route logs halts here: nothing logs a halt when it is made, which keeps bot search copies quiet (#31, #1120).
 function reportHalt(actionName: string, halt: FlowHaltedError): ActionExecutionResult {
   console.error(`[BoardSmith] The flow failed after action '${actionName}' was committed:`, halt.cause);
   return { success: false, error: halt.message, errorCode: ErrorCode.ENGINE_ERROR };
 }
 
-/**
- * The code of an action that failed: a crash in its rules (#847) is ENGINE_ERROR, as a halt is,
- * so no caller reads it as the rules refusing; anything else is the rules refusing (#1143).
- */
 function failureCode(result: ActionResult | undefined): ErrorCode {
   return result?.rulesError ? ErrorCode.ENGINE_ERROR : ErrorCode.ACTION_EXECUTION_ERROR;
 }
 
-/** A refused pick's code: a crash in the rules is ENGINE_ERROR, as on every other route (#1142). */
 export function pickFailureCode(refused: { rulesError?: boolean }): ErrorCode {
   return refused.rulesError ? ErrorCode.ENGINE_ERROR : ErrorCode.INVALID_PICK;
 }
 
-/**
- * The instant a harness with no wall clock (`boardsmith simulate`, the bot
- * trainer's benchmark) starts every game at (#1535). Time passes in such a
- * game only when every seat that can move waits on the step clock
- * (`ClockWaits`, #1541): otherwise every move is made the instant its step opened, so
- * `game.stepOpenFor(ms)` is false for any `ms` above 0, and no step's deadline ever runs out.
- */
+// Harnesses with no wall clock start every game here, so no step deadline runs out unless every seat waits on the clock (#1535, #1541).
 export const FROZEN_NOW = 0;
 
-/** What a player is told when a failed action could not be undone (checkpoints off, #808, #989). */
 const PARTIAL_CHANGES_KEPT =
   'The action failed part way through, and the game may still hold its partial changes, ' +
   'because per-action checkpoints are turned off for this session so it could not be undone. ' +
   'Check the board before playing on, or restart the game from a save.';
 
-/** The kept history entries before action `actionIndex`, which a checkpoint there restores with. */
 function historyBefore(snapshot: GameStateSnapshot, actionIndex: number): HistoryEntry[] {
   const base = snapshot.actionHistoryBase ?? 0;
   if (actionIndex < base) {
@@ -282,33 +247,14 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return this.actionHistoryBase + this.actionHistory.length;
   }
 
-  /**
-   * The RETAINED WINDOW of per-action authoritative undo checkpoints: the
-   * latest LEAN checkpoint (`ActionCheckpoint`: element tree, flow position,
-   * sequence, RNG only) observed at each action count from
-   * `checkpointBaseIndex` up to the current action count. Carried across the
-   * stateless snapshot boundary (loaded in `fromSnapshot`, emitted by
-   * `getSnapshot`) and restored via `fromCheckpoint`, which rehydrates the
-   * snapshot-wide invariants + action-history prefix from the enclosing
-   * snapshot. See `GameStateSnapshot.actionCheckpoints`.
-   */
   private actionCheckpoints: ActionCheckpoint[] = [];
 
-  /**
-   * The action count `actionCheckpoints[0]` was captured at. Non-zero once a
-   * `checkpoints.max` policy has dropped older entries — the whole point of
-   * tracking it is that a lookup below it is provably PRUNED, not missing, so
-   * the refusal can name the policy instead of guessing at a bug.
-   */
   private checkpointBaseIndex = 0;
 
-  /** The seats with picks open at the head's action count: see `ActionCheckpointWindow.openPicks`. */
   private openPicks: OpenPicks | undefined;
 
-  /** This game's checkpoint retention policy. Default: back to the turn start. */
   private readonly checkpointPolicy_: Required<RunnerCheckpointPolicy>;
 
-  /** This game's declared undo policy. Default: no random fence. */
   private readonly undoPolicy_: Required<UndoPolicy>;
 
   /**
@@ -376,12 +322,10 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    */
   runCancelOp(seat: number, actionName: string | undefined, run: () => void): void {
     this.asSeatOp(seat, { action: actionName, cancel: true }, run);
-    // With no seat's picks left open, the game after the cancel is what undo restores here.
     const seats = this.openPicks?.seats.filter((s) => s !== seat) ?? [];
     this.openPicks = seats.length > 0 ? { ...this.openPicks!, seats } : undefined;
   }
 
-  /** Run one op `seat` takes, checking it for the open step's per-seat undo when there is one. */
   private asSeatOp<R>(seat: number, op: SeatOp, run: () => R): R {
     const settle = this.checkpointPolicy_.enabled ? watchSeatOp(this, seat, op) : undefined;
     const result = run();
@@ -404,7 +348,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     if (!stack || !entry) {
       throw new Error(`Seat ${seat} has no action of its own to take back in the open step.`);
     }
-    // The picks of an action the seat had started go too, with the lines they wrote.
     this.game.withdrawMessages(stack.opening?.lines ?? []);
     delete stack.opening;
     this.ensureHeadCheckpoint();
@@ -428,7 +371,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * client could not tell "New game" from an ordinary re-broadcast.
    */
   get gameInstanceId(): string {
-    // Minted on first read, so a restore that adopts the snapshot's id draws nothing (#806).
     this.#gameInstanceId ??= secureRandomHex(16, "name a new game's instance", 'restore the game from a snapshot that carries its gameInstanceId');
     return this.#gameInstanceId;
   }
@@ -439,37 +381,10 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
   #gameInstanceId: string | undefined;
 
-  /**
-   * Last-observed value of `game.getIrreversibleCommitCount()` (the live
-   * `FlowEngine`'s monotonic commitment counter). Compared on every history
-   * append to detect an advance; NOT itself persisted -- a fresh `FlowEngine`
-   * (built on every restore) always starts its own counter at 0, so this
-   * field is explicitly re-baselined to the freshly-built engine's counter
-   * immediately after restore (`fromSnapshot`), rather than assumed to carry
-   * over. Re-baselining, not the counter's raw value, is what makes
-   * `executeBarrierIndex` durable across a restore.
-   */
+  // Not persisted: a fresh FlowEngine counts from 0, so fromSnapshot re-baselines this after every restore.
   private lastSeenIrreversibleCommits = 0;
 
-  /**
-   * Compare the live flow engine's irreversible-commitment counter to the last
-   * seen value; if it advanced, extend `executeBarrierIndex` to the current
-   * action-history length (the barrier is set AT the action count where the
-   * commitment completed) and update the last-seen value. Idempotent to
-   * call repeatedly with no intervening advance -- a no-op once the counter
-   * has already been observed.
-   *
-   * Called from `captureCheckpoint()` rather than directly from
-   * `performAction`/`executeCollectedAction`: an execute() node immediately
-   * following an action-step frequently runs INSIDE the completion of the
-   * NEXT flow step, which for the multi-step funnel
-   * (`PendingActionManager`) happens via `continueFlowAfterPendingAction` -- called AFTER
-   * `executeCollectedAction` already pushed to history. `captureCheckpoint()`
-   * is the one chokepoint the executor already calls, via `getSnapshot()`,
-   * once the WHOLE op (including any such trailing flow advance) has settled,
-   * so it is also the correct place to
-   * observe whether an execute() node ran during this op.
-   */
+  // Called from captureCheckpoint, where the whole op has settled, since a trailing execute() can run after history was pushed.
   private recordExecuteBarrierAdvance(): void {
     const completions = this.game.getIrreversibleCommitCount();
     if (completions !== this.lastSeenIrreversibleCommits) {
@@ -508,27 +423,12 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       );
     }
 
-    // Order-entry / intent-capture sessions consume no randomness at all, and
-    // the engine enforces that rather than trusting the game to avoid drawing:
-    // one cosmetic shuffle silently reopens RNG scumming.
-    //
-    // Threaded through the game's own CONSTRUCTOR options — not applied to the
-    // instance afterwards — because `Game`'s constructor runs before the
-    // subclass's body, and games really do draw there (cribbage picks its
-    // dealer with `this.random()` in the constructor; sotf derives its map seed
-    // the same way). Forbidding after `new GameClass(...)` returned would let
-    // every one of those draws through in silence. This is the single
-    // constructor every runner path funnels through, so a draw is impossible
-    // from the game's first instruction — including anything setup does before
-    // `start()` returns.
+    // Passed as constructor options because games draw randomness in their constructors, before any later setting could forbid it.
     this.game = constructGame(options.GameClass, {
       ...fillGameOptionDefaults(options.declaredGameOptions, options.gameOptions),
       randomness: options.randomness,
     });
 
-    // Capture the effective seed: use the passed seed when supplied, or read
-    // back the auto-generated seed from the game's constructor options so an
-    // un-seeded run is still replayable.
     this.seed =
       options.gameOptions.seed ??
       (this.game.getConstructorOptions().seed as string | undefined);
@@ -560,8 +460,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    */
   start(): FlowState {
     const flowState = this.game.startFlow();
-    // Seed actionCheckpoints[0] with the initial in-flow state so undoing the
-    // first turn has a turn-start checkpoint to restore.
     this.captureCheckpoint();
     return flowState;
   }
@@ -589,11 +487,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * `RunnerCheckpointPolicy` and `docs/state-size.md`.
    */
   captureCheckpoint(): void {
-    // UNDO-02: the chokepoint for detecting an execute()-barrier advance --
-    // see recordExecuteBarrierAdvance's doc comment for why this is the
-    // correct place (not the individual history-append call sites). Recorded
-    // FIRST so it still happens for a game that has checkpointing disabled:
-    // the barrier fences undo, it is not part of undo's payload.
+    // Recorded before the disabled-checkpoints return: the barrier fences undo, it is not part of undo's payload.
     this.recordExecuteBarrierAdvance();
 
     const len = this.actionCount;
@@ -603,29 +497,19 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
     const headOffset = len - this.checkpointBaseIndex;
     if (headOffset < 0) {
-      // The head is BELOW the retained window -- the history was rewound past
-      // everything retained. Nothing in the window describes this timeline any
-      // more, so restart it here rather than keeping entries that claim action
-      // counts the runner no longer has.
       this.checkpointBaseIndex = len;
       this.actionCheckpoints = [createActionCheckpoint(this.game)];
       this.openPicks = undefined;
       return;
     }
-    // Once an action is recorded, the state before its first pick is what its count's undo restores.
     const lastOffset = this.actionCheckpoints.length - 1;
     if (this.openPicks && headOffset !== lastOffset) {
       if (headOffset > lastOffset) this.actionCheckpoints[lastOffset] = this.openPicks.before;
       this.openPicks = undefined;
     }
-    // Drop anything AHEAD of the head (redo state left by an undo), then
-    // overwrite the head entry itself with the current state.
     this.actionCheckpoints = this.actionCheckpoints.slice(0, headOffset);
     this.actionCheckpoints[headOffset] = createActionCheckpoint(this.game);
 
-    // Then drop from the FRONT. Oldest-first is what makes the retained window
-    // the most recent actions -- the ones undo can actually reach: under
-    // `'turn'` history, from the undo reach above. `max` caps either policy.
     const keepFrom = undoReach ?? this.checkpointBaseIndex;
     const excess = Math.max(
       keepFrom - this.checkpointBaseIndex,
@@ -637,31 +521,13 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     }
   }
 
-  /**
-   * The oldest action count a seat's undo can still restore, which `'turn'`
-   * history keeps nothing before; none when the host keeps full history. No
-   * undo restores further back than the current action-step frame's start
-   * (`computeUndoEligibility`, `simultaneousUndoBoundary` in session/utils.ts), and
-   * with no frame open no undo is possible at all. Nor does any undo cross a
-   * `.notUndoable()` action or an irreversible `execute()` (`undoFloor`, which
-   * `undoRefusal` refuses by), so it starts after the last of those when
-   * it lies inside the frame. A step that undoes per seat restores no
-   * checkpoint, so it keeps none behind the head (#1526).
-   */
   private undoReach(): number | undefined {
     if (this.checkpointPolicy_.history === 'full') return undefined;
     const flow = this.getFlowState();
     if (flow?.seatUndo) return this.actionCount;
-    // A step open to a handoff undo keeps the checkpoint before the last action (#1788).
     return this.undoFloor(this.actionCount - (flow?.handoffUndo ? 1 : flow?.moveCount ?? 0));
   }
 
-  /**
-   * Under `checkpoints: { actionHistory: 'undo' }`, drop the history entries no
-   * undo reads: those before the one just ahead of `undoReach` (#997). That
-   * entry stays: it is what fences undo there, and an undo it refuses names it.
-   * A host keeping full history has no reach, and keeps everything.
-   */
   private dropUnreadHistory(undoReach: number | undefined): void {
     if (undoReach === undefined || this.checkpointPolicy_.actionHistory !== 'undo') return;
     const drop = undoReach - 1 - this.actionHistoryBase;
@@ -679,7 +545,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * (session/utils.ts) refuses any target below `undoFloor(target)`.
    */
   undoFloor(from: number): number {
-    // Dropped entries never decide it: the one that fences undo is always kept (`dropUnreadHistory`).
     for (let i = this.actionHistory.length - 1; i >= from - this.actionHistoryBase && i >= 0; i--) {
       if (this.actionHistory[i].undoable === false) return Math.max(i + 1 + this.actionHistoryBase, this.executeBarrierIndex);
     }
@@ -737,53 +602,25 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return { baseIndex: this.checkpointBaseIndex, entries: [...this.actionCheckpoints], ...(this.openPicks && { openPicks: structuredClone(this.openPicks) }) };
   }
 
-  /** Index in `actionCheckpoints` of the checkpoint for the current action count. */
   private get headOffset(): number {
     return this.actionCount - this.checkpointBaseIndex;
   }
 
-  /**
-   * Capture the head checkpoint unless one already exists, so a failed action
-   * has a state to roll back to, and the window has no gap, even when no
-   * snapshot was taken since the last history entry (#802). Hosts snapshot
-   * after every op, so there it costs nothing.
-   */
   private ensureHeadCheckpoint(): void {
     if (this.checkpointPolicy_.enabled && !this.actionCheckpoints[this.headOffset]) {
       this.captureCheckpoint();
     }
   }
 
-  /**
-   * Restore the game to the state it was in before the current action ran.
-   *
-   * The per-action checkpoint window's head entry IS that state: it is captured
-   * at the current action count and the failed action recorded nothing, so no
-   * extra serialization is needed for this. The element tree, sequence counter,
-   * RNG position, message log and flow are restored together from it, so the
-   * open step's awaiting seats come back with the elements (#972) and the flow
-   * holds the rebuilt tree's elements (#679).
-   *
-   * @returns the player-facing error to report (`undoneError`).
-   */
   private rollbackToPreActionState(error: string | undefined): string {
     return this.undoneError(error, this.restoreHeadCheckpoint());
   }
 
-  /**
-   * The player-facing error of an action that failed part way: `error`
-   * followed by `NOTHING_CHANGED` when the game was `restored`, or, when there
-   * was no checkpoint to restore (only a game running with
-   * `checkpoints: { enabled: false }`, since `ensureHeadCheckpoint` captures
-   * one otherwise, #802), by a sentence saying the game may still hold the
-   * action's partial changes (#808, #989).
-   */
   private undoneError(error: string | undefined, restored: boolean): string {
     const kept = error === undefined ? '' : `${error} `;
     return kept + (restored || this.#discardsFailedOps ? NOTHING_CHANGED : PARTIAL_CHANGES_KEPT);
   }
 
-  /** Put the game back to the head checkpoint, if there is one, and say whether it did. */
   private restoreHeadCheckpoint(): boolean {
     const checkpoint = this.actionCheckpoints[this.headOffset];
     if (!checkpoint) return false;
@@ -793,7 +630,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return true;
   }
 
-  /** Put the game's tree, log, flow, sequence and RNG back as given. */
   private restoreGame(
     tree: ReturnType<Game['toJSON']>,
     messageLog: MessageEntry[],
@@ -808,7 +644,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     this.game._afterRestoreSubtree();
   }
 
-  /** The state version just before the pick op in progress ran `execute()`, set by `executeCollectedAction` for `runPickOp`. */
   private versionBeforeExecute: number | undefined;
 
   /**
@@ -847,12 +682,10 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     const changed = result.partiallyApplied || (this.versionBeforeExecute ?? this.game._ctx._stateVersion) !== version;
     if (!changed) return { result, undone: true };
     const restored = this.restoreHeadCheckpoint();
-    // As `performAction` says it: undone after a throw, and the changes kept when nothing could be restored.
     const told = restored && !result.partiallyApplied ? result : { ...result, error: this.undoneError(result.error, restored) };
     return { result: told, undone: restored };
   }
 
-  /** Note `seat`'s picks open at the head's count, keeping the state before the first seat's. */
   private notePicksOpen(seat: number): void {
     const before = this.openPicks?.before ?? this.actionCheckpoints[this.headOffset];
     if (!before) return;
@@ -891,7 +724,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
     const playerIndex = playerObj.seat;
 
-    // Check if game is awaiting input
     if (!this.game.isAwaitingInput()) {
       return {
         success: false,
@@ -900,7 +732,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       };
     }
 
-    // Check if this player can act (supports both single-player and simultaneous actions)
     if (!this.game.canPlayerAct(playerIndex)) {
       return {
         success: false,
@@ -909,36 +740,25 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       };
     }
 
-    // The history entry is encoded before the move changes anything, so its
-    // refs are the positions the action acts on, and only from picks the
-    // action's checks accepted, since encoding reads its choice callbacks
-    // (#1128): the executor hands over the args its one check accepted.
+    // Encoded before the move, so refs are pre-move positions, and only from picks the action's checks accepted (#1128).
     const unencodable = this.unencodableRefusal(actionName, playerObj, args);
     if (unencodable) return unencodable;
     const history = this.historyRecorder(actionName, playerObj, args);
 
     this.ensureHeadCheckpoint();
-    // A move refused before any action ran leaves the last move's result in place, so only a new one is this move's.
     const earlier = this.game.getLastActionResult();
 
-    // Execute through flow (pass player index for simultaneous actions)
     let flowState: FlowState;
     try {
       flowState = this.game.continueFlow(actionName, args, playerIndex, history.onAccepted);
     } catch (error) {
-      // An offered pick that cannot be encoded is the game's fault, thrown before anything changed (#1070).
       if (error === history.failure) throw error;
-      // FlowHaltedError means the flow threw AFTER the action committed its
-      // state changes. Record the committed action so actionHistory stays
-      // consistent with applied game state (WR-02) — dropping it would make
-      // replay/undo/snapshot diverge from what actually happened.
+      // A halt comes after the action committed, so it is recorded to keep history in step with the game state.
       if (error instanceof FlowHaltedError) {
         this.actionHistory.push(this.recorded(actionName, history.entry));
         return reportHalt(actionName, error);
       }
-      // #47: an engine policy error's message was written to be read and goes
-      // through; anything else is an arbitrary runtime error whose text would
-      // leak internals and tell the reader nothing they can act on.
+      // Only engine policy errors are written for players; other error text would leak internals (#47).
       if (!(error instanceof PlayerFacingError)) {
         console.error(`[BoardSmith] Flow failed during action '${actionName}':`, error);
       }
@@ -949,15 +769,11 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       };
     }
 
-    // Check if the action failed (flow state contains error)
     if (flowState.actionError) {
       // Read before the rollback, which restores a flow with no last action.
       const last = this.game.getLastActionResult();
       const failed = last === earlier ? undefined : last;
-      // #44: a clean refusal mutated nothing, but a THROW out of execute()
-      // may have applied part of its changes before it stopped — leaving the tree
-      // half-moved while the player is told nothing happened, and persisting
-      // that disagreement at the next snapshot. Undo it.
+      // A throw out of execute() can leave partial changes the player is told never happened (#44).
       return {
         success: false,
         error: flowState.actionPartiallyApplied
@@ -968,12 +784,10 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       };
     }
 
-    // Record in history
     const serializedAction = this.recorded(actionName, history.entry);
     this.actionHistory.push(serializedAction);
 
-    // The action's own return value to the acting seat. Read straight off the
-    // flow engine rather than out of `flowState`, which is broadcast (BUG-017).
+    // Read off the flow engine, not flowState, which is broadcast (BUG-017).
     const actionResult = this.game.getLastActionResult();
 
     return {
@@ -985,11 +799,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     };
   }
 
-  /**
-   * The refusal of a submission the game does not take whose picks cannot be
-   * encoded at all: that is the caller's bad input (#1070). Its picks are
-   * encoded as sent, so no game callback runs on them.
-   */
   private unencodableRefusal(
     actionName: string,
     player: Player,
@@ -1006,10 +815,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     }
   }
 
-  /**
-   * A move's history entry, encoded by `onAccepted` from the args the action's
-   * checks accepted, with `failure` the error it threw when they cannot be encoded.
-   */
   private historyRecorder(actionName: string, player: Player, args: Record<string, unknown>) {
     const history = {
       entry: undefined as SerializedAction | undefined,
@@ -1026,7 +831,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return history;
   }
 
-  /** The history entry of an action that ran, which its accepted checks encoded. */
   private recorded(actionName: string, serializedAction: SerializedAction | undefined): SerializedAction {
     if (!serializedAction) {
       throw new Error(`Action '${actionName}' ran without its checks accepting its picks, so the move has no history entry.`);
@@ -1034,23 +838,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return serializedAction;
   }
 
-  /**
-   * Resolve + serialize an action's args into a history entry.
-   *
-   * Raw element IDs are first resolved to GameElement objects so they serialize
-   * with branch paths (or stable IDs) that survive game restoration, instead of
-   * being passed through as raw numbers; `resolved`, when given, holds the args
-   * the action's checks already resolved and accepted. This is the single place the
-   * `actionHistory` entry shape is produced, shared by:
-   *   - `performAction` (single-step actions), and
-   *   - `executeCollectedAction` (multi-step actions).
-   * Keeping both paths on this one helper guarantees every `actionHistory` entry
-   * is identical in shape regardless of how the action was driven, so replay,
-   * undo, and bot history treat them the same.
-   *
-   * Does NOT push to history — callers decide when to record (e.g. only after a
-   * successful execute).
-   */
   private serializeForHistory(
     actionName: string,
     player: Player,
@@ -1062,8 +849,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
     let argsToSerialize = args;
     if (actionDef) {
-      // Only the picks: a follow-up's other args are bound again by the engine
-      // when the entry is replayed (#662). A skipped pick is absent (#627).
+      // Only the picks: a follow-up's other args are bound again by the engine on replay (#662).
       const executor = this.game.getActionExecutor();
       const sent = executor.picksOf(actionDef, args);
       argsToSerialize = resolved
@@ -1096,7 +882,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       throw new Error(`Cannot complete '${pendingState.actionName}' for seat ${playerPosition}: the game has no such action or seat.`);
     }
     const executor = this.game.getActionExecutor();
-    // Serialized before executing, with each pick where it is before the action moves it.
     const serializedAction = this.serializeForHistory(action.name, player, pendingState.collectedArgs);
     const refusal = executor.pendingActionRefusal(action, player, pendingState);
     if (refusal !== null) return { success: false, error: refusal, errorCode: ErrorCode.ACTION_EXECUTION_ERROR };
@@ -1144,7 +929,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       ?? this.refusalNotOffered(actionName, seat, flowState, false);
   }
 
-  /** Why no seat may take `actionName` now (no such action, or no action is awaited), or `undefined`. */
   private refusalToRun(actionName: string, flowState: FlowState | undefined): Refusal | undefined {
     if (!this.game.getAction(actionName)) {
       return { error: `Action not found: ${actionName}`, errorCode: ErrorCode.ACTION_NOT_FOUND };
@@ -1158,13 +942,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return undefined;
   }
 
-  /**
-   * Why the flow does not offer `seat` the action, or `undefined`. An action
-   * already `started` needs only to be one the step lists for the seat: another
-   * seat's move that ends its condition or its choices drops it from the
-   * seat's offer (#1551), and `refusalToPick` and the stale picks say which of
-   * those refuse it.
-   */
   private refusalNotOffered(actionName: string, seat: number, flowState: FlowState | undefined, started: boolean): Refusal | undefined {
     const offered = availableActionsForSeat(flowState, seat).includes(actionName)
       || followUpForSeat(flowState, seat)?.action === actionName
@@ -1271,11 +1048,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     if (taken.length > 0) pending.stalePicks = [...new Set([...(pending.stalePicks ?? []), ...taken])];
   }
 
-  /**
-   * The seat's own picks of `pending` that a whole submission
-   * would take now. A pick a held follow-up answered is the engine's and is
-   * left out.
-   */
   private picksOnOffer(pending: PendingActionState, seat: number): string[] {
     const action = this.game.getAction(pending.actionName)!;
     const executor = this.game.getActionExecutor();
@@ -1289,11 +1061,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       .map((selection) => selection.name);
   }
 
-  /**
-   * The labels of `actionName`'s condition that fail for `seat` now, evaluated
-   * with no args, as availability is. None for an action without a condition,
-   * and none for the seat's held follow-up, whose condition does not apply.
-   */
   private failedConditionLabels(actionName: string, seat: number): string[] {
     const action = this.game.getAction(actionName);
     const player = this.game.getPlayer(seat);
@@ -1328,7 +1095,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * seat did not choose it, and undoing it would hand back a step whose time is up.
    */
   performIdleAction(actionName: string, seat: number, args: Record<string, unknown>): ActionExecutionResult {
-    // Marked inside the watched op, so a step that undoes per seat fences it too.
     return this.asSeatOp(seat, { action: actionName, named: args }, () => {
       const recorded = this.actionCount;
       const result = this.performActionUnwatched(actionName, seat, args);
@@ -1341,14 +1107,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     });
   }
 
-  /**
-   * Drop `seat`'s held follow-up, end its part in the open step, and record
-   * that in `actionHistory` as a seat expiry. No action ran, but the flow
-   * moved, so the history has to say so: `replay` re-applies the entry through
-   * this same method, and undo counts it (and never reaches behind it). Throws
-   * when `seat` holds no follow-up, so a replay on rules that no longer hold
-   * one fails loudly.
-   */
   private expireHeldSeat(seat: number): FlowState {
     return this.asSeatOp(seat, {}, () => {
       this.ensureHeadCheckpoint();
@@ -1507,7 +1265,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return runner;
   }
 
-  /** Replay a history entry that is no action: a seat the host closed, or a seat's own undo. */
   private replaySeatEntry(entry: SerializedSeatExpiry | SerializedSeatUndo): void {
     const expiry = isSeatExpiry(entry);
     try {
@@ -1547,145 +1304,63 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     options?: RestorePolicies & { animationFloor?: AnimationFloor; discardsFailedOps?: boolean }
   ): GameRunner<G> {
     const tree = snapshotTree(snapshot);
-    // Use full gameOptions from snapshot if available, falling back to basic options
-    // This ensures custom options like playerConfigs are preserved
     const gameOptions = snapshot.gameOptions ?? {
       playerCount: tree.settings.playerCount as number,
       playerNames: tree.settings.playerNames as string[],
       seed: snapshot.seed,
     };
 
-    // Constructs an initial game tree; everything below overwrites it with the
-    // authoritative snapshot state.
     const runner = new GameRunner({
       GameClass,
       gameType: snapshot.gameType,
       gameOptions: gameOptions as GameOptions,
-      // The retention policy is NOT carried in the snapshot -- it is declared on
-      // the game definition and the host, so every restore must re-supply it. A
-      // restore that forgets it silently drops the game's cap or the host's
-      // history choice on the very next op.
+      // The retention policy is not in the snapshot, so every restore must re-supply it or lose the cap.
       checkpoints: options?.checkpoints,
-      // Session policy is NOT carried in the snapshot (same reason as the
-      // retention policy above): every stateless op rebuilds its runner, so the
-      // host re-supplies it per op. A restore that drops it silently re-allows
-      // draws for the rest of the session.
+      // Session policy is not in the snapshot either; a restore that drops it re-allows draws for the session.
       randomness: options?.randomness,
       undo: options?.undo,
       discardsFailedOps: options?.discardsFailedOps,
     });
 
-    // Preserve action history for the undo op (which reads runner.actionHistory).
-    // It is intentionally NOT replayed.
     runner.actionHistory.push(...snapshot.actionHistory);
     if (snapshot.now !== undefined) runner.setNow(snapshot.now);
-    // Absent: nothing was dropped, the honest reading of a snapshot that does not say.
     runner.actionHistoryBase = snapshot.actionHistoryBase ?? 0;
 
-    // Carry the retained checkpoint window forward so the next getSnapshot keeps
-    // the retained entries intact while refreshing the head one.
-    //
-    // A snapshot with no window (written with checkpoints disabled) starts an
-    // EMPTY window at the CURRENT action count, not at 0. Starting at 0 would make the next capture write into
-    // slot `actionHistory.length` of an empty array, leaving a hole per
-    // preceding action: `null`s that serialize, cost bytes forever, and read
-    // back as "a checkpoint that is missing" rather than "a checkpoint that
-    // was never in this window". Undo for the turn in progress is unavailable
-    // either way (there is no turn-start entry to restore); the window simply
-    // rebuilds from here.
-    //
-    // A DISABLED policy inherits nothing. `checkpoints: { enabled: false }` is
-    // the only setting that makes a game's snapshot size independent of its
-    // action count, and inheriting a window would break that promise
-    // permanently: `captureCheckpoint` returns before it can prune when the
-    // policy is off, so entries carried in here are never refreshed, never
-    // dropped, and re-serialize on every snapshot forever. A game that turns
-    // checkpoints off after running under the default -- the fix for a session
-    // already growing toward its host's state ceiling -- would keep paying for
-    // the copies it turned off, and the emitted window would keep reporting
-    // retention the runner is not doing. Dropping it here is what makes the
-    // emitted window honest evidence of the policy actually in force, which is
-    // the only evidence there is (the policy itself is never persisted).
+    // A disabled policy inherits no window, or the carried entries would re-serialize forever and its snapshot size would grow.
     const window = snapshot.actionCheckpoints;
     const usable = runner.checkpointPolicy_.enabled && window !== undefined;
     runner.checkpointBaseIndex = usable ? window.baseIndex : runner.actionCount;
     runner.actionCheckpoints = usable ? [...window.entries] : [];
     runner.openPicks = usable ? window.openPicks : undefined;
 
-    // UNDO-02: adopt the durable execute()-barrier from the snapshot. Absent
-    // (older snapshot predating this field, or no execute() has run yet):
-    // read as 0 -- no barrier recorded, the honest reading, not a compat
-    // shim (project no-back-compat rule).
     runner.executeBarrierIndex = snapshot.executeBarrierIndex ?? 0;
 
-    // Adopt the restore epoch as-is. A plain rehydration is NOT a restore --
-    // only `fromCheckpoint` and `restoreEarlierSnapshot` advance it (they hand
-    // us an already-incremented snapshot), so reloading the same snapshot twice can never look like a
-    // restore to a client comparing epochs.
+    // Not advanced here: only real restores bump the epoch, so reloading a snapshot never looks like a restore to clients.
     runner.restoreEpoch = snapshot.restoreEpoch ?? 0;
     runner.seatRestoreEpochs = { ...snapshot.seatRestoreEpochs };
     runner.seatUndo = snapshot.seatUndo && structuredClone(snapshot.seatUndo);
 
-    // Adopt the game's identity. A snapshot that names none -- a hand-built
-    // fixture, or a saved position written before #356 -- has never been
-    // published as any game, so the id this runner minted becomes its name, and
-    // every snapshot it writes from here on carries it.
     if (snapshot.gameInstanceId !== undefined) runner.gameInstanceId = snapshot.gameInstanceId;
 
-    // Adopt the authoritative element tree. loadSerializedState fully clears and
-    // rebuilds the tree from `tree` on its own (see Game.loadSerializedState),
-    // so it stands alone with no prior replay.
-    //
-    // `animationFloor` (UNDO-04): absent for a normal full restore (adopt
-    // the persisted animation-event seq, today's behavior); supplied only by
-    // `fromCheckpoint` below, so an undo/rewind checkpoint restore can never
-    // move the live animation-event id sequence backwards. Do not thread a
-    // floor through any other caller of `fromSnapshot` -- see game.ts's
-    // `loadSerializedState` doc comment / RESEARCH.md §C.
-    // The message log is NOT in the tree (it is a snapshot sibling —
-    // see `GameStateSnapshot.messageLog`), so it must be handed over explicitly.
-    // `loadSerializedState` assigns it unconditionally, so a snapshot without a
-    // log restores an empty one rather than leaving whatever this instance held.
+    // Only the two restore paths pass animationFloor, so an undo never moves animation-event ids backwards.
     runner.game.loadSerializedState(tree, {
       ...options,
       messageLog: snapshot.messageLog ?? [],
     });
 
-    // Restore the element sequence counter to its authoritative snapshot value.
-    // The fromJSON tree rebuild in loadSerializedState advances _ctx.sequence, so
-    // without this reset the next element created after restore would get an id
-    // that drifts from what dev assigns (a parity bug) and can trip the
-    // deletion-detector console.warn.
+    // The tree rebuild advances the sequence, so without this reset new element ids drift from what dev assigns.
     if (snapshot.sequence !== undefined) {
       runner.game._ctx.sequence = snapshot.sequence;
     }
 
-    // Restore the seeded RNG position directly so the next game.random() draw
-    // matches the live game exactly. This is what lets us drop the replay: the
-    // replay's only surviving contribution was re-advancing the RNG, and it could
-    // not account for draws made inside pending/selection executes. Restoring the
-    // generator state covers all of those. A snapshot without one is refused.
+    // Restoring the RNG state replaces replay, which missed draws made inside pending executes.
     runner.game.setRandomState(snapshot.randomState);
 
-    // Restore the authoritative flow state (re-resolves players against the tree
-    // just loaded). restoreFlowState builds a fresh FlowEngine from the saved
-    // position, so it does not require a prior start().
-    //
-    // Element-valued flow variables (e.g. a setVar value or a
-    // forEach `as` binding) were serialized to element markers by
-    // getPosition; restoreFlowState relinks them to the loaded tree internally.
     if (snapshot.flowState) {
       runner.game.restoreFlowState(snapshot.flowState);
     }
 
-    // UNDO-02: re-baseline the last-seen execute()-completion count to the
-    // FRESHLY BUILT FlowEngine's own counter (always 0 for a brand-new
-    // engine -- see game.ts `restoreFlowState`). Without this, the next
-    // history append would compare the new engine's 0 against whatever
-    // value a PRIOR runner instance last observed and could spuriously
-    // detect (or miss) an advance. This is what makes `executeBarrierIndex`
-    // -- not the live counter -- the durable fact: every restore starts
-    // observation fresh from the persisted number adopted above.
+    // Re-baselined to the fresh engine's counter, or the next append compares against a prior runner's count and misreads an advance.
     runner.lastSeenIrreversibleCommits = runner.game.getIrreversibleCommitCount();
 
     runner.game._afterRestoreSubtree();
@@ -1728,38 +1403,15 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     if (!found.checkpoint) return null;
     const checkpoint = found.checkpoint;
 
-    // UNDO-04: derive the animation-event floor from the ENCLOSING LIVE
-    // snapshot (not the historical checkpoint) so the restored runner's
-    // animation-event id sequence can never regress below where the live
-    // game already was. This is what makes the fix self-serving from this
-    // single call site -- no undo/rewind executor needs to remember to pass
-    // it. See game.ts's `loadSerializedState` doc comment / RESEARCH.md §C.
+    // Taken from the live snapshot, not the checkpoint, so animation ids never regress and no undo caller has to pass it.
     const liveTree = snapshotTree(snapshot);
     const animationFloor = animationFloorOf(liveTree);
 
-    // UNDO-02: clamp the barrier to the restore point. A barrier set AHEAD of
-    // `actionIndex` (e.g. from an execute() node that ran after the point
-    // being restored to) describes a portion of the timeline this restored
-    // runner no longer has -- it must not haunt the rewound runner's own
-    // future undos. `Math.min` is exactly the right operation because the
-    // barrier is a monotonic high-water mark: what happened AT OR BEFORE
-    // `actionIndex` is still real and must still be fenced.
+    // Clamped: a barrier ahead of the restore point belongs to a timeline this runner no longer has.
     const executeBarrierIndex = Math.min(snapshot.executeBarrierIndex ?? 0, actionIndex);
 
-    // The log lives once on the enclosing snapshot; this checkpoint carries only
-    // the length it had at this action-count boundary. Slicing to that watermark
-    // is what makes undo still drop the lines the undone action wrote — the
-    // behaviour that used to fall out for free when every checkpoint carried its
-    // own copy of the log (CR-02's "undoToTurnStart rolls back game.message()").
-    // Same shape as the `animationFloor` and `executeBarrierIndex` clamps
-    // above: derived here, at the single sanctioned checkpoint-restore site, so
-    // no undo/rewind caller has to remember it.
-    //
-    // A checkpoint predating the watermark has no recorded boundary, so the
-    // honest restore is the whole log rather than a guess.
+    // Slicing to the watermark is what makes undo drop the lines the undone action wrote; a checkpoint without one keeps the whole log.
     const fullLog = snapshot.messageLog ?? [];
-    // The eviction counts ride in the snapshot's tree, which is where the log's
-    // position bookkeeping lives.
     const { state: logged, messageLog } = checkpointWithLiveLog(checkpoint, fullLog, liveTree);
     const { animationEvents: _buffered, ...unbuffered } = logged;
     const state = discardBufferedAnimations ? unbuffered : logged;
@@ -1776,28 +1428,17 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
         actionHistory: historyBefore(snapshot, actionIndex),
         actionHistoryBase: snapshot.actionHistoryBase,
         seed: snapshot.seed,
-        // The live game's last instant: an undo runs now, not when the checkpoint was taken.
         now: snapshot.now,
         sequence: checkpoint.sequence,
         randomState: checkpoint.randomState,
         gameOptions: snapshot.gameOptions,
-        // The retained window, truncated at the restore point: entries AHEAD of
-        // `actionIndex` describe a timeline this runner no longer has. The base
-        // is unchanged -- everything already pruned stays pruned. Its newest
-        // entry is the restored tree: `checkpoint` with the live eviction count.
         actionCheckpoints: {
           baseIndex: window!.baseIndex,
           entries: [...window!.entries.slice(0, actionIndex - window!.baseIndex), { ...checkpoint, state }],
         },
         executeBarrierIndex,
-        // The restore itself, recorded durably. Advanced here, as
-        // `restoreEarlierSnapshot` does for a whole snapshot -- same reasoning
-        // as `animationFloor` and the `executeBarrierIndex` clamp above: derived
-        // at the sanctioned restore site, so no undo/rewind caller has to remember it,
-        // and no host can ship a restore that forgets to tell its clients.
         restoreEpoch: (snapshot.restoreEpoch ?? 0) + 1,
         seatRestoreEpochs: snapshot.seatRestoreEpochs,
-        // The same game, restored: its identity does not change.
         gameInstanceId: snapshot.gameInstanceId,
       },
       GameClass,
@@ -1806,21 +1447,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 }
 
-/**
- * Restore a WHOLE earlier snapshot of the game `live` is the current state
- * of -- the second sanctioned restore, for a host that kept the earlier
- * snapshot itself (a demo stepping back one move) rather than a checkpoint.
- *
- * It is a restore in every sense a client can see, exactly as
- * {@link GameRunner.fromCheckpoint} is: the epoch advances past the live one, so every
- * seat knows its element ids and animation watermark are stale, and the
- * animation-event id sequence never moves below where `live` was. Loading
- * `earlier` with `fromSnapshot` instead would hand clients an older position
- * under an epoch they have already seen, and the next move's animations
- * would reuse ids they already played.
- *
- * Throws when `earlier` is from another game: that is not a restore.
- */
+// Advances the epoch past live's; loading `earlier` with fromSnapshot would reuse animation ids clients already played.
 export function restoreEarlierSnapshot<G extends Game>(
   live: GameStateSnapshot,
   earlier: GameStateSnapshot,
@@ -1838,35 +1465,11 @@ export function restoreEarlierSnapshot<G extends Game>(
     GameClass,
     { ...options, animationFloor: animationFloorOf(snapshotTree(live)) },
   );
-  // `earlier` may be an arranged position, edited to a finished game after its flow was saved.
   runner.game.endFlowIfFinished();
   return runner;
 }
 
-/**
- * Why there is no checkpoint at `actionIndex`, as an actionable sentence.
- *
- * `GameRunner.fromCheckpoint` returns `null` for two very different reasons,
- * and reporting them identically is what made the original problem so hard to
- * diagnose. `pruned` is a policy the game author chose and can change;
- * `uncaptured` means the snapshot was not produced by `getSnapshot` at all, or
- * this game has checkpointing disabled.
- *
- * Takes the WINDOW rather than the enclosing snapshot so the live runner
- * (`GameRunner.checkpointWindow()`) can ask it too — the random fence in
- * `undoRefusal` runs before any restore is attempted and has no snapshot
- * in hand, and it must not re-guess a cause this function already knows.
- *
- * `audience` is required, because the two readers must be told different
- * things. `'debug'` (a rewind or a time-travel view, whose caller named the
- * index) gets the index and the window's size. `'seat'` (an undo refusal a
- * player reads) gets neither: both count every seat's actions, so a seat could
- * count another seat's secret ones (#449).
- *
- * `history` is the retention the window was kept under
- * (`RunnerCheckpointPolicy.history`), so the turn window is named as a cause
- * only when it applied.
- */
+// `audience` is required: a seat must not see indexes or window size, which count other seats' secret actions (#449).
 export function describeCheckpointAbsence(
   window: ActionCheckpointWindow | undefined,
   actionIndex: number,
@@ -1881,8 +1484,6 @@ export function describeCheckpointAbsence(
       ? `action ${actionIndex} is older than this game's retained undo window ` +
         `(it keeps ${checkpointCount(window)} checkpoint(s), back to action ${window!.baseIndex}). `
       : `the point being restored is older than this game's retained undo window. `;
-    // The turn window keeps every target a seat's undo is not fenced from, so
-    // only `max` prunes one. A debug read may name any index.
     const turn = debug && history === 'turn'
       ? `This session keeps checkpoints only back to the start of the current turn, or to the ` +
         `last action or step since then that cannot be undone; a host that ` +

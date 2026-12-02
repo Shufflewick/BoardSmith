@@ -1,41 +1,21 @@
-/**
- * The seats waiting on the step clock in a harness with no wall clock
- * (`boardsmith simulate`, the bot trainer's benchmark; see `FROZEN_NOW`), #1541.
- *
- * @module
- */
 import type { GameRunner } from './runner.js';
 
-/** The instant a seat waits for, if any, and who waits, for messages. */
 interface ClockWait {
   until: number | undefined;
   who: string;
 }
 
-/**
- * Seats that chose to wait since the game last changed, as a live host holds
- * them. They are not asked again until it changes, or until every seat that
- * can move waits: then the clock moves to the earliest instant they wait for,
- * as a host's reoffer timer would, and every seat is asked again.
- */
 export class ClockWaits {
   private readonly waits = new Map<number, ClockWait>();
 
-  /** Record that `seat` waits until host instant `until`, or with no instant, until the game changes (#1719). */
   add(seat: number, until: number | undefined, who: string): void {
     this.waits.set(seat, { until, who });
   }
 
-  /** The game changed, so every seat is asked again. */
   clear(): void {
     this.waits.clear();
   }
 
-  /**
-   * The seats to ask now, from `canMove()`, the seats that can move: those not
-   * waiting. When every one waits, the clock moves first and all are asked.
-   * Returns why the game stops instead when no seat waits for an instant.
-   */
   seatsToAsk<S extends { seat: number }>(runner: GameRunner, canMove: () => S[]): S[] | string {
     const seats = canMove();
     if (seats.length === 0 || seats.some(({ seat }) => !this.waits.has(seat))) {

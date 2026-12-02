@@ -18,7 +18,6 @@ export interface HostWorkGate {
   hold(work: () => void | Promise<void>): void;
 }
 
-/** A host no rules edit can reach runs its own work as it comes due. */
 export const runsAtOnce: HostWorkGate = {
   reloadPending: false,
   hold: (work) => void work(),

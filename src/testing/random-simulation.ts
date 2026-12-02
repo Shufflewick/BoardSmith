@@ -1,12 +1,3 @@
-/**
- * Random game simulation for BoardSmith games.
- *
- * Run many random games to verify game completeness, find bugs,
- * and check for edge cases.
- *
- * @module
- */
-
 import type { Game, GameOptions } from '../engine/index.js';
 import { playGame, gameSeed, type IsResting, type SingleGameResult } from '../sim/play-game.js';
 import { random, type Policy, type SelectionChoicesObservation } from '../sim/policies.js';
@@ -122,7 +113,6 @@ export interface SimulationResults {
 // Taken at load so a test's vi.useFakeTimers() cannot stall the run between games (#1429).
 const realSetImmediate = setImmediate;
 
-/** The random policy at every seat. */
 function randomSeats(
   playerCount: number,
   observers: Parameters<typeof random>[0] = {},
@@ -165,10 +155,6 @@ export async function replayRandomGame<G extends Game>(
   });
 }
 
-/**
- * How many of `count` games each player count plays: an even share, the first
- * counts taking the remainder. Refuses a split that would leave a count unplayed.
- */
 function gamesPerPlayerCount(count: number, playerCounts: readonly number[]): Array<[number, number]> {
   if (playerCounts.length === 0) {
     throw new Error('simulateRandomGames: playerCounts is empty, so no game would run. List at least one player count, e.g. playerCounts: [2].');
@@ -233,8 +219,6 @@ export async function simulateRandomGames<G extends Game>(
 
   for (const [playerCount, share] of gamesPerPlayerCount(count, playerCounts)) {
     for (let i = 0; i < share; i++) {
-      // Deterministic per-game seed: re-running with the same base seed
-      // reproduces this exact game; the seed is also replayable on its own.
       const seed = gameSeed(baseSeed, playerCount, i);
 
       const result = await playGame({ gameClass: GameClass }, {
@@ -261,12 +245,11 @@ export async function simulateRandomGames<G extends Game>(
         onGameComplete(result, { completed: total, total: count });
       }
 
-      // Lets the worker answer its test runner: vitest 3 fails the run when a worker is held over a minute (#1429).
+      // Yields so the worker answers its runner: vitest fails a run whose worker is held over a minute (#1429).
       await new Promise((resolve) => realSetImmediate(resolve));
     }
   }
 
-  // Calculate aggregates
   const completed = games.filter(g => g.completed).length;
   const crashed = games.filter(g => g.crashed).length;
   const timedOut = games.filter(g => g.timedOut).length;

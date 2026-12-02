@@ -1,22 +1,3 @@
-/**
- * A simultaneous SECRET deployment whose step undoes per seat (#1526): every
- * seat places packs only it may see, and each seat's undo takes back its own
- * last action, one at a time, whatever the other seat did meanwhile.
- *
- *  - `placePack` changes only the seat's own Player: `packs`, which
- *    `static visibleAttributes` withholds from every other seat. It writes a
- *    log line and plays an animation only that seat may see.
- *  - `stashToken` creates an element inside the seat's own Player.
- *  - `done` is public (`isDone` is visible) and ends the seat's part, and it is
- *    undoable, so an undo after it puts the seat back in the step.
- *  - Each of the rest changes something outside the seat's own Player, so it
- *    cannot be taken back on its own: `draftPack` takes from the shared
- *    `supply`, `rollPack` draws a random number, `announcePack` writes a public
- *    log line, `raidPack` takes a pack from the other seat's `Player`.
- *    `burnPack` is `.notUndoable()`.
- *  - `pairPack` takes two picks, so a seat can be left halfway through it.
- */
-
 import {
   Game,
   Player,

@@ -1,35 +1,4 @@
-/**
- * `TestGame`'S SIBLING FOR A PERSISTENT WORLD (#262).
- *
- * A table and a world are two backends, not two modes, and `TestGame` drives
- * only the first: it is built on the snapshot runner, which knows nothing about
- * partitions, residency, `world.view` or a `WorldActionOffer`. So until now a
- * project testing a world had to hand-build the per-seat projection itself,
- * which meant the platform's own hidden-information DOM gate could not be
- * aimed at the surface that most needs it -- hidden information in a world is
- * per-partition and per-seat on every single frame.
- *
- * ## IT IS THE HOST'S PROJECTION, NOT A SECOND ONE
- *
- * {@link TestWorld.getPlayerView} answers by calling {@link ResidentWorld}'s
- * `viewsFor` and `offersFor` -- the same two calls, in the same order, over the
- * same world lock, that `boardsmith dev` calls to fill a `world_state` and a
- * `world_offers` frame. That is deliberate and it is the whole point: a scan
- * that ran against a reimplementation of the projection would go green while
- * production leaked.
- *
- * ## WHAT IS ITS OWN
- *
- * A store that lives in memory ({@link createMemoryWorldStore}) and a clock a
- * test moves by hand. Everything else -- genesis, the declare-then-run loop,
- * the checkpoint, the offer walk, the drain -- is the host core.
- *
- * ```ts
- * const world = await createTestWorld({ definition: myBundle });
- * await world.take(1, 'chop');
- * await assertNoHiddenInfoLeak(world, 2, { component: MyWorldBoard });
- * ```
- */
+// Calls the host's own viewsFor and offersFor, since a scan against a reimplemented projection would pass while production leaked.
 import type { ElementJSON, SeatViewJSON } from '../engine/index.js';
 import {
   mintWorldElementIdKey,
@@ -140,17 +109,9 @@ export interface WorldSeatView {
   readonly presence: readonly number[];
 }
 
-/** Drain batches one `advanceClock` may fire before it calls the world stuck rather than behind. */
 const ADVANCE_CLOCK_MAX_ROUNDS = 1_000;
 
-/**
- * A clock a test moves by hand.
- *
- * `arm` records rather than sets a timer: "the world drains on its due time" is
- * the one behaviour a test must not prove by waiting for it, so
- * {@link TestWorld.advanceClock} moves `now` and fires what was armed, which is
- * the code path a real timer takes and none of the wall time.
- */
+// arm records instead of setting a timer, so a test proves due-time drains without waiting on wall time.
 interface ManualClock extends WorldHostClock {
   set(now: number): void;
   fireArmed(): Promise<void>;
@@ -165,10 +126,7 @@ function manualClock(start: number): ManualClock {
     arm(delayMs, fire) {
       armed = delayMs === null ? null : { at: now + delayMs, fire };
     },
-    // A MICROTASK IS THE TURN HERE. The Node host yields with `setImmediate`
-    // because a real process has I/O waiting behind it; a test world has
-    // nothing else running, so the only thing a turn has to do is let the
-    // promise chain the catch-up is already inside make progress.
+    // A test world has no I/O behind it, so a microtask is enough to let the catch-up make progress.
     yieldTurn: () => Promise.resolve(),
     get armedAt() {
       return armed === null ? null : armed.at;
@@ -214,9 +172,7 @@ export class TestWorld {
       store: this.#store,
       clock: this.#clock,
       presence: () => this.#watching,
-      // ONE COUNTER, NOT A UUID. A world's scheduled events are part of what a
-      // test asserts about, and an id that changed run to run would make the
-      // queue unassertable for no gain: nothing here is racing anything.
+      // A counter, not a UUID, so a world's scheduled events stay assertable run to run.
       mintId: () => `test-event-${++this.#minted}`,
     });
     this.#watching =
@@ -282,10 +238,7 @@ export class TestWorld {
   async getPlayerView(seat: number): Promise<WorldSeatView> {
     return this.#world.run(async () => {
       const player = worldSeatPlayer(seat);
-      // PROJECTED FOR THE WHOLE AUDIENCE, exactly as a host projects: one
-      // declaration round covers every watcher, and seats that hide nothing
-      // from each other share one body. Asking for this seat alone would take a
-      // road no host takes.
+      // Projected for the whole audience as a host does; asking for this seat alone would take a road no host takes.
       const audience = [...new Set([...this.#watching, seat])].map(worldSeatPlayer);
       const { seatFor, failed, revision } = await this.#world.viewsFor(audience);
       const refusal = failed[player];
@@ -301,17 +254,10 @@ export class TestWorld {
       for (const offer of offers) {
         if (offer.disabled !== undefined) disabledActions[offer.name] = offer.disabled;
       }
-      // What the page holds once it has read the frame: the shared body with this seat's own ids put back.
       const held = seatFor(player);
       const view = seatView(held.view, held.placeholders);
-      // THE SAME UNWRAP `useWorldPlay` DOES. The frame is an envelope and the
-      // tree is one field of it; a harness that handed a board the envelope
-      // would be handing it something no board has ever received. A host
-      // hands the body over as `unknown` (the world contract does not know the
-      // engine), and the engine's `viewsFor` wrote this tree with
-      // `toJSONForPlayers`, so it is typed as that root here, once.
+      // The same unwrap useWorldPlay does, so a board is never handed the envelope no board receives.
       const state = (view as { state?: unknown } | null)?.state as SeatViewJSON;
-      // A frame with no tree is left unmarked; it fails as a missing tree wherever it is used.
       if (state !== null && typeof state === 'object') markEngineView(state);
       return {
         view,
@@ -397,9 +343,7 @@ export class TestWorld {
     await this.#world.run(() =>
       this.#world.command({
         player: worldSeatPlayer(seat),
-        // ONE ORDER PER CALL. Two presses of the same button are two orders, so
-        // a test that takes the same action twice must not be answered from the
-        // first one's receipt.
+        // One order per call, so taking an action twice is never answered from the first one's receipt.
         order: { id: `test-order-${++this.#orders}`, at: this.#world.now() },
         action,
         args,
@@ -423,7 +367,6 @@ export class TestWorld {
       );
     }
     this.#clock.set(this.#clock.now() + byMs);
-    // One fire is one drain batch; a world still behind re-arms for now, so fire until it is not.
     for (let round = 0; this.#isArmedAndDue(); round++) {
       if (round === ADVANCE_CLOCK_MAX_ROUNDS) {
         throw new Error(
@@ -509,7 +452,6 @@ export class TestWorld {
   }
 }
 
-/** Depth-first, every node of a partition's tree. */
 function flatten(node: ElementJSON, into: ElementJSON[]): void {
   into.push(node);
   for (const child of node.children ?? []) flatten(child, into);

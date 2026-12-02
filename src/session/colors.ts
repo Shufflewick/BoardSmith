@@ -1,9 +1,4 @@
-/**
- * The player colour option the lobby offers. The default list is the engine's
- * `DEFAULT_COLOR_PALETTE` with its names, the one player-colour palette.
- * Custom colours belong only in boardsmith.json's `colorPalette`: that is the list
- * the live lobby uses (#814, #994).
- */
+// Custom colours belong only in boardsmith.json's colorPalette, the list the live lobby uses (#814, #994).
 
 import { DEFAULT_COLOR_PALETTE, DEFAULT_COLOR_LABELS } from '../engine/element/seat-defaults.js';
 
@@ -25,10 +20,6 @@ export interface ColorOptionDefinition {
   choices: ColorChoice[];
 }
 
-/**
- * The color player option with the engine palette, the one the lobby offers
- * when boardsmith.json declares no `colorPalette` (#994).
- */
 export function createColorOption(): ColorOptionDefinition {
   return {
     type: 'color' as const,
@@ -37,11 +28,6 @@ export function createColorOption(): ColorOptionDefinition {
   };
 }
 
-/**
- * boardsmith.json's `colorPalette`, a list of `{ id, hex, label }` entries, as choices.
- *
- * @throws When it is not a non-empty list, or an entry is not `{ id, hex, label }` strings, naming it.
- */
 export function paletteChoices(palette: unknown): ColorChoice[] {
   const shape = 'a list of { "id", "hex", "label" } entries (e.g. { "id": "red", "hex": "#e74c3c", "label": "Red" })';
   if (!Array.isArray(palette)) {
@@ -62,12 +48,6 @@ export function paletteChoices(palette: unknown): ColorChoice[] {
   });
 }
 
-/**
- * Each seat's colour (#1569): the one it chose, else the first `palette` colour
- * no seat chose or was dealt before it. While the palette has a colour for
- * every seat, a colour an earlier seat chose is dealt again, so seats differ;
- * past that they may share, and a seat left none stays undefined.
- */
 export function dealSeatColors(chosen: ReadonlyArray<string | undefined>, palette: readonly string[]): Array<string | undefined> {
   const apart = palette.length >= chosen.length;
   const wanted = apart ? chosen.map((color, index) => (chosen.indexOf(color) === index ? color : undefined)) : chosen;
@@ -80,11 +60,6 @@ export function dealSeatColors(chosen: ReadonlyArray<string | undefined>, palett
   });
 }
 
-/**
- * The `colors` and `colorLabels` game options that seat a `playerCount` table in
- * boardsmith.json's `colorPalette` as the dev host seats it, or none when it
- * declares no palette, so a game built without a host gets the colours real play gives (#1552).
- */
 export function paletteGameOptions(
   colorPalette: unknown,
   playerCount: number,

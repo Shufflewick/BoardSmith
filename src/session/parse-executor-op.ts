@@ -1,19 +1,4 @@
-/**
- * The one parser for an {@link ExecutorOp} read off a wire (#530).
- *
- * A platform executor receives ops from a host over a network hop. Before this
- * existed, the platform restated the op shapes in its own schemas, and each
- * restatement was a place a field could be dropped without an error: a schema
- * that strips unknown keys loses a `boundaryKey` it does not list, and the
- * engine then runs the submission as if no round were named. Parsing with the
- * engine's own definition removes the second copy.
- *
- * It is strict: a key the op does not declare is refused rather than dropped,
- * `boundaryKey` is required on every submission, and each refusal names the
- * field and what to do about it. A field set to `undefined` counts as left out,
- * as it does after a JSON hop, so an in-process caller and a wire caller always
- * get the same answer (#555, #594).
- */
+// Parses with the engine's own op definition, since a platform schema that strips unknown keys dropped boundaryKey (#530).
 import type { ExecutorOp, OpOfType } from './stateless-ops.js';
 import { DIFFICULTY_PRESETS, MAX_BOT_ITERATIONS, parseBotLevel } from '../bot/index.js';
 import { isRecord } from '../utils/is-record.js';
@@ -23,28 +8,16 @@ export type ParsedExecutorOp = { ok: true; op: ExecutorOp } | { ok: false; error
 
 type ExecutorOpType = ExecutorOp['type'];
 
-/** A field of the op of type `T`, `type` aside. */
 type OpField<T extends ExecutorOpType> = Exclude<keyof OpOfType<T>, 'type'> & string;
 
-/**
- * How one field is checked. `optional` is computed from the op's own type, so a
- * field made optional (or required) in `ExecutorOp` without the same change
- * here is a compile error.
- */
 interface FieldRule<Optional extends boolean> {
   optional: Optional;
-  /** What the field must be, as the error says it ("a non-empty string"). */
   must: string;
   accepts: (value: unknown) => boolean;
-  /** Why the field matters, appended when it is missing. */
   why?: string;
 }
 
-/**
- * Every field of every executor op, `type` aside. The mapped type lists each
- * op's fields exactly: a field added to an `ExecutorOp` member and not here,
- * or listed here and not there, does not compile.
- */
+// A field added to an ExecutorOp member and not here, or the reverse, does not compile.
 type OpRules = {
   [T in ExecutorOpType]: {
     [F in Exclude<keyof OpOfType<T>, 'type'>]-?: FieldRule<
@@ -76,7 +49,6 @@ const boundaryKey = {
     'it names the round this submission was composed in. Stamp it from the boundary key the host ' +
     'last sent this seat (meta.turnBoundary.key), and never fill it in with the current one',
 };
-/** Is `level` one `parseBotLevel` accepts, so the bot is never built from a level it refuses? */
 function isBotLevel(level: unknown): boolean {
   if (typeof level !== 'string') return false;
   try {
@@ -167,12 +139,9 @@ export function parseExecutorOp(value: unknown): ParsedExecutorOp {
   const rules: Record<string, FieldRule<boolean>> = RULES[type];
   const error = undeclaredKeyError(type, value, rules) ?? fieldError(type, value, rules);
   if (error !== null) return { ok: false, error };
-  // Every key is declared and every declared field has passed its rule, which
-  // is what `ExecutorOp` says this type of op is.
   return { ok: true, op: value as ExecutorOp };
 }
 
-/** The refusal for the first key `value` carries that its op does not declare, or `null`. */
 function undeclaredKeyError(
   type: ExecutorOpType,
   value: Record<string, unknown>,
@@ -187,18 +156,15 @@ function undeclaredKeyError(
   );
 }
 
-/** The refusal for the first declared field `value` lacks or holds a wrong value for, or `null`. */
 function fieldError<T extends ExecutorOpType>(
   type: T,
   value: Record<string, unknown>,
   rules: Record<string, FieldRule<boolean>>,
 ): string | null {
   for (const [field, rule] of Object.entries(rules)) {
-    // A field holding undefined is absent, because JSON drops it on the wire
-    // and an in-process caller must get the wire's answer (#555, #594).
+    // undefined counts as absent because JSON drops it, so in-process and wire callers get the same answer (#555, #594).
     if (value[field] === undefined) {
       if (rule.optional) continue;
-      // `rules` is RULES[type], so each of its keys is a field of this op.
       return missingFieldMessage(type, field as OpField<T>);
     }
     if (!rule.accepts(value[field])) {
@@ -208,11 +174,6 @@ function fieldError<T extends ExecutorOpType>(
   return null;
 }
 
-/**
- * The refusal for an executor op that lacks a required field, or holds
- * `undefined` in it. `executeOp` gives the same refusal for the fields it
- * checks itself, so a caller that skips this parser is told the same thing.
- */
 export function missingFieldMessage<T extends ExecutorOpType>(type: T, field: OpField<T>): string {
   const rule: FieldRule<boolean> = (RULES[type] as Record<string, FieldRule<boolean>>)[field];
   return `The "${type}" op has no "${field}"${rule.why ? `: ${rule.why}` : `. It must be ${rule.must}`}.`;
