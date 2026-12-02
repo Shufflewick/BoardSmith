@@ -1,5 +1,5 @@
 {
-  "revision": 592,
+  "revision": 593,
   "surfaceHash": "f19ef7f05ad89438",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4679,6 +4679,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Internal tidy of src/ui (#1872): PickMetadata drops choicesByDependentValue, elementsByDependentValue and multiSelectByDependentValue, which no server has sent since choices became fetched; the Action Panel and its helpers behave as before."
+    },
+    {
+      "revision": 593,
+      "date": "2026-12-02",
+      "surfaceHash": "f19ef7f05ad89438",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Bot internals tidied (src/bot downsize); search behaviour unchanged."
     }
   ]
 }

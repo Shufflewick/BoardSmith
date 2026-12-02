@@ -5,7 +5,7 @@
  * sampler or `afterRestore` hook sees in a test exactly what it sees in a search.
  */
 
-import type { Game, GameOptions, RandomState } from '../engine/index.js';
+import type { Game, GameClass, GameOptions, RandomState } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 import { createSeatSnapshot, snapshotTree } from '../engine/utils/index.js';
 import { constructGame } from '../engine/element/game.js';
@@ -35,7 +35,7 @@ export interface WorldSample {
  * which run last so they see the whole copy (#1352).
  */
 export function restoreSeatCopy<G extends Game>(
-  GameClass: new (options: GameOptions) => G,
+  GameClass: GameClass<G>,
   snapshot: GameStateSnapshot,
   seat: number,
   randomState: RandomState,
@@ -119,7 +119,7 @@ export function searchCopyForSeat<G extends Game>(game: G, seat: number, seed: s
   // The restore reads neither the game type nor the bot's search seed.
   const snapshot = createSeatSnapshot(game, '', undefined, { forSeat: seat, reseed: seed });
   return restoreSeatCopy(
-    game.constructor as new (options: GameOptions) => G, snapshot, seat, snapshot.randomState,
+    game.constructor as GameClass<G>, snapshot, seat, snapshot.randomState,
     sample && ((copy) => applyDeterminization(copy, seat, sample.determinize, sample.rng)),
   );
 }
