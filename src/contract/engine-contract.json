@@ -1,5 +1,5 @@
 {
-  "revision": 591,
+  "revision": 592,
   "surfaceHash": "f19ef7f05ad89438",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4671,6 +4671,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Internal tidy of src/world: no behaviour change. WorldDispatchDeclaration is removed: runner.declare answers WorldDispatchNeeds, the same shape. WorldApplyRequest extends WorldEventStamp (same fields); refusal messages and codes are unchanged."
+    },
+    {
+      "revision": 592,
+      "date": "2026-12-02",
+      "surfaceHash": "f19ef7f05ad89438",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Internal tidy of src/ui (#1872): PickMetadata drops choicesByDependentValue, elementsByDependentValue and multiSelectByDependentValue, which no server has sent since choices became fetched; the Action Panel and its helpers behave as before."
     }
   ]
 }

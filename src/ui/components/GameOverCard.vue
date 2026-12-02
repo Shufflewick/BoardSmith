@@ -22,19 +22,13 @@
 import { ref, computed, onMounted } from 'vue';
 import { useFocusTrap } from '../composables/useFocusTrap';
 import PlayerToken from './PlayerToken.vue';
-import { seatDisplay } from '../seat-display.js';
-
-export interface Player {
-  seat: number;
-  name: string;
-  color?: string;
-}
+import { seatDisplay, type SeatIdentity } from '../seat-display.js';
 
 const props = withDefaults(defineProps<{
   /** Validated seat indices of the winners ([] in dev-WS degrade or a draw). */
   winnerSeats: number[];
   /** All players in the game — used for name lookup. */
-  players: Player[];
+  players: SeatIdentity[];
   /**
    * Explicit signal that the game declared a draw, as opposed to everyone
    * losing or winner data being unavailable. Sourced from the session (the

@@ -214,36 +214,22 @@ export function useZoomPreview(): ZoomPreviewReturn {
 
     // Check if this looks like a sprite (has specific background-position)
     if (bgPosition && bgPosition !== '0% 0%' && bgPosition !== '0px 0px') {
-      // Parse background-position (e.g., "-238px -333px" or "10% 20%")
-      const posMatch = bgPosition.match(/(-?\d+(?:\.\d+)?)(px|%)\s+(-?\d+(?:\.\d+)?)(px|%)/);
-      if (posMatch) {
-        const xVal = parseFloat(posMatch[1]);
-        const xUnit = posMatch[2];
-        const yVal = parseFloat(posMatch[3]);
-        const yUnit = posMatch[4];
-
-        // Scale pixel values, leave percentages as-is
-        const newX = xUnit === 'px' ? xVal * scaleFactor : xVal;
-        const newY = yUnit === 'px' ? yVal * scaleFactor : yVal;
-        element.style.backgroundPosition = `${newX}${xUnit} ${newY}${yUnit}`;
-      }
+      const scaled = scalePixelPair(bgPosition, scaleFactor);
+      if (scaled) element.style.backgroundPosition = scaled;
     }
 
-    // Scale background-size if it's in pixels
     if (bgSize && bgSize !== 'auto' && bgSize !== 'cover' && bgSize !== 'contain') {
-      const sizeMatch = bgSize.match(/(-?\d+(?:\.\d+)?)(px|%)\s+(-?\d+(?:\.\d+)?)(px|%)/);
-      if (sizeMatch) {
-        const wVal = parseFloat(sizeMatch[1]);
-        const wUnit = sizeMatch[2];
-        const hVal = parseFloat(sizeMatch[3]);
-        const hUnit = sizeMatch[4];
-
-        // Scale pixel values
-        const newW = wUnit === 'px' ? wVal * scaleFactor : wVal;
-        const newH = hUnit === 'px' ? hVal * scaleFactor : hVal;
-        element.style.backgroundSize = `${newW}${wUnit} ${newH}${hUnit}`;
-      }
+      const scaled = scalePixelPair(bgSize, scaleFactor);
+      if (scaled) element.style.backgroundSize = scaled;
     }
+  }
+
+  /** "-238px -333px" scaled by `factor`; percentages stay as they are. Undefined when `value` is not a pair. */
+  function scalePixelPair(value: string, factor: number): string | undefined {
+    const match = value.match(/(-?\d+(?:\.\d+)?)(px|%)\s+(-?\d+(?:\.\d+)?)(px|%)/);
+    if (!match) return undefined;
+    const scaled = (amount: string, unit: string) => `${unit === 'px' ? parseFloat(amount) * factor : parseFloat(amount)}${unit}`;
+    return `${scaled(match[1], match[2])} ${scaled(match[3], match[4])}`;
   }
 
   /**

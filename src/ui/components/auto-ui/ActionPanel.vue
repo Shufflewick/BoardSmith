@@ -27,9 +27,9 @@ import type {
   EnrichedActionMetadata,
   ChoiceWithRefs,
   EnrichedValidElement,
-  ElementRef,
 } from '../../composables/useActionController';
 import DoneButton from './DoneButton.vue';
+import SkipButton from './SkipButton.vue';
 import {
   splitAnchoredChoices,
   shouldDeferElementPickToBoard,
@@ -103,8 +103,6 @@ function clockText(ms: number): string {
   return `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${ss}`;
 }
 
-// Re-export types
-export type { ChoiceWithRefs, ElementRef };
 /** A pick/choice the player must make */
 export type Pick = EnrichedPickMetadata;
 /**
@@ -204,11 +202,6 @@ const animationEvents = useAnimationEvents();
 // Animation gating from controller
 const animationsPending = computed(() => actionController.animationsPending.value);
 const showActionPanel = computed(() => actionController.showActionPanel.value);
-
-// Skip handler
-function skipAnimations(): void {
-  animationEvents?.skipAll();
-}
 
 // Use controller state directly (controller is required)
 const currentAction = actionController.currentAction;
@@ -931,7 +924,6 @@ onBeforeUnmount(() => {
 const currentPickCounts = computed(() =>
   resolvePickCounts(
     currentPick.value,
-    currentArgs.value,
     actionController.actionSnapshot.value?.pickSnapshots,
   )
 );
@@ -1102,11 +1094,6 @@ const boardHandoffLabel = computed(() =>
   `Choose on the board — ${boardCandidateCount.value} options. Use the arrow keys to move between them and Enter to choose.`,
 );
 
-/** Send keyboard focus to the board's first valid target for this pick. */
-function handOffToBoard() {
-  boardInteraction?.requestBoardFocus();
-}
-
 /** The open pick's Skip button text: the game's own label, or "Skip". Null when the pick is required. */
 const skipLabel = computed((): string | null => {
   const optional = currentPick.value?.optional;
@@ -1256,11 +1243,6 @@ function getSelectionDisplay(selectionName: string, value: unknown): string {
   return getDisplayFromValue(value);
 }
 
-// The controller clears every selection after it too, and the bridge re-feeds the board (#1371).
-function clearSelection(selectionName: string) {
-  actionController.clear(selectionName);
-}
-
 // Auto-start, stale-action cleanup, and execution-complete retry now live in
 // useBoardActionBridge (GameShell), the single always-on controller→board source.
 // ActionPanel is purely presentational and no longer drives these reactively.
@@ -1270,27 +1252,6 @@ function clearSelection(selectionName: string) {
  */
 function isMultiSelectValueSelected(value: unknown, copy?: number): boolean {
   return actionController.isMultiSelectSelected(currentPick.value?.name ?? '', value, copy);
-}
-
-/**
- * Toggle a value in multi-select mode.
- * Delegates the draft to the shared controller (so custom UIs stay in parity), then
- * refreshes board highlights. The controller owns max-enforcement and min===max
- * auto-confirm (which runs fill → auto-execute).
- */
-async function toggleMultiSelectValue(selectionName: string, value: unknown, copy?: number) {
-  await mutators.toggleMultiSelectValue(selectionName, value, copy);
-}
-
-/**
- * Add one entry to the ordered list (#249) -- pressed again, it adds another.
- *
- * A separate handler from `toggleMultiSelectValue` rather than a mode inside it,
- * because the two gestures MEAN opposite things on a second press: a set removes
- * the option, a list repeats it.
- */
-async function addListEntry(selectionName: string, value: unknown) {
-  await mutators.appendListValue(selectionName, value);
 }
 
 /** Drop the entry the player pointed at, BY INDEX (#249). */
@@ -1347,13 +1308,21 @@ function orderedEntryDisplay(value: unknown): string {
   return labelOfPick(value, offeredChoices.value);
 }
 
-/** "Added: 2/3", or "Added: 2" when the list has no upper bound. */
-const orderedListCountDisplay = computed(() => {
-  if (!currentOrderedList.value) return '';
-  const count = orderedListEntries.value.length;
-  const max = currentOrderedList.value.max;
-  return max === undefined ? `Added: ${count}` : `Added: ${count}/${max}`;
-});
+/** "Added: 2/3", or "Added: 2" when there is no upper bound. */
+function countText(word: string, count: number, max: number | undefined): string {
+  return max === undefined ? `${word}: ${count}` : `${word}: ${count}/${max}`;
+}
+
+/** Why a multi-select's or ordered list's Done cannot be pressed yet: a pick in flight, or fewer than `min` entries. */
+function doneDisabledReason(verb: string, count: number, min = 0): DisabledReason {
+  if (isSubmitting.value) return submissionInFlightReason.value;
+  const short = min - count;
+  return short > 0 ? `${verb} ${short} more to continue (at least ${min} required).` : false;
+}
+
+const orderedListCountDisplay = computed(() =>
+  currentOrderedList.value ? countText('Added', orderedListEntries.value.length, currentOrderedList.value.max) : '',
+);
 
 /**
  * Why an Add button cannot be pressed: the choice's own reason if it has one,
@@ -1366,15 +1335,9 @@ function orderedListAddDisabledReason(own: DisabledReason): DisabledReason {
   return orderedListFullReason(currentOrderedList.value?.max, orderedListEntries.value.length);
 }
 
-/** Why the ordered list's Done cannot be pressed yet: a pick in flight, or too few entries. */
-const orderedListDoneDisabledReason = computed<DisabledReason>(() => {
-  const config = currentOrderedList.value;
-  if (!config) return false;
-  if (isSubmitting.value) return submissionInFlightReason.value;
-  const short = (config.min ?? 0) - orderedListEntries.value.length;
-  if (short <= 0) return false;
-  return `Add ${short} more to continue (at least ${config.min} required).`;
-});
+const orderedListDoneDisabledReason = computed<DisabledReason>(() =>
+  currentOrderedList.value ? doneDisabledReason('Add', orderedListEntries.value.length, currentOrderedList.value.min) : false,
+);
 
 /**
  * Confirm multi-select and move to next selection or execute action.
@@ -1386,34 +1349,12 @@ async function confirmMultiSelect(selectionName: string) {
   boardInteraction?.setHoveredChoice(null);
 }
 
-/**
- * Check if multi-select "Done" button should be enabled.
- *
- * Derived from `multiSelectDoneDisabledReason` (defined below with the other
- * disabled reasons) so the enabled state and the explanation the player reads
- * come from ONE calculation. `min` is optional; absent means "no minimum" —
- * i.e. 0 — which that reason already handles.
- */
-const isMultiSelectReady = computed(() => {
-  if (!currentMultiSelect.value) return false;
-  return !isDisabled(multiSelectDoneDisabledReason.value);
-});
-
 /** Done is drawn unless the last tick sends the pick. */
 const showMultiSelectDoneButton = computed(() => !!currentMultiSelect.value && !sendsOnLastTick(currentMultiSelect.value));
 
-/**
- * Get display text for multi-select count (e.g., "Selected: 1/2")
- */
-const multiSelectCountDisplay = computed(() => {
-  if (!currentMultiSelect.value) return '';
-  const count = multiSelectValues.value.length;
-  const max = currentMultiSelect.value.max;
-  if (max !== undefined) {
-    return `Selected: ${count}/${max}`;
-  }
-  return `Selected: ${count}`;
-});
+const multiSelectCountDisplay = computed(() =>
+  currentMultiSelect.value ? countText('Selected', multiSelectValues.value.length, currentMultiSelect.value.max) : '',
+);
 
 /**
  * The panel starts, executes and answers actions through the SAME mutators as
@@ -1513,11 +1454,6 @@ function handleChoiceLeave() {
   boardInteraction?.setHoveredChoice(null);
 }
 
-// Clear board selection
-function clearBoardSelection() {
-  boardInteraction?.selectElement(null);
-}
-
 // ── Disabled reasons ─────────────────────────────────────────────────────────
 // Every control this panel can grey out must say WHY — on hover, on focus, and
 // on tap. Each site below resolves to a single DisabledReason handed to
@@ -1543,20 +1479,9 @@ function multiSelectDisabledReason(own: DisabledReason, value: unknown, copy?: n
   return multiSelectFullReason(currentMultiSelect.value?.max, multiSelectValues.value.length, isMultiSelectValueSelected(value, copy));
 }
 
-/**
- * Why the multi-select Done button cannot be pressed yet: a pick in flight, or too few selected.
- * Mirrors `isMultiSelectReady`, which is derived from this so the enabled
- * state and the explanation can never disagree.
- */
-const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
-  const config = currentMultiSelect.value;
-  if (!config) return false;
-  if (isSubmitting.value) return submissionInFlightReason.value;
-  const min = config.min ?? 0;
-  const short = min - multiSelectValues.value.length;
-  if (short <= 0) return false;
-  return `Pick ${short} more to continue (at least ${min} required).`;
-});
+const multiSelectDoneDisabledReason = computed<DisabledReason>(() =>
+  currentMultiSelect.value ? doneDisabledReason('Pick', multiSelectValues.value.length, currentMultiSelect.value.min) : false,
+);
 
 
 </script>
@@ -1583,7 +1508,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
   <!-- Animations pending indicator -->
   <div v-if="animationsPending" class="action-panel-pending">
     <span class="pending-text">Playing animations...</span>
-    <button class="skip-btn" @click="skipAnimations">Skip</button>
+    <button class="skip-btn" @click="animationEvents?.skipAll()">Skip</button>
   </div>
 
   <!-- Normal action panel content, gated on showActionPanel -->
@@ -1791,7 +1716,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
               <button
                 v-if="actionController.canClear(key as string)"
                 class="clear-selection-btn"
-                @click="clearSelection(key as string)"
+                @click="actionController.clear(key as string)"
                 :aria-label="`Clear ${(key as string).replace(/([A-Z])/g, ' $1').trim().toLowerCase()}`"
               >
                 <span aria-hidden="true">✕</span>
@@ -1847,7 +1772,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
             <button
               class="choice-btn board-handoff-btn"
               :aria-label="boardHandoffLabel"
-              @click="handOffToBoard"
+              @click="boardInteraction?.requestBoardFocus()"
             >
               Choose on the board ({{ boardCandidateCount }})
             </button>
@@ -1856,13 +1781,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
               :disabled-reason="multiSelectDoneDisabledReason"
               @click="confirmMultiSelect(currentPick.name)"
             />
-            <button
-              v-if="currentPick.optional"
-              class="choice-btn skip-btn"
-              @click="skipOptionalSelection"
-            >
-              {{ skipLabel }}
-            </button>
+            <SkipButton v-if="skipLabel" :label="skipLabel" @click="skipOptionalSelection" />
           </div>
         </template>
 
@@ -1889,13 +1808,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
                 {{ node.item.display || node.item.id }}
               </button>
             </template>
-            <button
-              v-if="currentPick.optional"
-              class="choice-btn skip-btn"
-              @click="skipOptionalSelection"
-            >
-              {{ skipLabel }}
-            </button>
+            <SkipButton v-if="skipLabel" :label="skipLabel" @click="skipOptionalSelection" />
           </div>
         </template>
 
@@ -1928,7 +1841,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
                 type="checkbox"
                 :checked="isMultiSelectValueSelected(element.id)"
                 :aria-disabled="isDisabled(multiSelectDisabledReason(element.disabled, element.id)) || undefined"
-                @click="toggleMultiSelectValue(currentPick.name, element.id)"
+                @click="mutators.toggleMultiSelectValue(currentPick.name, element.id)"
               />
               <span class="checkbox-label">{{ element.display || element.id }}</span>
             </label>
@@ -1940,13 +1853,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
               :disabled-reason="multiSelectDoneDisabledReason"
               @click="confirmMultiSelect(currentPick.name)"
             />
-            <button
-              v-if="currentPick.optional"
-              class="choice-btn skip-btn"
-              @click="skipOptionalSelection"
-            >
-              {{ skipLabel }}
-            </button>
+            <SkipButton v-if="skipLabel" :label="skipLabel" @click="skipOptionalSelection" />
           </div>
         </template>
 
@@ -1994,7 +1901,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
               v-if="deferPickToBoard"
               class="choice-btn board-handoff-btn"
               :aria-label="boardHandoffLabel"
-              @click="handOffToBoard"
+              @click="boardInteraction?.requestBoardFocus()"
             >
               Choose on the board ({{ boardCandidateCount }})
             </button>
@@ -2010,7 +1917,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
                 :aria-label="`Add ${choiceSpokenName(choice)}`"
                 v-disabled-reason="orderedListAddDisabledReason(choice.disabled)"
                 :aria-disabled="isDisabled(orderedListAddDisabledReason(choice.disabled)) || undefined"
-                @click="addListEntry(currentPick.name, choice.value)"
+                @click="mutators.appendListValue(currentPick.name, choice.value)"
                 @mouseenter="handleChoiceHover(choice)"
                 @mouseleave="handleChoiceLeave"
                 @focus="previewOnFocus(() => handleChoiceHover(choice))"
@@ -2023,13 +1930,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
               :disabled-reason="orderedListDoneDisabledReason"
               @click="confirmMultiSelect(currentPick.name)"
             />
-            <button
-              v-if="currentPick.optional"
-              class="choice-btn skip-btn"
-              @click="skipOptionalSelection"
-            >
-              {{ skipLabel }}
-            </button>
+            <SkipButton v-if="skipLabel" :label="skipLabel" @click="skipOptionalSelection" />
           </div>
         </template>
 
@@ -2059,7 +1960,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
                 :checked="isMultiSelectValueSelected(choice.value, choiceCopies[i])"
                 :aria-label="choiceSpokenName(choice)"
                 :aria-disabled="isDisabled(multiSelectDisabledReason(choice.disabled, choice.value, choiceCopies[i])) || undefined"
-                @click="toggleMultiSelectValue(currentPick.name, choice.value, choiceCopies[i])"
+                @click="mutators.toggleMultiSelectValue(currentPick.name, choice.value, choiceCopies[i])"
               />
               <span class="checkbox-label">{{ choice.display }}</span>
             </label>
@@ -2074,13 +1975,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
               :disabled-reason="multiSelectDoneDisabledReason"
               @click="confirmMultiSelect(currentPick.name)"
             />
-            <button
-              v-if="currentPick.optional"
-              class="choice-btn skip-btn"
-              @click="skipOptionalSelection"
-            >
-              {{ skipLabel }}
-            </button>
+            <SkipButton v-if="skipLabel" :label="skipLabel" @click="skipOptionalSelection" />
           </div>
         </template>
 
@@ -2128,13 +2023,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
             <span v-else-if="filteredChoices.length === 0 && anchoredChoices.length === 0 && !currentPick.optional" class="no-choices">
               No options available
             </span>
-            <button
-              v-if="currentPick.optional"
-              class="choice-btn skip-btn"
-              @click="skipOptionalSelection"
-            >
-              {{ skipLabel }}
-            </button>
+            <SkipButton v-if="skipLabel" :label="skipLabel" @click="skipOptionalSelection" />
           </div>
         </template>
 
@@ -2149,13 +2038,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
             Click on a {{ currentPick.elementClassName || 'element' }} to select it
           </span>
           <span v-if="currentPick.optional" class="optional-label">(optional)</span>
-          <button
-            v-if="currentPick.optional"
-            class="choice-btn skip-btn"
-            @click="skipOptionalSelection"
-          >
-            {{ skipLabel }}
-          </button>
+          <SkipButton v-if="skipLabel" :label="skipLabel" @click="skipOptionalSelection" />
         </div>
 
         <!-- THE TYPED EDITOR, FOR BOTH PICKS THAT HAVE ONE (#237).
@@ -2244,14 +2127,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() => {
                  for one week" -- with no control that could take it, so an
                  omitted quantity was unreachable from the standard panel and the
                  game's default was a branch only a custom UI could get to. -->
-            <button
-              v-if="currentPick.optional"
-              class="choice-btn skip-btn"
-              data-bs-skip-editor
-              @click="skipOptionalSelection"
-            >
-              {{ skipLabel }}
-            </button>
+            <SkipButton v-if="skipLabel" :label="skipLabel" editor @click="skipOptionalSelection" />
           </div>
           <!-- WHAT THE NUMBER IN THE BOX MEANS (#258). A live region, because
                the value can move without a keystroke -- the spinner, or a
@@ -2696,17 +2572,9 @@ button {
   margin-left: 6px;
 }
 
-/* Filtered choice buttons */
+/* Filtered and anchored choices hover as every .choice-btn does. */
 .filtered-choice-btn {
-  background: var(--bsg-surface-2);
   border-color: var(--bsg-line-2);
-}
-
-@media (hover: hover) {
-  .filtered-choice-btn:hover:not([aria-disabled='true']) {
-    border-color: var(--bsg-accent);
-    background: var(--bsg-selectable);
-  }
 }
 
 /* A11Y-02: notation-anchored choices now flow inline as flow buttons (see template).
@@ -2714,12 +2582,6 @@ button {
    the prompt. The accent border distinguishes them as board-anchored options. */
 .anchored-choice-btn {
   border-color: var(--bsg-accent);
-}
-
-@media (hover: hover) {
-  .anchored-choice-btn:hover:not([aria-disabled='true']) {
-    background: var(--bsg-selectable);
-  }
 }
 
 /* Issue 172: the one control that stands in for a candidate set too large to

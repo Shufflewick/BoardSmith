@@ -25,7 +25,7 @@
  * its own copy of those operations.
  */
 import { computed, watch, nextTick, type Ref, type ComputedRef } from 'vue';
-import type { BoardInteraction, ElementRef } from './useBoardInteraction.js';
+import type { BoardInteraction, BoardTarget, ElementRef } from './useBoardInteraction.js';
 import { matchesRef } from './useBoardInteraction.js';
 import type {
   UseActionControllerReturn,
@@ -40,8 +40,8 @@ import { usableVerbs } from './sharedSelection.js';
 
 interface BoardActionBridgeOptions {
   controller: UseActionControllerReturn;
-  /** Shared board interaction substrate. Undefined outside a GameShell — bridge is a no-op then. */
-  boardInteraction: BoardInteraction | undefined;
+  /** Shared board interaction substrate. */
+  boardInteraction: BoardInteraction;
   /** Reactive: is it the local player's turn. */
   isMyTurn: Ref<boolean | undefined> | ComputedRef<boolean | undefined>;
   /** Reactive: auto mode (auto-start single action / auto-execute no-selection action). */
@@ -140,7 +140,7 @@ export function findStartCandidate(
 }
 
 /** A valid element as the board substrate holds it. */
-function boardTarget(ve: EnrichedValidElement): { id: number; ref: ElementRef; disabled?: string; display: string } {
+function boardTarget(ve: EnrichedValidElement): BoardTarget & { display: string } {
   // The display is the panel's wording, carried to the board because the board
   // may be the only surface this candidate appears on (#189).
   return { id: ve.id, ref: elementClickRef(ve), disabled: ve.disabled, display: ve.display ?? String(ve.id) };
@@ -149,14 +149,10 @@ function boardTarget(ve: EnrichedValidElement): { id: number; ref: ElementRef; d
 /**
  * Wire the action controller to the board-interaction substrate. Call ONCE from
  * GameShell setup; it sets up reactive watchers that live for the GameShell
- * lifetime. No-op when boardInteraction is undefined.
+ * lifetime.
  */
 export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
-  const { controller, boardInteraction, isMyTurn, autoEndTurn, actionMetadata, availableActions, disabledActions, isViewingHistory, completed, runnerIdentity } = opts;
-
-  // Without a board substrate there is nothing to feed. (Should not happen inside GameShell.)
-  if (!boardInteraction) return;
-  const board = boardInteraction;
+  const { controller, boardInteraction: board, isMyTurn, autoEndTurn, actionMetadata, availableActions, disabledActions, isViewingHistory, completed, runnerIdentity } = opts;
 
   const currentAction = controller.currentAction;
   const currentPick = controller.currentPick;
@@ -194,7 +190,6 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
   const currentPickCounts = computed(() =>
     resolvePickCounts(
       currentPick.value,
-      currentArgs.value,
       controller.actionSnapshot?.value?.pickSnapshots,
     )
   );
@@ -567,7 +562,7 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
       const choices = offeredChoices.value;
       const choicesWithRefs = choices.filter((c: ChoiceWithRefs) => (c.refs ?? []).length > 0);
       if (choicesWithRefs.length > 0) {
-        const refToChoice = new Map<number, { value: unknown; copy: number; ref: ElementRef; disabled?: string; display: string }>();
+        const refToChoice = new Map<number, Omit<BoardTarget, 'id'> & { value: unknown; copy: number; display: string }>();
         // A value offered more than once is a slot per copy, counted over every offered choice as the controller counts them.
         const copies = choiceCopies(choices);
         const copyOf = new Map(choices.map((c, i) => [c, copies[i]!]));
@@ -628,7 +623,7 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
     const args = currentArgs.value;
     const marks = (currentActionMeta.value?.selections ?? [])
       .filter(s => s.type === 'choice' && s.name in args)
-      .map(s => answerMark(args[s.name], controller.getChoices(s) as ChoiceWithRefs[]))
+      .map(s => answerMark(args[s.name], controller.getChoices(s)))
       .filter(ref => ref !== undefined);
     return marks.at(-1) ?? null;
   });

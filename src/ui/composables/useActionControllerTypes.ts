@@ -166,7 +166,7 @@ export interface MultiSelectDraft {
  */
 export interface PickSnapshot {
   /** Choices for choice picks */
-  choices?: Array<{ value: unknown; display: string; refs?: RefWithRole[]; disabled?: string }>;
+  choices?: ChoiceWithRefs[];
   /** Valid elements for element picks */
   validElements?: EnrichedValidElement[];
   /** MultiSelect config (evaluated when fetched) */
@@ -687,8 +687,8 @@ export interface UseActionControllerReturn {
   removeListEntry: (selectionName: string, index: number) => void;
 
   // === Utility ===
-  /** Get available choices for a pick (handles filterBy, dependsOn) */
-  getChoices: (pick: EnrichedPickMetadata) => Array<{ value: unknown; display: string; disabled?: string }>;
+  /** Get available choices for a pick (handles filterBy; a dependsOn pick's choices come from the server fetch) */
+  getChoices: (pick: EnrichedPickMetadata) => ChoiceWithRefs[];
   /** Get valid elements for an element/elements pick from cache */
   getValidElements: (pick: EnrichedPickMetadata) => EnrichedValidElement[];
   /** Get metadata for an action */

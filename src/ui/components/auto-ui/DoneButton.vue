@@ -16,7 +16,6 @@ import { vDisabledReason, type DisabledReason } from '../../directives/vDisabled
 const props = defineProps<{
   /** Why the button cannot be pressed yet, or `false`/omitted when it can. */
   disabledReason?: DisabledReason;
-  label?: string;
 }>();
 
 const emit = defineEmits<{
@@ -31,7 +30,7 @@ const emit = defineEmits<{
     v-disabled-reason="props.disabledReason"
     @click="emit('click')"
   >
-    {{ label || 'Done' }}
+    Done
   </button>
 </template>
 
