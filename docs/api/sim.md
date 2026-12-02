@@ -158,7 +158,7 @@ export const metrics = defineMetrics(({ count, ratio, sample, category, segment,
 // src/rules/index.ts
 export const gameDefinition = { gameClass: MyGame, /* ... */ metrics };
 
-// in the game's constructor, an action's execute, a pick's onSelect, or a flow step:
+// in the game's constructor, an action's execute, or a flow step:
 metrics.built.add(game, card);              // count by element: keyed by the element's name
 metrics.shortOf.add(game, 'wood', 2);       // count by category, adding 2
 metrics.draftChoice.record(game, 'both');   // one of the declared values
@@ -195,8 +195,7 @@ The kinds:
   leaves none. Records made in the game's constructor (a deal), while the flow
   starts and in flow steps are kept.
 - **Record only in code that builds or changes the game**: the game's
-  constructor, an action's `execute`, a pick's `onSelect`, or a
-  flow step. In a simulation, a record made anywhere else (a `choices` or
+  constructor, an action's `execute`, or a flow step. In a simulation, a record made anywhere else (a `choices` or
   `filter` callback, a condition, a policy), of a metric
   `gameDefinition.metrics` does not declare (or with no `gameDefinition.metrics`
   at all), with a number that is not finite, a category not declared or an

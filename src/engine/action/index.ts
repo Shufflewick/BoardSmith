@@ -34,7 +34,6 @@ export type {
   PickDebugInfo,
   ActionDebugInfo,
   PendingActionState,
-  OnSelectContext,
 } from './types.js';
 
 // Action temp state helper (for choices → execute state persistence)

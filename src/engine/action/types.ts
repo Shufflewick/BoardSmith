@@ -33,15 +33,6 @@ export type AnnotatedChoice<T> = {
 };
 
 /**
- * Restricted context passed to onSelect/onCancel callbacks.
- * Only exposes animate() with no callback parameter — state mutation is impossible.
- */
-export interface OnSelectContext {
-  /** Emit a UI-only animation event. No callback — no state mutation allowed. */
-  animate(type: string, data?: Record<string, unknown>): void;
-}
-
-/**
  * Base selection configuration
  */
 export interface BaseSelection<T = unknown> {
@@ -77,10 +68,6 @@ export interface BaseSelection<T = unknown> {
    * selection order changes or that selection is optional and skipped.
    */
   validate?: (value: T, args: Record<string, unknown>, context: ActionContext) => boolean | string;
-  /** Called after this step is resolved. Receives the resolved value and a restricted context. */
-  onSelect?: (value: T, context: OnSelectContext) => void;
-  /** Called if the action is cancelled after onSelect fired but before execute(). */
-  onCancel?: (context: OnSelectContext) => void;
 }
 
 /**
@@ -153,8 +140,6 @@ export interface PendingActionState {
   collectedArgs: Record<string, unknown>;
   /** Index of current selection in action.selections */
   currentSelectionIndex: number;
-  /** Indices of selections whose onSelect callback has fired */
-  onSelectFired?: Set<number>;
   /**
    * Whether the action's `condition` held right after this seat's latest pick
    * of it. Absent before the first pick. `GameRunner.refusalToPick` reads it to
@@ -174,14 +159,6 @@ export interface PendingActionState {
    * `GameRunner.markStalePicks` writes it (#767).
    */
   stalePicks?: string[];
-  /**
-   * Where this action's own picks' `onSelect` moved elements from:
-   * element id to its branch before the first of them that changed it, or
-   * `null` for one they created. The history entry names each pick by it, so
-   * it says where the pick was before the action (#1144). Present only on a
-   * pending action a host records (`createPendingActionState(..., true)`).
-   */
-  branchesBeforePicks?: Record<number, string | null>;
 }
 
 /**
@@ -871,8 +848,7 @@ export interface ActionResult extends Omit<ExecuteResult, 'partiallyApplied' | '
    */
   notSimulable?: boolean;
   /**
-   * Set when the failure was a crash in the rules: `execute()` or a pick's
-   * `onSelect` threw something that is not a
+   * Set when the failure was a crash in the rules: `execute()` threw something that is not a
    * {@link PlayerFacingError} (#847, #1141).
    * A refusal never carries it, whatever its words, so a caller can tell the
    * rules saying no from the rules breaking. Never set by game code.

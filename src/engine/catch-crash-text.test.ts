@@ -20,7 +20,6 @@ import {
 } from './index.js';
 import { ActionExecutor } from './action/action.js';
 import { rulesErrorSentence } from './action/rules-error.js';
-import { enumerateActionMoves } from './utils/enumerate-moves.js';
 import { GameRunner } from '../runtime/runner.js';
 import { PendingActionManager } from '../session/pending-action-manager.js';
 
@@ -41,15 +40,17 @@ type Outcome = { error?: string; rulesError?: boolean };
 
 /** Each site runs `thrower` as the game code it guards, in an action named 'act', and returns its result. */
 const sites: Record<string, (thrower: Thrower) => Outcome> = {
-  'onSelect in executeAction': (thrower) => {
+  'execute in executeAction': (thrower) => {
     const { executor, player } = setup();
-    const action = Action.create('act').chooseFrom('pick', { choices: ['a'], onSelect: thrower }).execute(() => {});
+    const action = Action.create('act').chooseFrom('pick', { choices: ['a'] }).execute(thrower);
     return executor.executeAction(action, player, { pick: 'a' });
   },
-  'onSelect in processSelectionStep': (thrower) => {
+  'execute in executePendingAction': (thrower) => {
     const { executor, player } = setup();
-    const action = Action.create('act').chooseFrom('pick', { choices: ['a'], onSelect: thrower }).execute(() => {});
-    return executor.processSelectionStep(action, player, executor.createPendingActionState('act', 1), 'pick', 'a');
+    const action = Action.create('act').chooseFrom('pick', { choices: ['a'] }).execute(thrower);
+    const pending = executor.createPendingActionState('act', 1);
+    executor.processSelectionStep(action, player, pending, 'pick', 'a');
+    return executor.executePendingAction(action, player, pending);
   },
 };
 
@@ -100,34 +101,10 @@ describe.each(Object.entries(sites))('%s (#1120)', (_name, site) => {
   });
 });
 
-it('a crash in onSelect through executeAction is coded as one, and a NotSimulableError as not simulable (#847, #1120)', () => {
+it('a crash in execute through executeAction is coded as one, and a NotSimulableError as not simulable (#847, #1120)', () => {
   devThrow.enabled = false;
-  expect(run(sites['onSelect in executeAction'], new TypeError(SECRET)).result.rulesError).toBe(true);
-  expect(run(sites['onSelect in executeAction'], new NotSimulableError('hidden')).result).toMatchObject({ notSimulable: true });
-});
-
-it('names the hook and the pick in the log (#1120)', () => {
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  sites['onSelect in processSelectionStep'](() => { throw new Error(SECRET); });
-  expect(String(log.mock.calls[0][0])).toContain("onSelect of 'pick' in action 'act'");
-});
-
-it('listing moves through an onSelect that refuses values in words logs nothing (#31, #1120)', () => {
-  const refuseB = (value: unknown) => {
-    if (value === 'b') throw new PlayerFacingError(REFUSAL);
-  };
-  class RefusingGame extends Game<Game, Player> {
-    constructor(options: GameOptions) {
-      super(options);
-      this.registerActions(
-        Action.create('onSelectRefuses').chooseFrom('pick', { choices: ['a', 'b'], onSelect: refuseB }).execute(() => {}),
-      );
-    }
-  }
-  const game = new RefusingGame({ playerCount: 2, seed: 'refuse' });
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  expect(enumerateActionMoves(game, game.getAction('onSelectRefuses')!, game.getPlayer(1)!)).not.toEqual([]);
-  expect(log).not.toHaveBeenCalled();
+  expect(run(sites['execute in executeAction'], new TypeError(SECRET)).result.rulesError).toBe(true);
+  expect(run(sites['execute in executeAction'], new NotSimulableError('hidden')).result).toMatchObject({ notSimulable: true });
 });
 
 /** A game whose flow throws `halt()` in the step after its one action, 'go', commits. */

@@ -1036,7 +1036,7 @@ export class FlowEngine<G extends Game = Game> {
    * set: that seat was admitted under the filter and may be partway through the
    * step, so a filter that changes mid-step only governs who joins.
    *
-   * Inside an action's own code (its execute or onSelect) the acting
+   * Inside an action's own code (its execute) the acting
    * seat is left as it is: settling that action re-checks it by the same rules,
    * on every route the action takes (#973).
    *
@@ -1072,7 +1072,7 @@ export class FlowEngine<G extends Game = Game> {
     // The seat whose action is running is settled by that action, by the same rules (#973).
     this.rederiveSimultaneousSeats(frame, config, context, seat, this.game._ctx._actingSeat);
 
-    // Inside game code (an action, a pick's onSelect) the action's settling re-checks allDone and runs the flow once.
+    // Inside game code (an action) the action's settling re-checks allDone and runs the flow once.
     if (this.game._ctx._changingDepth > 0) return;
     return this.endSimultaneousStepIfAllDone(frame, config);
   }

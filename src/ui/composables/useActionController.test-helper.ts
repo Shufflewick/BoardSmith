@@ -5,7 +5,18 @@
  */
 
 import { vi } from 'vitest';
+import { nextTick, type Ref } from 'vue';
 import type { EnrichedActionMetadata, ControllerActionResult } from './useActionController.js';
+
+/**
+ * Hand a controller built with `heldFollowUp` the follow-up `action` the server
+ * holds for its seat, and let it start: the one way a controller takes an
+ * action's picks on the server step by step.
+ */
+export async function startHeld(heldFollowUp: Ref<{ action: string } | undefined>, action: string): Promise<void> {
+  heldFollowUp.value = { action };
+  for (let i = 0; i < 5; i++) await nextTick();
+}
 
 /**
  * Creates a mock sendAction function for testing.

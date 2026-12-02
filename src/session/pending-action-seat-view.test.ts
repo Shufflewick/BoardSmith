@@ -33,19 +33,8 @@ class PouchGame extends Game<PouchGame, Player> {
         .chooseElements<'more', Coin>('more', { elements: (ctx) => [...inPouch(ctx), ...onTray(ctx)].filter((c) => c !== ctx.args.card), multiSelect: { min: 1 } })
         .chooseFrom('how', { choices: ['gently', 'quickly'] })
         .execute(() => {}),
-      // A card the seat sees, put face down into the pouch and shuffled in as it is picked.
-      Action.create<PouchGame>('hide')
-        .chooseElement<'card', Coin>('card', {
-          elements: onTray,
-          onSelect: (card) => {
-            card.putInto(this.first(Pouch)!);
-            this.first(Pouch)!.shuffle();
-          },
-        })
-        .chooseFrom('how', { choices: ['gently', 'quickly'] })
-        .execute(() => {}),
     );
-    this.setFlow({ root: actionStep({ actions: ['fish', 'hide'], player: (ctx) => ctx.game.getPlayer(1)! }) });
+    this.setFlow({ root: actionStep({ actions: ['fish'], player: (ctx) => ctx.game.getPlayer(1)! }) });
   }
 }
 
@@ -120,18 +109,6 @@ describe("a seat's own pending action (#1204)", () => {
     const flow = succeeded(await executeOp(definition, options, step.snapshot, saved, { type: 'debugFlowState', player: 1 }, { debug: true }));
     expect(flow.pendingAction!.heldPicks).toEqual(['card']);
     expect(flow.pendingAction).not.toHaveProperty('repeating');
-  });
-
-  it('does not say where a pick it hid came from (#1144)', async () => {
-    const session = createHeadlessSession(definition, { ...options, playerNames: ['Ann', 'Bob'] });
-    await session.start();
-    const queen = idsByName((session.playerState(1) as unknown as { view: Node }).view).get('QD')!;
-    const step = await session.send(1, { type: 'selectionStep', player: 1, selectionName: 'card', value: queen, actionName: 'hide' });
-    if (!step.success) throw new Error(step.error);
-
-    const pending = session.playerState(1).pendingAction!;
-    expect(pending.heldPicks).toEqual(['card']);
-    expect(pending).not.toHaveProperty('branchesBeforePicks');
   });
 
   it('is shown only to its own seat', async () => {

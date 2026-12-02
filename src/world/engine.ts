@@ -2712,8 +2712,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
         seat === null
           ? this.executeSeatless(definition, command.args)
           : // THROUGH THE ENGINE'S OWN EXECUTOR, which resolves element ids to
-            // elements, runs each selection's `validate`, fires `onSelect`, and
-            // applies the action's `disabled` rule server-side. A world that
+            // elements, runs each selection's `validate`, and applies the action's `disabled` rule server-side. A world that
             // called `execute` directly would be a second, quieter action
             // system, and the greyed-out button would stop being a closed door.
             this.performSeated(command.name, seat, command.args);
@@ -3205,7 +3204,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
    * shortcut.
    *
    * `ActionExecutor.executeAction` exists to resolve and validate selection
-   * args and fire `onSelect` hooks, and a seatless action HAS NO SELECTIONS --
+   * args, and a seatless action HAS NO SELECTIONS --
    * that is refused at construction. What it would add here is the one thing a
    * clock cannot supply: `ActionContext.player` is not optional, and a
    * scheduled event genuinely has nobody acting. Inventing a player to satisfy

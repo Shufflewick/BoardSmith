@@ -232,10 +232,6 @@ export function buildPickMetadata(
     optional: selection.optional,
   };
 
-  // onSelect callback flag - client needs this to route through server per-step
-  if (selection.onSelect) {
-    base.hasOnSelect = true;
-  }
   if ((selection.type === 'choice' || selection.type === 'element' || selection.type === 'elements') && selection.autoFill === false) {
     base.autoFill = false;
   }

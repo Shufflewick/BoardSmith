@@ -15,9 +15,7 @@ import {
   type SnapshotSessionAdapters,
 } from './snapshot-session-host.js';
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
-// A pick-by-pick action whose picks live ONLY in the pending state, and whose
-// onSelect moves a token during the action, so the persisted snapshot holds a
-// mutation that belongs to an unfinished action.
+// A pick-by-pick action whose picks live ONLY in the pending state.
 import { pickCollectDefinition as collectDef } from './testing/fixtures/pick-collect-fixture.js';
 import { succeeded } from './op-result.test-helper.js';
 import type { SeatPendingAction } from './types.js';

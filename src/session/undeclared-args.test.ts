@@ -33,8 +33,6 @@ type Run = Record<string, unknown>;
 
 class DuelGame extends Game<DuelGame, Player> {
   runs: Run[] = [];
-  /** The picks whose onSelect ran, in order. */
-  selected: string[] = [];
 
   constructor(options: GameOptions) {
     super(options);
@@ -56,10 +54,7 @@ class DuelGame extends Game<DuelGame, Player> {
       // same stone, and counts the jumps of the chain in `chain`.
       Action.create<DuelGame>('jump')
         .followUpArgs<{ chain: number }>()
-        .chooseElement('stone', {
-          elementClass: Stone,
-          onSelect: (stone) => { this.selected.push(`stone:${stone.name}`); },
-        })
+        .chooseElement('stone', { elementClass: Stone })
         .chooseFrom('to', { choices: (ctx) => [`${ctx.args.stone?.name}-to-${ctx.args.chain ?? 0}`] })
         .execute((args) => {
           this.runs.push({ action: 'jump', stone: args.stone.name, to: args.to, chain: args.chain });
@@ -190,13 +185,10 @@ describe('a selection step carries only declared picks (#662)', () => {
   it('keeps the engine\'s value when a step names a pick the held follow-up answered', async () => {
     const { runner, manager, game, stoneId } = duel();
     holdJump(runner, stoneId);
-    game.selected = [];
 
-    // The step for `stone` is passed over: B is not taken, its onSelect does
-    // not run, and the next pick's choices are A's.
+    // The step for `stone` is passed over: B is not taken, and the next pick's choices are A's.
     const named = await manager.processSelectionStep(1, 'stone', stoneId('B'), 'jump');
     expect(named).toMatchObject({ success: true, actionComplete: false });
-    expect(game.selected).toEqual([]);
 
     const step = await manager.processSelectionStep(1, 'to', 'A-to-1');
     expect(step).toMatchObject({ success: true, actionComplete: true });

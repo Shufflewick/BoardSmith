@@ -78,8 +78,8 @@ Action.create('selectRank')
 ```
 
 A choice is a value, or `{ value, label }` to give the value its own label.
-Either way every callback (`disabled`, `display`, `boardRefs`, `validate`,
-`onSelect`) and `execute` receive the **value**, and the arg is typed as it:
+Either way every callback (`disabled`, `display`, `boardRefs`, `validate`)
+and `execute` receive the **value**, and the arg is typed as it:
 
 ```typescript
 .chooseFrom('stance', {
@@ -159,32 +159,23 @@ offered is a real one and a longer sequence is reached by acting again.
 
 #### Picks taken one at a time on the server
 
-A pick with an `onSelect`, and every pick of a held follow-up, goes to the
-server as its own step, so its callback runs before the next pick is offered.
+Every pick of a held follow-up goes to the server as its own step. A pick
+changes nothing in the game: only the action's `execute` does, once the last
+pick is in.
 
-- **A pick-by-pick step that fails keeps nothing** (#1169): a pick whose
-  `onSelect` throws, or the last pick whose action is then refused or throws,
-  leaves the game and the open action as they were before that step, on every
-  route. The action stays open at the last good pick, so the player can pick
-  again or cancel; `onCancel` runs only on that cancel, for each pick whose
-  `onSelect` ran. The one exception is an in-memory game running with
-  `checkpoints: { enabled: false }`, which has nothing to restore: a failed
-  step that changed the game keeps its changes, the action closes when its last
-  pick failed, and the player is told the game may still hold the step's
-  partial changes and to check the board or restart from a save. A step whose
-  callbacks did not run, refused by the action's `validate` or by an
-  `execute()` that returns `{ success: false }`, changed nothing, so it is
-  undone there too and the player is told only the refusal.
+- **A pick-by-pick step that fails keeps nothing** (#1169): a pick that is
+  refused, or the last pick whose action is then refused or throws, leaves the
+  game and the open action as they were before that step, on every route. The
+  action stays open at the last good pick, so the player can pick again or
+  cancel. The one exception is an in-memory game running with
+  `checkpoints: { enabled: false }`, which has nothing to restore: an
+  `execute()` that throws part way keeps its changes, the action closes, and
+  the player is told the game may still hold its partial changes and to check
+  the board or restart from a save. An action refused by its `validate` or by
+  an `execute()` that returns `{ success: false }` changed nothing, so the
+  player is told only the refusal.
 - **Undo takes back a pick-by-pick action whole** (#1796): it restores the
-  game as it was before the action's first pick, so what its `onSelect`
-  callbacks changed goes too, and `onCancel` does not run. In a simultaneous
-  step, an action whose first pick came before another seat's recorded action
-  keeps the changes of the picks made before that action, since undo cannot
-  take back one without the other.
-
-An `onSelect` may not create an element that a later selection of the same
-action then picks: history names each pick where it was before the action, and
-that element did not exist then.
+  game as it was before the action's first pick.
 
 #### Work a `disabled` rule shares across every choice: `prepare`
 
@@ -238,7 +229,7 @@ Nothing in the game has to change to get this.
   a list that reads `ctx.args.target` runs once per target.
 - **Dropped when the game changes.** The game has a state version, and these
   advance it: an element created, moved, removed or shuffled; an action's
-  `execute`; a pick's `onSelect` or `onCancel`; a flow `execute`
+  `execute`; a flow `execute`
   step, the flow's `setup` and phase hooks; a bot's `determinize` sampler; a
   tutorial's `setup`; a random draw; a write through `actionTempState`; a
   restore; the game's phase changing (`start()`, `finish()`, the flow starting
@@ -1021,13 +1012,6 @@ availability is:
   (`'build' is no longer available to you: the game changed since your last choice, and 'the stone is still in the quarry' no longer holds.`).
   Nothing is run or recorded, and the seat's pending action stays open, so it
   can cancel it or finish it if the condition comes back.
-- An action whose **own** picks end its condition still completes. A pick
-  whose `onSelect` spends the energy its condition counts is not refused for
-  having spent it: the condition was checked before those picks ran, and they
-  are part of the action. Once its own picks have ended the condition, the
-  game as other seats alone would have left it no longer exists, so the
-  condition gates the action again only after it holds again following one of
-  its picks.
 - A held follow-up is offered by its chain, not its condition, so its
   condition is never checked.
 
@@ -1045,9 +1029,9 @@ pick is not taken.
 A step that names the seat's open action and a pick it has already passed
 starts that action again (#1556): a client that lost track of it, after a page
 reload or from another controller for the seat, starts at the first pick.
-`onCancel` runs for the dropped picks, then the step is made as the first step
-of a new action, and if it fails the step keeps nothing, so the open action is
-as it was.
+The dropped picks are forgotten, then the step is made as the first step of a
+new action, and if it fails the step keeps nothing, so the open action is as
+it was.
 
 **Its earlier picks must still be on offer when it runs** (#767). A pick
 another action took after the seat made it is checked again, as a whole
@@ -1058,11 +1042,8 @@ available" one). Nothing is recorded, the step that ran the action is undone,
 and the action stays open for the seat to cancel (#1169). A pick counts as
 taken when it was on offer right after the seat's latest pick and is not on
 offer before its next one, whether another seat's action moved its element,
-changed what its filter reads (a gem marked reserved in place), or another
-seat's own pick claimed it. The action's own
-changes do not count: a pick its own `onSelect` took off the offer is already
-off the offer right after it, so it still completes, even when another seat
-acts in between. A pick a held follow-up answered is never checked again. `GameRunner.markStalePicks` marks the taken picks before
+or changed what its filter reads (a gem marked reserved in place). A pick a
+held follow-up answered is never checked again. `GameRunner.markStalePicks` marks the taken picks before
 each of the seat's picks.
 
 #### Why not just refuse inside `execute`?

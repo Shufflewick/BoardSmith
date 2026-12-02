@@ -9,7 +9,7 @@ import type { FlowState, Game, GameClass, AnimationEvent } from '../engine/index
 import type { PlayerStateView } from '../engine/utils/index.js';
 import type { BotStrategy } from '../bot/index.js';
 import type { TutorialDefinition, TutorialStepView, Annotation } from '../engine/tutorial/types.js';
-import type { FollowUpOffer } from '../engine/action/types.js';
+import type { FollowUpOffer, PendingActionState } from '../engine/action/types.js';
 import type { CheckpointPolicy, UndoPolicy, GameMetrics } from '../engine/index.js';
 import type { WorldDefinition } from '../world/definition.js';
 import type { ColorOptionDefinition } from './colors.js';
@@ -537,33 +537,10 @@ export interface PlayerGameState {
  * it holds, never what they hold. The engine keeps a held element as the real
  * element, so a card picked blind would otherwise reach the seat's page whole.
  */
-export type SeatPendingAction = Omit<SerializedPendingActionState, 'collectedArgs' | 'branchesBeforePicks'> & {
+export type SeatPendingAction = Omit<PendingActionState, 'collectedArgs'> & {
   /** The names of the picks that hold a value so far: answered, or bound by the follow-up that started the action. */
   heldPicks: string[];
 };
-
-/**
- * Plain-object, wire-safe snapshot of `PendingActionState` (see
- * `engine/action/types.ts`).
- *
- * `PendingActionState.onSelectFired` is a `Set<number>`, which does not
- * survive `JSON.stringify` (`JSON.stringify(new Set([1,2]))` produces `"{}"`).
- * This type replaces it with a plain `number[]`. It is what the host persists
- * and `PickHandler`'s selection-step responses carry; a seat is shown
- * `SeatPendingAction` instead, which holds no pick's value (#1204).
- */
-export interface SerializedPendingActionState {
-  actionName: string;
-  playerPosition: number;
-  collectedArgs: Record<string, unknown>;
-  currentSelectionIndex: number;
-  onSelectFired?: number[];
-  conditionHeld?: boolean;
-  picksOnOffer?: string[];
-  stalePicks?: string[];
-  /** Persisted only: a seat is never shown it (#1144). */
-  branchesBeforePicks?: Record<number, string | null>;
-}
 
 /**
  * Plain-object, wire-safe snapshot of `FlowDebugInfo` (see `engine/flow/types.ts`).

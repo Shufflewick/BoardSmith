@@ -591,11 +591,11 @@ const tableSeat = useTableSeat({
     hostResult<PickChoicesResult>(await platformRequest('resolve_choices', {
       actionName, selectionName, player, args: currentArgs ?? {},
     })),
-  // Cancel pending action on server (for onSelect-routed actions)
+  // Cancel pending action on server (a held follow-up)
   cancelPendingAction: async (player) => {
     toastRefusal(await platformRequest('cancel_action', { player }), 'Could not cancel the action.');
   },
-  // Picks the server takes step by step (onSelect picks, follow-ups)
+  // Picks the server takes step by step (follow-ups)
   pickStep: async (player, selectionName, value, actionName, initialArgs) =>
     hostResult<PickStepResponse>(await platformRequest('selection_step', {
       player, selectionName, value, actionName, initialArgs,

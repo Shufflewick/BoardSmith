@@ -259,7 +259,7 @@ describe('game.refreshAwaitingActions() honours the step\'s players filter', () 
 /**
  * A seat that becomes done while the step is open must not leave the step
  * stuck (#783). Outside game code the refresh finishes the step itself; inside
- * an action (its `execute` or a pick's `onSelect`) it only re-derives the set,
+ * an action (its `execute`) it only re-derives the set,
  * since settling that action re-checks `allDone` and must be what runs the
  * flow on, exactly once.
  */
@@ -283,23 +283,13 @@ class DoneGame extends Game<DoneGame, Player> {
           game.done[1] = game.done[2] = true;
           game.refreshAwaitingActions();
         }),
-      Action.create<DoneGame>('bump')
-        .prompt('Bump')
-        .chooseFrom('picks', {
-          choices: () => ['x'],
-          onSelect: () => {
-            this.done[1] = this.done[2] = true;
-            this.refreshAwaitingActions();
-          },
-        })
-        .execute(() => {}),
     );
 
     this.setFlow({
       root: sequence(
         simultaneousActionStep({
           name: 'round',
-          actions: ['finish', 'finishBoth', 'bump'],
+          actions: ['finish', 'finishBoth'],
           playerDone: (ctx, player) => (ctx.game as DoneGame).done[player.seat] === true,
         }),
         execute<DoneGame>((ctx) => {
@@ -335,18 +325,6 @@ describe('game.refreshAwaitingActions() finishes a step every seat is done with 
     const game = startedDone();
 
     const state = game.continueFlow('finishBoth', {}, 1);
-
-    expect(state.actionError).toBeUndefined();
-    expect(game.afterRound).toBe(1);
-    expect(awaitingSeats(game)).toEqual([1, 2]);
-    // The action was settled in the step it was taken in, not counted as a move of the next one.
-    expect(game.getFlowState()?.moveCount).toBe(0);
-  });
-
-  it('runs the flow on once when a pick\'s onSelect makes every seat done and refreshes', () => {
-    const game = startedDone();
-
-    const state = game.continueFlow('bump', { picks: 'x' }, 1);
 
     expect(state.actionError).toBeUndefined();
     expect(game.afterRound).toBe(1);

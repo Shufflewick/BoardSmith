@@ -7,11 +7,11 @@
  *   destination `choices` run one whole-position computation
  *   (`legalMoves`), which counts its own runs. Captures move and remove
  *   pieces; `pass` and a flow `execute` change legality by attribute writes
- *   alone; `stun` changes it in `onSelect`, and offers the pawns of every
+ *   alone; `stun` changes it in `execute`, and offers the pawns of every
  *   seat but the one whose turn the flow says it is.
  * - {@link CardsGame} is go-fish's shape: a shuffled deck (random draws), a
  *   `choices` callback that reads an earlier pick, a deep attribute write
- *   (`asked.push`) in `execute`, and a pick whose `onSelect` moves a card.
+ *   (`asked.push`) in `execute`, and a `discard` that moves two cards.
  * - {@link RememberingDuelGame} is {@link DuelGame} with its whole-position
  *   computation remembered per game state through `oncePerState` (#673).
  */
@@ -101,11 +101,11 @@ export class DuelGame extends Game<DuelGame, Player> {
         .chooseElement('target', {
           elementClass: Pawn,
           filter: (pawn, ctx) => pawn.player.seat !== ctx.game.getFlowState()?.currentPlayer && !pawn.stunned,
-          onSelect: (pawn) => {
-            (pawn as Pawn).stunned = true;
-          },
         })
-        .execute(() => ({ success: true })),
+        .execute((args) => {
+          args.target.stunned = true;
+          return { success: true };
+        }),
     );
 
     this.setFlow({
@@ -211,10 +211,10 @@ export class CardsGame extends Game<CardsGame, Player> {
         .chooseElement('card', {
           elementClass: Card,
           from: (ctx) => ctx.game.handOf(ctx.player),
-          onSelect: (card) => card.putInto(this.discards),
         })
         .chooseElement('second', { elementClass: Card, from: (ctx) => ctx.game.handOf(ctx.player), filter: (card, ctx) => card !== ctx.args.card })
         .execute((args, ctx) => {
+          args.card.putInto(ctx.game.discards);
           args.second.putInto(ctx.game.discards);
           return { success: true };
         }),

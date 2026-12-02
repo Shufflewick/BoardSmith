@@ -167,7 +167,7 @@ export interface ActionExecutionResult {
   data?: Record<string, unknown>;
   /** `ActionResult.message` returned by the action's `execute()` (BUG-012). */
   message?: string;
-  /** A pick callback or `execute()` threw part way, so `runPickOp` says what it undid. */
+  /** `execute()` threw part way, so `runPickOp` says what it undid. */
   partiallyApplied?: boolean;
 }
 
@@ -493,9 +493,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       this.executeBarrierIndex = this.actionCount;
     }
   }
-
-  /** The state version just before the pick op in progress ran `execute()`, set by `executeCollectedAction` for `runPickOp`. */
-  private versionBeforeExecute: number | undefined;
 
   /**
    * Random seed (for deterministic replay). Captured from the passed
@@ -823,9 +820,8 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * the head checkpoint, refreshed as the op begins. An op that recorded the
    * action (one whose flow then halted) is not undone, nor is one that changed
    * the game with checkpoints turned off, whose error then says the game may
-   * still hold its changes. The op changed the game when game code ran in it
-   * before `execute()` (the state version moved) or something threw part way
-   * (`partiallyApplied`): an `execute()` that refuses cleanly changed nothing,
+   * still hold its changes. The op changed the game only when `execute()`
+   * threw part way (`partiallyApplied`): an `execute()` that refuses cleanly changed nothing,
    * as `performAction` takes it. `undone` says the game is as before the op;
    * the caller then puts the seat's pending action back as it was.
    * @internal The pick-by-pick state machine's runner half: the session's PendingActionManager is its only caller (#1231).
@@ -845,12 +841,9 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     const recorded = this.actionCount;
     this.captureCheckpoint();
     this.notePicksOpen(seat);
-    const version = this.game._ctx._stateVersion;
-    this.versionBeforeExecute = undefined;
     const result = run();
     if (result.success || this.actionCount !== recorded) return { result, undone: false };
-    const changed = result.partiallyApplied || (this.versionBeforeExecute ?? this.game._ctx._stateVersion) !== version;
-    if (!changed) return { result, undone: true };
+    if (!result.partiallyApplied) return { result, undone: true };
     const restored = this.restoreHeadCheckpoint();
     // As `performAction` says it: undone after a throw, and the changes kept when nothing could be restored.
     const told = restored && !result.partiallyApplied ? result : { ...result, error: this.undoneError(result.error, restored) };
@@ -1054,15 +1047,13 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * undo, and bot history treat them the same.
    *
    * Does NOT push to history — callers decide when to record (e.g. only after a
-   * successful execute). `branchesBefore` is a pending action's
-   * `branchesBeforePicks`.
+   * successful execute).
    */
   private serializeForHistory(
     actionName: string,
     player: Player,
     args: Record<string, unknown>,
-    resolved?: Record<string, unknown>,
-    branchesBefore?: Readonly<Record<number, string | null>>
+    resolved?: Record<string, unknown>
   ): SerializedAction {
     const actionDef = (this.game as any)._actions?.get(actionName);
     const isUndoable = actionDef?.undoable;
@@ -1083,8 +1074,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       player,
       argsToSerialize,
       this.game,
-      isUndoable,
-      branchesBefore
+      isUndoable
     );
   }
 
@@ -1094,7 +1084,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * puts the game back when it fails (#44, #801, #1169). A flow that halts
    * after the action is refused, as in `performAction`, rather than thrown (#1120).
    * A pick that is no longer on offer, or the action's `validate`, refuses it
-   * before anything runs: the step is undone and `onCancel` does not run (#1169).
+   * before anything runs (#1169).
    * @internal The pick-by-pick state machine's runner half: the session's PendingActionManager is its only caller (#1231).
    */
   executeCollectedAction(pendingState: PendingActionState, playerPosition: number): ActionExecutionResult {
@@ -1104,18 +1094,10 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       throw new Error(`Cannot complete '${pendingState.actionName}' for seat ${playerPosition}: the game has no such action or seat.`);
     }
     const executor = this.game.getActionExecutor();
-    const branchesBefore = pendingState.branchesBeforePicks;
-    if (!branchesBefore) {
-      // A pending state saved by an engine older than #1144 lacks the record.
-      throw new PlayerFacingError(
-        'This action was started before the game was updated and cannot be finished. Cancel it and take it again.'
-      );
-    }
-    // Serialized before executing, and with each pick where it was before the picks' callbacks moved it (#1144).
-    const serializedAction = this.serializeForHistory(action.name, player, pendingState.collectedArgs, undefined, branchesBefore);
+    // Serialized before executing, with each pick where it is before the action moves it.
+    const serializedAction = this.serializeForHistory(action.name, player, pendingState.collectedArgs);
     const refusal = executor.pendingActionRefusal(action, player, pendingState);
     if (refusal !== null) return { success: false, error: refusal, errorCode: ErrorCode.ACTION_EXECUTION_ERROR };
-    this.versionBeforeExecute = this.game._ctx._stateVersion;
     const actionResult = executor.executePendingAction(action, player, pendingState);
 
     if (actionResult.success) {
@@ -1215,8 +1197,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    *   its condition checked first, so letting it complete would record a move
    *   that is not legal where it is recorded.
    * - When the condition already failed right after the seat's own previous
-   *   pick (its `onSelect` spent what the condition counts), the pick is
-   *   not refused: its picks are part of the action, and the condition was
+   *   pick, the pick is not refused: its picks are part of the action, and the condition was
    *   checked before they ran.
    *
    * Limit: once the action's own picks have ended the condition, nothing here
@@ -1277,8 +1258,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * Before `seat`'s next pick of `pending`, mark each of its own picks that was
    * on offer right after its latest pick and is not now, for
    * `executePendingAction` to re-check (#767). Only another action can have
-   * taken it in between, so a pick the action's own `onSelect` took off the
-   * offer is never marked.
+   * taken it in between.
    * @internal The pick-by-pick state machine's runner half: the session's PendingActionManager is its only caller (#1231).
    */
   markStalePicks(pending: PendingActionState, seat: number): void {

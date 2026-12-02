@@ -1,17 +1,12 @@
 /**
- * A pick-by-pick action whose picks' `onSelect` MOVE pieces while the action is
- * still open.
- *
- * Those moves are recorded in neither the command nor the action history, so
- * they are the case restore has to get right: they exist only in the snapshot,
- * and the picks that caused them exist only in the seat's pending state until
- * the last pick, `done`, completes the action. Used by the authoritative
- * restore tests (F42) and the SnapshotSessionHost pending-selection restore
- * tests (#320).
+ * A pick-by-pick action of three picks, which exist only in the seat's pending
+ * state until the last pick, `done`, completes the action. `execute` moves the
+ * two tokens picked into the hand and records the picks it received in
+ * `collected`. Used by the authoritative restore tests (F42) and the
+ * SnapshotSessionHost pending-selection restore tests (#320).
  *
  * Player 1 keeps the turn (`repeatUntil: () => false`), so undo stays
- * available after a completed collect. `execute` records the picks it received
- * in `collected`.
+ * available after a completed collect.
  */
 import {
   Game,
@@ -46,10 +41,12 @@ export class PickCollectGame extends Game<PickCollectGame, Player> {
     const takeToken = (name: string) => this.stash.all(Token).find((t) => t.name === name)?.putInto(this.hand);
     this.registerAction(
       Action.create('collect')
-        .chooseFrom('first', { choices: ['p1', 'p2', 'p3'], onSelect: takeToken })
-        .chooseFrom('second', { choices: ['p1', 'p2', 'p3'], onSelect: takeToken })
+        .chooseFrom('first', { choices: ['p1', 'p2', 'p3'] })
+        .chooseFrom('second', { choices: ['p1', 'p2', 'p3'] })
         .chooseFrom('done', { choices: ['stop'] })
         .execute((args, ctx) => {
+          takeToken(args.first);
+          takeToken(args.second);
           (ctx.game as PickCollectGame).collected = [args.first, args.second, args.done];
           return { success: true };
         }),

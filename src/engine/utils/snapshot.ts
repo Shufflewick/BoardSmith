@@ -460,9 +460,8 @@ export interface ActionCheckpointWindow {
   /**
    * Set while seats have picks open at the newest entry's action count:
    * those seats, and the state just before the first of those picks. It
-   * replaces that entry once an action is recorded, since a pick's
-   * `onSelect` may have changed the game and undo drops an open action
-   * without its `onCancel` (#1796).
+   * replaces that entry once an action is recorded, since each pick refreshes
+   * the newest entry and undo drops an open action (#1796).
    */
   openPicks?: OpenPicks;
 }

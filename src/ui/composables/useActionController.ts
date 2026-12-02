@@ -337,8 +337,6 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     try {
       const result = await stepFn(player, selectionName, value, actionName, buildServerArgs());
       if (actionMovedOn(seq)) return lateStepReply(actionName, player, result);
-      // Set before the step stops being outstanding, so the action never reads unheld in between (#1388).
-      pendingOnServer.value ||= result.success;
       return result;
     } catch (err) {
       // A failed step of an abandoned action is nothing the player needs told.
@@ -350,7 +348,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   }
 
   // Monotonic counter pulsed when an action FULLY completes via the selection-step
-  // transport (handleOnSelectFill) with no further followUp in the chain. The
+  // transport (fillOnServer) with no further followUp in the chain. The
   // execute() path signals "an action just finished" by toggling isExecuting (which
   // the board bridge watches to auto-start the next action — e.g. auto-execute a
   // sole endTurn). The selection-step path never toggles isExecuting, so without
@@ -401,7 +399,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   // Selection choices loading state
   const isLoadingChoices = ref(false);
 
-  // Tracks whether the current action has server-side pending state (via pickStep/onSelect routing).
+  // Tracks whether the current action has server-side pending state (a follow-up the server holds, taken through pickStep).
   // Once a step is accepted every later pick must continue it: sending the whole action would repeat its picks (#325).
   const pendingOnServer = ref(false);
 
@@ -582,7 +580,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     });
   }
 
-  /** Answer the pick a prefill or auto-fill was held back from while history was on screen, as the pick watcher and handleOnSelectFill would have. */
+  /** Answer the pick a prefill or auto-fill was held back from while history was on screen, as the pick watcher and fillOnServer would have. */
   function settlePickOnReturn(): void {
     const sel = currentPick.value;
     const snapshot = actionSnapshot.value;
@@ -590,7 +588,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     if (!sel || !snapshot?.pickSnapshots.has(sel.name) || snapshot.choiceFetches.has(sel.name)) return;
     if (stepOutstanding() || isExecuting.value || consumePrefill(sel) || !tryAutoFillSelection(sel)) return;
     // A held action takes the auto-filled answer as a step; any other only records it, as the pick watcher does.
-    if (pendingOnServer.value) void handleOnSelectFill(sel, currentArgs.value[sel.name]);
+    if (pendingOnServer.value) void fillOnServer(sel, currentArgs.value[sel.name]);
   }
 
   /**
@@ -1009,12 +1007,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     }
     actionSnapshot.value?.prefills.delete(selection.name);
 
+    // Only start() queues a prefill, and never for an action the server holds, so the answer stays here.
     const { value } = resolved;
-    // A pick the server takes step by step goes there through fill, with its guards and its routing (#1298).
-    if (selection.hasOnSelect || pendingOnServer.value) {
-      void fill(selection.name, value);
-      return true;
-    }
     currentArgs.value[selection.name] = value;
     actionSnapshot.value?.collectedPicks.set(selection.name, {
       value,
@@ -1851,13 +1845,13 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       // Re-run tryAutoFillSelection — it will now pass because isTutorialSuppressingAutoFill
       // reads the updated tutorialStep.value and returns false.
       if (tryAutoFillSelection(sel)) {
-        // Auto-fill succeeded. Route through handleOnSelectFill (R-04 path):
+        // Auto-fill succeeded. Route through fillOnServer (R-04 path):
         // auto-execute watcher is blocked by pendingOnServer, so we must actively
         // submit the selection through the server's selection-step transport.
         if (isReady.value && getAutoExecute() && !isExecuting.value && options.pickStep) {
           const autoFilledValue = currentArgs.value[sel.name];
           if (autoFilledValue !== undefined) {
-            await handleOnSelectFill(sel, autoFilledValue);
+            await fillOnServer(sel, autoFilledValue);
           }
         }
       }
@@ -1891,8 +1885,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
    * The hooks run only when a pick completes an action under auto-execute
    * (the last selection fills in). They do not run for an explicit
    * `execute()` call, for actions the server completes step by step
-   * (follow-up actions with a pick left, selections with
-   * `onSelect: pendingOnServer`), or while viewing history.
+   * (follow-up actions with a pick left), or while viewing history.
    *
    * When called inside a component/effect scope (the normal case, a board
    * component registering in setup()), the hook is removed automatically when
@@ -2195,7 +2188,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
 
     // R-04: If fetchAndAutoFill auto-filled ALL remaining selections (isReady),
     // the auto-execute watcher is permanently blocked by pendingOnServer = true.
-    // Route the auto-filled selection through handleOnSelectFill so the server
+    // Route the auto-filled selection through fillOnServer so the server
     // processes the continuation (selection-step path), completing the multi-jump.
     //
     // Guard: only fires when truly all-auto-filled (isReady), auto-execute is on,
@@ -2206,7 +2199,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     //   - tutorial-suppressed selections (tryAutoFillSelection skips them → isReady stays false)
     const autoFilledValue = currentArgs.value[selectionToFetch.name];
     if (isReady.value && getAutoExecute() && !isExecuting.value && options.pickStep && autoFilledValue !== undefined) {
-      await handleOnSelectFill(selectionToFetch, autoFilledValue);
+      await fillOnServer(selectionToFetch, autoFilledValue);
     }
   }
 
@@ -2454,9 +2447,9 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       return { valid: false, error: listRefusal };
     }
 
-    // Route through server when selection has onSelect callback or action is already pending on server
-    if (selection.hasOnSelect || pendingOnServer.value) {
-      return await handleOnSelectFill(selection, offered);
+    // An action already pending on the server takes each pick there
+    if (pendingOnServer.value) {
+      return await fillOnServer(selection, offered);
     }
 
     // Normal fill
@@ -2488,14 +2481,11 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     return { valid: false, error: refusal };
   }
 
-  /**
-   * Handle fill for selections with onSelect callbacks.
-   * Routes through pickStep so the server fires onSelect per-step (with correct timing).
-   */
-  async function handleOnSelectFill(selection: EnrichedPickMetadata, value: unknown): Promise<PickValidationResult> {
+  /** Fill a pick of an action the server holds, through pickStep. */
+  async function fillOnServer(selection: EnrichedPickMetadata, value: unknown): Promise<PickValidationResult> {
     const stepFn = options.pickStep;
     if (!stepFn || !currentAction.value) {
-      const error = 'pickStep function not provided for onSelect routing';
+      const error = 'pickStep function not provided for a pick the server takes step by step';
       setError(error);
       return { valid: false, error };
     }
@@ -2527,7 +2517,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
         // actionCompletedTick, which only signals end-of-chain auto-advance (below).
         //
         // The server ran execute() on THIS step, so its return value rides this
-        // response (BUG-017/BUG-012) — without carrying it here, every onSelect-routed
+        // response (BUG-017/BUG-012) — without carrying it here, every server-held
         // action would still hand the board `undefined`.
         resolveStep(completedActionName ?? '', player, result);
 
@@ -2563,11 +2553,11 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       if (nextSel === false) return MOVED_ON;
       // Auto-fill through the one chokepoint, so `.manual()` (AUTOEXEC-01) and
       // tutorial suppression hold on this path too; the resolved value then goes
-      // back through the onSelect transport.
+      // back through the selection-step transport.
       if (nextSel && tryAutoFillSelection(nextSel)) {
         const autoFilledValue = currentArgs.value[nextSel.name];
         if (autoFilledValue !== undefined) {
-          return await handleOnSelectFill(nextSel, autoFilledValue);
+          return await fillOnServer(nextSel, autoFilledValue);
         }
       }
 
@@ -2630,7 +2620,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     // skipped optional selection.
     if (pendingOnServer.value) {
       if (options.pickStep) {
-        void handleOnSelectFill(selection, null);
+        void fillOnServer(selection, null);
         return;
       }
       currentArgs.value[selectionName] = null;
@@ -2722,8 +2712,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   }
 
   function cancel(): void {
-    // The server holds the action once a step reaches it, so a step still out counts too
-    if ((pendingOnServer.value || stepOutstanding()) && options.cancelPendingAction) {
+    if (pendingOnServer.value && options.cancelPendingAction) {
       const player = playerSeat?.value ?? 0;
       options.cancelPendingAction(player).catch(err => {
         console.error('[ActionController] Failed to cancel pending action on server:', err);
@@ -3095,7 +3084,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     isLoadingChoices,
     pendingFollowUp,         // Use to prevent starting new actions during followUp transition
     // True while the current action is a server-pending action (a followUp started
-    // via startFollowUp, or an onSelect-routed selection). Such actions are NEVER
+    // via startFollowUp). Such actions are NEVER
     // in availableActions by design, so UIs must NOT treat their absence from
     // availableActions as "stale, cancel it" — doing so cancels live followUp chains
     // (e.g. explore -> take equipment) the instant a state broadcast arrives.

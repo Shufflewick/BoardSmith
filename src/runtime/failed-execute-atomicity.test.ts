@@ -83,16 +83,6 @@ class HalfwayGame extends Game<HalfwayGame, Player> {
           game.animate('combat', { damage: 3 });
           throw new Error('rules bug after a pick');
         }),
-      // A pick that moves a token, then an execute() that throws (#802).
-      Action.create('movingPickThenFail')
-        .prompt('Pick and move, then fail')
-        .chooseFrom('how', {
-          choices: ['all'],
-          onSelect: () => { this.source.first(Token)!.putInto(this.target); },
-        })
-        .execute(() => {
-          throw new Error('rules bug after a moving pick');
-        }),
       // A refusal written for the player, thrown after moving a token, whose own
       // text happens to hold the runner's sentence (#989).
       Action.create('moveThenRefuse')
@@ -119,7 +109,7 @@ class HalfwayGame extends Game<HalfwayGame, Player> {
         root: loop({
           while: (ctx) => (ctx.get<number>('round') ?? 1) <= 20,
           maxIterations: 50,
-          do: eachPlayer({ do: actionStep({ actions: ['halfMove', 'animateThenFail', 'pickThenFail', 'movingPickThenFail', 'moveThenRefuse', 'cleanMove', 'refuse'] }) }),
+          do: eachPlayer({ do: actionStep({ actions: ['halfMove', 'animateThenFail', 'pickThenFail', 'moveThenRefuse', 'cleanMove', 'refuse'] }) }),
         }),
         setup: (ctx) => ctx.set('round', 1),
       }
@@ -339,17 +329,6 @@ describe('a second action that throws half-way, with no snapshot taken between (
     manager.startPendingAction('pickThenFail', 2);
 
     const result = await manager.processSelectionStep(2, 'how', 'all');
-
-    expect(result.success).toBe(false);
-    expectAfterFirstAction(runner, messagesBefore, result.error);
-  });
-
-  it('the session\'s pending-action path also undoes what a pick changed', async () => {
-    const runner = makeRunner();
-    expect(runner.performAction('cleanMove', 1, {}).success).toBe(true);
-    const messagesBefore = runner.game.messages.length;
-
-    const result = await new PendingActionManager(runner).processSelectionStep(2, 'how', 'all', 'movingPickThenFail');
 
     expect(result.success).toBe(false);
     expectAfterFirstAction(runner, messagesBefore, result.error);

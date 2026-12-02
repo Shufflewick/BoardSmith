@@ -189,7 +189,7 @@ describe('useBoardActionBridge', () => {
   });
 
   // Parity for the selection-step transport: a multi-jump capture chain completes via
-  // handleOnSelectFill (never toggling isExecuting), so the controller pulses
+  // fillOnServer (never toggling isExecuting), so the controller pulses
   // actionCompletedTick instead. The bridge must treat that pulse as a real
   // execution-complete and auto-execute the sole no-selection endTurn — i.e. the
   // capture chain auto-ends the turn, just like a single move. Without the fix the

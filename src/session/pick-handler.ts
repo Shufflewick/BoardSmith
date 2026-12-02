@@ -223,7 +223,7 @@ export class PickHandler<G extends Game = Game> {
   }
 
   /**
-   * Cancel a player's pending action (fires onCancel callbacks). Stateless:
+   * Cancel a player's pending action. Stateless:
    * the caller restores the pending state first.
    */
   cancelPendingAction(playerPosition: number, priorPendingState: Record<string, unknown> | null): void {

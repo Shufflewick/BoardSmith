@@ -16,7 +16,7 @@ import {
   type EnrichedActionMetadata,
   type PickChoicesResult,
 } from './useActionController.js';
-import { createMockSendAction, createTestMetadata } from './useActionController.test-helper.js';
+import { createMockSendAction, createTestMetadata, startHeld } from './useActionController.test-helper.js';
 import type { TutorialStepView } from '../../engine/tutorial/types.js';
 
 describe('useActionController picks', () => {
@@ -478,14 +478,19 @@ describe('useActionController picks', () => {
     });
   });
 
-  describe('onSelect routing (hasOnSelect)', () => {
-    it('should route fill through pickStep when selection has hasOnSelect', async () => {
+  describe('picks of a follow-up the server holds', () => {
+    let heldFollowUp: Ref<{ action: string } | undefined>;
+    beforeEach(() => {
+      heldFollowUp = ref(undefined);
+    });
+
+    it('should route fill through pickStep', async () => {
       const pickStep = vi.fn().mockResolvedValue({
         success: true,
         actionComplete: false,
       });
 
-      const onSelectMeta: Record<string, EnrichedActionMetadata> = {
+      const heldMeta: Record<string, EnrichedActionMetadata> = {
         moveWithCallback: {
           name: 'moveWithCallback',
           prompt: 'Move a piece',
@@ -494,7 +499,6 @@ describe('useActionController picks', () => {
               name: 'piece',
               type: 'choice',
               prompt: 'Select a piece',
-              hasOnSelect: true,
               choices: [
                 { value: 1, display: 'Pawn' },
                 { value: 2, display: 'Knight' },
@@ -513,8 +517,7 @@ describe('useActionController picks', () => {
         },
       };
 
-      actionMetadata.value = { ...createTestMetadata(), ...onSelectMeta };
-      availableActions.value = [...availableActions.value, 'moveWithCallback'];
+      actionMetadata.value = { ...createTestMetadata(), ...heldMeta };
 
       const controller = useActionController({
         sendAction,
@@ -524,9 +527,10 @@ describe('useActionController picks', () => {
         autoExecute: false,
         playerSeat: ref(1),
         pickStep,
+        heldFollowUp,
       });
 
-      await controller.start('moveWithCallback');
+      await startHeld(heldFollowUp, 'moveWithCallback');
       await controller.fill('piece', 1);
 
       expect(pickStep).toHaveBeenCalledWith(1, 'piece', 1, 'moveWithCallback', {});
@@ -538,7 +542,7 @@ describe('useActionController picks', () => {
         actionComplete: true,
       });
 
-      const onSelectMeta: Record<string, EnrichedActionMetadata> = {
+      const heldMeta: Record<string, EnrichedActionMetadata> = {
         singleStepOnSelect: {
           name: 'singleStepOnSelect',
           prompt: 'Quick action',
@@ -547,7 +551,6 @@ describe('useActionController picks', () => {
               name: 'target',
               type: 'choice',
               prompt: 'Pick target',
-              hasOnSelect: true,
               choices: [
                 { value: 'a', display: 'Alpha' },
                 { value: 'b', display: 'Beta' },
@@ -557,8 +560,7 @@ describe('useActionController picks', () => {
         },
       };
 
-      actionMetadata.value = { ...createTestMetadata(), ...onSelectMeta };
-      availableActions.value = [...availableActions.value, 'singleStepOnSelect'];
+      actionMetadata.value = { ...createTestMetadata(), ...heldMeta };
 
       const controller = useActionController({
         sendAction,
@@ -568,9 +570,10 @@ describe('useActionController picks', () => {
         autoExecute: false,
         playerSeat: ref(1),
         pickStep,
+        heldFollowUp,
       });
 
-      await controller.start('singleStepOnSelect');
+      await startHeld(heldFollowUp, 'singleStepOnSelect');
       const result = await controller.fill('target', 'a');
 
       expect(result.valid).toBe(true);
@@ -587,7 +590,7 @@ describe('useActionController picks', () => {
         return { success: true, actionComplete: true };
       });
 
-      const onSelectMeta: Record<string, EnrichedActionMetadata> = {
+      const heldMeta: Record<string, EnrichedActionMetadata> = {
         twoStepOnSelect: {
           name: 'twoStepOnSelect',
           prompt: 'Two steps',
@@ -596,7 +599,6 @@ describe('useActionController picks', () => {
               name: 'first',
               type: 'choice',
               prompt: 'First pick',
-              hasOnSelect: true,
               choices: [
                 { value: 1, display: 'One' },
                 { value: 2, display: 'Two' },
@@ -615,8 +617,7 @@ describe('useActionController picks', () => {
         },
       };
 
-      actionMetadata.value = { ...createTestMetadata(), ...onSelectMeta };
-      availableActions.value = [...availableActions.value, 'twoStepOnSelect'];
+      actionMetadata.value = { ...createTestMetadata(), ...heldMeta };
 
       const controller = useActionController({
         sendAction,
@@ -626,12 +627,12 @@ describe('useActionController picks', () => {
         autoExecute: false,
         playerSeat: ref(1),
         pickStep,
+        heldFollowUp,
       });
 
-      await controller.start('twoStepOnSelect');
+      await startHeld(heldFollowUp, 'twoStepOnSelect');
       await controller.fill('first', 1);
 
-      // First selection routed via hasOnSelect
       expect(pickStep).toHaveBeenCalledTimes(1);
 
       // Second selection should also route via pickStep because pendingOnServer is true
@@ -646,7 +647,7 @@ describe('useActionController picks', () => {
         actionComplete: false,
       });
 
-      const onSelectMeta: Record<string, EnrichedActionMetadata> = {
+      const heldMeta: Record<string, EnrichedActionMetadata> = {
         autoExecTest: {
           name: 'autoExecTest',
           prompt: 'Test auto-exec guard',
@@ -655,7 +656,6 @@ describe('useActionController picks', () => {
               name: 'step1',
               type: 'choice',
               prompt: 'First',
-              hasOnSelect: true,
               choices: [
                 { value: 1, display: 'One' },
                 { value: 2, display: 'Two' },
@@ -665,8 +665,7 @@ describe('useActionController picks', () => {
         },
       };
 
-      actionMetadata.value = { ...createTestMetadata(), ...onSelectMeta };
-      availableActions.value = [...availableActions.value, 'autoExecTest'];
+      actionMetadata.value = { ...createTestMetadata(), ...heldMeta };
 
       const controller = useActionController({
         sendAction,
@@ -676,9 +675,10 @@ describe('useActionController picks', () => {
         autoExecute: true,
         playerSeat: ref(1),
         pickStep,
+        heldFollowUp,
       });
 
-      await controller.start('autoExecTest');
+      await startHeld(heldFollowUp, 'autoExecTest');
       await controller.fill('step1', 1);
 
       // sendAction should NOT have been called — server handles execution
@@ -692,7 +692,7 @@ describe('useActionController picks', () => {
       });
       const cancelPendingAction = vi.fn().mockResolvedValue(undefined);
 
-      const onSelectMeta: Record<string, EnrichedActionMetadata> = {
+      const heldMeta: Record<string, EnrichedActionMetadata> = {
         cancelTest: {
           name: 'cancelTest',
           prompt: 'Cancel test',
@@ -701,7 +701,6 @@ describe('useActionController picks', () => {
               name: 'step1',
               type: 'choice',
               prompt: 'First',
-              hasOnSelect: true,
               choices: [
                 { value: 1, display: 'One' },
                 { value: 2, display: 'Two' },
@@ -719,8 +718,7 @@ describe('useActionController picks', () => {
         },
       };
 
-      actionMetadata.value = { ...createTestMetadata(), ...onSelectMeta };
-      availableActions.value = [...availableActions.value, 'cancelTest'];
+      actionMetadata.value = { ...createTestMetadata(), ...heldMeta };
 
       const controller = useActionController({
         sendAction,
@@ -731,9 +729,10 @@ describe('useActionController picks', () => {
         playerSeat: ref(1),
         pickStep,
         cancelPendingAction,
+        heldFollowUp,
       });
 
-      await controller.start('cancelTest');
+      await startHeld(heldFollowUp, 'cancelTest');
       await controller.fill('step1', 1);
 
       // Now cancel — should call cancelPendingAction
@@ -922,7 +921,7 @@ describe('useActionController picks', () => {
     // When a followUp action's remaining selections are ALL auto-filled to a single legal
     // choice, the auto-execute watcher is gated by pendingOnServer = true and never fires.
     // The fix: after fetchAndAutoFill completes with isReady = true, route the first
-    // auto-filled selection through handleOnSelectFill to submit via the server's
+    // auto-filled selection through fillOnServer to submit via the server's
     // selection-step path.
     //
     // IMPORTANT: These tests use pickStep (selection-step path), NOT sendAction with full
@@ -984,7 +983,7 @@ describe('useActionController picks', () => {
 
       // Execute the first jump — triggers the followUp
       await controller.execute('endTurn');
-      // Allow the async followUp IIFE (nextTick + startFollowUp + handleOnSelectFill) to settle
+      // Allow the async followUp IIFE (nextTick + startFollowUp + fillOnServer) to settle
       await new Promise(resolve => setTimeout(resolve, 10));
       await nextTick();
 
@@ -1169,7 +1168,7 @@ describe('useActionController picks', () => {
         content: [],
       };
 
-      // Allow the tutorialStep watcher to fire + handleOnSelectFill to complete.
+      // Allow the tutorialStep watcher to fire + fillOnServer to complete.
       await nextTick();
       await nextTick();
       await new Promise(resolve => setTimeout(resolve, 10));

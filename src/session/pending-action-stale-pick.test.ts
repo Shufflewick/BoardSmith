@@ -6,10 +6,8 @@
  * then `grab` the gem, and seat 1's second pick would still complete `draft`,
  * moving the gem out of seat 2's tableau: a move the history records but a
  * replay would refuse. Before it runs, a pending action now re-checks each
- * earlier pick another action took off the offer. The action's own picks
- * (their `onSelect`) do not count: a pick its own `onSelect` took off the offer
- * still completes, even when another seat acts in between, and a pick a held
- * follow-up answered is the engine's and is not checked again.
+ * earlier pick another action took off the offer. A pick a held follow-up
+ * answered is the engine's and is not checked again.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -43,7 +41,6 @@ class GemGame extends Game<GemGame, Player> {
   constructor(options: GameOptions) {
     super(options);
     const supply = this.create(Space, 'supply');
-    this.create(Space, 'held');
     for (const player of this.all(Player)) this.create(Space, `tableau-${player.seat}`);
     supply.create(Gem, 'gem');
     const offered = (ctx: { game: GemGame }) => ctx.game.first(Space, 'supply')!.all(Gem).filter((gem) => !gem.reserved);
@@ -51,11 +48,7 @@ class GemGame extends Game<GemGame, Player> {
     const tableau = (game: GemGame, player: Player) => game.first(Space, `tableau-${player.seat}`)!;
     this.registerActions(
       Action.create<GemGame>('draft')
-        .chooseElement<'gem', Gem>('gem', {
-          elements: offered,
-          onSelect: () => { this.ran.push('onSelect'); },
-          onCancel: () => { this.ran.push('onCancel'); },
-        })
+        .chooseElement<'gem', Gem>('gem', { elements: offered })
         .chooseFrom('slot', { choices: ['left', 'right'] })
         .execute(({ gem }, ctx) => {
           gem.putInto(tableau(ctx.game, ctx.player));
@@ -70,27 +63,14 @@ class GemGame extends Game<GemGame, Player> {
       Action.create<GemGame>('reserve')
         .chooseElement<'gem', Gem>('gem', { elements: offered })
         .execute(({ gem }) => { gem.reserved = true; }),
-      // Its own onSelect takes the gem off the offer, into `held`.
-      Action.create<GemGame>('claim')
-        .chooseElement<'gem', Gem>('gem', {
-          elements: offered,
-          onSelect: (gem) => gem.putInto(this.first(Space, 'held')!),
-          onCancel: () => this.first(Space, 'held')!.first(Gem)!.putInto(supply),
-        })
-        .chooseFrom('slot', { choices: ['left', 'right'] })
-        .execute(({ gem }, ctx) => {
-          gem.putInto(tableau(ctx.game, ctx.player));
-          ctx.game.ran.push(`claim:${ctx.player.seat}`);
-        }),
-      // Its own onSelect takes the color off the offer.
+      // Takes the color off the offer.
       Action.create<GemGame>('paint')
-        .chooseFrom<'color', string>('color', {
-          choices: colors,
-          onSelect: (color) => { this.claimed.push(color); },
-          onCancel: () => { this.claimed.pop(); },
-        })
+        .chooseFrom<'color', string>('color', { choices: colors })
         .chooseFrom('slot', { choices: ['left', 'right'] })
-        .execute(({ color }, ctx) => { ctx.game.ran.push(`paint:${ctx.player.seat}:${color}`); }),
+        .execute(({ color }, ctx) => {
+          ctx.game.claimed.push(color);
+          ctx.game.ran.push(`paint:${ctx.player.seat}:${color}`);
+        }),
       Action.create<GemGame>('dye')
         .chooseFrom<'color', string>('color', { choices: colors })
         .chooseFrom('slot', { choices: ['left', 'right'] })
@@ -114,7 +94,7 @@ class GemGame extends Game<GemGame, Player> {
     this.setFlow({
       root: loop({
         maxIterations: 10,
-        do: simultaneousActionStep({ actions: ['draft', 'grab', 'reserve', 'claim', 'paint', 'dye', 'mark', 'stamp', 'rest'] }),
+        do: simultaneousActionStep({ actions: ['draft', 'grab', 'reserve', 'paint', 'dye', 'mark', 'stamp', 'rest'] }),
       }),
     });
   }
@@ -145,58 +125,24 @@ describe('PendingActionManager on a runner, pick by pick', () => {
     const step = await picks.processSelectionStep(1, 'slot', 'left');
 
     expect(step).toMatchObject({ success: false, error: NO_LONGER_AVAILABLE });
-    expect(r.game.ran).toEqual(['onSelect', 'grab:2']);
+    expect(r.game.ran).toEqual(['grab:2']);
     expect(picks.getPendingAction(1)?.actionName).toBe('draft');
     expect(gem(r).parent!.name).toBe('tableau-2');
     expect(historyLabels(r.actionHistory)).toEqual(['grab:2']);
   });
 
-  it('completes a pending action whose own onSelect took its pick off the offer', async () => {
-    const r = runner();
-    const picks = new PendingActionManager(r);
-    picks.startPendingAction('claim', 1);
-    expect((await picks.processSelectionStep(1, 'gem', gem(r).id)).success).toBe(true);
-    expect(gem(r).parent!.name).toBe('held');
-
-    expect(await picks.processSelectionStep(1, 'slot', 'left')).toMatchObject({ success: true, actionComplete: true });
-    expect(gem(r).parent!.name).toBe('tableau-1');
-  });
-
-  it('completes a pending action whose own onSelect took its pick off the offer, when another seat acted in between', async () => {
-    const r = runner();
-    const picks = new PendingActionManager(r);
-    picks.startPendingAction('claim', 1);
-    expect((await picks.processSelectionStep(1, 'gem', gem(r).id)).success).toBe(true);
-    expect(r.performAction('rest', 2, {}).success).toBe(true);
-
-    expect(await picks.processSelectionStep(1, 'slot', 'left')).toMatchObject({ success: true, actionComplete: true });
-    expect(gem(r).parent!.name).toBe('tableau-1');
-  });
-
-  it('completes a pending action whose own onSelect took a chooseFrom pick off the offer, when another seat acted in between', async () => {
-    const r = runner();
-    const picks = new PendingActionManager(r);
-    picks.startPendingAction('paint', 1);
-    expect((await picks.processSelectionStep(1, 'color', 'red')).success).toBe(true);
-    expect(r.performAction('rest', 2, {}).success).toBe(true);
-
-    expect(await picks.processSelectionStep(1, 'slot', 'left')).toMatchObject({ success: true, actionComplete: true });
-    expect(r.game.ran).toEqual(['rest:2', 'paint:1:red']);
-  });
-
-  it("refuses a pending action once another seat's pick took its chooseFrom pick off the offer", async () => {
+  it("refuses a pending action once another seat's action took its chooseFrom pick off the offer", async () => {
     const r = runner();
     const picks = new PendingActionManager(r);
     picks.startPendingAction('dye', 1);
     expect((await picks.processSelectionStep(1, 'color', 'red')).success).toBe(true);
-    picks.startPendingAction('paint', 2);
-    expect((await picks.processSelectionStep(2, 'color', 'red')).success).toBe(true);
+    expect(r.performAction('paint', 2, { color: 'red', slot: 'left' }).success).toBe(true);
 
     const step = await picks.processSelectionStep(1, 'slot', 'left');
 
     expect(step).toMatchObject({ success: false, error: NO_LONGER_AVAILABLE });
-    expect(r.game.ran).toEqual([]);
-    expect(r.actionHistory).toEqual([]);
+    expect(r.game.ran).toEqual(['paint:2:red']);
+    expect(historyLabels(r.actionHistory)).toEqual(['paint:2']);
   });
 
   it('keeps a pick another seat took marked across later picks, and refuses the last one', async () => {
@@ -221,7 +167,7 @@ describe('PendingActionManager on a runner, pick by pick', () => {
     const step = await picks.processSelectionStep(1, 'slot', 'left');
 
     expect(step).toMatchObject({ success: false, error: NO_LONGER_AVAILABLE });
-    expect(r.game.ran).toEqual(['onSelect']);
+    expect(r.game.ran).toEqual([]);
     expect(picks.getPendingAction(1)?.actionName).toBe('draft');
     expect(gem(r).parent!.name).toBe('supply');
   });
@@ -247,7 +193,7 @@ describe('PendingActionManager on a runner, pick by pick', () => {
     expect(r.performAction('rest', 2, {}).success).toBe(true);
 
     expect(await picks.processSelectionStep(1, 'slot', 'right')).toMatchObject({ success: true, actionComplete: true });
-    expect(r.game.ran).toEqual(['onSelect', 'rest:2', 'draft:1']);
+    expect(r.game.ran).toEqual(['rest:2', 'draft:1']);
     expect(gem(r).parent!.name).toBe('tableau-1');
   });
 });
