@@ -229,7 +229,7 @@ export interface MultiSelectBounds {
 
 /** What every candidate a pick offers can carry, a choice or an element. */
 interface PickCandidate {
-  /** Board element references with roles (source/target/highlight) */
+  /** Board element references with roles (source/target/highlight); an element's are typically [{ ref, role: 'highlight' }] */
   refs?: RefWithRole[];
   /** Disabled reason string, present only when the candidate is disabled */
   disabled?: string;

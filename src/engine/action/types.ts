@@ -9,7 +9,7 @@ import type { ActionMetadata, ElementRef, PickFilter, PickSubject, RefWithRole, 
 import type { TextPattern } from './text-rules.js';
 import type { SubjectBinding, SubjectType } from './subject-type.js';
 // The protocol owns the element reference shapes; the engine's action API hands them out as they are.
-export type { RefWithRole };
+export type { PickFilter, RefWithRole };
 
 /**
  * Selection types for action arguments

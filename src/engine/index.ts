@@ -161,6 +161,7 @@ export type {
   ValidationResult,
   RefWithRole,
   ChoiceBoardRefs,
+  PickFilter,
   // Debug tracing types
   ConditionDetail,
   PickTrace,

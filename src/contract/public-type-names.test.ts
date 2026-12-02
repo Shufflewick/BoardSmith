@@ -160,6 +160,7 @@ const SHARED_ACCEPTED: readonly string[] = [
   'src/engine/action/types.ts:PickTrace',
   'src/engine/utils/snapshot.ts:CheckpointPolicy',
   'src/engine/utils/snapshot.ts:UndoPolicy',
+  'src/types/protocol.ts:PickFilter',
   // Engine shapes a custom UI reads off the view it is handed.
   'src/engine/element/hex-grid.ts:HexOrientation',
   'src/engine/element/game.ts:AnimationEvent',
