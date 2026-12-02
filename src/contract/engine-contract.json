@@ -1,5 +1,5 @@
 {
-  "revision": 620,
+  "revision": 621,
   "surfaceHash": "5176558da7be8f50",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4903,6 +4903,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Adds boardsmith/realtime (real-time step-function games, input log, headless runner) and the whole-number-math lint rule with configs.realtime."
+    },
+    {
+      "revision": 621,
+      "date": "2026-12-02",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Adds the real-time client runtime to boardsmith/realtime (startRealtime: 20 steps a second, 2-step input delay, smoothed render loop, catch-up) and a real-time mode in boardsmith dev with a local relay."
     }
   ]
 }

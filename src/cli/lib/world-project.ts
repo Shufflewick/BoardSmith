@@ -6,3 +6,8 @@ export const WORLD_AUTHORING_DOC = 'docs/persistent-worlds.md';
 export function resolveWorldMode(config: { backend?: unknown }): boolean {
   return config.backend === 'world';
 }
+
+// Only `boardsmith dev` runs a real-time game so far; build and validate still refuse the backend until the platform has a relay.
+export function resolveRealtimeMode(config: { backend?: unknown }): boolean {
+  return config.backend === 'realtime';
+}

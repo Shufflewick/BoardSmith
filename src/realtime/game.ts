@@ -1,0 +1,139 @@
+import { SeededRandom } from '../utils/random.js';
+
+/**
+ * A value that survives JSON unchanged, which an input must, since it travels to every
+ * browser through the relay. It comes from players' browsers, so the game's step checks it
+ * (a whole number in range, a known command) before acting on it.
+ */
+export type InputValue = null | boolean | number | string | readonly InputValue[] | { readonly [key: string]: InputValue };
+
+/** Whole-number draws, so a real-time game never needs a fraction to use randomness. */
+export interface WholeRandom {
+  /** A whole number from 0 to `max - 1`. Throws unless `max` is a whole number of at least 1. */
+  int(max: number): number;
+}
+
+export interface RealtimeSetup {
+  /** How many seats play, numbered 1 to `seats`. */
+  readonly seats: number;
+  /** Drawn from the shared seed, which every browser holds: use it only for what hides nothing. */
+  readonly publicRandom: WholeRandom;
+}
+
+export interface RealtimeStep<Input extends InputValue> {
+  /** This step's input from each seat that sent one, by seat number. A seat with no input this step is absent. */
+  readonly inputs: ReadonlyMap<number, Input>;
+  /** Drawn from the shared seed, which every browser holds: use it only for what hides nothing. */
+  readonly publicRandom: WholeRandom;
+  /**
+   * Drawn from the number the relay sent with this step, which no browser knows before the step
+   * arrives. Draw anything that must not be known early (a board, a card) from it, on the step that reveals it.
+   */
+  readonly revealRandom: WholeRandom;
+}
+
+/**
+ * A real-time game: a pure step function over the game's own state. The next state comes
+ * only from the current state and that step's inputs, so every browser running the same
+ * steps holds the same state. `Input` is the game's own per-seat, per-step value; the
+ * runtime carries it and never reads it. Write the game with whole-number math only
+ * (`configs.realtime` in `boardsmith/eslint-plugin` enforces it).
+ */
+export interface RealtimeGame<State, Input extends InputValue> {
+  setup(setup: RealtimeSetup): State;
+  step(state: State, step: RealtimeStep<Input>): State;
+}
+
+/** One step as the relay sends it, and as an input log records it. */
+export interface StepRecord<Input extends InputValue> {
+  /** Each seat's input for this step, keyed by seat number. A seat that sent nothing is left out. */
+  readonly inputs: { readonly [seat: number]: Input };
+  /** A fresh random whole number from 0 to 2^32 - 1, drawn by the relay for this step. */
+  readonly reveal: number;
+}
+
+/** Everything needed to play a real-time game again: its seed, its seat count and every step in order. */
+export interface InputLog<Input extends InputValue> {
+  readonly seed: string;
+  readonly seats: number;
+  readonly steps: readonly StepRecord<Input>[];
+}
+
+/** One past the largest relay number a step may carry. */
+export const REVEAL_LIMIT = 2 ** 32;
+
+function wholeRandom(key: readonly unknown[]): WholeRandom {
+  const random = new SeededRandom(JSON.stringify(key));
+  return { int: (max) => random.nextInt(max) };
+}
+
+function checkReveal(reveal: number, index: number): void {
+  if (!Number.isInteger(reveal) || reveal < 0 || reveal >= REVEAL_LIMIT) {
+    throw new Error(
+      `Cannot play this input log: step ${index}'s reveal must be a whole number from 0 to ${REVEAL_LIMIT - 1}, got ${reveal}.`,
+    );
+  }
+}
+
+function stepInputs<Input extends InputValue>(record: StepRecord<Input>, index: number, seats: number): Map<number, Input> {
+  if (typeof record !== 'object' || record === null) {
+    throw new Error(`Cannot play this input log: step ${index} must be an object with inputs and reveal.`);
+  }
+  if (typeof record.inputs !== 'object' || record.inputs === null || Array.isArray(record.inputs)) {
+    throw new Error(`Cannot play this input log: step ${index}'s inputs must be an object keyed by seat number.`);
+  }
+  const inputs = new Map<number, Input>();
+  for (const [key, input] of Object.entries(record.inputs)) {
+    const seat = Number(key);
+    if (!/^[1-9]\d*$/.test(key) || seat > seats) {
+      throw new Error(
+        `Cannot play this input log: step ${index} has an input for seat "${key}", but this game has seats 1 to ${seats}.`,
+      );
+    }
+    inputs.set(seat, input);
+  }
+  return inputs;
+}
+
+export interface RealtimeMatch {
+  readonly seed: string;
+  readonly seats: number;
+}
+
+export function startState<State, Input extends InputValue>(game: RealtimeGame<State, Input>, { seed, seats }: RealtimeMatch): State {
+  if (typeof seed !== 'string') {
+    throw new Error(`Cannot play this input log: its seed must be a string, got a ${seed === null ? 'null' : typeof seed}.`);
+  }
+  if (!Number.isInteger(seats) || seats < 1) {
+    throw new Error(`Cannot play this input log: seats must be a whole number of at least 1, got ${seats}.`);
+  }
+  return game.setup({ seats, publicRandom: wholeRandom(['setup', seed]) });
+}
+
+export function runStep<State, Input extends InputValue>(
+  game: RealtimeGame<State, Input>,
+  { seed, seats }: RealtimeMatch,
+  state: State,
+  record: StepRecord<Input>,
+  index: number,
+): State {
+  const inputs = stepInputs<Input>(record, index, seats);
+  checkReveal(record.reveal, index);
+  return game.step(state, {
+    inputs,
+    publicRandom: wholeRandom(['public', seed, index]),
+    revealRandom: wholeRandom(['reveal', seed, index, record.reveal]),
+  });
+}
+
+/** Play a real-time game headless from its seed and input log, and return the state after the last step. */
+export function playRealtime<State, Input extends InputValue>(game: RealtimeGame<State, Input>, log: InputLog<Input>): State {
+  let state = startState(game, log);
+  if (!Array.isArray(log.steps)) {
+    throw new Error('Cannot play this input log: its steps must be a list of steps, each with inputs and reveal.');
+  }
+  log.steps.forEach((record, index) => {
+    state = runStep(game, log, state, record, index);
+  });
+  return state;
+}

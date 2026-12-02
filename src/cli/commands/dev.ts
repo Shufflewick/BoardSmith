@@ -23,11 +23,12 @@ import { RulesError } from '../dev-host/rules-worker.js';
 import { unknownKeyMessages } from '../lib/config-schema.js';
 import { DEV_BOT_LEVEL, presetSeatSetup, resolveDevPlayerOptions, type ConfigOptionDefinition, type SeatSetup } from '../lib/player-options.js';
 import { requireGameProject, resolveRulesDir, requireRulesIndex, requireTableUi } from '../lib/game-project.js';
-import { resolveWorldMode } from '../lib/world-project.js';
+import { resolveRealtimeMode, resolveWorldMode } from '../lib/world-project.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
 import { loadWorldRuntime, startWorldDevServer, type WorldRuntime } from './dev-world.js';
+import { startRealtimeDevServer } from './dev-realtime.js';
 import {
   answerAlive,
   devNotFoundMiddleware,
@@ -60,6 +61,27 @@ interface DevOptions {
   preset?: string;
   seed?: string;
   reset?: boolean;
+}
+
+const REALTIME_REFUSED_FLAGS: ReadonlyArray<readonly [keyof DevOptions, string]> = [
+  ['bot', '--bot'],
+  ['botLevel', '--bot-level'],
+  ['preset', '--preset'],
+  ['gameOption', '--game-option'],
+  ['seed', '--seed'],
+  ['lockTeaching', '--lock-teaching'],
+  ['debug', '--debug'],
+  ['reset', '--reset'],
+];
+
+function refuseTableFlags(options: DevOptions): void {
+  const refused = REALTIME_REFUSED_FLAGS.filter(([key]) => options[key] !== undefined).map(([, flag]) => flag);
+  if (refused.length === 0) return;
+  const one = refused.length === 1;
+  throw new Error(
+    `${refused.join(', ')} ${one ? 'does' : 'do'} not apply to a real-time game, which has no bots, presets, options or ` +
+      `recorded states yet. Leave ${one ? 'it' : 'them'} out.`,
+  );
 }
 
 export function assertWorldProjectForReset(worldMode: boolean): void {
@@ -330,11 +352,9 @@ export async function devCommand(options: DevOptions): Promise<void> {
 async function startDev(options: DevOptions, holdings: HostHoldings): Promise<void> {
   const port = parsePositiveWholeNumber('--port', options.port);
   if (port > 65535) throw new Error(`--port takes a port number from 1 to 65535, got "${options.port}".`);
-  const botPlayers = parseBotSeats(options.bot);
 
   const { host, isNonLocal } = resolveHost({ host: options.host, lan: options.lan });
   const openBrowser = shouldOpenBrowser(options);
-  const cwd = process.cwd();
 
   if (UNSAFE_PORTS.has(port)) {
     throw new Error(
@@ -342,6 +362,14 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
         'Try 5173, 3000, 8080, or another port above 1024 that browsers do not block.',
     );
   }
+
+  const cwd = process.cwd();
+  const configPath = requireGameProject(cwd);
+  const config: BoardSmithConfig = JSON.parse(readFileSync(configPath, 'utf-8'));
+  const realtimeMode = resolveRealtimeMode(config);
+  // Before the table flags are read, so one is refused as not applying rather than failing its own parse.
+  if (realtimeMode) refuseTableFlags(options);
+  const botPlayers = parseBotSeats(options.bot);
 
   // A taken port is refused before anything opens: before --reset deletes a world or a store is opened (#345).
   await requireFreePort(port, host);
@@ -354,14 +382,37 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     ? parseSeedFile(resolveUserPath(process.cwd(), options.seed as string))
     : undefined;
 
-  const configPath = requireGameProject(cwd);
-  const config: BoardSmithConfig = JSON.parse(readFileSync(configPath, 'utf-8'));
-  requireTableUi(cwd, config);
   console.log(styleText('cyan', `\nStarting development server for ${config.displayName || config.name}...`));
 
   for (const warning of formatUnknownKeyWarnings(config as unknown as Record<string, unknown>)) {
     console.warn(styleText('yellow', `  ${warning}`));
   }
+
+  if (isNonLocal) {
+    console.log(styleText('yellow', `  ⚠ Serving to your whole network (binding ${host}) — anyone on your LAN can join and browse project source.`));
+    console.log(styleText('yellow', `    Pass --host 127.0.0.1 for local-only.`));
+  }
+
+  if (realtimeMode) {
+    const uiPath = config.paths?.ui ? resolveUserPath(cwd, config.paths.ui) : cwd;
+    if (!existsSync(join(uiPath, 'index.html'))) {
+      throw new Error(`A real-time game's page is index.html in ${uiPath}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds it.`);
+    }
+    await startRealtimeDevServer({
+      cwd,
+      uiPath,
+      displayName: config.displayName || config.name,
+      seats: options.players === undefined ? 1 : parsePositiveWholeNumber('--players', options.players),
+      port,
+      host,
+      holdings,
+      openBrowser,
+      watch: options.watch !== false,
+    });
+    return;
+  }
+
+  requireTableUi(cwd, config);
   const timePerTurn = timePerTurnProblem(config.defaultTimePerTurn);
   if (timePerTurn !== undefined) throw new Error(timePerTurn);
   const maxWatch = maxWatchSecondsProblem(config.maxWatchSeconds);
@@ -372,11 +423,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   if (options.reset === true) {
     assertWorldProjectForReset(worldMode);
     console.log(styleText('dim', `  ${worldResetNotice(resetWorldStore(cwd), worldStoreDir(cwd))}`));
-  }
-
-  if (isNonLocal) {
-    console.log(styleText('yellow', `  ⚠ Serving to your whole network (binding ${host}) — anyone on your LAN can join and browse project source.`));
-    console.log(styleText('yellow', `    Pass --host 127.0.0.1 for local-only.`));
   }
 
   const uiPath = config.paths?.ui ? resolveUserPath(cwd, config.paths.ui) : cwd;
@@ -631,9 +677,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       what: 'Dev host',
       join: 'others can join',
       networkUrls: served.networkUrls,
-      say: (line) => console.log(line),
-      green: (text: string) => styleText('green', text),
-      cyan: (text: string) => styleText('cyan', text),
     });
 
     console.log(styleText('dim', `  ${multiplayerBannerLine(isNonLocal)}`));
