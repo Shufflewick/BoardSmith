@@ -37,11 +37,6 @@
  *
  * ## Material deliberately EXCLUDED, and why
  *
- * - **`position.iterations`**: the `__iter_<depth>` counters of `loop` and
- *   `repeat` frames. A counter moves only when its loop opens another pass,
- *   which also moves that frame's `path` entry, so it adds nothing `path` does
- *   not already carry. (Until #971 a restore stamped a 0 counter on every
- *   frame, so it also varied with how a position was reached.)
  * - **`moveCount`** — advances on EVERY submission inside an open simultaneous
  *   round. Including it would move the key mid-round, re-stamping the round
  *   clock and re-notifying every seat each time one of them answered.
