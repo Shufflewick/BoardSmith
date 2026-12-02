@@ -31,7 +31,7 @@ function packedGame(prefix: string, within = ''): string {
  * leaves out reaches every game with the package, not by a copy in each game.
  */
 describe('defineGameViteConfig', () => {
-  it('gives a game the Vue plugin, one Vue runtime, and a test run that covers only its own checkout', () => {
+  it('gives a game the Vue plugin and one Vue runtime', () => {
     const config = defineGameViteConfig();
     expect(config.plugins?.flat().map((p) => (p && typeof p === 'object' && 'name' in p ? p.name : p))).toEqual(['vite:vue', 'boardsmith:rerun-triggers', 'boardsmith:test-classes']);
     expect(config.resolve?.dedupe).toEqual(['vue']);
