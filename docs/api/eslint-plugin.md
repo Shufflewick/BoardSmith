@@ -34,7 +34,7 @@ This is the same configuration `boardsmith lint` and `boardsmith validate` run, 
 
 ### Named Exports
 
-- `ruleGroups` - Every rule, grouped by what it guards (`security`, `determinism`, `identity`, `silence`, `ownership`). `configs.recommended` and `boardsmith validate` are built from it
+- `ruleGroups` - Every rule, grouped by what it guards (`security`, `determinism`, `identity`, `silence`, `ownership`, `wholeNumber`). `configs.recommended` and `boardsmith validate` are built from every group but `wholeNumber`, which only `configs.realtime` adds
 
 ## Rules
 
@@ -164,6 +164,29 @@ The engine checks the same thing at runtime: every engine path builds a game
 through `constructGame`, which refuses a game whose class changed one of the
 engine fields it can check, with the same message.
 
+### whole-number-math
+
+Real-time games (`boardsmith/realtime`) only, through `configs.realtime`.
+Disallows fractions: fractional literals, `/` whose result is not rounded
+straight away, `**`, `parseFloat`, and every `Math` member except `abs`,
+`ceil`, `floor`, `max`, `min`, `round`, `sign`, `trunc`, `imul` and `clz32`.
+
+**Why:** Every browser runs the same steps and must reach exactly the same
+state. Browsers do not agree on `Math.sin`, `Math.pow` and the like, so a
+real-time game keeps to whole numbers, or fixed point (1.5 cells as 150 units).
+
+```typescript
+// Bad
+const speed = 1.5;
+const half = size / 2;
+const dist = Math.sqrt(dx * dx + dy * dy);
+
+// Good
+const speed = 150; // hundredths of a cell
+const half = Math.trunc(size / 2);
+const touching = dx * dx + dy * dy <= reach * reach;
+```
+
 ## Configuration Presets
 
 ### recommended
@@ -172,6 +195,13 @@ An array of two flat-config blocks; spread it into your config array:
 
 1. `boardsmith/recommended` registers the plugin and turns every rule on at error level.
 2. `boardsmith/recommended-ui` turns the `determinism` group (`no-timers`, `no-nondeterministic`) off for `src/ui/**`. UI code runs in the browser, never in the executor, so timers and randomness there are legitimate.
+
+`recommended` leaves `whole-number-math` off.
+
+### realtime
+
+For a real-time game: `recommended`, plus `whole-number-math` at error level
+everywhere but `src/ui/**`, where drawing between steps needs fractions.
 
 ## Examples
 

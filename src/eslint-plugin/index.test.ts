@@ -16,7 +16,10 @@ const RULE_NAMES = [
   'no-element-array-state',
   'no-silent-dispatch-fallthrough',
   'no-engine-field-shadow',
+  'whole-number-math',
 ];
+const REALTIME_ONLY = ['whole-number-math'];
+const TABLE_RULES = RULE_NAMES.filter((name) => !REALTIME_ONLY.includes(name));
 
 const recommended = () => configs.recommended[0];
 
@@ -55,9 +58,9 @@ describe('recommended config', () => {
     expect(recommended().plugins?.boardsmith).toBe(plugin);
   });
 
-  it('turns on every rule the plugin ships', () => {
+  it('turns on every rule the plugin ships except the real-time ones', () => {
     expect(Object.keys(recommended().rules).sort())
-      .toEqual(RULE_NAMES.map((name) => `boardsmith/${name}`).sort());
+      .toEqual(TABLE_RULES.map((name) => `boardsmith/${name}`).sort());
   });
 
   it('sets every rule to error, not warn', () => {
@@ -74,8 +77,8 @@ describe('rule groups (#534)', () => {
     expect(new Set(grouped).size).toBe(grouped.length);
   });
 
-  it('recommended enables every rule for rules code, and all but determinism for src/ui', async () => {
-    const all = Object.keys(rules).map((name) => `boardsmith/${name}`).sort();
+  it('recommended enables every rule but the real-time ones for rules code, and all but determinism for src/ui', async () => {
+    const all = TABLE_RULES.map((name) => `boardsmith/${name}`).sort();
     expect(await enabledRules(configs.recommended, 'src/rules/game.ts')).toEqual(all);
     const determinism = ruleGroups.determinism.map((name) => `boardsmith/${name}`);
     expect(await enabledRules(configs.recommended, 'src/ui/App.vue')).toEqual(all.filter((r) => !determinism.includes(r)));
@@ -91,6 +94,31 @@ describe('rule groups (#534)', () => {
       'src/ui/animate.ts',
     );
     expect(messages).toEqual([]);
+  });
+});
+
+describe('realtime config', () => {
+  it('enables every rule for real-time rules code, whole-number math included', async () => {
+    const all = RULE_NAMES.map((name) => `boardsmith/${name}`).sort();
+    expect(await enabledRules(configs.realtime, 'src/rules/game.ts')).toEqual(all);
+  });
+
+  it('leaves determinism and whole-number math off in src/ui, where drawing between steps needs fractions', async () => {
+    const off = [...ruleGroups.determinism, ...ruleGroups.wholeNumber].map((name) => `boardsmith/${name}`);
+    const all = RULE_NAMES.map((name) => `boardsmith/${name}`).sort();
+    expect(await enabledRules(configs.realtime, 'src/ui/Canvas.vue')).toEqual(all.filter((r) => !off.includes(r)));
+  });
+
+  it('reports a fraction and Math.random in a real-time game file through the real linter', () => {
+    const messages = new Linter().verify(
+      `export const game = { step: (state) => ({ x: state.x + 0.5, roll: Math.random() }) };`,
+      [
+        { files: ['**/*.ts'], languageOptions: { parser: tseslintParser, parserOptions: { ecmaVersion: 'latest', sourceType: 'module' } } },
+        ...configs.realtime,
+      ],
+      'src/rules/game.ts',
+    );
+    expect(messages.map((m) => m.ruleId).sort()).toEqual(['boardsmith/no-nondeterministic', 'boardsmith/whole-number-math']);
   });
 });
 
