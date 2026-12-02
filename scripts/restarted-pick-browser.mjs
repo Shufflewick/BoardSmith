@@ -9,8 +9,9 @@
  * host shows the whole road: a seat's page, a reload, and the same seat's
  * open action on the host.
  *
- * Served from `boardsmith init`'s table sample, with `play` taking two picks,
- * the first with an `onSelect` so the page sends it to the server on its own.
+ * Served from `boardsmith init`'s table sample, with `play` taking two picks
+ * and `draw` handing the seat `play` as a follow-up, which the server holds,
+ * so the page sends each of its picks to the server on its own.
  *
  * Runs under `boardsmith test --browser`, or by hand with
  * `node scripts/restarted-pick-browser.mjs`; a missing Chromium says to run
@@ -28,7 +29,6 @@ export function createPlayAction(): ActionDefinition {
     .chooseFrom('card', {
       prompt: 'Select a card to play',
       choices: (ctx) => [...ctx.player.hand.all(Card)],
-      onSelect: () => {},
     })
     .chooseFrom('times', { prompt: 'How many times?', choices: ['once', 'twice'] })
     .execute(({ card, times }, ctx) => {
@@ -39,9 +39,9 @@ export function createPlayAction(): ActionDefinition {
     });
 }
 
-// The sample's game registers this export by name. Offered beside \`play\`, so the panel lists \`play\` as a button rather than starting it as the only action.
+// The sample's game registers this export by name. Offered beside \`play\`, so the panel lists both as buttons rather than running a sole one.
 export function createDrawAction(): ActionDefinition {
-  return Action.create<TableFixtureGame>('draw').prompt('Draw').execute(() => ({ success: true }));
+  return Action.create<TableFixtureGame>('draw').prompt('Draw').execute(() => ({ success: true, followUp: { action: 'play' } }));
 }
 `;
 
@@ -64,10 +64,10 @@ const gameFrame = (page) => page.frameLocator('.dev-host__frame');
 const playOffered = (page) => gameFrame(page).locator('.action-btn[data-bs-action="play"]').waitFor({ timeout: 60_000 });
 const prompt = (frame) => frame.locator('.selection-prompt').first().innerText().catch(() => '');
 
-/** Open `play` and answer its first pick with the first card. */
+/** Answer the held `play`'s first pick with the first card, once the page asks it. */
 async function pickACard(page) {
   const frame = gameFrame(page);
-  await frame.locator('.action-btn[data-bs-action="play"]').click();
+  await waitUntil(() => prompt(frame), (text) => text.includes('Select a card to play'), 60_000);
   await frame.locator('.selection-input .choice-btn').first().click();
   return waitUntil(() => prompt(frame), (text) => text.includes('How many times?'), 10_000);
 }
@@ -78,13 +78,14 @@ await runBrowserRegression(
     const browser = await launch();
     try {
       await onFreshPage(browser, hostUrl, { viewport: { width: 1440, height: 900 } }, playOffered, async (page) => {
+        await gameFrame(page).locator('.action-btn[data-bs-action="draw"]').click();
         const first = await pickACard(page);
         await check('the first card pick reaches the second pick', async () => {
           assert(first.includes('How many times?'), `the panel shows ${JSON.stringify(first)}`);
         });
 
+        // The reloaded page starts the held `play` again at its first pick.
         await page.reload();
-        await playOffered(page);
         const again = await pickACard(page);
         await check('after a reload, picking a card again reaches the second pick instead of a refusal (#1556)', async () => {
           assert(again.includes('How many times?'), `the panel shows ${JSON.stringify(again)}`);

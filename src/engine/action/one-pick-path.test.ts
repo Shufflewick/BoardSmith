@@ -7,7 +7,7 @@
  * disagreed:
  *
  * - The step path resolved a pick with no earlier picks in view and never per
- *   item of a multiSelect, so `onSelect` and the pending action's args got the
+ *   item of a multiSelect, so `execute` and the pending action's args got the
  *   display text the client sent instead of the value it named.
  *
  * Every test here drives the real executor through the entry point named.
@@ -32,9 +32,8 @@ class Yard extends Game<Yard, Player> {
   }
 }
 
-/** What the picked selection's `onSelect` and the action's `execute` were handed. */
+/** What the action's `execute` was handed. */
 interface Log {
-  onSelect: unknown[];
   execute: unknown[];
 }
 
@@ -44,7 +43,7 @@ interface PickCase {
   build: (game: Yard, log: Log) => ActionDefinition;
   /** The picks as a client sends them, in order. */
   picks: (game: Yard) => Array<[string, unknown]>;
-  /** What the last pick means: the value `onSelect` and `execute` must receive. */
+  /** What the last pick means: the value `execute` must receive. */
   means: (game: Yard) => unknown;
 }
 
@@ -59,10 +58,7 @@ function chooseFromCase(log: Log, options: Record<string, unknown>, withEarlierP
   let builder = Action.create('take');
   if (withEarlierPick) builder = builder.chooseFrom('a', { choices: ['p', 'q'] });
   return builder
-    .chooseFrom('pick', {
-      ...(options as { choices: unknown[] }),
-      onSelect: (value: unknown) => { log.onSelect.push(value); },
-    })
+    .chooseFrom('pick', options as { choices: unknown[] })
     .execute((args) => { log.execute.push(args.pick); });
 }
 
@@ -121,11 +117,7 @@ const choiceCases: PickCase[] = [
   {
     name: 'a chooseElement submitted by element id',
     build: (game, log) => {
-      const options = {
-        elements: () => game.rocks.all(Stone),
-        onSelect: (value: unknown) => { log.onSelect.push(value); },
-      };
-      return Action.create('take').chooseElement('pick', options)
+      return Action.create('take').chooseElement('pick', { elements: () => game.rocks.all(Stone) })
         .execute((args) => { log.execute.push(args.pick); });
     },
     picks: (game) => [['pick', game.stone('slate').id]],
@@ -165,7 +157,6 @@ const multiCases: PickCase[] = [
         .chooseElements('pick', {
           elements: () => game.rocks.all(Stone),
           multiSelect: 2,
-          onSelect: (value: unknown) => { log.onSelect.push(value); },
         })
         .execute((args) => { log.execute.push(args.pick); }),
     picks: (game) => [['pick', [game.stone('flint').id, game.stone('slate').id]]],
@@ -193,7 +184,7 @@ const stepByStep: EntryPoint = (game, action, picks) => {
 
 function run(entry: EntryPoint, pickCase: PickCase) {
   const game = new Yard();
-  const log: Log = { onSelect: [], execute: [] };
+  const log: Log = { execute: [] };
   const action = pickCase.build(game, log);
   game.registerAction(action);
   const error = entry(game, action, pickCase.picks(game));
@@ -208,13 +199,13 @@ describe('every entry point resolves a pick the same way (#507)', () => {
       it.each(choiceCases.map((c) => [c.name, c] as const))('%s', (_name, pickCase) => {
         const { error, log, means } = run(entry, pickCase);
         expect(error).toBeUndefined();
-        expect(log).toEqual({ onSelect: [means], execute: [means] });
+        expect(log).toEqual({ execute: [means] });
       });
 
       it.each(multiCases.map((c) => [c.name, c] as const))('%s', (_name, pickCase) => {
         const { error, log, means } = run(entry, pickCase);
         expect(error).toBeUndefined();
-        expect(log).toEqual({ onSelect: [means], execute: [means] });
+        expect(log).toEqual({ execute: [means] });
       });
     });
   }
@@ -237,7 +228,7 @@ describe('every entry point resolves a pick the same way (#507)', () => {
 
   it('the step path stores the value a multiSelect named, not the labels sent, for the picks after it', () => {
     const game = new Yard();
-    const log: Log = { onSelect: [], execute: [] };
+    const log: Log = { execute: [] };
     const action = chooseFromCase(log, { choices: labelled, multiSelect: 2 });
     game.registerAction(action);
     const executor = game.getActionExecutor();

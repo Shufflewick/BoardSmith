@@ -190,13 +190,14 @@ describe('a choice fetch that answers after the action moved on (#856)', () => {
 });
 
 describe('a pick step that is still awaiting the server (#854)', () => {
+  // move, shift and board are follow-ups the server holds, so each of their picks is a step; draw is collected here.
   const pieces = [{ value: 'p1', display: 'Pawn 1' }, { value: 'p2', display: 'Pawn 2' }];
   const metadata: Record<string, EnrichedActionMetadata> = {
     move: {
       name: 'move',
       prompt: 'Move',
       selections: [
-        { name: 'piece', type: 'choice', prompt: 'Piece', hasOnSelect: true, choices: pieces },
+        { name: 'piece', type: 'choice', prompt: 'Piece', choices: pieces },
         { name: 'to', type: 'choice', prompt: 'To', choices: [{ value: 'a', display: 'A' }, { value: 'b', display: 'B' }] },
       ],
     },
@@ -204,7 +205,7 @@ describe('a pick step that is still awaiting the server (#854)', () => {
       name: 'shift',
       prompt: 'Shift',
       selections: [
-        { name: 'piece', type: 'choice', prompt: 'Piece', hasOnSelect: true, choices: pieces },
+        { name: 'piece', type: 'choice', prompt: 'Piece', choices: pieces },
         { name: 'bonus', type: 'choice', prompt: 'Bonus', optional: true, choices: [{ value: 'x', display: 'X' }, { value: 'y', display: 'Y' }] },
       ],
     },
@@ -221,7 +222,7 @@ describe('a pick step that is still awaiting the server (#854)', () => {
       prompt: 'Board',
       selections: [
         { name: 'ship', type: 'choice', prompt: 'Ship', choices: [{ value: 'dory', display: 'Dory' }, { value: 'skiff', display: 'Skiff' }] },
-        { name: 'crew', type: 'choice', prompt: 'Crew', hasOnSelect: true, choices: [{ value: 'ann', display: 'Ann' }, { value: 'bo', display: 'Bo' }] },
+        { name: 'crew', type: 'choice', prompt: 'Crew', choices: [{ value: 'ann', display: 'Ann' }, { value: 'bo', display: 'Bo' }] },
       ],
     },
   };
@@ -230,21 +231,28 @@ describe('a pick step that is still awaiting the server (#854)', () => {
     const steps = heldCalls<PickStepResponse>();
     const sendAction = vi.fn(async () => ({ success: true }));
     const cancelPendingAction = vi.fn(async () => {});
+    const heldFollowUp = ref<{ action: string } | undefined>(undefined);
     const controller = useActionController({
       sendAction,
-      availableActions: ref(['move', 'shift', 'draw', 'board']),
+      availableActions: ref(['draw']),
       actionMetadata: ref(metadata),
       isMyTurn: ref(true),
       pickStep: steps.fn,
       cancelPendingAction,
       autoFill: false,
+      heldFollowUp,
     });
-    return { controller, sendAction, steps, cancelPendingAction };
+    /** Start `action` as the follow-up the server holds for the seat, again after a cancel too. */
+    const startHeldAction = async (action: string) => {
+      heldFollowUp.value = { action };
+      await controller.resumeFollowUp();
+    };
+    return { controller, sendAction, steps, cancelPendingAction, startHeldAction };
   }
 
   async function cancelMidStepThenDraw(action: 'move', pick: string, value: string) {
     const t = controllerWithHeldSteps();
-    await t.controller.start(action);
+    await t.startHeldAction(action);
     const fill = t.controller.fill(pick, value);
     await flush();
     t.controller.cancel();
@@ -284,13 +292,14 @@ describe('a pick step that is still awaiting the server (#854)', () => {
     const pickStep = vi.fn(() => new Promise<PickStepResponse>((_, reject) => { fail = reject; }));
     const controller = useActionController({
       sendAction: vi.fn(async () => ({ success: true })),
-      availableActions: ref(['move']),
+      availableActions: ref([]),
       actionMetadata: ref(metadata),
       isMyTurn: ref(true),
       pickStep,
       autoFill: false,
+      heldFollowUp: ref({ action: 'move' }),
     });
-    await controller.start('move');
+    await controller.resumeFollowUp();
     const fill = controller.fill('piece', 'p1');
     controller.cancel();
     fail(new Error('connection lost'));
@@ -307,8 +316,8 @@ describe('a pick step that is still awaiting the server (#854)', () => {
   });
 
   it('a second fill while a step is out is refused, visibly, and sends nothing', async () => {
-    const { controller, steps } = controllerWithHeldSteps();
-    await controller.start('move');
+    const { controller, steps, startHeldAction } = controllerWithHeldSteps();
+    await startHeldAction('move');
     const first = controller.fill('piece', 'p1');
     const second = controller.fill('piece', 'p1');
     await flush();
@@ -323,8 +332,8 @@ describe('a pick step that is still awaiting the server (#854)', () => {
   });
 
   it('a skip while a step is out is refused, visibly', async () => {
-    const { controller, steps } = controllerWithHeldSteps();
-    await controller.start('shift');
+    const { controller, steps, startHeldAction } = controllerWithHeldSteps();
+    await startHeldAction('shift');
     const first = controller.fill('piece', 'p1');
     controller.skip('bonus');
     steps.reply(0, { success: true });
@@ -335,12 +344,14 @@ describe('a pick step that is still awaiting the server (#854)', () => {
   });
 
   it('a clear of an earlier pick while a later pick\'s step is out is refused, visibly, so the step cannot answer it against the old value (#1364)', async () => {
-    const { controller, steps } = controllerWithHeldSteps();
-    await controller.start('board');
-    await controller.fill('ship', 'dory');
+    const { controller, steps, startHeldAction } = controllerWithHeldSteps();
+    await startHeldAction('board');
+    const shipFill = controller.fill('ship', 'dory');
+    steps.reply(0, { success: true });
+    await shipFill;
     const crewFill = controller.fill('crew', 'ann');
     controller.clear('ship');
-    steps.reply(0, { success: true });
+    steps.reply(1, { success: true });
     await crewFill;
 
     expect(controller.currentArgs.value).toEqual({ ship: 'dory', crew: 'ann' });
@@ -348,11 +359,11 @@ describe('a pick step that is still awaiting the server (#854)', () => {
   });
 
   it('a new action can send its first pick while the cancelled action\'s step is still out', async () => {
-    const { controller, steps } = controllerWithHeldSteps();
-    await controller.start('move');
+    const { controller, steps, startHeldAction } = controllerWithHeldSteps();
+    await startHeldAction('move');
     void controller.fill('piece', 'p1');
     controller.cancel();
-    await controller.start('move');
+    await startHeldAction('move');
     void controller.fill('piece', 'p2');
     await flush();
 
@@ -361,7 +372,7 @@ describe('a pick step that is still awaiting the server (#854)', () => {
 });
 
 describe("a follow-up's first fetch that answers after the follow-up was cancelled", () => {
-  it('does not send a pick step for the action current by then', async () => {
+  it('neither answers nor sends a pick of the action current by then', async () => {
     const targets = [{ value: 'a', display: 'A' }, { value: 'b', display: 'B' }];
     const chase: EnrichedActionMetadata = {
       name: 'chase',
@@ -373,7 +384,7 @@ describe("a follow-up's first fetch that answers after the follow-up was cancell
       draw: {
         name: 'draw',
         prompt: 'Draw',
-        selections: [{ name: 'target', type: 'choice', prompt: 'Target', hasOnSelect: true, choices: targets }],
+        selections: [{ name: 'target', type: 'choice', prompt: 'Target', choices: targets }],
       },
     };
     const fetches = heldCalls<ChoicesReply>();
@@ -397,16 +408,13 @@ describe("a follow-up's first fetch that answers after the follow-up was cancell
     await flush();
     fetches.reply(1, { success: true, choices: targets });
     await flush();
-    const fill = controller.fill('target', 'a');
-    await flush();
-    steps.reply(0, { success: true });
-    await fill;
     // chase's own fetch, answered last: it offers one target, which would auto-fill.
     fetches.reply(0, { success: true, choices: [targets[0]] });
     await flush();
 
     expect(controller.currentAction.value).toBe('draw');
-    expect(steps.fn).toHaveBeenCalledTimes(1);
+    expect(controller.currentArgs.value).toEqual({});
+    expect(steps.fn).not.toHaveBeenCalled();
   });
 });
 

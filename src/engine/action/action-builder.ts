@@ -18,7 +18,6 @@ import type {
   MultiSelectConfig,
   OrderedListConfig,
   ConditionConfig,
-  OnSelectContext,
   AutoFillRule,
 } from './types.js';
 import { DEFAULT_TEXT_MAX_LENGTH } from './types.js';
@@ -171,8 +170,8 @@ function assertBindsOneValue(
  *
  * `T` is the type of one entry in `choices`; every callback after `choices`
  * receives `ChoiceValue<T>`, the value the engine delivers: a `{ value, label? }`
- * choice's `value`, and any other choice itself (#509). `validate` and
- * `onSelect` judge the whole pick, so they receive `V`: the array, for a
+ * choice's `value`, and any other choice itself (#509). `validate`
+ * judges the whole pick, so it receives `V`: the array, for a
  * `multiSelect` or `orderedList` (#627). `O` is the declared `optional`.
  */
 type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, V = ChoiceValue<T>> = AutoFillRule & {
@@ -221,10 +220,6 @@ type ChooseFromOptions<G extends Game, A extends Record<string, unknown>, T, O, 
    * `multiSelect`.
    */
   orderedList?: CountOption<G, A, OrderedListConfig>;
-  /** Called after this step is resolved. Receives the resolved value and a restricted context. */
-  onSelect?: (value: V, context: OnSelectContext) => void;
-  /** Called if the action is cancelled after onSelect fired but before execute(). */
-  onCancel?: (context: OnSelectContext) => void;
 };
 
 /** A count bound: "up to N", a `{ min, max }` config, or a function of the context returning either. */
@@ -277,10 +272,6 @@ type ChooseElementOptions<G extends Game, A extends Record<string, unknown>, T e
    * choice from the dependency leads to valid choices for this selection.
    */
   dependsOn?: string;
-  /** Called after this step is resolved. Receives the resolved value and a restricted context. */
-  onSelect?: (value: T, context: OnSelectContext) => void;
-  /** Called if the action is cancelled after onSelect fired but before execute(). */
-  onCancel?: (context: OnSelectContext) => void;
 };
 
 /**
@@ -836,8 +827,6 @@ export class Action<
       prepare: options.prepare,
       disabled: options.disabled,
       unavailable: options.unavailable,
-      onSelect: options.onSelect,
-      onCancel: options.onCancel,
     } as ChoiceSelection<ChoiceValue<T>>;
     this.definition.selections.push(selection as Selection);
     return this as Action<G, AddArg<A, K, ChoiceValue<T> | ChoiceValue<T>[], O>>;
@@ -930,8 +919,6 @@ export class Action<
       prepare: options.prepare,
       disabled: options.disabled,
       unavailable: options.unavailable,
-      onSelect: options.onSelect,
-      onCancel: options.onCancel,
     } as ElementSelection<T>;
     this.definition.selections.push(selection as Selection);
     return this as Action<G, AddArg<A, K, T, O>>;
@@ -1004,10 +991,6 @@ export class Action<
        * dependent selection and sent to the client as a map.
        */
       dependsOn?: string;
-      /** Called after this step is resolved. Receives the resolved value and a restricted context. */
-      onSelect?: (value: T[], context: OnSelectContext) => void;
-      /** Called if the action is cancelled after onSelect fired but before execute(). */
-      onCancel?: (context: OnSelectContext) => void;
     }
   ): Action<G, AddArg<A, K, T[], O>> {
     this.refuseIfFinished('chooseElements');
@@ -1029,8 +1012,6 @@ export class Action<
       prepare: options.prepare,
       disabled: options.disabled,
       unavailable: options.unavailable,
-      onSelect: options.onSelect as ElementsSelection<T>['onSelect'],
-      onCancel: options.onCancel,
     } as ElementsSelection<T>;
     this.definition.selections.push(selection as Selection);
     return this as Action<G, AddArg<A, K, T[], O>>;
@@ -1118,10 +1099,6 @@ export class Action<
       subject?: SubjectType<string, C>;
       optional?: O;
       validate?: (value: string, args: A, context: ActionContext<G, A>) => boolean | string;
-      /** Called after this step is resolved. Receives the resolved value and a restricted context. */
-      onSelect?: (value: string, context: OnSelectContext) => void;
-      /** Called if the action is cancelled after onSelect fired but before execute(). */
-      onCancel?: (context: OnSelectContext) => void;
     } = {}
   ): Action<G, AddArg<A, K, string, O>> {
     this.refuseIfFinished('enterText');
@@ -1149,8 +1126,6 @@ export class Action<
       subject: options.subject,
       optional: options.optional,
       validate: options.validate,
-      onSelect: options.onSelect,
-      onCancel: options.onCancel,
     } as TextSelection;
     this.definition.selections.push(selection);
     return this as Action<G, AddArg<A, K, string, O>>;
@@ -1218,10 +1193,6 @@ export class Action<
       display?: (value: number) => string;
       optional?: O;
       validate?: (value: number, args: A, context: ActionContext<G, A>) => boolean | string;
-      /** Called after this step is resolved. Receives the resolved value and a restricted context. */
-      onSelect?: (value: number, context: OnSelectContext) => void;
-      /** Called if the action is cancelled after onSelect fired but before execute(). */
-      onCancel?: (context: OnSelectContext) => void;
     } = {}
   ): Action<G, AddArg<A, K, number, O>> {
     this.refuseIfFinished('enterNumber');
@@ -1244,8 +1215,6 @@ export class Action<
       display: options.display,
       optional: options.optional,
       validate: options.validate,
-      onSelect: options.onSelect,
-      onCancel: options.onCancel,
     } as NumberSelection;
     this.definition.selections.push(selection);
     return this as Action<G, AddArg<A, K, number, O>>;

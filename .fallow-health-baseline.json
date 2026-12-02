@@ -234,15 +234,12 @@
         "count": 1
       },
       "complexity_moderate": {
-        "count": 5
+        "count": 3
       }
     },
     "src/engine/element/action-metadata.ts": {
-      "complexity_high": {
-        "count": 1
-      },
       "complexity_moderate": {
-        "count": 1
+        "count": 2
       }
     },
     "src/engine/element/element-collection.ts": {
@@ -617,8 +614,8 @@
     "src/ui/components/auto-ui/auto-ui-helpers.ts:high impact",
     "src/sim/policies.ts:complexity",
     "src/cli/dev-host/multiplayer-host.ts:complexity",
-    "src/ui/components/auto-ui/ActionPanel.vue:complexity",
     "src/bot/mcts-bot.ts:complexity",
+    "src/ui/components/auto-ui/ActionPanel.vue:complexity",
     "src/sim/report.ts:high impact",
     "src/engine/element/game-element.ts:circular dependency",
     "src/engine/element/seat-placeholders.ts:high impact",

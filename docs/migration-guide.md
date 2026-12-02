@@ -1,8 +1,14 @@
 # Migration Guide
 
+## Pick hooks (`onSelect`, `onCancel`) are removed (#1880)
+
+- `chooseFrom`, `chooseElement`, `chooseElements`, `enterText` and `enterNumber` no longer take `onSelect` or `onCancel`, and `OnSelectContext` is no longer exported. A pick changes nothing in the game: do the work in the action's `execute`, which receives every pick, and play an animation from there.
+- `PendingActionState` has no `onSelectFired` or `branchesBeforePicks`, and the persisted pending state is the plain `PendingActionState` (`SerializedPendingActionState` is gone).
+- A pick's metadata has no `hasOnSelect`. The UI takes a pick to the server step by step only for a follow-up the server holds.
+
 ## Repeating selections (`repeat`, `repeatUntil`, `onEach`) are removed (#1878)
 
-- `chooseFrom`, `chooseElement` and `chooseElements` no longer take `repeat` or `repeatUntil`. Ask for the whole answer at once with `multiSelect`, `orderedList` or `chooseElements`, or make each pick its own action (a `followUp` chain). Work that ran in `onEach` goes in `onSelect` or `execute`.
+- `chooseFrom`, `chooseElement` and `chooseElements` no longer take `repeat` or `repeatUntil`. Ask for the whole answer at once with `multiSelect`, `orderedList` or `chooseElements`, or make each pick its own action (a `followUp` chain). Work that ran in `onEach` goes in `execute`.
 - `RepeatConfig` and `RepeatingSelectionState` are no longer exported, and `PendingActionState` has no `repeating` field.
 - `useActionController` has no `repeatingState`, a pick's metadata has no `repeat`, and a selection step's result has no `done`, `nextChoices` or `warnings`.
 - The lint rule `cost-in-oneach` is gone.

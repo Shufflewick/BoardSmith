@@ -17,12 +17,7 @@ class TwoStepGame extends Game<TwoStepGame, Player> {
 
     this.registerAction(
       Action.create('pick')
-        .chooseFrom('color', {
-          choices: ['red', 'blue', 'green'],
-          onSelect: (value, ctx) => {
-            ctx.animate('color-picked', { color: value });
-          },
-        })
+        .chooseFrom('color', { choices: ['red', 'blue', 'green'] })
         .chooseFrom('size', { choices: ['S', 'M', 'L'] })
         .execute(() => {})
     );
@@ -49,12 +44,7 @@ class EquipGame extends Game<EquipGame, Player> {
 
     this.registerAction(
       Action.create('reEquip')
-        .chooseFrom('unit', {
-          choices: ['warrior', 'archer'],
-          onSelect: (value, ctx) => {
-            ctx.animate('equip-start', { unit: value });
-          },
-        })
+        .chooseFrom('unit', { choices: ['warrior', 'archer'] })
         .chooseElement('equipment', {
           elementClass: Equipment,
           filter: (element) => (element as Equipment).slot === 'weapon',
@@ -160,17 +150,6 @@ function createManager() {
 }
 
 describe('PendingActionManager', () => {
-  it('leaves animation events from onSelect in the seat view the caller builds', async () => {
-    const { manager, runner } = createManager();
-
-    const result = await manager.processSelectionStep(1, 'color', 'red', 'pick');
-
-    expect(result.success).toBe(true);
-    const events = runner.getPlayerView(1).state.animationEvents;
-    expect(events).toHaveLength(1);
-    expect(events![0].type).toBe('color-picked');
-  });
-
   it('builds no seat view during a pick step: the caller builds every view once (#813)', async () => {
     const { manager, runner } = createManager();
     const views = vi.spyOn(runner, 'getPlayerView');
@@ -182,10 +161,10 @@ describe('PendingActionManager', () => {
     expect(views).not.toHaveBeenCalled();
   });
 
-  it('processes chooseElement step after chooseFrom with onSelect (element ID resolution)', async () => {
+  it('processes chooseElement step after chooseFrom (element ID resolution)', async () => {
     const { manager, game } = createEquipManager();
 
-    // Step 1: chooseFrom with onSelect — routes through server
+    // Step 1: chooseFrom
     const step1 = await manager.processSelectionStep(1, 'unit', 'warrior', 'reEquip');
     expect(step1.success).toBe(true);
     expect(step1.actionComplete).toBe(false);
@@ -261,7 +240,7 @@ describe('PendingActionManager', () => {
   it('returns followUp when action execute returns one through processSelectionStep', async () => {
     const { manager, game } = createEquipManager();
 
-    // Step 1: chooseFrom with onSelect
+    // Step 1: chooseFrom
     await manager.processSelectionStep(1, 'unit', 'warrior', 'reEquip');
 
     // Step 2: completes the action — execute returns a followUp

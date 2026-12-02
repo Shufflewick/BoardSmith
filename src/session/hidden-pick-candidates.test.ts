@@ -19,7 +19,7 @@ import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { succeeded } from './op-result.test-helper.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
 
-/** The game callbacks a blind chooseFrom ran, so a refused pick can show none did. */
+/** The `execute` calls a blind chooseFrom ran, so a refused pick can show none did. */
 const ran: string[] = [];
 
 class BlindGame extends Game<BlindGame, Player> {
@@ -43,7 +43,7 @@ class BlindGame extends Game<BlindGame, Player> {
         .chooseElement<'card', Card>('card', { elements: theirs })
         .execute(({ card }) => take(card)),
       Action.create<BlindGame>('draw')
-        .chooseFrom<'card', Card>('card', { choices: theirs, onSelect: () => { ran.push('onSelect'); } })
+        .chooseFrom<'card', Card>('card', { choices: theirs })
         .execute(({ card }) => {
           ran.push('execute');
           return take(card);
@@ -63,11 +63,6 @@ class BlindGame extends Game<BlindGame, Player> {
           for (const card of cards) take(card);
           return { success: true };
         }),
-      // A blind pick, then a question that reads it.
-      Action.create<BlindGame>('stealAndSay')
-        .chooseElement<'card', Card>('card', { elements: theirs, onSelect: (card) => take(card) })
-        .chooseFrom('where', { choices: ({ args }) => [(args.card as Card).name] })
-        .execute(() => ({ success: true })),
       Action.create<BlindGame>('stealNowhere')
         .chooseElement<'card', Card>('card', { elements: theirs })
         .chooseFrom('where', { choices: () => [] as string[] })
@@ -78,7 +73,7 @@ class BlindGame extends Game<BlindGame, Player> {
         maxIterations: 10,
         do: eachPlayer({
           do: actionStep({
-            actions: ['steal', 'draw', 'drawTwo', 'stealFirst', 'stealTwo', 'stealAndSay', 'stealNowhere'],
+            actions: ['steal', 'draw', 'drawTwo', 'stealFirst', 'stealTwo', 'stealNowhere'],
           }),
         }),
       }),
@@ -240,25 +235,6 @@ describe('pick candidates the seat cannot see (#715)', () => {
     expect(res.success).toBe(false);
     expect(JSON.stringify(res)).not.toMatch(/\bAS\b|\bKH\b/);
     expect((res as { error: string }).error).toContain('card = a hidden Card');
-  });
-
-  it("answers a later step from the pick the pending action holds, not the placeholder the client sends", async () => {
-    const start = await started();
-    const [aceId, kingId] = boardIdsOfHand2(start);
-    const step = succeeded(await executeOp(definition, options, start.snapshot, null, {
-      type: 'selectionStep', player: 1, selectionName: 'card', value: aceId!, actionName: 'stealAndSay',
-      boundaryKey: boundaryKeyOf(start.snapshot),
-    }));
-    // The ace is in seat 1's hand now, where seat 1 sees it, so its placeholder names nothing; the king was reissued with its pile.
-    const [left] = boardIdsOfHand2(step);
-    expect(left).toBeLessThan(0);
-    expect([aceId, kingId]).not.toContain(left);
-
-    const res = succeeded(await executeOp(definition, options, step.snapshot, step.pendingState ?? null, {
-      type: 'resolveChoices', actionName: 'stealAndSay', selectionName: 'where', player: 1, args: { card: aceId! },
-    }));
-
-    expect(res.choices?.map((c) => c.value)).toEqual(['AS']);
   });
 });
 

@@ -21,25 +21,19 @@ class DockGame extends Game<DockGame, Player> {
       (ctx.game as DockGame).sailed.push({ ...args });
       return { success: true };
     };
-    // The step comes after the pick cleared: a plain pick, then one with onSelect.
-    this.registerAction(
-      Action.create<DockGame>('crewUp')
-        .chooseFrom('ship', { choices: ['dory', 'skiff'] })
-        .chooseFrom('crew', { choices: (ctx) => crewFor(ctx.args.ship), onSelect: () => {} })
-        .chooseFrom('port', { choices: ['north', 'south'] })
-        .execute(sail),
-    );
-    // The step is the pick cleared: one with onSelect, then a plain pick (#1365 review F2).
-    this.registerAction(
+    // A held follow-up, so the server takes each of its picks as a step.
+    this.registerActions(
       Action.create<DockGame>('launch')
-        .chooseFrom('ship', { choices: ['dory', 'skiff'], onSelect: () => {} })
+        .condition({ 'only as a follow-up': () => false })
+        .chooseFrom('ship', { choices: ['dory', 'skiff'] })
         .chooseFrom('crew', { choices: (ctx) => crewFor(ctx.args.ship) })
         .chooseFrom('port', { choices: ['north', 'south'] })
         .execute(sail),
+      Action.create<DockGame>('dock').execute(() => ({ success: true, followUp: { action: 'launch' } })),
     );
     this.setFlow({
       root: actionStep({
-        actions: ['crewUp', 'launch'],
+        actions: ['dock'],
         player: (ctx) => ctx.game.getPlayer(1)!,
         repeatUntil: () => false,
         maxMoves: 20,
@@ -56,10 +50,12 @@ afterEach(() => {
 const HELD = 'The server already holds this answer, so it cannot be cleared now. Cancel the action to start it again.';
 
 describe('clearing an earlier pick after a pick step finished (#1372)', () => {
-  it.each(['crewUp', 'launch'])('%s: is refused, so the server never holds an answer given against a cleared one', async (action) => {
+  it('is refused, so the server never holds an answer given against a cleared one', async () => {
     const { session, wiring } = await mountLiveSeat(DockGame, 'bs1372', mounted, { withPickStep: true });
     const { controller } = wiring;
-    await controller.start(action);
+    await controller.execute('dock');
+    await settle();
+    expect(controller.currentAction.value).toBe('launch');
     await controller.fill('ship', 'dory');
     await settle();
     await controller.fill('crew', 'ann');

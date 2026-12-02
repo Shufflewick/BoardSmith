@@ -31,12 +31,11 @@ afterEach(() => {
   devMode.override = null;
 });
 
-function start<G extends Game>(GameClass: new (options: GameOptions) => G, playerCount = 2, checkpoints = true): GameRunner<G> {
+function start<G extends Game>(GameClass: new (options: GameOptions) => G, playerCount = 2): GameRunner<G> {
   const runner = new GameRunner<G>({
     GameClass,
     gameType: 'bs631',
     gameOptions: { playerCount, seed: 'bs631' },
-    checkpoints: { enabled: checkpoints },
   });
   runner.start();
   return runner;
@@ -63,20 +62,9 @@ class ProbeGame extends Game<ProbeGame, Player> {
     );
     this.registerAction(
       Action.create<ProbeGame>('act')
-        .chooseFrom('x', { choices: [1, 2], onSelect: probe('onSelect'), onCancel: probe('onCancel') })
+        .chooseFrom('x', { choices: [1, 2] })
         .chooseFrom('z', { choices: [1, 2] })
         .execute(probe('execute')),
-    );
-    this.registerAction(
-      Action.create<ProbeGame>('risky')
-        .chooseFrom('a', { choices: [1], onSelect: () => {}, onCancel: probe('onCancel') })
-        .chooseFrom('b', {
-          choices: [1],
-          onSelect: () => {
-            throw new Error('refused');
-          },
-        })
-        .execute(() => ({ success: true })),
     );
     this.registerAction(
       Action.create<ProbeGame>('end').execute((_args, ctx) => {
@@ -95,7 +83,7 @@ class ProbeGame extends Game<ProbeGame, Player> {
             loop({
               while: (ctx) => !(ctx.game as ProbeGame).ended,
               maxIterations: 20,
-              do: actionStep({ actions: ['act', 'risky', 'end'], player: (ctx) => ctx.game.getPlayer(1)! }),
+              do: actionStep({ actions: ['act', 'end'], player: (ctx) => ctx.game.getPlayer(1)! }),
             }),
           ),
         }),
@@ -251,22 +239,10 @@ describe('every change to the game is seen by the next question', () => {
     expect(destinations(game, 1, pawn)).toEqual([2]);
   });
 
-  it('an attribute written by a pick\'s onSelect', async () => {
-    devMode.override = false;
-    const runner = start(DuelGame);
-    const game = runner.game;
-    expect(movable(game, 2)).toContain('p2-6');
-    const picks = new PendingActionManager(runner);
-    picks.startPendingAction('stun', 1);
-    expect((await picks.processSelectionStep(1, 'target', game.first(Pawn, 'p2-6')!)).success).toBe(true);
-    expect(movable(game, 2)).not.toContain('p2-6');
-  });
-
   it('game code that changes the game sees its own change when it asks again', async () => {
     devMode.override = false;
     const runner = start(ProbeGame, 1);
     const game = runner.game;
-    const act = game.getAction('act')!;
 
     // One submission, then pick by pick, then a cancelled pick.
     expect(runner.performAction('act', 1, { x: 1, z: 1 }).success).toBe(true);
@@ -274,38 +250,21 @@ describe('every change to the game is seen by the next question', () => {
     picks.startPendingAction('act', 1);
     await picks.processSelectionStep(1, 'x', 1);
     await picks.processSelectionStep(1, 'z', 2);
-    const cancelled = picks.startPendingAction('act', 1).pendingState!;
+    picks.startPendingAction('act', 1);
     await picks.processSelectionStep(1, 'x', 2);
-    game.getActionExecutor().fireOnCancelCallbacks(act, cancelled);
-    // A later move checkpoints the cancel, so the rollback below keeps it.
+    picks.cancelPendingAction(1);
     expect(runner.performAction('act', 1, { x: 1, z: 1 }).success).toBe(true);
-    // An onSelect that throws: the action is rolled back, its probes with it (#1142).
-    expect(runner.performAction('risky', 1, { a: 1, b: 1 }).success).toBe(false);
     expect(runner.performAction('end', 1, {}).success).toBe(true);
 
     expect(game.probes).toEqual([
       'setup:true',
       'onEnterPhase:true',
       'flow execute:true',
-      'onSelect:true',
       'execute:true',
-      'onSelect:true',
       'execute:true',
-      'onSelect:true',
-      'onCancel:true',
-      'onSelect:true',
       'execute:true',
       'onExitPhase:true',
     ]);
-  });
-
-  it("an onCancel run while a throwing onSelect aborts sees its own change, where nothing rolls it back", () => {
-    devMode.override = false;
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const runner = start(ProbeGame, 1, false);
-    expect(runner.performAction('risky', 1, { a: 1, b: 1 }).success).toBe(false);
-    log.mockRestore();
-    expect(runner.game.probes.at(-1)).toBe('onCancel:true');
   });
 
   it('an action run outside the flow', () => {
@@ -314,7 +273,7 @@ describe('every change to the game is seen by the next question', () => {
     const game = runner.game;
     const level = game.peek();
     game.getActionExecutor().executeAction(game.getAction('act')!, game.getPlayer(1)!, { x: 1, z: 1 });
-    expect(game.peek()).toBe(level + 2);
+    expect(game.peek()).toBe(level + 1);
   });
 
   it('an element moved by code outside the game', () => {

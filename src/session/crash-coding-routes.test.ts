@@ -1,7 +1,7 @@
 /**
  * A crash in the rules and a flow halt are coded ENGINE_ERROR on every route an action can take:
  * a single-step action, a whole submission, a pick-by-pick pending action and its completion
- * (#1141, #1142, #1143). A throwing onSelect leaves the game as it was before the action (#1142).
+ * (#1141, #1142, #1143).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Piece, Space, Action, actionStep, execute, loop, sequence, type GameOptions } from '../engine/index.js';
@@ -33,13 +33,13 @@ class CrashGame extends Game<CrashGame, Player> {
       Action.create('crash').chooseFrom('x', { choices: ['a'] }).execute(crash),
       Action.create('halt').chooseFrom('x', { choices: ['a'] }).execute(() => { this.haltAfter = true; }),
       Action.create('moveThenThrow')
-        .chooseFrom('first', { choices: ['a'], onSelect: () => move('one') })
-        .chooseFrom('second', { choices: ['b'], onSelect: () => { move('two'); crash(); } })
-        .execute(() => {}),
-      Action.create('throwFirst')
-        .chooseFrom('first', { choices: ['a'], onSelect: crash })
+        .chooseFrom('first', { choices: ['a'] })
         .chooseFrom('second', { choices: ['b'] })
-        .execute(() => {}),
+        .execute(() => {
+          move('one');
+          move('two');
+          crash();
+        }),
       Action.create('refuse').chooseFrom('x', { choices: ['a'] }).execute(() => ({ success: false, error: 'Not today.' })),
       Action.create('mark').execute(() => ({ success: true, data: { marked: 7 } })),
       Action.create('again')
@@ -50,7 +50,7 @@ class CrashGame extends Game<CrashGame, Player> {
       root: loop({
         maxIterations: 5,
         do: sequence(
-          actionStep({ player: (ctx) => ctx.game.getPlayer(1)!, actions: ['crash', 'halt', 'moveThenThrow', 'throwFirst', 'mark', 'again', 'refuse'] }),
+          actionStep({ player: (ctx) => ctx.game.getPlayer(1)!, actions: ['crash', 'halt', 'moveThenThrow', 'mark', 'again', 'refuse'] }),
           execute((ctx) => { if ((ctx.game as CrashGame).haltAfter) crash(); }),
         ),
       }),
@@ -84,17 +84,6 @@ describe('crash and halt coding across routes', () => {
     }
   });
 
-  it('codes a crash in a pending pick as a rules error, not a bad pick (#1142)', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { manager } = setup();
-    expect((await manager.processSelectionStep(1, 'first', 'a', 'moveThenThrow')).success).toBe(true);
-    const regular = await manager.processSelectionStep(1, 'second', 'b');
-    expect(regular).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
-
-    const initial = await setup().manager.processSelectionStep(1, 'second', 'b', 'throwFirst', { first: 'a' });
-    expect(initial).toMatchObject({ success: false, errorCode: ErrorCode.ENGINE_ERROR });
-  });
-
   it('codes each way a pending pick fails (#1169)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const sessionRoute = async (picks: Array<[string, unknown]>, action?: string) => {
@@ -114,7 +103,7 @@ describe('crash and halt coding across routes', () => {
     }
   });
 
-  it('leaves the game as it was when an onSelect changes it and then throws (#1142)', () => {
+  it('leaves the game as it was when execute changes it and then throws (#1142)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { runner, game } = setup();
     const result = runner.performAction('moveThenThrow', 1, { first: 'a', second: 'b' });

@@ -2134,7 +2134,7 @@ describe("#1015: a crash before execute is coded rules-error too", () => {
   });
 
   it("rolls back what an earlier pick changed when a later pick's validate crashes", async () => {
-    // A world selection has no onSelect, so the earlier pick's validate is what writes.
+    // The earlier pick's validate is what writes.
     const writeThenCrash = worldAction<WorldFixtureGame>("writeThenCrash")
       .needs(() => [ROOM_ONE])
       .chooseFrom("first", {

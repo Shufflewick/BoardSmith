@@ -11,16 +11,15 @@
  *
  * That boundary is where the fix was initially incomplete. `execute()` returns
  * its `ControllerActionResult` verbatim, so single-step actions looked fine. A pick-driven
- * action (an `onSelect` selection) completes INSIDE `fill()`,
+ * action (a held follow-up) completes INSIDE `fill()`,
  * usually from an ActionPanel click no board code called, so there is no caller
  * to return to: the controller has to publish the result, and it did not. The
  * board got `undefined` with the action point already spent — the original
  * BUG-017 symptom, one layer above where the report looked.
  *
  * Nothing here is a stub. `actionMetadata` is the engine's own metadata as it
- * arrives in the player view (which is where `hasOnSelect` — the flag that routes
- * `fill()` through `pickStep` at all — comes from); a hand-written metadata
- * object would decide the routing the test exists to exercise.
+ * arrives in the player view, and the follow-up arrives in the action's reply
+ * as a host sends it.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -33,7 +32,6 @@ import {
   loop,
   type GameOptions,
 } from '../../engine/index.js';
-import type { OnSelectContext } from '../../engine/action/index.js';
 import { executeOp, type GameDefinitionLike, type OpResultFor } from '../../session/stateless-ops.js';
 import { boundaryKeyOf } from '../../session/testing/boundary-stamp.js';
 import { shapeResult } from '../../cli/dev-host/bridge.js';
@@ -51,8 +49,8 @@ async function flush(n = 6): Promise<void> {
 }
 
 /**
- * Two ways to reach the same `execute()`: no selections, and an `onSelect`
- * selection (server-routed per step).
+ * Two ways to reach an `execute()`: no selections, and a held follow-up
+ * (server-routed per step). `chart` is refused for a sector it does not offer.
  */
 class ReportingGame extends Game<ReportingGame, Player> {
   constructor(options: GameOptions) {
@@ -67,16 +65,19 @@ class ReportingGame extends Game<ReportingGame, Player> {
     );
 
     this.registerAction(
+      Action.create('survey').execute(() => ({ success: true, followUp: { action: 'scout' } }))
+    );
+
+    this.registerAction(
+      Action.create('chart')
+        .chooseFrom('sector', { choices: ['a1', 'b2', 'c3'] })
+        .execute(() => ({ success: true }))
+    );
+
+    this.registerAction(
       Action.create('scout')
-        .chooseFrom('sector', {
-          choices: ['a1', 'b2', 'c3'],
-          // An onSelect callback is what makes the engine mark the selection
-          // `hasOnSelect`, which is what routes fill() through the server per
-          // step. Its body is irrelevant here — its presence is the fixture.
-          onSelect: (value: string, context: OnSelectContext) => {
-            context.animate('scouted', { sector: value });
-          },
-        })
+        .condition({ 'only as a follow-up': () => false })
+        .chooseFrom('sector', { choices: ['a1', 'b2', 'c3'] })
         .execute((args: Record<string, unknown>) => ({
           success: true,
           data: { report: `scouted ${args.sector as string}` },
@@ -89,7 +90,7 @@ class ReportingGame extends Game<ReportingGame, Player> {
         root: loop({
           maxIterations: 1000,
           do: actionStep({
-            actions: ['viewMap', 'scout'],
+            actions: ['viewMap', 'survey', 'chart'],
             player: (ctx) => ctx.game.getPlayer(1)!,
             repeatUntil: () => false,
           }),
@@ -231,19 +232,18 @@ describe('BUG-017 — an action result reaches the board on every transport', ()
     });
   });
 
-  it('onSelect-routed: fill() completes the action and publishes its data', async () => {
+  it('held follow-up: fill() completes the action and publishes its data', async () => {
     const host = createHost();
     await host.start();
     const controller = createController(host);
     await flush();
 
-    await controller.start('scout');
+    await controller.execute('survey', {});
     await flush();
 
-    // Proof the routing under test is the server one: the engine only sets
-    // hasOnSelect for a selection with an onSelect callback, and that flag is
-    // what sends fill() through pickStep instead of collecting locally.
-    expect(host.actionMetadata.value?.scout?.selections?.[0]?.hasOnSelect).toBe(true);
+    // Proof the routing under test is the server one: the follow-up is held on the server.
+    expect(controller.currentAction.value).toBe('scout');
+    expect(controller.pendingOnServer.value).toBe(true);
 
     const filled = await controller.fill('sector', 'b2');
     expect(filled).toEqual({ valid: true });
@@ -283,9 +283,9 @@ describe('BUG-017 — an action result reaches the board on every transport', ()
     await controller.execute('viewMap', {});
     expect(controller.lastActionResult.value?.result.success).toBe(true);
 
-    const failed = await controller.execute('scout', { sector: 'nowhere' });
+    const failed = await controller.execute('chart', { sector: 'nowhere' });
     expect(failed.success).toBe(false);
-    expect(controller.lastActionResult.value?.action).toBe('scout');
+    expect(controller.lastActionResult.value?.action).toBe('chart');
     expect(controller.lastActionResult.value?.result.success).toBe(false);
     expect(controller.lastActionResult.value?.result.data).toBeUndefined();
   });

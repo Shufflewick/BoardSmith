@@ -61,12 +61,11 @@ class MapGame extends Game<MapGame, Rebel> {
         .seatUndoable()
         .chooseElement<'merc', Merc>('merc', { elementClass: Merc })
         .execute(({ merc }) => merc.remove()),
-      // Moves the MERC as it is picked.
       Action.create<MapGame>('advance')
         .seatUndoable()
-        .chooseElement<'merc', Merc>('merc', { elementClass: Merc, onSelect: (merc) => merc.putInto(this.first(Squad, 'bravo')!) })
+        .chooseElement<'merc', Merc>('merc', { elementClass: Merc })
         .chooseFrom('side', { choices: ['left', 'right'] })
-        .execute(() => {}),
+        .execute(({ merc }) => merc.putInto(this.first(Squad, 'bravo')!)),
       Action.create<MapGame>('reinforce')
         .chooseElement<'squad', Squad>('squad', { elementClass: Squad })
         .chooseElement<'merc', Merc>('merc', { elementClass: Merc })
@@ -194,7 +193,7 @@ describe("a seat's undo of its own shared-board action (#1787)", () => {
     expect(merc(r, 'cal').target).toBe(merc(r, 'bob'));
   });
 
-  it('takes back what the picks of the action moved', async () => {
+  it('takes back an action taken pick by pick', async () => {
     const r = runner();
     const picks = new PendingActionManager(r);
     succeeded(await picks.processSelectionStep(1, 'merc', merc(r, 'ann').id, 'advance'));

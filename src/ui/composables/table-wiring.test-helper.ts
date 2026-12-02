@@ -133,8 +133,8 @@ interface LiveSeat<G extends Game> {
  * Seat 1 of a new two-player table, wired with auto mode off and its state
  * re-read as soon as each of its actions is applied. The wrapper is pushed onto
  * `mounted` for the test's `afterEach` to unmount. Pass `withPickStep` for a
- * game whose picks travel through the selection-step transport (a repeating
- * pick, a pick with `onSelect`).
+ * game whose picks travel through the selection-step transport (a follow-up
+ * the server holds).
  */
 export async function mountLiveSeat<G extends Game>(
   GameClass: GameClass<G>,

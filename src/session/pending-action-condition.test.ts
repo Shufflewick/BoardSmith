@@ -10,10 +10,8 @@
  * The rule (GameRunner.refusalToPick): before each step of a pending action the
  * condition is evaluated against the game as it stands. At the first step it
  * must hold. At a later step the action is refused only when the condition
- * held right after the seat's own previous pick and does not hold now: only
- * then is it certain that something other than the action's own picks took it
- * away. An action whose own picks (an `onSelect`) end its condition
- * still completes, and a held follow-up is never gated by its condition.
+ * held right after the seat's own previous pick and does not hold now, and a
+ * held follow-up is never gated by its condition.
  *
  * Each case is driven through all three pending-action paths: the pick-by-pick
  * PendingActionManager on a runner, the live session host (`SnapshotSessionHost`,
@@ -75,17 +73,11 @@ class QuarryGame extends Game<QuarryGame, Player> {
       Action.create<QuarryGame>('rest').prompt('Rest').execute((_a, ctx) => {
         ctx.game.ran.push(`rest:${ctx.player.seat}`);
       }),
-      // Digging east spends the digger's energy, so its own first pick can end
-      // its condition. It must still complete. Only seat 1 digs here.
+      // Only seat 1 digs here.
       Action.create<QuarryGame>('dig')
         .prompt('Dig')
         .condition({ 'you have energy left': (ctx) => ctx.game.energy[ctx.player.seat] > 0 })
-        .chooseFrom('spot', {
-          choices: ['east', 'west'],
-          onSelect: (spot) => {
-            if (spot === 'east') this.energy[1] -= 1;
-          },
-        })
+        .chooseFrom('spot', { choices: ['east', 'west'] })
         .chooseFrom('then', { choices: ['stop'] })
         .execute((_a, ctx) => {
           ctx.game.ran.push(`dig:${ctx.player.seat}`);
@@ -191,43 +183,6 @@ describe('PendingActionManager on a runner, pick by pick', () => {
     expect(r.game.ran).toEqual(['take:2']);
   });
 
-  it("completes an action whose own picks end its condition, with another seat's move in between", async () => {
-    const r = runner();
-    const picks = new PendingActionManager(r);
-    picks.startPendingAction('dig', 1);
-    expect((await picks.processSelectionStep(1, 'spot', 'east')).success).toBe(true);
-    expect(r.game.energy[1]).toBe(0);
-
-    expect(r.performAction('rest', 2, {}).success).toBe(true);
-    const step = await picks.processSelectionStep(1, 'then', 'stop');
-
-    expect(step).toMatchObject({ success: true, actionComplete: true });
-    expect(r.game.ran).toEqual(['rest:2', 'dig:1']);
-    expect(historyLabels(r.actionHistory)).toEqual(['rest:2', 'dig:1']);
-  });
-
-  it("refuses an action whose picks change the game once another seat's move took its condition away", async () => {
-    const r = runner();
-    const picks = new PendingActionManager(r);
-    r.game.energy[1] = 3;
-    picks.startPendingAction('dig', 1);
-    expect((await picks.processSelectionStep(1, 'spot', 'east')).success).toBe(true);
-    expect(r.game.energy[1]).toBe(2);
-
-    // Another seat's move drains seat 1's energy: not the action's own doing.
-    r.game.energy[1] = 0;
-    expect(r.performAction('rest', 2, {}).success).toBe(true);
-
-    expect(await picks.processSelectionStep(1, 'then', 'stop')).toEqual({
-      success: false,
-      error:
-        "'dig' is no longer available to you: the game changed since your last choice, " +
-        "and 'you have energy left' no longer holds.",
-      errorCode: ErrorCode.ACTION_NOT_AVAILABLE,
-    });
-    expect(r.game.ran).toEqual(['rest:2']);
-  });
-
   it('completes a held follow-up pick by pick although its condition does not hold', async () => {
     const r = runner();
     const picks = new PendingActionManager(r);
@@ -286,17 +241,6 @@ describe('live session host', () => {
 
     expect(step).toMatchObject({ success: false, error: STONE_GONE_AT_START, errorCode: 'ACTION_NOT_AVAILABLE' });
     expect(s.ran()).toEqual(['take:2']);
-  });
-
-  it("completes an action whose own picks end its condition, with another seat's move in between", async () => {
-    const s = await session();
-    expect((await s.pick('spot', 'east', 'dig')).success).toBe(true);
-    expect((await s.act('rest', 2)).success).toBe(true);
-
-    const step = await s.pick('then', 'stop');
-
-    expect(step).toMatchObject({ success: true, actionComplete: true });
-    expect(await s.history()).toEqual(['rest:2', 'dig:1']);
   });
 
   it('completes a held follow-up pick by pick although its condition does not hold', async () => {
@@ -366,43 +310,17 @@ describe('stateless selectionStep op', () => {
     expect(step).toMatchObject({ success: false, error: STONE_GONE_AT_START, errorCode: 'ACTION_NOT_AVAILABLE' });
   });
 
-  it("completes an action whose own picks end its condition, with another seat's move in between", async () => {
-    const first = succeeded(await pick(await start(), null, 'dig', 'spot', 'east'));
-    expect(first.success).toBe(true);
-    const rested = await act(first, 'rest', 2);
-
-    const step = await pick(rested, first, 'dig', 'then', 'stop');
-
-    expect(step).toMatchObject({ success: true, actionComplete: true });
-  });
-
   it('treats a pending state without conditionHeld as the start, so the condition must hold then', async () => {
-    const first = succeeded(await pick(await start(), null, 'dig', 'spot', 'east'));
-    expect(first.pendingState).toMatchObject({ conditionHeld: false });
+    const first = succeeded(await pick(await start(), null, 'dig', 'spot', 'west'));
+    expect(first.pendingState).toMatchObject({ conditionHeld: true });
     const { conditionHeld: _dropped, ...withoutRecord } = first.pendingState as Record<string, unknown>;
-    const rested = await act(first, 'rest', 2);
+    const sapped = await act(first, 'sap', 2);
 
-    const step = await pick(rested, { ...first, pendingState: withoutRecord }, 'dig', 'then', 'stop');
+    const step = await pick(sapped, { ...first, pendingState: withoutRecord }, 'dig', 'then', 'stop');
 
     expect(step).toMatchObject({
       success: false,
       error: "'dig' is not available to you right now: 'you have energy left' does not hold.",
-      errorCode: 'ACTION_NOT_AVAILABLE',
-    });
-  });
-
-  it("refuses an action whose picks change the game once another seat's move took its condition away", async () => {
-    const first = succeeded(await pick(await start(), null, 'dig', 'spot', 'west'));
-    expect(first.pendingState).toMatchObject({ conditionHeld: true });
-    const sapped = await act(first, 'sap', 2);
-
-    const step = await pick(sapped, first, 'dig', 'then', 'stop');
-
-    expect(step).toMatchObject({
-      success: false,
-      error:
-        "'dig' is no longer available to you: the game changed since your last choice, " +
-        "and 'you have energy left' no longer holds.",
       errorCode: 'ACTION_NOT_AVAILABLE',
     });
   });

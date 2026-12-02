@@ -19,15 +19,12 @@ import {
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { ErrorCode } from './types.js';
 import { succeeded } from './op-result.test-helper.js';
-import { boundaryKeyOf } from './testing/boundary-stamp.js';
 
 class SecretCard extends Card<SpyGame> {
   rank!: string;
 }
 
 class SpyGame extends Game<SpyGame, Player> {
-  energy = [0, 1, 1];
-
   constructor(options: GameOptions) {
     super(options);
     this.registerElements([SecretCard]);
@@ -47,26 +44,11 @@ class SpyGame extends Game<SpyGame, Player> {
           display: (card) => card.rank,
         })
         .execute(() => ({ success: true })),
-      // Digging east spends seat 1's only energy, ending the condition.
-      Action.create<SpyGame>('dig')
-        .condition({ 'you have energy left': (ctx) => ctx.game.energy[ctx.player.seat] > 0 })
-        .chooseFrom('spot', {
-          choices: ['east', 'west'],
-          onSelect: (spot) => {
-            if (spot === 'east') this.energy[1] -= 1;
-          },
-        })
-        .chooseFrom('depth', { choices: ['shallow', 'deep'] })
-        .execute(() => ({ success: true })),
-      Action.create<SpyGame>('scry')
-        .condition({ 'you have energy left': (ctx) => ctx.game.energy[ctx.player.seat] > 0 })
-        .chooseFrom('omen', { choices: ['storm', 'calm'] })
-        .execute(() => ({ success: true })),
     );
     this.setFlow({
       root: loop({
         maxIterations: 10,
-        do: eachPlayer({ do: actionStep({ actions: ['pass', 'spy', 'dig', 'scry'] }) }),
+        do: eachPlayer({ do: actionStep({ actions: ['pass', 'spy'] }) }),
       }),
     });
   }
@@ -104,38 +86,5 @@ describe('resolveChoices refuses a seat that may not take the action now (#714)'
       error: "'spy' is not available to you right now: 'never' does not hold.",
     });
     expect(JSON.stringify(res)).not.toContain('ACE-of-seat-2');
-  });
-
-  it("answers a later pick of an action whose own earlier pick ended the condition", async () => {
-    const snapshot = await started();
-    const step = succeeded(await executeOp(definition, options, snapshot, null, {
-      type: 'selectionStep', player: 1, selectionName: 'spot', value: 'east', actionName: 'dig',
-      boundaryKey: boundaryKeyOf(snapshot),
-    }));
-    expect(step.actionComplete).toBe(false);
-
-    const res = succeeded(await executeOp(definition, options, step.snapshot, step.pendingState ?? null, {
-      type: 'resolveChoices', actionName: 'dig', selectionName: 'depth', player: 1, args: { spot: 'east' },
-    }));
-
-    expect(res.choices?.map((c) => c.value)).toEqual(['shallow', 'deep']);
-  });
-
-  it("refuses another action whose condition the open pending action's picks ended", async () => {
-    const snapshot = await started();
-    const step = succeeded(await executeOp(definition, options, snapshot, null, {
-      type: 'selectionStep', player: 1, selectionName: 'spot', value: 'east', actionName: 'dig',
-      boundaryKey: boundaryKeyOf(snapshot),
-    }));
-
-    const res = await executeOp(definition, options, step.snapshot, step.pendingState ?? null, {
-      type: 'resolveChoices', actionName: 'scry', selectionName: 'omen', player: 1, args: {},
-    });
-
-    expect(res).toMatchObject({
-      success: false,
-      errorCode: ErrorCode.ACTION_NOT_AVAILABLE,
-      error: "'scry' is not available to you right now: 'you have energy left' does not hold.",
-    });
   });
 });

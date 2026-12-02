@@ -6,7 +6,7 @@
  * Covers three dispatch paths:
  *   1. execute() success path (both no-metadata and with-metadata branches)
  *   2. execute() failure path (sendAction returns success:false or throws)
- *   3. Selection-step completion path (handleOnSelectFill + actionComplete)
+ *   3. Selection-step completion path (fillOnServer + actionComplete)
  *
  * And confirms the dev-gate: import.meta.env.DEV is true under vitest,
  * so events MUST fire in these tests.
@@ -18,7 +18,7 @@ import {
   useActionController,
   type EnrichedActionMetadata,
 } from './useActionController.js';
-import { createMockSendAction, createTestMetadata } from './useActionController.test-helper.js';
+import { createMockSendAction, createTestMetadata, startHeld } from './useActionController.test-helper.js';
 
 type ActionResolvedDetail = {
   action: string;
@@ -128,7 +128,7 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
       actionComplete: true,
     });
 
-    const onSelectMeta: Record<string, EnrichedActionMetadata> = {
+    const heldMeta: Record<string, EnrichedActionMetadata> = {
       singleStepAction: {
         name: 'singleStepAction',
         prompt: 'Pick a target',
@@ -137,7 +137,6 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
             name: 'target',
             type: 'choice',
             prompt: 'Select target',
-            hasOnSelect: true,
             choices: [
               { value: 'a', display: 'Alpha' },
               { value: 'b', display: 'Beta' },
@@ -148,9 +147,8 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
       },
     };
 
-    actionMetadata.value = { ...createTestMetadata(), ...onSelectMeta };
-    availableActions.value = [...availableActions.value, 'singleStepAction'];
-
+    actionMetadata.value = { ...createTestMetadata(), ...heldMeta };
+    const heldFollowUp = ref<{ action: string } | undefined>(undefined);
     const controller = useActionController({
       sendAction,
       availableActions,
@@ -159,13 +157,14 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
       autoExecute: false,
       playerSeat: ref(1),
       pickStep,
+      heldFollowUp,
     });
 
-    await controller.start('singleStepAction');
+    await startHeld(heldFollowUp, 'singleStepAction');
 
     const { events, cleanup } = captureActionResolvedEvents();
 
-    // fill() routes through handleOnSelectFill → pickStep returns actionComplete: true
+    // fill() routes through fillOnServer → pickStep returns actionComplete: true
     const fillResult = await controller.fill('target', 'a');
     cleanup();
 
@@ -186,7 +185,7 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
   // Test 3b: REGRESSION — selection-step completion that chains a followUp MUST
   // still dispatch. This is the go-fish "ask" path (a successful ask lets you go
   // again → followUp). Before the centralized dispatch fix, the followUp branch of
-  // handleOnSelectFill was silent, so an agent never saw the action resolve — proven
+  // fillOnServer was silent, so an agent never saw the action resolve — proven
   // in a live browser (DEV-04) and missed by the original execute()-only tests.
   // -------------------------------------------------------------------------
   it('dispatches on selection-step completion EVEN WHEN the action chains a followUp (go-fish ask regression)', async () => {
@@ -205,7 +204,6 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
             name: 'rank',
             type: 'choice',
             prompt: 'Which rank?',
-            hasOnSelect: true,
             choices: [
               { value: 'K', display: 'King' },
               { value: 'Q', display: 'Queen' },
@@ -216,8 +214,7 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
     };
 
     actionMetadata.value = { ...createTestMetadata(), ...askMeta };
-    availableActions.value = [...availableActions.value, 'ask'];
-
+    const heldFollowUp = ref<{ action: string } | undefined>(undefined);
     const controller = useActionController({
       sendAction,
       availableActions,
@@ -226,9 +223,10 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
       autoExecute: false,
       playerSeat: ref(1),
       pickStep,
+      heldFollowUp,
     });
 
-    await controller.start('ask');
+    await startHeld(heldFollowUp, 'ask');
 
     const { events, cleanup } = captureActionResolvedEvents();
     await controller.fill('rank', 'K');

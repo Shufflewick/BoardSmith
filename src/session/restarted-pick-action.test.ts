@@ -32,13 +32,12 @@ class HireGame extends Game<HireGame, Player> {
     for (const name of ['ann', 'bob']) this.pool.create(Token, name);
     const hire = (action: Action<HireGame>) =>
       action
-        .chooseFrom('hero', {
-          choices: ['ann', 'bob'],
-          onSelect: (hero) => { this.pool.first(Token, hero as string)?.putInto(this.team); },
-          onCancel: () => { for (const hero of this.team.all(Token)) hero.putInto(this.pool); },
-        })
+        .chooseFrom('hero', { choices: ['ann', 'bob'] })
         .chooseFrom('gear', { choices: ['rifle', 'medkit'] })
-        .execute((args) => { this.hired.push({ ...args }); });
+        .execute((args) => {
+          this.pool.first(Token, args.hero)?.putInto(this.team);
+          this.hired.push({ ...args });
+        });
     this.registerActions(
       hire(Action.create<HireGame>('hire')),
       hire(Action.create<HireGame>('hireOffer').condition({ 'only as a follow-up': () => false })),
@@ -104,19 +103,18 @@ const routes = { session: async (action: string) => sessionSeat(action), host: h
 describe('a restarted pick-by-pick action answers its first pick again (#1556)', () => {
   for (const [name, route] of Object.entries(routes)) {
     for (const [action, followUp] of [['hire', false], ['hireOffer', true]] as const) {
-      it(`restarts '${action}' from its first pick, undoing the dropped pick's onSelect, on the ${name} route`, async () => {
+      it(`restarts '${action}' from its first pick, dropping the earlier answer, on the ${name} route`, async () => {
         const seat = await route(action);
         if (followUp) expect((await seat.scout()).success).toBe(true);
         expect((await seat.pick('hero', 'ann')).success).toBe(true);
-        expect(seat.table().team).toEqual(['ann']);
 
         // The reloaded page starts the action again at its first pick.
         const again = await seat.pick('hero', 'bob');
 
         expect(again).toMatchObject({ success: true, actionComplete: false });
-        expect(seat.table()).toMatchObject({ team: ['bob'], pool: ['ann'] });
         const done = await seat.pick('gear', 'medkit');
         expect(done).toMatchObject({ success: true, actionComplete: true });
+        expect(seat.table()).toMatchObject({ team: ['bob'], pool: ['ann'] });
         expect(seat.table().hired).toEqual([
           { hero: 'bob', gear: 'medkit', ...(followUp && { by: 1 }) },
         ]);
@@ -129,8 +127,8 @@ describe('a restarted pick-by-pick action answers its first pick again (#1556)',
 
       expect((await seat.pick('hero', 'zed')).success).toBe(false);
 
-      expect(seat.table()).toMatchObject({ team: ['ann'], pool: ['bob'] });
       expect(await seat.pick('gear', 'rifle')).toMatchObject({ success: true, actionComplete: true });
+      expect(seat.table()).toMatchObject({ team: ['ann'], pool: ['bob'] });
       expect(seat.table().hired).toEqual([{ hero: 'ann', gear: 'rifle' }]);
     });
   }

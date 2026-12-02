@@ -150,7 +150,7 @@ describe('history is encoded only for a submission its checks accept (#1128)', (
   });
 });
 
-/** Crates in a yard: `stow` picks two, and the first pick's onSelect carries it to the shed, moving the second up the yard. */
+/** Crates in a yard: `stow` picks two and carries the first to the shed, moving the second up the yard, then the second. */
 class Crate extends Piece<StowGame> {}
 
 class StowGame extends Game<StowGame, Player> {
@@ -170,10 +170,10 @@ class StowGame extends Game<StowGame, Player> {
         .chooseElement('crate', {
           elementClass: Crate,
           from: (ctx) => ctx.game.yard,
-          onSelect: (crate) => crate.putInto(this.shed),
         })
         .chooseElement('next', { elementClass: Crate, from: (ctx) => ctx.game.yard })
         .execute((args, ctx) => {
+          args.crate.putInto(ctx.game.shed);
           (args.next as Crate).putInto(ctx.game.shed);
           return { success: true };
         }),
@@ -185,7 +185,7 @@ class StowGame extends Game<StowGame, Player> {
 }
 
 describe('history records where the picks were before the move (#1128)', () => {
-  it('encodes each element at its place before any onSelect moved it, so the history replays to the same game', () => {
+  it('encodes each element at its place before the action moved it, so the history replays to the same game', () => {
     const stowOptions = { GameClass: StowGame, gameType: 'stow', gameOptions: { playerCount: 2, seed: 'stow' } };
     const live = new GameRunner(stowOptions);
     live.start();

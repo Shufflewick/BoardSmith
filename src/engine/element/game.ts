@@ -2420,7 +2420,7 @@ export class Game<
    *   version that a pick's candidates are kept by (docs/actions-and-flow.md,
    *   "A pick's candidates are worked out once per game state"), so the same
    *   writes are seen: element changes, random draws, restores, and everything
-   *   game code writes in an `execute`, `onSelect` or flow step. An attribute
+   *   game code writes in an `execute` or flow step. An attribute
    *   written anywhere else is not seen until one of those happens.
    * - **Nothing is reused** in development mode, in world mode, or while game
    *   code that may change the game is running (an `execute`, a flow step);
@@ -2512,12 +2512,12 @@ export class Game<
    * outside game code (a host's re-offer, #1545), the step's seat is offered
    * what it would be after a move, and the step ends when that is nothing.
    * No-op when neither step is open.
-   * Inside a seat's own action (its `execute` or `onSelect`) that
+   * Inside a seat's own action (its `execute`) that
    * seat is left for the action's settling to decide (#973).
    *
    * When every seat is then done (the step's `allDone`), the step ends: at
    * once when called from outside game code, and when the running action
-   * settles when called from inside one (its `execute`, a pick's `onSelect`).
+   * settles when called from inside one (its `execute`).
    *
    * @param seat - Refresh only this seat (1-indexed). Omit for every seat.
    *

@@ -96,15 +96,16 @@ const harvestAction: EnrichedActionMetadata = {
 // test is the one the test performed.
 const waitAction: EnrichedActionMetadata = { name: 'wait', prompt: 'Wait', selections: [] };
 
-// A pick whose onSelect makes the server answer it, after one the player can clear.
+// A follow-up the server holds, so the server answers each of its picks.
 const boardAction: EnrichedActionMetadata = {
   name: 'board',
   prompt: 'Board',
   selections: [
     { name: 'ship', type: 'choice', prompt: 'Ship', choices: [{ value: 'dory', display: 'Dory' }, { value: 'skiff', display: 'Skiff' }] },
-    { name: 'crew', type: 'choice', prompt: 'Crew', hasOnSelect: true, choices: [{ value: 'ann', display: 'Ann' }, { value: 'bo', display: 'Bo' }] },
+    { name: 'crew', type: 'choice', prompt: 'Crew', choices: [{ value: 'ann', display: 'Ann' }, { value: 'bo', display: 'Bo' }] },
   ],
 };
+const heldBoard: FollowUpOffer = { action: 'board', metadata: boardAction };
 
 // A choice the board marks once chosen, then a plot.
 const steerAction: EnrichedActionMetadata = {
@@ -148,7 +149,7 @@ const sightAction: EnrichedActionMetadata = {
   ],
 };
 
-// A pick whose onSelect makes the server hold the action, a plot, then a choice a prefill can answer.
+// A follow-up the server holds: a crew, a plot, then a heading.
 const musterAction: EnrichedActionMetadata = {
   name: 'muster',
   prompt: 'Muster',
@@ -159,7 +160,9 @@ const musterAction: EnrichedActionMetadata = {
   ],
 };
 
-const AVAILABLE = ['move', 'tend', 'harvest', 'wait', 'board', 'steer', 'chart', 'drift', 'sight', 'muster'];
+const heldMuster: FollowUpOffer = { action: 'muster', metadata: musterAction };
+
+const AVAILABLE = ['move', 'tend', 'harvest', 'wait', 'steer', 'chart', 'drift', 'sight'];
 const METADATA: Record<string, EnrichedActionMetadata> = {
   move: moveAction, tend: tendAction, harvest: harvestAction, wait: waitAction, board: boardAction, steer: steerAction, chart: chartAction, drift: driftAction,
   sight: sightAction, muster: musterAction,
@@ -179,7 +182,11 @@ interface Harness {
  * shell creates the board substrate and runs the bridge, and PlayShell mounts
  * the panel inside it.
  */
-function mountHarness(pickStep?: () => Promise<PickStepResponse>, heldFollowUp?: FollowUpOffer, autoFill = false): Harness {
+function mountHarness(
+  pickStep?: (player: number, selectionName: string) => Promise<PickStepResponse>,
+  heldFollowUp?: FollowUpOffer,
+  autoFill = false,
+): Harness {
   const sendAction = vi.fn().mockResolvedValue({ success: true });
   const cancelPendingAction = vi.fn().mockResolvedValue(undefined);
   const fetchPickChoices = vi.fn((action: string, selectionName: string) =>
@@ -366,10 +373,12 @@ describe("ActionPanel's clear of a pick while a later pick's step is out (#1364)
   it('keeps the action, its picks and the board, as the controller does', async () => {
     let answer!: (reply: PickStepResponse) => void;
     const { board, controller, wrapper, cancelPendingAction } = mountHarness(
-      () => new Promise<PickStepResponse>(resolve => { answer = resolve; }),
+      (_player, selectionName) => selectionName === 'crew'
+        ? new Promise<PickStepResponse>(resolve => { answer = resolve; })
+        : Promise.resolve({ success: true }),
+      heldBoard,
     );
     await flush();
-    await controller.start('board');
     await controller.fill('ship', 'dory');
     const crewFill = controller.fill('crew', 'ann');
     await flush();
@@ -483,10 +492,9 @@ describe("ActionPanel's clear chip does what controller.clear() does (#1371)", (
     wrapper.unmount();
   });
 
-  it('refuses to clear a pick the server holds once an onSelect step went, keeping the action there and here (#1371 review F1)', async () => {
-    const { board, controller, wrapper, cancelPendingAction } = mountHarness(() => Promise.resolve({ success: true }));
+  it('refuses to clear a pick the server holds once its step went, keeping the action there and here (#1371 review F1)', async () => {
+    const { board, controller, wrapper, cancelPendingAction } = mountHarness(() => Promise.resolve({ success: true }), heldBoard);
     await flush();
-    await controller.start('board');
     await controller.fill('ship', 'dory');
     await controller.fill('crew', 'ann');
     await flush();
@@ -839,46 +847,15 @@ describe('A held pick whose step reply lands while history is on screen sends no
     expect(controller.currentPick.value?.name).toBe('wake');
     wrapper.unmount();
   });
-
-  it('sends the prefilled heading to the live game only once the live game is back on screen (review F1)', async () => {
-    let reply!: () => void;
-    const outstanding = new Promise<PickStepResponse>((resolve) => { reply = () => resolve({ success: true }); });
-    const pickStep = vi.fn((..._step: unknown[]) => (pickStep.mock.calls.length === 2 ? outstanding : Promise.resolve<PickStepResponse>({ success: true })));
-    const { controller, wrapper, isViewingHistory } = mountHarness(pickStep);
-    await flush();
-    await controller.start('muster', { prefill: { heading: 'south' } });
-    await flush();
-    await controller.fill('crew', 'ann');
-    await flush();
-    // Not awaited: the plot's step is the one still out when history opens.
-    void controller.fill('plot', 11);
-    await flush();
-    isViewingHistory.value = true;
-    await flush();
-
-    reply();
-    await flush();
-    expect(pickStep.mock.calls.map(call => call[1])).toEqual(['crew', 'plot']);
-
-    isViewingHistory.value = false;
-    await flush();
-
-    expect(pickStep.mock.calls.map(call => call[1])).toEqual(['crew', 'plot', 'heading']);
-    expect(controller.currentArgs.value).toEqual({ crew: 'ann', plot: 11, heading: 'south' });
-    expect(controller.lastError.value).toBeNull();
-    wrapper.unmount();
-  });
 });
 
 describe('Opening history while an action\'s first step is still out keeps the action open (#1388)', () => {
   it('sends no cancel to the live game and keeps muster open past its crew step', async () => {
     let reply!: () => void;
     const outstanding = new Promise<PickStepResponse>((resolve) => { reply = () => resolve({ success: true }); });
-    const { controller, wrapper, isViewingHistory, cancelPendingAction } = mountHarness(() => outstanding);
+    const { controller, wrapper, isViewingHistory, cancelPendingAction } = mountHarness(() => outstanding, heldMuster);
     await flush();
-    await controller.start('muster');
-    await flush();
-    // Not awaited: the crew pick's onSelect step is the one still out when history opens.
+    // Not awaited: the crew pick's step is the one still out when history opens.
     void controller.fill('crew', 'ann');
     await flush();
     isViewingHistory.value = true;
@@ -893,27 +870,6 @@ describe('Opening history while an action\'s first step is still out keeps the a
     expect(cancelPendingAction).not.toHaveBeenCalled();
     expect(controller.currentAction.value).toBe('muster');
     expect(controller.currentPick.value?.name).toBe('plot');
-    wrapper.unmount();
-  });
-
-  it('closes muster with no cancel to the live game when the server refuses the crew step while history is on screen (review F1)', async () => {
-    let refuse!: () => void;
-    const outstanding = new Promise<PickStepResponse>((resolve) => { refuse = () => resolve({ success: false, error: 'Muster is no longer possible.' }); });
-    const { board, controller, wrapper, isViewingHistory, cancelPendingAction } = mountHarness(() => outstanding);
-    await flush();
-    await controller.start('muster');
-    await flush();
-    void controller.fill('crew', 'ann');
-    await flush();
-    isViewingHistory.value = true;
-    await flush();
-
-    refuse();
-    await flush();
-
-    expect(controller.currentAction.value).toBeNull();
-    expect(board.currentAction).toBeNull();
-    expect(cancelPendingAction).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 });

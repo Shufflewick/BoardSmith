@@ -18,7 +18,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ref } from 'vue';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
-import { createMockSendAction } from './useActionController.test-helper.js';
+import { createMockSendAction, startHeld } from './useActionController.test-helper.js';
 import { findMatchingChoice } from '../../engine/action/choice-matching.js';
 
 const OPERATIVES = [
@@ -350,6 +350,7 @@ describe('every call that takes a pick value resolves it by the same rule (#857)
 
   function fruitController(selection: Partial<EnrichedActionMetadata['selections'][number]>) {
     const pickStep = vi.fn().mockResolvedValue({ success: true, done: false });
+    const heldFollowUp = ref<{ action: string } | undefined>(undefined);
     const controller = useActionController({
       sendAction: createMockSendAction(),
       availableActions: ref(['eat']),
@@ -367,14 +368,15 @@ describe('every call that takes a pick value resolves it by the same rule (#857)
       autoFill: false,
       autoExecute: false,
       pickStep,
+      heldFollowUp,
     });
-    return { controller, pickStep };
+    return { controller, pickStep, heldFollowUp };
   }
 
-  it('sends an onSelect pick the offered value and labels it as its button', async () => {
-    const { controller, pickStep } = fruitController({ hasOnSelect: true });
+  it('sends a held follow-up\'s pick the offered value and labels it as its button', async () => {
+    const { controller, pickStep, heldFollowUp } = fruitController({});
 
-    await controller.start('eat');
+    await startHeld(heldFollowUp, 'eat');
     await controller.fill('fruit', 'b');
 
     expect(pickStep.mock.calls[0][2]).toEqual(FRUIT[1]);

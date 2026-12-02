@@ -425,18 +425,15 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
   // position the way the runner watcher above does, a no-selection action
   // staying a deliberate press.
   //
-  // Except an action the server already holds (a follow-up, an onSelect
-  // pick), or may hold because a step is still
-  // out (#1388): cancelling it sends cancel_action to the LIVE game and throws
-  // the chain away for good, so it stays open, as the availableActions teardown
-  // above spares a held one. A step refused while history is on screen leaves
-  // the action unheld, and it is cancelled then. The controller still refuses
-  // every commit to it while history is on screen.
+  // Except an action the server holds (a follow-up, #1388): cancelling it sends
+  // cancel_action to the LIVE game and throws the chain away for good, so it
+  // stays open, as the availableActions teardown above spares a held one. The
+  // controller still refuses every commit to it while history is on screen.
   watch(() => isViewingHistory.value, (browsing) => {
     if (!browsing) scheduleAutoStart(/* skipNoSelections */ true);
   });
   watch(
-    () => isViewingHistory.value && currentAction.value !== null && !controller.pendingOnServer.value && !controller.stepOutstanding.value,
+    () => isViewingHistory.value && currentAction.value !== null && !controller.pendingOnServer.value,
     (unheldInHistory) => {
       if (!unheldInHistory) return;
       controller.cancel();
@@ -450,7 +447,7 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
   });
 
   // Parity for the selection-step transport: an action completed step-wise (e.g. a
-  // checkers multi-jump capture chain whose final hop lands on handleOnSelectFill)
+  // checkers multi-jump capture chain whose final hop lands on fillOnServer)
   // never toggles isExecuting, so the isExecuting watcher never fires. The controller
   // pulses actionCompletedTick on such completions. ARM the auto-end (the endTurn
   // broadcast arrives later on a separate channel) and also try immediately in case

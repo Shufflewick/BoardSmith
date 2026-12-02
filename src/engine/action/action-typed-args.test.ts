@@ -108,9 +108,6 @@ describe('chooseFrom args are typed as the delivered value (#509)', () => {
           expectTypeOf(value).toEqualTypeOf<string>();
           return true;
         },
-        onSelect: (value) => {
-          expectTypeOf(value).toEqualTypeOf<string>();
-        },
         disabled: (choice) => {
           expectTypeOf(choice).toEqualTypeOf<string>();
           return false;
@@ -370,14 +367,14 @@ describe('builder callbacks are typed from the chain (#510)', () => {
  * #627: the types say what the engine passes.
  *
  * - A `multiSelect` or `orderedList` pick is checked as a whole: its `validate`
- *   and `onSelect` get the array, as `execute` does. Per-choice callbacks
+ *   gets the array, as `execute` does. Per-choice callbacks
  *   (`display`, `disabled`, `boardRefs`) still get one value.
  * - An `optional` pick the player skipped is absent: `execute` and every later
  *   pick's `validate` see it as possibly `undefined`, whichever way the skip was
  *   submitted (left out, or sent as `null`).
  */
 describe('builder types match what the engine passes (#627)', () => {
-  it('types a multiSelect or orderedList validate and onSelect as the whole array', () => {
+  it('types a multiSelect or orderedList validate as the whole array', () => {
     Action.create<TypedGame>('many')
       .chooseFrom('m', {
         choices: [1, 2],
@@ -388,7 +385,6 @@ describe('builder types match what the engine passes (#627)', () => {
           const n: number = v;
           return n > 0;
         },
-        onSelect: (v) => { expectTypeOf(v).toEqualTypeOf<number[]>(); },
         disabled: (choice) => { expectTypeOf(choice).toEqualTypeOf<number>(); return false; },
         display: (choice) => { expectTypeOf(choice).toEqualTypeOf<number>(); return String(choice); },
       })
@@ -396,7 +392,6 @@ describe('builder types match what the engine passes (#627)', () => {
         choices: [{ value: 'x', label: 'X' }],
         orderedList: 3,
         validate: (v) => { expectTypeOf(v).toEqualTypeOf<string[]>(); return true; },
-        onSelect: (v) => { expectTypeOf(v).toEqualTypeOf<string[]>(); },
       });
   });
 
@@ -430,7 +425,7 @@ describe('builder types match what the engine passes (#627)', () => {
       });
   });
 
-  it('passes the array to a multiSelect or orderedList validate and onSelect at run time', () => {
+  it('passes the array to a multiSelect or orderedList validate at run time', () => {
     const seen: Record<string, unknown> = {};
     const game = new TypedGame({ playerCount: 2 });
     game.registerAction(
@@ -439,13 +434,11 @@ describe('builder types match what the engine passes (#627)', () => {
           choices: [1, 2, 3],
           multiSelect: 2,
           validate: (v) => { seen.mValidate = v; return true; },
-          onSelect: (v) => { seen.mOnSelect = v; },
         })
         .chooseFrom('o', {
           choices: ['x', 'y'],
           orderedList: 3,
           validate: (v) => { seen.oValidate = v; return true; },
-          onSelect: (v) => { seen.oOnSelect = v; },
         })
         .execute(() => ({ success: true })),
     );
@@ -455,7 +448,7 @@ describe('builder types match what the engine passes (#627)', () => {
       { m: [1, 3], o: ['y', 'y'] },
     );
     expect(result.success, result.error).toBe(true);
-    expect(seen).toEqual({ mValidate: [1, 3], mOnSelect: [1, 3], oValidate: ['y', 'y'], oOnSelect: ['y', 'y'] });
+    expect(seen).toEqual({ mValidate: [1, 3], oValidate: ['y', 'y'] });
   });
 
   it.each([

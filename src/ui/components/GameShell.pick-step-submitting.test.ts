@@ -2,8 +2,8 @@
 /**
  * A PICK SENT THROUGH THE SELECTION-STEP PATH MARKS THE PANEL SUBMITTING (#1595).
  *
- * A pick whose selection has an onSelect (or whose action is held on the
- * server, as a follow-up is) goes out as `selection_step`, not `action`, and
+ * A pick of an action held on the server, as a follow-up is, goes out as
+ * `selection_step`, not `action`, and
  * the panel showed it as settled until the reply: the old choices on screen,
  * no `data-bs-submitting`. The smoke walk read that as a settled panel and
  * pressed a second choice of the request already sent.
@@ -19,20 +19,24 @@ function fromHost(data: Record<string, unknown>): void {
   window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { source: 'shufflewick', ...data } }));
 }
 
+const collect = { name: 'collect', prompt: 'Collect', selections: [{ name: 'item', type: 'choice', prompt: 'Which item?' }] };
+
 const frame = {
   type: 'game_state',
   view: {
-    flowState: { awaitingInput: true, complete: false, awaitingPlayers: [{ playerIndex: 1, availableActions: ['collect', 'pass'], completed: false }] },
+    flowState: { awaitingInput: true, complete: false, awaitingPlayers: [{ playerIndex: 1, availableActions: ['pass', 'wait'], completed: false }] },
     state: {
       view: {},
       players: [{ seat: 1, name: 'P1' }],
       isMyTurn: true,
       // Two actions, so the panel waits for the player rather than auto-running a sole one.
-      availableActions: ['collect', 'pass'],
+      availableActions: ['pass', 'wait'],
       actionMetadata: {
-        collect: { name: 'collect', prompt: 'Collect', selections: [{ name: 'item', type: 'choice', prompt: 'Which item?', hasOnSelect: true }] },
         pass: { name: 'pass', prompt: 'Pass', selections: [] },
+        wait: { name: 'wait', prompt: 'Wait', selections: [] },
       },
+      // The server holds `collect` for the seat, so the page starts it on arrival.
+      followUp: { action: 'collect', metadata: collect },
     },
   },
   winners: [],
@@ -59,8 +63,6 @@ describe('GameShell sending a pick step (#1595)', () => {
     const button = (text: string) => panel().findAll('button').find((b) => b.text().includes(text));
     const requests = (op: string) => posted.filter((m) => m.type === 'server_request' && m.op === op);
 
-    await button('Collect')!.trigger('click');
-    await flushPromises();
     fromHost({
       type: 'server_response',
       requestId: requests('resolve_choices')[0].requestId,

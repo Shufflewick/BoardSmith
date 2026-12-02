@@ -12,7 +12,7 @@ import { notUndoableMessage } from '../runtime/seat-undo.js';
 import { ErrorCode } from '../types/protocol.js';
 import type { GameRunner } from '../runtime/index.js';
 import type { HistoryEntry, SerializedSeatUndo } from '../engine/action/types.js';
-import type { PlayerGameState, ActionMetadata, SerializedFlowDebugInfo, SerializedPendingActionState, SeatPendingAction } from './types.js';
+import type { PlayerGameState, ActionMetadata, SerializedFlowDebugInfo, SeatPendingAction } from './types.js';
 import type { ElementJSON } from '../engine/index.js';
 
 // Re-exported for the session barrel
@@ -93,42 +93,32 @@ export function actionForSeat(
 }
 
 /**
- * Serialize a live `PendingActionState` into its JSON-safe wire shape
- * (`SerializedPendingActionState`) — `onSelectFired`'s `Set<number>` becomes a
- * plain `number[]` (`JSON.stringify(new Set(...))` produces `"{}"`, silently
- * dropping the accumulated indices).
- *
- * Also copies `collectedArgs` one level deep, so
+ * Copy a live `PendingActionState` for the wire or a host to persist,
+ * `collectedArgs` one level deep, so
  * the returned object is never the live mutable state a caller could
  * continue to observe mutate via subsequent selection steps (CR-01).
  *
  * The persisted form, which holds each pick's value: what a seat is shown
  * goes through `pendingActionForSeat` instead (#1204).
  */
-export function serializePendingActionState(s: PendingActionState): SerializedPendingActionState {
-  return {
-    ...s,
-    collectedArgs: { ...s.collectedArgs },
-    onSelectFired: s.onSelectFired ? Array.from(s.onSelectFired) : undefined,
-  };
+export function serializePendingActionState(s: PendingActionState): PendingActionState {
+  return { ...s, collectedArgs: { ...s.collectedArgs } };
 }
 
 /**
- * Restore a pending action's state from its JSON-safe form (array -> Set),
- * copied as `serializePendingActionState` copies it, so a step never changes
- * the form an in-memory caller handed in (#1169).
+ * Restore a pending action's state from the form a host persisted, copied as
+ * `serializePendingActionState` copies it, so a step never changes the form an
+ * in-memory caller handed in (#1169).
  */
-export function deserializePendingState(s: SerializedPendingActionState | Record<string, unknown>): PendingActionState {
-  const { onSelectFired, ...state } = serializePendingActionState(s as unknown as PendingActionState);
-  return { ...state, onSelectFired: onSelectFired ? new Set(onSelectFired) : undefined };
+export function deserializePendingState(s: PendingActionState | Record<string, unknown>): PendingActionState {
+  return serializePendingActionState(s as unknown as PendingActionState);
 }
 
 /**
  * A seat's own pending action as its client is shown it: the names of the
  * picks it holds, never their values, which can be a blind pick's real element
- * (#1204), and never `branchesBeforePicks`, which names where this action's
- * callbacks moved elements from (#1144, #655). Both stay in the persisted
- * pending state, which completing the action needs. Built field by field, so a
+ * (#1204). They stay in the persisted pending state, which completing the
+ * action needs. Built field by field, so a
  * field a saved state carries that this engine does not know is never shown (#1878).
  */
 export function pendingActionForSeat(pending: Record<string, unknown>): SeatPendingAction {
@@ -137,7 +127,6 @@ export function pendingActionForSeat(pending: Record<string, unknown>): SeatPend
     actionName: s.actionName,
     playerPosition: s.playerPosition,
     currentSelectionIndex: s.currentSelectionIndex,
-    onSelectFired: s.onSelectFired,
     conditionHeld: s.conditionHeld,
     picksOnOffer: s.picksOnOffer,
     stalePicks: s.stalePicks,

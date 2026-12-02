@@ -3,8 +3,7 @@
  *
  * A selection step that starts a pending action may carry `initialArgs`: the
  * picks the client made before the one it is sending (the UI collects picks
- * locally and only routes a pick with `onSelect`, or a repeating one, to the
- * server). The session used to copy them into the pending action unchecked
+ * locally and routes a held follow-up's picks to the server). The session used to copy them into the pending action unchecked
  * and jump straight to the named pick, so a client could leave out an earlier
  * required pick, or send a value the game never offered, and the later picks'
  * choices and the action's `execute` saw that.
@@ -40,8 +39,6 @@ class ShopGame extends Game<ShopGame, Player> {
   bin!: Shelf;
   /** What each completed purchase ran with. */
   purchases: Purchase[] = [];
-  /** The picks whose onSelect or onCancel ran, in order. */
-  selected: string[] = [];
 
   constructor(options: GameOptions) {
     super(options);
@@ -53,11 +50,7 @@ class ShopGame extends Game<ShopGame, Player> {
 
     this.registerActions(
       Action.create<ShopGame>('buy')
-        .chooseFrom('color', {
-          choices: ['red', 'blue'],
-          onSelect: (value) => { this.selected.push(`color:${value}`); },
-          onCancel: () => { this.selected.push('cancel:color'); },
-        })
+        .chooseFrom('color', { choices: ['red', 'blue'] })
         .chooseElement('gem', { elementClass: Gem, filter: (gem) => gem.name !== 'Coal' })
         .chooseFrom('wrap', { choices: ['paper'], optional: true })
         // Blue pays silver; anything else gold. A missing color must never get here.
@@ -144,16 +137,6 @@ describe('initialArgs are checked as picks (#658)', () => {
 
     expect(step).toMatchObject({ success: false, error: NO_LONGER_AVAILABLE, errorCode: ErrorCode.INVALID_PICK });
     expect(game.purchases).toEqual([]);
-  });
-
-  it('leaves the game as before the step when a later initial pick is refused after an earlier one ran its onSelect (#1169)', async () => {
-    const { manager, game, gemId } = shop();
-
-    const step = await manager.processSelectionStep(1, 'pay', 'gold', 'buy', { color: 'red', gem: gemId('Coal') });
-
-    expect(step.success).toBe(false);
-    // onSelect ran for color, as it does for a player's step; the failed step keeps nothing.
-    expect(game.selected).toEqual([]);
     expect(manager.getPendingAction(1)).toBeUndefined();
   });
 
@@ -169,7 +152,6 @@ describe('initialArgs are checked as picks (#658)', () => {
 
     expect(step).toMatchObject({ success: true, actionComplete: true });
     expect(game.purchases).toEqual([{ color: 'blue', gem: 'Opal', wrap: undefined, pay: 'silver' }]);
-    expect(game.selected).toEqual(['color:blue']);
   });
 
   it("takes a held follow-up's published args from the engine, not from the client", async () => {

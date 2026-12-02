@@ -1032,7 +1032,6 @@ describe('useActionController', () => {
         isMyTurn,
         autoFill: false,
         autoExecute: false,
-        // NOTE: no pickStep — the repeating/onSelect paths below must fail loudly
       });
     }
 
@@ -1055,34 +1054,6 @@ describe('useActionController', () => {
 
       expect(result.valid).toBe(false);
       expect(controller.lastError.value).toBe('Unknown selection: "nonexistent"');
-      expect(controller.errorTick.value).toBe(1);
-    });
-
-    it('fill() on an onSelect-routed selection without a pickStep fn sets lastError', async () => {
-      actionMetadata.value = {
-        ...createTestMetadata(),
-        placeToken: {
-          name: 'placeToken',
-          prompt: 'Place a token',
-          selections: [
-            {
-              name: 'target',
-              type: 'choice',
-              prompt: 'Pick a target',
-              hasOnSelect: true,
-              choices: [{ value: 'a', display: 'A' }],
-            } as unknown as EnrichedActionMetadata['selections'][number],
-          ],
-        },
-      };
-      availableActions.value = [...availableActions.value, 'placeToken'];
-      const controller = buildController();
-      await controller.start('placeToken');
-
-      const result = await controller.fill('target', 'a');
-
-      expect(result.valid).toBe(false);
-      expect(controller.lastError.value).toBe('pickStep function not provided for onSelect routing');
       expect(controller.errorTick.value).toBe(1);
     });
   });

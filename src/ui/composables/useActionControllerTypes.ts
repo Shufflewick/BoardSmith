@@ -112,7 +112,7 @@ export interface PickStepResponse {
  *
  * This is the ONE place a UI reads an action's return value, whichever transport
  * carried it: `execute()`/`executeCurrentAction()` return their `ControllerActionResult`
- * to their caller, but a pick-driven action (an `onSelect` selection)
+ * to their caller, but a pick-driven action (a held follow-up)
  * completes inside `fill()` — often triggered by an ActionPanel
  * click that no board code called at all — so a return value would reach nobody.
  * Watch `lastActionResult` and every path is covered on the same terms.
@@ -312,7 +312,7 @@ export interface UseActionControllerOptions {
   ) => Promise<ActionQuoteResult>;
   /**
    * Function to process one pick step on the server.
-   * Required for picks with an `onSelect` callback and for follow-up actions.
+   * Required for follow-up actions.
    */
   pickStep?: (
     player: number,
@@ -450,13 +450,13 @@ export interface UseActionControllerReturn {
 
   /**
    * True while the current action is server-pending — a followUp started via
-   * startFollowUp, or an onSelect-routed selection. These actions are never in
+   * startFollowUp. These actions are never in
    * availableActions by design, so UIs must not treat their absence from
    * availableActions as a reason to cancel the current action.
    */
   pendingOnServer: Readonly<Ref<boolean>>;
   /**
-   * True while a pick step of the current action (an onSelect pick) is on its way to the server and its reply has not landed. The server
+   * True while a pick step of the current action (a follow-up's pick) is on its way to the server and its reply has not landed. The server
    * may already hold the action then, so `cancel()` tells the server too.
    */
   stepOutstanding: Readonly<Ref<boolean>>;
@@ -730,8 +730,7 @@ export interface UseActionControllerReturn {
    * The hooks run only when a pick completes an action under auto-execute
    * (the last selection fills in). They do not run for an explicit
    * `execute()` call, for actions the server completes step by step
-   * (follow-up actions, selections with
-   * `onSelect: pendingOnServer`), or while viewing history.
+   * (follow-up actions), or while viewing history.
    *
    * When called inside a component/effect scope (the normal case, a board
    * component registering in setup()), the hook is removed automatically when

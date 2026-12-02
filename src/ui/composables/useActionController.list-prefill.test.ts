@@ -2,7 +2,7 @@
  * #964: a pick that takes a list (chooseElements, multiSelect, ordered list)
  * can be prefilled with an array, each entry matched against the choices.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
 import { createMockSendAction } from './useActionController.test-helper.js';
@@ -141,32 +141,6 @@ describe('a list fill the pick refuses by its count or its repeats (#1298)', () 
     const result = await controller.fill('many', ['x', 'X']);
     expect(result.valid).toBe(false);
     expect(result.error).toMatch(/more than once/);
-  });
-});
-
-describe('a prefill of a pick the server takes step by step (#1298)', () => {
-  it("goes to the server's step, as a fill of it does, so its onSelect runs there", async () => {
-    const hooked: Record<string, EnrichedActionMetadata> = {
-      pickHooked: {
-        name: 'pickHooked', prompt: 'Hooked',
-        selections: [{ name: 'hooked', type: 'choice', prompt: 'Which hook?', choices: XYZ, hasOnSelect: true }],
-      },
-    };
-    const pickStep = vi.fn(async () => ({ success: true, actionComplete: true }));
-    const controller = useActionController({
-      sendAction: createMockSendAction(),
-      availableActions: ref(Object.keys(hooked)),
-      actionMetadata: ref(hooked),
-      isMyTurn: ref(true),
-      playerSeat: ref(1),
-      pickStep,
-    });
-
-    await controller.start('pickHooked', { prefill: { hooked: 'x' } });
-    for (let i = 0; i < 10; i++) await nextTick();
-
-    expect(controller.lastError.value).toBeNull();
-    expect(pickStep).toHaveBeenCalledWith(1, 'hooked', 'x', 'pickHooked', expect.anything());
   });
 });
 

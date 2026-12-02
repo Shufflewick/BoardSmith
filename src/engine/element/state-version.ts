@@ -5,8 +5,8 @@
  *
  * WHAT ADVANCES IT: the elements' tree methods (create, move, remove, shuffle
  * and the rest, which pass through `childrenChanged`); every call into game
- * code that runs inside {@link changing} (an action's `execute`, a pick's
- * `onSelect` and `onCancel`, the flow's `setup`, `execute` steps and
+ * code that runs inside {@link changing} (an action's `execute`, the flow's
+ * `setup`, `execute` steps and
  * phase hooks, a bot's `determinize` sampler and a tutorial's `setup`); a
  * random draw; a restore of the tree; every write of `game.phase` (`start()`, `finish()`, the flow starting and
  * ending); and a write through `actionTempState`.
@@ -119,7 +119,7 @@ export function changing<T>(ctx: ElementContext, run: () => T): T {
 }
 
 /**
- * `changing` for an action's own code (its execute or onSelect), run
+ * `changing` for an action's own code (its execute), run
  * for `seat`: a refresh of the open simultaneous step then leaves that seat
  * for the action's settling to decide (#973).
  */

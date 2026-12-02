@@ -1,12 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The picks a seat collects locally reach the server as picks (#658).
- *
- * The controller keeps a pick with no `onSelect` on the client and routes the
- * first pick that has one through the selection-step transport, sending the
- * picks before it as `initialArgs`. The server makes those picks as the
- * seat's own steps would, so the later pick's choices see them. Driven on a
- * live table, wired as GameShell wires it.
+ * The args a seat sends reach the server as picks (#658): a held follow-up's
+ * pre-filled args are the engine's, and an arg no pick declares is never sent.
+ * Driven on a live table, wired as GameShell wires it.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { _clearShownWarnings } from '../../utils/dev.js';
@@ -23,11 +19,7 @@ class PayGame extends Game<PayGame, Player> {
       Action.create<PayGame>('buy')
         .prompt('Buy')
         .chooseFrom('color', { choices: ['red', 'blue'] })
-        .chooseFrom('pay', {
-          choices: (ctx) => (ctx.args.color === 'blue' ? ['silver'] : ['gold']),
-          // Its onSelect is what routes this pick, with `color` before it, to the server.
-          onSelect: () => {},
-        })
+        .chooseFrom('pay', { choices: (ctx) => (ctx.args.color === 'blue' ? ['silver'] : ['gold']) })
         .execute((args) => {
           this.bought.push(`${args.color}:${args.pay}`);
         }),
@@ -77,22 +69,7 @@ afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-describe('locally collected picks travel as initialArgs (#658)', () => {
-  it('makes the earlier pick on the server, so the onSelect pick is checked against its choices', async () => {
-    const { session, wiring } = await mountLiveSeat(PayGame, 'initial-args', mounted, { withPickStep: true });
-    const { controller } = wiring;
-
-    await controller.start('buy');
-    await controller.fill('color', 'blue');
-    await settle();
-    await controller.fill('pay', 'silver');
-    await settle();
-
-    expect(controller.lastError.value).toBe(null);
-    expect(controller.currentAction.value).toBe(null);
-    expect(session.readGame().bought).toEqual(['blue:silver']);
-  });
-
+describe('a seat sends only picks (#658)', () => {
   // The server refuses a key no pick declares (#662), so the controller sends
   // the follow-up's picks only, and the engine binds `hops` itself.
   it("takes a follow-up's pre-filled args from the engine and the seat's next pick through the step", async () => {

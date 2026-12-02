@@ -32,7 +32,7 @@ export interface PickStepResult {
   data?: Record<string, unknown>;
   /** `ActionResult.message` from the completed multi-step action (BUG-012). */
   message?: string;
-  /** A pick callback or `execute()` threw part way, so `runPickOp` says what it undid. */
+  /** `execute()` threw part way, so `runPickOp` says what it undid. */
   partiallyApplied?: boolean;
   /** The follow-up the completed action chained to, with its action's metadata. */
   followUp?: FollowUpOffer;
@@ -78,9 +78,8 @@ export class PendingActionManager<G extends Game = Game> {
     if ('refusal' in found) return found.refusal;
 
     const executor = this.#runner.game.getActionExecutor();
-    const pendingState = executor.createPendingActionState(actionName, playerPosition, true);
-    // A held follow-up's published args are the engine's, bound before any
-    // client pick, so every pick's callbacks see them.
+    const pendingState = executor.createPendingActionState(actionName, playerPosition);
+    // A held follow-up's published args are the engine's, bound before any client pick.
     this.#runner.bindFollowUpArgs(pendingState, playerPosition);
     this.#pendingActions.set(playerPosition, pendingState);
 
@@ -149,7 +148,7 @@ export class PendingActionManager<G extends Game = Game> {
 
     const taken = this.#runner.takePick(pendingState, playerPosition, selectionName, value);
     if (!taken.success) {
-      return { success: false, error: taken.error, errorCode: taken.errorCode, partiallyApplied: taken.partiallyApplied };
+      return { success: false, error: taken.error, errorCode: taken.errorCode };
     }
 
     if (taken.complete) return this.#completePendingAction(pendingState, playerPosition);
@@ -175,33 +174,15 @@ export class PendingActionManager<G extends Game = Game> {
     this.#pendingActions.set(playerPosition, state);
   }
 
-  /**
-   * Cancel a pending action for a player. Its `onCancel` callbacks may move
-   * elements, so the game after them is checkpointed: a later action that
-   * fails rolls back to the cancel, not to before it (#1253).
-   */
+  /** Cancel a pending action for a player. */
   cancelPendingAction(playerPosition: number): void {
     this.#runner.runCancelOp(playerPosition, this.#pendingActions.get(playerPosition)?.actionName, () => {
-      if (this.#dropPendingAction(playerPosition)) this.#runner.captureCheckpoint();
+      this.#pendingActions.delete(playerPosition);
     });
   }
 
   /**
-   * Drop a seat's pending action, running `onCancel` for each pick whose
-   * `onSelect` ran. True if any did, when the game may have changed.
-   */
-  #dropPendingAction(playerPosition: number): boolean {
-    const pendingState = this.#pendingActions.get(playerPosition);
-    if (!pendingState) return false;
-    this.#pendingActions.delete(playerPosition);
-    const action = this.#runner.game.getAction(pendingState.actionName);
-    if (!action || !pendingState.onSelectFired?.size) return false;
-    this.#runner.game.getActionExecutor().fireOnCancelCallbacks(action, pendingState);
-    return true;
-  }
-
-  /**
-   * The seat's open action, or none once dropped (running `onCancel`) when the
+   * The seat's open action, or none once dropped when the
    * step starts it again: it names that action and a pick before the one the
    * action is at. A client that lost track of the action (a
    * page reload, another controller for the seat) sends that, and refusing it
@@ -216,7 +197,7 @@ export class PendingActionManager<G extends Game = Game> {
     if (!pendingState || pendingState.actionName !== actionName) return pendingState;
     const index = this.#runner.game.getAction(actionName)?.selections.findIndex((s) => s.name === selectionName) ?? -1;
     if (index < 0 || index >= pendingState.currentSelectionIndex) return pendingState;
-    this.#dropPendingAction(playerPosition);
+    this.#pendingActions.delete(playerPosition);
     return undefined;
   }
 
@@ -244,9 +225,7 @@ export class PendingActionManager<G extends Game = Game> {
    * new pending action: the picks it collected before `selectionName`, each
    * made as its own step would be, in order (#658). A pick a held follow-up
    * answered is the engine's and is not taken from the client, and an arg
-   * that names no pick is refused (#662). A refusal cancels the action,
-   * running `onCancel` for any `onSelect` that ran: `runPickOp` then undoes the
-   * step whole, and with checkpoints off this is the only undo the step gets.
+   * that names no pick is refused (#662). A refusal cancels the action.
    */
   #makeInitialPicks(
     pendingState: PendingActionState,
@@ -259,8 +238,7 @@ export class PendingActionManager<G extends Game = Game> {
       game.getAction(pendingState.actionName)!, game.getPlayer(playerPosition)!, pendingState, selectionName, initialArgs,
     );
     if (refused === undefined) return undefined;
-    // Inside the pick op, which restores its own checkpoint: no new one here.
-    this.#dropPendingAction(playerPosition);
+    this.#pendingActions.delete(playerPosition);
     return { success: false, error: refused.error, errorCode: pickFailureCode(refused) };
   }
 

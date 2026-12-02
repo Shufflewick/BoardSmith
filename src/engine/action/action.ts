@@ -1,6 +1,6 @@
 import { rulesErrorSentence, withDevDetail } from './rules-error.js';
 import type { GameElement } from '../element/game-element.js';
-import { forEachInSubtree, isElement } from '../element/game-element.js';
+import { isElement } from '../element/game-element.js';
 import { knownName } from '../element/element-collection.js';
 import type { Player } from '../player/player.js';
 import type { Game } from '../element/game.js';
@@ -25,7 +25,6 @@ import type {
   LabelledChoice,
   DisabledRule,
   UnavailableRule,
-  OnSelectContext,
   FollowUpAction,
 } from './types.js';
 import { isDevMode, devWarn, isDevThrowEnabled } from '../../utils/dev.js';
@@ -39,7 +38,7 @@ import { namesNothing, seatIdOf } from '../element/seat-placeholders.js';
 import { hidesFrom, NEUTRAL_DISABLED, seatText } from './seat-text.js';
 import type { ChoiceWithRefs, WarningEntry } from '../../types/protocol.js';
 import { textRuleErrors } from './text-rules.js';
-import { actingFor, changing } from '../element/state-version.js';
+import { actingFor } from '../element/state-version.js';
 import { reusedCandidates } from './choice-cache.js';
 import { resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
 
@@ -54,8 +53,7 @@ const NO_LONGER_AVAILABLE =
   'That choice is no longer available. Things changed while you were choosing, so please choose again.';
 
 /**
- * Turn a throw out of game code that changes the game (`execute()`, and a
- * pick's `onSelect`) into a failure result: the shared
+ * Turn a throw out of `execute()`, the game code that changes the game, into a failure result: the shared
  * crash handling of {@link gameCodeThrew}, marked `partiallyApplied`, so the
  * runner knows the action may have applied part of its changes before it
  * stopped and rolls the game back (#44, #1142). A clean refusal carries no such
@@ -65,13 +63,8 @@ export function failedExecute(actionName: string, error: unknown, where = `Actio
   return { ...gameCodeThrew(actionName, where, error), partiallyApplied: true };
 }
 
-/** A pick's `hook` threw: {@link failedExecute}, its log naming the hook and the pick (#1120). */
-function pickHookThrew(action: ActionDefinition, hook: string, selection: Selection, error: unknown): ActionResult {
-  return failedExecute(action.name, error, `${hook} of '${selection.name}' in action '${action.name}'`);
-}
-
 /**
- * Turn a throw out of game code an action runs (`execute`, `onSelect`, #1120)
+ * Turn a throw out of game code an action runs (`execute`, #1120)
  * into a failure result. The full error,
  * stack and all, is logged where the game runs and NOT put on the wire (#47). A
  * raw `TypeError: Cannot read properties of undefined (reading 'suit')`
@@ -438,7 +431,7 @@ export interface PerformOptions {
   followUp?: FollowUpAction;
   /**
    * Called once the checks accept the submission, with the args `execute`
-   * receives, before `onSelect` or `execute` changes the game: how a host
+   * receives, before `execute` changes the game: how a host
    * records the move that ran without checking it a second time (#1128).
    */
   onAccepted?: AcceptedArgs;
@@ -495,20 +488,6 @@ export class ActionExecutor {
 
   constructor(game: Game) {
     this.game = game;
-  }
-
-  /**
-   * Create the restricted OnSelectContext for onSelect/onCancel callbacks.
-   * Only exposes animate() without the callback parameter.
-   * @internal
-   */
-  createOnSelectContext(): OnSelectContext {
-    const game = this.game;
-    return {
-      animate(type: string, data?: Record<string, unknown>): void {
-        game.animate(type, data ?? {});
-      },
-    };
   }
 
   /**
@@ -609,7 +588,7 @@ export class ActionExecutor {
    *
    * The one resolver: a whole submission (`resolveArgs`) and a selection step
    * both call it, so a pick means the same thing on every path
-   * (#507). Raw ids and display text must never reach `onSelect` or `execute`.
+   * (#507). Raw ids and display text must never reach `execute`.
    *
    * Smart choice resolution needs the player the choices are built for, so
    * without one a choice value is left as sent. A caller that already holds
@@ -1357,33 +1336,6 @@ export class ActionExecutor {
     const resolvedArgs = checked.args;
     options?.onAccepted?.(resolvedArgs);
 
-    // Fire onSelect for each selection that has it (before execute).
-    // A throwing onSelect must ABORT the action (fail loud): fire onCancel for
-    // any selections whose onSelect already ran, then return failure WITHOUT
-    // committing the action via execute().
-    const onSelectCtx = this.createOnSelectContext();
-    const firedSelections: Selection[] = [];
-    for (const selection of action.selections) {
-      if (selection.onSelect && resolvedArgs[selection.name] != null) {
-        try {
-          actingFor(this.game._ctx, player.seat, () => (selection.onSelect as (value: unknown, ctx: OnSelectContext) => void)(resolvedArgs[selection.name], onSelectCtx));
-          firedSelections.push(selection);
-        } catch (error) {
-          // Compensate: run onCancel for selections whose onSelect already fired.
-          for (const fired of firedSelections) {
-            if (fired.onCancel) {
-              try {
-                changing(this.game._ctx, () => fired.onCancel!(onSelectCtx));
-              } catch (cancelError) {
-                console.error(`[BoardSmith] onCancel for '${fired.name}' threw during abort:`, cancelError);
-              }
-            }
-          }
-          return pickHookThrew(action, 'onSelect', selection, error);
-        }
-      }
-    }
-
     const context: ActionContext = {
       game: this.game,
       player,
@@ -1407,7 +1359,7 @@ export class ActionExecutor {
    * Make a pending action's picks before `selectionName` from `submitted`, in
    * order, exactly as a player's own steps make them (#658): each is resolved,
    * checked against what is offered with the picks before it in view, run
-   * through its `validate`, and fires its `onSelect`. A required
+   * through its `validate`. A required
    * pick `submitted` leaves out is refused, and an optional one is skipped.
    * A client that collected picks locally sends them with the first pick it
    * routes to the server, so the pick it names starts where they end.
@@ -1755,47 +1707,14 @@ export class ActionExecutor {
     return false;
   }
 
-  /**
-   * Create initial pending action state for an action. `recorded` when a host
-   * records the action in its history: its picks' callbacks then note where
-   * they moved elements from, in `branchesBeforePicks` (#1144).
-   */
-  createPendingActionState(actionName: string, playerPosition: number, recorded = false): PendingActionState {
+  /** Create initial pending action state for an action. */
+  createPendingActionState(actionName: string, playerPosition: number): PendingActionState {
     return {
       actionName,
       playerPosition,
       collectedArgs: {},
       currentSelectionIndex: 0,
-      ...(recorded && { branchesBeforePicks: {} }),
     };
-  }
-
-  /**
-   * Run a pick's `onSelect`. In a recorded pending action, note in
-   * `branchesBeforePicks` the branch each element had before the first such
-   * callback that moved it, and `null` for one it created, so the history
-   * entry can name every pick where it was before the action (#1144).
-   */
-  private runPickCallback(pendingState: PendingActionState, run: () => void): void {
-    const noted = pendingState.branchesBeforePicks;
-    // World mode records elements by id, which no move changes.
-    const seat = pendingState.playerPosition;
-    if (!noted || this.game._ctx._worldMode) {
-      actingFor(this.game._ctx, seat, run);
-      return;
-    }
-    const before = branchesById(this.game);
-    try {
-      actingFor(this.game._ctx, seat, run);
-    } finally {
-      // Also after a throw: what the callback moved before it threw stays moved.
-      const after = branchesById(this.game);
-      // Replaced, not changed in place, so a copy of the state taken earlier keeps what it had.
-      const moved = { ...noted };
-      for (const [id, branch] of before) if (!(id in moved) && after.get(id) !== branch) moved[id] = branch;
-      for (const id of after.keys()) if (!before.has(id) && !(id in moved)) moved[id] = null;
-      pendingState.branchesBeforePicks = moved;
-    }
   }
 
   /**
@@ -1839,55 +1758,11 @@ export class ActionExecutor {
     // with the picks before it resolved in view, then against what is offered.
     const pick = this.checkPick(action, selection, value, player, this.resolveArgs(action, pendingState.collectedArgs, player));
     if ('error' in pick) return { success: false, error: pick.error };
-    const resolvedValue = pick.value;
-
-    // Fire onSelect if defined. A throwing one fails the pick loud; onCancel
-    // runs only on the player's cancel, so it runs once per pick (#1189).
-    if (selection.onSelect) {
-      try {
-        const ctx = this.createOnSelectContext();
-        this.runPickCallback(pendingState, () => (selection.onSelect as (value: unknown, ctx: OnSelectContext) => void)(resolvedValue, ctx));
-
-        // Track that onSelect fired for this selection (for onCancel)
-        if (!pendingState.onSelectFired) {
-          pendingState.onSelectFired = new Set();
-        }
-        pendingState.onSelectFired.add(selectionIndex);
-      } catch (error) {
-        return pickHookThrew(action, 'onSelect', selection, error);
-      }
-    }
-
-    // Stored only once onSelect took it, so a failed one leaves no value behind to retry past (#1243).
     // Resolved, so downstream dependsOn filters see GameElements, not raw IDs.
-    pendingState.collectedArgs[selectionName] = resolvedValue;
+    pendingState.collectedArgs[selectionName] = pick.value;
     pendingState.currentSelectionIndex++;
 
     return { success: true };
-  }
-
-  /**
-   * Fire onCancel callbacks for selections where onSelect had fired.
-   * Called when a pending action is cancelled.
-   */
-  fireOnCancelCallbacks(action: ActionDefinition, pendingState: PendingActionState): void {
-    if (!pendingState.onSelectFired || pendingState.onSelectFired.size === 0) return;
-
-    // Each selection's onCancel runs once: the set is emptied as it is read, so
-    // a caller that cancels after a step already did cannot compensate twice.
-    const fired = [...pendingState.onSelectFired];
-    pendingState.onSelectFired.clear();
-    const ctx = this.createOnSelectContext();
-    for (const index of fired) {
-      const selection = action.selections[index];
-      if (selection?.onCancel) {
-        try {
-          changing(this.game._ctx, () => selection.onCancel!(ctx));
-        } catch (error) {
-          console.error(`[BoardSmith] onCancel for '${selection.name}' threw:`, error);
-        }
-      }
-    }
   }
 
   /**
@@ -1943,13 +1818,7 @@ export class ActionExecutor {
 
     const refusal = this.stalePickRefusal(action, player, pendingState, resolvedArgs)
       ?? this.checkActionValidate(action, context);
-    if (refusal) {
-      // The action never runs, so nothing it would have mutated has happened;
-      // but selections that already fired onSelect must be compensated, the
-      // same as any other abort before execute.
-      this.fireOnCancelCallbacks(action, pendingState);
-      return { success: false, error: refusal };
-    }
+    if (refusal) return { success: false, error: refusal };
 
     return this.runExecute(action, resolvedArgs, context);
   }
@@ -1973,9 +1842,3 @@ export class ActionExecutor {
   }
 }
 
-/** Every element's branch, by id, in the game's tree and its pile. */
-function branchesById(game: Game): Map<number, string> {
-  const branches = new Map<number, string>();
-  for (const root of [game, game.pile]) forEachInSubtree(root, (element) => branches.set(element.id, element.branch()));
-  return branches;
-}

@@ -1,5 +1,5 @@
 {
-  "revision": 588,
+  "revision": 589,
   "surfaceHash": "fb54157a7f5cdfb8",
   "payloadHash": "7b6a878eb665f383",
   "formatHash": "e7644203601ae348",
@@ -4647,6 +4647,14 @@
       "payloadHash": "7b6a878eb665f383",
       "formatHash": "e7644203601ae348",
       "summary": "Space onEnter and onExit handlers are removed: Space has no onEnter, onExit or triggerEvent, ElementEventHandler is no longer exported, and a restore no longer captures or rebinds handlers (#1879)."
+    },
+    {
+      "revision": 589,
+      "date": "2026-12-02",
+      "surfaceHash": "fb54157a7f5cdfb8",
+      "payloadHash": "7b6a878eb665f383",
+      "formatHash": "e7644203601ae348",
+      "summary": "Pick hooks are removed: chooseFrom, chooseElement, chooseElements, enterText and enterNumber no longer take onSelect or onCancel, OnSelectContext is no longer exported, PendingActionState has no onSelectFired or branchesBeforePicks, pick metadata has no hasOnSelect, and a pending action saved without branchesBeforePicks now completes instead of being refused (#1880)."
     }
   ]
 }
