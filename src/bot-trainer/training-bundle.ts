@@ -15,8 +15,8 @@ export async function loadTrainingBundle(path: string): Promise<TrainingBundle> 
   ) {
     throw new Error(
       `${path} must export the game's gameDefinition, benchmarkBot and weightedBot, built into one module ` +
-        "so the bot plays on the game's own engine. `boardsmith evolve-bot-weights` builds it that way, " +
-        'so this is a BoardSmith bug: report it with the command you ran.',
+        "so the bot plays on the game's own engine. `boardsmith evolve-bot-weights` adds benchmarkBot and " +
+        'weightedBot itself, so check that the rules index exports a gameDefinition with its gameClass.',
     );
   }
   return bundle as TrainingBundle;
