@@ -34,6 +34,7 @@ import {
 } from '../engine/index.js';
 import { defineComponent, h, onMounted, type PropType } from 'vue';
 import { useAnnouncer } from '../ui/composables/useAnnouncer.js';
+import { findElementJSONById } from '../session/utils.js';
 import { TestGame } from './test-game.js';
 import {
   assertNoHiddenInfoLeak,
@@ -96,16 +97,6 @@ function makeCardLeakGame(): TestGame<CardLeakGame> {
 // ---------------------------------------------------------------------------
 // Tree-walk helpers for constructing deliberately-leaky test overrides.
 // ---------------------------------------------------------------------------
-
-function findNodeById(node: ElementJSON, id: number): ElementJSON | undefined {
-  if (node.id === id) return node;
-  if (!node.children) return undefined;
-  for (const child of node.children) {
-    const found = findNodeById(child, id);
-    if (found) return found;
-  }
-  return undefined;
-}
 
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -199,7 +190,7 @@ class PlayerViewStripGame extends Game<PlayerViewStripGame, Player> {
     const card = game.first(AttrStripCard, { name: 'attr-strip-card' });
     if (!card) return state;
     const clone = cloneJson(state);
-    const node = findNodeById(clone, card.id);
+    const node = findElementJSONById(clone, card.id);
     if (node?.attributes) {
       delete node.attributes.$images;
     }
@@ -225,7 +216,7 @@ describe('assertNoHiddenInfoLeak — static playerView blind spot honored', () =
     // rendered view: re-inject $images.face into the ALREADY-transformed
     // (playerView-stripped) state.
     const leaky = cloneJson(tg.getPlayerView(1).state);
-    const node = findNodeById(leaky, card.id);
+    const node = findElementJSONById(leaky, card.id);
     expect(node).toBeDefined();
     node!.attributes = {
       ...node!.attributes,
@@ -354,7 +345,7 @@ describe('assertNoHiddenInfoLeak — CR-01 regression: aria-label/alt/title surf
     // re-injected onto the hidden placeholder -- e.g. a renderer computing
     // aria-label from a source that bypasses the engine's redaction.
     const leaky = cloneJson(tg.getPlayerView(2).state);
-    const node = findNodeById(leaky, card.id);
+    const node = findElementJSONById(leaky, card.id);
     expect(node).toBeDefined();
     expect(node!.attributes?.__hidden).toBe(true);
     node!.name = card.name;
@@ -664,7 +655,7 @@ describe('assertNoHiddenInfoLeak — Task 3 adversarial: elementId-keying cannot
     // card's OWN node id — exactly what a renderer bug that bypasses
     // redaction would produce.
     const leaky = cloneJson(tg.getPlayerView(1).state);
-    const node = findNodeById(leaky, secret.id);
+    const node = findElementJSONById(leaky, secret.id);
     expect(node).toBeDefined();
     expect(node!.attributes?.__hidden).toBe(true);
     node!.name = secret.name;
@@ -777,7 +768,7 @@ describe('assertNoHiddenInfoLeak — CR-01 regression: aggregation leak (hidden 
     // aria-label and the piece's own <title>, neither of which carries
     // `data-element-id` -- only the enclosing Space does.
     const leaky = cloneJson(tg.getPlayerView(2).state);
-    const node = findNodeById(leaky, piece.id);
+    const node = findElementJSONById(leaky, piece.id);
     expect(node).toBeDefined();
     expect(node!.attributes?.__hidden).toBe(true);
     node!.name = piece.name;

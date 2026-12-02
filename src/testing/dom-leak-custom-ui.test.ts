@@ -44,40 +44,18 @@ function authoritativeView(tg: TestGame<SecretHandGame>): unknown {
 }
 
 // ---------------------------------------------------------------------------
-// Custom boards under test. Both walk whatever tree they are handed and stamp
-// each card's identity into a real DOM surface, the way a game's own renderer
+// Custom boards under test. CardBoard walks whatever tree it is handed and
+// stamps each card's identity into a real DOM surface, the way a game's own renderer
 // does (`data-element-id` + an aria-label).
 // ---------------------------------------------------------------------------
 
-/** A correct board: renders ONLY what the per-seat view actually carries. */
-const RedactedBoard = defineComponent({
-  name: 'RedactedBoard',
-  props: {
-    gameView: { type: Object as PropType<ViewNode | null>, default: null },
-    playerSeat: { type: Number, default: 0 },
-  },
-  setup(props) {
-    return () =>
-      h(
-        'div',
-        { class: 'board' },
-        collectCards(props.gameView ?? {}).map((card) =>
-          h('div', {
-            'data-element-id': String(card.id ?? ''),
-            'aria-label': card.name ?? 'a face-down card',
-          }),
-        ),
-      );
-  },
-});
-
 /**
- * A leaking board: ignores its `gameView` prop and renders the authoritative
- * tree it was handed separately — the shape of a real bug (a board reading
- * from a store that was never redacted).
+ * Renders only its per-seat view unless handed the authoritative tree as
+ * `fullTree`: the shape of a real bug (a board reading from a store that was
+ * never redacted).
  */
-const LeakyBoard = defineComponent({
-  name: 'LeakyBoard',
+const CardBoard = defineComponent({
+  name: 'CardBoard',
   props: {
     gameView: { type: Object as PropType<ViewNode | null>, default: null },
     playerSeat: { type: Number, default: 0 },
@@ -91,7 +69,7 @@ const LeakyBoard = defineComponent({
         collectCards(props.fullTree ?? props.gameView ?? {}).map((card) =>
           h('div', {
             'data-element-id': String(card.id ?? ''),
-            'aria-label': card.name ?? '',
+            'aria-label': card.name ?? 'a face-down card',
           }),
         ),
       );
@@ -136,7 +114,7 @@ describe('assertNoHiddenInfoLeak — custom UI component', () => {
     // actually see, fails — naming seat 1's secret card.
     await expect(
       assertNoHiddenInfoLeak(tg, 2, {
-        component: LeakyBoard,
+        component: CardBoard,
         componentProps: { fullTree: authoritativeView(tg) },
       }),
     ).rejects.toThrow(/1-secret-card/);
@@ -146,10 +124,10 @@ describe('assertNoHiddenInfoLeak — custom UI component', () => {
     const tg = makeGame();
 
     await expect(
-      assertNoHiddenInfoLeak(tg, 1, { component: RedactedBoard }),
+      assertNoHiddenInfoLeak(tg, 1, { component: CardBoard }),
     ).resolves.not.toThrow();
     await expect(
-      assertNoHiddenInfoLeak(tg, 2, { component: RedactedBoard }),
+      assertNoHiddenInfoLeak(tg, 2, { component: CardBoard }),
     ).resolves.not.toThrow();
   });
 
@@ -173,7 +151,7 @@ describe('assertNoHiddenInfoLeak — custom UI component', () => {
     // would be measuring a view no client receives.
     await expect(
       assertNoHiddenInfoLeak(tg, 1, {
-        component: RedactedBoard,
+        component: CardBoard,
         componentProps: { gameView: authoritativeView(tg) },
       }),
     ).resolves.not.toThrow();

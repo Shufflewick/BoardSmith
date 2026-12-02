@@ -14,15 +14,15 @@
  * also forwards every render option to the mount, `provide` among them, which it
  * used to drop.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { defineComponent, h, inject, type InjectionKey, type PropType } from 'vue';
-import type { VueWrapper } from '@vue/test-utils';
 import { Card } from '../engine/index.js';
 import type { UseActionControllerReturn } from '../ui/composables/useActionControllerTypes.js';
 import { useBoardInteraction } from '../ui/composables/useBoardInteraction.js';
 import { useActionHolds } from '../ui/composables/actionHolds.js';
 import { makeSecretHandGame, TargetBoard, type ViewNode } from './dom-leak.test-helper.js';
 import { assertNoHiddenInfoLeak, preloadSeatRenderer, renderAsSeat } from './dom-leak.js';
+import { unmountAfterEach } from './unmount-after-each.test-helper.js';
 
 await preloadSeatRenderer();
 
@@ -58,10 +58,7 @@ const ReplayOnGuessBoard = defineComponent({
   },
 });
 
-const mounted: VueWrapper[] = [];
-afterEach(() => {
-  for (const wrapper of mounted.splice(0)) wrapper.unmount();
-});
+const { track } = unmountAfterEach();
 
 describe('assertNoHiddenInfoLeak with an action open (#405)', () => {
   it('passes the board of the seat whose turn it is not, where no target is drawn', async () => {
@@ -113,8 +110,7 @@ describe('assertNoHiddenInfoLeak with an action open (#405)', () => {
 describe('renderAsSeat with an action open (#405)', () => {
   it("hands back the board with the action open and the game's own targets drawn", async () => {
     const game = makeGame();
-    const wrapper = await renderAsSeat(game, 1, { component: TargetBoard, startAction: { name: 'peek' } });
-    mounted.push(wrapper as unknown as VueWrapper);
+    const wrapper = track(await renderAsSeat(game, 1, { component: TargetBoard, startAction: { name: 'peek' } }));
 
     // The target carries the placeholder id seat 1's board shows for the hidden card, never its real id (#715).
     const secondSeatCard = game.game.all(Card).find((card) => card.name === '2-secret-card')!;

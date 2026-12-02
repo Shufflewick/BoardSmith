@@ -43,11 +43,8 @@ describe('assertViewFixtureShape', () => {
     attributes: { player: { seat: 2 } },
   } as unknown as ElementJSON;
 
-  it('refuses a player attribute written without __playerRef', () => {
+  it('refuses a player attribute written without __playerRef, naming the element and the attribute', () => {
     expect(() => assertViewFixtureShape(shortForm)).toThrowError(/__playerRef/);
-  });
-
-  it('names the element and the attribute so the fixture is findable', () => {
     expect(() => assertViewFixtureShape(shortForm)).toThrowError(/token.*player|player.*token/s);
   });
 

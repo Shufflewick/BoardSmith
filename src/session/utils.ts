@@ -24,7 +24,7 @@ export { buildActionMetadata } from '../engine/element/action-metadata.js';
  * same per-viewer-filtered `truthView` that backs `state.view`, instead of a
  * parallel unfiltered `player.toJSON()` pass -- see `buildPlayerState` below.
  */
-function findElementJSONById(json: ElementJSON, id: number): ElementJSON | undefined {
+export function findElementJSONById(json: ElementJSON, id: number): ElementJSON | undefined {
   if (json.id === id) return json;
   if (!json.children) return undefined;
   for (const child of json.children) {

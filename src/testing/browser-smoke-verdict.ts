@@ -5,7 +5,7 @@
  * decided by plain code a vitest test can hold to its wording.
  */
 import { rulesErrorSentence } from '../engine/action/rules-error.js';
-import { PageFrozen } from './browser-smoke-clock.js';
+import { PageFrozen, ranOut } from './browser-smoke-clock.js';
 import { parsePositiveWholeNumber } from '../utils/positive-whole-number.js';
 
 /** Where a game keeps its smoke test. `boardsmith init` writes it and `boardsmith smoke` runs it. */
@@ -698,10 +698,15 @@ const atATable = (walk: SmokeWalk) => walk.seeds.length > 0;
 /** The stall that ended a table walk (#473): a table game offering no seat anything while it is not over has hung. */
 const tableStall = (walk: SmokeWalk) => walk.stalls.find((stall) => stall.seed !== null);
 
+/** "at step 3 of the game dealt from seed "smoke"", or "at step 3" in a world, which names no seed. */
+export function stepAt(step: number, seed: string | null): string {
+  return `at step ${step}${seed === null ? '' : ` of the game dealt from seed "${seed}"`}`;
+}
+
 /** Why a table game that stalled fails the walk (#473), whether or not listed actions remain. */
 function stalled(stall: SmokeStall): string {
   return (
-    `The game stalled at step ${stall.step} of the game dealt from seed "${stall.seed}": no seat was offered anything for ` +
+    `The game stalled ${stepAt(stall.step, stall.seed)}: no seat was offered anything for ` +
     `${stall.seconds}s, and the game was not over, so the players at that table could never finish it. Run \`boardsmith ` +
     'smoke` to watch where the game stops offering actions: a step no seat can act in, or one waiting on something no player does.'
   );
@@ -1065,10 +1070,10 @@ export function answered(trail: AnswerTrail, answer: string | undefined, after: 
  * seconds, says so (#464).
  */
 export function walkStopped(error: unknown, waited: number, at?: { step: number; seed: string | null }): string {
-  const where = at === undefined ? '' : ` at step ${at.step}${at.seed === null ? '' : ` of the game dealt from seed "${at.seed}"`}`;
+  const where = at === undefined ? '' : ` ${stepAt(at.step, at.seed)}`;
   const said = error instanceof Error ? error.message.split('\n')[0] : String(error);
   const why =
-    error instanceof Error && error.name === 'TimeoutError'
+    ranOut(error)
       ? `the page did not answer within ${waited}s (${said}). Run \`boardsmith smoke\` to watch that step.`
       : said;
   return `The walk could not go on${where}: ${why}`;

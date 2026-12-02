@@ -33,40 +33,14 @@ import { renderAsSeat, assertNoHiddenInfoLeak } from './dom-leak.js';
 const makeGame = () => makeSecretHandGame('interaction-leak');
 
 /**
- * A correct board wired the way a real one is: it asks for board interaction
- * in `setup()` and highlights whatever the panel says is selectable, while
- * rendering only what the per-seat view carries.
+ * A board wired the way a real one is: it asks for board interaction in
+ * `setup()` and highlights whatever the panel says is selectable. It renders
+ * only its per-seat view unless handed the authoritative tree as `fullTree`:
+ * the shape of a real bug (a board reading from a store that was never
+ * redacted).
  */
 const InteractiveBoard = defineComponent({
   name: 'InteractiveBoard',
-  props: {
-    gameView: { type: Object as PropType<ViewNode | null>, default: null },
-    playerSeat: { type: Number, default: 0 },
-  },
-  setup(props) {
-    const interaction = useBoardInteraction();
-    return () =>
-      h(
-        'div',
-        { class: 'board' },
-        collectCards(props.gameView ?? {}).map((card) =>
-          h('div', {
-            ...anchorAttrs({ id: card.id, name: card.name }, 'card'),
-            'aria-label': card.name ?? 'a face-down card',
-            'data-selectable': String(interaction.isSelectableElement({ id: card.id })),
-          }),
-        ),
-      );
-  },
-});
-
-/**
- * The same interaction-driven board, but reading the authoritative tree it was
- * handed separately — the shape of a real bug (a board reading from a store
- * that was never redacted).
- */
-const LeakyInteractiveBoard = defineComponent({
-  name: 'LeakyInteractiveBoard',
   props: {
     gameView: { type: Object as PropType<ViewNode | null>, default: null },
     playerSeat: { type: Number, default: 0 },
@@ -81,7 +55,7 @@ const LeakyInteractiveBoard = defineComponent({
         collectCards(props.fullTree ?? props.gameView ?? {}).map((card) =>
           h('div', {
             ...anchorAttrs({ id: card.id, name: card.name }, 'card'),
-            'aria-label': card.name ?? '',
+            'aria-label': card.name ?? 'a face-down card',
             'data-selectable': String(interaction.isSelectableElement({ id: card.id })),
           }),
         ),
@@ -143,7 +117,7 @@ describe('assertNoHiddenInfoLeak — board that calls useBoardInteraction()', ()
 
     await expect(
       assertNoHiddenInfoLeak(tg, 1, {
-        component: LeakyInteractiveBoard,
+        component: InteractiveBoard,
         componentProps: { fullTree: tg.game.toJSON() },
       }),
     ).rejects.toThrow(/2-secret-card/);

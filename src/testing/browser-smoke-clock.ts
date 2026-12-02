@@ -13,7 +13,8 @@
  * A page or host that stops answering altogether would stop the clock for good, so one that has
  * not answered for {@link FROZEN_MS} is {@link PageClock.frozen}, and the walk reports that.
  *
- * The walk's waits on that clock live here too ({@link withinPageTime}, {@link actWithinPageTime}),
+ * The walk's waits on that clock live here too ({@link withinPageTime}, {@link actWithinPageTime},
+ * {@link lookWithinPageTime}),
  * keyed by the page whose clock they read ({@link clocks}).
  *
  * Nothing here imports Playwright: `boardsmith dev` imports {@link DEV_HOST_ALIVE_PATH} from it.
@@ -138,7 +139,21 @@ export function stopwatch(page: object): (budgetMs: number) => boolean {
 }
 
 /** Whether `error` is a wait running out of time. */
-const ranOut = (error: unknown) => error instanceof Error && error.name === 'TimeoutError';
+export const ranOut = (error: unknown) => error instanceof Error && error.name === 'TimeoutError';
+
+/**
+ * Looks with `look` every {@link ANSWER_TICK_MS} until it finds something, and gives that, or until
+ * `budgetMs` of `page`'s time has passed, and gives `undefined`. Each look is one quick read of the
+ * page that returns `undefined` for nothing found yet.
+ */
+export async function lookWithinPageTime<T>(page: object, budgetMs: number, look: () => T | undefined | Promise<T | undefined>): Promise<T | undefined> {
+  const over = stopwatch(page);
+  for (;;) {
+    const found = await look();
+    if (found !== undefined || over(budgetMs)) return found;
+    await new Promise((tick) => setTimeout(tick, ANSWER_TICK_MS));
+  }
+}
 
 /**
  * Waits for what `attempt` waits for, given `timeout` ms of the wall clock a try, until `budgetMs`
