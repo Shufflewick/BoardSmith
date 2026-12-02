@@ -37,7 +37,7 @@ export function executeDebugCommand(game: Game, command: GameCommand): CommandRe
       case 'REORDER_CHILD':
         return executeReorderChild(game, command);
       default: {
-        // never here only while every GameCommand has a case, so a new command without one stops compiling (#52).
+        // `command` is `never` here only while every GameCommand has a case, so a new command without one stops compiling (#52).
         const unhandled: never = command;
         return { success: false, error: `Unknown command type: ${(unhandled as GameCommand).type}` };
       }
