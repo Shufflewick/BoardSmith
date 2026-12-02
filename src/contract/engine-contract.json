@@ -1,5 +1,5 @@
 {
-  "revision": 610,
+  "revision": 611,
   "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4823,6 +4823,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Cut comments from src/session, src/runtime and src/testing source files; code unchanged (#1895)"
+    },
+    {
+      "revision": 611,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Comments cut from bot, bot-trainer, sim, persistence, contract, eslint-plugin, vite-config and utils; no behaviour change."
     }
   ]
 }
