@@ -4798,7 +4798,7 @@
       "surfaceHash": "a59ae1433b68ca2c",
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
-      "summary": "Comment cut in src/ui, src/client and src/types: comments only, no behaviour change (#1893)"
+      "summary": "Comment cut in src/ui, src/client and src/types, and the test-only resetRegistry export no package export reaches is removed; no behaviour change (#1893)"
     }
   ]
 }
