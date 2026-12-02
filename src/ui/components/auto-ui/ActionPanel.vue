@@ -1006,7 +1006,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() =>
         <template v-else>
           <button
             class="action-btn"
-            :class="{ destructive: node.item.destructive }"
+            :class="{ destructive: node.item.destructive, 'with-help': isActionHelpVisible && node.item.help }"
             :data-bs-action="node.item.name"
             :data-bs-answers="node.item.answers"
             :data-bs-answers-type="node.item.selections.find((pick) => pick.name === node.item.answers)?.type"
@@ -1049,6 +1049,7 @@ const multiSelectDoneDisabledReason = computed<DisabledReason>(() =>
           <div v-for="action in foldedActions" :key="action.name" class="action-btn-group">
             <button
               class="action-btn"
+              :class="{ 'with-help': isActionHelpVisible && action.help }"
               :data-bs-action="action.name"
               data-bs-unavailable
               v-disabled-reason="action.reason"
@@ -1499,6 +1500,44 @@ button {
 .action-btn-group {
   display: inline-flex;
   align-items: stretch;
+  position: relative;
+}
+
+/* A button cannot hold a button, so the "?" is a sibling drawn inside its action's outline (#1898). */
+.action-btn-group > :deep(.action-help-btn) {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 6px;
+  transform: translateY(-50%);
+  border-radius: var(--bsg-r-sm);
+}
+
+/* Inset, so the focus ring stays inside the outline too. */
+.action-btn-group > :deep(.action-help-btn:focus-visible) {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.action-btn-group > :deep(.action-help-btn[aria-expanded='true']) {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+@media (hover: hover) {
+  .action-btn-group > :deep(.action-help-btn:hover) {
+    background: color-mix(in srgb, currentColor 20%, transparent);
+  }
+}
+
+/* In its action's ink, outranking the popover's own hover and open colours, which vanish on the plate. */
+.action-btn-group > .action-btn ~ :deep(.action-help-btn) {
+  color: var(--bsg-accent-ink);
+}
+
+.action-btn-group > .action-btn.destructive ~ :deep(.action-help-btn) {
+  color: var(--bsg-destructive-ink);
+}
+
+.action-btn-group > .action-btn[aria-disabled='true'] ~ :deep(.action-help-btn) {
+  color: var(--bsg-disabled-ink);
 }
 
 .action-btn {
@@ -2250,6 +2289,17 @@ button {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
+  }
+}
+
+/* Last, so the room for the "?" outlasts the narrow layouts' padding. */
+.action-btn-group > .action-btn.with-help {
+  padding-inline-end: 32px;
+}
+
+@media (pointer: coarse) {
+  .action-btn-group > .action-btn.with-help {
+    padding-inline-end: 52px;
   }
 }
 </style>
