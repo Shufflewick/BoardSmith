@@ -24,6 +24,7 @@ export type { WorldSample } from './search-copy.js';
  * Create an MCTS bot for a game.
  *
  * @param playerIndex - The seat this bot plays (1-indexed)
+ * @param difficulty - A preset name, or a number of search iterations
  * @param reproducible - `{ seed }` makes the search pick the same move every
  *   time it is given the same position. The seed also turns off the
  *   difficulty's wall-clock `timeout`, so the search runs exactly the

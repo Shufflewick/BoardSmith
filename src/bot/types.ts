@@ -16,6 +16,7 @@ import type { Game, FlowState, ElementRef } from '../engine/index.js';
  * Leaving an attribute redacted is fine: that part of the state stays
  * unsearchable.
  *
+ * @param sandbox - The seat's redacted view, restored as a live game; never the real one
  * @param seat - 1-indexed seat the search belongs to
  * @param rng - Seeded [0, 1) source; use it, not `Math.random`, so a seeded
  *   search stays reproducible

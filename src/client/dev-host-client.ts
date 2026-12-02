@@ -46,20 +46,20 @@ export interface DevHostClient {
    * rejects) until it has been called.
    */
   hello(): void;
-  /** Give up the held seat. While a game is in play a bot takes it over. */
+  /** Take over an open or bot seat; works mid-game. */
   join(seat: number, opts?: { name?: string; color?: string }): void;
-  /** Give up the currently held seat — it reverts to bot. */
+  /** Give up the held seat. While a game is in play a bot takes it over. */
   leave(): void;
   /** Restart the game with the same seats and a fresh seed. */
   restart(): void;
-  /** Fetch this connection's own seat view. Rejects on host-reported error or timeout. */
+  /** Toggle "follow active seat" mode. */
   follow(enabled: boolean): void;
+  /** Fetch this connection's own seat view. Rejects on host-reported error or timeout. */
+  getState(): Promise<DevHostStateReply>;
   /**
    * Fetch the lobby payload, once `hello()` has been called. Rejects on host-reported error or
    * timeout.
    */
-  getState(): Promise<DevHostStateReply>;
-  /** Fetch the lobby payload (DRIVE-01), once `hello()` has been called. Rejects on host-reported error or timeout. */
   getLobby(): Promise<DevHostLobbyReply>;
   /**
    * Perform a server op (e.g. `action`) and resolve with its result payload.

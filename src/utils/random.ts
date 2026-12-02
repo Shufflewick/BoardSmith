@@ -76,6 +76,12 @@ export function mintSeed(): string {
  * in Node, browsers and Workers, and `getState`/`setState` capture and restore
  * the exact position.
  *
+ * The key is SHA-256 of the seed's UTF-16 code units (two bytes each,
+ * big-endian). The stream is ChaCha20's keystream from block 0, with the
+ * block number in words 12 (low 32 bits) and 13 (high bits) and words 14 and
+ * 15 zero. Each draw takes the next two words and makes a 53-bit fraction from
+ * the first word's high 27 bits and the second word's high 26.
+ *
  * @example
  * ```typescript
  * // Create from string seed
