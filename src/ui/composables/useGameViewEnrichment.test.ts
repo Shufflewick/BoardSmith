@@ -33,8 +33,7 @@ describe('createEnrichment', () => {
 
   it('enriches valid elements with full element data', () => {
     const gameView = ref<GameViewElement | null>(buildView());
-    const currentArgs = ref<Record<string, unknown>>({});
-    const { enrichElementsList } = createEnrichment(gameView, currentArgs);
+    const { enrichElementsList } = createEnrichment(gameView);
 
     const elements: EnrichedValidElement[] = [{ id: 2, display: 'Ace' }];
     const enriched = enrichElementsList(elements);
@@ -45,31 +44,12 @@ describe('createEnrichment', () => {
 
   it('warns once for missing element ids', () => {
     const gameView = ref<GameViewElement | null>(buildView());
-    const currentArgs = ref<Record<string, unknown>>({});
-    const { enrichElementsList } = createEnrichment(gameView, currentArgs);
+    const { enrichElementsList } = createEnrichment(gameView);
 
     const missing: EnrichedValidElement[] = [{ id: 999, display: 'Missing' }];
     enrichElementsList(missing);
     enrichElementsList(missing);
 
     expect(warnSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('enriches dependsOn element sets using current args', () => {
-    const gameView = ref<GameViewElement | null>(buildView());
-    const currentArgs = ref<Record<string, unknown>>({ owner: 'p1' });
-    const { enrichValidElements } = createEnrichment(gameView, currentArgs);
-
-    const pick: EnrichedPickMetadata = {
-      name: 'card',
-      type: 'element',
-      dependsOn: 'owner',
-      elementsByDependentValue: {
-        p1: [{ id: 3, display: 'King' }],
-      },
-    };
-
-    const enriched = enrichValidElements(pick);
-    expect(enriched.validElements?.[0].element?.id).toBe(3);
   });
 });

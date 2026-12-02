@@ -924,7 +924,6 @@ onBeforeUnmount(() => {
 const currentPickCounts = computed(() =>
   resolvePickCounts(
     currentPick.value,
-    currentArgs.value,
     actionController.actionSnapshot.value?.pickSnapshots,
   )
 );

@@ -22,7 +22,7 @@ async function flush(): Promise<void> {
 
 const cards = [{ value: 1, display: 'One' }, { value: 2, display: 'Two' }];
 
-describe('execute() of an action that is not open reads its own args for dependent picks (#1030)', () => {
+describe('execute() of an action that is not open reads its own args for filtered picks (#1030)', () => {
   const metadata: Record<string, EnrichedActionMetadata> = {
     // Open while the custom UI executes `trade`; it has its own pick named `suit`.
     survey: {
@@ -39,13 +39,6 @@ describe('execute() of an action that is not open reads its own args for depende
       selections: [
         { name: 'suit', type: 'choice', prompt: 'Suit', choices: [{ value: 'H', display: 'Hearts' }, { value: 'S', display: 'Spades' }] },
         {
-          name: 'card',
-          type: 'choice',
-          prompt: 'Card',
-          dependsOn: 'suit',
-          choicesByDependentValue: { H: [{ value: 'H3', display: '3 of Hearts' }], S: [{ value: 'S9', display: '9 of Spades' }] },
-        },
-        {
           name: 'swap',
           type: 'choice',
           prompt: 'Swap',
@@ -56,7 +49,7 @@ describe('execute() of an action that is not open reads its own args for depende
     },
   };
 
-  it('auto-fills the dependent and filtered picks from the executed args, not the open action', async () => {
+  it('auto-fills the filtered pick from the executed args, not the open action', async () => {
     const sendAction = vi.fn(async (): Promise<ControllerActionResult> => ({ success: true }));
     const controller = useActionController({
       sendAction,
@@ -71,7 +64,7 @@ describe('execute() of an action that is not open reads its own args for depende
 
     await controller.execute('trade', { suit: 'H' });
 
-    expect(sendAction).toHaveBeenCalledWith('trade', { suit: 'H', card: 'H3', swap: { suit: 'H', rank: 5 } });
+    expect(sendAction).toHaveBeenCalledWith('trade', { suit: 'H', swap: { suit: 'H', rank: 5 } });
   });
 });
 

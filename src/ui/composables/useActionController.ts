@@ -60,7 +60,7 @@
  * ✅ Multi-select (multiSelect)
  * ✅ Text and number inputs
  * ✅ filterBy - Choices filtered by previous selection value
- * ✅ dependsOn - Choices looked up from choicesByDependentValue
+ * ✅ dependsOn - Choices fetched against an earlier pick's answer
  * ✅ Deferred choices - Fetched from server at selection time
  *
  * ## Board Interaction
@@ -499,7 +499,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
 
   // === Element Enrichment ===
   // Creates functions to enrich validElements with full element data from gameView
-  const { enrichElementsList, enrichValidElements } = createEnrichment(gameView, currentArgs);
+  const { enrichElementsList, enrichValidElements } = createEnrichment(gameView);
 
   // === Helpers ===
   // Note: enrichElementsList, enrichValidElements are from useGameViewEnrichment.ts
@@ -814,25 +814,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
 
     // Fallback: Use static metadata choices (for execute() and tests without fetch)
     if (choices.length === 0) {
-      // Handle dependsOn with choicesByDependentValue
-      if (selection.dependsOn && selection.choicesByDependentValue) {
-        const dependentValue = args[selection.dependsOn];
-        if (dependentValue !== undefined) {
-          const depKey = String(dependentValue);
-          choices = selection.choicesByDependentValue[depKey] || [];
-        }
-      }
-      // Handle dependsOn with elementsByDependentValue
-      else if (selection.dependsOn && selection.elementsByDependentValue) {
-        const dependentValue = args[selection.dependsOn];
-        if (dependentValue !== undefined) {
-          const depKey = String(dependentValue);
-          const elements = selection.elementsByDependentValue[depKey] || [];
-          choices = elements.map(elementChoice);
-        }
-      }
-      // Regular static choices
-      else if (selection.choices) {
+      if (selection.choices) {
         choices = selection.choices;
       } else if (selection.validElements) {
         choices = selection.validElements.map(elementChoice);
@@ -2778,7 +2760,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     selection: EnrichedPickMetadata
   ): MultiSelectBounds | undefined {
     const pickSnapshot = actionSnapshot.value?.pickSnapshots.get(selection.name);
-    return resolveEffectiveMultiSelect(selection, currentArgs.value, pickSnapshot);
+    return resolveEffectiveMultiSelect(selection, pickSnapshot);
   }
 
   /**

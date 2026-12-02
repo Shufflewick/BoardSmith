@@ -314,25 +314,10 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   choices?: ChoiceWithRefs[];
   /** For choice picks: filter choices based on a previous pick */
   filterBy?: PickFilter;
-  /**
-   * For choice picks with dependsOn: name of the pick this depends on.
-   * When present, use choicesByDependentValue to look up choices based on
-   * the current value of the dependent pick.
-   */
+  /** The pick whose answer this pick's choices are fetched against. */
   dependsOn?: string;
-  /**
-   * For choice picks with dependsOn: choices indexed by the dependent pick's value.
-   * Key is the string representation of the dependent value (element ID, player seat, etc.)
-   */
-  choicesByDependentValue?: Record<string, ChoiceWithRefs[]>;
   /** For multi-select choice picks: min/max selection configuration */
   multiSelect?: MultiSelectBounds;
-  /**
-   * For choice picks with dependsOn + multiSelect: multiSelect config indexed by dependent value.
-   * Key is the string representation of the dependent value (element ID, player seat, etc.)
-   * Value is the multiSelect config for that dependent value, or undefined if single-select.
-   */
-  multiSelectByDependentValue?: Record<string, MultiSelectBounds | undefined>;
   /**
    * For ORDERED, REPEATABLE choice picks: how many ENTRIES the list may carry
    * (#249).
@@ -349,12 +334,6 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   elementClassName?: string;
   /** For element picks: list of valid element IDs the user can select */
   validElements?: TElement[];
-  /**
-   * For element picks with dependsOn: elements indexed by the dependent pick's value.
-   * Key is the string representation of the dependent value (element ID, player seat, etc.)
-   * Used when chooseElement()/chooseElements() has the dependsOn option.
-   */
-  elementsByDependentValue?: Record<string, TElement[]>;
   // Number-specific properties
   /** For number inputs: minimum value */
   min?: number;

@@ -147,7 +147,7 @@ describe('an optional pick offers Skip in every shape (#392)', () => {
             prompt: 'Who exactly?',
             optional: 'Whoever matches',
             dependsOn: 'to',
-            choicesByDependentValue: { 'Player 3': recipientChoices('Player 3') },
+            choices: recipientChoices('Player 3'),
           },
         ],
       },

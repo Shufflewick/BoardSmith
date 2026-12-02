@@ -11,15 +11,13 @@ import type { GameViewElement } from '../types.js';
 import type { EnrichedValidElement, EnrichedPickMetadata } from './useActionControllerTypes.js';
 
 /**
- * Create enrichment functions bound to a gameView and currentArgs.
+ * Create enrichment functions bound to a gameView.
  *
  * @param gameView - Reactive reference to the game view element tree
- * @param currentArgs - Reactive reference to current action arguments (for dependsOn lookups)
  * @returns Object with enrichment functions
  */
 export function createEnrichment(
   gameView: Ref<GameViewElement | null | undefined> | undefined,
-  currentArgs: Ref<Record<string, unknown>>
 ) {
   // Track which element IDs we've already warned about (to avoid spam)
   const warnedMissingElements = new Set<number>();
@@ -75,27 +73,9 @@ export function createEnrichment(
   /**
    * Enrich a pick's validElements with full element data from gameView.
    * This is the "pit of success" - designers get full element data automatically.
-   * Handles both static validElements and dependent elementsByDependentValue.
    */
   function enrichValidElements(sel: EnrichedPickMetadata): EnrichedPickMetadata {
     if (!gameView?.value) return sel;
-
-    // Handle elementsByDependentValue (for element selections with dependsOn)
-    if (sel.dependsOn && sel.elementsByDependentValue) {
-      const dependentValue = currentArgs.value[sel.dependsOn];
-      if (dependentValue !== undefined) {
-        const key = String(dependentValue);
-        const elements = sel.elementsByDependentValue[key] || [];
-        const enrichedElements = enrichElementsList(elements);
-
-        return {
-          ...sel,
-          validElements: enrichedElements,
-        };
-      }
-      // Dependent value not set yet - return with empty validElements
-      return { ...sel, validElements: [] };
-    }
 
     // Handle static validElements
     if (!sel.validElements) return sel;

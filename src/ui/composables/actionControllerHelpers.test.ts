@@ -88,29 +88,6 @@ describe('actionNeedsWizardMode', () => {
     )).toEqual({ needed: false });
   });
 
-  it('says yes for choices that only exist per dependent value', () => {
-    const check = actionNeedsWizardMode(
-      meta(selection({ name: 'move', choicesByDependentValue: { '1': choices(1, 2) } })),
-      {},
-    );
-    expect(check.needed).toBe(true);
-    expect(check.reason).toContain('dynamic choices');
-  });
-
-  it('says yes for elements that only exist per dependent value', () => {
-    expect(actionNeedsWizardMode(
-      meta(selection({ name: 'move', elementsByDependentValue: { '1': [{ id: 1 }] } })),
-      {},
-    ).needed).toBe(true);
-  });
-
-  it('says no when static choices are present alongside the dependent map', () => {
-    expect(actionNeedsWizardMode(
-      meta(selection({ name: 'move', choices: choices(1, 2), choicesByDependentValue: { '1': choices(1) } })),
-      {},
-    )).toEqual({ needed: false });
-  });
-
   it('reports the first selection that forces wizard mode', () => {
     const check = actionNeedsWizardMode(
       meta(

@@ -2051,57 +2051,6 @@ describe('useActionController', () => {
         expect(controller.currentArgs.value.piece).toBe(101);
         expect(controller.isReady.value).toBe(true);
       });
-
-      it('should include disabled in getChoices() for elementsByDependentValue', async () => {
-        const depElementMeta: Record<string, EnrichedActionMetadata> = {
-          depElementAction: {
-            name: 'depElementAction',
-            prompt: 'Select with depends',
-            selections: [
-              {
-                name: 'zone',
-                type: 'choice',
-                prompt: 'Select zone',
-                choices: [{ value: 'north', display: 'North' }],
-              },
-              {
-                name: 'unit',
-                type: 'element',
-                prompt: 'Select unit',
-                dependsOn: 'zone',
-                elementsByDependentValue: {
-                  north: [
-                    { id: 1, display: 'Soldier' },
-                    { id: 2, display: 'Medic', disabled: 'Exhausted' },
-                  ],
-                },
-              },
-            ],
-          },
-        };
-
-        actionMetadata.value = { ...createTestMetadata(), ...depElementMeta };
-        availableActions.value = [...availableActions.value, 'depElementAction'];
-
-        const controller = useActionController({
-          sendAction,
-          availableActions,
-          actionMetadata,
-          isMyTurn,
-          autoFill: true,
-          autoExecute: false,
-        });
-
-        await controller.start('depElementAction');
-        await nextTick(); // zone auto-fills to 'north'
-
-        const unitSel = depElementMeta.depElementAction.selections[1];
-        const choices = controller.getChoices(unitSel);
-
-        expect(choices).toHaveLength(2);
-        expect(choices[0].disabled).toBeUndefined();
-        expect(choices[1].disabled).toBe('Exhausted');
-      });
     });
   });
 

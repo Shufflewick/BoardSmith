@@ -55,10 +55,7 @@ export function sendsOnLastTick(bounds: MultiSelectBounds): boolean {
  * `resolveMultiSelect` gives enumeration and metadata).
  *
  * Resolution order:
- * 1. `dependsOn` + `multiSelectByDependentValue` — an explicitly declared
- *    dependent config, looked up from the current value of the dependent
- *    selection. Purely client-side; already correct.
- * 2. The fetched `pickSnapshot.multiSelect` — resolved server-side by
+ * 1. The fetched `pickSnapshot.multiSelect` — resolved server-side by
  *    `PickHandler.getPickChoices()` against the REAL accumulated
  *    `currentArgs` for this selection step (v4.8-WR01). This is what a
  *    *function-valued* `multiSelect` that reads an earlier sibling
@@ -67,23 +64,14 @@ export function sendsOnLastTick(bounds: MultiSelectBounds): boolean {
  *    `knownArgs: {}`, so it's stale for anything but the very first step.
  *    A snapshot entry (even one whose `multiSelect` is `undefined`) means
  *    the server has already answered for THIS state — trust it.
- * 3. The static `selection.multiSelect` from metadata — fallback for when
+ * 2. The static `selection.multiSelect` from metadata — fallback for when
  *    no snapshot has been fetched yet (e.g. `execute()` / tests that skip
  *    the fetch round-trip).
  */
 export function resolveMultiSelectConfig(
   selection: EnrichedPickMetadata,
-  currentArgs: Record<string, unknown>,
   pickSnapshot?: PickSnapshot
 ): MultiSelectBounds | undefined {
-  if (selection.dependsOn && selection.multiSelectByDependentValue) {
-    const depValue = currentArgs[selection.dependsOn];
-    if (depValue !== undefined) {
-      return selection.multiSelectByDependentValue[String(depValue)];
-    }
-    return undefined;
-  }
-
   if (pickSnapshot) {
     return pickSnapshot.multiSelect;
   }
@@ -98,9 +86,8 @@ export function resolveMultiSelectConfig(
  * call, so the panel and a custom board can never disagree about how many
  * entries a list still has room for.
  *
- * Resolution order is the same as multiSelect's, minus the dependent-value map:
- * a world action cannot declare `dependsOn` at all, and a table action that
- * wants a per-dependent-value bound writes the function form, which the server
+ * Resolution order is the same as multiSelect's: a table action that wants a
+ * per-dependent-value bound writes the function form, which the server
  * resolves per step.
  *
  * 1. The fetched `pickSnapshot.orderedList` — resolved by
@@ -128,7 +115,6 @@ export function resolveOrderedListConfig(
  */
 export function resolvePickCounts(
   selection: EnrichedPickMetadata | null | undefined,
-  currentArgs: Record<string, unknown>,
   pickSnapshots?: Map<string, PickSnapshot>
 ): {
   multiSelect?: MultiSelectBounds;
@@ -140,7 +126,7 @@ export function resolvePickCounts(
   // selection is what makes a function-valued bound truthful.
   const pickSnapshot = pickSnapshots?.get(selection.name);
   return {
-    multiSelect: resolveMultiSelectConfig(selection, currentArgs, pickSnapshot),
+    multiSelect: resolveMultiSelectConfig(selection, pickSnapshot),
     orderedList: resolveOrderedListConfig(selection, pickSnapshot),
   };
 }
@@ -324,15 +310,6 @@ export function actionNeedsWizardMode(
       return {
         needed: true,
         reason: `Selection "${sel.name}" depends on "${sel.dependsOn}" which must be selected first`,
-        selectionName: sel.name,
-      };
-    }
-
-    // Dynamic choices (no static choices, uses dependent value lookup)
-    if (!sel.choices && (sel.choicesByDependentValue || sel.elementsByDependentValue)) {
-      return {
-        needed: true,
-        reason: `Selection "${sel.name}" has dynamic choices that require server interaction`,
         selectionName: sel.name,
       };
     }

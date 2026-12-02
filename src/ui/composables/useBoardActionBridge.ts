@@ -190,7 +190,6 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
   const currentPickCounts = computed(() =>
     resolvePickCounts(
       currentPick.value,
-      currentArgs.value,
       controller.actionSnapshot?.value?.pickSnapshots,
     )
   );
