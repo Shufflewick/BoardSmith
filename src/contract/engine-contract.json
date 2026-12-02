@@ -1,5 +1,5 @@
 {
-  "revision": 605,
+  "revision": 606,
   "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4783,6 +4783,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Comments cut from engine source files; no behaviour change (#1891)."
+    },
+    {
+      "revision": 606,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Comment cut in src/world (#1892); no behaviour change"
     }
   ]
 }
