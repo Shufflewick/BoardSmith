@@ -26,7 +26,7 @@ import { dirname, join } from 'node:path';
 
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES } from '../testing/installed-modules.test-helper.js';
-import { REPO_ROOT } from './vue-tsc-run.test-helper.js';
+import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
 import { gameTsConfig } from '../cli/lib/game-tsconfig.test-helper.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).

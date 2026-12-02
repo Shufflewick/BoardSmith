@@ -16,7 +16,7 @@
  */
 
 /** One marked block: the doc it is in, the path its marker names, and its code. */
-export interface MarkedDocBlock {
+interface MarkedDocBlock {
   /** The doc's path from the repo root without `.md`, e.g. `docs/getting-started`. */
   readonly doc: string;
   /** The marker's path, or `undefined` when it names none. */

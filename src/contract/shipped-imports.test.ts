@@ -29,8 +29,8 @@ import { parse as parseSfc } from 'vue/compiler-sfc';
 
 import { cliBuildOptions, CLI_OUTFILE, VITEST_REPORTER_ENTRY, WORKER_ENTRIES } from '../cli/lib/build-cli.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
-import { packedFiles } from './npm-pack.test-helper.js';
-import { REPO_ROOT } from './vue-tsc-run.test-helper.js';
+import { npmPackedFiles } from '../cli/lib/npm-packed-files.js';
+import { REPO_ROOT } from '../cli/spawn-cli.test-helper.js';
 
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/**/*.{ts,vue,js,mjs}', '!**/*.test.ts', '!**/*.test.mjs', '!**/*.test-helper.mjs', '/bin/boardsmith.js']);
@@ -116,7 +116,7 @@ function describeAll(found: readonly UndeclaredImport[]): string {
 }
 
 // Slow one-time setup lives here, where no test timeout applies.
-const SHIPPED = packedFiles(REPO_ROOT);
+const SHIPPED = npmPackedFiles(REPO_ROOT);
 const SHIPPED_SOURCE = SHIPPED.filter(
   (path) => !path.startsWith('dist/') && /\.(ts|mts|js|mjs|cjs|vue)$/.test(path),
 );
@@ -138,7 +138,7 @@ for (const output of bundle.outputFiles) {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, output.contents);
 }
-const PUBLISHED_BUILD = packedFiles(builtPackage);
+const PUBLISHED_BUILD = npmPackedFiles(builtPackage);
 
 /** How many times `source` starts a worker thread, and how many of those run inline source (`eval: true`) rather than a file. */
 const workerStarts = (source: string) => ({
