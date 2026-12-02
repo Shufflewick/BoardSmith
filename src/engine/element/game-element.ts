@@ -308,7 +308,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   /** Element name for identification and queries */
   name?: string = undefined;
 
-  /** Player who owns this element: `player.allMy()` and `{ player }` queries match it */
+  /** Player who owns this element: `player.allMy()` and `{ player }` queries match it, and owner-only visibility follows it */
   player?: P = undefined;
 
   /** Row position in grid layout */

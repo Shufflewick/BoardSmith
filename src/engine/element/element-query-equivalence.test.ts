@@ -161,7 +161,7 @@ function randomRecipe(rng: Rng): Recipe {
     case 1: return () => ({ color });
     case 2: return () => ({ color, rank });
     case 3: return () => ({ empty: bool });
-    case 4: return () => ({ empty: bool, name });
+    case 4: return () => ({ color, name });
     case 5: return () => ({});
     default: return (calls) => (el: GameElement) => {
       calls.push(el.id);
