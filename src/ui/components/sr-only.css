@@ -1,4 +1,3 @@
-/* Screen-reader only text, shared by every component that announces something (#929). */
 .sr-only {
   position: absolute;
   width: 1px;

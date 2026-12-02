@@ -1,46 +1,18 @@
 <script setup lang="ts">
-/**
- * GameOverCard — Slate result overlay (IA-07, D10)
- *
- * Overlays the visible board behind a Slate scrim when the game
- * is complete. Shows winners from the validated winnerSeats × players list;
- * a genuine draw (isDraw=true) labels "Draw"; winner data that is merely
- * unavailable (dev-WS degrade, isDraw=false with no seats) stays "Game Over".
- * The card never renders winner tokens when there are no winners (D10).
- *
- * Scrim is positioned absolute over .board-viewport, outside the board's
- * scroller, so a board wider than the region never scrolls it away (#1068).
- * It cannot cover browser chrome or the .actionbar (which is a sibling of
- * .stage, not a child).
- *
- * Focus is trapped inside the card on mount (A11Y-07). The card is dismissable
- * (D10): a close button and Escape both emit 'dismiss'. Dismissing does not
- * leave the game — the caller (GameShell) hides the card and returns focus to
- * the board. It offers no New Game or Rematch: a deployed host has no restart
- * op (#902).
- */
 import { ref, computed, onMounted } from 'vue';
 import { useFocusTrap } from '../composables/useFocusTrap';
 import PlayerToken from './PlayerToken.vue';
 import { seatDisplay, type SeatIdentity } from '../seat-display.js';
 
 const props = withDefaults(defineProps<{
-  /** Validated seat indices of the winners ([] in dev-WS degrade or a draw). */
   winnerSeats: number[];
-  /** All players in the game — used for name lookup. */
   players: SeatIdentity[];
-  /**
-   * Explicit signal that the game declared a draw, as opposed to everyone
-   * losing or winner data being unavailable. Sourced from the session (the
-   * game's own isDraw(), #1625), never inferred from a bare empty winnerSeats.
-   */
   isDraw?: boolean;
 }>(), {
   isDraw: false,
 });
 
 const emit = defineEmits<{
-  /** Card dismissed via close button or Escape. Does not leave the game. */
   dismiss: [];
 }>();
 
@@ -53,16 +25,8 @@ const { open: openTrap, handleKeydown } = useFocusTrap(cardRef, {
 
 onMounted(() => openTrap());
 
-/** The winners, shown as every other surface shows their seat. */
 const winners = computed(() => props.winnerSeats.map((seat) => seatDisplay(props.players, seat)));
 
-/**
- * h2 title text — a pure function of winners + isDraw (UI-SPEC §1):
- *   1 winner    → "{name} wins"
- *   >1 winners  → "{names} win"
- *   0 winners, isDraw   → "Draw"
- *   0 winners, !isDraw  → "Game Over" (everyone lost, or winner data unavailable)
- */
 const titleText = computed(() => {
   if (winners.value.length === 1) return `${winners.value[0].name} wins`;
   if (winners.value.length > 1) {
@@ -91,7 +55,6 @@ const titleText = computed(() => {
       >&times;</button>
       <h2 id="game-over-title" class="game-over-title">{{ titleText }}</h2>
 
-      <!-- Winner tokens: only when winners are known (not in dev-WS degrade) -->
       <div v-if="winners.length > 0" class="winners" aria-label="Winners">
         <div
           v-for="player in winners"
@@ -107,18 +70,11 @@ const titleText = computed(() => {
 </template>
 
 <style scoped>
-/* Scrim: absolute over .board-viewport so it overlays the visible board but cannot
-   reach the .actionbar (sibling of .stage) or browser chrome (T-100-06-02).
-   Above tutorial/hint bubbles (z-31) so it covers them, and stopped at the bar's
-   top edge so it never dims the bar (#1346). */
 .game-over-scrim {
   position: absolute;
   inset: 0;
   bottom: var(--bsg-bar-clearance);
   z-index: 32;
-  /* Dark theme: rgba equivalent of --bsg-bg at 66% opacity.
-     Light theme: a lighter scrim — same opacity ratio, lighter base.
-     color-mix lets us derive both from existing tokens without hex.    */
   background: color-mix(in srgb, var(--bsg-bg) 66%, transparent);
   display: grid;
   place-items: center;
@@ -142,7 +98,6 @@ const titleText = computed(() => {
   text-align: center;
 }
 
-/* Close (dismiss) affordance — top-right, 44x44 CSS px min hit target (UI-SPEC §2). */
 .goc-close {
   position: absolute;
   top: 0;
@@ -173,12 +128,10 @@ const titleText = computed(() => {
   color: var(--bsg-ink);
   margin: 0;
   line-height: 1.2;
-  /* #1061: room for the corner Close button on both sides keeps the title centred and clear of it. */
   padding-inline: calc(var(--goc-close) + var(--bsg-s2) - var(--goc-pad-x));
   overflow-wrap: anywhere;
 }
 
-/* Winner list */
 .winners {
   display: flex;
   flex-direction: column;

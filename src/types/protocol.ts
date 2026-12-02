@@ -1,20 +1,4 @@
 /**
- * @module types/protocol
- *
- * Shared types every layer hands across its boundary: error codes, game option
- * definitions, player configs, element refs and pick metadata, each declared once here.
- *
- * Import from here rather than defining these types elsewhere:
- * ```typescript
- * import type { GameOptionDefinition, ElementRef } from '../types/protocol.js';
- * ```
- */
-
-// ============================================
-// Error Codes
-// ============================================
-
-/**
  * Standard error codes for programmatic error handling.
  * Use these instead of matching error strings.
  *
@@ -42,11 +26,9 @@
  * ```
  */
 export enum ErrorCode {
-  // Player/Turn errors
   INVALID_PLAYER = 'INVALID_PLAYER',
   NOT_YOUR_TURN = 'NOT_YOUR_TURN',
 
-  // Action errors
   ACTION_NOT_FOUND = 'ACTION_NOT_FOUND',
   ACTION_NOT_AVAILABLE = 'ACTION_NOT_AVAILABLE',
   /** The host has no handler for this op at all (#1046): a table without
@@ -55,14 +37,12 @@ export enum ErrorCode {
   /** The host did not send the request on, because it is not connected to the table (#1646). The shell
    *  holds back its toast while the connection dot shows stale, since the dot already says so. */
   NOT_CONNECTED = 'NOT_CONNECTED',
-  // Pick errors
   INVALID_PICK = 'INVALID_PICK',
   PICK_NOT_FOUND = 'PICK_NOT_FOUND',
   /** The step was reached and has nothing to pick (#270): a dead end, said to
    *  the player rather than drawn as an empty list. */
   PICK_HAS_NO_CANDIDATES = 'PICK_HAS_NO_CANDIDATES',
 
-  // State errors
   NOT_AWAITING_INPUT = 'NOT_AWAITING_INPUT',
   INVALID_ACTION_INDEX = 'INVALID_ACTION_INDEX',
   NO_ACTIONS_TO_UNDO = 'NO_ACTIONS_TO_UNDO',
@@ -74,20 +54,14 @@ export enum ErrorCode {
    *  the message. */
   STALE_SUBMISSION = 'STALE_SUBMISSION',
 
-  // Evaluation refusals
   /** A pick's `choices()` threw a PlayerFacingError: the rules saying no. A crash there is ENGINE_ERROR (#1156). */
   CHOICES_EVALUATION_ERROR = 'CHOICES_EVALUATION_ERROR',
   /** A pick's `elements()` threw a PlayerFacingError: the rules saying no. A crash there is ENGINE_ERROR (#1156). */
   ELEMENTS_EVALUATION_ERROR = 'ELEMENTS_EVALUATION_ERROR',
 
-  // Engine/execution errors
   ENGINE_ERROR = 'ENGINE_ERROR',
   ACTION_EXECUTION_ERROR = 'ACTION_EXECUTION_ERROR',
 }
-
-// ============================================
-// Game Option Types
-// ============================================
 
 /**
  * What every game option may declare. A game declares its options in one
@@ -134,10 +108,6 @@ export interface BooleanOption extends GameOptionBase {
 /** Union type for game-level options */
 export type GameOptionDefinition = NumberOption | SelectOption | BooleanOption;
 
-// ============================================
-// Player Config
-// ============================================
-
 /**
  * One seat's configuration, as a host passes it in the game's `playerConfigs` constructor option.
  */
@@ -148,10 +118,6 @@ export interface PlayerConfig {
   /** Custom player options (color, role, etc.) */
   [key: string]: unknown;
 }
-
-// ============================================
-// Element Reference Types
-// ============================================
 
 /**
  * Reference to a board element for highlighting and identification.
@@ -173,10 +139,6 @@ export interface ElementRef {
   /** Chess-style notation (e.g., "A1", "e4") */
   notation?: string;
 }
-
-// ============================================
-// Action Metadata Types
-// ============================================
 
 /**
  * A board element reference with a role indicating its highlight purpose.
@@ -308,7 +270,6 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   autoFill?: false;
   /** The subject types this pick's values are things of (#1640). */
   subjectTypes?: readonly PickSubjectType[];
-  // Choice-specific properties
   /** For choice picks: available choices */
   choices?: ChoiceWithRefs[];
   /** For choice picks: filter choices based on a previous pick */
@@ -328,12 +289,10 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
    * JSON, where `Infinity` becomes `null`.
    */
   orderedList?: OrderedListBounds;
-  // Element-specific properties
   /** For element picks: CSS class name of selectable elements */
   elementClassName?: string;
   /** For element picks: list of valid element IDs the user can select */
   validElements?: TElement[];
-  // Number-specific properties
   /** For number inputs: minimum value */
   min?: number;
   /** For number inputs: maximum value */
@@ -361,7 +320,6 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
    * every value between `min` and `max` has a key.
    */
   valueLabels?: Record<string, string>;
-  // Text-specific properties
   /**
    * For text inputs: the regex the text must match, as its source and flags,
    * and the sentence a player is shown when it does not (#394). One field, so a

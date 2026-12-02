@@ -1,57 +1,23 @@
-/**
- * Utilities for displaying playing cards
- *
- * Provides common functions for rendering playing cards with suit symbols,
- * colors, and rank names. Used by custom game UIs.
- *
- * ## Usage
- *
- * ```typescript
- * import { getSuitSymbol, getSuitColor, getRankName } from 'boardsmith/ui';
- *
- * const symbol = getSuitSymbol('H'); // '♥'
- * const color = getSuitColor('H'); // '#e74c3c' (red)
- * const name = getRankName('K'); // 'King'
- * ```
- *
- * ## In Vue Templates
- *
- * ```vue
- * <script setup>
- * import { getSuitSymbol, getSuitColor } from 'boardsmith/ui';
- * </script>
- *
- * <template>
- *   <div :style="{ color: getSuitColor(card.suit) }">
- *     {{ card.rank }}{{ getSuitSymbol(card.suit) }}
- *   </div>
- * </template>
- * ```
- */
-
 /** Standard suit abbreviations */
 export type SuitAbbreviation = 'H' | 'D' | 'C' | 'S';
 
 /** Standard rank abbreviations */
 export type RankAbbreviation = 'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K';
 
-/** Map of suit abbreviations to Unicode symbols */
 const SUIT_SYMBOLS: Record<string, string> = {
-  H: '\u2665', // ♥
-  D: '\u2666', // ♦
-  C: '\u2663', // ♣
-  S: '\u2660', // ♠
+  H: '\u2665',
+  D: '\u2666',
+  C: '\u2663',
+  S: '\u2660',
 };
 
-/** Map of suit abbreviations to colors (red for hearts/diamonds, dark for clubs/spades) */
 const SUIT_COLORS: Record<string, string> = {
-  H: '#e74c3c', // red
-  D: '#e74c3c', // red
-  C: '#2c3e50', // dark
-  S: '#2c3e50', // dark
+  H: '#e74c3c',
+  D: '#e74c3c',
+  C: '#2c3e50',
+  S: '#2c3e50',
 };
 
-/** Map of suit abbreviations to full names */
 const SUIT_NAMES: Record<string, string> = {
   H: 'Hearts',
   D: 'Diamonds',
@@ -59,7 +25,6 @@ const SUIT_NAMES: Record<string, string> = {
   S: 'Spades',
 };
 
-/** Map of rank abbreviations to full names */
 const RANK_NAMES: Record<string, string> = {
   A: 'Ace',
   J: 'Jack',

@@ -1,17 +1,4 @@
 <script setup lang="ts">
-/**
- * GridBoardRenderer — CSS-grid board renderer for $layout='grid' elements.
- *
- * Delegates all grid sizing to resolveGridSize(). Never falls back to 8×8.
- * When coordinates are missing/undeclared, renders the locked error panel.
- * Each cell is placed by its own coordinates (grid-row/grid-column), never by tree order.
- *
- * A11Y-01: uses useSelectableGrid() (through useBoardCells) for roving-tabindex grid navigation.
- * The board-grid container is role="grid"; each cell is role="gridcell".
- * Arrow/Home/End move focus; Enter/Space activates the focused cell.
- * Passive selectElement branch preserved: non-selectable named cells call
- * boardInteraction.selectElement() on activation (same as click).
- */
 
 import { computed, watchEffect, ref, useId } from 'vue';
 import { placedCells, resolveGridSize, useBoardCells } from '../auto-ui-helpers.js';
@@ -27,13 +14,10 @@ const props = defineProps<{
   element: GameElement;
 }>();
 
-// Board interaction for cell states
 const boardInteraction = tryUseBoardInteraction();
 
-// Delegate all grid sizing to the Phase 92 helper — DO NOT re-implement
 const gridResult = computed(() => resolveGridSize(props.element));
 
-// One-shot console.error when grid cannot resolve
 const _lastGridError = ref<string | null>(null);
 watchEffect(() => {
   const result = gridResult.value;
@@ -43,14 +27,11 @@ watchEffect(() => {
   }
 });
 
-// Dynamic grid-template-columns from resolveGridSize — no hardcoded fallback
 const gridStyle = computed(() => {
   if (!gridResult.value.ok) return {};
   return { 'grid-template-columns': `repeat(${gridResult.value.cols}, 1fr)` };
 });
 
-// Expose --cols and --rows as CSS custom properties on the board wrapper, which sizes
-// --cell from them and the board region's width (#1608).
 const boardSizeStyle = computed(() => {
   if (!gridResult.value.ok) return {};
   return {
@@ -59,14 +40,12 @@ const boardSizeStyle = computed(() => {
   };
 });
 
-// Column labels from game designer or auto-generated indices
 const columnLabels = computed(() => {
   if (!gridResult.value.ok) return [];
   const declared = props.element.attributes?.$columnLabels as string[] | undefined;
   return declared ?? Array.from({ length: gridResult.value.cols }, (_, i) => String(i));
 });
 
-// Row labels from game designer or auto-generated indices
 const rowLabels = computed(() => {
   if (!gridResult.value.ok) return [];
   const declared = props.element.attributes?.$rowLabels as string[] | undefined;
@@ -75,18 +54,15 @@ const rowLabels = computed(() => {
 
 const presentationEntry = usePresentationEntry(() => props.element);
 
-// Display label for board header — overlay label wins, then engine fallback
 const displayLabel = computed(
   () => presentationEntry.value?.label ?? props.element.name ?? props.element.className
 );
 
-// The cells the board places, which ElementRenderer draws (#1294); none on a board it cannot place.
 const children = computed(() => {
   const attrs = props.element.attributes ?? {};
   return gridResult.value.ok ? placedCells(props.element, attrs.$rowCoord as string, attrs.$colCoord as string) : [];
 });
 
-// 0-based row and column of a cell, from the board's declared coordinates (#891).
 function cellPosition(cell: GameElement) {
   return gridResult.value.ok ? gridResult.value.position(cell) : { row: 0, col: 0 };
 }
@@ -96,11 +72,9 @@ function cellPlacement(cell: GameElement) {
   return { 'grid-row': row + 1, 'grid-column': col + 1 };
 }
 
-// ── The pieces on the cell the keyboard focuses, in one tip the cell is described by (#1667) ──
 trackInputModality(document);
 const cellTipId = `bs-cell-tip-${useId()}`;
 const tipCell = ref<{ id: number; anchor: HTMLElement } | null>(null);
-// The open tip, or null while the focused cell holds no piece.
 const cellTip = computed(() => {
   const open = tipCell.value;
   const pieces = children.value.find((cell) => cell.id === open?.id)?.children ?? [];
@@ -120,7 +94,6 @@ function closeCellTip() {
   tipCell.value = null;
 }
 
-// ── A11Y-01: useSelectableGrid — roving tabindex for 2D grid navigation ────
 const colsRef = computed(() => (gridResult.value.ok ? gridResult.value.cols : 0));
 const rowsRef = computed(() => (gridResult.value.ok ? gridResult.value.rows : 0));
 
@@ -141,7 +114,6 @@ const {
   activateCell,
 } = useBoardCells(boardInteraction, children, cellPosition, 'grid-cell');
 
-// Per-cell aria-label: coordinate notation + state, mirroring mockup:574-581
 function cellAriaLabel(cell: GameElement): string {
   const { row, col } = cellPosition(cell);
   const coord = cell.name ?? toAlgebraicNotation(row, col, { rows: rowsRef.value });
@@ -150,16 +122,13 @@ function cellAriaLabel(cell: GameElement): string {
 </script>
 
 <template>
-  <!-- Error path: grid coords undeclared/unresolvable — render error verbatim from helper -->
   <div v-if="!gridResult.ok" class="grid-error-panel">
     <span class="grid-error-panel__text">{{ gridResult.error }}</span>
   </div>
 
-  <!-- Happy path: board renders when gridResult resolves successfully -->
   <div v-else class="board-container">
     <div class="board-header">{{ displayLabel }}</div>
     <div class="board-with-labels" :style="boardSizeStyle">
-      <!-- Column labels (from game designer or numeric indices) -->
       <div class="board-column-labels">
         <span class="board-label corner"></span>
         <span
@@ -169,7 +138,6 @@ function cellAriaLabel(cell: GameElement): string {
         >{{ label }}</span>
       </div>
       <div class="board-row-wrapper">
-        <!-- Row labels (from game designer or numeric indices) -->
         <div class="board-row-labels">
           <span
             v-for="(label, index) in rowLabels"
@@ -177,11 +145,6 @@ function cellAriaLabel(cell: GameElement): string {
             class="board-label"
           >{{ label }}</span>
         </div>
-        <!--
-          CSS grid — template-columns set dynamically from resolveGridSize result.
-          A11Y-01: role="grid" + aria-label + @keydown wires the roving-tabindex
-          composable. The grid is a single tab stop; Arrow/Home/End move between cells.
-        -->
         <div
           class="board-grid"
           :style="gridStyle"
@@ -218,9 +181,7 @@ function cellAriaLabel(cell: GameElement): string {
             @focus="onCellFocus(cell, $event)"
             @blur="closeCellTip"
           >
-            <!-- Coordinate notation label (shown on hover) -->
             <span v-if="cell.name" class="cell-notation">{{ cell.name }}</span>
-            <!-- Children dispatched through registry -->
             <ElementRenderer
               v-for="child in (cell.children ?? [])"
               :key="child.id"
@@ -242,7 +203,6 @@ function cellAriaLabel(cell: GameElement): string {
 </template>
 
 <style scoped>
-/* ── Board container ── */
 .board-container {
   background: var(--bsg-surface);
   border-radius: 12px;
@@ -261,14 +221,11 @@ function cellAriaLabel(cell: GameElement): string {
   gap: 4px;
 }
 
-/* ── Reflow: --cell fills the board region's width (100cqw) less the panel's padding,
-   the row labels and the gaps, between the tap floor and --bsg-cell-size. --cols comes
-   from gridResult via :style. Below the floor the region scrolls instead (issue 1608). */
+/* --cell fills the region width less padding, row labels and gaps, floored at the tap size; below it the region scrolls (issue 1608). */
 .board-with-labels {
   --cell: clamp(max(24px, var(--bsg-tap-min)), (100cqw - 34px - var(--cols) * 2px) / (var(--cols) + 0.4), var(--bsg-cell-size));
 }
 
-/* ── Row/column labels ── */
 .board-column-labels {
   display: flex;
   gap: 2px;
@@ -306,14 +263,11 @@ function cellAriaLabel(cell: GameElement): string {
   height: var(--cell);
 }
 
-/* ── Grid — template-columns injected inline from resolveGridSize ── */
 .board-grid {
   display: grid;
   gap: 2px;
-  /* grid-template-columns set dynamically via :style binding */
 }
 
-/* ── Grid cell ── */
 .grid-cell {
   width: var(--cell);
   height: var(--cell);
@@ -336,7 +290,6 @@ function cellAriaLabel(cell: GameElement): string {
   }
 }
 
-/* Cell states */
 .grid-cell.action-selectable {
   outline: 2px dashed var(--bsg-accent);
   outline-offset: -2px;
@@ -357,7 +310,6 @@ function cellAriaLabel(cell: GameElement): string {
   transform: scale(1.04);
 }
 
-/* CALM, NOT A DISCO — static glow ring for drop target; no infinite attract pulse */
 .grid-cell.is-drop-target {
   background: var(--bsg-droptarget);
   outline: 2px dotted var(--bsg-accent-2);
@@ -369,7 +321,6 @@ function cellAriaLabel(cell: GameElement): string {
   background: var(--bsg-droptarget-hover);
 }
 
-/* ── Coordinate notation corner label ── */
 .cell-notation {
   position: absolute;
   bottom: 2px;
@@ -380,7 +331,7 @@ function cellAriaLabel(cell: GameElement): string {
   pointer-events: none;
 }
 
-/* Hidden until hovered only where a fine pointer hovers: some touch devices wrongly match (hover: hover) alone. */
+/* Only where a fine pointer hovers: some touch devices wrongly match (hover: hover) alone. */
 @media (hover: hover) and (pointer: fine) {
   .cell-notation {
     opacity: 0;
@@ -395,7 +346,6 @@ function cellAriaLabel(cell: GameElement): string {
   opacity: 1;
 }
 
-/* ── Disabled state — hatch pattern (A11Y-09: non-color cue, not opacity alone) ── */
 .grid-cell.is-disabled {
   background-image: repeating-linear-gradient(45deg, var(--bsg-cell), var(--bsg-cell) 5px, transparent 5px, transparent 10px);
   opacity: 0.6;
@@ -408,7 +358,6 @@ function cellAriaLabel(cell: GameElement): string {
   }
 }
 
-/* ── Error panel ── */
 .grid-error-panel {
   background: color-mix(in srgb, var(--bsg-danger) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--bsg-danger) 40%, transparent);

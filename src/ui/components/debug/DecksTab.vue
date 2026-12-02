@@ -1,24 +1,5 @@
 <script setup lang="ts">
-/**
- * THE DECKS TAB (#157).
- *
- * Every deck in the rendered view, its cards in order, and the edits a developer
- * needs while a game is running: shuffle, move a card to the top, nudge it up or
- * down, transfer it to another container.
- *
- * It owns its whole concern -- the search box, which decks are open, which card
- * is selected, and `useDeckWorkbench`'s edits and transfer dialog -- and takes
- * only what it cannot know: the view it is rendering, and how the panel copies
- * to the clipboard (which drives a panel-level toast).
- *
- * It lists the host's unfiltered table rather than the seat's view: a seat sees
- * a face-down deck as stand-ins whose ids no edit can name. Live that is
- * `debug:deck-view` (#898); while time travelling it is `debug:deck-view-at`
- * for the action picked (#1071), with edits off (#899).
- *
- * `useDebugBridge()` resolves through injection, so the tab reaches the host
- * without the panel threading a transport down to it.
- */
+// Lists the host's unfiltered table: a seat sees a face-down deck as stand-ins whose ids no edit can name (#898).
 import { ref, computed, watch } from 'vue';
 import {
   discoverDecks,
@@ -36,11 +17,8 @@ import DebugDialog from './DebugDialog.vue';
 import DebugSearchInput from './DebugSearchInput.vue';
 
 const props = defineProps<{
-  /** The player view being rendered, undefined while the tab is hidden; each new one asks for the table again. */
   view: unknown;
-  /** The panel's copy-with-toast, so a copy here reads the same as anywhere else. */
   copy: (value: unknown) => void | Promise<void>;
-  /** The action being viewed while time travelling, or null when live. In history an edit would act on the live game, not the table shown (#899). */
   historyIndex: number | null;
 }>();
 
@@ -52,12 +30,10 @@ const selectedDeckCard = ref<{ deckId: number; cardId: number } | null>(null);
 
 const isViewingHistory = computed(() => props.historyIndex !== null);
 
-/** The host's last unfiltered table, and why the last request for it failed. */
 const shownView = ref<unknown>(undefined);
 const loadError = ref<string | null>(null);
 const tableTicket = newestWins();
 
-/** Ask the host for the table at the position shown; the newest request wins. */
 async function fetchTable(): Promise<void> {
   const isNewest = tableTicket();
   try {
@@ -70,12 +46,10 @@ async function fetchTable(): Promise<void> {
   }
 }
 
-// A new view or a new position in history is a new table, so ask again.
 watch(() => [props.view, props.historyIndex] as const, ([view]) => {
   if (view !== undefined) void fetchTable();
 }, { immediate: true });
 
-/** What the tab is showing, said above the list: every card, live or at the action picked. */
 const notice = computed(() => (isViewingHistory.value
   ? { kind: 'deck-history-notice', text: 'Viewing history: every card as it stood then, face-down cards included. Deck edits are off because they would change the live game. Go back to live to edit.' }
   : { kind: 'deck-unfiltered-notice', text: 'Showing every card, face-down cards included. Debug only: no player sees this view.' }));
@@ -85,7 +59,6 @@ const discoveredCardContainers = computed(() => discoverCardContainers(shownView
 
 const filteredDecks = computed(() => filterDecks(discoveredDecks.value, deckSearchQuery.value));
 
-/** Decks the search pulled open on its own, because the match is on a card. */
 const searchExpandedDecks = computed(() =>
   decksExpandedBySearch(filteredDecks.value, deckSearchQuery.value)
 );
@@ -148,7 +121,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
     aria-labelledby="debug-tab-decks"
     class="tab-content decks-tab"
   >
-    <!-- Search -->
     <div class="deck-search">
       <DebugSearchInput
         v-model="deckSearchQuery"
@@ -159,7 +131,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
 
     <div class="deck-notice" :class="notice.kind" role="status">{{ notice.text }}</div>
 
-    <!-- Error message -->
     <div v-if="deckManipulationError" class="deck-error">
       {{ deckManipulationError }}
       <DebugButton size="small" @click="deckManipulationError = null">Dismiss</DebugButton>
@@ -173,7 +144,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
       Loading decks...
     </div>
 
-    <!-- No decks found -->
     <div v-else-if="filteredDecks.length === 0" class="no-decks">
       <template v-if="discoveredDecks.length === 0">
         No deck elements found in game state.
@@ -186,9 +156,7 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
       </template>
     </div>
 
-    <!-- Decks list with split view -->
     <div v-else class="decks-split-view" :class="{ 'has-selection': selectedCard }">
-      <!-- Deck List Panel -->
       <div class="decks-list-panel">
         <div
           v-for="deck in filteredDecks"
@@ -214,7 +182,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
             </div>
           </div>
 
-          <!-- Expanded card list -->
           <div v-if="isDeckExpanded(deck.id)" class="deck-cards">
             <div v-if="deck.cards.length === 0" class="deck-empty">
               Deck is empty
@@ -276,7 +243,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
         </div>
       </div>
 
-      <!-- Card Detail Panel -->
       <div v-if="selectedCard" class="card-detail-panel">
         <div class="card-detail-header">
           <span class="card-detail-title">
@@ -297,7 +263,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
       </div>
     </div>
 
-    <!-- Transfer Dialog -->
     <DebugDialog
       v-if="transferDialogShown"
       title="Transfer Card"
@@ -334,7 +299,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
       </template>
     </DebugDialog>
 
-    <!-- Loading indicator -->
     <div v-if="deckManipulationLoading" class="deck-loading">
       Processing...
     </div>
@@ -342,7 +306,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
 </template>
 
 <style scoped>
-/* Decks Tab */
 .decks-tab {
   display: flex;
   flex-direction: column;
@@ -396,7 +359,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
 .deck-history-notice {
   --deck-notice: var(--bsg-warn);
 }
-/* Decks split view */
 .decks-split-view {
   display: flex;
   flex-direction: column;
@@ -420,7 +382,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
   flex: 0 0 50%;
   max-height: 400px;
 }
-/* Deck item */
 .deck-item {
   background: var(--bsg-surface-2);
   border-radius: 6px;
@@ -475,7 +436,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
   color: var(--bsg-disabled-ink);
   cursor: not-allowed;
 }
-/* Deck cards list */
 .deck-cards {
   padding: 4px 8px 8px;
   border-top: 1px solid var(--bsg-line);
@@ -540,14 +500,13 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
   font-size: 10px;
   font-family: var(--bsg-mono);
 }
-/* Card action buttons */
 .card-actions {
   display: flex;
   gap: 2px;
   margin-left: auto;
   transition: opacity 0.2s;
 }
-/* Hidden until hovered only where a fine pointer hovers: some touch devices wrongly match (hover: hover) alone. */
+/* Only where a fine pointer hovers: some touch devices wrongly match (hover: hover) alone. */
 @media (hover: hover) and (pointer: fine) {
   .card-actions {
     opacity: 0;
@@ -589,7 +548,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
   color: var(--bsg-disabled-ink);
   cursor: not-allowed;
 }
-/* Deck loading indicator */
 .deck-loading {
   position: absolute;
   top: 50%;
@@ -602,7 +560,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
   font-size: 12px;
   z-index: 100;
 }
-/* Card detail panel */
 .card-detail-panel {
   flex: 1;
   display: flex;
@@ -642,7 +599,6 @@ const transferDialogShown = computed(() => transferDialogOpen.value && !isViewin
   word-break: break-all;
   color: var(--bsg-ink-2);
 }
-/* Deck tab positioning */
 .decks-tab {
   position: relative;
 }

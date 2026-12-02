@@ -1,19 +1,3 @@
-/**
- * A game's own one-shot commands in the controls menu (#1448).
- *
- * The board that owns the state a command acts on registers it in its `setup`:
- *
- * ```ts
- * import { useMenuCommands } from 'boardsmith/ui';
- *
- * useMenuCommands(() => [
- *   { label: 'Watch the last battle', enabled: lastBattle.value !== null, run: replayLastBattle },
- * ]);
- * ```
- *
- * The function is read reactively, so a command's label and `enabled` follow the
- * board's state. The commands leave the menu when the board unmounts.
- */
 import { computed, inject, onScopeDispose, shallowReactive, type ComputedRef, type InjectionKey } from 'vue';
 
 export interface MenuCommand {
@@ -25,11 +9,8 @@ export interface MenuCommand {
   run: () => void;
 }
 
-/** A shell's register of the commands its board lists. */
 interface MenuCommands {
-  /** Add commands to the menu; returns the release. */
   register(commands: () => readonly MenuCommand[]): () => void;
-  /** Every registered command, in registration order. */
   commands: ComputedRef<MenuCommand[]>;
 }
 

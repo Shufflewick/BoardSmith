@@ -1,32 +1,3 @@
-/**
- * useTableActionWiring — the one way a table's action controller and board
- * bridge are wired together.
- *
- * GameShell calls it (through `useTableSeat`, which builds the rest of what the
- * board is given), and so should anything else that mounts a board against a
- * live game without the whole shell: a game's a11y or keyboard test above all
- * (build/test.md, "The A11y Floor" item 1). Hand it this seat's latest published
- * state (`PlayerGameState`) and the transport, and it reads everything else the
- * controller and the bridge need off that state: action metadata, disabled
- * reasons, the tutorial step, and which game tree the state came from.
- *
- * Why it exists (#378): games used to call `useActionController` and
- * `useBoardActionBridge` themselves, so they had to know which state fields the
- * bridge reads. When #356 replaced its `restoreEpoch` option with
- * `runnerIdentity`, every game test wired that way stopped type-checking. Now
- * that knowledge lives here, the shell uses it too, and a test wired with it is
- * wired the way production is.
- *
- * Call it inside a component's `setup` or an `effectScope`, like any composable
- * that registers watchers. Then call {@link provideTableActionWiring} in the
- * `setup` of the component that renders the board (#1462), handing it the
- * element that holds the board: it gives the board the board interaction and
- * the action holds, so a board's `useActionHolds` reaches this wiring even
- * inside a real GameShell, whose own provides are farther away, and it reports
- * what that element draws, offers and takes whole to this wiring's board
- * interaction, as the shell reports its own board (#1678). The controller is not among them: it is part of the game
- * context, which a shell provides whole.
- */
 import { computed, provide, type ComputedRef, type InjectionKey, type Ref } from 'vue';
 import type { FollowUpOffer, TutorialStepView } from '../../engine/index.js';
 import type { ActionMetadata as WireActionMetadata } from '../../types/protocol.js';
@@ -100,23 +71,17 @@ export type Provision = readonly [key: InjectionKey<unknown>, value: unknown];
 export function useTableActionWiring(opts: TableActionWiringOptions): TableActionWiring {
   const { seatState, boardInteraction, autoEndTurn, isViewingHistory, availableActions, isMyTurn, playerSeat, ...transport } = opts;
 
-  // "No metadata" is an EMPTY RECORD, never `undefined`: every consumer only
-  // ever looks an action name up in it.
   const actionMetadata = computed<Record<string, EnrichedActionMetadata>>(() => seatState.value?.actionMetadata ?? {});
   const actionHolds = createActionHolds();
   const disabledActions = withHolds(computed(() => seatState.value?.disabledActions), actionHolds);
   const tutorialStep = computed(() => seatState.value?.tutorial);
   const heldFollowUp = computed(() => seatState.value?.followUp);
-  // A change in either field means every element id the client holds is stale:
-  // see BoardActionBridgeOptions.runnerIdentity.
   const runnerIdentity = computed<RunnerIdentity | undefined>(() => {
     const published = seatState.value;
     if (published?.gameInstanceId === undefined || published.restoreEpoch === undefined) return undefined;
     return { gameInstanceId: published.gameInstanceId, restoreEpoch: published.restoreEpoch };
   });
 
-  // An opening pick the seat's state answers costs no round trip (#1615), as a world's offer's does,
-  // unless the seat has moved the game since that state: its next one has not landed yet.
   let sentFrom: TableSeatState | null | undefined;
   const moving = <A extends unknown[], R>(send: (...args: A) => Promise<R>) => (...args: A) => {
     sentFrom = seatState.value;
@@ -159,7 +124,6 @@ export function useTableActionWiring(opts: TableActionWiringOptions): TableActio
     availableActions,
     disabledActions,
     isViewingHistory,
-    // The controller's commit gate, handed to the board's mutators too.
     completed: transport.completed,
     runnerIdentity,
   });

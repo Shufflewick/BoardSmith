@@ -1,20 +1,3 @@
-/**
- * useZoomPreview - Composable for showing enlarged card previews on Alt+hover
- *
- * Shows a larger preview of cards when the user holds Alt/Option and hovers over them.
- * Works automatically for ANY UI by cloning and scaling the actual card element.
- *
- * Card detection (in order of priority):
- * 1. Elements with `data-card-preview` attribute (explicit card data)
- * 2. Elements with `data-card-id` attribute (Auto-UI cards)
- * 3. Elements with `.card` class (custom UI convention)
- *
- * Usage in GameShell (automatic for all games):
- * ```typescript
- * const { previewState } = useZoomPreview();
- * // Add ZoomPreviewOverlay to template
- * ```
- */
 import { ref, reactive, onMounted, onUnmounted } from 'vue';
 import { devWarn } from '../../utils/dev.js';
 
@@ -76,19 +59,12 @@ export interface ZoomPreviewReturn {
   previewState: PreviewState;
 }
 
-/**
- * What zooms: cards, then dice. `.die-3d-container` is left out on purpose: it
- * carries no die data, so the search goes on up to its `.die-container`.
- */
 const ZOOMABLE = '[data-card-preview], [data-card-id], .card, .card-back, .card-container, .deck-card, .hand-card, [data-die-preview], [data-die-id], .die-container';
 
-// Global alt key state (shared across all instances)
 const isAltPressed = ref(false);
 
-// WeakMap for storing the cleanup of the window listeners and touch style without polluting the window object
 const globalsCleanupMap = new WeakMap<Window, () => void>();
 
-// Track if the window listeners and touch style are already attached
 let globalsAttached = false;
 let instanceCount = 0;
 
@@ -107,7 +83,6 @@ function attachGlobals() {
     }
   };
 
-  // Also hide on blur (user switches windows)
   const handleBlur = () => {
     isAltPressed.value = false;
   };
@@ -122,7 +97,6 @@ function attachGlobals() {
 
   globalsAttached = true;
 
-  // Store cleanup function
   globalsCleanupMap.set(window, () => {
     window.removeEventListener('keydown', handleKeyDown);
     window.removeEventListener('keyup', handleKeyUp);
@@ -138,10 +112,7 @@ function detachGlobals() {
     cleanup();
     globalsCleanupMap.delete(window);
   }
-  // `isAltPressed` is module-global and outlives every instance. With the
-  // listeners gone, nothing can ever observe the keyup — so leaving it true
-  // means the NEXT mount (a UI switch, a new game, an HMR reload) starts
-  // believing Alt is held and zooms the first card the cursor touches.
+  // isAltPressed outlives every instance, so left true the next mount would think Alt is held and zoom the first card touched.
   isAltPressed.value = false;
 }
 
@@ -160,30 +131,21 @@ export function useZoomPreview(): ZoomPreviewReturn {
     originalHeight: 0,
   });
 
-  // Track currently hovered card element (for Alt keydown while hovering)
   let currentHoveredElement: HTMLElement | null = null;
   let currentMouseEvent: MouseEvent | null = null;
 
-  // Long press support for mobile
   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
   let touchStartPos: { x: number; y: number } | null = null;
-  /** The zoomable element a finger is on, whose long-press context menu is cancelled. */
   let pressedCard: HTMLElement | null = null;
-  const LONG_PRESS_DURATION = 400; // ms to trigger long press
-  const TOUCH_MOVE_THRESHOLD = 10; // pixels - cancel if finger moves too far
+  const LONG_PRESS_DURATION = 400;
+  const TOUCH_MOVE_THRESHOLD = 10;
 
-  const PREVIEW_OFFSET = 20; // Pixels from cursor
+  const PREVIEW_OFFSET = 20;
 
-  /**
-   * Copy essential visual styles from computed styles to an element.
-   * This is necessary because Vue scoped styles don't apply to cloned elements
-   * that are moved outside their original component (via Teleport).
-   */
+  // Vue scoped styles do not apply to a clone teleported outside its component, so the computed styles are copied over.
   function copyVisualStyles(element: HTMLElement, original: HTMLElement) {
     const computed = window.getComputedStyle(original);
 
-    // Copy essential visual properties using direct property access
-    // (getPropertyValue doesn't work well for shorthand properties)
     element.style.backgroundColor = computed.backgroundColor;
     element.style.backgroundImage = computed.backgroundImage;
     element.style.backgroundPosition = computed.backgroundPosition;
@@ -198,21 +160,15 @@ export function useZoomPreview(): ZoomPreviewReturn {
     element.style.textAlign = computed.textAlign;
   }
 
-  /**
-   * Scale CSS sprite background properties on an element.
-   * This fixes the issue where transform: scale() doesn't properly scale
-   * background-position and background-size for CSS sprites.
-   */
+  // transform: scale() does not scale background-position or background-size, so CSS sprites are rescaled by hand.
   function scaleSpriteBackground(element: HTMLElement, original: HTMLElement, scaleFactor: number) {
     const computed = window.getComputedStyle(original);
     const bgImage = computed.backgroundImage;
     const bgPosition = computed.backgroundPosition;
     const bgSize = computed.backgroundSize;
 
-    // Only process elements with actual background images (not 'none')
     if (!bgImage || bgImage === 'none') return;
 
-    // Check if this looks like a sprite (has specific background-position)
     if (bgPosition && bgPosition !== '0% 0%' && bgPosition !== '0px 0px') {
       const scaled = scalePixelPair(bgPosition, scaleFactor);
       if (scaled) element.style.backgroundPosition = scaled;
@@ -224,7 +180,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
     }
   }
 
-  /** "-238px -333px" scaled by `factor`; percentages stay as they are. Undefined when `value` is not a pair. */
   function scalePixelPair(value: string, factor: number): string | undefined {
     const match = value.match(/(-?\d+(?:\.\d+)?)(px|%)\s+(-?\d+(?:\.\d+)?)(px|%)/);
     if (!match) return undefined;
@@ -232,13 +187,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
     return `${scaled(match[1], match[2])} ${scaled(match[3], match[4])}`;
   }
 
-  /**
-   * Say which element carried a `data-*-preview` attribute that would not parse.
-   *
-   * A zoom preview is cosmetic, so a malformed attribute degrades rather than
-   * throwing — but degrading in silence presented the broken payload as
-   * content, which reads as correct output (#42).
-   */
   function warnMalformedPreviewAttribute(
     element: HTMLElement,
     attribute: string,
@@ -260,7 +208,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
   function showPreviewFromElement(element: HTMLElement, event: MouseEvent) {
     if (!isAltPressed.value) return;
 
-    // First check for explicit die data (dice need special handling - can't clone WebGL canvas)
     const dieDataAttr = element.getAttribute('data-die-preview');
     if (dieDataAttr) {
       try {
@@ -271,15 +218,10 @@ export function useZoomPreview(): ZoomPreviewReturn {
         updatePosition(event);
         return;
       } catch (error) {
-        // #42: an author who mis-serialized the attribute used to get a silent
-        // fall-through to clone mode with no hint the JSON was the problem.
         warnMalformedPreviewAttribute(element, 'data-die-preview', dieDataAttr, error);
-        // Clone mode is still the right visual outcome — a zoom preview is not
-        // worth breaking the board over — but the cause is now visible.
       }
     }
 
-    // Check for explicit card data
     const cardDataAttr = element.getAttribute('data-card-preview');
     if (cardDataAttr) {
       try {
@@ -287,23 +229,18 @@ export function useZoomPreview(): ZoomPreviewReturn {
         previewState.dieData = null;
         previewState.clonedElement = null;
       } catch (error) {
-        // The broken payload used to be rendered AS the card's label, so the
-        // author saw their malformed JSON presented as content (#42).
         warnMalformedPreviewAttribute(element, 'data-card-preview', cardDataAttr, error);
         previewState.cardData = { label: cardDataAttr };
         previewState.dieData = null;
         previewState.clonedElement = null;
       }
     } else {
-      // Clone the element for display
       const clone = element.cloneNode(true) as HTMLElement;
       const rect = element.getBoundingClientRect();
 
-      // Store original dimensions for wrapper sizing
       previewState.originalWidth = rect.width;
       previewState.originalHeight = rect.height;
 
-      // Remove any interactive classes/styles
       clone.classList.remove('selectable', 'selected', 'clickable', 'action-selectable');
       clone.style.cursor = 'default';
       clone.style.pointerEvents = 'none';
@@ -313,20 +250,13 @@ export function useZoomPreview(): ZoomPreviewReturn {
       clone.style.margin = '0';
       clone.style.position = 'relative';
 
-      // Copy visual styles from the original element (needed because Vue scoped styles
-      // don't apply to cloned elements moved outside their component via Teleport)
       copyVisualStyles(clone, element);
 
-      // Scale CSS sprite backgrounds on the clone itself
-      // (transform: scale() in the overlay handles element dimensions,
-      // but doesn't scale background-position/size for CSS sprites)
       scaleSpriteBackground(clone, element, scale);
 
-      // Get all child elements from both original and clone for sprite scaling
       const originalChildren = element.querySelectorAll('*');
       const cloneChildren = clone.querySelectorAll('*');
 
-      // Process each child element
       cloneChildren.forEach((cloneChild, index) => {
         const el = cloneChild as HTMLElement;
         const originalChild = originalChildren[index] as HTMLElement;
@@ -335,7 +265,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
         el.style.transition = 'none';
         el.style.animation = 'none';
 
-        // Copy visual styles and scale sprite backgrounds on child elements
         if (originalChild) {
           copyVisualStyles(el, originalChild);
           scaleSpriteBackground(el, originalChild, scale);
@@ -364,25 +293,20 @@ export function useZoomPreview(): ZoomPreviewReturn {
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
 
-    // Estimate preview dimensions based on typical card size scaled up
     const previewWidth = 80 * scale;
     const previewHeight = 120 * scale;
 
-    // Calculate position - prefer right and below cursor
     let x = event.clientX + PREVIEW_OFFSET;
     let y = event.clientY + PREVIEW_OFFSET;
 
-    // Flip to left if would overflow right edge
     if (x + previewWidth > viewportWidth - 10) {
       x = event.clientX - previewWidth - PREVIEW_OFFSET;
     }
 
-    // Flip to above if would overflow bottom edge
     if (y + previewHeight > viewportHeight - 10) {
       y = event.clientY - previewHeight - PREVIEW_OFFSET;
     }
 
-    // Ensure not off-screen
     x = Math.max(10, x);
     y = Math.max(10, y);
 
@@ -394,7 +318,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
     return target instanceof Element ? target.closest<HTMLElement>(ZOOMABLE) : null;
   }
 
-  // Event delegation handlers
   function handleMouseOver(event: MouseEvent) {
     const cardElement = findCardElement(event.target);
 
@@ -402,7 +325,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
       currentHoveredElement = cardElement;
       currentMouseEvent = event;
 
-      // If Alt is already pressed, show preview immediately
       if (isAltPressed.value) {
         showPreviewFromElement(cardElement, event);
       }
@@ -412,7 +334,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
   function handleMouseOut(event: MouseEvent) {
     const cardElement = findCardElement(event.target);
 
-    // Only hide if we're leaving the card element entirely
     const relatedCard = findCardElement(event.relatedTarget);
     if (cardElement && relatedCard !== cardElement) {
       if (currentHoveredElement === cardElement) {
@@ -434,21 +355,15 @@ export function useZoomPreview(): ZoomPreviewReturn {
     }
   }
 
-  // Handle Alt key press while hovering
   function handleAltKeyDown() {
     if (currentHoveredElement && currentMouseEvent) {
       showPreviewFromElement(currentHoveredElement, currentMouseEvent);
     }
   }
 
-  // Handle Alt key release
   function handleAltKeyUp() {
     hidePreview();
   }
-
-  // ============================================
-  // Touch/Long Press Handlers for Mobile
-  // ============================================
 
   function cancelLongPress() {
     if (longPressTimer) {
@@ -467,15 +382,12 @@ export function useZoomPreview(): ZoomPreviewReturn {
       cancelLongPress();
       touchStartPos = { x: touch.clientX, y: touch.clientY };
 
-      // Start long press timer
       longPressTimer = setTimeout(() => {
-        // Create a synthetic mouse event for positioning
         const syntheticEvent = {
           clientX: touch.clientX,
           clientY: touch.clientY,
         } as MouseEvent;
 
-        // Temporarily set isAltPressed to allow preview
         const wasAltPressed = isAltPressed.value;
         isAltPressed.value = true;
         showPreviewFromElement(cardElement, syntheticEvent);
@@ -491,12 +403,10 @@ export function useZoomPreview(): ZoomPreviewReturn {
     const deltaX = Math.abs(touch.clientX - touchStartPos.x);
     const deltaY = Math.abs(touch.clientY - touchStartPos.y);
 
-    // Cancel long press if finger moves too far
     if (deltaX > TOUCH_MOVE_THRESHOLD || deltaY > TOUCH_MOVE_THRESHOLD) {
       cancelLongPress();
     }
 
-    // Update preview position if visible
     if (previewState.visible) {
       const syntheticEvent = {
         clientX: touch.clientX,
@@ -517,7 +427,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
     if (pressedCard && findCardElement(event.target) === pressedCard) event.preventDefault();
   }
 
-  // Per instance: two instances on one container must not share one cleanup (#749).
   let removeContainerListeners: (() => void) | null = null;
 
   onMounted(() => {
@@ -526,12 +435,10 @@ export function useZoomPreview(): ZoomPreviewReturn {
 
     const container = document.body;
 
-    // Attach mouse event delegation listeners
     container.addEventListener('mouseover', handleMouseOver);
     container.addEventListener('mouseout', handleMouseOut);
     container.addEventListener('mousemove', handleMouseMove);
 
-    // Attach touch event listeners for mobile long press
     container.addEventListener('touchstart', handleTouchStart, { passive: true });
     container.addEventListener('touchmove', handleTouchMove, { passive: true });
     container.addEventListener('touchend', handleTouchEnd);
@@ -572,7 +479,6 @@ export function useZoomPreview(): ZoomPreviewReturn {
     removeContainerListeners?.();
     removeContainerListeners = null;
 
-    // Hide preview when component unmounts
     previewState.visible = false;
     currentHoveredElement = null;
     currentMouseEvent = null;

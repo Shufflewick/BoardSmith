@@ -1,11 +1,3 @@
-/**
- * THE LAYOUT SIZE, READ ONCE PER SHELL (#1610).
- *
- * Both shells call this and nothing else reads the viewport's tier, so the
- * chrome's compact layout, the board's `formFactor` and `orientation` props,
- * and the choice of a game's phone UI cannot disagree. The tiers are
- * `BREAKPOINTS`': compact below 640px, medium below 1024px, wide from there.
- */
 import { computed, onScopeDispose, readonly, ref, type Ref } from 'vue';
 import { BREAKPOINTS } from '../theme.js';
 
@@ -17,11 +9,9 @@ export type Orientation = 'portrait' | 'landscape';
 export interface LayoutSize {
   formFactor: Readonly<Ref<FormFactor>>;
   orientation: Readonly<Ref<Orientation>>;
-  /** True at the compact tier, where the shell's chrome takes its phone layout. */
   isCompact: Readonly<Ref<boolean>>;
 }
 
-/** Read the layout size now and follow every resize and rotation until the calling scope ends. */
 export function useLayoutSize(): LayoutSize {
   const formFactor = ref<FormFactor>('wide');
   const orientation = ref<Orientation>('landscape');

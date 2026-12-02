@@ -1,12 +1,4 @@
 <script setup lang="ts">
-/**
- * DeckRenderer — Per-element renderer for deck elements ($type='deck').
- *
- * Renders a stacked visual (up to 3 offset cards) with a 20px bold name and
- * count. Children are rendered via ElementRenderer; a deck whose cards were not
- * sent is drawn as card backs. Shows italic "Empty" only when the deck is known
- * to be empty.
- */
 
 import { computed, inject, ref, type Ref } from 'vue';
 import { useElementBoardState } from '../../../composables/useElementBoardState.js';
@@ -22,9 +14,6 @@ const props = defineProps<{
   element: GameElement;
 }>();
 
-// ---------------------------------------------------------------------------
-// Inject context — exact keys provided by AutoRenderer.vue
-// ---------------------------------------------------------------------------
 const defaultBackImage = inject<Ref<ImageInfo | null>>('defaultBackImage', ref(null));
 
 const {
@@ -36,15 +25,11 @@ const {
   isDisabled,
 } = useElementBoardState(() => props.element);
 
-// ---------------------------------------------------------------------------
-// Display values
-// ---------------------------------------------------------------------------
 const displayLabel = computed(() => props.element.name || props.element.className);
 
 const childCount = computed(() => getElementCount(props.element));
 
-// Stack visual: up to 3 of its own cards. The first is the top card (#893),
-// so it is raised highest while staying first in reading order.
+// The first card is the top card (#893), so it is raised highest while staying first in reading order.
 const stackCards = computed(() => {
   const top = directChildren(props.element).slice(0, 3);
   return top.map((card, i) => ({ card, stackIndex: top.length - 1 - i }));
@@ -64,7 +49,6 @@ const backImage = computed(
   () => parseImageInfo((props.element.attributes?.$images as Record<string, unknown> | undefined)?.back) ?? defaultBackImage.value,
 );
 
-// aria-label: deck name + card count + current interaction state
 const ariaLabel = computed(() => {
   const name = props.element.name || props.element.className;
   const label = countText.value ? `${name}, ${countText.value.toLowerCase()}` : name;
@@ -74,9 +58,6 @@ const ariaLabel = computed(() => {
   return label;
 });
 
-// ---------------------------------------------------------------------------
-// Keyboard + click wiring — single composable is the ONLY activation point
-// ---------------------------------------------------------------------------
 const { attrs: selectableAttrs, onActivate, onKeydown } =
   useSelectable(elementIdentity, boardInteraction, isActionSelectable, isDisabled, 'deck');
 </script>
@@ -100,12 +81,10 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
     @click="onActivate"
     @keydown="onKeydown"
   >
-    <!-- Header: name left (display font, 20px bold), count right (secondary ink) -->
     <div class="deck-header">
       <span class="deck-label">{{ displayLabel }}</span>{{ ' ' }}<span v-if="countText" class="deck-count">{{ countText }}</span>
     </div>
 
-    <!-- Stack visual: up to 3 offset cards, or 3 backs when the cards were not sent -->
     <div v-if="!isEmpty" class="deck-stack">
       <template v-if="stackCards.length">
         <ElementRenderer
@@ -126,7 +105,6 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
       />
     </div>
 
-    <!-- Empty state: italic "Empty" -->
     <div v-else class="deck-empty">
       <span class="empty-text">Empty</span>
     </div>
@@ -135,9 +113,7 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
 </template>
 
 <style scoped>
-/* Container baseline — natural card token (IA-05) */
 .deck-container {
-  /* A fifth of the board region's width, between the tap floor and the natural width (issue 1608). */
   --card-w: clamp(max(24px, var(--bsg-tap-min)), 20cqw, var(--bsg-card-w));
   --card-h: calc(var(--card-w) * 1.4);
   display: flex;
@@ -150,7 +126,6 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
   transition: all var(--bsg-dur-base) var(--bsg-ease);
 }
 
-/* action-selectable: dashed accent outline + selectable fill */
 .deck-container.action-selectable {
   cursor: pointer;
   outline: 2px dashed var(--bsg-accent);
@@ -166,7 +141,6 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
   }
 }
 
-/* Board interaction highlights */
 .deck-container.is-board-highlighted {
   outline: 3px solid var(--bsg-accent-2);
   outline-offset: 2px;
@@ -179,13 +153,11 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
   background: var(--bsg-selected);
 }
 
-/* Selected fill is solid accent — pin label/count ink to accent-ink so text stays legible in both themes */
 .deck-container.is-board-selected .deck-label,
 .deck-container.is-board-selected .deck-count {
   color: var(--bsg-accent-ink);
 }
 
-/* Disabled state — hatch pattern (A11Y-09: non-color cue, not opacity alone) */
 .deck-container.is-disabled {
   background-image: repeating-linear-gradient(45deg, var(--bsg-cell), var(--bsg-cell) 5px, transparent 5px, transparent 10px);
   opacity: 0.6;
@@ -199,7 +171,6 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
   }
 }
 
-/* Header */
 .deck-header {
   display: flex;
   justify-content: space-between;
@@ -207,7 +178,6 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
   gap: 12px;
 }
 
-/* Name: 20px bold display type */
 .deck-label {
   font-size: 20px;
   font-weight: bold;
@@ -216,13 +186,11 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
   text-shadow: 0 1px 2px rgba(0,0,0,.25);
 }
 
-/* Count: secondary ink */
 .deck-count {
   font-size: 13px;
   color: var(--bsg-ink-2);
 }
 
-/* Stack visual: fluid card-w relative container for absolute-positioned cards (IA-05) */
 .deck-stack {
   position: relative;
   isolation: isolate;
@@ -231,14 +199,12 @@ const { attrs: selectableAttrs, onActivate, onKeydown } =
   align-self: flex-start;
 }
 
-/* Each card in the stack: absolute, offset by stackIndex for depth illusion */
 .deck-card {
   position: absolute;
   top: calc(var(--stack-index, 0) * -2px);
   left: calc(var(--stack-index, 0) * 1px);
 }
 
-/* Empty state */
 .deck-empty {
   display: flex;
   flex-direction: column;

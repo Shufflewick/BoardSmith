@@ -1,11 +1,4 @@
 <script setup lang="ts">
-/**
- * PieceDetailsTip — pieces' PieceDetails in a tip beside them, for pieces
- * whose row has no room to draw them (a board cell, a hand fan, a deck stack, #1667).
- *
- * Teleported to body so a cell, fan or stack cannot clip it; Teleport keeps the
- * component tree, so PieceDetails still names references from the game view.
- */
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { computePopoverPosition } from '../../helpers/popover-position.js';
 import type { GameElement } from '../auto-ui-helpers.js';
@@ -27,7 +20,6 @@ function placeBox() {
     props.anchor.getBoundingClientRect(),
     box.value!.offsetHeight,
     box.value!.offsetWidth,
-    // Pointer-transparent, so covering the piece costs nothing (#1459).
     'cover-trigger',
   );
   place.value = { top: `${top}px`, left: `${left}px`, maxHeight: `${maxHeight}px` };
@@ -38,7 +30,6 @@ function onScroll() {
   emit('close');
 }
 
-// A state push can change what it lists, and so its height.
 watch(() => props.elements, placeBox, { flush: 'post' });
 
 onMounted(() => {
@@ -68,7 +59,6 @@ onBeforeUnmount(() => props.anchor.ownerDocument.removeEventListener('scroll', o
   box-sizing: border-box;
   overflow-y: auto;
   padding: var(--bsg-s2) var(--bsg-s3);
-  /* Teleported out of the shell root, so it does not inherit the shell's font (#451). */
   font-family: var(--bsg-font);
   background: var(--bsg-surface-3);
   border: 1px solid var(--bsg-line-2);

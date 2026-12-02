@@ -1,23 +1,10 @@
 <script lang="ts">
-// Module scope, not setup: the missing-dice warning fires once per page load,
-// not once per die drawn or per remount.
+// Module scope, not setup: the missing-dice warning fires once per page load, not per die or remount.
 let warnedNoDiceSupport = false;
 </script>
 
 <script setup lang="ts">
-/**
- * DieRenderer — Delegates die rendering entirely to the Die3D component.
- *
- * No new die visual logic here — Die3D owns all 3D rendering, animation,
- * and face-label logic. This component maps element attributes to Die3D props
- * and forwards board interaction state.
- *
- * Die3D comes from the die registry, never from an import (#590). This file is
- * on every game's graph (GameShell offers the auto-UI), and Die3D pulls in
- * three.js, which only a dice game should ship. Importing `boardsmith/ui/dice` is
- * what registers Die3D, so a game with dice elements in its auto-UI imports that
- * entry once, in `src/ui/uis.ts` or wherever it draws dice.
- */
+// Die3D comes from the die registry, never an import, so games without dice do not ship three.js (#590).
 
 import { computed } from 'vue';
 import { ADD_DICE_SUPPORT_ADVICE, getDiePreviewComponent } from '../../dice/die-preview-registry.js';
@@ -32,8 +19,6 @@ const props = defineProps<{
 
 const Die3D = getDiePreviewComponent();
 
-// Without a registered die the box shows only its label. Say why and how to fix
-// it, once and in dev only: a player can do nothing with this.
 if (import.meta.env.DEV && !Die3D && !warnedNoDiceSupport) {
   warnedNoDiceSupport = true;
   console.warn(
@@ -51,7 +36,6 @@ const {
   isDisabled,
 } = useElementBoardState(() => props.element);
 
-// useSelectable — keyboard + click wiring (A11Y-01)
 const { onActivate: onClick, onKeydown, attrs: selectableAttrs } = useSelectable(
   elementIdentity,
   boardInteraction,
@@ -60,7 +44,6 @@ const { onActivate: onClick, onKeydown, attrs: selectableAttrs } = useSelectable
   'die',
 );
 
-// Map element attributes to Die3D props
 const dieProps = computed(() => {
   const attrs = props.element.attributes ?? {};
   return {
@@ -75,7 +58,6 @@ const dieProps = computed(() => {
 
 const displayLabel = computed(() => props.element.name || props.element.className);
 
-// ARIA label: die name + current face value + state
 const ariaLabel = computed(() => {
   const { sides, value, faceLabels } = dieProps.value;
   const base = `${displayLabel.value}, ${dieAriaLabel(sides, value, faceLabels)}`;
@@ -131,7 +113,6 @@ const ariaLabel = computed(() => {
   transition: all var(--bsg-dur-base) var(--bsg-ease);
 }
 
-/* action-selectable: dashed accent outline + selectable fill */
 .die-container.action-selectable {
   cursor: pointer;
   background: var(--bsg-selectable);
@@ -147,7 +128,6 @@ const ariaLabel = computed(() => {
   }
 }
 
-/* Board interaction highlights: thick accent-2 = highlighted, accent = selected */
 .die-container.is-board-highlighted {
   outline: 3px solid var(--bsg-accent-2);
   outline-offset: 2px;
@@ -161,12 +141,10 @@ const ariaLabel = computed(() => {
   box-shadow: var(--bsg-ring);
 }
 
-/* Selected fill is solid accent — pin label ink to accent-ink so the name stays legible in both themes */
 .die-container.is-board-selected .die-label {
   color: var(--bsg-accent-ink);
 }
 
-/* Disabled state — hatch pattern (A11Y-09: non-color cue, not opacity alone) */
 .die-container.is-disabled {
   background-image: repeating-linear-gradient(45deg, var(--bsg-cell), var(--bsg-cell) 5px, transparent 5px, transparent 10px);
   opacity: 0.6;

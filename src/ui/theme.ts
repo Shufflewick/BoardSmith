@@ -10,15 +10,7 @@
  * All other source files must reference var(--bsg-*) tokens.
  */
 
-// ---------------------------------------------------------------------------
-// Responsive breakpoints — single source of truth (px).
-//
-// CSS @media / @container conditions cannot read CSS custom properties, so these
-// live as a TS constant for JS-side consumers (matchMedia, ResizeObserver math).
-// Keep the .vue @media literals aligned to these tiers:
-//   (width < 640px) · (640px <= width < 1024px) · (width >= 1024px), half-open so a
-//   fractional width lands in exactly one tier; src/ui/breakpoints.test.ts holds them to it.
-// ---------------------------------------------------------------------------
+// CSS @media cannot read custom properties, so .vue @media literals must match these half-open tiers; breakpoints.test.ts checks.
 export const BREAKPOINTS = {
   /** Phone ceiling — below this is the compact tier. */
   compact: 640,
@@ -28,21 +20,15 @@ export const BREAKPOINTS = {
   wide: 1440,
 } as const;
 
-// ---------------------------------------------------------------------------
-// Seat palette — single source of truth for seat color values
-// Muted (~30% desaturated), colorblind-aware, harmonious on the graphite ground
-// ---------------------------------------------------------------------------
 export const SEAT_PALETTE: readonly string[] = [
-  '#b5544e', // desaturated red
-  '#5a7fa8', // slate-blue
-  '#6f9e74', // sage
-  '#c79a4b', // amber
-  '#9a6f9b', // plum
-  '#4fa39a', // teal
+  '#b5544e',
+  '#5a7fa8',
+  '#6f9e74',
+  '#c79a4b',
+  '#9a6f9b',
+  '#4fa39a',
 ] as const;
 
-// Named destructure keeps SEAT_PALETTE as the single value source while making
-// the token names literal in the source (grep-verifiable per acceptance criteria).
 const [p1, p2, p3, p4, p5, p6] = SEAT_PALETTE;
 const seatTokens = [
   `  --bsg-seat-1: ${p1};`,
@@ -53,10 +39,6 @@ const seatTokens = [
   `  --bsg-seat-6: ${p6};`,
 ].join('\n');
 
-// ---------------------------------------------------------------------------
-// Dark color tokens (default / :root)
-// VALUES PINNED FROM 98-CONTEXT.md — do not re-derive
-// ---------------------------------------------------------------------------
 const DARK_COLOR_TOKENS = `
   --bsg-bg: #121417;
   --bsg-bg-2: #171a1e;
@@ -85,10 +67,6 @@ const DARK_COLOR_TOKENS = `
   --bsg-shadow: 0 8px 30px rgba(0,0,0,.45);
   --bsg-shadow-sm: 0 2px 10px rgba(0,0,0,.4);`.trimStart();
 
-// ---------------------------------------------------------------------------
-// Light color tokens
-// VALUES PINNED FROM 98-CONTEXT.md — do not re-derive
-// ---------------------------------------------------------------------------
 const LIGHT_COLOR_TOKENS = `
   --bsg-bg: #f3f2ef;
   --bsg-bg-2: #eae8e4;
@@ -116,9 +94,6 @@ const LIGHT_COLOR_TOKENS = `
   --bsg-shadow: 0 10px 34px rgba(22,27,32,.14);
   --bsg-shadow-sm: 0 2px 10px rgba(22,27,32,.10);`.trimStart();
 
-// ---------------------------------------------------------------------------
-// Non-color tokens — theme-independent, live once in :root
-// ---------------------------------------------------------------------------
 const STATIC_TOKENS = `
   /* Radius */
   --bsg-r-sm: 7px;
@@ -223,9 +198,6 @@ const STATIC_TOKENS = `
   /* Seat colors — emitted from SEAT_PALETTE (single source of truth) */
 ${seatTokens}`.trimStart();
 
-// ---------------------------------------------------------------------------
-// Full token CSS — four blocks
-// ---------------------------------------------------------------------------
 export const themeCSS = `
 /* BoardSmith Slate token defaults */
 :root {
@@ -252,22 +224,15 @@ html[data-theme="dark"] {
 }
 `.trim();
 
-// ---------------------------------------------------------------------------
-// applyTheme — sole host-overridable theming knob
-//
-// Security: only writes keys matching /^--bsg-[a-z0-9-]+$/ to prevent
-// a malicious host (postMessage init.theme) from injecting arbitrary CSS.
-// ---------------------------------------------------------------------------
+// Only --bsg-* keys are written, so a malicious host's postMessage theme cannot inject arbitrary CSS.
 const BSG_KEY_RE = /^--bsg-[a-z0-9-]+$/;
 
 export function applyTheme(
   overrides?: Record<string, string>,
   options?: { scheme?: 'light' | 'dark' | 'auto' },
 ): void {
-  // Guard for SSR / non-DOM environments
   if (typeof document === 'undefined') return;
 
-  // (a) Idempotently inject base token CSS once
   const STYLE_ID = 'bsg-tokens';
   if (!document.getElementById(STYLE_ID)) {
     const style = document.createElement('style');
@@ -277,7 +242,6 @@ export function applyTheme(
     document.head.prepend(style);
   }
 
-  // (b) Scheme forcing — 'light'/'dark' sets data-theme; 'auto' removes it
   const html = document.documentElement;
   if (options?.scheme === 'light' || options?.scheme === 'dark') {
     html.setAttribute('data-theme', options.scheme);
@@ -285,7 +249,6 @@ export function applyTheme(
     html.removeAttribute('data-theme');
   }
 
-  // (c) Write token overrides — only --bsg-* keys with string values
   if (overrides) {
     const root = html;
     const rejected: string[] = [];
@@ -294,9 +257,6 @@ export function applyTheme(
         root.style.setProperty(key, value);
         continue;
       }
-      // Rejected keys are dropped (host→iframe injection guard) but never
-      // dropped quietly — a theme written against the wrong key names would
-      // otherwise be a silent no-op.
       rejected.push(key);
     }
     if (rejected.length > 0) {

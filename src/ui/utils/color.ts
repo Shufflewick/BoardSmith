@@ -1,21 +1,3 @@
-/**
- * Colour manipulation helpers for custom game UIs.
- *
- * Games theme their pieces from the engine-supplied `player.color`, which
- * means almost every custom board needs to derive a lighter highlight and a
- * darker edge from one seat colour. Before this module existed each game
- * pasted its own `lightenColor`/`darkenColor` pair, and the copies drifted
- * (issue #114). Import these instead:
- *
- * ```ts
- * import { lightenColor, darkenColor, isLightColor } from 'boardsmith/ui';
- * ```
- *
- * Colour parsing is shared with `./color-contrast.ts`, so these accept every
- * format `contrastInk()` accepts (the CSS Color 4 colours `parseColor()`
- * reads) and reject everything else loudly rather than returning `NaN`.
- */
-
 import { parseColor, contrastInk, type Rgba } from './color-contrast.js';
 
 function assertAmount(amount: number, fn: string): void {

@@ -21,9 +21,7 @@
 import { computed, onErrorCaptured, ref, watch } from 'vue';
 
 const props = defineProps<{
-  /** The state the board draws; a new one gives a failed board another try. */
   state: unknown;
-  /** The board component; switching to another one gives it a try too. */
   board: unknown;
 }>();
 
@@ -41,7 +39,6 @@ watch([() => props.state, () => props.board], () => {
   failure.value = null;
 });
 
-/** True while the message stands in for the board; the shell's zoom fit never measures the message (#1154). */
 defineExpose({ failed: computed(() => failure.value !== null) });
 </script>
 
@@ -52,7 +49,6 @@ defineExpose({ failed: computed(() => failure.value !== null) });
   justify-content: center;
   gap: 0.5rem;
   box-sizing: border-box;
-  /* The board area sizes to its content and zooms it to fit, so the message sets its own width. */
   width: min(32rem, 90vw);
   min-height: 300px;
   padding: 2rem;

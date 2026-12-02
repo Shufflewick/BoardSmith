@@ -1,17 +1,4 @@
 <script setup lang="ts">
-/**
- * THE HISTORY TAB (#157).
- *
- * The action history, a timeline you can scrub, and the rewind that permanently
- * discards everything after a point. Rewind is guarded by an in-panel
- * confirmation naming exactly how many actions it would discard, because a
- * native browser confirm inside an iframe is refused or suppressed by the host
- * and would turn the guard into a silent no-op.
- *
- * Presentational: `useDebugTimeline` in the panel owns where the panel is
- * pointed in the history and what a rewind sends, and its tests cover both. This
- * renders what it is handed and emits what a click means.
- */
 import { computed } from 'vue';
 import type { HistoryEntry } from '../../composables/useDebugBridge.js';
 import { formatHistoryEntry, formatActionArgs, formatTimestamp } from './debug-format.js';
@@ -21,13 +8,7 @@ import DebugDialog from './DebugDialog.vue';
 
 const props = defineProps<{
   actionHistory: HistoryEntry[];
-  /** Which action the first entry is: the game dropped those before it (#997). */
   actionHistoryBase: number;
-  /**
-   * The game's players, from the same state the player cards read. A badge
-   * is filled with its seat's `color` and inked by `seatInk`, as the cards
-   * are; a player with none gets the cards' accent fill and white ink.
-   */
   players: ReadonlyArray<{ seat: number; color?: string }>;
   historyLoading: boolean;
   historyError: string | null;
@@ -39,7 +20,6 @@ const props = defineProps<{
   rewindError: string | null;
 }>();
 
-/** Every action the game has played, dropped ones included: the indices the panel sends count them. */
 const actionCount = computed(() => props.actionHistoryBase + props.actionHistory.length);
 
 function badgeStyle(seat: number): { '--badge-seat': string | undefined; color: ContrastInk['ink'] } {
@@ -83,7 +63,6 @@ const emit = defineEmits<{
           No actions yet
         </div>
 
-        <!-- Timeline slider -->
         <div v-if="actionHistory.length > 0" class="timeline-controls">
           <DebugButton size="small" :disabled="selectedActionIndex !== null && selectedActionIndex <= actionHistoryBase" @click="emit('select-action', (selectedActionIndex ?? actionCount) - 1)" >
             &lt;
@@ -111,10 +90,6 @@ const emit = defineEmits<{
             {{ rewindLoading ? 'Rewinding...' : 'Rewind Here' }}
           </DebugButton>
         </div>
-        <!-- Rewind confirmation. In-panel, NOT window.confirm — see
-             `pendingRewindIndex` for the three ways the native dialog broke
-             this control (page freeze, silent no-op inside the platform
-             iframe, and Chrome's suppress-dialogs box). -->
         <DebugDialog
           v-if="pendingRewindIndex !== null"
           :title="`Rewind to action ${pendingRewindIndex}?`"
@@ -138,7 +113,6 @@ const emit = defineEmits<{
           {{ rewindError }}
         </div>
 
-        <!-- Action list -->
         <div v-if="actionHistory.length > 0" class="history-list">
           <div
             v-for="(action, index) in actionHistory"
@@ -171,7 +145,6 @@ const emit = defineEmits<{
 <style scoped src="./debug-entry-list.css"></style>
 
 <style scoped>
-/* Timeline Controls */
 .timeline-controls {
   display: flex;
   align-items: center;

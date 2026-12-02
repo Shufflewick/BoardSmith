@@ -18,18 +18,11 @@ export type WorldContext = Pick<
   | 'view'
   | 'seat'
   | 'actions'
-  // WHETHER THE OFFERS ON SCREEN ARE THE ONES FOR THE WORLD ON SCREEN
-  // (BoardSmith #244). `actions` is empty both while the offers for a newly
-  // committed state are still being enumerated and when a seat genuinely may
-  // do nothing, and a world UI that could not tell the two apart would draw
-  // "nothing to do" over a world it simply has not been told about yet.
+  // Empty actions means both 'not told yet' and 'nothing to do'; offersPending tells them apart (#244).
   | 'offersPending'
   | 'notice'
   | 'worldName'
   | 'presence'
-  // WHAT THE WORLD HAS NARRATED (ShufflewickPub #331), which is the half a
-  // view cannot carry: a view says what is here, and an event says what just
-  // happened -- including the things that leave no trace for a view to report.
   | 'events'
   | 'acting'
   | 'act'

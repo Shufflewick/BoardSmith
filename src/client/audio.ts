@@ -9,10 +9,8 @@ export interface AudioServiceOptions {
   turnSoundUrl: string;
 }
 
-/** Say in the console why the turn chime did not play, so a silent game has a visible cause. */
 function reportRefusedChime(err: unknown): void {
   const name = err instanceof DOMException ? err.name : '';
-  // An AbortError only means a newer sound took over the element.
   if (name === 'AbortError') return;
   if (name === 'NotAllowedError') {
     console.warn(
@@ -25,9 +23,6 @@ function reportRefusedChime(err: unknown): void {
   console.warn('The turn chime could not play:', err);
 }
 
-/**
- * Audio service singleton for playing game notification sounds
- */
 class AudioService {
   private enabled: boolean = true;
   private volume: number = 0.5;
@@ -35,20 +30,7 @@ class AudioService {
   private audioElement: HTMLAudioElement | null = null;
   private listeners = new Set<() => void>();
 
-  /**
-   * The ONE place a volume is validated, so a new entry point cannot
-   * reintroduce the hole this closes. Two traps live here:
-   *
-   * - `Math.max(0, Math.min(1, NaN))` is `NaN` — the clamp PROPAGATES NaN
-   *   rather than rejecting it, so a bare clamp looks safe and is not.
-   * - Assigning `NaN` to `HTMLAudioElement.volume` throws in the browser, and
-   *   the throw happens inside `playTurnSound`'s catch, so the failure mode is
-   *   a muted chime and a console warning rather than an error the game sees.
-   *
-   * A non-finite value therefore keeps the current setting instead of taking
-   * it. Returns whether the volume was accepted, so callers know whether there
-   * is anything worth persisting.
-   */
+  // A bare clamp propagates NaN and HTMLAudioElement.volume throws on NaN, so a non-finite volume keeps the current setting.
   private applyVolume(volume: number): boolean {
     if (!Number.isFinite(volume)) return false;
     this.volume = Math.max(0, Math.min(1, volume));
@@ -58,18 +40,12 @@ class AudioService {
     return true;
   }
 
-  /**
-   * Initialize the audio service with its turn sound, pre-creating the audio element for faster playback
-   */
   init(options: AudioServiceOptions): void {
     if (options.turnSoundUrl === this.turnSoundUrl && this.audioElement) return;
     if (options.turnSoundUrl) this.setTurnSoundUrl(options.turnSoundUrl);
     else this.turnSoundUrl = options.turnSoundUrl;
   }
 
-  /**
-   * Set the turn sound URL (for lazy initialization)
-   */
   setTurnSoundUrl(url: string): void {
     this.turnSoundUrl = url;
     if (typeof window !== 'undefined') {
@@ -79,15 +55,11 @@ class AudioService {
     }
   }
 
-  /**
-   * Play the turn notification sound
-   */
   async playTurnSound(): Promise<void> {
     if (!this.enabled) return;
-    if (!this.turnSoundUrl || !this.audioElement) return; // No sound URL configured
+    if (!this.turnSoundUrl || !this.audioElement) return;
 
     try {
-      // Reset to start if already playing
       this.audioElement.currentTime = 0;
       this.audioElement.volume = this.volume;
       await this.audioElement.play();
@@ -96,58 +68,35 @@ class AudioService {
     }
   }
 
-  /**
-   * Enable or disable sound notifications
-   */
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    // Save preference to localStorage
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('boardsmith-audio-enabled', String(enabled));
     }
     this.notify();
   }
 
-  /**
-   * Check if sound is enabled
-   */
   isEnabled(): boolean {
     return this.enabled;
   }
 
-  /**
-   * Set volume level (0-1)
-   */
   setVolume(volume: number): void {
     if (!this.applyVolume(volume)) return;
-    // Save preference to localStorage. Only reached for an accepted value, so
-    // a rejected one can never be written back and re-read on the next load.
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('boardsmith-audio-volume', String(this.volume));
     }
     this.notify();
   }
 
-  /**
-   * Call `listener` after each `loadPreferences`, `setEnabled` or accepted `setVolume`, so a game
-   * that synthesizes sound or shows its own control follows the shell's menu.
-   * Returns the unsubscribe.
-   */
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
-  /**
-   * Get current volume level
-   */
   getVolume(): number {
     return this.volume;
   }
 
-  /**
-   * Load preferences from localStorage
-   */
   loadPreferences(): void {
     if (typeof localStorage === 'undefined') return;
 
@@ -158,9 +107,6 @@ class AudioService {
 
     const volume = localStorage.getItem('boardsmith-audio-volume');
     if (volume !== null) {
-      // Routed through the shared guard rather than assigned raw: localStorage
-      // is user-writable and outlives any version of this code, so a stale or
-      // hand-edited value must not become the live volume.
       this.applyVolume(parseFloat(volume));
     }
     this.notify();
@@ -171,10 +117,8 @@ class AudioService {
   }
 }
 
-// Export singleton instance
 export const audioService = new AudioService();
 
-// Load preferences on module load
 if (typeof window !== 'undefined') {
   audioService.loadPreferences();
 }

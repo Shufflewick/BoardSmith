@@ -1,8 +1,3 @@
-/**
- * A game's own player preferences (#1440): declared once by the game, shown in
- * GameShell's controls menu, saved in this browser under a key scoped to the
- * game, and never sent to the server.
- */
 import { computed, reactive, type Ref } from 'vue';
 
 /** An on/off preference. */
@@ -47,7 +42,6 @@ function accepts(declaration: PlayerPreferenceDeclaration, value: unknown): bool
 
 const storageKey = (game: string, key: string) => `boardsmith-preference:${game}:${key}`;
 
-/** The player's saved choice, or undefined when they have none. */
 function readStored(key: string, declaration: PlayerPreferenceDeclaration): unknown {
   try {
     const raw = localStorage.getItem(key);

@@ -1,33 +1,5 @@
 <script setup lang="ts">
-/**
- * HexBoardRenderer — SVG hex board renderer for $layout='hex-grid' elements.
- *
- * All layout math uses the standalone closed-form functions from useHexGrid:
- *   hexToPixel — converts q/r coordinates to pixel position
- *   getHexPolygonPoints — generates SVG polygon points string
- *   hexBounds — the SVG viewBox around every cell
- *
- * No hand-rolled trig: never re-implement the closed-form functions here.
- *
- * A11Y-01: uses useSelectableGrid() (through useBoardCells) for roving-tabindex keyboard navigation.
- * Each hex <g> cell gets role="gridcell" + tabindex + aria-label.
- * The SVG root gets role="grid" + aria-label + aria-rowcount/colcount + @keydown
- * + @focusin. Both belong on the root, not on each cell: `focusin` bubbles where
- * `focus` does not, and the keydown handler reads its own target to find the cell
- * the player is on, so a key can never act on a different one (#190).
- *
- * MANUAL VERIFICATION, PART DONE (research Open Q3):
- * tabindex="0" on SVG <g> is spec-valid in modern browsers but Safari/VoiceOver
- * SVG focus has historically been unreliable.
- *   - Chrome 2026-09-06, Hex under `boardsmith dev`: VERIFIED. .focus() on a hex
- *     <g> lands, the roving tab stop follows it, and Enter places the stone on
- *     the focused cell.
- *   - Safari: NOT VERIFIED. VoiceOver: NOT VERIFIED, and neither can be driven
- *     from an agent — a person has to sit with VO and try it.
- * If VO cannot land focus on hex cells, escalate to transparent overlay <button>
- * elements positioned over each hex cell using position:absolute within a
- * position:relative container.
- */
+// Safari and VoiceOver focus on SVG <g> cells is unverified; if VoiceOver cannot reach them, overlay a button per hex.
 
 import { computed } from 'vue';
 import { hexToPixel, getHexPolygonPoints, hexCoordNames, hexBounds } from '../../../composables/useHexGrid.js';
@@ -40,51 +12,37 @@ const props = defineProps<{
   element: GameElement;
 }>();
 
-// Board interaction for polygon states
 const boardInteraction = tryUseBoardInteraction();
 
-// ── Hex grid configuration from element attributes ──────────────────────────
 const hexSize = computed(() => (props.element.attributes?.$hexSize as number) ?? 50);
-// $hexSize is an abstract viewBox unit (games pick anything, e.g. 50 or 150). Each hex
-// is at most this NATURAL pixel size, whatever the unit, and shrinks with the region.
+// $hexSize is an abstract viewBox unit games pick freely, so each hex is drawn at most this many pixels whatever the unit.
 const NATURAL_HEX_PX = 52;
 const renderScale = computed(() => NATURAL_HEX_PX / hexSize.value);
 const orientation = computed(
   () => (props.element.attributes?.$hexOrientation as 'flat' | 'pointy') ?? 'pointy'
 );
 
-// Coordinate attribute names declared on the board element
 const coordNames = computed(() => hexCoordNames(props.element));
 const qCoordName = computed(() => coordNames.value.q);
 const rCoordName = computed(() => coordNames.value.r);
 
-// A cell with no coordinates is refused, not drawn at 0 on top of another cell; hexCells (below) is then empty, so every coord() reader sees only valid cells (#1198).
 const coordError = computed(() => cellCoordinateError(props.element, qCoordName.value, rCoordName.value, 'Hex board'));
 const coord = (cell: GameElement, name: string) => cell.attributes![name] as number;
 
-// ── Closed-form functions (no hand-rolled trig) ──────────────────────────────
-
-/**
- * Each cell's q/r (from its own coordinate attributes, named by the board) and
- * its pixel position, read once per change rather than by every reader (#1294).
- */
 function place(cell: GameElement) {
   const q = coord(cell, qCoordName.value);
   const r = coord(cell, rCoordName.value);
   return { q, r, ...hexToPixel(q, r, hexSize.value, orientation.value) };
 }
 const cellPlaces = computed(() => new Map(hexCells.value.map((cell) => [cell, place(cell)] as const)));
-// A cell from an earlier view (a handler still holding it) is placed directly.
 const placeOf = (cell: GameElement) => cellPlaces.value.get(cell) ?? place(cell);
 
-/** SVG polygon points string from standalone getHexPolygonPoints function */
 const hexPoints = computed(() =>
   getHexPolygonPoints(hexSize.value, orientation.value)
 );
 
 const svgBounds = computed(() => hexBounds(hexCells.value.map(placeOf), hexSize.value));
 
-/** The board's natural width, and how many hexes wide it is measured across their flats (√3 × size), for the tap floor. */
 const svgSize = computed(() => ({
   '--natural-width': `${svgBounds.value.width * renderScale.value}px`,
   '--hexes-across': svgBounds.value.width / (Math.sqrt(3) * hexSize.value),
@@ -95,49 +53,30 @@ const viewBox = computed(
     `${svgBounds.value.minX} ${svgBounds.value.minY} ${svgBounds.value.width} ${svgBounds.value.height}`
 );
 
-// ── Piece color — seat token source (from --bsg-seat-1..6 in theme.ts) ────────
 function getPieceColor(piece: GameElement, _pieceIndex: number): string {
   const player = piece.attributes?.player as { seat?: number; color?: string } | undefined;
   if (player?.color) return player.color;
-  // Seats are 1-indexed (src/session/types.ts). Subtract 1 before modulo so
-  // seat 1 → token 1, seat 6 → token 6 (without the -1 you get a cyclic shift).
+  // Seats are 1-indexed: subtract 1 before the modulo, or seat tokens shift by one.
   if (player?.seat !== undefined) return `var(--bsg-seat-${((player.seat - 1) % 6) + 1})`;
   return 'var(--bsg-ink-3)';
 }
 
-/**
- * Non-color owner glyph for accessibility (A11Y WCAG 1.4.1 Use of Color).
- * Renders the seat number inside the piece token so seat identity is conveyed
- * without relying on color alone.
- */
 function getPieceGlyph(piece: GameElement): string {
   const player = piece.attributes?.player as { seat?: number } | undefined;
   if (player?.seat !== undefined) return String(player.seat);
   return '';
 }
 
-// Effective hex piece circle radius: 35% of hexSize (from UI-SPEC)
 const pieceRadius = computed(() => hexSize.value * 0.35);
 
 const presentationEntry = usePresentationEntry(() => props.element);
 
-// Display label for the board header — overlay label wins, then engine fallback
 const displayLabel = computed(
   () => presentationEntry.value?.label ?? props.element.name ?? props.element.className
 );
 
-// ── A11Y-01: useSelectableGrid — roving tabindex for hex grid navigation ────
-//
-// hexCells: flat array of all hex cells (children of the board element)
-// hexCellAxes: a cell's r as its row and q as its column, for arrow-key moves
-// The SVG root receives @keydown; each <g> receives :tabindex from currentIdx.
-//
-// NOTE (research Open Q3): tabindex on SVG <g> is spec-valid but Safari/VoiceOver
-// may not reliably focus <g> elements. Ships with tabindex-on-g first.
-// If manual VoiceOver/Safari testing fails, escalate to overlay <button> approach.
 const hexCells = computed(() => (coordError.value ? [] : placedCells(props.element, qCoordName.value, rCoordName.value)));
 
-// Grid width as the q-coordinate range + 1, for aria-colcount on the role="grid" SVG root (WR-02).
 const hexCols = computed(() => {
   const cells = hexCells.value;
   if (!cells.length) return 1;
@@ -151,7 +90,6 @@ const hexCols = computed(() => {
   return maxQ - minQ + 1;
 });
 
-// Compute grid height as the r-coordinate range + 1 for aria-rowcount (WR-02).
 const hexRows = computed(() => {
   const cells = hexCells.value;
   if (!cells.length) return 1;
@@ -187,7 +125,6 @@ const {
   activateCell,
 } = useBoardCells(boardInteraction, hexCells, hexCellAxes, 'hex-cell');
 
-// Per-cell aria-label: coord + occupant names + state
 function hexCellAriaLabel(cell: GameElement): string {
   const label = cell.name ?? `(${placeOf(cell).q},${placeOf(cell).r})`;
   const pieces = cell.children ?? [];
@@ -201,16 +138,7 @@ function hexCellAriaLabel(cell: GameElement): string {
 <template>
   <div class="hex-board-container">
     <div class="hex-board-header">{{ displayLabel }}</div>
-    <!--
-      SVG root: role="grid" (required ancestor for role="gridcell" cells, WR-02)
-      + aria-rowcount/aria-colcount from the hex coordinate ranges
-      + @keydown for roving-tabindex keyboard navigation (A11Y-01).
-
-      @focusin keeps the roving cursor on the cell that really holds focus (#190).
-
-      MANUAL VERIFICATION, PART DONE (research Open Q3): Chrome verified
-      2026-09-06; Safari and VoiceOver still unverified. See the script header.
-    -->
+    <!-- focusin and keydown sit on the root: focusin bubbles where focus does not, so the roving cursor follows real focus (#190). -->
     <div v-if="coordError" class="hex-error-panel">
       <span class="hex-error-panel__text">{{ coordError }}</span>
     </div>
@@ -228,11 +156,6 @@ function hexCellAriaLabel(cell: GameElement): string {
       @keydown="handleGridKeydown"
       @focusin="handleGridFocusIn"
     >
-      <!--
-        One group per hex cell: polygon + piece tokens + coordinate label.
-        role="gridcell" + roving tabindex (A11Y-01). tabindex on SVG <g> is
-        verified in Chrome; Safari/VoiceOver are still unverified (Open Q3).
-      -->
       <g
         v-for="(cell, idx) in hexCells"
         :key="cell.id"
@@ -247,7 +170,6 @@ function hexCellAriaLabel(cell: GameElement): string {
         :transform="`translate(${placeOf(cell).x}, ${placeOf(cell).y})`"
         @click="activateCell(cell)"
       >
-        <!-- Hex polygon with board-interaction state classes (all six required states) -->
         <polygon
           :points="hexPoints"
           class="hex-polygon"
@@ -262,12 +184,6 @@ function hexCellAriaLabel(cell: GameElement): string {
           }"
         />
 
-        <!--
-          Piece tokens: color circle + non-color seat glyph (text) + title.
-          The glyph conveys seat ownership without relying on color alone
-          (WCAG 1.4.1 Use of Color). aria-hidden on the group because the
-          cell's own aria-label includes occupant names.
-        -->
         <g
           v-for="(piece, pieceIndex) in (cell.children ?? [])"
           :key="piece.id"
@@ -279,7 +195,6 @@ function hexCellAriaLabel(cell: GameElement): string {
             class="hex-piece-circle"
             :style="{ fill: getPieceColor(piece, pieceIndex) }"
           />
-          <!-- Non-color seat glyph: seat number rendered inside the token -->
           <text
             class="hex-piece-glyph"
             text-anchor="middle"
@@ -288,7 +203,6 @@ function hexCellAriaLabel(cell: GameElement): string {
           <title>{{ piece.name }}</title>
         </g>
 
-        <!-- Coordinate label: cell.name as SVG text, pointer-events none -->
         <text
           v-if="cell.name"
           class="hex-label"
@@ -302,7 +216,6 @@ function hexCellAriaLabel(cell: GameElement): string {
 </template>
 
 <style scoped>
-/* ── Container ── */
 .hex-board-container {
   background: var(--bsg-surface);
   border-radius: 12px;
@@ -322,9 +235,6 @@ function hexCellAriaLabel(cell: GameElement): string {
   flex: none;
 }
 
-/* ── SVG: the board region's width less the panel's padding, between the width at which
-   each hex is the tap floor across its flats and its natural width; the height follows the
-   viewBox. Below the floor the region scrolls instead (issue 1608). ── */
 .hex-board-svg {
   display: block;
   width: clamp(calc(var(--hexes-across) * max(24px, var(--bsg-tap-min))), 100cqw - 32px, var(--natural-width));
@@ -335,7 +245,6 @@ function hexCellAriaLabel(cell: GameElement): string {
   cursor: pointer;
 }
 
-/* ── Error panel (matches GridBoardRenderer's) ── */
 .hex-error-panel {
   background: color-mix(in srgb, var(--bsg-danger) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--bsg-danger) 40%, transparent);
@@ -349,7 +258,6 @@ function hexCellAriaLabel(cell: GameElement): string {
   font-weight: 700;
 }
 
-/* ── Hex polygon states (UI-SPEC §HexBoardRenderer) ── */
 .hex-polygon {
   fill: var(--bsg-cell);
   stroke: var(--bsg-cell-line);
@@ -368,7 +276,6 @@ function hexCellAriaLabel(cell: GameElement): string {
   fill: var(--bsg-surface-2);
 }
 
-/* Dashed stroke signals selectable — SVG stroke is the outline equivalent for polygons */
 .hex-polygon.action-selectable {
   fill: var(--bsg-selectable);
   stroke: var(--bsg-accent);
@@ -395,7 +302,6 @@ function hexCellAriaLabel(cell: GameElement): string {
   stroke-width: 2.5;
 }
 
-/* Dotted stroke signals drop target — matches accent-2 per Slate pattern */
 .hex-polygon.is-drop-target {
   fill: var(--bsg-droptarget);
   stroke: var(--bsg-accent-2);
@@ -407,9 +313,7 @@ function hexCellAriaLabel(cell: GameElement): string {
   fill: var(--bsg-droptarget-hover);
 }
 
-/* Disabled state — stroke-dasharray pattern for SVG (A11Y-09: non-color cue).
-   SVG polygons cannot use CSS background-image; use a dashed stroke to signal disabled
-   without relying on opacity alone. aria-disabled is already set on the parent <g>. */
+/* SVG polygons cannot take a background-image, so a dashed stroke marks disabled without relying on opacity alone. */
 .hex-polygon.is-disabled {
   opacity: 0.4;
   stroke: var(--bsg-ink-3);
@@ -425,12 +329,10 @@ function hexCellAriaLabel(cell: GameElement): string {
   }
 }
 
-/* ── Hex piece groups ── */
 .hex-piece-group {
   pointer-events: none;
 }
 
-/* ── Hex piece circles ── */
 .hex-piece-circle {
   fill: var(--bsg-ink-3);
   stroke: rgba(0, 0, 0, 0.3);
@@ -445,7 +347,6 @@ function hexCellAriaLabel(cell: GameElement): string {
   }
 }
 
-/* ── Non-color seat glyph (A11Y WCAG 1.4.1 Use of Color) ── */
 .hex-piece-glyph {
   font-size: 11px;
   fill: var(--bsg-surface);
@@ -453,7 +354,6 @@ function hexCellAriaLabel(cell: GameElement): string {
   font-weight: bold;
 }
 
-/* ── Hex coordinate labels ── */
 .hex-label {
   font-size: 12px;
   fill: var(--bsg-ink-3);

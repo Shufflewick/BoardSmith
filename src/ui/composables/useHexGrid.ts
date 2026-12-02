@@ -1,45 +1,3 @@
-/**
- * useHexGrid - Utilities for hexagonal grid-based game boards
- *
- * Provides helpers for working with hex-based games like Hex, Settlers of Catan,
- * Hive, and other games using hexagonal tiles.
- *
- * Cells are addressed by axial coordinates (q, r), read from the cell
- * attributes the board names in `$qCoord`/`$rCoord` (default `q` and `r`).
- *
- * Both orientations:
- * - Pointy-top (flat sides on left/right)
- * - Flat-top (flat sides on top/bottom)
- *
- * ## Usage
- *
- * ```typescript
- * import { useHexGrid } from 'boardsmith/ui';
- *
- * const props = defineProps<{ gameView: GameViewElement; playerSeat: number }>();
- *
- * const {
- *   board,
- *   cells,
- *   hexSize,
- *   getHexPosition,
- *   getHexPoints,
- *   hexGridBounds,
- *   getCellAt,
- * } = useHexGrid({
- *   gameView: () => props.gameView,
- *   boardClassName: 'Board',
- *   cellClassName: 'Cell',
- * });
- *
- * // Get pixel position for a hex cell
- * const pos = getHexPosition(2, 3);
- *
- * // Get SVG polygon points for rendering
- * const points = getHexPoints(); // or getHexPoints(0.85) for inner hex
- * ```
- */
-
 import { computed, type ComputedRef } from 'vue';
 import { findElement } from './useGameViewHelpers.js';
 import { cellCoordinateError, placedCells } from '../components/auto-ui/auto-ui-helpers.js';
@@ -101,7 +59,6 @@ export interface HexGridReturn<TCell = GameViewElement> {
   getNeighbors: (q: number, r: number) => Array<{ q: number; r: number }>;
 }
 
-// Neighbor offsets for axial coordinates; the same offsets work for both orientations
 const NEIGHBORS = [
   { q: 1, r: 0 },
   { q: 1, r: -1 },
@@ -111,11 +68,6 @@ const NEIGHBORS = [
   { q: 0, r: 1 },
 ];
 
-/**
- * The cell attribute names a hex board's axial coordinates live in: its
- * `$qCoord`/`$rCoord`, default `q` and `r`. Refuses a board whose
- * `$coordSystem` is anything but axial, the only system BoardSmith draws.
- */
 export function hexCoordNames(board: { attributes?: Record<string, unknown> }): { q: string; r: string } {
   const attrs = board.attributes ?? {};
   const system = attrs.$coordSystem;
@@ -143,22 +95,18 @@ export function useHexGrid<TCell = GameViewElement>(
     defaultOrientation = 'pointy',
   } = options;
 
-  // Find the board element
   const board = computed(() => {
     const view = gameView();
     if (!view) return null;
     const found = findElement(view, { className: boardClassName });
-    // Refuse a non-axial board here, so every reader (cells, positions, lookups) is refused
     if (found) hexCoordNames(found);
     return found;
   });
 
-  /** Helper to get typed attributes */
   function getAttrs(element: GameViewElement): BaseElementAttributes & Record<string, unknown> {
     return (element.attributes ?? {}) as BaseElementAttributes & Record<string, unknown>;
   }
 
-  // Get hex properties from board attributes
   const hexSize = computed(() => {
     if (!board.value) return defaultHexSize;
     const attrs = getAttrs(board.value);
@@ -171,8 +119,6 @@ export function useHexGrid<TCell = GameViewElement>(
     return attrs.$hexOrientation ?? defaultOrientation;
   });
 
-  // Get all cells. One with no coordinates refuses the board, as AutoUI's does,
-  // rather than sitting at (0,0); a face-down one sent without them is left out (#1294).
   const cells = computed<TCell[]>(() => {
     if (!board.value?.children) return [];
     const { q, r } = coordAttrs.value;
@@ -182,13 +128,11 @@ export function useHexGrid<TCell = GameViewElement>(
     return placedCells(scope, q, r) as unknown as TCell[];
   });
 
-  // Cell attributes holding q and r: explicit options win over the board's own names
   const coordAttrs = computed(() => {
     const names = hexCoordNames(board.value ?? {});
     return { q: options.qAttr ?? names.q, r: options.rAttr ?? names.r };
   });
 
-  // Build a map of cells keyed by "q,r"
   const cellMap = computed<Map<string, TCell>>(() => {
     const map = new Map<string, TCell>();
     const { q: qAttr, r: rAttr } = coordAttrs.value;
@@ -213,25 +157,14 @@ export function useHexGrid<TCell = GameViewElement>(
     return cell.children.find((c) => c.className === className);
   }
 
-  /**
-   * Convert axial coordinates (q, r) to pixel position.
-   * Uses the current hexSize and orientation from board attributes.
-   */
   function getHexPosition(q: number, r: number): HexPosition {
     return hexToPixel(q, r, hexSize.value, orientation.value);
   }
 
-  /**
-   * Generate SVG polygon points for a hexagon.
-   * @param scale - Scale factor (1.0 = full size, 0.85 = inner hex for borders)
-   */
   function getHexPoints(scale: number = 1): string {
     return getHexPolygonPoints(hexSize.value, orientation.value, scale);
   }
 
-  /**
-   * Calculate SVG viewBox bounds that contain all cells.
-   */
   const hexGridBounds = computed<HexBounds>(() => {
     const { q: qAttr, r: rAttr } = coordAttrs.value;
     return hexBounds(
@@ -243,16 +176,10 @@ export function useHexGrid<TCell = GameViewElement>(
     );
   });
 
-  /**
-   * Calculate hex distance between two cells (number of hex steps).
-   */
   function hexDistance(q1: number, r1: number, q2: number, r2: number): number {
     return calculateHexDistance(q1, r1, q2, r2);
   }
 
-  /**
-   * Get the six neighboring hex coordinates.
-   */
   function getNeighbors(q: number, r: number): Array<{ q: number; r: number }> {
     return NEIGHBORS.map((offset) => ({
       q: q + offset.q,
@@ -297,10 +224,6 @@ export function hexToPixel(
   }
 }
 
-/**
- * SVG viewBox bounds around hexes centred at `positions`, padded by one hex;
- * a fixed 400x400 box when there are none.
- */
 export function hexBounds(positions: readonly HexPosition[], size: number): HexBounds {
   if (!positions.length) return { minX: 0, minY: 0, width: 400, height: 400 };
 
@@ -349,7 +272,6 @@ export function getHexPolygonPoints(
  * Calculate hex distance between two axial coordinates.
  */
 export function calculateHexDistance(q1: number, r1: number, q2: number, r2: number): number {
-  // Convert to cube coordinates and use cube distance
   const x1 = q1, z1 = r1, y1 = -x1 - z1;
   const x2 = q2, z2 = r2, y2 = -x2 - z2;
   return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2), Math.abs(z1 - z2));

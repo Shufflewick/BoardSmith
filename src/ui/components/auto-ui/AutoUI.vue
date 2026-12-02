@@ -1,16 +1,4 @@
 <script setup lang="ts">
-/**
- * AutoUI - Automatic game board rendering
- *
- * Renders the game element tree automatically. ActionPanel is now
- * part of GameShell's header, so this just handles the board.
- *
- * Usage:
- * <AutoUI
- *   :game-view="gameView"
- *   :player-seat="playerSeat"
- * />
- */
 import { inject, onUnmounted } from 'vue';
 import AutoRenderer from './AutoRenderer.vue';
 import { AUTO_UI_ON_SCREEN } from '../../composables/actionBarStart.js';
@@ -36,8 +24,6 @@ if (onScreen) {
 
 <template>
   <div class="auto-ui">
-    <!-- Game board: always rendered — the result card (GameOverCard.vue) is
-         GameShell's responsibility and overlays over .board-viewport above this. -->
     <AutoRenderer
       :game-view="gameView"
       :player-seat="playerSeat"

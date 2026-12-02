@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { registerRenderer, resolveRenderer, resetRegistry } from './renderer-registry.js';
 import type { RendererEntry } from './renderer-registry.js';
 import type { GameElement } from './auto-ui-helpers.js';
 
@@ -11,9 +10,14 @@ const StubComponentA = { name: 'StubComponentA' };
 const StubComponentB = { name: 'StubComponentB' };
 const StubComponentC = { name: 'StubComponentC' };
 
+let registerRenderer: typeof import('./renderer-registry.js').registerRenderer;
+let resolveRenderer: typeof import('./renderer-registry.js').resolveRenderer;
+
 describe('resolveRenderer', () => {
-  beforeEach(() => {
-    resetRegistry();
+  beforeEach(async () => {
+    vi.resetModules();
+    // Dynamic import: after vi.resetModules(), so each test starts from an empty registry.
+    ({ registerRenderer, resolveRenderer } = await import('./renderer-registry.js'));
   });
 
   it('returns null when registry is empty', () => {
@@ -93,14 +97,5 @@ describe('resolveRenderer', () => {
 
     const element = buildElement();
     expect(resolveRenderer(element)).toBe(StubComponentC);
-  });
-});
-
-describe('resetRegistry', () => {
-  it('empties the registry so resolveRenderer returns null afterward', () => {
-    registerRenderer({ test: () => 5, component: StubComponentA as any });
-    resetRegistry();
-    const element = buildElement();
-    expect(resolveRenderer(element)).toBeNull();
   });
 });

@@ -1,17 +1,7 @@
-/**
- * THE FRAME'S SAFE AREAS, AS THE HOST PAGE MEASURES THEM (#1611).
- *
- * Inside an iframe `env(safe-area-inset-*)` cannot be trusted: Chrome reads 0
- * and Safari reads the parent page's values (w3c/csswg-drafts#4670). So the
- * host measures how far each inset reaches over its frame and posts
- * `{ type: 'safe_area', top, right, bottom, left }`, in CSS pixels, on load and
- * whenever they change (a rotation). The shell pads itself by the
- * `--bsg-safe-*` tokens this writes; until a host sends them they are zero.
- */
+// In an iframe env(safe-area-inset-*) is wrong (Chrome reads 0, Safari the parent's), so the host posts the insets (#1611).
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
-/** Write a host's `safe_area` message to the `--bsg-safe-*` tokens, or refuse it whole and say why. */
 export function applySafeAreaInsets(message: { readonly [side in typeof SIDES[number]]?: unknown }): void {
   const bad = SIDES.filter((side) => {
     const value = message[side];

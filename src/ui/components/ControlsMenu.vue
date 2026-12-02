@@ -1,20 +1,4 @@
 <script setup lang="ts">
-/**
- * ControlsMenu — ⋯ controls popover anchored at the far-left of the action bar.
- *
- * Provides a single trigger button (aria-haspopup="menu") plus a role="menu" popover
- * containing a table's Play group (Auto end turn, Undo, zoom magnifier), the
- * game's own commands (#1448) and the player's Preferences. A world's menu has
- * no Play group (#1443).
- * The popover is teleported to <body> with fixed positioning, opening upward from
- * its trigger's left edge, so the action bar's overflow:auto can't clip it.
- *
- * There is no Leave item: the host page around the game's frame is where a
- * player leaves a game (#515). There is no New game item: a deployed host has
- * no restart op (#902).
- *
- * Phase 102 adds the Appearance and Debug panel items.
- */
 import { ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useFocusTrap } from '../composables/useFocusTrap';
 import type { PlayerPreferences } from '../player-preferences.js';
@@ -27,72 +11,22 @@ import { actionHelpPreference } from '../composables/actionHelp.js';
 import { ZOOM_MIN, ZOOM_MAX } from '../composables/useBoardZoom';
 
 withDefaults(defineProps<{
-  /**
-   * The Play group's state: a table's turn, undo and zoom. A world has none of
-   * them, so it passes no `play` and its menu has no Play group (#1443).
-   */
   play?: {
-    /** Current auto-end-turn state */
     autoEndTurn: boolean;
-    /** The player's magnifier, 1 to 2 (#1608). */
     zoom: number;
-    /** Whether the undo action is currently available */
     canUndo: boolean;
   };
-  /**
-   * When defined (true), renders the Teaching group. When undefined, the
-   * Teaching group is hidden entirely (game has no bot / bot not configured).
-   * Pass `true` when the session has a bot player; omit otherwise.
-   */
   showHint?: boolean;
-  /** Disable the "Get a hint" item when the local player is not at a decision point. */
   hintDisabled?: boolean;
-  /** Whether a bot demo is currently running (toggles "Watch bot demo" / "Stop demo"). */
   isDemoRunning?: boolean;
-  /** Whether the move quality heatmap overlay is currently visible (drives aria-checked). */
   isHeatmapVisible?: boolean;
-  /**
-   * Whether the game has a spatial board (grid/hex) where a per-cell move-quality
-   * heatmap is meaningful. When false — e.g. gridless card games like Go Fish,
-   * where every move anchors to the same rank group and the chips collide — the
-   * "Show move quality" toggle is hidden entirely (a toggle that renders a
-   * misleading overlay reads as broken). Defaults to true so the toggle shows
-   * unless the host explicitly reports the game has no spatial board.
-   */
   heatmapSupported?: boolean;
-  /**
-   * Whether any currently-available action actually has help text. When false,
-   * the "Show action help" toggle is hidden entirely — a global toggle with
-   * nothing to reveal is a silent no-op that reads as broken. Defaults to true
-   * so the toggle shows unless the host explicitly reports no help is authored.
-   */
   hasActionHelp?: boolean;
-  /**
-   * When true, renders the Tutorial group showing the "Start tutorial" item.
-   * Absent/false hides the group (no tutorial, or this seat is not its learner seat).
-   */
   hasTutorial?: boolean;
-  /**
-   * When true (a tutorial is currently active for this seat), the Tutorial
-   * group button reads "Exit tutorial" and emits 'exit-tutorial'.
-   * When false/absent, it reads "Start tutorial" and emits 'start-tutorial'.
-   */
   isTutorialRunning?: boolean;
-  /**
-   * When true, suppresses the entire Teaching group and Tutorial group
-   * (host anti-cheat lockout). Get-a-hint, Watch-bot-demo, Show-move-quality,
-   * and Start-tutorial will not render.
-   *
-   * Action help (the "Show action help" toggle in Preferences) is NEVER
-   * gated by this prop — action help explains the rules, not a good move,
-   * so it is always available (D-06).
-   */
   teachingDisabled?: boolean;
-  /** The game's own player preferences (#1440), listed in their own group. */
   preferences?: PlayerPreferences;
-  /** How the action panel starts, where the game lets it start closed (#1826). */
   panelPreference?: PlayerPreferences | null;
-  /** The game's own commands, registered by its board with `useMenuCommands` (#1448). */
   commands?: readonly MenuCommand[];
 }>(), {
   // An absent boolean prop reads false, which would show the Teaching group to a menu that passed no showHint.
@@ -106,18 +40,8 @@ withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:autoEndTurn': [value: boolean];
   'update:zoom': [value: number];
-  /** Put the magnifier back to 100%. */
   'reset-zoom': [];
   'undo': [];
-  /**
-   * Emitted when the user selects a Teaching group item, a Tutorial item, or
-   * a global display toggle.
-   * - 'hint': request a one-shot move hint from the bot
-   * - 'demo-toggle': start or stop the bot narrated demo
-   * - 'heatmap-toggle': toggle the per-cell move quality overlay
-   * - 'start-tutorial': (re)start the tutorial from step 0
-   * - 'exit-tutorial': exit the active tutorial (shown only when isTutorialRunning)
-   */
   'teaching-action': [action: 'hint' | 'demo-toggle' | 'heatmap-toggle' | 'start-tutorial' | 'exit-tutorial'];
 }>();
 
@@ -125,9 +49,7 @@ const isOpen = ref(false);
 const menuRoot = ref<HTMLElement | null>(null);
 const menuRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<HTMLElement | null>(null);
-// The popover is teleported to <body> with fixed positioning so it can never be
-// clipped by an ancestor's overflow (e.g. the action bar's overflow-y:auto).
-// Coordinates are computed from the trigger's rect each time it opens.
+// Teleported to body with fixed position so no ancestor overflow, such as the action bar's overflow-y:auto, can clip it.
 const menuStyle = ref<Record<string, string>>({});
 
 const { open: openTrap, close: closeTrap, handleKeydown: trapKeydown } = useFocusTrap(menuRef, {
@@ -135,7 +57,6 @@ const { open: openTrap, close: closeTrap, handleKeydown: trapKeydown } = useFocu
   onClose: close,
 });
 
-// Up/Down/Home/End move between the items of every kind, disabled ones too, wrapping (WAI-ARIA menu pattern, #1458, #1465).
 const ITEM_STEPS: Record<string, (at: number) => number> = {
   ArrowDown: (at) => at + 1,
   ArrowUp: (at) => (at === -1 ? 0 : at) - 1,
@@ -148,7 +69,6 @@ function handleKeydown(e: KeyboardEvent) {
   const items = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]'));
   const at = items.indexOf(e.target as HTMLElement);
   const step = ITEM_STEPS[e.key];
-  // The zoom slider is not an item and keeps its own arrow keys.
   if (!step || !items.length || (at === -1 && e.target !== menu)) {
     trapKeydown(e);
     return;
@@ -171,7 +91,6 @@ function computePosition() {
     zIndex: '70',
     left: `${Math.round(r.left)}px`,
     bottom: `${Math.round(window.innerHeight - r.top + 6)}px`,
-    // Capped to the room above, so on a short screen (a phone held sideways) it scrolls rather than running off it (#1710).
     maxHeight: `calc(${Math.round(r.top - 12)}px - var(--bsg-safe-top))`,
   };
 }
@@ -195,7 +114,6 @@ function handleOutsideClick(event: PointerEvent) {
   const target = event.target as Node;
   const root = menuRoot.value;
   const menu = menuRef.value;
-  // The popover is teleported to body, so check it separately from the trigger root.
   if (root && !root.contains(target) && (!menu || !menu.contains(target))) {
     close();
   }
@@ -220,7 +138,6 @@ function handleUndo() {
 }
 
 function runCommand(command: MenuCommand) {
-  // Closed first, so a command that opens a dialog keeps the focus it moves there.
   close();
   command.run();
 }
@@ -249,7 +166,6 @@ function runCommand(command: MenuCommand) {
       <template v-if="play">
         <div class="grouplabel">Play</div>
 
-        <!-- Auto end turn -->
         <button
           class="mi"
           type="button"
@@ -264,7 +180,6 @@ function runCommand(command: MenuCommand) {
           </span>
         </button>
 
-        <!-- Undo -->
         <button
           class="mi"
           type="button"
@@ -276,7 +191,6 @@ function runCommand(command: MenuCommand) {
           Undo last action
         </button>
 
-        <!-- Zoom: a magnifier the player sets; the board itself reflows to fit (#1608). -->
         <div class="mi zoom-mi" role="group" aria-label="Zoom">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M11 8v6M8 11h6M21 21l-4-4" stroke-linecap="round"/></svg>
           Zoom
@@ -306,16 +220,12 @@ function runCommand(command: MenuCommand) {
         <div class="sep"></div>
       </template>
 
-      <!-- The game's own commands (#1448). -->
       <template v-if="commands.length">
         <div class="grouplabel">Game</div>
         <MenuCommandItems :commands="commands" @run="runCommand" />
         <div class="sep"></div>
       </template>
 
-      <!-- Built-in Reduce motion (#1442), action help (#1449) and sound (#1528), then the game's own
-           preferences (#1440). Action help hides when no available action has any, and the action panel's
-           start where the game does not let it start closed (#1826). -->
       <div class="grouplabel">Preferences</div>
       <PlayerPreferenceItems :preferences="reduceMotionPreference()" />
       <PlayerPreferenceItems v-if="hasActionHelp" :preferences="actionHelpPreference()" />
@@ -323,17 +233,11 @@ function runCommand(command: MenuCommand) {
       <PlayerPreferenceItems v-if="panelPreference" :preferences="panelPreference" />
       <PlayerPreferenceItems v-if="preferences" :preferences="preferences" />
 
-      <!-- Teaching group: one section for ALL teaching aids. Visible when the game
-           has a bot player (showHint !== undefined) OR a tutorial (hasTutorial),
-           AND teaching is not disabled by the host (teachingDisabled).
-           The tutorial item lives here too — it is teaching, not a separate group. -->
       <template v-if="(showHint !== undefined || hasTutorial) && !teachingDisabled">
         <div class="sep"></div>
         <div class="grouplabel">Teaching</div>
 
-        <!-- bot-driven aids: only when the game has a bot player. -->
         <template v-if="showHint !== undefined && !teachingDisabled">
-          <!-- Get a hint: request a one-shot bot move suggestion -->
           <button
             class="mi"
             type="button"
@@ -345,7 +249,6 @@ function runCommand(command: MenuCommand) {
             Get a hint
           </button>
 
-          <!-- Watch bot demo / Stop demo: toggle the narrated bot demo mode -->
           <button
             class="mi"
             type="button"
@@ -356,9 +259,6 @@ function runCommand(command: MenuCommand) {
             {{ isDemoRunning ? 'Stop demo' : 'Watch bot demo' }}
           </button>
 
-          <!-- Show move quality: toggle the per-cell MCTS evaluation heatmap.
-               Hidden for gridless games (heatmapSupported=false) where the
-               overlay cannot anchor moves to distinct board cells. -->
           <button
             v-if="heatmapSupported"
             class="mi"
@@ -375,7 +275,6 @@ function runCommand(command: MenuCommand) {
           </button>
         </template>
 
-        <!-- Tutorial: same Teaching group. Toggle Start ↔ Exit based on run state. -->
         <button
           v-if="hasTutorial && !teachingDisabled"
           class="mi"
@@ -398,7 +297,6 @@ function runCommand(command: MenuCommand) {
   flex: none;
 }
 
-/* ⋯ trigger button — same dimensions/style as the GameShell .menubtn placeholder */
 .menubtn {
   height: 38px;
   width: 38px;
@@ -411,7 +309,6 @@ function runCommand(command: MenuCommand) {
   font-family: inherit;
   cursor: pointer;
 }
-/* A finger's target (#1611). The rows' own padding already makes room around a 44px slider or button. */
 @media (pointer: coarse) {
   .menubtn {
     height: 44px;
@@ -433,8 +330,6 @@ function runCommand(command: MenuCommand) {
   }
 }
 
-/* Popover — teleported to <body>; position is set inline (fixed) from the
-   trigger's rect so no ancestor overflow can clip it. */
 .menu {
   /* Teleported out of the shell root, so it does not inherit the shell's font (#451). */
   font-family: var(--bsg-font);
@@ -444,7 +339,6 @@ function runCommand(command: MenuCommand) {
   border-radius: var(--bsg-r-lg);
   box-shadow: var(--bsg-shadow);
   padding: 8px;
-  /* The inline max-height is the whole box, whatever the host page's own reset. */
   box-sizing: border-box;
   overflow-y: auto;
   animation: pop var(--bsg-dur-fast) var(--bsg-ease);
@@ -455,7 +349,6 @@ function runCommand(command: MenuCommand) {
   to   { opacity: 1; transform: none; }
 }
 
-/* Section label */
 .grouplabel {
   font-family: var(--bsg-mono);
   font-size: 10px;
@@ -467,7 +360,6 @@ function runCommand(command: MenuCommand) {
   padding: 10px 10px 5px;
 }
 
-/* Menu item button; :deep so MenuCommandItems' items share it. */
 .menu :deep(.mi) {
   display: flex;
   align-items: center;
@@ -502,7 +394,6 @@ function runCommand(command: MenuCommand) {
   color: var(--bsg-ink-2);
   flex: none;
 }
-/* Right-aligned slot (toggle, slider); :deep so SoundMenuItems' items share it. */
 .menu :deep(.mi .r) {
   margin-left: auto;
   color: var(--bsg-ink-3);
@@ -512,12 +403,11 @@ function runCommand(command: MenuCommand) {
   gap: 8px;
 }
 
-/* No icon, so indent to line up with the labels of items that have one, as PlayerPreferenceItems does. */
 .menu :deep(.mi-command) {
   padding-left: 39px;
 }
 
-/* Zoom magnifier row: a group, since a menu item's children are hidden from screen readers. */
+/* A group, since a menu item's children are hidden from screen readers. */
 .zoom-mi {
   cursor: default;
 }
@@ -543,14 +433,12 @@ function runCommand(command: MenuCommand) {
   }
 }
 
-/* Section separator */
 .sep {
   height: 1px;
   background: var(--bsg-line);
   margin: 6px 8px;
 }
 
-/* Toggle pill; :deep so PlayerPreferenceItems' toggles share it. */
 .menu :deep(.toggle) {
   width: 38px;
   height: 22px;

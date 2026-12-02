@@ -1,20 +1,4 @@
 <script setup lang="ts">
-/**
- * THE ELEMENTS TAB (#157).
- *
- * Every element in the rendered view, grouped by class, with a search over
- * names, notations, class names and ids, and a detail pane for whichever one is
- * selected. Selecting an element highlights it on the board, which is why this
- * tab emits rather than deciding: the highlight belongs to the game surface, not
- * to the panel.
- *
- * It also renders the game's `registerDebug()` data, which the panel asks the
- * host for while this tab is open (#547), because that is element-shaped and
- * this is where a developer looks for it.
- *
- * Takes the view it renders and the panel's copy-with-toast; owns everything
- * else about its own concern.
- */
 import { ref, computed, watch } from 'vue';
 import {
   groupElementsByClass,
@@ -26,11 +10,8 @@ import DebugButton from './DebugButton.vue';
 import DebugSearchInput from './DebugSearchInput.vue';
 
 const props = defineProps<{
-  /** The player view being rendered -- live, or a historical one during time travel. */
   view: unknown;
-  /** Whatever extra the game published for debugging, or null. */
   customDebugData: unknown;
-  /** The panel's copy-with-toast, so a copy here reads the same as anywhere else. */
   copy: (value: unknown) => void | Promise<void>;
 }>();
 
@@ -55,9 +36,7 @@ const selectedElement = computed<GroupedElement | null>(() => {
   return null;
 });
 
-// A selection whose element left the view (time travel, or a move into a
-// face-down deck) is dropped with its board highlight. A tab off screen gets no
-// view, which says nothing about the element, so it keeps its selection.
+// A selection whose element left the view is dropped; a hidden tab gets no view, which says nothing, so it keeps its selection.
 watch([selectedElement, () => props.view], ([element, view]) => {
   if (element || view === undefined || selectedElementId.value === null) return;
   selectedElementId.value = null;
@@ -71,7 +50,6 @@ function toggleElementGroup(className: string) {
   expandedElementGroups.value = next;
 }
 
-/** Select an element and highlight it on the board; selecting it again clears. */
 function selectElement(element: GroupedElement) {
   const next = selectedElementId.value === element.id ? null : element.id;
   selectedElementId.value = next;
@@ -90,7 +68,6 @@ async function copyElementToClipboard(element: GroupedElement) {
     aria-labelledby="debug-tab-elements"
     class="tab-content elements-tab"
   >
-        <!-- Search -->
         <div class="element-search">
           <DebugSearchInput
             v-model="elementSearchQuery"
@@ -99,9 +76,7 @@ async function copyElementToClipboard(element: GroupedElement) {
           />
         </div>
 
-        <!-- Split View: List + Details -->
         <div class="elements-split-view" :class="{ 'has-selection': selectedElement }">
-          <!-- Element List -->
           <div class="elements-list-panel">
             <div v-if="Object.keys(filteredElementGroups).length === 0" class="no-elements">
               No elements found
@@ -140,7 +115,6 @@ async function copyElementToClipboard(element: GroupedElement) {
             </div>
           </div>
 
-          <!-- Element Detail Panel -->
           <div v-if="selectedElement" class="element-detail-panel">
             <div class="element-detail-header">
               <span class="element-detail-title">
@@ -161,7 +135,6 @@ async function copyElementToClipboard(element: GroupedElement) {
           </div>
         </div>
 
-        <!-- Custom Debug Section -->
         <div v-if="customDebugData" class="custom-debug-section">
           <h4 class="section-title">Custom Debug</h4>
           <div class="custom-debug-content">
@@ -184,7 +157,6 @@ async function copyElementToClipboard(element: GroupedElement) {
 </template>
 
 <style scoped>
-/* Elements Tab */
 .elements-tab {
   display: flex;
   flex-direction: column;
@@ -203,13 +175,11 @@ async function copyElementToClipboard(element: GroupedElement) {
   margin-bottom: 10px;
   letter-spacing: 0.5px;
 }
-/* Elements Section */
 .no-elements {
   color: var(--bsg-ink-3);
   font-style: italic;
   font-size: 11px;
 }
-/* Elements split view layout */
 .elements-split-view {
   display: flex;
   flex-direction: column;
@@ -339,7 +309,6 @@ async function copyElementToClipboard(element: GroupedElement) {
   font-size: 10px;
   font-family: var(--bsg-mono);
 }
-/* Custom Debug Section */
 .custom-debug-section {
   padding-bottom: 16px;
   max-height: 400px;

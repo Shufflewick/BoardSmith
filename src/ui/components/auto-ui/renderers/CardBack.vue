@@ -1,9 +1,4 @@
 <script setup lang="ts">
-/**
- * CardBack — the back of one face-down card: the given back image, or the
- * theme's card-back token when there is none. Shared by every renderer that
- * draws a card nobody may read.
- */
 import { getSpriteStyle, type ImageInfo } from '../../../utils/image.js';
 
 defineProps<{

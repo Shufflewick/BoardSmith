@@ -1,25 +1,3 @@
-/**
- * Animation Event Playback Composable
- *
- * Plays a seat's animation events through the handlers its board registers,
- * one at a time, in order. The contract a board can rely on is written in
- * docs/ui-components.md § "The playback contract", and
- * useAnimationEvents.contract.test.ts checks it.
- *
- * @example
- * ```typescript
- * // In GameShell setup (root component)
- * const animationEvents = createAnimationEvents({ frame: () => state.value?.state });
- * provide(ANIMATION_EVENTS_KEY, animationEvents);
- *
- * // In a board's setup: the handler is released when the board unmounts.
- * useAnimationEvents()?.registerHandler('combat', async (event, { signal }) => {
- *   await playExplosionAnimation(event.data);
- *   if (signal.aborted) return; // skip was pressed
- *   await playAftermath(event.data);
- * }, { skip: 'drop' });
- * ```
- */
 import { computed, getCurrentInstance, getCurrentScope, inject, nextTick, onMounted, onScopeDispose, ref, shallowRef, watch, type EffectScope, type InjectionKey, type Ref } from 'vue';
 import type { AnimationEvent } from '../../engine/index.js';
 
@@ -80,17 +58,10 @@ export interface AnimationFrame {
   viewerSeat?: number;
 }
 
-/**
- * A registration or claim, bound to the effect scope that made it.
- * `life` changes the moment Vue mounts the scope's component or stops the scope;
- * the queue's handler map and claims follow it as inputs, in the order they come.
- */
 interface Lease {
   scope: EffectScope;
   life: 'mounting' | 'mounted' | 'released';
-  /** Put it in the handler map or the claims, as a step. */
   add: () => void;
-  /** Take it out, as a step. */
   drop: () => void;
 }
 
@@ -103,7 +74,6 @@ interface HandlerEntry extends Lease {
 interface Waiting { kind: 'waiting'; event: AnimationEvent; timer: ReturnType<typeof setTimeout> }
 interface Playing { kind: 'playing'; event: AnimationEvent; entry: HandlerEntry; abort: AbortController }
 
-/** Where playback is. Only `waiting` holds a timer and only `playing` an abort controller, so neither outlives its state. */
 type Playback = { kind: 'idle' } | Waiting | Playing | { kind: 'disposed' };
 
 /**
@@ -119,12 +89,7 @@ export interface UseAnimationEventsOptions {
   handlerWaitTimeout?: number;
 }
 
-/**
- * The timeline a seat's frame names (see {@link AnimationFrame.gameInstanceId}):
- * this game, how many times its runner was restored, and the seat the frame
- * was built for. `undefined` (no signal) when any is missing, so a state that
- * does not name all three can never look like a rewind or a change of seat.
- */
+// Undefined when any part is missing, so a state that does not name all three never looks like a rewind or a change of seat.
 function animationTimeline(state: AnimationFrame | undefined): string | undefined {
   if (state?.gameInstanceId === undefined || state.restoreEpoch === undefined || state.viewerSeat === undefined) {
     return undefined;
@@ -169,8 +134,6 @@ export const ANIMATION_EVENTS_KEY: InjectionKey<UseAnimationEventsReturn> = Symb
  * Returns undefined if not provided (no warning logged).
  */
 export function useAnimationEvents(): UseAnimationEventsReturn | undefined {
-  // Pass undefined as default to suppress Vue's "injection not found" warning
-  // Animation events are optional - components handle undefined gracefully
   return inject(ANIMATION_EVENTS_KEY, undefined);
 }
 
@@ -187,31 +150,23 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
 
   const handlers = new Map<string, HandlerEntry>();
   const noEventClaims = new Set<Lease>();
-  // Holds only the current timeline's events, each with the number of the frame that brought it:
-  // a change of timeline stops playback first. One whose frame Vue has not drawn yet may not start.
   const queue: Array<{ event: AnimationEvent; frame: number }> = [];
   let framesDrawn = 0;
   let state: Playback = { kind: 'idle' };
-  // Events Skip ended before they started, run one per step in the order Skip ended them.
   const skipped: AnimationEvent[] = [];
 
-  // The one published snapshot: isAnimating and pendingCount can never disagree.
   const snapshot = shallowRef({ busy: false, pending: 0 });
   const isAnimating = computed(() => snapshot.value.busy);
   const pendingCount = computed(() => snapshot.value.pending);
 
-  // The highest id queued in each timeline, kept for good, so an event is
-  // queued once however many frames carry it, and a return to a seat replays nothing.
+  // Kept for good, so an event is queued once however many frames carry it, and a return to a seat replays nothing.
   const watermarks = new Map<string | undefined, number>();
   let timeline: string | undefined;
 
-  // Every input (a frame, a registration, a claim, a release, Skip, a settle, the timer, the unmount) is a step in this inbox.
   const inbox: Array<() => void> = [];
-  // What a step calls out to (a handler, an abort), run once the step's snapshot is published.
   const callOuts: Array<() => void> = [];
   let stepping = false;
 
-  /** Run a step, publish its snapshot, then make its call-outs. One sent meanwhile (from a call-out or a watcher) runs after. */
   function send(step: () => void): void {
     inbox.push(step);
     if (stepping) return;
@@ -253,12 +208,10 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     becomeIdle();
   }
 
-  /** A claim counts only while no board registers handlers on this queue, so one that does keeps its waits. */
   function claimedNone(): boolean {
     return noEventClaims.size > 0 && handlers.size === 0;
   }
 
-  /** Start the next event once the caller is done: after the Vue flush under way, so every unmount and mount hook in it has run. */
   function scheduleAdvance(): void {
     void nextTick(() => send(advance));
   }
@@ -268,9 +221,7 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     scheduleAdvance();
   }
 
-  /** Settle the wait, then hand the next drawn event to its handler, wait for one to register, or skip it. */
   function advance(): void {
-    // This runs after a flush, so what it mounted and unmounted counts before a wait ends or an event is handed out.
     takeMounted();
     if (state.kind !== 'idle') return;
     while (queue.length > 0 && queue[0].frame <= framesDrawn) {
@@ -289,7 +240,6 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     const playing: Playing = { kind: 'playing', event, entry, abort: new AbortController() };
     state = playing;
     callOuts.push(() => {
-      // A watcher may have unmounted the handler's component, or its scope stopped without releasing it (a cleanup before the queue's threw).
       if (!callable(entry)) return send(() => settle(playing));
       const { signal } = playing.abort;
       let settled: Promise<void>;
@@ -308,12 +258,10 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     });
   }
 
-  /** Abort `playing` once the step's snapshot is out, so a listener finds the queue already moved on. */
   function abortAfter(playing: Playing): void {
     callOuts.push(() => playing.abort.abort());
   }
 
-  /** End playback in `next` and empty the queue, returning the events that never started: the waiting one first. */
   function stop(next: Playback): AnimationEvent[] {
     const now = state;
     const ended = queue.map((queued) => queued.event);
@@ -325,7 +273,6 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     return ended;
   }
 
-  /** Call the skip: 'run' handler of the first skipped event, chosen as it is called, then take the next in a step of its own. */
   function runSkipped(): void {
     const event = skipped.shift()!;
     if (skipped.length > 0) inbox.push(runSkipped);
@@ -341,18 +288,15 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     });
   }
 
-  /** After the handlers or claims change: hand the waiting event back to the queue if it has a handler now, or skip it if the board claims none. */
   function reconsiderWait(): void {
     if (state.kind !== 'waiting') return;
     const { event, timer } = state;
-    // It waited, so its frame was drawn.
     if (handlers.has(event.type)) queue.unshift({ event, frame: 0 });
     else if (!claimedNone()) return;
     clearTimeout(timer);
     becomeIdle();
   }
 
-  /** A released handler that is playing is aborted and the queue moves on. */
   function dropHandler(entry: HandlerEntry): void {
     if (handlers.get(entry.type) === entry) handlers.delete(entry.type);
     if (state.kind === 'playing' && state.entry === entry) {
@@ -361,12 +305,11 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     }
   }
 
-  /** Vue marks a scope stopped before it runs the scope's dispose callbacks, so one of them calling in finds the lease not yet released. */
+  // Vue marks a scope stopped before it runs its dispose callbacks, so one of them calling in finds the lease not yet released.
   function callable(entry: HandlerEntry): boolean {
     return entry.life === 'mounted' && entry.scope.active;
   }
 
-  // Leases a Vue update mounts, taken in as one input once that update has finished.
   const mountedThisFlush: Lease[] = [];
 
   function takeMounted(): void {
@@ -382,20 +325,17 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     reconsiderWait();
   }
 
-  /** Mark `lease` released, returning whether the queue had taken it in. */
   function retire(lease: Lease): boolean {
     const taken = lease.life === 'mounted';
     lease.life = 'released';
     return taken;
   }
 
-  /** Take a retired lease out, as a step. Whether a wait ends waits for the flush, in case the same update mounts what takes the event. */
   function dropRetired(lease: Lease): void {
     lease.drop();
     scheduleAdvance();
   }
 
-  /** The live scope a registration or claim belongs to: the queue releases it when that scope stops. */
   function callerScope(method: string): EffectScope {
     const scope = getCurrentScope();
     if (!scope) {
@@ -411,10 +351,6 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     return scope;
   }
 
-  /**
-   * Bind `lease` to its scope: it is taken in once the caller's component has mounted, with every
-   * other component the same update mounts, and released the moment the scope stops.
-   */
   function bindToCaller(lease: Lease): () => void {
     onScopeDispose(() => { if (retire(lease)) send(() => dropRetired(lease)); });
     const instance = getCurrentInstance();
@@ -425,11 +361,9 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
         if (mountedThisFlush.push(lease) === 1) void nextTick(() => send(takeMounted));
       });
     }
-    // An explicit release is one input: it takes effect after the current step, before any input sent after it.
     return () => send(() => { if (retire(lease)) dropRetired(lease); });
   }
 
-  /** Follow the timeline the frame names: a change skips what the queue holds, and the first timeline named is no change. */
   function followTimeline(frame: AnimationFrame | undefined): void {
     const next = animationTimeline(frame);
     if (next === undefined || next === timeline) return;
@@ -438,12 +372,11 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
     timeline = next;
   }
 
-  /** Follow the frame's timeline, then queue its events above that timeline's watermark. */
   function takeFrame(frame: AnimationFrame | undefined, number: number): void {
     followTimeline(frame);
     const floor = watermarks.get(timeline) ?? 0;
     let watermark = floor;
-    // One event at a time: a spread of a frame's events into a call overflows the stack on a large frame.
+    // One event at a time: spreading a large frame's events into one call overflows the stack.
     for (const event of frame?.animationEvents ?? []) {
       if (event.id <= floor) continue;
       queue.push({ event, frame: number });
@@ -467,17 +400,12 @@ export function createAnimationEvents(options: UseAnimationEventsOptions): UseAn
   }
 
   const framesLanded = ref(0);
-  // Created first, so it sees the first frame land too. A 'pre' job runs in the flush that draws the
-  // frames landed so far, or before it when a nested app's mount flushes Vue's queues early, so the
-  // tick after it is always after that drawing.
   watch(framesLanded, (landed) => {
     void nextTick(() => send(() => {
       framesDrawn = Math.max(framesDrawn, landed);
       advance();
     }));
   }, { flush: 'pre' });
-  // Every frame is taken in as it lands ('sync'), so a frame that a later one
-  // replaced before Vue flushed still queues its events.
   watch(
     getFrame,
     (frame) => {

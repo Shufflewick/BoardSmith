@@ -1,58 +1,3 @@
-/**
- * useFLIP - Unified FLIP animation composable
- *
- * FLIP stands for First-Last-Invert-Play:
- * 1. First: Capture the initial position of elements
- * 2. Last: Let the DOM update to the final position
- * 3. Invert: Calculate the delta and apply a transform to appear in original position
- * 4. Play: Animate from inverted position to final position
- *
- * Use this for animating elements from their old positions to new positions
- * when the DOM layout changes.
- *
- * @example Manual mode with single container
- * ```typescript
- * import { useFLIP } from 'boardsmith/ui';
- *
- * const containerRef = ref<HTMLElement | null>(null);
- * const { capture, animate, isAnimating } = useFLIP({
- *   containerRef,
- *   selector: '[data-element-id]',
- *   duration: 300,
- * });
- *
- * // Before state change
- * capture();
- *
- * // After state change (in nextTick or watch callback)
- * await animate();
- * ```
- *
- * @example Multi-container support
- * ```typescript
- * const boardRef = ref<HTMLElement | null>(null);
- * const handRef = ref<HTMLElement | null>(null);
- *
- * const { capture, animate, isAnimating } = useFLIP({
- *   containers: [
- *     { ref: boardRef, selector: '[data-piece-id]' },
- *     { ref: handRef, selector: '[data-card-id]' },
- *   ],
- *   duration: 300,
- * });
- * ```
- *
- * @example Auto-mode (watches game state automatically)
- * ```typescript
- * const { isAnimating } = useFLIP({
- *   containerRef,
- *   selector: '[data-element-id]',
- *   auto: true,
- *   gameView: () => gameState.value.view,
- * });
- * ```
- */
-
 import { ref, watch, computed, type Ref, onUnmounted, getCurrentInstance } from 'vue';
 import { prefersReducedMotion } from './reducedMotion.js';
 import { isAnimationTestModeEnabled, recordTrace } from './useAnimationTestMode.js';
@@ -130,10 +75,6 @@ const DEFAULT_SELECTOR = '[data-element-id]';
 const DEFAULT_DURATION = 300;
 const DEFAULT_EASING = 'ease-out';
 
-/**
- * Get a unique identifier for an element.
- * Tries data-card-id, data-element-id, then id.
- */
 function getElementId(el: Element): string | null {
   return (
     el.getAttribute('data-card-id') ||
@@ -144,13 +85,6 @@ function getElementId(el: Element): string | null {
   );
 }
 
-/**
- * Fail-loud report for an element useFLIP was asked to track but that carries
- * none of the recognized anchor attributes on FIRST resolution (capture, or
- * animate's first per-element pass). Throws in dev (actionable, names the
- * composable + the exact attribute set searched + the fix); logs + skips in
- * production so a cosmetic anchor gap never crashes a live game.
- */
 function reportMissingAnchor(el: Element): void {
   const message =
     `useFLIP: an element could not be tracked because it has no anchor attribute. ` +
@@ -164,11 +98,6 @@ function reportMissingAnchor(el: Element): void {
   console.error(`[BoardSmith] ${message}`);
 }
 
-/**
- * Each element `handler` captured that is still in `container`, with where it
- * was and where it is now. An element captured but not re-found is a transient
- * render state, not a missing-anchor error, so it is skipped silently.
- */
 function forEachCaptured(
   handler: ContainerHandler,
   container: HTMLElement,
@@ -185,9 +114,6 @@ function forEachCaptured(
   });
 }
 
-/**
- * Internal handler for a single container's FLIP animations
- */
 interface ContainerHandler {
   containerRef: Ref<HTMLElement | null>;
   selector: string;
@@ -219,11 +145,9 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
   const isAnimating = ref(false);
   let activeRuns = 0;
 
-  // Build list of container handlers
   const handlers: ContainerHandler[] = [];
 
   if (containers && containers.length > 0) {
-    // Multi-container mode
     for (const container of containers) {
       handlers.push({
         containerRef: container.ref,
@@ -234,7 +158,6 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
       });
     }
   } else if (containerRef) {
-    // Single container mode
     handlers.push({
       containerRef,
       selector: defaultSelector,
@@ -244,10 +167,6 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
     });
   }
 
-  /**
-   * Capture current positions of all matching elements in all containers.
-   * Call this BEFORE the DOM update happens.
-   */
   function capture(): void {
     for (const handler of handlers) {
       handler.positions.clear();
@@ -267,14 +186,7 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
     }
   }
 
-  /**
-   * Animate elements from their captured positions to their current positions.
-   * Call this AFTER the DOM has updated (after nextTick).
-   */
   async function animate(): Promise<void> {
-    // Test mode: record instant, assertable flip traces instead of running WAAPI.
-    // This branch sits ABOVE prefersReducedMotion and is never merged with it —
-    // test-mode and reduced-motion are independent, unrelated flags.
     if (isAnimationTestModeEnabled()) {
       for (const handler of handlers) {
         const container = handler.containerRef?.value;
@@ -298,7 +210,6 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
       return;
     }
 
-    // Skip if reduced motion is preferred
     if (prefersReducedMotion.value) {
       for (const handler of handlers) {
         handler.positions.clear();
@@ -321,12 +232,10 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
         const deltaX = oldRect.left - newRect.left;
         const deltaY = oldRect.top - newRect.top;
 
-        // Skip sub-pixel moves
         if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) {
           return;
         }
 
-        // Create FLIP animation
         const animation = (el as HTMLElement).animate(
           [
             { transform: `translate(${deltaX / zoom}px, ${deltaY / zoom}px)` },
@@ -343,12 +252,10 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
         hasAnyAnimations = true;
       });
 
-      // Clear captured positions for this handler
       handler.positions.clear();
     }
 
     if (hasAnyAnimations) {
-      // Runs can overlap: isAnimating stays true for the whole busy period.
       activeRuns++;
       isAnimating.value = true;
       try {
@@ -359,23 +266,13 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
     }
   }
 
-  /**
-   * Clear captured positions without animating.
-   */
   function clear(): void {
     for (const handler of handlers) {
       handler.positions.clear();
     }
   }
 
-  // Auto mode: set up watchers for automatic capture/animate
   if (auto && gameView) {
-    // Sync watcher: capture positions before update.
-    // NOTE: no outer prefersReducedMotion guard here — capture() has no
-    // reduced-motion dependency (it only populates the positions map used
-    // later), and animate() (below) is what needs to run unconditionally so
-    // its own internal test-mode-then-reduced-motion ordering is reachable
-    // (never merged, per useAnimationTestMode.ts).
     watch(
       gameView,
       () => {
@@ -384,11 +281,7 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
       { flush: 'sync' }
     );
 
-    // Post watcher: animate after DOM update.
-    // NOTE: no outer prefersReducedMotion guard here — animate()'s own
-    // test-mode branch sits ABOVE its internal prefersReducedMotion check;
-    // gating the call itself would make that internal ordering unreachable
-    // whenever reduced motion is preferred, silently defeating test mode.
+    // No reduced-motion guard on the call: animate() checks test mode first, and gating here would defeat test mode.
     watch(
       gameView,
       async () => {
@@ -397,7 +290,6 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
       { flush: 'post' }
     );
 
-    // Cleanup on unmount
     const instance = getCurrentInstance();
     if (instance) {
       onUnmounted(() => {

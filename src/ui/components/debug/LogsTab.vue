@@ -1,17 +1,4 @@
 <script setup lang="ts">
-/**
- * THE LOGS TAB (#157).
- *
- * Server-side errors and warnings the session captured, which is the only place
- * a developer can see something that went wrong on the host rather than in this
- * browser.
- *
- * It shares the entry-list look with the History tab through
- * `debug-entry-list.css` -- same shape, same class names -- and owns only what
- * is genuinely its own: severity.
- *
- * Presentational: the panel owns the fetch and its staleness policy.
- */
 import { formatTimestamp } from './debug-format.js';
 import type { LogEntry } from '../../composables/useDebugBridge.js';
 import DebugButton from './DebugButton.vue';
@@ -74,7 +61,6 @@ const emit = defineEmits<{ refresh: [] }>();
 <style scoped src="./debug-entry-list.css"></style>
 
 <style scoped>
-/* Logs Tab (ERR-04) */
 .logs-tab {
   display: flex;
   flex-direction: column;

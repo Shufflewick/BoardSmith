@@ -1,15 +1,4 @@
 <script setup lang="ts">
-/**
- * SpaceRenderer — Generic container renderer.
- *
- * Renders child elements via ElementRenderer (registry dispatch, not direct recursion).
- * Drives layout via CSS custom properties on .space-children derived from element
- * attributes ($direction, $gap, $fan, $fanAngle, $overlap, $align).
- *
- * Never-blank guarantee: min-height 60px ensures an empty space is always visible.
- *
- * Text content uses {{ }} interpolation only — no v-html (T-93-11 mitigation).
- */
 
 import { computed } from 'vue';
 import { useElementBoardState } from '../../../composables/useElementBoardState.js';
@@ -36,7 +25,6 @@ const {
 } = useElementBoardState(() => props.element);
 
 
-// useSelectable — keyboard + click wiring (A11Y-01)
 const { onActivate: onClick, onKeydown, attrs: selectableAttrs } = useSelectable(
   elementIdentity,
   boardInteraction,
@@ -45,7 +33,6 @@ const { onActivate: onClick, onKeydown, attrs: selectableAttrs } = useSelectable
   'space',
 );
 
-// ARIA label: space name + occupant count + state
 const ariaLabel = computed(() => {
   const name = props.element.name ?? 'space';
   const count = childCountDisplay.value;
@@ -57,7 +44,6 @@ const ariaLabel = computed(() => {
   return `${name}${size}`;
 });
 
-// Layout CSS vars derived from element attributes
 const layoutStyles = computed(() => {
   const attrs = props.element.attributes ?? {};
   const styles: Record<string, string> = {};
@@ -127,14 +113,12 @@ const hasFan = computed(() => props.element.attributes?.$fan === true);
     @click="onClick"
     @keydown="onKeydown"
   >
-    <!-- Optional header — only shown when element has a name -->
     <div v-if="element.name" class="space-header">
       <span class="space-label">{{ element.name }}</span>
       <span v-if="childCountDisplay > 0" class="space-count">({{ childCountDisplay }})</span>
       <AttributeList :element="element" />
     </div>
 
-    <!-- Children dispatched via ElementRenderer (registry-based, not direct recursion) -->
     <div
       class="space-children"
       :class="{ 'has-overlap': hasOverlap, 'has-fan': hasFan }"
@@ -189,7 +173,6 @@ const hasFan = computed(() => props.element.attributes?.$fan === true);
   transform: scale(1.02);
 }
 
-/* Selected fill is solid accent — pin label/count ink to accent-ink so text stays legible in both themes */
 .space-container.is-board-selected .space-label,
 .space-container.is-board-selected .space-count {
   color: var(--bsg-accent-ink);
@@ -205,7 +188,6 @@ const hasFan = computed(() => props.element.attributes?.$fan === true);
   background: var(--bsg-droptarget-hover);
 }
 
-/* Disabled state — hatch pattern (A11Y-09: non-color cue, not opacity alone) */
 .space-container.is-disabled {
   background-image: repeating-linear-gradient(45deg, var(--bsg-cell), var(--bsg-cell) 5px, transparent 5px, transparent 10px);
   opacity: 0.6;
@@ -246,7 +228,6 @@ const hasFan = computed(() => props.element.attributes?.$fan === true);
   justify-content: var(--layout-align, flex-start);
 }
 
-/* Overlap layout */
 .space-children.has-overlap > * {
   margin-right: calc(-1 * var(--layout-overlap, 50%) * 70px);
 }
@@ -255,7 +236,6 @@ const hasFan = computed(() => props.element.attributes?.$fan === true);
   margin-right: 0;
 }
 
-/* Fan layout */
 .space-children.has-fan > * {
   --fan-angle: var(--layout-fan-angle, 30deg);
   --half-count: calc((var(--card-count, 1) - 1) / 2);

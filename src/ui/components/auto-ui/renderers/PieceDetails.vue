@@ -1,9 +1,4 @@
 <script setup lang="ts">
-/**
- * PieceDetails — a piece's full name and the game's own attributes, drawn
- * beside its token where the row has room, so a player sees the state their
- * actions change without hovering or tapping anything (#1628).
- */
 import type { GameElement } from '../auto-ui-helpers.js';
 import AttributeList from './AttributeList.vue';
 

@@ -1,8 +1,4 @@
 <script setup lang="ts">
-/**
- * AttributeList — an element's own game attributes as label and value pairs,
- * engine structure left out and references named (#1628, #1667).
- */
 import { computed, inject } from 'vue';
 import { GAME_VIEW_KEY, gameAttributeRows, type GameElement } from '../auto-ui-helpers.js';
 

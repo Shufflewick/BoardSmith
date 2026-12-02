@@ -1,19 +1,7 @@
-/**
- * pointerDrag - drag by pointer events, for mouse, pen and touch alike (#1605).
- *
- * Native HTML5 drag never starts from a touch, so both `useDragDrop` (custom
- * UIs) and the auto-UI element renderers start their drags here. A press that
- * moves past {@link DRAG_THRESHOLD} starts a board drag and a copy of the
- * pressed element follows the pointer; a press that does not stays a click,
- * which is the tap path. The drop target under the pointer is found by
- * hit-testing the `data-bs-el-*` anchors every board element carries, so a drop
- * target needs no handler of its own. A draggable element needs
- * `touch-action: none`, or the browser takes the touch for scrolling.
- */
+// Native HTML5 drag never starts from a touch (#1605); a draggable needs touch-action: none or the browser scrolls instead.
 import { watch } from 'vue';
 import { ANCHOR_SELECTOR, anchoredRef, type BoardInteraction, type ElementRef } from './useBoardInteraction.js';
 
-/** How far, in CSS pixels, a press must move before it is a drag rather than a tap. */
 export const DRAG_THRESHOLD = 6;
 
 export interface PointerDragHooks {
@@ -21,7 +9,6 @@ export interface PointerDragHooks {
   onDragEnd?: () => void;
 }
 
-/** The innermost anchored element at (x, y) that is a drop target of the drag in progress. */
 function dropTargetAt(doc: Document, x: number, y: number, board: BoardInteraction): { node: Element; ref: ElementRef } | null {
   for (let node = doc.elementFromPoint(x, y)?.closest(ANCHOR_SELECTOR); node; node = node.parentElement?.closest(ANCHOR_SELECTOR)) {
     const ref = anchoredRef(node);
@@ -30,15 +17,8 @@ function dropTargetAt(doc: Document, x: number, y: number, board: BoardInteracti
   return null;
 }
 
-/** The pointerdown a draggable has already claimed: a press on a draggable inside another drags the inner one alone. */
 const claimed = new WeakSet<Event>();
 
-/**
- * An upright copy of `source`, at its own size and centred on it, that the
- * pointer cannot hit. It carries no id or `data-*` identity, so nothing that
- * looks the board up finds it; Vue's scoped-style `data-v-*` attributes stay,
- * so it keeps the source's look.
- */
 function ghostOf(source: HTMLElement): HTMLElement {
   const rect = source.getBoundingClientRect();
   const width = source.offsetWidth || rect.width;
@@ -67,11 +47,6 @@ function ghostOf(source: HTMLElement): HTMLElement {
   return ghost;
 }
 
-/**
- * Bind to a draggable element's `pointerdown`: drag `dragged` if the press
- * becomes a drag. `board.startDrag` has the last word, so a candidate disabled
- * since the element rendered starts nothing.
- */
 export function startPointerDrag(press: PointerEvent, dragged: ElementRef, board: BoardInteraction, hooks: PointerDragHooks = {}): void {
   if (!press.isPrimary || press.button !== 0 || claimed.has(press)) return;
   claimed.add(press);
@@ -92,7 +67,6 @@ export function startPointerDrag(press: PointerEvent, dragged: ElementRef, board
 
   const move = (e: PointerEvent) => {
     if (e.pointerId !== press.pointerId) return;
-    // No button held: the release happened where this window could not see it.
     if (e.buttons === 0) return finish();
     at = { x: e.clientX, y: e.clientY };
     const dx = at.x - press.clientX;
@@ -101,7 +75,6 @@ export function startPointerDrag(press: PointerEvent, dragged: ElementRef, board
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
       if (!board.startDrag(dragged)) return finish();
       ghost = ghostOf(source);
-      // The drop targets are wired after the drag starts: mark the one under a pointer that has stopped moving.
       stopWatch = watch(() => board.dropTargets, hover);
       hooks.onDragStart?.();
     }
@@ -146,7 +119,6 @@ export function startPointerDrag(press: PointerEvent, dragged: ElementRef, board
   doc.addEventListener('dragstart', noNativeDrag, true);
 }
 
-/** A mouse drag ends in a click on whatever it was released over; that click is the drag's, not a choice. */
 function swallowNextClick(win: Window): void {
   const swallow = (e: Event) => {
     e.stopPropagation();

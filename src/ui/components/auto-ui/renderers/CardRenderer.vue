@@ -1,21 +1,4 @@
 <script setup lang="ts">
-/**
- * CardRenderer — Per-element renderer for card elements ($type='card').
- *
- * Renders four visual baselines:
- *   1. URL image (face or back)
- *   2. Sprite-sheet image (face or back)
- *   3. No-image visible card — white face with name label (sane floor)
- *   4. No-image hidden card — default back gradient
- *
- * Board interaction states (action-selectable, is-board-highlighted,
- * is-board-selected, is-disabled) come from useElementBoardState — the
- * substrate is never modified.
- *
- * Face/back image selection: hidden cards ALWAYS show the back image;
- * visible cards show the face image. The face URL is never exposed when
- * the element is a hidden placeholder (T-93-04).
- */
 
 import { computed, inject, ref, watch, type Ref } from 'vue';
 import { useElementBoardState } from '../../../composables/useElementBoardState.js';
@@ -31,9 +14,6 @@ const props = defineProps<{
   element: GameElement;
 }>();
 
-// ---------------------------------------------------------------------------
-// Inject context — exact keys provided by AutoRenderer.vue
-// ---------------------------------------------------------------------------
 const defaultBackImage = inject<Ref<ImageInfo | null>>('defaultBackImage', ref(null));
 
 const {
@@ -55,11 +35,8 @@ const isActionSelectable = computed(() => isCandidate.value || isDraggableSelect
 
 const presentationEntry = usePresentationEntry(() => props.element);
 
-// Whether the seat is sent a placeholder for this card rather than the card.
 const isHidden = computed(() => isHiddenPlaceholder(props.element));
 
-// Keyboard/ARIA: tabindex 0 for both action-selectable and drop-target cards
-// so keyboard users can reach cards that are valid drag targets too.
 // A disabled candidate starts no drag, as a click on it chooses nothing (#1190).
 const canDrag = computed(() => isActionSelectable.value && canStartDrag.value);
 
@@ -67,7 +44,6 @@ const isInteractiveForTabindex = computed(
   () => isActionSelectable.value || isDropTarget.value,
 );
 
-// aria-label: name + current interaction state (spec: "<name>, <state>")
 const ariaLabel = computed(() => {
   const name = (props.element.attributes?.notation as string | undefined) || props.element.name || props.element.className;
   if (isDisabled.value) return `${name}, unavailable`;
@@ -77,15 +53,9 @@ const ariaLabel = computed(() => {
   return name;
 });
 
-// ---------------------------------------------------------------------------
-// Keyboard + click wiring — single composable is the ONLY activation point
-// ---------------------------------------------------------------------------
 const { attrs: selectableAttrs, onActivate, onKeydown: onSelectKey } =
   useSelectable(elementIdentity, boardInteraction, isInteractiveForTabindex, isDisabled, 'card');
 
-// ---------------------------------------------------------------------------
-// Card image resolution — face when visible, back when hidden (T-93-04)
-// ---------------------------------------------------------------------------
 const cardImages = computed(() => {
   const attrs = props.element.attributes;
   if (!attrs?.$images) return null;
@@ -96,26 +66,18 @@ const cardImages = computed(() => {
 const currentCardImage = computed((): ImageInfo | null => {
   if (!cardImages.value) return null;
 
-  // CRITICAL: hidden cards always show back, never face (T-93-04)
   return parseImageInfo(isHidden.value ? cardImages.value.back : cardImages.value.face);
 });
 
-// Back image for hidden cards when no $images.back is present
 const backImageFallback = computed((): ImageInfo | null => {
-  // Check element's own $images.back first
   const ownImages = props.element.attributes?.$images as Record<string, unknown> | undefined;
-  // Fall back to default back image from game view
   return parseImageInfo(ownImages?.back) ?? defaultBackImage.value;
 });
 
-// Convenience computed for the display label — overlay wins, then engine fallback
 const displayLabel = computed(
   () => presentationEntry.value?.label ?? props.element.name ?? props.element.className
 );
 
-// Effective image: overlay image overrides for visible cards; hidden cards use engine back logic.
-// resolvePresentation already strips `image` for hidden placeholders, so presentationEntry?.image
-// is always undefined when isHidden is true — no additional guard needed here.
 const effectiveCardImage = computed((): ImageInfo | null => {
   const overlayImage = presentationEntry.value?.image;
   if (overlayImage) {
@@ -124,13 +86,6 @@ const effectiveCardImage = computed((): ImageInfo | null => {
   return currentCardImage.value;
 });
 
-// ---------------------------------------------------------------------------
-// Load-guarded reveal for Baseline 1 (url image) — DEF-A guard.
-// The url <img> is revealed only after its own @load fires; @error reverts to
-// the always-rendered .card-face drawn fallback. Reset when the resolved src
-// changes so a card reused for a different asset re-guards (Pitfall: stale
-// `loaded=true` would flash a broken image state for the old src).
-// ---------------------------------------------------------------------------
 const loaded = ref(false);
 watch(
   () => (effectiveCardImage.value?.type === 'url' ? effectiveCardImage.value.src : null),
@@ -139,9 +94,6 @@ watch(
   },
 );
 
-// ---------------------------------------------------------------------------
-// Drag handlers
-// ---------------------------------------------------------------------------
 function handlePointerdown(event: PointerEvent) {
   if (boardInteraction && canDrag.value) startPointerDrag(event, elementIdentity(), boardInteraction);
 }
@@ -174,19 +126,13 @@ function handlePointerdown(event: PointerEvent) {
     @keydown="onSelectKey"
     @pointerdown="handlePointerdown"
   >
-    <!-- Overlay render override: full component replacement (D-04) -->
     <component
       v-if="presentationEntry?.render"
       :is="presentationEntry.render"
       :element="element"
     />
 
-    <!-- Baseline 1: URL image (overlay image or engine face/back image).
-         Zero-layout-diff (DEF-A guard): the drawn .card-face fallback is always
-         rendered underneath at the fixed card-w/card-h box; the <img> overlays it
-         absolutely and is revealed only on @load, reverting to the fallback on
-         @error. Neither element leaves flow, so toggling `loaded` never resizes
-         the slot. -->
+    <!-- The drawn face stays underneath at the fixed card size and the img overlays it, so a load or error never resizes the slot. -->
     <div v-else-if="effectiveCardImage?.type === 'url'" class="card-face-container">
       <div class="card-face">
         {{ displayLabel }}
@@ -204,7 +150,6 @@ function handlePointerdown(event: PointerEvent) {
       />
     </div>
 
-    <!-- Baseline 2: Sprite-sheet image -->
     <div
       v-else-if="effectiveCardImage?.type === 'sprite'"
       class="card-image card-sprite"
@@ -212,18 +157,13 @@ function handlePointerdown(event: PointerEvent) {
       :style="getSpriteStyle(effectiveCardImage)"
     ></div>
 
-    <!-- Baseline 3 / 4: No image from $images — show face or back fallback -->
     <template v-else>
-      <!-- Hidden card with no face image — show back gradient or back image fallback -->
       <CardBack v-if="isHidden" :image="backImageFallback" />
-      <!-- Baseline 3: Visible card with no image — white face with name label -->
       <div v-else class="card-face">
         {{ displayLabel }}
       </div>
     </template>
 
-    <!-- Overlay stats block (D-04): only rendered when stats present; resolvePresentation
-         strips stats for hidden placeholders so this is never shown for hidden cards -->
     <dl v-if="presentationEntry?.stats" class="card-stats">
       <template v-for="(val, key) in presentationEntry.stats" :key="key">
         <dt>{{ key }}</dt>
@@ -234,17 +174,13 @@ function handlePointerdown(event: PointerEvent) {
 </template>
 
 <style scoped>
-/* Card container — natural card token (IA-05) */
 .card-container {
-  /* A fifth of the board region's width, between the tap floor and the natural width (issue 1608). */
   --card-w: clamp(max(24px, var(--bsg-tap-min)), 20cqw, var(--bsg-card-w));
   --card-h: calc(var(--card-w) * 1.4);
   display: inline-block;
   transition: transform var(--bsg-dur-base) var(--bsg-ease);
 }
 
-/* action-selectable: Slate dashed accent outline + translucent fill (T-93-03 XSS guard) */
-/* CALM, NOT A DISCO — static glow ring for selectable; no infinite attract pulse */
 .card-container.action-selectable {
   cursor: pointer;
   outline: 2px dashed var(--bsg-accent);
@@ -262,7 +198,6 @@ function handlePointerdown(event: PointerEvent) {
   }
 }
 
-/* Board interaction highlights */
 .card-container.is-board-highlighted {
   outline: 3px solid var(--bsg-accent-2);
   outline-offset: 2px;
@@ -273,12 +208,10 @@ function handlePointerdown(event: PointerEvent) {
   background: color-mix(in srgb, var(--bsg-selected) 20%, transparent);
 }
 
-/* Hidden cards */
 .card-container.is-hidden {
   opacity: 0.5;
 }
 
-/* Disabled state — hatch pattern (A11Y-09: non-color cue, not opacity alone) */
 .card-container.is-disabled {
   background-image: repeating-linear-gradient(45deg, var(--bsg-cell), var(--bsg-cell) 5px, transparent 5px, transparent 10px);
   opacity: 0.6;
@@ -293,13 +226,11 @@ function handlePointerdown(event: PointerEvent) {
 }
 
 .card-container.is-draggable {
-  /* A finger on a draggable drags it; the page still scrolls everywhere else (#1605). */
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
-/* Dragging state — consume CSS vars from drag-drop.css, never redefine */
 .card-container.is-dragging {
   opacity: var(--bsg-dragging-opacity);
   transform: scale(var(--bsg-dragging-scale));
@@ -315,7 +246,6 @@ function handlePointerdown(event: PointerEvent) {
   background: var(--bsg-droptarget-hover);
 }
 
-/* Baseline 3: no-image visible card — surface face with name label */
 .card-face {
   width: var(--card-w);
   height: var(--card-h);
@@ -334,7 +264,6 @@ function handlePointerdown(event: PointerEvent) {
   flex-shrink: 0;
 }
 
-/* Baseline 1: URL image */
 .card-image {
   width: var(--card-w);
   height: var(--card-h);
@@ -344,8 +273,6 @@ function handlePointerdown(event: PointerEvent) {
   object-fit: contain;
 }
 
-/* Baseline 1 load-guard: fixed-size container shared by the drawn fallback and
-   the overlay <img> (DEF-A guard, zero-layout-diff) */
 .card-face-container {
   position: relative;
   width: var(--card-w);
@@ -370,7 +297,6 @@ function handlePointerdown(event: PointerEvent) {
   opacity: 1;
 }
 
-/* Baseline 2: sprite sheet */
 .card-sprite {
   width: var(--card-w);
   height: var(--card-h);
@@ -380,8 +306,6 @@ function handlePointerdown(event: PointerEvent) {
   background-repeat: no-repeat;
 }
 
-/* Baseline 4: default card back — shared token surface (THEME-05) */
-/* Overlay stats block (D-04) */
 .card-stats {
   margin: var(--bsg-s1) 0 0;
   font-size: var(--bsg-text-xs);

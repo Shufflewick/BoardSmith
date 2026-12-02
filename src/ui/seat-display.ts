@@ -7,7 +7,6 @@ export interface SeatIdentity {
   color?: string;
 }
 
-/** How every UI surface shows a seat: the library's one seat name, and its player's colour. */
 export function seatDisplay(
   players: ReadonlyArray<{ seat: number; name?: unknown; color?: unknown }>,
   seat: number,

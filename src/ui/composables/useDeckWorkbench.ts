@@ -1,45 +1,23 @@
-/**
- * The debug panel's deck editing controls (#41).
- *
- * Moving, reordering, transferring and shuffling cards, plus the transfer
- * dialog that picks a destination. All four edits are the same shape — send an
- * op, say something useful if it is refused — and inside `DebugPanel.vue` they
- * shared their loading and error refs with everything else in the file.
- *
- * The bridge and the list of possible destinations are passed in, so a test
- * supplies a stub bridge and a plain array.
- *
- * @module
- */
 import { ref, computed, type Ref, type ComputedRef } from 'vue';
 import type { DebugBridge, TransferPosition } from './useDebugBridge.js';
 import type { CardContainerInfo, DeckInfo } from '../components/debug/debug-view-tree.js';
 
 export interface DeckWorkbenchOptions {
-  /** How the panel talks to the running game. */
   bridge: DebugBridge;
-  /** Everything a card could be transferred into, including the source. */
   cardContainers: ComputedRef<CardContainerInfo[]> | Ref<CardContainerInfo[]>;
-  /**
-   * Called after each edit the host accepted. An edit inside a face-down deck
-   * changes no seat's view, so no new state arrives to say it landed (#898).
-   */
+  // An edit inside a face-down deck changes no seat's view, so no new state arrives to say it landed (#898).
   afterEdit: () => void;
 }
 
 export interface DeckWorkbench {
-  /** True while any edit is in flight. */
   deckManipulationLoading: Ref<boolean>;
-  /** Why the last edit was refused, or `null` if it was not. */
   deckManipulationError: Ref<string | null>;
 
   moveCardToTop: (cardId: number) => Promise<void>;
   reorderCard: (cardId: number, targetIndex: number) => Promise<void>;
   transferCard: (cardId: number, targetDeckId: number, position?: TransferPosition) => Promise<void>;
   shuffleDeck: (deckId: number) => Promise<void>;
-  /** Move a card one place towards the top. Does nothing at the top. */
   moveCardUp: (deck: DeckInfo, cardId: number) => void;
-  /** Move a card one place towards the bottom. Does nothing at the bottom. */
   moveCardDown: (deck: DeckInfo, cardId: number) => void;
 
   transferDialogOpen: Ref<boolean>;
@@ -47,11 +25,9 @@ export interface DeckWorkbench {
   transferDialogSourceDeckId: Ref<number | null>;
   transferDialogTargetDeckId: Ref<number | null>;
   transferDialogPosition: Ref<TransferPosition>;
-  /** Every container the card could go to — the source is never offered. */
   availableTargetContainers: ComputedRef<CardContainerInfo[]>;
   openTransferDialog: (cardId: number, sourceDeckId: number) => void;
   closeTransferDialog: () => void;
-  /** Send the transfer. Does nothing until a destination is chosen. */
   confirmTransfer: () => Promise<void>;
 }
 
@@ -61,7 +37,6 @@ export function useDeckWorkbench(options: DeckWorkbenchOptions): DeckWorkbench {
   const deckManipulationLoading = ref(false);
   const deckManipulationError = ref<string | null>(null);
 
-  /** Run one edit, then tell the caller it landed. */
   async function runEdit(edit: () => Promise<void>): Promise<void> {
     deckManipulationLoading.value = true;
     deckManipulationError.value = null;
