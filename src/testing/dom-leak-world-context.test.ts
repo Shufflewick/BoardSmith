@@ -12,7 +12,7 @@
  * the real WorldShell and fails if it provides its board anything a board
  * mounted by `renderAsSeat` is not given.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { defineComponent, h, ref, type PropType } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 
@@ -30,16 +30,15 @@ import { TargetBoard } from './dom-leak.test-helper.js';
 import { assertNoHiddenInfoLeak, preloadSeatRenderer, renderAsSeat, shellProvidedKeys, worldShellContext } from './dom-leak.js';
 import { expectSameKeysAsTheShell, KeyProbe, keysProbedIn, namesOf, refusal } from './provided-keys.test-helper.js';
 import { leaveNothing } from '../world/departure.test-helper.js';
+import { unmountAfterEach } from './unmount-after-each.test-helper.js';
 
 await preloadSeatRenderer();
 
 /** The seat every render below is made as. */
 const SEAT = 2;
 
-const mounted: Array<{ unmount(): void }> = [];
 const worlds: TestWorld[] = [];
-afterEach(async () => {
-  for (const wrapper of mounted.splice(0)) wrapper.unmount();
+const { track } = unmountAfterEach(async () => {
   for (const world of worlds.splice(0)) await world.close();
 });
 
@@ -50,9 +49,7 @@ async function vaultWorld(): Promise<TestWorld> {
 }
 
 async function render<W extends { unmount(): void }>(wrapper: Promise<W>): Promise<W> {
-  const done = await wrapper;
-  mounted.push(done);
-  return done;
+  return track(await wrapper);
 }
 
 /** A board that reads the world through `useWorld()`, as a nested world UI does. */
@@ -237,10 +234,11 @@ describe('startAction opens an action on a world seat (#413)', () => {
 async function keysInsideWorldShell(world: TestWorld, seat: number): Promise<Set<PropertyKey>> {
   const frame = await world.getPlayerView(seat);
   return keysProbedIn('WorldShell', async () => {
-    const shell = mount(WorldShell, {
-      props: { uis: defineGameUIs({ KeyProbe: defaultUI(KeyProbe) }), displayName: 'Vault World' },
-    });
-    mounted.push(shell);
+    const shell = track(
+      mount(WorldShell, {
+        props: { uis: defineGameUIs({ KeyProbe: defaultUI(KeyProbe) }), displayName: 'Vault World' },
+      }),
+    );
     const send = (data: unknown): void =>
       (shell.vm as unknown as { host: { handleMessage(event: MessageEvent): void } }).host.handleMessage(
         new MessageEvent('message', { source: window.parent, data, origin: 'https://shufflewick.pub' }),
@@ -290,7 +288,7 @@ describe('worldShellContext: the world stub is what WorldShell provides, built t
 
     const stub = await worldShellContext(world, SEAT);
     const stubKeys = await keysProbedIn('worldShellContext', async () => {
-      mounted.push(mount(KeyProbe, { global: { provide: stub.provide } }));
+      track(mount(KeyProbe, { global: { provide: stub.provide } }));
     });
 
     expectSameKeysAsTheShell(shellKeys, stubKeys, WORLD_SHELL_PROVIDES);

@@ -1,5 +1,5 @@
 {
-  "revision": 599,
+  "revision": 600,
   "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4735,6 +4735,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "StatePushGate.retainOnly is gone (nothing called it since #529; use forget per closed connection); session internals tidied: the undo guard returns its refusal instead of throwing, ReadOnlyOpType is derived from its op map, and the push gate shares the view's animation event paths; no behaviour change (#1883)"
+    },
+    {
+      "revision": 600,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Testing helpers share one element-lookup helper and one page-time polling helper; packed files changed with no behaviour change."
     }
   ]
 }

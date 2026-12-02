@@ -158,41 +158,6 @@ function loadAutoUI(): Promise<typeof AutoUIComponent> {
   return autoUIComponentPromise;
 }
 
-let boardInteractionModulePromise:
-  | Promise<typeof import('../ui/composables/useBoardInteraction.js')>
-  | undefined;
-
-/**
- * Dynamically import the board-interaction module (cached).
- *
- * Deferred for the same reason as `loadAutoUI`/`loadMount`: it pulls in Vue,
- * and a static import here would make every consumer of the
- * `boardsmith/testing` barrel resolve Vue whether or not it ever renders.
- */
-function loadBoardInteractionModule(): Promise<
-  typeof import('../ui/composables/useBoardInteraction.js')
-> {
-  if (!boardInteractionModulePromise) {
-    boardInteractionModulePromise = import('../ui/composables/useBoardInteraction.js');
-  }
-  return boardInteractionModulePromise;
-}
-
-let tableSeatModulesPromise:
-  | Promise<[typeof import('../ui/composables/useTableSeat.js'), typeof import('../ui/composables/useTurnDeadline.js')]>
-  | undefined;
-
-/** Dynamically import the seat wiring GameShell uses (cached); deferred like `loadBoardInteractionModule`. */
-function loadTableSeatModules(): Promise<
-  [typeof import('../ui/composables/useTableSeat.js'), typeof import('../ui/composables/useTurnDeadline.js')]
-> {
-  tableSeatModulesPromise ??= Promise.all([
-    import('../ui/composables/useTableSeat.js'),
-    import('../ui/composables/useTurnDeadline.js'),
-  ]);
-  return tableSeatModulesPromise;
-}
-
 // ---------------------------------------------------------------------------
 // THE PROJECT'S OWN `@vue/test-utils`, NEVER THIS PACKAGE'S (#389).
 //
@@ -268,14 +233,6 @@ function requireDom(): void {
   }
 }
 
-let worldSeatModulePromise: Promise<typeof import('../ui/world/useWorldSeat.js')> | undefined;
-
-/** Dynamically import the seat wiring WorldShell uses (cached); deferred like `loadBoardInteractionModule`. */
-function loadWorldSeatModule(): Promise<typeof import('../ui/world/useWorldSeat.js')> {
-  worldSeatModulePromise ??= import('../ui/world/useWorldSeat.js');
-  return worldSeatModulePromise;
-}
-
 /** A table's shell or a world's: what a stub stands in for, and what its refusals name. */
 type ShellKind = 'table' | 'world';
 
@@ -297,7 +254,7 @@ let shellProvidedKeysPromise: Promise<Record<ShellKind, ReadonlySet<symbol>>> | 
  */
 export function shellProvidedKeys(): Promise<Record<ShellKind, ReadonlySet<symbol>>> {
   shellProvidedKeysPromise ??= Promise.all([
-    loadBoardInteractionModule(),
+    import('../ui/composables/useBoardInteraction.js'),
     import('../ui/composables/useGameContext.js'),
     import('../ui/composables/useAnimationEvents.js'),
     import('../ui/composables/useAnnouncer.js'),
@@ -396,19 +353,16 @@ export function preloadSeatRenderer(): Promise<void> {
   seatRendererPromise ??= Promise.all([
     loadMount(),
     loadAutoUI(),
-    loadBoardInteractionModule(),
-    loadTableSeatModules(),
-    loadWorldSeatModule(),
+    import('../ui/composables/useBoardInteraction.js'),
+    import('../ui/composables/useTableSeat.js'),
+    import('../ui/composables/useTurnDeadline.js'),
+    import('../ui/world/useWorldSeat.js'),
     shellProvidedKeys(),
     import('../ui/components/LiveRegions.vue'),
   ]).then(() => undefined);
   return seatRendererPromise;
 }
 
-/**
- * What to render for a seat. `component` is the seam that lets this utility
- * check a game's OWN board instead of AutoUI — see {@link renderAsSeat}.
- */
 /**
  * The instance type of the component `renderAsSeat` mounted.
  *
@@ -420,6 +374,10 @@ export function preloadSeatRenderer(): Promise<void> {
  */
 type RenderedInstance<C> = C extends abstract new (...args: never[]) => infer I ? I : unknown;
 
+/**
+ * What to render for a seat. `component` is the seam that lets this utility
+ * check a game's OWN board instead of AutoUI — see {@link renderAsSeat}.
+ */
 export interface RenderAsSeatOptions<C extends Component = Component> {
   /**
    * TESTING-ONLY: render this view instead of the real per-seat view.
@@ -509,7 +467,7 @@ export interface RenderAsSeatOptions<C extends Component = Component> {
  * The seat's `#bs-game-modal` host is put in the page, so a board's Teleported
  * modal renders there; unmount the wrapper to take it out of the page.
  *
- * @param testGame - The TestGame wrapper
+ * @param subject - The TestGame or TestWorld to render from
  * @param seat - The seat to render as
  * @param options - What to render (see {@link RenderAsSeatOptions})
  * @throws If called outside a jsdom test environment (WR-03) — this file's
@@ -870,7 +828,7 @@ async function stubbedSeat(
   ensureBrowserApis();
   const shell = shellOf(subject, seat, caller);
   await refuseKeysTheShellLacks(shell.kind, options.provide ?? {}, caller);
-  const { BOARD_INTERACTION_KEY, createBoardInteraction } = await loadBoardInteractionModule();
+  const { BOARD_INTERACTION_KEY, createBoardInteraction } = await import('../ui/composables/useBoardInteraction.js');
   const boardInteraction =
     (options.provide?.[BOARD_INTERACTION_KEY as symbol] as BoardInteraction | undefined) ?? createBoardInteraction();
   const seatContext = await seatContextFor(shell, seat, options, boardInteraction);
@@ -961,7 +919,10 @@ async function wireTableSeat(
 ): Promise<SeatContext> {
   const [{ computed, effectScope, ref }, [{ useTableSeat }, { useTurnDeadline }], { useLayoutSize }] = await Promise.all([
     import('vue'),
-    loadTableSeatModules(),
+    Promise.all([
+      import('../ui/composables/useTableSeat.js'),
+      import('../ui/composables/useTurnDeadline.js'),
+    ]),
     import('../ui/composables/useLayoutSize.js'),
   ]);
   const picks = new PickHandler(table.runner);
@@ -1065,7 +1026,7 @@ async function wireWorldSeat(
 ): Promise<SeatContext> {
   const [{ effectScope, ref, shallowRef }, { useWorldSeat }, { useLayoutSize }] = await Promise.all([
     import('vue'),
-    loadWorldSeatModule(),
+    import('../ui/world/useWorldSeat.js'),
     import('../ui/composables/useLayoutSize.js'),
   ]);
   const host: WorldSeatHost = {
@@ -1755,7 +1716,7 @@ function refuseSpokenLeak(
  *
  * Forbidden markers are auto-derived from the difference between each
  * element's FULL unfiltered `toJSON()` identity and what survives into
- * seat N's FINAL per-seat tree — see {@link deriveForbiddenMarkers}. This
+ * seat N's FINAL per-seat tree — see {@link deriveLeakDetectionData}. This
  * honors a game's `static playerView` hook (content the hook strips is
  * forbidden too) and never relies on a hardcoded identity-field list.
  *
@@ -1769,7 +1730,7 @@ function refuseSpokenLeak(
  * assertion will NEVER catch it leaking. Supplement with `assertHidden`/
  * `isElementVisible` checks (see `visibility.ts`) for boolean secrets.
  *
- * @param testGame - The TestGame wrapper
+ * @param subject - The TestGame or TestWorld to render from
  * @param seat - The seat to check for leaks
  * @param options - Allowlist predicate + (test-only) render override
  * @throws If a forbidden marker appears in a scoped DOM surface (data-*

@@ -46,8 +46,10 @@ import {
   clocks,
   DEV_HOST_ALIVE_PATH,
   lastErrorsLand,
+  lookWithinPageTime,
   PageClock,
   PageFrozen,
+  ranOut,
   stopwatch,
   TRY_MS,
   withinPageTime,
@@ -98,6 +100,7 @@ import {
   smokeWalkLimit,
   smokeWorldSeats,
   startAnswering,
+  stepAt,
   walkStopped,
   type DealOptionField,
   type DealOptionState,
@@ -218,10 +221,7 @@ export function defineSmokeTest(options: SmokeTestOptions): void {
     test.setTimeout(smokeWalkLimit(seeds.map((deal) => smokeDealSteps(deal, walk.steps)), seats));
     const memories: WalkMemory[] = [];
     const browsers: BrowserContext[] = [];
-    watchForErrors(page, walk);
-    await recordWhatThePageShows(page);
-    await page.addInitScript(tracePointerWork);
-    startClock(page);
+    await watchAPlayersPage(page, walk);
     try {
       await page.goto('/', { waitUntil: 'commit' });
       await takeASeat(page);
@@ -321,6 +321,14 @@ function noteIn(page: Page, walk: SmokeWalk, problem: string): void {
   note(walk, `${browserNames.get(page) ?? ''}${problem}`);
 }
 
+/** Sets up a player's browser before it opens the dev host: its errors, what it shows, its pointer and its clock. */
+async function watchAPlayersPage(page: Page, walk: SmokeWalk): Promise<void> {
+  watchForErrors(page, walk);
+  await recordWhatThePageShows(page);
+  await page.addInitScript(tracePointerWork);
+  startClock(page);
+}
+
 /** Records every uncaught error, console error and failed request to the dev host, once each. */
 function watchForErrors(page: Page, walk: SmokeWalk): void {
   const devHost = (url: string) => {
@@ -418,7 +426,7 @@ function noteASelectionApart(page: Page, walk: SmokeWalk, memory: WalkMemory, ma
 
 /** "at step 3 of the game dealt from seed "smoke"", or "at step 3" in a world: where the walk is now. */
 function stepWhere(memory: WalkMemory): string {
-  return `at step ${memory.step}${memory.dealt === null ? '' : ` of the game dealt from seed "${memory.dealt}"`}`;
+  return stepAt(memory.step, memory.dealt);
 }
 
 /** Reports each error toast the game showed a player since the last call, once, except one repeating a refused number (#466). */
@@ -502,18 +510,12 @@ const saying =
 /** The frame the game renders in, once the dev host has put it on the page. */
 async function gameFrame(page: Page): Promise<Frame> {
   const found = () => page.frames().find((f) => GAME_FRAME_PATHS.some((path) => new URL(f.url(), 'http://x').pathname === path));
-  const over = stopwatch(page);
-  for (;;) {
-    const frame = found();
-    if (frame) return frame;
-    if (over(SHELL_WAIT_MS)) {
-      throw new Error(
-        `The dev host never showed the game: no frame at ${GAME_FRAME_PATHS.join(' or ')} after ${SHELL_WAIT_MS / 1000}s. ` +
-          'Run `boardsmith dev` and open it to see what it shows instead.',
-      );
-    }
-    await page.waitForTimeout(100);
-  }
+  const frame = await lookWithinPageTime(page, SHELL_WAIT_MS, found);
+  if (frame) return frame;
+  throw new Error(
+    `The dev host never showed the game: no frame at ${GAME_FRAME_PATHS.join(' or ')} after ${SHELL_WAIT_MS / 1000}s. ` +
+      'Run `boardsmith dev` and open it to see what it shows instead.',
+  );
 }
 
 /**
@@ -707,10 +709,7 @@ async function seatTheWorld(
       browsers.push(opened);
       seated = await opened.newPage();
       browserNames.set(seated, `In seat ${seat}'s browser: `);
-      watchForErrors(seated, walk);
-      await recordWhatThePageShows(seated);
-      await seated.addInitScript(tracePointerWork);
-      startClock(seated);
+      await watchAPlayersPage(seated, walk);
       await seated.goto('/', { waitUntil: 'commit' });
       await takeASeat(seated);
     }
@@ -904,18 +903,17 @@ async function controlsOf(frame: Frame, selector: string, within?: Locator): Pro
 async function stillThere(control: Control): Promise<Control> {
   const { frame, selector, within } = control;
   const mark = String(++pressMarks);
-  const over = stopwatch(frame.page());
-  for (;;) {
+  const last: { same?: PageControl } = {};
+  const found = await lookWithinPageTime(frame.page(), PRESS_MS, async () => {
     const now = await inPageTime(frame.page(), 'looking for the control again', () =>
       visibleMatches(frame, selector, within).evaluateAll(pageControls, { key: control.key, index: control.index, mark }),
     );
     const same = now.find((c) => c.marked);
-    if (same !== undefined && (same.enabled || control.candidate)) {
-      return { ...same, target: frame.locator(`[${PRESS_MARK}="${mark}"]`), frame, selector, within };
-    }
-    if (over(PRESS_MS)) throw new Error(same === undefined ? GONE : DISABLED);
-    await frame.waitForTimeout(100);
-  }
+    last.same = same;
+    return same !== undefined && (same.enabled || control.candidate) ? same : undefined;
+  });
+  if (found === undefined) throw new Error(last.same === undefined ? GONE : DISABLED);
+  return { ...found, target: frame.locator(`[${PRESS_MARK}="${mark}"]`), frame, selector, within };
 }
 
 /** The elements `selector` matches in `frame` (within `within` when given) that a player can see. */
@@ -960,7 +958,7 @@ async function whyNotPressed(target: Locator, error: unknown): Promise<string> {
   if ((await inPageTime(target.page(), 'looking for the control', () => target.count())) === 0) return GONE;
   const message = error instanceof Error ? error.message : String(error);
   if (error instanceof UnderAToast || /intercepts pointer events/.test(message)) return COVERED;
-  if (error instanceof Error && error.name === 'TimeoutError') return `it did not become pressable within ${PRESS_MS / 1000}s`;
+  if (ranOut(error)) return `it did not become pressable within ${PRESS_MS / 1000}s`;
   return message.split('\n')[0].replace(/\.$/, '');
 }
 
@@ -1003,8 +1001,7 @@ async function press(control: Control, what: string, walk: SmokeWalk, memory: Wa
         current = await standingNow(current, now);
         if (error instanceof UnderAToast || control.frame.isDetached()) throw error;
         if (over(PRESS_MS)) throw toastOnTop(error);
-        const lookRanOut = error instanceof Error && error.name === 'TimeoutError';
-        if (!lookRanOut && (await inPageTime(now.target.page(), 'looking for the control', () => now.target.count())) > 0) throw error;
+        if (!ranOut(error) && (await inPageTime(now.target.page(), 'looking for the control', () => now.target.count())) > 0) throw error;
       }
     }
   };
@@ -1342,13 +1339,8 @@ async function aimAndClick(control: Control): Promise<void> {
  * panel took back what it offered. `wentByItself` is `press`'s. Returns the control when the press landed.
  */
 async function pressThePanels(frame: Frame, selector: string, what: string, walk: SmokeWalk, memory: WalkMemory, wentByItself?: () => void): Promise<Control | undefined> {
-  const over = stopwatch(frame.page());
-  for (;;) {
-    const [control] = await controlsOf(frame, selector);
-    if (control !== undefined) return (await press(control, `the panel's ${what}`, walk, memory, wentByItself)) ? control : undefined;
-    if (over(PRESS_MS)) break;
-    await frame.waitForTimeout(100);
-  }
+  const control = await lookWithinPageTime(frame.page(), PRESS_MS, async () => (await controlsOf(frame, selector))[0]);
+  if (control !== undefined) return (await press(control, `the panel's ${what}`, walk, memory, wentByItself)) ? control : undefined;
   noteIn(frame.page(), walk, `The panel showed its ${what}, and it was still gone ${PRESS_MS / 1000}s later, when the walk went to press it.`);
   return undefined;
 }
@@ -1658,12 +1650,11 @@ async function valueToType(answering: Answering, field: Control, pick: string, k
 
 /** {@link answerOneChoice}, given the time a pick's choices take to arrive from the game. */
 async function answerWhenOffered(answering: Answering): Promise<string | undefined> {
-  const over = stopwatch(answering.frame.page());
-  for (;;) {
+  const done = await lookWithinPageTime(answering.frame.page(), PRESS_MS, async () => {
     const pressed = await answerOneChoice(answering);
-    if (pressed !== undefined || answering.stop !== undefined || over(PRESS_MS)) return pressed;
-    await answering.frame.waitForTimeout(100);
-  }
+    return pressed !== undefined || answering.stop !== undefined ? { pressed } : undefined;
+  });
+  return done?.pressed;
 }
 
 /** The open action's panel, as text, to tell whether a press changed anything: empty when it has closed. */
@@ -2432,9 +2423,9 @@ async function stepInFrame(play: SeatPlay, plays: readonly SeatPlay[], frame: Fr
   });
 }
 
-/** What the panel offers ready to take, read once a collapsed action bar is opened (`openACollapsedBar`). */
+/** What the panel offers ready to take, read once a collapsed action bar is opened (`setTheBar`). */
 async function openOffers(frame: Frame, walk: SmokeWalk): Promise<string[]> {
-  await openACollapsedBar(frame);
+  await setTheBar(frame, 'open');
   return (await settledOffers(frame, walk)).enabled;
 }
 
@@ -2445,7 +2436,7 @@ async function openOffers(frame: Frame, walk: SmokeWalk): Promise<string[]> {
  * again, press an untried board control, or answer the open action or take what the panel offers.
  */
 async function playTheStep(play: SeatPlay, plays: readonly SeatPlay[], frame: Frame, walk: SmokeWalk, memory: WalkMemory, step: number): Promise<boolean | typeof IDLE> {
-  await openACollapsedBar(frame);
+  await setTheBar(frame, 'open');
   const offers = await settledOffers(frame, walk);
   if (offers.open === null) play.offered = offers.enabled;
   if (await giveTheBoardAFirstPress(play, plays, frame, offers, walk, memory, step)) return true;
@@ -2562,16 +2553,10 @@ async function skipAWait(page: Page, offers: Offers, walk: SmokeWalk, memory: Wa
 }
 
 /**
- * Opens the action bar with its toggle when it is collapsed, since that holds the panel's buttons out
- * of the page (#1482).
- */
-async function openACollapsedBar(frame: Frame): Promise<void> {
-  await setTheBar(frame, 'open');
-}
-
-/**
  * Opens or collapses the action bar with its toggle, unless it already is so. Read and pressed in one
  * look: the bar also opens by itself when an action starts. Waits for the page to paint the change.
+ * The walk opens a collapsed bar before it reads the panel, since that holds the panel's buttons out
+ * of the page (#1482).
  */
 async function setTheBar(frame: Frame, to: 'open' | 'collapse'): Promise<void> {
   const pressed = await inPageTime(frame.page(), to === 'open' ? 'opening a collapsed action bar' : 'collapsing the action bar', () =>

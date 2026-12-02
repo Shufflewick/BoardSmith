@@ -15,7 +15,7 @@
  * wires them with (#378). These drive the one-pawn move game: seat 1 moves the
  * pawn, seat 2 never acts.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { defineComponent, h, nextTick, type PropType } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
 import { MoveGame } from '../session/move-game.test-helper.js';
@@ -27,6 +27,7 @@ import {
 } from '../ui/composables/useBoardInteraction.js';
 import { TestGame } from './test-game.js';
 import { preloadSeatRenderer, renderAsSeat } from './dom-leak.js';
+import { unmountAfterEach } from './unmount-after-each.test-helper.js';
 
 await preloadSeatRenderer();
 
@@ -56,19 +57,14 @@ const SeatBoard = defineComponent({
 
 type Board = VueWrapper<InstanceType<typeof SeatBoard>>;
 
-const mounted: Board[] = [];
-afterEach(() => {
-  for (const wrapper of mounted.splice(0)) wrapper.unmount();
-});
+const { track } = unmountAfterEach();
 
 function moveGame(): TestGame<MoveGame> {
   return TestGame.create(MoveGame, { playerCount: 2, seed: 'bs390' });
 }
 
 async function render(game: TestGame<MoveGame>, seat: number): Promise<Board> {
-  const wrapper = await renderAsSeat(game, seat, { component: SeatBoard });
-  mounted.push(wrapper);
-  return wrapper;
+  return track(await renderAsSeat(game, seat, { component: SeatBoard }));
 }
 
 /** Lets the controller's pick fetch and the bridge's watchers land. */
@@ -117,11 +113,12 @@ describe("renderAsSeat mounts a table's board with the seat's own actions (#390)
   it("feeds a caller's own interaction, which is then the one the board draws from", async () => {
     const game = moveGame();
     const interaction = createBoardInteraction();
-    const wrapper = await renderAsSeat(game, 1, {
-      component: SeatBoard,
-      provide: { [BOARD_INTERACTION_KEY]: interaction },
-    });
-    mounted.push(wrapper);
+    const wrapper = track(
+      await renderAsSeat(game, 1, {
+        component: SeatBoard,
+        provide: { [BOARD_INTERACTION_KEY]: interaction },
+      }),
+    );
 
     await wrapper.props('actionController').start('move');
     await settle();

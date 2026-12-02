@@ -10,21 +10,12 @@
 
 import type { GameElement, ElementJSON } from '../engine/index.js';
 import { isHiddenPlaceholder } from '../engine/element/hidden-placeholder.js';
+import { findElementJSONById } from '../session/utils.js';
 
-/**
- * Find the node for a given real element id within a serialized ElementJSON
- * tree (depth-first). Returns `undefined` if the element is absent from the
- * final tree (e.g. inside a zone-hidden/count-only collection, where children
- * are replaced by anonymized placeholders with synthetic negative ids).
- */
-function findNodeById(node: ElementJSON, id: number): ElementJSON | undefined {
-  if (node.id === id) return node;
-  if (!node.children) return undefined;
-  for (const child of node.children) {
-    const found = findNodeById(child, id);
-    if (found) return found;
-  }
-  return undefined;
+/** `element`'s node in `seat`'s final per-seat tree, or `undefined` when the seat cannot see it. */
+export function visibleNode(element: GameElement, seat: number): ElementJSON | undefined {
+  const node = findElementJSONById(element.game.toJSONForPlayer(seat), element.id);
+  return node === undefined || isHiddenPlaceholder(node) ? undefined : node;
 }
 
 /**
@@ -47,6 +38,5 @@ function findNodeById(node: ElementJSON, id: number): ElementJSON | undefined {
  * @returns Whether `element`'s identity is visible to `seat` in the final tree
  */
 export function isElementVisible(element: GameElement, seat: number): boolean {
-  const node = findNodeById(element.game.toJSONForPlayer(seat), element.id);
-  return node !== undefined && !isHiddenPlaceholder(node);
+  return visibleNode(element, seat) !== undefined;
 }

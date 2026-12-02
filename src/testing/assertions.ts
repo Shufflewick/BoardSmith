@@ -10,7 +10,7 @@
 import type { TestGame } from './test-game.js';
 import { canSeatAct, availableActionsForSeat, type GameElement } from '../engine/index.js';
 import { formatSelectionLines } from './debug.js';
-import { isElementVisible } from './visibility.js';
+import { isElementVisible, visibleNode } from './visibility.js';
 import type { ActionExecutionResult } from '../runtime/index.js';
 
 /**
@@ -153,37 +153,6 @@ export function assertActionNotAvailable(
 }
 
 /**
- * Find the node for a given real element id in a serialized ElementJSON tree
- * (depth-first). Returns `undefined` if absent from the final tree.
- */
-function findNodeInFinalTree(
-  node: { id: number; attributes?: Record<string, unknown>; children?: unknown[] },
-  id: number
-): { id: number; attributes?: Record<string, unknown>; children?: unknown[] } | undefined {
-  if (node.id === id) return node;
-  if (!node.children) return undefined;
-  for (const child of node.children as typeof node[]) {
-    const found = findNodeInFinalTree(child, id);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-/**
- * The attribute keys that SURVIVE into seat N's FINAL serialized view for
- * `element` — i.e. the keys visible on the wire, not the raw unfiltered
- * `element.toJSON().attributes` (which would misreport keys a `playerView`
- * hook stripped). Returns an empty array if the element is absent from the
- * final tree entirely.
- */
-function survivingAttributeKeys(element: GameElement, seat: number): string[] {
-  const finalTree = element.game.toJSONForPlayer(seat);
-  const node = findNodeInFinalTree(finalTree, element.id);
-  if (!node) return [];
-  return Object.keys(node.attributes ?? {}).filter((k) => k !== '__hidden');
-}
-
-/**
  * Assert that `element` is hidden from `seat` — judged on the exact final
  * per-seat wire output (see {@link isElementVisible}), so this honors any
  * `static playerView` post-transform the game defines, not just the
@@ -200,8 +169,9 @@ function survivingAttributeKeys(element: GameElement, seat: number): string[] {
  * ```
  */
 export function assertHidden(element: GameElement, seat: number): void {
-  if (isElementVisible(element, seat)) {
-    const keys = survivingAttributeKeys(element, seat);
+  const node = visibleNode(element, seat);
+  if (node) {
+    const keys = Object.keys(node.attributes ?? {}).filter((k) => k !== '__hidden');
     throw new Error(
       `Element ${element.constructor.name}#${element.id} is visible to seat ${seat} ` +
       `(expected hidden): serialized attributes [${keys.join(', ')}] present in seat ${seat}'s view`

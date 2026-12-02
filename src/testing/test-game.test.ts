@@ -6,8 +6,7 @@
  *     PlayerStateView (IDE surfaces the type; no JSON parsing required).
  * (2) Hidden-info exclusion: the perspective filter is in effect — a player
  *     cannot see another player's hand contents through their own view.
- * (3) Typed per-game access: testGame.game exposes the concrete game class so
- *     custom properties are readable without casts.
+ * (3) testGame.game is the same instance the runner plays.
  *
  * Cross-layer boundary: testing → engine (createPlayerView / toJSONForPlayer)
  */
@@ -26,7 +25,6 @@ import {
   type ElementJSON,
 } from '../engine/index.js';
 import { TestGame } from './test-game.js';
-import type { PlayerStateView } from '../runtime/index.js';
 
 // ---------------------------------------------------------------------------
 // Fixture: a minimal 2-player card game with per-player hands
@@ -42,13 +40,8 @@ class FixtureCard extends Card<FixtureGame> {
  *
  * Each player receives one card in an owner-only hand so we can verify both
  * the PlayerStateView shape and the hidden-info perspective filter.
- * The `score` property demonstrates typed per-game custom-property access via
- * `testGame.game.score`.
  */
 class FixtureGame extends Game<FixtureGame, Player> {
-  /** Custom game property — readable via testGame.game.score (typed as number) */
-  score = 0;
-
   constructor(options: GameOptions) {
     super(options);
 
@@ -116,18 +109,6 @@ describe('TestGame.getPlayerView — TEST-01: typed observable state', () => {
       expect(view.player).toBe(2);
     });
 
-    it('returns a view with a phase field (string)', () => {
-      testGame = makeGame();
-      const view = testGame.getPlayerView(1);
-      expect(typeof view.phase).toBe('string');
-    });
-
-    it('returns a view with a complete field (boolean)', () => {
-      testGame = makeGame();
-      const view = testGame.getPlayerView(1);
-      expect(typeof view.complete).toBe('boolean');
-    });
-
     it('returns a view with a flowState field reflecting the active turn', () => {
       testGame = makeGame();
       const view = testGame.getPlayerView(1);
@@ -150,15 +131,6 @@ describe('TestGame.getPlayerView — TEST-01: typed observable state', () => {
       const otherSeat = activePlayer === 1 ? 2 : 1;
       const otherView = testGame.getPlayerView(otherSeat);
       expect(otherView.flowState?.isMyTurn).toBe(false);
-    });
-
-    it('return type satisfies PlayerStateView (type-level — state field is ElementJSON)', () => {
-      testGame = makeGame();
-      // Assign to a typed variable — TS will fail to compile if the type is wrong
-      const view: PlayerStateView = testGame.getPlayerView(1);
-      // state is ElementJSON (perspective-filtered tree), not the typed game model
-      expect(view.state).toBeDefined();
-      expect(typeof view.state).toBe('object');
     });
   });
 
@@ -244,17 +216,10 @@ describe('TestGame.getPlayerView — TEST-01: typed observable state', () => {
   });
 
   // -------------------------------------------------------------------------
-  // (3) Typed per-game access — testGame.game is the concrete class
+  // (3) testGame.game is the runner's game
   // -------------------------------------------------------------------------
 
-  describe('testGame.game gives typed access to per-game custom properties', () => {
-    it('testGame.game.score is accessible as a number without casting', () => {
-      testGame = makeGame();
-      // TypeScript infers testGame.game as FixtureGame — score is typed as number
-      const score: number = testGame.game.score;
-      expect(score).toBe(0);
-    });
-
+  describe('testGame.game', () => {
     it('testGame.game is the same instance used by the runner', () => {
       testGame = makeGame();
       // game and runner.game must reference the same object

@@ -5,12 +5,13 @@
  * `renderAsSeat` gives each seat's board one too, the modal it opens lands in
  * that seat's own host, and the hidden-information scan reads it.
  */
-import { afterEach, describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { defineComponent, h, onBeforeUnmount, ref, Teleport, type PropType } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
 
 import { assertNoHiddenInfoLeak, preloadSeatRenderer, renderAsSeat } from './dom-leak.js';
 import { collectCards, makeSecretHandGame, type ViewNode } from './dom-leak.test-helper.js';
+import { unmountAfterEach } from './unmount-after-each.test-helper.js';
 
 await preloadSeatRenderer();
 
@@ -19,10 +20,7 @@ const line = ref('first');
 const deferred = ref(false);
 /** Which seat's modal each board found in `#bs-game-modal` as it unmounted. */
 const seenOnUnmount: Array<string | null> = [];
-const mounted: VueWrapper[] = [];
-
-afterEach(() => {
-  for (const wrapper of mounted.splice(0)) wrapper.unmount();
+const { track, unmount } = unmountAfterEach(() => {
   open.value = {};
   line.value = 'first';
   deferred.value = false;
@@ -30,14 +28,7 @@ afterEach(() => {
 });
 
 async function seat(game: ReturnType<typeof makeSecretHandGame>, seatNumber: number): Promise<VueWrapper> {
-  const wrapper = (await renderAsSeat(game, seatNumber, { component: PopUpBoard })) as unknown as VueWrapper;
-  mounted.push(wrapper);
-  return wrapper;
-}
-
-function unmount(wrapper: VueWrapper): void {
-  mounted.splice(mounted.indexOf(wrapper), 1);
-  wrapper.unmount();
+  return track((await renderAsSeat(game, seatNumber, { component: PopUpBoard })) as unknown as VueWrapper);
 }
 
 /** A board whose modal opens only when the test says so, as a pop-up does. */

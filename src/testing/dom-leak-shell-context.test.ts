@@ -12,7 +12,7 @@
  * real GameShell and fails if it provides its board anything a board mounted by
  * `renderAsSeat` is not given.
  */
-import { describe, it, expect, afterEach, onTestFinished } from 'vitest';
+import { describe, it, expect, onTestFinished } from 'vitest';
 import { defineComponent, effectScope, h, nextTick, ref, shallowRef, type PropType } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { Action, Game, Player, actionStep, type GameOptions } from '../engine/index.js';
@@ -34,23 +34,18 @@ import {
 import { TestGame } from './test-game.js';
 import { preloadSeatRenderer, renderAsSeat, shellProvidedKeys, tableShellContext } from './dom-leak.js';
 import { expectSameKeysAsTheShell, KeyProbe, keysProbedIn, namesOf, refusal } from './provided-keys.test-helper.js';
+import { unmountAfterEach } from './unmount-after-each.test-helper.js';
 
 await preloadSeatRenderer();
 
-const mounted: Array<{ unmount(): void }> = [];
-afterEach(() => {
-  for (const wrapper of mounted.splice(0)) wrapper.unmount();
-  leaveIframe();
-});
+const { track, unmountAll } = unmountAfterEach(leaveIframe);
 
 function moveGame(): TestGame<MoveGame> {
   return TestGame.create(MoveGame, { playerCount: 2, seed: 'bs406' });
 }
 
 async function render<W extends { unmount(): void }>(wrapper: Promise<W>): Promise<W> {
-  const done = await wrapper;
-  mounted.push(done);
-  return done;
+  return track(await wrapper);
 }
 
 /** A board that reads the game context instead of its props, as a custom UI may. */
@@ -106,7 +101,7 @@ describe('renderAsSeat provides the game context GameShell provides (#406)', () 
 
     const onMove = (await renderInsideGameShell(game, 1, ContextBoard)).find('.board');
     expect(onMove.attributes('data-actions')).toBe('move');
-    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    unmountAll();
 
     const offMove = (await renderInsideGameShell(game, 2, ContextBoard)).find('.board');
     expect(offMove.attributes('data-my-turn')).toBe('false');
@@ -249,8 +244,7 @@ describe('a board mounted once plays the animation events of every frame it is h
  */
 async function renderInsideGameShell(game: TestGame<MoveGame>, seat: number, board: BoardComponent) {
   enterIframe();
-  const shell = mountPlatformShell({ board });
-  mounted.push(shell);
+  const shell = track(mountPlatformShell({ board }));
   await nextTick();
   window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { source: 'shufflewick', type: 'init', seat } }));
   await nextTick();
@@ -296,7 +290,7 @@ describe('tableShellContext: the table stub is what GameShell provides, built th
 
     const stub = await tableShellContext(game, 1);
     const stubKeys = await keysProbedIn('tableShellContext', async () => {
-      mounted.push(mount(KeyProbe, { global: { provide: stub.provide } }));
+      track(mount(KeyProbe, { global: { provide: stub.provide } }));
     });
 
     expectSameKeysAsTheShell(shellKeys, stubKeys, TABLE_SHELL_PROVIDES);
@@ -307,8 +301,7 @@ describe('tableShellContext: the table stub is what GameShell provides, built th
   it("answers useGameContext() from the seat's own state, with the seat's own controller", async () => {
     const game = moveGame();
     const stub = await tableShellContext(game, 1);
-    const wrapper = mount(ContextBoard, { props: { actionController: stub.actionController }, global: { provide: stub.provide } });
-    mounted.push(wrapper);
+    const wrapper = track(mount(ContextBoard, { props: { actionController: stub.actionController }, global: { provide: stub.provide } }));
 
     expect(wrapper.find('.board').attributes('data-actions')).toBe('move');
     expect(wrapper.find('.board').attributes('data-same-controller')).toBe('true');
