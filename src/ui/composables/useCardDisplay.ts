@@ -94,7 +94,7 @@ export function getCardName(rank: string, suit = ''): string {
  * Get the point value for a card (standard playing card values).
  * Ace = 1, Number cards = face value, Face cards (J/Q/K) = 10.
  *
- * @returns 1-10, or 0 for an unrecognized rank
+ * @returns The rank's leading number for any other rank, or 0 when it has none
  */
 export function getCardPointValue(rank: string): number {
   if (rank === 'A') return 1;

@@ -126,6 +126,7 @@ function refuseLoader(marker: 'defaultUI' | 'phoneUI', component: Component): vo
  * shell adds the auto-UI itself; see `withDevAutoUI`.
  */
 export function devUI(loader: GameUILoader): GameUIEntry {
+  // Inline so Vite folds the production branch and drops the caller's import(); never hoist it.
   return import.meta.env.DEV
     ? { component: defineAsyncComponent(loader), devOnly: true }
     : { component: null, devOnly: true };

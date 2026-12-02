@@ -572,10 +572,9 @@ export interface UseActionControllerReturn {
   /** Keep the shared selection in the game's own state instead of the controller's; null unbinds. */
   bindSubjectSelection: (binding: SubjectSelectionBinding | null) => void;
   /**
-   * Toggle a value in the in-progress multiSelect draft for a selection.
-   * Respects the selection's max; auto-confirms when min === max and the exact count
-   * is reached (running fill → auto-execute), unless the pick declares `confirm: true`. No-op (with
-   * devWarn) if the selection
+   * Toggle a value in the in-progress multiSelect draft for a selection. Respects the selection's
+   * max; auto-confirms when min === max and the exact count is reached (running fill →
+   * auto-execute), unless the pick declares `confirm: true`. No-op (with devWarn) if the selection
    * isn't active or isn't a multiSelect.
    *
    * A value the choices list offers more than once is one slot per entry: `copy`

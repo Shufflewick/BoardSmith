@@ -122,12 +122,10 @@ const props = defineProps<{
    */
   boardFailed?: boolean;
   /**
-   * Writes the countdown line from the time left on the host's clock.
-   * Absent, the panel writes "Time left: M:SS", or "H:MM:SS" from an hour up. At zero the panel
-   * always says
-   * it is waiting for the server, because the host closes the step, and while the turn opens on
-   * watch time
-   * it writes how long the watching lasts and the time to act after it.
+   * Writes the countdown line from the time left on the host's clock. Absent, the panel writes
+   * "Time left: M:SS", or "H:MM:SS" from an hour up. At zero the panel always says it is waiting
+   * for the server, because the host closes the step, and while the turn opens on watch time it
+   * writes how long the watching lasts and the time to act after it.
    */
   formatTurnDeadline?: (remainingMs: number) => string;
 }>();

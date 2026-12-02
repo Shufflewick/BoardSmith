@@ -131,13 +131,11 @@ interface GameShellProps {
    */
   playerColorMarks?: readonly PlayerColorMark[];
   /**
-   * Writes the Action Panel's countdown line from the time left on the host's
-   * clock, in ms. Default: "Time left: M:SS", or "H:MM:SS" from an hour up. At zero the panel
-   * always
-   * says it is waiting for the server, and while the turn opens on watch time it writes how long
-   * the
-   * watching lasts and the time to act after it. A custom UI draws its own countdown
-   * from `turnDeadline` on the game context.
+   * Writes the Action Panel's countdown line from the time left on the host's clock, in ms.
+   * Default: "Time left: M:SS", or "H:MM:SS" from an hour up. At zero the panel always says it is
+   * waiting for the server, and while the turn opens on watch time it writes how long the watching
+   * lasts and the time to act after it. A custom UI draws its own countdown from `turnDeadline` on
+   * the game context.
    */
   formatTurnDeadline?: (remainingMs: number) => string;
   /**

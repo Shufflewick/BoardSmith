@@ -13,8 +13,8 @@ export const thingMark = (thing: SubjectRef): string => `${thing.type} / ${thing
 
 /**
  * The attribute a board puts on the thing it shows selected, or none for no thing, so the smoke
- * walk
- * can fail a board whose selection is not the panel's. The single source of `data-bs-selected`.
+ * walk can fail a board whose selection is not the panel's. The single source of
+ * `data-bs-selected`.
  */
 export function selectedAttrs(thing: SubjectRef | null | undefined): Record<string, string> {
   return thing ? { 'data-bs-selected': thingMark(thing) } : {};

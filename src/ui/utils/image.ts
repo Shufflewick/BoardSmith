@@ -113,12 +113,10 @@ export function getImageSrc(image: unknown): string {
 }
 
 /**
- * Get CSS background styles for displaying a sprite. Returns `{}` for an image that is not a
- * sprite.
- * With no size, the styles are relative to the element, so one sprite cell fills whatever box the
- * caller's CSS gives it.
- * With a size, they are in pixels for an element of exactly that size. The element's own size is
- * always left to the caller's CSS.
+ * Get CSS background styles for displaying a sprite. Returns `{}` for a URL or no image, and
+ * throws for a malformed sprite object. With no size, the styles are relative to the element, so one sprite cell fills whatever
+ * box the caller's CSS gives it. With a size, they are in pixels for an element of exactly that
+ * size. The element's own size is always left to the caller's CSS.
  *
  * @param displayWidth - In pixels, given together with displayHeight.
  * @param displayHeight - In pixels.
