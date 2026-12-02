@@ -13,6 +13,7 @@ export function createDrawAction(): ActionDefinition {
   return Action.create<TableFixtureGame>('draw')
     .prompt('Draw a card from the deck')
     .help(${JSON.stringify(HELP)})
+    .destructive()
     .execute((args, ctx) => {
       ctx.game.deck.first(Card)?.putInto(ctx.player.hand);
       return { success: true };
@@ -68,15 +69,28 @@ async function helpShows(frame, expected) {
   return { ...seen, text: seen.visible ? (await tip.innerText()).trim() : '' };
 }
 
-async function checkBesideActions(frame, width) {
+// Clear of the button's edge and of a destructive action's inset outline, which ends 5px in.
+const OUTLINE_INSET = 5;
+
+async function checkInsideOutline(frame, width, minTarget) {
   for (const [action, selector] of [['draw', TRIGGER], ['play', TALL_TRIGGER]]) {
-    const [button, help] = await Promise.all(
-      [frame.locator(`.action-btn[data-bs-action="${action}"]`), frame.locator(selector)].map((el) => el.boundingBox()),
-    );
-    await check(`at ${width}px, the ${action} action's "?" sits beside its button, over none of it (#1806)`, async () => {
-      assert(help.x >= button.x + button.width, `the "?" overlaps the button: "?" ${JSON.stringify(help)}, button ${JSON.stringify(button)}`);
-      const middle = help.y + help.height / 2;
-      assert(middle > button.y && middle < button.y + button.height, `the "?" is off the button's line: "?" ${JSON.stringify(help)}, button ${JSON.stringify(button)}`);
+    const button = frame.locator(`.action-btn[data-bs-action="${action}"]`);
+    const help = frame.locator(selector);
+    const [plate, target, icon] = await Promise.all([button, help, help.locator('svg')].map((el) => el.boundingBox()));
+    const label = await button.evaluate((el) => {
+      const range = document.createRange();
+      const words = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+      range.setStartBefore(words[0]);
+      range.setEndAfter(words.at(-1));
+      const box = range.getBoundingClientRect();
+      return { x: box.x, width: box.width };
+    });
+    const at = `"?" ${JSON.stringify(target)}, icon ${JSON.stringify(icon)}, button ${JSON.stringify(plate)}, label ${JSON.stringify(label)}`;
+    await check(`at ${width}px, the ${action} action's "?" sits inside its button's outline, clear of its edge and inset outline (#1898)`, async () => {
+      assert(icon.x >= plate.x + OUTLINE_INSET && icon.x + icon.width <= plate.x + plate.width - OUTLINE_INSET, `the "?" icon is not inside the outline across: ${at}`);
+      assert(icon.y >= plate.y + OUTLINE_INSET && icon.y + icon.height <= plate.y + plate.height - OUTLINE_INSET, `the "?" icon is not inside the outline down: ${at}`);
+      assert(label.x + label.width <= target.x, `the "?" covers the label: ${at}`);
+      assert(target.width >= minTarget && target.height >= minTarget, `the "?" target is under ${minTarget}px: ${at}`);
     });
   }
 }
@@ -144,7 +158,7 @@ await runBrowserRegression(
         // The touch page reclaims this seat with the same client id; a new one would be a second, unseated player.
         player = await page.context().storageState();
         const frame = gameFrame(page);
-        await checkBesideActions(frame, 1440);
+        await checkInsideOutline(frame, 1440, 24);
         await frame.locator(TRIGGER).hover();
         const hovered = await helpShows(frame, true);
         await check('with a mouse, hovering the "?" opens the help', async () => {
@@ -154,6 +168,9 @@ await runBrowserRegression(
         const clicked = await helpShows(frame, true);
         await check('with a mouse, clicking the "?" after hovering it leaves the help open', async () => {
           assert(clicked.visible && clicked.expanded === 'true', `the click closed the help: ${JSON.stringify(clicked)}`);
+        });
+        await check('clicking the "?" inside its action\'s outline opens no action (#1898)', async () => {
+          assert((await frame.locator('.action-config').count()) === 0, 'the click on the "?" started its action');
         });
         await frame.locator(TRIGGER).click();
         const again = await helpShows(frame, false);
@@ -249,7 +266,7 @@ await runBrowserRegression(
       // No mouse on the touch page, so a resting pointer cannot open the help the taps check.
       await onFreshPage(browser, hostUrl, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: player }, triggerDrawn, async (page) => {
         const frame = gameFrame(page);
-        await checkBesideActions(frame, 390);
+        await checkInsideOutline(frame, 390, 44);
         await frame.locator(TRIGGER).tap();
         const tapped = await helpShows(frame, true);
         await check('on a touch screen, a tap on the "?" shows the help', async () => {
