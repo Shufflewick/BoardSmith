@@ -336,8 +336,8 @@ export function useBoardActionBridge(opts: BoardActionBridgeOptions): void {
 
       if (selection.filterBy && currentActionMeta.value) {
         const firstSel = currentActionMeta.value.selections[0];
-        const selectedPieceId = firstSel?.type === 'element' ? ownValue(currentArgs.value, firstSel.name) : undefined;
-        if (firstSel && typeof selectedPieceId === 'number') {
+        if (firstSel?.type === 'element' && ownValue(currentArgs.value, firstSel.name) !== undefined) {
+          const selectedPieceId = currentArgs.value[firstSel.name] as number;
           const firstValid = controller.getValidElements(firstSel).find(ve => ve.id === selectedPieceId);
           board.setDraggableSelectedElement(firstValid ? elementClickRef(firstValid) : { id: selectedPieceId });
         }
