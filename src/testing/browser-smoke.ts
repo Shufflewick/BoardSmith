@@ -87,62 +87,62 @@ export interface SmokeTestOptions {
    */
   readonly actions: readonly string[];
   /**
-   * The seed a table's games are dealt from, or a list of seeds, each walked in turn (#460). The
-   * default is {@link DEFAULT_SMOKE_SEED}. Every run with the same seeds walks the same games, so a
-   * failure is walked again exactly by `boardsmith smoke`. Choose a seed whose deal offers an action
-   * that only some deals offer (the cards a player is dealt decide it, say), rather than naming that
-   * action in {@link unreachable}. An input reads the deal's seed (`seed` in what it reads), so a deal
-   * can make its own choice, such as which character a player picks (#1598). A world is dealt by
+   * The seed a table's games are dealt from, or a list of seeds, each walked in turn. The default
+   * is {@link DEFAULT_SMOKE_SEED}. Every run with the same seeds walks the same games, so a failure
+   * is walked again exactly by `boardsmith smoke`. Choose a seed whose deal offers an action that
+   * only some deals offer (the cards a player is dealt decide it, say), rather than naming that
+   * action in {@link unreachable}. An input reads the deal's seed (`seed` in what it reads), so a
+   * deal can make its own choice, such as which character a player picks. A world is dealt by
    * `boardsmith dev` from its own seed and takes none.
    *
-   * A deal is dealt at the game's `minPlayers`, as `boardsmith dev` starts, unless it names how many
-   * players sit at it: `{ seed: 'Kim', players: 3 }` (#1602), for an action only a fuller table offers.
-   * The walk acts for every seat of each deal. A deal can name the game options it is dealt with,
-   * `{ seed: 'tar', gameOptions: { firstTower: 'Tar Works' } }` (#1684), for an action only those
+   * A deal is dealt at the game's `minPlayers`, as `boardsmith dev` starts, unless it names how
+   * many players sit at it: `{ seed: 'Kim', players: 3 }`, for an action only a fuller table
+   * offers. The walk acts for every seat of each deal. A deal can name the game options it is dealt
+   * with, `{ seed: 'tar', gameOptions: { firstTower: 'Tar Works' } }`, for an action only those
    * options offer, such as one waiting on a random setup draw the option fixes; it is dealt with
    * the options `boardsmith dev` starts with for any it leaves out. A deal can name how many steps
-   * the walk takes on it instead of {@link steps}, `{ seed: 'tar', steps: 60 }` (#1686), so a deal
-   * added for one action that comes early does not walk as long as the main deal.
+   * the walk takes on it instead of {@link steps}, `{ seed: 'tar', steps: 60 }`, so a deal added
+   * for one action that comes early does not walk as long as the main deal.
    */
   readonly seed?: SmokeDeal | readonly SmokeDeal[];
   /**
    * The listed actions no walk from a fresh game can reach, whatever the deal, each with a sentence
    * saying why: one offered only in a position play does not get to, such as a draw by threefold
-   * repetition. The
-   * walk does not require them unless it sees one enabled, which it then must take like any other;
-   * it fails if one fails. One it takes anyway is reported, so the declaration can be removed. A
-   * declaration never changes the walk (#1593), so one the walk never reaches has it walk all its
-   * {@link steps}. An action that ends the game, or
-   * that needs another seat to act first, does not belong here: the walk starts a new game when a
-   * game ends, acts for every seat at a table, and plays the {@link seats} a world's spec names.
+   * repetition. The walk does not require them unless it sees one enabled, which it then must take
+   * like any other; it fails if one fails. One it takes anyway is reported, so the declaration can
+   * be removed. A declaration never changes the walk, so one the walk never reaches has it walk all
+   * its {@link steps}. An action that ends the game, or that needs another seat to act first, does
+   * not belong here: the walk starts a new game when a game ends, acts for every seat at a table,
+   * and plays the {@link seats} a world's spec names.
    */
   readonly unreachable?: Readonly<Record<string, string>>;
   /** How many actions the walk takes at most on each deal that names no `steps` of its own. The default is {@link DEFAULT_SMOKE_STEPS}. */
   readonly steps?: number;
   /**
    * The values the walk types in an action's text or number fields, by action and then by pick
-   * name, for a field whose value the game checks (#470): a name only another player has, a number
+   * name, for a field whose value the game checks: a name only another player has, a number
    * only the rules accept. Without one the walk types "smoke test" in a text field and the field's
    * least number in a number field. For a pick of choices, the value is the label of the choice to
-   * press (#1598); without one the walk presses the first. A value is the text or number itself, or a function of what the
-   * page shows (`texts(selector)`), for a value known only once the game is under way, such as the
-   * name of a player standing in the same square. A function that returns nothing has the walk
-   * cancel the action and take it again once it gives a value, or once the game has moved on; it is
-   * still required. The walk asks a function before opening its action too, to take it while the
-   * page shows its value (#471), so a function only reads the page. The game refusing a value given
-   * here fails the walk, as any failed action does.
+   * press; without one the walk presses the first. A value is the text or number itself, or a
+   * function of what the page shows (`texts(selector)`), for a value known only once the game is
+   * under way, such as the name of a player standing in the same square. A function that returns
+   * nothing has the walk cancel the action and take it again once it gives a value, or once the
+   * game has moved on; it is still required. The walk asks a function before opening its action
+   * too, to take it while the page shows its value, so a function only reads the page. The game
+   * refusing a value given here fails the walk, as any failed action does.
    */
   readonly inputs?: SmokeInputs;
   /**
-   * The seats the walk plays in a world (#471): how many (the first seats the world gives, 1, 2...),
-   * or which, by number. Each plays in a browser of its own, a step each in turn, so an action that
+   * The seats the walk plays in a world: how many (the first seats the world gives, 1, 2...), or
+   * which, by number. Each plays in a browser of its own, a step each in turn, so an action that
    * needs another player there (one that names a player standing in the same place) can be taken.
    * The first walks the world; each other takes what only it is offered first, and otherwise
    * follows the first, taking the action it took last, so the seats stay together. Choose seats the
-   * world brings together, as a seed is chosen at a table: seats that arrive in the same place, say.
-   * An input can name the others (`otherSeats` in what it reads), and an action whose input reads a
-   * value off the page now is taken first, while what it reads is there. The default is the one
-   * seat the world gives the page. A table takes none: the walk already acts for every seat there.
+   * world brings together, as a seed is chosen at a table: seats that arrive in the same place,
+   * say. An input can name the others (`otherSeats` in what it reads), and an action whose input
+   * reads a value off the page now is taken first, while what it reads is there. The default is the
+   * one seat the world gives the page. A table takes none: the walk already acts for every seat
+   * there.
    */
   readonly seats?: number | readonly number[];
 }

@@ -143,10 +143,7 @@ export interface ActionTraceDetail {
  * Walks through each check (condition, selections) and reports whether it passed.
  * Useful for debugging why a player can't perform an action.
  *
- * @param game - The game instance
- * @param actionName - The name of the action to trace
  * @param player - The player to check (defaults to current player)
- * @returns Trace result with availability, reason, and step-by-step details
  *
  * @example
  * ```typescript
@@ -204,13 +201,11 @@ export function traceAction(
 }
 
 /**
- * Generate a summary of available actions for a player.
+ * Generate a multi-line summary of available actions for a player.
  *
  * Shows each action with whether it's available and why.
  *
- * @param game - The game instance
  * @param player - The player to check (defaults to current player)
- * @returns A multi-line string summarizing action availability
  *
  * @example
  * ```typescript
@@ -235,10 +230,7 @@ export function logAvailableActions(game: Game, player?: Player): string {
 }
 
 /**
- * Print game state diff between two snapshots.
- *
- * Compares two JSON-serialized game snapshots and shows what changed.
- * Useful for debugging what changed after an action.
+ * Describe what changed between two JSON-serialized game snapshots.
  *
  * @param before - JSON string of state before the change
  * @param after - JSON string of state after the change

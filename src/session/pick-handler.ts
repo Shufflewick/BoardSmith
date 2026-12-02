@@ -133,12 +133,11 @@ export class PickHandler<G extends Game = Game> {
   }
 
   /**
-   * Process one selection step for a multi-step action, statelessly. The caller (e.g. the ShufflewickPub executor)
-   * persists `priorPendingState` between steps and passes it back; on the first
-   * step it is omitted and the pending action is auto-created from `actionName`
-   * + `initialArgs`. Mutates the underlying game when a
-   * step has side effects or completes the action, so the caller should read a
-   * fresh snapshot afterwards.
+   * Process one selection step for a multi-step action, statelessly. The
+   * caller persists `priorPendingState` between steps and passes it back; on
+   * the first step it is omitted and the pending action is auto-created from
+   * `actionName` + `initialArgs`. Mutates the underlying game when a step has
+   * side effects or completes the action, so read a fresh snapshot afterwards.
    *
    * Returns the step result plus a JSON-safe `pendingState` to persist (null
    * once the action has completed and no pending state remains).
@@ -183,17 +182,11 @@ export class PickHandler<G extends Game = Game> {
   }
 
   /**
-   * Get choices for any pick.
-   * This is the unified endpoint for fetching pick choices on-demand.
-   * Called when advancing to a new pick in the action flow.
+   * Get the choices for one pick, on demand, as a seat advances to it.
    *
-   * @param actionName Name of the action
-   * @param selectionName Name of the pick to get choices for
-   * @param playerPosition Player requesting choices
-   * @param currentArgs The picks made so far (for dependent picks); a key that
+   * @param currentArgs The picks made so far, for dependent picks; a key that
    *   names no pick is refused
-   * @param pendingState The seat's persisted pending state, if any
-   * @returns Choices/elements with display strings and board refs, plus multiSelect config
+   * @returns Choices or elements with display strings and board refs, plus multiSelect config
    */
   getPickChoices(
     actionName: string,
@@ -233,10 +226,10 @@ export class PickHandler<G extends Game = Game> {
   /**
    * Put on each action's metadata its opening element pick's answer, as
    * `getPickChoices` gives it with nothing picked, so the seat opens the action
-   * with no round trip (#1615). Only when the seat sees every candidate: an
-   * answer naming a card it cannot see stays with resolveChoices, so what every
-   * state push carries names only what the seat's board shows. A choice pick
-   * travels too when it binds a subject (#1640), for the panel to invert.
+   * with no round trip. Only when the seat sees every candidate: an answer
+   * naming a card it cannot see stays with resolveChoices, so what every state
+   * push carries names only what the seat's board shows. A choice pick travels
+   * too when it binds a subject, for the panel to invert.
    */
   answerOpeningPicks(seat: number, metadata: Record<string, ActionMetadata> | undefined): void {
     for (const action of Object.values(metadata ?? {})) {

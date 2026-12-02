@@ -33,9 +33,9 @@ export interface TestWorldOptions {
    *  is a different world each time. */
   readonly seed?: string;
   /**
-   * The world's element id key (#482): 24 lowercase hex digits. A fresh one
-   * from `mintWorldElementIdKey` unless a test names one -- as a host mints
-   * one when it creates a world -- so name it only when a test needs the same
+   * The world's element id key: 24 lowercase hex digits. A fresh one
+   * from `mintWorldElementIdKey` unless a test names one, as a host mints
+   * one when it creates a world, so name it only when a test needs the same
    * ids from two worlds.
    */
   readonly elementIdKey?: string;
@@ -44,7 +44,7 @@ export interface TestWorldOptions {
   readonly budgets?: WorldBudgets;
   /** The instant this world starts at. */
   readonly now?: number;
-  /** Start from this `world.fixtures` entry instead of genesis (#1825). */
+  /** Start from this `world.fixtures` entry instead of genesis. */
   readonly fixture?: string;
   /**
    * WHICH SEATS ARE WATCHING, which is what `presence` answers.
@@ -102,8 +102,10 @@ export interface WorldSeatView {
    * it off `isMyTurn` would be reading the wrong field.
    */
   readonly canAct: boolean;
-  /** Which committed state this frame is of (#244). The state body and the
-   *  offers carry the same number, as they do on the wire. */
+  /**
+   * Which committed state this frame is of. The state body and the
+   * offers carry the same number, as they do on the wire.
+   */
   readonly revision: number;
   /** The seats watching this world, as `world_state.presence` carries them. */
   readonly presence: readonly number[];
@@ -145,13 +147,8 @@ function manualClock(start: number): ManualClock {
 /**
  * A persistent world, constructed and driven the way a host drives one.
  *
- * Built through {@link createTestWorld}, which runs genesis -- a world that has
- * not launched has no partitions and nothing to look at, and making a caller
- * remember to launch it would be a harness whose easy path is the wrong one.
- *
- * Members only tests call need no `fallow-ignore` marker: the pinned fallow
- * (3.28.0) does not report them, and the markers an older fallow needed were
- * removed in #545.
+ * Built through {@link createTestWorld}, which runs genesis: a world that has
+ * not launched has no partitions and nothing to look at.
  */
 export class TestWorld {
   readonly #world: ResidentWorld;
@@ -202,7 +199,7 @@ export class TestWorld {
     return this.#world.seatCount;
   }
 
-  /** Which committed state this world is publishing (#244). */
+  /** Which committed state this world is publishing. */
   get revision(): number {
     return this.#world.revision;
   }
@@ -298,7 +295,7 @@ export class TestWorld {
   }
 
   /**
-   * WHAT THE DRAFT WOULD COST, as the action's own `.quote()` prices it (#248).
+   * WHAT THE DRAFT WOULD COST, as the action's own `.quote()` prices it.
    *
    * The call a host makes when the panel asks about a draft, so the lines are
    * the ones this seat would be shown. A read: nothing is dispatched.
@@ -433,8 +430,7 @@ export class TestWorld {
   }
 
   /**
-   * WHAT IS WAITING IN THIS SEAT'S NOTICE BOX, as the store holds it
-   * (ShufflewickPub #521).
+   * WHAT IS WAITING IN THIS SEAT'S NOTICE BOX, as the store holds it.
    *
    * Read from the durable store rather than asked of the world, because a box
    * is never part of a seat's view: it is what `ctx.world.notify` left and a

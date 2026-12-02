@@ -6,7 +6,7 @@ import { timedStepNames } from '../engine/flow/timed-step.js';
 import { constructGame } from '../engine/element/game.js';
 import { paletteGameOptions } from './colors.js';
 
-/** The backends one engine runs. A third would be added here and nowhere else. */
+/** The backends one engine runs. */
 export const GAME_BACKENDS = ['table', 'world'] as const;
 
 export type GameBackend = (typeof GAME_BACKENDS)[number];
@@ -17,22 +17,19 @@ export function isGameBackend(value: unknown): value is GameBackend {
 }
 
 /**
- * WHAT A PUBLISHED BUNDLE CAN BE ASKED TO DO.
+ * What a published bundle can be asked to do.
  *
- * Every member is a boolean, and every member is answered for BOTH backends --
- * a capability set with a hole in it sends its reader back to the backend name,
- * which is the thing it exists to replace. Seat COUNTS are not members: a
- * table's range is `playerCount` and a world's ceiling is `world.maxPlayers`,
- * each already carried once by the manifest, and a second copy here would be a
- * number free to drift from the one the runtime enforces.
+ * Every member is a boolean, answered for both backends. Seat counts are not
+ * members: a table's range is `playerCount` and a world's ceiling is
+ * `world.maxPlayers`, each already carried by the manifest.
  */
 export interface GameCapabilities {
   /**
-   * Can a TABLE of this game be started -- a fixed roster that starts, takes
+   * Can a table of this game be started: a fixed roster that starts, takes
    * turns, and ends?
    *
-   * table: true. world: false -- a resident world has no start, no minimum to
-   * reach before it can begin, and no end.
+   * table: true. world: false, since a resident world has no start, no minimum
+   * to reach before it can begin, and no end.
    */
   table: boolean;
   /**
@@ -44,55 +41,53 @@ export interface GameCapabilities {
   /**
    * May a move be taken back?
    *
-   * table: true -- the per-action snapshot is exactly what undo rewinds to.
-   * world: false -- a world checkpoints what a command dirtied, so there is no
-   * whole-tree snapshot to go back to, and a neighbour has already acted on the
-   * consequences.
+   * table: true, since the per-action snapshot is what undo rewinds to.
+   * world: false, since a world checkpoints only what a command dirtied, so
+   * there is no whole-tree snapshot to go back to, and a neighbour has already
+   * acted on the consequences.
    */
   undo: boolean;
   /**
    * May somebody watch without holding a seat?
    *
-   * table: true -- the session builds a public observer view beside the seated
-   * ones. world: false -- a world projects a view per SEAT, from the partitions
-   * that seat's `view()` names, and there is no seatless place to stand.
+   * table: true, since the session builds a public observer view beside the
+   * seated ones. world: false, since a world projects a view per seat, from the
+   * partitions that seat's `view()` names, and there is no seatless place to
+   * stand.
    */
   spectators: boolean;
   /**
    * May a seat be played by a bot?
    *
-   * table: true exactly when the compiled `gameDefinition.bot` exists -- derived
-   * from the code, never from a flag beside it, because a manifest that claimed
-   * a bot the bundle does not ship handed a live seat to nothing.
-   * world: false -- a world has no turn to take and no terminal state to search
-   * toward, which is what an MCTS bot needs.
+   * table: true exactly when the compiled `gameDefinition.bot` exists, derived
+   * from the code, never from a flag.
+   * world: false, since a world has no turn to take and no terminal state to
+   * search toward, which is what an MCTS bot needs.
    */
   bots: boolean;
   /**
    * Does state survive the end of a sitting?
    *
-   * table: the compiled `gameDefinition.persistence` -- the game opts into the
+   * table: the compiled `gameDefinition.persistence`: the game opts into the
    * host's cross-session key/value store, which is what lets a series of
-   * sittings carry (a campaign).
-   * world: always true, implied by the backend. A world's partitions ARE the
-   * state that survives, and it survives because there is no sitting to end.
+   * sittings carry on (a campaign).
+   * world: always true. A world's partitions are the state that survives, and
+   * there is no sitting to end.
    *
-   * A reader deciding whether to offer a CAMPAIGN wants
-   * `table && crossSessionState`: a campaign is a series of sittings, and a
-   * world has none. That is one line of composition, and it is why this member
-   * is not called `supportsCampaigns`.
+   * To decide whether to offer a campaign, read `table && crossSessionState`: a
+   * campaign is a series of sittings, and a world has none.
    */
   crossSessionState: boolean;
   /**
    * Does a step of this game close on a clock?
    *
-   * table: true exactly when a step of the COMPILED flow is declared `timed: true`
-   * -- derived from the code, like `bots`. The engine marks the step on the
-   * turn boundary and never closes the step itself; the host does, by
+   * table: true exactly when a step of the compiled flow is declared
+   * `timed: true`, derived from the code like `bots`. The engine marks the step
+   * on the turn boundary and never closes it itself; the host does, by
    * submitting the game's `idleAction` for every seat still due. So a host
    * reading `true` must hold the bundle's `idleAction`, and `boardsmith build`
    * refuses a timed game that declares none (`capabilityContradictions`).
-   * world: false -- a world has no steps to time.
+   * world: false, since a world has no steps to time.
    */
   timedSteps: boolean;
 }
@@ -108,9 +103,9 @@ export interface GameCapabilities {
 export interface CapabilityInputs {
   backend: GameBackend;
   /**
-   * The COMPILED `gameDefinition` -- the code, which cannot be wished. Its
-   * `gameClass` is constructed to read the flow a table actually runs (see
-   * `findTimedBuild`), which is where `timedSteps` comes from.
+   * The compiled `gameDefinition`. Its `gameClass` is constructed to read the
+   * flow a table actually runs (see `findTimedBuild`), which is where
+   * `timedSteps` comes from.
    */
   definition: {
     gameClass: GameClass;
@@ -125,9 +120,9 @@ export interface CapabilityInputs {
     /** Round policy. Table-only: a world has no rounds to put a deadline on. */
     roundDeadline?: unknown;
     idleAction?: unknown;
-    /** The most watch time a timed step may add to its turn (#1831). */
+    /** The most watch time a timed step may add to its turn. */
     maxWatchSeconds?: unknown;
-    /** The seat colours, which each build is constructed with, as a host seats players (#1552). */
+    /** The seat colours, which each build is constructed with, as a host seats players. */
     colorPalette?: unknown;
   };
 }
@@ -288,7 +283,10 @@ export function describeBuild({ playerCount, choices }: TableBuild): string {
     (chosen.length === 0 ? 'the default game options' : `game options ${chosen.join(', ')}`);
 }
 
-/** Whether the compiled definition ships a `bot`: what `bots` is derived from, and what validate requires of a table (#1832). */
+/**
+ * Whether the compiled definition ships a `bot`: what `bots` is derived from, and what validate
+ * requires of a table.
+ */
 export function shipsBot(definition: { bot?: unknown }): boolean {
   return definition.bot !== undefined && definition.bot !== null;
 }
@@ -448,14 +446,12 @@ function watchTimeContradictions(
 }
 
 /**
- * EVERY WAY THIS BUNDLE'S DECLARATION CONTRADICTS ITSELF, as sentences for the
- * author. An empty array means the bundle is consistent.
+ * Every way this bundle's declaration contradicts its code, as sentences for
+ * the author. An empty array means the bundle is consistent.
  *
- * A declaration and the code it describes can disagree in exactly two
- * directions, and both are refused here rather than resolved by a precedence
- * rule: a bundle whose manifest says one backend and whose rules implement the
- * other is a bundle whose author has already made a mistake, and picking a
- * winner would ship it.
+ * A contradiction is refused, never resolved by a precedence rule: a bundle
+ * whose manifest says one thing and whose rules do another already holds a
+ * mistake, and picking a winner would ship it.
  */
 export function capabilityContradictions(inputs: CapabilityInputs): string[] {
   const { backend, definition, declared } = inputs;

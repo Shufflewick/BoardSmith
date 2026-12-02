@@ -28,22 +28,19 @@ export interface SnapshotSizeMeasurement {
    */
   actionHistoryTrimmed: boolean;
   /**
-   * `snapshot.messageLog` — the message log, stored once per snapshot.
+   * `snapshot.messageLog`, stored once per snapshot.
    *
-   * Broken out because it is the term most likely to dominate a narration-heavy
-   * game while looking like nothing in the tree measurement: it is NOT part of
-   * `treeBytes`, so a game whose tree measures 4 KB can still be megabytes.
-   * Attribute it explicitly rather than inferring it from the remainder.
+   * Not part of `treeBytes`, so a narration-heavy game with a small tree can
+   * still have a large snapshot.
    */
   messageLogBytes: number;
   /**
-   * How many actions the measured game had actually taken, dropped history
-   * entries included.
+   * How many actions the measured game had taken, dropped history entries
+   * included.
    *
-   * The denominator for every per-action rate in `projectSnapshotSize`. Using
-   * `checkpointCount` instead is wrong under a `checkpoints: { max }` policy,
-   * where the retained count is capped far below the action count — it inflated
-   * the per-action rates by exactly the ratio between them.
+   * The denominator for every per-action rate in `projectSnapshotSize`.
+   * `checkpointCount` is not a substitute: a `checkpoints: { max }` policy
+   * caps it below the action count.
    */
   observedActionCount: number;
   /**
@@ -72,26 +69,20 @@ export function measureSnapshotSize(snapshot: GameStateSnapshot): SnapshotSizeMe
 
 /**
  * Project what this game's snapshot will weigh after `actionCount` total
- * actions, from a measurement taken at any point in the game.
+ * actions, from a measurement taken at any point in the game. This is the
+ * number to assert against a host's limit; a measurement taken a few actions
+ * in says little on its own.
  *
- * This is the number to assert against a host's limit — a measurement taken
- * five actions in says almost nothing on its own, which is exactly why
- * measuring during development has historically missed the problem.
+ * Assumes the tree stays roughly the size it is now. With no
+ * `maxCheckpoints` it projects full history, one checkpoint per action,
+ * which is what `boardsmith dev` keeps. Pass the most checkpoints the game
+ * retains (a hosted table: the longest turn plus one, or the game's
+ * `checkpoints.max`) to cap the checkpoint term.
  *
- * Assumes the tree stays roughly the size it is now (true for most games:
- * pieces move rather than multiply). With no `maxCheckpoints` it projects full
- * history, one checkpoint per action, which is what `boardsmith dev` keeps.
- * Pass the most checkpoints the game retains (a hosted table: the longest turn
- * plus one, or the game's `checkpoints.max`) and the CHECKPOINT term is capped
- * with it.
- *
- * The result is NOT flat in `actionCount` even then. Two terms still grow
- * linearly: the action history (unless the game keeps only what undo reads,
- * `checkpoints: { actionHistory: 'undo' }`), and the message log. Capping checkpoints
- * removed the log's multiplier, not the log's growth — a game that narrates
- * every action accumulates that text forever, and on a long enough game it
- * becomes the dominant term on its own. That is a real remaining limit, not a
- * modelling artifact, so this projection reports it rather than flattening it.
+ * The result still grows linearly with `actionCount` through two terms: the
+ * action history (unless the game sets `checkpoints: { actionHistory: 'undo' }`)
+ * and the message log, which on a long enough narrated game becomes the
+ * dominant term.
  */
 export function projectSnapshotSize(
   measurement: SnapshotSizeMeasurement,
@@ -101,16 +92,11 @@ export function projectSnapshotSize(
     /**
      * How big the message log will be, in bytes, at `actionCount` actions.
      *
-     * Defaults to growing at the measured rate,
-     * `messageLogBytes / observedActionCount x actionCount`. That inference is
-     * only meaningful when the measured game PLAYED the actions that wrote its
-     * log. A fixture that constructs an end-state directly — seeding a whole
-     * season of narration and then taking a handful of actions — has a measured
-     * rate inflated by exactly the ratio between the two, and projecting on it
-     * overstates the total by an order of magnitude.
-     *
-     * Pass the real figure in that case. `measurement.messageLogBytes` is the
-     * right value when the fixture's log is already at its final size.
+     * Defaults to the measured rate, `messageLogBytes / observedActionCount x
+     * actionCount`, which is only right when the measured game played the actions
+     * that wrote its log. For a fixture that seeds its log directly, pass the
+     * real figure; `measurement.messageLogBytes` is right when the log is already
+     * at its final size.
      */
     messageLogBytes?: number;
   },

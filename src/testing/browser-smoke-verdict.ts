@@ -14,9 +14,9 @@ export const DEFAULT_SMOKE_SEED = 'smoke';
 export const SMOKE_SEEDS_ENV = 'BOARDSMITH_SMOKE_SEEDS';
 
 /**
- * A game a table's walk deals (#1602, #1684, #1686): a seed, dealt at the game's `minPlayers` with
- * the options `boardsmith dev` starts with and walked for the spec's `steps`, or a seed with how many
- * players sit at it, the game options it is dealt with, how many steps it is walked, or any of them.
+ * A game a table's walk deals: a seed, dealt at the game's `minPlayers` with the options
+ * `boardsmith dev` starts with and walked for the spec's `steps`, or a seed with how many players
+ * sit at it, the game options it is dealt with, how many steps it is walked, or any of them.
  */
 export type SmokeDeal =
   | string
@@ -190,7 +190,7 @@ interface SmokeStall {
 }
 
 /**
- * What a function in a spec's `inputs` may read of the page while the walk answers a field (#470):
+ * What a function in a spec's `inputs` may read of the page while the walk answers a field:
  * what a player sees there, and nothing it could press.
  */
 export interface SmokeInputView {
@@ -200,13 +200,13 @@ export interface SmokeInputView {
    */
   texts(selector: string): Promise<string[]>;
   /**
-   * The other seats the walk plays in a world (`seats`, #471), so an input can name a player standing
+   * The other seats the walk plays in a world (`seats`), so an input can name a player standing
    * with this one, as a friend playing alongside knows their name. Empty at a table, and in a world
    * walked from one seat.
    */
   readonly otherSeats: readonly number[];
   /**
-   * The seed of the deal being walked, one of the spec's `seed` (#1598), so an input can choose
+   * The seed of the deal being walked, one of the spec's `seed`, so an input can choose
    * differently in each deal, as a choice that decides which actions a game offers needs. Null in a
    * world, which `boardsmith dev` deals itself.
    */
@@ -214,18 +214,19 @@ export interface SmokeInputView {
 }
 
 /**
- * The value the walk types in one text or number field (#470), or the label of the choice it
- * presses for a pick of choices (#1598): the text or number itself, or a function of what the page shows, for a value only known once the game is under way (the name of
- * a player standing in the same square). The function returns nothing when the page gives no value
- * yet; the walk then cancels the action and takes it again once it gives one, or once the game has
- * moved on. The walk may ask it before opening the action as well as when typing (#471), so it only
- * reads the page. A list of values for a text or number field is tried in order, the next one each
- * time the game refuses the action, for a value whose legality depends on the whole position (#1663),
- * and a function may return one, to read the position and still have values tried in turn (#1682).
+ * The value the walk types in one text or number field, or the label of the choice it
+ * presses for a pick of choices: the text or number itself, or a function of what the page
+ * shows, for a value only known once the game is under way (the name of a player standing in
+ * the same square). The function returns nothing when the page gives no value yet; the walk
+ * then cancels the action and takes it again once it gives one, or once the game has moved on.
+ * The walk may ask it before opening the action as well as when typing, so it only reads the
+ * page. A list of values for a text or number field is tried in order, the next one each time
+ * the game refuses the action, for a value whose legality depends on the whole position, and a
+ * function may return one, to read the position and still have values tried in turn.
  */
 export type SmokeInput = SmokeValue | ((view: SmokeInputView) => SmokeValue | undefined | Promise<SmokeValue | undefined>);
 
-/** A value a spec's input gives: the text or number to type, or a list of them to try in turn (#1663). */
+/** A value a spec's input gives: the text or number to type, or a list of them to try in turn. */
 type SmokeValue = string | number | readonly (string | number)[];
 
 /** The spec's `inputs`: for each action, by the name its rules give it, the value for each of its fields, by pick name. */

@@ -25,17 +25,14 @@ import { TestWorld, type WorldSeatView } from './test-world.js';
 import { importProjectTestUtils } from '#testing/project-test-utils';
 
 /**
- * WHAT THIS GATE CAN BE AIMED AT: a table, or a persistent world.
+ * What this gate can be aimed at: a table or a persistent world.
  *
- * `createTestGame` and `createTestWorld` both answer it, and both are the real
- * thing rather than a stand-in -- a `TestGame`'s projection is the one the
- * snapshot runner sends a client, and a `TestWorld`'s is the one a world host
- * sends a browser, assembled by the host core itself (#262).
+ * `createTestGame` and `createTestWorld` both answer it, each with the real
+ * projection: a `TestGame`'s is the one the snapshot runner sends a client, and
+ * a `TestWorld`'s is the one a world host sends a browser.
  *
  * The two members are the two halves of the diff this gate performs: what the
- * game or world HOLDS, against what this seat is actually SENT. Nothing here
- * names an identity field, which is what keeps the scan honest as a game's
- * state changes shape.
+ * game or world holds, against what this seat is actually sent.
  */
 export interface HiddenInfoSubject {
   /**
@@ -56,9 +53,9 @@ export interface HiddenInfoSubject {
 
 /**
  * One seat's frame, in the shape both subjects answer: the redacted per-seat
- * tree. Everything else a board is given comes from the subject itself --
- * `renderAsSeat` mounts a table seat as GameShell does (#390, #406) and a world
- * seat as WorldShell does (#413).
+ * tree. Everything else a board is given comes from the subject itself:
+ * `renderAsSeat` mounts a table seat as GameShell does and a world seat as
+ * WorldShell does.
  */
 export interface SeatProjection {
   /** The redacted per-seat element tree: the game root as `toJSONForPlayer` writes it. */
@@ -72,7 +69,7 @@ export interface SeatProjection {
  * hidden placeholder is marked by `attributes.__hidden`, read with
  * isHiddenPlaceholder) whose root also carries phase, isFinished and settings.
  * `game.toJSON()` and `getPlayerView(seat).state` are already assignable to it,
- * so a deliberately-leaky override built from either needs no cast (#615); the
+ * so a deliberately-leaky override built from either needs no cast; the
  * name is for a test that builds a view by hand.
  */
 export type HiddenInfoGameView = GameRootView;
@@ -245,12 +242,11 @@ let seatRendererPromise: Promise<void> | undefined;
  * await preloadSeatRenderer();
  * ```
  *
- * Loading AutoUI compiles and evaluates its Vue components the first time, and
- * that is by far the slowest part of a render: seconds on a busy machine,
- * against a render of a few milliseconds (#354). Without this call the first
- * test in the file pays it inside its own timeout. At the top level it runs
- * while Vitest collects the file, where no test timeout applies. It loads once
- * per test file, and every later call returns the same promise.
+ * Loading AutoUI compiles and evaluates its Vue components the first time, the
+ * slowest part of a render. Without this call the first test in the file pays
+ * it inside its own timeout. At the top level it runs while Vitest collects
+ * the file, where no test timeout applies. It loads once per test file, and
+ * every later call returns the same promise.
  *
  * @throws Outside a jsdom test environment, with the same message a render gives.
  *   The promise rejects when the project has no `@vue/test-utils` installed, or
@@ -273,13 +269,8 @@ export function preloadSeatRenderer(): Promise<void> {
 }
 
 /**
- * The instance type of the component `renderAsSeat` mounted.
- *
- * A game passing its own board gets a wrapper over THAT board -- so
- * `wrapper.props('actionController')` names a prop the board declares. Before
- * this the return type was hard-wired to AutoUI's instance no matter what was
- * mounted, which made every custom-board caller's `props()` call a type error
- * the moment its tests were type-checked (ShufflewickPub #260).
+ * The instance type of the component `renderAsSeat` mounted, so a custom
+ * board's `wrapper.props()` names the props that board declares.
  */
 type RenderedInstance<C> = C extends abstract new (...args: never[]) => infer I ? I : unknown;
 
@@ -326,9 +317,9 @@ export interface RenderAsSeatOptions<C extends Component = Component> {
    * A board reads some of what it needs from props and the rest by injection,
    * from what its shell provides. So this function stands in for the shell and
    * provides the same things, built by the same function. A table seat gets
-   * what `<GameShell>` gives it (`useTableSeat`, #406): board interaction, the
+   * what `<GameShell>` gives it (`useTableSeat`): board interaction, the
    * game context (`useGameContext()`), the announcer and animation events. A
-   * world seat gets what `<WorldShell>` gives it (`useWorldSeat`, #413): board
+   * world seat gets what `<WorldShell>` gives it (`useWorldSeat`): board
    * interaction, the shared half of the game context and the world itself
    * (`useWorld()`). A board that runs inside its shell mounts here with no
    * wiring from the caller.
@@ -338,16 +329,16 @@ export interface RenderAsSeatOptions<C extends Component = Component> {
    * its targets come from starting an action on the controller rather than
    * from pre-loading. Pass anything else your own board asks for.
    *
-   * A key only the OTHER shell provides is refused (#453): a world's board
+   * A key only the OTHER shell provides is refused: a world's board
    * handed a table's `gameState` would pass here and throw in a real world.
    */
   provide?: Record<string | symbol, unknown>;
   /**
    * An action to open on the seat's controller once the board has mounted, as
-   * a player would by choosing it (#405, #413 for a world seat).
+   * a player would by choosing it, at a table or in a world.
    *
    * A board draws its targets while an action is open, and a target can carry
-   * what it hides -- a blind pick labelled with the card's face. Those targets
+   * what it hides: a blind pick labelled with the card's face. Those targets
    * come from the seat's own controller, as in GameShell, so this is the way to
    * render or scan that state: the targets and their labels are the game's own.
    * `args` fills the action's first picks, as `actionController.start(name,
@@ -366,22 +357,19 @@ export interface RenderAsSeatOptions<C extends Component = Component> {
  * Mount a game UI headlessly as `seat`, using the real per-seat wire view
  * (`testGame.getPlayerView(seat).state`) unless `gameViewOverride` is given.
  *
- * Renders AutoUI by default, or `options.component` when supplied — the
- * latter is how a game checks the surface its players actually look at. The
- * board is given the seat's own actions and a real action controller, wired as
- * its shell wires it (see `seatContextFor`); the controller refuses to take a
- * move, so rendering never changes the game or the world. The seat's live
- * regions are drawn beside the board, as its shell draws them; read what the
- * board announces with `watchLiveRegion`.
- * The seat's `#bs-game-modal` host is put in the page, so a board's Teleported
- * modal renders there; unmount the wrapper to take it out of the page.
+ * Renders AutoUI by default, or `options.component` when supplied, which is
+ * how a game checks the surface its players actually look at. The board is
+ * given the seat's own actions and a real action controller, wired as its
+ * shell wires it; the controller refuses to take a move, so rendering never
+ * changes the game or the world. The seat's live regions are drawn beside the
+ * board, as its shell draws them; read what the board announces with
+ * `watchLiveRegion`. The seat's `#bs-game-modal` host is put in the page, so a
+ * board's Teleported modal renders there; unmount the wrapper to take it out
+ * of the page.
  *
  * @param subject - The TestGame or TestWorld to render from
- * @param seat - The seat to render as
- * @param options - What to render (see {@link RenderAsSeatOptions})
- * @throws If called outside a jsdom test environment (WR-03) — this file's
- *   own `// @vitest-environment jsdom` pragma only applies to tests IN THIS
- *   FILE, not to a caller's test file.
+ * @throws If called outside a jsdom test environment: the calling test file
+ *   needs its own `// @vitest-environment jsdom` pragma.
  */
 export async function renderAsSeat<C extends Component = typeof AutoUIComponent>(
   subject: HiddenInfoSubject,
@@ -428,7 +416,7 @@ async function shellContext(
 }
 
 /**
- * THE TABLE STUB (#453): what `GameShell` provides the board it mounts, for a
+ * THE TABLE STUB: what `GameShell` provides the board it mounts, for a
  * test that mounts a component with `mount()` rather than
  * {@link renderAsSeat}, built for `seat` of `game` by `useTableSeat`, the one
  * function GameShell builds it with. Use it instead of providing
@@ -456,7 +444,7 @@ export function tableShellContext(game: TestGame, seat: number, options: ShellCo
 }
 
 /**
- * THE WORLD STUB (#453): what `WorldShell` provides the board it mounts, built
+ * THE WORLD STUB: what `WorldShell` provides the board it mounts, built
  * for `seat` of `world` by `useWorldSeat`, the one function WorldShell builds it
  * with. A world provides only the shared half of the game context, never a
  * table's `gameState`, `dueSeats`, `timeTravelDiff` or `turnDeadline`, so a
@@ -918,17 +906,11 @@ function retainDeclaredProps(
  * legitimate false positive (e.g. a visible turn counter that happens to
  * equal a hidden card's rank) and should NOT fail the assertion.
  *
- * A narrow predicate (scoped to specific marker values/attributes) cannot
- * silently mask a real leak the way a broad allowlist could — the allowlist
- * test in dom-leak.test.ts proves a real leak still fails when a legitimate
- * overlapping value is exempted.
- *
  * **Scope allowances to `elementId`, not just `attribute`.** An attribute-wide
  * exemption (e.g. `ctx.attribute === 'rank'`) allows that attribute for EVERY
- * element, including ones the predicate's author never reasoned about — a
- * future element with a same-named attribute would be silently exempted too.
- * Prefer proving redundancy per-element, using `ctx.elementId` to look up
- * something you already know is safe about THAT specific element:
+ * element, including ones added later with a same-named attribute. Prove
+ * redundancy per element instead, using `ctx.elementId` to look up something
+ * you already know is safe about THAT element:
  *
  * ```ts
  * // Build elementId -> compound-name map from the actual game state.
@@ -946,16 +928,13 @@ function retainDeclaredProps(
  * };
  * ```
  *
- * This still cannot detect a leak of the bare rank/suit *without* the
- * compound name also leaking (structurally redundant fields are redundant by
- * definition) — pair a scoped allowlist like this with a dedicated
- * regression test that injects a bare-field-only leak (no `allow` predicate)
- * to prove that gap is covered too. See go-fish's
- * `tests/no-hidden-info-dom-leak.test.ts` for a worked example of both.
+ * This cannot detect a leak of the bare rank/suit without the compound name
+ * also leaking, so pair it with a test that injects a bare-field-only leak (no
+ * `allow` predicate). go-fish's `tests/no-hidden-info-dom-leak.test.ts` does both.
  *
  * Each marker is asked about once with no `announcement`, which exempts it
  * everywhere, and again with `announcement` set for each announcement that
- * says it, which exempts it in that announcement only (#1472). A hidden value
+ * says it, which exempts it in that announcement only. A hidden value
  * that is also an ordinary word ("Will" in "you will draw") is accepted that
  * way; the failure message prints the exact entry.
  */
@@ -1302,13 +1281,12 @@ function refuseSpokenLeak(
 }
 
 /**
- * Render `testGame` as `seat` (headlessly, via `renderAsSeat`) and throw if
+ * Render `subject` as `seat` (headlessly, via `renderAsSeat`) and throw if
  * any hidden element's identity leaks into the rendered markup.
  *
  * By default this renders AutoUI. **If your game ships a custom board, pass
- * `options.component`** — otherwise a green result says nothing about the
- * surface your players actually look at, which for a hidden-information game
- * is the only surface that matters:
+ * `options.component`**, or a green result says nothing about the surface
+ * your players actually look at:
  *
  * ```ts
  * import GameTable from '../src/ui/components/GameTable.vue';
@@ -1317,39 +1295,30 @@ function refuseSpokenLeak(
  * ```
  *
  * The board contract (`TableBoardProps`, as GameShell binds it) is supplied
- * automatically from the real game state, so most games need nothing else; add
- * `options.componentProps` for props your component declares beyond it.
+ * from the real game state; add `options.componentProps` for props your
+ * component declares beyond it.
  *
- * Forbidden markers are auto-derived from the difference between each
- * element's FULL unfiltered `toJSON()` identity and what survives into
- * seat N's FINAL per-seat tree — see {@link deriveLeakDetectionData}. This
- * honors a game's `static playerView` hook (content the hook strips is
- * forbidden too) and never relies on a hardcoded identity-field list.
+ * Forbidden markers are each element's full unfiltered `toJSON()` identity
+ * minus what survives into the seat's final per-seat tree, so content a
+ * game's `static playerView` hook strips is forbidden too.
  *
- * KNOWN LIMITATION (WR-01): boolean-valued attributes are NEVER treated as
- * identity candidates (see {@link stringifyScalar}) — `true`/`false` collide
- * with near-universal DOM substrings (`data-animatable="true"`,
- * `aria-pressed="true"`, etc.), so including them would false-positive on
- * almost any rendered page. This is safe for boolean *state* flags like
- * `Card.faceUp`, but if your game's HIDDEN information is itself a boolean
- * (e.g. a secret "isSpy" role flag, a hidden coin-flip result), this
- * assertion will NEVER catch it leaking. Supplement with `assertHidden`/
- * `isElementVisible` checks (see `visibility.ts`) for boolean secrets.
+ * Boolean-valued attributes are never treated as identity, since `true` and
+ * `false` appear on almost any rendered page. If your game's hidden
+ * information is itself a boolean (a secret role flag, a hidden coin flip),
+ * this assertion cannot catch it leaking: check it with `assertHidden` or
+ * `isElementVisible`.
  *
- * @param subject - The TestGame or TestWorld to render from
- * @param seat - The seat to check for leaks
- * @param options - Allowlist predicate + (test-only) render override
  * @throws If a forbidden marker appears in a scoped DOM surface (data-*
  *   attribute value, img[src], inline background-image style, or a
- *   text-bearing accessibility/metadata attribute — aria-label, alt, title,
+ *   text-bearing accessibility/metadata attribute: aria-label, alt, title,
  *   aria-description, aria-roledescription) or in the last prompt the board
  *   set with `setBoardPrompt`, naming the leaked marker, the
  *   owning element, the seat, and the DOM surface.
- * @throws If the board announces a marker to the seat's live regions (#1470):
- *   as a whole word in any case or as its s/es plural (#1471), three or more
+ * @throws If the board announces a marker to the seat's live regions:
+ *   as a whole word in any case or as its s/es plural, three or more
  *   characters long, that the seat is not shown on any element it can see,
- *   naming the `allow` entry that accepts that one announcement (#1472).
- * @throws If called outside a jsdom test environment (WR-03) — add
+ *   naming the `allow` entry that accepts that one announcement.
+ * @throws If called outside a jsdom test environment. Add
  *   `// @vitest-environment jsdom` as the first line of your test file.
  */
 export async function assertNoHiddenInfoLeak(

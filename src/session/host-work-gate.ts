@@ -1,5 +1,5 @@
 /**
- * HOW A HOST HOLDS THE WORK A SESSION STARTS ITSELF (#387, #388).
+ * How a host holds the work a session starts itself.
  *
  * A session does work nobody sent a message for: the narrated demo's next move
  * when its pace runs out, and a chain of bot moves. `boardsmith dev` replaces

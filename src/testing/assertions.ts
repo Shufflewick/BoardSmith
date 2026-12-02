@@ -12,10 +12,7 @@ import type { ActionExecutionResult } from '../runtime/index.js';
  * run an action that should succeed, call `testGame.doAction`, which throws
  * with the full availability trace when it does not.
  *
- * @param testGame - The test game instance
- * @param playerSeat - The player seat performing the action (1-indexed)
- * @param actionName - The name of the action to perform
- * @param args - Arguments for the action
+ * @param playerSeat - 1-indexed
  * @param expectedError - Optional string the error must contain, or regex it must match
  * @returns The failed action result
  * @throws Error if the action succeeds, or if expectedError is given and doesn't match
@@ -57,13 +54,10 @@ export function assertActionFails(
 }
 
 /**
- * Assert that a specific action is available for a player.
+ * Assert that a specific action is available for a player: it is the player's
+ * turn and the action is in their available actions.
  *
- * Verifies that it's the player's turn and the action is in their available actions.
- *
- * @param testGame - The test game instance
- * @param playerSeat - The player seat to check (1-indexed)
- * @param actionName - The action that should be available
+ * @param playerSeat - 1-indexed
  * @throws Error if it's not the player's turn or action is not available
  *
  * @example
@@ -109,9 +103,7 @@ export function assertActionAvailable(
  *
  * Passes if it's not the player's turn or if the action is not in their available actions.
  *
- * @param testGame - The test game instance
- * @param playerSeat - The player seat to check (1-indexed)
- * @param actionName - The action that should not be available
+ * @param playerSeat - 1-indexed
  * @throws Error if the action is available for this player
  *
  * @example
@@ -139,13 +131,11 @@ export function assertActionNotAvailable(
 }
 
 /**
- * Assert that `element` is hidden from `seat` — judged on the exact final
+ * Assert that `element` is hidden from `seat`, judged on the exact final
  * per-seat wire output (see {@link isElementVisible}), so this honors any
  * `static playerView` post-transform the game defines, not just the
  * per-element visibility rule.
  *
- * @param element - The live element expected to be hidden
- * @param seat - The seat expected NOT to see `element`
  * @throws Error naming the element, the seat, and the attribute keys that
  *   survive into seat N's final view, if `element` is actually visible
  *
@@ -166,11 +156,9 @@ export function assertHidden(element: GameElement, seat: number): void {
 }
 
 /**
- * Assert that `element` is visible to `seat` — judged on the exact final
+ * Assert that `element` is visible to `seat`, judged on the exact final
  * per-seat wire output (see {@link isElementVisible}).
  *
- * @param element - The live element expected to be visible
- * @param seat - The seat expected to see `element`
  * @throws Error naming the element and the seat, if `element` is actually hidden
  *
  * @example

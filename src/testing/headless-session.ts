@@ -16,15 +16,13 @@ import { projectColorOptions, projectGameOptions } from '#testing/project-game-o
 import type { PlayerGameState } from '../session/types.js';
 
 /**
- * An op as a headless CALLER writes it: a submission may omit `boundaryKey`,
- * and {@link createHeadlessSession}'s `send` stamps the host's CURRENT key.
+ * An op as a headless caller writes it: a submission may omit `boundaryKey`,
+ * and {@link createHeadlessSession}'s `send` stamps the host's current key.
  *
- * That is correct here and ONLY here: this is an in-process driver that
- * composes and submits in the same tick, so there is no interval for a round to
- * close in — the same standing the bot pump and the demo loop have
- * (docs/simultaneous-and-interrupt-semantics.md §7). It is NOT a way to opt out
- * of the token: an explicitly supplied key is forwarded verbatim, which is how
- * `stale-submission.test.ts` submits a key that is deliberately not current.
+ * That is safe only because this driver composes and submits in the same
+ * tick, so no round can close in between
+ * (docs/simultaneous-and-interrupt-semantics.md §7). An explicitly supplied
+ * key, even a stale one, is forwarded verbatim.
  */
 type WithOptionalBoundary<T> = T extends { boundaryKey: string }
   ? Omit<T, 'boundaryKey'> & { boundaryKey?: string }
@@ -62,11 +60,11 @@ export interface HeadlessGameOptions {
   /**
    * Keep every per-action checkpoint, as `boardsmith dev` does, so debug time
    * travel and rewind reach the first action. Off by default: the session
-   * keeps checkpoints back to the turn start, as a hosted table does (#504).
+   * keeps checkpoints back to the turn start, as a hosted table does.
    */
   fullHistory?: boolean;
   /**
-   * The host's clock, epoch ms, read once per op to stamp it (#1532), for a
+   * The host's clock, epoch ms, read once per op to stamp it, for a
    * game whose rules read `game.stepOpenFor()`. Without it ops carry no
    * instant, and such a game refuses them.
    */
@@ -158,23 +156,22 @@ export function createHeadlessSession<G extends Game = Game>(
     metas,
     /**
      * What the host pushed, one entry per push: only the seats (0 = the
-     * spectators) whose view changed (#487), each its whole view or a patch
-     * against the one it was last pushed (#1616). {@link broadcasts} is the state
+     * spectators) whose view changed, each its whole view or a patch
+     * against the one it was last pushed. {@link broadcasts} is the state
      * of record after every change, pushed or not.
      */
     pushes,
     /** The spectator's view of record, index-aligned with {@link broadcasts}. */
     spectatorViews,
     /**
-     * Record on the ROSTER that `seat` is now bot-driven, exactly as the platform
-     * DO's `mindSeats` flips `slots[seat].isBot`.
+     * Record on the roster that `seat` is now bot-driven, as the platform does
+     * when a seat converts to a bot.
      *
-     * This is HALF of a conversion. It tells the host the roster changed
-     * (`setBotSeats()`), so every page learns it now rather than with some
-     * later move (#487), but it does not wake the pump: the
-     * `convertSeatToBot` op is what wakes the pump. Flipping the
-     * roster and never sending the op leaves the table parked — send the op.
-     * Sending the op without flipping the roster is refused loudly.
+     * This is half of a conversion. It tells the host the roster changed
+     * (`setBotSeats()`), so every page learns it now, but it does not wake the
+     * bot: send the `convertSeatToBot` op for that. Flipping the roster and never
+     * sending the op leaves the table parked; sending the op without flipping
+     * the roster is refused.
      *
      * Idempotent: a seat already on the roster keeps its existing entry.
      */

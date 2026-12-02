@@ -69,16 +69,10 @@ export interface RunnerCheckpointPolicy extends CheckpointPolicy {
 /**
  * Options for creating a game runner.
  *
- * `O` is the OPTIONS TYPE THE GAME CLASS ITSELF DECLARES, inferred from
- * `GameClass`'s constructor. A game that widens `GameOptions` with its own
- * rules knobs (Hex's `boardSize`, say) can therefore be constructed through the
- * runner with those knobs set. Typing `gameOptions` as the bare `GameOptions`
- * instead rejected every such option as an excess property (TS2353), which left
- * a game no way to start its own game through the runner.
- *
- * `NoInfer` on `gameOptions` keeps the object literal from being a second
- * inference source: the game class is the one declaration of what this game
- * accepts, and the literal is checked against it rather than widening it.
+ * `O` is the options type the game class itself declares, inferred from
+ * `GameClass`'s constructor, so a game's own options (Hex's `boardSize`, say)
+ * can be set in `gameOptions`. `gameOptions` is checked against it and never
+ * widens it.
  */
 export interface GameRunnerOptions<G extends Game, O extends GameOptions = GameOptions> {
   /** Game class constructor */
@@ -92,37 +86,33 @@ export interface GameRunnerOptions<G extends Game, O extends GameOptions = GameO
   /**
    * Whether this session may consume randomness at all. Default: `'allowed'`.
    *
-   * `'forbidden'` makes EVERY draw throw `RandomnessForbiddenError` — the
-   * order-entry / intent-capture policy (`hostOptions.randomness`). It is a
-   * whole-session property rather than a per-action one because the exploit it
-   * closes (undo, reorder, redo to re-roll — or abandon the session and start a
-   * new one, which mints a new seed) is only shut by drawing zero times.
+   * `'forbidden'` makes every draw throw `RandomnessForbiddenError`, for
+   * order-entry or intent-capture play (`hostOptions.randomness`). It applies to
+   * the whole session, not one action, because only drawing zero times stops a
+   * player re-rolling by undo and redo, or by starting a new session.
    *
-   * Every runner construction path takes it, so a restore that forgets it
-   * silently re-enables draws for the rest of the session.
+   * A snapshot does not carry it, so every restore must pass it again: a restore
+   * without it allows draws for the rest of the session.
    */
   randomness?: RandomnessPolicy;
   /**
    * The game's declared undo policy (`GameDefinition.undo`). Default: no
-   * random fence.
-   *
-   * Carried on the runner — like `checkpoints` — so every host path that
-   * builds a REPLACEMENT runner can read it off the runner it is replacing
-   * instead of re-threading it from the game definition at each call site.
+   * random fence. A host building a replacement runner reads it back from
+   * `undoPolicy`.
    */
   undo?: UndoPolicy;
   /**
    * The game's option declarations (boardsmith.json's `gameOptions`), when the
    * host has them: a new game starts with every declared option it was not
-   * given at its default (#701, #708). A restore (`fromSnapshot`) never passes
-   * them, so a save keeps the options it started with.
+   * given at its default. A restore (`fromSnapshot`) never passes them, so a
+   * save keeps the options it started with.
    */
   declaredGameOptions?: Readonly<Record<string, GameOptionDefinition>>;
   /**
    * Whoever runs this runner throws it away when an op fails and keeps the
    * game from before the op, as a host does. A failed action then tells the
    * player nothing was changed, even where the runner itself could not undo
-   * it (#1254).
+   * it.
    */
   discardsFailedOps?: boolean;
 }
@@ -149,13 +139,13 @@ export interface ActionExecutionResult {
   /** Updated flow state */
   flowState?: FlowState;
   /**
-   * `ActionResult.data` returned by the action's `execute()` (BUG-017) — the
-   * only channel by which an action returns a computed value to the seat that
-   * took it. Private to that seat: it is returned to this op's caller and is
-   * NOT part of `flowState` or the seats' views, which fan out to the whole table.
+   * `ActionResult.data` returned by the action's `execute()`: the only way an
+   * action returns a computed value to the seat that took it. Private to that
+   * seat: it is returned to this op's caller and is not part of `flowState` or
+   * the seats' views, which go to the whole table.
    */
   data?: Record<string, unknown>;
-  /** `ActionResult.message` returned by the action's `execute()` (BUG-012). */
+  /** `ActionResult.message` returned by the action's `execute()`. */
   message?: string;
   /** `execute()` threw part way, so `runPickOp` says what it undid. */
   partiallyApplied?: boolean;
@@ -238,7 +228,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
   /**
    * How many actions `checkpoints: { actionHistory: 'undo' }` has dropped from
-   * the front of `actionHistory`. Public like `executeBarrierIndex`.
+   * the front of `actionHistory`.
    */
   actionHistoryBase = 0;
 
@@ -258,47 +248,36 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   private readonly undoPolicy_: Required<UndoPolicy>;
 
   /**
-   * The durable commitment fence (UNDO-02, 155-02): the action-history length
-   * at the moment the MOST RECENT `execute({ irreversible: true })` flow node
-   * completed. An ordinary bookkeeping `execute()` never moves it -- its
-   * effects are game state, and a checkpoint restore reproduces them exactly,
-   * so undo may cross it freely (see `ExecuteConfig.irreversible`).
-   * Read by the session layer's shared `undoRefusal` guard
-   * (`session/utils.ts`) to refuse an undo/rewind that would cross it.
-   * Public (like `actionHistory`) rather than accessed via a getter -- there
-   * is nothing to compute on read; the invariant lives entirely in how this
-   * field is WRITTEN (see `#recordExecuteBarrierAdvance`, `getSnapshot`,
-   * `fromSnapshot`, `fromCheckpoint`).
-   *
-   * Mirrors `actionCheckpoints`'s plumbing exactly: seeded on construction,
-   * refreshed after every history append, carried through `getSnapshot` /
-   * `fromSnapshot`, and clamped on `fromCheckpoint`.
+   * The action-history length when the most recent
+   * `execute({ irreversible: true })` flow node completed. Undo and rewind may
+   * not cross it. An ordinary `execute()` never moves it, since a checkpoint
+   * restore reproduces its effects (see `ExecuteConfig.irreversible`). Carried
+   * through `getSnapshot` and `fromSnapshot`, and clamped to the restore point
+   * by `fromCheckpoint`.
    */
   executeBarrierIndex = 0;
 
   /**
-   * How many RESTORES (undo / rewind / host-driven restore) this timeline has
-   * undergone. Advanced only by the two sanctioned restores —
-   * `fromCheckpoint` and `restoreEarlierSnapshot` — and adopted from the
-   * snapshot by `fromSnapshot`, so it is durable across the stateless
-   * boundary exactly like `executeBarrierIndex`.
+   * How many restores (undo, rewind, host-driven restore) this timeline has
+   * undergone. Advanced only by `fromCheckpoint` and `restoreEarlierSnapshot`,
+   * and carried through snapshots by `fromSnapshot`.
    *
-   * Published to every seat as `PlayerGameState.restoreEpoch`: it is the
-   * client's "the runner was replaced, every element id you captured is
-   * stale" signal. See `GameStateSnapshot.restoreEpoch`.
+   * Published to every seat as `PlayerGameState.restoreEpoch`: a change tells
+   * the client that every element id it captured is stale. See
+   * `GameStateSnapshot.restoreEpoch`.
    */
   restoreEpoch = 0;
 
   /**
    * How many times each seat took back its own action in a step that undoes
-   * per seat (#1526), keyed by seat. Seat N is told `restoreEpochFor(N)`. See
+   * per seat, keyed by seat. Seat N is told `restoreEpochFor(N)`. See
    * `GameStateSnapshot.seatRestoreEpochs`.
    */
   seatRestoreEpochs: Record<string, number> = {};
 
   /**
-   * Each seat's own undo in the open step that undoes per seat (#1526). Read
-   * it through {@link seatUndoStack}, which drops it once its step is over.
+   * Each seat's own undo in the open step that undoes per seat. Read it
+   * through {@link seatUndoStack}, which drops it once its step is over.
    * Carried through `getSnapshot`/`fromSnapshot`; a checkpoint restore starts
    * without it, since it belongs to the position being left.
    */
@@ -318,7 +297,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   /**
    * Run `seat`'s cancel of the action it started, checked for the open step's
    * per-seat undo like its picks are.
-   * @internal The session's PendingActionManager is its only caller.
+   * @internal
    */
   runCancelOp(seat: number, actionName: string | undefined, run: () => void): void {
     this.asSeatOp(seat, { action: actionName, cancel: true }, run);
@@ -334,13 +313,12 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * Take back `seat`'s last action in the open step that undoes per seat
-   * (#1526): put the seat's own `Player` and follow-up back as they were before
-   * it, and the board elements a `.seatUndoable()` action changed (#1787),
-   * withdraw the log lines it wrote to the seat, and leave everything else
-   * as it is. Recorded as a history entry, and told to `seat` alone through
-   * its restore epoch. `decideUndo` (session) is what allows it; throws when
-   * the seat has nothing to take back.
+   * Take back `seat`'s last action in the open step that undoes per seat: put
+   * the seat's own `Player` and follow-up back as they were before it, and the
+   * board elements a `.seatUndoable()` action changed, withdraw the log lines
+   * it wrote to the seat, and leave everything else as it is. Recorded as a
+   * history entry, and told to `seat` alone through its restore epoch. Throws
+   * when the seat has nothing to take back.
    */
   undoSeatAction(seat: number): void {
     const stack = this.seatUndoStack(seat);
@@ -361,14 +339,13 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * WHICH GAME THIS IS (#356). Minted the first time it is read, adopted
-   * from the snapshot by `fromSnapshot`, and carried by `fromCheckpoint` — an
-   * undo is the same game, and `restoreEpoch` is what says it moved.
+   * Which game this is. Minted the first time it is read, adopted from the
+   * snapshot by `fromSnapshot`, and kept by `fromCheckpoint`, since an undo is
+   * the same game and `restoreEpoch` is what says it moved.
    *
    * Published to every seat as `PlayerGameState.gameInstanceId`. With
-   * `restoreEpoch` it names the game tree a client's element ids came from: a
-   * new game starts at epoch 0 like the one it replaced, so without this a
-   * client could not tell "New game" from an ordinary re-broadcast.
+   * `restoreEpoch` it names the game tree a client's element ids came from, so
+   * a client can tell "New game" from an ordinary re-broadcast.
    */
   get gameInstanceId(): string {
     this.#gameInstanceId ??= secureRandomHex(16, "name a new game's instance", 'restore the game from a snapshot that carries its gameInstanceId');
@@ -394,10 +371,8 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * Random seed (for deterministic replay). Captured from the passed
-   * `gameOptions.seed` when supplied; otherwise read back from the game's
-   * effective (auto-generated) seed after construction, so any run —
-   * including one that let the Game auto-generate its own seed — is
+   * Random seed, for deterministic replay: `gameOptions.seed` when given,
+   * otherwise the seed the game generated for itself, so every run is
    * replayable.
    */
   readonly seed?: string;
@@ -435,7 +410,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * Stamp the host's instant, epoch ms, on the ops that follow (#1532): what
+   * Stamp the host's instant, epoch ms, on the ops that follow: what
    * `game.stepOpenFor()` measures with, and when a step opened by them
    * opened. A host stamps each op from its own clock as it runs it; a test
    * stamps whatever instant it needs. It starts a fresh {@link reofferAt}.
@@ -447,9 +422,9 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
   /**
    * The earliest host instant, epoch ms, at which a `game.stepOpenFor()` read
-   * since the last {@link setNow} answers differently (#1536), or undefined
-   * when none answered "not yet". Read after building the views: an offer an
-   * action's `disabled` greyed by the step clock is out of date from then.
+   * since the last {@link setNow} answers differently, or undefined when none
+   * answered "not yet". Read after building the views: an offer an action's
+   * `disabled` greyed by the step clock is out of date from then.
    */
   reofferAt(): number | undefined {
     return this.game._reofferAt;
@@ -468,23 +443,19 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * Refresh the per-action undo checkpoint for the current action count, and
    * apply the retention policy.
    *
-   * The checkpoint at action count `k` holds the latest authoritative state
-   * observed while `k` actions are recorded. Retained entries below the head
-   * stay frozen; the head entry is overwritten with the current state; entries
-   * ahead of it (redo state left by an undo) are dropped. Calling this after
-   * every state change — each recorded action AND each trailing
-   * pending/selection mutation — makes the head capture the complete
-   * turn-boundary state, which undo restores authoritatively. The executor
-   * calls it via `getSnapshot`, and `PendingActionManager` calls it after
-   * every pick that changes the game. A pick is not part of that state: once
-   * the count moves on, the entry it leaves is the state before the first
-   * pick taken at it (`openPicks`, #1796). Build a seat's state only after it
-   * has run for the op: `canUndo` reads the window it leaves (#385).
+   * The checkpoint at action count `k` holds the latest state observed while
+   * `k` actions are recorded: entries below the head stay frozen, the head is
+   * overwritten with the current state, and entries ahead of it (redo state
+   * left by an undo) are dropped. Call it after every state change, including
+   * each pick that changes the game, so the head holds the complete
+   * turn-boundary state undo restores. Once the count moves on, the entry left
+   * holds the state before the first pick taken at it (`openPicks`). Build a
+   * seat's state only after it has run for the op: `canUndo` reads the window
+   * it leaves.
    *
    * Then the window is trimmed oldest first: back to the turn start unless
    * the host keeps full history, and to `checkpoints.max` when the game sets
-   * one. What remains is the range undo can reach. See
-   * `RunnerCheckpointPolicy` and `docs/state-size.md`.
+   * one. See `RunnerCheckpointPolicy` and `docs/state-size.md`.
    */
   captureCheckpoint(): void {
     // Recorded before the disabled-checkpoints return: the barrier fences undo, it is not part of undo's payload.
@@ -540,9 +511,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * The oldest action count at or after `from` that an undo may restore: the
    * action after the last `.notUndoable()` entry since `from`, or
    * `executeBarrierIndex`, whichever is later, and never before `from`. The one
-   * definition of what undo cannot cross: under `'turn'` history the retained
-   * window starts at `undoFloor(frame start)`, and `undoRefusal`
-   * (session/utils.ts) refuses any target below `undoFloor(target)`.
+   * definition of what undo cannot cross.
    */
   undoFloor(from: number): number {
     for (let i = this.actionHistory.length - 1; i >= from - this.actionHistoryBase && i >= 0; i--) {
@@ -552,25 +521,18 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * This runner's resolved checkpoint retention policy.
-   *
-   * Exposed so every host path that builds a REPLACEMENT runner (undo, rewind,
-   * HMR reload, new-game reset) can carry the same policy forward by reading it
-   * off the runner it is replacing, instead of re-threading it from the game
-   * definition at each call site. A path that forgets silently drops the
-   * game's cap or the host's history choice from that point on, one call site
-   * at a time.
+   * This runner's resolved checkpoint retention policy. A host building a
+   * replacement runner (undo, rewind, HMR reload, new game) reads it from the
+   * runner it replaces; one that does not loses the game's cap or the host's
+   * history choice.
    */
   get checkpointPolicy(): Required<RunnerCheckpointPolicy> {
     return this.checkpointPolicy_;
   }
 
   /**
-   * This runner's resolved undo policy.
-   *
-   * Exposed for the same reason as `checkpointPolicy`: every path that builds
-   * a replacement runner (undo, rewind, HMR reload) reads it off the runner it
-   * replaces, so the fence cannot be silently dropped one call site at a time.
+   * This runner's resolved undo policy. Carry it to a replacement runner as
+   * with `checkpointPolicy`, or the random fence is lost.
    */
   get undoPolicy(): Required<UndoPolicy> {
     return this.undoPolicy_;
@@ -579,24 +541,19 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   /**
    * The seeded RNG position recorded at the checkpoint for `actionIndex`, or
    * `undefined` when this runner holds no checkpoint there (never captured, or
-   * dropped by the retention policy — ask `describeCheckpointAbsence` which).
+   * dropped by the retention policy; ask `describeCheckpointAbsence` which).
    *
-   * Exists for the undo random fence (`UndoPolicy.fenceRandomRewind`): compare
-   * it with `game.getRandomState()` and any difference means a draw was
-   * consumed in the span being rewound. The generator advances on draws and on
-   * nothing else, so this comparison IS "did anything draw here", in O(1),
-   * from data every checkpoint already carries.
+   * For the undo random fence (`UndoPolicy.fenceRandomRewind`): the generator
+   * advances on draws and nothing else, so any difference from
+   * `game.getRandomState()` means a draw was made in the span being rewound.
    */
   randomStateAt(actionIndex: number): RandomState | undefined {
     return checkpointAt(this.checkpointWindow(), actionIndex).checkpoint?.randomState;
   }
 
   /**
-   * The retained checkpoint window, in the shape a snapshot carries it.
-   *
-   * Public because a caller that finds nothing at an action index must be able
-   * to ask `describeCheckpointAbsence` WHY — pruned by policy, or never
-   * captured because checkpointing is off — rather than assert a cause.
+   * The retained checkpoint window, in the shape a snapshot carries it. When it
+   * holds nothing at an action index, ask `describeCheckpointAbsence` why.
    */
   checkpointWindow(): ActionCheckpointWindow {
     return { baseIndex: this.checkpointBaseIndex, entries: [...this.actionCheckpoints], ...(this.openPicks && { openPicks: structuredClone(this.openPicks) }) };
@@ -648,17 +605,17 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
   /**
    * Run one op of a seat's pick-by-pick action so that, if it fails, it keeps
-   * nothing (#1169): a host saves nothing for a failed op, so the game and the
-   * open action stay as they were before it, and here the game is put back to
-   * the head checkpoint, refreshed as the op begins. An op that recorded the
-   * action (one whose flow then halted) is not undone, nor is one that changed
-   * the game with checkpoints turned off, whose error then says the game may
-   * still hold its changes. The op changed the game when game code ran in it
-   * before `execute()` (the state version moved) or something threw part way
-   * (`partiallyApplied`): an `execute()` that refuses cleanly changed nothing,
-   * as `performAction` takes it. `undone` says the game is as before the op;
-   * the caller then puts the seat's pending action back as it was.
-   * @internal The pick-by-pick state machine's runner half: the session's PendingActionManager is its only caller (#1231).
+   * nothing: the game and the open action stay as they were before it, and
+   * the game is put back to the head checkpoint, refreshed as the op begins.
+   * An op that recorded the action (one whose flow then halted) is not undone,
+   * nor is one that changed the game with checkpoints turned off, whose error
+   * then says the game may still hold its changes. The op changed the game
+   * when game code ran in it before `execute()` (the state version moved) or
+   * something threw part way (`partiallyApplied`): an `execute()` that refuses
+   * cleanly changed nothing, as `performAction` takes it. `undone` says the
+   * game is as before the op; the caller then puts the seat's pending action
+   * back as it was.
+   * @internal
    */
   runPickOp<R extends { success: boolean; error?: string; partiallyApplied?: boolean }>(
     seat: number,
@@ -867,13 +824,12 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * Execute a fully-collected pending action, the completion step of
-   * `PendingActionManager`: record it and advance the flow when it succeeds. Run it inside `runPickOp`, which
-   * puts the game back when it fails (#44, #801, #1169). A flow that halts
-   * after the action is refused, as in `performAction`, rather than thrown (#1120).
-   * A pick that is no longer on offer, or the action's `validate`, refuses it
-   * before anything runs (#1169).
-   * @internal The pick-by-pick state machine's runner half: the session's PendingActionManager is its only caller (#1231).
+   * Execute a fully collected pending action: record it and advance the flow
+   * when it succeeds. Run it inside `runPickOp`, which puts the game back when
+   * it fails. A flow that halts after the action is refused, as in
+   * `performAction`, rather than thrown. A pick that is no longer on offer, or
+   * the action's `validate`, refuses it before anything runs.
+   * @internal
    */
   executeCollectedAction(pendingState: PendingActionState, playerPosition: number): ActionExecutionResult {
     const action = this.game.getAction(pendingState.actionName);
@@ -916,7 +872,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * last arrives, without passing through the flow's own checks first. Every
    * pending-action path asks this, through `refusalToPick`, before any
    * selection is processed, so a pending action can never run on a finished
-   * game or as another seat's move (#492).
+   * game or as another seat's move.
    *
    * A follow-up counts as offered only to the seat whose action published it
    * (`followUpForSeat`): that is how a chained action that the step does not
@@ -956,39 +912,28 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   /**
    * Why `seat` may not take the next pick of its pending action `actionName`
    * now, or `undefined` when it may. `pending` is the seat's open pending state,
-   * or `undefined` when the pick about to be processed starts the action.
-   * `PendingActionManager` asks this before any pick is processed, then calls `markStalePicks`;
-   * `takePick` calls `notePickTaken` after each pick that leaves the action open.
+   * or `undefined` when the pick about to be processed starts the action. Ask
+   * it before any pick is processed, then call `markStalePicks`; `takePick`
+   * calls `notePickTaken` after each pick that leaves the action open.
    *
    * The flow must await the seat and offer it the action (`refusalToAct`); at
-   * a later pick, the step need only list the action for the seat, since
-   * another seat's move that ends its condition or its choices drops it from
-   * the seat's offer (#1551), and the rules below and its stale picks (#767)
-   * say which of those refuse it. Its `condition` is evaluated as hosts
-   * evaluate it to show the action (with no args), against the game as it
-   * stands (#493):
+   * a later pick, the step need only list the action for the seat. Its
+   * `condition` is evaluated as hosts evaluate it to show the action (with no
+   * args), against the game as it stands:
    *
    * - At the first pick it must hold, as for a whole submission.
-   * - At a later pick (the last one completes the action) the action is
-   *   refused only when the condition held right after the seat's own previous
-   *   pick and does not hold now. Between those two moments nothing of this
-   *   action ran, so something else, another seat's move, took it away. A
-   *   whole action replays at its place in the history after that move, with
-   *   its condition checked first, so letting it complete would record a move
-   *   that is not legal where it is recorded.
+   * - At a later pick the action is refused only when the condition held right
+   *   after the seat's own previous pick and does not hold now: another seat's
+   *   move took it away, and completing it would record a move that is not
+   *   legal where it is recorded.
    * - When the condition already failed right after the seat's own previous
-   *   pick, the pick is not refused: its picks are part of the action, and the condition was
-   *   checked before they ran.
+   *   pick, the pick is not refused: the condition was checked before the
+   *   action's own picks ran.
    *
-   * Limit: once the action's own picks have ended the condition, nothing here
-   * can tell whether another seat's move would also have ended it, because the
-   * game as other seats alone would have left it no longer exists. Until the
-   * condition holds again after one of the action's picks, such an action is
-   * NOT refused even if another seat's move would have taken the condition
-   * away. This is a known gap, not a guarantee that other seats' moves are
-   * always caught. A pending state without `conditionHeld` (a host resuming
-   * from `initialArgs` alone, or one persisted before the field existed) is
-   * treated as the first pick.
+   * Limit: once the action's own picks have ended the condition, another
+   * seat's move that would also have ended it is not caught until the
+   * condition holds again after one of the action's picks. A pending state
+   * without `conditionHeld` is treated as the first pick.
    *
    * A held follow-up is offered by its chain, not its condition, so its
    * condition is not evaluated at all.
@@ -1036,10 +981,9 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
   /**
    * Before `seat`'s next pick of `pending`, mark each of its own picks that was
-   * on offer right after its latest pick and is not now, for
-   * `executePendingAction` to re-check (#767). Only another action can have
-   * taken it in between.
-   * @internal The pick-by-pick state machine's runner half: the session's PendingActionManager is its only caller (#1231).
+   * on offer right after its latest pick and is not now, for the action to
+   * re-check when it runs. Only another action can have taken it in between.
+   * @internal
    */
   markStalePicks(pending: PendingActionState, seat: number): void {
     if (!pending.picksOnOffer) return;
@@ -1075,13 +1019,12 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * A host closing a seat whose deadline passed, on any step, timed or not
-   * (#494: host deadlines always win). When `seat` holds a follow-up and the
-   * step does not offer `seat` the idle action `actionName`, the follow-up is
-   * dropped and the seat's part ends, and the new flow state is returned.
-   * Otherwise returns `undefined`, and the host runs the idle action as the
-   * seat's own action, which, when the step offers it, also drops the seat's
-   * follow-up. The stateless `expireSeat` op is the one caller.
+   * A host closing a seat whose deadline passed, on any step, timed or not:
+   * host deadlines always win. When `seat` holds a follow-up and the step does
+   * not offer `seat` the idle action `actionName`, the follow-up is dropped and
+   * the seat's part ends, and the new flow state is returned. Otherwise
+   * returns `undefined`, and the host runs the idle action as the seat's own
+   * action, which, when the step offers it, also drops the seat's follow-up.
    */
   closeExpiredHeldSeat(seat: number, actionName: string): FlowState | undefined {
     if (!followUpForSeat(this.getFlowState(), seat)) return undefined;
@@ -1119,7 +1062,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   /**
    * The args `seat`'s held follow-up was published with, when it holds one
    * naming `actionName`; otherwise none. They are the engine's: a client never
-   * sends them (#662).
+   * sends them.
    */
   followUpArgsFor(actionName: string, seat: number): Record<string, unknown> {
     const followUp = followUpForSeat(this.getFlowState(), seat);
@@ -1131,19 +1074,17 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * was published with before any client pick: a follow-up runs with those,
    * and a pick they answer is passed over, whatever the client sends for it.
    * Every pending action is started through this.
-   * @internal The pick-by-pick state machine's runner half: the session's PendingActionManager is its only caller (#1231).
+   * @internal
    */
   bindFollowUpArgs(pendingState: PendingActionState, seat: number): void {
     Object.assign(pendingState.collectedArgs, this.followUpArgsFor(pendingState.actionName, seat));
   }
 
   /**
-   * Take one pick of a seat's open pick-by-pick action for
-   * `PendingActionManager`: check it
-   * is the pick the action is at, make it, and say whether the action is now
-   * complete. It does not run the action: the caller does, with
-   * `executeCollectedAction`.
-   * @internal The pick-by-pick state machine's runner half: the session's PendingActionManager is its only caller (#1231).
+   * Take one pick of a seat's open pick-by-pick action: check it is the pick
+   * the action is at, make it, and say whether the action is now complete. It
+   * does not run the action: the caller does, with `executeCollectedAction`.
+   * @internal
    */
   takePick(pendingState: PendingActionState, playerPosition: number, selectionName: string, value: unknown) {
     const action = this.game.getAction(pendingState.actionName);
@@ -1177,17 +1118,9 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
   /**
    * Get a complete snapshot of the game state, including the per-action undo
-   * checkpoints.
-   *
-   * The checkpoint at action count `k` holds the latest authoritative state
-   * observed while `k` actions were recorded. Retained entries stay frozen and
-   * the head is refreshed to the current state on every call: that captures any
-   * trailing pending/selection mutations (e.g. `Piece.putInto`, recorded in
-   * neither command nor action history) that ran AFTER the k-th action but
-   * before the (k+1)-th, so undoing a later turn restores the true turn-start
-   * state, less any pick made since (`ActionCheckpointWindow.openPicks`). Entries ahead of the head are dropped (e.g. after an undo rewinds
-   * the history), and entries older than `checkpoints.max` are dropped from the
-   * front.
+   * checkpoints. The head checkpoint is refreshed first (see
+   * `captureCheckpoint`), so it holds any change made since the latest action,
+   * less any pick made since (`ActionCheckpointWindow.openPicks`).
    */
   getSnapshot(): GameStateSnapshot {
     this.captureCheckpoint();
@@ -1276,27 +1209,10 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * Restore a game from a snapshot — fully STATE-AUTHORITATIVE, NO replay.
-   *
-   * The snapshot already carries the complete authoritative state: the element
-   * tree (`snapshotTree(snapshot)` = `game.toJSON()`), the flow engine state
-   * (`snapshot.flowState`), the element sequence counter (`snapshot.sequence`),
-   * and — since RNG-state capture was added — the seeded RNG position
-   * (`snapshot.randomState`). We reconstruct the game directly from those rather
-   * than replaying action history.
-   *
-   * This deliberately does NOT call `start()` or re-run the
-   * actionHistory through `continueFlow`. The previous replay-based restore was
-   * only ever a way to re-derive the tree, flow position, and RNG advance — all
-   * three of which are now restored authoritatively below. Crucially, replay was
-   * also unsound: selection-step / pending-completed actions are not recorded
-   * in action history, so replaying an incomplete actionHistory
-   * mis-positioned the flow and crashed real games (e.g. a bot sheriff
-   * Day-1 turn: "Player N is not awaiting action"). Restoring state directly
-   * sidesteps that entire class of bug.
-   *
-   * `actionHistory` is still preserved on the runner because the undo op reads
-   * `runner.actionHistory` — it is just no longer replayed here.
+   * Restore a game from a snapshot, state-authoritative: the element tree, flow
+   * state, element sequence counter and seeded RNG position are loaded as
+   * saved, and no action is replayed. `actionHistory` is still kept on the
+   * runner, for undo.
    */
   static fromSnapshot<G extends Game>(
     snapshot: GameStateSnapshot,
@@ -1368,29 +1284,21 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   /**
-   * Restore a runner at a historical action index from an enclosing snapshot's
-   * per-action checkpoints — the SINGLE sanctioned way to restore a checkpoint.
+   * Restore a runner at action `actionIndex` from `snapshot`'s per-action
+   * checkpoints: the one sanctioned way to restore a checkpoint. A checkpoint
+   * is lean, so this fills in the snapshot-wide fields and the action-history
+   * prefix before handing it to `fromSnapshot`.
    *
-   * `actionCheckpoints[k]` is a LEAN `ActionCheckpoint` (element tree, flow
-   * position, sequence, RNG only). Restoring it requires the snapshot-wide
-   * invariants (`gameType`, `seed`, `gameOptions`, `version`) and the
-   * action-history PREFIX — none of which are duplicated per entry. This method
-   * rehydrates them from the enclosing `snapshot` and hands a full, restorable
-   * `GameStateSnapshot` to `fromSnapshot`. Keeping that rehydration here (instead
-   * of at each call site) is what makes the lean checkpoints safe: a lean entry
-   * can never be passed to `fromSnapshot` directly.
+   * The restored runner keeps the checkpoints up to `actionIndex`, so later
+   * undos and rewinds from it still work, and its `actionHistory` is the kept
+   * part of the actions before `actionIndex`.
    *
-   * The restored runner carries the checkpoint prefix `[0..actionIndex]` forward
-   * so subsequent undos/rewinds from it still resolve authoritatively, and its
-   * `actionHistory` is the kept part of the matching prefix `[0..actionIndex)`.
-   *
-   * Returns `null` when no checkpoint exists at `actionIndex`. Callers that
-   * report the failure should ask `describeCheckpointAbsence` why — an entry
-   * dropped by the game's retention policy and an entry that was never captured
-   * are different problems with different fixes.
+   * Returns `null` when no checkpoint exists at `actionIndex`. A caller that
+   * reports it should ask `describeCheckpointAbsence` why: an entry dropped by
+   * the retention policy and one never captured have different fixes.
    *
    * `discardBufferedAnimations` drops the events the checkpoint buffered, so a
-   * game-wide undo redraws the restored state without playing them again (#1855).
+   * game-wide undo redraws the restored state without playing them again.
    */
   static fromCheckpoint<G extends Game>(
     snapshot: GameStateSnapshot,

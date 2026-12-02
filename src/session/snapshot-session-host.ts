@@ -28,8 +28,8 @@ export type { Op, OpResult } from './stateless-ops.js';
 export { StatePushGate, type StatePushGateOptions, type PatchedFrame } from './state-push-gate.js';
 
 /**
- * One seat's push (#1616): its whole `view` the first time the host pushes
- * that seat, and after that a `patch` against the view it last pushed it.
+ * One seat's push: its whole `view` the first time the host pushes that
+ * seat, and after that a `patch` against the view it last pushed it.
  */
 export type SeatPush = { seat: number; view: unknown } | { seat: number; patch: ViewPatch };
 
@@ -44,11 +44,11 @@ const MAX_STALE_BOT_SEARCHES = 3;
 
 /**
  * What a bot run fails with when a bot's search or move was refused other
- * than by the game's rules (#1527), so a platform can tell it from a crash
- * (#1531): `runBotTurns()` rejects with it, or `onBackgroundError` is handed
- * it. Wake the bots again on your own backoff; any other error is a crash.
- * `refusal` is the refused answer, and `seats` the seats searched for, or the
- * one seat whose move was refused.
+ * than by the game's rules, so a platform can tell it from a crash:
+ * `runBotTurns()` rejects with it, or `onBackgroundError` is handed it. Wake
+ * the bots again on your own backoff; any other error is a crash. `refusal`
+ * is the refused answer, and `seats` the seats searched for, or the one seat
+ * whose move was refused.
  */
 export class BotRunRefusedError extends Error {
   readonly refusal: OpFailure;
@@ -120,15 +120,14 @@ function undidSeatOnly(res: OpResult): boolean {
 type MutatingOp = Exclude<ExecutableOp, { type: ReadOnlyOpType | 'hint' | 'heatmapToggle' }>;
 
 /**
- * Who sends each op, enumerated ONCE (#1102). A `host` op is composed only by
- * the session host itself, which runs it through `executeOp` directly, so
- * `handleOp` refuses it from a seat: `start` would begin
- * the game again, `restoreEarlier` replaces the game with the sender's
- * snapshot, and `botSuggest` answers with a bot seat's move, which may be
- * hidden from the sender. `expireSeat` and `convertSeatToBot` are host
- * decisions too, but hosts send them through `handleOp`, and each is refused
- * when it names a seat other than the caller (#738, #950). The `Record` makes
- * every new op choose.
+ * Who sends each op. A `host` op is composed only by the session host itself,
+ * which runs it through `executeOp` directly, so `handleOp` refuses it from a
+ * seat: `start` would begin the game again, `restoreEarlier` replaces the
+ * game with the sender's snapshot, and `botSuggest` answers with a bot seat's
+ * move, which may be hidden from the sender. `expireSeat` and
+ * `convertSeatToBot` are host decisions too, but hosts send them through
+ * `handleOp`, and each is refused when it names a seat other than the caller.
+ * The `Record` makes every new op choose.
  */
 const OP_SENDER = {
   start: 'host',
@@ -162,7 +161,7 @@ const OP_SENDER = {
   demoControl: 'seat',
   convertSeatToBot: 'seat',
 } as const satisfies Record<Op['type'], 'seat' | 'host'>;
-/** The ops a seat may send through `handleOp`, read from {@link OP_SENDER} (#1109). */
+/** The ops a seat may send through `handleOp`, read from {@link OP_SENDER}. */
 export type SeatOpType = { [K in Op['type']]: (typeof OP_SENDER)[K] extends 'seat' ? K : never }[Op['type']];
 /** An op a seat may send through `handleOp`. */
 export type SeatOp = OpOfType<SeatOpType>;
@@ -175,67 +174,64 @@ const AFTER_MOVE_FAILURE =
   'next move, roster change or resume.';
 
 /**
- * The engine's AUTHORITATIVE answer to "whose move is it, and in which turn?",
+ * The engine's authoritative answer to "whose move is it, and in which turn?",
  * carried on every broadcast's `meta`.
  *
- * **A consumer must NEVER reconstruct this from a player view.** Each per-seat
+ * **A consumer must never reconstruct this from a player view.** Each per-seat
  * view carries its own cut of the flow state, holding only that seat's
- * available actions (#778), so `playerViews[0].flowState` is seat 1's view of
- * the turn, not the game's. Read `meta`.
- * Likewise, never derive "who is up" from `flowState.currentPlayer`: it is
- * `undefined` for the entire life of a simultaneous step, which is how a
- * simultaneous game reported "nobody is up" every round forever (BUG-006).
+ * available actions, so `playerViews[0].flowState` is seat 1's view of the
+ * turn, not the game's. Read `meta`. Likewise, never derive "who is up" from
+ * `flowState.currentPlayer`: it is `undefined` for the entire life of a
+ * simultaneous step.
  */
 export interface TurnBoundary {
   /**
-   * The identity of the turn/round this broadcast belongs to.
+   * The identity of the turn or round this broadcast belongs to.
    *
-   * **Compared for EQUALITY only.** It is an identity, not an ordering — two
-   * different keys tell you the round moved, never which came first. A consumer
-   * that needs ordering owns its own monotonic counter (the platform's
-   * `turnSeq`) and advances it when this value changes.
+   * **Compared for equality only.** Two different keys tell you the round
+   * moved, never which came first. A consumer that needs ordering keeps its own
+   * counter and advances it when this value changes.
    *
-   * Equal keys mean the same round, so a re-broadcast (a heatmap toggle, a demo
-   * frame, a reconnect) republishes the key unchanged and must not re-stamp a
-   * round clock or re-notify a seat. Crucially, the same seats are due on BOTH
-   * sides of a real 2-seat simultaneous round boundary, so no comparison of
-   * `dueSeats` can substitute for this.
+   * A re-broadcast (a heatmap toggle, a demo frame, a reconnect) republishes
+   * the key unchanged and must not re-stamp a round clock or re-notify a seat.
+   * The same seats are due on both sides of a 2-seat simultaneous round
+   * boundary, so no comparison of `dueSeats` can substitute for this.
    */
   key: string;
   /**
    * The seats that owe a move right now, in canonical order. Empty in a
-   * finished game — nobody owes a move once it is over.
+   * finished game.
    */
   dueSeats: number[];
   /**
    * Present when the open step is declared `timed: true` on
-   * `actionStep`/`simultaneousActionStep` (#1830). Absent when it is not, and
-   * in a finished game.
+   * `actionStep`/`simultaneousActionStep`. Absent when it is not, and in a
+   * finished game.
    *
    * The step says nothing about how long it stays open: the host times it with
    * the table's time per turn, on its own clock. It is republished unchanged
    * on every broadcast inside the same boundary, so a host arms its deadline
-   * once, when `key` changes -- and closes the step when it elapses by
+   * once, when `key` changes, and closes the step when it elapses by
    * submitting the game's `idleAction` for every seat still due, stamped with
    * the `key` it armed under. It does not take part in `key`.
    */
   timed?: true;
   /**
-   * Seconds of watching the open timed step started with (#1831), as the step
-   * reported when it opened. Absent when it reported none. Resolved once, so it
-   * is republished unchanged inside the same boundary. The host sets the
-   * deadline with `timedStepDeadline`: turn start + min(watch time,
-   * boardsmith.json's `maxWatchSeconds`) + time per turn.
+   * Seconds of watching the open timed step started with, as the step reported
+   * when it opened. Absent when it reported none. Resolved once, so it is
+   * republished unchanged inside the same boundary. The host sets the deadline
+   * with `timedStepDeadline`: turn start + min(watch time, boardsmith.json's
+   * `maxWatchSeconds`) + time per turn.
    */
   watchSeconds?: number;
   /**
    * The host's instant, epoch ms, at which an offer in these views goes out
-   * of date (#1536): an action whose `disabled` rule read
-   * `game.stepOpenFor()` and was told "not yet" answers differently then.
-   * Absent when no offer waits on the step clock, and in a finished game.
+   * of date: an action whose `disabled` rule read `game.stepOpenFor()` and was
+   * told "not yet" answers differently then. Absent when no offer waits on the
+   * step clock, and in a finished game.
    *
-   * Unlike `timed` and `watchSeconds` it can change inside one boundary. A host arms a
-   * timer for it on its own clock, beside the step's deadline, and calls
+   * Unlike `timed` and `watchSeconds` it can change inside one boundary. A host
+   * arms a timer for it on its own clock, beside the step's deadline, and calls
    * {@link SnapshotSessionHost.reoffer} when it comes, which builds the views
    * again at that instant and publishes them with the next `reofferAt`, if
    * any. It does not take part in `key`.
@@ -244,19 +240,19 @@ export interface TurnBoundary {
 }
 
 /**
- * Everything a host needs to come back after its process dies, as ONE value.
+ * Everything a host needs to come back after its process dies, as one value.
  * The `persist` adapter receives it, {@link SnapshotSessionHost.durableState}
  * returns it, and {@link SnapshotSessionHost.restore} requires it: store
  * what you were handed and pass it back whole.
  *
  * `snapshot` holds the game, including its flow state and the winners the game
- * declared (#536). Read those with {@link flowStateOf}, {@link isCompleteOf} and
+ * declared. Read those with {@link flowStateOf}, {@link isCompleteOf} and
  * {@link winnersOf} rather than storing them a second time: a copy kept beside
  * the snapshot can be saved at a different moment and disagree with it.
  *
  * `pendingStates` is each seat's half-finished multi-step selection, keyed by
- * seat number (a string key, because this value crosses JSON). It is part of
- * the durable state rather than UI state: a seat's picks exist only here (#320).
+ * seat number (a string key, because this value crosses JSON). It is durable
+ * state, not UI state: a seat's picks exist only here.
  */
 export interface SnapshotHostState {
   /** The game, or `null` before it has started. */
@@ -304,7 +300,7 @@ const SNAPSHOT_SOURCE = {
 
 /**
  * What became of a game when the rules it runs on were replaced underneath it
- * (`boardsmith dev` reloading a table's rules on a save, #343).
+ * (`boardsmith dev` reloading a table's rules on a save).
  *
  * - `restored`: the saved state fits the new rules and was kept as it was.
  * - `replayed`: the saved position did not fit (`restoreError` says why), so
@@ -385,9 +381,9 @@ export interface PublishMeta {
   isDraw: boolean;
   /**
    * The seats in each finishing place, best first, tied seats sharing a place
-   * (`GameStateSnapshot.places`, #1724): `[]` while the game runs. Absent
-   * before the game starts, and for a snapshot from an engine before r460,
-   * which declared no places.
+   * (`GameStateSnapshot.places`): `[]` while the game runs. Absent before the
+   * game starts, and for a snapshot from an older engine that declared no
+   * places.
    */
   places?: number[][];
   turnBoundary: TurnBoundary;
@@ -408,20 +404,19 @@ export interface SnapshotSessionAdapters {
    */
   record: (views: PublishedViews, meta: PublishMeta) => void;
   /**
-   * PUSH these views: only the seats whose view changed since they were last
+   * Push these views: only the seats whose view changed since they were last
    * pushed (`seat` 0 is the spectators), in seat order, never empty. Send each
    * to every page showing that seat, stamping whatever you stamp per push (a
    * send time) here and not before.
    *
-   * The host compares the views itself (#487), so a plain loop over `changed`
-   * is correct: in a simultaneous step with secret moves, a seat whose view
-   * did not change is not in the list, and is not told that another seat
-   * acted.
+   * The host compares the views itself, so a plain loop over `changed` is
+   * correct: in a simultaneous step with secret moves, a seat whose view did
+   * not change is not in the list, and is not told that another seat acted.
    *
    * After a seat's first push, it is pushed a `patch` against the view it
-   * was last pushed rather than its whole view (#1616). Every view the host
-   * hands out, here and to `record`, carries `rev`, and a patch names the `rev`
-   * it was made against, so a page applies it with `applyViewPatch`
+   * was last pushed rather than its whole view. Every view the host hands out,
+   * here and to `record`, carries `rev`, and a patch names the `rev` it was
+   * made against, so a page applies it with `applyViewPatch`
    * (`boardsmith/view-patch`), which answers `undefined` when the page does not
    * hold that view: serve that page the seat's view of record from `record`.
    */
@@ -433,12 +428,12 @@ export interface SnapshotSessionAdapters {
   teachingDisabled?: boolean;
   /**
    * When true, the debug ops (`DEBUG_OP_TYPES`) run; otherwise `handleOp`
-   * refuses every one of them (#481). Even with debugging on, an op that
-   * reports a seat's view runs only for the seat that asked for it. Read on
-   * every op, so a host whose answer changes mid-game (the dev host, as people
-   * join and leave seats) supplies a getter. The `executeOp`
-   * adapter must pass the same answer to `executeOp`'s `hostOptions.debug`,
-   * which refuses debug ops on its own.
+   * refuses every one of them. Even with debugging on, an op that reports a
+   * seat's view runs only for the seat that asked for it. Read on every op, so
+   * a host whose answer changes mid-game (the dev host, as people join and
+   * leave seats) supplies a getter. The `executeOp` adapter must pass the same
+   * answer to `executeOp`'s `hostOptions.debug`, which refuses debug ops on its
+   * own.
    */
   debug?: boolean;
   /**
@@ -447,21 +442,21 @@ export interface SnapshotSessionAdapters {
    */
   persist?: (state: SnapshotHostState) => void | Promise<void>;
   /**
-   * Called for a failure of the work a move starts and does not wait for
-   * (#698): the bot run it wakes, the bots' moves, and the heatmap refresh
-   * after them. The move itself was made, published and persisted, and its
-   * `handleOp` has answered; the host has logged the failure, and the bots are
-   * asked again on the next wake. `error` is what was thrown, usually by
-   * `executeOp`: tell the players in your own words, never with its stack.
-   * A bot's search or move refused other than by the game's rules fails the
-   * run too, with a {@link BotRunRefusedError} (#1531): wake the bots again
+   * Called for a failure of the work a move starts and does not wait for: the
+   * bot run it wakes, the bots' moves, and the heatmap refresh after them. The
+   * move itself was made, published and persisted, and its `handleOp` has
+   * answered; the host has logged the failure, and the bots are asked again on
+   * the next wake. `error` is what was thrown, usually by `executeOp`: tell the
+   * players in your own words, never with its stack. A bot's search or move
+   * refused other than by the game's rules fails the run too, with a
+   * {@link BotRunRefusedError}: wake the bots again
    * ({@link SnapshotSessionHost.runBotTurns}), paced as you choose, or a table
-   * whose humans are done waits forever (#1527). Any other error is a crash.
+   * whose humans are done waits forever. Any other error is a crash.
    *
-   * EACH FAILURE GOES ONE WAY. A bot run that any caller of
+   * Each failure goes one way. A bot run that any caller of
    * {@link SnapshotSessionHost.runBotTurns} joined (directly, or through
    * `convertSeatToBot`, which awaits it) rejects that caller's promise and is
-   * NOT handed here, however many moves also joined it. A run only moves
+   * not handed here, however many moves also joined it. A run only moves
    * joined is handed here, once. A heatmap refresh failure always comes here,
    * once per refresh. So a platform that reports what `runBotTurns` rejects
    * with and what arrives here reports every failure exactly once.
@@ -470,9 +465,9 @@ export interface SnapshotSessionAdapters {
   onBackgroundError?: (error: unknown) => void;
   /**
    * How the host holds the work this session starts itself while the rules it
-   * runs on are being replaced (#388). Each demo move goes through it, and a
-   * chain of bot moves stops between moves while a reload is pending and
-   * carries on once it has settled. Without one, that work runs as it comes due.
+   * runs on are being replaced. Each demo move goes through it, and a chain of
+   * bot moves stops between moves while a reload is pending and carries on
+   * once it has settled. Without one, that work runs as it comes due.
    */
   hostWork?: HostWorkGate;
 }
@@ -551,9 +546,8 @@ export class SnapshotSessionHost {
   private disposed = false;
 
   /**
-   * Tear down this session: abort the fire-and-forget demo loop (clearing its
-   * pending timer per the CLAUDE.md no-leaked-timers rule) and latch `disposed`
-   * so no further state is broadcast from this dead game (F-12).
+   * Tear down this session: stop the demo loop and clear its pending timer,
+   * and never broadcast state from this game again.
    */
   dispose(): void {
     this.disposed = true;
@@ -639,8 +633,8 @@ export class SnapshotSessionHost {
    * changes whether a bot plays here (`hasBotPlayers` in every view), the host
    * publishes at once with cause `roster`: left for the next move to carry,
    * the change would reach a seat whose view nothing else changed exactly when
-   * another seat moved in secret (#487). Before the game starts there is
-   * nothing to republish; `start()` publishes with this roster.
+   * another seat moved in secret. Before the game starts there is nothing to
+   * republish; `start()` publishes with this roster.
    *
    * It does not wake the bot pump: send `convertSeatToBot` for that.
    */
@@ -722,19 +716,19 @@ export class SnapshotSessionHost {
   /**
    * Build a host from persisted state after its process died (a Durable Object
    * eviction, a worker restart), and publish it once with cause `restore`.
-   * Takes the {@link SnapshotHostState} WHOLE:
+   * Takes the {@link SnapshotHostState} whole:
    *
-   * - `snapshot` must carry its flow state and its winners. Without the flow
-   *   state the host would answer "who owes a move?" with the empty set and
-   *   broadcast that as the truth; without the winners a finished game would be
-   *   published with no outcome (#490).
+   * - `snapshot` must carry its flow state and its winners, or this throws.
+   *   Without the flow state the host would answer "who owes a move?" with the
+   *   empty set; without the winners a finished game would be published with
+   *   no outcome.
    * - `pendingStates` is each seat's in-progress selection, captured with that
-   *   snapshot. Without it a player who paused mid-action loses their picks (#320).
+   *   snapshot. Without it a player who paused mid-action loses their picks.
    *
    * The views given ({@link HostRestore.playerViews}) are taken as what every
    * page already shows, so the publish pushes only what differs from them (a
    * seat that passed between a person and the bot while the host slept), and
-   * nothing when nothing does (#487).
+   * nothing when nothing does.
    */
   static restore(adapters: SnapshotSessionAdapters, state: HostRestore): SnapshotSessionHost {
     const host = new SnapshotSessionHost(adapters);
@@ -874,8 +868,8 @@ export class SnapshotSessionHost {
   /**
    * Replace the game with `snapshot`, an earlier or arranged position of this
    * game, as a restore every seat sees, and wake the bots when it is a bot
-   * seat's turn. Host-only: `handleOp` refuses `restoreEarlier` from a seat
-   * (#1102). Resolves once published; the bots' replies follow ({@link settled}).
+   * seat's turn. Host-only: `handleOp` refuses `restoreEarlier` from a seat.
+   * Resolves once published; the bots' replies follow ({@link settled}).
    */
   async restoreEarlier(snapshot: GameStateSnapshot): Promise<OpResultFor<'restoreEarlier'>> {
     return (await this.applyMutatingOp(null, { type: 'restoreEarlier', snapshot })) as OpResultFor<'restoreEarlier'>;
@@ -883,13 +877,13 @@ export class SnapshotSessionHost {
 
   /**
    * Build every view again at the host's instant and publish it, with no move
-   * made (#1536). Call it when the instant the last publish named as
+   * made. Call it when the instant the last publish named as
    * `turnBoundary.reofferAt` has come: an action greyed by the step clock is
    * offered then. Each seat's offered actions are worked out again too, so an
    * action left with no enabled choice is no longer offered, and a step that
-   * leaves nobody anything to take ends as it would after a move (#1545). It
-   * publishes with cause `republish` (`change` when the step ended), pushes only the views
-   * that changed, and persists the snapshot, which carries the next
+   * leaves nobody anything to take ends as it would after a move. It publishes
+   * with cause `republish` (`change` when the step ended), pushes only the
+   * views that changed, and persists the snapshot, which carries the next
    * `reofferAt`. Host-only: `handleOp` refuses `reoffer` from a seat.
    */
   async reoffer(): Promise<OpResultFor<'reoffer'>> {
@@ -898,9 +892,9 @@ export class SnapshotSessionHost {
 
   /**
    * Run `op` for `seat` and answer with that op's own result. Read-only ops
-   * (a choices query, the read-only debug ops) do NOT mutate or broadcast.
-   * State-mutating ops broadcast and persist the new state, THEN resolve,
-   * without waiting for the bot run they wake ({@link settled}, #698).
+   * (a choices query, the read-only debug ops) do not mutate or broadcast.
+   * State-mutating ops broadcast and persist the new state, then resolve,
+   * without waiting for the bot run they wake ({@link settled}).
    */
   async handleOp<T extends SeatOpType>(seat: number, op: OpOfType<T>): Promise<OpResultFor<T>> {
     return (await this.handle(seat, op)) as OpResultFor<T>;
@@ -1068,9 +1062,9 @@ export class SnapshotSessionHost {
    * failure of that work goes to `onBackgroundError`, or to the callers of
    * {@link runBotTurns} that joined the failed run (see `onBackgroundError`).
    *
-   * `handleOp` answers as soon as its own op is made (#698), so a host that
-   * must keep a request or process alive until the bots have moved awaits
-   * this, and so does code that reads the table after the bots' replies.
+   * `handleOp` answers as soon as its own op is made, so a host that must keep
+   * a request or process alive until the bots have moved awaits this, and so
+   * does code that reads the table after the bots' replies.
    */
   async settled(): Promise<void> {
     while (this.backgroundWork.size > 0) await Promise.all(this.backgroundWork);
@@ -1185,11 +1179,11 @@ export class SnapshotSessionHost {
   }
 
   /**
-   * ADOPT THIS GAME AS RE-DERIVED UNDER RULES THAT CHANGED BENEATH IT (#343).
+   * Adopt this game as re-derived under rules that changed beneath it.
    *
    * `boardsmith dev` swaps the rules its `executeOp` runs when an author saves,
    * and `carry` re-derives the current snapshot under them (see `RulesReload`).
-   * It runs ON THE OP CHAIN, like every mutation: an op already in flight
+   * It runs on the op chain, like every mutation: an op already in flight
    * finishes on the old rules first, and nothing reads the snapshot between
    * `carry` and the broadcast of what it produced. A bot search under way on
    * the old rules is stale once this lands, and searches again on the new ones,
@@ -1198,12 +1192,10 @@ export class SnapshotSessionHost {
    *
    * What goes with the old rules:
    * - transient teaching state (a hint or a heatmap was computed by them);
-   * - on a REPLAY, every seat's half-finished selection too. It was made against
+   * - on a replay, every seat's half-finished selection too. It was made against
    *   a game tree the replay has just rebuilt, exactly as on an undo. A plain
    *   restore keeps them: the tree they point into is the one that was saved.
-   *
-   * - the positions a running demo could step back to: the old rules made them
-   *   (#388).
+   * - the positions a running demo could step back to: the old rules made them.
    *
    * A `failed` carry leaves the game as it was, and the caller reports it. A
    * running demo stops, since the game cannot go on under these rules.
@@ -1278,27 +1270,27 @@ export class SnapshotSessionHost {
    * joins that run and makes it look once more before it stops, so a wake is
    * never lost and two runs never overlap.
    *
-   * A bot's search (`botSuggest`, which changes nothing) runs OUTSIDE the
+   * A bot's search (`botSuggest`, which changes nothing) runs outside the
    * one-at-a-time section, against the snapshot the game stands on when the
    * search starts, so a human's move, undo or seat close is made and published
-   * while a bot thinks, not after it (#635). The `handleOp` call that made it
-   * resolves then too, without waiting for the bot run it wakes (#698). The
-   * move the bot found is made inside the section, as an ordinary `action` for
-   * its seat, only if the game still stands on that snapshot. Otherwise it is
+   * while a bot thinks, not after it. The `handleOp` call that made it
+   * resolves then too, without waiting for the bot run it wakes. The move the
+   * bot found is made inside the section, as an ordinary `action` for its
+   * seat, only if the game still stands on that snapshot. Otherwise it is
    * stale: it is never made, and the bot searches again from where the game is
    * now. After {@link MAX_STALE_BOT_SEARCHES} stale searches in a row, the
    * bot's move is made on the table as it stands, until the bot has moved: it
    * is submitted like a player's, with the boundary key of the snapshot it was
-   * chosen on, and the game decides whether it is still legal (#700). A
-   * refusal for the move (no longer legal, or its round closed) makes it stale
-   * too, and holds no seat back. So a table that keeps changing still sees the
-   * bot move, and no op ever waits for a search, only for the bot's move
-   * itself to be made.
+   * chosen on, and the game decides whether it is still legal. A refusal for
+   * the move (no longer legal, or its round closed) makes it stale too, and
+   * holds no seat back. So a table that keeps changing still sees the bot
+   * move, and no op ever waits for a search, only for the bot's move itself to
+   * be made.
    *
    * A run that fails rejects every call that joined it, and is then not handed
-   * to `onBackgroundError` (#698): each failure goes one way. A bot's search or
-   * move refused other than by the game's rules fails the run (#1527) with a
-   * {@link BotRunRefusedError}, so it can be told from a crash (#1531).
+   * to `onBackgroundError`: each failure goes one way. A bot's search or move
+   * refused other than by the game's rules fails the run with a
+   * {@link BotRunRefusedError}, so it can be told from a crash.
    */
   runBotTurns(): Promise<void> {
     const run = this.wakeBots();

@@ -56,7 +56,7 @@ export function digest(text: string): string {
 
 /**
  * Where a seat view carries its animation events. A host holds back a view
- * whose only change is a buffer another seat's action emptied (#487), so a
+ * whose only change is a buffer another seat's action emptied, so a
  * page may hold that view or the one before it: `rev` leaves the events out,
  * and every patch states them whole ({@link diffPushedView}).
  */

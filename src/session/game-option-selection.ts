@@ -329,10 +329,10 @@ function choosable(
 
 /**
  * Read `boardsmith.json`'s `gameOptions` list, the one place a game declares
- * its options (#701), into the declarations keyed by option id that the
- * selections take. Every field but `id` is the option's declaration. Throws,
- * naming the entry, for a list that is not one, an entry with no `id`, an id
- * declared twice, a `designerOnly` that is not `true`, and anything
+ * its options, into the declarations keyed by option id that the selections
+ * take. Every field but `id` is the option's declaration. Throws, naming the
+ * entry, for a list that is not one, an entry with no `id`, an id declared
+ * twice, a `designerOnly` that is not `true`, and anything
  * {@link assertDeclarableGameOptions} refuses. An absent list declares nothing.
  */
 export function parseGameOptionList(list: unknown): Record<string, GameOptionDefinition> {

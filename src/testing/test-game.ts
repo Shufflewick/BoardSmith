@@ -44,7 +44,7 @@ export interface TestGameOptions {
   checkpoints?: CheckpointPolicy;
   /**
    * The host's instant, epoch ms, the game starts at, for a game whose rules
-   * read `game.stepOpenFor()` (#1532): its opening step opens then. Stamp
+   * read `game.stepOpenFor()`: its opening step opens then. Stamp
    * later moves with `testGame.runner.setNow(ms)`.
    */
   now?: number;
@@ -181,13 +181,7 @@ export class TestGame<G extends Game = Game> {
     this.seed = seed;
   }
 
-  /**
-   * Create a new test game instance.
-   *
-   * @param GameClass - The game class constructor
-   * @param options - Configuration options for the test game
-   * @returns A new TestGame instance
-   */
+  /** Create a new test game instance. */
   static create<G extends Game>(
     GameClass: new (options: GameOptions) => G,
     options: TestGameOptions
@@ -232,59 +226,39 @@ export class TestGame<G extends Game = Game> {
     return testGame;
   }
 
-  /**
-   * Start the game flow.
-   *
-   * @returns The initial flow state
-   */
+  /** Start the game flow and return its initial state. */
   start(): FlowState {
     return this.runner.start();
   }
 
-  /**
-   * Get the current flow state.
-   *
-   * @returns The current flow state, or undefined if not started
-   */
+  /** Get the current flow state, or undefined if the game has not started. */
   getFlowState(): FlowState | undefined {
     return this.runner.getFlowState();
   }
 
   /**
    * Get a structured, human- and machine-readable description of the current
-   * flow position (phase, step, path, awaiting seat) — the same
-   * {@link FlowDebugInfo} the engine itself produces via `Game.getFlowDebugInfo()`.
+   * flow position (phase, step, path, awaiting seat), the same
+   * {@link FlowDebugInfo} `Game.getFlowDebugInfo()` produces.
    *
-   * @returns The current flow debug info. Never throws, never returns `undefined` —
-   *   when there is no active flow, `describe()` reports that explicitly.
+   * Never throws and never returns `undefined`: when there is no active flow,
+   * `describe()` says so.
    */
   getFlowDebugInfo(): FlowDebugInfo {
     return this.game.getFlowDebugInfo();
   }
 
-  /**
-   * Check if the game is complete.
-   *
-   * @returns True if the game has ended
-   */
+  /** Check if the game has ended. */
   isComplete(): boolean {
     return this.runner.isComplete();
   }
 
-  /**
-   * Check if the game is awaiting player input.
-   *
-   * @returns True if the game is waiting for a player to act
-   */
+  /** Check if the game is waiting for a player to act. */
   isAwaitingInput(): boolean {
     return this.game.isAwaitingInput();
   }
 
-  /**
-   * Get the current player who should act.
-   *
-   * @returns The current player, or undefined if no player is active
-   */
+  /** Get the current player who should act, or undefined if no player is active. */
   getCurrentPlayer(): Player | undefined {
     const flowState = this.getFlowState();
     if (flowState?.currentPlayer !== undefined) {
@@ -293,20 +267,14 @@ export class TestGame<G extends Game = Game> {
     return undefined;
   }
 
-  /**
-   * Get all players in the game.
-   *
-   * @returns Array of all players
-   */
+  /** Get all players in the game. */
   getPlayers(): Player[] {
     return [...this.game.all(Player)];
   }
 
   /**
-   * Get a player by position.
+   * Get a player by position (1-indexed).
    *
-   * @param position - The player position (1-indexed)
-   * @returns The player at the given position
    * @throws Error if player position is invalid
    */
   getPlayer(position: number): Player {
@@ -318,18 +286,14 @@ export class TestGame<G extends Game = Game> {
   }
 
   /**
-   * Perform an action as a player, never throwing — returns the raw
+   * Perform an action as a player, never throwing: returns the raw
    * {@link ActionExecutionResult} even on failure.
    *
-   * Escape hatch for tests that deliberately exercise the failure path
-   * (e.g. `assertActionFails`, harness loops that treat failure as a normal
-   * control-flow branch). For everything else, prefer {@link TestGame.doAction},
-   * which throws loudly on failure with an actionable trace.
+   * For tests that deliberately exercise the failure path. For everything
+   * else, prefer {@link TestGame.doAction}, which throws on failure with an
+   * actionable trace.
    *
-   * @param playerSeat - The player seat performing the action (1-indexed)
-   * @param actionName - The name of the action to perform
-   * @param args - Arguments for the action
-   * @returns The result of the action execution — never throws
+   * @param playerSeat - 1-indexed
    *
    * @example
    * ```typescript
@@ -348,21 +312,13 @@ export class TestGame<G extends Game = Game> {
   }
 
   /**
-   * Perform an action as a player — THROWS an {@link ActionExecutionError}
+   * Perform an action as a player. THROWS an {@link ActionExecutionError}
    * when the action fails, naming the action and seat and including the
-   * `debugActionAvailability` trace so the failure is immediately actionable.
+   * `debugActionAvailability` trace and `testGame.seed`, so a setup move that
+   * fails is caught where it happens. For tests that deliberately exercise
+   * the failure path, use {@link TestGame.tryAction} instead.
    *
-   * A silently-failing setup move should fail loudly at its origin, not
-   * surface later as a confusing downstream assertion failure — this is
-   * the default for that reason. For tests that deliberately exercise the
-   * failure path, use {@link TestGame.tryAction} instead.
-   *
-   * The thrown message includes `testGame.seed` so a failing run is one
-   * copy-paste from a deterministic repro.
-   *
-   * @param playerSeat - The player seat performing the action (1-indexed)
-   * @param actionName - The name of the action to perform
-   * @param args - Arguments for the action
+   * @param playerSeat - 1-indexed
    * @throws {ActionExecutionError} When the action fails
    *
    * @example
@@ -401,11 +357,7 @@ export class TestGame<G extends Game = Game> {
     throw new ActionExecutionError(message, actionName, playerSeat, args, result);
   }
 
-  /**
-   * Get the winners of the game.
-   *
-   * @returns Array of winning players (empty if game not complete)
-   */
+  /** Get the winners of the game: empty if the game is not complete. */
   getWinners(): Player[] {
     return this.runner.getWinners();
   }
@@ -414,33 +366,25 @@ export class TestGame<G extends Game = Game> {
    * Get the history of all actions performed: under a game's
    * `checkpoints: { actionHistory: 'undo' }`, only the kept ones, which start
    * at action `runner.actionHistoryBase`.
-   *
-   * @returns Array of action history entries
    */
   getActionHistory() {
     return [...this.runner.actionHistory];
   }
 
-  /**
-   * Get a snapshot of the current game state.
-   *
-   * @returns A serializable snapshot of the game
-   */
+  /** Get a serializable snapshot of the current game state. */
   getSnapshot() {
     return this.runner.getSnapshot();
   }
 
   /**
    * Create an {@link ActionBuilder} for driving a multi-step / dependent-selection
-   * action ergonomically.
+   * action.
    *
    * The builder exposes only enabled choices via `getChoices()`, accumulates
-   * selection values via `select()`, and executes the action via `execute()` —
+   * selection values via `select()`, and executes the action via `execute()`,
    * throwing a descriptive error on failure.
    *
-   * @param actionName - The registered action to build args for
-   * @param seat - The player seat performing the action (1-indexed)
-   * @returns A new ActionBuilder bound to this game, the action, and the seat
+   * @param seat - 1-indexed
    *
    * @example
    * ```typescript
@@ -459,13 +403,13 @@ export class TestGame<G extends Game = Game> {
    * Get the perspective-correct observable game state for a player.
    *
    * This is the primary API for reading game state in tests. The returned
-   * {@link PlayerStateView} is filtered through the Phase 117 perspective view
-   * so hidden information (opponent hands, face-down decks, etc.) is
-   * automatically excluded — identical to what the production UI receives.
+   * {@link PlayerStateView} is filtered for the seat, so hidden information
+   * (opponent hands, face-down decks, etc.) is excluded, exactly as the
+   * production UI receives it.
    *
    * **Two correct read patterns:**
    *
-   * **Pattern 1 — observable state (use this for flow/action assertions):**
+   * **Pattern 1: observable state (use this for flow/action assertions):**
    * ```typescript
    * const view = testGame.getPlayerView(1);  // PlayerStateView — IDE shows the type
    * view.flowState?.availableActions;         // what actions are available
@@ -473,18 +417,17 @@ export class TestGame<G extends Game = Game> {
    * view.phase;                               // current game phase name
    * ```
    *
-   * **Pattern 2 — typed per-game custom properties (use this for domain state):**
+   * **Pattern 2: typed per-game custom properties (use this for domain state):**
    * ```typescript
    * testGame.game.score;          // typed as your Game subclass property
    * testGame.game.deckSize;       // no JSON parsing, full IDE autocomplete
    * ```
    *
-   * **What NOT to do:** Do not parse `view.state` JSON to read game-specific
-   * properties — `view.state` is an `ElementJSON` tree intended for the UI
-   * renderer, not for domain assertions. Use `testGame.game.<prop>` instead.
+   * Do not parse `view.state` JSON to read game-specific properties:
+   * `view.state` is an `ElementJSON` tree for the UI renderer, not for domain
+   * assertions. Use `testGame.game.<prop>` instead.
    *
-   * @param playerSeat - The player whose view to get (1-indexed)
-   * @returns The game state as visible to that player, with hidden info excluded
+   * @param playerSeat - 1-indexed
    */
   getPlayerView(playerSeat: number): PlayerStateView {
     const view = this.runner.getPlayerView(playerSeat);
@@ -493,18 +436,11 @@ export class TestGame<G extends Game = Game> {
   }
 
   /**
-   * EVERY ELEMENT THIS GAME HOLDS, UNREDACTED.
+   * Every element this game holds, unredacted: the full `toJSON()` of the
+   * game, every element in its tree and every element in its pile.
    *
-   * The other half of `boardsmith/testing`'s hidden-information contract
-   * (`HiddenInfoSubject` in `dom-leak.ts`): the gate diffs what the game HOLDS
-   * against what a seat is SENT, and this is the first of the two. A table's
-   * whole tree is resident, so it is simply read off the live game -- the
-   * world-side answer reads a store instead, which is the only difference
-   * between the two subjects.
-   *
-   * Nothing here names an identity field. It is the full `toJSON()` of every
-   * element, and what counts as identity is decided by the gate. The pile sits
-   * outside the tree, so its elements are added on their own (#1063).
+   * The hidden-information gate (`assertNoHiddenInfoLeak`) diffs this against
+   * what a seat is sent.
    */
   unredactedElements(): readonly ElementJSON[] {
     const { game } = this;
@@ -513,24 +449,16 @@ export class TestGame<G extends Game = Game> {
 
   /**
    * Get a seat's full action space with disabled choices AND their reasons
-   * included — one call instead of `game.getSelectionChoices()` per selection.
+   * included, in one call instead of `game.getSelectionChoices()` per selection.
+   * A disabled choice surfaced here still cannot be submitted through gameplay.
    *
-   * Reuses the existing engine machinery: {@link Game.getActionSpace} for the
-   * legal action/selection set and {@link Game.getSelectionChoices} (which
-   * already computes {@link AnnotatedChoice}`.disabled` — v2.8) for each
-   * selection's choices. No parallel disabled-choice evaluator is introduced,
-   * and the gameplay pick path (`pick-handler.ts`) is untouched — a disabled
-   * choice surfaced here still cannot be submitted through gameplay.
-   *
-   * Note: choices are fetched with no upstream args, so a selection whose
+   * Choices are fetched with no upstream args, so a selection whose
    * choices depend on an earlier selection (`dependsOn`/`filterBy`) reflects
    * the pre-selection (typically empty or unfiltered) choice set. Use
    * {@link ActionBuilder} to inspect choices after an earlier selection is made.
    *
-   * @param seat - The player seat to inspect (1-indexed)
-   * @returns The action space for the seat, each selection carrying its full
-   *   choice list (enabled and disabled, each disabled choice with its reason).
-   *   Returns `{ actions: [] }` for an out-of-range seat (no throw).
+   * @param seat - 1-indexed
+   * @returns `{ actions: [] }` for an out-of-range seat (no throw).
    */
   getActionSpaceWithChoices(seat: number): ActionSpaceWithChoicesView {
     const player = this.game.getPlayer(seat);
@@ -555,10 +483,6 @@ export class TestGame<G extends Game = Game> {
  * Create a test game with the given configuration.
  *
  * Convenience function that wraps {@link TestGame.create}.
- *
- * @param GameClass - The game class constructor
- * @param options - Configuration options for the test game
- * @returns A new TestGame instance
  *
  * @example
  * ```typescript

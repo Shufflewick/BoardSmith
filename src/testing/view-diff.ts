@@ -7,15 +7,12 @@ import { TestWorld } from './test-world.js';
 import { assertViewFixtureShape } from './view-fixture.js';
 
 /**
- * The two fields the view-pair overload actually reads: whose view it is, and
- * the payload to walk.
+ * The two fields the view-pair overload reads: whose view it is, and the
+ * payload to walk.
  *
- * Narrower than `PlayerStateView` on purpose. A caller holding a game rather
- * than a `TestGame` builds the pair itself -- `{ player, state:
- * game.toJSONForPlayer(seat) }` -- and demanding `messages`, `phase` and the
- * rest made that caller fabricate fields this function never opens
- * (ShufflewickPub #260). A real `PlayerStateView` is still accepted, which is
- * what the atomic overload passes.
+ * A caller holding a game rather than a `TestGame` builds the pair itself,
+ * `{ player, state: game.toJSONForPlayer(seat) }`. A full `PlayerStateView`
+ * is also accepted.
  */
 export interface DiffableView {
   /** The seat this view was built for; named in the diff's own description. */
@@ -24,12 +21,7 @@ export interface DiffableView {
   state: ElementJSON;
 }
 
-/**
- * Result of {@link diffPlayerViews}.
- *
- * Data fields first, `describe()` last — mirrors the `FlowDebugInfo`
- * convention (src/engine/flow/types.ts) rather than a class.
- */
+/** Result of {@link diffPlayerViews}. */
 export interface ViewDiffResult {
   /** Readable paths of elements visible in seat A's view but not seat B's. */
   onlyInA: string[];
@@ -161,24 +153,16 @@ function pairChildren(
 }
 
 /**
- * Diff two seats' final per-seat game views, reporting which elements only
- * one seat can see and which shared elements disagree on attribute values.
+ * Diff two seats' final per-seat views: which elements only one seat can see, and which shared
+ * elements disagree on attribute values.
  *
- * Operates on `PlayerStateView.state` (`game.toJSONForPlayer(seat)`, AFTER
- * any `GameClass.playerView` post-transform) — the exact bytes each seat's
- * client receives. Use this to verify hidden information stays hidden: two
- * views of the same game should show no unexpected `onlyIn`/`attributeDiffs`
- * entries for content that is supposed to be shared, and identical-count
- * hidden zones should never appear as spurious noise.
+ * Walks `state` as each seat's client receives it (`game.toJSONForPlayer(seat)`, after any `static
+ * playerView` hook). Use it to check hidden information stays hidden.
  *
- * WARNING (WR-02): a diff is only meaningful for two views of the SAME
- * game-state instant. If `viewA`/`viewB` are captured at different points (e.g.
- * one before and one after a card draw, with other mutating code running in
- * between), ordinary state progression is reported as differences between the
- * seats — an element drawn in between is genuinely in one frame and not the
- * other, and nothing here can tell that apart from a seat that cannot see it.
- * Prefer the `(subject, seatA, seatB)` overloads below, which capture both
- * views back-to-back with no gap for intervening mutation.
+ * The diff is only meaningful for two views of the same game-state instant. Views captured at
+ * different points (one before and one after a card draw) report ordinary state changes as
+ * differences between the seats. Prefer the `(subject, seatA, seatB)` overloads, which capture both
+ * views back-to-back.
  *
  * @example
  * ```typescript
@@ -190,12 +174,10 @@ function pairChildren(
  */
 export function diffPlayerViews(viewA: DiffableView, viewB: DiffableView): ViewDiffResult;
 /**
- * A WORLD'S TWO SEATS (#267), captured the way a world host sends them.
+ * Diff a world's two seats, captured the way a world host sends them.
  *
- * Asynchronous because a world's frame is a read of its store: `viewsFor`
- * settles the bundle's own `world.view` declaration and hydrates what it names
- * before it can answer. Both frames are still captured back-to-back inside this
- * call, so the atomic-capture guarantee the table overload gives holds here too.
+ * Asynchronous because a world's frame is a read of its store. Both frames are still captured
+ * back-to-back inside this call.
  *
  * @example
  * ```typescript
@@ -209,9 +191,8 @@ export function diffPlayerViews(
   seatB: number,
 ): Promise<ViewDiffResult>;
 /**
- * Atomic overload (WR-02): captures both seats' views back-to-back from
- * `testGame` in the SAME call, eliminating the caller footgun of diffing
- * views taken at different points in game state.
+ * Capture both seats' views from `testGame` back-to-back in one call and diff them, so no state
+ * change can fall between the two captures.
  *
  * @example
  * ```typescript
