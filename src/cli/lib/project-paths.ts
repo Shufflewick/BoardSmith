@@ -252,7 +252,7 @@ const DESIGN_FILES: readonly string[] = [
 ];
 
 /** True when a doc-written path names something `design/` owns rather than the project root. */
-export function isDesignArtifact(path: string): boolean {
+function isDesignArtifact(path: string): boolean {
   const normalized = path.replace(/\\/g, '/');
   if ([RULEBOOK_DIR, CHUNKS_DIR, RUN_LOG_DIR].some((dir) => normalized.startsWith(`${dir}/`))) return true;
   return DESIGN_FILES.includes(normalized);

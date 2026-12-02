@@ -18,9 +18,6 @@
   ],
   "unused_exports": [
     "src/cli/commands/dev.ts:parseSeedFile",
-    "src/cli/commands/ingest-archive.ts:PRESENTATION_LEXICON",
-    "src/cli/lib/config.ts:readGlobalConfig",
-    "src/cli/lib/config.ts:writeGlobalConfig",
     "src/cli/lib/project-scaffold.ts:generateIndexHtml",
     "src/contract/fingerprint.ts:canonicalize",
     "src/contract/fingerprint.ts:computeSurfaceHash",

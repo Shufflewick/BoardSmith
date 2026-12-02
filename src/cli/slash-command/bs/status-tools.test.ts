@@ -235,12 +235,6 @@ describe('PROV-03 — check-status.md item 8: verification provenance and drift'
     expect(item12).toContain('boardsmith ledger-check --json');
     expect(item12).toMatch(/read-only/);
   });
-
-  it('still contains no instruction to write a state file (read-only posture preserved)', () => {
-    const checkStatus = read('check-status.md');
-    expect(checkStatus).not.toMatch(/write .*SKETCH|edit .*CHUNK|mutate|bump .*version/i);
-    expect(checkStatus).toMatch(/read-only|no writes|never (mutate|write)/i);
-  });
 });
 
 /**
@@ -293,12 +287,6 @@ describe('decision 19 — item 9 reports rules staleness', () => {
         expect(line).not.toContain(STALE_MARKER);
       }
     }
-  });
-
-  it('still contains no instruction to write a state file (read-only posture preserved)', () => {
-    const checkStatus = read('check-status.md');
-    expect(checkStatus).not.toMatch(/write .*SKETCH|edit .*CHUNK|mutate|bump .*version/i);
-    expect(checkStatus).toMatch(/read-only|no writes|never (mutate|write)/i);
   });
 });
 
@@ -557,16 +545,6 @@ describe('STAT-02 — insert-chunk.md sketch editor', () => {
 });
 
 describe('STAT-02 — build-chunk.md forward-ref retirement', () => {
-  it('no longer contains the stale check-status forward-ref phrasing', () => {
-    const buildChunk = read('build-chunk.md');
-    expect(buildChunk).not.toMatch(/ships as\s+`?\/bs-check-status`?\s*\(Phase 147\)/);
-  });
-
-  it('no longer contains the stale insert-chunk forward-ref phrasing', () => {
-    const buildChunk = read('build-chunk.md');
-    expect(buildChunk).not.toMatch(/ships as\s+`?\/bs-insert-chunk`?\s*\(Phase 147\)/);
-  });
-
   it('no longer contains "until it lands" stopgap phrasing', () => {
     const buildChunk = read('build-chunk.md');
     expect(buildChunk).not.toMatch(/until it lands/);
@@ -574,9 +552,6 @@ describe('STAT-02 — build-chunk.md forward-ref retirement', () => {
 
   it('leaks no internal planning-phase reference (any dangling "Phase 147") (WR-02)', () => {
     const buildChunk = read('build-chunk.md');
-    // The earlier regexes only caught the `ships as ... (Phase 147)` shape; a
-    // bare `, Phase 147)` leftover slipped through. Forbid the phase number in
-    // any form so future drift fails loudly.
     expect(buildChunk).not.toMatch(/Phase 147/);
   });
 

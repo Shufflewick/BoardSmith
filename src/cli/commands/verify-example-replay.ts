@@ -116,7 +116,7 @@ function isExampleReplayProvenance(value: string): value is ExampleReplayProvena
 // EXAMPLE_REPLAY_LEDGER_BEGIN / END — the ledger's own fence markers (CR-04)
 // -------------------------------------------------------------------------------------------
 
-export const EXAMPLE_REPLAY_LEDGER_BEGIN = '<!-- boardsmith:example-replay-verdicts:begin -->';
+const EXAMPLE_REPLAY_LEDGER_BEGIN = '<!-- boardsmith:example-replay-verdicts:begin -->';
 export const EXAMPLE_REPLAY_LEDGER_END = '<!-- boardsmith:example-replay-verdicts:end -->';
 
 // -------------------------------------------------------------------------------------------

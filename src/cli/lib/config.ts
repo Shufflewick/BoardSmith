@@ -20,7 +20,7 @@ interface GlobalConfig {
   apiKeys?: Partial<Record<PlatformTarget, string>>;
 }
 
-export function readGlobalConfig(): GlobalConfig {
+function readGlobalConfig(): GlobalConfig {
   const file = configFile();
   if (!existsSync(file)) return {};
   const text = readFileSync(file, 'utf-8');
@@ -33,7 +33,7 @@ export function readGlobalConfig(): GlobalConfig {
   }
 }
 
-export function writeGlobalConfig(config: GlobalConfig): void {
+function writeGlobalConfig(config: GlobalConfig): void {
   // Owner-only: the file holds publish API keys.
   mkdirSync(configDir(), { recursive: true, mode: 0o700 });
   const file = configFile();

@@ -276,7 +276,7 @@ function assertValidRangeId(rangeId: string): void {
  * child of `<projectDir>/rulebook/.verify/` before returning (T-173-11) — belt-and-suspenders
  * over the regex, since a fixed-shape id cannot itself contain a path separator.
  */
-export function runRootDir(projectDir: string, runId: string): string {
+function runRootDir(projectDir: string, runId: string): string {
   assertValidRunId(runId);
   const verifyRoot = join(designRulebookDir(projectDir), '.verify');
   const dir = resolve(verifyRoot, runId);
