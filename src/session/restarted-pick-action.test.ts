@@ -1,13 +1,3 @@
-/**
- * A client that lost track of its seat's open pick-by-pick action (a page
- * reload, a second controller for the seat) starts that action again at its
- * first pick. The server restarts the action from that pick instead of refusing
- * it, so the player can finish it (#1556).
- *
- * Driven through a long-lived PendingActionManager and the live session host
- * (`SnapshotSessionHost` over `executeOp`), with the action both offered
- * directly and held as a follow-up, the shape a hire takes.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, Action, actionStep, type GameOptions } from '../engine/index.js';
 import { GameRunner } from '../runtime/index.js';
@@ -60,7 +50,6 @@ interface Table { team: string[]; pool: string[]; hired: unknown }
 interface Seat {
   pick(selection: string, value: string, initialArgs?: Record<string, unknown>): Promise<{ success: boolean; error?: string; actionComplete?: boolean }>;
   table(): Table;
-  /** Take `scout`, whose follow-up holds `hireOffer` for the seat. */
   scout(): Promise<{ success: boolean }>;
 }
 
@@ -108,7 +97,6 @@ describe('a restarted pick-by-pick action answers its first pick again (#1556)',
         if (followUp) expect((await seat.scout()).success).toBe(true);
         expect((await seat.pick('hero', 'ann')).success).toBe(true);
 
-        // The reloaded page starts the action again at its first pick.
         const again = await seat.pick('hero', 'bob');
 
         expect(again).toMatchObject({ success: true, actionComplete: false });

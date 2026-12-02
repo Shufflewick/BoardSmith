@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * A BOARD HIDES THE SHELL'S CHROME TO SHOW THE FIELD (#1538).
- *
- * A board that calls `useHideChrome` asks GameShell to hide the players panel
- * (the phone strip) and the action bar. jsdom can say they are `display: none`,
- * but not that the board region then reaches the screen's edges, which is what
- * the player pressing "Hide controls" wants. So at 1440px and 390px, in real
- * Chromium over the dev host, the board's own button hides the chrome, the board
- * region fills the whole frame, and pressing it again brings the chrome back.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/hide-chrome-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, summarise } from './browser-harness.mjs';
 
 const FIELD_BOARD = `<template>
@@ -44,7 +30,6 @@ await runBrowserRegression(
       const page = await browser.newPage({ viewport: VIEWPORTS[0] });
       const frame = await openTableSample(page, hostUrl);
       const eye = frame.locator('.eye');
-      /** What the player sees: whether each piece of chrome shows, and the board region's box against the frame's. */
       const layout = () => frame.locator('body').evaluate((body) => {
         const doc = body.ownerDocument;
         const shows = (selector) => doc.querySelector(selector).checkVisibility();

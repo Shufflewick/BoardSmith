@@ -1,27 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The action bar's identity token, and the two different claims it can make (B14).
- *
- * D27 removed the token during a simultaneous step because a single glyph cannot
- * say "whose turn it is" when several seats are deciding independently — that
- * claim is about the TABLE, and it would have been false. Correct as far as it
- * went, but it also withheld the one identity that is never ambiguous: the
- * VIEWER's own. The bar is already viewer-scoped in that state, so it was
- * showing your actions with nothing saying who you are, and the same bar
- * carrying a token in one phase and not the next read as a defect — the shape
- * is otherwise a constant identity anchor.
- *
- * So the property under test is not "a token renders" but WHICH claim it makes:
- *   - turn-based  -> the active seat, 'active'
- *   - simultaneous -> the viewer's own seat, 'you' (visually distinct, so it
- *                     cannot be misread as "it is your turn")
- *
- * Mirrors GameShell.vue's `panelToken` computed in the harness style used by
- * GameShell.player-order.test.ts / GameShell.game-over.test.ts, since mounting
- * the real shell needs client wiring and a WS connection. The template wiring
- * that consumes it is asserted on GameShell.vue's source below, so a harness
- * that drifts from the real markup still fails.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, computed } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -89,7 +66,6 @@ describe('action bar identity token', () => {
   it('shows the ACTIVE seat during a turn-based step', () => {
     const wrapper = mount(TokenHarness, { props: { playerSeat: 1, currentPlayer: 2 } });
     expect(wrapper.find('.turn-token').exists()).toBe(true);
-    // Seat 2's glyph, not the viewer's (seat 1) — this is a claim about the table.
     expect(shapeOf(wrapper)).toBe('sh-heart');
   });
 
@@ -97,7 +73,7 @@ describe('action bar identity token', () => {
     const wrapper = mount(TokenHarness, {
       props: {
         playerSeat: 1,
-        currentPlayer: 2, // stale/meaningless here — must NOT be what renders
+        currentPlayer: 2,
         awaitingPlayers: [
           { playerIndex: 0, completed: false },
           { playerIndex: 1, completed: false },
@@ -105,14 +81,10 @@ describe('action bar identity token', () => {
       },
     });
     expect(wrapper.find('.turn-token').exists()).toBe(true);
-    expect(shapeOf(wrapper)).toBe('sh-circle'); // seat 1 — the viewer
+    expect(shapeOf(wrapper)).toBe('sh-circle');
   });
 
   it('draws the you-token identically to the whose-turn token', () => {
-    // Same seat, once as the active player and once as the viewer mid-simultaneous:
-    // the rendered markup must be indistinguishable. A decoration marking the
-    // 'you' case reads as unexplained decoration on an identity glyph, and
-    // competes with shape — the only identity channel a colourless game has.
     const asActive = mount(TokenHarness, { props: { playerSeat: 1, currentPlayer: 1 } });
     const asYou = mount(TokenHarness, {
       props: { playerSeat: 1, awaitingPlayers: [{ playerIndex: 1, completed: false }] },
@@ -123,8 +95,6 @@ describe('action bar identity token', () => {
   });
 
   it('never shows another seat as the viewer during a simultaneous step', () => {
-    // The D27 failure mode in reverse: whatever `currentPlayer` holds while
-    // several seats decide, it must not reach this token.
     for (const currentPlayer of [0, 2, undefined]) {
       const wrapper = mount(TokenHarness, {
         props: {
@@ -138,8 +108,6 @@ describe('action bar identity token', () => {
   });
 
   it('keeps showing the viewer after they commit, while others are still deciding', () => {
-    // Identity does not depend on whether you have acted yet — the anchor must
-    // not blink out mid-step.
     const wrapper = mount(TokenHarness, {
       props: {
         playerSeat: 1,
@@ -158,7 +126,6 @@ describe('action bar identity token', () => {
   });
 
   it('gives a seat the same glyph in both claims (identity is stable across phases)', () => {
-    // The whole reason the absence read as a bug: the shape is a constant.
     const asActive = mount(TokenHarness, { props: { playerSeat: 0, currentPlayer: 1 } });
     const asYou = mount(TokenHarness, {
       props: { playerSeat: 1, awaitingPlayers: [{ playerIndex: 1, completed: false }] },
@@ -168,8 +135,6 @@ describe('action bar identity token', () => {
 });
 
 describe('the shared action bar wires the token to panelToken', () => {
-  // The action bar moved into `PlayShell` in #170; `panelToken` is still
-  // computed by the adapter and still the ONLY thing the token binds to.
   const source = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), 'GameShell.vue'),
     'utf8',
@@ -193,10 +158,6 @@ describe('the shared action bar wires the token to panelToken', () => {
   });
 
   it('draws the you-token exactly like the whose-turn token', () => {
-    // B15: a ring/outline/opacity on the 'you' case was tried and removed. On an
-    // identity glyph a decoration reads as unexplained decoration rather than as
-    // meaning, and it competes with shape — the stable identity channel, and the
-    // only one in a colourless game. `kind` selects WHICH seat, never how it looks.
     const block = shellSource.slice(
       shellSource.indexOf('<PlayerToken'),
       shellSource.indexOf('<PlayerToken') + 400,
@@ -204,13 +165,10 @@ describe('the shared action bar wires the token to panelToken', () => {
     expect(block, 'the token must carry no kind-dependent class').not.toMatch(/is-you/);
     expect(block, 'the token must carry no kind-dependent styling prop').not.toMatch(/emphasis/);
 
-    // ...and nothing may style it back in from the stylesheet either.
     expect(source.match(/\.turn-token\.[a-z-]+\s*\{[^}]*\}/s)?.[0] ?? '').toBe('');
   });
 
   it('keeps activePlayer itself suppressed during a simultaneous step (D27)', () => {
-    // panelToken must be the ONLY thing that reintroduces a token there —
-    // activePlayer still means "whose turn", and that stays undefined.
     const block = source.slice(source.indexOf('const activePlayer = computed'));
     expect(block.slice(0, 200)).toMatch(/if \(isSimultaneous\.value\) return null;/);
   });

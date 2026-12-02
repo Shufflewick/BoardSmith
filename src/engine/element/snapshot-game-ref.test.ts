@@ -2,8 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { Game, Space, Piece, Player } from '../index.js';
 import { serializedRoundTrip } from './serialized-round-trip.test-helper.js';
 
-// game → board (Space) → square (Space) → checker (Piece): the checker is a
-// NESTED element, restored via fromJSON rather than the game's direct-children loop.
 class BoardGame extends Game<BoardGame, Player> {}
 class Board extends Space<BoardGame> {}
 class Square extends Space<BoardGame> {}
@@ -23,8 +21,6 @@ describe('snapshot restore preserves element.game', () => {
     const restored = await serializedRoundTrip(game, BoardGame);
     const checker = restored.first(Board)!.first(Square)!.first(Checker)!;
 
-    // Before the fix this was `undefined` (fromJSON never set it), which made
-    // `checker.remove()` throw "Cannot read properties of undefined (reading 'pile')".
     expect(checker.game).toBe(restored);
   });
 

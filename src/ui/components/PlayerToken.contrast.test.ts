@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * PlayerToken — luminance-adaptive glyph ink (LIBX-03, Plan 164-02, Task 2)
- *
- * Behaviors under test:
- *   A. A light seat color renders the `.ini` letter with black ink and no
- *      (or 'none') text-shadow.
- *   B. A dark seat color renders white ink and a dark-halo text-shadow.
- *   C. An absent `color` prop still renders without throwing (safe default
- *      ink; must not call the throwing parser with undefined).
- *   D. A CSS named color ('crimson') and hsl() color render without throwing
- *      (164-CR-02: colorPalette accepts any CSS color string).
- *   E. A genuinely unparseable color degrades to the safe default ink
- *      (no render-path crash) and emits one actionable dev warning, rather
- *      than throwing inside the computed.
- */
 
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
@@ -57,7 +42,6 @@ describe('PlayerToken contrast ink', () => {
       props: { name: 'Dave', seat: 3, color: 'crimson' },
     });
     const style = wrapper.find('.ini').attributes('style') ?? '';
-    // crimson is dark -> white ink, matching contrastInk('crimson').
     expect(style).toContain('color: rgb(255, 255, 255)');
   });
 
@@ -76,7 +60,6 @@ describe('PlayerToken contrast ink', () => {
       });
       expect(() => wrapper.find('.ini').attributes('style')).not.toThrow();
       const style = wrapper.find('.ini').attributes('style') ?? '';
-      // DEFAULT_INK is white with a dark halo.
       expect(style).toContain('color: rgb(255, 255, 255)');
       expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(warnSpy.mock.calls[0].join(' ')).toContain('not-a-real-color');

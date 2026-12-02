@@ -1,15 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { encodeTypedArray, decodeTypedArray, isEncodableTypedArray } from './typed-array-codec.js';
 
-/**
- * Direct tests for the typed-array codec.
- *
- * The base64 implementation is hand-rolled (see the module header for why), so it
- * is checked against Node's `Buffer` — an independent implementation — across
- * every payload length modulo 3, plus a large pseudo-random payload. A bug in a
- * hand-rolled base64 would otherwise surface as silent state corruption, which is
- * precisely the failure mode this codec exists to remove.
- */
 describe('typed array codec', () => {
   it('produces exactly the same base64 as an independent implementation', () => {
     // Lengths 0..8 cover every remainder mod 3 (both padding cases and neither).
@@ -23,8 +14,6 @@ describe('typed array codec', () => {
 
   it('matches the reference encoder on a large payload spanning all byte values', () => {
     const bytes = new Uint8Array(4099);
-    // Deterministic LCG so the payload exercises every byte value without a
-    // nondeterministic test.
     let seed = 12345;
     for (let i = 0; i < bytes.length; i++) {
       seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -64,7 +53,7 @@ describe('typed array codec', () => {
   });
 
   it('rejects a payload that is not a whole number of elements', () => {
-    // 3 bytes cannot form Int32Array elements.
+    // 'AAAA' is 3 bytes, not a whole number of Int32Array elements.
     expect(() => decodeTypedArray({ __typedArray: 'Int32Array', data: 'AAAA' })).toThrow(
       /not a whole number of 4-byte elements/
     );

@@ -1,9 +1,3 @@
-/**
- * #793: SMALLER DEFECTS IN THE LIBRARY'S OWN WORLD HOST.
- *
- * Each case drives `ResidentWorld` over the memory store with a hand-moved
- * clock, so what is asserted is what the host did, not how long it took.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Game, Player, PlayerFacingError, Space, type GameElement, type GameOptions } from '../../engine/index.js';
@@ -13,7 +7,7 @@ import { createMemoryWorldStore } from '../../testing/memory-world-store.js';
 import { TEST_WORLD_ELEMENT_ID_KEY } from '../../engine/element/world-element-id-key.test-helper.js';
 import { leaveNothing } from '../departure.test-helper.js';
 
-// Production's answer, where a raw throw's text never reaches a player.
+// Lets a case run as production does, where a raw throw's text never reaches a player.
 const devThrow = vi.hoisted(() => ({ enabled: true }));
 vi.mock('../../utils/dev.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../utils/dev.js')>();
@@ -35,9 +29,7 @@ class Ticker extends Game<Ticker, Player> {
   }
 }
 
-/** What the clock-issued `stamp` saw: its due and its `world.now`. */
 let stamped: { due: number; now: number } | undefined;
-/** What `world.view` throws, when it throws. */
 let viewThrows: unknown;
 
 const mark = (text: string) => (_args: unknown, { world }: { world: { partition(name: string): unknown } }) => {
@@ -187,9 +179,7 @@ describe('#793: ResidentWorld', () => {
       .catch((error: unknown) => error);
     expect(refusal).toMatchObject({ code: 'world-catching-up', message: expect.stringContaining('"boom"') });
     expect((refusal as Error).message).not.toMatch(/in a moment/);
-    // Nothing is kept, so the player must be told to resend.
     expect((refusal as Error).message).toMatch(/send your command again/);
-    // The game's own error text is for the author's notice, not the player.
     expect((refusal as Error).message).not.toContain('refused on purpose');
   });
 

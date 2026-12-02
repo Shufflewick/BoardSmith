@@ -1,16 +1,3 @@
-/**
- * `boardsmith dev` closes a timed step the way the platform does (#302).
- *
- * A step declared `timed: true` says so on the turn boundary (#300, #1830).
- * The dev host arms ONE timer per boundary key on its own clock, for the
- * game's declared `defaultTimePerTurn`, stamps every
- * `game_state` frame with `deadlineAt` and `serverNow` (#301's contract), and
- * when the window elapses submits the manifest's `idleAction` for every human
- * seat still due, then wakes the bots and submits it for every bot seat that
- * still owes its move (#1527), stamped with the key it armed under. The clock
- * here is a hand-driven stand-in for `createNodeWorldClock`, so nothing waits
- * on real time.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   Action,
@@ -47,15 +34,12 @@ import { succeeded } from '../../session/op-result.test-helper.js';
 const clients = createDevHostClientMemory();
 beforeEach(() => clients.reset());
 
-/** The time per turn every host here is given: two minutes. */
 const WINDOW_MS = 120_000;
 const START = 1_700_000_000_000;
 
 interface FakeClock extends WorldHostClock {
   advance(ms: number): void;
-  /** Every `fire` ever armed, in order, so a test can call a superseded one. */
   readonly fires: Array<() => void>;
-  /** The delay of the timer currently armed, or null when disarmed. */
   readonly armedDelay: number | null;
 }
 
@@ -89,7 +73,6 @@ function fakeClock(): FakeClock {
   };
 }
 
-/** A simultaneous timed step whose idle action (`wait`) never marks a seat done. */
 class StuckGame extends Game<StuckGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -109,12 +92,6 @@ class StuckGame extends Game<StuckGame, Player> {
 }
 const stuckDefinition: GameDefinitionLike = { gameClass: StuckGame, gameType: 'stuck', minPlayers: 2, maxPlayers: 2 };
 
-/**
- * A timed simultaneous step offering only `scout`, once per seat. `scout`
- * returns a follow-up into `loot`, which the step does not list, so a seat that
- * scouted is held for its follow-up with nothing else offered: not even the
- * idle action, `commit` (#494).
- */
 class HeldGame extends Game<HeldGame, Player> {
   scouted: number[] = [];
   constructor(options: GameOptions) {
@@ -159,8 +136,6 @@ function makeHost(
     defaultTimePerTurn: '2m',
     idleAction: { name: 'commit' },
     executeOp: async (gameOptions, snap, pend, op, hostOptions) => {
-      // A bot that never moves: the pump asks with no seats, so it is told
-      // that no seat is due by the real engine rather than by a hand-built result.
       const asked = stallBots && op.type === 'botSuggest' ? { ...op, seats: [] } as typeof op : op;
       const result = await executeOp(def, gameOptions, snap, pend, asked, hostOptions);
       executed.push({ op, result });
@@ -176,7 +151,6 @@ function makeHost(
   const lastFrame = (clientId: string) => frames(clientId).at(-1)!;
   const errors = (clientId: string) =>
     sent.filter((e) => e.clientId === clientId && e.msg.type === 'error').map((e) => (e.msg as { message: string }).message);
-  /** Whether `op` is a seat's move or the host closing that seat's timed step. */
   const closesSeat = (op: Op): op is Extract<Op, { type: 'action' | 'expireSeat' }> =>
     op.type === 'action' || op.type === 'expireSeat';
   const actionsFor = (seat: number) =>
@@ -189,14 +163,7 @@ function makeHost(
       payload: { actionName, args: {}, boundaryKey: clients.key(clientId) },
     });
   const commit = (clientId: string, requestId: string) => act(clientId, requestId, 'commit');
-  /**
-   * Seat both players as humans, A in seat 1 and B in seat 2, in a game that
-   * started with both seated. The first hello starts the game with seat 2 as a
-   * bot, which commits for it at once, so the table is restarted once B sits.
-   * Setup must say nothing on the console: a bot whose only move never ends its
-   * turn spins the pump to its 500-move cap, which is seconds of real work
-   * (#332). Such a game seats its bot with `stallBots`.
-   */
+  // A bot whose only move never ends its turn spins the pump to its 500-move cap (#332), so seat it with stallBots.
   const seatBoth = async () => {
     await host.handleMessage('A', { type: 'hello' });
     await host.handleMessage('B', { type: 'hello' });
@@ -206,14 +173,11 @@ function makeHost(
     executed.length = 0;
   };
   const actions = () => executed.filter((e) => closesSeat(e.op));
-  /** Every timed-seat close the host submitted, in order. */
   const expiries = () => executed.filter((e) => e.op.type === 'expireSeat');
-  /** The one error the host reported to seat 1's client, once it arrives. */
   const reported = async () => {
     await vi.waitFor(() => expect(errors('A')).toHaveLength(1));
     return errors('A')[0];
   };
-  /** Call a superseded timer's callback and prove it submits nothing. */
   const firesNothing = async (fire: () => void) => {
     fire();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -273,7 +237,6 @@ describe('MultiplayerHost step deadlines (#302)', () => {
     expect(h.lastFrame('A').deadlineAt).toBe(START + 40_000 + WINDOW_MS);
     expect(h.clock.armedDelay).toBe(40_000 + WINDOW_MS);
 
-    // A seat acting inside the round does not move either instant.
     h.clock.advance(1_000);
     await h.commit('A', 'a1');
     expect(h.lastFrame('B').watchEndsAt).toBe(START + 40_000);
@@ -312,9 +275,7 @@ describe('MultiplayerHost step deadlines (#302)', () => {
     const [idle] = h.actionsFor(2);
     expect(idle.op).toEqual({ type: 'expireSeat', idleAction: 'commit', args: {}, player: 2, boundaryKey: armedKey });
     expect(idle.result.success).toBe(true);
-    // Seat 1 had already committed, so nothing more was submitted for it.
     expect(h.actionsFor(1)).toHaveLength(1);
-    // The round closed: a new key, and a fresh window measured from now.
     await vi.waitFor(() => expect(clients.key('A')).not.toBe(armedKey));
     expect(h.lastFrame('A').deadlineAt).toBe(START + 2 * WINDOW_MS);
     expect(error).not.toHaveBeenCalled();
@@ -350,7 +311,6 @@ describe('MultiplayerHost step deadlines (#302)', () => {
     await h.commit('B', 'b1');
     const armedKey = clients.key('A');
 
-    // Seat 1's own commit is already queued when the window elapses.
     const human = h.commit('A', 'a1');
     h.clock.advance(WINDOW_MS);
     await human;
@@ -361,7 +321,6 @@ describe('MultiplayerHost step deadlines (#302)', () => {
     expect(humanCommit.result.success).toBe(true);
     expect(timerCommit.op).toMatchObject({ type: 'expireSeat', boundaryKey: armedKey });
     expect(timerCommit.result).toMatchObject({ success: false, errorCode: ErrorCode.STALE_SUBMISSION });
-    // Seat 1 still owes a move in the new round: nothing was spent on its behalf.
     expect(clients.key('A')).not.toBe(armedKey);
     expect(h.due('A')).toContain(1);
     await vi.waitFor(() => expect(info).toHaveBeenCalledWith(expect.stringContaining('moved on')));
@@ -392,9 +351,9 @@ describe('MultiplayerHost step deadlines (#302)', () => {
         return executeOp(fixedDeployDefinition, gameOptions, snap, pend, op, hostOptions);
       },
     });
-    await h.host.handleMessage('A', { type: 'hello' }); // seat 2 is the bot, and waits for seat 1 (#1842)
+    await h.host.handleMessage('A', { type: 'hello' });
     refuseSearches = true;
-    await h.commit('A', 'a1'); // only the bot owes round 1, and its search is refused
+    await h.commit('A', 'a1');
     await h.host.settled();
     expect(h.due('A')).toEqual([2]);
     const armedKey = clients.key('A');
@@ -417,18 +376,16 @@ describe('MultiplayerHost step deadlines (#302)', () => {
         return executeOp(fixedDeployDefinition, gameOptions, snap, pend, op, hostOptions);
       },
     });
-    await h.host.handleMessage('A', { type: 'hello' }); // seat 2 is the bot, and waits for seat 1 (#1842)
+    await h.host.handleMessage('A', { type: 'hello' });
     holding = true;
-    await h.commit('A', 'a1'); // only the bot owes round 1, and its search is held
+    await h.commit('A', 'a1');
     await vi.waitFor(() => expect(held).toHaveLength(1));
     expect(h.due('A')).toEqual([2]);
     const armedKey = clients.key('A');
 
     h.clock.advance(WINDOW_MS);
     expect(clients.key('A')).toBe(armedKey);
-    // Its op answers within the same turn of the event loop, with nothing waiting on I/O.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    // The bot has not answered yet, and that is not a round that failed to move.
     expect(h.errors('A')).toEqual([]);
 
     holding = false;
@@ -498,7 +455,6 @@ describe('MultiplayerHost step deadlines (#302)', () => {
     h.clock.advance(WINDOW_MS / 2);
     await h.host.handleMessage('A', { type: 'restart' });
 
-    // The new game's window is measured from the restart, not from the old one.
     expect(h.clock.armedDelay).toBe(WINDOW_MS);
     expect(h.lastFrame('A').deadlineAt).toBe(START + WINDOW_MS / 2 + WINDOW_MS);
     await h.firesNothing(oldFire);
@@ -521,7 +477,6 @@ describe('MultiplayerHost step deadlines (#302)', () => {
     const armed = h.clock.fires.length;
 
     h.clock.advance(30_000);
-    // A reload's new socket says hello before the old one closes.
     await h.host.handleMessage('A', { type: 'hello' });
 
     expect(h.clock.fires).toHaveLength(armed);
@@ -599,7 +554,7 @@ describe('MultiplayerHost stamps every op with its clock (#1532)', () => {
   it('wakes a bot that waits for an action validate refuses until the playback ends, and it takes it then (#1537)', async () => {
     const h = makeHost({ ...validateGatedDefinition, bot: levelUpWhenAllowed }, { idleAction: { name: 'done' } });
     await h.host.handleMessage('A', { type: 'hello' });
-    await h.act('A', 'a1', 'done'); // seat 2 is the bot, and waits for the playback
+    await h.act('A', 'a1', 'done');
     await h.host.settled();
     expect(h.actionsFor(2)).toHaveLength(0);
     expect(h.clock.armedDelay).toBe(PLAYBACK_MS);
@@ -607,7 +562,6 @@ describe('MultiplayerHost stamps every op with its clock (#1532)', () => {
     h.clock.advance(PLAYBACK_MS);
     await vi.waitFor(() => expect(h.actionsFor(2).map((e) => (e.op as { actionName: string }).actionName)).toEqual(['levelUp', 'done']));
     expect(h.actionsFor(2).every((e) => e.result.success)).toBe(true);
-    // Both seats are done, so the step has closed and no deadline is left.
     expect(h.clock.armedDelay).toBeNull();
     expect(h.errors('A')).toEqual([]);
   });

@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The shared disabled-reason tooltip: the surface that replaced the native
- * `title` attribute (which shows nothing at all on touch, waits about a second
- * on desktop, and cannot wrap a game-authored sentence).
- */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
@@ -59,9 +54,9 @@ describe('DisabledReasonTooltip', () => {
     const wrapper = mount(DisabledReasonTooltip);
 
     showDisabledReason(anchorAt({ top: 230, left: 40, width: 80, height: 30, bottom: 260 }), 'Blocked. '.repeat(60));
-    await nextTick(); // the provisional pass renders the box
+    await nextTick();
     Object.defineProperty(document.getElementById(DISABLED_TOOLTIP_ID)!, 'offsetHeight', { value: 400, configurable: true });
-    await flushPromises(); // the measured second pass
+    await flushPromises();
 
     const tip = document.getElementById(DISABLED_TOOLTIP_ID)!;
     expect(tip.style.maxHeight).toBe(`${500 - 16 - 8}px`);
@@ -75,9 +70,9 @@ describe('DisabledReasonTooltip', () => {
     const wrapper = mount(DisabledReasonTooltip);
 
     showDisabledReason(anchorAt({ top: 100, left: 960, width: 30, height: 30, bottom: 130 }), 'Blocked.');
-    await nextTick(); // the provisional pass renders the box
+    await nextTick();
     Object.defineProperty(document.getElementById(DISABLED_TOOLTIP_ID)!, 'offsetWidth', { value: 100, configurable: true });
-    await flushPromises(); // the measured second pass
+    await flushPromises();
 
     expect(document.getElementById(DISABLED_TOOLTIP_ID)!.style.left).toBe(`${1000 - 100 - 8}px`);
     wrapper.unmount();
@@ -108,10 +103,6 @@ describe('DisabledReasonTooltip', () => {
     wrapper.unmount();
   });
 
-  // NOTE: `pointer-events: none` on the tooltip box (so it never swallows the
-  // click of a control it opened over) is a scoped-CSS rule. jsdom does not
-  // apply scoped stylesheets, so there is nothing honest to assert for it here
-  // — it is covered by the browser check instead.
 });
 
 describe('computePopoverPosition', () => {

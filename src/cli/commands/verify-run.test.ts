@@ -35,28 +35,17 @@ import { driftCheckCommand } from './drift-check.js';
 import { ingestGapsCommand, renderIndex } from './ingest-archive.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * `verify-run.ts` is the mechanical half of VERIFY-02 (non-destructive staging tree) and
- * VERIFY-08 (append-only, machine-owned resume ledger). Every fixture here is a real filesystem
- * temp dir (`mkdtempSync`-shaped via `fs.mkdtemp`) — no mocks — mirroring `ingest-archive.test.ts`.
- *
- * This plan touches nothing under `~/BoardSmithGames/` — every fixture is built fresh in a temp
- * dir per test.
- */
-
 let dir: string;
 
 beforeEach(async () => {
   dir = tempTree('bs-verify-run-');
 });
 
-/** The document `liveProject()` records as its rulebook. */
 const RULES = 'rulebook/source/rules.pdf';
 
 const LIVE_03 = '## 03-setup\n\nLive setup slice content.\n';
 const LIVE_07 = '## 07-turn\n\nLive turn slice content.\n';
 
-/** A fixture project with rulebook/INDEX.md and two distinctive live slices. */
 async function liveProject(name = 'game'): Promise<string> {
   const project = join(dir, name);
   const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
@@ -79,10 +68,6 @@ async function liveProject(name = 'game'): Promise<string> {
 function sha256(text: string): string {
   return createHash('sha256').update(Buffer.from(text)).digest('hex');
 }
-
-// -------------------------------------------------------------------------------------------
-// Staging + run allocation (S1-S7)
-// -------------------------------------------------------------------------------------------
 
 describe('verifyRunInitCommand — staging + run allocation', () => {
   it('S1: mints a run-id matching the fixed UTC shape and returns it via --json', async () => {
@@ -162,7 +147,6 @@ describe('verifyRunInitCommand — staging + run allocation', () => {
     const ledgerAbs = join(project, init.ledgerPath);
     await fs.rm(ledgerAbs);
     await fs.symlink(ledgerAbs, ledgerAbs);
-    // Every way to a run reads it the same way: by --run-id, as the latest run, or in the list (#1174).
     for (const reading of [
       () => readLedgerOrThrow(ledgerAbs, init.runId, project),
       () => missingRunMessage(project, init.runId),
@@ -233,7 +217,6 @@ describe('verifyRunInitCommand — staging + run allocation', () => {
     for (const bad of badIds) {
       await expect(verifyRunInitCommand({ project, runId: bad, json: true })).rejects.toThrow();
     }
-    // stagingSlicesDir itself refuses too.
     for (const bad of badIds) {
       expect(() => stagingSlicesDir(project, bad)).toThrow(/run-id/i);
     }
@@ -278,10 +261,6 @@ describe('verifyRunInitCommand — staging + run allocation', () => {
     await expect(verifyRunInitCommand({ project, json: true })).rejects.toThrow(/rulebook/i);
   });
 });
-
-// -------------------------------------------------------------------------------------------
-// Ledger (L1-L9)
-// -------------------------------------------------------------------------------------------
 
 describe('verifyRunRecordCommand / verifyRunStatusCommand — ledger', () => {
   async function initAndStage(): Promise<{ project: string; runId: string; stagingAbs: string }> {
@@ -440,7 +419,6 @@ describe('verifyRunRecordCommand / verifyRunStatusCommand — ledger', () => {
     const ledgerAbs = join(project, DESIGN_DIR, 'rulebook', '.verify', runId, 'RUN.md');
     const text = await fs.readFile(ledgerAbs, 'utf-8');
     const beforeFence = text.slice(0, text.indexOf(RUN_LEDGER_END));
-    // Simulate a crash mid-append: a second record whose JSON is torn (truncated mid-object).
     const torn = beforeFence + '{"unitId":"07-turn","slicePath":"07-turn' + text.slice(text.indexOf(RUN_LEDGER_END));
     await fs.writeFile(ledgerAbs, torn);
 
@@ -453,7 +431,6 @@ describe('verifyRunRecordCommand / verifyRunStatusCommand — ledger', () => {
     const { project, runId, stagingAbs } = await initAndStage();
     await verifyRunRecordCommand({ project, runId, unit: '03-setup', slice: '03-setup.md', json: true });
 
-    // Mutate the staged slice after recording — simulating a hand-edit or re-write.
     await fs.writeFile(join(stagingAbs, '03-setup.md'), 'tampered content\n');
 
     const status = await verifyRunStatusCommand({ project, runId, json: true });
@@ -495,15 +472,10 @@ describe('verifyRunRecordCommand / verifyRunStatusCommand — ledger', () => {
     expect(message).toMatch(/drops every slice recorded since that commit/);
     execSync(advised!, { cwd: project, stdio: 'ignore' });
 
-    // The committed record comes back; the one made after the commit is gone, as the message says.
     const status = await verifyRunStatusCommand({ project, runId, json: true });
     expect(status.recorded).toEqual(['03-setup']);
   });
 });
-
-// -------------------------------------------------------------------------------------------
-// 173-08 Task 1 — CR-01: the ledger write is crash-safe (atomic temp-write + rename)
-// -------------------------------------------------------------------------------------------
 
 describe('CR-01 — the ledger write is atomic, not a truncate+rewrite', () => {
   it('CR-A: a failure injected between the temp write and the rename leaves the ledger byte-identical to its pre-call state, with earlier records intact, and surfaces the error (never swallowed)', async () => {
@@ -511,19 +483,14 @@ describe('CR-01 — the ledger write is atomic, not a truncate+rewrite', () => {
     const init = await verifyRunInitCommand({ project, json: true });
     const runId = init.runId;
     await fs.writeFile(join(project, init.stagingDir, '03-setup.md'), 'staged setup content\n');
-    // One real, already-durable record before the injected crash.
     await verifyRunRecordCommand({ project, runId, unit: '03-setup', slice: '03-setup.md', json: true });
 
     const ledgerAbs = join(project, DESIGN_DIR, 'rulebook', '.verify', runId, 'RUN.md');
     const before = await fs.readFile(ledgerAbs, 'utf-8');
 
-    // Stage a second, real, non-empty slice so the call under test gets as far as the write.
     const stagingAbs = join(project, DESIGN_DIR, 'rulebook', '.verify', runId, 'slices');
     await fs.writeFile(join(stagingAbs, '07-turn.md'), 'staged turn content\n');
 
-    // Inject the failure at the exact boundary the plan names: the temp file has already been
-    // fully written and fsynced by the time this rejects — only the rename (the atomic
-    // "commit" step) fails, simulating a crash landing in that window.
     const renameSpy = vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('injected crash: rename never completed'));
 
     await expect(
@@ -532,14 +499,11 @@ describe('CR-01 — the ledger write is atomic, not a truncate+rewrite', () => {
     renameSpy.mockRestore();
 
     const after = await fs.readFile(ledgerAbs, 'utf-8');
-    expect(after).toBe(before); // byte-identical — no truncation, no partial rewrite
+    expect(after).toBe(before);
 
-    // The earlier, already-durable record survived the injected crash on the LATER call.
     const status = await verifyRunStatusCommand({ project, runId, json: true });
     expect(status.recorded).toEqual(['03-setup']);
 
-    // The orphaned temp file (if any) is never mistaken for the ledger by any reader (T-173-08-04):
-    // a fresh status call still reads exactly the pre-crash state.
     const runDirAbs = join(project, DESIGN_DIR, 'rulebook', '.verify', runId);
     const entries = await fs.readdir(runDirAbs);
     const tmpFiles = entries.filter((e) => e.endsWith('.tmp'));
@@ -560,11 +524,7 @@ describe('CR-01 — the ledger write is atomic, not a truncate+rewrite', () => {
     const runDirAbs = join(project, DESIGN_DIR, 'rulebook', '.verify', runId);
     const readySentinel = join(runDirAbs, '.crash-test-ready');
 
-    // A standalone script performing the SAME sequence atomicWriteFile does — open a
-    // same-directory temp file, write, fsync — then signal readiness and block forever,
-    // deliberately never reaching rename(). The parent SIGKILLs it once the sentinel appears,
-    // landing the kill in the exact window CR-01 concerns: after the temp write is durable,
-    // before the rename that would make it the live ledger.
+    // Mirrors atomicWriteFile up to rename, then blocks, so the SIGKILL lands after the temp write and before rename.
     const scriptPath = join(runDirAbs, '.crash-sim.mjs');
     await fs.writeFile(
       scriptPath,
@@ -595,14 +555,12 @@ describe('CR-01 — the ledger write is atomic, not a truncate+rewrite', () => {
     }
 
     const after = await fs.readFile(ledgerAbs, 'utf-8');
-    expect(after).toBe(before); // the real, killed process never touched the live ledger
+    expect(after).toBe(before);
 
-    // The orphaned temp file from the killed process is a harmless leftover — never RUN.md.
     const entries = await fs.readdir(runDirAbs);
     expect(entries).toContain('RUN.md');
     expect(entries).toContain('.RUN.md.crashsim.tmp');
 
-    // A subsequent, normal call still works — the run is not wedged by the orphan.
     const stagingAbs = join(project, DESIGN_DIR, 'rulebook', '.verify', runId, 'slices');
     await fs.writeFile(join(stagingAbs, '07-turn.md'), 'staged turn content\n');
     const result = await verifyRunRecordCommand({ project, runId, unit: '07-turn', slice: '07-turn.md', json: true });
@@ -612,12 +570,7 @@ describe('CR-01 — the ledger write is atomic, not a truncate+rewrite', () => {
   }, 15000);
 });
 
-// -------------------------------------------------------------------------------------------
-// 173-08 Task 2 — range-level resume determinism (PROOF.md §4 Finding 1)
-// -------------------------------------------------------------------------------------------
-
 describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determinism', () => {
-  /** A fresh `liveProject()` run whose manifest is the single range `1-1`. */
   async function oneRangeRun() {
     const project = await liveProject();
     const init = await verifyRunInitCommand({ project, ranges: { [RULES]: ['1-1'] }, json: true });
@@ -650,7 +603,6 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
       json: true,
     });
     expect(second.created).toBe(false);
-    // unchanged — first init's manifest wins
     expect(second.ranges.map((r) => r.rangeId)).toEqual(['1-1', '2-2']);
   });
 
@@ -699,13 +651,12 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
       project, runId: init.runId, unit: '01-overview-contents-setup', slice: '01-overview-contents-setup.md',
       range: '1-1', json: true,
     });
-    // Simulate a kill: only the first unit was recorded before the interrupted range was reset.
 
     const reset = await verifyRunRecordCommand({ project, runId: init.runId, resetRange: '1-1', json: true });
     expect(reset).toMatchObject({ action: 'range-reset', rangeId: '1-1', alreadyRecorded: false });
 
     const statusAfterReset = await verifyRunStatusCommand({ project, runId: init.runId, json: true });
-    expect(statusAfterReset.recorded).toEqual([]); // the stale unit is superseded, not just unfinished
+    expect(statusAfterReset.recorded).toEqual([]);
     expect(statusAfterReset.rangesPending).toEqual(['1-1']);
   });
 
@@ -723,7 +674,6 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
     const init = await verifyRunInitCommand({ project, ranges: { [RULES]: ['1-1', '2-2'] }, json: true });
     const stagingAbs = join(project, init.stagingDir);
 
-    // Range 1-1: killed mid-loop, exactly like PROOF.md §4 — one of two units recorded.
     await fs.writeFile(join(stagingAbs, '01-overview-contents-setup.md'), 'first attempt section A\n');
     await fs.writeFile(join(stagingAbs, '01-starting-a-new-round.md'), 'first attempt section B\n');
     await verifyRunRecordCommand({
@@ -731,14 +681,9 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
       range: '1-1', json: true,
     });
 
-    // Range 2-2: never dispatched at all (the deliberate kill -9 case).
-
     const beforeResume = await verifyRunStatusCommand({ project, runId: init.runId, json: true });
-    expect(beforeResume.rangesPending).toEqual(['1-1', '2-2']); // 1-1 has units but is NOT complete
+    expect(beforeResume.rangesPending).toEqual(['1-1', '2-2']);
 
-    // Resume: 1-1 is pending and has stale units — reset it, then redispatch it fresh (a
-    // DIFFERENT, deterministic-for-this-test section split than the killed attempt, matching a
-    // real subagent producing different boundaries on a fresh dispatch).
     await verifyRunRecordCommand({ project, runId: init.runId, resetRange: '1-1', json: true });
     await fs.rm(join(stagingAbs, '01-overview-contents-setup.md'));
     await fs.rm(join(stagingAbs, '01-starting-a-new-round.md'));
@@ -750,7 +695,6 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
     expect(fresh.alreadyRecorded).toBe(false);
     await verifyRunRecordCommand({ project, runId: init.runId, completeRange: '1-1', json: true });
 
-    // Range 2-2: pending, never touched — dispatch it fresh, one unit, then complete it.
     await fs.writeFile(join(stagingAbs, '02-everything.md'), 'clean single-unit content for page 2\n');
     await verifyRunRecordCommand({
       project, runId: init.runId, unit: '02-everything', slice: '02-everything.md', range: '2-2', json: true,
@@ -758,23 +702,15 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
     await verifyRunRecordCommand({ project, runId: init.runId, completeRange: '2-2', json: true });
 
     const finalStatus = await verifyRunStatusCommand({ project, runId: init.runId, json: true });
-    // Exactly one unit per range survives — no re-fragmentation, no overlap with the killed
-    // attempt's stale output (the 9-vs-4 gap this task closes).
     expect(finalStatus.recorded.sort()).toEqual(['01-overview-and-setup', '02-everything']);
     expect(finalStatus.rangesRecorded.sort()).toEqual(['1-1', '2-2']);
     expect(finalStatus.rangesPending).toEqual([]);
 
-    // Already-complete ranges are never re-dispatched (173-07's proven property, unregressed):
-    // attempting to complete or reset them again is either a no-op or a refusal, never silent data
-    // loss.
     const recompleteAttempt = await verifyRunRecordCommand({ project, runId: init.runId, completeRange: '2-2', json: true });
     expect(recompleteAttempt.alreadyRecorded).toBe(true);
   });
 
   it('M9: clean single-pass dispatch vs a killed-then-resumed dispatch over the same manifest produce identical final recorded[] sets', async () => {
-    // Deterministic "subagent": always the same page->unit mapping for a given range, so this
-    // test isolates the MECHANISM's determinism (Task 2's scope) from real transcription content
-    // non-determinism (out of scope — see 173-PROOF.md §4's own comparison caveat).
     async function deterministicDispatch(
       project: string, runId: string, stagingAbs: string, rangeId: string, units: string[],
     ): Promise<void> {
@@ -792,7 +728,6 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
       '2-2': ['02-action-cards', '02-punch-examples-discard-and-end-of-game'],
     };
 
-    // Clean run: both ranges dispatched once, uninterrupted.
     const cleanProject = await liveProject('clean-game');
     const cleanInit = await verifyRunInitCommand({
       project: cleanProject, runId: '2026-01-01T00-00-00Z', ranges, json: true,
@@ -803,7 +738,6 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
     }
     const cleanStatus = await verifyRunStatusCommand({ project: cleanProject, runId: cleanInit.runId, json: true });
 
-    // Killed-then-resumed run: range 1-1 killed after its FIRST unit only, then resumed.
     const killedProject = await liveProject('killed-game');
     const killedInit = await verifyRunInitCommand({
       project: killedProject, runId: '2026-01-02T00-00-00Z', ranges, json: true,
@@ -813,14 +747,11 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
     await verifyRunRecordCommand({
       project: killedProject, runId: killedInit.runId, unit: '01-overview-and-setup',
       slice: '01-overview-and-setup.md', range: '1-1', json: true,
-    }); // <- kill lands here: second unit never recorded, range not completed
+    });
 
     const statusBeforeResume = await verifyRunStatusCommand({ project: killedProject, runId: killedInit.runId, json: true });
     expect(statusBeforeResume.rangesPending).toEqual(['1-1', '2-2']);
 
-    // Resume: 1-1 has stale, incomplete progress — reset and redispatch it fresh, identically to
-    // the clean run's plan (the manifest and the deterministic-for-this-test subagent guarantee
-    // this; a real subagent's exact boundaries are not asserted equal, per PROOF.md §4).
     await verifyRunRecordCommand({ project: killedProject, runId: killedInit.runId, resetRange: '1-1', json: true });
     await fs.rm(join(killedStaging, '01-overview-and-setup.md'));
     await deterministicDispatch(killedProject, killedInit.runId, killedStaging, '1-1', planByRange['1-1']);
@@ -834,15 +765,9 @@ describe('173-08 Task 2 — dispatch-plan manifest + range-level resume determin
   });
 });
 
-/**
- * #311: a verify pass re-transcribes every document the rules come from, not just the rulebook.
- * The manifest is per document, a range is a page range OF one document, and a staged slice must
- * name the document its range belongs to.
- */
 describe('the dispatch-plan manifest is per archived document (#311)', () => {
   const CARDS = 'rulebook/source/cards.pdf';
 
-  /** `liveProject()` with `cards.pdf` recorded as an additional document. */
   async function twoDocumentProject(): Promise<string> {
     const project = await liveProject();
     const indexPath = join(project, DESIGN_DIR, 'rulebook', 'INDEX.md');
@@ -916,10 +841,6 @@ describe('the dispatch-plan manifest is per archived document (#311)', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// Task 3 — every existing rulebook/ consumer is blind to the staging tree (VERIFY-02's guarantee)
-// -------------------------------------------------------------------------------------------
-
 describe('the staging tree is invisible to every existing rulebook/ consumer', () => {
   async function fullProjectWithStagingAndGit(): Promise<string> {
     const project = await liveProject();
@@ -930,8 +851,6 @@ describe('the staging tree is invisible to every existing rulebook/ consumer', (
 
     const init = await verifyRunInitCommand({ project, json: true });
     const stagingAbs = join(project, init.stagingDir);
-    // Staged files deliberately named like live slices, and one with a gap marker that must
-    // never be swept into the live INDEX.md.
     await fs.writeFile(
       join(stagingAbs, '03-setup.md'),
       '## 03-setup\n\nNamed-but-undefined (p.99): staged phantom rule\n',
@@ -943,8 +862,6 @@ describe('the staging tree is invisible to every existing rulebook/ consumer', (
   it('computeVerificationScope never sees the staging dir', async () => {
     const project = await fullProjectWithStagingAndGit();
     const scope = await computeVerificationScope(project);
-    // Whatever the scope resolves to (pre-provenance-project here — no Source hash: line), the
-    // point is it must not reference or be influenced by the staging tree at all.
     expect(JSON.stringify(scope)).not.toContain('.verify');
   });
 
@@ -969,7 +886,6 @@ describe('the staging tree is invisible to every existing rulebook/ consumer', (
   it('ingestGapsCommand never sweeps a staged "Named-but-undefined" marker into the live INDEX.md', async () => {
     const project = await fullProjectWithStagingAndGit();
     const result = await ingestGapsCommand({ project, json: true, quiet: true });
-    // Only the live slices (2) are scanned — the staged tree's phantom marker must not surface.
     expect(result.slicesScanned).toBe(2);
     expect(result.gapsWritten).toBe(0);
 
@@ -977,10 +893,6 @@ describe('the staging tree is invisible to every existing rulebook/ consumer', (
     expect(index).not.toContain('staged phantom rule');
   });
 });
-
-// -------------------------------------------------------------------------------------------
-// 174-02 Task 1 — ledger helper export surface (genuine reuse, not a copy)
-// -------------------------------------------------------------------------------------------
 
 describe('verify-run.ts — ledger helper export surface (174-02)', () => {
   it('EXPORT-1: the six ledger helpers are all importable functions from a sibling module', () => {
@@ -1016,14 +928,6 @@ describe('verify-run.ts — ledger helper export surface (174-02)', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// 174-02 Task 2 — the ledger union's fourth kind, 'classification'
-// -------------------------------------------------------------------------------------------
-
-/**
- * Appends one classification line to a run's RUN.md via the SAME exported append + atomic-write
- * path a real command uses — never a hand-written whole-file replace.
- */
 async function appendClassificationLine(
   project: string,
   runId: string,
@@ -1078,14 +982,10 @@ describe('verify-run.ts — classification record kind (174-02)', () => {
     const ledgerFile = ledgerFilePath(project, init.runId);
     const relLedgerPath = relative(project, ledgerFile);
 
-    // Missing required field (evidence).
     const missingField = { ...classificationFixture(), evidence: undefined };
     delete (missingField as Record<string, unknown>).evidence;
-    // units as a bare string instead of an array.
     const unitsAsString = { ...classificationFixture(), units: 'staged/01-round.md' };
-    // units as an array containing a non-string.
     const unitsWithNonString = { ...classificationFixture(), units: ['staged/01-round.md', 42] };
-    // Torn/unparseable JSON.
     const tornLine = '{"kind":"classification","pairId":"pair-2","units":[';
 
     let ledgerText = await readLedgerOrThrow(ledgerFile, init.runId, project);
@@ -1118,7 +1018,6 @@ describe('verify-run.ts — classification record kind (174-02)', () => {
       runId: init.runId,
       completeRange: '1-2',
     });
-    // The classification line names the SAME unit id — it must not be double-counted.
     await appendClassificationLine(
       project,
       init.runId,
@@ -1157,14 +1056,6 @@ describe('verify-run.ts — classification record kind (174-02)', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// 175-02 Task 1 — the ledger union's fifth and sixth kinds, 'impact' and 'adjudication'
-// -------------------------------------------------------------------------------------------
-
-/**
- * Appends one impact or adjudication line to a run's RUN.md via the SAME exported append +
- * atomic-write path a real command uses — never a hand-written whole-file replace.
- */
 async function appendLine(
   project: string,
   runId: string,
@@ -1219,7 +1110,6 @@ describe('verify-run.ts — impact/adjudication record kinds (175-02)', () => {
     const src = await fs.readFile(srcPath, 'utf-8');
     const declarations = (src.match(/RUN_LEDGER_BEGIN/g) ?? []).length;
     expect(declarations).toBeGreaterThan(0);
-    // Only one string literal constant is ever defined for this fence.
     expect((src.match(/export const RUN_LEDGER_BEGIN =/g) ?? []).length).toBe(1);
   });
 
@@ -1317,7 +1207,6 @@ describe('verify-run.ts — impact/adjudication record kinds (175-02)', () => {
     let ledgerText = await readLedgerOrThrow(ledgerFile, init.runId, project);
     const tornLine = '{"kind":"impact","slug":"x"';
     ledgerText = appendLedgerLine(ledgerText, relLedgerPath, tornLine);
-    // Also a well-formed-JSON-but-wrong-shape impact line (attributions not an array).
     const wrongShape = { ...impactFixture(), attributions: 'not-an-array' };
     ledgerText = appendLedgerLine(ledgerText, relLedgerPath, JSON.stringify(wrongShape));
     await atomicWriteFile(ledgerFile, ledgerText);
@@ -1360,7 +1249,6 @@ describe('verify-run.ts — impact/adjudication record kinds (175-02)', () => {
       unit: '03-setup',
       slice: '03-setup.md',
     });
-    // Impact/adjudication records name the SAME id — must not be double-counted in recorded[].
     await appendLine(project, init.runId, impactFixture({ slug: '03-setup' }));
     await appendLine(project, init.runId, adjudicationFixture({ pairId: '03-setup' }));
 
@@ -1404,9 +1292,7 @@ describe('verify-run.ts — impact/adjudication record kinds (175-02)', () => {
     const { lines } = parseLedgerBody(ledgerText, relLedgerPath);
     const { impacts, recorded } = resolveLedgerState(lines);
 
-    // The unit is superseded by the reset (unit-scoped)...
     expect(recorded).toHaveLength(0);
-    // ...but the impact record, appended before the reset, is unaffected by it.
     expect(impacts).toHaveLength(1);
     expect(impacts[0].slug).toBe('chunk-b');
   });

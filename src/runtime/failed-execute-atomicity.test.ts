@@ -1,18 +1,3 @@
-/**
- * A game action that throws part-way through execute() must leave nothing
- * behind (#44).
- *
- * The engine turned any throw out of author code into a plain failure result,
- * the flow engine recorded the message and stayed put, and the runner returned
- * that failure without restoring anything. So an execute() that moved three
- * cards and then threw left those three cards moved, recorded nothing in
- * actionHistory, and told the player nothing had happened. Live state then
- * disagreed with both the history and the message on screen — and the next
- * snapshot persisted the disagreement.
- *
- * The runner already keeps a per-action checkpoint whose head is exactly the
- * pre-action state, so the rollback costs no extra serialization.
- */
 import { describe, it, expect, vi } from 'vitest';
 import {
   Game,
@@ -49,8 +34,6 @@ class HalfwayGame extends Game<HalfwayGame, Player> {
     this.source.createMany(5, Token, 'token');
 
     this.registerActions(
-      // Moves three tokens, writes a message, then throws — the shape the
-      // ticket describes.
       Action.create('halfMove')
         .prompt('Move, then fail')
         .execute((_args, ctx) => {
@@ -61,7 +44,6 @@ class HalfwayGame extends Game<HalfwayGame, Player> {
           game.message('halfway through');
           throw new Error('rules bug: undefined is not a suit');
         }),
-      // Animates for everyone and privately for seat 1, then throws (#751).
       Action.create('animateThenFail')
         .prompt('Animate, then fail')
         .execute((_args, ctx) => {
@@ -70,7 +52,6 @@ class HalfwayGame extends Game<HalfwayGame, Player> {
           game.animateTo(1, 'private-peek', { card: 'ace' });
           throw new Error('rules bug after animating');
         }),
-      // The same throw, reached one pick at a time (#801).
       Action.create('pickThenFail')
         .prompt('Pick, then fail')
         .chooseFrom('how', { choices: ['all'] })
@@ -83,8 +64,6 @@ class HalfwayGame extends Game<HalfwayGame, Player> {
           game.animate('combat', { damage: 3 });
           throw new Error('rules bug after a pick');
         }),
-      // A refusal written for the player, thrown after moving a token, whose own
-      // text happens to hold the runner's sentence (#989).
       Action.create('moveThenRefuse')
         .prompt('Move, then refuse')
         .execute((_args, ctx) => {
@@ -98,7 +77,6 @@ class HalfwayGame extends Game<HalfwayGame, Player> {
           const game = ctx.game as HalfwayGame;
           game.source.first(Token)!.putInto(game.target);
         }),
-      // A validation-style refusal: returns failure without mutating anything.
       Action.create('refuse')
         .prompt('Refuse')
         .execute(() => ({ success: false, error: 'not allowed right now' })),
@@ -288,8 +266,6 @@ describe('an action that refuses without mutating', () => {
   });
 });
 
-// performAction alone never wrote a checkpoint, so a second action had none to
-// roll back to unless something called getSnapshot in between (#802).
 describe('a second action that throws half-way, with no snapshot taken between (#802)', () => {
   function expectAfterFirstAction(runner: GameRunner<HalfwayGame>, messagesBefore: number, error?: string) {
     expect(error).not.toContain('checkpoints are turned off');

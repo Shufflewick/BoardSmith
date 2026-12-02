@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * HOW MANY ROUND TRIPS A PICK COSTS (#1615).
- *
- * On a phone each `resolveChoices` is iframe to page to socket to the table to
- * the executor and back, and the executor rebuilds the game for it. A seat's
- * state carries each action's opening element pick answered when every
- * candidate is a card its board already shows, so a state push asks nothing for
- * it and opening it asks nothing. A pick that names a card the seat cannot see
- * is still answered by the server: once per state for what the board can start
- * with, and when the seat opens it.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ref, type Ref } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';

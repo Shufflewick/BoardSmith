@@ -35,16 +35,7 @@ import {
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { rejectionMessage } from '../../testing/rejection.test-helper.js';
 
-/**
- * `ingest-archive` exists because nine successive attempts to get an ingest session to perform
- * these steps from skill-text instructions failed against live runs — it reads its skill files
- * at the start, then executes from recall. Copying a file, hashing it, and emitting four exact
- * header lines have one correct output, so they belong in code.
- *
- * These tests pin that output. The headings in particular are parsed by downstream tooling and
- * by `scripts/ingest-harness/check.mjs`; a "nicer" heading is the single most repeated failure
- * in this step's history.
- */
+// Downstream tooling and check.mjs parse these headings; a nicer heading is this step's most repeated failure.
 
 let dir: string;
 let sourcePath: string;
@@ -89,7 +80,6 @@ describe('ingest-archive — archiving', () => {
     await expect(
       ingestArchiveCommand(join(dir, 'nope.pdf'), { project, json: true }),
     ).rejects.toThrow(/not found/);
-    // Critically: no INDEX.md claiming provenance for a file that was never archived.
     await expect(fs.access(join(project, DESIGN_DIR, 'rulebook', 'INDEX.md'))).rejects.toThrow();
   });
 
@@ -144,14 +134,6 @@ describe('ingest-archive — archiving', () => {
   });
 });
 
-// ===========================================================================================
-// ingest-archive — MULTIPLE sources (177-19: doom-machine measurement, rules.pdf + cards.pdf)
-//
-// Before this plan, a second `ingest-archive <different-file>` call silently overwrote the
-// first source's Source:/Source hash: header — the first source's provenance record was
-// discarded entirely, with no error and no trace it had happened.
-// ===========================================================================================
-
 describe('ingest-archive — multiple sources (177-19)', () => {
   let rulesPath: string;
   let cardsPath: string;
@@ -178,7 +160,6 @@ describe('ingest-archive — multiple sources (177-19)', () => {
   it('a second, DIFFERENT source does NOT overwrite the primary Source:/Source hash: header', async () => {
     const project = await twoSourceProject();
     const index = await fs.readFile(join(project, DESIGN_DIR, 'rulebook', 'INDEX.md'), 'utf-8');
-    // The primary pair is still rules.pdf's, untouched.
     expect(/^Source:\s*(.*)$/m.exec(index)![1].trim()).toBe('rulebook/source/rules.pdf');
     expect(/^Source hash:\s*(.*)$/m.exec(index)![1].trim()).toBe(RULES_HASH);
   });
@@ -236,8 +217,6 @@ describe('ingest-archive — multiple sources (177-19)', () => {
 
   it('re-archiving the additional source with CHANGED bytes updates its recorded hash in place', async () => {
     const project = await twoSourceProject();
-    // "Never clobber" applies here too — remove the stale archived copy first, matching the
-    // documented recovery path for the primary source.
     await fs.rm(join(project, DESIGN_DIR, 'rulebook', 'source', 'cards.pdf'));
     const changedCards = Buffer.from('%PDF-1.4 fake cards bytes, CHANGED\n');
     await fs.writeFile(cardsPath, changedCards);
@@ -330,15 +309,6 @@ describe('ingest-archive — multiple sources (177-19)', () => {
   });
 });
 
-// ===========================================================================================
-// ingest-archive --additional-source (#305)
-//
-// A rulebook can incorporate a second document by reference ("battle rules follow
-// MECHCORE_REFERENCE.md"). Nothing in `--help` said a second source could be recorded, so the
-// session that met one copied it into rulebook/source/ by hand and wrote its hash in prose that
-// nothing parses. The flag names the case where the designer is looking for it.
-// ===========================================================================================
-
 describe('ingest-archive --additional-source (#305)', () => {
   let rulesPath: string;
   let companionPath: string;
@@ -411,7 +381,6 @@ describe('ingest-archive --additional-source (#305)', () => {
     expect(parseAdditionalSources(after)).toEqual([
       { path: 'rulebook/source/REFERENCE.md', sourceHash: COMPANION_HASH },
     ]);
-    // Only the new section was added; the header and every other section are byte-identical.
     expect(after.replace(/## Additional Sources[\s\S]*?<!-- boardsmith:additional-sources:end -->\n\n/, '')).toBe(
       before,
     );
@@ -422,7 +391,6 @@ describe('ingest-archive --additional-source (#305)', () => {
       vi.useRealTimers();
     });
 
-    /** Runs `ingest-archive` as though it were `day` (YYYY-MM-DD, local noon). */
     async function archiveOn(day: string, project: string, additionalSource?: string[]) {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date(`${day}T12:00:00`));
@@ -498,10 +466,6 @@ describe('ingest-archive --additional-source (#305)', () => {
     ]);
   });
 
-  /**
-   * Runs a call that must be refused, and proves it wrote nothing: a primary archived with its
-   * additional source missing is a half-recorded provenance header, worse than none.
-   */
   async function refusedBeforeWriting(additionalSource: string[]): Promise<string> {
     const project = await freshProject();
     const message = await rejectionMessage(
@@ -585,8 +549,7 @@ describe('ingest-archive — INDEX.md contract', () => {
   });
 
   it('instructs against deduplicating gap entries', async () => {
-    // The reconciliation check compares section entries to slice markers; dedup would make
-    // a working transport look like a dropping one.
+    // The reconciliation check compares entries to slice markers; dedup would look like dropping.
     const rendered = renderIndex({
       gameName: 'X',
       edition: undefined,
@@ -645,7 +608,6 @@ describe('init --rulebook — the archive rides on a command that is never skipp
     try {
       process.chdir(parent);
       await initCommand('plain-game', { withoutRulebook: true });
-      // No rulebook path means no archive and no INDEX.md — the interview path writes those.
       await expect(
         fs.access(join(parent, 'plain-game', 'rulebook', 'INDEX.md')),
       ).rejects.toThrow();
@@ -657,26 +619,17 @@ describe('init --rulebook — the archive rides on a command that is never skipp
 });
 
 describe('init — an explicit rulebook decision is required', () => {
-  // Twelfth mechanism. The eleventh documented --rulebook on the init line in scaffold.md and a
-  // live session still ran the bare `npx boardsmith init seven`, reproducing the command from
-  // its prior rather than from the file it had just read. An omitted decision is now a hard
-  // failure, because failing commands are the one signal these sessions reliably act on.
   it('fails with an actionable message when neither flag is given', async () => {
     const parent = tempTree('bs-init-required-');
     const cwd = process.cwd();
     try {
       process.chdir(parent);
-      // THROWN rather than printed-and-exited (#240), so `cli.ts`'s top-level handler renders
-      // it -- which is also what makes the message assertable here at all.
       const message = await rejectionMessage(initCommand('undeclared'));
 
-      // The message must name both options and show a usable example — a bare "invalid
-      // arguments" would leave a session guessing, which is how this failed for eleven rounds.
       expect(message).toMatch(/--rulebook <path>/);
       expect(message).toMatch(/--without-rulebook/);
       expect(message).toMatch(/boardsmith init undeclared --rulebook/);
 
-      // And it must not have scaffolded a half-project before refusing.
       await expect(fs.access(join(parent, 'undeclared'))).rejects.toThrow();
     } finally {
       process.chdir(cwd);
@@ -684,18 +637,6 @@ describe('init — an explicit rulebook decision is required', () => {
   }, 60_000);
 });
 
-/**
- * Regression suite for the 2026-07-28 human gate (`.planning/phases/170-ingest-contract-upgrade/
- * 170-PROOF-RUN-2.md`).
- *
- * That gate found the automated harness reporting 10/10 on a contract a real run failed three
- * items of. The cause was not a broken mechanism — `boardsmith ingest-gaps` worked perfectly when
- * invoked. It was that nothing ever invoked it: the pre-commit hook that runs synthesis needs a
- * commit, and `/bs-ingest-rules` has none. The ingest orchestrator filled `## Open Rules Gaps` by
- * hand instead, with 2 entries against 5 slice markers, and nothing could tell by reading it.
- *
- * Every test below fails against the pre-fix code.
- */
 describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)', () => {
   async function withSlices(entries: string[], derivedLines: string[] = []) {
     const project = await run();
@@ -706,7 +647,6 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
     return project;
   }
 
-  /** Where `run()` archives the rulebook, as INDEX.md and every slice record it. */
   const PRIMARY = 'rulebook/source/src-rules.pdf';
 
   const readIndex = (project: string) =>
@@ -720,14 +660,10 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
     expect(begin).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(begin);
     expect(index.slice(begin + GAPS_BEGIN.length, end).trim()).toBe(GAPS_EMPTY);
-    // The scaffold must say the section is not the session's to fill. The 2026-07-28 orchestrator
-    // filled it because the old scaffold told it to.
     expect(index).toMatch(/MACHINE-OWNED/);
   });
 
   it('sweeps EVERY slice marker, not the subset an orchestrator would summarise', async () => {
-    // The exact shape of the failure: five markers in the slices, and a hand-written section
-    // carrying the two that read as most important.
     const project = await withSlices([
       'Named-but-undefined (p.1): "Ways to Score" card',
       'Named-but-undefined (p.2): the 7 scoring hands',
@@ -758,8 +694,6 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
   });
 
   it('refuses to write if the fences were removed, naming how to restore them', async () => {
-    // A wholesale section rewrite is indistinguishable from a correct one by reading. Losing the
-    // fences is the observable signature, so it must be loud rather than silently re-fenced.
     const project = await withSlices(['Named-but-undefined (p.1): x']);
     const index = await readIndex(project);
     await fs.writeFile(
@@ -820,8 +754,6 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
     });
 
     it('repairs on that same failing run, so the retry passes', async () => {
-      // Repair-then-fail, not fail-and-tell-you-to-fix: a follow-up command is exactly what this
-      // pipeline has never once executed. Re-running must therefore be able to succeed.
       const project = await withSlices(['Named-but-undefined (p.1): a gap']);
       await ingestCheckCommand({ project, json: true });
       expect(process.exitCode).toBe(1);
@@ -847,7 +779,6 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
       );
       await ingestGapsCommand({ project, quiet: true });
       process.exitCode = undefined;
-      // Re-introduce the misfiled line after the section is already current.
       await fs.writeFile(
         join(project, DESIGN_DIR, 'rulebook', '01-core.md'),
         `Source: ${PRIMARY}\n\nDerived (p.1): The page is set in a bold sans-serif with four columns.\n`,
@@ -868,7 +799,6 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
         expect(output).toContain('rulebook/02-turn.md');
         expect(output).not.toContain('rulebook/01-core.md');
         expect(output).toContain(`npx boardsmith ingest-slice-source ${PRIMARY} 02-turn.md`);
-        // Nothing is guessed: the slice is left exactly as it was.
         expect(await fs.readFile(slicePath(project, '02-turn.md'), 'utf-8')).not.toContain('Source:');
       });
 
@@ -919,7 +849,6 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
       const TURN = 'rulebook/02-turn.md';
       const EXAMPLE_LINE = 'Example (p.2): "Draw a card, then discard one."';
 
-      /** A slice with no Source line and one worked example recorded at line 4. */
       async function projectWithRecordedExample(): Promise<string> {
         const project = await withSlices([]);
         await fs.writeFile(slicePath(project, '02-turn.md'), `# Turn\n\np.2, Turn:\n${EXAMPLE_LINE}\n`);
@@ -987,7 +916,6 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
   });
 
   it('relabels the card-art description that slipped past the typography-only lexicon', async () => {
-    // Gate item (i), verbatim from the run. The pre-2026-07-28 lexicon matched none of it.
     const artLine =
       'Derived (p.1): Card art depicted on this page uses flat, fully saturated color fields — ' +
       'red, green, blue, purple, and black — with a large white numeral centered on the face, ' +
@@ -1001,9 +929,7 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
   });
 
   it('leaves rule-bearing lines that merely mention a diagram alone', async () => {
-    // The counterweight. 'depicted'/'shown' are deliberately absent from the lexicon: a rule
-    // INFERRED FROM a diagram is the contract's own canonical Derived example, and a check that
-    // fires on correct work gets waived rather than fixed.
+    // 'depicted' and 'shown' are left out on purpose: a rule inferred from a diagram is a correct Derived line.
     const ruleLine =
       'Derived (p.1): Sets match on number only — the depicted Set example mixes two green ' +
       'cards with one purple card, so color is not required to match within a Set.';
@@ -1013,21 +939,10 @@ describe('v4.9 — machine-owned gaps section and ingest-check (170-PROOF-RUN-2)
   });
 });
 
-/**
- * Regression suite for F-1 (`.planning/phases/170-ingest-contract-upgrade/170-PROOF-RUN-2.md`),
- * fixed here per `171-CONTEXT.md` decision 5. `--edition` let a free-text paraphrase displace the
- * machine-checkable `EDITION_UNKNOWN` sentinel — and PROV-01/PROV-03 (Phase 171) both read this
- * field, so it must be machine-checkable before anything reads it.
- *
- * Every test below fails against the pre-fix code: `normalizeEdition` does not exist yet.
- */
 describe('edition normalization (F-1)', () => {
-  // Read live 2026-07-28 from ~/BoardSmithGames/seven/rulebook/INDEX.md (Phase 170's proof
-  // target; read-only, never written by this suite).
   const SEVEN_EDITION =
     'not stated in the rulebook (no edition/printing on cover, title page, or colophon) — ' +
     'pending designer confirmation';
-  // Read live 2026-07-28 from ~/BoardSmithGames/one-two-punch/rulebook/INDEX.md.
   const ONE_TWO_PUNCH_EDITION =
     'none stated in the rulebook — © 2020 Alright Games (transcribed from `rules.pdf`, 2 pages)';
 
@@ -1056,9 +971,7 @@ describe('edition normalization (F-1)', () => {
   });
 
   it('never lists the bare word "edition" or "unknown" alone — both would fire on legitimate editions', () => {
-    // A self-invalidating-lexicon guard. Compound phrases like "no edition" and "unknown
-    // edition" are fine — they never appear as a substring of "First edition" or "Unknown
-    // Armies 2nd printing" — but the bare words alone would match both.
+    // Bare 'edition' or 'unknown' would match 'First edition'; only compound phrases are safe.
     expect(EDITION_EMPTY_LEXICON).not.toContain('edition');
     expect(EDITION_EMPTY_LEXICON).not.toContain('unknown');
   });
@@ -1078,24 +991,7 @@ describe('edition normalization (F-1)', () => {
   });
 });
 
-/**
- * Regression suite for CONTEXT.md decision 1b (Phase 173, 2026-07-28): `ingest-archive` reports
- * success ("provenance header updated") on an already-ingested project while silently failing to
- * write `Source hash:`/`Transcribed:`, orphaning a wrapped `Source:` paragraph, and clobbering a
- * real `Edition:` value. Reproduced twice — by `173-RESEARCH.md` and independently by the phase
- * orchestrator against a `cp -R` copy of `seven`.
- *
- * The fixture below reproduces `seven`'s real shape verbatim (title, blank, real free-text
- * Edition:, blank, wrapped Source: paragraph, `## Slices` / `## Term → Slice` sections) — it
- * deliberately carries NO `Source hash:`, NO `Transcribed:`, and NO gaps fences, matching both
- * reference games as read live 2026-07-28.
- *
- * Every test below fails against the pre-fix code (Task 2 has not run yet).
- */
 describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
-  // A dedicated source path named `rules.pdf` (not the outer `src-rules.pdf`) so the canonical
-  // Source: value this suite asserts on (`rulebook/source/rules.pdf`) matches what
-  // computeVerificationScope's real-game payoff check (B10) actually reads.
   let rulesPdfPath: string;
 
   beforeEach(async () => {
@@ -1110,7 +1006,6 @@ describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
     'not stated in the rulebook (no edition/printing on cover, title page, or colophon) — ' +
     'pending designer confirmation';
 
-  /** Builds a synthetic pre-provenance INDEX.md reproducing seven's real shape. */
   async function writePreProvenanceIndex(
     baseDir: string,
     opts: {
@@ -1119,9 +1014,7 @@ describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
       sourceLines?: string[];
       sliceMarker?: string;
       projectName?: string;
-      /** WR-01 fixture: omit the Edition: line entirely (not merely stale) from the header. */
       noEdition?: boolean;
-      /** WR-01 fixture: omit the Source: line entirely (not merely stale) from the header. */
       noSource?: boolean;
     } = {},
   ): Promise<string> {
@@ -1278,14 +1171,13 @@ describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
     await ingestArchiveCommand(rulesPdfPath, { project, json: true });
     const afterSecond = await readIndex(project);
     expect(afterSecond).toBe(afterFirst);
-    // And it must not have accumulated a duplicate canonical Source: line either.
     expect((afterSecond.match(/^Source:/gm) ?? [])).toHaveLength(1);
   });
 
   it('WR-01: with Edition: absent entirely, the inserted sentinel lands BELOW the # title line, never above it', async () => {
     const project = await writePreProvenanceIndex(dir, { noEdition: true });
     const before = await readIndex(project);
-    expect(before.indexOf('# Rulebook Index')).toBe(0); // fixture sanity: title is truly first
+    expect(before.indexOf('# Rulebook Index')).toBe(0);
 
     await ingestArchiveCommand(rulesPdfPath, { project, json: true });
     const index = await readIndex(project);
@@ -1322,11 +1214,7 @@ describe('ingest-archive — existing INDEX.md adoption (decision 1b)', () => {
     const project = await writePreProvenanceIndex(dir, { sliceMarker: 'DISTINCTIVE_MARKER_XYZ' });
     const indexPath = join(project, DESIGN_DIR, 'rulebook', 'INDEX.md');
     const before = await fs.readFile(indexPath, 'utf-8');
-    // Write-only, no read permission: fs.access's existence probe (F_OK) still succeeds, but the
-    // repair's own fs.readFile fails — forcing exactly the mid-repair throw this test exists to
-    // prove is safe. (A fully write-blocked file would fail identically old vs. new code, since
-    // both the repair write AND the scaffold write would be blocked; write-only-no-read isolates
-    // the read failure so old code's catch-and-scaffold path is free to run if it still exists.)
+    // Write-only: the existence probe succeeds but the repair's readFile fails mid-repair.
     await fs.chmod(indexPath, 0o200);
     try {
       await expect(

@@ -3,11 +3,6 @@ import { executeOp } from '../../session/index.js';
 import { secretRoleDefinition as def } from '../../session/testing/fixtures/secret-role-fixture.js';
 import { createDevSession } from './bridge.js';
 
-// #450: the reply to a `resolve_choices` request is what the ASKING seat may
-// see -- the pick's answer and nothing else. It used to be the whole op result:
-// every seat's view, the spectator view and the unredacted snapshot, so a seat
-// could read another seat's withheld attributes off the wire.
-
 async function askChoicesAsSeat2(): Promise<Record<string, unknown>> {
   const responses: Array<{ seat: number; response: Record<string, unknown> }> = [];
   const session = createDevSession({

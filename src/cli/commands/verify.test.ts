@@ -1,8 +1,3 @@
-/**
- * `boardsmith verify`: where a change is measured from, and a claim of green refused while any test fails.
- * The `boardsmith verify` tests are split across the verify*.test.ts files so they run side by
- * side (#1319); verify-fixture.test-helper.ts holds the fixtures they share.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
@@ -24,7 +19,6 @@ describe("the test check names vitest's report when it cannot read it (#1174)", 
     await write(dir, {
       'vite.config.ts': GAME_VITE_CONFIG,
       'tests/a.test.ts': "import { it } from 'vitest';\nit('runs', () => {});\n",
-      // A vitest that leaves a folder where its JSON report belongs.
       'node_modules/.bin/vitest':
         "#!/usr/bin/env node\nconst flag = '--outputFile.json=';\n" +
         "require('node:fs').mkdirSync(process.argv.find((a) => a.startsWith(flag)).slice(flag.length));\n",
@@ -192,7 +186,6 @@ describe('boardsmith verify: a claim of green is refused when a test outside the
 
     const { result } = await runVerify({ projectDir: dir, checks: CHECKS, log: () => {} });
 
-    // Its suite run worked in a directory of its own, and removed only that (#544).
     expectOtherRunsKept();
     expect(result.checks.filter((c) => !c.passed)).toEqual([]);
     expect(result.passed).toBe(true);

@@ -18,7 +18,6 @@ vi.resetModules();
 // Dynamic import: after vi.resetModules(), a second copy of the engine, as a bundled game carries.
 const other = await import('../index.js');
 
-// Test game classes
 class TestGame extends Game<TestGame, Player> {}
 
 class Card extends Piece<TestGame> {
@@ -49,11 +48,9 @@ describe('Action Serialization', () => {
       );
 
       expect(serialized.name).toBe('play');
-      expect(serialized.player).toBe(1);  // 1-indexed position
+      expect(serialized.player).toBe(1);
       expect(serialized.args.card).toEqual({ __elementRef: card.branch() });
-      // No timestamp: this entry goes into engine-owned actionHistory, which a
-      // snapshot serializes and a replay compares byte-for-byte (#54). The
-      // session host keeps arrival times beside it (#547).
+      // No timestamp: a replay compares actionHistory byte-for-byte; the session host keeps arrival times.
       expect(serialized).not.toHaveProperty('timestamp');
     });
 
@@ -95,8 +92,6 @@ describe('Action Serialization', () => {
     });
   });
 
-  // #497: action arguments are written by the same codec as element
-  // attributes, so every shape an attribute keeps, an argument keeps too.
   describe('argument shapes', () => {
     it('round trips a Map and a Set with their contents', () => {
       const args = {
@@ -123,9 +118,6 @@ describe('Action Serialization', () => {
       );
     });
 
-    // A game bundled with its own copy of the engine hands the host's runner
-    // elements of a different GameElement class, so `instanceof` cannot be
-    // how the codec recognises one.
     it('writes an element from another copy of the engine as a reference, not as its object graph', () => {
       class OtherGame extends other.Game<OtherGame, Player> {}
       class OtherCard extends other.Piece<OtherGame> {}

@@ -1,16 +1,3 @@
-/**
- * #661: the controller's client check treated any array as a multiSelect.
- *
- * A chooseFrom that takes one choice was checked item by item whenever a custom
- * UI submitted an array, so a list of its choices passed the client and was
- * sent (the engine refuses it since #660), while a choice whose VALUE is an
- * array was refused on the client and accepted by the engine. The client now
- * applies the engine's own rule and message: item by item only for a
- * multiSelect or ordered list. The same holds for a chooseElement that takes
- * one element: an array of offered ids passed the client item by item, while
- * the engine refuses any array for it.
- */
-
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ref } from 'vue';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';

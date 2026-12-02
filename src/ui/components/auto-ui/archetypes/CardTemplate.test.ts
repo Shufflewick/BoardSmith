@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * CardTemplate puts in its hand zone exactly what the archetype selector counts
- * as a hand: an element the engine marks `$type: 'hand'` (#897).
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';

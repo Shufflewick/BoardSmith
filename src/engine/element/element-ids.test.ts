@@ -1,8 +1,3 @@
-/**
- * The element id ciphers: Speck32/64 over a table game's creation counter,
- * keyed by a 64-bit secret minted per game (#447), and Speck48/96 over a
- * world's, keyed by a 96-bit secret its host keeps (#482).
- */
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   ELEMENT_ID_SPACE,
@@ -18,17 +13,12 @@ import {
 
 describe('Speck', () => {
   it("matches the designers' Speck32/64 test vector", () => {
-    // Beaulieu et al., "The SIMON and SPECK Families of Lightweight Block
-    // Ciphers" (2013), appendix C: key 1918 1110 0908 0100, plaintext
-    // 6574 694c, ciphertext a868 42f2. A block cipher that reproduces it is a
-    // permutation of its 32-bit block, which is what makes every id unique.
+    // Test vector from Beaulieu et al. 2013 (SIMON and SPECK), appendix C.
     const cipher = speck(SPECK_32_64, [0x0100, 0x0908, 0x1110, 0x1918]);
     expect(cipher.encrypt(0x6574694c)).toBe(0xa86842f2);
   });
 
   it("matches the designers' Speck48/96 test vector", () => {
-    // The same appendix: key 1a1918 121110 0a0908 020100, plaintext
-    // 6d2073 696874, ciphertext 735e10 b6445d.
     const cipher = speck(SPECK_48_96, [0x020100, 0x0a0908, 0x121110, 0x1a1918]);
     expect(cipher.encrypt(0x6d2073696874)).toBe(0x735e10b6445d);
   });
@@ -110,8 +100,6 @@ describe('worldElementIds', () => {
   it('gives every counter value its own id, and reads each id back to its counter', () => {
     const ids = worldElementIds(KEY);
     const seen = new Set<number>();
-    // The construction range and the stored range a real world mints from,
-    // both: one permutation over one counter is what keeps them apart.
     for (const start of [0, 1_000_000]) {
       for (let cursor = start; cursor < start + 25_000; cursor += 1) {
         const id = ids.mint(cursor);
@@ -147,8 +135,7 @@ describe('worldElementIds', () => {
   });
 
   it('never repeats the key it refused in the refusal', () => {
-    // A near-miss key -- right length, wrong case -- is the host's real secret
-    // with one slip, and a refusal can end up in a log.
+    // A near-miss key is the host's real secret with one slip, and a refusal can end up in a log.
     const nearMiss = '00112233445566778899AABB';
     expect(() => worldElementIds(nearMiss)).toThrow(/uppercase/);
     expect(() => worldElementIds(nearMiss)).not.toThrow(new RegExp(nearMiss));

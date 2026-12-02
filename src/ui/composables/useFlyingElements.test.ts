@@ -1,26 +1,10 @@
 // @vitest-environment jsdom
-/**
- * Direct unit tests for useFlyingElements.
- *
- * Covers the ANIM-01/02/03 paths added in 128-05:
- *  1. Test mode - autoWatch: moving an element between two named containers
- *     records the CONTEXT flagship trace {kind:'fly', from:<source>,
- *     to:<dest>} keyed by the engine element id, resolved instantly without
- *     running the RAF chain.
- *  2. Test mode - manual fly(): records a {kind:'fly', element: id} trace and
- *     resolves its promise immediately.
- *  3. Real path (mocked RAF): a fly() call with a stubbed requestAnimationFrame
- *     drives the animation to completion and resolves the fly promise.
- *  4. Fail-loud: a fly() whose start target resolves to null throws in dev /
- *     console.errors in prod, on first resolution only.
- */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, nextTick, defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
 import { Game, Card, Deck, Hand, Space, Player, type GameOptions } from '../../engine/index.js';
 
-// jsdom lacks matchMedia; modules that read it at import time would throw.
 vi.stubGlobal(
   'matchMedia',
   vi.fn(() => ({
@@ -30,7 +14,6 @@ vi.stubGlobal(
   })),
 );
 
-// jsdom lacks ResizeObserver
 vi.stubGlobal(
   'ResizeObserver',
   vi.fn(() => ({
@@ -40,9 +23,7 @@ vi.stubGlobal(
   })),
 );
 
-// Controllable isDevMode() override for the fail-loud throw-path tests.
-// Uses vi.hoisted() so the mutable state is safely referenceable inside the
-// vi.mock() factory (which vitest hoists above this file's imports).
+// vi.hoisted, so the state is reachable inside the vi.mock factory, which vitest hoists above the imports.
 const devModeState = vi.hoisted(() => ({ override: null as boolean | null }));
 
 vi.mock('../../utils/dev.js', async (importOriginal) => {
@@ -54,11 +35,7 @@ vi.mock('../../utils/dev.js', async (importOriginal) => {
   };
 });
 
-// Dynamic (not static) import: useFlyingElements.js transitively imports
-// reducedMotion.js, which reads window.matchMedia() at module load
-// time. A static `import` here would be hoisted ahead of the vi.stubGlobal()
-// calls above — dynamic import guarantees the stubs are installed first
-// (matches the 128-03 useFLIP.test.ts precedent).
+// Dynamic import: reducedMotion.js reads matchMedia at load, and a static import would hoist above the stubs.
 const { useFlyingElements } = await import('./useFlyingElements.js');
 const { enableAnimationTestMode, disableAnimationTestMode, getAnimationTrace, clearAnimationTrace } =
   await import('./useAnimationTestMode.js');
@@ -73,11 +50,7 @@ function makeContainer(): HTMLElement {
   return container;
 }
 
-/**
- * Poll until a predicate is true (or timeout). The autoWatch watcher's async
- * handler and the fly()/flyMultiple() promise chain it kicks off resolve
- * across several microtask hops — a single nextTick() is not reliably enough.
- */
+// The autoWatch chain resolves across several microtask hops; a single nextTick() is not reliably enough.
 async function waitFor(predicate: () => boolean, timeout = 500): Promise<void> {
   const start = Date.now();
   while (!predicate() && Date.now() - start < timeout) {
@@ -88,9 +61,7 @@ async function waitFor(predicate: () => boolean, timeout = 500): Promise<void> {
 
 function makeRect(overrides: Partial<DOMRect> = {}): DOMRect {
   const { left = 0, top = 0, width = 0, height = 0 } = overrides;
-  // A real DOMRect instance — getRect()'s `target instanceof DOMRect` branch
-  // requires this (a plain object cast to DOMRect fails that check and falls
-  // through to calling .getBoundingClientRect(), which doesn't exist on it).
+  // A real DOMRect: getRect() branches on `instanceof DOMRect`, and a cast plain object falls through.
   return new DOMRect(left, top, width, height);
 }
 
@@ -107,8 +78,6 @@ describe('useFlyingElements', () => {
     devModeState.override = null;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    // Re-stub the globals every module needs at import time, since
-    // vi.unstubAllGlobals() above would otherwise remove them for the next test.
     vi.stubGlobal(
       'matchMedia',
       vi.fn(() => ({
@@ -132,8 +101,6 @@ describe('useFlyingElements', () => {
     it('records {kind:"fly", from:"opponentHand", to:"myHand"} when an element moves containers', async () => {
       const opponentHandEl = makeContainer();
       const myHandEl = makeContainer();
-      // Distinct, non-zero rects so a real path (if accidentally taken) would
-      // be observable; test-mode assertion itself is by identity, not pixels.
       vi.spyOn(opponentHandEl, 'getBoundingClientRect').mockReturnValue(
         makeRect({ left: 0, top: 0, width: 60, height: 84 })
       );
@@ -148,10 +115,7 @@ describe('useFlyingElements', () => {
       const opponentHandGameEl: AutoWatchGameElement = { id: 1, children: [card] };
       const myHandGameEl: AutoWatchGameElement = { id: 2, children: [] };
 
-      // Start with no view: the composable's watcher only runs (and only
-      // initializes its tracking state) on a genuine CHANGE of gameView, not
-      // on setup — a ref that already holds its "initial" value at
-      // useFlyingElements() call time never fires the watcher at all.
+      // The watcher fires only on a change of gameView, not at setup, so start with no view.
       const gameViewRef = ref<AutoWatchGameElement | null>(null);
 
       useFlyingElements({
@@ -165,7 +129,6 @@ describe('useFlyingElements', () => {
         },
       });
 
-      // First real gameView: initializes tracking (card starts in opponentHand).
       gameViewRef.value = {
         id: 0,
         children: [opponentHandGameEl, myHandGameEl],
@@ -173,7 +136,6 @@ describe('useFlyingElements', () => {
       await nextTick();
       expect(getAnimationTrace()).toHaveLength(0);
 
-      // Move the card from opponentHand to myHand.
       opponentHandGameEl.children = [];
       myHandGameEl.children = [card];
       gameViewRef.value = {
@@ -217,19 +179,16 @@ describe('useFlyingElements', () => {
       gameViewRef.value = view();
       await nextTick();
 
-      // hand -> untracked table
       handGameEl.children = [];
       tableGameEl.children = [card];
       gameViewRef.value = view();
       await nextTick();
 
-      // table -> crib: no known source, so no flight from the hand
       tableGameEl.children = [];
       cribGameEl.children = [card];
       gameViewRef.value = view();
       await nextTick();
 
-      // crib -> hand: a real tracked move, so the watcher has demonstrably run
       cribGameEl.children = [];
       handGameEl.children = [card];
       gameViewRef.value = view();
@@ -252,10 +211,6 @@ describe('useFlyingElements', () => {
       return el;
     };
 
-    /**
-     * Tracks `piles` under `routes` and runs one update made by `change`. A probe card moves between two
-     * extra containers in the same update, so its flight proves the watcher ran; the flights returned leave it out.
-     */
     async function flightsAfter(
       piles: Record<string, AutoWatchGameElement>,
       routes: Route[],
@@ -372,7 +327,6 @@ describe('useFlyingElements', () => {
   });
 
   describe('autoWatch between face-down piles, from real seat views (#1097)', () => {
-    /** Seat 1 holds an open hand and watches seat 2's and seat 3's face-down hands and a bag whose size it cannot see; a probe card moves between two open spaces. */
     class TwoHandsGame extends Game<TwoHandsGame, Player> {
       constructor(options: GameOptions) {
         super(options);
@@ -391,7 +345,6 @@ describe('useFlyingElements', () => {
       }
     }
 
-    /** The flights seat 1's auto-watch shows when `from` gives its first card to `to`, under `routes`. */
     async function flightsWhenGiven(from: string, to: string, routes: { from: string; to: string }[]) {
       const game = new TwoHandsGame({ playerCount: 3, seed: 'bs1097' });
       const gameViewRef = ref<AutoWatchGameElement | null>(null);
@@ -441,7 +394,6 @@ describe('useFlyingElements', () => {
   });
 
   describe('autoWatch work per update (#868)', () => {
-    /** Reads of the hand container's children during one gameView update with `cardCount` cards in it. */
     async function handChildReadsPerUpdate(cardCount: number): Promise<number> {
       const cards: AutoWatchGameElement[] = Array.from({ length: cardCount }, (_, i) => ({ id: 100 + i }));
       let reads = 0;
@@ -531,9 +483,7 @@ describe('useFlyingElements', () => {
       const { flyMultiple } = useFlyingElements();
 
       enableAnimationTestMode();
-      // The stagger is a timer, so the proof is that none was scheduled for it,
-      // not how long the call took: a wall-clock budget fails on a busy machine
-      // with nothing wrong (#360's class).
+      // The stagger is a timer, so the proof is that none was scheduled, not how long the call took (#360).
       const timers = vi.spyOn(globalThis, 'setTimeout');
       await flyMultiple(
         [
@@ -550,7 +500,6 @@ describe('useFlyingElements', () => {
   });
 
   describe('flyOnAppear', () => {
-    /** A source and a target 200px apart, the pair every flyOnAppear test flies between. */
     function sourceAndTarget() {
       const sourceEl = makeContainer();
       const targetEl = makeContainer();
@@ -566,9 +515,6 @@ describe('useFlyingElements', () => {
     it('records a {kind:"fly"} trace in test mode even when reduced motion is preferred (CR-01)', async () => {
       const { sourceEl, targetEl } = sourceAndTarget();
 
-      // Reduced motion preferred: without CR-01's fix, flyOnAppear's own
-      // early-return would bypass fly() entirely and no
-      // trace would ever be recorded, regardless of test mode.
       prefersReducedMotion.value = true;
 
       const { flyOnAppear } = useFlyingElements();
@@ -611,8 +557,6 @@ describe('useFlyingElements', () => {
       await nextTick();
       await new Promise((r) => setTimeout(r, 10));
 
-      // fly()'s internal prefersReducedMotion check (after the
-      // test-mode check) still short-circuits the real RAF-driven path.
       expect(isAnimating.value).toBe(false);
       expect(getAnimationTrace()).toHaveLength(0);
 
@@ -642,7 +586,6 @@ describe('useFlyingElements', () => {
       await nextTick();
       expect(flyingElements.value).toHaveLength(2);
 
-      // Finish only the first flight; the second ghost must stay.
       rafQueue[0](performance.now() + 10_000);
       expect(flyingElements.value).toHaveLength(1);
     });
@@ -675,25 +618,19 @@ describe('useFlyingElements', () => {
         elementData: { faceUp: true },
       });
 
-      // requestAnimationFrame(animate) is queued synchronously inside the
-      // Promise executor before fly()'s returned promise settles.
       expect(flyingElements.value).toHaveLength(1);
       expect(rafQueue.length).toBeGreaterThan(0);
 
       const cb = rafQueue.shift()!;
-      // Drive the animation far past its duration so rawProgress clamps to 1
-      // and (with holdDuration: 0) the promise resolves on this single tick.
       cb(performance.now() + 10_000);
 
       await flyPromise;
       expect(flyingElements.value).toHaveLength(0);
-      // Not in test mode: no trace should have been recorded.
       expect(getAnimationTrace()).toHaveLength(0);
     });
   });
 
   describe('board magnifier (#1664)', () => {
-    /** Fly under a shell zoomed to 200%, and return the ghost's transform on its first frame, halfway, and once it has landed. */
     function zoomedFlight(startRect: FlyConfig['startRect'], endRect: FlyConfig['endRect']): string[] {
       const rafQueue: FrameRequestCallback[] = [];
       vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => rafQueue.push(cb));

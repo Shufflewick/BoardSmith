@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * A GAME WITHOUT A PHONE UI RENDERS ITS DEFAULT ON A PHONE TOO (#1610).
- *
- * The phone UI is opt-in: a game that declares only `defaultUI()` gets that
- * one responsive board at every size, handed the size it is drawn at. The
- * other half, a game with a phone UI, is `phone-ui-browser.mjs`.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/default-ui-phone-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, onTablePage, runBrowserRegression, summarise, textsAt } from './browser-harness.mjs';
 
 const TABLE = `<template>

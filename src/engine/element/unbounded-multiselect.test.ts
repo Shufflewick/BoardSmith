@@ -1,9 +1,3 @@
-/**
- * An unbounded `multiSelect` (`{ min: 1 }`, no `max`) must reach the wire with
- * `max` ABSENT. Metadata travels as JSON, where `Infinity` becomes `null` and
- * the action panel reads `null` as a cap of nothing (ShufflewickPub #378,
- * BoardSmith #508).
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game, Player, Piece, Space, Action, loop, eachPlayer, actionStep,

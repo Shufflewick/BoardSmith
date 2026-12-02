@@ -4,12 +4,6 @@ import { join } from 'node:path';
 import { nextChunks, nextChunkCommand } from './next-chunk.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * #1660: a chunk waiting on the designer (a rules question, parked) does not stop a run while a
- * chunk that does not build on it remains. The run stops only when every remaining chunk is
- * waiting on the designer, directly or through what it depends on.
- */
-
 function entry(slug: string, status: string, dependsOn?: string): string {
   const lines = [`### ${slug}`, `- What it builds: ${slug}`];
   if (dependsOn !== undefined) lines.push(`- Depends on: ${dependsOn}`);
@@ -54,7 +48,6 @@ describe('nextChunks', () => {
 
   it('skips a chunk parked on a rules question, and every chunk built on it, and keeps building the rest', async () => {
     const next = await nextChunks(await project(GAME, run('trading — may a trade include a debt?')));
-    // markets depends on trading; legacy has no Depends on line, so it depends on every earlier chunk.
     expect(next).toEqual({ buildable: ['quests'], waiting: ['trading'], remaining: 4 });
   });
 

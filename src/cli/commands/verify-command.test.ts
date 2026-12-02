@@ -1,8 +1,3 @@
-/**
- * The `boardsmith verify` command, as a user runs it.
- * The `boardsmith verify` tests are split across the verify*.test.ts files so they run side by
- * side (#1319); verify-fixture.test-helper.ts holds the fixtures they share.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -29,9 +24,6 @@ describe('the boardsmith verify command, as a user runs it', () => {
   });
 
   it('runs all five real checks, and no smoke playthrough, writes the result and exits non-zero when one fails (#1790)', async () => {
-    // The fixture has a page but no app or rules entry, so the real build and validate fail; the run
-    // still goes on through every check rather than stopping at the first failure. (With none of the
-    // UI files, build would be skipped instead, #556.)
     const dir = await gameOnBranch(false);
     await write(dir, { 'index.html': '<div id="app"></div>\n' });
     commitAll(dir, 'a page');

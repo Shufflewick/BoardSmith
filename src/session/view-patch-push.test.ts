@@ -5,10 +5,6 @@ import type { PlayerGameState } from './types.js';
 import { createHeadlessSession } from '../testing/headless-session.js';
 import { applyViewPatch, type ViewPatchOp } from './view-patch.js';
 
-// #1616: after its first push a seat is pushed a patch against the view it was
-// last pushed, and a page that applies each push to what it holds has the view
-// of record. A patch carries a new log line, not the whole log (#1614).
-
 class TalkGame extends Game<TalkGame, Player> {
   said = 0;
 
@@ -40,7 +36,6 @@ async function talkTable() {
   const table = createHeadlessSession(talkDef, { playerCount: 2, seed: 'bs1616' });
   await table.start();
   const recordOf = (seat: number) => (seat === 0 ? table.spectatorViews.at(-1) : (table.broadcasts.at(-1) as unknown[])[seat - 1]) as View;
-  // A page connects from the view of record, then applies every push for its seat.
   const pages = new Map<number, unknown>([0, 1, 2].map((seat) => [seat, recordOf(seat)]));
   let read = table.pushes.length;
   const deliver = () => {
@@ -61,7 +56,6 @@ async function talkTable() {
   return { table, pages, say, deliver, recordOf, lastOps };
 }
 
-/** The log lines a patch adds, wherever in the log it adds them. */
 function linesAdded(ops: ViewPatchOp[]): unknown[] {
   return ops.flatMap((op) => (op[0] === 'splice' && op[1].join('.') === 'state.messages' ? op[4] : []));
 }
@@ -71,7 +65,6 @@ describe('a seat is pushed what changed, and a page that applies it holds the vi
     const { pages, say, recordOf, lastOps } = await talkTable();
     for (let n = 1; n <= 30; n++) await say();
 
-    // Seat 1 hears the public line and its own; seat 2 and the spectators, the public line only.
     expect(linesAdded(lastOps(1))).toEqual([{ text: 'Player 1 says hi 30' }, { text: 'only you hear 30' }]);
     expect(linesAdded(lastOps(2))).toEqual([{ text: 'Player 1 says hi 30' }]);
     expect(linesAdded(lastOps(0))).toEqual([{ text: 'Player 1 says hi 30' }]);
@@ -89,7 +82,6 @@ describe('a seat is pushed what changed, and a page that applies it holds the vi
     deliver();
     await say('bye');
 
-    // The undo takes back the turn's lines, and the line before the turn stays.
     expect(recordOf(2).state.messages!.map((m) => m.text)).toEqual(['The table opens', 'Player 1 says bye 1']);
     for (const seat of [0, 1, 2]) expect(pages.get(seat)).toEqual(recordOf(seat));
   });

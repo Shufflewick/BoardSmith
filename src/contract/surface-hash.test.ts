@@ -1,16 +1,3 @@
-/**
- * What the engine surface hash can see (#575).
- *
- * ShufflewickPub routes a persistent world only to a runner whose `surfaceHash`
- * equals the one its bundle's build revision declared (ShufflewickPub #599). So
- * a change a world's rules can trip over at runtime -- a static removed, an
- * instance field renamed, a method turned into a getter -- must move the hash,
- * and a change no compiled `rules.js` can observe must not, or every such edit
- * strands live worlds on an older runner for nothing.
- *
- * Each case writes a small entrypoint to a temp folder, once as it was and once
- * changed, and compares what `describeSurface` says about the two.
- */
 import { describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,10 +10,8 @@ const dir = tempTree('bs575-surface-');
 
 let written = 0;
 
-/** The surface lines of an entrypoint whose whole source is `source`. */
 async function surfaceOf(source: string): Promise<string[]> {
-  // Each version gets its own file: a module is cached by path, so reusing one
-  // would describe the first version's runtime values against the second's source.
+  // Each version gets its own file: a module is cached by path, so reusing one mixes two versions.
   const file = join(dir, `entry-${written++}.ts`);
   writeFileSync(file, source);
   // Dynamic import: the module under test is a file this test just wrote.
@@ -67,7 +52,6 @@ export enum Code { INVALID = 'INVALID', LATE = 'LATE' }
 export const LIST = [1, 2];
 `;
 
-// Variants of BASE, by the edit each test makes.
 const VARIANTS = {
   hiddenRenamed: BASE.replaceAll('#hidden', '#concealed'),
   privateRenamed: BASE.replace('private secret = 0;', 'private kept = 0;'),
@@ -90,9 +74,7 @@ const VARIANTS = {
     .replace("unserializableAttributes = ['a']", "unserializableAttributes = ['a', 'b']")
     .replace('owner: string | null = null;', "owner: string | null = 'nobody';")
     .replace("return 'p';", "return 'piece';"),
-  // Types are erased from rules.js, so no compiled bundle can depend on one.
-  // Covering them would strand live worlds on older runners for edits that
-  // change nothing a world can run.
+  // Types are erased from rules.js, so covering them would strand live worlds for edits nothing runs.
   typesChanged: `${BASE.replace('owner: string | null = null;', 'owner: string | number | null = null;')}
 export type PieceKind = 'a' | 'b';
 export interface PieceView { id: number }
@@ -105,12 +87,9 @@ class Internal { hidden = 1; }
 };
 type Variant = keyof typeof VARIANTS;
 
-/** The error a promise rejected with, or undefined when it resolved. */
 const thrown = (pending: Promise<unknown>): Promise<unknown> => pending.then(() => undefined, (error: unknown) => error);
 
-// #1010: each surface compiles its fixture with the TypeScript compiler, slow on
-// a busy machine, so every one is computed here, while the file is collected and
-// no test timeout applies, and the tests only compare the results.
+// Each surface compiles with tsc, slow when busy, so all are computed at collection, outside test timeouts (#1010).
 const [base, variants, unfound] = await Promise.all([
   surfaceOf(BASE),
   Promise.all(Object.entries(VARIANTS).map(async ([name, source]) => [name, await surfaceOf(source)] as const))
@@ -126,7 +105,6 @@ const [base, variants, unfound] = await Promise.all([
   })(),
 ]);
 
-/** Whether the surface of a variant differs from BASE's. */
 const moves = (variant: Variant): boolean => variants[variant].join('\n') !== base.join('\n');
 
 describe('surfaceHash covers what a compiled rules.js can reach (#575)', () => {
@@ -202,7 +180,6 @@ describe('surfaceHash covers what a compiled rules.js can reach (#575)', () => {
   });
 
   it('moves when an inherited static is removed from an exported subclass', () => {
-    // `Piece.make()` is how a game calls it, so Piece's own line carries it.
     const piece = (lines: string[]) => lines[0]!.split('Piece{')[1];
     expect(piece(variants.inheritedStaticRemoved)).not.toBe(piece(base));
   });
@@ -240,8 +217,6 @@ describe('surfaceHash covers what a compiled rules.js can reach (#575)', () => {
   });
 
   it('does not move when a member moves up to an exported base class', () => {
-    // What a game can call on Piece is unchanged. The whole hash still moves,
-    // because Base's own line gains the member; this checks Piece's line only.
     const piece = (lines: string[]) => lines[0]!.split('Piece{')[1]!.split('}')[0];
     expect(piece(variants.memberMovedToBase)).toBe(piece(base));
   });

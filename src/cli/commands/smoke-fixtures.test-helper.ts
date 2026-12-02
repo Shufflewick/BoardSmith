@@ -1,16 +1,6 @@
-/**
- * FIXTURE GAMES FOR THE SMOKE WALK (#457 to #468), written over the table scaffold that
- * `smokeProject` makes (its game is `dev-game`, so its classes are `DevGameGame` and
- * `DevGamePlayer`).
- */
 import { PRESS_MARK } from '../../testing/browser-smoke-page.js';
 import type { SmokeDeal, SmokeInputs } from '../../testing/browser-smoke-verdict.js';
 
-/**
- * A smoke spec listing `actions`, with `unreachable`, `seed`, `steps` and `inputs` given when they are. With
- * `echo`, the spec also prints each page console line containing it to the walk's output, so a test
- * can see what a fixture's page did.
- */
 export function smokeSpec(
   actions: readonly string[],
   unreachable?: Record<string, string>,
@@ -39,19 +29,9 @@ defineSmokeTest({
 `;
 }
 
-/**
- * Seeds for {@link aceGame} (#460): a deal from `WITHOUT` gives neither seat the ace of hearts, a
- * deal from `WITH` gives it to seat 1. The engine's own shuffle decides it, so a change to the
- * shuffle changes them.
- */
+// The engine's own shuffle decides these deals, so a change to the shuffle changes them.
 export const ACE_SEEDS = { WITHOUT: 'blank', WITH: '0' } as const;
 
-/**
- * THE ACE GAME (#460): an action the DEAL decides. Each seat is dealt five cards from a shuffled
- * deck; on its turn it may `draw` or `play` a card, and `showAce` is offered only to a seat that was
- * dealt the ace of hearts, which about one deal in five does. Twenty steps never end a game, so a
- * walk sees exactly the deal it was dealt.
- */
 export function aceGame(): Record<string, string> {
   return {
     'src/rules/game.ts': `import { Game, Player, type GameOptions } from 'boardsmith';
@@ -163,10 +143,6 @@ describe('the ace game', () => {
   };
 }
 
-/**
- * THE CROWD GAME (#1602): the ace game whose `huddle` is offered only at a table of three or more,
- * and `pair` only at a table of two, so a walk takes both only when its deals sit both counts.
- */
 export function crowdGame(): Record<string, string> {
   return {
     ...aceGame(),
@@ -213,12 +189,6 @@ export function createGameFlow(game: DevGameGame): FlowDefinition {
   };
 }
 
-/**
- * THE TOWER GAME (#1684): the ace game with a `tower` select, a `lit` checkbox and a `rounds` number
- * among its game options, whose `aimTar` is offered only when the Tar Works is lit, and `stoke` only with no tower,
- * as a game is dealt with neither option set; so a walk takes both only when one deal names the
- * options and another, after it, is dealt without them.
- */
 export function towerGame(): Record<string, string> {
   const ace = aceGame();
   return {
@@ -281,11 +251,6 @@ export function createGameFlow(game: DevGameGame): FlowDefinition {
   };
 }
 
-/**
- * THE LEDGER GAME (#1582): the ace game whose seats `draw` or `stack` a list of letters in order,
- * an ordered list of two to 60 entries, so its Done is ready from the second entry and its Add
- * buttons stay pressable past the walk's 50-press cap.
- */
 export function ledgerGame(): Record<string, string> {
   return {
     ...aceGame(),
@@ -332,32 +297,9 @@ export function createGameFlow(game: DevGameGame): FlowDefinition {
   };
 }
 
-/** The truce game's action that no walk from a fresh game reaches, and why. */
 export const QUIET_CLAIM_REASON =
   'Offered only after forty rounds in which nobody played a card, and the walk plays cards every round.';
 
-/**
- * THE TRUCE GAME. Each turn a player takes one action:
- *
- * - `draw` draws a card, and `play` plays exactly two cards from the hand (a multi-select pick with
- *   min 2 and max 2, which the panel completes by itself on the second card, #459);
- * - `trade` returns two or three of the thirty cards in the market to the deck (a multi-select pick
- *   with min 2 and max 3, finished with Done; with more than 24 candidates the panel hands it to
- *   the board, so it is answered there, #459);
- * - `concede` ends the game at once (#458: a game-ending action). It is the first action the panel
- *   offers, so a walk that took actions again in the panel's order would concede every game;
- * - `rally` is offered once trades have taken four cards from the market, which needs a game that
- *   goes on after the walk has taken every other action once (#458: why the walk stops taking an
- *   action that ended every game it was taken in);
- * - `offerTruce` puts a truce on the table, and only the OTHER seat may `acceptTruce`, which ends
- *   the game (#458: an action that needs another seat's action first);
- * - `claimTruce` is offered only after forty quiet rounds, which a walk from a fresh game never
- *   reaches (#458: an action the spec declares).
- *
- * A walk concedes the first game at once (`concede` is offered first), so `acceptTruce` is first
- * taken in the second game. With `acceptTruceFails`, taking it throws: an error raised only in a
- * later game.
- */
 export function truceGame(options: { acceptTruceFails?: boolean } = {}): Record<string, string> {
   const acceptTruce = options.acceptTruceFails
     ? `throw new Error('the truce table collapsed');`
@@ -525,7 +467,6 @@ describe('the truce game', () => {
   };
 }
 
-/** The scaffold's UI registry with its own board made the one players get, as a finished game has it. */
 export const PLAYERS_GET_THE_TABLE = `import { defineGameUIs, defaultUI } from 'boardsmith/ui';
 import GameTable from './components/GameTable.vue';
 
@@ -534,15 +475,6 @@ export default defineGameUIs({
 });
 `;
 
-/**
- * A BOARD WITH A CONTROL THAT TAKES NO POINTER (#457), as chess has over its 3D canvas: a surface
- * that takes the pointer, and over it a "lantern" button that takes no pointer
- * (`pointer-events: none`). Pressing the lantern lights a second, ordinary button, "Walk through
- * the door", which is the only way that one appears: a walk that presses both reports 2 board
- * controls. With `invisible` the lantern layer has `opacity: 0`, a keyboard-only control for
- * keyboard and screen-reader players; without it the lantern is a visible button a mouse cannot
- * press.
- */
 export function boardWithAPointerlessControl(options: { invisible: boolean }): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -574,23 +506,6 @@ const lit = ref(false);
   };
 }
 
-/**
- * A BOARD WITH MODAL DIALOGS (#461), as one-two-punch's discard-pile viewer is: a "Look through
- * discards" button opens a modal dialog over the board, with "Sort" and "Close discards" in it, and
- * once closed it reads "Look through discards again", which opens the same dialog again. "Read the
- * rules" opens a dialog with nothing to press, which Escape closes unless `rulesStayOpen`. "Plan A"
- * and "Plan B" sit behind both dialogs, where no player can press them while one is open.
- *
- * With `closeFirst`, as one-two-punch's has it, "Close discards" comes before "Sort", and the opener
- * keeps its label, so a walk reaches "Sort" only by opening the dialog again with the same button.
- *
- * With `brokenCopy`, a copy of the viewer for the opponent's discards comes to the board once both
- * of the game's actions have resolved (so the walk has taken everything, and nothing else is left
- * for it to do): "Look through the opponent's discards" opens the dialog "Opponent's discards",
- * whose "Close discards" marks the pile looked through but never closes the dialog, the copy's bug.
- * Escape closes it. A walk that presses a "Close discards" because one closed a dialog before, and
- * never notices that this one did not, presses it until it runs out of things to do, and passes.
- */
 export function boardWithDialogs(options: { rulesStayOpen: boolean; closeFirst?: boolean; brokenCopy?: boolean }): Record<string, string> {
   const discards = ['<button type="button" @click="sorted = !sorted">Sort</button>', '<button type="button" @click="closeDiscards">Close discards</button>'];
   if (options.closeFirst) discards.reverse();
@@ -663,10 +578,8 @@ onUnmounted(() => {
   };
 }
 
-/** How a hover handler of `boardWithAVanishingControl` puts off taking its control away (#1484). */
 export type Deferral = 'setTimeout' | 'requestAnimationFrame' | 'MessageChannel' | 'debounce' | 'Transition' | 'animationend';
 
-/** Each {@link Deferral}'s pointer handler, which takes "Shy button" away in a later task. */
 const DEFERRED_GOING: Record<Deferral, string> = {
   setTimeout: '@pointerenter="later"',
   requestAnimationFrame: '@pointerenter="nextFrame"',
@@ -676,13 +589,6 @@ const DEFERRED_GOING: Record<Deferral, string> = {
   animationend: `@pointerenter="fade" :class="{ fading }"`,
 };
 
-/**
- * A BOARD CONTROL THAT GOES AWAY WHEN THE POINTER REACHES IT (#464): "Shy button" leaves the board
- * the moment the pointer is over it, so a press never lands and the element is gone for good. With
- * `hides`, it stays on the page as `visibility: hidden` instead (#1483 review). With `defers`, its
- * pointer handler takes it away in a later task, the way `defers` names (#1484); the `<Transition>`
- * leave is short, so the button is gone before the walk clicks.
- */
 export function boardWithAVanishingControl(options: { hides?: boolean; defers?: Deferral } = {}): Record<string, string> {
   const handler = options.defers ? DEFERRED_GOING[options.defers] : '@pointerenter="gone = true"';
   let button = options.hides
@@ -730,15 +636,6 @@ function debounce() {
   };
 }
 
-/**
- * A BOARD CONTROL THE GAME'S OWN CLOCK TAKES AWAY (#1475): "Stop" goes the moment after the walk
- * finds it, before the walk points at it, as a one-tick battle playback takes its speed button away.
- * Reading its label stands in for that moment, so the race the walk loses only sometimes is lost
- * every run. Each "Start round N" shows it again. It goes only the first time it is found, unless
- * `everyTime`. With `startedBy`, it goes instead on the tick of a clock that "Watch the battle" starts
- * on that event (a press, or the pointer reaching it), the first tick after the pointer reached "Stop"
- * and before the click, as WindupWarfare's playback takes its controls away (#1483, #1484).
- */
 export function boardWhoseClockTakesAControl(options: { everyTime?: boolean; startedBy?: 'click' | 'pointerenter' } = {}): Record<string, string> {
   const afterPointing = options.startedBy !== undefined;
   const watch = afterPointing ? `\n    <button type="button" @${options.startedBy}="start">Watch the battle</button>` : '';
@@ -789,11 +686,6 @@ function tick() {
   };
 }
 
-/**
- * A BOARD CONTROL THAT IS DISABLED BY THE TIME IT IS PRESSED: "Timid button" is redrawn as a disabled
- * button, a new element with the same label, the moment the pointer is over it, so the control the walk
- * found enabled is disabled when the walk finds it again to press it, and stays so.
- */
 export function boardWithATimidControl(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -817,12 +709,6 @@ const shy = ref(false);
   };
 }
 
-/**
- * A BOARD CONTROL THAT REPLACES THE GAME'S FRAME: "Start over" puts a new game frame in place of the
- * one it is pressed in, as the page around the game does when the game restarts, so the frame the
- * walk pressed in is gone the moment the press lands. The new frame is never handed the game, so the
- * walk finds nothing offered in it and stops that deal.
- */
 export function boardThatReplacesItsFrame(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -846,13 +732,6 @@ function startOver() {
   };
 }
 
-/**
- * A FRAME REPLACED BETWEEN TWO PRESSES OF ONE ACTION (#1656): the ace game whose `play` also picks a
- * pile, and a board that puts a new game frame in place of its own the first time the walk waits for
- * a paint while the pile pick is open, as the dev host remounts the frame when its socket drops on a
- * loaded machine. So the frame goes after the press of the card has landed, while the walk reads what
- * it did. Like {@link boardThatReplacesItsFrame}'s, the new frame is never handed the game.
- */
 export function frameReplacedBetweenPresses(): Record<string, string> {
   const ace = aceGame();
   return {
@@ -889,14 +768,6 @@ window.requestAnimationFrame = (callback) => {
   };
 }
 
-/**
- * THE FIELDS GAME (#465 to #467): each turn a player may `code` (a text field that takes digits only,
- * so the walk's "smoke test" never satisfies it and the action never finishes), `kindle` (a number
- * field, "How many logs?", 1 to 5, whose own rule refuses 1), `draw` or `rest`. `code` is the panel's first offer, so a walk
- * that went on taking an action it had given up on would never take the others. With
- * `kindleCrashesAtOne`, `kindle` has no rule refusing 1: its rules throw on 1 log and work on 2, a
- * bug the walk must report rather than step around (#466).
- */
 export function fieldsGame(options: { kindleCrashesAtOne?: boolean } = {}): Record<string, string> {
   const kindleRule = options.kindleCrashesAtOne ? '' : `
         validate: (logs) => (logs >= 2 ? true : 'A fire needs at least two logs.'),`;
@@ -1004,7 +875,6 @@ describe('the fields game', () => {
   };
 }
 
-/** Each `shape` of `pointerAimedGame`'s field: the row it opens aimed at, the cells `claim` offers, and its styles. */
 const POINTER_AIMED_SHAPES = {
   plain: { opensOnRow: 2, elements: undefined, style: '' },
   clipped: { opensOnRow: 5, elements: undefined, style: `
@@ -1018,7 +888,6 @@ const TOP_LEFT_QUARTER = "(cell) => ((cell as Cell).row < 5 && (cell as Cell).co
 const NO_COVER = { setup: '', aim: '', template: '', style: '' };
 const COVER_STYLE = '\n.cover { position: absolute; left: 0; top: 0; width: 180px; height: 180px; background: #888; }';
 
-/** The cover each `accepts` lays over the top-left quarter, where the game accepts the cells: from the second accepted aim on, or from the start. */
 const POINTER_COVERS: Partial<Record<string, typeof NO_COVER>> = {
   underACover: {
     setup: '\nconst coverShown = ref(false);\n// Discovery aims once before the press; the tray opens when the player aims again.\nlet acceptedAims = 0;',
@@ -1032,26 +901,6 @@ const POINTER_COVERS: Partial<Record<string, typeof NO_COVER>> = {
 };
 const coverOf = (accepts: string | undefined) => (accepts === undefined ? undefined : POINTER_COVERS[accepts]) ?? NO_COVER;
 
-/**
- * A POINTER-AIMED BOARD (#468), as Windup Warfare's battlefield is: `claim` picks one of a hundred
- * cells, more than the panel lists, and the board is one surface that stands for "the cell under the
- * pointer", marked with `pickSurfaceAttrs` so the panel hands the pick to it (#1644). Moving the pointer over it re-aims it, so its
- * `data-bs-candidate` names the cell under the pointer, refused (`aria-disabled`) on the middle row,
- * which belongs to nobody; a click or Enter claims the cell it is aimed at. It opens aimed at a cell
- * anyone may claim, and its centre is on the middle row. With `accepts` (#1476), the game refuses
- * other cells, and the pointer aims at the nearest cell, so the walk's points land squarely on
- * cells: with 'evenCells' every cell on an odd row or column is refused, so the walk's first 25
- * points land on refused cells and only a finer search finds one the game accepts; with 'topRow'
- * every cell off the top row, whose cells lie nearer the edge than any point the walk aims at;
- * with 'underAToast' (#1478) only the top-left quarter, which a toast covers from the moment the
- * pointer first moves over the board until it has been still for two seconds; with 'alwaysCovered'
- * (#1671) only the top-left quarter, which a cover lies over from the start, as Windup Warfare's
- * own Action Panel lay over its deployment area. With a `shape`, it
- * opens aimed at a refused cell: 'clipped' (#1521) makes the field twice as tall as the board, which
- * clips it (`overflow: clip`) to its middle half, so the walk cannot point at either of its corners;
- * 'twoRows' (#1521 review) has `claim` offer only rows 4 and 5, so the field names no cell (it has
- * no `data-bs-candidate`) over the other rows.
- */
 export function pointerAimedGame(options: { accepts?: 'evenCells' | 'topRow' | 'underAToast' | 'underACover' | 'alwaysCovered'; shape?: 'clipped' | 'twoRows' } = {}): Record<string, string> {
   const refusals = {
     evenCells: "(cell) => ((cell as Cell).row % 2 === 1 || (cell as Cell).col % 2 === 1 ? 'Only cells on even rows and columns may be claimed.' : false)",
@@ -1127,11 +976,6 @@ function hover() {
   };
 }
 
-/**
- * THE FIELD GAME'S RULES (#468): `claim` picks one of a hundred cells (more than the panel lists,
- * so the panel hands the pick to the board, unless `elements` offers fewer), refused on the middle row unless `refusal`,
- * the pick's `disabled`, says which cells are refused, and `rest` passes. A board for it is written by each fixture.
- */
 function fieldRules(refusal = "(cell) => ((cell as Cell).row === 5 ? 'The middle row belongs to nobody.' : false)", elements = 'game.cells()'): Record<string, string> {
   return {
     'src/rules/game.ts': `import { Game, Player, Space, type GameOptions } from 'boardsmith';
@@ -1230,27 +1074,21 @@ describe('the field game', () => {
   };
 }
 
-/** What each candidate board (`candidateBoard`) does to a walk that points at it (#468). */
 type CandidateBoard = 'lifts' | 'restless' | 'partlyCovered' | 'coveredAfterPointing' | 'coveredWholeAfterPointing' | 'covered' | 'toast' | 'toastAfterPointing' | 'toastGoneByThePress' | 'restingHelp';
 
-/** The candidate markup and styles of each `CandidateBoard`, around the three cells it offers. */
 const CANDIDATE_BOARDS: Record<CandidateBoard, { template: string; style: string; setup?: string }> = {
-  // Each card lifts when pointed at, moving under the pointer for a third of a second.
   lifts: {
     template: `<button v-for="cell in cells" :key="cell" type="button" class="card" v-bind="attrs(cell)" @click="claim(cell)">{{ cell }}</button>`,
     style: `.card { width: 60px; height: 90px; margin: 8px; transition: transform 0.3s; } .card:hover { transform: translateY(-16px); }`,
   },
-  // Each card sways for ever, so it never stands still.
   restless: {
     template: `<button v-for="cell in cells" :key="cell" type="button" class="card" v-bind="attrs(cell)" @click="claim(cell)">{{ cell }}</button>`,
     style: `.card { width: 60px; height: 90px; margin: 8px; animation: sway 0.4s ease-in-out infinite alternate; } @keyframes sway { from { transform: translateX(0); } to { transform: translateX(8px); } }`,
   },
-  // A tray covers the left two thirds of each card, centre included; its right edge shows.
   partlyCovered: {
     template: `<div v-for="cell in cells" :key="cell" class="slot"><button type="button" class="card" v-bind="attrs(cell)" @click="claim(cell)">{{ cell }}</button><div class="tray"></div></div>`,
     style: `.slot { position: relative; width: 240px; height: 60px; margin: 8px; } .card { width: 240px; height: 60px; } .tray { position: absolute; left: 0; top: 0; width: 160px; height: 60px; background: #888; }`,
   },
-  // The pointer opens a tray over the centre, leaving the card's edges reachable (#1591).
   coveredAfterPointing: {
     template: `<div v-for="cell in cells" :key="cell" class="slot" @pointerenter="choosing && $event.currentTarget.classList.add('covered')"><button type="button" class="card" v-bind="attrs(cell)" @click="claim(cell)">{{ cell }}</button><div class="tray"></div></div>`,
     style: `.slot { position: relative; width: 240px; height: 60px; margin: 8px; } .card { width: 240px; height: 60px; } .tray { display: none; position: absolute; left: 80px; top: 10px; width: 80px; height: 40px; background: #888; } .covered .tray { display: block; }`,
@@ -1259,7 +1097,6 @@ const CANDIDATE_BOARDS: Record<CandidateBoard, { template: string; style: string
     template: `<div v-for="cell in cells" :key="cell" class="slot" @pointerenter="choosing && $event.currentTarget.classList.add('covered')"><button type="button" class="card" v-bind="attrs(cell)" @click="claim(cell)">{{ cell }}</button><div class="tray"></div></div>`,
     style: `.slot { position: relative; width: 240px; height: 60px; margin: 8px; } .card { width: 240px; height: 60px; } .tray { display: none; position: absolute; inset: 0; background: #888; } .covered .tray { display: block; }`,
   },
-  // A tray covers each card whole.
   covered: {
     template: `<div v-for="cell in cells" :key="cell" class="slot"><button type="button" class="card" v-bind="attrs(cell)" @click="claim(cell)">{{ cell }}</button><div class="tray"></div></div>`,
     style: `.slot { position: relative; width: 240px; height: 60px; margin: 8px; } .card { width: 240px; height: 60px; } .tray { position: absolute; inset: 0; background: #888; }`,
@@ -1279,15 +1116,11 @@ onUnmounted(() => document.removeEventListener('click', openHelp));`,
     template: `<button v-for="cell in cells" :key="cell" type="button" class="card" v-bind="attrs(cell)" @pointerenter="warn" @click="claim(cell)">{{ cell }}</button><div v-if="warning" class="toast error">The ravens are loud.</div>`,
     style: `.card { width: 120px; height: 60px; margin: 8px; } .toast { position: absolute; inset: 0; background: #c33; color: #fff; }`,
   },
-  // Pointing at a card puts an error toast over its centre, leaving its edges reachable, and pressing
-  // the card takes the toast away, so it is gone before the walk's next look (#1626).
   toastGoneByThePress: {
     setup: `const ravens = ref('');`,
     template: `<div v-for="cell in cells" :key="cell" class="slot" @pointerenter="choosing && (ravens = cell)"><button type="button" class="card" v-bind="attrs(cell)" @click="ravens = ''; claim(cell)">{{ cell }}</button><div v-if="ravens === cell" class="toast error">The ravens are loud.</div></div>`,
     style: `.slot { position: relative; width: 240px; height: 60px; margin: 8px; } .card { width: 240px; height: 60px; } .toast { position: absolute; left: 80px; top: 10px; width: 80px; height: 40px; background: #c33; color: #fff; }`,
   },
-  // The first time the bell, or a card, is pointed at, an error toast covers the board for a second
-  // and a half, and a second one follows the moment the first goes, as a game that reports twice does.
   toast: {
     template: `<button type="button" class="bell" @pointerenter="warn">Ring the bell</button>
       <button v-for="cell in cells" :key="cell" type="button" class="card" v-bind="attrs(cell)" @pointerenter="warn" @click="claim(cell)">{{ cell }}</button>
@@ -1296,10 +1129,6 @@ onUnmounted(() => document.removeEventListener('click', openHelp));`,
   },
 };
 
-/**
- * A BOARD OF CANDIDATES THAT ARE HARD TO POINT AT (#468), for the field game: three cells offered
- * as cards on the board, with `claim` handed to the board. See `CandidateBoard` for each kind.
- */
 export function candidateBoard(kind: CandidateBoard): Record<string, string> {
   const { template, style, setup = '' } = CANDIDATE_BOARDS[kind];
   return {
@@ -1351,11 +1180,6 @@ ${style}
   };
 }
 
-/**
- * A BOARD TALLER THAN THE PAGE (#468), with "Ring the far bell" at its foot: scrolled only as far as
- * needed to show it, the bell sits under the action panel along the bottom of the page, as
- * doom-machine's shield slots do, so a walk must scroll it clear of the panel to press it.
- */
 export function boardWithAControlAtItsFoot(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -1380,14 +1204,6 @@ const rung = ref(0);
   };
 }
 
-/**
- * A BOARD CONTROL THE PAGE AROUND THE GAME COVERS (#478): from the moment the game first renders,
- * "Ring the bell" lies under an element in the dev host's own page, over the game's frame, which
- * follows the bell wherever the page lays it out. A `toast` cover is a toast, as the dev host's own
- * "Game restarted" covers the foot of the game after a deal; it goes half a second after the first
- * click reaches it, so a walk is sure to have clicked it while it was there. A `banner` cover is
- * not a toast, and stays.
- */
 export function boardUnderTheHostsCover(cover: 'toast' | 'banner'): Record<string, string> {
   const [kind, words] = cover === 'toast' ? ['toast info', 'Table dealt'] : ['host-banner', 'Dev build'];
   const goesOnceClicked = `
@@ -1442,17 +1258,10 @@ onMounted(() => {
   };
 }
 
-/** Why {@link boardThatHoldsAnOpenAction} holds `play`. */
 export const PLAY_HOLD = 'Playing waits until the replay ends.';
 
-/** What {@link boardThatHoldsAnOpenAction} logs as it cancels the open `play`, so a test sees the hold happen. */
 export const HELD_OPEN_PLAY = 'the board held the open play';
 
-/**
- * A BOARD THAT HOLDS AN OPEN ACTION (#1461), for the ace game: the first time `play` is opened, the
- * board starts a one-second replay and holds `play` with `useActionHolds`, as a board that holds
- * placing during a battle playback does, so the open `play` is cancelled with the hold's reason.
- */
 export function boardThatHoldsAnOpenAction(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -1484,12 +1293,6 @@ useActionHolds(() => (replaying.value ? { play: ${JSON.stringify(PLAY_HOLD)} } :
   };
 }
 
-/**
- * A PANEL THAT REDRAWS FOR A MOMENT (#468 review): "Look away" hides the panel's action buttons for
- * two seconds, as a panel redrawing its buttons after a board press does for a moment, so the panel's
- * buttons the walk read are not there when it first goes to press one. They come back by themselves,
- * unless `forGood`: then the panel took back what it offered, and never shows the buttons again.
- */
 export function boardThatHidesThePanelForAMoment(options: { forGood?: boolean } = {}): Record<string, string> {
   const comeBack = options.forGood ? '' : `\n  setTimeout(() => buttons.forEach((button) => (button.style.display = '')), 2000);`;
   return {
@@ -1514,7 +1317,6 @@ function lookAway() {
   };
 }
 
-/** Help opened under the resting pointer by a panel redraw, or a cover that never leaves (#1592). */
 export function panelWithRestingPointerHelp(persistent = false, fromBoard = false): Record<string, string> {
   return {
     ...aceGame(),
@@ -1548,14 +1350,6 @@ onUnmounted(() => document.removeEventListener('click', afterPress));
   };
 }
 
-/**
- * A PANEL THAT REDRAWS A BUTTON AS IT IS PRESSED (#562 review): the first time the walk marks one
- * of the panel's action buttons to press it, the page puts a new element in its place, as a panel
- * that redraws its buttons as new elements does, so the element the walk marked is gone. Clicking
- * the new button puts the panel's own back; the inner press it then sends lands outside the guarded
- * copy, so the walk's click guard stops it and the walk finds the panel's own button again and
- * presses that, which takes the action.
- */
 export function boardThatRedrawsThePanel(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -1593,16 +1387,6 @@ onUnmounted(() => watcher.disconnect());
   };
 }
 
-/**
- * A PANEL THAT TAKES ITS BUTTONS AWAY AS ONE IS PRESSED (#1483): the first time the walk marks one of
- * the panel's action buttons to press it, the page hides every action button for 7 seconds, longer
- * than a press looks for its control, as a game that swaps the panel's actions for an action it
- * opens by itself does. They come back by themselves, so the action can be taken at a later step.
- * With `everyOther`, it does so the first, third and fifth time the walk marks the "draw" button, so
- * "draw" is taken between each of those times, and each mark adds a board control ("Noted N"),
- * which keeps the walk going until it has marked "draw" five times (#1483 review). With `always`, it
- * does so every time the walk marks "draw", and the board has a "Ring the bell" control (#1659).
- */
 export function panelThatGoesAwayAsItIsPressed(options: { everyOther?: boolean; always?: boolean } = {}): Record<string, string> {
   const marked = options.everyOther || options.always ? `[data-bs-action="draw"]` : `[data-bs-action]`;
   const early = options.always ? 'false' : 'everyOther ? marks % 2 === 0 || marks > 5 : marks > 1';
@@ -1643,18 +1427,8 @@ onUnmounted(() => watcher.disconnect());
   };
 }
 
-/** What {@link panelThatHangsOnThePointer}'s page logs, before the action's name, each time it hangs a press (#600). */
 export const HUNG = 'the fixture hung the first press of';
 
-/**
- * A PANEL THAT HANGS ON THE FIRST POINTER PRESS (#573): the first time the pointer presses one of
- * the panel's action buttons, the page disables the button and is kept busy for 1.5s, longer than
- * the walk gives one look at a panel button, then enables it again half a second later. The walk's
- * click runs out of time after its `pointerdown` reached the button, and its `click` never arrives,
- * since a disabled button takes none. That press did not press the button, so the walk must press it
- * again. A button whose `click` arrives twice says so on the console, which fails the walk. Each
- * hang is logged as {@link HUNG} and the action's name, so a test can see the press was hung.
- */
 export function panelThatHangsOnThePointer(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -1701,14 +1475,7 @@ onUnmounted(() => {
   };
 }
 
-/**
- * A BOARD THAT KEEPS REORDERING ITS CONTROLS (#464 review): each time the walk marks one of "North",
- * "South" and "East" to press it, the three trade places (a keyed list, so each button moves rather
- * than being redrawn), so another button sits where the marked one was when the walk goes to press
- * it. The move follows the walk's own mark rather than a timer, so a machine too loaded to answer
- * quickly sees the same moves as an idle one (#643). A press of a button the walk did not mark, or
- * of one button twice, says so on the console, which fails the walk.
- */
+// The move follows the walk's own mark, not a timer, so a loaded machine sees the same moves (#643).
 export function boardThatKeepsReordering(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -1743,12 +1510,6 @@ function pressIt(event: MouseEvent, name: string) {
   };
 }
 
-/**
- * A BOARD THAT KEEPS OFFERING CONTROLS (#1659), as Windup Warfare's playback does while its 2x vote
- * is enabled: each press of "Watch N" puts up an untried "Watch N+1", up to 30, so a walk that
- * presses every untried board control before the panel's actions takes neither "draw" nor "play"
- * within a walk of fewer steps.
- */
 export function boardThatKeepsOfferingControls(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -1771,19 +1532,8 @@ const watched = ref(1);
   };
 }
 
-/** What {@link boardThatMovesUnderThePress}'s page logs each time it moves its buttons under a press (#647). */
 export const MOVED_UNDER_THE_PRESS = 'the fixture moved its buttons under the press on';
 
-/**
- * A BOARD THAT MOVES ITS CONTROLS UNDER THE PRESS (#647): when the pointer goes down on the button
- * the walk marked, after the walk has measured it and is clicking, "North", "South" and "East" trade
- * places (a keyed list, so each button moves rather than being redrawn), so the pointer lifts over
- * another button and the click lands there. The walk's click guard stops that click, and the walk
- * must look again and click where the marked button went. With `always`, the buttons move under
- * every press, so no click ever lands; without it, only under the first. Each move is logged as
- * {@link MOVED_UNDER_THE_PRESS} and the button's name. A press of a button the walk did not mark, or
- * of one button twice, says so on the console, which fails the walk.
- */
 export function boardThatMovesUnderThePress({ always }: { always: boolean }): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -1819,14 +1569,6 @@ function pressIt(event: MouseEvent, name: string) {
   };
 }
 
-/**
- * A BOARD THAT TAKES FOCUS UNDER THE WALK'S PRESS (#646): at the first event of the walk's press on
- * the dev host's "Follow active seat" (the pointer going down, or the click), the board takes the
- * keyboard focus, so the dev host's window loses it and closes the seat menu. That is what a game's
- * frame does on a loaded machine when its focus lands, after a state it was sent, between the
- * pointer pressing and lifting. A walk whose press needs the pointer to lift on the item finds the
- * dev host never following.
- */
 export function boardThatTakesFocusUnderThePress(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -1857,17 +1599,8 @@ onUnmounted(() => PRESS_EVENTS.forEach((type) => host.removeEventListener(type, 
   };
 }
 
-/** What `greet` and `wave` say when the name typed is not the other player's (#470). */
 export const NOBODY_CALLED_THAT = 'Nobody at the table is called that.';
 
-/**
- * THE GREETINGS GAME (#470): actions whose typed value the game itself checks, as Survival of the
- * Fittest's attack names a survivor standing in the same square. Each turn a player may `greet` or
- * `wave` at the other player by name (a text field the game refuses unless it is the other
- * player's name, which the players panel shows), `pledge` coins (a number field, 1 to 10, the game
- * refuses unless it is 7), write a `note` (free text, any of it accepted) or `draw`, which the log
- * says. With `pledgeOpensAt`, the coins field opens filled with that number (#1802).
- */
 export function greetingsGame({ pledgeOpensAt }: { pledgeOpensAt?: number } = {}): Record<string, string> {
   return {
     'src/rules/game.ts': `import { Game, Player, type GameOptions } from 'boardsmith';
@@ -1971,13 +1704,8 @@ describe('the greetings game', () => {
   };
 }
 
-/** The players panel's name for the player other than the one the page is seated as. */
 const OTHER_PLAYER = '.player-name-row:not(:has(.you-badge)) .player-name';
 
-/**
- * A smoke spec for {@link greetingsGame} whose `inputs` are `inputs`, written as source (#470), so a
- * spec can give a function of the page.
- */
 export function greetingsSpec(inputs: string): string {
   return `import { defineSmokeTest, type SmokeInputView } from 'boardsmith/testing/browser';
 
@@ -1992,11 +1720,6 @@ defineSmokeTest({
 `;
 }
 
-/**
- * THE KETTLE GAME (#473): a table that hangs. Seat 1 may `draw` once, and then the flow waits on
- * `wait`, an action the game greys out until a kettle boils, which it never does: no seat is
- * offered anything it can take, and the game is never over.
- */
 export function kettleGame(): Record<string, string> {
   return {
     'src/rules/game.ts': `import { Game, Player, type GameOptions } from 'boardsmith';
@@ -2068,30 +1791,10 @@ describe('the kettle game', () => {
   };
 }
 
-/** Why the kettle game greys out `wait`, every time. */
 const KETTLE_REASON = 'The kettle has not boiled.';
 
-/** Why the glade world greys out `greet` for a seat standing alone. */
 export const ALONE_REASON = 'There is nobody else in this glade to greet.';
 
-/**
- * THE GLADE WORLD (#471, #472, #474), written over the world scaffold. Three glades in a ring, and
- * a seat `arrive`s in glade `seat % 3`, so seats 1 and 4 meet and seats 1 and 2 never do. A seat
- * may `greet` another seat standing in its glade, by the name the board's "Who else is here" list
- * shows, which the game checks; the list shows who the seat saw at its last `look`, as Survival of
- * the Fittest's does, so it is empty on arrival. `greet` is greyed out, with its reason, for a seat
- * alone. A seat may also `rest` (a slow command with nothing to choose: the panel greys every button
- * while it is in flight) and `stroll` on to the next glade. The panel offers them in that order
- * (arrive, greet, look, rest, stroll), so a walk that took the first untaken action strolls away
- * before it greets anyone it did not see at first.
- *
- * With `stumbles`, seat 4's arrival fails in its rules, so only seat 4's browser sees a failure.
- * With `manners`, seat 4 alone may also `bow` and `nod`, the two actions of the panel's "Manners" group (a
- * group of one is drawn as its action, #1639).
- * With `busy`, the page is kept busy for 1.5s by every click it takes, longer than the walk gives one
- * look at a panel button, as a loaded machine keeps it (#562).
- * With `watching`, the board keeps offering controls, as {@link boardThatKeepsOfferingControls} does (#1659).
- */
 export function gladeWorld(options: { stumbles?: boolean; manners?: boolean; busy?: boolean; watching?: boolean } = {}): Record<string, string> {
   const stumble = options.stumbles ? "\n    if (ctx.player.seat === 4) throw new Error('seat four tripped on a root');" : '';
   const bow = options.manners
@@ -2296,10 +1999,6 @@ const watched = ref(1);
   };
 }
 
-/**
- * A smoke spec for {@link gladeWorld} playing `seats` (#471), whose `greet` names the other seat the
- * board shows standing here, or gives `whom`, written as source.
- */
 export function gladeSpec(more: { seats?: string; steps: number; manners?: boolean; whom?: string }): string {
   const whom = more.whom ?? `async ({ texts, otherSeats }: SmokeInputView) =>
         (await texts('.here li')).find((name) => otherSeats.some((seat) => name === \`seat \${seat}\`))`;
@@ -2317,19 +2016,9 @@ defineSmokeTest({
 `;
 }
 
-/**
- * How long {@link boardThatStarvesThePage} and {@link aceGameDealtSlowly} keep the browser or
- * `boardsmith dev` busy (#609): longer than the walk gives a press (5s) or a deal (30s), as a machine
- * running many verifies at once starves them.
- */
+// Longer than the walk gives a press (5s) or a deal (30s), as a machine running many verifies starves them.
 const STARVED_FOR_MS = { page: 8_000, host: 35_000 } as const;
 
-/**
- * A PAGE STARVED OF TIME (#609): the first pointer press anywhere in the dev host's page (the walk's
- * press on the seat switcher, as it sets up) keeps the browser's main thread busy for
- * {@link STARVED_FOR_MS}.page, which the game's frame shares, as a machine too loaded to run the
- * browser does. With `forGood`, it never lets go: a page that has stopped answering altogether.
- */
 export function boardThatStarvesThePage(options: { forGood?: boolean } = {}): Record<string, string> {
   const busy = options.forGood ? 'for (;;) { /* never answers again */ }' : `const until = Date.now() + ${STARVED_FOR_MS.page};\n  while (Date.now() < until) { /* busy */ }`;
   return {
@@ -2354,14 +2043,8 @@ onMounted(() => window.parent.document.addEventListener('pointerdown', starve, {
   };
 }
 
-/** The seed {@link aceGameDealtSlowly} deals slowly from. */
 export const SLOW_SEED = 'slow';
 
-/**
- * THE ACE GAME, DEALT SLOWLY (#609): {@link aceGame}, whose first game dealt from {@link SLOW_SEED}
- * keeps `boardsmith dev` busy for {@link STARVED_FOR_MS}.host while it deals, as a machine too
- * loaded to run the dev host does. Every other game is dealt at once.
- */
 export function aceGameDealtSlowly(): Record<string, string> {
   const files = aceGame();
   const rules = files['src/rules/game.ts']
@@ -2373,13 +2056,6 @@ export function aceGameDealtSlowly(): Record<string, string> {
   return { ...files, 'src/rules/game.ts': rules };
 }
 
-/**
- * A BOARD THAT HOLDS ITS FRAMES WHILE POINTED AT (#666): while the pointer is over its "Hold" button,
- * the board's page keeps every animation frame and timer it is asked for, and runs them once the
- * pointer leaves. The page answers all the while, so a call the walk makes into it that waits for
- * the page to paint (`framesPass`) runs past its page-time budget on a live page, which the walk
- * must report as that call taking too long.
- */
 export function boardThatHoldsItsFrames(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -2410,12 +2086,6 @@ function letGo() {
   };
 }
 
-/**
- * A BOARD THAT HANGS AFTER A PRESS (#618): pressing "Spin" on the board starts a loop that never
- * ends in the task after the click, so the click lands and the page stops answering for good while
- * the walk reads what the press did: a script or a count it runs in the page, which takes no time
- * limit of its own.
- */
 export function boardThatHangsWhenPressed(): Record<string, string> {
   return {
     'src/ui/components/GameTable.vue': `<script setup lang="ts">
@@ -2440,16 +2110,8 @@ function spin() {
   };
 }
 
-/** Why the playback game greys out `levelUp` while the round's battle plays back. */
 const PLAYBACK_REASON = 'Buying waits until the battle playback ends.';
 
-/**
- * THE PLAYBACK GAME (#1547): Windup Warfare's step clock. Each seat's turn is a timed step, open
- * for the dev host's five-minute default time per turn, and `levelUp` is greyed by
- * `game.stepOpenFor` for its first minute, while `ready` ends the turn at once. A walk that never
- * waits for the step clock takes `ready` every turn and never sees `levelUp` enabled. With
- * `cheer`, a `cheer` action is enabled only for that first minute, as Windup Warfare's 2x vote is only while the battle plays back (#1659).
- */
 export function playbackGame(options: { cheer?: boolean } = {}): Record<string, string> {
   const cheer = options.cheer
     ? `
@@ -2520,11 +2182,6 @@ describe('the playback game', () => {
   };
 }
 
-/**
- * THE STASH GAME (#1596): a `collectEquipment` flow. `explore` chains into `collect`, an optional
- * pick whose every choice chains into `collect` again, as swapping gear back into a stash keeps it
- * full, so only its Skip leaves the chain and lets the turn pass to `draw`.
- */
 export function stashGame(): Record<string, string> {
   return {
     ...aceGame(),
@@ -2570,17 +2227,8 @@ export function createGameFlow(game: DevGameGame): FlowDefinition {
   };
 }
 
-/** The headings {@link harbourGame}'s `choose` offers, in the order its panel shows them. */
 const HEADINGS = ['North', 'South', 'East'] as const;
 
-/**
- * THE HARBOUR GAME (#1598): actions a player's choice decides, as a sheriff seat brings its own.
- * `choose` picks a heading, and only East chains into `sail` and only South into `row`, so a walk
- * pressing each pick's first choice (North) never reaches either; `sail` has no pick (#1599).
- * `grouped` puts South and East in a "Warm waters" category (#1439); `anchored` anchors each heading
- * to a board square by notation, so the panel draws it outside its list of choices, named by its
- * square too.
- */
 export function harbourGame(options: { grouped?: boolean; anchored?: boolean } = {}): Record<string, string> {
   const group = options.grouped ? `, group: (heading) => (heading === 'North' ? [] : ['Warm waters'])` : '';
   const anchor = options.anchored ? `, boardRefs: (heading) => ({ refs: [{ ref: { notation: \`\${String(heading)[0].toLowerCase()}1\` }, role: 'target' }] })` : '';
@@ -2629,7 +2277,6 @@ export function createGameFlow(game: DevGameGame): FlowDefinition {
   };
 }
 
-/** A smoke spec for {@link harbourGame} dealt from `seed`, whose `inputs` are `inputs`, written as source. */
 export function harbourSpec(inputs: string, seed: readonly string[]): string {
   return `import { defineSmokeTest } from 'boardsmith/testing/browser';
 
@@ -2642,12 +2289,6 @@ defineSmokeTest({
 `;
 }
 
-/**
- * A BOARD THAT SHOWS A CARD SELECTED (#1642), for the ace game: pressing "Card 7" selects the seven
- * and the board marks it with `selectedAttrs`. With `shared` the board selects it through the shared
- * selection and marks what that names, as a board should; without, it keeps the card in a ref of its
- * own, so the board shows the seven selected while the panel has nothing selected.
- */
 export function boardThatSelectsACard({ shared }: { shared: boolean }): Record<string, string> {
   const choose = shared ? "props.actionController.select({ type: 'Cards', key: '7', label: 'Card 7' })" : "own.value = { type: 'Cards', key: '7' }";
   const marked = shared ? 'props.actionController.selection.value' : 'own';
@@ -2679,17 +2320,7 @@ function choose() {
   };
 }
 
-/**
- * THE PASTURE GAME (#1651): `tend` and `harvest` each pick a pasture, bound to the `onBoard` subject
- * type Pastures, so the panel lists both under each pasture (#1640) and never as a start button. A
- * walk reaches them only by selecting a pasture. `harvest` is greyed until three actions have been
- * taken, by when a walk has selected both pastures, so it is taken only by selecting one again.
- * `bare` leaves out `draw`, so the panel offers nothing but the pastures. `town` puts `tend` and
- * `fence`, which picks a pasture too, in a "Town" group drawn under each pasture, and adds `chat`
- * and `gossip`, which pick none, in the top-level "Town" group of the same path, greyed until three
- * actions have been taken (#1794). Each group holds two actions, so the panel draws it as a group.
- * Its pastures' keys hold a newline, which a selector must quote as CSS does, not as JSON does.
- */
+// Pasture keys hold a newline, which a selector must quote as CSS does, not as JSON does.
 export function pastureGame({ bare, town = false, inputs }: { bare: boolean; town?: boolean; inputs?: SmokeInputs }): Record<string, string> {
   const actions = [...(bare ? [] : ['draw']), ...(town ? ['chat', 'gossip', 'fence'] : []), 'tend', 'harvest'];
   const inTown = town ? ".group('Town')" : '';
@@ -2751,15 +2382,6 @@ export function createGameFlow(game: DevGameGame): FlowDefinition {
   };
 }
 
-/**
- * A BOARD WITH A LOG (#1797), as Survival of the Fittest's is: a board as wide as the shell's board
- * region (`100cqw`), with a table of messages in a box that scrolls sideways (`overflow-x: auto`) when
- * the table is wider than the box. A `tooWide` table has a fixed `min-width` wider than a phone held
- * upright, so on one the log scrolls sideways; one that `fits` has none; one that `pans` is as wide
- * as `tooWide`, in a box marked as meant to scroll sideways (`data-bs-scrolls="x"`). A `map` board
- * has no width of its own and holds a map wider than a phone, marked as meant to pan, so the shell's
- * board region pans it.
- */
 export function boardWithALog(table: 'tooWide' | 'fits' | 'pans' | 'map'): Record<string, string> {
   const pans = table === 'pans' ? ' data-bs-scrolls="x"' : '';
   const width = table === 'tooWide' || table === 'pans' ? ' min-width: 520px;' : '';
@@ -2787,13 +2409,6 @@ table {${width} }
   };
 }
 
-/**
- * A GAME WHOSE ACTION BAR STARTS CLOSED (#1827): the ace game, each turn offering `draw` and `play`
- * so the shell starts neither by itself, with `actionBarStartsCollapsed`, and a board that offers a
- * "Start <action>" button for each of `boardStarts` the seat may take now, after `decoys` buttons
- * that start nothing. With `hiddenOnPhones`, the board hides the start buttons in a frame as narrow
- * as a phone's.
- */
 export function closedBarGame(options: { boardStarts: readonly string[]; hiddenOnPhones?: boolean; decoys?: number }): Record<string, string> {
   const phones = options.hiddenOnPhones ? '\n@media (max-width: 500px) { .start { display: none; } }' : '';
   const ace = aceGame();

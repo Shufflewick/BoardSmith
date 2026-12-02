@@ -1,6 +1,3 @@
-// A throw out of a `.needs()` round reaches the player the way a throw out of
-// `execute` does (#1492): a refusal written for them in their words, anything
-// else as the rules-error sentence, with the thrown text only in dev (#47).
 import { describe, expect, it, vi } from "vitest";
 import { createInlinedPartitionStore, createWorldRunner } from "./runner.js";
 import { Game, Player, PlayerFacingError, Space } from "../engine/index.js";

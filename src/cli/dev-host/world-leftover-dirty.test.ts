@@ -1,14 +1,3 @@
-/**
- * #730: A DIRTY MARK LEFT BY A CRASH DOES NOT FAIL THE FIRST COMMAND AFTER RESTART.
- *
- * `recordDirty` is written before the checkpoint, so a host that dies between
- * the two leaves marks in the store. A rebuilt world has nothing resident, and
- * every checkpoint serializes every marked partition, so the first dispatch
- * after the restart used to be rolled back for a partition it never touched.
- *
- * Driven over both stores a `ResidentWorld` runs on: the dev host's SQLite and
- * `boardsmith/testing`'s memory store.
- */
 import { describe, expect, it } from 'vitest';
 
 import { Game, Player, Space, type GameElement, type GameOptions } from '../../engine/index.js';
@@ -102,7 +91,6 @@ const stores: ReadonlyArray<[string, () => { open: () => WorldStore; reopen: (ol
       const path = worldStorePath(tree);
       return {
         open: () => openWorldStore(path, worldBudgets()),
-        // The process died: its handle goes, the file stays.
         reopen: (old) => {
           old.close();
           return openWorldStore(path, worldBudgets());
@@ -119,7 +107,6 @@ const stores: ReadonlyArray<[string, () => { open: () => WorldStore; reopen: (ol
   ],
 ];
 
-/** A launched world whose host died after marking `vault:2` and before it checkpointed. */
 async function crashAfterMarking(
   backing: { open: () => WorldStore; reopen: (old: WorldStore) => WorldStore },
   setup: (world: ResidentWorld) => Promise<void> = async () => {},

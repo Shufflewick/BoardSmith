@@ -1,21 +1,4 @@
 // @vitest-environment jsdom
-/**
- * WHAT THE PANEL GETS BACK WHEN IT IS MOUNTED AGAIN (#235).
- *
- * Collapsing the action bar is a `v-if` swap in `PlayShell`, so it does not
- * hide the panel, it UNMOUNTS it. Every ref inside went with it: the value in a
- * text or number editor (#229 measured the loss in a real browser) and the
- * level of the start-button hierarchy the player had navigated to (#228
- * measured the same loss and declined to fix it here).
- *
- * Both now live in the controller, which outlives the panel, so this file
- * mounts a panel over ONE controller, unmounts it, and mounts a second one --
- * which is what a collapse and a restore are from the panel's point of view.
- *
- * The other half is that nothing comes back where it should not: the lifetime
- * of a draft is held in `useActionController.pick-draft.test.ts`, and the two
- * cases a PANEL can reach are held here.
- */
 import { describe, it, expect } from 'vitest';
 import type { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -45,7 +28,6 @@ const NICKNAME: EnrichedActionMetadata = {
   selections: [{ name: 'description', type: 'text', prompt: 'Nickname', maxLength: 20 }],
 };
 
-/** Two groups, one of them nested, so a level can be navigated into and out of. */
 const LACUNA: EnrichedActionMetadata[] = [
   { name: 'construct', prompt: 'Construct building', order: 10, selections: [] },
   { name: 'dumpOre', prompt: 'Dump ore', group: ['Dump'], order: 30, selections: [] },
@@ -85,8 +67,6 @@ describe('a draft survives the panel being unmounted (#235)', () => {
   });
 
   it('survives being unmounted and mounted again more than once', async () => {
-    // A player may put the bar down and bring it up as often as they like; the
-    // control's own promise is that it is reversible.
     const { controller, mountPanel } = panelsOver([DESCRIBE]);
     await controller.start(DESCRIBE.name, {});
 
@@ -103,8 +83,6 @@ describe('a draft survives the panel being unmounted (#235)', () => {
   });
 
   it('does not put the draft into a different action asking the same name', async () => {
-    // The bug #229 fixed in the other direction, now that the value outlives
-    // the component that used to reset it.
     const { controller, mountPanel } = panelsOver([DESCRIBE, NICKNAME]);
     await controller.start(DESCRIBE.name, {});
 
@@ -138,9 +116,6 @@ describe('a draft survives the panel being unmounted (#235)', () => {
   });
 
   it('does not bring back the refusal message, which was about a press and not a value', async () => {
-    // The error says why the LAST submission was refused. The value comes back
-    // because the player wrote it; the refusal does not, because they have not
-    // pressed anything yet in the panel now in front of them.
     const { controller, mountPanel } = panelsOver([NICKNAME]);
     await controller.start(NICKNAME.name, {});
 
@@ -164,11 +139,6 @@ const groupLabels = (wrapper: ReturnType<typeof mount>): string[] =>
 const leafNames = (wrapper: ReturnType<typeof mount>): string[] =>
   wrapper.findAll('[data-bs-action]').map((b) => b.attributes('data-bs-action')!);
 
-/**
- * Walk a panel two levels in and take it away again, which is what the player
- * does before they collapse the bar. Asserts the walk landed, so a test that
- * fails afterwards is failing about the remount and not about the walk.
- */
 async function walkedTwoLevelsInThenGone(
   mountPanel: () => Promise<ReturnType<typeof mount>>,
 ): Promise<void> {
@@ -191,8 +161,6 @@ describe('the open menu level survives the panel being unmounted (#228, #235)', 
   });
 
   it('still leaves the level whole when Back is pressed after a remount', async () => {
-    // The remembered path has to be operable, not just drawn: a level restored
-    // with no way out of it would be worse than being put back at the top.
     const { mountPanel } = panelsOver(LACUNA);
 
     const first = await mountPanel();
@@ -207,13 +175,9 @@ describe('the open menu level survives the panel being unmounted (#228, #235)', 
   });
 
   it('reopens at the deepest level that still exists when the group went away', async () => {
-    // The remembered path is REQUESTED, never trusted: `resolveMenuPath` already
-    // truncates it to what the menu now offers, which is what makes remembering
-    // it safe across a collapse of any length.
     const { availableActions, mountPanel } = panelsOver(LACUNA);
     await walkedTwoLevelsInThenGone(mountPanel);
 
-    // Both actions inside 'Empire settings' go away while the bar is down.
     availableActions.value = ['construct', 'dumpOre', 'dumpFood', 'skipMission'];
     const second = await mountPanel();
     expect(second.find('.action-menu-label').text()).toBe('More');
@@ -224,20 +188,12 @@ describe('the open menu level survives the panel being unmounted (#228, #235)', 
 
 describe('an availability change no longer re-mounts the idle list (#228, #235)', () => {
   it('keeps the focused action button, and the focus on it', async () => {
-    // The list was keyed on `availableActions.join(',')`, so any change to the
-    // set re-mounted every button in it -- the same unmount-loses-state
-    // mechanism as the collapse, and the reason #228 had to extend the focus
-    // watcher to put focus back afterwards. With the level remembered outside
-    // the component, the key has nothing left to do, and a button that still
-    // exists now keeps its DOM node and its focus.
     const { mountPanel } = panelsOver(LACUNA);
     const wrapper = await mountPanel();
     const button = wrapper.find('[data-bs-action="construct"]').element as HTMLElement;
     button.focus();
     expect(document.activeElement).toBe(button);
 
-    // A sixth action arrives. `construct` is untouched by that, and used to be
-    // re-mounted anyway.
     await wrapper.setProps({
       availableActions: [...LACUNA.map((a) => a.name), 'endTurn'],
     });
@@ -249,8 +205,6 @@ describe('an availability change no longer re-mounts the idle list (#228, #235)'
   });
 
   it('still puts focus somewhere when the focused button is the one that went away', async () => {
-    // The watcher is not redundant: a button whose action stops being available
-    // is genuinely removed, and a removed node cannot hold focus.
     const { mountPanel } = panelsOver(LACUNA);
     const wrapper = await mountPanel();
     (wrapper.find('[data-bs-action="construct"]').element as HTMLElement).focus();

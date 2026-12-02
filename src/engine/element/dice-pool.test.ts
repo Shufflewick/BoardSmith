@@ -1,8 +1,3 @@
-/**
- * DicePool — the dice-tray container games roll from. Every roll consumes the
- * game's seeded RNG, so these tests also pin that a pool is reproducible from
- * a seed, which is what makes a dice game replayable.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DicePool, Die, Game, Player, Space, type GameOptions } from '../index.js';
 

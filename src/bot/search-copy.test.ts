@@ -1,10 +1,3 @@
-/**
- * #1362: `searchCopyForSeat` builds a seat's search copy the way the bot's own
- * search does, so a game can test its sampler and `afterRestore` hooks against
- * the copy the bot really searches: the seat's redacted view read as the seat
- * was shown it, the turn, the element id sequence and a seeded random state,
- * then the sampler, then the hooks.
- */
 import { describe, it, expect, vi } from 'vitest';
 import {
   Game, Player, Space, Card, Deck, Action, loop, eachPlayer, actionStep, sequence, simultaneousActionStep, execute, RedactedAttributeError,
@@ -32,7 +25,6 @@ class PagesGame extends Game<PagesGame, Player> {
   }
 }
 
-/** Seat 1 has passed, so seat 2 is to move. */
 function truthWithSecondSeatToMove(): PagesGame {
   const truth = new PagesGame({ playerCount: 2, seed: 'truth' });
   truth.create(HiddenPage, 'page').data = { kind: 'real' };
@@ -97,7 +89,6 @@ describe('searchCopyForSeat (#1362)', () => {
   });
 });
 
-/** Seven's card (#1433): its own `color` and `seat` share names with a player's identity fields. */
 class TintedCard extends Card<TintedGame> {
   color = 'red';
   seat = 2;
@@ -141,7 +132,6 @@ describe('a sampler and a hidden card\'s own color (#1433)', () => {
   });
 });
 
-/** MERC's equipment (#1782): a deck of named cards dealt face down, which a move draws onto a table. */
 class Kit extends Card<KitGame> {
   training = 0;
 }
@@ -160,7 +150,6 @@ class KitGame extends Game<KitGame, Player> {
   }
 }
 
-/** Seat 2's copy, with the face-down card it cannot tell apart drawn onto the table. */
 function copyWithTheDrawnCard(): KitGame {
   const truth = new KitGame({ playerCount: 2, seed: 'truth' });
   truth.startFlow();
@@ -208,7 +197,7 @@ describe('a hidden card\'s name in a search copy (#1782)', () => {
   });
 });
 
-/** An attribute named with `declare` is no field: TypeScript erases it, so a new Gadget has no `charge`. */
+// `declare` makes no field: TypeScript erases it, so a new Gadget has no `charge`.
 class Gadget extends Card<GadgetGame> {
   declare charge: number;
 }
@@ -229,7 +218,6 @@ describe('an attribute an element class names with `declare` (#1782)', () => {
   });
 });
 
-/** Both seats plan at once, then a rule fails while the plans resolve: one-two-punch's shape (#1428). */
 class PlanGame extends Game<PlanGame, Player> {
   planned: number[] = [];
 
@@ -251,7 +239,6 @@ class PlanGame extends Game<PlanGame, Player> {
 
 const turnAndPrompt = (game: PlanGame) => ({ turn: game.currentPlayer?.seat, prompted: game.getCurrentFlowPlayer()?.seat });
 
-/** Seat 1 has planned; seat 2's plan closes the step and runs the failing rule. */
 function planToTheFailedReveal(game: PlanGame): void {
   expect(() => game.continueFlow('plan', {}, 2)).toThrow(/the reveal failed/);
 }
@@ -268,8 +255,6 @@ describe('the turn and the prompted seat in a search copy (#1428)', () => {
     planToTheFailedReveal(truth);
     planToTheFailedReveal(copy);
 
-    // They differ by design: seat 1 holds the turn from the flow's start and nothing moved it,
-    // but the flow stopped in an execute, so no step is prompting anyone.
     expect(turnAndPrompt(truth)).toEqual({ turn: 1, prompted: undefined });
     expect(turnAndPrompt(copy)).toEqual(turnAndPrompt(truth));
   });
@@ -277,11 +262,9 @@ describe('the turn and the prompted seat in a search copy (#1428)', () => {
 
 class Holder extends Player<RoundGame, Holder> {
   static override visibleAttributes: string[] = [];
-  /** Withheld from every seat but its own, like a hand of cards. */
   secret = 0;
 }
 
-/** Seven's shape (#1431): discard, then draw, then score, each step for both seats at once; only `score` reads the seat's secret. */
 class RoundGame extends Game<RoundGame, Holder> {
   static override PlayerClass = Holder;
   discarded: number[] = [];
@@ -307,7 +290,6 @@ class RoundGame extends Game<RoundGame, Holder> {
 
 const offered = (game: RoundGame) => game.getFlowState()?.awaitingPlayers?.map((p) => [p.playerIndex, p.availableActions]);
 
-/** Seat 2 has discarded; seat 1's copy is waiting on seat 1's discard. */
 function copyBeforeTheLastDiscard(): RoundGame {
   const truth = new RoundGame({ playerCount: 2, seed: 'truth' });
   truth.getPlayer(1)!.secret = 3;
@@ -344,7 +326,6 @@ describe('the actions a step offers in a search copy (#1431)', () => {
   });
 });
 
-/** Both seats have discarded and drawn; seat 1's copy is where both are offered `score`, as the truth offered it. */
 function copyAtTheScore(): RoundGame {
   const truth = new RoundGame({ playerCount: 2, seed: 'truth' });
   truth.getPlayer(1)!.secret = 3;

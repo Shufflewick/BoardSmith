@@ -1,12 +1,5 @@
 // @vitest-environment jsdom
-/**
- * Dice support can arrive after the overlay mounted: a game that imports
- * `boardsmith/ui/dice` only inside a lazily loaded dev UI registers Die3D once
- * that UI loads, long after GameShell mounted the overlay. The overlay must find
- * the renderer when a die preview is requested, not when it was set up, and must
- * not warn that dice support is missing (#599). Its own file because the die
- * registry is module state.
- */
+// Its own file because the die registry is module state (#599).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';

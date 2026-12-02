@@ -11,13 +11,6 @@ import {
   crossReferences,
 } from './cross-chunk.js';
 
-/**
- * #294: chunks built at the same time cannot see each other. In sotf, auctions and quests
- * referenced venues that world evolution could destroy, and the three were built on separate
- * branches at once. After a merge, the references between what the branch changed and what the
- * main line changed while it was away are listed, and the audit must rule on them.
- */
-
 const WORLD_DIFF = `diff --git a/src/world.ts b/src/world.ts
 --- a/src/world.ts
 +++ b/src/world.ts
@@ -63,9 +56,9 @@ describe('crossReferences', () => {
   it('ignores tests and design files, and names nobody defines, like keywords and plain locals', () => {
     const refs = crossReferences(changedSide(AUCTION_DIFF), changedSide(WORLD_DIFF));
     const names = refs.sharedNames.map((n) => n.name);
-    expect(names).not.toContain('auctionHouse'); // only a test on the other side touched it
+    expect(names).not.toContain('auctionHouse');
     expect(names).not.toContain('export');
-    expect(names).not.toContain('venues'); // a parameter and a property read, defined by neither
+    expect(names).not.toContain('venues');
   });
 
   it('finds nothing between sides that share nothing', () => {

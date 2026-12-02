@@ -11,21 +11,7 @@ import { REPO_ROOT, spawnCli } from './spawn-cli.test-helper.js';
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/cli/**/*.{ts,mjs}', '!**/*.test.ts']);
 
-/**
- * `cli.test.ts` — end-to-end proof that CHECK-04's dual-enumeration read/report and
- * write commands are actually reachable from the real CLI entry point (177.1-04's own stated
- * purpose: "the exact wave that makes the check reachable"), and that the retired
- * `verify-derive-recheck` name is gone.
- *
- * Spawns the real `bin/boardsmith.js` entry point as a child process (mirroring
- * `cli-conformance-commands.test.ts`'s own discipline), never calls a command function
- * in-process — exit status and an unknown-command invocation are real Commander behaviors this
- * suite needs to observe exactly as a user's shell would. Each command's flags are checked
- * in-process in `cli-command-tree.test.ts`.
- */
-
-// A spawn can exceed vitest's 5s default under full-suite parallelism. This is a hang guard,
-// not a performance budget; spawn-cli.test-helper.ts says why.
+// A spawn can exceed vitest's 5s default under load; a hang guard, not a budget (spawn-cli.test-helper.ts).
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 describe('verify-derive-check — end to end', () => {
@@ -165,7 +151,6 @@ describe('verify-example-translate — end to end (CHECK-06, the second dispatch
         '  return input.ready;\n' +
         '}\n',
     );
-    // Every generated game has one; the API surface resolves modules with it.
     await fs.writeFile(join(project, 'tsconfig.json'), generateTsConfig());
     const extraction = {
       examples: [
@@ -252,32 +237,14 @@ describe('verify-example-run — required options (the only source of agrees/dis
   });
 });
 
-/**
- * `cli.ts`'s top-level handler renders a thrown Error as ONE clean line, and that is the whole
- * of what a user is allowed to see when a command fails: CLAUDE.md's error-handling rule forbids
- * leaking implementation details, "line numbers, stack traces, internal paths" by name.
- *
- * #240 found `init` printing `console.error(error)` -- the whole Error object, `at async
- * Command.initCommand (/Users/.../src/cli/commands/init.ts:290:5)` and all -- and exiting before
- * the handler could see it. It was not alone: eleven sites across six commands handed a raw
- * error object to `console.error`, each of which prints Node's own formatting of it, stack
- * included.
- *
- * There are two correct shapes, and no third:
- *   - a TERMINAL failure throws, and the handler above reports it;
- *   - a failure a RUNNING server recovers from (a world reload, a socket message) has nothing to
- *     throw to, so it logs `error.message` and keeps going.
- * Both are one line of prose. Neither is the error object.
- */
 describe('no CLI failure reaches a user as a raw error object', () => {
   const cliDir = dirname(fileURLToPath(import.meta.url));
 
-  /** Comments are stripped: several of them quote the defect they replaced. */
+  // Comments are stripped: several of them quote the defect they replaced.
   function stripComments(text: string): string {
     return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   }
 
-  /** Every `console.error(...)` call's argument text, parens balanced. */
   function consoleErrorArguments(text: string): string[] {
     const calls: string[] = [];
     const CALL = 'console.error(';
@@ -321,13 +288,10 @@ describe('init reports a bad <name> as one clean line (#240)', () => {
 
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('is a path, not a name');
-    // What the issue reported seeing instead: stack frames, a source line
-    // inside the CLI, and the absolute path of this repository.
     expect(result.stderr).not.toMatch(/\n\s+at /);
     expect(result.stderr).not.toMatch(/\.ts:\d+/);
     expect(result.stderr).not.toContain(REPO_ROOT);
     expect(result.stderr).not.toContain('node_modules');
-    // And nothing was created where the name would have been joined onto cwd.
     expect(readdirSync(dir)).toEqual([]);
   });
 });

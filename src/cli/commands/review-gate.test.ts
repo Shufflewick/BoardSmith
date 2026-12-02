@@ -6,16 +6,8 @@ import { commitAll, initRepo, recordPassingVerify, writeFiles } from '../lib/ver
 import { type VerifyResult, verifyResultPath, writeVerifyResult } from '../lib/verify-result.js';
 import { LIGHT_REVIEW_LINES, SMALL_CHANGE_LINES, reviewGate, reviewGateCommand, reviewLevel } from './review-gate.js';
 
-// Each test, and the `beforeEach` that starts its repository, runs real `git` processes. A hang
-// guard, not a budget: on a busy machine vitest's 5 s test and 10 s hook defaults fail these with
-// nothing wrong (#360).
+// Real git runs can pass vitest's 5s test and 10s hook defaults on a busy machine. A hang guard (#360).
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
-
-/**
- * `boardsmith review-gate <slug>` (#454): no model review starts until `boardsmith verify` has
- * passed for the commit under review, and what the reviewer is told about the mechanical checks
- * comes from the result on file, not from anyone's say-so.
- */
 
 let project: string;
 
@@ -32,27 +24,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Runs the gate for chunk "deal", expects it to refuse, and returns the refusal. */
 async function refusal(): Promise<string> {
   const gate = await reviewGate({ projectDir: project, slug: 'deal' });
   expect(gate.open).toBe(false);
   return gate.open ? '' : gate.refusal;
 }
 
-/** A `### Dispatch N` run log entry of work done at `role`. */
 const dispatch = (n: number, role: string) =>
   `### Dispatch ${n}\n- Work: repair\n- Role: ${role}\n- Agent: bs-${role}\n- Retry of: none\n` +
   `- Dispatched at: 2026-09-23T10:00:00Z\n- Finished at: 2026-09-23T11:00:00Z\n- Outcome: done\n- Detail: n/a\n`;
 
-/** A `### Review Round N` run log entry that reviewed `commit`. */
 const round = (n: number, commit: string, outcome = 'changes requested') =>
   `### Review Round ${n}\n- Step: audit\n- Reviewed: Dispatch 1\n- Level: full\n- Verify: ${commit.slice(0, 12)} passed\n` +
   `- Agents: fidelity=bs-judgement\n- Outcome: ${outcome}\n`;
 
-/** Writes chunk "deal"'s run log, committed with the next verify. */
 const runLog = (...entries: string[]) => writeFiles(project, { 'design/run-log/deal.md': `# Run Log: deal\n\n${entries.join('\n')}` });
 
-/** `lines` lines of code, so a change of a known size can be committed. */
 const code = (lines: number, tag: string) => Array.from({ length: lines }, (_, i) => `export const v${i} = '${tag}';`).join('\n') + '\n';
 
 describe('the gate refuses a review the verify result does not back', () => {

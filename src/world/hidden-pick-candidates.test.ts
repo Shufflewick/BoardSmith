@@ -1,8 +1,3 @@
-/**
- * A world offers a candidate the seat cannot see by the placeholder id its view
- * carries, under a neutral label, and a submitted placeholder names the real
- * element (#715) -- the same rule the session follows.
- */
 import { describe, it, expect } from 'vitest';
 import { Card, Game, Space, type GameOptions } from '../engine/index.js';
 import type { ElementJSON } from '../engine/element/types.js';

@@ -1,17 +1,3 @@
-/**
- * #388: WORK THE SESSION STARTS ITSELF WAITS FOR A PENDING RULES RELOAD.
- *
- * `boardsmith dev` holds every page's message, and every timer its host arms,
- * while an edited rules file rebuilds (#379, #387). The session starts two
- * kinds of work of its own that none of that reached:
- *
- *   - the narrated demo's next move, paced by the session's own timer;
- *   - a chain of bot moves already running when the save lands.
- *
- * Both are handed to the host's `HostWorkGate` now. These tests drive the
- * session with a gate they open and close by hand, and with "rules" that are
- * nothing but how much a move adds, so which rules a move ran on is the count.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { OpSuccess } from './stateless-ops.js';
@@ -23,7 +9,6 @@ import { stubExecuteOp } from './op-result.test-helper.js';
 
 type Count = { count: number };
 
-/** A gate a test closes (a save landed) and opens (the reload settled) by hand. */
 function manualGate() {
   let pending = false;
   const held: Array<() => void | Promise<void>> = [];
@@ -42,7 +27,6 @@ function manualGate() {
     saved: () => {
       pending = true;
     },
-    /** The reload settled: what was held runs, in order. */
     settle: async () => {
       pending = false;
       while (held.length > 0) await held.shift()!();
@@ -50,17 +34,13 @@ function manualGate() {
   };
 }
 
-/**
- * A one-seat game whose only move adds `rules.step`. Bots move while the count
- * is below `botsStopAt`, and always when it is not given (the demo).
- */
 function countingSession(options: { botSeats?: Array<{ seat: number }>; botsStopAt?: number; onBotSearch?: () => void }) {
   const rules = { step: 1 };
   const gate = manualGate();
   const views: Count[] = [];
   const result = (snapshot: Count): OpSuccess<'start'> => ({
     success: true,
-    // The host holds only a snapshot that carries its flow state and winners.
+    // The host holds only a snapshot that carries its flow state and winners
     snapshot: { ...snapshot, flowState: {}, winners: [], actionHistory: [] } as unknown as GameStateSnapshot,
     playerViews: [{ state: { count: snapshot.count } }],
     spectatorView: undefined,
@@ -92,7 +72,6 @@ function countingSession(options: { botSeats?: Array<{ seat: number }>; botsStop
     },
   });
   host.setBotSeats(options.botSeats ?? []);
-  /** The edited rules are adopted, as `boardsmith dev` does once they have loaded. */
   const adopt = (step: number) =>
     host.adoptReloadedRules(async (snapshot): Promise<RulesReload> => {
       rules.step = step;
@@ -103,20 +82,17 @@ function countingSession(options: { botSeats?: Array<{ seat: number }>; botsStop
 
 afterEach(() => vi.useRealTimers());
 
-/** What each case below does with the save, and what the demo's first move adds. */
 const SETTLED = [
   { on: 'the edited rules once they are in place', edited: true, count: 10 },
   { on: 'the old rules when the edit does not build', edited: false, count: 1 },
 ];
 
-/** A counting session whose demo has narrated its first move, paced at a second a move. */
 async function demoTable() {
   vi.useFakeTimers();
   const table = countingSession({});
   await table.host.start();
   await table.host.handleOp(1, { type: 'demoStart', delay: 1_000 });
   await vi.advanceTimersByTimeAsync(0);
-  /** Stop the demo; resolves with the timers still pending, which must be none. */
   const stop = async () => {
     await table.host.handleOp(1, { type: 'demoStop' });
     await vi.runAllTimersAsync();
@@ -129,7 +105,6 @@ describe('#388: the demo move due while a rules reload is pending', () => {
   it.each(SETTLED)('waits for the reload and runs on $on', async ({ edited, count }) => {
     const table = await demoTable();
 
-    // The move is narrated on the old rules, and the save lands while it is paced.
     table.gate.saved();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(table.gate.held).toHaveLength(1);
@@ -138,7 +113,6 @@ describe('#388: the demo move due while a rules reload is pending', () => {
     if (edited) await table.adopt(10);
     await table.gate.settle();
     await vi.advanceTimersByTimeAsync(1_000);
-    // The demo's first move adds the step of the rules it ran on.
     expect(table.views.find((view) => view.count > 0)?.count).toBe(count);
     expect(await table.stop()).toBe(0);
   });
@@ -149,7 +123,6 @@ describe('#388: the demo move due while a rules reload is pending', () => {
     expect(table.count()).toBe(1);
     expect(table.views.at(-1)).toMatchObject({ demoControls: { canStepBack: true } });
 
-    // Stepping back after the reload would restore a position the old rules made.
     await table.adopt(10);
     expect(table.views.at(-1)).toMatchObject({ demoControls: { canStepBack: false } });
     expect(await table.stop()).toBe(0);
@@ -177,7 +150,6 @@ describe('#388: a chain of bot moves running when a save lands', () => {
     const table = countingSession({
       botSeats: [{ seat: 1 }],
       botsStopAt: 3,
-      // The save lands while the bot searches for the chain's first move.
       onBotSearch: () => {
         if (++searches === 1) table.gate.saved();
       },
@@ -185,7 +157,6 @@ describe('#388: a chain of bot moves running when a save lands', () => {
     await table.host.start();
     await table.host.runBotTurns();
 
-    // The move under way when the save landed finishes; the next waits.
     expect(table.count()).toBe(1);
     expect(table.gate.held.length).toBeGreaterThan(0);
 

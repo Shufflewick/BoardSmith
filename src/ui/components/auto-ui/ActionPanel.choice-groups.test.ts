@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GROUPED CHOICES, FROM THE GAME'S DEFINITION TO THE PANEL (#1439).
- *
- * A game puts each choice of a `chooseFrom` or `chooseElement` under a category
- * path. The panel shows one level at a time: a category's button opens it and
- * submits nothing, Back goes up a level, and a category with no choices does not
- * appear. The board still offers every candidate, so a click there answers the
- * same pick whatever category the panel is showing.
- *
- * Driven end to end: the engine's actions, the live session host answering
- * `resolveChoices`, the table wiring GameShell uses, and the real ActionPanel.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { Game, Player, Piece, Action, actionStep, loop, type GameOptions } from '../../../engine/index.js';
@@ -36,7 +24,6 @@ class ArmyGame extends Game<ArmyGame, Player> {
     this.create(Building, 'Barracks', { kind: 'Military' });
     this.create(Building, 'Farm', { kind: 'Economy' });
     this.create(Building, 'Mill', { kind: 'Economy' });
-    // More plots than the panel lists flat, so ungrouped they would go to the board.
     for (let i = 0; i < 30; i++) this.create(Plot, `Plot ${i + 1}`, { tier: Math.floor(i / 10) + 1 });
     this.registerActions(
       Action.create<ArmyGame>('recruit')
@@ -65,7 +52,6 @@ class ArmyGame extends Game<ArmyGame, Player> {
         .chooseFrom('square', {
           prompt: 'Choose a square',
           choices: ['a1', 'a2', 'b1'],
-          // Each choice names its own board square, so ungrouped it would be listed apart as anchored.
           boardRefs: (square) => ({ refs: [{ ref: { notation: square }, role: 'target' }] }),
           group: (square) => [`Rank ${square[0]}`],
         })
@@ -110,7 +96,6 @@ async function panelAt(action: 'recruit' | 'upgrade' | 'build' | 'deploy') {
   return { ...seat, wrapper };
 }
 
-/** What the panel offers at the level it is showing: categories in brackets. */
 const shown = (wrapper: VueWrapper) =>
   wrapper.findAll('.selection-input .choice-btn:not(.skip-btn)').map((button) => {
     const category = button.attributes('data-bs-choice-group');

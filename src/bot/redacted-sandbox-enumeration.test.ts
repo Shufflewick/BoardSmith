@@ -10,32 +10,12 @@ import {
 } from '../engine/index.js';
 import { MCTSBot } from './mcts-bot.js';
 
-// ============================================================================
-// #19: MCTS enumerates OTHER seats' moves inside its own redacted clone.
-//
-// Under a simultaneous step the sandbox is awaiting every seat, so the bot
-// enumerates its opponents' moves as a matter of course, not as an edge case.
-// Their withheld attributes are genuinely unknown in there — and used to come
-// back as class-field defaults, so the search either crashed on a rule the
-// default violated (the lucky case) or scored a world that does not exist.
-//
-// This is the case the reporting port said no existing test in either codebase
-// covered: enumeration for a NON-BOT seat inside a `forSeat` sandbox.
-// ============================================================================
-
 class Scout extends Player<TravelGame, Scout> {
   static override visibleAttributes: string[] = [];
-  /** Withheld. `0` is a real, and in this game illegal, sector. */
   loc = 0;
-  /** Withheld. `[]` is a real (empty) pack. */
   pack: string[] = [];
 }
 
-/**
- * The reporting game's shape: sector 0 is the impassible border ring, so a
- * character standing there is not a state the rules can answer questions
- * about — the invariant guard that made this defect visible at all.
- */
 function stepsFrom(loc: number): number[] {
   if (loc <= 0) {
     throw new Error(`stepsFrom(${loc}): sector ${loc} is not a place any scout can legally stand.`);
@@ -66,8 +46,6 @@ class TravelGame extends Game<TravelGame, Scout> {
 
     this.registerAction(
       Action.create('trade')
-        // No condition: the hidden read is in `choices` alone, which is the
-        // hook the engine already documents as the redaction-aware one.
         .chooseFrom('item', {
           prompt: 'Trade what?',
           choices: (ctx) => (ctx.player as Scout).pack,
@@ -77,8 +55,6 @@ class TravelGame extends Game<TravelGame, Scout> {
 
     this.registerAction(
       Action.create('camp')
-        // Available to everyone, and refused for a scout who is already home —
-        // a rule stated in `.validate()`, which reads a withheld attribute.
         .validate((_args, ctx) => ((ctx.player as Scout).loc === 1 ? 'You are already home.' : true))
         .execute(() => ({ success: true }))
     );
@@ -107,7 +83,6 @@ function createTravelGame(seed: string): TravelGame {
   return game;
 }
 
-/** The bot's own search sandbox: seat 1's redacted view, restored as a live game. */
 function sandboxFor(game: TravelGame, seat: number): TravelGame {
   const bot = new MCTSBot(
     game,
@@ -148,8 +123,6 @@ describe('#19: enumerating another seat\'s moves inside a redacted search sandbo
   });
 
   it('enumerates every action once the rival\'s position becomes known in the sandbox', () => {
-    // Redaction is the only reason the moves were missing, so supplying the
-    // value brings them straight back — no redaction-aware game code involved.
     const sandbox = sandboxFor(createTravelGame('s4'), 1);
     sandbox.getPlayer(2)!.loc = 5;
     sandbox.getPlayer(2)!.pack = ['flint'];
@@ -160,10 +133,6 @@ describe('#19: enumerating another seat\'s moves inside a redacted search sandbo
   });
 
   it('the bot\'s own enumeration reads the same gates enumerateLegalMoves does', () => {
-    // The bot used to enumerate through a loop of its own, which read neither
-    // `condition` nor `validate` — so it played moves the engine then refused
-    // and the pump halted on the rejection. Both loops now share one gated
-    // enumerator, so a move the bot can reach is a move performAction accepts.
     const game = createTravelGame('s6');
     game.getPlayer(1)!.loc = 1; // `camp` refuses a scout who is already home
     const bot = new MCTSBot(

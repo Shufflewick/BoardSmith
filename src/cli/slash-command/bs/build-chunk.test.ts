@@ -1,103 +1,38 @@
-/**
- * Structural drift-protection test for the `/bs-build-chunk` skill (BUILD-01, BUILD-02,
- * BUILD-03, BUILD-04, BUILD-12).
- *
- * `bs/build-chunk.md` (the lean orchestrator) and its `bs/build/{investigate,redteam,ask}.md`
- * reference files are plain markdown consumed by an agent session, NOT parsed by any runtime
- * code in this repo. This suite pins the exact strings, citations, and cross-file pointers
- * those files depend on so a future reword/reorg fails loudly here instead of being discovered
- * only when a downstream build-chunk session misbehaves.
- *
- * Authored FIRST (Wave 0 scaffold, 143-01-PLAN.md), before Plans 02-05 author
- * `build-chunk.md` and `build/{investigate,redteam,ask}.md`. Every assertion below is RED
- * (or ERROR, since the files don't exist yet) until those files land — this is the intended
- * Wave-0-first state. It turns GREEN plan-by-plan as each file is authored.
- *
- * BUILD-09/10/11/13 and UIQ-05 (playtest/revise/close/final-acceptance + the git-protocol
- * citation discipline) were added by 146-01-PLAN.md as the Wave-0-first RED scaffold for Phase
- * 146 — the four new reference files don't exist yet and build-chunk.md's forward-reference
- * markers haven't been removed yet, so these assertions are intentionally RED until Plans
- * 02-04 author the content and edit build-chunk.md.
- *
- * Every `read()` call is made INSIDE its `it()` body (never at describe-level) so a missing
- * file fails only that one assertion instead of aborting the whole suite's collection phase.
- *
- * Mirrors `src/cli/slash-command/bs/ingest.test.ts` (Phase 142): same `__dirname`/`read()`
- * helper, same named byte-identical-marker-constant technique, one `describe` per requirement.
- */
+// Every read() is inside its it(), so a missing file fails one assertion, not the whole collection.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { skillMarkdown } from '../skill-markdown.test-helper.js';
 
-// Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
+// Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
 import.meta.glob('../../cli.ts');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-/** Read a bs/ shared-reference file relative to this test file's directory. */
 function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
 }
 
-/**
- * Sketch-level tail-entry marker (em-dash, not hyphen). Byte-identical across
- * state-machine.md, SKETCH.template.md, and any bs- reference file that quotes it.
- * Reused verbatim from ingest.test.ts in case build-chunk.md ever needs to distinguish a
- * sketch-level tail entry from a detailed one during resume routing.
- */
 const SKETCH_LEVEL_MARKER = 'Status: proposed (sketch-level — no CHUNK.md yet)';
 
-/** The `ui:` tag values, exactly as CHUNK.template.md / templates.test.ts pin them. */
 const UI_TAG_REGEX = /none *\| *touches *\| *major/;
 
-/**
- * The 11-step full-ceremony pipeline, byte-identical to state-machine.md "Step Names (exact,
- * full ceremony)". `spec` sits between `ask` and `build`: it writes this chunk's tests from the
- * approved interpretation and observes them failing BEFORE any implementation exists (TDD-01).
- */
 const FULL_CEREMONY_STEPS =
   'investigate, redteam, ask, spec, build, test, audit, repair, playtest, revise, close';
 
-/**
- * The 3-step light-path pipeline, byte-identical to state-machine.md "Step Names (exact,
- * light path — trivial chunks)".
- */
 const LIGHT_PATH_STEPS = 'build, test, playtest';
 
-/**
- * The CHUNK-level stale marker, byte-identical to state-machine.md's "Status Enum" section.
- * NOTE: the dash is an em-dash "—", not a hyphen.
- */
 const STALE_MARKER = 'stale — re-derive before build';
 
-/** The full chunk status enum, byte-identical to state-machine.md "Status Enum (exact)". */
 const STATUS_ENUM_VALUES = ['proposed', 'approved', 'built', 'verified', 'verified (user-waived)'] as const;
 
-/**
- * The return-shape field names investigate.md defines and build-chunk.md consumes by the same
- * names. Fixed HERE (Claude's discretion, per 143-CONTEXT.md) so Plans 02-05 use them verbatim.
- */
 const INVESTIGATE_RETURN_FIELDS = ['claimsList', 'visibilityDeclaration', 'newlyDiscoveredCitations'] as const;
 
-/**
- * The return-shape field names the 2 refuter subagents in redteam.md return, consumed by the
- * same names in build-chunk.md's aggregation logic.
- */
 const REDTEAM_REFUTER_FIELDS = ['claimNumber', 'verdict', 'objection'] as const;
 
-/**
- * The return-shape field names the coverage-adversary subagent in redteam.md returns.
- */
 const REDTEAM_COVERAGE_FIELDS = ['missingInteractions', 'ruleDescription', 'citation'] as const;
 
-/**
- * Every path `build-chunk.md` must cite by exact path (cross-file consistency, BUILD-*),
- * scoped to CURRENT-PHASE files only per 143-CONTEXT.md. Do NOT add build/{build,test,audit,
- * repair,playtest,revise,close}.md here — those are Phase 144-146 forward references, asserted
- * separately as plain-text stub markers, never as file-existence checks.
- */
 const REFERENCED_PATHS = [
   'build/investigate.md',
   'build/redteam.md',
@@ -119,28 +54,20 @@ const REFERENCED_PATHS = [
   'templates/ASSETS.template.md',
 ] as const;
 
-/** Phase 146 forward-reference stub marker build-chunk.md's routing table must carry. */
 const FORWARD_REFERENCE_MARKERS = ['authored in Phase 146'] as const;
 
-/** SKILLDEF-01: the released/no-lock value a clean close writes as its terminal write. */
 const SESSION_LOCK_NONE = 'Session Lock: none';
 
-/** SKILLDEF-01: the exact clock-read command — the only sanctioned lock-timestamp source. */
 const LOCK_CLOCK_READ = 'date -u +%Y-%m-%dT%H:%M:%SZ';
 
-/** SKILLDEF-02: the read-only-library marker, must appear alongside "read-only". */
 const NODE_MODULES_BOARDSMITH = 'node_modules/boardsmith';
 
-/** SKILLDEF-03: the LIBX-01 rename of the retired `suppressActionPanel` fenced escape hatch. */
 const ESCAPE_HATCH_PROP = 'platformActionPanelEscapeHatch';
 
-/** #1643: the removed per-action way to hide a start button, which build.md must not offer. */
 const SUPPRESS_FROM_ACTION_PANEL = 'suppressFromActionPanel';
 
-/** SKILLDEF-03: the retired name that must appear nowhere in build.md. */
 const RETIRED_SUPPRESS_ACTION_PANEL = 'suppressActionPanel';
 
-/** #228: how a crowded panel is arranged. */
 const ACTION_MENU_GROUPING = ['.group(', '.order('];
 
 describe('BUILD-01 — resume routing', () => {
@@ -237,9 +164,6 @@ describe('BUILD-03 — redteam', () => {
 
   it('pins the no-framing independence rule for dispatch prompts', () => {
     const redteam = read('build/redteam.md');
-    // The property the plan calls out as what "defeats independent review": dispatch prompts
-    // carry only slice paths + the numbered claims list — no investigator framing, no
-    // confidence adjectives.
     expect(redteam).toMatch(/investigator'?s framing must never flow/i);
     expect(redteam).toContain('no investigator rationale, no framing');
     expect(redteam).toMatch(/prohibit confidence adjectives/i);
@@ -254,8 +178,6 @@ describe('BUILD-03 — redteam', () => {
 });
 
 describe('BUILD-03 — Redteam Rounds persistence + check-off discipline (CR-02 fix, pinned)', () => {
-  // The durable-round-record heading, byte-identical across redteam.md, build-chunk.md, and
-  // CHUNK.template.md — deleting the persistence contract from any of them must fail here.
   const REDTEAM_ROUNDS_HEADING = '## Redteam Rounds';
 
   it('redteam.md persists each round to ## Redteam Rounds before the ask step starts', () => {
@@ -263,9 +185,6 @@ describe('BUILD-03 — Redteam Rounds persistence + check-off discipline (CR-02 
     expect(redteam).toContain(REDTEAM_ROUNDS_HEADING);
     expect(redteam).toContain('Persisting the Round');
     expect(redteam).toMatch(/before.*the ask step starts/i);
-    // WR-08: round entries land at the end of EACH round — Round 1's entry (disposition
-    // `re-investigate dispatched`) is written BEFORE the re-investigate subagent is dispatched,
-    // never deferred past it.
     expect(redteam).toContain('re-investigate dispatched');
   });
 
@@ -300,8 +219,7 @@ describe('BUILD-04 — ask gate', () => {
   it('warns against implementation vocabulary, listing the forbidden terms to AVOID', () => {
     const ask = read('build/ask.md');
     expect(ask).toMatch(/implementation vocabulary/i);
-    // Assert the backticked list-entry forms the Prohibited Vocabulary section uses — bare
-    // `toContain('action')` is vacuous (matches "interaction", "adaptations", "restated"...).
+    // Pin the backticked list form: a bare toContain('action') also matches 'interaction'.
     expect(ask).toContain('- `action`');
     expect(ask).toContain('- `flow`');
     expect(ask).toContain('- `state`');
@@ -318,8 +236,6 @@ describe('BUILD-04 — ask gate', () => {
     const ask = read('build/ask.md');
     expect(ask).toContain('Status: approved');
     expect(ask).toMatch(/explicit(ly)? approv/i);
-    // Pin the write-LAST ordering rule itself, not just the strings' presence — a reword that
-    // drops "last, after every other write" must fail here.
     expect(ask).toContain('**last**, after every other write');
   });
 
@@ -375,8 +291,6 @@ describe('BUILD-12 — light path', () => {
 
 describe('TDD-01 — spec step (tests first, observed failing)', () => {
   it('the full-ceremony step list places `spec` between `ask` and `build`', () => {
-    // Guards the ORDER, not just the presence of the word — a step list that appended `spec`
-    // after `build` would satisfy a bare toContain('spec') and invert the whole point.
     expect(FULL_CEREMONY_STEPS).toContain('ask, spec, build, test');
     for (const file of ['build-chunk.md', 'state-machine.md', 'templates/CHUNK.template.md']) {
       expect(read(file)).toContain(FULL_CEREMONY_STEPS);
@@ -398,10 +312,8 @@ describe('TDD-01 — spec step (tests first, observed failing)', () => {
   it('requires the tests to be RUN and OBSERVED failing, not merely written', () => {
     const spec = read('build/spec.md');
     expect(spec).toContain('boardsmith test');
-    // Whitespace-flexible only: these files hard-wrap at 100 cols and bold the key verb.
     expect(spec).toMatch(/\*\*observing\*\*\s+them\s+fail\s+is/i);
     expect(spec).toMatch(/must be observed failing before this step checks off/i);
-    // A passing test at spec time is a STOP, never a bonus — the two diagnoses must both survive.
     expect(spec).toMatch(/PASSES at spec time is a stop condition/i);
     expect(spec).toMatch(/behavior already exists/i);
     expect(spec).toMatch(/vacuous/i);
@@ -411,7 +323,6 @@ describe('TDD-01 — spec step (tests first, observed failing)', () => {
     const spec = read('build/spec.md');
     expect(spec).toMatch(/signature-only stubs/i);
     expect(spec).toContain("throw new Error('not implemented");
-    // The anti-false-green rule: a stub that returns can accidentally satisfy an assertion.
     expect(spec).toMatch(/[Nn]ever a `return 0`/);
   });
 
@@ -429,9 +340,7 @@ describe('TDD-01 — spec step (tests first, observed failing)', () => {
     const template = read('templates/CHUNK.template.md');
     expect(template).toContain('## Spec Manifest');
     expect(template).toContain('| Test File | Claims Covered | RED Observed |');
-    // The parse contract must list it, or a cold resume won't know to require it.
     expect(template).toContain('"Spec Manifest", "Build Manifest"');
-    // The checklist itself must carry the step.
     expect(template).toContain('- [ ] ask\n- [ ] spec\n- [ ] build\n- [ ] test');
   });
 
@@ -443,7 +352,6 @@ describe('TDD-01 — spec step (tests first, observed failing)', () => {
   });
 
   it('leaves worked-example test generation to the test step, not spec', () => {
-    // Guards against the two steps both claiming TEST-01 and double-generating.
     expect(read('build/spec.md')).toMatch(/[Nn]ever generates the worked-example tests/);
   });
 });
@@ -452,7 +360,6 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
   it('build.md forbids editing a spec test to make it pass', () => {
     const build = read('build/build.md');
     expect(build).toMatch(/\*\*Never edit a spec test to make it pass\.\*\*/);
-    // Adding NEW tests must stay explicitly allowed, or build sessions over-correct.
     expect(build).toMatch(/[Aa]dding NEW tests here is fine/);
   });
 
@@ -470,7 +377,6 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
   });
 
   it('the light path is bounded to chunks with no new game behavior', () => {
-    // The light path skips `spec`, so the tag must be bounded or TDD has a silent bypass.
     for (const file of ['state-machine.md', 'build-chunk.md']) {
       expect(read(file)).toMatch(/no new game behavior/i);
     }
@@ -481,7 +387,6 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
       'build/repair.md', 'build/ask.md', 'build/spec.md']) {
       expect(read(file)).toContain('{spec, build, test}');
     }
-    // The old 2-step group name must be gone, or a session resumes into the wrong group.
     for (const file of ['state-machine.md', 'build-chunk.md', 'build/build.md', 'build/test.md',
       'build/repair.md', 'build/ask.md']) {
       expect(read(file)).not.toContain('{build, test}');
@@ -489,11 +394,6 @@ describe('TDD-01 — red-before-green enforcement across spec/build/test', () =>
   });
 });
 
-/**
- * #529 — the keyboard test the a11y floor asks for drives the live session host. The stateful
- * `GameSession` it used to name is gone, so a session that copied the old example would write a
- * test that cannot import.
- */
 describe('#529 — the keyboard test runs on the live session host', () => {
   it('test.md names createHeadlessSession and its seat state, and never GameSession', () => {
     const test = read('build/test.md');
@@ -504,11 +404,6 @@ describe('#529 — the keyboard test runs on the live session host', () => {
   });
 });
 
-/**
- * #290 — the test step cannot pass on tests that cannot fail. The rules are stated in spec.md
- * (where the tests are written) and test.md (where they are gated), and the gate is a real CLI
- * command, so a session that skims the prose still hits a non-zero exit.
- */
 describe('#290 — test-step-check gate', () => {
   const cli = readFileSync(join(__dirname, '..', '..', 'cli.ts'), 'utf-8');
 
@@ -519,7 +414,6 @@ describe('#290 — test-step-check gate', () => {
     expect(test).toMatch(/test-step-check[\s\S]{0,400}non-zero/);
   });
 
-  // One rule per entry: [file, what its text must say].
   const RULES: Array<[string, RegExp]> = [
     ['build/test.md', /dispatched through the engine/],
     ['build/test.md', /Spec Manifest[\s\S]{0,200}names a test that exists/],
@@ -595,26 +489,10 @@ describe('BUILD-06 — test step', () => {
   });
 });
 
-/**
- * TEST-01 (178-08) — the worked-example step build/test.md's ordered sequence gained between
- * the existing chunk-tests item and the full-accumulated-suite item. Pins the step's numbered
- * position by PARSED INDEX (never a raw substring-ordering check — a section could reorder
- * headings while substring order stayed accidentally correct), all four real command names, both
- * handshake tokens, the two-dispatch rule, the build-blocking/asymmetry paragraph, the
- * zero-example exemption sentence, and the "verdict comes from running the test" sentence.
- * Mirrors the numbering-guard discipline this same phase's threat register (T-178-18) requires:
- * a future edit that inserts a step without renumbering the rest must fail loudly here.
- */
 describe('BUILD-06 / TEST-01 — worked-example step (178-08)', () => {
   const SEQUENCE_HEADING = '## The Ordered Sequence (non-reorderable, stop-on-failure)';
   const NEXT_HEADING = '## The A11y Floor';
 
-  /**
-   * Extracts ONLY the "## The Ordered Sequence" section's own top-level `^N. ` numbered items —
-   * never the nested "A11y Floor" subsection's separate 1-5 list, which lives in its own
-   * numbering namespace after `NEXT_HEADING`. Scoping by heading boundary keeps the two
-   * namespaces from ever colliding in this parse.
-   */
   function parseOrderedSequenceNumbers(text: string): number[] {
     const start = text.indexOf(SEQUENCE_HEADING);
     const end = text.indexOf(NEXT_HEADING);
@@ -625,7 +503,6 @@ describe('BUILD-06 / TEST-01 — worked-example step (178-08)', () => {
     return [...section.matchAll(/^(\d+)\.\s/gm)].map((m) => Number(m[1]));
   }
 
-  /** Same scoping as `parseOrderedSequenceNumbers`, but keeps each item's own title text too. */
   function parseOrderedSequenceItems(text: string): { n: number; title: string }[] {
     const start = text.indexOf(SEQUENCE_HEADING);
     const end = text.indexOf(NEXT_HEADING);
@@ -900,9 +777,6 @@ describe('UIQ-03 — a11y floor', () => {
     expect(test).toContain('prefers-reduced-motion');
   });
 
-  // A source scan reads text, so no code mutant can make it fail, and test-step-check's mutation
-  // check reports every one in a Spec Manifest file. The floor's scans live in tests/guards/,
-  // which the manifest never lists; motion is pinned by behaviour, never by a scan (#443).
   it('puts the floor\'s source scans in tests/guards/, outside the Spec Manifest, and pins motion by behaviour (#443)', () => {
     const test = read('build/test.md').replace(/\s+/g, ' ');
     const floor = test.split('## The A11y Floor')[1].split('## Failures Loop Back')[0];
@@ -915,8 +789,6 @@ describe('UIQ-03 — a11y floor', () => {
     expect(assetGate).toContain('tests/guards/a11y-floor.test.ts');
   });
 
-  // Every place that says "a row per test file" must carve out the guard, or following it
-  // produces the guard-in-manifest finding (#443).
   it('says a guard is never a Spec Manifest row everywhere the manifest\'s rows are described (#443)', () => {
     const spec = read('build/spec.md').replace(/\s+/g, ' ');
     expect(spec).toMatch(/Add a row per test file[^]*tests\/guards\/[^]*is never a row/);
@@ -1032,13 +904,6 @@ describe('BUILD-11 — close', () => {
 describe('BUILD-13 — git protocol / handoff / lock citation, no restatement', () => {
   const CITE_PHRASE = 'cite `state-machine.md`';
 
-  /**
-   * Checks EVERY occurrence of `anchor` in `text` (case-insensitive) and passes if at least one
-   * occurrence has `CITE_PHRASE` within 250 chars either before or after it — the citation
-   * sentence may name the section before or after the "cite `state-machine.md`" phrase, and a
-   * heading occurrence of the same words (e.g. "## Git Protocol") is expected to exist alongside
-   * the citing sentence, not instead of it.
-   */
   function assertCitedNearby(text: string, anchor: string) {
     const lowerText = text.toLowerCase();
     const lowerAnchor = anchor.toLowerCase();
@@ -1132,11 +997,9 @@ describe('UIQ-05 — final-acceptance router coherence (146-REVIEW CR/WR fixes, 
     expect(buildChunk).toContain('## Mandated Chunks');
     const idx = buildChunk.search(/Final-acceptance chunk target/i);
     const nearby = buildChunk.slice(idx, idx + 1400);
-    // The rule must name the dispatch target and the special leading content step in the checklist.
     expect(nearby).toContain('build/final-acceptance.md');
     expect(nearby).toContain('- [ ] final-acceptance');
     expect(nearby).toMatch(/first incomplete item/i);
-    // Group-4 dispatch must also carry a final-acceptance content step.
     expect(buildChunk).toMatch(/\*\*final-acceptance \(the sketch'?s `## Mandated Chunks`/);
   });
 
@@ -1145,9 +1008,7 @@ describe('UIQ-05 — final-acceptance router coherence (146-REVIEW CR/WR fixes, 
     const fa = read('build/final-acceptance.md');
     expect(buildChunk).toMatch(/as the content of/i);
     expect(buildChunk).toMatch(/on top of/i);
-    // The old contradiction must not return.
     expect(buildChunk).not.toMatch(/in place of a normal chunk'?s `\{playtest, revise/i);
-    // final-acceptance.md's on-top-of model must remain the coherent one both files agree on.
     expect(fa).toMatch(/on top of/i);
     expect(fa).toMatch(/still applies/i);
   });
@@ -1155,16 +1016,10 @@ describe('UIQ-05 — final-acceptance router coherence (146-REVIEW CR/WR fixes, 
   it('CR-03: light-path close bookkeeping is the 4-item sequence (incl. lock release), with NO false sketch-tail-detailing citation', () => {
     const buildChunk = read('build-chunk.md');
     const playtest = read('build/playtest.md');
-    // The false "detail the next 2-3 sketch-tail entries" citation must be gone from both files.
     expect(buildChunk).not.toMatch(/detailing the next 2-3\s+sketch-level tail entries/i);
     expect(playtest).not.toMatch(/next-2-3 sketch-tail detailing/i);
-    // Both must route light-path tail handling to Step 2's lazy detailing and cite the delta gate as NOT run.
     expect(buildChunk).toMatch(/lazy tail-entry detailing/i);
     expect(playtest).toContain('## Sketch-Tail Delta Gate');
-    // close.md must state the light path reuses ONLY the Bookkeeping Sequence in full
-    // (SKILLDEF-01 added the terminal lock-release step; SKILLAUTO-08/167-04 added the
-    // ledger-reconciliation step before it; 171-06 added the provenance-record step before
-    // that, making the sequence six items).
     const close = read('build/close.md');
     expect(close).toMatch(/light path reuses \*\*only\*\* this six-item sequence/i);
   });
@@ -1204,17 +1059,13 @@ describe('UIQ-05 — final-acceptance router coherence (146-REVIEW CR/WR fixes, 
 describe('UIQ-05 — final-acceptance coherent-cluster fixes (146-REVIEW iter-2 CR-01/WR-01..04, pinned)', () => {
   it('CR-01: final-acceptance detection runs BEFORE the generic lazy tail-entry detailing in Step 2', () => {
     const buildChunk = read('build-chunk.md');
-    // Anchor on the bolded rule HEADINGS, not incidental references to them elsewhere in prose.
     const faIdx = buildChunk.indexOf('**Final-acceptance chunk target');
     const tailIdx = buildChunk.indexOf('**Sketch-level tail-entry target:**');
     expect(faIdx, 'build-chunk.md must have a Final-acceptance chunk target rule').toBeGreaterThan(-1);
     expect(tailIdx, 'build-chunk.md must have a Sketch-level tail-entry target rule').toBeGreaterThan(-1);
     expect(faIdx, 'Final-acceptance detection must precede the generic tail-entry path').toBeLessThan(tailIdx);
-    // The tail-entry path must carry the final-acceptance carve-out so it never fills a full/light
-    // checklist for the mandated chunk.
     const tailNearby = buildChunk.slice(tailIdx, tailIdx + 700);
     expect(tailNearby).toMatch(/Carve-out/i);
-    // Detailing is procedural: it writes the special ceremony + 4-item checklist, not the template's.
     expect(buildChunk).toContain('## Ceremony: final-acceptance');
     expect(buildChunk).toMatch(/final-acceptance \/ playtest \/ revise \/ close/);
   });
@@ -1223,7 +1074,6 @@ describe('UIQ-05 — final-acceptance coherent-cluster fixes (146-REVIEW iter-2 
     const template = read('templates/CHUNK.template.md');
     expect(template).toContain('full | light | final-acceptance');
     expect(template).toMatch(/When Ceremony: final-acceptance/);
-    // The 4-item variant is documented in the CEREMONY-CONDITIONAL block.
     expect(template.replace(/\s+/g, ' ')).toContain('unchecked items, in order: final-acceptance, playtest, revise, close');
   });
 
@@ -1236,9 +1086,7 @@ describe('UIQ-05 — final-acceptance coherent-cluster fixes (146-REVIEW iter-2 
     const close = read('build/close.md');
     expect(close).toMatch(/does NOT create the next chunk'?s `chunks\/<slug>\/CHUNK\.md`/i);
     const buildChunk = read('build-chunk.md');
-    // The false "detailing is normally the previous chunk's close-gate duty" claim is gone.
     expect(buildChunk).not.toMatch(/normally the previous chunk'?s close-gate duty/i);
-    // build-chunk.md states plainly that close never creates the next CHUNK.md (lazy detailing owns it).
     expect(buildChunk).toMatch(/`close` never creates a next chunk'?s CHUNK\.md/i);
   });
 
@@ -1257,12 +1105,10 @@ describe('UIQ-05 — final-acceptance coherent-cluster fixes (146-REVIEW iter-2 
     for (const rel of ['build-chunk.md', 'build/playtest.md', 'build/close.md']) {
       const normalized = read(rel).replace(/\s+/g, ' ');
       expect(normalized, `${rel} must cite the full light-path heading`).toContain(LABEL);
-      // The truncated bare citation must be gone.
       expect(normalized, `${rel} must not carry the truncated light-path citation`).not.toMatch(
         /Step Names \(exact, light path\)"/,
       );
     }
-    // The label must match state-machine.md's actual heading byte-for-byte.
     expect(read('state-machine.md')).toContain(`## ${LABEL}`);
   });
 });
@@ -1376,10 +1222,6 @@ describe('SKILLDEF-03 — fenced escape hatch', () => {
     expect(build).not.toContain(RETIRED_SUPPRESS_ACTION_PANEL);
   });
 
-  // A game-authored capability the authoring guide does not mention is a
-  // capability game authors will not find, which was most of the point of #228:
-  // the reported panel had seventeen buttons because nothing told its author
-  // there was another arrangement available.
   it('build.md names .group()/.order() for a CROWDED panel', () => {
     const build = read('build/build.md');
     for (const call of ACTION_MENU_GROUPING) {
@@ -1403,8 +1245,6 @@ describe('cross-file consistency — status enum + stale marker byte-identical',
   });
 
   it('reuses SKETCH_LEVEL_MARKER / UI_TAG_REGEX conventions if quoted', () => {
-    // These constants exist for reuse across the bs/ test suite; no hard assertion required
-    // here since build-chunk.md may not need to quote the sketch-level tail marker directly.
     expect(SKETCH_LEVEL_MARKER).toContain('sketch-level');
     expect(UI_TAG_REGEX.test('none | touches | major')).toBe(true);
   });
@@ -1660,8 +1500,6 @@ describe('SKILLAUTO-07 — loud completion', () => {
   it('build/close.md emits a lighter chunk-level completion line at each chunk close', () => {
     const close = read('build/close.md');
     expect(close).toMatch(/chunk-level completion line/i);
-    // The line is designer-facing (reporting.md): it names what the game can now do, and the
-    // slug+status form is called out as the shape it must NOT take.
     expect(close).toMatch(/<what the game can now do> — done and tested/);
     expect(close).toMatch(/must not be/i);
   });
@@ -1686,8 +1524,6 @@ describe('SKILLAUTO-08 — close-time reconciliation + RULINGS re-touch', () => 
   it('build/close.md\'s reconciliation step re-touches a filing when a fix lands, and the lock release stays terminal', () => {
     const close = read('build/close.md');
     expect(close).toMatch(/re-touch/i);
-    // The reconciliation step must be numbered BEFORE "Release the lock", and the lock
-    // release text must still say it is the terminal write of the sequence.
     const reconcileIndex = close.search(/Reconcile the paperwork ledgers/i);
     const releaseIndex = close.search(/Release the lock/i);
     expect(reconcileIndex).toBeGreaterThan(-1);
@@ -1743,18 +1579,12 @@ describe('SKILLAUTO-08 — fail-loud sims (sim exercised this chunk\'s new actio
     expect(test).toMatch(/do not invent one/i);
   });
 
-  // #317: a chunk whose game cannot end yet declares its rest with isResting,
-  // which is what lets `stuck` stay a plain zero check. #318: the simulator
-  // never plays a disabled action, so `.disabled()` is no reason to reshape a
-  // rule or the sim test.
   it.each([
     ['declares a rest with isResting', /isResting/],
     ['asserts results.resting', /results\.resting/],
     ['forbids relaxing the stuck check', /never relax `results\.stuck`/i],
     ['says boardsmith simulate cannot declare a rest', /boardsmith simulate` has no `isResting`/],
     ['says a disabled action is never played', /never submits an action its `\.disabled\(\)`\s+rule refuses/],
-    // #383: a game whose seats can always act never stops on its own, so the
-    // rest must be found while it can still act, not only once it has stopped.
     ['says isResting is asked after every move', /asked after every move/],
     ['says a game that can always act rests too', /can always act/],
     ['forbids relaxing the timeout checks', /never relax `results\.timedOut` or `results\.exceededMaxActions`/i],
@@ -1770,8 +1600,6 @@ describe('SKILLAUTO-08 — fail-loud sims (sim exercised this chunk\'s new actio
   });
 });
 
-// #1494 made `*.sim.test.ts` the only file that may play whole games, and no plain vitest run collects
-// one, so the random-sim playthrough is a sim the test step runs itself and never a Spec Manifest row (#1497).
 describe('the random-sim playthrough is a sim (#1497)', () => {
   const flat = (file: string) => read(file).replace(/\s+/g, ' ');
 
@@ -1834,9 +1662,6 @@ describe('PROC-02 — Part D survives the autonomy rewrite', () => {
     expect(build).toMatch(/A shortfall in the library is a library gap, and a library gap is FILED, never patched/);
     expect(build).toMatch(/Never set `platformActionPanelEscapeHatch`[\s\S]{0,120}without EXPLICIT client direction/);
     expect(build).toMatch(new RegExp(ESCAPE_HATCH_PROP));
-    // The parity doctrine the section now leads with: a custom board control is
-    // IN ADDITION to the Action Panel, never instead of it. Without this, an
-    // agent reads the panel's copy of a board control as clutter to remove.
     expect(build).toMatch(/The Action Panel is complete, and the board never disagrees with it/);
     expect(build).toMatch(/IN ADDITION to the panel, never instead of it/);
     expect(build).toMatch(/Never CSS-hide the panel/);
@@ -1886,18 +1711,6 @@ describe('PROC-02 — Part D survives the autonomy rewrite', () => {
   });
 });
 
-/**
- * PROV-01/PROV-03 (171-06) — both close paths invoke `boardsmith chunk-check <slug>`.
- *
- * These assertions prove the instruction EXISTS in the installed skill text. Phase 170
- * established across fourteen live runs that a contract test of this shape cannot prove a live
- * session actually follows it — `/bs-build-chunk` Step 0's `ingest-check` call from that phase
- * has still never been exercised by a live session, and this plan adds a second invocation with
- * the identical risk profile. The load-bearing guarantees are NOT these tests — they are (1) the
- * machine-owned `## Verified Against` fence a session declines to hand-author (pinned in
- * templates.test.ts), and (2) `chunk-provenance-status`'s `verifiedWithoutProvenance` flag, which
- * surfaces a skipped invocation after the fact regardless of whether skill text was followed.
- */
 describe('PROV-01/PROV-03 — both close paths invoke chunk-check, reused by citation not duplication', () => {
   it('close.md\'s Bookkeeping Sequence invokes `boardsmith chunk-check`', () => {
     const close = read('build/close.md');
@@ -1947,28 +1760,13 @@ describe('PROV-01/PROV-03 — both close paths invoke chunk-check, reused by cit
   it('playtest.md\'s Light-Path Bookkeeping cites close.md\'s Bookkeeping Sequence BY NAME and does not duplicate the chunk-check text', () => {
     const playtest = read('build/playtest.md');
     expect(playtest).toContain('## Bookkeeping Sequence');
-    // Reuse-by-citation is the contract that keeps the two close paths from drifting apart — a
-    // duplicated copy of the chunk-check instruction is exactly how they would diverge.
     expect(playtest).not.toContain('boardsmith chunk-check');
   });
 });
 
-/**
- * Ordinal-citation drift guard (171-06, plan-check blocker).
- *
- * `close.md`'s Bookkeeping Sequence is a numbered list. Other files cite specific items by
- * ordinal (`Bookkeeping Sequence ... item N`) rather than by name, and nothing previously pinned
- * those ordinals to the sequence's REAL numbering — inserting or removing an item silently
- * broke every ordinal citation without failing any test (171-06 found exactly this: two
- * citations still named "item 4" after an insertion had shifted that duty to item 5). This test
- * derives close.md's actual numbering by parsing its own numbered list, then validates every
- * ordinal citation anywhere under this directory tree against it, so a future renumber fails the
- * suite instead of depending on someone remembering to grep.
- */
 describe('Bookkeeping Sequence ordinal citations resolve to the item they describe', () => {
   const bsDir = __dirname;
 
-  /** Parse close.md's `## Bookkeeping Sequence` into { itemNumber -> full item text }. */
   function parseBookkeepingSequence(): Map<number, string> {
     const close = read('build/close.md');
     const sectionStart = close.indexOf('## Bookkeeping Sequence');
@@ -1990,7 +1788,6 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
     return items;
   }
 
-  /** Recursively list every .md file under bsDir. */
   function listMarkdownFiles(dir: string): string[] {
     const out: string[] = [];
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -2006,19 +1803,14 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
     'before', 'after', 'these', 'which', 'status', 'sequence', 'bookkeeping', 'itself', 'never',
     'always', 'other', 'above', 'below', 'exact', 'exactly', 'first', 'final', 'terminal', 'every',
     'state-machine', 'build-close', 'session', 'their', 'there', 'about', 'still', 'until', 'again',
-    // Structurally overloaded within THIS document — "ledger(s)" names four distinct per-item
-    // ledgers across the sequence (a DECISIONS.md ledger in one item, three others reconciled in
-    // another), so its presence alone does not distinguish which item a citation describes.
     'ledger', 'ledgers',
   ]);
 
-  /** Significant lowercase words (>=5 chars, alnum/hyphen), generic connective words filtered out. */
   function significantWords(text: string): string[] {
     const words = text.toLowerCase().match(/[a-z][a-z0-9-]{4,}/g) ?? [];
     return Array.from(new Set(words)).filter((w) => !GENERIC_STOPWORDS.has(w));
   }
 
-  /** Two words "overlap" if identical, or share their first 6 characters (handles plural/gerund drift). */
   function wordsOverlap(a: string, b: string): boolean {
     if (a === b) return true;
     const prefixLen = 6;
@@ -2040,8 +1832,6 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
 
     for (const file of listMarkdownFiles(bsDir)) {
       const rel = file.slice(bsDir.length + 1);
-      // close.md is the source of the numbering, not a citation of it — it never cites itself
-      // by ordinal, so there's nothing to cross-check there.
       if (rel === 'build/close.md') continue;
 
       const text = readFileSync(file, 'utf-8');
@@ -2053,14 +1843,7 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
           failures.push(`${rel}: cites "item ${n}" but close.md's Bookkeeping Sequence has no item ${n} (has ${items.size} items)`);
           continue;
         }
-        // Citing sentences in this doc set often enumerate SEVERAL duties in one long sentence
-        // before citing an ordinal for only the nearest one (e.g. "...rolls up decisions,
-        // reconciles the ledgers... (SKILLAUTO-08, see ... item N)"). A wide fixed-width window
-        // would pick up every enumerated duty and defeat the discriminative check entirely — so
-        // narrow to the clause immediately preceding the citation: walk back to the nearest
-        // enclosing "(" (citations here are always parenthetical), then from there back to the
-        // nearest clause boundary (comma/semicolon/period), which is where the SPECIFIC duty
-        // description for this ordinal starts.
+        // Narrow to the clause before the citation, or a sentence listing several duties matches any item.
         const lookback = text.slice(Math.max(0, match.index - 120), match.index);
         const parenOffset = lookback.lastIndexOf('(');
         const parenStart = parenOffset === -1 ? match.index : Math.max(0, match.index - 120) + parenOffset;
@@ -2072,9 +1855,6 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
         );
         const clauseStart =
           boundary === -1 ? Math.max(0, parenStart - 150) : Math.max(0, parenStart - 200) + boundary + 1;
-        // Trailing buffer is deliberately small: it exists only to close a citation's own
-        // parenthesis, not to reach into the following sentence, whose vocabulary belongs to
-        // an unrelated clause and would otherwise leak in as a coincidental false match.
         const context = text.slice(clauseStart, match.index + match[0].length + 10);
         const citationWords = significantWords(context);
         const itemWords = significantWords(item);
@@ -2094,13 +1874,6 @@ describe('Bookkeeping Sequence ordinal citations resolve to the item they descri
   });
 });
 
-/**
- * Issue #289: every rule claim carries an exact quote and its location, red team and the fidelity
- * lens re-open that location rather than reviewing the claim text, and a claim the source does not
- * back becomes a designer question through ask. The mechanical half is
- * `boardsmith claim-quote-check` (src/cli/commands/claim-quotes.ts); these assertions pin that each
- * step that owns a part of the rule states it and calls the check.
- */
 describe('#289 — claims carry quoted source; unsupported claims become designer questions', () => {
   it('investigate.md states the quote + Source format, the open-question form, and runs the check before redteam', () => {
     const investigate = read('build/investigate.md');
@@ -2144,13 +1917,6 @@ describe('#289 — claims carry quoted source; unsupported claims become designe
   });
 });
 
-/**
- * Issue #288: the audit step had no lens for the project's own hard constraints, so four sotf
- * chunks closed with state that grew without limit against a 512 KiB partition budget. The code
- * half is `boardsmith constraint-check` (src/cli/commands/constraint-check.ts), which
- * `chunk-signoff` also runs; these assertions pin that the audit dispatches the lens like the
- * others, that its output has the same shape, and that audit runs the check.
- */
 describe('#288 — the audit dispatches a constraints lens', () => {
   const audit = read('build/audit.md');
   const templates = audit.split(/^\*\*(\w+) lens:\*\*$/m);
@@ -2199,14 +1965,7 @@ describe('#288 — the audit dispatches a constraints lens', () => {
   });
 });
 
-/**
- * #452: the checks a done claim needs run as ONE command, `boardsmith verify`, which records a
- * result per commit, and every step that can say "done" or "green" points at it instead of
- * listing the checks in prose. `boardsmith verify --check` is the one question later steps ask.
- */
-/** The CLI's source, for the tests that check a command the skills name exists. */
 const cliSource = readFileSync(join(__dirname, '..', '..', 'cli.ts'), 'utf-8');
-/** A skill file with its whitespace collapsed, so a pinned phrase may wrap. */
 const flatRead = (rel: string) => read(rel).replace(/\s+/g, ' ');
 
 describe('#452: the done gate is `boardsmith verify`', () => {
@@ -2224,7 +1983,6 @@ describe('#452: the done gate is `boardsmith verify`', () => {
   it("state-machine.md's Git Protocol defines the chunk's verify base once, as what `--chunk` measures from, with no shell to compute it", () => {
     const protocol = flatRead('state-machine.md').split('## Git Protocol')[1].split(' ## ')[0];
     expect(protocol).toContain(CHUNK_COMMAND);
-    // #985: `--chunk` is the chunk's fast checks, the only verify chunk work runs.
     expect(protocol).toMatch(/fast checks, and the only verify chunk work runs: the test files the chunk added or changed since its verify base.{0,80}and typecheck/);
     expect(protocol).toMatch(/full checks.{0,120}verbs check\) run once, before the game is published/);
     expect(protocol).toMatch(/verify base.{0,200}commit before the chunk's first `chunk-<slug>\/` commit/);
@@ -2249,7 +2007,6 @@ describe('#452: the done gate is `boardsmith verify`', () => {
 
   it('test.md runs it as the last step, and never lists vue-tsc or the whole suite as steps of their own', () => {
     const test = flatRead('build/test.md');
-    // #985: the chunk's gate is its fast checks; the full checks run at publish.
     expect(test).toMatch(/npx boardsmith verify --chunk <slug>`.{0,160} It runs the chunk's fast checks: the test files the chunk added or changed since it began, and typecheck/);
     expect(test).toMatch(/full suite, build, validate and the verbs check run once, at publish/);
     expect(test).toMatch(/not done until it exits zero/);
@@ -2278,7 +2035,6 @@ describe('#452: the done gate is `boardsmith verify`', () => {
     expect(body).not.toMatch(/verify --check(?! --chunk)/);
     expect(body).toMatch(/last command close runs.{0,200}nothing is written or committed after it/);
     expect(body).toMatch(/outcome: closed/);
-    // #985: close runs the chunk's fast checks, and their result is enough to close and merge.
     expect(body).toMatch(/fast checks again for this commit: its tests and typecheck/);
     expect(body).toMatch(/enough for the orchestrator to accept the chunk as closed and merge it/);
   });
@@ -2330,7 +2086,6 @@ describe('#452: the done gate is `boardsmith verify`', () => {
     expect(playtest).toMatch(/chunk-signoff.{0,300}boardsmith verify/);
   });
 
-  // #985 ruling: a chunk with no test of its own passes its fast checks only when its Spec Manifest marks it exempt.
   it('says an exempt chunk passes its fast checks on typecheck alone, and any other chunk must add or change a test', () => {
     const protocol = flatRead('state-machine.md').split('## Git Protocol')[1].split(' ## ')[0];
     expect(protocol).toMatch(/no test file fails it, unless its Spec Manifest marks it exempt.{0,80}passes on typecheck alone/);
@@ -2340,7 +2095,6 @@ describe('#452: the done gate is `boardsmith verify`', () => {
     expect(flatRead('build/final-acceptance.md')).toMatch(/no test file, its `## Spec Manifest` carries the one `\| exempt/);
   });
 
-  // #995 ruling: verify --chunk asks for no test of the chunk's own before spec, the step that writes its tests.
   it('says the steps before spec need no test of the chunk\'s own, and redteam\'s gate relies on it', () => {
     const protocol = flatRead('state-machine.md').split('## Git Protocol')[1].split(' ## ')[0];
     expect(protocol).toMatch(/Before `spec`.{0,120}no test of its own is asked for.{0,80}`step-investigate`, `step-redteam` or `step-ask`.{0,60}typecheck alone/);
@@ -2350,7 +2104,6 @@ describe('#452: the done gate is `boardsmith verify`', () => {
     expect(flatRead('build/spec.md')).toMatch(/no test of its own fails them from its `chunk-<slug>\/step-spec` commit on/);
   });
 
-  // #985: chunk work has one verify, the fast checks; the opt-in authored-test selection is gone.
   it('no chunk step names the removed focused selection path', () => {
     for (const file of ['state-machine.md', 'routing.md', 'build-chunk.md', 'build-game.md', 'build/test.md', 'build/repair.md',
       'build/playtest.md', 'build/redteam.md', 'build/audit.md', 'build/final-acceptance.md', 'build/close.md', 'orchestrate/chunk-dispatch.md']) {
@@ -2394,13 +2147,6 @@ describe('#453: the in-browser smoke test is a chunk output, and part of the don
   });
 });
 
-/**
- * #485: a test file a chunk writes outside its Spec Manifest is never mutation-tested. The ruling
- * (2026-10-02): every NEW test file that runs the game's code is a row, at whichever step writes it,
- * so build's regression tests and repair's budget tests are rows too. Exempt: the smoke test, the
- * generated example tests, scan-only guards and edits to an earlier chunk's test files. Following
- * the skill text must never trip test-step-check's `test-not-in-manifest` finding.
- */
 describe('#485: every new test file that runs the game is a Spec Manifest row', () => {
   const EXEMPTIONS = /tests\/browser\/smoke\.spec\.ts[^]*tests\/examples\/[^]*tests\/guards\/[^]*earlier chunk/;
 
@@ -2449,7 +2195,6 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
     expect(template).toMatch(EXEMPTIONS);
   });
 
-  // Rename detection is off, so moving an earlier chunk's test file makes a new file (#485 review).
   it('says moving an earlier chunk\'s test file counts as creating a new one', () => {
     const rule = flatRead('build/test.md').split('**A new test file that runs the game is a Spec Manifest row.**')[1].split('A finding here goes back')[0];
     expect(rule).toMatch(/[Mm]oving an earlier chunk's test file[^]*creat/);
@@ -2462,8 +2207,6 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
     expect(rule).toMatch(/anywhere in the project/);
   });
 
-  // Human ruling (2026-10-03): evidence files split by purpose. Recorded once, in state-machine.md
-  // "Project Layout"; the other files point at it.
   it('records the evidence ruling once, in Project Layout, and the other files cite it', () => {
     const layout = read('state-machine.md');
     const section = layout.slice(layout.indexOf('## Project Layout'), layout.indexOf('## Companion Authority')).replace(/\s+/g, ' ');
@@ -2475,8 +2218,6 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
     }
   });
 
-  // Ruling (2026-10-03): the exempt chunk adds the test as its own `none (regression)` row, excused
-  // from the observed red because it pins existing behaviour, and still mutation-tested.
   it('has an exempt chunk pin earlier behaviour in its own none (regression) row, excused from the observed red', () => {
     const build = flatRead('build/build.md');
     expect(build).toMatch(/An exempt chunk[^]{0,200}`none \(regression\)`[^]{0,300}RED Observed[^]{0,300}mutation/);
@@ -2486,10 +2227,6 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
     }
   });
 
-  // Ruling (2026-10-03), as implemented: the chunk's own lines cannot reach what the excused row pins, so
-  // its mutants come from the game code its test runs (what a mock lets run included, nothing it does
-  // not), capped, crediting a test only for a failure on its own assertion, since every pin runs the
-  // game's setup and a mutant that makes setup throw fails any test; its RED Observed reads n/a only.
   it("says the excused row is mutated on the game code its test runs, capped, credited on its own assertions only, with RED Observed n/a only", () => {
     for (const file of ['build/build.md', 'build/spec.md', 'build/test.md', 'templates/CHUNK.template.md']) {
       const text = flatRead(file);
@@ -2502,14 +2239,12 @@ describe('#485: every new test file that runs the game is a Spec Manifest row', 
     }
   });
 
-  // Review of #485: `.not.toThrow` earns credit only around the pinned action, never around setup.
   it('says .not.toThrow counts only around the pinned action, and wrapping setup in it is not a pin', () => {
     for (const file of ['build/build.md', 'build/test.md']) {
       expect(flatRead(file), file).toMatch(/`\.not\.toThrow`[^.]{0,80}only when it wraps the pinned action[^.]{0,120}\.[^.]{0,40}wrapp(ing|ed) (the game's )?setup in it is (still )?a setup-only test, not a pin/);
     }
   });
 
-  // Ruling (2026-10-03): every file under tests/browser/ is exempt, since vitest never runs them.
   it('exempts every file under tests/browser/, not only the smoke test', () => {
     for (const file of ['build/spec.md', 'build/test.md', 'templates/CHUNK.template.md']) {
       expect(flatRead(file), file).toMatch(/every file under `?tests\/browser\/`?[^.]*(never|only Playwright)/);

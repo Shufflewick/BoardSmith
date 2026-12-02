@@ -23,7 +23,6 @@ import {
 import type { FlowContext, FlowDefinition } from '../index.js';
 import { _clearShownWarnings } from '../../utils/dev.js';
 
-// Test classes
 class TestGame extends Game<TestGame, Player> {}
 
 class Card extends Piece<TestGame> {
@@ -133,13 +132,9 @@ describe('FlowEngine', () => {
 
       const engine = new FlowEngine(game, flow);
 
-      // The cap is a safety assertion, not a terminator: hitting it must fail
-      // loud, naming the loop and the iteration count, instead of silently
-      // completing.
       expect(() => engine.start()).toThrow(/runaway-loop/);
       expect(() => engine.start()).toThrow(/maxIterations safety cap/);
       expect(() => engine.start()).toThrow(/5 iterations/);
-      // The loop body ran up to the cap before throwing.
       expect(count).toBeGreaterThanOrEqual(5);
     });
 
@@ -164,9 +159,6 @@ describe('FlowEngine', () => {
       expect(count).toBe(3);
     });
 
-    // Test D (LIBX-02, no-regression): a bounded loop must still throw the loud
-    // "safety assertion" cap-hit error when it exceeds a numeric maxIterations,
-    // even after the unbounded valve is introduced.
     it('still throws the loud safety-assertion error for a bounded loop that exceeds its numeric maxIterations', () => {
       let count = 0;
 
@@ -187,14 +179,7 @@ describe('FlowEngine', () => {
       expect(count).toBeGreaterThanOrEqual(5);
     });
 
-    // Test C (LIBX-02): an `unbounded: true` loop must be able to run past
-    // DEFAULT_MAX_ITERATIONS (10000) per-loop iterations without ever hitting
-    // the per-loop cap-hit throw, terminating only when its `while` condition
-    // flips false. Each iteration pauses on an actionStep and is driven forward
-    // by a separate engine.resume() call from the test — this resets run()'s
-    // own per-call iteration counter every time, so the *loop's own* cumulative
-    // iteration count (persisted in frame.data across resumes) can exceed 10000
-    // without the whole-flow run() tripwire (also gated at 10000) ever firing.
+    // Each resume resets run()'s per-call counter, so the loop's own count can pass 10000.
     it('unbounded: true loop runs past DEFAULT_MAX_ITERATIONS per-loop iterations and exits cleanly on while-false', () => {
       const ITERATIONS_PAST_CAP = 10001;
       let count = 0;
@@ -223,7 +208,6 @@ describe('FlowEngine', () => {
       while (!state.complete) {
         state = engine.resume('tick', {});
         resumes++;
-        // Guard against the test itself runaway-looping if something regresses.
         if (resumes > ITERATIONS_PAST_CAP + 10) {
           throw new Error('Test runaway: loop never completed via while-false');
         }
@@ -233,12 +217,6 @@ describe('FlowEngine', () => {
       expect(count).toBeGreaterThan(10000);
     });
 
-    // Test E (LIBX-02): the whole-flow tripwire in run() must still fire for a
-    // genuinely stuck `unbounded: true` loop whose `while` never flips false —
-    // driven entirely within a SINGLE continuous engine.start() call (no
-    // resuming), proving the global tripwire is not defeated by `unbounded`.
-    // Distinguished from Test D by asserting the run()-level message (not the
-    // per-loop cap-hit message), since an unbounded loop's own cap is Infinity.
     it('the whole-flow run() tripwire still fires for a stuck unbounded loop (not the per-loop cap)', () => {
       const flow: FlowDefinition = {
         root: loop({
@@ -367,17 +345,10 @@ describe('FlowEngine', () => {
         const engine = new FlowEngine(fourPlayerGame, flow);
         engine.start();
 
-        // Every player must get a turn this round, starting from seat 3 and
-        // wrapping back around to seats 1 and 2 -- not truncating at the end
-        // of the underlying player list.
         expect(visitedPlayers).toEqual([3, 4, 1, 2]);
       });
 
       it('starts from the next eligible seat when startingPlayer is filtered out (WR-01)', () => {
-        // startingPlayer left of the dealer plus a folded-seat filter: that seat
-        // has folded. The round must start from the next eligible seat AFTER
-        // the filtered-out starting player (wrap semantics), not silently
-        // fall back to the first seat in the filtered list.
         const fourPlayerGame = new TestGame({ playerCount: 4 });
         const visitedPlayers: number[] = [];
 
@@ -482,7 +453,6 @@ describe('FlowEngine', () => {
           do: execute((ctx) => {
             const card = ctx.get('card') as Card;
             visitedIds.push(card.id);
-            // Mutate the source collection: move the visited card out of `deck`.
             card.putInto(pile);
           }),
         }),
@@ -496,9 +466,6 @@ describe('FlowEngine', () => {
     });
 
     it('should resume a mid-loop checkpoint with the original snapshot, not a recomputed collection', () => {
-      // ENG-06: frame.data.forEachItems is the load-bearing serialization contract.
-      // A restore mid-loop must visit the original snapshot's tail even if the
-      // source collection has changed between checkpoint and restore.
       const deck = game.create(Deck, 'deck');
       const cards = deck.createMany(3, Card, 'card', (i) => ({
         suit: 'H',
@@ -524,25 +491,21 @@ describe('FlowEngine', () => {
       };
 
       const engine = new FlowEngine(game, flow);
-      engine.start(); // iteration 1 begins, awaiting 'step'
-      const state = engine.resume('step', {}); // iteration 2 begins, awaiting 'step'
+      engine.start();
+      const state = engine.resume('step', {});
       expect(visitedIds).toEqual(originalIds.slice(0, 2));
       expect(state.complete).toBe(false);
 
-      // Mutate the collection source AFTER the checkpoint: a recomputed
-      // collection would now contain a 4th card.
       const lateCard = deck.create(Card, 'late-card', { suit: 'S', rank: '9', value: 9 });
 
       const restored = new FlowEngine(game, flow);
       const restoreResult = restored.restoreFullState(state);
       expect(restoreResult.success).toBe(true);
 
-      let resumed = restored.resume('step', {}); // completes iteration 2, iteration 3 begins
+      let resumed = restored.resume('step', {});
       expect(resumed.complete).toBe(false);
-      resumed = restored.resume('step', {}); // completes iteration 3 -- snapshot exhausted
+      resumed = restored.resume('step', {});
 
-      // The restored loop visited exactly the original snapshot's tail: the late
-      // card was never visited and the loop ended after the original 3 items.
       expect(resumed.complete).toBe(true);
       expect(visitedIds).toEqual(originalIds);
       expect(visitedIds).not.toContain(lateCard.id);
@@ -565,8 +528,6 @@ describe('FlowEngine', () => {
       };
       const state = new FlowEngine(game, flow).start();
 
-      // Detach card2 from the tree entirely (not into the pile), so no lookup
-      // can find it.
       deck._t.children.splice(deck._t.children.indexOf(card2), 1);
       card2._t.parent = undefined;
 
@@ -642,10 +603,10 @@ describe('FlowEngine', () => {
       const flow: FlowDefinition = {
         root: ifThen({
           condition: () => {
-            branch = 'then'; // Set directly in condition
+            branch = 'then';
             return true;
           },
-          then: sequence(), // Empty sequence
+          then: sequence(),
         }),
       };
 
@@ -766,7 +727,6 @@ describe('FlowEngine', () => {
 
   describe('ActionStep', () => {
     beforeEach(() => {
-      // Register a test action
       const testAction = Action.create('test')
         .chooseFrom('choice', { choices: ['a', 'b', 'c'] })
         .execute((args) => {
@@ -871,18 +831,13 @@ describe('FlowEngine', () => {
       const engine = new FlowEngine(game, flow);
       let state = engine.start();
 
-      // First action
       expect(state.awaitingInput).toBe(true);
       state = engine.resume('test', { choice: 'a' });
 
-      // Still awaiting because count < 2
       expect(state.awaitingInput).toBe(true);
 
-      // Set count manually via action side effect
-      // For this test, we'll just continue twice
       state = engine.resume('test', { choice: 'b' });
 
-      // Should continue until repeatUntil evaluates
     });
 
     it('should not auto-complete the next step from a stale lastActionResult', () => {
@@ -920,13 +875,11 @@ describe('FlowEngine', () => {
         root: eachPlayer({
           filter: (p) => p === playerA,
           do: sequence(
-            // Step 1: override player to B
             actionStep({
               name: 'decision-for-b',
               player: () => playerB,
               actions: ['test'],
             }),
-            // Step 2: no override — should use Player A from eachPlayer
             actionStep({
               name: 'player-a-action',
               actions: ['test'],
@@ -938,13 +891,11 @@ describe('FlowEngine', () => {
       const engine = new FlowEngine(game, flow);
       let state = engine.start();
 
-      // Step 1 should be for Player B (override)
       expect(state.awaitingInput).toBe(true);
       expect(state.currentPlayer).toBe(playerB.seat);
 
       state = engine.resume('test', { choice: 'a' });
 
-      // Step 2 should be for Player A (from eachPlayer), not Player B
       expect(state.awaitingInput).toBe(true);
       expect(state.currentPlayer).toBe(playerA.seat);
     });
@@ -957,13 +908,11 @@ describe('FlowEngine', () => {
       const flow: FlowDefinition = {
         root: eachPlayer({
           do: sequence(
-            // Override to player C for every player's turn
             actionStep({
               name: 'ask-c',
               player: () => playerC,
               actions: ['test'],
             }),
-            // Should use the eachPlayer's current player, not C
             actionStep({
               name: 'own-action',
               actions: ['test'],
@@ -975,19 +924,15 @@ describe('FlowEngine', () => {
       const engine = new FlowEngine(game, flow);
       let state = engine.start();
 
-      // Player A's turn: step 1 overrides to C
       expect(state.currentPlayer).toBe(playerC.seat);
       state = engine.resume('test', { choice: 'a' });
 
-      // Player A's turn: step 2 should be A
       expect(state.currentPlayer).toBe(playerA.seat);
       state = engine.resume('test', { choice: 'a' });
 
-      // Player B's turn: step 1 overrides to C
       expect(state.currentPlayer).toBe(playerC.seat);
       state = engine.resume('test', { choice: 'a' });
 
-      // Player B's turn: step 2 should be B
       expect(state.currentPlayer).toBe(playerB.seat);
     });
   });
@@ -1002,7 +947,6 @@ describe('FlowEngine', () => {
         ),
       };
 
-      // Register action
       game.registerAction(
         Action.create('test')
           .execute(() => ({ success: true }))
@@ -1061,8 +1005,6 @@ describe('FlowEngine', () => {
       expect(resumed.complete).toBe(true);
     });
 
-    // #497: a flow variable whose element is gone from the game must not come
-    // back as a marker object the rules then read as if it were the element.
     it('throws on restore when a flow variable holds an element that no longer exists, naming the variable', () => {
       game.registerAction(Action.create('wait').execute(() => ({ success: true })));
       const deck = game.create(Deck, 'deck');
@@ -1072,8 +1014,6 @@ describe('FlowEngine', () => {
       };
       const state = new FlowEngine(game, flow).start();
 
-      // Detach the card from the tree entirely (not into the pile), so no
-      // lookup can find it.
       deck._t.children.splice(deck._t.children.indexOf(card), 1);
       card._t.parent = undefined;
 
@@ -1115,7 +1055,6 @@ describe('Game Flow Integration', () => {
   beforeEach(() => {
     game = new TestGame({ playerCount: 2 });
 
-    // Set up game elements
     const deck = game.create(Deck, 'deck');
     deck.createMany(10, Card, 'card', (i) => ({
       suit: 'H',
@@ -1126,7 +1065,6 @@ describe('Game Flow Integration', () => {
     game.create(Hand, 'hand0', { player: game.getPlayer(1)! });
     game.create(Hand, 'hand1', { player: game.getPlayer(2)! });
 
-    // Register actions
     const drawAction = Action.create('draw')
       .condition({
         'deck exists': (ctx) => ctx.game.first(Deck) !== undefined,
@@ -1183,11 +1121,9 @@ describe('Game Flow Integration', () => {
     game.setFlow(flow);
     let state = game.startFlow();
 
-    // Player 1 draws
     state = game.continueFlow('draw', {});
     expect(state.currentPlayer).toBe(2);
 
-    // Player 2 passes
     state = game.continueFlow('pass', {});
     expect(state.complete).toBe(true);
   });
@@ -1275,7 +1211,6 @@ describe('Complex Flow Scenarios', () => {
   });
 
   it('should handle turn-based game flow', () => {
-    // Register simple action
     game.registerAction(
       Action.create('play')
         .execute((args, ctx) => {
@@ -1304,7 +1239,6 @@ describe('Complex Flow Scenarios', () => {
     game.setFlow(flow);
     let state = game.startFlow();
 
-    // Play 4 turns (2 rounds of 2 players)
     for (let i = 0; i < 4; i++) {
       expect(state.awaitingInput).toBe(true);
       state = game.continueFlow('play', {});
@@ -1339,7 +1273,6 @@ describe('Complex Flow Scenarios', () => {
     game.setFlow(flow);
     let state = game.startFlow();
 
-    // 2 outer loops × 2 players = 4 action steps
     for (let i = 0; i < 4; i++) {
       expect(state.awaitingInput).toBe(true);
       state = game.continueFlow('act', {});
@@ -1479,7 +1412,6 @@ describe('Move Limits', () => {
     const engine = new FlowEngine(game, flow);
     let state = engine.start();
 
-    // Player 0: 2 actions
     expect(state.awaitingInput).toBe(true);
     expect(state.moveCount).toBe(0);
 
@@ -1487,11 +1419,9 @@ describe('Move Limits', () => {
     expect(state.moveCount).toBe(1);
 
     state = engine.resume('count', {});
-    // Should auto-advance to player 2
     expect(state.moveCount).toBe(0);
     expect(state.currentPlayer).toBe(2);
 
-    // Player 2: 2 actions
     state = engine.resume('count', {});
     state = engine.resume('count', {});
 
@@ -1557,7 +1487,6 @@ describe('Action Chaining with followUp in FlowState', () => {
   });
 
   it('should include followUp in FlowState when action returns one', () => {
-    // Action that returns a followUp
     const exploreAction = Action.create('explore')
       .execute(() => ({
         success: true,
@@ -1567,7 +1496,6 @@ describe('Action Chaining with followUp in FlowState', () => {
         },
       }));
 
-    // The follow-up action
     const collectAction = Action.create('collect')
       .execute(() => ({
         success: true,
@@ -1586,10 +1514,8 @@ describe('Action Chaining with followUp in FlowState', () => {
 
     expect(state.awaitingInput).toBe(true);
 
-    // Execute explore action
     state = engine.resume('explore', {});
 
-    // FlowState should include followUp
     expect(state.followUps).toBeDefined();
     expect(state.followUps?.[0]?.action).toBe('collect');
     expect(state.followUps?.[0]?.args).toEqual({ heroId: 42, roomId: 'A1' });
@@ -1618,7 +1544,6 @@ describe('Action Chaining with followUp in FlowState', () => {
   });
 
   it('should clear followUp when subsequent action does not return one', () => {
-    // First action returns followUp
     const firstAction = Action.create('first')
       .execute(() => ({
         success: true,
@@ -1628,7 +1553,6 @@ describe('Action Chaining with followUp in FlowState', () => {
         },
       }));
 
-    // Second action does not return followUp
     const secondAction = Action.create('second')
       .execute(() => ({
         success: true,
@@ -1639,7 +1563,6 @@ describe('Action Chaining with followUp in FlowState', () => {
     const flow: FlowDefinition = {
       root: actionStep({
         actions: ['first', 'second'],
-        // Allow 2 actions total
         repeatUntil: (ctx) => (ctx as unknown as { moveCount: number }).moveCount >= 2,
       }),
     };
@@ -1647,11 +1570,9 @@ describe('Action Chaining with followUp in FlowState', () => {
     const engine = new FlowEngine(game, flow);
     let state = engine.start();
 
-    // First action - should have followUp
     state = engine.resume('first', {});
     expect(state.followUps?.[0]?.action).toBe('second');
 
-    // Second action - should NOT have followUp (cleared)
     state = engine.resume('second', {});
     expect(state.followUps).toBeUndefined();
   });
@@ -1696,14 +1617,9 @@ describe('Action Chaining with followUp in FlowState', () => {
   });
 
   it('should not count followUp chains against loop maxIterations', () => {
-    // This test verifies the fix for a bug where followUp action chains
-    // counted against the parent loop's maxIterations, causing premature
-    // turn endings when using recursive followUp patterns within loops.
-
     let chainDepth = 0;
     const maxChainDepth = 5;
 
-    // Action that chains to itself (like an applyImpact pattern)
     const chainAction = Action.create('chain')
       .execute(() => {
         chainDepth++;
@@ -1718,8 +1634,7 @@ describe('Action Chaining with followUp in FlowState', () => {
 
     game.registerAction(chainAction);
 
-    // Create a loop with maxIterations: 2 - if followUp counted as iterations,
-    // the chain of 5 would exceed this and fail
+    // maxIterations 2: if followUps counted as iterations, the chain of 5 would fail.
     const flow: FlowDefinition = {
       root: loop({
         maxIterations: 2,
@@ -1734,21 +1649,16 @@ describe('Action Chaining with followUp in FlowState', () => {
     const engine = new FlowEngine(game, flow);
     let state = engine.start();
 
-    // First loop iteration - triggers chain of 5 followUps
     expect(state.awaitingInput).toBe(true);
     state = engine.resume('chain', {});
 
-    // Execute all the followUps (each triggered automatically via the flow engine)
     while (state.followUps && !state.complete) {
       state = engine.resume('chain', {});
     }
 
-    // The entire chain should complete successfully
     expect(chainDepth).toBe(maxChainDepth);
     expect(state.complete).toBe(true);
 
-    // If followUp counted as iterations, we would have failed at iteration 2
-    // with chainDepth still less than maxChainDepth
   });
 });
 
@@ -1758,13 +1668,6 @@ describe('Unknown action in a flow step is fatal (F20, #51)', () => {
   beforeEach(() => {
     game = new TestGame({ playerCount: 3 });
   });
-
-  // These used to warn once and filter the name out forever, which turned a
-  // typo into a missing button: the step ran, the action was never offered,
-  // and if it was the only action the step completed or hung with the one
-  // console line long gone. The registered set is fixed at construction, so a
-  // name that is not in it can never become available — there is nothing to
-  // wait for, and nothing downstream can recover.
 
   it('throws from actionStep, naming the action and the step', () => {
     const flow: FlowDefinition = { root: actionStep({ name: 'turn', actions: ['nope'] }) };
@@ -1781,14 +1684,9 @@ describe('Unknown action in a flow step is fatal (F20, #51)', () => {
 
     expect(message).toContain("references unknown action 'nope'");
     expect(message).toContain("Flow step 'turn'");
-    // Points to the REAL builder + registration API (Action.create(...).execute(...)
-    // registered via this.registerActions(...) in the game's constructor) --
-    // there is no defineActions()/defineFlow() lifecycle hook (139-02 DOCX-04).
     expect(message).toContain('registerActions(');
     expect(message).toContain("Action.create('nope')");
     expect(message).toContain("game's constructor");
-    // Must NOT reference any of the non-existent phantom APIs (the F20 defect
-    // and its 139-02 successor: action()/.do()/defineActions() never existed).
     expect(message).not.toContain('defineAction(');
     expect(message).not.toContain('defineActions()');
     expect(message).not.toMatch(/\baction\('nope'\)/);
@@ -1831,7 +1729,6 @@ describe('ENG-03 simultaneous action failure signaling', () => {
   beforeEach(() => {
     game = new TestGame({ playerCount: 3 });
 
-    // A validated action: rejects any choice outside ['a', 'b', 'c'].
     const testAction = Action.create('test')
       .chooseFrom('choice', { choices: ['a', 'b', 'c'] })
       .execute((args) => {
@@ -1854,7 +1751,6 @@ describe('ENG-03 simultaneous action failure signaling', () => {
     expect(startState.awaitingInput).toBe(true);
     expect(startState.awaitingPlayers).toHaveLength(3);
 
-    // Player 1 submits an invalid choice ('z' is not in ['a', 'b', 'c']).
     const state = engine.resume('test', { choice: 'z' }, 1);
 
     expect(state.actionError).toBeDefined();
@@ -1873,20 +1769,13 @@ describe('ENG-03 simultaneous action failure signaling', () => {
     const engine = new FlowEngine(game, flow);
     engine.start();
 
-    // Player 1 fails first.
     const failState = engine.resume('test', { choice: 'z' }, 1);
     expect(failState.actionError).toBeDefined();
 
-    // Player 2 then succeeds in the same step.
     const successState = engine.resume('test', { choice: 'a' }, 2);
     expect(successState.actionError).toBeUndefined();
   });
 
-  // WR-03: the simultaneous pre-flight checks must mirror resume()'s graceful
-  // actionError contract. A double-submit after completing, an action outside
-  // the allow-list, or a non-awaiting player are ordinary player-input races
-  // in concurrent play — not developer errors — so they must record
-  // actionError and return state instead of throwing ENGINE_ERROR.
   it('records actionError instead of throwing when a player resubmits after completing (WR-03)', () => {
     const acted = new Set<number>();
     game.registerAction(
@@ -1906,11 +1795,9 @@ describe('ENG-03 simultaneous action failure signaling', () => {
     const engine = new FlowEngine(game, flow);
     engine.start();
 
-    // Player 1 completes their simultaneous step.
     const first = engine.resume('done', {}, 1);
     expect(first.awaitingInput).toBe(true);
 
-    // Ordinary race in concurrent play: player 1 double-submits.
     const state = engine.resume('done', {}, 1);
     expect(state.actionError).toContain('already completed');
     expect(state.awaitingInput).toBe(true);
@@ -1948,13 +1835,7 @@ describe('ENG-03 simultaneous action failure signaling', () => {
     expect(state.awaitingInput).toBe(true);
   });
 
-  // WR-06: everything that runs AFTER the action commits in
-  // resumeSimultaneousAction — playerDone, the actions re-eval, allDone, and
-  // flow advancement — is developer-callback code evaluating live game state,
-  // exactly the failure class WR-02 covered on the sequential path. A throw
-  // there must surface as FlowHaltedError so GameRunner records the committed
-  // action; a plain Error would silently diverge actionHistory from applied
-  // game state.
+  // A post-commit callback throw must be FlowHaltedError so GameRunner records the committed action.
   it('wraps a post-commit playerDone throw in FlowHaltedError (WR-06)', () => {
     let committed = false;
     game.registerAction(
@@ -1967,7 +1848,6 @@ describe('ENG-03 simultaneous action failure signaling', () => {
     const flow: FlowDefinition = {
       root: simultaneousActionStep({
         actions: ['done'],
-        // Setup-time evaluation succeeds; the post-commit evaluation throws.
         playerDone: () => {
           if (!committed) return false;
           throw new Error('playerDone exploded');
@@ -2001,7 +1881,6 @@ describe('ENG-03 simultaneous action failure signaling', () => {
       root: simultaneousActionStep({
         actions: ['done'],
         playerDone: (ctx, p) => acted.has(p.seat),
-        // Setup-time evaluation succeeds; the post-commit evaluation throws.
         allDone: () => {
           if (acted.size === 0) return false;
           throw new Error('allDone exploded');
@@ -2033,7 +1912,6 @@ describe('ENG-03 simultaneous action failure signaling', () => {
 
     const flow: FlowDefinition = {
       root: simultaneousActionStep({
-        // Setup-time evaluations succeed; the post-commit re-eval throws.
         actions: () => {
           if (committed) throw new Error('actions re-eval exploded');
           return ['done'];
@@ -2074,7 +1952,6 @@ describe('Flow variable get() unset-key warning (F24)', () => {
     let read: unknown = 'sentinel';
     const flow: FlowDefinition = {
       root: execute((ctx) => {
-        // Simulates a typo: setVar wrote 'turnCount' but get reads 'turnCout'.
         read = ctx.get('turnCout');
       }),
     };

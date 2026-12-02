@@ -1,13 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { citedEvidencePaths } from './cited-evidence.js';
 
-/**
- * `citedEvidencePaths` (#292): which strings in a design record are citations of a script or a
- * capture, so `ledger-check` can hold each one to "it is in git". Everything it returns is held
- * to that rule, so a false positive fails a close; everything it skips is never checked, so a
- * false negative lets uncommitted evidence through. Both directions are pinned here.
- */
-
 function paths(text: string): string[] {
   return citedEvidencePaths(text).map((c) => c.path);
 }

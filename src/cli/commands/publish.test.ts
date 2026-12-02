@@ -32,11 +32,9 @@ import { bundleDigest, createZip, readDistDir } from '../lib/zip.js';
 import { VERIFY_CHECK_NAMES, buildVerifyResult, verifyResultPath, writeVerifyResult, type VerifyCheckResult } from '../lib/verify-result.js';
 import { commitAll, git, initRepo, writeFiles } from '../lib/verify-result.test-helper.js';
 
-// A spawn can exceed vitest's 5s default under full-suite parallelism; see
-// spawn-cli.test-helper.ts. This is a hang guard, not a performance budget.
+// A spawn can pass vitest's 5s default under full-suite load. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
-// publishCommand's tests answer for the platform; every other test here gets the real calls.
 vi.mock('../lib/publish-api.js', async (importOriginal) => {
   const actual = await importOriginal<typeof PublishApi>();
   return {
@@ -87,17 +85,14 @@ describe('describeAudienceMismatch (publish preflight)', () => {
 
 describe('resolveTarget (#36: production is never the zero-effort default)', () => {
   it('requires an explicit target rather than shipping to production', () => {
-    // `boardsmith publish` used to mean "deploy to production, no questions
-    // asked", so one forgotten flag while iterating put a work-in-progress
-    // build in front of players.
+    // No default target: one forgotten flag once put a work-in-progress build in front of players.
     expect(() => resolveTarget({})).toThrow(PublishTargetError);
     expect(() => resolveTarget({})).toThrow(/--prod/);
     expect(() => resolveTarget({})).toThrow(/--dev/);
   });
 
   it('does not offer the retired test platform (#264)', () => {
-    // test.shufflewick.pub was removed on 2026-08-24. A flag that names a
-    // platform which no longer exists sits one character from --prod.
+    // test.shufflewick.pub is gone, and a flag for it would sit one character from --prod.
     expect(() => resolveTarget({})).not.toThrow(/--test/);
     expect(() => resolveTarget({})).not.toThrow(/test\.shufflewick\.pub/);
   });
@@ -243,7 +238,6 @@ describe('abortInFlightPublish (#745: a refused abort is reported, not silent)',
 });
 
 describe('publish requires a full, passing boardsmith verify for the commit on a clean tree (#984)', () => {
-  /** The dist/ `boardsmith build` would write for a small table. */
   function writeDist(dir: string, rules = 'export {};\n'): void {
     mkdirSync(join(dir, 'dist', 'rules'), { recursive: true });
     writeFileSync(join(dir, 'dist', 'manifest.json'), JSON.stringify({ backend: 'table', audience: 'casual', playerCount: { min: 2, max: 2 } }));
@@ -252,7 +246,6 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
     writeFileSync(join(dir, 'dist', 'ui', 'index.html'), '<!doctype html>\n');
   }
 
-  /** A committed game whose dist/ holds a build, as `boardsmith verify` leaves it. */
   async function game(): Promise<{ dir: string; head: string }> {
     const dir = join(tempTree('bs984-'), 'game');
     await writeFiles(dir, {
@@ -267,7 +260,6 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
     return { dir, head: commitAll(dir, 'first') };
   }
 
-  /** A passing check; the build check records the bundle in dist/, as verify's does. */
   const passed = (dir: string) => (name: VerifyCheckResult['name']): VerifyCheckResult => ({
     name,
     passed: true,
@@ -362,7 +354,6 @@ describe('publish requires a full, passing boardsmith verify for the commit on a
 
   describe('publishCommand', () => {
     afterEach(() => {
-      // Back to the real calls, dropping any answer a test queued and did not use.
       for (const mock of [checkVersionAvailable, fetchTaxonomy, initiatePublish, uploadBundle, completePublish, abortPublish]) {
         vi.mocked(mock).mockRestore();
       }

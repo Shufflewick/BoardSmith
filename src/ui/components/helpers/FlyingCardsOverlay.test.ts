@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * FlyingCardsOverlay draws the in-flight elements `useFlyingElements` produces.
- * It picks a render mode per element (image / card / piece), and the mode is
- * what decides whether a checkers piece flies as a coloured disc or as a blank
- * playing card. Previously the component was only ever stubbed out in tests.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { computed } from 'vue';

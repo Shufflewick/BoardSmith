@@ -38,7 +38,6 @@ const games = [
   }),
 ];
 
-/** The 95% Wilson interval of 1 in 2. */
 const ONE_IN_TWO = { share: 0.5, low: 0.0945, high: 0.9055 };
 
 describe('the balance report (#556)', () => {
@@ -144,7 +143,6 @@ describe('the balance report (#556)', () => {
     ]);
     expect(text).toContain('2 players: 2 games per variant');
     expect(text).toMatch(/Game length \(actions\)\n\s+1\s+2\n\s+n\s+2\s+2 \(0\)\n\s+mean\s+15\s+19 \(\+4\)/);
-    // A share's difference is in percentage points.
     expect(text).toMatch(/\n\s+2\s+share\s+0\.0%\s+100\.0% \(\+100\.0 pts\)/);
   });
 });

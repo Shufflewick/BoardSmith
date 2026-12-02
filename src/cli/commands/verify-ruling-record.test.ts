@@ -14,15 +14,6 @@ import {
 import { ledgerFilePath, rulingVerdictsLedgerPath } from './verify-run.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * CHECK-01's write half. The check was built and unit-tested but never registered on the CLI, so
- * `verify-ruling-recheck` reported `pending` for every ruling forever: no flag could supply a
- * verdict, `recordRulingVerdicts` had no production caller, and nothing read the ledger back.
- * Reported from the field by `one-two-punch`'s 2026-08-05 verify run.
- *
- * Every fixture is a real filesystem temp dir (no mocks), mirroring the sibling suites.
- */
-
 let dir: string;
 
 beforeEach(async () => {
@@ -31,7 +22,6 @@ beforeEach(async () => {
 
 const RUN_ID = '2026-08-05T16-49-29Z';
 
-/** A project with `count` non-superseded rulings and a staged (non-empty) transcription. */
 async function makeProject(count: number, runId = RUN_ID): Promise<string> {
   const project = join(dir, 'game');
   const slices = join(project, DESIGN_DIR, 'rulebook', '.verify', runId, 'slices');
@@ -180,8 +170,6 @@ describe('createRulingVerdictRecord — fence injection', () => {
 
 describe('verifyRulingRecordCommand — the CLI write surface', () => {
   it('records a verdict that a LATER recheck process reports without any in-memory verdicts', async () => {
-    // The cross-layer proof: this is the gap that shipped. The recheck command sourced verdicts
-    // only from an in-memory Map, so nothing a CLI user recorded could survive the process.
     const project = await makeProject(6);
 
     await verifyRulingRecordCommand({
@@ -201,7 +189,6 @@ describe('verifyRulingRecordCommand — the CLI write surface', () => {
       json: true,
     });
 
-    // No `verdicts` option at all — every verdict below came off disk.
     const result = await verifyRulingRecheckCommand({ project, runId: RUN_ID, json: true });
 
     expect(result.rows.find((r) => r.number === 2)?.verdict).toBe('still-needed');
@@ -256,8 +243,6 @@ describe('verifyRulingRecordCommand — the CLI write surface', () => {
   });
 
   it('refuses an out-of-enum verdict rather than coercing it to undetermined', async () => {
-    // Deliberately unlike verify-classify-record's `unclassified` softening: CHECK-01 has no
-    // catch-all member, and `undetermined` is a judgment a subagent must actually choose.
     const project = await makeProject(3);
 
     await expect(

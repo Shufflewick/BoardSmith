@@ -3,14 +3,6 @@ import { Game, Player } from '../index.js';
 import type { GameOptions } from '../index.js';
 import { serializedRoundTrip } from './serialized-round-trip.test-helper.js';
 
-/**
- * Restoring a game's players.
- *
- * A game that declares `static PlayerClass = MyPlayer` serializes its players
- * under THEIR class name, not `'Player'`, so anything that finds players in a
- * serialized tree must do it structurally by `$type`. These tests pin that,
- * and that a restore keeps the players' class, count and attributes.
- */
 class Survivor extends Player {
   supplies = 0;
 }
@@ -29,9 +21,7 @@ describe('restoring a game keeps its players', () => {
       (c) => (c.attributes as Record<string, unknown> | undefined)?.$type === 'player'
     );
 
-    // The class name is NOT 'Player'…
     expect(playerChildren.map((c) => c.className)).toEqual(['Survivor', 'Survivor', 'Survivor']);
-    // …but the structural tag is there, and lives inside `attributes`.
     expect(playerChildren).toHaveLength(3);
   });
 

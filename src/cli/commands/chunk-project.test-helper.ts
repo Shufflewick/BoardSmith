@@ -4,26 +4,14 @@ import { DESIGN_DIR } from '../lib/project-paths.js';
 import { type Milestone, SIGNOFF_HEADING } from './chunk-signoff.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
-/**
- * A game project on disk with the chunks a sign-off test needs: each chunk's CHUNK.md made from
- * the real template, its SKETCH.md entry, the files its Build Manifest names, and the project's
- * CONSTRAINTS.md. Used by the `chunk-signoff` and `chunk-gate-transition` tests.
- */
 export interface ChunkSpec {
   slug: string;
   status?: string;
   ui?: 'none' | 'touches' | 'major';
   milestone?: Milestone;
   checklist?: string[];
-  /** Build Manifest rows: project-relative path to file contents, written to disk too. */
   manifest?: Record<string, string>;
-  /**
-   * Replaces the template's placeholder claim in `## Interpretation`. Defaults to one plain claim
-   * with no quote, because a full-ceremony chunk has claims and the gate transition refuses one
-   * that has none it can read.
-   */
   interpretation?: string;
-  /** A CHUNK.md made before #291: it has no `## Sign-off` section at all. */
   preGate?: boolean;
 }
 

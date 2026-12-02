@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The inject* helpers are gone (#512).
- *
- * injectActionController() looked for a string key that no shell provides, so it
- * threw inside a GameShell. injectPickStepFn() read a key nothing provides, and
- * injectBoardInteraction() was an alias for useBoardInteraction(). The way in is
- * usePlayContext().actionController (both shells) or useBoardInteraction().
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, provide, computed, ref } from 'vue';
 import { mount } from '@vue/test-utils';

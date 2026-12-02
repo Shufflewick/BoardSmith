@@ -1,9 +1,3 @@
-/**
- * Catches in the engine around game code use the shared crash handling (#1045, #1120): a
- * PlayerFacingError travels verbatim and uncoded; anything else is logged once, coded as a crash
- * where the result has the flag, and replaced by the shared sentence, its own text added only
- * where dev throwing is on.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   Game,
@@ -38,7 +32,6 @@ const REFUSAL = 'The well is dry this round.';
 type Thrower = () => never;
 type Outcome = { error?: string; rulesError?: boolean };
 
-/** Each site runs `thrower` as the game code it guards, in an action named 'act', and returns its result. */
 const sites: Record<string, (thrower: Thrower) => Outcome> = {
   'execute in executeAction': (thrower) => {
     const { executor, player } = setup();
@@ -59,7 +52,6 @@ function setup() {
   return { executor: new ActionExecutor(game), player: game.getPlayer(1)! };
 }
 
-/** Runs `site` with `thrown` thrown from its game code, and what the error log received. */
 function run(site: (thrower: Thrower) => Outcome, thrown: Error) {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const result = site(() => { throw thrown; });
@@ -107,7 +99,6 @@ it('a crash in execute through executeAction is coded as one, and a NotSimulable
   expect(run(sites['execute in executeAction'], new NotSimulableError('hidden')).result).toMatchObject({ notSimulable: true });
 });
 
-/** A game whose flow throws `halt()` in the step after its one action, 'go', commits. */
 function haltingGame(halt: () => Error, go = Action.create('go').prompt('Go').execute(() => {})) {
   return class HaltingGame extends Game<Game, Player> {
     constructor(options: GameOptions) {

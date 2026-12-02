@@ -3,17 +3,6 @@ import { createHeadlessSession } from '../../testing/headless-session.js';
 import { undoFenceFixtureDefinition } from './fixtures/undo-fence-fixture.js';
 import type { Op } from '../stateless-ops.js';
 
-/**
- * UNDO-01 regression: `.notUndoable()` must be enforced SERVER-SIDE, not just
- * hidden by the client's advisory `canUndo` flag. The undo op
- * (`stateless-ops.ts`) must refuse by `GameRunner.undoFloor` rather than
- * rewind past a non-undoable action. Driven through the
- * `SnapshotSessionHost` every host uses.
- *
- * Negative control: an ordinary undoable action in the SAME fixture must
- * still undo successfully -- the guard must not refuse everything.
- */
-
 const gameOptions = { playerCount: 2, seed: 't' };
 
 describe('UNDO-01: notUndoable action blocks undo', () => {

@@ -1,11 +1,3 @@
-/**
- * Tests for generic drag-and-drop target derivation (audit F36).
- *
- * Proves drop targets follow the controller's CURRENT pick for any action shape,
- * through the board's own candidates (#724), with the real controller and bridge.
- *
- * D-01 migration: uses refs: [{ ref, role }] instead of singular targetRef / ref.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { ref, nextTick } from 'vue';
 import {
@@ -18,7 +10,6 @@ import { createBoardInteraction } from './useBoardInteraction.js';
 import { useBoardActionBridge } from './useBoardActionBridge.js';
 import { createMockSendAction } from './useActionController.test-helper.js';
 
-/** Flush Vue's scheduler + the async watcher's awaited start()/fetch chain. */
 async function flushAll(): Promise<void> {
   for (let i = 0; i < 12; i++) {
     await nextTick();
@@ -45,16 +36,10 @@ function makeController(
   return { controller, availableActions, actionMetadata, isMyTurn, sendAction };
 }
 
-/** A fetchPickChoices that answers each pick by name, as the server does. */
 function answerPicks(answers: Record<string, object>) {
   return vi.fn((_action: string, pick: string) => Promise.resolve({ success: true, ...answers[pick] }));
 }
 
-/**
- * The real controller, bridge and orchestration over one board, as GameShell
- * wires them, settled: a sole action is already auto-started, as it is by the
- * time a player can drag.
- */
 async function wireAll(
   metadata: Record<string, EnrichedActionMetadata>,
   fetchPickChoices: ReturnType<typeof vi.fn>,
@@ -100,12 +85,10 @@ describe('setupDragDropOrchestration (shared wiring used by ActionPanel AND cust
     };
     const { controller, boardInteraction } = await wireAll(metadata, fetchPickChoices);
 
-    // Simulate a board / custom-UI drag start.
     boardInteraction.startDrag({ id: 1 });
     await flushAll();
 
     expect(controller.currentAction.value).toBe('place');
-    // Drop targets are now visible through the shared board-interaction state.
     expect(boardInteraction.dropTargets.map(t => t.id).sort()).toEqual([100, 101]);
     expect(boardInteraction.isDropTarget({ id: 100 })).toBe(true);
     expect(boardInteraction.isDropTarget({ id: 999 })).toBe(false);
@@ -156,11 +139,9 @@ describe('setupDragDropOrchestration (shared wiring used by ActionPanel AND cust
     };
     const { controller, boardInteraction } = await wireAll(metadata, fetchPickChoices);
 
-    // Start the action first (attacker already chosen); current pick is now 'target'.
     await controller.start('attack', { args: { attacker: 1 } });
     expect(controller.currentPick.value?.name).toBe('target');
 
-    // A drag while the action is in progress should wire the current pick's targets.
     boardInteraction.startDrag({ id: 1 });
     await flushAll();
 
@@ -168,11 +149,6 @@ describe('setupDragDropOrchestration (shared wiring used by ActionPanel AND cust
   });
 
   it('DRAG-TO-SELECT: dragging a valid element for the CURRENT (first) element pick fills it and wires the NEXT pick', async () => {
-    // Models demo-animation `dragDrop`: the UI arms the action first (the "Drag &
-    // Drop" button calls start() with no args), so the current pick is the FIRST
-    // element pick when the drag begins. Dragging one of its valid elements must be
-    // treated as SELECTING that element — advancing to the second pick, whose
-    // elements become the real drop targets — exactly like the drag-to-start path.
     const fetchPickChoices = vi.fn().mockImplementation((_action: string, selection: string) => {
       if (selection === 'card') {
         return Promise.resolve({
@@ -183,7 +159,6 @@ describe('setupDragDropOrchestration (shared wiring used by ActionPanel AND cust
           ],
         });
       }
-      // targetZone — boardRef by name (no id), mirroring the demo's zones.
       return Promise.resolve({
         success: true,
         validElements: [
@@ -203,12 +178,10 @@ describe('setupDragDropOrchestration (shared wiring used by ActionPanel AND cust
     };
     const { controller, boardInteraction, sendAction } = await wireAll(metadata, fetchPickChoices);
 
-    // Arm the action (as the "Drag & Drop" button does). Current pick is 'card'.
     await controller.start('dragDrop');
     await flushAll();
     expect(controller.currentPick.value?.name).toBe('card');
 
-    // Drag a valid card: it selects that card, advances to 'targetZone'.
     boardInteraction.startDrag({ id: 10 });
     await flushAll();
 
@@ -217,7 +190,6 @@ describe('setupDragDropOrchestration (shared wiring used by ActionPanel AND cust
     expect(boardInteraction.isDropTarget({ name: 'zone-a' })).toBe(true);
     expect(boardInteraction.isDropTarget({ name: 'zone-c' })).toBe(false);
 
-    // Dropping on a zone completes the action with both picks filled.
     boardInteraction.triggerDrop({ name: 'zone-a' });
     await flushAll();
     expect(sendAction).toHaveBeenCalledWith('dragDrop', { card: 10, targetZone: 20 });
@@ -327,7 +299,6 @@ describe('drag-drop follows the board and the action panel (#724)', () => {
     expect(boardInteraction.dropTargets.map(t => t.id).sort()).toEqual([100, 101]);
   });
 
-  /** Two actions, so the bridge opens neither and a drag must start one itself. */
   function twoActions(pieces: EnrichedValidElement[]) {
     const fetchPickChoices = answerPicks({
       piece: { validElements: pieces },
@@ -463,8 +434,6 @@ describe('drag-drop follows the board and the action panel (#724)', () => {
   });
 });
 
-// With several actions on offer and none open, the board offers what each
-// action's opening pick, answered in the seat's metadata, can start with (#1192, #1615).
 describe('a turn that offers several actions and opens none, as Chess does (#1192)', () => {
   const pieces = [
     { id: 42, refs: [{ ref: { notation: 'd2' }, role: 'highlight' as const }] },
@@ -546,7 +515,6 @@ describe('a turn that offers several actions and opens none, as Chess does (#119
   });
 
   it('offers nothing from an earlier state while the new state\'s asked-for candidates are on their way', async () => {
-    // No validElements on the pick: the state could not carry them, so they are asked for.
     const fetchPickChoices = answerPicks({ piece: { validElements: pieces } });
     const { boardInteraction, actionMetadata } = await wireAll({
       movePiece: { name: 'movePiece', selections: [{ name: 'piece', type: 'element' }, { name: 'destination', type: 'choice' }] },

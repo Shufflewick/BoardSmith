@@ -1,5 +1,3 @@
-// #1347: a world callback copies a saved JSON payload with plainCopy, through a
-// real engine, and what it does to the copy never reaches the world.
 import { describe, expect, it } from "vitest";
 import { Game, Player, Space } from "../engine/index.js";
 import type { ElementJSON, GameOptions } from "../engine/index.js";

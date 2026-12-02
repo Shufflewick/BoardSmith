@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * anchorAttrs — single-source anchor attribute helper (105-02 structural-parity)
- *
- * Tests:
- *   - anchorAttrs returns exactly the present-key subset for each ref shape
- *     (an id also emits the data-element-id animation alias — #189)
- *   - useSelectable.attrs includes data-bs-el-* keys for its identity
- *   - useSelectableGrid returns cellAttrs that returns data-bs-el-* keys
- *   - Negative guard: attribute names exist only in anchorAttrs (single source)
- */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,16 +11,10 @@ import type { BoardInteraction } from './useBoardInteraction.js';
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob('/src/ui/components/auto-ui/renderers/*.vue');
 
-// The REAL substrate, not a hand-built stand-in: useSelectable now asks it what
-// a candidate is called, and a partial mock would answer for a shape the shell
-// no longer has (docs/TEST-FIXTURES.md).
+// The real substrate: a partial mock would answer for a shape the shell no longer has (docs/TEST-FIXTURES.md).
 function makeMockInteraction(): BoardInteraction {
   return createBoardInteraction();
 }
-
-// ---------------------------------------------------------------------------
-// anchorAttrs — unit
-// ---------------------------------------------------------------------------
 
 describe('anchorAttrs', () => {
   it('id-only ref emits only data-bs-el-id', () => {
@@ -76,10 +60,6 @@ describe('anchorAttrs', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// anchorAttrs dev-warning — empty anchor result (ANIM-03)
-// ---------------------------------------------------------------------------
-
 describe('anchorAttrs dev-warning', () => {
   let warnSpy: ReturnType<typeof vi.spyOn>;
 
@@ -105,11 +85,6 @@ describe('anchorAttrs dev-warning', () => {
   });
 
   it('dedup key collapses same-type instances (never spams per instance)', () => {
-    // The warning only fires when id/notation/name are ALL undefined, so
-    // those fields can never supply a distinguishing "type" themselves — the
-    // optional `type` param is what gives the dedup key real granularity.
-    // A 50-element board missing anchors of the SAME type warns once, not 50
-    // times.
     anchorAttrs({}, 'card');
     anchorAttrs({}, 'card');
     anchorAttrs({}, 'card');
@@ -117,9 +92,6 @@ describe('anchorAttrs dev-warning', () => {
   });
 
   it('distinct types each warn once (two different missing-anchor bugs both surface)', () => {
-    // Two genuinely distinct bugs (e.g. CardRenderer AND, separately,
-    // PieceRenderer forgetting anchorAttrs) must both surface, not collapse
-    // into a single 'unknown' bucket that permanently hides the second.
     anchorAttrs({}, 'card');
     anchorAttrs({}, 'piece');
     expect(warnSpy).toHaveBeenCalledTimes(2);
@@ -138,10 +110,6 @@ describe('anchorAttrs dev-warning', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 });
-
-// ---------------------------------------------------------------------------
-// useSelectable.attrs — includes anchor keys
-// ---------------------------------------------------------------------------
 
 describe('useSelectable.attrs includes anchorAttrs keys', () => {
   it('attrs contains data-bs-el-id when identity has id', () => {
@@ -193,10 +161,6 @@ describe('useSelectable.attrs includes anchorAttrs keys', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// useSelectableGrid.cellAttrs — returns anchor keys for each cell
-// ---------------------------------------------------------------------------
-
 describe('useSelectableGrid.cellAttrs returns anchorAttrs for cell identity', () => {
   it('cellAttrs returns data-bs-el-id for an id-keyed cell', () => {
     const cells = [{ id: 100 }, { id: 101 }];
@@ -225,10 +189,6 @@ describe('useSelectableGrid.cellAttrs returns anchorAttrs for cell identity', ()
     expect(cellAttrs(cells[0])).toMatchObject({ 'data-bs-el-notation': 'a1' });
   });
 });
-
-// ---------------------------------------------------------------------------
-// Negative guard: attribute names live only in anchorAttrs (single source)
-// ---------------------------------------------------------------------------
 
 describe('single-source guard: anchor and candidate attribute names live in one place', () => {
   const REPO_ROOT = join(import.meta.dirname, '../../..');

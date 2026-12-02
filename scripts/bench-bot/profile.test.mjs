@@ -1,23 +1,13 @@
-/**
- * How the bot benchmark counts search steps and splits a search's time (#630).
- *
- * The benchmark wraps the bot's own methods for the length of one measurement
- * and puts them back after, so the bot carries no timers when no benchmark is
- * running. The clock is injected here, so these tests assert which part each
- * tick is charged to, never how long anything took.
- */
 import { describe, it, expect } from 'vitest';
 import { measureSearch, SEARCH_PARTS, STEP_METHOD, SCORED_METHOD, LOOKUP_METHOD } from './profile.mjs';
 import { MCTSBot } from '../../src/bot/mcts-bot.ts';
 import { ElementCollection } from '../../src/engine/element/element-collection.ts';
 
-/** A clock that moves one millisecond each time it is read. */
 function tickingClock() {
   let now = 0;
   return () => now++;
 }
 
-/** Stand-ins for the bot and the element collection, with the method names the benchmark wraps. */
 function fakes() {
   class Bot {
     selectWithPath() {
@@ -82,8 +72,6 @@ describe('measureSearch', () => {
       bot.selectWithPath();
       bot.makeSearchMove();
     }, { profile: true, now: tickingClock() });
-    // Re-apply holds the clock from its entry to its exit: four reads, three ticks.
-    // The move made outside it is one tick of applying.
     expect(measured.parts.reapply).toBe(3);
     expect(measured.parts.apply).toBe(1);
     expect(measured.steps).toBe(1);

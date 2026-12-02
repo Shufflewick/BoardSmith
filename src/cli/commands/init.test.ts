@@ -1,17 +1,3 @@
-/**
- * Regression guard for the scaffolded placeholder game template.
- *
- * Bug (found by the Phase 95 playability gate): the generated game created each
- * player's Hand inside the Player constructor. The engine pre-creates players
- * during super(), which runs BEFORE the game body calls registerElements([...]).
- * A Hand created at that point is never registered, so getPlayerHand() returns
- * undefined and the constructor's deal loop crashes with
- * "Cannot read properties of undefined (reading '_t')" on the first putInto().
- *
- * The fix mirrors the working reference games (e.g. Cribbage): create hands in
- * the game body, after registerElements(), iterating this.players. These tests
- * pin that pattern so the template can't regress to the crashing shape.
- */
 import { describe, it, expect, afterEach, beforeEach, vi, type MockInstance } from 'vitest';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -24,14 +10,6 @@ import { rejectionMessage } from '../../testing/rejection.test-helper.js';
 import { createTestGame, simulateRandomGames } from '../../testing/index.js';
 import { _clearShownWarnings } from '../../utils/dev.js';
 
-/**
- * Scaffold a real project into a fresh temp directory and chdir into its
- * parent, which is what `initCommand` reads the destination from.
- *
- * Both scaffold suites below drive the actual command rather than a fixture:
- * these tests exist because the scaffold's OUTPUT was wrong, so a fake of it
- * would assert nothing.
- */
 async function scaffoldProject(
   prefix: string,
   name: string,
@@ -43,14 +21,7 @@ async function scaffoldProject(
   return { parentDir, projectPath: join(parentDir, name) };
 }
 
-/**
- * A suite whose every test scaffolds a real project. It owns the temp
- * directory, the chdir into it, and the cleanup afterwards.
- *
- * Each suite below carried its own copy of those three, and the copy that
- * matters most is the `process.chdir` BACK: a suite that skips it leaves every
- * test file running after it inside a directory that has been deleted.
- */
+// Owns the chdir back: a suite that skips it leaves later test files in a deleted directory.
 function scaffoldSuite(prefix: string, defaultName: string, defaultOptions: InitOptions) {
   const originalCwd = process.cwd();
   const project = { path: '' };
@@ -60,7 +31,6 @@ function scaffoldSuite(prefix: string, defaultName: string, defaultOptions: Init
     process.chdir(originalCwd);
   });
 
-  /** Scaffold the suite's project (or, given arguments, a different one). */
   async function scaffold(name = defaultName, options = defaultOptions): Promise<string> {
     ({ parentDir, projectPath: project.path } = await scaffoldProject(prefix, name, options));
     return project.path;
@@ -85,12 +55,10 @@ describe('generateGameTs — scaffolded game template', () => {
     const handCreateIdx = src.indexOf('this.create(Hand, `hand-${player.seat}`)');
     expect(registerIdx).toBeGreaterThan(-1);
     expect(handCreateIdx).toBeGreaterThan(-1);
-    // Hand creation must come AFTER registerElements so the Hand class is registered.
     expect(handCreateIdx).toBeGreaterThan(registerIdx);
   });
 
   it('does NOT create the player hand inside the Player constructor', () => {
-    // Isolate the Player class body and assert it does not call game.create(Hand, ...).
     const playerClassIdx = src.indexOf('export class DemoPlayer extends Player');
     expect(playerClassIdx).toBeGreaterThan(-1);
     const playerBody = src.slice(playerClassIdx);
@@ -111,9 +79,6 @@ describe('generateTestTs — scaffolded game test template', () => {
   });
 
   it('asserts the deck count consistent with the constructor dealing 5 cards per player', () => {
-    // The game deals in its constructor, so the deck no longer holds all 52
-    // cards post-construction. Guard against regressing to the stale toBe(52)
-    // deck assertion that fails for every freshly scaffolded game.
     expect(test).toContain('game.deck.all(Card).length).toBe(52 - game.players.length * 5)');
     expect(test).not.toContain('game.deck.all().length).toBe(52)');
   });
@@ -123,10 +88,6 @@ describe('generateTestTs — scaffolded game test template', () => {
   });
 });
 
-/**
- * #305: a rulebook that incorporates a second document by reference needs that document archived
- * with the same provenance guarantees, and `init` is the one command no ingest run skips.
- */
 describe('initCommand --additional-source (#305)', () => {
   const originalCwd = process.cwd();
 
@@ -155,11 +116,6 @@ describe('initCommand --additional-source (#305)', () => {
   });
 });
 
-// Phase 149 dry-run Finding 1: `build-chunk.md`'s Git Protocol commits at
-// every step, but a freshly-scaffolded project had no git repository at all
-// (`npx boardsmith init` never ran `git init`), so the very first commit that
-// protocol calls for would fail outright. `initCommand` now runs `git init`
-// (+ an initial commit, best-effort) as part of scaffolding.
 describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
   const originalCwd = process.cwd();
   let parentDir: string;
@@ -176,8 +132,6 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
     expect(existsSync(join(projectPath, '.git'))).toBe(true);
   });
 
-  // The bs skills land every piece of work on `main` with `agent-policy merge` (#1675), so the
-  // scaffold commit is on `main` whatever git's default branch is, and carries the merge's config.
   it('commits the scaffold on main with the agent-policy config the merges read (#1675)', async () => {
     parentDir = tempTree('bs-init-main-');
     process.chdir(parentDir);
@@ -195,14 +149,7 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
   });
 
   it('is non-fatal to scaffolding when the commit fails (no git identity)', async () => {
-    // Genuinely force the commit-failure path (WR-01). The previous version
-    // just ran initCommand in a fresh dir — on any machine/CI with a global
-    // user.name/user.email, `git commit` SUCCEEDED, so the non-fatal catch was
-    // never exercised and the test passed even if the error handling were
-    // deleted. Here we neutralize git identity for the spawned git commit:
-    // empty config sources plus empty GIT_AUTHOR_*/GIT_COMMITTER_* means git
-    // cannot resolve an identity and the commit fails — while `git init` and
-    // `git add` still succeed. initCommand must not throw or exit(1).
+    // No git identity makes the commit fail while git init and add succeed, forcing the failure path.
     parentDir = tempTree('bs-init-git-noid-');
     process.chdir(parentDir);
     const prev = { ...process.env };
@@ -215,7 +162,6 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
     try {
       await expect(initCommand('git-init-noid-game', { withoutRulebook: true })).resolves.toBeUndefined();
       const projectPath = join(parentDir, 'git-init-noid-game');
-      // Scaffold survives, the repo exists, but no commit was made.
       expect(existsSync(join(projectPath, 'package.json'))).toBe(true);
       expect(existsSync(join(projectPath, '.git'))).toBe(true);
     } finally {
@@ -225,13 +171,6 @@ describe('initCommand — git init on scaffold (Phase 149 Finding 1)', () => {
 });
 
 
-/**
- * Issue 142: end-to-end proof that a freshly scaffolded game carries neither
- * defect — no absolute `file:` dependency path (which bakes the scaffolding
- * developer's home directory into the project and breaks `npm install`
- * everywhere else), and no manifest key naming a file the scaffold never
- * created.
- */
 describe('initCommand — a scaffolded project is portable and has no dangling assets (issue 142)', () => {
   const { scaffold, read } = scaffoldSuite('bs-init-scaffold-', 'scaffold-defects-game', {
     withoutRulebook: true,
@@ -243,7 +182,6 @@ describe('initCommand — a scaffolded project is portable and has no dangling a
 
     expect(link.startsWith('file:')).toBe(true);
     expect(link.startsWith('file:/')).toBe(false);
-    // Resolves back to a real BoardSmith checkout from the project directory.
     expect(existsSync(join(projectPath, link.replace(/^file:/, ''), 'src', 'engine'))).toBe(true);
   });
 
@@ -252,15 +190,12 @@ describe('initCommand — a scaffolded project is portable and has no dangling a
     const spec = read('tests/browser/smoke.spec.ts');
     expect(spec).toContain("import { defineSmokeTest } from 'boardsmith/testing/browser';");
     expect(spec).toContain("actions: ['draw', 'play'],");
-    // #458: how to name an action no walk from a fresh game reaches, with the reason it needs.
     expect(spec).toMatch(/also named in `unreachable`, with a sentence saying why/);
     expect(spec).toContain("unreachable: { claimDraw: '");
-    // #460: every game is dealt from a seed, and an action only some deals offer is reached by choosing one.
     expect(spec).toMatch(/deals every game from a seed, "smoke" unless `seed` names another/);
     expect(spec).toMatch(/choosing a seed whose deal offers it/);
     expect(spec).toContain("seed: ['smoke', '17'],");
     expect(spec).toMatch(/`unreachable` is for an action no walk from a fresh game reaches whatever the deal/);
-    // #470: a field whose value the game checks gets it from `inputs`, a value or a function of the page.
     expect(spec).toMatch(/The walk types "smoke test" in a text field/);
     expect(spec).toContain("inputs: { attackPlayer: { target: async ({ texts }) => (await texts('.nearby li'))[0] } },");
     expect(spec).toMatch(/A value the game refuses still fails the walk/);
@@ -294,25 +229,6 @@ describe('initCommand — a scaffolded project is portable and has no dangling a
 });
 
 
-/**
- * BoardSmith #168: `boardsmith init --world` SCAFFOLDS A WORLD.
- *
- * The pitch is one npm install, one `boardsmith init`, and a game you develop
- * on your own laptop. It did not hold for the kind of game the whole
- * persistent-worlds effort is about: there was no world scaffold at all, so the
- * four world games that exist were each hand-built, and each hand-copied the
- * authoring contract into its own source (#164, #165).
- *
- * These assertions are on the three things that made those copies happen and
- * one thing that would make a new author's first hour a lie:
- *
- *   1. the manifest declares the world, since the block IS the declaration;
- *   2. the rules IMPORT the contract from `boardsmith/world` and re-declare
- *      none of it;
- *   3. the test drives the library rather than a hand-rolled fake runner;
- *   4. the project itself says how to run the world, because the terminal
- *      scrolls and the README keeps.
- */
 describe('initCommand --world — a persistent world project (#168)', () => {
   const { scaffold: scaffoldWorld, read, has } = scaffoldSuite('bs-init-world-', 'tiny-world', {
     withoutRulebook: true,
@@ -323,8 +239,6 @@ describe('initCommand --world — a persistent world project (#168)', () => {
     await scaffoldWorld();
     const config = JSON.parse(read('boardsmith.json'));
     expect(config.backend).toBe('world');
-    // And no world BLOCK: a world's capacity is the compiled rules' to declare
-    // (#171), and the manifest's copy is derived from it at build.
     expect(config.world).toBeUndefined();
     expect(config.playerCount).toBeUndefined();
   });
@@ -354,7 +268,6 @@ describe('initCommand --world — a persistent world project (#168)', () => {
     expect(spec).toContain("import { defineSmokeTest } from 'boardsmith/testing/browser';");
     expect(spec).toContain("actions: ['tend'],");
     expect(spec).toMatch(/add an action here in[\s/]*the same change that adds it to the rules/);
-    // #471: an action that needs another player there is reached by playing seats the world brings together.
     expect(spec).toMatch(/In a world the walk plays one seat/);
     expect(spec).toContain('seats: [1, 4],');
     expect(spec).toMatch(/`otherSeats`/);
@@ -362,8 +275,6 @@ describe('initCommand --world — a persistent world project (#168)', () => {
 
   it('writes no table half — a world has no turn order, flow or action table', async () => {
     await scaffoldWorld();
-    // The vestigial table halves the existing world games carry are what #174
-    // is stripping out. A new world must not be handed one.
     for (const file of [
       'src/rules/actions.ts',
       'src/rules/flow.ts',
@@ -381,8 +292,6 @@ describe('initCommand --world — a persistent world project (#168)', () => {
     const uis = read('src/ui/uis.ts');
     expect(uis).toContain('defineGameUIs');
     expect(uis).toContain('defaultUI(WorldBoard)');
-    // AutoUI as a dev-only alternate: the shell's own renderer over the element
-    // tree, which a world's view IS. It costs nothing in a production build.
     expect(uis).toContain("devUI(() => import('boardsmith/ui/auto-ui'))");
   });
 
@@ -396,8 +305,6 @@ describe('initCommand --world — a persistent world project (#168)', () => {
   it("scaffolds a BOARD, not a second action panel", async () => {
     await scaffoldWorld();
     const board = read('src/ui/components/WorldBoard.vue');
-    // The shell draws the verbs. A board that read the offers and drew its own
-    // buttons is the duplication #170 took out of four games.
     expect(board).not.toContain('validElements');
     expect(board).not.toContain("emit('act'");
     expect(board).toContain('gameView');
@@ -407,13 +314,7 @@ describe('initCommand --world — a persistent world project (#168)', () => {
     await scaffoldWorld();
     const world = read('src/rules/world.ts');
     expect(world).toContain("from 'boardsmith/world'");
-    // A world's verbs are Actions (#169), and `worldAction()` is the door: an
-    // action built any other way declares nothing, so the world would have to
-    // load everything before it could offer it. The scaffold must start an
-    // author on the builder that makes the declaration unavoidable.
     expect(world).toContain("import { worldAction, worldClockAction } from 'boardsmith/world'");
-    // The exact defect #165 exists to end: every world game written before it
-    // hand-copied these declarations, and the copies drifted from the runtime.
     for (const copied of [
       'interface WorldCommandHandler',
       'interface WorldCommandContext',
@@ -436,14 +337,8 @@ describe('initCommand --world — a persistent world project (#168)', () => {
   it('scaffolds a test that DRIVES the library, not a hand-rolled runner', async () => {
     await scaffoldWorld();
     const test = read('tests/world.test.ts');
-    // `createWorld` is the one function every host calls — the platform's
-    // runner and `boardsmith dev` alike. A test that called the
-    // command handlers itself would prove only that the author can call their
-    // own functions, which is what all four existing world games do.
     expect(test).toContain("from 'boardsmith/world'");
     expect(test).toContain('createWorld(');
-    // Built the way a host builds one: with the world's element id key, minted
-    // once for the world and passed on every launch (#482).
     expect(test).toContain('mintWorldElementIdKey()');
     expect(test).toContain('elementIdKey: ELEMENT_ID_KEY');
     expect(test).toContain('runner.genesis()');
@@ -451,31 +346,20 @@ describe('initCommand --world — a persistent world project (#168)', () => {
     expect(test).toContain('runner.apply(');
     expect(test).toContain('runner.serialize(');
     expect(test).toContain('runner.viewsFor(');
-    // And it drives the declaration with the library's own loops rather than
-    // deciding for itself when a world has finished loading: `walkDeclaration`
-    // for an action's ordered walk, `settleDeclaration` for a view's fixpoint.
     expect(test).toContain('walkDeclaration(');
     expect(test).toContain('settleDeclaration(');
-    // The shape of a hand-rolled runner: reaching into the world's own action
-    // list and calling a handler with a context the test invented.
     expect(test).not.toContain('worldActions[');
   });
 
   it("serves the world's own surface from world.html, not the table's index.html", async () => {
     await scaffoldWorld();
     expect(read('world.html')).toContain('/src/world-main.ts');
-    // The mount is `src/world-main.ts` itself now: `WorldApp.vue` was one more
-    // file whose only job was to name the shell and hand it a board, and the
-    // registry does that (#170).
     expect(read('src/world-main.ts')).toContain('WorldShell');
     expect(has('src/ui/WorldApp.vue')).toBe(false);
   });
 
   it('tells the author, in the project itself, how to run the world (#167)', async () => {
     await scaffoldWorld();
-    // The terminal scrolls; the README keeps. This block said the opposite
-    // until #167 -- "what does not work yet: boardsmith dev" -- and an author
-    // who is told the stale half discovers the truth by not trying.
     const readme = read('README.md');
     expect(readme).toContain('boardsmith dev');
     expect(readme).toContain('boardsmith dev --reset');
@@ -491,23 +375,13 @@ describe('initCommand --world — a persistent world project (#168)', () => {
   });
 });
 
-/**
- * #240: `init` treated `<name>` as an identity and as a location at once, and
- * reported the resulting failure by printing the whole Error object.
- *
- * Both halves are driven through `initCommand` itself rather than through the
- * validator, because what the issue reported is what the command DID: it
- * created a directory at a path nobody asked for, or dumped a stack trace with
- * this repository's paths in it.
- */
 describe('init command — <name> is a name, and a failure is one clean line (#240)', () => {
   const originalCwd = process.cwd();
   let exitSpy: MockInstance<typeof process.exit>;
   let errorSpy: MockInstance<typeof console.error>;
 
   beforeEach(() => {
-    // `process.exit` would take the test runner with it, so the spy both keeps
-    // the suite alive and records that the command reached for it at all.
+    // process.exit would end the test runner, so the spy throws instead and records the call.
     exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
       throw new Error(`process.exit(${code ?? 0}) was called instead of throwing`);
     }) as never);
@@ -526,8 +400,6 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
     await expect(initCommand('/private/tmp/scratch/mygame', { withoutRulebook: true }))
       .rejects.toThrow(/path, not a name/);
 
-    // The reported behaviour: `join(process.cwd(), name)` appended the absolute
-    // path to the invocation directory, so a `private/` tree appeared here.
     expect(existsSync(join(parentDir, 'private'))).toBe(false);
     expect(readdirSync(parentDir)).toEqual([]);
     expect(exitSpy).not.toHaveBeenCalled();
@@ -542,11 +414,6 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
   });
 
   it('reports a failure as a thrown message, never as a printed Error object', async () => {
-    // A directory that cannot be written into is the issue's own repro reduced
-    // to something a test can cause: `mkdir` fails, and the old `catch` printed
-    // the ENOENT/EACCES object -- `at async Command.initCommand (/Users/.../
-    // src/cli/commands/init.ts:290:5)` and all -- then exited before `cli.ts`'s
-    // top-level handler could render it as one line.
     const parentDir = tempTree('bs-init-240-unwritable-');
     process.chdir(parentDir);
     chmodSync(parentDir, 0o500);
@@ -554,17 +421,12 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
     try {
       const message = await rejectionMessage(initCommand('mygame', { withoutRulebook: true }));
 
-      // Descriptive and actionable, and about the user's project.
       expect(message).toContain('mygame');
-      // And nothing about how BoardSmith is built: no stack frames, no source
-      // line references, no path inside the CLI's own installation.
       expect(message).not.toMatch(/\n\s+at /);
       expect(message).not.toMatch(/\.ts:\d+/);
       expect(message).not.toContain('node_modules');
       expect(message).not.toContain(originalCwd);
 
-      // The guarantee itself: the failure is thrown for `cli.ts` to render,
-      // not printed and exited past it.
       expect(exitSpy).not.toHaveBeenCalled();
       for (const call of errorSpy.mock.calls) {
         expect(call.some((arg) => arg instanceof Error)).toBe(false);
@@ -604,26 +466,12 @@ describe('init command — <name> is a name, and a failure is one clean line (#2
   });
 });
 
-/**
- * `initCommand` owns the directory it creates, so a failure after that point
- * must not leave it behind (#242).
- *
- * The clearest repro is an unreadable `--rulebook`, because the archive is
- * `init`'s LAST step: the whole project is already written when it fails. What
- * was left was a scaffolded project whose `rulebook/INDEX.md` provenance header
- * describes an archive that does not exist -- the state `init.ts`'s own comment
- * calls worse than a failed init -- and it is exactly the shape `init` refuses
- * to overwrite, so the retry the user reaches for failed on a second, different
- * error. Same shape as `packAll` (#239): remove the tree this run had to
- * create, keep a directory that was already the user's.
- */
 describe('initCommand — a failed init leaves nothing behind (#242)', () => {
   const originalCwd = process.cwd();
   let written: string[];
 
   beforeEach(() => {
-    // ora writes the spinner to stderr and the scaffold logs to stdout, so both
-    // are collected: the assertion is about what the USER saw, in order.
+    // ora writes the spinner to stderr and the scaffold logs to stdout, so both are captured in order.
     written = [];
     const capture = (chunk: unknown): boolean => {
       written.push(String(chunk));
@@ -659,9 +507,6 @@ describe('initCommand — a failed init leaves nothing behind (#242)', () => {
       initCommand('mygame', { rulebook: join(parentDir, 'nonexistent', 'rules.pdf') }),
     ).rejects.toThrow(/Rulebook not found/);
 
-    // The reported output said both `Created mygame successfully!` and
-    // `Failed to create project`, in that order. A command that says both is
-    // worse than one that says neither.
     expect(written.join('')).not.toContain('successfully');
   });
 
@@ -679,14 +524,6 @@ describe('initCommand — a failed init leaves nothing behind (#242)', () => {
   });
 });
 
-/**
- * `init --into-existing` scaffolds into the git repository it is run from (#304).
- *
- * A game often starts as a repository of design research, with history and a
- * remote, before anyone runs BoardSmith. Without this flag the only route was to
- * run `init` elsewhere and copy the tree in by hand, which silently dropped the
- * ingest `pre-commit` hook `init` installs.
- */
 describe('initCommand --into-existing — scaffold into the repository you are in (#304)', () => {
   const originalCwd = process.cwd();
   const GIT = '-c user.name=Test -c user.email=test@example.com';
@@ -700,7 +537,6 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     process.chdir(originalCwd);
   });
 
-  /** A research repository: one committed notes file, nothing BoardSmith. */
   function researchRepo(prefix: string): string {
     const repo = join(tempTree(prefix), 'research');
     mkdirSync(repo);
@@ -715,7 +551,6 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     return path;
   }
 
-  /** Every file under `root`, relative, with its bytes. `.git/` is read too unless skipped. */
   function snapshot(root: string, skipGit = false): Map<string, string> {
     const files = new Map<string, string>();
     for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
@@ -747,7 +582,6 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     const scaffolded = snapshot(repo, true);
     expect(scaffolded.get('notes.md')).toBe(Buffer.from('# Design notes\n').toString('base64'));
     scaffolded.delete('notes.md');
-    // Like `git init`, the merge config is a new repository's; an existing one keeps its own.
     const freshTree = snapshot(fresh, true);
     expect(freshTree.has('.agent-policy.json')).toBe(true);
     freshTree.delete('.agent-policy.json');
@@ -757,8 +591,6 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     expect(hook(repo)).toBe(hook(fresh));
     expect(hook(repo)).toContain('BoardSmith ingest synthesis');
 
-    // No `git init` and no scaffold commit: the research history is exactly as it was, and the
-    // scaffold is left for the designer to review and commit.
     expect(head(repo)).toBe(history);
     const untracked = execSync('git status --porcelain', { cwd: repo, encoding: 'utf-8' });
     expect(untracked).toContain('?? package.json');
@@ -893,7 +725,6 @@ describe('initCommand --into-existing — scaffold into the repository you are i
     await initCommand('sample-game', { withoutRulebook: true, intoExisting: true });
 
     const path = join('.husky', 'pre-commit');
-    // The same words doctor's note uses for the same hook (#1321).
     expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain(ingestHookAdvice({ state: 'in-project', path, absolute: join(repo, path) }));
     expect(existsSync(join(repo, '.husky', 'pre-commit'))).toBe(false);
   });
@@ -912,21 +743,12 @@ describe('initCommand --into-existing — scaffold into the repository you are i
   });
 });
 
-/**
- * Scaffolds the #309 game and loads its rules once, while the file is
- * collected, where no test timeout applies (#428). The rules module sits at a
- * new path, so importing it transforms it and everything it reaches through
- * `node_modules/boardsmith` for the first time; inside a test that ran into
- * the 5 s timeout on a busy machine (#354, #355, #363, #417).
- *
- * Warnings shown while the module loads are kept, so the tests still see them.
- */
+// Loaded at collection, where no test timeout applies: the first import transforms the engine (#428).
 async function loadScaffoldedRules() {
   const originalCwd = process.cwd();
   const shown = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     const { projectPath } = await scaffoldProject('bs-init-309-', 'warning-free-game', { withoutRulebook: true });
-    // `"boardsmith": "file:..."` installs as a symlink to the checkout.
     mkdirSync(join(projectPath, 'node_modules'));
     symlinkSync(join(__dirname, '..', '..', '..'), join(projectPath, 'node_modules', 'boardsmith'), 'dir');
     // Dynamic import: the rules module is the one this scaffold just wrote.
@@ -940,25 +762,11 @@ async function loadScaffoldedRules() {
 
 const scaffolded309 = await loadScaffoldedRules();
 
-/**
- * BoardSmith #309: A FRESHLY SCAFFOLDED GAME PLAYS WITHOUT A WARNING.
- *
- * The scaffold's turn is two same-seat action steps, draw then play. With no
- * `turnScope` on the second, the engine cannot tell whether the seat is still
- * taking the same turn, so the first draw printed a dev warning and left undo
- * off for the rest of that turn. The scaffold is the template every author
- * copies, so its first run must not tell them their game is wrong.
- *
- * This drives the real scaffolded rules, not the template text: it links the
- * project's `boardsmith` dependency the way `npm install` does and plays the
- * game the command wrote.
- */
 describe('initCommand — a scaffolded game plays with no warnings (#309)', () => {
   let warn: MockInstance<typeof console.warn>;
 
   beforeEach(() => {
-    // Warnings are shown once per key per process; start from none shown so an
-    // earlier test cannot have used up the one this test is looking for.
+    // Warnings show once per key per process, so clear them or an earlier test may use this one up.
     _clearShownWarnings();
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   });

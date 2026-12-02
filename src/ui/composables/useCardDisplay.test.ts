@@ -1,7 +1,3 @@
-/**
- * Playing-card display helpers used by custom UIs to render a suit symbol,
- * pick a legible colour, and name a rank.
- */
 import { describe, it, expect } from 'vitest';
 import {
   getSuitSymbol,
@@ -145,10 +141,6 @@ describe('isRedSuit', () => {
 });
 
 describe('card names', () => {
-  /**
-   * A card drawn as a glyph needs words before a screen reader can read it, and
-   * pasting a suit map into every game is how those words drift (issue 82).
-   */
   describe('naming a card in words', () => {
     it('names every suit', () => {
       expect(getSuitName('H')).toBe('Hearts');

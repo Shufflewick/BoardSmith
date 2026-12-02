@@ -1,14 +1,3 @@
-/**
- * Enumeration's budget across an action's selections (#691).
- *
- * Each selection is capped on its own, but an action's moves are the product
- * of its selections: 13 number inputs of 1 to 7 are 7^13 moves. Enumeration
- * tries at most MAX_MULTISELECT_COMBINATIONS values per action, counting each
- * value of each selection under every pick before it, refused ones too, and
- * stops there: a caller that wants every move gets a
- * MoveListTooLargeError naming the action, and the MCTS bot, which samples
- * anyway, draws its sample at random instead.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { Game, Player, Action, loop, eachPlayer, actionStep, MoveListTooLargeError, type GameOptions } from '../index.js';
 import { MCTSBot } from '../../bot/mcts-bot.js';
@@ -22,7 +11,6 @@ const AFFINITIES = Array.from({ length: 13 }, (_, i) => `affinity${i}`);
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const sumOf = (args: Record<string, unknown>) => AFFINITIES.reduce((sum, key) => sum + ((args[key] as number) ?? 0), 0);
 
-/** Offers one action, named by the `offer` option (`species` by default). Counts every number-input validate call. */
 class BudgetGame extends Game<BudgetGame, Player> {
   validateCalls = 0;
   disabledCalls = 0;
@@ -51,7 +39,6 @@ class BudgetGame extends Game<BudgetGame, Player> {
         numbers('deadEnd', AFFINITIES.slice(0, 12))
           .chooseFrom('nothing', { choices: () => [] as number[] })
           .execute(() => ({ success: true })),
-      // 100 picks, each with 1,000 numbers judged and refused: 100,100 values tried, no move.
       refused: () =>
         Action.create<BudgetGame>('refused')
           .chooseFrom('first', { choices: range(100) })
@@ -63,13 +50,11 @@ class BudgetGame extends Game<BudgetGame, Player> {
           .chooseFrom('first', { choices: range(10) })
           .chooseFrom('cards', { choices: range(15), multiSelect: { min: 1, max: 4 } })
           .execute(() => ({ success: true })),
-      // A first selection that alone judges the whole budget, so one draw of a sample costs that much.
       wide: () =>
         Action.create<BudgetGame>('wide')
           .chooseFrom('first', { choices: range(MAX_MULTISELECT_COMBINATIONS) })
           .chooseFrom('second', { choices: range(2) })
           .execute(() => ({ success: true })),
-      // 100 rows, and 99 columns under each: 10,000 values tried in all.
       grid: () =>
         Action.create<BudgetGame>('grid')
           .chooseFrom('row', { choices: range(100) })
@@ -85,7 +70,6 @@ class BudgetGame extends Game<BudgetGame, Player> {
         Action.create<BudgetGame>('smallPile')
           .chooseFrom('tokens', { choices: range(13), multiSelect: { min: 1 } })
           .execute(() => ({ success: true })),
-      // 1 pack x 5 facings x 3,720 spaces, each space judged by a counted rule that depends on the facing (#1330).
       pack: () =>
         Action.create<BudgetGame>('pack')
           .chooseFrom('unit', { choices: ['pack'] })
@@ -144,8 +128,7 @@ describe('enumeration budget across an action\'s selections (#691)', () => {
   it('stops at the budget instead of building 7^13 moves', () => {
     const game = started('species');
     expect(() => enumerateLegalMoves(game, 1)).toThrow(/Action "species" has too many moves to list/);
-    // Every value judged is counted, so the rules run at most the budget, plus
-    // the one input (7 values) judged before the count crossed it.
+    // The rules run at most the budget, plus the one input (7 values) judged before the count crossed it.
     expect(game.validateCalls).toBeLessThanOrEqual(MAX_MULTISELECT_COMBINATIONS + 7);
   });
 
@@ -158,7 +141,7 @@ describe('enumeration budget across an action\'s selections (#691)', () => {
   it('counts the values its rules refuse, so judging them cannot run on unbounded either', () => {
     const game = started('refused');
     expect(() => enumerateLegalMoves(game, 1)).toThrow(/Action "refused" has too many moves to list/);
-    // Every value judged is counted, and one selection judges at most 1,000 before the count is checked.
+    // One selection judges at most 1,000 values before the count is checked.
     expect(game.validateCalls).toBeLessThanOrEqual(MAX_MULTISELECT_COMBINATIONS + 1000);
   });
 
@@ -202,7 +185,6 @@ describe('enumeration budget across an action\'s selections (#691)', () => {
         sampleAboveBudget: { count: 20, random: new SeededRandom('dead') },
       });
       expect(moves).toEqual([]);
-      // The full walk, then 40 draws, each judging 7 values for each of 12 inputs.
       expect(game.validateCalls).toBeLessThanOrEqual(MAX_MULTISELECT_COMBINATIONS + 7 + 2 * 20 * 12 * 7);
     });
 
@@ -291,7 +273,6 @@ describe('the multiSelect cap goes through the same budget (#692)', () => {
     for (const { tokens } of moves) {
       expect(Array.isArray(tokens) && tokens.length >= 1 && new Set(tokens).size === tokens.length).toBe(true);
     }
-    // The first 10,000 combinations in order hold at most 5 of the 14 tokens; a draw from all of them holds about 7.
     expect(moves.some(({ tokens }) => (tokens as number[]).length > 5)).toBe(true);
     expect(sampleOf(started('pile'), 'pile', 'pile')).toEqual(moves);
   });

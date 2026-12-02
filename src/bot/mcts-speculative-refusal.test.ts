@@ -1,11 +1,3 @@
-/**
- * A pick the engine refuses inside the bot's search is not a player's refused
- * pick, so it logs no "Invalid selection" warning (#1809). In a simultaneous
- * step a seat's own copy can draw differently from the search world once
- * another seat has drawn from a shared deck (#1570), so the world refuses some
- * of that seat's listed keeps. Each one used to warn as if a live player had
- * sent it, burying the refusals a player really made.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Space, Piece, Action, simultaneousActionStep, type GameOptions } from '../engine/index.js';
 import { MCTSBot } from './mcts-bot.js';
@@ -13,7 +5,6 @@ import { searchCopyForSeat } from './search-copy.js';
 
 class Card extends Piece<DrawGame> {}
 
-/** Each seat draws from either end of a shared two-card deck, then keeps a card from its own hand. */
 class DrawGame extends Game<DrawGame, Player> {
   deck!: Space<DrawGame>;
   kept: number[] = [];

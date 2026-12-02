@@ -1,9 +1,3 @@
-/**
- * `traceAction`, `logAvailableActions` and `diffSnapshots` from
- * `boardsmith/testing` — the three debug helpers a game author reaches for when
- * an action will not show up or a move changed something unexpected.
- * `debug.test.ts` covers the state-dump helpers in the same module.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -26,10 +20,6 @@ class Token extends Piece<TraceGame> {
 
 class Bag extends Space<TraceGame> {}
 
-/**
- * `take` is always available; `spend` is gated by a condition that starts
- * false; `pickEmpty` has an element selection with no candidates.
- */
 class TraceGame extends Game<TraceGame, Player> {
   score = 0;
   unlocked = false;

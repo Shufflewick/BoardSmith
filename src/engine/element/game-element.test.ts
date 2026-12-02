@@ -11,7 +11,6 @@ import type { ElementJSON, PlayerViewFunction } from '../index.js';
 import { serializedRoundTrip } from './serialized-round-trip.test-helper.js';
 import { encodeValue, decodeValue, CODEC_MARKER_KEYS } from './game-element.js';
 
-// Test classes
 class TestGame extends Game<TestGame, Player> {}
 
 class Card extends Piece<TestGame> {
@@ -61,8 +60,7 @@ describe('Element Tree', () => {
       const deck = game.create(Deck, 'deck');
       expect(deck.name).toBe('deck');
       expect(deck.parent).toBe(game);
-      // Players are now children of game, plus the deck
-      expect(game.children.length).toBe(3); // 2 players + 1 deck
+      expect(game.children.length).toBe(3);
     });
 
     it('should assign unique IDs', () => {
@@ -113,7 +111,6 @@ describe('Element Tree', () => {
       const card1 = deck.create(Card, 'card1', { suit: 'H', rank: '2', value: 2 });
       const card2 = deck.create(Card, 'card2', { suit: 'H', rank: '3', value: 3 });
 
-      // With players as children of game (at indices 0, 1), deck is at index 2
       expect(deck.branch()).toBe('2');
       expect(card1.branch()).toBe('2/0');
       expect(card2.branch()).toBe('2/1');
@@ -123,7 +120,6 @@ describe('Element Tree', () => {
       const deck = game.create(Deck, 'deck');
       const card = deck.create(Card, 'card', { suit: 'H', rank: '2', value: 2 });
 
-      // With players as children of game, deck is at index 2
       const found = game.atBranch('2/0');
       expect(found).toBe(card);
     });
@@ -146,7 +142,6 @@ describe('Queries', () => {
     game = new TestGame({ playerCount: 2 });
     deck = game.create(Deck, 'deck');
 
-    // Create some cards
     const suits = ['H', 'D', 'C', 'S'];
     const ranks = ['A', '2', '3', '4', '5'];
     for (const suit of suits) {
@@ -179,12 +174,12 @@ describe('Queries', () => {
 
     it('should filter by predicate', () => {
       const highCards = game.all(Card, (c) => c.value >= 5);
-      expect(highCards.length).toBe(8); // 5s (4) + Aces with value 14 (4)
+      expect(highCards.length).toBe(8);
     });
 
     it('should combine filters', () => {
       const highHearts = game.all(Card, { suit: 'H' }, (c) => c.value >= 4);
-      expect(highHearts.length).toBe(3); // 4H, 5H, AH (value 14)
+      expect(highHearts.length).toBe(3);
     });
   });
 
@@ -252,7 +247,7 @@ describe('ElementCollection', () => {
 
   it('should calculate sum', () => {
     const sum = game.all(Card).sum('value');
-    expect(sum).toBe(15); // 1+2+3+4+5
+    expect(sum).toBe(15);
   });
 
   it('should find min/max', () => {
@@ -270,15 +265,10 @@ describe('ElementCollection', () => {
     const cards = game.all(Card);
     cards.shuffle(game.random);
     const firstShuffle = cards.map(c => c.value);
-    // Reshuffle — seeded random is deterministic so sequence is reproducible
-    // but the second shuffle applies to already-shuffled order, so result differs
     cards.shuffle(game.random);
     const secondShuffle = cards.map(c => c.value);
-    // Both shuffles should produce a result (not throw or no-op)
     expect(firstShuffle).toHaveLength(5);
     expect(secondShuffle).toHaveLength(5);
-    // Seeded random produces deterministic sequence — verify it actually shuffles
-    // by checking at least one of the two shuffles differs from sorted order
     const sorted = [1, 2, 3, 4, 5];
     const firstDiffers = !firstShuffle.every((v, i) => v === sorted[i]);
     const secondDiffers = !secondShuffle.every((v, i) => v === sorted[i]);
@@ -324,7 +314,6 @@ describe('Piece Movement', () => {
     card1.putInto(hand);
     card2.putInto(hand);
 
-    // With stacking, card2 should be first (most recently added)
     expect(hand.first(Card)).toBe(card2);
   });
 
@@ -447,8 +436,8 @@ describe('Visibility', () => {
 
     const newCard = hand.create(Card, 'newCard', { suit: 'S', rank: 'K', value: 13 });
 
-    expect(newCard.isVisibleTo(1)).toBe(true); // Owner (player 1)
-    expect(newCard.isVisibleTo(2)).toBe(false); // Not owner (player 2)
+    expect(newCard.isVisibleTo(1)).toBe(true);
+    expect(newCard.isVisibleTo(2)).toBe(false);
   });
 });
 
@@ -480,7 +469,6 @@ describe('ID System', () => {
     deck.shuffle();
 
     const newIds = deck.all(Card).map(c => c.id);
-    // IDs should be same set, maybe different order
     expect(new Set(newIds)).toEqual(new Set(originalIds));
   });
 
@@ -561,15 +549,13 @@ describe('Serialization', () => {
     const json = game.toJSON();
 
     expect(json.className).toBe('TestGame');
-    // Players are now children of the game
     expect(json.children?.filter((c: any) => c.className === 'Player').length).toBe(2);
     expect(json.phase).toBe('setup');
-    expect(json.children?.length).toBe(3); // 2 players + 1 deck
+    expect(json.children?.length).toBe(3);
   });
 
   it('should serialize elements with attributes', () => {
     const json = game.toJSON();
-    // Deck is the third child (after 2 players)
     const deckJson = json.children![2];
     const cardJson = deckJson.children![0];
 
@@ -585,15 +571,13 @@ describe('Serialization', () => {
 
     const card = hand.create(Card, 'secret', { suit: 'S', rank: 'A', value: 14 });
 
-    const player1View = game.toJSONForPlayer(1); // Player 1 is the owner
-    const player2View = game.toJSONForPlayer(2); // Player 2 is not the owner
+    const player1View = game.toJSONForPlayer(1);
+    const player2View = game.toJSONForPlayer(2);
 
-    // Player 1 (owner) should see the card
     const hand1 = player1View.children?.find(c => c.name === 'hand');
     const card1 = hand1?.children?.[0];
     expect(card1?.attributes.__hidden).toBeUndefined();
 
-    // Player 2 (non-owner) should see hidden placeholder
     const hand2 = player2View.children?.find(c => c.name === 'hand');
     const card2 = hand2?.children?.[0];
     expect(card2?.attributes.__hidden).toBe(true);
@@ -609,7 +593,7 @@ describe('Player', () => {
 
   it('should get next player', () => {
     expect(game.nextAfter(game.getPlayer(1)!)).toBe(game.getPlayer(2)!);
-    expect(game.nextAfter(game.getPlayer(3)!)).toBe(game.getPlayer(1)!); // Wrap around
+    expect(game.nextAfter(game.getPlayer(3)!)).toBe(game.getPlayer(1)!);
   });
 
   it('should get other players', () => {
@@ -705,7 +689,7 @@ describe('playerView Function', () => {
         ...state,
         attributes: {
           ...state.attributes,
-          secretValue: undefined, // Strip the secret
+          secretValue: undefined,
         },
       });
     }
@@ -729,15 +713,12 @@ describe('playerView Function', () => {
     const view = game.toJSONForPlayer(0);
 
     expect(view.className).toBe('TestGame');
-    // 2 players + 1 deck = 3 children
     expect(view.children?.length).toBe(3);
-    // Deck is the 3rd child (index 2)
     expect(view.children?.[2].children?.length).toBe(3);
   });
 });
 
 describe('Game Restoration', () => {
-  // Test class with element references
   class Crew extends Space<TestGame> {
     roomId?: number;
     linkedCrew?: Crew;
@@ -750,7 +731,6 @@ describe('Game Restoration', () => {
   class RefTestGame extends Game<RefTestGame, Player> {}
 
   it('should resolve element references after restoration', async () => {
-    // Create original game with element references
     const game = new RefTestGame({ playerCount: 2 });
     game._ctx.classRegistry.set('Crew', Crew);
     game._ctx.classRegistry.set('OutlawPlayer', OutlawPlayer);
@@ -759,21 +739,16 @@ describe('Game Restoration', () => {
     const crew1 = game.create(Crew, 'crew1', { roomId: 5 });
     const crew2 = game.create(Crew, 'crew2', { roomId: 10 });
 
-    // Set element references
     outlaw.primaryCrew = crew1;
     crew1.linkedCrew = crew2;
 
-    // Serialize
     const json = game.toJSON();
 
-    // Verify serialization encoded references correctly
     const outlawJson = json.children?.find(c => c.name === 'outlaw1');
-    // With 2 players as children (indices 0, 1), then outlaw (2), crew1 (3), crew2 (4)
-    expect(outlawJson?.attributes.primaryCrew).toEqual({ __elementRef: '3' }); // crew1 is at index 3
+    expect(outlawJson?.attributes.primaryCrew).toEqual({ __elementRef: '3' });
 
     const restored = await serializedRoundTrip(game, RefTestGame);
 
-    // Verify references were resolved
     const restoredOutlaw = restored.first({ name: 'outlaw1' }) as OutlawPlayer;
     const restoredCrew1 = restored.first({ name: 'crew1' }) as Crew;
     const restoredCrew2 = restored.first({ name: 'crew2' }) as Crew;
@@ -845,9 +820,7 @@ describe('Game Restoration', () => {
 });
 
 describe('PersistentMap', () => {
-  // Test game that uses persistentMap
   class GameWithPersistentMap extends Game<GameWithPersistentMap, Player> {
-    // Using persistentMap for HMR-safe state
     pendingLoot = this.persistentMap<string, string[]>('pendingLoot');
 
     constructor(options: { playerCount: number }) {
@@ -871,7 +844,6 @@ describe('PersistentMap', () => {
 
     game.pendingLoot.set('room1', ['gold']);
 
-    // Data should be stored in settings
     expect(game.settings.pendingLoot).toEqual({ room1: ['gold'] });
   });
 
@@ -913,25 +885,19 @@ describe('PersistentMap', () => {
 
     game.pendingLoot.set('room1', ['gold', 'silver']);
 
-    // Serialize
     const json = game.toJSON();
 
-    // Verify settings contains the data
     expect(json.settings.pendingLoot).toEqual({ room1: ['gold', 'silver'] });
 
-    // In HMR scenario, a new game is created and settings are restored
-    // We simulate this by creating a new game and copying settings
     const newGame = new GameWithPersistentMap({ playerCount: 2 });
     newGame.settings = { ...json.settings };
 
-    // PersistentMap should read from settings
     expect(newGame.pendingLoot.get('room1')).toEqual(['gold', 'silver']);
   });
 
   it('should return same instance for same name', () => {
     const game = new GameWithPersistentMap({ playerCount: 2 });
 
-    // Multiple calls with same name should return same instance
     const map1 = game['persistentMap']<string, string>('test');
     const map2 = game['persistentMap']<string, string>('test');
 
@@ -951,7 +917,7 @@ describe('Serialization safety (F7)', () => {
   it('throws an actionable error naming the property path on a circular reference', () => {
     const card = hand.create(Card, 'looped', { suit: 'S', rank: 'A', value: 1 });
     const cyclic: Record<string, unknown> = { label: 'meta' };
-    cyclic.self = cyclic; // back-reference / cycle
+    cyclic.self = cyclic;
     (card as unknown as Record<string, unknown>).meta = cyclic;
 
     expect(() => card.toJSON()).toThrowError(/circular reference detected at property 'meta\.self'/);
@@ -982,8 +948,6 @@ describe('Serialization safety (F7)', () => {
     expect(pair.right).toEqual({ tag: 'shared-value' });
   });
 
-  // #759: a class instance or Date went through Object.entries and came back
-  // a plain object, so the game broke on its first restore, far from the cause.
   class Stats {
     hits = 2;
     get total() { return this.hits * 10; }
@@ -1012,11 +976,6 @@ describe('Serialization safety (F7)', () => {
   });
 });
 
-// #149: `encodeValue` answered "is this element a player?" with a numeric
-// `seat`, so a per-seat board held in a game field serialized as a
-// `__playerRef` to that seat number. Restoring it then resolved the field to
-// the PLAYER at that seat, or to `undefined` when no such seat exists -- the
-// board was gone either way.
 describe('a seat-tagged element is not serialized as a player reference', () => {
   class SeatBoard extends Space<SeatRefGame> {
     seat!: number;
@@ -1039,8 +998,6 @@ describe('a seat-tagged element is not serialized as a player reference', () => 
   });
 });
 
-// #760: the decoder treats these keys as tags, so a plain object holding one
-// as its own key would be misread on restore.
 describe('plain objects holding a codec marker key', () => {
   for (const key of CODEC_MARKER_KEYS) {
     it(`refuses ${key} as an own key, naming the path and key`, () => {

@@ -1,11 +1,3 @@
-/**
- * FLOW-04 regression coverage for Space.shuffleInternal()'s RNG source.
- *
- * - A game-attached Space shuffles deterministically using the seeded rng
- *   inherited from Game._ctx.random (same seed -> same order).
- * - A Space with no reachable seeded rng throws an actionable Error instead
- *   of silently falling back to Math.random.
- */
 import { opaqueElementIds } from './element-ids.js';
 import { describe, it, expect } from 'vitest';
 import {
@@ -25,7 +17,6 @@ class Token extends Piece<TestGame> {
   label!: string;
 }
 
-/** Simulate a cold-storage round-trip (matches production storage adapters). */
 function roundTripJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
@@ -51,14 +42,12 @@ describe('Space.shuffleInternal', () => {
     const orderB = deckB.all(Token).map((t) => t.label);
 
     expect(orderA).toEqual(orderB);
-    // Sanity: shuffle actually reorders (not a no-op on 10 items).
     expect(orderA).not.toEqual(
       Array.from({ length: 10 }, (_, i) => `token-${i}`),
     );
   });
 
   it('throws an actionable error when no seeded rng is reachable', () => {
-    // Constructed with a context that numbers elements but has no Game and no `random`.
     const disconnected = new Space({ sequence: 0, ids: opaqueElementIds('0123456789abcdef'), _elementsById: new Map() } as never);
     expect(() => disconnected.shuffleInternal()).toThrow(
       /seeded random number generator is reachable/i,
@@ -67,13 +56,6 @@ describe('Space.shuffleInternal', () => {
   });
 });
 
-/**
- * SPACE-01 (D22)/SPACE-02 (D23) — sealed/append-only Space + Space
- * remove/re-parent. See 163-CONTEXT.md for the locked decisions.
- *
- * PROC-01: these cases run against CURRENT, UNFIXED source and are expected
- * to FAIL — Space has no `sealed` field and no re-parent/remove method yet.
- */
 describe('Space.sealed (SPACE-01/D22): append-only child removal guard', () => {
   it('rejects moving a Piece OUT of a sealed Space, tree left untouched (no corrupt-on-reject)', () => {
     const game = new TestGame({ playerCount: 2, seed: 'sealed-reject-1' });
@@ -86,7 +68,6 @@ describe('Space.sealed (SPACE-01/D22): append-only child removal guard', () => {
 
     expect(() => token.putInto(other)).toThrow(/sealed-space/i);
 
-    // Tree must be byte-identical after the throw: no corrupt-on-reject.
     expect(token.parent).toBe(sealedSpace);
     expect(sealedSpace._t.children).toEqual(childrenBefore);
     expect(other._t.children).toEqual([]);

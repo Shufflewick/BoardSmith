@@ -1,19 +1,3 @@
-/**
- * theme.contrast.test.ts — Phase 99, Plan 14
- *
- * Automated guard against the invisible-text trap.
- *
- * jsdom does NOT resolve var()/color-mix cascade from stylesheets, so this test
- * computes WCAG contrast directly on the resolved hex values parsed from
- * theme.ts's dark/light token blocks (the single source of truth). Parsing is
- * done via regex against themeCSS so the test always tracks the real token values.
- *
- * Two describe blocks:
- *   1. Both-theme WCAG contrast — key surfaces in dark AND light scheme
- *   2. Atomic-pairing source guard — each key-surface component file pairs a bg
- *      token with an ink token (no half-swept, no raw hex)
- */
-
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -25,14 +9,6 @@ import.meta.glob(['/src/ui/components/{GameHistory,auto-ui/ActionPanel,auto-ui/r
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
-// ---------------------------------------------------------------------------
-// Block extraction helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Extract the CSS content of the first block that starts with `selector {`.
- * Uses brace counting so nested at-rules don't confuse it.
- */
 function extractBlock(css: string, selector: string): string {
   const idx = css.indexOf(selector);
   if (idx === -1) return '';
@@ -49,22 +25,12 @@ function extractBlock(css: string, selector: string): string {
   return css.slice(openBrace + 1, i - 1);
 }
 
-/**
- * Extract the first solid-hex value of a specific CSS custom property from a
- * block of CSS text.  Matches `--token-name: #rrggbb;` (3-, 6-, or 8-digit hex).
- * Returns the matched hex string, or '' if not found.
- */
 function extractHex(block: string, tokenName: string): string {
   const re = new RegExp(`${tokenName}:\\s*(#[0-9a-fA-F]{3,8})`);
   const match = re.exec(block);
   return match ? match[1] : '';
 }
 
-// ---------------------------------------------------------------------------
-// WCAG 2.x contrast helpers
-// ---------------------------------------------------------------------------
-
-/** Convert a sRGB channel byte (0-255) to linear light */
 function toLinear(channel: number): number {
   const srgb = channel / 255;
   return srgb <= 0.03928
@@ -72,7 +38,6 @@ function toLinear(channel: number): number {
     : Math.pow((srgb + 0.055) / 1.055, 2.4);
 }
 
-/** Relative luminance of a 6-digit hex color per WCAG 2.x */
 function relativeLuminance(hex: string): number {
   const full = hex.length === 4
     ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`
@@ -83,7 +48,6 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 }
 
-/** WCAG contrast ratio between two hex colors */
 function contrastRatio(hexA: string, hexB: string): number {
   const lumA = relativeLuminance(hexA);
   const lumB = relativeLuminance(hexB);
@@ -91,10 +55,6 @@ function contrastRatio(hexA: string, hexB: string): number {
   const darker = Math.min(lumA, lumB);
   return (lighter + 0.05) / (darker + 0.05);
 }
-
-// ---------------------------------------------------------------------------
-// Scheme fixtures — parsed from themeCSS (no hardcoded hex values)
-// ---------------------------------------------------------------------------
 
 const DARK_BLOCK = extractBlock(themeCSS, ':root {');
 const LIGHT_BLOCK = extractBlock(themeCSS, 'html[data-theme="light"] {');
@@ -125,12 +85,7 @@ const LIGHT = {
   danger:    extractHex(LIGHT_BLOCK, '--bsg-danger'),
 };
 
-// ---------------------------------------------------------------------------
-// Task 1: Both-theme WCAG contrast assertions
-// ---------------------------------------------------------------------------
-
 describe('Both-theme WCAG contrast — key surfaces', () => {
-  // Sanity-check that the parser extracted real values before running contrast checks
   it('parser extracts solid hex for all five dark tokens', () => {
     expect(DARK.bg).toMatch(/^#[0-9a-fA-F]{6}$/);
     expect(DARK.surface).toMatch(/^#[0-9a-fA-F]{6}$/);
@@ -178,10 +133,6 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
         ).toBeGreaterThanOrEqual(3);
       });
 
-      // Status badges/toasts paint label text over solid --bsg-ok/--bsg-warn/--bsg-danger
-      // fills. Those status colors are mid-tone in BOTH schemes, so the only ink that stays
-      // legible across themes is --bsg-accent-ink (the dark-ink-on-color pairing used by
-      // Toast and the connection badge). Guards the CR-05 invisible-badge regression.
       for (const status of ['ok', 'warn', 'danger'] as const) {
         it(`status fill (--bsg-${status} / --bsg-accent-ink) ≥ 3:1 contrast`, () => {
           const ratio = contrastRatio(tokens[status], tokens.accentInk);
@@ -193,12 +144,6 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
       }
     });
   }
-
-  // -------------------------------------------------------------------------
-  // A11Y-09 regressions: Toast warning + muted text
-  // These assertions were added in Phase 101 plan 01 after the light-mode
-  // --bsg-warn token was fixed from 3.37:1 (#b5832a) to ≥ 4.5:1 (#8c6318).
-  // -------------------------------------------------------------------------
 
   for (const { name, tokens } of SCHEMES) {
     it(`Toast warning bg (--bsg-warn / --bsg-accent-ink) ≥ 4.5:1 — ${name}`, () => {
@@ -227,15 +172,9 @@ describe('Both-theme WCAG contrast — key surfaces', () => {
   }
 
   it('discrimination check: identical-color pair returns contrast < 1.5', () => {
-    // An invisible-text trap has contrast ≈ 1:1.  This confirms the helper
-    // discriminates — if this fails, the helper itself is broken.
     expect(contrastRatio(DARK.ink, DARK.ink)).toBeLessThan(1.5);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Task 2: Atomic-pairing source guard for key-surface components
-// ---------------------------------------------------------------------------
 
 describe('Atomic-pairing source guard — key-surface components', () => {
   const KEY_SURFACES = [
@@ -261,8 +200,7 @@ describe('Atomic-pairing source guard — key-surface components', () => {
     describe(label, () => {
       const content = readFileSync(file, 'utf-8');
 
-      // Extract just the <style> section for the hex check to avoid false
-      // positives from string literals / IDs in the <script> block.
+      // Only the <style> block, so string literals and ids in <script> give no false positives.
       const styleMatch = content.match(/<style[^>]*>([\s\S]*?)<\/style>/);
       const styleContent = styleMatch ? styleMatch[1] : '';
 
@@ -285,16 +223,6 @@ describe('Atomic-pairing source guard — key-surface components', () => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// Selected-state label legibility guard (CR-01/02/03 regression)
-//
-// These renderers paint a SOLID accent fill (background: var(--bsg-selected),
-// which resolves to var(--bsg-accent)) on the whole container under the selected
-// state, with a text label directly on top. Near-white --bsg-ink/--bsg-ink-2 on
-// solid accent is the invisible-text trap (~1-2:1 in dark mode). The label must be
-// pinned to --bsg-accent-ink under the selected state to stay legible in both themes.
-// ---------------------------------------------------------------------------
-
 describe('Selected-state label legibility — solid-accent-fill renderers', () => {
   const SELECTED_FILL_RENDERERS = [
     { label: 'DeckRenderer.vue', file: resolve(__dir, 'components/auto-ui/renderers/DeckRenderer.vue') },
@@ -307,7 +235,6 @@ describe('Selected-state label legibility — solid-accent-fill renderers', () =
       const content = readFileSync(file, 'utf-8');
       const styleMatch = content.match(/<style[^>]*>([\s\S]*?)<\/style>/);
       const styleContent = styleMatch ? styleMatch[1] : '';
-      // A selector scoping a label/count to the selected state must set accent-ink.
       const re = /is-(?:board-)?selected\s+\.[\w-]*(?:label|count)[\s\S]*?color:\s*var\(--bsg-accent-ink\)/;
       expect(
         re.test(styleContent),

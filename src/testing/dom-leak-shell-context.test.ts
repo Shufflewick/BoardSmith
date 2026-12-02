@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `renderAsSeat` GIVES A TABLE'S BOARD WHAT GAMESHELL GIVES IT (#406).
- *
- * GameShell provides four things to the board it mounts: board interaction,
- * the game context, the announcer and animation events. `renderAsSeat` used to
- * provide only the first, so a board calling `useGameContext()` threw inside
- * `setup()`, one calling `useAnnouncer()` got a no-op, and one playing its
- * animations from `useAnimationEvents()` was handed nothing to play.
- *
- * Both now build all of it with `useTableSeat`, so the last test here mounts the
- * real GameShell and fails if it provides its board anything a board mounted by
- * `renderAsSeat` is not given.
- */
 import { describe, it, expect, onTestFinished } from 'vitest';
 import { defineComponent, effectScope, h, nextTick, ref, shallowRef, type PropType } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -48,7 +35,6 @@ async function render<W extends { unmount(): void }>(wrapper: Promise<W>): Promi
   return track(await wrapper);
 }
 
-/** A board that reads the game context instead of its props, as a custom UI may. */
 const ContextBoard = defineComponent({
   name: 'ContextBoard',
   props: {
@@ -109,7 +95,6 @@ describe('renderAsSeat provides the game context GameShell provides (#406)', () 
   });
 });
 
-/** A board that holds the table's ending back, as a board replaying the final battle does. */
 const HoldingBoard = defineComponent({
   name: 'HoldingBoard',
   setup() {
@@ -126,7 +111,6 @@ describe('renderAsSeat provides the game-over hold GameShell provides (#419)', (
   });
 });
 
-/** A board that lists its own command in the controls menu. */
 const CommandBoard = defineComponent({
   name: 'CommandBoard',
   setup() {
@@ -143,7 +127,6 @@ describe('renderAsSeat provides the menu commands GameShell provides (#1448)', (
   });
 });
 
-/** A board that holds an action back on its own screen, as a board replaying a battle does. */
 const HoldBoard = defineComponent({
   name: 'HoldBoard',
   setup() {
@@ -160,7 +143,6 @@ describe('renderAsSeat provides the action holds GameShell provides (#1450)', ()
   });
 });
 
-/** A board that plays the seat's `flash` events, recording each one it is handed. */
 const played: unknown[] = [];
 const AnimatedBoard = defineComponent({
   name: 'AnimatedBoard',
@@ -184,7 +166,6 @@ describe('renderAsSeat provides the animation events GameShell provides (#406)',
   });
 });
 
-/** Seat 1 fires up to 20 times, and each shot animates. */
 class ShotGame extends Game<ShotGame, Player> {
   shots = 0;
 
@@ -229,19 +210,6 @@ describe('a board mounted once plays the animation events of every frame it is h
   });
 });
 
-// ---------------------------------------------------------------------------
-// PARITY WITH THE REAL SHELL.
-//
-// The probe records every injection key its component can reach. It is mounted
-// once inside the real GameShell, fed a frame built from the same game, and once
-// by renderAsSeat; any key the shell's board can inject that renderAsSeat's
-// cannot is a board that works in the shell and breaks in a test.
-// ---------------------------------------------------------------------------
-
-/**
- * Mount the real GameShell as `seat`, with `board` as its one UI, and post it
- * the frame a session publishes for that seat.
- */
 async function renderInsideGameShell(game: TestGame<MoveGame>, seat: number, board: BoardComponent) {
   enterIframe();
   const shell = track(mountPlatformShell({ board }));
@@ -265,7 +233,6 @@ async function keysInsideGameShell(game: TestGame<MoveGame>, seat: number): Prom
   });
 }
 
-/** Keys GameShell must be seen to provide, so a comparison is against something. */
 const TABLE_SHELL_PROVIDES = ['bs:gameState', 'bs:actionController', 'announcer', 'animationEvents', 'boardsmith:game-over-holds', 'boardsmith:menu-commands'];
 
 describe('renderAsSeat and GameShell give a board the same things (#406, #453)', () => {

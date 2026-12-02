@@ -94,8 +94,6 @@ describe('ANNOTATION_VOCABULARY_RE (178-01 Task 3 — MUST stay byte-equal, Exam
     expect(ANNOTATION_VOCABULARY_RE.test('Example: three READY guards become two')).toBe(false);
   });
 
-  // The measured hazard this split exists to avoid (178-01-MEASUREMENT/RESULTS.md): seven's real
-  // quote lines must never be swept up by a vocabulary-keyed Example match.
   it('does not match seven\'s real quote line "example: 5, 5, 5"', () => {
     expect(ANNOTATION_VOCABULARY_RE.test('"example: 5, 5, 5"')).toBe(false);
   });
@@ -140,36 +138,14 @@ describe('derived-line-pattern.ts leaf-module constraint', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// Single-definition grep gate (177.1-01 Task 2) — fails the build if a sixth hand-spelled copy
-// of an annotation-family regex literal is ever introduced anywhere else under src/.
-// -------------------------------------------------------------------------------------------
-
-/** Strips `//` line comments and `/* *\/` block comments so a comment NAMING a family (e.g. this
- * very file's own prose) can never trip the gate — only executable regex literals count. */
+// Strips comments so a comment naming a family cannot trip the gate; only regex literals count.
 function stripComments(source: string): string {
   return source
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:])\/\/.*$/gm, '$1');
 }
 
-/**
- * Literal (non-regex, `.includes()`) signature snippets, one per hand-spelled shape this plan
- * eliminated. `verify-classify.ts`'s Visual note pattern has a `\d+` citation body and a
- * qualifier group, a different shape, so none of these snippets appears in it.
- *
- * 1. The joint triple-alternation citation form (`ANY_ANNOTATION_LINE_RE`'s shape, formerly
- *    hand-spelled in both `verify-enumerate.ts` and the retired blind-derivation module).
- * 2. The joint triple-alternation vocabulary form (`ANNOTATION_VOCABULARY_RE`'s shape, formerly
- *    hand-spelled in `verify-enumerate.ts`).
- * 3/4. The single-family anchored citation form with a `[^)]*` body (`VISUAL_LINE_RE` /
- *    `NAMED_BUT_UNDEFINED_LINE_RE`'s shape, formerly hand-spelled in the retired blind-derivation
- *    module, now `verify-derive-check.ts`).
- *    `Derived` is deliberately excluded from this list: `DERIVED_LINE_RE` in
- *    `derived-line-pattern.ts` itself legitimately owns that exact literal, and every consumer
- *    re-exports/imports it rather than re-spelling it, so `Derived \(p\.[^)]*\)` appearing once
- *    (inside `derived-line-pattern.ts`, which this gate already excludes) is correct, not a leak.
- */
+// Derived is left out: derived-line-pattern.ts owns that literal and every consumer imports it.
 const HAND_SPELLED_SNIPPETS = [
   'Derived \\(p\\.|Visual \\(p\\.|Named-but-undefined \\(p\\.',
   '(?:Derived|Visual|Named-but-undefined)',

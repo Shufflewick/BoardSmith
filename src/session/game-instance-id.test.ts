@@ -1,21 +1,3 @@
-/**
- * #356: `gameInstanceId` -- the broadcast "this is a different game" signal.
- *
- * `restoreEpoch` tells a client that the runner of THIS game was replaced (undo,
- * rewind). It cannot tell it that the game itself was replaced: every new game
- * starts at epoch 0, so "New game" at a step whose action set does not change
- * looked like an ordinary re-broadcast, and the client kept offering the old
- * deal's cards.
- *
- * These tests prove the identity of a game is stated, and stated in one place:
- *   1. A newly created runner has one, and no two new games share it.
- *   2. It is durable: a snapshot carries it, a stateless op keeps it, and an
- *      undo keeps it (an undo is the same game; `restoreEpoch` says it moved).
- *   3. Every start of a game is a new one, including a start from a saved seed
- *      position, which would otherwise hand every restart the seed's identity.
- *   4. Every seat's broadcast state carries it, spectators included.
- */
-
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, type GameOptions } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/snapshot.js';
@@ -25,7 +7,6 @@ import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
 import { succeeded } from './op-result.test-helper.js';
 
-/** One seat calls a number, forever. The smallest game an undo can act on. */
 class CallGame extends Game<CallGame, Player> {
   called: number[] = [];
 
@@ -51,7 +32,7 @@ class CallGame extends Game<CallGame, Player> {
 }
 
 const definition: GameDefinitionLike = { gameClass: CallGame, gameType: 'call', minPlayers: 2, maxPlayers: 2 };
-// A FIXED seed on purpose: two games dealt from the same seed are still two games.
+// A fixed seed on purpose: two games dealt from the same seed are still two games.
 const gameOptions = { playerCount: 2, seed: 'game-instance-356' };
 
 function newRunner(): GameRunner<CallGame> {
@@ -60,7 +41,6 @@ function newRunner(): GameRunner<CallGame> {
   return runner;
 }
 
-/** A started table on the live session host. */
 async function newSession() {
   const session = createHeadlessSession(definition, { ...gameOptions, playerNames: ['Ada', 'Bo'] });
   await session.start();
@@ -114,9 +94,6 @@ describe('#356: a game has an identity of its own', () => {
     const second = await start();
     expect(second.gameInstanceId).not.toBe(first.gameInstanceId);
 
-    // `boardsmith dev --seed <file>`: each New game restores the same saved
-    // position, and each is still a new game. A client holding a pick from the
-    // previous one must be told.
     const seeded1 = await start(first);
     const seeded2 = await start(first);
     expect(seeded1.gameInstanceId).not.toBe(first.gameInstanceId);

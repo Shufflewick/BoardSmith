@@ -4,11 +4,6 @@ import { join } from 'node:path';
 import { getProjectContext, requireBoardsmithWorkspace } from './project-context.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * `lint` and `audit` both run in the library repo and in a game project, and
- * both refuse to run anywhere else. The refusal lives here so the two cannot
- * drift into two different error messages.
- */
 describe('requireBoardsmithWorkspace', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -54,7 +49,7 @@ describe('requireBoardsmithWorkspace', () => {
   });
 
   it('prints plain text, with no colour codes, when stdout is not a terminal (#931)', () => {
-    // The shell running the suite may force or forbid colour; this test is about the piped stdout alone.
+    // The shell running the suite may force or forbid colour; this test is about piped stdout alone.
     vi.stubEnv('FORCE_COLOR', undefined);
     vi.stubEnv('NO_COLOR', undefined);
     vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
@@ -65,7 +60,6 @@ describe('requireBoardsmithWorkspace', () => {
 
     requireBoardsmithWorkspace(tempTree('bs-context-'));
 
-    // The test runner pipes stdout, so styleText must leave the message unstyled.
     expect(errors[0]).toBe('Error: not a BoardSmith workspace');
   });
 });

@@ -1,8 +1,3 @@
-/**
- * What `boardsmith catalogue` prints and exits with (#591). The run itself is
- * `src/cli/lib/catalogue-check.test.ts`; this is the report a reader holding an
- * unrelated BoardSmith change sees.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';

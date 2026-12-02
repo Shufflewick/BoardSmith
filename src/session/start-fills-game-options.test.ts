@@ -1,10 +1,3 @@
-/**
- * The `start` op fills every option a game's bundle declares (#701). The
- * platform admits a player's choice against the manifest, which never lists a
- * designer-only option, so the declarations the bundle carries (attached by
- * every BoardSmith command, and written into the rules `boardsmith build`
- * publishes) are what give such an option its default there.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, type GameOptions } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
@@ -13,7 +6,6 @@ import { succeeded } from './op-result.test-helper.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
 
 class OptionsGame extends Game<OptionsGame, Player> {
-  /** The `rounds` the latest construction was handed, restores included. */
   static constructedWithRounds: unknown;
   constructor(options: GameOptions & { rounds?: number }) {
     super(options);

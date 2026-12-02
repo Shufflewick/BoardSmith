@@ -1,8 +1,3 @@
-/**
- * `boardsmith verify --chunk <slug>`: the chunk's fast checks.
- * The `boardsmith verify` tests are split across the verify*.test.ts files so they run side by
- * side (#1319); verify-fixture.test-helper.ts holds the fixtures they share.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,15 +9,8 @@ import { FEE_TEST, gameOnBranch, CHECKS, signoff } from './verify-fixture.test-h
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 60_000 });
 
-/**
- * `--chunk <slug>` runs only the fast checks (#985): the test files the chunk added or changed since
- * its verify base, the commit before its first `chunk-<slug>/` commit, and typecheck. The full
- * suite, build, validate, smoke and verbs checks run at publish. A chunk's gates take only such
- * a result, and nothing else takes it.
- */
 describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
   it('runs only the test files the chunk changed, and typecheck, from where the chunk started; the sign-off accepts it', async () => {
-    // The chunk breaks `bid`, whose test file it never touched: that is the full suite's to find, at publish.
     const dir = await gameOnBranch(true);
     const started = git(dir, 'rev-parse', 'main').trim();
     await write(dir, { 'design/DECISIONS.md': '## Decision 1\n' });
@@ -51,7 +39,6 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
     await expect(signoff(dir)).rejects.toThrow(/test: 1 test failed in the chunk's tests/);
   });
 
-  /** Commits a `combat` chunk that changes code and its CHUNK.md, with `manifestRow` its one Spec Manifest row, and no test. */
   async function chunkWithoutTests(dir: string, manifestRow: string): Promise<void> {
     await write(dir, {
       'src/rules.ts': `${await fs.readFile(join(dir, 'src', 'rules.ts'), 'utf-8')}export const tax = 1;\n`,
@@ -72,7 +59,6 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
     expect(test.next).toMatch(/boardsmith verify --chunk combat/);
   });
 
-  // #1497: a plain vitest run never collects a sim (#1494), so a sim is not a test of the chunk's own.
   it('fails a chunk whose only new test file is a sim, which no fast check runs', async () => {
     const dir = await gameOnBranch(false);
     await write(dir, { 'tests/combat.sim.test.ts': FEE_TEST });
@@ -84,7 +70,6 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
     expect(check(result, 'test').next).toMatch(/^tests\/combat\.sim\.test\.ts is a sim, which no fast check runs/);
   });
 
-  // #995 ruling: spec writes a chunk's tests, so the steps before it (investigate, redteam, ask) need none of their own.
   it('passes a chunk with no test of its own while it has only reached the steps before spec, and fails it from spec on', async () => {
     const dir = await gameOnBranch(false);
     const chunkMd = '# combat\n\n## Claims\n\n1. A hit costs one health.\n\n## Spec Manifest\n\n| Test File | Claims Covered | RED Observed |\n|---|---|---|\n';
@@ -117,7 +102,6 @@ describe('boardsmith verify --chunk <slug>: the chunk\'s fast checks', () => {
     expect(check(result, 'test').next).toMatch(/Write the chunk's tests \(its spec step\).*boardsmith verify --chunk combat/);
   });
 
-  // #1201: a step before spec writes only design files, so game code cannot arrive untested under its name.
   it('fails a chunk whose step before spec changed a file outside design/, naming the commit and file', async () => {
     const dir = await gameOnBranch(false);
     await write(dir, {

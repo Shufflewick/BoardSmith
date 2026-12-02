@@ -1,13 +1,3 @@
-/**
- * Tests for tutorial gate evaluation helpers (Phase 106, Plan 01).
- *
- * Covers:
- *   1. Labeled-predicate gate blocks actions and surfaces the failing label (MR-02).
- *   2. Labeled-predicate gate permits all actions when all predicates return true.
- *   3. Allow-list gate behavior is unchanged by the MR-02 refactor.
- *   4. Per-value gating is absent for labeled-condition gates.
- */
-
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -22,10 +12,6 @@ import {
 import { GameRunner } from '../../runtime/runner.js';
 import { getActionLevelDisabledReasons, getGateReasonForValue, getActiveStep } from './gate.js';
 import type { TutorialDefinition, TutorialStep } from './types.js';
-
-// ============================================================
-// Minimal test game
-// ============================================================
 
 class GateTestGame extends Game<GateTestGame, Player> {
   constructor(options: { playerCount: number; playerNames?: string[]; seed?: string }) {
@@ -70,10 +56,6 @@ function makeRunner(options?: { seed?: string }) {
 }
 
 const AVAILABLE_ACTIONS = ['move', 'pass'];
-
-// ============================================================
-// Labeled-predicate gate (MR-02)
-// ============================================================
 
 describe('labeled-predicate condition gate (MR-02)', () => {
   it('blocks all available actions when a labeled predicate returns false', () => {
@@ -150,7 +132,6 @@ describe('labeled-predicate condition gate (MR-02)', () => {
 
     const disabled = getActionLevelDisabledReasons(runner.game, 1, AVAILABLE_ACTIONS);
 
-    // The first failing label must appear in the reason
     expect(disabled['move']).toContain('condition A');
   });
 
@@ -168,15 +149,10 @@ describe('labeled-predicate condition gate (MR-02)', () => {
     runner.game.tutorialProgress.set(1, { stepId: 'step-1', status: 'running' });
 
     const step = getActiveStep(runner.game, 1)!;
-    // Per-value gating must be null for labeled-condition gates
     const reason = getGateReasonForValue(step, 'move', 'a', 'piece');
     expect(reason).toBeNull();
   });
 });
-
-// ============================================================
-// Allow-list gate — unchanged by MR-02
-// ============================================================
 
 describe('allow-list gate — unchanged by MR-02 refactor', () => {
   it('blocks actions not in the allow list', () => {
@@ -221,9 +197,7 @@ describe('allow-list gate — unchanged by MR-02 refactor', () => {
       id: 's',
       gate: { action: 'move', selections: { piece: { id: 42 } } },
     };
-    // matching element: allowed
     expect(getGateReasonForValue(step, 'move', { id: 42 }, 'piece')).toBeNull();
-    // non-matching element: blocked
     expect(getGateReasonForValue(step, 'move', { id: 99 }, 'piece')).not.toBeNull();
   });
 
@@ -232,7 +206,6 @@ describe('allow-list gate — unchanged by MR-02 refactor', () => {
       id: 's',
       gate: { action: 'move', selections: { piece: { id: 42 } } },
     };
-    // 'destination' has no entry in selections → all values allowed
     expect(getGateReasonForValue(step, 'move', { toNotation: 'a1' }, 'destination')).toBeNull();
     expect(getGateReasonForValue(step, 'move', { toNotation: 'h8' }, 'destination')).toBeNull();
   });
@@ -242,9 +215,7 @@ describe('allow-list gate — unchanged by MR-02 refactor', () => {
       id: 's',
       gate: { action: 'move', selections: { destination: { toNotation: 'd4' } } },
     };
-    // matching destination: allowed
     expect(getGateReasonForValue(step, 'move', { toNotation: 'd4', pieceId: 1 }, 'destination')).toBeNull();
-    // non-matching destination: blocked
     expect(getGateReasonForValue(step, 'move', { toNotation: 'e5', pieceId: 1 }, 'destination')).not.toBeNull();
   });
 
@@ -272,12 +243,8 @@ describe('allow-list gate — unchanged by MR-02 refactor', () => {
       id: 's',
       gate: { action: 'ask', selections: { rank: { value: '7' } } },
     };
-    // (a) matching primitive string: should be allowed (returns null).
-    // FAILS against current code — the opening guard returns false for all primitives.
     expect(getGateReasonForValue(step, 'ask', '7', 'rank')).toBeNull();
-    // (b) non-matching string: gated (returns non-null reason)
     expect(getGateReasonForValue(step, 'ask', 'K', 'rank')).not.toBeNull();
-    // (c) strict equality: number 7 must NOT match string '7'
     expect(getGateReasonForValue(step, 'ask', 7, 'rank')).not.toBeNull();
   });
 
@@ -286,16 +253,10 @@ describe('allow-list gate — unchanged by MR-02 refactor', () => {
       id: 's',
       gate: { action: 'ask', selections: { target: { value: 2 } } },
     };
-    // matching object via general field equality: allowed
     expect(getGateReasonForValue(step, 'ask', { value: 2, display: 'Bob' }, 'target')).toBeNull();
-    // non-matching object: gated
     expect(getGateReasonForValue(step, 'ask', { value: 3, display: 'Cat' }, 'target')).not.toBeNull();
   });
 });
-
-// ============================================================
-// No tutorial active — zero overhead
-// ============================================================
 
 describe('no tutorial active', () => {
   it('returns empty record when no tutorial is running', () => {

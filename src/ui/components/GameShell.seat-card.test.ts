@@ -1,21 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameShell → PlayersPanel boundary for the two seat-card levers (B13).
- *
- * `PlayersPanel.seat-card.test.ts` proves the slot and the prop work on the
- * panel. That is not enough on its own: a game never mounts PlayersPanel, it
- * fills a GameShell slot. If GameShell fails to forward either one, both those
- * tests stay green while the feature is unreachable from every real game — the
- * exact "closed on evidence from a path a user never takes" failure.
- *
- * Mounting the real GameShell needs client wiring, a WS connection, and the
- * platform postMessage bridge, so this file follows the established pattern in
- * GameShell.game-over.test.ts / GameShell.player-order.test.ts: assert the
- * forwarding on GameShell.vue's actual SOURCE (so a deleted `<template
- * #player-token-extra>` fails here), and exercise the same two-level slot
- * forwarding against the REAL PlayersPanel, so the pattern itself is proven to
- * carry a scoped slot through an intermediate component.
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent } from 'vue';
@@ -45,8 +28,7 @@ describe('GameShell forwards the seat-card levers to PlayersPanel', () => {
   });
 
   it('declares showTurnStatus with an explicit `true` default', () => {
-    // Vue CASTS an absent Boolean prop to false. Without the stated default,
-    // every game that never mentions the prop silently loses the sentence.
+    // Vue casts an absent Boolean prop to false, so without the stated default a game silently opts out.
     expect(
       gameShellSource,
       'showTurnStatus must default to true in withDefaults, or omitting it opts a game OUT.',
@@ -73,8 +55,6 @@ describe('GameShell forwards the seat-card levers to PlayersPanel', () => {
 });
 
 describe('two-level slot forwarding reaches the real PlayersPanel', () => {
-  // Mirrors GameShell's shape: an outer component that exposes its own slot and
-  // re-emits it into PlayersPanel's slot of the same name.
   const ShellLike = defineComponent({
     name: 'ShellLike',
     components: { PlayersPanel },
@@ -111,7 +91,6 @@ describe('two-level slot forwarding reaches the real PlayersPanel', () => {
   it('suppresses the sentence when the shell passes showTurnStatus=false', () => {
     const wrapper = mount(ShellLike, { props: { showTurnStatus: false } });
     expect(wrapper.find('.turn-status').exists()).toBe(false);
-    // ...without costing the seat its turn identity.
     expect(wrapper.find('.player-card.current').exists()).toBe(true);
     expect(wrapper.find('.turn-pulse').exists()).toBe(true);
   });

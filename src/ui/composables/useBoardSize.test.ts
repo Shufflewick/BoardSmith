@@ -1,31 +1,9 @@
 // @vitest-environment jsdom
-/**
- * useBoardSize — pin a content-flow board to the visible board-region width.
- *
- * Behaviors under test:
- *   BS-1: measures the nearest .boardregion ancestor's content width into
- *         availWidth/boardStyle, and caps the pin at the region's own width so
- *         a stale pin cannot overflow it (#1336). The width is the one the
- *         region has with its vertical scrollbar showing, whether or not it
- *         shows, so the scrollbar coming or going never moves the pin (#1343),
- *         and the cap takes off a scrollbar 100cqw leaves out (#1353).
- *   BS-2: boardStyle is empty until a measurement succeeds (no width-0 flash),
- *         and falls back to the parent element when no .boardregion exists
- *         (e.g. unit-test harnesses / non-GameShell hosts).
- *   BS-3: re-measures when the region resizes (ResizeObserver) and on window
- *         resize.
- *   BS-4: wires up per board element — a late-mounting or remounting board
- *         (v-if / new game) still gets measured — and tears down observers
- *         on unmount.
- *   BS-5: zoom is 1 outside a GameShell (the shell case is tested in
- *         useBoardZoom.test.ts).
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { defineComponent, h, ref, nextTick, type Ref } from 'vue';
 import { mount } from '@vue/test-utils';
 import { useBoardSize } from './useBoardSize';
 
-/** A fake .boardregion whose content box is `width` wide. */
 function fakeRegion(width: number): HTMLElement {
   const el = document.createElement('main');
   el.className = 'boardregion';
@@ -33,8 +11,6 @@ function fakeRegion(width: number): HTMLElement {
   return el;
 }
 
-/** Board element nested under a region the way GameShell nests the slot
- *  (region > zoom container > board root). */
 function boardInRegion(region: HTMLElement): HTMLElement {
   const zoomContainer = document.createElement('div');
   const board = document.createElement('div');
@@ -85,11 +61,10 @@ describe('useBoardSize', () => {
     const board = boardInRegion(fakeRegion(752.5));
     const boardEl = ref<HTMLElement | null>(board);
     const { api, wrapper } = mountBoardSize(boardEl);
-    await nextTick(); // flush: 'post' watcher measures
+    await nextTick();
 
     expect(api.availWidth.value).toBe(752.5);
-    // 100cqw is the region's content box at layout time, so a pin measured
-    // before the region narrowed never runs past it (#1336).
+    // 100cqw is the region's content box at layout time, so a pin measured before it narrowed never overflows (#1336).
     expect(api.boardStyle.value).toEqual({ width: 'min(752.5px, 100cqw)' });
     wrapper.unmount();
   });
@@ -131,9 +106,8 @@ describe('useBoardSize', () => {
     const boardEl = ref<HTMLElement | null>(null);
     const { api, wrapper } = mountBoardSize(boardEl);
     await nextTick();
-    expect(api.boardStyle.value).toEqual({}); // no element yet → no width-0 flash
+    expect(api.boardStyle.value).toEqual({});
 
-    // No .boardregion ancestor: measure against the parent element instead.
     const parent = document.createElement('div');
     Object.defineProperty(parent, 'clientWidth', { value: 500 });
     const board = document.createElement('div');
@@ -143,7 +117,6 @@ describe('useBoardSize', () => {
     await nextTick();
 
     expect(api.availWidth.value).toBe(500);
-    // No .boardregion, so no container for cqw to resolve against.
     expect(api.boardStyle.value).toEqual({ width: '500px' });
     wrapper.unmount();
   });
@@ -177,23 +150,21 @@ describe('useBoardSize', () => {
     await nextTick();
     const observerA = FakeResizeObserver.instances[0]!;
 
-    // New game → new board element under a fresh region.
     const regionB = fakeRegion(640);
     const boardB = boardInRegion(regionB);
     boardEl.value = boardB;
     await nextTick();
 
-    expect(observerA.disconnected).toBe(true); // old observer torn down
+    expect(observerA.disconnected).toBe(true);
     expect(api.availWidth.value).toBe(640);
     const observerB = FakeResizeObserver.instances[1]!;
     expect(observerB.observed).toContain(regionB);
 
-    // Unmount: observer disconnected and the window listener removed.
     wrapper.unmount();
     expect(observerB.disconnected).toBe(true);
     regionB.style.width = '100px';
     window.dispatchEvent(new Event('resize'));
-    expect(api.availWidth.value).toBe(640); // unchanged — listener is gone
+    expect(api.availWidth.value).toBe(640);
   });
 
   it('BS-5: zoom is 1 outside a GameShell, where nothing zooms the board (#1332)', async () => {

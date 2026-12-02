@@ -1,17 +1,3 @@
-/**
- * WHERE A GAME SAYS ITS START BUTTON SITS (#228).
- *
- * `.group()` and `.order()` are the whole authoring surface for the Action
- * Panel's hierarchy. They are DECLARATION ONLY: the same tests below prove the
- * action is still offered, still disabled for the same reason, and still
- * refused by the server for the same reason, because grouping arranges buttons
- * and decides nothing about the rules.
- *
- * A path is a list of LABELS, and a label is the group's identity as well as
- * its text. That is deliberate: there is no id to register, so there is no
- * dangling reference to make, and two actions in one group cannot disagree
- * about what it is called.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, simultaneousActionStep } from '../index.js';
 import { buildActionMetadata } from '../element/action-metadata.js';

@@ -1,11 +1,3 @@
-/**
- * The patterns docs/actions-and-flow.md teaches for drawing cards and offering
- * them, and for carrying a value from one action to the next (#674).
- *
- * A pick's candidate callback (`choices`, `elements`) runs on every question
- * about the pick, so it must not draw: the draw belongs in a flow `execute`
- * step or an action's `execute`, into a space the later pick offers from.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, Deck, Action, actionTempState, actionStep, execute, sequence, enumerateLegalMoves, type GameOptions } from '../index.js';
 import { GameRunner } from '../../runtime/runner.js';
@@ -19,7 +11,6 @@ function start<G extends Game>(GameClass: new (options: GameOptions) => G): Game
 class Hero extends Piece<HireGame> {}
 class Pile extends Space<HireGame> {}
 
-/** The "Full Example: Draw, Then Pick" of docs/actions-and-flow.md. */
 class HireGame extends Game<HireGame, Player> {
   heroDeck = this.create(Deck<HireGame>, 'heroDeck');
   heroOffer = this.create(Pile, 'heroOffer');
@@ -71,7 +62,6 @@ class Room extends Space<LootGame> {}
 class Equipment extends Piece<LootGame> {}
 class Stash extends Space<LootGame> {}
 
-/** The `actionTempState()` example of docs/actions-and-flow.md. */
 class LootGame extends Game<LootGame, Player> {
   stash = this.create(Stash, 'stash');
 

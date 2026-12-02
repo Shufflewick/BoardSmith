@@ -10,12 +10,10 @@ const HISTORY: SerializedAction[] = [
   { name: 'playCard', player: 2, args: {}, timestamp: 3000 },
 ];
 
-/** The host's answer for a history nothing was dropped from. */
 function kept(actionHistory: SerializedAction[]): DebugHistory {
   return { actionHistory, actionHistoryBase: 0 };
 }
 
-/** The seat's state after an action, as the host answers `debug:state-at`. */
 const HISTORICAL: PlayerGameState = {
   phase: 'play',
   players: [],
@@ -358,7 +356,6 @@ describe('a history that starts after action 0 (#997)', () => {
     expect(bridge.stateAt).toHaveBeenCalledWith(12);
     expect(timeline.selectedActionIndex.value).toBe(12);
 
-    // Action 13 is the live head: 10 dropped plus 3 kept.
     await timeline.selectAction(13);
     expect(timeline.selectedActionIndex.value).toBeNull();
 

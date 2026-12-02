@@ -1,16 +1,9 @@
-/**
- * The bot benchmark's arithmetic and its report (#630): which plies of a game
- * it searches, what a measurement works out to, and the Markdown baseline.
- */
 import { PART_NAMES } from './profile.mjs';
 
-/** Where in the game each searched position sits, as a fraction of its length. */
 const POSITION_MARKS = { early: 0.1, middle: 0.5, late: 0.9 };
 
-/** The step count of the fixed search, which runs with no timeout so its work is the same on every run. */
 export const FIXED_STEPS = 300;
 
-/** Column headings for the parts of a search, in report order. */
 const PART_HEADINGS = {
   rebuild: 'rebuild',
   legalMoves: 'legal moves',
@@ -20,11 +13,6 @@ const PART_HEADINGS = {
   determinize: 'determinize',
 };
 
-/**
- * The plies to search, given how many moves the seat to move had at each ply
- * of a played game: the first ply at or after each mark where that seat has a
- * choice. A seat with one move is never searched, so its ply measures nothing.
- */
 export function pickPositions(optionCounts) {
   return Object.entries(POSITION_MARKS).map(([name, mark]) => {
     const from = Math.floor(optionCounts.length * mark);
@@ -39,12 +27,10 @@ export function pickPositions(optionCounts) {
   });
 }
 
-/** Steps per second for one measured search. */
 export function summarize({ steps, ms }) {
   return { steps, ms, stepsPerSecond: (steps * 1000) / ms };
 }
 
-/** The percent of a profiled search's time each part took, the rest as "other", and element lookups across them. */
 export function shares({ ms, parts, lookupMs }) {
   const share = (partMs) => (partMs * 100) / ms;
   const charged = PART_NAMES.reduce((sum, part) => sum + parts[part], 0);
@@ -55,26 +41,15 @@ export function shares({ ms, parts, lookupMs }) {
   };
 }
 
-/** A number for a table cell: whole above 100, one decimal place below. */
 function cell(value) {
   return String(value >= 100 ? Math.round(value) : Math.round(value * 10) / 10);
 }
 
-/** A checkout's commit, and whether it had uncommitted changes. A directory outside git has no commit. */
 export const checkout = ({ commit, dirty }) =>
   commit === undefined ? 'no git commit' : `\`${commit}\`${dirty ? ' with uncommitted changes' : ''}`;
 
-/** A load average as the three numbers, two decimal places each. */
 export const loads = (load) => load.map((value) => value.toFixed(2)).join(', ');
 
-/**
- * The baseline as Markdown.
- *
- * @param meta where and how it was measured: `date`, `commit`, `dirty`, `node`,
- *   `devMode`, `loadBefore`, `loadAfter`, `cpus` and `cpuModel`.
- * @param games one entry per game: `name`, `commit`, `playerCount`, `plies`,
- *   and `positions`, each with `name`, `ply`, `seat`, `presets`, `fixed` and `profile`.
- */
 export function formatReport(meta, games) {
   if (meta.devMode) {
     throw new Error(

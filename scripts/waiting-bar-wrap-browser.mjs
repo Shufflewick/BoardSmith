@@ -1,24 +1,6 @@
 #!/usr/bin/env node
-/**
- * THE WAITING BAR WRAPS A LONG WORD INSTEAD OF RUNNING PAST ITSELF ON A PHONE (#1811).
- *
- * A seat that is done but waiting on others sees the newest log line in the
- * action bar's waiting message. One word wider than the bar must wrap inside
- * it, as it does in the log (#1803), rather than run past the bar or make it
- * scroll sideways. Only real layout shows that, so it is measured here.
- *
- * Served from `boardsmith init`'s table sample, whose flow is one turn for
- * seat 1 and then a simultaneous step whose action narrates that word. The
- * page's seat acts while the other seat is still deciding, then its waiting
- * bar is measured at 390px, light and dark.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/waiting-bar-wrap-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
-/** One word wider than the waiting bar on a phone. */
 const LONG_WORD = 'readTheInterestingTidbitsScreenAloudToEveryoneInTheTavernTonightAndTomorrow';
 
 const ACTIONS = `import { Action, type ActionDefinition } from 'boardsmith';
@@ -45,7 +27,7 @@ export function createPlayAction(): ActionDefinition {
 }
 `;
 
-/** Seat 1 gathers first, so a second browser can take seat 2 from the bot before the shouting starts. */
+// Seat 1 gathers first, so a second browser can take seat 2 from the bot before the shouting starts.
 const FLOW = `import { actionStep, sequence, simultaneousActionStep, type FlowDefinition } from 'boardsmith';
 import type { TableFixtureGame } from './game.js';
 
@@ -64,7 +46,6 @@ const SCENES = [
   { width: 390, height: 844, colorScheme: 'dark' },
 ];
 
-/** The waiting bar's box, its content box's width, the long word's unwrapped width and how many lines the word itself takes. */
 function measureBar(frame) {
   return frame.locator('.waiting-message').evaluate((bar, word) => {
     const probe = document.createElement('span');
@@ -110,13 +91,11 @@ await runBrowserRegression(
   async ({ launch, hostUrl }) => {
     const browser = await launch();
     try {
-      // The first browser is seated by the host, so it must be there before the second arrives.
       const page = await (await browser.newContext({ viewport: { width: SCENES[0].width, height: SCENES[0].height } })).newPage();
       await page.goto(hostUrl);
       await page.locator('.dev-host__frame').waitFor({ timeout: 60_000 });
       const frame = page.frameLocator('.dev-host__frame');
       const choice = (f, text) => f.locator('.selection-input .choice-btn', { hasText: text });
-      // A sole action opens itself, so each step shows its question straight away.
       await choice(frame, 'inside').waitFor({ timeout: 60_000 });
       // An open seat plays as bot and would shout at once, so a second browser holds seat 2 and never shouts.
       const other = await (await browser.newContext()).newPage();

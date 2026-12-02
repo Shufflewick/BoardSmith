@@ -1,16 +1,3 @@
-/**
- * Nothing outside `Game` reads `settings.winners` (#503).
- *
- * `settings.winners` is where `Game.finish(winners)` keeps the seats it was
- * handed, and `Game.getWinners()` is what reads it back. A game that declares
- * its winners by overriding `getWinners()` never writes it. So a reader that
- * goes to the field directly sees no winner for that game while players are
- * shown one: that is how the MCTS bot and the benchmark once scored such games
- * as draws. Every reader asks `game.getWinners()`.
- *
- * Test files may still inspect the field, to check what `finish()` stored and
- * that undo rolls it back.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -27,7 +14,6 @@ const READ = [
   /\{[^{}]*\bwinners\b[^{}]*\}\s*=\s*[^;=\n]*\bsettings\b(?!\s*\??\.)/g,
 ];
 
-/** Every read of `settings.winners` in `source`, by the line it starts on. */
 function winnersReads(source) {
   const lines = source.split('\n');
   return READ.flatMap((re) => [...source.matchAll(re)])

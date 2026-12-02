@@ -1,8 +1,3 @@
-/**
- * The game's seeded generator (#483): a 256-bit key taken from the whole seed,
- * so a seed's shuffles cannot be found by searching a small state space, and a
- * state that snapshots, checkpoints and bot search can carry exactly.
- */
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { Action, Game, Piece, Player, Space, actionStep, loop } from '../index.js';
 import { GameRunner } from '../../runtime/runner.js';
@@ -36,8 +31,7 @@ describe('the game generator (#483)', () => {
     expect(shuffled('table-seed')).toEqual(shuffled('table-seed'));
   });
 
-  // These two seeds folded to the same 32-bit number under the old generator,
-  // so they dealt the same game.
+  // These two seeds folded to the same 32-bit number under the old generator (#483).
   it('deals different orders for seeds the old 32-bit fold made identical', () => {
     const prefix = 'b7e151628aed2a6abf7158809cf4f3';
     expect(shuffled(`${prefix}Aa`)).not.toEqual(shuffled(`${prefix}BB`));
@@ -93,8 +87,6 @@ describe('the game generator (#483)', () => {
 
 });
 
-// A game started without a seed gets one from the cryptographic source, so
-// its deal is not a function of Math.random's state (#483).
 describe('a game started without a seed (#483)', () => {
   afterEach(() => vi.restoreAllMocks());
 

@@ -1,25 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameShell game-over suppression + parity tests — Phase 157, Plan 01 [TDD] (D10/ENDGAME-01)
- *
- * An isolated component that mirrors GameShell.vue's exact mount-guard template
- * logic for the `#game-over` slot / `providesOwnGameOverUi` prop, using the REAL
- * GameOverCard component so labeling/dismiss behavior is exercised for real.
- *
- * GREEN: the harness template now mirrors the post-fix GameShell.vue mount
- * guard — `#game-over` slot (auto-suppresses the default card when filled)
- * and `providesOwnGameOverUi` (suppresses both), kept in lockstep with the
- * real GameShell.vue change (same discipline as the other GameShell.*.test.ts
- * harnesses in this file).
- *
- * Behaviors under test (CONTEXT.md ENDGAME-01 / UI-SPEC §3):
- *   (a) Default card renders when neither slot nor flag is present.
- *   (b) A filled `#game-over` slot suppresses the default card entirely (DOM
- *       removal, not display:none) and renders the slot content instead.
- *   (c) `providesOwnGameOverUi=true` suppresses BOTH the default card and any
- *       slot content.
- *   (b)/(c) are asserted under both the default board and a custom board, to prove UI parity (CLAUDE.md hard rule).
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, nextTick, type PropType } from 'vue';
@@ -31,12 +10,6 @@ const PLAYERS: SeatIdentity[] = [
   { seat: 1, name: 'Bob', color: '#3498db' },
 ];
 
-// ---------------------------------------------------------------------------
-// GameOverHarness — mirrors GameShell.vue's game-over mount guard (post-fix,
-// GameShell.vue's `<template v-if="gameOverRevealed &&
-// !providesOwnGameOverUi && !gameOverDismissed">` block; `complete` stands in
-// for `gameOverRevealed`, which GameShell.game-over-reveal.test.ts covers).
-// ---------------------------------------------------------------------------
 const GameOverHarness = defineComponent({
   name: 'GameOverHarness',
   components: { GameOverCard },
@@ -53,8 +26,6 @@ const GameOverHarness = defineComponent({
     return { dismissed: false };
   },
   methods: {
-    // Mirrors GameShell.vue's dismissGameOver(): hide the card/slot, return
-    // focus to .boardregion, and emit 'dismiss' for the parent to observe.
     onDismiss() {
       this.dismissed = true;
       this.$emit('dismiss');
@@ -113,8 +84,6 @@ describe.each([
       { 'game-over': '<div class="custom-game-over">Custom result UI</div>' },
     );
 
-    // Pre-fix: the harness template has no <slot name="game-over"> at all, so
-    // this markup is silently dropped and the default card still renders.
     expect(wrapper.find('.custom-game-over').exists()).toBe(true);
     expect(wrapper.find('.game-over-card').exists()).toBe(false);
   });
@@ -135,16 +104,6 @@ describe.each([
   });
 });
 
-// ---------------------------------------------------------------------------
-// Task 3 — adversarial + parity (D10/ENDGAME-01):
-//   - Suppression is REAL DOM removal (not display:none/v-show) under both
-//     paths, parity-checked under both board modes.
-//   - The dev-WS degrade never fabricates "Draw" from a bare [] (GameOverCard
-//     side — see GameOverCard.test.ts for the labeling adversarial case).
-//   - Dismiss leaves the board
-//     reachable/focusable; the mounted game state (winnerSeats/players props)
-//     is untouched.
-// ---------------------------------------------------------------------------
 describe.each([
   ['default board', false],
   ['custom board UI', true],
@@ -155,8 +114,6 @@ describe.each([
       { 'game-over': '<div class="custom-game-over">Custom result UI</div>' },
     );
 
-    // Query the rendered HTML directly (not just .find().exists()) to rule out
-    // a display:none/v-show suppression masquerading as removal.
     expect(wrapper.html()).not.toContain('game-over-card');
     expect(wrapper.html()).not.toContain('game-over-title');
   });
@@ -215,8 +172,6 @@ describe('GameShell game-over — adversarial: dismiss only hides the card', () 
 
     await wrapper.find('[aria-label="Close"]').trigger('click');
 
-    // The props passed in are the same reference/values post-dismiss — dismiss
-    // is presentation-only, it never touches game state (no restart/leave op).
     expect(wrapper.props('winnerSeats')).toEqual(winnerSeats);
   });
 });

@@ -1,18 +1,3 @@
-/**
- * theme.disabled-contrast.test.ts — issue #259
- *
- * A disabled control used to be dimmed with `opacity: 0.5` applied to the whole
- * button, label and ground together. That composites the label against its own
- * ground at a ratio no token names: for a game overriding the accent palette it
- * lands at 2.77:1, below the WCAG 2.2 AA 4.5:1 minimum for text a player reads.
- *
- * This test does not check for a class name. It parses the real disabled rules
- * out of the real component sources, resolves every var() against a real palette
- * (the shipped dark and light token blocks, plus the overriding palette from the
- * ticket), refuses any opacity multiplier or filter, and computes the WCAG
- * contrast ratio of the label against its ground.
- */
-
 import { describe, it, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
@@ -31,18 +16,11 @@ import.meta.glob('/src/ui/components/{ControlsMenu,GameHistory,GameShell,auto-ui
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 
-/**
- * A control the engine draws disabled rather than hiding, whose label is text a
- * player is meant to read.
- */
 interface Control {
   label: string;
   file: string;
-  /** The rule that paints the control in its normal state. */
   base: string;
-  /** The rule that paints it disabled. */
   disabled: string;
-  /** What sits behind the control, for compositing an opacity multiplier. */
   backdrop: string;
 }
 
@@ -135,8 +113,6 @@ const CONTROLS: Control[] = [
 
 describe('Disabled controls keep a measurable ground/ink pair (#259)', () => {
   it('the composite maths reproduces the 2.77:1 the ticket measured', () => {
-    // Guards the measurement itself: accent ink on accent ground, the whole
-    // button at opacity 0.5 over the page background, is what shipped.
     const ground = composite({ ...parseSolidColor('#d99a2b'), a: 0.5 }, parseSolidColor('#0d0b09'));
     const ink = composite({ ...parseSolidColor('#0d0b09'), a: 0.5 }, parseSolidColor('#0d0b09'));
     expect(contrastRatio(ground, ink)).toBeCloseTo(2.77, 2);
@@ -170,8 +146,7 @@ describe('Disabled controls keep a measurable ground/ink pair (#259)', () => {
       const css = styleOf(control.file);
 
       it('does not dim itself with an opacity multiplier or a filter', () => {
-        // Both rules matter: a multiplier on the base rule reaches the disabled
-        // state through the cascade just as surely as one on the disabled rule.
+        // A multiplier on the base rule reaches the disabled state through the cascade too.
         for (const selector of [control.base, control.disabled]) {
           const decls = ruleBody(css, selector);
           expect(
@@ -218,12 +193,6 @@ describe('Disabled controls keep a measurable ground/ink pair (#259)', () => {
     });
   }
 });
-
-// ---------------------------------------------------------------------------
-// The disabled multi-select checkbox is an indicator, not text: WCAG 2.2 AA puts
-// its floor at 3:1 (SC 1.4.11). It was dimmed by the same multiplier, so it gets
-// the same token pair and the same measurement.
-// ---------------------------------------------------------------------------
 
 describe('Disabled multi-select checkbox (#259)', () => {
   const css = styleOf(resolvePath(__dir, 'components/auto-ui/ActionPanel.vue'));

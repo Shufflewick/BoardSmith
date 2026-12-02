@@ -1,14 +1,4 @@
-/**
- * Vitest setup file for the untracked-file guard (#579, see `guard.mjs` and
- * `global-setup.mjs`).
- *
- * Its `afterAll` is registered before the test file's own hooks, and vitest
- * runs `afterAll` hooks last-registered first, so this one runs after the file
- * has cleaned up after itself, `tempTree`'s removal included. Whatever new
- * untracked, unignored file is still in the checkout then is reported with
- * this test file's path. It never fails the file itself: files run in
- * parallel, so the file that saw a stray first is a lead, not proof.
- */
+// Registered before the file's own hooks, so this afterAll runs last; it reports a stray, never fails the file.
 import { afterAll, inject } from 'vitest';
 import { appendFileSync } from 'node:fs';
 import { newStrays } from './guard.mjs';

@@ -1,18 +1,3 @@
-/**
- * A client's `initialArgs` are picks, and are checked as picks (#658).
- *
- * A selection step that starts a pending action may carry `initialArgs`: the
- * picks the client made before the one it is sending (the UI collects picks
- * locally and routes a held follow-up's picks to the server). The session used to copy them into the pending action unchecked
- * and jump straight to the named pick, so a client could leave out an earlier
- * required pick, or send a value the game never offered, and the later picks'
- * choices and the action's `execute` saw that.
- *
- * Each earlier pick is now made exactly as a player's own step makes it, in
- * order. A held follow-up's published args are the engine's, not the
- * client's: they bind first, and a pick they answer is not taken from the
- * client.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, Action, actionStep, type GameOptions } from '../engine/index.js';
 import { GameRunner } from '../runtime/index.js';
@@ -37,7 +22,6 @@ interface Purchase {
 class ShopGame extends Game<ShopGame, Player> {
   shelf!: Shelf;
   bin!: Shelf;
-  /** What each completed purchase ran with. */
   purchases: Purchase[] = [];
 
   constructor(options: GameOptions) {
@@ -53,7 +37,6 @@ class ShopGame extends Game<ShopGame, Player> {
         .chooseFrom('color', { choices: ['red', 'blue'] })
         .chooseElement('gem', { elementClass: Gem, filter: (gem) => gem.name !== 'Coal' })
         .chooseFrom('wrap', { choices: ['paper'], optional: true })
-        // Blue pays silver; anything else gold. A missing color must never get here.
         .chooseFrom('pay', { choices: (ctx) => (ctx.args.color === 'blue' ? ['silver'] : ['gold']) })
         .execute((args) => {
           this.purchases.push({
@@ -143,7 +126,6 @@ describe('initialArgs are checked as picks (#658)', () => {
   it('accepts the earlier picks the UI sends, its own pick included, and skips an absent optional one', async () => {
     const { manager, game, gemId } = shop();
 
-    // The UI sends every pick it has collected, the one it is sending among them.
     const step = await manager.processSelectionStep(1, 'pay', 'silver', 'buy', {
       color: 'blue',
       gem: gemId('Opal'),
@@ -158,9 +140,6 @@ describe('initialArgs are checked as picks (#658)', () => {
     const { runner, manager, game, gemId } = shop();
     expect(runner.performAction('polish', 1, {}).success).toBe(true);
 
-    // The follow-up answered `gem` and `note`; the client's value for `gem` is
-    // not read, and the later pick's choices see the engine's `note`. (A
-    // client sending `note`, which no pick declares, is refused: #662.)
     const step = await manager.processSelectionStep(1, 'finish', 'engine-gloss', 'finishGem', {
       gem: gemId('Opal'),
     });

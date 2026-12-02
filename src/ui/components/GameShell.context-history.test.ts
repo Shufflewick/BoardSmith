@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE GAME CONTEXT GATES ITS TURN SIGNALS DURING TIME TRAVEL, LIKE THE BOARD'S PROPS (#520).
- *
- * While the debug panel shows history, the board is handed `isMyTurn` and
- * `availableActions` gated off (`../board-props.shells.test.ts`).
- * The context published the LIVE ones beside the historical `gameView`, so a
- * child of the board that read the context offered controls the action
- * controller would refuse, and had no `isViewingHistory` to tell it why.
- *
- * Asserted on the REAL GameShell: the debug panel's own `time-travel` event
- * enters history, and a registered board reads the context back.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick, type PropType } from 'vue';
 import { usePlayContext, type PlayContext } from '../composables/useGameContext.js';
@@ -22,10 +10,8 @@ import {
   mountTableWithDebugPanel,
 } from './GameShell.platform-mount.test-helper.js';
 
-/** The board's context and props, as last rendered, for comparing with what the Action Panel is handed. */
 let boardSaw: { context: PlayContext; isMyTurn: boolean; availableActions: string[] } | null = null;
 
-/** A board that draws the three turn signals from the context, the way a child component reads them. */
 const ContextBoard = defineComponent({
   name: 'ContextBoard',
   props: {
@@ -86,12 +72,6 @@ describe('GameShell game context during time travel (#520)', () => {
 });
 
 describe('the context, the board and the Action Panel read ONE gated value (#520 review)', () => {
-  /**
-   * The gating used to be written twice: once for the context in useTableSeat
-   * and again as template expressions for the board, PlayShell and the Action
-   * Panel. Equal values are not enough to keep two definitions from drifting,
-   * so this asserts the same array INSTANCE reaches all of them.
-   */
   function expectOneValue(wrapper: Awaited<ReturnType<typeof mountWithDebugPanel>>['wrapper']) {
     if (!boardSaw) throw new Error('the board never rendered');
     const panel = wrapper.findComponent(ActionPanel);

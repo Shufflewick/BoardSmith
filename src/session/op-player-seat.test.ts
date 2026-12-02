@@ -5,10 +5,6 @@ import { stubExecuteOp } from './op-result.test-helper.js';
 import { SnapshotSessionHost, type SeatOp } from './snapshot-session-host.js';
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 
-// #738: the host keeps a seat's half-made picks under the seat it was called
-// for, so an op that names a different `player` would act as one seat with
-// another seat's picks. Every op that names a player must name the caller.
-
 class PassGame extends Game<PassGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -40,7 +36,6 @@ async function startedHost() {
 }
 
 
-// A seat's pending state after the first pick of a two-pick action.
 const HALF_MADE = { actionName: 'two', playerPosition: 2, collectedArgs: { first: 'a' }, currentSelectionIndex: 1 };
 
 describe('#738: an op naming another seat is refused', () => {
@@ -74,7 +69,6 @@ describe('#738: an op naming another seat is refused', () => {
   });
 });
 
-// #950: hint, heatmapToggle and convertSeatToBot name their seat as `seat`, not `player`.
 describe('#950: an op naming another seat as `seat` is refused', () => {
   const opsAsSeat1: SeatOp[] = [
     { type: 'hint', seat: 1 },
@@ -94,7 +88,6 @@ describe('#950: an op naming another seat as `seat` is refused', () => {
   });
 });
 
-// #1100, #1102: only the host itself sends these: it calls executeOp directly, never handleOp.
 describe('#1100, #1102: a host-only op sent through handleOp is refused', () => {
   it('refuses start, restoreEarlier, reoffer and botSuggest from a seat, without running them or changing the game', async () => {
     const { host, executed } = await startedHost();
@@ -104,7 +97,7 @@ describe('#1100, #1102: a host-only op sent through handleOp is refused', () => 
     await host.settled();
     executed.length = 0;
     const now = host.snapshot;
-    // #1109: handleOp's type refuses each of these too; the run-time refusal is for untrusted wire input.
+    // handleOp's type refuses each of these too; the run-time refusal is for untrusted wire input (#1109).
     const results = [
       // @ts-expect-error start is host-only
       ['start', await host.handleOp(1, { type: 'start' })],

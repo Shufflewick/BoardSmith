@@ -1,11 +1,3 @@
-/**
- * A WORLD'S PICKS BIND SUBJECT TYPES TOO (#1640).
- *
- * A world's offer already carries its first-pick lists, so nothing new travels
- * but each row's thing. The type's callbacks are handed the world context, as
- * every other world callback is, and a thing the offer did not hydrate may go
- * unnamed: the panel takes its name from another row that has it.
- */
 import { describe, it, expect } from "vitest";
 import { worldAction, type WorldActionContext } from "./index.js";
 import { subjectType, type GameElement } from "../engine/index.js";
@@ -15,7 +7,6 @@ const COLONIES = subjectType<string, WorldActionContext>({
   name: "Colonies",
   onBoard: true,
   key: (colony) => colony,
-  // Only the open colony's name is resident in this offer.
   label: (colony, ctx) => (colony === "home" ? `Aster at ${ctx.world.now}` : undefined),
 });
 

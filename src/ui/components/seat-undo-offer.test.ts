@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1526: IN A STEP THAT UNDOES PER SEAT, A SEAT'S UNDO CONTROLS FOLLOW ITS OWN
- * ACTIONS ALONE.
- *
- * The state is the seat state the stateless executor sends after real moves,
- * so this holds the road from the step's `seatUndo: true` to the Action Panel's
- * Undo button and the menu's "Undo last action": seat 2's controls stay as
- * they are while seat 1 acts and undoes, and seat 1's follow its own actions.
- */
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 

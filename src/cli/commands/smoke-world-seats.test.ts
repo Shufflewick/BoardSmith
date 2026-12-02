@@ -1,20 +1,10 @@
-/**
- * The in-browser smoke check (#453), run for real: the seats a walk plays (#471, #472, #474, #562).
- * smoke-walk.test-helper.ts says how each walk runs. The check's tests are split across the
- * smoke*.test.ts files so they run side by side (#1319).
- */
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
 import { ALONE_REASON, gladeSpec, gladeWorld } from './smoke-fixtures.test-helper.js';
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
 
-/**
- * The world `boardsmith init --world` scaffolds, with a board that reads a table's whole game
- * context with `useGameContext()` (#453). A world's shell never provides a table's `gameState`,
- * `dueSeats`, `timeTravelDiff`, `platformRequest` or `turnDeadline`, so the board throws the moment it
- * renders in a real world, though a unit test that mounts it with a hand-built context passes.
- */
+// A world's shell never provides table-only keys like gameState, so this board throws once it renders in a world.
 const TABLE_KEY_WORLD_BOARD = `<script setup lang="ts">
 import { useGameContext } from 'boardsmith/ui';
 
@@ -67,13 +57,10 @@ describe('boardsmith smoke', () => {
       expect(outcome.passed).toBe(true);
       expect(steps).toContain('smoke: seat 4 joins the world in a browser of its own');
       expect(steps.some((line) => /: acting as seat 4$/.test(line))).toBe(true);
-      // Seat 4 arrives, which only it is then offered, and follows seat 1 from there, so the two stroll on together.
       expect(steps[steps.findIndex((line) => line.endsWith(': acting as seat 4')) + 1]).toMatch(/: taking "arrive"$/);
       expect(steps.some((line) => line.endsWith(': taking "look", as seat 1 did'))).toBe(true);
       expect(steps.some((line) => line.endsWith(': taking "stroll", as seat 1 did'))).toBe(true);
       expect(steps.some((line) => /: entering "seat [14]" for "greet", from `inputs`$/.test(line))).toBe(true);
-      // "greet" was put off while neither had looked, and taken again as soon as a look showed the
-      // other seat there, before the walk strolled on.
       const taking = steps.filter((line) => /: taking "[a-z]+"$/.test(line)).map((line) => line.replace(/^smoke step \d+: /, ''));
       const looked = taking.indexOf('taking "look"');
       expect(looked).toBeGreaterThan(taking.indexOf('taking "greet"'));
@@ -90,7 +77,6 @@ describe('boardsmith smoke', () => {
 
     expect(outcome.summary).not.toContain('refused each of');
     expect(outcome.passed).toBe(true);
-    // Each seat's first greeting starts at the list's first value, never where the other seat's refusals left it.
     const firsts = new Map<string, string>();
     let seat = '1';
     for (const line of steps) {
@@ -104,7 +90,6 @@ describe('boardsmith smoke', () => {
   it('#1659: a seat after the first takes what only it is offered before the board controls its board keeps offering', async () => {
     const { outcome, steps } = await smokeOf(true, { ...gladeWorld({ watching: true }), 'tests/browser/smoke.spec.ts': gladeSpec({ seats: '[1, 4]', steps: 12 }) });
 
-    // 12 steps is too few to take everything offered, so the walk does not pass; its summary still says how it went.
     expect(steps[steps.findIndex((line) => line.endsWith(': acting as seat 4')) + 1], outcome.summary).toMatch(/: taking "arrive"$/);
   });
 

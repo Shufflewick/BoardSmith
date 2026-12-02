@@ -1,14 +1,3 @@
-/**
- * #167: A WORLD RUNS ON A LAPTOP, DRIVEN THROUGH THE SAME LIBRARY THE PLATFORM
- * DRIVES.
- *
- * Every fact below is one of the ticket's own acceptance sentences, asserted
- * against the real `LocalWorldHost` over a real `LocalWorldStore` on a real
- * SQLite file. Nothing here is faked: the same `createWorld`, the same
- * `settleDeclaration`, the same `planSchedules`, the same refusals. What IS
- * injected is the clock, because a test that waited ten real minutes to see a
- * tick is the exact problem the "fire due events now" control exists to solve.
- */
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 
 import { createRequire } from 'node:module';
@@ -42,8 +31,6 @@ import { vaultBundle } from '../../testing/test-world.test-helper.js';
 import { worldElementIds } from '../../engine/element/element-ids.js';
 import { leaveNothing } from '../../world/departure.test-helper.js';
 
-/** Run SQL against a world store behind its back, for a state the store
- *  itself never writes. */
 function execOnStore(path: string, ...statements: string[]): void {
   const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as {
     DatabaseSync: new (file: string) => { exec(sql: string): void; close(): void };
@@ -56,14 +43,7 @@ function execOnStore(path: string, ...statements: string[]): void {
   }
 }
 
-/**
- * THE SAME STORE, AS LAYOUT 7 LEFT IT (#482).
- *
- * Layout 8 added the world's element id key and changed nothing else, so a
- * store without it, stamped 7, is layout 7 exactly -- a world whose ids are its
- * bare creation counter. Reached through SQLite directly, because the store
- * only ever writes the layout it is on.
- */
+// Written through SQLite directly, because the store only ever writes its current layout.
 function rewindStoreToLayout7(path: string): void {
   execOnStore(
     path,
@@ -72,16 +52,9 @@ function rewindStoreToLayout7(path: string): void {
   );
 }
 
-/**
- * A STAMP LOWERED BEHIND THE STORE'S BACK (#540). The store has no door that
- * writes a stamp on its own, so a host defect that lost one is reproduced
- * through SQLite directly.
- */
 function lowerAllocationStamp(path: string, nextElementId: number): void {
   execOnStore(path, `UPDATE meta SET value = '${nextElementId}' WHERE key = 'nextElementId'`);
 }
-
-// ── A world bundle, in the shape a real one exports ─────────────────────────
 
 class Hearth extends Space<Village> {
   logs = 0;
@@ -96,12 +69,6 @@ class Village extends Game<Village, Player> {
 }
 
 const HEARTH = 'hearth';
-
-// ── The village's verbs, as ACTIONS (#169) ──────────────────────────────────
-//
-// The bundle hands `world.actions` to `createWorld`, which registers them on
-// the game it builds -- so they are declared once here rather than rebuilt per
-// call, and the game class registers none of them itself.
 
 const chop = worldAction<Village>('chop')
   .prompt('Cut a log')
@@ -125,7 +92,6 @@ const bank = worldAction<Village>('bank')
     ctx.world.emit(HEARTH, { banked: true });
   });
 
-/** SEATLESS: the clock's own, and no player may issue it (#120). */
 const burn = worldClockAction<Village>('burn')
   .prompt('The fire takes what was banked')
   .needs(() => [HEARTH])
@@ -135,18 +101,8 @@ const burn = worldClockAction<Village>('burn')
     ctx.world.emit(HEARTH, { burned: hearth.burns });
   });
 
-/**
- * WHAT THE HOST STAMPED ON THE LAST DISPATCH (ShufflewickPub #383).
- *
- * `world.activity` is only readable from inside a handler, so the two verbs
- * below copy it out here. A module-level box rather than an emitted payload
- * because the clock's road narrates to nobody in particular and the assertion
- * is about the stamp, not about the log.
- */
 let seenActivity: unknown = 'never ran';
 
-/** A seat looking at its own idleness -- the road a "you expire in N days"
- *  prompt travels. */
 const look = worldAction<Village>('look')
   .prompt('Check how long you have been away')
   .needs(() => [HEARTH])
@@ -154,7 +110,6 @@ const look = worldAction<Village>('look')
     seenActivity = ctx.world.activity;
   });
 
-/** A seat's command the world REFUSES, which must not count as activity. */
 const overreach = worldAction<Village>('overreach')
   .prompt('Ask for something the world will not give')
   .needs(() => [HEARTH])
@@ -162,34 +117,25 @@ const overreach = worldAction<Village>('overreach')
     throw new PlayerFacingError('The village has nothing for you.');
   });
 
-/** What both arming verbs do, written once: WHO arms the timer is the whole
- *  difference between them, and a copy per verb would hide that. */
 const arms = (key: string, action: string, delayMs: number) => (_args: unknown, ctx: any) => {
   ctx.world.schedule({ delayMs, key, action, args: {} });
 };
 
-/** A seat arming its own deadline: the event's OWNER is the acting seat, which
- *  is what makes `reap` a recheck rather than a stranger's alarm. */
 const armReap = worldAction<Village>('arm-reap')
   .prompt('Arm the reaper against yourself')
   .needs(() => [HEARTH])
   .execute(arms('reap', 'reap', 600_000));
 
-/** A seat asking the WORLD to set the alarm, so the alarm the reaper answers to
- *  is owned by the world and not by the seat that started the chain. */
 const armSow = worldAction<Village>('arm-sow')
   .prompt('Ask the world to set its own alarm')
   .needs(() => [HEARTH])
   .execute(arms('sow', 'sow', 300_000));
 
-/** The CLOCK arming the clock: an event scheduled from inside a seatless
- *  handler is owned by the world, not by any player. */
 const sow = worldClockAction<Village>('sow')
   .prompt('The world sets its own alarm')
   .needs(() => [HEARTH])
   .execute(arms('reap', 'reap', 600_000));
 
-/** The irreversible deadline, rechecking the watermark as it fires. */
 const reap = worldClockAction<Village>('reap')
   .prompt('Take the empire of whoever stopped playing')
   .needs(() => [HEARTH])
@@ -197,13 +143,6 @@ const reap = worldClockAction<Village>('reap')
     seenActivity = ctx.world.activity;
   });
 
-/**
- * A verb that CREATES, which is the road #224 was about.
- *
- * `chop` mutates an attribute and mints nothing. Every case below was built out
- * of verbs like it, which is why no test grew a partition, checkpointed, and
- * rebuilt the runner -- the one sequence that proved the stamp was being lost.
- */
 const stack = worldAction<Village>('stack')
   .prompt('Stack the logs where they fell')
   .needs(() => [HEARTH])
@@ -215,8 +154,6 @@ const stack = worldAction<Village>('stack')
 
 const VILLAGE_ACTIONS: readonly ActionDefinition[] = [chop, bank, burn, stack, leaveNothing];
 
-/** The #383 verbs are their own bundle: adding them to the village would change
- *  what every other case here sees this world answer to. */
 const ACTIVITY_ACTIONS: readonly ActionDefinition[] = [
   chop,
   look,
@@ -249,14 +186,6 @@ function bundle(overrides: Record<string, unknown> = {}) {
   } as ConstructorParameters<typeof LocalWorldHost>[0]['definition'];
 }
 
-/**
- * A clock nothing waits on.
- *
- * `now` is a number this test moves, and `arm` records the request rather than
- * setting a timer -- so "fires on its due time" is asserted by advancing the
- * clock and firing what was armed, which is the same code path a real
- * `setTimeout` takes and none of the wall time.
- */
 function testClock(): WorldHostClock & { advance(ms: number): void; fireArmed(): void; armedDelay: number | null } {
   let now = 1_000_000;
   let armed: { delayMs: number; fire: () => void } | null = null;
@@ -283,20 +212,12 @@ function testClock(): WorldHostClock & { advance(ms: number): void; fireArmed():
   };
 }
 
-/**
- * A FRESH ORDER IDENTITY, one per send (#195).
- *
- * Every player command carries one, and two presses of the same button are two
- * orders -- so a test that sends twice and expects two effects mints twice,
- * exactly as the page does. The cases that are ABOUT a repeat name their own id.
- */
 let orderCounter = 0;
 function nextOrder(): { id: string; at: number } {
   orderCounter += 1;
   return { id: `order-${orderCounter}`, at: 0 };
 }
 
-/** The `stack` verb, sent once as a page sends it. */
 function stackOrder(requestId: string): WorldDevRequest {
   return { type: 'action', order: nextOrder(), requestId, action: 'stack', args: {} };
 }
@@ -316,8 +237,6 @@ function openHost(options: {
   host: LocalWorldHost;
   store: LocalWorldStore;
   sent: Sent[];
-  /** A socket going away the way `dev-world.ts` reports one: shut at once,
-   *  and the host told. Answers the host's departure, still queued. */
   drop: (clientId: string) => Promise<void>;
 } {
   const budgets = options.budgets ?? worldBudgets();
@@ -342,11 +261,6 @@ function openHost(options: {
   return { host, store, sent, drop };
 }
 
-/**
- * A launched world with one client attached, which is the state every case
- * below starts from. Written once because it is the same three lines each time
- * and a divergence between two of them is a difference nothing would report.
- */
 async function attached(options: Parameters<typeof openHost>[0], clientId = 'c1') {
   const opened = openHost(options);
   await opened.host.start();
@@ -354,14 +268,6 @@ async function attached(options: Parameters<typeof openHost>[0], clientId = 'c1'
   return opened;
 }
 
-/**
- * A LAUNCHED, PLAYED WORLD, CLOSED AGAIN.
- *
- * The starting state of every upgrade case below: stored bytes in the hearth,
- * a queued event on the clock and a seated player -- all three of which an
- * upgrade has to leave standing. `verbs` says what was played, because a case
- * about partitions wants a log cut and one about timers wants one banked.
- */
 async function aPlayedVillage(
   worldDefinition: WorldDefinition = worldBlock(),
   verbs: readonly string[] = ['chop', 'bank'],
@@ -379,13 +285,10 @@ async function aPlayedVillage(
   await opened.host.close();
 }
 
-/** The world as it is ON DISK, read by a store nobody has been playing
- *  through -- which is the only honest way to ask what an upgrade wrote. */
 function onDisk(): LocalWorldStore {
   return openWorldStore(worldStorePath(dir), worldBudgets());
 }
 
-/** The last frame of a type this client was sent. */
 function last(sent: Sent[], clientId: string, type: string): Record<string, unknown> | undefined {
   return [...sent].reverse().find((s) => s.clientId === clientId && s.message.type === type)?.message;
 }
@@ -404,9 +307,6 @@ describe('#167: genesis runs once, into the local store', () => {
     expect(await first.store.read(HEARTH)).toBeDefined();
     await first.host.close();
 
-    // A SECOND HOST OVER THE SAME STORE RE-RUNS NOTHING. Genesis is what a
-    // world starts as; running it twice would build a second hearth over the
-    // one the players have been using.
     const second = openHost({ dir });
     await second.host.start();
     await second.host.handleMessage('c1', { type: 'hello' });
@@ -461,23 +361,14 @@ describe('#167: an action is dispatched through its ordered declaration, then ru
 
     expect(last(sent, 'c1', 'world_response')).toMatchObject({ requestId: 'r1', ok: true });
     expect(JSON.stringify(last(sent, 'c1', 'world_state')?.view)).toContain('"logs":1');
-    // NARRATION IS NOT STATE: the routed event arrives on its own frame.
     const narration = last(sent, 'c1', 'world_events');
     expect(JSON.stringify(narration?.events)).toContain('"chopped":1');
-    // AND THE SENTENCE SURVIVES THE HOST (#186). It used to re-map every event
-    // to `{ scope, payload }` on the way to the wire, so the shell's log --
-    // which filters on `text` -- was empty in every world there has ever been.
     expect((narration?.events as unknown[])[0]).toMatchObject({ text: 'Seat 1 cut a log.' });
     await host.close();
   });
 
   it('offers only the actions a player may issue', async () => {
-    // `burn` is the clock's own, so it is not on the frame: a client that was
-    // never offered it cannot send it by accident, and the submit path refuses
-    // it besides -- filtering alone would leave the rule enforceable only by
-    // the client, which is not a place a rule can live.
     const { host, sent } = await attached({ dir });
-    // ON ITS OWN FRAME, BEHIND THE VIEW (#244).
     const offers = last(sent, 'c1', 'world_offers')?.actions as Array<{ name: string }>;
     expect(offers.map((o) => o.name)).toEqual(['bank', 'chop', 'stack']);
     await host.close();
@@ -509,8 +400,6 @@ describe('#167: a seat switcher, so one person can play several seats', () => {
     await host.handleMessage('c1', { type: 'attach', seat: 3 });
     expect(last(sent, 'c1', 'world_state')?.seat).toBe(3);
 
-    // The ROSTER is durable, and both seats are in it: a seat is where a
-    // player's holdings are, so taking a second one never gives back the first.
     const roster = store.seats().map((s) => s.seat);
     expect(roster).toEqual([1, 3]);
     await host.close();
@@ -554,11 +443,6 @@ describe('#167: presence is the seats this host has open', () => {
   });
 });
 
-/**
- * A WORLD THAT WRITES DOWN EVERY PRESENCE TRANSITION IT IS TOLD, as
- * `arrive:<seat>` or `depart:<seat>`. `greet` and `farewell` are the two hooks a
- * case may name in its declaration.
- */
 function presenceWorld(presence: WorldDefinition['presence']) {
   const told: string[] = [];
   const transition = (name: string) =>
@@ -577,12 +461,7 @@ function presenceWorld(presence: WorldDefinition['presence']) {
   return { told, definition };
 }
 
-/**
- * THE DEPARTURE TIMERS, UNDER THE TEST'S HAND. A departure waits out a real
- * grace (a minute by default, #338), so the cases below fake `setTimeout` and
- * move it forward rather than waiting. Nothing else is faked: the world's own
- * clock is `testClock`, and `setImmediate` still turns.
- */
+// Departures wait a real grace (#338), so only setTimeout is faked; setImmediate still turns.
 function fakeDepartureTimers(): void {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -592,8 +471,6 @@ function fakeDepartureTimers(): void {
   });
 }
 
-/** Moves the departure timers `ms` forward (the default grace unless told
- *  otherwise), then waits for what they queued behind the world lock. */
 async function afterDepartureTimers(
   host: LocalWorldHost,
   ms: number = WORLD_PRESENCE_DEFAULT_GRACE_MS,
@@ -602,8 +479,6 @@ async function afterDepartureTimers(
   await host.settled();
 }
 
-/** Seat 1, the only seat the world was told arrived, departs exactly one
- *  default grace from now: not a millisecond sooner. */
 async function expectSeat1DepartsAfterTheGrace(host: LocalWorldHost, told: readonly string[]): Promise<void> {
   await afterDepartureTimers(host, WORLD_PRESENCE_DEFAULT_GRACE_MS - 1);
   expect(told).toEqual(['arrive:1']);
@@ -611,15 +486,6 @@ async function expectSeat1DepartsAfterTheGrace(host: LocalWorldHost, told: reado
   expect(told).toEqual(['arrive:1', 'depart:1']);
 }
 
-/**
- * #331: AN ARRIVAL IS A SEAT GOING FROM NO OPEN SOCKET TO ONE.
- *
- * The platform's rule, which this host must match so an author's `onArrive`
- * runs as often here as it does in production (ShufflewickPub
- * `games/src/world-presence-policy.ts`): the world is told a seat arrived only
- * when the seat had no other socket, a return within the departure grace is a
- * flap nobody is told about, and per seat arrivals and departures alternate.
- */
 describe('#331: an arrival is a seat going from no open socket to one', () => {
   fakeDepartureTimers();
 
@@ -672,9 +538,7 @@ describe('#331: an arrival is a seat going from no open socket to one', () => {
     const { told, definition } = presenceWorld({ onArrive: 'greet', onDepart: 'farewell' });
     const { host, drop } = await attached({ dir, definition });
 
-    // The return is queued as the grace runs out: the departure's timer may
-    // fire before or after the return is seated, and neither order may tell
-    // the world the seat left while a page holds it.
+    // The departure timer may fire before or after the return is seated; neither may report a departure.
     await drop('c1');
     await vi.advanceTimersByTimeAsync(WORLD_PRESENCE_DEFAULT_GRACE_MS - 1);
     const returning = host.handleMessage('c2', { type: 'hello' });
@@ -717,14 +581,6 @@ describe('#331: an arrival is a seat going from no open socket to one', () => {
   });
 });
 
-/**
- * #338: THE DEPARTURE GRACE IS THE PLATFORM'S, DEFAULT AND BOUNDS.
- *
- * With no declared grace this host used 0, so a page reload was a departure
- * and a new arrival locally and a flap in production. example-rts declares
- * `presence: { onArrive: 'settle' }` with no grace, and re-ran `settle` on
- * every reload in dev and never on the platform.
- */
 describe('#338: the departure grace is the platform grace', () => {
   fakeDepartureTimers();
 
@@ -742,7 +598,6 @@ describe('#338: the departure grace is the platform grace', () => {
     const clock = testClock();
     const { host, drop } = await attached({ dir, definition, clock });
 
-    // A reload: the socket closes and a new one says hello a moment later.
     await drop('c1');
     clock.advance(1_000);
     await host.handleMessage('c2', { type: 'hello' });
@@ -765,27 +620,9 @@ describe('#338: the departure grace is the platform grace', () => {
   );
 });
 
-/**
- * #339: WHAT THE WORLD WAS TOLD OUTLIVES THE HOST THAT TOLD IT.
- *
- * A rule edit closes this host and opens a new one over the same store, and
- * restarting `boardsmith dev` does the same. The record of which seats the
- * world believes present is kept in that store, as the platform keeps it in
- * its Durable Object (ShufflewickPub `games/src/world-presence-ledger.ts`),
- * so a page that comes back is not announced again. Seats that do not come
- * back are reconciled at start the way the platform reconciles at a wake: the
- * grace is measured from the start, because nobody can say how long they have
- * been gone.
- */
 describe('#339: the told-present record is kept in the world store', () => {
   fakeDepartureTimers();
 
-  /**
-   * A world with a page on seat 1, closed and opened again on the same store
-   * and clock: a rule reload, or `boardsmith dev` restarted. `meanwhile` runs
-   * against the first host before it closes. Answers the second host, started
-   * and with no page open yet.
-   */
   async function acrossARestart(
     presence: WorldDefinition['presence'],
     meanwhile: (first: ReturnType<typeof openHost>, clock: ReturnType<typeof testClock>) => Promise<void> = async () => {},
@@ -842,9 +679,6 @@ describe('#339: the told-present record is kept in the world store', () => {
   });
 
   it('an arrive-only world counts an absence nobody saw end from the start, and keeps one it saw begin', async () => {
-    // Seat 1 was open when the host closed: its absence is measured from the
-    // restart. Seat 2 had already gone, and its own instant is kept, because it
-    // is older and truer than the restart.
     const { told, clock, host } = await acrossARestart({ onArrive: 'greet' }, async (first, firstClock) => {
       await first.host.handleMessage('c2', { type: 'hello' });
       await first.drop('c2');
@@ -859,11 +693,6 @@ describe('#339: the told-present record is kept in the world store', () => {
   });
 });
 
-/**
- * A WORLD THAT DECLARES A JOIN-TIME REFERRAL VERB (#1583). `welcome` lays a log
- * on the hearth, so a view shows whether it ran, and writes down
- * `join:<seat>:<inviterSeat>`; `greet` writes down `arrive:<seat>`.
- */
 function joinWorld(presence?: WorldDefinition['presence']) {
   const told: string[] = [];
   const welcome = worldClockAction<Village>('welcome')
@@ -889,13 +718,6 @@ function joinWorld(presence?: WorldDefinition['presence']) {
   return { told, definition };
 }
 
-/**
- * #1583: `boardsmith dev` HAS NO INVITATIONS, SO A JOIN NAMES NO INVITER.
- *
- * It runs `referral.onJoin` when it assigns a seat, with `inviterSeat: null`,
- * once per assignment and before that seat's first view, so a game's join path
- * runs locally as it does on the platform.
- */
 describe('#1583: referral.onJoin runs once when a seat is assigned', () => {
   it('runs with no inviter, before the seat is sent its first view', async () => {
     const { told, definition } = joinWorld();
@@ -942,23 +764,7 @@ describe('#1583: referral.onJoin runs once when a seat is assigned', () => {
   });
 });
 
-/**
- * #284: A SOCKET THAT DIED ABRUPTLY COSTS THE SEATS THAT REMAIN NOTHING.
- *
- * The reported wedge: driver processes killed mid-command left a dev host whose
- * port answered and whose commands never settled. What it was doing was work
- * for the dead. Every message ends in a push that enumerates the offers of
- * every attached seat, one after another, and on a real world one walk runs to
- * seconds -- and the host kept walking the killed seats until their queued
- * departure finally reached the world lock, never looking up in between, so
- * not even a close could be noticed until the whole push was over.
- *
- * `warm` is offered to every seat, and its condition writes down which seat's
- * offers were being walked. That list is the cost this ticket is about.
- */
 describe('#284: an abruptly closed connection is not worked for', () => {
-  /** `onWalk`, when given, runs inside each seat's walk, after it is counted:
-   *  the place a case stands to make something happen mid-push. */
   function counting(onWalk?: (seat: number) => void) {
     const walked: number[] = [];
     const warm = worldAction<Village>('warm')
@@ -983,8 +789,6 @@ describe('#284: an abruptly closed connection is not worked for', () => {
     walked.length = 0;
     const before = sent.length;
 
-    // c1's command is received first and c2's socket dies while it is still
-    // queued: the order a killed driver produces against a busy host.
     const acting = host.handleMessage('c1', {
       type: 'action',
       order: nextOrder(),
@@ -998,7 +802,6 @@ describe('#284: an abruptly closed connection is not worked for', () => {
     expect(last(sent, 'c1', 'world_response')).toMatchObject({ requestId: 'r1', ok: true });
     expect(walked).not.toContain(2);
     expect(sent.slice(before).filter((frame) => frame.clientId === 'c2')).toEqual([]);
-    // The very first frame c1 is sent after the close already says who is here.
     const firstState = sent.slice(before).find(
       (frame) => frame.clientId === 'c1' && frame.message.type === 'world_state',
     );
@@ -1007,14 +810,7 @@ describe('#284: an abruptly closed connection is not worked for', () => {
   });
 
   it('notices a close that arrives while an earlier seat is being walked', async () => {
-    // THE KILL LANDS MID-PUSH. A close is an I/O callback, so it can never run
-    // inside a walk; it runs on a later turn of the event loop. It is modelled
-    // as a turn queued from inside seat 1's own walk, which is queued before
-    // any turn the host takes afterwards, so it has run by the time seat 2's
-    // turn comes -- on every run, however fast the walks are. A host that never
-    // yields between seats reaches seat 3 before that turn, and walks it.
-    // (#286: this case used to poll from a zero-delay interval, whose timer
-    // cannot fire again for a millisecond, longer than a whole three-seat push.)
+    // A close is an I/O callback, so it is modelled as a turn queued from inside seat 1's walk.
     let killed = false;
     let armed = false;
     let drop: (clientId: string) => Promise<void> = async () => {};
@@ -1032,7 +828,6 @@ describe('#284: an abruptly closed connection is not worked for', () => {
     await host.handleMessage('c3', { type: 'hello' });
     walked.length = 0;
 
-    // A push walks in seat order, and this one starts with seat 1.
     armed = true;
     await host.handleMessage('c1', {
       type: 'action',
@@ -1058,8 +853,6 @@ describe('#284: an abruptly closed connection is not worked for', () => {
     const leaving = drop('c2');
     await Promise.all([greeting, leaving]);
 
-    // THE ROSTER IS DURABLE, so a chair granted to a page that was already
-    // gone is a chair held by nobody forever.
     expect(store.seats().map((row) => row.seat)).toEqual([1]);
     expect(walked).not.toContain(2);
     expect(sent.filter((frame) => frame.clientId === 'c2')).toEqual([]);
@@ -1070,10 +863,6 @@ describe('#284: an abruptly closed connection is not worked for', () => {
     const { host, sent, drop } = await attached({ dir });
     await host.handleMessage('c2', { type: 'hello' });
 
-    // RECEIVED IS RECEIVED. The order carries a durable identity (#195), so the
-    // player's next page can ask again and be answered from its receipt; what
-    // must not happen is a command that silently did or did not run depending
-    // on how fast a socket died.
     const acting = host.handleMessage('c2', {
       type: 'action',
       order: { id: 'dying-order', at: 0 },
@@ -1089,22 +878,6 @@ describe('#284: an abruptly closed connection is not worked for', () => {
   });
 });
 
-/**
- * ShufflewickPub #378: THE PANEL RE-ASKS ONE PICK, AND THE HOST ANSWERS.
- *
- * The end-to-end half. A world's offer is enumerated with nothing bound, so a
- * `multiSelect` that reads `args.size` resolved to the unbounded fallback and
- * the browser was handed a cap the game never meant. The wire carries a re-ask
- * now, and this drives it the way a browser does: the same message, the same
- * host, the same answer.
- */
-/**
- * A READ CHANGES NOTHING, which is the same assertion for every read this host
- * answers: a re-asked pick (#378) and a quoted draft (#248) both run over the
- * world and neither may move it. The BYTES are compared rather than a projection,
- * and the dirty set beside them -- a write the store has not been told about yet
- * is still a write.
- */
 async function changesNothing(store: LocalWorldStore, read: () => Promise<void>): Promise<void> {
   const before = JSON.stringify(await store.read(HEARTH));
   await read();
@@ -1129,8 +902,6 @@ describe('#378: one pick, re-asked with the args bound so far', () => {
   it('answers the cap the chosen size decides, which the offer could not know', async () => {
     const { host, sent } = await attached({ dir, definition: stacking() });
 
-    // WHAT THE OFFER SAID with nothing bound: the pick's static prompt and no
-    // bound at all, since its function bound reads the size (#1350).
     const offered = (last(sent, 'c1', 'world_offers')!.actions as WorldActionOffer[])
       .find((offer) => offer.name === 'stack')!
       .selections.find((pick) => pick.name === 'logs')!;
@@ -1216,19 +987,7 @@ describe('#378: one pick, re-asked with the args bound so far', () => {
   });
 });
 
-/**
- * #248: THE HOST PRICES A DRAFT, AND CHANGES NOTHING DOING IT.
- *
- * The end-to-end half of the quote road. A world action that charges for a typed
- * number could not tell the player the total before the charge: the offer is
- * enumerated with nothing bound, and nothing else on this wire carries a value
- * the player has typed and not submitted. The `quote` message does, and this
- * drives it the way a browser does -- the same message, the same host, the same
- * answer -- including the one thing that must remain true throughout: the world
- * is exactly where it was.
- */
 describe('#248: the draft in front of the player, priced by the game', () => {
-  /** Logs at five each, with an omitted quantity meaning one. */
   const buy = worldAction<Village>('buy')
     .prompt('Buy logs')
     .needs(() => [HEARTH])
@@ -1245,7 +1004,6 @@ describe('#248: the draft in front of the player, priced by the game', () => {
 
   const buying = () => bundle({ world: worldBlock({ actions: [...VILLAGE_ACTIONS, buy] }) });
 
-  /** Ask what a draft costs, the way a browser does. */
   const priceOf = (
     host: { handleMessage: (client: string, message: WorldDevRequest) => Promise<void> },
     args: Record<string, unknown>,
@@ -1327,8 +1085,6 @@ describe('#248: the draft in front of the player, priced by the game', () => {
 });
 
 describe('#167: scheduled events fire on their due time', () => {
-  /** A world with one log banked on a slow burn: the state both cases below
-   *  start from, and the one thing they differ about is what happens next. */
   async function banked() {
     const clock = testClock();
     const opened = await attached({ dir, clock });
@@ -1342,8 +1098,6 @@ describe('#167: scheduled events fire on their due time', () => {
     return { ...opened, clock };
   }
 
-  /** The ten-minute burn is on the armed timer, and firing that timer -- not
-   *  "fire due events now" -- is what runs it. */
   async function burnsWhenArmedTimerFires(
     host: LocalWorldHost,
     sent: Sent[],
@@ -1366,9 +1120,6 @@ describe('#167: scheduled events fire on their due time', () => {
   it('"fire due events now" moves the world\'s clock to the due instant instead of waiting', async () => {
     const { host, sent } = await banked();
 
-    // NOT A FABRICATED TICK. The world's clock jumps to the moment the event
-    // was due, so the handler receives its own `due` and the world computes
-    // exactly the state ten real minutes would have produced.
     await host.handleMessage('c1', { type: 'fire_due' });
     expect(JSON.stringify(last(sent, 'c1', 'world_state')?.view)).toContain('"burns":1');
     expect(last(sent, 'c1', 'world_notice')?.message).toContain('600000ms');
@@ -1376,8 +1127,6 @@ describe('#167: scheduled events fire on their due time', () => {
   });
 
   it('arms a timer for the event an ARRIVAL scheduled, with no command after it (#327)', async () => {
-    // The bundle's `onArrive` verb is issued by the clock, not by a seat, so
-    // the re-arm this proves is `clockCommand`'s, not `command`'s.
     const kindle = worldClockAction<Village>('kindle')
       .prompt('A seat arrives and the fire is laid')
       .needs(() => [HEARTH])
@@ -1427,19 +1176,6 @@ describe('#167: scheduled events fire on their due time', () => {
 });
 
 describe("#216: an advanced clock belongs to the world, not to the host that advanced it", () => {
-  /**
-   * A RULE RELOAD REPLACES THE RUNTIME, NOT THE WORLD.
-   *
-   * `dev-world.ts` answers a rules edit by closing this host and opening
-   * another over the same store (#201). Everything durable survives that --
-   * including partitions a fired event settled at a time that has not arrived
-   * yet -- so a second host starting its clock at the wall would issue command
-   * timestamps EARLIER than state already on disk, and a game that checks its
-   * own monotonicity refuses the next order until real time catches up.
-   *
-   * The same sentence covers a cold `boardsmith dev`: reopening a store is
-   * reopening a world, and the two must not disagree about what time it is.
-   */
   async function advanced() {
     const clock = testClock();
     const opened = await attached({ dir, clock });
@@ -1460,8 +1196,6 @@ describe("#216: an advanced clock belongs to the world, not to the host that adv
     const first = await advanced();
     await first.host.close();
 
-    // What `hostOver` does: a new host, the same store, a clock that only ever
-    // knew the wall.
     const second = await attached({ dir, clock: testClock() }, 'c2');
     const status = last(second.sent, 'c2', 'world_status');
     expect(status?.clockSkewMs).toBe(600_000);
@@ -1474,8 +1208,6 @@ describe("#216: an advanced clock belongs to the world, not to the host that adv
     await first.host.close();
 
     const second = await attached({ dir, clock: testClock() }, 'c2');
-    // The order the reproduction was refused on: the next command after the
-    // reload, against state the fired event already settled in the future.
     await second.host.handleMessage('c2', {
       type: 'action',
       order: nextOrder(),
@@ -1499,9 +1231,6 @@ describe('#167: wake from parked really drops residency', () => {
 
     await host.handleMessage('c1', { type: 'wake' });
 
-    // THE POINT OF THE CONTROL. Everything the genesis instance was holding is
-    // gone, and what comes back came out of the store -- which is the path
-    // that finds an `{ __elementId }` that never adopted.
     const notice = last(sent, 'c1', 'world_notice')?.message as string;
     expect(Number(/(\d+) resident partition\(s\) dropped/.exec(notice)?.[1])).toBeGreaterThan(0);
     expect(JSON.stringify(last(sent, 'c1', 'world_state')?.view)).toContain('"logs":1');
@@ -1578,9 +1307,6 @@ describe('#167: the refusals a bundle hits on the platform are hit locally, in t
     expect(answer?.message).toContain(
       `-byte limit one partition may hold. A partition is written as a single storage value`,
     );
-    // AND THE COMMAND IS ROLLED BACK, in the platform's own sentence. A world
-    // that could not be made durable has to give the bytes back: the resident
-    // tree is dropped and the store's durable world is what is left.
     expect(answer?.message).toContain(
       'Command "hoard" ran and was then rolled back, because the world could not be made durable ' +
         '-- nothing it changed survives, and sending it again is safe.',
@@ -1609,8 +1335,7 @@ describe('#167: the refusals a bundle hits on the platform are hit locally, in t
   it('#197: closing twice is closing once, and the second caller waits for the first', async () => {
     const { host } = await attached({ dir });
     await host.handleMessage('c1', { type: 'action', order: nextOrder(), requestId: 'r1', action: 'chop', args: {} });
-    // Ctrl-C through a package script signals the whole process group, so both
-    // handlers run: the second must not reach a finalised statement.
+    // Ctrl-C through a package script signals the whole process group, so close runs twice.
     await Promise.all([host.close(), host.close()]);
     await expect(host.close()).resolves.toBeUndefined();
   });
@@ -1630,14 +1355,6 @@ describe('#167: WorldRefusal is what the host raises, not a bare Error', () => {
   });
 });
 
-/**
- * #195: A PAID ORDER SURVIVES A LOST REPLY.
- *
- * The village's `chop` stands in for every paid order there is: it changes the
- * world exactly once per press, and the hearth's log count is what says how
- * many times the handler actually ran. Every case below is one sentence of the
- * ticket, asserted against the real host over a real store.
- */
 describe('#195: an uncertain order is answered from its receipt, never spent twice', () => {
   const order = (id: string, at = 0) => ({ id, at });
 
@@ -1665,8 +1382,6 @@ describe('#195: an uncertain order is answered from its receipt, never spent twi
     await chop(host, 'r1', 'o1');
     expect(logsIn(sent)).toContain('"logs":1');
 
-    // THE LOST REPLY, AFTER COMMIT. The page never heard the answer and sends
-    // the same order again.
     await chop(host, 'r2', 'o1');
     expect(last(sent, 'c1', 'world_response')).toMatchObject({
       requestId: 'r2',
@@ -1692,8 +1407,6 @@ describe('#195: an uncertain order is answered from its receipt, never spent twi
     await chop(first.host, 'r1', 'o1');
     await first.host.close();
 
-    // A NEW HOST OVER THE SAME STORE: the page reloaded, the socket is new,
-    // and the order it never heard about is sent again.
     const second = await attached({ dir });
     await chop(second.host, 'r1', 'o1');
     expect(last(second.sent, 'c1', 'world_response')).toMatchObject({ ok: true, replayed: true });
@@ -1718,7 +1431,6 @@ describe('#195: an uncertain order is answered from its receipt, never spent twi
     await host.handleMessage('c2', { type: 'hello' });
     await host.handleMessage('c2', { type: 'attach', seat: 2 });
     await chop(host, 'r2', 'o1', 0, 'c2');
-    // Seat 2's order ran, because seat 2 has no receipt under that name.
     expect(last(sent, 'c2', 'world_response')?.replayed).toBeUndefined();
     expect(logsIn(sent, 'c2')).toContain('"logs":2');
     await host.close();
@@ -1753,14 +1465,11 @@ describe('#195: an uncertain order is answered from its receipt, never spent twi
   });
 
   it('says out loud when an order is too old to answer, and changes nothing', async () => {
-    // A page that came back from a long time offline holding an unanswered
-    // order. Its receipt, if it ever had one, has been swept.
     const clock = testClock();
     const budgets = worldBudgets({ receiptRetentionMs: 1_000 });
     const { host, sent } = await attached({ dir, clock, budgets });
     await chop(host, 'r1', 'o1', clock.now());
     clock.advance(60_000);
-    // Any later command moves the floor past the swept window.
     await chop(host, 'r2', 'o2', clock.now());
     const before = logsIn(sent);
 
@@ -1789,10 +1498,7 @@ describe('#195: an uncertain order is answered from its receipt, never spent twi
   });
 
   it('keeps the receipt of an old order that reaches an idle world, so its retry replays (#793)', async () => {
-    // Nothing moved the floor while the world sat idle, so an order minted more
-    // than one window ago still runs; its receipt must survive the floor the
-    // same write moves. The clock moves on every read, as a real one does, so
-    // a receipt and a floor taken from two readings would disagree.
+    // The clock moves on every read, so a receipt and a floor taken from two readings would disagree.
     const base = testClock();
     const clock = { ...base, now: () => (base.advance(1), base.now()) };
     const budgets = worldBudgets({ receiptRetentionMs: 1_000 });
@@ -1823,8 +1529,7 @@ describe('#195: an uncertain order is answered from its receipt, never spent twi
   });
 
   it('runs a fresh order after "fire due events now" jumps the clock past the retention window (#722)', async () => {
-    // The page stamps orders with its own wall clock, so the floor they are
-    // judged against must not include the world's skew.
+    // Pages stamp orders with their own wall clock, so the floor must not include the world's skew.
     const clock = testClock();
     const budgets = worldBudgets({ receiptRetentionMs: 1_000 });
     const { host, sent } = await attached({ dir, clock, budgets });
@@ -1846,16 +1551,6 @@ describe('#195: an uncertain order is answered from its receipt, never spent twi
   });
 });
 
-/**
- * #200: A WORLD ANYBODY IS IN CAN STILL GAIN A FEATURE.
- *
- * `stateVersion` was a veto and nothing else, so a season somebody was playing
- * could never move onto rules that read its state differently -- however
- * plainly the author could say how. These drive the whole of the answer
- * through the REAL host over a REAL store: a world launched under one version,
- * reopened by a bundle that declares the next, with its partitions and its
- * queued events transformed and made durable together.
- */
 describe('#200: a world moving onto rules that read it differently', () => {
   it('records the version genesis wrote under, so a world is never asked to migrate to itself', async () => {
     await aPlayedVillage(worldBlock({ stateVersion: 2 }));
@@ -1871,8 +1566,6 @@ describe('#200: a world moving onto rules that read it differently', () => {
       stateVersion: 1,
       migration: {
         from: 0,
-        // The world gains a second hearth number, and every log already cut
-        // counts as one that was seasoned.
         partition: (element) => {
           (element as unknown as Hearth).burns += 10;
         },
@@ -1884,7 +1577,6 @@ describe('#200: a world moving onto rules that read it differently', () => {
     expect(store.stateVersion()).toBe(1);
     expect(JSON.stringify(await store.read(HEARTH))).toContain('"burns":10');
     expect(store.pendingEvents()[0]?.args).toEqual({ seasoned: true });
-    // AND THE WORLD IS PLAYABLE ON THE NEW RULES, from the migrated bytes.
     await host.handleMessage('c1', {
       type: 'action',
       order: nextOrder(),
@@ -1892,16 +1584,11 @@ describe('#200: a world moving onto rules that read it differently', () => {
       action: 'chop',
       args: {},
     });
-    // Two logs were cut before the migration (`chop` and `bank` each cut one),
-    // so this is the third -- read out of the MIGRATED bytes.
     expect(JSON.stringify(last(sent, 'c1', 'world_state')?.view)).toContain('"logs":3');
     await host.close();
   });
 
   it('answers what it moved, because a migration runs before anybody is in the world', async () => {
-    // Nobody is attached when a world starts, so there is no socket to tell.
-    // `start` answers instead, and the CLI says it in the terminal -- where
-    // the person who published the new rules is standing.
     await aPlayedVillage();
     const migrated = worldBlock({ stateVersion: 1, migration: { from: 0, partition: () => {} } });
     const opened = openHost({ dir, definition: bundle({ world: migrated }) });
@@ -1909,14 +1596,6 @@ describe('#200: a world moving onto rules that read it differently', () => {
     await opened.host.close();
   });
 
-  /**
-   * Start a played village under `world` and expect the start to refuse, with
-   * every byte of the world -- and its recorded version -- exactly as it was.
-   *
-   * One helper because "nothing happened" is the same assertion whichever way
-   * the start refused, and a second copy of it is a second chance for one of
-   * them to stop checking that the world survived.
-   */
   async function refusedStart(world: WorldDefinition, saying: RegExp): Promise<void> {
     const first = onDisk();
     const before = JSON.stringify(await first.read(HEARTH));
@@ -1933,7 +1612,6 @@ describe('#200: a world moving onto rules that read it differently', () => {
   }
 
   it('REFUSES to start over a world it cannot read, leaving every byte alone', async () => {
-    // A bumped version with no migration: the author's veto, still a veto.
     await aPlayedVillage();
     await refusedStart(worldBlock({ stateVersion: 3 }), /declare no migration/);
   });
@@ -1951,8 +1629,6 @@ describe('#200: a world moving onto rules that read it differently', () => {
   });
 
   it('leaves the world untouched when the migration itself throws', async () => {
-    // The author's own hook is the likeliest thing to fail, and a world half
-    // through one is the state this contract exists to make unreachable.
     await aPlayedVillage();
     await refusedStart(
       worldBlock({
@@ -1969,26 +1645,9 @@ describe('#200: a world moving onto rules that read it differently', () => {
   });
 });
 
-/**
- * #218: A WORLD THAT OUTGREW ITS GENESIS.
- *
- * `genesis` runs once, at a world's first instant, and `migration.partition`
- * transforms a root that already exists -- it cannot answer more roots and has
- * nowhere to say what a new one hangs from. So an occupied world could gain a
- * feature (#200) but could never gain a ROOM: twelve empires could not become
- * five hundred, and one shared timeline could not become a region apiece,
- * without resetting everybody's saved colonies.
- *
- * Everything below runs through the real `LocalWorldHost` over a real SQLite
- * store, because the whole claim is about what is durable afterwards.
- */
 describe('#218: adding durable partition roots to a world anybody is in', () => {
-  /** One log banked on a slow burn: stored bytes and a queued event, both of
-   *  which the upgrade has to leave standing. */
   const aBankedVillage = (world?: WorldDefinition) => aPlayedVillage(world, ['bank']);
 
-  /** The upgrade Lacuna needs, in miniature: the hearth stays, and the world
-   *  gains a root per region that genesis never built. */
   function withRegions(overrides: Partial<WorldDefinition> = {}): WorldDefinition {
     return worldBlock({
       stateVersion: 1,
@@ -2011,8 +1670,6 @@ describe('#218: adding durable partition roots to a world anybody is in', () => 
 
     expect(store.stateVersion()).toBe(1);
     expect([...store.partitionNames()].sort()).toEqual([HEARTH, 'region:1', 'region:2']);
-    // THE OLD WORLD SURVIVED IT: the log banked before the upgrade is still
-    // banked, and the timer it armed is still queued.
     expect(JSON.stringify(await store.read(HEARTH))).toContain('"logs":1');
     expect(store.pendingEvents()).toHaveLength(1);
     await host.close();
@@ -2030,9 +1687,6 @@ describe('#218: adding durable partition roots to a world anybody is in', () => 
     const first = await attached({ dir, definition: bundle({ world: withRegions() }) });
     await first.host.close();
 
-    // The same bundle again: the world is already on version 1, so no migration
-    // runs at all -- and a THIRD version whose hook would build the same names
-    // filters them out rather than replacing live partitions.
     const again = openHost({
       dir,
       definition: bundle({ world: withRegions({ stateVersion: 2, migration: {
@@ -2068,7 +1722,6 @@ describe('#218: adding durable partition roots to a world anybody is in', () => 
     await opened.host.close();
 
     const store = onDisk();
-    // THE WORLD IS EXACTLY AS IT WAS, on its old rules, playable.
     expect(store.stateVersion()).toBe(0);
     expect([...store.partitionNames()]).toEqual([HEARTH]);
     expect(JSON.stringify(await store.read(HEARTH))).toContain('"logs":1');
@@ -2096,28 +1749,16 @@ describe('#218: adding durable partition roots to a world anybody is in', () => 
     const store = onDisk();
     expect(store.stateVersion()).toBe(0);
     expect([...store.partitionNames()]).toEqual([HEARTH]);
-    // NOT EVEN THE TRANSFORM LANDED: the migration is all or nothing, and the
-    // hook that threw ran after every partition had been transformed in memory.
     expect(JSON.stringify(await store.read(HEARTH))).toContain('"burns":0');
     store.close();
   });
 
-  /**
-   * The ticket's own question: does widening the world need a second, separate
-   * roster migration? It does not. The roster is the STORE's, not the bundle's;
-   * `maxPlayers` is read from the compiled rules at construction and bounds who
-   * may sit down, so raising it across an upgrade keeps every seated player
-   * where they were and opens the seats above them.
-   */
   it('a wider world keeps its seated players and opens the new seats', async () => {
     await aBankedVillage();
     const wider = withRegions({ maxPlayers: 40 });
     const { host, sent } = await attached({ dir, definition: bundle({ world: wider }) });
 
-    // The player who was seated before the upgrade is still in their seat, and
-    // the bytes they left are still in front of them.
     expect(JSON.stringify(last(sent, 'c1', 'world_state')?.view)).toContain('"logs":1');
-    // AND A SEAT THE OLD WORLD DID NOT HAVE can be taken and can act.
     await host.handleMessage('c2', { type: 'hello' });
     await host.handleMessage('c2', { type: 'attach', seat: 13 });
     await host.handleMessage('c2', {
@@ -2157,14 +1798,6 @@ describe('#218: adding durable partition roots to a world anybody is in', () => 
   });
 });
 
-/**
- * #218: A ROOT BUILT THE FIRST TIME SOMEBODY REACHES FOR IT.
- *
- * The other half. Genesis running once means a 500-seat world had to pay for
- * 500 empires on the day it opened; `world.createPartition` lets a root come
- * into existence when a declaration first names it, and a mistyped name stays
- * the loud refusal it has always been.
- */
 describe('#218: partitions created on first use', () => {
   const holdingOf = (seat: number) => `holding:${seat}`;
 
@@ -2216,8 +1849,6 @@ describe('#218: partitions created on first use', () => {
     });
     await first.host.close();
 
-    // A fresh host over the same store: the root is read back rather than
-    // rebuilt, so the log cut into it is still there and gains a second.
     const again = await attached({ dir, definition: bundle({ world: lazyWorld() }) });
     await again.host.handleMessage('c1', {
       type: 'action',
@@ -2231,7 +1862,6 @@ describe('#218: partitions created on first use', () => {
     await again.host.close();
   });
 
-  /** Every element id inside one stored partition's bytes. */
   function idsIn(json: unknown): number[] {
     if (typeof json !== 'object' || json === null) return [];
     const node = json as { id?: unknown; children?: unknown[] };
@@ -2239,28 +1869,6 @@ describe('#218: partitions created on first use', () => {
     return [...here, ...(node.children ?? []).flatMap((child) => idsIn(child))];
   }
 
-  /**
-   * ShufflewickPub #377: A COLD HOST MINTS OUTSIDE EVERY STORED ROOT.
-   *
-   * The case #218 opened and did not close. A host that builds a root on demand
-   * mints its ids from the game's counter, and a COLD host's counter starts at
-   * the construction floor and is only ever raised by what it happens to adopt.
-   * So the second host to create a root built it on top of the identity of a
-   * root the first host had created and this one had never loaded -- and the
-   * world stayed playable until some later command declared both, at which
-   * point adoption refused and the world was finished.
-   *
-   * The stamp is durable state now: written in the same transaction as the
-   * bytes it was minted for, read back at the next build.
-   */
-  /**
-   * #224: A COMMAND MINTS TOO, SO A CHECKPOINT CARRIES THE STAMP.
-   *
-   * #377 wrote the stamp on three roads and left out the fourth: an ordinary
-   * `create()` inside an action's `execute` advances the same counter. A host
-   * that stored the grown bytes and kept its older number was then refused, on
-   * the next restart, by the very partition it had itself just written.
-   */
   it('restarts on a world an ordinary command grew', async () => {
     const first = await attached({ dir, definition: bundle() });
     await first.host.handleMessage('c1', stackOrder('r1'));
@@ -2268,8 +1876,6 @@ describe('#218: partitions created on first use', () => {
     const grown = first.store.nextElementId()!;
     await first.host.close();
 
-    // The stamp moved with the bytes, so the next host is built ABOVE what its
-    // own store holds rather than below it.
     const second = await attached({ dir, definition: bundle() });
     expect(second.store.nextElementId()).toBe(grown);
     await second.host.handleMessage('c1', stackOrder('r2'));
@@ -2279,15 +1885,10 @@ describe('#218: partitions created on first use', () => {
   });
 
   it('refuses a stamp standing below its own bytes, and leaves it as it found it (#540)', async () => {
-    // No world this host can open was written by the r51-r58 hosts that left
-    // such a stamp behind (#224), so a stale stamp on a current world is a NEW
-    // host defect. Repairing it quietly on the next run would hide that defect;
-    // the world refuses instead, and says it is the host's to report.
     const first = await attached({ dir, definition: bundle() });
     await first.host.handleMessage('c1', stackOrder('r1'));
     await first.host.close();
 
-    // The grown bytes, under a stamp lowered behind the store's back.
     lowerAllocationStamp(worldStorePath(dir), WORLD_PARTITION_ID_FLOOR + 1);
     const damaged = openHost({ dir, definition: bundle() });
     await damaged.host.start();
@@ -2303,7 +1904,6 @@ describe('#218: partitions created on first use', () => {
     expect(response).toMatchObject({ ok: false, code: 'allocation-stale' });
     expect(response.message).toMatch(/host defect/);
     expect(response.message).not.toMatch(/worldIdAllocationOf/);
-    // Nothing rewrote it: the defect is still there to be seen.
     expect(damaged.store.nextElementId()).toBe(WORLD_PARTITION_ID_FLOOR + 1);
     await damaged.host.close();
   });
@@ -2320,8 +1920,6 @@ describe('#218: partitions created on first use', () => {
     const stamp = first.store.nextElementId()!;
     await first.host.close();
 
-    // A COLD host. Seat 2 has no holding, so this build mints one -- and seat
-    // 1's holding is on disk, unloaded, invisible to this host's counter.
     const second = openHost({ dir, definition: bundle({ world: lazyWorld() }) });
     await second.host.start();
     await second.host.handleMessage('c2', { type: 'hello' });
@@ -2336,22 +1934,14 @@ describe('#218: partitions created on first use', () => {
 
     const one = idsIn((await second.store.read(holdingOf(1)))?.json);
     const two = idsIn((await second.store.read(holdingOf(2)))?.json);
-    // MINTED ABOVE THE STORED STAMP, not from whatever this host happened to
-    // adopt -- so the new root cannot land on an id a stored root holds, and
-    // the stamp moves on for the host after this one.
     expect(one.length).toBeGreaterThan(0);
     expect(two.length).toBeGreaterThan(0);
-    // Compared as COUNTER values, read back with the world's own key (#482):
-    // the stamp is a counter value, and an id is its keyed cipher.
     const keyed = worldElementIds(second.store.elementIdKey());
     const twoCursors = two.map((id) => keyed.cursorOf(id));
     expect(Math.min(...twoCursors)).toBeGreaterThanOrEqual(stamp);
     expect(second.store.nextElementId()).toBeGreaterThan(Math.max(...twoCursors));
     expect(two.filter((id) => one.includes(id))).toEqual([]);
 
-    // And the world still runs a command that loads BOTH, which is where the
-    // collision used to surface: seat 1 acting on this same host adopts its
-    // stored holding beside the one just minted.
     await second.host.handleMessage('c1', { type: 'hello' });
     await second.host.handleMessage('c1', {
       type: 'action',
@@ -2380,76 +1970,13 @@ describe('#218: partitions created on first use', () => {
   });
 });
 
-/**
- * #223: A WORLD WRITTEN BEFORE THE CONSTRUCTION-ID FLOOR CAN STILL GROW.
- *
- * #218 parted the id space so a seat count can change without the wider
- * construction minting ids the stored partitions already hold -- and that
- * fixed every world written since, which is not the set of worlds anybody
- * cares about. A world written BEFORE it holds roots at ids like 14, because
- * that is where the old counter happened to be, and those are exactly the
- * worlds with a season in them worth keeping. Widening one still failed on the
- * FIRST adoption, before any migration hook could run -- at a moment no author
- * could have reached.
- *
- * The world under test is built the only honest way: by writing partitions at
- * pre-floor ids directly into the store, which is what the previous SDK left
- * behind. A fixture built through the current one would carry the floor and
- * miss the whole case, which is the mistake #218's own widening test made.
- */
-/**
- * ShufflewickPub #379: A MIGRATION IS ONE TRANSACTION, NOT A WALK IN KEY ORDER.
- *
- * #200 transforms one root at a time and #218 adds new ones afterwards, and
- * neither can express the shape a real occupied upgrade has: an EXISTING root
- * whose new value is derived from ANOTHER existing root. The host hydrated,
- * transformed and serialized each root as it reached it, so a `partition` hook
- * could only see the one it was handed -- and the `create` hook, which runs
- * last, may only answer NEW names, so updating an earlier root from there
- * changed nothing the transaction had already collected.
- *
- * Depending on whatever order `partitionNames()` happened to return is not a
- * migration contract. So every root is resident before ANY callback runs, and
- * nothing is serialized until every one of them has finished: `finalize` is the
- * phase that can read the whole world and write across it.
- *
- * The cases below are the issue's own acceptance regression, over the real
- * `LocalWorldHost` and a real SQLite store, because the whole claim is about
- * what is durable afterwards.
- */
-/**
- * ShufflewickPub #380: A WORLD MAY SAY ITS COMMANDS ARE CHRONOLOGICAL.
- *
- * The default is stated in ShufflewickPub's own PERSISTENT-WORLDS.md and it is
- * deliberate: a frame drains on its way in, spends a BUDGET, and applies the
- * player's command whether or not the queue emptied. Blocking every command on
- * an arbitrarily long catch-up with the world lock held is the failure that
- * budget exists to prevent, and most worlds do not care.
- *
- * A world with a real clock does. At hour T an NPC market event chooses an
- * offer, creates its contract and schedules the NEXT decision -- which cannot
- * declare its partitions until the earlier one has committed, because they are
- * the contract it has not made yet. A player arriving while that chain is
- * overdue overtook it, and the world produced a state no punctual one reaches.
- * Pre-declaring every hypothetical contract is unbounded and wrong; running the
- * chain inside the player's handler reaches roots the handler never declared;
- * refusing forces manual retries.
- *
- * So the world SAYS SO -- `world.ordering: 'chronological'` -- and the host
- * gates the command behind a bounded, yielding catch-up. The player's own
- * arrival instant and order identity are untouched: what changes is what has
- * happened before their handler runs, not when they arrived.
- */
 describe('#380: a chronological world catches up before a player acts', () => {
-  /** Records the order handlers actually ran in, which is the whole claim. */
   let ran: string[] = [];
 
   beforeEach(() => {
     ran = [];
   });
 
-  /** A one-shot chain: each occurrence schedules the next, so the queue can
-   *  only be drained in nominal order and never predeclared. */
   const tick = worldClockAction<Village>('tick')
     .needs(() => [HEARTH])
     .execute((_args, ctx) => {
@@ -2459,14 +1986,12 @@ describe('#380: a chronological world catches up before a player acts', () => {
       if (hearth.burns < 3) ctx.world.schedule({ delayMs: 1_000, action: 'tick', args: {} });
     });
 
-  /** Starts the chain. A player's verb, because only a command may schedule. */
   const arm = worldAction<Village>('arm')
     .needs(() => [HEARTH])
     .execute((_args, ctx) => {
       ctx.world.schedule({ delayMs: 1_000, action: 'tick', args: {} });
     });
 
-  /** The player's verb. It records where in the chain it landed. */
   const arrive = worldAction<Village>('arrive')
     .needs(() => [HEARTH])
     .execute((_args, ctx) => {
@@ -2482,13 +2007,6 @@ describe('#380: a chronological world catches up before a player acts', () => {
     });
   }
 
-  /**
-   * ONE PLAYER'S ACTION, SENT ON `c1`.
-   *
-   * Every message this suite sends is that shape and only the verb, the
-   * request id and -- where the order's identity is the claim -- the order
-   * itself differ. Written once so a case reads as what it varies.
-   */
   async function play(
     opened: Awaited<ReturnType<typeof attached>>,
     action: string,
@@ -2498,13 +2016,6 @@ describe('#380: a chronological world catches up before a player acts', () => {
     await opened.host.handleMessage('c1', { type: 'action', order, requestId, action, args: {} });
   }
 
-  /**
-   * ARMED, AND THREE BEATS BEHIND.
-   *
-   * The starting position of every case below: the chain is armed, the clock
-   * has run past three of its beats without anything draining them, and `ran`
-   * is cleared so what a case asserts is what its own command caused.
-   */
   async function armedAndBehind(
     opened: Awaited<ReturnType<typeof attached>>,
     clock: ReturnType<typeof testClock>,
@@ -2515,8 +2026,6 @@ describe('#380: a chronological world catches up before a player acts', () => {
     ran = [];
   }
 
-  /** That starting position, on a world of this suite's making: the host, its
-   *  clock, and the chain already three beats behind. */
   async function behindOn(
     world: WorldDefinition,
     budgets?: Parameters<typeof attached>[0]['budgets'],
@@ -2532,8 +2041,6 @@ describe('#380: a chronological world catches up before a player acts', () => {
 
     await play(opened, 'arrive', 'r1');
 
-    // Every tick ran, in order, and the player's handler saw the world they
-    // left behind rather than the one they overtook.
     expect(ran).toEqual([
       expect.stringMatching(/^tick@/),
       expect.stringMatching(/^tick@/),
@@ -2544,7 +2051,6 @@ describe('#380: a chronological world catches up before a player acts', () => {
   });
 
   it('leaves an ARRIVAL world exactly as it was: the command overtakes', async () => {
-    // The default, unchanged, and pinned here so the gate is visibly opt-in.
     const { opened } = await behindOn(timedWorld());
 
     await play(opened, 'arrive', 'r1');
@@ -2567,14 +2073,11 @@ describe('#380: a chronological world catches up before a player acts', () => {
 
     await play(opened, 'stamped', 'r1');
 
-    // The catch-up ran at the ticks' OWN dues, all of them earlier than this.
     expect(sawNow).toBe(arrivedAt);
     await opened.host.close();
   });
 
   it('answers a REPLAYED order from its receipt without draining anything', async () => {
-    // An order the world already committed is answered from the receipt, and a
-    // receipt is not a reason to run the clock.
     const world = timedWorld({ ordering: 'chronological' });
     const clock = testClock();
     const opened = await attached({ dir, clock, definition: bundle({ world }) });
@@ -2589,12 +2092,8 @@ describe('#380: a chronological world catches up before a player acts', () => {
     await opened.host.close();
   });
 
-  /** A world whose budget cannot finish the chain it is behind on: one event
-   *  per batch, one batch per command. The chain is three beats long, so the
-   *  first command always stops with work still due. */
   const TOO_SMALL_TO_CATCH_UP = { drainBatch: 1, catchUpRounds: 1 };
 
-  /** A chronological world on that budget, armed and three beats behind. */
   async function behindOnTooSmallABudget(): Promise<{
     opened: Awaited<ReturnType<typeof attached>>;
     order: ReturnType<typeof nextOrder>;
@@ -2607,25 +2106,15 @@ describe('#380: a chronological world catches up before a player acts', () => {
   }
 
   it('REFUSES the command when the catch-up runs out of budget, and changes nothing', async () => {
-    // THE ORDERING IS THE GUARANTEE, NOT THE BUDGET (ShufflewickPub #395).
-    // Applying anyway is what this host used to do, and it made the
-    // declaration a bigger budget: past one budget's worth of due events a
-    // player overtook the rest with nothing anywhere saying so.
     const { opened, order } = await behindOnTooSmallABudget();
 
     await play(opened, 'arrive', 'r1', order);
 
-    // REFUSED BY NAME, with the sentence that tells the player what to do.
     const answer = last(opened.sent, 'c1', 'world_response');
     expect(answer).toMatchObject({ ok: false, code: 'world-catching-up' });
     expect(answer?.message).toMatch(/Send it again/);
-    // The budget bought one beat, and the player's handler did NOT run behind
-    // it -- which is the whole claim.
     expect(ran).toEqual([expect.stringMatching(/^tick@/)]);
-    // THE REST OF THE WORK IS STILL SCHEDULED. Nothing was dropped to answer.
     expect(opened.store.pendingEvents()).toHaveLength(1);
-    // AND NO RECEIPT WAS WRITTEN, which is what makes sending it again right
-    // rather than a gamble.
     expect(opened.store.receipt(devWorldPlayer(1), order.id)).toBeUndefined();
     await opened.host.close();
   });
@@ -2633,8 +2122,6 @@ describe('#380: a chronological world catches up before a player acts', () => {
   it('runs the same order once the world is level, so the refusal costs the player nothing', async () => {
     const { opened, order } = await behindOnTooSmallABudget();
 
-    // Each attempt spends its budget on one more beat; the chain is three
-    // beats long, so the third attempt is the one that finds it level.
     for (const requestId of ['r1', 'r2']) {
       await play(opened, 'arrive', requestId, order);
       expect(last(opened.sent, 'c1', 'world_response')).toMatchObject({
@@ -2645,8 +2132,6 @@ describe('#380: a chronological world catches up before a player acts', () => {
 
     await play(opened, 'arrive', 'r3', order);
 
-    // THE SAME ORDER IDENTITY RUNS, ONCE, IN ORDER -- not replayed from a
-    // receipt a refusal must never have written.
     expect(last(opened.sent, 'c1', 'world_response')).toEqual(
       expect.objectContaining({ ok: true }),
     );
@@ -2657,10 +2142,6 @@ describe('#380: a chronological world catches up before a player acts', () => {
   });
 
   it('REFUSES the command when a due event refuses, and leaves that event queued', async () => {
-    // A refused event stays queued and is said out loud; a catch-up that kept
-    // retrying it would spin forever on a world nobody can move. The command
-    // behind it is refused for the same reason budget exhaustion refuses it --
-    // the world is still behind, and the declaration says not to overtake.
     const doomed = worldClockAction<Village>('doomed')
       .needs(() => [HEARTH])
       .execute(() => {
@@ -2693,18 +2174,13 @@ describe('#380: a chronological world catches up before a player acts', () => {
       code: 'world-catching-up',
     });
     expect(ran).toEqual([]);
-    // The event is still queued, and somebody was told.
     expect(opened.store.pendingEvents()).toHaveLength(1);
     expect(last(opened.sent, 'c1', 'world_notice')?.message).toMatch(/"doomed" refused/);
-    // AND NO RECEIPT, so the player's next attempt is their first spend.
     expect(opened.store.receipt(devWorldPlayer(1), order.id)).toBeUndefined();
     await opened.host.close();
   });
 
   it('REFUSES a bundle whose world.ordering is not one this host runs', () => {
-    // At CONSTRUCTION, which is where every other unusable declaration is
-    // refused: an ordering nobody runs is wrong for every command this world
-    // will ever receive, so it is not a thing to discover on the first one.
     expect(() =>
       openHost({
         dir,
@@ -2717,11 +2193,6 @@ describe('#380: a chronological world catches up before a player acts', () => {
 });
 
 describe('#379: a migration reads across roots, in one atomic step', () => {
-  /**
-   * A world of two rooms whose contents differ, so "read the other one" is a
-   * distinguishable claim. `logs` is the value; `burns` is where a derived one
-   * is written, because it starts at zero everywhere.
-   */
   function twoRooms(order: readonly string[]): WorldDefinition {
     return worldBlock({
       genesis: (game) =>
@@ -2736,11 +2207,6 @@ describe('#379: a migration reads across roots, in one atomic step', () => {
     });
   }
 
-  /**
-   * The upgrade: `north` takes its burn count from what `south` has stored, a
-   * new `tally` root takes the sum of both, and none of it may depend on which
-   * room the store happens to list first.
-   */
   function derivingUpgrade(overrides: Partial<WorldMigration> = {}): WorldDefinition {
     return worldBlock({
       stateVersion: 1,
@@ -2758,9 +2224,7 @@ describe('#379: a migration reads across roots, in one atomic step', () => {
         finalize: (_game, ctx) => {
           const north = ctx.partition('north') as Hearth;
           const south = ctx.partition('south') as Hearth;
-          // AN EXISTING ROOT, DERIVED FROM ANOTHER EXISTING ROOT.
           north.burns = south.logs;
-          // AND A NEW ROOT, derived from both, in the same phase.
           (ctx.partition('tally') as Hearth).logs = north.logs + south.logs;
         },
         ...overrides,
@@ -2768,7 +2232,6 @@ describe('#379: a migration reads across roots, in one atomic step', () => {
     } as Partial<WorldDefinition>);
   }
 
-  /** A launched, unplayed world holding those two rooms in that order. */
   async function aWorldOf(order: readonly string[]): Promise<void> {
     const opened = openHost({ dir, definition: bundle({ world: twoRooms(order) }) });
     await opened.host.start();
@@ -2797,27 +2260,20 @@ describe('#379: a migration reads across roots, in one atomic step', () => {
     await opened.host.start();
     await opened.host.close();
 
-    // south.logs is 2, so north.burns is 2; the tally is 1 + 2.
     expect(await burnsAndTally()).toEqual({ burns: 2, tally: 3 });
   });
 
   it('answers the same whichever order the store lists its roots in', async () => {
-    // The whole point: `partitionNames()` order is a storage accident, and a
-    // migration contract may not be a function of one.
     await aWorldOf(['south', 'north']);
 
     const opened = openHost({ dir, definition: bundle({ world: derivingUpgrade() }) });
     await opened.host.start();
     await opened.host.close();
 
-    // south was created first here, so its logs are 1 and north's are 2.
     expect(await burnsAndTally()).toEqual({ burns: 1, tally: 3 });
   });
 
   it('still runs the per-root hook first, so finalize reads TRANSFORMED bytes', async () => {
-    // The ordering that IS a contract: `partition` normalizes each root, and
-    // `finalize` derives across the results. A finalize that saw pre-transform
-    // values would make the per-root hook useless to it.
     await aWorldOf(['north', 'south']);
 
     const opened = openHost({
@@ -2869,8 +2325,6 @@ describe('#379: a migration reads across roots, in one atomic step', () => {
     try {
       expect(JSON.stringify(await store.read('north'))).toBe(before.north);
       expect(JSON.stringify(await store.read('south'))).toBe(before.south);
-      // NOT EVEN THE NEW ROOT: `create` ran and its element was built, and none
-      // of it is durable, because nothing is written until finalize returns.
       expect([...store.partitionNames()].sort()).toEqual(before.names);
       expect(store.stateVersion()).toBe(before.version);
     } finally {
@@ -2909,21 +2363,9 @@ describe('#379: a migration reads across roots, in one atomic step', () => {
   });
 });
 
-/**
- * ShufflewickPub #383: THE HOST IS THE ONLY THING THAT MAY SAY WHEN A SEAT WAS
- * LAST HERE.
- *
- * `world-store.test.ts` proves the watermark is durable and monotonic; this
- * proves the host puts the right instant in it, hands the right seat's back
- * down, and does neither of those on the roads that are not a player playing.
- * Together they are the whole of the contract a gameplay inactivity deadline
- * is allowed to be built on.
- */
 describe('#383: a seat\'s activity, stamped by the host', () => {
   const OPENED = 1_000_000;
 
-  /** The village, plus the verbs that read the stamp. Its own bundle so the
-   *  rest of this file still sees the world it was written against. */
   function activityBundle() {
     return bundle({ world: worldBlock({ actions: ACTIVITY_ACTIONS }) });
   }
@@ -2954,9 +2396,6 @@ describe('#383: a seat\'s activity, stamped by the host', () => {
   it('measures a seat nobody has seen from when the world started watching, not from 1970', async () => {
     const { host } = await opened();
 
-    // The migration guarantee, end to end: an upgraded world reports its seats
-    // as idle since the upgrade, so the self-destruct does not run on everybody
-    // at once the first time the host wakes with this feature in it.
     expect(await look(host)).toEqual({ seat: 1, at: null, since: OPENED, inactiveSince: OPENED });
     await host.close();
   });
@@ -2969,8 +2408,6 @@ describe('#383: a seat\'s activity, stamped by the host', () => {
     clock.advance(9 * 86_400_000);
     const seen = await look(host);
 
-    // When they were last here, NOT "now" -- a command that reported its own
-    // arrival could never render "you were away nine days".
     expect(seen.at).toBe(OPENED);
     expect(seen.inactiveSince).toBe(OPENED);
     await host.close();
@@ -2982,9 +2419,6 @@ describe('#383: a seat\'s activity, stamped by the host', () => {
 
     await send(host, 'chop');
     clock.advance(5 * 86_400_000);
-    // A refusal is the world saying nothing happened. If it moved the
-    // watermark, any client could hold an empire open forever by sending
-    // garbage on a timer, and the deadline would be unreachable.
     await send(host, 'overreach');
 
     expect((await look(host)).at).toBe(OPENED);
@@ -3008,7 +2442,6 @@ describe('#383: a seat\'s activity, stamped by the host', () => {
     const clock = testClock();
     const { host } = await opened(clock);
 
-    // Seat 1 arms the reaper against itself, then comes back before it fires.
     await send(host, 'arm-reap');
     clock.advance(300_000);
     await send(host, 'chop');
@@ -3017,8 +2450,6 @@ describe('#383: a seat\'s activity, stamped by the host', () => {
     clock.advance(300_001);
     await host.handleMessage('c1', { type: 'fire_due' });
 
-    // The event is charged to the world and is ABOUT seat 1 -- so the handler
-    // sees the player returned, and can re-arm instead of reaping.
     const seen = seenActivity as { seat: number; at: number | null };
     expect(seen.seat).toBe(1);
     expect(seen.at).toBe(cameBack);
@@ -3029,10 +2460,6 @@ describe('#383: a seat\'s activity, stamped by the host', () => {
     const clock = testClock();
     const { host } = await opened(clock);
 
-    // The chain: a seat asks the world to set an alarm, the world's handler
-    // sets it, and THAT event belongs to the world. There is no seat to be
-    // about, and the handler is told so rather than handed a plausible
-    // stranger -- a reaper that defaulted here would reap the wrong empire.
     await send(host, 'arm-sow');
     clock.advance(300_001);
     await host.handleMessage('c1', { type: 'fire_due' });
@@ -3047,9 +2474,6 @@ describe('#383: a seat\'s activity, stamped by the host', () => {
     const clock = testClock();
     const { host } = await opened(clock);
 
-    // A world that was down for a week drains its overdue events at their
-    // NOMINAL due, which is in the past. None of that is activity, and none of
-    // it may move a watermark backwards either.
     await send(host, 'arm-reap');
     clock.advance(20 * 86_400_000);
     await send(host, 'chop');
@@ -3066,8 +2490,6 @@ describe('#383: a seat\'s activity, stamped by the host', () => {
     await send(first.host, 'chop');
     await first.host.close();
 
-    // A new process over the same store, twenty days later. An idleness clock
-    // that restarted with the host would never reach a deadline at all.
     const later = testClock();
     later.advance(20 * 86_400_000);
     const again = await opened(later);
@@ -3082,9 +2504,6 @@ describe('#383: a seat\'s activity, stamped by the host', () => {
 
 describe('#482: a world stored before its ids were keyed', () => {
   it('is refused on open, naming the reset, before anything is written', async () => {
-    // Layout 7's world holds ids that ARE its creation counter. No key reads
-    // them back, so there is no step that carries it across: the author is
-    // told why, and how to start again.
     await aPlayedVillage();
     rewindStoreToLayout7(worldStorePath(dir));
 
@@ -3093,16 +2512,9 @@ describe('#482: a world stored before its ids were keyed', () => {
   });
 });
 
-/**
- * #387: A DEPARTURE IS WORK THE HOST STARTS ITSELF. While an edited rules file
- * rebuilds, `boardsmith dev` holds such work until the world runs the rules it
- * settles on, so a departure whose grace runs out meanwhile waits in the same
- * gate as the world's alarm, and runs once it is let go.
- */
 describe('#387: a departure whose grace runs out is handed to the host', () => {
   fakeDepartureTimers();
 
-  /** Seat 1's page leaves and its grace runs out, with the host's own work held. */
   async function departedWhileHeld() {
     const { told, definition } = presenceWorld({ onArrive: 'greet', onDepart: 'farewell' });
     const waiting: Array<() => void | Promise<void>> = [];
@@ -3130,13 +2542,6 @@ describe('#387: a departure whose grace runs out is handed to the host', () => {
   });
 });
 
-/**
- * #395: THE DEV HOST'S ANSWER TO AN ENDED WORLD, through the socket.
- *
- * `world-ended.test.ts` holds the world itself to the platform's behaviour;
- * this is what a page sees of it: the command refused by code with the
- * platform's sentence, and the completion notice still there after a restart.
- */
 describe('an ended world, as a page sees it (#395)', () => {
   const finish = worldAction<Village>('finish')
     .prompt('End the season')
@@ -3189,13 +2594,10 @@ describe('ShufflewickPub #521: a notice reaches its seat now if it is here, and 
     await host.handleMessage('c1', { type: 'action', order: nextOrder(), requestId: 'r1', action: 'alarm', args: {} });
 
     const frames = sent.slice(before).filter((s) => s.message.type === 'world_events');
-    // Seat 2 is here and hears it at once, on the reserved scope; seat 1 sent
-    // it and is told nothing; seat 3 is not connected at all.
     expect(frames.map((f) => f.clientId)).toEqual(['c2']);
     expect(frames[0]!.message.events).toEqual([
       { scope: 'notice', payload: { from: 1 }, text: 'The alarm sounds.' },
     ]);
-    // And both boxes hold it, durably, whoever was connected.
     expect(store.noticeBox(2).entries.map((entry) => entry.text)).toEqual(['The alarm sounds.']);
     expect(store.noticeBox(3).entries.map((entry) => entry.text)).toEqual(['The alarm sounds.']);
     await host.close();

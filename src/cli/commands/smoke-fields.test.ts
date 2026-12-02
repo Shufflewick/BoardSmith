@@ -1,8 +1,3 @@
-/**
- * The in-browser smoke check (#453), run for real: the values a walk enters in fields, its own and
- * those from a spec's `inputs` (#465 to #470). smoke-walk.test-helper.ts says how each walk runs.
- * The check's tests are split across the smoke*.test.ts files so they run side by side (#1319).
- */
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
 import {
@@ -18,7 +13,6 @@ import {
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
 
-/** Runs the smoke check on the greetings game (#470) made with `game`, with the spec's `inputs` written as `inputs`. */
 function walkGreetings(inputs: string, game: Parameters<typeof greetingsGame>[0] = {}) {
   return smokeOf(false, { ...greetingsGame(game), 'tests/browser/smoke.spec.ts': greetingsSpec(inputs) });
 }
@@ -38,9 +32,7 @@ describe('boardsmith smoke', () => {
         /^The smoke walk, dealt from seed "smoke", found 2 problems: - The panel opened "code" at step 2 of the game dealt from seed "smoke", and pressing its choices changed nothing: .*Digits only\. - The panel offered "code", but the walk never took it in 60 steps\. The errors above, if any, say why\.$/,
       );
       expect(steps).toContain('smoke step 4: entering "1" for "kindle"');
-      // The game refuses one log with its own message, and the walk tries two: the refusal, and
-      // the error toast that says it, are the game working, not a problem. A fire taken starts the
-      // next one from the field's least again (#923).
+      // The game refuses one log; the refusal and its error toast are the game working, not a problem (#923).
       const entered = steps.flatMap((line) => line.match(/entering "(\d+)" for "kindle"$/)?.[1] ?? []);
       expect(entered.slice(0, 3)).toEqual(['1', '2', '1']);
       expect(steps.filter((line) => line.endsWith('taking "code"'))).toHaveLength(1);
@@ -140,8 +132,6 @@ describe('boardsmith smoke', () => {
         /^Served by `boardsmith dev` from a fresh start and dealt from seed "smoke", a seated player took "draw", "greet", "note", "pledge", "wave"/,
       );
       expect(outcome.passed).toBe(true);
-      // What the walk typed, without the step it typed it at. It acts for each seat in turn, so the
-      // other player's name is whichever seat it is not.
       const entered = new Set(steps.map((line) => line.replace(/^smoke step \d+: /, '').replace(/Player [12]/, 'Player N')));
       for (const typed of [
         'entering "Player N" for "greet", from `inputs`',
@@ -186,8 +176,6 @@ describe('boardsmith smoke', () => {
           'tests/browser/smoke.spec.ts gave no text for its field "whom", so the walk cancelled it.',
       );
       expect(outcome.summary).not.toMatch(/"(note|draw)", but the walk never took it/);
-      // An action put off is tried again in turn with the others, not after every move, so however
-      // many are put off the rest of the game keeps its steps.
       const times = (what: RegExp) => steps.filter((line) => what.test(line)).length;
       const putOff = times(/`inputs` gives no value for "whom" of "wave" yet/);
       expect(putOff).toBeGreaterThan(1);

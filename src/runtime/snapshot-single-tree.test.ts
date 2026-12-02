@@ -3,8 +3,6 @@ import { Game, Space, Piece, Player, Action, loop, eachPlayer, actionStep } from
 import { snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
 import { GameRunner, type RunnerCheckpointPolicy } from './runner.js';
 
-// #804: a snapshot carries the element tree exactly once.
-
 class Token extends Piece<BoardGame> {
   label!: string;
 }

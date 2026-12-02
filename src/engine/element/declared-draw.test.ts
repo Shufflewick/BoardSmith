@@ -1,8 +1,3 @@
-/**
- * A draw is something the game declares, never something inferred from an
- * empty winners list (#1625). A solo game the player loses names no winner
- * and is not a draw; `finish('draw')` or an `isDraw()` override is.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../index.js';
 import { GameRunner } from '../../runtime/runner.js';

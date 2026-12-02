@@ -7,7 +7,7 @@ import pkg from '../../package.json';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const entry = (pkg.exports as Record<string, { types?: string }>)['./view-patch']?.types;
-// Built once, at the top of the file, where no test timeout applies: the flags of Nuxt's default tsconfig (#1624).
+// Built at the top of the file, where no test timeout applies; flags match Nuxt's default tsconfig (#1624)
 const consumer = entry === undefined ? undefined : ts.createProgram([path.join(ROOT, entry)], {
   target: ts.ScriptTarget.ES2022,
   lib: ['lib.es2022.d.ts'],
@@ -21,9 +21,6 @@ const consumer = entry === undefined ? undefined : ts.createProgram([path.join(R
   noEmit: true,
 });
 
-// #1616: a push carries what changed in a seat's view, not the whole view.
-
-/** `to`, rebuilt from `from` and the patch between them. */
 function roundTrip(from: unknown, to: unknown): unknown {
   return patchView(from, diffView(from, to));
 }

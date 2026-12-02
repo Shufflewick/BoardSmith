@@ -1,10 +1,3 @@
-/**
- * `checkpointAt` is the ONLY sanctioned reader of an `ActionCheckpointWindow`,
- * and the whole point of it is that the two absences are distinguishable:
- * 'pruned' (dropped by the game's checkpoints.max policy — the author can raise
- * it) versus 'uncaptured' (never taken — a bug, or checkpointing is off).
- * Callers turn those into different, actionable undo errors.
- */
 import { describe, it, expect } from 'vitest';
 import {
   checkpointAt,
@@ -16,7 +9,6 @@ import {
 const entry = (actionIndex: number): ActionCheckpoint =>
   ({ actionIndex } as unknown as ActionCheckpoint);
 
-/** A window retaining checkpoints for action counts 5..8. */
 const window: ActionCheckpointWindow = {
   baseIndex: 5,
   entries: [entry(5), entry(6), entry(7), entry(8)],
@@ -49,9 +41,7 @@ describe('checkpointAt', () => {
   });
 
   it("reports 'uncaptured' — never 'pruned' — for an empty window", () => {
-    // An empty window has no retained range, so nothing was dropped by policy;
-    // calling it 'pruned' would send the author to raise a limit that is not
-    // the problem.
+    // An empty window dropped nothing by policy; 'pruned' would send the author to raise the wrong limit.
     const empty: ActionCheckpointWindow = { baseIndex: 3, entries: [] };
     expect(checkpointAt(empty, 0)).toEqual({ checkpoint: null, absence: 'uncaptured' });
     expect(checkpointAt(empty, 3)).toEqual({ checkpoint: null, absence: 'uncaptured' });
@@ -93,7 +83,6 @@ describe('checkpointCount', () => {
   });
 
   it('counts only what is retained, not the actions the window skipped past', () => {
-    // baseIndex 5 means actions 0..4 were pruned; they must not be counted.
     expect(checkpointCount(window)).toBe(window.entries.length);
   });
 });

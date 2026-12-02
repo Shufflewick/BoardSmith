@@ -20,7 +20,6 @@ describe('splitAnchoredChoices', () => {
     display: 'b3',
     refs: [{ ref: { notation: 'b3' }, role: 'target' }],
   };
-  // id-only ref: highlights on board but is NOT a clickable board selection surface
   const idOnlyChoice: ChoiceWithRefs = {
     value: 'hearts',
     display: 'Hearts',
@@ -73,14 +72,9 @@ describe('splitAnchoredChoices', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// #172 — the panel defers a large anchored element pick to the board
-// ---------------------------------------------------------------------------
-
 describe('shouldDeferElementPickToBoard', () => {
   const anchored = (n: number): EnrichedValidElement[] =>
     Array.from({ length: n }, (_, i) => ({ id: i, display: `c${i}`, refs: [{ role: 'target' as const, ref: { id: i, notation: `n${i}` } }] }));
-  /** A board that marks every element it is asked about as a candidate it offers. */
   const offersAll = () => true;
 
   it('defers an element pick larger than the threshold when every candidate is on the board', () => {
@@ -108,7 +102,6 @@ describe('shouldDeferElementPickToBoard', () => {
     expect(shouldDeferElementPickToBoard('element', [], offersAll, 0)).toBe(false);
   });
 
-  // #1644: a board may show only state, so a ref says nothing about whether the board offers the candidate.
   it('never defers when the board does not offer every candidate', () => {
     const offersAllButOne = (ref: ElementRef) => ref.id !== 7;
     expect(shouldDeferElementPickToBoard('element', anchored(30), offersAllButOne, 24)).toBe(false);
@@ -116,19 +109,13 @@ describe('shouldDeferElementPickToBoard', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// #313 — the same handoff for a large board-anchored chooseFrom
-// ---------------------------------------------------------------------------
-
 describe('shouldDeferChoicePickToBoard', () => {
-  /** N choices, each on its own board space, the way `boardRefs` declares one. */
   const onTheBoard = (n: number): ChoiceWithRefs[] =>
     Array.from({ length: n }, (_, i) => ({
       value: `s${i}`,
       display: `Space ${i}`,
       refs: [{ ref: { notation: `s${i}` }, role: 'target' as const }],
     }));
-  /** A board that marks every element it is asked about as a candidate it offers. */
   const offersAll = () => true;
 
   it('defers a choice pick larger than the threshold when every candidate is a board space', () => {
@@ -144,8 +131,7 @@ describe('shouldDeferChoicePickToBoard', () => {
   });
 
   it('reads the space a move lands on, not the one it starts from', () => {
-    // A Checkers destination names its source square first. Every destination
-    // shares that source, so it is the TARGET that says which space is which.
+    // Every Checkers destination shares its source square, so the target says which space is which.
     const moves: ChoiceWithRefs[] = Array.from({ length: 30 }, (_, i) => ({
       value: { to: `t${i}` },
       display: `t${i}`,
@@ -162,9 +148,6 @@ describe('shouldDeferChoicePickToBoard', () => {
     expect(shouldDeferChoicePickToBoard(mixed, offersAll, 24)).toBe(false);
   });
 
-  // #341: the board picks an element by its id exactly as it picks a space by
-  // its notation, so a pick anchored on pieces is handed over like one on spaces.
-  /** N choices, each on its own board element by id. */
   const onTheirPieces = (n: number): ChoiceWithRefs[] =>
     Array.from({ length: n }, (_, i) => ({
       value: `p${i}`,
@@ -190,8 +173,6 @@ describe('shouldDeferChoicePickToBoard', () => {
   });
 
   it('reads a ref carrying both an id and a notation by its id, as the board does', () => {
-    // The board matches such a ref by id alone, so two candidates on one square
-    // but on different pieces are two different targets.
     const stacked: ChoiceWithRefs[] = Array.from({ length: 30 }, (_, i) => ({
       value: `p${i}`,
       display: `Piece ${i}`,
@@ -221,7 +202,6 @@ describe('shouldDeferChoicePickToBoard', () => {
     expect(shouldDeferChoicePickToBoard([], offersAll, 0)).toBe(false);
   });
 
-  // #1644: the board must offer each candidate's target, not merely be named by it.
   it('never defers when the board does not offer every candidate', () => {
     const offersAllButOne = (ref: ElementRef) => ref.notation !== 's7';
     expect(shouldDeferChoicePickToBoard(onTheBoard(30), offersAllButOne, 24)).toBe(false);
@@ -229,17 +209,6 @@ describe('shouldDeferChoicePickToBoard', () => {
   });
 });
 
-/**
- * #229 reported the hint rendering as `(?-1000 chars)` for a field with a
- * maximum and no minimum -- which is every field declared the way `enterText`
- * is normally declared, because `maxLength` always has a value and `minLength`
- * usually does not. A question mark where a number belongs reads as a bug in
- * the game, and "?-1000" does not say the thing the player needs to know.
- *
- * The fix is one function so the single-line field and the multiline field can
- * never disagree about the sentence, which was the second half of the report:
- * one of them being right would have left the other wrong.
- */
 describe('textLengthHint', () => {
   it('states only the maximum when there is no minimum', () => {
     expect(textLengthHint({ maxLength: 1000 })).toBe('up to 1000 characters');
@@ -254,8 +223,6 @@ describe('textLengthHint', () => {
   });
 
   it('says nothing at all when the field is bounded by neither', () => {
-    // No hint beats an empty pair of brackets. `enterText` always applies a
-    // maximum, so this is the shape of a pick a host hand-built.
     expect(textLengthHint({})).toBeUndefined();
   });
 
@@ -266,28 +233,12 @@ describe('textLengthHint', () => {
   });
 
   it('speaks in whole words, because a screen reader reads it aloud', () => {
-    // The hint is bound to the field through `aria-describedby`, so "chars" was
-    // being read out as an abbreviation to the one player who cannot see the
-    // field it belongs to.
     expect(textLengthHint({ maxLength: 20 })).toContain('characters');
   });
 });
 
-/**
- * #234: THE SAME DEFECT, ON THE PICK TWO LINES ABOVE IT.
- *
- * `enterNumber('waste', { min: 1, integer: true })` rendered `(1-?, integer)`,
- * for the reason `textLengthHint` exists: a range built by interpolating
- * `min ?? '?'` and `max ?? '?'` says nothing when only one end is declared, and
- * a one-sided bound is the common case.
- *
- * Worded for numbers rather than borrowed from the text helper, and carrying
- * the `integer` rule in words, because "integer" is a programmer's noun and the
- * hint is a sentence for a player.
- */
 describe('numberRangeHint', () => {
   it('states only the minimum when there is no maximum', () => {
-    // The exact shape of the report.
     expect(numberRangeHint({ min: 1, integer: true })).toBe('at least 1, whole numbers');
   });
 
@@ -300,8 +251,6 @@ describe('numberRangeHint', () => {
   });
 
   it('states the integer rule on its own when the pick is unbounded', () => {
-    // A rule the field enforces (`step="1"`) and nothing said it. The bounds
-    // are what is absent here, not the rule.
     expect(numberRangeHint({ integer: true })).toBe('whole numbers');
   });
 
@@ -324,8 +273,7 @@ describe('numberRangeHint', () => {
   });
 
   it('reads 0 as a bound, because 0 is a number and not an absent one', () => {
-    // `min ?? '?'` was at least right about this; a truthiness test would not
-    // have been, and this is the pick that would have caught it.
+    // min 0 is falsy, so a truthiness test instead of `??` would break here.
     expect(numberRangeHint({ min: 0, max: 5 })).toBe('0 to 5');
     expect(numberRangeHint({ max: 0 })).toBe('up to 0');
   });

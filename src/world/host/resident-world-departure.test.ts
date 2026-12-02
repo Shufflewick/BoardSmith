@@ -1,9 +1,3 @@
-// A DEPARTED SEAT COMES BACK CLEAN (ShufflewickPub #813).
-//
-// The game's `world.vacate` hook decides what becomes of the holdings; the
-// engine then clears the seat's Player element and frees the chair, in the same
-// dispatch, so a host can neither free a chair the hook has not run for nor
-// hand a newcomer what the last player left on it.
 import { expect, it } from 'vitest';
 
 import { Game, Player, PlayerFacingError, Space, type GameOptions } from '../../engine/index.js';
@@ -33,7 +27,6 @@ const den = (seat: number): string => `den:${seat}`;
 const denOf = (ctx: { world: { partition(name: string): unknown }; player: Wanderer }): Den =>
   ctx.world.partition(den(ctx.player.seat)) as Den;
 
-/** Leaves something of this player on the seat's Player element and in its den. */
 const earn = worldAction<Hall>('earn')
   .needs(({ player }) => [den(player.seat)])
   .execute((_args, ctx) => {
@@ -50,7 +43,6 @@ const lock = worldAction<Hall>('lock')
     denOf(ctx).locked = true;
   });
 
-/** What this seat's holder sees of their own Player and den. */
 const tell = worldAction<Hall>('tell')
   .needs(({ player }) => [den(player.seat)])
   .execute((_args, ctx) => {
@@ -63,7 +55,6 @@ const tell = worldAction<Hall>('tell')
     });
   });
 
-/** THE HOOK. It gives the den back and leaves the Player element alone. */
 const leave = worldAction<Hall>('leave')
   .needs(({ player }) => [den(player.seat)])
   .execute((_args, ctx) => {
@@ -81,7 +72,6 @@ function hallBundle() {
       const roots: Record<string, Den> = {};
       for (const seat of [1, 2]) {
         const room = game.create(Den, `den-${seat}`);
-        // A REFERENCE TO THE CHAIR, which is handed on with it.
         room.player = game.getPlayer(seat);
         roots[den(seat)] = room;
       }
@@ -130,7 +120,6 @@ it('hands the next player a seat with nothing of the departed one on it, though 
   expect(store.seats()).toEqual([]);
   world.seat('player-b', 1);
   expect(await told('player-b')).toEqual(fresh);
-  // The departed player is not in this world any more.
   await expect(send('player-a', 'tell')).rejects.toMatchObject({ code: 'unknown-player' });
   await world.close();
 });

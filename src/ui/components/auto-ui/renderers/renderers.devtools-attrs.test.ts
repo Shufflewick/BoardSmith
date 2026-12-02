@@ -1,18 +1,4 @@
 // @vitest-environment jsdom
-/**
- * DEV-01 parity test — data-bs-el-id + data-element-id emitted by all four AutoUI renderers.
- *
- * Proves that PieceRenderer, SpaceRenderer, DieRenderer, and CardRenderer all emit
- * `data-bs-el-id` (via v-bind="selectableAttrs" → useSelectable.attrs → anchorAttrs)
- * and `data-element-id` (FLIP alias) on their mounted root elements.
- *
- * This test does NOT add inline data-bs-el-* literals to any renderer file —
- * that would break the single-source guard at anchorAttrs.test.ts:174.
- *
- * Mount strategy: a minimal wrapper component calls provideBoardInteraction() in
- * setup so each renderer's tryUseBoardInteraction() inject resolves to a spy-backed
- * mock (same pattern as CardRenderer.a11y.test.ts).
- */
 
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h } from 'vue';
@@ -26,15 +12,8 @@ import SpaceRenderer from './SpaceRenderer.vue';
 import DieRenderer from './DieRenderer.vue';
 import CardRenderer from './CardRenderer.vue';
 
-// ---------------------------------------------------------------------------
-// Minimal mock — mirrors the shape used in CardRenderer.a11y.test.ts.
-// All query methods return defaults so renderers render in a non-selected,
-// non-disabled, selectable state.
-// ---------------------------------------------------------------------------
-
 function makeSelectableMock(): BoardInteraction {
   return {
-    // state fields
     hoveredChoice: null,
     selectedElement: null,
     validElements: [],
@@ -49,7 +28,6 @@ function makeSelectableMock(): BoardInteraction {
     currentAction: null,
     currentPickIndex: 0,
     currentPickName: null,
-    // query methods
     isSelectableElement: (): boolean => true,
     isDisabledElement: (): string | false => false,
     canStartDrag: (): boolean => true,
@@ -61,7 +39,6 @@ function makeSelectableMock(): BoardInteraction {
     isDraggableSelectedElement: (): boolean => false,
     isValidTarget: (): boolean => false,
     isHoveredDropTarget: (): boolean => false,
-    // mutation stubs (no-op)
     triggerElementSelect: () => {},
     selectElement: () => {},
     startDrag: () => true,
@@ -81,10 +58,6 @@ function makeSelectableMock(): BoardInteraction {
   } as unknown as BoardInteraction;
 }
 
-/**
- * Mount a renderer inside a wrapper that provides boardInteraction.
- * Mirrors mountWithInteraction from CardRenderer.a11y.test.ts.
- */
 function mountWithInteraction(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   component: any,
@@ -104,15 +77,7 @@ function mountWithInteraction(
   return mount(Wrapper, mountOptions);
 }
 
-// ---------------------------------------------------------------------------
-// Shared element id used across all renderer cases
-// ---------------------------------------------------------------------------
-
 const ELEMENT_ID = 42;
-
-// ---------------------------------------------------------------------------
-// PieceRenderer
-// ---------------------------------------------------------------------------
 
 describe('PieceRenderer — DEV-01 devtools attrs', () => {
   const element = {
@@ -140,10 +105,6 @@ describe('PieceRenderer — DEV-01 devtools attrs', () => {
     expect(root.getAttribute('data-bs-el-name')).toBe(element.name);
   });
 });
-
-// ---------------------------------------------------------------------------
-// SpaceRenderer
-// ---------------------------------------------------------------------------
 
 describe('SpaceRenderer — DEV-01 devtools attrs', () => {
   const element = {
@@ -174,12 +135,7 @@ describe('SpaceRenderer — DEV-01 devtools attrs', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// DieRenderer
-// ---------------------------------------------------------------------------
-// Die3D is stubbed to avoid WebGL/canvas dependencies that fail in jsdom.
-// The stub does not affect data attribute emission — those come from
-// DieRenderer's own root element via v-bind="selectableAttrs".
+// Die3D is stubbed because its WebGL and canvas needs fail in jsdom.
 
 const DIE_STUB_OPTIONS = {
   global: { stubs: { Die3D: { template: '<div class="stub-die3d"></div>' } } },
@@ -218,10 +174,6 @@ describe('DieRenderer — DEV-01 devtools attrs', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// CardRenderer
-// ---------------------------------------------------------------------------
-
 describe('CardRenderer — DEV-01 devtools attrs', () => {
   const element = {
     id: ELEMENT_ID,
@@ -242,7 +194,6 @@ describe('CardRenderer — DEV-01 devtools attrs', () => {
     expect(root.getAttribute('data-element-id')).not.toBeNull();
   });
 
-  // A card is identified like every other element, so its name is not passed off as a notation (#1052).
   it('root has no data-bs-el-notation when the card has no notation', () => {
     const wrapper = mountWithInteraction(CardRenderer, { element }, makeSelectableMock());
     const root = wrapper.find('.card-container').element;

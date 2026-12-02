@@ -1,22 +1,3 @@
-/**
- * #385: THE STATE RETURNED TO THE ACTING SEAT AGREES WITH THE NEXT BROADCAST ON
- * `canUndo`.
- *
- * `canUndo` comes from `decideUndo` (#373), which asks whether the checkpoint
- * window still holds the turn start. That window is settled when the op's
- * checkpoint is recorded. A state built before that point reads the window one
- * step stale, so with a small `checkpoints.max` it offered an undo the next
- * broadcast withdrew and the server refused.
- *
- * Each case plays a prefix of one script (single-step actions and a two-pick
- * action, a pick at a time) from a fresh session, then requires, at every step:
- * the state returned to the acting seat (where the path returns one) and the
- * next broadcast agree on `canUndo`, and the undo the seat is then offered
- * succeeds (and one it is not offered is refused). The executor is driven
- * through `createHeadlessSession`, and the public stateless `PickHandler`
- * directly (the path whose returned state went stale; since #813 it returns
- * none, so only its broadcast and undo are compared).
- */
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -35,7 +16,6 @@ import { createHeadlessSession } from '../../testing/headless-session.js';
 import type { PlayerGameState } from '../types.js';
 import { succeeded } from '../op-result.test-helper.js';
 
-/** One seat, one frame: `move` in one step, `pair` in two picks. */
 class PickGame extends Game<PickGame, Player> {
   moves = 0;
   pairs: Array<[string, string]> = [];
@@ -79,15 +59,11 @@ function pickDefinition(max: number): GameDefinitionLike {
   };
 }
 
-/** One op of the script: a whole single-step action, or one pick of `pair`. */
 type Step =
   | { kind: 'action'; actionName: 'move' }
   | { kind: 'pick'; selectionName: 'first' | 'second'; value: string };
 
-/**
- * A pick-completed action first, so under `max: 1` the stale window still held
- * the turn start; under `max: 3` the second `pair` is the one it goes stale on.
- */
+// Pick-completed action first: max 1 held the turn start when stale; max 3 goes stale on the second pair
 const SCRIPT: Step[] = [
   { kind: 'pick', selectionName: 'first', value: 'a' },
   { kind: 'pick', selectionName: 'second', value: 'c' },
@@ -97,15 +73,12 @@ const SCRIPT: Step[] = [
   { kind: 'action', actionName: 'move' },
 ];
 
-/** What one step shows the acting seat, and what the undo then does. */
 interface Observed {
-  /** The state returned to the acting seat; absent where the path returns none (#813). */
   returned?: boolean;
   broadcast: boolean;
   undoSucceeded: boolean;
 }
 
-/** A seat's `canUndo`, which every state a seat is sent must carry. */
 function canUndoOf(state: PlayerGameState | undefined): boolean {
   expect(typeof state?.canUndo, 'the state carries canUndo').toBe('boolean');
   return state?.canUndo === true;
@@ -133,11 +106,6 @@ async function observeStateless(max: number, upTo: number): Promise<Observed> {
   return { returned: canUndoOf(returned), broadcast: canUndoOf(broadcast), undoSucceeded: undo.success };
 }
 
-/**
- * `PickHandler`, the public stateless pick API (#385's stale path): the state
- * the executor broadcasts once the op is settled, and the undo `executeOp` then
- * takes from the snapshot that op produced. It returns no state of its own (#813).
- */
 async function observePickHandler(max: number, upTo: number): Promise<Observed> {
   const def = pickDefinition(max);
   const runner = new GameRunner<PickGame>({

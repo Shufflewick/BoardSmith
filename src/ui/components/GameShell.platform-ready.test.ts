@@ -1,21 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A TABLE'S SHELL ANNOUNCES ITSELF TO ITS HOST (ShufflewickPub #486).
- *
- * `WorldShell` has always said hello on mount -- `useWorldHost.start()` posts
- * `world_ready` -- and that one message is the whole reason a world's host can
- * tell "the surface loaded and never started" from "the surface is running and
- * the player has not moved". A table's shell said nothing at boot, so its host
- * had no way to be honest about the same failure: a bundle whose script threw
- * and a bundle drawing a quiet board look identical from the other side of a
- * cross-origin frame, and a host that guessed from a timeout alone would
- * accuse every healthy table in the catalogue.
- *
- * So the shell now posts `game_ready` when hosted, and it is the table twin of
- * `world_ready` in name, shape and timing. What the host does with it is the
- * host's business; what this file holds is that the shell sends it, exactly
- * once, and only when there is a host to send it to.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { nextTick } from 'vue';
 import {
@@ -58,8 +41,6 @@ describe('GameShell platform boot announcement (#486)', () => {
     const spy = vi.spyOn(window, 'postMessage').mockImplementation((m) => {
       posted.push(m);
     });
-    // `window.parent === window` here: `enterIframe` was not called, so the
-    // shell has no host at all.
     const wrapper = mountShell();
     await nextTick();
 

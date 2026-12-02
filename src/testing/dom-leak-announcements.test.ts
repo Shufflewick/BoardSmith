@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `assertNoHiddenInfoLeak` CHECKS WHAT A BOARD ANNOUNCES (#1470).
- *
- * `renderAsSeat` draws the seat's live regions beside the board (#1468), so a
- * screen reader speaks every announcement to the seat. An announcement naming a
- * card the seat may not see is a leak, even when the board's markup is clean.
- * Spoken sentences are full of counts, seat numbers and ordinary words, so only
- * a whole-word mention of a marker of three or more characters, that the seat is
- * not shown anywhere in its own view, counts.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, onMounted } from 'vue';
 import { Card } from '../engine/index.js';
@@ -19,7 +9,6 @@ import type { TestGame } from './test-game.js';
 
 await preloadSeatRenderer();
 
-/** A board with clean markup that makes the given announcements, in order, once mounted. */
 function announcingBoard(...messages: Array<{ text: string; assertive?: boolean }>) {
   return defineComponent({
     name: 'AnnouncingBoard',
@@ -33,7 +22,6 @@ function announcingBoard(...messages: Array<{ text: string; assertive?: boolean 
   });
 }
 
-/** Sets the rank of `seat`'s secret card. */
 function setRank(tg: TestGame<SecretHandGame>, seat: number, rank: string): void {
   (tg.game.first(Card, `${seat}-secret-card`) as Card & { rank: string }).rank = rank;
 }

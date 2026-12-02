@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * useSelectable — A11Y-01 keyboard operability composable
- *
- * Tests cover:
- *   - Element mode: Enter/Space calls triggerElementSelect once; click calls it once
- *   - Element mode: no-op when disabled or not selectable; no-op when boardInteraction is null
- *   - Element mode: attrs reactive (role, tabindex, aria-disabled)
- *   - Grid mode: ArrowRight/Left/Down/Up/Home/End move currentIdx by row and column
- *   - Grid mode: ArrowLeft/Right clamp at boundaries
- *   - Grid mode: Enter/Space activates current cell via triggerElementSelect
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { computed, defineComponent, h, nextTick, ref } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -20,18 +9,12 @@ function makeKeyEvent(key: string, shiftKey = false): KeyboardEvent {
   return new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
 }
 
-// The REAL substrate with the one call under test spied: useSelectable now also
-// asks it what a candidate is called, so a partial stand-in would be asserting
-// against a shape the shell no longer has (docs/TEST-FIXTURES.md).
+// The real substrate, not a stand-in: useSelectable also asks it what a candidate is called.
 function makeMockInteraction(): BoardInteraction {
   const bi = createBoardInteraction();
   bi.triggerElementSelect = vi.fn();
   return bi;
 }
-
-// ---------------------------------------------------------------------------
-// useSelectable — element mode
-// ---------------------------------------------------------------------------
 
 describe('useSelectable (element mode)', () => {
   afterEach(() => {
@@ -170,11 +153,6 @@ describe('useSelectable (element mode)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// useSelectableGrid — grid mode
-// ---------------------------------------------------------------------------
-
-// Cell ids laid out row by row, 3 to a row.
 const rowMajor3 = (c: { id: number }) => ({ row: Math.floor(c.id / 3), col: c.id % 3 });
 
 describe('useSelectableGrid (grid mode)', () => {
@@ -182,7 +160,6 @@ describe('useSelectableGrid (grid mode)', () => {
     vi.clearAllMocks();
   });
 
-  // 3×3 grid (9 cells, 3 cols): indices 0-8
   function makeGrid3x3() {
     const cells = Array.from({ length: 9 }, (_, i) => ({ id: i }));
     return {
@@ -261,7 +238,7 @@ describe('useSelectableGrid (grid mode)', () => {
       bi as BoardInteraction,
       () => {},
     );
-    focusCell(4); // row 1, col 1 → row start = 4 - (4%3) = 4-1 = 3
+    focusCell(4);
     handleGridKeydown(makeKeyEvent('Home'));
     expect(currentIdx.value).toBe(3);
   });
@@ -276,7 +253,7 @@ describe('useSelectableGrid (grid mode)', () => {
       bi as BoardInteraction,
       () => {},
     );
-    focusCell(4); // row 1, col 1 → row end = 4 - (4%3) + 3 - 1 = 3+3-1 = 5
+    focusCell(4);
     handleGridKeydown(makeKeyEvent('End'));
     expect(currentIdx.value).toBe(5);
   });
@@ -314,9 +291,7 @@ describe('useSelectableGrid (grid mode)', () => {
   });
 
   it('unhandled keys (including Enter/Space) do not move currentIdx and do not activate (IN-01)', () => {
-    // Enter/Space activation is handled by the renderer, not this composable.
-    // GridBoardRenderer and HexBoardRenderer both intercept Enter/Space before
-    // delegating to _composableKeydown, so this branch is intentionally absent.
+    // The grid renderers handle Enter/Space before delegating here, so this composable ignores them.
     const bi = makeMockInteraction();
     const { cellsRef, position } = makeGrid3x3();
     const { currentIdx, handleGridKeydown } = useSelectableGrid(
@@ -335,15 +310,6 @@ describe('useSelectableGrid (grid mode)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// useSelectableGrid — candidate awareness (#172)
-//
-// When the panel yields to the board for a large choice, the board is the ONLY
-// path into that choice. A roving cursor parked on cell 0 of a 121-cell board
-// leaves a keyboard player arrowing blind, so the cursor must land on a real
-// candidate.
-// ---------------------------------------------------------------------------
-
 describe('useSelectableGrid candidate awareness', () => {
   function makeCandidateGrid(candidateIds: number[]) {
     const cells = Array.from({ length: 9 }, (_, i) => ({ id: i }));
@@ -357,12 +323,9 @@ describe('useSelectableGrid candidate awareness', () => {
   }
 
   it('starts the cursor on the first candidate when a pick is already in progress', () => {
-    // A board can mount mid-pick (a followUp, a reconnect, a time-travel jump).
-    // That cursor is just as stranded as one that never moved.
     expect(candidateGrid([4, 7]).currentIdx.value).toBe(4);
   });
 
-  /** A 3x3 grid wired to a candidate predicate, with the ids list left mutable. */
   function candidateGrid(candidateIds: number[]) {
     const { cellsRef, position, ids, isCandidate } = makeCandidateGrid(candidateIds);
     return {
@@ -429,7 +392,6 @@ describe('useSelectableGrid candidate awareness', () => {
 });
 
 describe('useSelectableGrid cell registration as the grid changes (#860)', () => {
-  /** A keyed grid rendered the way the renderers do: each cell's :ref registers it. */
   function mountGrid(initial: number[]) {
     const ids = ref(initial);
     let grid!: ReturnType<typeof useSelectableGrid<number>>;
@@ -449,7 +411,6 @@ describe('useSelectableGrid cell registration as the grid changes (#860)', () =>
       },
     });
     const wrapper = mount(Grid, { attachTo: document.body });
-    /** Focus a live cell by id, then report where the cursor went. */
     const focusOn = (id: number) => {
       wrapper.find(`[data-id="${id}"]`).element.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
       return grid.currentIdx.value;

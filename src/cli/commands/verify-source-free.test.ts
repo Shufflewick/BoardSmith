@@ -19,7 +19,6 @@ import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/**/*.{ts,tsx}', '!/dist/**', '!**/*.test.ts']);
 
-/** The Verified Against block a chunk verified under `scope` would carry. */
 const renderScope = (scope: Awaited<ReturnType<typeof computeVerificationScope>>): string =>
   renderVerifiedAgainst({
     scope: scope.scope,
@@ -32,21 +31,9 @@ const renderScope = (scope: Awaited<ReturnType<typeof computeVerificationScope>>
     unresolved: [],
   });
 
-/**
- * Decision 7 (179-CONTEXT.md): "A test must FAIL when a pipeline step exists with no
- * unchecked-class mapping." This is this phase's version of the trap Phase 178 hit seven times
- * (178-PROOF.md §10) — an assertion whose falsifiability is claimed but never demonstrated. The
- * coverage test below was demonstrated live during 179-01's execution: `## Step 10: Anything` was
- * temporarily appended to `verify-game.md`, the failure was observed and recorded verbatim in
- * 179-01-SUMMARY.md, then reverted. This comment documents the exact edit for a future reader who
- * wants to reproduce that demonstration themselves — do not skip it, run it.
- */
-
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const VERIFY_GAME_MD = skillMarkdown('bs/verify-game.md');
 
-/** Parses every `## Step N: <title>` heading out of `verify-game.md`, at test time — never a
- * hand-copied list, so this test observes the real file, not a snapshot of it. */
 function parseStepHeadings(text: string): Array<{ step: number; title: string }> {
   const headings: Array<{ step: number; title: string }> = [];
   const re = /^## Step (\d+): (.+)$/gm;
@@ -127,7 +114,7 @@ describe('decision 7 — VERIFY_PIPELINE_STEPS coverage of the real pipeline', (
   );
 
   it('VERIFY_PIPELINE_STEPS is declared in exactly one file under src/ (single-definition guard)', () => {
-    // src/, as named: the repo root holds Vite's transient config bundles, which another run deletes mid-walk.
+    // src/ only: the repo root holds Vite's transient config bundles, which another run deletes mid-walk.
     const srcDir = join(__dirname, '../..');
     const matches: string[] = [];
     const walk = (dir: string): void => {
@@ -180,7 +167,6 @@ describe('computeSourceFreeReport', () => {
         transcribed: '2026-08-01',
       }),
     );
-    // Archived file deliberately never written.
 
     const report = await computeSourceFreeReport(project);
     expect(report.sourceFree).toBe(true);
@@ -307,11 +293,6 @@ describe('computeSourceFreeReport', () => {
   });
 });
 
-/**
- * Task 1 (179-02): `verifySourceFreeCheckCommand` — the one read-only CLI surface. It renders
- * `computeSourceFreeReport`'s result; it computes nothing itself. Exit code stays 0 unconditionally
- * (a reduced pass is a successful pass), never conditioned on `sourceFree`.
- */
 describe('verifySourceFreeCheckCommand', () => {
   let dir: string;
 
@@ -335,7 +316,6 @@ describe('verifySourceFreeCheckCommand', () => {
         transcribed: '2026-08-01',
       }),
     );
-    // Archived file deliberately never written -> source-missing -> source-free.
     return project;
   }
 
@@ -462,12 +442,6 @@ describe('verifySourceFreeCheckCommand', () => {
   });
 });
 
-/**
- * Task 2 (179-02): PROV-02's provenance claim, asserted through the REAL `renderVerifiedAgainst`
- * output on a real fixture — not a hand-built expectation of what the durable block should
- * contain. This is 179-CONTEXT.md decision 8: the reduced scope must be recorded in BOTH the run
- * report AND the durable provenance block, and the two must never disagree (T-179-05).
- */
 describe('PROV-02 data flow — source-free project', () => {
   let dir: string;
 
@@ -491,7 +465,6 @@ describe('PROV-02 data flow — source-free project', () => {
         transcribed: '2026-08-01',
       }),
     );
-    // Archived file deliberately never written, and no root candidate either.
 
     const scope = await computeVerificationScope(project);
     expect(scope.scope).toBe('code-conformance-only');
@@ -511,9 +484,6 @@ describe('PROV-02 data flow — source-free project', () => {
     const project = join(dir, 'game-pre-provenance');
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
     await fs.mkdir(rulebookDir, { recursive: true });
-    // one-two-punch's / seven's real pre-Phase-170 shape: an Edition: line, no Source:, no
-    // Source hash: line at all — reproduced directly, matching chunk-provenance.test.ts's own
-    // fixture rather than forking a second copy of it.
     await fs.writeFile(
       join(rulebookDir, 'INDEX.md'),
       [

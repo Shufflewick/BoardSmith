@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * ZoomPreviewOverlay renders whatever `useZoomPreview` put in its state. It has
- * three mutually exclusive modes — a cloned element, die data, and card data —
- * and picking the wrong one shows the player the wrong thing entirely.
- * `useZoomPreview.test.ts` covers the state machine that feeds this.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import ZoomPreviewOverlay from './ZoomPreviewOverlay.vue';
@@ -24,7 +18,6 @@ const state = (overrides: Partial<PreviewState> = {}): PreviewState => ({
   ...overrides,
 });
 
-/** Teleports to body, so assertions read the document rather than the wrapper. */
 const overlay = (previewState: PreviewState) =>
   mount(ZoomPreviewOverlay, {
     props: { previewState },
@@ -126,8 +119,7 @@ describe('ZoomPreviewOverlay', () => {
     });
 
     it('sizes the wrapper to the original dimensions times the zoom scale', () => {
-      // The wrapper reserves the ENLARGED footprint; the clone inside is what
-      // gets transform-scaled. Sizing it to the original would clip the preview.
+      // The wrapper reserves the enlarged footprint; sizing it to the original would clip the scaled clone.
       const clone = document.createElement('div');
       overlay(state({ clonedElement: clone, originalWidth: 70, originalHeight: 100, scale: 2.5 }));
       const wrapper = rendered()!.querySelector('.zoom-preview-clone-wrapper') as HTMLElement;
@@ -152,9 +144,7 @@ describe('ZoomPreviewOverlay', () => {
 
   describe('die-data mode', () => {
     it('renders no die when the bundle carries no die renderer', () => {
-      // A game without dice never imports `boardsmith/ui/dice`, so the preview
-      // registry is empty — the overlay must degrade rather than throw, which
-      // is what keeps three.js out of dice-free bundles.
+      // The overlay must degrade without the dice registry, which keeps three.js out of dice-free bundles.
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       expect(() => overlay(state({ dieData: { sides: 20, value: 17 } }))).not.toThrow();
       expect(rendered()?.querySelector('.zoom-preview-die') ?? null).toBeNull();

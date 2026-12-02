@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1575: A MULTISELECT DRAFT NEVER HOLDS AN ENTRY THE PICK NO LONGER OFFERS.
- *
- * The draft names each held entry by its value and which copy of that value it
- * is (#1574). The pick's list can change while the draft is open: the panel
- * draws the action's static choices until the fetched ones land. A held copy
- * the new list no longer offers, or offers disabled, would be counted and
- * submitted but drawn nowhere, so it is taken out and the player is told.
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, provide, ref } from 'vue';
@@ -50,7 +41,6 @@ const METADATA: Record<string, EnrichedActionMetadata> = {
   },
 };
 
-/** A controller whose choice fetch for the open pick lands when the test says. */
 function controllerWithHeldFetch(action = 'allocate') {
   let land!: (result: PickChoicesResult) => void;
   const controller = useActionController({
@@ -62,7 +52,6 @@ function controllerWithHeldFetch(action = 'allocate') {
     autoFill: false,
     fetchPickChoices: () => new Promise((resolve) => { land = resolve; }),
   });
-  // The server answers a list pick with its bounds as well as its list.
   const bounds = action === 'allocate' ? { multiSelect: { min: 1, max: 3 } } : { orderedList: { min: 1, max: 3 } };
   return { controller, land: (choices: PickChoicesResult['choices']) => land({ success: true, choices, ...bounds }) };
 }
@@ -87,7 +76,6 @@ describe('a multiSelect draft whose list changes mid-pick (#1575)', () => {
     await controller.toggleMultiSelect('allocations', 'basic', 0);
     await controller.toggleMultiSelect('allocations', 'basic', 2);
 
-    // Enabled copies count first, so copy 2 is now the disabled entry.
     land([basic(), basic('spent'), basic()]);
     await started;
 

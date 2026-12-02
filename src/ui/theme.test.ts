@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * theme.ts unit tests — Phase 98, Plan 01
- *
- * Proves:
- *   1. themeCSS contains Slate dark defaults
- *   2. themeCSS contains Slate light override
- *   3. themeCSS contains all six --bsg-seat-1..6 declarations; SEAT_PALETTE has length 6
- *   4. applyTheme({'--bsg-accent':'#abc'}) writes the inline value
- *   5. applyTheme ignores non-bsg keys (injection guard) and warns naming them (never a silent no-op)
- *   6. applyTheme({}, {scheme:'light'}) sets data-theme; scheme:'auto' removes it
- *   7. applyTheme is idempotent — injects exactly one <style id="bsg-tokens"> even when called twice
- */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -23,11 +11,8 @@ import docs from '../../docs/ui-components.md';
 import.meta.glob('./animation/drag-drop.css');
 
 function cleanup(): void {
-  // Remove injected style tag
   document.getElementById('bsg-tokens')?.remove();
-  // Clear inline styles on documentElement
   document.documentElement.removeAttribute('style');
-  // Clear forced scheme
   document.documentElement.removeAttribute('data-theme');
 }
 
@@ -45,7 +30,6 @@ describe('themeCSS — Slate default emission', () => {
   });
 
   it('gates the light bg on a prefers-color-scheme or data-theme selector', () => {
-    // The light token must appear after a media or data-theme selector, not bare in :root
     const lightIdx = themeCSS.indexOf('--bsg-bg: #f3f2ef');
     const lightSection = themeCSS.slice(0, lightIdx);
     const hasMediaOrDataTheme =
@@ -118,7 +102,6 @@ describe('applyTheme — override knob', () => {
     applyTheme({ 'color': 'red', '--evil': 'x', '--bsg-ok': '#0f0' });
     expect(document.documentElement.style.getPropertyValue('color')).toBe('');
     expect(document.documentElement.style.getPropertyValue('--evil')).toBe('');
-    // The valid bsg key IS written
     expect(document.documentElement.style.getPropertyValue('--bsg-ok')).toBe('#0f0');
   });
 
@@ -208,20 +191,9 @@ describe('applyTheme — base injection idempotence', () => {
   });
 });
 
-/**
- * Documentation drift guard.
- *
- * Regression: docs/ui-components.md "Theming" taught `applyTheme({ primary, background,
- * text, ... })` against a `ThemeConfig` type that never existed. Every one of those keys
- * was rejected by BSG_KEY_RE, so a theme copied from the docs was a total no-op. Pin the
- * documented example to the real contract: every key it teaches must actually apply, and
- * the phantom type must not come back.
- */
 describe('docs/ui-components.md "Theming" example matches the real contract', () => {
   beforeEach(cleanup);
 
-  // The prose deliberately names ThemeConfig to say it does NOT exist; what must never
-  // come back is importing it or annotating with it.
   it('never imports or annotates with a ThemeConfig type (it does not exist in src/)', () => {
     expect(docs).not.toMatch(/type ThemeConfig|:\s*ThemeConfig|ThemeConfig\s*[=<]/);
   });

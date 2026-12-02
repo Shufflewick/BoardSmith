@@ -1,16 +1,4 @@
-/**
- * Structural drift-protection test for the `/bs-build-game` skill and its `bs/orchestrate/`
- * reference files (issue #16).
- *
- * `bs/build-game.md` and `bs/orchestrate/*.md` are plain markdown consumed by an agent session,
- * never parsed by runtime code — so the only way a broken contract fails loudly is here. This
- * suite pins the load-bearing strings: the dispatch brief's rules, the return shape's field
- * names, the resume algorithm's inputs, the answer-cache discipline, the upstream repo slug, and
- * the authority boundaries that keep `RUN.md` from becoming a second source of truth.
- *
- * Every `read()` happens INSIDE its `it()` body (never at describe level), mirroring
- * `build-chunk.test.ts`, so a missing file fails one assertion rather than aborting collection.
- */
+// Every read() is inside its it(), so a missing file fails one assertion, not the whole collection.
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -19,22 +7,12 @@ import { SKILL_FILES, flat, skillMarkdown } from '../skill-markdown.test-helper.
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-/** Read a bs/ file relative to this test file's directory. */
 function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
 }
 
-/**
- * The BoardSmith repository a filing is posted to. Pinned as a constant because it appears in
- * both the reference file's `gh` commands and its designer-facing fallback URL; a typo in either
- * silently sends a bug report nowhere.
- */
 const UPSTREAM_REPO = 'Shufflewick/BoardSmith';
 
-/**
- * The return-shape field names the orchestrator consumes by name. A rename on one side of this
- * contract without the other is exactly the drift this list exists to catch.
- */
 const RETURN_FIELDS = [
   'chunk',
   'outcome',
@@ -47,7 +25,6 @@ const RETURN_FIELDS = [
   'stuckDetail',
 ];
 
-/** The `outcome` enum every dispatch return carries exactly one of. */
 const OUTCOME_VALUES = ['closed', 'gate', 'filing', 'stuck'];
 
 describe('WF-01 — the skill and its reference tree exist and are wired', () => {
@@ -244,8 +221,6 @@ describe('WF-05 — BoardSmith bugs and gaps are filed and reported upstream', (
     ]) {
       expect(template, `FILINGS.template.md must document \`${field}\``).toContain(field);
     }
-    // The Reported enum: a filing is either only recorded, posted by us, posted by the designer,
-    // or explicitly declined — never silently dropped.
     for (const value of ['recorded', 'posted', 'posted-by-designer', 'declined']) {
       expect(template).toContain(value);
     }
@@ -294,19 +269,14 @@ describe('WF-05 — BoardSmith bugs and gaps are filed and reported upstream', (
   });
 
   it('adopts a pre-existing hand-rolled bug ledger once, keeping old citations resolvable', () => {
-    // Real projects (chess, lanternfall, doom-machine) already keep design/BOARDSMITH-BUGS.md, and
-    // their SKETCH.md/DECISIONS.md/CHUNK.md files cite it BY THAT NAME. A second ledger under a new
-    // name would fork the record; deleting the old file would break those citations.
     const filings = flat(read('orchestrate/filings.md'));
     expect(filings).toMatch(/Adopting a Pre-Existing Bug Ledger \(one-time conversion\)/i);
     expect(filings).toContain('BOARDSMITH-BUGS.md');
     expect(filings).toMatch(/Keep its original id inside the `Title:`/i);
     expect(filings).toMatch(/Replace the old file's body with one line pointing at `FILINGS\.md`/i);
     expect(filings).toMatch(/Never run this conversion twice/i);
-    // A withdrawn/rejected entry survives the conversion rather than vanishing.
     expect(filings).toMatch(/rejected or withdrawn is transcribed with `Reported: declined`, never dropped/i);
 
-    // The run performs it before the first dispatch, and check-status reads the old name.
     expect(flat(read('build-game.md'))).toMatch(/predates the filings ledger/i);
     expect(read('check-status.md')).toContain('BOARDSMITH-BUGS.md');
   });
@@ -471,12 +441,6 @@ describe('WF-09 — state-machine.md owns the orchestrated-run rules once', () =
   });
 });
 
-/**
- * #291: an orchestrated run accepted its own ask gates, extended a one-chunk waiver by
- * "precedent", and marked playtests verified that nobody observed. The three files that govern a
- * gate state ONE policy, word for word, so no file can drift into a looser reading; and the
- * playtest step routes Status through the command that enforces it, never a hand-written line.
- */
 const GATE_POLICY =
   'Only the designer answers a rules question or signs off a playtest. An unattended run parks the ' +
   'chunk at that question and keeps building the chunks that do not need the answer.';
@@ -545,11 +509,6 @@ describe('#291: one gate policy for orchestrated runs', () => {
   });
 });
 
-/**
- * #294: chunks may be built at the same time, but only where code says it is safe. The prose names
- * the rules and, for every one, the command that enforces it, so a harness that skims the prose
- * still cannot merge an unsafe batch.
- */
 describe('#294 — parallel dispatch is allowed only where the checks say so', () => {
   const dispatch = () => flat(read('orchestrate/chunk-dispatch.md'));
 

@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * REDUCED-MOTION CSS WORKS WITH NO SHELL ON THE PAGE (#1446).
- *
- * A BoardSmith component or composable whose CSS keys on `.bs-reduce-motion`
- * keeps that class in step itself, so it follows the device setting and the
- * player's Reduce motion item even when no GameShell or WorldShell is mounted.
- */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { defineComponent, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';

@@ -1,9 +1,3 @@
-/**
- * A gate that asserts an EMPTY error list must not be handed an empty list by
- * a compiler that never ran (#287). From a git worktree the compiler's path
- * once pointed at a `node_modules` that does not exist there, Node printed
- * "Cannot find module", and the three typecheck gates all passed in 30 ms.
- */
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 

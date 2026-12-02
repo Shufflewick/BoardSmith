@@ -1,54 +1,23 @@
-/**
- * Structural drift-protection test for the `/bs-ingest-rules` skill (INGEST-01..07).
- *
- * `bs/ingest-rules.md` (the lean orchestrator) and its four `bs/ingest/*.md` reference
- * files are plain markdown consumed by an agent session, NOT parsed by any runtime code
- * in this repo. This test pins the exact strings, citations, and cross-file pointers those
- * files depend on so a future reword/reorg fails loudly here instead of being discovered
- * only when a downstream ingest session misbehaves.
- *
- * Authored FIRST (Wave 0 gap in 142-VALIDATION.md), before Plans 02/03 author the four
- * `bs/ingest/*.md` reference files. Most tests below are RED (or ERROR, since the files
- * don't exist yet) until those files land — this is the intended Wave-0-first state.
- * INGEST-02, INGEST-06, and INGEST-07 assert only against `ingest-rules.md` itself and
- * turn (or stay) GREEN once Task 2 of this plan authors that file.
- *
- * Every `read()` call is made INSIDE its `it()` body (never at describe-level) so a
- * missing file fails only that one assertion instead of aborting the whole suite's
- * collection phase — required because several referenced files genuinely don't exist
- * yet in this Wave-0-first state.
- *
- * Mirrors `src/cli/slash-command/bs/templates.test.ts` (Phase 141): same `__dirname`/
- * `read()` helper, same named byte-identical-marker-constant technique, one `describe`
- * per requirement ID.
- */
+// Every read() is inside its it(), so a missing file fails one assertion, not the whole collection.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { SKILL_FILES, flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
-// Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
+// Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
 import.meta.glob(['../../../../scripts/ingest-harness/check.mjs', '../../cli.ts', '../../commands/dev.ts', '../../commands/ingest-archive.ts', '../../commands/init.ts']);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-/** Read a bs/ shared-reference file relative to this test file's directory. */
 function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
 }
 
-/**
- * Sketch-level tail-entry marker (em-dash, not hyphen). Byte-identical across
- * state-machine.md, SKETCH.template.md, and any ingest reference file that
- * quotes it (e.g. sketch-derivation.md's 2-3-chunk detail cap explanation).
- */
 const SKETCH_LEVEL_MARKER = 'Status: proposed (sketch-level — no CHUNK.md yet)';
 
-/** The `ui:` tag values, exactly as SKETCH.template.md and templates.test.ts pin them. */
 const UI_TAG_REGEX = /none *\| *touches *\| *major/;
 
-/** Every path `ingest-rules.md` must cite by exact path (cross-file consistency, INGEST-*). */
 const REFERENCED_PATHS = [
   'ingest/transcription.md',
   'ingest/interview-fallback.md',
@@ -140,10 +109,6 @@ describe('INGEST-04 — scaffold with compile+serve verification', () => {
   });
 });
 
-// #303: plain `tsc` cannot type a `.vue` import, so on a freshly scaffolded game it reports
-// TS2307 for every single-file component (the game's own and BoardSmith's) and can never be
-// clean. `vue-tsc` is the checker `boardsmith validate` runs and the one a scaffold installs.
-// A skill that names plain `tsc --noEmit` as a gate sends a session into a loop it cannot win.
 describe('#303 — every compile gate in the skill text is vue-tsc', () => {
   it('no skill file names plain `tsc --noEmit`', () => {
     const offenders = SKILL_FILES.flatMap((file) =>
@@ -218,11 +183,6 @@ describe('INGEST-07 — state detection', () => {
   });
 });
 
-/**
- * The subagent structured-summary field names. ingest-rules.md and interview-fallback.md
- * depend on these by name; transcription.md defines them. Pinned here so a rename in one
- * file fails loudly instead of silently desynchronizing the three.
- */
 const RETURN_SHAPE_FIELDS = [
   'slicePath',
   'sectionSummary',
@@ -293,21 +253,8 @@ describe('v4.9 INGEST-02 — Derived/Visual line-prefix split', () => {
     expect(contract).toContain('rulebook/00-visual-survey.md');
   });
 
-  // Regression: the 170-03 proof run produced ZERO `Visual (p.` lines and misfiled art,
-  // layout and typography notes under `Derived (p.` -- twice, across two wording fixes.
-  //
-  // Root cause was NOT the wording. A controlled probe (dispatching a subagent with the
-  // contract delivered verbatim) produced the correct split on the same page that failed
-  // twice in situ. The orchestrator was composing its own paraphrase of a ~70-line inline
-  // block and dropping the VISUAL bullet in transit. The contract now lives in its own
-  // file that the subagent reads directly, so it cannot degrade in transit.
-  //
-  // These tests pin the indirection, not the prose. A future editor who "simplifies" the
-  // pointer back into an inline block reintroduces the exact defect.
-
   it('the dispatch does NOT inline the contract -- transcription.md carries no line-prefix bullets', () => {
     const transcription = read('ingest/transcription.md');
-    // The contract's own section markers must not reappear in the dispatching file.
     expect(transcription).not.toContain('- QUOTE lines:');
     expect(transcription).not.toContain('- DERIVED lines:');
     expect(transcription).not.toContain('Return exactly:');
@@ -320,16 +267,12 @@ describe('v4.9 INGEST-02 — Derived/Visual line-prefix split', () => {
   });
 
   it('the contract file tells the subagent to read it in full rather than accept a paraphrase', () => {
-    // Markdown prose wraps; collapse whitespace so a canonical phrase stays pinned
-    // without pinning the line breaks around it.
     const contract = flat(read('ingest/transcription-subagent.md'));
     expect(contract).toContain('Do not accept a paraphrase of this file in place of the file');
   });
 
   it('the DERIVED bullet is self-limiting: its own definition carries the rule-bearing qualifier', () => {
     const contract = read('ingest/transcription-subagent.md');
-    // Defect 1: DERIVED defined by provenance alone ("anything you condensed or inferred")
-    // matches a layout inference exactly, so the reader never reaches the VISUAL rule.
     const derivedSection = flat(
       contract.slice(contract.indexOf('### DERIVED lines'), contract.indexOf('### VISUAL lines')),
     );
@@ -341,8 +284,6 @@ describe('v4.9 INGEST-02 — Derived/Visual line-prefix split', () => {
 
   it('the visualEvidence[] weave instruction names the Visual (p.N): prefix at its own site', () => {
     const contract = read('ingest/transcription-subagent.md');
-    // Defect 2: the weave instruction told the subagent to put visual descriptions in the
-    // slice without naming a prefix, so it reached for the one whose definition fit.
     const weaveIdx = contract.indexOf('Weave those diagram/image descriptions');
     expect(weaveIdx).toBeGreaterThan(-1);
     const weaveInstruction = flat(contract.slice(weaveIdx, weaveIdx + 400));
@@ -352,8 +293,6 @@ describe('v4.9 INGEST-02 — Derived/Visual line-prefix split', () => {
 
   it('the contract forbids the invented ## Visual notes heading the failing runs produced', () => {
     const contract = read('ingest/transcription-subagent.md');
-    // Both failing runs invented a `## Visual notes` heading -- a string absent from all
-    // skill text -- and wrote `Derived (p.N):` lines under it. The prefix is the marker.
     expect(contract).toContain('Visual notes');
     expect(flat(contract)).toContain('prefix is the marker, not the heading');
   });
@@ -419,10 +358,6 @@ describe('178-01 (CHECK-06/TEST-01) — Example (p.N): worked-example marker (PR
   });
 });
 
-// NOTE (Plan 173-03): these assertions prove the instruction EXISTS in skill text; they do not
-// prove a live subagent RECEIVES or FOLLOWS it. The behavioural evidence for VERIFY-07 -- that
-// the orchestrator never holds transcribed text -- is the transcript-absence proof in plan
-// 173-06, not this file. See ingest.test.ts:352-356's identical caveat for the sibling contract.
 describe('transcription-subagent.md — output directory is a dispatch input (VERIFY-07, decision 15)', () => {
   it('the write-instruction section names the assigned output directory, not a hardcoded rulebook/', () => {
     const contract = read('ingest/transcription-subagent.md');
@@ -456,9 +391,6 @@ describe('transcription-subagent.md — output directory is a dispatch input (VE
   });
 
   it('ingest/transcription.md fills Write slices to: with the real on-disk design/rulebook/ path', () => {
-    // `Write slices to:` is the ONE place these skills name a project-root-relative path rather
-    // than a design-relative one: the transcription subagent has no project context to resolve
-    // `rulebook/` against, so it must be handed the path it will actually write to (issue #6).
     const transcription = read('ingest/transcription.md');
     expect(transcription).toContain('Write slices to: design/rulebook/');
   });
@@ -470,16 +402,9 @@ describe('transcription-subagent.md — output directory is a dispatch input (VE
   });
 
   it('no verify-side fork exists: no file under bs/verify/ restates the transcription contract body', () => {
-    // Structural guard, not a comment asking people to be careful. Runs whether or not
-    // bs/verify/ exists yet (it does not, until plan 173-04). If plan 173-04 ever adds a file
-    // there that pastes in the BS-DISPATCH-V3 contract body instead of pointing at
-    // ingest/transcription-subagent.md, this must fail loudly -- a fork here silently
-    // reintroduces the copy-drift trap (f73153a3 and its Phase 172 recurrence) at the exact
-    // point decision 15 forbids it.
     const verifyFiles = SKILL_FILES.filter((file) => file.startsWith('bs/verify/'));
     if (verifyFiles.length === 0) return;
 
-    // Markers unique to the contract body itself (not merely a mention/citation of it).
     const CONTRACT_BODY_MARKERS = [
       'legality, scoring, or sequencing',
       'Do not accept a paraphrase of this file in place of the file',
@@ -498,18 +423,7 @@ describe('transcription-subagent.md — output directory is a dispatch input (VE
   });
 });
 
-// NOTE (Plan 07): these assertions prove the instruction EXISTS in skill text; they do not
-// prove an agent RECEIVES or FOLLOWS it. On 2026-07-27 every one of the blocks below (in
-// their pre-Plan-07 form) was green while the real INGEST-01/03/04 run diverged on every
-// specified string. The acceptance bar is `boardsmith harness-ingest`, not this file — see
-// scripts/ingest-harness/README.md.
-
 describe('v4.9 PROC-01 — synthesis runs via a pre-commit hook, not an instruction', () => {
-  // Fourteenth mechanism, and the first the model does not choose. Thirteen instruction-shaped
-  // attempts were all skipped on live runs, including this exact command reduced to a single
-  // invocation. The bs- build protocol commits at every step, so a hook installed by `init`
-  // (which is forced) runs the synthesis automatically. See src/cli/lib/ingest-hook.ts.
-
   it('scaffold.md documents the hook as an effect, not as a step to perform', () => {
     const scaffold = flat(read('ingest/scaffold.md'));
     expect(scaffold).toMatch(/init` also installs a `pre-commit` hook/);
@@ -520,42 +434,27 @@ describe('v4.9 PROC-01 — synthesis runs via a pre-commit hook, not an instruct
   it('Step 3 states synthesis runs itself and keeps the manual escape hatch', () => {
     const ingestRules = flat(read('ingest-rules.md'));
     expect(ingestRules).toMatch(/Synthesis runs itself — you do not need to invoke it/);
-    // The manual command must remain documented: a session that never commits before the
-    // approval gate still needs a way to run it.
     expect(read('ingest-rules.md')).toContain('npx boardsmith ingest-gaps');
   });
 });
 
 describe('v4.9 INGEST-02 — relabel command and shared lexicon', () => {
   it('synthesis is ONE command — relabel is folded into ingest-gaps', () => {
-    // Two commands were tried. The archive landed (forced by an init flag) and the gaps sweep
-    // landed, but ingest-relabel was simply never invoked — the same way every newly introduced
-    // step in this pipeline has been skipped. One command removes the thing that gets forgotten.
     const ingestRules = read('ingest-rules.md');
     expect(ingestRules).toContain('npx boardsmith ingest-gaps');
     expect(ingestRules).not.toContain('npx boardsmith ingest-relabel');
     const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
-    // ingest-gaps must actually call the relabel first, not just document that it does.
-    // (The call captures a return value since 2026-07-28 — `ingest-check` needs to know whether
-    // anything was relabelled — so this matches the guarded call, not one exact spelling of it.)
     expect(cmd).toMatch(/if \(!options\.skipRelabel\) \{[\s\S]{0,120}?relabelDerivedLines\(/);
   });
 
   it('the presentation lexicon is identical in the command and the checker', () => {
-    // Two copies exist because scripts/*.mjs cannot import from src/*.ts without a build step.
-    // The relabel command ACTS on the same signal the checker FLAGS, so a divergence would mean
-    // the harness fails lines the command refuses to fix, or vice versa.
+    // Two copies because scripts/*.mjs cannot import src/*.ts without a build step.
     const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
     const checker = readFileSync(
       join(__dirname, '../../../../scripts/ingest-harness/check.mjs'),
       'utf-8',
     );
     const extract = (src: string) => {
-      // Anchor on the DECLARATION, not the first mention of the name. `indexOf('PRESENTATION_LEXICON')`
-      // matched prose too, so a doc comment mentioning the constant above its own declaration
-      // silently redirected this extraction at the wrong bracket — which happened for real during
-      // 171-01 and was worked around by rewording the comment. A check that fires on correct work
-      // gets waived rather than fixed, so the check is fixed here instead.
       const decl = /(?:export\s+)?const\s+PRESENTATION_LEXICON\s*=\s*(?:Object\.freeze\(\s*)?\[/.exec(src);
       if (!decl) throw new Error('PRESENTATION_LEXICON declaration not found');
       const open = decl.index + decl[0].length - 1;
@@ -563,9 +462,6 @@ describe('v4.9 INGEST-02 — relabel command and shared lexicon', () => {
       return src
         .slice(open + 1, close)
         .split('\n')
-        // Both copies carry rationale comments INSIDE the array (why a term was added, and why
-        // 'numeral'/'pip'/'card face' were deliberately excluded). Strip them before comparing —
-        // the terms must match; the prose explaining them need not.
         .filter((line) => !line.trim().startsWith('//'))
         .join('\n')
         .split(',')
@@ -577,7 +473,6 @@ describe('v4.9 INGEST-02 — relabel command and shared lexicon', () => {
     const fromChecker = extract(checker);
     expect(fromCmd.length).toBeGreaterThan(5);
     expect(fromCmd).toEqual(fromChecker);
-    // Referential terms must stay out of both — they flagged correctly-filed rules.
     for (const banned of ['depicted', 'illustration', 'shown']) {
       expect(fromCmd, `"${banned}" must not be in the lexicon`).not.toContain(banned);
     }
@@ -585,14 +480,6 @@ describe('v4.9 INGEST-02 — relabel command and shared lexicon', () => {
 });
 
 describe('v4.9 INGEST-02 — a short rulebook is one dispatch, never transcribed inline (#1674)', () => {
-  // Observed via stream-json capture: for a 2-page rulebook the orchestrator dispatches a
-  // subagent nominally, then reads the PDF itself and writes every slice in the main stream,
-  // transcribing from a recalled (superseded) contract with no Visual (p.N): at all.
-  // Every rulebook in the ecosystem -- seven, one-two-punch, doom-machine -- is 2 pages.
-  //
-  // An inline path bound by the contract once answered that. The designer's session now writes
-  // no file at all (#1674), so a short rulebook is one dispatch carrying the token instead.
-
   it('transcription.md defines who transcribes before describing fan-out', () => {
     const transcription = read('ingest/transcription.md');
     const whoIdx = transcription.indexOf('## Who transcribes');
@@ -621,16 +508,7 @@ describe('v4.9 INGEST-02 — a short rulebook is one dispatch, never transcribed
 });
 
 describe('v4.9 INGEST-02 — BS-DISPATCH-V3 handshake', () => {
-  // Root cause, observed directly via stream-json tool-call capture: the orchestrator reads
-  // transcription.md, sees the pointer block, and then dispatches a prompt it composed from
-  // memory -- reproducing the superseded inline contract that opened "Slice text is made of
-  // two visually distinct kinds of line". That wording exists in no file since 724befd7. The
-  // composed prompt omits Visual (p.N): entirely, which is why five rewrites of the contract
-  // changed nothing: the contract was never what reached the subagent.
-  //
-  // The token is unguessable from memory, so its presence proves the block was copied. The
-  // subagent validates it and rejects a dispatch without it -- detection at the only point in
-  // the system positioned to detect it.
+  // The token cannot be guessed from memory, so its presence proves the block was copied.
 
   it('the pointer block carries the token', () => {
     const transcription = read('ingest/transcription.md');
@@ -652,7 +530,6 @@ describe('v4.9 INGEST-02 — BS-DISPATCH-V3 handshake', () => {
 
   it('the subagent is told not to be helpful about a missing token', () => {
     const contract = flat(read('ingest/transcription-subagent.md'));
-    // A subagent that infers intent and transcribes anyway defeats the handshake entirely.
     expect(contract).toMatch(/Do not be helpful about a missing token/);
     expect(contract).toMatch(/Write no slice files/);
   });
@@ -664,9 +541,6 @@ describe('v4.9 INGEST-02 — BS-DISPATCH-V3 handshake', () => {
 });
 
 describe('#311 — every slice records the document it was transcribed from', () => {
-  // With a rulebook plus a companion document, `p.3` is ambiguous and the verify pass could
-  // re-transcribe only the rulebook. The dispatch names the document, and the slice records it.
-
   it('the dispatch block carries the Source record substitution', () => {
     const transcription = read('ingest/transcription.md');
     expect(transcription).toContain('Source record:   {sourceRecord}');
@@ -693,15 +567,6 @@ describe('#311 — every slice records the document it was transcribed from', ()
 });
 
 describe('v4.9 PROC-01 — re-read gates at the long-session handoff', () => {
-  // Measured: compliance with Step 3 decays with session length. A 1-turn session performs it
-  // correctly; 5 turns partially; 8, 13, and a real designer's session fail almost completely
-  // (archive skipped, INDEX.md composed freehand, delegation silently replaced by a direct
-  // write). See 170-HARNESS-REPAIR-SUMMARY.md.
-  //
-  // Six prior fixes all changed text the session reads ONCE, EARLY, then drifts from. These
-  // gates instead force a re-read at the moment of use. Removing them removes the only
-  // mechanism aimed at the actual variable.
-
   it('Step 3 opens with a re-read gate naming SKILL.md as an actual file read', () => {
     const ingestRules = read('ingest-rules.md');
     const step3 = flat(
@@ -717,7 +582,6 @@ describe('v4.9 PROC-01 — re-read gates at the long-session handoff', () => {
     const step3 = flat(
       ingestRules.slice(ingestRules.indexOf('## Step 3: Synthesis'), ingestRules.indexOf('## Step 4:')),
     );
-    // A gate that reads as boilerplate gets skimmed; the evidence is what earns the re-read.
     expect(step3).toMatch(/one turn/i);
     expect(step3).toMatch(/13-turn|13 turn/);
   });
@@ -726,8 +590,6 @@ describe('v4.9 PROC-01 — re-read gates at the long-session handoff', () => {
     const contract = read('ingest/transcription-subagent.md');
     expect(contract).toContain('nextStep');
     expect(flat(contract)).toMatch(/BEFORE ANY STEP 3 ACTION/);
-    // The carrier exists because returns are the only channel delivering content late and
-    // fresh; a reminder in start-of-session text drifts exactly as much as what it protects.
     expect(flat(contract)).toMatch(/arrives in that session late and fresh/);
     expect(contract).toMatch(/openGaps\[\], nextStep \}/);
   });
@@ -747,15 +609,6 @@ describe('v4.9 PROC-01 — re-read gates at the long-session handoff', () => {
 });
 
 describe('v4.9 INGEST-01 — optional rulebook path + archive scheduled in Step 1', () => {
-  // Ten mechanisms were tried at Step 3 and none ever executed across ten measured live runs.
-  // Step 1's sequence -- init, compile gate, serve-check, kill -- executed correctly in all ten
-  // of those same runs. The work was never fragile; its scheduling was. Step 3 sits after Step
-  // 2's many-turn confirmation loop, by which point the session works from recall; Step 1 runs
-  // while the skill text is still fresh.
-  //
-  // Moving the archive into Step 1 requires the rulebook path to be known that early, which is
-  // what the optional invocation argument provides.
-
   it('the skill documents an optional rulebook-path argument', () => {
     const ingestRules = read('ingest-rules.md');
     expect(ingestRules).toContain('## Invocation');
@@ -769,8 +622,6 @@ describe('v4.9 INGEST-01 — optional rulebook path + archive scheduled in Step 
   });
 
   it('a supplied-but-unreadable path stops rather than falling through to the interview', () => {
-    // Silently interviewing a designer whose PDF is on disk is worse than an error: nothing
-    // looks wrong until much later.
     const ingestRules = flat(read('ingest-rules.md'));
     expect(ingestRules).toMatch(/STOP and say so, naming the path/);
     expect(ingestRules).toMatch(/Do not fall through to the structured interview/);
@@ -796,22 +647,14 @@ describe('v4.9 INGEST-01 — optional rulebook path + archive scheduled in Step 
 
 describe('v4.9 INGEST-01 — command ownership of the mechanical contract', () => {
   it('the superseded synthesis-subagent contract is gone, not left as a second path', () => {
-    // Two mechanisms for one job is how a fallback silently becomes the real path.
     expect(existsSync(join(__dirname, 'ingest/synthesis-subagent.md'))).toBe(false);
     const ingestRules = read('ingest-rules.md');
     expect(ingestRules).not.toContain('synthesis-subagent');
   });
 
   it('the archive is a --rulebook flag on the init command line, not a separate step', () => {
-    // SUPERSEDED TWICE. First a negative guard (scaffold.md must never mention
-    // rulebook/source/, because the path was unknown at Step 1). Then a conditional item 4 of
-    // the Verification Sequence. That item was skipped by a session that had just read the file
-    // and performed items 1-3 correctly -- its prior that the sequence is three steps beat the
-    // file. `boardsmith init <name>` is never skipped, because the session needs it to create
-    // the directory, so the archive rides on that invocation instead.
     const scaffold = read('ingest/scaffold.md');
     expect(scaffold).toContain('npx boardsmith init <name> --rulebook');
-    // And it must NOT have been re-split into its own numbered step.
     expect(scaffold).not.toContain('4. **Archive the source rulebook');
     expect(flat(scaffold)).toMatch(/all three steps have completed/);
   });
@@ -860,9 +703,6 @@ describe('v4.9 INGEST-04 — INDEX.md header block (template fill)', () => {
 
 describe('v4.9 INGEST-03 — ## Open Rules Gaps section (template fill)', () => {
   it('INDEX.template.md and the command agree on every heading', () => {
-    // The command writes INDEX.md on the rulebook path; the template documents the same shape
-    // for the interview path. Two sources for one shape is how they drift apart, so pin them
-    // to agree rather than leaving it to review.
     const template = read('templates/INDEX.template.md');
     const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
     for (const heading of ['## Open Rules Gaps', '## Slices', '## Term → Slice']) {
@@ -876,10 +716,6 @@ describe('v4.9 INGEST-03 — ## Open Rules Gaps section (template fill)', () => 
   });
 
   it('the gaps section is filled by a command that sweeps the slices, not from openGaps[] by hand', () => {
-    // openGaps[] remains the transport for the per-section confirmation flow, but the INDEX
-    // section is now written by `boardsmith ingest-gaps`, which greps the slice files directly.
-    // A live session left the section empty while the slices carried four markers; the content
-    // requires no judgment, so it does not belong in skill text.
     const ingestRules = read('ingest-rules.md');
     expect(ingestRules).toContain('npx boardsmith ingest-gaps');
     expect(flat(ingestRules)).toMatch(/Synthesis runs itself/);
@@ -897,8 +733,6 @@ describe('v4.9 INGEST-03 — ## Open Rules Gaps section (template fill)', () => 
 
 describe('return-shape field names — pinned across the file set (WR-07)', () => {
   it('the transcription subagent contract defines every return-shape field', () => {
-    // The return shape moved out of transcription.md into the standalone subagent
-    // contract when the dispatch became a pointer (see the v4.9 INGEST-02 block).
     const contract = read('ingest/transcription-subagent.md');
     for (const field of RETURN_SHAPE_FIELDS) {
       expect(contract, `transcription-subagent.md must define "${field}"`).toContain(field);
@@ -907,10 +741,6 @@ describe('return-shape field names — pinned across the file set (WR-07)', () =
 
   it('ingest-rules.md consumes the synthesis-facing fields by the same names', () => {
     const ingestRules = read('ingest-rules.md');
-    // openGaps[] is deliberately NOT in this list any more. The orchestrator no longer consumes
-    // it to build INDEX.md's gaps section — `boardsmith ingest-gaps` sweeps the slice files
-    // instead. The field still exists as the per-section transport and is pinned in the
-    // transcription contract's own return-shape assertions.
     for (const field of ['citedTerms[]', 'componentMentions[]', 'visualEvidence[]', 'variants[]']) {
       expect(ingestRules, `ingest-rules.md must reference "${field}"`).toContain(field);
     }
@@ -937,17 +767,12 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
   });
 
   it('scaffold.md offers --into-existing for a game that already lives in a git repo (#304)', () => {
-    // Without it, a research-first project was scaffolded elsewhere and copied in by hand, which
-    // silently drops the ingest pre-commit hook `init` installs into `.git`.
     const cli = readFileSync(join(__dirname, '../../cli.ts'), 'utf-8');
     expect(cli).toContain("'--into-existing'");
     const scaffold = read('ingest/scaffold.md');
     expect(scaffold).toContain('npx boardsmith init <name> --rulebook <absolute-rulebookPath> --into-existing');
     expect(scaffold).not.toContain('There is no in-place mode');
-    // The case check that decides where Step 1 scaffolds has to know the mode exists, or a
-    // session in a research repository scaffolds a nested `<name>/` beside the research.
     expect(read('ingest-rules.md')).toContain('init --into-existing');
-    // The two refusals the file tells a session to expect are the ones init.ts raises.
     const initSrc = readFileSync(join(__dirname, '../../commands/init.ts'), 'utf-8');
     expect(initSrc).toContain('not the top folder of a git repository');
     expect(scaffold).toContain('not the top folder of a git repository');
@@ -956,9 +781,6 @@ describe('CLI string claims in scaffold.md match the CLI source (WR-07)', () => 
   });
 
   it('scaffold.md states the <name> rule the CLI actually enforces (#240)', () => {
-    // The skill text is what a live session reads before typing the command, and #240 was
-    // reported by a session typing a path. `init` refuses one now, so the file that tells it
-    // what to type has to say the same thing the refusal does.
     const scaffold = read('ingest/scaffold.md');
     expect(scaffold).toContain('kebab-case');
     expect(scaffold).toContain('`<name>` is a NAME and never a path');
@@ -1027,17 +849,11 @@ describe('cross-file consistency — every referenced path resolves on disk', ()
   }
 });
 
-/**
- * The ingest→build seam is a continuation seam: ingest rolls straight into the build in the same
- * session, and there is no context stop at it (#1660).
- */
 describe('the ingest→build seam — ingest-rules.md', () => {
   it('treats the ingest→build seam as a continuation seam, not a session terminus', () => {
     const ingestRules = flat(read('ingest-rules.md'));
     expect(ingestRules).toMatch(/continuation seam, not a session terminus/i);
     expect(ingestRules).toMatch(/auto-advance straight into the build in the same session/i);
-    // The continuation target is the whole-game run, which dispatches each chunk into its own
-    // fresh context — the seam must name the sibling instructions it reads, never re-dispatch.
     expect(ingestRules).toMatch(/bs-build-game\/SKILL\.md/);
     expect(ingestRules).toMatch(/Do not end the turn telling the designer to `\/clear`/i);
   });

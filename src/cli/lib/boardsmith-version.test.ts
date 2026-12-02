@@ -5,16 +5,8 @@ import { dirname, join } from 'node:path';
 import { boardsmithInstallKind, readBoardsmithVersion } from './boardsmith-version.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-// Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
+// Links the files this test reads by path, so --changed runs it when one alone changes (#1418).
 import.meta.glob('../cli.ts');
-
-/**
- * `readBoardsmithVersion()` exists because `src/cli/cli.ts:27` hardcoded `.version('0.0.1')` and
- * never read `package.json` — so `boardsmith --version` reported a stale literal regardless of
- * what the package actually shipped (171-CONTEXT.md decision 9). These tests pin the fix: the
- * reported version must equal what `package.json` says, always, with no fallback string standing
- * in when it cannot be found.
- */
 
 const denyNextRead = vi.hoisted(() => ({ on: false }));
 vi.mock('node:fs', async (importOriginal) => {
@@ -28,7 +20,6 @@ vi.mock('node:fs', async (importOriginal) => {
 });
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-// src/cli/lib -> repo root is three levels up
 const REPO_ROOT = join(__dirname, '..', '..', '..');
 
 describe('readBoardsmithVersion', () => {
@@ -57,7 +48,6 @@ describe('readBoardsmithVersion', () => {
 });
 
 describe('boardsmithInstallKind (#942, #1007)', () => {
-  /** A BoardSmith package folder at `parts` under a fresh temp tree, with a `.git` when it is a clone. */
   const packageAt = (parts: string[], options: { git: boolean }) => {
     const tree = tempTree('bs-install-kind-');
     const dir = join(tree, ...parts);

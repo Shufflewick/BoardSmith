@@ -1,14 +1,3 @@
-/**
- * Test suite for useActionController pick-related functionality
- *
- * Tests pick handling including:
- * - Dependent picks (dependsOn)
- * - Filtered picks (filterBy)
- * - Text and number inputs
- * - Element picks
- * - MultiSelect validation
- */
-
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref, nextTick, type Ref } from 'vue';
 import {
@@ -156,7 +145,6 @@ describe('useActionController picks', () => {
       const itemSelection = filterMeta.filterAction.selections[1];
       const choices = controller.getChoices(itemSelection);
 
-      // No color selected, returns all (filter not applied)
       expect(choices).toHaveLength(2);
     });
   });
@@ -285,7 +273,7 @@ describe('useActionController picks', () => {
       });
 
       await controller.start('movePiece');
-      const result = await controller.fill('piece', 999); // Not in validElements
+      const result = await controller.fill('piece', 999);
 
       expect(result.valid).toBe(false);
       expect(result.error).toContain('Invalid selection');
@@ -466,7 +454,6 @@ describe('useActionController picks', () => {
 
       expect(pickStep).toHaveBeenCalledTimes(1);
 
-      // Second selection should also route via pickStep because pendingOnServer is true
       await controller.fill('second', 'x');
       expect(pickStep).toHaveBeenCalledTimes(2);
       expect(pickStep).toHaveBeenLastCalledWith(1, 'second', 'x', 'twoStepOnSelect', { first: 1 });
@@ -512,7 +499,6 @@ describe('useActionController picks', () => {
       await startHeld(heldFollowUp, 'autoExecTest');
       await controller.fill('step1', 1);
 
-      // sendAction should NOT have been called — server handles execution
       expect(sendAction).not.toHaveBeenCalled();
     });
 
@@ -566,7 +552,6 @@ describe('useActionController picks', () => {
       await startHeld(heldFollowUp, 'cancelTest');
       await controller.fill('step1', 1);
 
-      // Now cancel — should call cancelPendingAction
       controller.cancel();
       expect(cancelPendingAction).toHaveBeenCalledWith(1);
       expect(controller.currentAction.value).toBeNull();
@@ -592,9 +577,6 @@ describe('useActionController picks', () => {
   });
 
   describe('.manual() selection actions (AUTOEXEC-01 / F-02)', () => {
-    // A sole selection action with a single enabled choice must NOT silently
-    // auto-execute when marked .manual() — the D7 auto-draw. .manual() suppresses
-    // auto-fill of the single choice so the player picks deliberately.
     function makeDrawMeta(name: string, manual: boolean): Record<string, EnrichedActionMetadata> {
       return {
         [name]: {
@@ -630,12 +612,10 @@ describe('useActionController picks', () => {
       await controller.start('drawManual');
       await nextTick();
 
-      // The single choice was NOT auto-filled and the action did NOT execute.
       expect(sendAction).not.toHaveBeenCalled();
       expect(controller.currentArgs.value.source).toBeUndefined();
       expect(controller.currentAction.value).toBe('drawManual');
 
-      // A deliberate pick completes it.
       await controller.fill('source', 'deck');
       await nextTick();
       expect(sendAction).toHaveBeenCalledWith('drawManual', { source: 'deck' });
@@ -658,14 +638,9 @@ describe('useActionController picks', () => {
       await controller.start('drawAuto');
       await nextTick();
 
-      // The single choice auto-filled and the action auto-executed.
       expect(sendAction).toHaveBeenCalledWith('drawAuto', { source: 'deck' });
     });
 
-    // The start path is not the only way a selection comes up for auto-fill: filling one
-    // selection advances to the next, and THAT advance must honour .manual() too. A manual
-    // action whose second pick has a single choice would otherwise resolve and execute on
-    // the player's first tap, which is exactly the silent play .manual() exists to stop.
     function makeTwoStepMeta(manual: boolean): Record<string, EnrichedActionMetadata> {
       const name = manual ? 'allocateManual' : 'allocateAuto';
       return {
@@ -714,7 +689,6 @@ describe('useActionController picks', () => {
       await controller.fill('target', 'a');
       await nextTick();
 
-      // The lone remaining choice must be OFFERED, not spent for the player.
       expect(sendAction).not.toHaveBeenCalled();
       expect(controller.currentArgs.value.dice).toBeUndefined();
       expect(controller.currentPick.value?.name).toBe('dice');
@@ -748,16 +722,7 @@ describe('useActionController picks', () => {
   });
 
   describe('followUp auto-fill submission (R-04)', () => {
-    // Regression tests for the multi-jump hang bug:
-    // When a followUp action's remaining selections are ALL auto-filled to a single legal
-    // choice, the auto-execute watcher is gated by pendingOnServer = true and never fires.
-    // The fix: after fetchAndAutoFill completes with isReady = true, route the first
-    // auto-filled selection through fillOnServer to submit via the server's
-    // selection-step path.
-    //
-    // IMPORTANT: These tests use pickStep (selection-step path), NOT sendAction with full
-    // args. A full-args doAction would bypass the bug entirely — this path is what the live
-    // checkers UI exercises when the only legal continuation jump is auto-filled.
+    // Uses pickStep, not sendAction with full args: a full-args doAction would bypass the multi-jump hang.
 
     it('should submit continuation through pickStep when all followUp selections auto-fill to single choice', async () => {
       const pickStep = vi.fn().mockResolvedValue({
@@ -765,8 +730,6 @@ describe('useActionController picks', () => {
         actionComplete: true,
       });
 
-      // The followUp action: piece is pre-filled by server, destination has exactly ONE
-      // legal choice (auto-fills) — mirrors the checkers forced multi-jump scenario.
       const multiJumpMeta: Record<string, EnrichedActionMetadata> = {
         jump: {
           name: 'jump',
@@ -791,7 +754,6 @@ describe('useActionController picks', () => {
       actionMetadata.value = { ...createTestMetadata(), ...multiJumpMeta };
       availableActions.value = [...availableActions.value, 'jump'];
 
-      // Initial action (the first jump) returns a followUp with piece pre-filled.
       sendAction.mockResolvedValueOnce({
         success: true,
         followUp: {
@@ -812,30 +774,21 @@ describe('useActionController picks', () => {
         pickStep,
       });
 
-      // Execute the first jump — triggers the followUp
       await controller.execute('endTurn');
-      // Allow the async followUp IIFE (nextTick + startFollowUp + fillOnServer) to settle
       await new Promise(resolve => setTimeout(resolve, 10));
       await nextTick();
 
-      // pickStep must have been called with the auto-filled destination.
-      // This is the server-side submission that was missing (the hang).
       expect(pickStep).toHaveBeenCalled();
       const call = pickStep.mock.calls[0];
-      expect(call[0]).toBe(0);           // player seat
-      expect(call[1]).toBe('destination'); // selection name
-      expect(call[2]).toBe('d4');          // auto-filled value
-      expect(call[3]).toBe('jump');        // action name
-      // initialArgs must contain both the pre-filled piece AND the auto-filled destination
-      // (buildServerArgs reflects collectedPicks at time of call).
+      expect(call[0]).toBe(0);
+      expect(call[1]).toBe('destination');
+      expect(call[2]).toBe('d4');
+      expect(call[3]).toBe('jump');
       expect(call[4]).toMatchObject({ piece: 5, destination: 'd4' });
 
-      // The action must be complete — not hanging.
       expect(controller.currentAction.value).toBeNull();
       expect(controller.pendingOnServer.value).toBe(false);
 
-      // sendAction was called exactly once (the initial action, NOT the followUp).
-      // The followUp is handled via pickStep (selection-step path), never via sendAction.
       expect(sendAction).toHaveBeenCalledTimes(1);
     });
 
@@ -896,27 +849,12 @@ describe('useActionController picks', () => {
       await new Promise(resolve => setTimeout(resolve, 10));
       await nextTick();
 
-      // pickStep must NOT have been called — user must choose among the two destinations.
       expect(pickStep).not.toHaveBeenCalled();
-      // Action is still in progress, waiting for user input.
       expect(controller.currentAction.value).toBe('jump');
     });
 
     it('should submit continuation through pickStep when tutorialStep suppressAutoFill lifts (R-04 timing race)', async () => {
-      // Regression test for the checkers tutorial multi-jump hang.
-      //
-      // The race: when execute() returns a followUp, startFollowUp runs via nextTick.
-      // At that moment the game_state broadcast (which advances tutorialStep) has NOT
-      // yet arrived. tutorialStep is still the completing step (execute-capture,
-      // suppressAutoFill:true) → auto-fill is suppressed → isReady stays false →
-      // the existing R-04 guard misses → hang.
-      //
-      // After the broadcast, tutorialStep updates to multi-jump-continue (no
-      // suppressAutoFill). The fix watches tutorialStep and retries auto-fill +
-      // R-04 submission when suppressAutoFill changes true → false.
-      //
-      // This test FAILS without the tutorialStep watcher (pickStep never called
-      // after broadcast) and PASSES with it.
+      // The followUp starts before the broadcast that advances tutorialStep, so auto-fill is still suppressed then.
 
       const tutorialStep = ref<TutorialStepView | undefined>({
         stepId: 'execute-capture',
@@ -929,8 +867,6 @@ describe('useActionController picks', () => {
         actionComplete: true,
       });
 
-      // The followUp action: piece pre-filled, destination has exactly ONE legal
-      // choice (forces auto-fill) — mirrors the checkers forced multi-jump.
       const multiJumpMeta: Record<string, EnrichedActionMetadata> = {
         jump: {
           name: 'jump',
@@ -955,8 +891,6 @@ describe('useActionController picks', () => {
       actionMetadata.value = { ...createTestMetadata(), ...multiJumpMeta };
       availableActions.value = [...availableActions.value, 'jump'];
 
-      // First action returns a followUp with piece pre-filled (the state broadcast
-      // that advances tutorialStep will arrive separately — simulated below).
       sendAction.mockResolvedValueOnce({
         success: true,
         followUp: {
@@ -978,50 +912,36 @@ describe('useActionController picks', () => {
         tutorialStep,
       });
 
-      // Execute first action → followUp queued via nextTick.
       await controller.execute('endTurn');
-      // Settle nextTick + startFollowUp (including fetchAndAutoFill which is sync
-      // here — no fetchPickChoices — so one tick is enough).
       await new Promise(resolve => setTimeout(resolve, 10));
       await nextTick();
 
-      // ASSERT: auto-fill was suppressed by the stale execute-capture step.
-      // pickStep must NOT have been called yet — this is the hang state.
       expect(pickStep).not.toHaveBeenCalled();
       expect(controller.currentAction.value).toBe('jump');
       expect(controller.pendingOnServer.value).toBe(true);
 
-      // Simulate game_state broadcast arriving: tutorial advances to multi-jump-continue.
-      // In production this comes from the WebSocket channel after the action op completes.
       tutorialStep.value = {
         stepId: 'multi-jump-continue',
-        // suppressAutoFill: not set (= undefined/false) — continuation is forced
         content: [],
       };
 
-      // Allow the tutorialStep watcher to fire + fillOnServer to complete.
       await nextTick();
       await nextTick();
       await new Promise(resolve => setTimeout(resolve, 10));
 
-      // ASSERT: pickStep was called with the auto-filled destination.
       expect(pickStep).toHaveBeenCalled();
       const call = pickStep.mock.calls[0];
-      expect(call[1]).toBe('destination'); // selection name
-      expect(call[2]).toBe('d4');          // auto-filled value
-      expect(call[3]).toBe('jump');        // action name
+      expect(call[1]).toBe('destination');
+      expect(call[2]).toBe('d4');
+      expect(call[3]).toBe('jump');
 
-      // Action must be complete — no longer hanging.
       expect(controller.currentAction.value).toBeNull();
       expect(controller.pendingOnServer.value).toBe(false);
 
-      // sendAction called once only (the initial action, not the followUp).
       expect(sendAction).toHaveBeenCalledTimes(1);
     });
 
     it('should NOT change behavior when followUp has no pickStep (sendAction path)', async () => {
-      // A followUp without pickStep uses the sendAction path (existing, unmodified behavior).
-      // This test ensures the R-04 fix does not break that path.
       const noPickStepMeta: Record<string, EnrichedActionMetadata> = {
         collect: {
           name: 'collect',
@@ -1049,7 +969,6 @@ describe('useActionController picks', () => {
           display: { sector: 'Sector 3' },
         },
       });
-      // Second sendAction call for the followUp action itself (after skip)
       sendAction.mockResolvedValueOnce({ success: true });
 
       const controller = useActionController({
@@ -1058,19 +977,16 @@ describe('useActionController picks', () => {
         actionMetadata,
         isMyTurn,
         autoExecute: true,
-        autoFill: false, // autoFill off → destination won't be auto-filled
+        autoFill: false,
         playerSeat: ref(0),
-        // NO pickStep provided
       });
 
       await controller.execute('endTurn');
       await new Promise(resolve => setTimeout(resolve, 10));
       await nextTick();
 
-      // followUp started, action is waiting for user to choose or skip
       expect(controller.currentAction.value).toBe('collect');
 
-      // Skip the optional selection — triggers executeCurrentAction (sendAction path)
       controller.skip('item');
       await nextTick();
       await nextTick();
@@ -1078,25 +994,12 @@ describe('useActionController picks', () => {
       expect(sendAction).toHaveBeenCalledTimes(2);
       const lastCall = sendAction.mock.calls[1];
       expect(lastCall[0]).toBe('collect');
-      // Only picks are sent: the server binds the follow-up's `sector` (#662).
       expect(lastCall[1]).toEqual({});
     });
   });
 
   describe('R-06: stale choice-fetch race after action completion', () => {
-    // Regression tests for the post-multijump stale-choice race:
-    // When fetchChoicesForPick is in-flight and the action is cleared
-    // (completed/cancelled/replaced), the resolved result must be DISCARDED —
-    // not written to the snapshot of any later action.
-    //
-    // Fix: each fetchChoicesForPick call reads actionStartTick before the await
-    // and asks actionMovedOn() after. If the action was cancelled, finished or
-    // replaced meanwhile, the result is silently dropped.
-    //
-    // These tests FAIL without that check and PASS with it.
-
     it('discards in-flight fetch result once cancel() has moved the action on (R-06)', async () => {
-      // Deferred fetch: we control when it resolves.
       let resolveOldFetch!: (result: PickChoicesResult) => void;
       const oldFetchPromise = new Promise<PickChoicesResult>((resolve) => {
         resolveOldFetch = resolve;
@@ -1127,35 +1030,26 @@ describe('useActionController picks', () => {
         fetchPickChoices,
       });
 
-      // Start the action — fetchChoicesForPick('destination') suspends on oldFetchPromise.
       const startPromise = controller.start('move');
 
-      // Cancel while the fetch is still in-flight: the action has moved on.
       controller.cancel();
 
-      // Resolve the old fetch with stale choices — the action is already gone.
       resolveOldFetch({ success: true, choices: [{ value: 'stale', display: 'Stale Destination' }] });
 
-      // Allow the suspended fetchChoicesForPick to resume and start() to settle.
       await startPromise;
       await nextTick();
 
-      // Action was cancelled — snapshot must be null. Stale choices must NOT persist.
       expect(controller.currentAction.value).toBeNull();
       expect(controller.actionSnapshot?.value).toBeNull();
-      // isLoadingChoices must be false — the finally block ran despite the early return.
       expect(controller.isLoadingChoices.value).toBe(false);
     });
 
     it('does not write stale choices into the new action snapshot (R-06 new-action pollution)', async () => {
-      // Deferred first fetch (for action #1, pre-cancel).
       let resolveOldFetch!: (result: PickChoicesResult) => void;
       const oldFetchPromise = new Promise<PickChoicesResult>((resolve) => {
         resolveOldFetch = resolve;
       });
 
-      // First fetchPickChoices call is the stale in-flight fetch (old action).
-      // Subsequent calls (from the new action) return empty immediately.
       const fetchPickChoices = vi.fn()
         .mockReturnValueOnce(oldFetchPromise)
         .mockResolvedValue({ success: true, choices: [] });
@@ -1183,29 +1077,23 @@ describe('useActionController picks', () => {
         fetchPickChoices,
       });
 
-      // Action #1 starts — fetch #1 suspends (captured gen = N).
       const startPromise1 = controller.start('move');
 
-      // Cancel action #1: bumps gen to N+1.
       controller.cancel();
 
-      // Action #2 starts: bumps gen to N+2, fetch #2 captured gen = N+2, resolves immediately.
       const startPromise2 = controller.start('move');
 
-      // Resolve the stale fetch with old data: gen check will see N !== N+2, discard.
       resolveOldFetch({ success: true, choices: [{ value: 'stale', display: 'Stale Destination' }] });
 
       await startPromise1;
       await startPromise2;
       await nextTick();
 
-      // The new action's snapshot must NOT contain the stale choice value.
       const snapshot = controller.actionSnapshot?.value;
       const destSnapshot = snapshot?.pickSnapshots.get('destination');
       if (destSnapshot?.choices) {
         expect(destSnapshot.choices.map(c => c.value)).not.toContain('stale');
       }
-      // isLoadingChoices must be settled.
       expect(controller.isLoadingChoices.value).toBe(false);
     });
 
@@ -1298,8 +1186,6 @@ describe('useActionController picks', () => {
     });
 
     it('isLoadingChoices is true while fetch is in-flight and false after (R-06 loading guard)', async () => {
-      // This validates the loading-state invariant that ActionPanel uses to decide
-      // whether to show "Loading choices..." vs "No options available".
       let resolveDeferred!: (result: PickChoicesResult) => void;
       const deferredPromise = new Promise<PickChoicesResult>((resolve) => {
         resolveDeferred = resolve;
@@ -1330,23 +1216,17 @@ describe('useActionController picks', () => {
         fetchPickChoices,
       });
 
-      // Start the action (fetch is now in-flight).
       const startPromise = controller.start('move');
 
-      // Give the JS event loop a tick so fetchChoicesForPick sets isLoadingChoices = true.
       await nextTick();
 
-      // While fetch is in-flight, isLoadingChoices must be true.
       expect(controller.isLoadingChoices.value).toBe(true);
 
-      // Resolve the fetch with an empty result (genuinely no choices).
       resolveDeferred({ success: true, choices: [] });
       await startPromise;
       await nextTick();
 
-      // After fetch completes, isLoadingChoices must be false.
       expect(controller.isLoadingChoices.value).toBe(false);
-      // The snapshot should have an empty choices array (no crash, no stale data).
       const snapshot = controller.actionSnapshot?.value;
       const destSnapshot = snapshot?.pickSnapshots.get('destination');
       expect(destSnapshot?.choices).toEqual([]);
@@ -1408,7 +1288,6 @@ describe('useActionController picks', () => {
     expect(controller.currentPick.value?.prompt).toBe('Fuel for the dory');
   });
 
-  /** A ship pick, then a crew pick whose prompt and bounds the server fills in for the dory only. */
   function boardWithCrewForDory() {
     actionMetadata.value = {
       ...createTestMetadata(),
@@ -1476,10 +1355,6 @@ describe('useActionController picks', () => {
     expect(controller.lastError.value).toBe('The skiff has no crew list yet');
   });
 
-  /**
-   * A ship pick, then a crew pick of one listed choice whose fetch offers two,
-   * and which the test settles itself, one ship at a time.
-   */
   function boardWithHeldCrew() {
     actionMetadata.value = {
       ...createTestMetadata(),
@@ -1638,7 +1513,6 @@ describe('useActionController picks', () => {
       autoExecute: false, playerSeat: ref(0), fetchPickChoices,
     });
 
-    // The lone ship is auto-filled each time it comes up, which starts no fetch of its own for the crew.
     const starting = controller.start('board');
     await vi.waitFor(() => expect(settleFirst).toBeDefined());
     controller.clear('ship');
@@ -1650,10 +1524,6 @@ describe('useActionController picks', () => {
   });
 
   describe('multiSelect validation', () => {
-    // Note: Current implementation validates array elements individually,
-    // which means multiSelect arrays pass if any element matches a choice.
-    // For full validation, server should verify min/max constraints.
-
     it('should store multiSelect array in wizard mode', async () => {
       const controller = useActionController({
         sendAction,
@@ -1680,7 +1550,6 @@ describe('useActionController picks', () => {
         autoExecute: true,
       });
 
-      // Start the action and fill with the full multi-select array.
       await controller.start('discardMultiple');
       await controller.fill('cards', [1, 2, 3]);
 
@@ -1706,12 +1575,7 @@ describe('useActionController picks', () => {
 
     describe('function-valued multiSelect reading a prior sibling selection (v4.8-WR01)', () => {
       it('uses the server-resolved snapshot (real prior args) instead of the stale metadata baked with knownArgs={}', async () => {
-        // Static metadata for 'items' is baked at buildActionMetadata() time
-        // with knownArgs: {} — a function-valued multiSelect reading 'count'
-        // has no 'count' yet, so it resolves (deliberately, in this test) to
-        // the WRONG bound { min: 1, max: 1 }. The real per-step server fetch
-        // (mocked below) resolves against the REAL 'count' value once it's
-        // known, matching what MCTS enumeration would see.
+        // Static metadata is baked with no args bound, so this bound is deliberately wrong; the fetch has the real one.
         const pickByCountMeta: Record<string, EnrichedActionMetadata> = {
           pickByCount: {
             name: 'pickByCount',
@@ -1730,7 +1594,7 @@ describe('useActionController picks', () => {
                 name: 'items',
                 type: 'elements',
                 prompt: 'Select items',
-                multiSelect: { min: 1, max: 1 }, // stale — resolved with knownArgs: {}
+                multiSelect: { min: 1, max: 1 },
                 validElements: [{ id: 1 }, { id: 2 }, { id: 3 }],
               },
             ],
@@ -1743,9 +1607,6 @@ describe('useActionController picks', () => {
         const fetchPickChoices = vi.fn().mockImplementation(
           async (_actionName: string, selectionName: string, _player: number, currentArgs: Record<string, unknown>): Promise<PickChoicesResult> => {
             if (selectionName === 'items') {
-              // Mirrors PickHandler.getPickChoices(): resolves multiSelect
-              // against the REAL accumulated currentArgs, exactly like MCTS
-              // enumeration does.
               return {
                 success: true,
                 validElements: [{ id: 1 }, { id: 2 }, { id: 3 }],
@@ -1770,8 +1631,6 @@ describe('useActionController picks', () => {
         await controller.start('pickByCount');
         await controller.fill('count', 3);
 
-        // The panel/custom-UI toggle path must respect the REAL max (3),
-        // not the stale static metadata max (1) baked with knownArgs: {}.
         await controller.toggleMultiSelect('items', 1);
         await controller.toggleMultiSelect('items', 2);
         await controller.toggleMultiSelect('items', 3);

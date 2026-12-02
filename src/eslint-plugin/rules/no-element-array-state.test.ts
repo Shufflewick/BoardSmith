@@ -2,11 +2,6 @@ import { RuleTester } from 'eslint';
 import tseslintParser from '@typescript-eslint/parser';
 import rule from './no-element-array-state.js';
 
-// Reuses the RuleTester harness convention established in plan 120-04
-// (no-element-identity-comparison.test.ts): plain `eslint` package's
-// RuleTester with `@typescript-eslint/parser` for TS syntax. Deliberately
-// does NOT add `@typescript-eslint/rule-tester` as a new dependency
-// (CLAUDE.md: "Don't add dependencies without discussing").
 const ruleTester = new RuleTester({
   languageOptions: {
     parser: tseslintParser,
@@ -19,9 +14,6 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-element-array-state', rule, {
   valid: [
-    // Point-of-use local: a collection-returning call assigned to a local
-    // variable and used/discarded within a method, never persisted onto a
-    // class property, is the correct pattern -- not flagged.
     {
       code: `
         class Scorer {
@@ -32,11 +24,7 @@ ruleTester.run('no-element-array-state', rule, {
         }
       `,
     },
-    // Documented false-negative (heuristic bound):
-    // a persisted element array with no same-file type evidence (the field
-    // has no type annotation and the assignment's receiver/argument are not
-    // recognizable in this file) is not flagged. This is an accepted scope
-    // limit of a syntactic-only rule.
+    // Accepted false negative: with no same-file type evidence, a syntactic rule cannot tell.
     {
       code: `
         class GameState {
@@ -47,7 +35,6 @@ ruleTester.run('no-element-array-state', rule, {
         }
       `,
     },
-    // A renamed import from anywhere but boardsmith is not an engine class (#1036).
     {
       code: `
         import { Card as BaseCard } from './cards';
@@ -57,7 +44,6 @@ ruleTester.run('no-element-array-state', rule, {
     },
   ],
   invalid: [
-    // A class expression is checked like a declaration, and names an element class (#1695).
     {
       code: `
         const C = class extends Card {};
@@ -65,10 +51,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayField' }, { messageId: 'elementArrayAssignment' }],
     },
-    // Scope-hygiene regression: a same-named field (`items`) in two
-    // classes. This rule checks each PropertyDefinition by its own type
-    // annotation, not a file-wide bare-name set, so only the Piece[] field
-    // is flagged, never the unrelated `items: string[]`.
     {
       code: `
         class Piece extends GameElement {}
@@ -81,7 +63,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayField', line: 4 }],
     },
-    // GameElement[]-typed class field in a non-GameElement class.
     {
       code: `
         class Card extends GameElement {}
@@ -91,7 +72,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayField' }],
     },
-    // Assignment of game.all() result to a persistent class property.
     {
       code: `
         class GameState {
@@ -102,7 +82,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayAssignment' }],
     },
-    // Assignment of deck.first() result persisted to a property.
     {
       code: `
         class GameState {
@@ -113,7 +92,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayAssignment' }],
     },
-    // Games extend the engine's element classes, not GameElement directly (#872).
     ...['Piece', 'Space', 'Card'].map((base) => ({
       code: `
         class Token extends ${base}<MyGame> {}
@@ -121,7 +99,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayField' as const }],
     })),
-    // A two-level chain through an engine class (#872).
     {
       code: `
         class Pawn extends Card {}
@@ -130,8 +107,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayField' as const }],
     },
-    // Game and Player are engine element classes (#872): an array of them on a plain class is
-    // element state, and an element class still may not persist a collection query.
     ...['Game', 'Player'].flatMap((base) => [
       {
         code: `
@@ -149,7 +124,6 @@ ruleTester.run('no-element-array-state', rule, {
         errors: [{ messageId: 'elementArrayAssignment' as const }],
       },
     ]),
-    // Game and Player subclasses are where games keep state, so they get no child-array exemption.
     {
       code: `
         class Card extends Piece<MyGame> {}
@@ -161,7 +135,6 @@ ruleTester.run('no-element-array-state', rule, {
       code: `class MyGame extends Game { pool: GameElement[] = []; }`,
       errors: [{ messageId: 'elementArrayField' as const }],
     },
-    // The docs/common-pitfalls.md "Player Data Serialization" example.
     ...['GameElement', 'Piece'].map((base) => ({
       code: `
         class Crew extends ${base} {}
@@ -177,7 +150,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayField' as const }],
     },
-    // An engine class imported under another name is still an element class (#1036).
     ...['boardsmith', 'boardsmith/world'].map((source) => ({
       code: `
         import { Card as BaseCard } from '${source}';
@@ -193,7 +165,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayField' as const }],
     },
-    // An array does not own its elements, whatever class holds it: the docs/common-pitfalls.md §9 smell (#1035).
     ...['Space', 'Piece', 'GameElement'].map((base) => ({
       code: `
         class Equipment extends Piece {}
@@ -201,7 +172,6 @@ ruleTester.run('no-element-array-state', rule, {
       `,
       errors: [{ messageId: 'elementArrayField' as const }],
     })),
-    // Check (c) applies in a direct GameElement subclass too (#1036).
     {
       code: `class Board extends GameElement { captured = this.all(Card); }`,
       errors: [{ messageId: 'elementArrayAssignment' as const }],

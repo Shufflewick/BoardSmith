@@ -1,11 +1,3 @@
-/**
- * #165: THE BUDGETS ARE THE LIBRARY'S AND THE HOST'S, NOT A PLATFORM'S.
- *
- * These numbers lived in ShufflewickPub -- the seat ceiling in its manifest
- * schema, the partition byte cap in a file about Cloudflare storage walls. A
- * laptop host that could not configure them would run a different world from
- * production, which is the one thing phase 1's gate forbids.
- */
 import { describe, expect, it } from 'vitest';
 import { worldBudgets } from './budgets.js';
 
@@ -20,20 +12,10 @@ describe('world budgets', () => {
   });
 
   it("lets a host widen or narrow what one selection may offer", () => {
-    // #169 enumerates a world action's selections, and an unbounded enumeration
-    // is the O(world) read the partitioned model exists to delete. A host that
-    // keeps its worlds small may allow a wider choice than one running 500-seat
-    // worlds; what neither may do is discover the other's number silently.
-    // 30 rather than 20: #170 R2 fixed the floor at the Action Panel's reading
-    // threshold, because a host below it makes the panel's board handoff
-    // unreachable for worlds. See `aboveReadingThreshold`.
     expect(worldBudgets({ maxCandidatesPerSelection: 30 }).maxCandidatesPerSelection).toBe(30);
   });
 
   it('derives the batch cap as everything one owner may hold at once', () => {
-    // The invariant: the holding caps bound the queue, the batch cap bounds the
-    // asking, and an asking bound below a holding bound refuses batches the
-    // queue would have admitted whole.
     const budgets = worldBudgets();
     expect(budgets.maxSchedulesPerCommand).toBe(
       budgets.maxUnkeyedPendingPerPlayer + budgets.maxKeyedPendingPerPlayer,
@@ -46,8 +28,6 @@ describe('world budgets', () => {
   });
 
   it('re-derives the world queue ceiling when the seat ceiling moves', () => {
-    // A laptop host runs a four-seat world; its queue ceiling must not stay
-    // sized for a 500-seat one.
     const budgets = worldBudgets({ maxPlayers: 4 });
     expect(budgets.maxPendingEvents).toBe(4 * 32);
   });

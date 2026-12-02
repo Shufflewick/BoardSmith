@@ -1,8 +1,3 @@
-/**
- * The in-browser smoke check (#453), run for real: the walks of the scaffolds, a spec it refuses,
- * and how it starts and stops. smoke-walk.test-helper.ts says how each walk runs. The check's tests
- * are split across the smoke*.test.ts files so they run side by side (#1319).
- */
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { chmodSync, existsSync, mkdirSync, promises as fsPromises, rmSync, writeFileSync } from 'node:fs';
@@ -20,13 +15,11 @@ import { boardWithAPointerlessControl, PLAYERS_GET_THE_TABLE, smokeSpec } from '
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
 
-/** Every process whose command line mentions `text`, other than this `ps` itself. */
 function processesMentioning(text: string): string[] {
   const listed = execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf-8' });
   return listed.split('\n').filter((line) => line.includes(text) && !line.includes('ps -axo'));
 }
 
-/** A table board that complains on the console the moment it renders. */
 const COMPLAINING_BOARD = `<script setup lang="ts">
 import { onMounted } from 'vue';
 onMounted(() => console.error('the table lost its deck'));
@@ -116,7 +109,6 @@ describe('boardsmith smoke', () => {
   it('#457: presses a keyboard-only board control (invisible, no pointer, over a surface that takes the pointer) from the keyboard', async () => {
     const { outcome } = await smokeOf(false, boardWithAPointerlessControl({ invisible: true }));
 
-    // 2: the lantern, and the door that only the lantern's own click handler puts on the board.
     expect(outcome.summary).toMatch(/^Served by `boardsmith dev` from a fresh start and dealt from seed "smoke", a seated player took "draw", "play" and pressed 2 board controls, with no error\./);
     expect(outcome.passed).toBe(true);
   });

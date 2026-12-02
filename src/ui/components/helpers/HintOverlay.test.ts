@@ -1,23 +1,4 @@
 // @vitest-environment jsdom
-/**
- * HintOverlay component tests.
- *
- * Contract:
- *  1. When `state.hint.annotation` targets a `data-bs-el-id` anchor present in
- *     the DOM, the ring renders and resolves the element.
- *  2. When the hint is absent (`state.hint = undefined`), the overlay renders
- *     nothing (v-if guards).
- *  3. Parity: the same `data-bs-el-id` anchor resolves identically whether the
- *     surrounding markup resembles a custom-UI board element or an AutoUI grid
- *     cell — parity is structural (shared anchor attribute, not renderer shape).
- *
- * jsdom NOTE: getBoundingClientRect always returns zeros. Assertions use:
- *   - bubble text presence (deterministic regardless of positioning)
- *   - ring existence (present ↔ anchor found in DOM, absent ↔ anchor missing)
- *   - no throw when anchor is missing
- *
- * These are the honest, deterministic assertions for a jsdom environment.
- */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
@@ -26,7 +7,6 @@ import HintOverlay from './HintOverlay.vue';
 import type { Annotation } from '../../../engine/tutorial/types.js';
 import { GAME_CONTEXT_KEYS } from '../../composables/useGameContext.js';
 
-// jsdom lacks matchMedia; modules that read it at import time would throw.
 vi.stubGlobal(
   'matchMedia',
   vi.fn(() => ({
@@ -36,7 +16,6 @@ vi.stubGlobal(
   })),
 );
 
-// jsdom lacks ResizeObserver
 vi.stubGlobal(
   'ResizeObserver',
   vi.fn(() => ({
@@ -46,8 +25,6 @@ vi.stubGlobal(
   })),
 );
 
-// ── helpers ──────────────────────────────────────────────────────────────────
-
 function makeGameState(annotation?: Annotation) {
   return ref({
     state: {
@@ -56,11 +33,6 @@ function makeGameState(annotation?: Annotation) {
   });
 }
 
-/**
- * Mount HintOverlay inside a fixture div that acts as .boardregion.
- * Extra DOM stubs are passed as innerHTML fragments so the overlay's
- * querySelector can find anchors.
- */
 function mountOverlay(
   annotation: Annotation | undefined,
   extraHtml = '',
@@ -76,7 +48,6 @@ function mountOverlay(
   const wrapper = mount(HintOverlay, {
     global: {
       provide: { [GAME_CONTEXT_KEYS.gameState as symbol]: gameState },
-      // Stub Teleport so overlay content renders inline for wrapper.find() assertions.
       stubs: { Teleport: true },
     },
     attachTo: fixture,
@@ -85,16 +56,12 @@ function mountOverlay(
   return { wrapper, fixture, gameState };
 }
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
-
 describe('HintOverlay', () => {
   afterEach(() => {
     document
       .querySelectorAll('.boardregion')
       .forEach((el) => el.parentNode?.removeChild(el));
   });
-
-  // ── Case 1: annotation with data-bs-el-id target ──────────────────────────
 
   describe('element target (id)', () => {
     it('renders a ring when the data-bs-el-id anchor exists in the DOM', async () => {
@@ -150,8 +117,6 @@ describe('HintOverlay', () => {
     });
   });
 
-  // ── Case 2: no hint → zero markup ─────────────────────────────────────────
-
   describe('no hint', () => {
     it('renders zero markup when hint is undefined', async () => {
       const { wrapper } = mountOverlay(undefined, '');
@@ -161,13 +126,11 @@ describe('HintOverlay', () => {
     });
   });
 
-  // ── Case 3: target absent from DOM → bubble-only, no ring ────────────────
-
   describe('target anchor absent from DOM', () => {
     it('renders bubble text without a ring when anchor is missing', async () => {
       const { wrapper } = mountOverlay(
         { text: 'Suggested move', target: { kind: 'element', ref: { id: 99 } } },
-        '', // no anchor in DOM
+        '',
       );
       await nextTick();
 
@@ -176,16 +139,8 @@ describe('HintOverlay', () => {
     });
   });
 
-  // ── Case 4: parity assertion ──────────────────────────────────────────────
-  //
-  // Both a custom-UI-like fixture (e.g. a <div class="board-cell">) and an
-  // AutoUI-grid-like fixture (e.g. a <td class="grid-cell">) carry the SAME
-  // `data-bs-el-id` attribute. The overlay resolves both identically because
-  // buildSelector targets the attribute, not the surrounding structure.
-
   describe('parity: same data-bs-el-id in custom-UI-like vs AutoUI-grid-like fixture', () => {
     it('resolves data-bs-el-id in a custom-UI-like board element fixture', async () => {
-      // Custom-UI-like: board piece inside a named board wrapper
       const gameState = makeGameState({
         text: 'Suggested move',
         target: { kind: 'element', ref: { id: 11 } },
@@ -210,7 +165,6 @@ describe('HintOverlay', () => {
     });
 
     it('resolves the SAME data-bs-el-id in an AutoUI-grid-like fixture', async () => {
-      // AutoUI-grid-like: table cell inside a rendered grid
       const gameState = makeGameState({
         text: 'Suggested move',
         target: { kind: 'element', ref: { id: 11 } },
@@ -232,13 +186,10 @@ describe('HintOverlay', () => {
       });
       await nextTick();
 
-      // Same anchor attribute → ring must render regardless of surrounding markup
       expect(wrapper.find('.bsg-tutorial-ring').exists()).toBe(true);
       wrapper.unmount();
     });
   });
-
-  // ── XSS safety ─────────────────────────────────────────────────────────────
 
   it('renders hint text as plain text (no XSS via v-html)', async () => {
     const xssPayload = '<img src=x onerror=alert(1)>';
@@ -248,8 +199,6 @@ describe('HintOverlay', () => {
     expect(wrapper.text()).toContain(xssPayload);
     expect(wrapper.find('img').exists()).toBe(false);
   });
-
-  // ── Accessibility: no aria-hidden on bubble ancestor ─────────────────────
 
   it('role=status bubble has no aria-hidden="true" ancestor', async () => {
     const { wrapper } = mountOverlay(
@@ -291,7 +240,6 @@ describe('HintOverlay placement (#927)', () => {
   const LAYER_WIDTH = 1009;
   const LAYER_HEIGHT = 753;
 
-  /** The layer's own size; every other element reports none, so only a read of the layer can pass. */
   const layerOnly = (size: number) =>
     function (this: Element) {
       return this.classList.contains('bsg-annotation-layer') ? size : 0;
@@ -307,7 +255,6 @@ describe('HintOverlay placement (#927)', () => {
     vi.restoreAllMocks();
   });
 
-  /** Board at viewport (0,100), 400x400: top 100, bottom 500, centre y 300. With `board: false`, no board region. */
   function mountOnBoard(annotation: Annotation, extraHtml = '', targetRect?: DOMRect, board = true) {
     const fixture = document.createElement('div');
     fixture.dataset.testFixture = '';
@@ -357,7 +304,6 @@ describe('HintOverlay placement (#927)', () => {
   });
 
   it('keeps the left edge of a bubble next to a target at the left edge on screen (#907)', async () => {
-    // Centre x = 10: half a 300px bubble centred there would start at -140.
     const wrapper = mountOnBoard(
       { text: 'Suggested move', target: { kind: 'element', ref: { id: 907 } } },
       '<div data-bs-el-id="907"></div>',
@@ -366,14 +312,12 @@ describe('HintOverlay placement (#927)', () => {
     await nextTick();
     expect(bubbleStyle(wrapper).left).toBe('10px');
     expect(bubbleStyle(wrapper).transform).toBe(SHIFTED);
-    // Shift left by half the bubble's width, but never past 8px from the layer's left edge.
     expect(bubbleStyle(wrapper).getPropertyValue('--bsg-bubble-shift')).toBe('max(-2px, min(-50%, calc(991px - 100%)))');
     expect(bubbleStyle(wrapper).getPropertyValue('--caret-left')).toBe(CARET);
     wrapper.unmount();
   });
 
   it('keeps the right edge of a bubble next to a target 8px inside the layer, clear of the scrollbar (#1180, #1300)', async () => {
-    // Centre x = 999 leaves 2px of the 1009px layer for the bubble's right half.
     const wrapper = mountOnBoard(
       { text: 'Suggested move', target: { kind: 'element', ref: { id: 1180 } } },
       '<div data-bs-el-id="1180"></div>',
@@ -382,7 +326,6 @@ describe('HintOverlay placement (#927)', () => {
     await nextTick();
     expect(bubbleStyle(wrapper).left).toBe('999px');
     expect(bubbleStyle(wrapper).transform).toBe(SHIFTED);
-    // Shift left by half the bubble's width, or more, so its right edge stays 8px in.
     expect(bubbleStyle(wrapper).getPropertyValue('--bsg-bubble-shift')).toBe('max(-991px, min(-50%, calc(2px - 100%)))');
     expect(bubbleStyle(wrapper).getPropertyValue('--caret-left')).toBe(CARET);
     wrapper.unmount();
@@ -397,14 +340,13 @@ describe('HintOverlay placement (#927)', () => {
     );
     await nextTick();
     expect(wrapper.find('.bsg-board-message__caret--bottom').exists()).toBe(true);
-    // The bubble's own height lifts it, so its caret's tip ends at the target's top edge whatever the text's length (#1331).
+    // The bubble's own height lifts it, so its caret tip ends at the target's top edge whatever the text length (#1331).
     expect(bubbleStyle(wrapper).top).toBe('642px');
     expect(bubbleStyle(wrapper).transform).toBe('translate(var(--bsg-bubble-shift), max(-100%, -642px))');
     wrapper.unmount();
   });
 
   it('stops a bubble above a target at the layer\'s top edge (#1331)', async () => {
-    // A 750px-tall target 3px from the top leaves no room below, and its bubble's anchor 5px above the layer.
     const wrapper = mountOnBoard(
       { text: 'Suggested move', target: { kind: 'element', ref: { id: 1331 } } },
       '<div data-bs-el-id="1331"></div>',

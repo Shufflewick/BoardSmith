@@ -1,18 +1,3 @@
-/**
- * #395: A WORLD THAT HAS COMPLETED STAYS COMPLETED, AND RUNS NOTHING ELSE.
- *
- * `complete()` used to set a flag in memory and nothing else. Later commands
- * still ran, scheduled events kept firing and re-arming, and a restarted
- * `boardsmith dev` had forgotten the ending altogether -- while the platform
- * (ShufflewickPub `games/src/world-session.ts`) refuses every command with
- * `world-ended`, empties the queue, and never ends a season twice (#339). So
- * anything an author tested in dev after the close was behaviour the platform
- * will never show.
- *
- * Driven over BOTH stores a `ResidentWorld` runs on: the dev host's SQLite,
- * which is the one a restart has to find the ending in, and `boardsmith/testing`'s
- * memory store, so a game's own `TestWorld` tests see the same close.
- */
 import { describe, expect, it } from 'vitest';
 
 import { Game, Player, Space, type GameElement, type GameOptions } from '../../engine/index.js';
@@ -39,7 +24,6 @@ const MINUTE = 60_000;
 const OPENED = 1_700_000_000_000;
 
 class Ledger extends Space<Season> {
-  /** What ran, in the order it committed. */
   marks = '';
 }
 
@@ -57,30 +41,24 @@ function write(world: { partition(name: string): GameElement }, mark: string): v
   ledger.marks = ledger.marks === '' ? mark : `${ledger.marks},${mark}`;
 }
 
-/** A player's ordinary move. */
 const note = worldAction<Season>('note')
   .prompt('Note')
   .needs(() => [LEDGER])
   .execute((_args, { world }) => write(world, 'note'));
 
-/** A player's move that ends the season. */
 const close = worldAction<Season>('close')
   .prompt('Close the season')
   .needs(() => [LEDGER])
   .execute((_args, { world }) => {
     write(world, 'close');
-    // Scheduled in the very command that ends the world: the ending must take
-    // this with everything else in the queue.
     world.schedule({ delayMs: MINUTE, action: 'beat' });
     world.complete();
   });
 
-/** The world's heartbeat. */
 const beat = worldClockAction<Season>('beat')
   .needs(() => [LEDGER])
   .execute((_args, { world }) => write(world, 'beat'));
 
-/** The clock's own ending, for a season that closes on a timer. */
 const expire = worldClockAction<Season>('expire')
   .needs(() => [LEDGER])
   .execute((_args, { world }) => {
@@ -88,13 +66,6 @@ const expire = worldClockAction<Season>('expire')
     world.complete();
   });
 
-/**
- * Arms the queue a case starts from: a recurring heartbeat, and for
- * `expiring` a timed close due BEFORE the first beat with a one-shot beat after
- * it -- so events are still queued behind the ending when it runs. For
- * `recurring-expiry` the close is itself a recurrence, so several of its own
- * occurrences are due at once.
- */
 const arm = worldClockAction<Season>('arm')
   .needs(() => [])
   .execute((args, { world }) => {
@@ -109,12 +80,10 @@ const arm = worldClockAction<Season>('arm')
     }
   });
 
-/** A presence hook, so the clock's own commands can be seen after the end. */
 const arrive = worldClockAction<Season>('arrive')
   .needs(() => [LEDGER])
   .execute((_args, { world }) => write(world, 'arrive'));
 
-/** The season's rules; `world` overrides what a later version of them declares. */
 function bundle(world: Partial<WorldDefinition> = {}): ConstructorParameters<typeof ResidentWorld>[0]['definition'] {
   return {
     gameClass: Season,
@@ -131,7 +100,6 @@ function bundle(world: Partial<WorldDefinition> = {}): ConstructorParameters<typ
   } as ConstructorParameters<typeof ResidentWorld>[0]['definition'];
 }
 
-/** A clock a test moves by hand; `arm` is recorded and never fires by itself. */
 function handClock(): WorldHostClock & { set(to: number): void } {
   let now = OPENED;
   return {
@@ -146,7 +114,6 @@ function handClock(): WorldHostClock & { set(to: number): void } {
 
 const PLAYER = worldSeatPlayer(1);
 
-/** A world over `store` on `definition`, not yet started. */
 function over(store: WorldStore, definition = bundle()) {
   const clock = handClock();
   let minted = 0;
@@ -162,7 +129,6 @@ function over(store: WorldStore, definition = bundle()) {
   return { world, clock };
 }
 
-/** A launched world over `store`, with its one seat taken. */
 async function opened(store: WorldStore) {
   const clock = handClock();
   let minted = 0;
@@ -192,7 +158,6 @@ async function opened(store: WorldStore) {
   };
 }
 
-/** The refusal a command sent to an ended world must meet. */
 async function expectEnded(sent: Promise<unknown>): Promise<void> {
   const refusal = await sent.then(
     () => null,
@@ -205,7 +170,6 @@ async function expectEnded(sent: Promise<unknown>): Promise<void> {
   );
 }
 
-/** A fresh SQLite store in its own temp tree. */
 function sqliteStore(): WorldStore {
   const dir = tempTree('bs-world-ended-');
   return openWorldStore(worldStorePath(dir), worldBudgets());
@@ -238,7 +202,6 @@ describe.each(STORES)('an ended world, on %s (#395)', (_name, makeStore) => {
 
     await take('close');
 
-    // The heartbeat AND the beat the closing command scheduled are both gone.
     expect(store.pendingEvents()).toEqual([]);
     expect(await world.run(() => world.fireDue())).toBeNull();
     expect(await marks()).toBe('close');
@@ -250,8 +213,6 @@ describe.each(STORES)('an ended world, on %s (#395)', (_name, makeStore) => {
     const { world, clock, marks } = await opened(store);
     await world.run(() => world.clockCommand('arm', { mode: 'expiring' }));
 
-    // Everything is due: the expiry, the heartbeat's occurrences after it, and
-    // a beat after those. Only the expiry may run.
     clock.set(OPENED + 5 * MINUTE);
     await world.run(() => world.fireDue());
 
@@ -328,23 +289,6 @@ describe('an ended dev world after a restart (#395)', () => {
   });
 });
 
-/**
- * #400: AN ENDED WORLD IS NEVER MIGRATED.
- *
- * The platform refuses to move a finished season onto new rules
- * (ShufflewickPub `games/src/world-session.ts`, `#upgradeDoorClosed`): "This
- * world's season has already ended, so there are no rules left for it to run.
- * A finished season keeps the version it played on." It goes on answering
- * views on the rules it ended on. `boardsmith dev` has only the rules in the
- * project, so it cannot keep the old ones beside them: it refuses to open the
- * ended world on rules that declare another state version, with the platform's
- * sentence and what to do instead, and writes nothing.
- */
-/**
- * Each store, as something that can be opened again after the world over it is
- * closed: the SQLite file is reopened, as a restarted `boardsmith dev` does, and
- * the memory store is the same object, as a rebuilt host in one test sees it.
- */
 const REOPENABLE_STORES: ReadonlyArray<readonly [string, () => () => WorldStore]> = [
   [
     'the dev host SQLite store',

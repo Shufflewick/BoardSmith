@@ -1,15 +1,5 @@
 // @vitest-environment jsdom
-/**
- * PieceRenderer asset-fallback tests — ASSET-01
- *
- * Proves the image branch (engine pieceVisual image AND the presentationEntry
- * overlay-image override, D-04 — both share one effective-src computed and one
- * load-guard) reveals the real <img> only after its own @load fires, and
- * reverts to the drawn .piece-token label fallback on @error. jsdom cannot
- * decode real images, so both cases are driven with synthetic
- * `.trigger('load')` / `.trigger('error')` events — never a `naturalWidth`
- * assertion (Pitfall 4).
- */
+// jsdom cannot decode images, so load and error are synthetic events, never a naturalWidth check.
 
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
@@ -62,7 +52,6 @@ describe('PieceRenderer asset fallback (ASSET-01)', () => {
     await img.trigger('error');
 
     expect(wrapper.find('img.piece-image').classes()).not.toContain('is-loaded');
-    // The drawn fallback stays in the DOM the whole time (zero-layout-diff).
     expect(wrapper.find('.piece-token').exists()).toBe(true);
   });
 
@@ -74,7 +63,6 @@ describe('PieceRenderer asset fallback (ASSET-01)', () => {
     await wrapper.find('img.piece-image').trigger('load');
     expect(wrapper.find('img.piece-image').classes()).toContain('is-loaded');
 
-    // Same instance re-bound to a different piece's art must re-guard.
     await wrapper.setProps({
       element: {
         id: 2,

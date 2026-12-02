@@ -1,14 +1,3 @@
-/**
- * A multi-step action is refused when another seat's action took one of its
- * earlier picks (#767).
- *
- * In a simultaneous step seat 1 could pick the gem for `draft`, seat 2 could
- * then `grab` the gem, and seat 1's second pick would still complete `draft`,
- * moving the gem out of seat 2's tableau: a move the history records but a
- * replay would refuse. Before it runs, a pending action now re-checks each
- * earlier pick another action took off the offer. A pick a held follow-up
- * answered is the engine's and is not checked again.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -27,15 +16,12 @@ import { boundaryKeyOf } from './testing/boundary-stamp.js';
 import { historyLabels } from './testing/history-labels.js';
 import { succeeded } from './op-result.test-helper.js';
 
-/** A gem another seat can reserve, which takes it off the offer without moving it. */
 class Gem extends Piece<GemGame> {
   reserved = false;
 }
 
 class GemGame extends Game<GemGame, Player> {
-  /** The game callbacks that ran, as `callback:seat`. */
   ran: string[] = [];
-  /** The colors claimed so far, which are no longer on offer. */
   claimed: string[] = [];
 
   constructor(options: GameOptions) {
@@ -63,7 +49,6 @@ class GemGame extends Game<GemGame, Player> {
       Action.create<GemGame>('reserve')
         .chooseElement<'gem', Gem>('gem', { elements: offered })
         .execute(({ gem }) => { gem.reserved = true; }),
-      // Takes the color off the offer.
       Action.create<GemGame>('paint')
         .chooseFrom<'color', string>('color', { choices: colors })
         .chooseFrom('slot', { choices: ['left', 'right'] })
@@ -75,7 +60,6 @@ class GemGame extends Game<GemGame, Player> {
         .chooseFrom<'color', string>('color', { choices: colors })
         .chooseFrom('slot', { choices: ['left', 'right'] })
         .execute(({ color }, ctx) => { ctx.game.ran.push(`dye:${ctx.player.seat}:${color}`); }),
-      // Leaves the gem on offer and hands it to `stamp` as a held follow-up.
       Action.create<GemGame>('mark')
         .chooseElement<'gem', Gem>('gem', { elements: offered })
         .execute(({ gem }) => ({ success: true, followUp: { action: 'stamp', args: { gem: gem.id } } })),
@@ -203,7 +187,6 @@ describe('stateless selectionStep op', () => {
     return succeeded(await executeOp(gameDef, gameOptions, null, {}, { type: 'start' }));
   }
 
-  /** The gem's id in the game `envelope` holds. */
   function gemId(envelope: StateEnvelope): number {
     const find = (node: unknown): number | undefined => {
       if (typeof node !== 'object' || node === null) return undefined;

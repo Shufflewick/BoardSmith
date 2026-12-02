@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE SHELL OFFERS THE AUTO UI ITSELF, AND ONLY UNDER `boardsmith dev` (#525).
- *
- * Ten games repeated one line in their `src/ui/uis.ts` to get the same
- * dev-only Auto UI: `Auto: devUI(() => import('boardsmith/ui/auto-ui'))`. The
- * shell adds that entry now, so a game's registry lists only its own boards.
- * A production build never sees it: the entry is added behind the same
- * `import.meta.env.DEV` branch `devUI()` uses, which a production build folds
- * away along with the import (treeshake-bundle.test.ts proves the bundle).
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { defineGameUIs, defaultUI, devUI, resolveUiComponent, withDevAutoUI } from '../game-uis.js';

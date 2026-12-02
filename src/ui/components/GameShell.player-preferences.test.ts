@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A GAME'S PLAYER PREFERENCES, FROM DECLARATION TO THE BOARD (#1440).
- *
- * The game declares them, the real GameShell lists them in its controls menu,
- * and a board reading one re-renders when the player changes it. Nothing about
- * them is posted to the host, so they never reach the server.
- */
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';
@@ -55,7 +48,6 @@ async function mountWithPreferences() {
 const menuItem = (role: string, text: string) =>
   Array.from(document.body.querySelectorAll<HTMLElement>(`[role="${role}"]`)).find((el) => el.textContent?.includes(text));
 
-/** The text aria-describedby points at, read as the space-separated id list it is. */
 const describedBy = (el: Element) => (el.getAttribute('aria-describedby') ?? '').split(/\s+/)
   .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
 

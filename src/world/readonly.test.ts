@@ -1,11 +1,3 @@
-// #219: the read-only projection a declaration is handed, on its own.
-//
-// `world-engine-boardsmith.test.ts` proves the ENGINE hands one over and that
-// a writing declaration is refused. This file is about the projection itself:
-// what still reads, and what no longer writes. The two mutation vectors are
-// separate and a fix that closed only the first would look complete here
-// without one of these cases -- assignment is the obvious one, and a mutating
-// METHOD writing through its own `this` is the one a `set` trap alone misses.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Game, Grid, GridCell, HexCell, HexGrid, PersistentMap, Piece, Player, Space } from "../engine/index.js";
 import type { ElementClass, ElementFinder, GameElement, GameOptions } from "../engine/index.js";
@@ -65,9 +57,6 @@ function world() {
 
 describe("readOnlyProjection", () => {
   it("reads attributes, children and finders exactly as the live element does", () => {
-    // The whole point of #122's second round is that a declaration can READ
-    // resident state. A projection that broke a read would close the hole by
-    // deleting the feature.
     const { here } = world();
     here.visits = 7;
     const projection = readOnlyProjection(here);
@@ -104,9 +93,6 @@ describe("readOnlyProjection", () => {
   });
 
   it("REFUSES a write through a child the projection handed back", () => {
-    // The projection is deep or it is nothing: an element reached by reading
-    // is as live as the root, and a shallow wrapper would move the hole one
-    // property along.
     const { here } = world();
     const token = readOnlyProjection(here).first(Token)!;
 
@@ -117,9 +103,6 @@ describe("readOnlyProjection", () => {
   });
 
   it("REFUSES a mutating METHOD, which a set trap alone would not", () => {
-    // `putInto` writes through its own `this`, so blocking assignment would
-    // have left a declaration able to move an element between partitions --
-    // the most expensive write there is, since it dirties two.
     const { here, there } = world();
     const token = readOnlyProjection(here).first(Token)!;
 
@@ -141,12 +124,6 @@ describe("readOnlyProjection", () => {
   });
 
   it("answers the SAME projection for an element reached THROUGH a method", () => {
-    // #374: the identity guarantee above only held for a direct call. A method
-    // runs with the projection as its receiver, so what it returns was already
-    // projected -- and the `get` trap projected it a SECOND time, handing back
-    // a wrapper that compares unequal to the same element's own projection.
-    // A declaration comparing "the token I found" against "the token in this
-    // room" got false from two reads of one element.
     const { here } = world();
     const throughMethod = readOnlyProjection(here).first(Token)!;
     const direct = readOnlyProjection(here.first(Token)!);
@@ -155,11 +132,6 @@ describe("readOnlyProjection", () => {
   });
 
   it("is IDEMPOTENT: projecting a projection answers that same projection", () => {
-    // #374: `projections` maps original -> wrapper, and nothing recognised a
-    // value that already IS a wrapper. So every layer of re-wrapping added a
-    // trap hop to every subsequent read, which is what made a 500-root finder
-    // cost seconds. A projection is already read-only; wrapping it again buys
-    // no enforcement and charges for the privilege.
     const { here } = world();
     const projection = readOnlyProjection(here);
 
@@ -167,9 +139,6 @@ describe("readOnlyProjection", () => {
   });
 
   it("answers the SAME wrapper for repeated reads of one method", () => {
-    // #374: each read of a function property built a fresh closure. A tree walk
-    // reads `first`/`all`/`children` once per element visited, so the garbage
-    // was proportional to the tree and not to the question being asked.
     const { here } = world();
     const projection = readOnlyProjection(here);
 
@@ -177,11 +146,6 @@ describe("readOnlyProjection", () => {
   });
 
   it("hands a finder's own PREDICATE a read-only element", () => {
-    // The engine's finders are answered against the live tree, so the elements
-    // a `(element) => boolean` finder is handed come from the live tree too.
-    // A predicate is bundle code on the offer path, which is the one path with
-    // no rollback and no checkpoint, so it must reach the same refusal every
-    // other read on that path reaches.
     const { game } = world();
     const projection = readOnlyProjection(game);
 
@@ -195,11 +159,6 @@ describe("readOnlyProjection", () => {
   });
 
   it("answers a finder given a PROJECTED element exactly as a live one does", () => {
-    // A declaration reads an element out of the projection and hands it
-    // straight back to another read -- `contains`, `indexOfElement`, a finder
-    // keyed on a player. Both sides have to be talking about the same object,
-    // or a projection would quietly answer "no" to a question the live tree
-    // answers "yes".
     const { game, here } = world();
     const projection = readOnlyProjection(game);
     const token = projection.first(Token)!;
@@ -209,29 +168,7 @@ describe("readOnlyProjection", () => {
   });
 
   it("charges ONE trap per ANSWER, not one per step of the walk", () => {
-    // ShufflewickPub #409. A world's OFFER runs every action's condition, its
-    // greying rule and every selection's candidate callback for one seat, and
-    // a world-scoped change runs that for every seat at once. All of it reads
-    // through this projection, so a projection that charges a multiple of the
-    // live tree charges it once per seat: measured at 500 seats, an offer
-    // fan-out cost 2277 ms against a view fan-out's 208 ms, and 95% of the
-    // difference was here rather than in anything an offer decides.
-    //
-    // A COUNT AND NOT A CLOCK (#281). The claim is "a read the engine owns runs
-    // on the REAL element and only its ANSWER is projected", and that is a
-    // number of proxy traps, not a duration. The ratio of two wall-clock walks
-    // that stood here could only fail in one direction for a reason that had
-    // nothing to do with this module: a contended machine inflates the
-    // projected walk more than the live one, because it allocates more, so a
-    // busy box turned correct code red.
-    //
-    // The subject is the collection the finder walks, wrapped in a counter that
-    // tallies only the reads reaching it FROM SOMEWHERE ELSE -- a read whose
-    // receiver is the collection itself is the finder's own body running on the
-    // real object, which is the thing being asserted, and a read whose receiver
-    // is the projection is a trap the walk paid. With the read doors of #409 in
-    // place that is one trap per finder call, for the method itself; take them
-    // away and every element the walk visits costs two more.
+    // Counts proxy traps, not time: a wall-clock ratio here failed on busy machines (#281).
     const game = new ProjectionGame({ playerCount: 2, seed: "cost", worldMode: true, elementIdKey: TEST_WORLD_ELEMENT_ID_KEY });
     for (let i = 0; i < 500; i += 1) game.create(Room, `room-${i}`);
     const rooms = game.all(Room);
@@ -260,13 +197,6 @@ describe("readOnlyProjection", () => {
   });
 
   it("mints ONE projection per element however deeply it is reached", () => {
-    // #374 as an invariant rather than a stopwatch. The re-wrapping this closes
-    // was visible as cost -- a finder over 500 roots took seconds -- but the
-    // cost was a symptom: each layer of wrapping added a trap hop to every
-    // later read. What the layers actually broke is identity, and identity is
-    // the thing a test can pin without a clock. Two methods deep, through a
-    // tree big enough that the walk is real, the projection must still be the
-    // one projection that element has.
     const game = new ProjectionGame({ playerCount: 2, seed: "depth", worldMode: true, elementIdKey: TEST_WORLD_ELEMENT_ID_KEY });
     for (let i = 0; i < 500; i += 1) {
       game.create(Room, `room-${i}`).create(Token, `token-${i}`);
@@ -281,23 +211,7 @@ describe("readOnlyProjection", () => {
   });
 });
 
-// #247: A FROZEN VALUE IS STILL A VALUE A DECLARATION MAY READ.
-//
-// A `.needs()` callback is ordinary game code, and game code that hands a
-// cached snapshot around freezes it so nothing downstream can edit the cache.
-// That freeze made the value UNREADABLE through this projection: a JavaScript
-// proxy must hand back the exact value held in a non-writable, non-configurable
-// data property, and a projection is by definition not that value, so the read
-// died in the engine with a TypeError about proxy invariants and no declaration
-// ran at all.
-//
-// The fix cannot be "games stop freezing" -- that trades their immutability for
-// ours -- and it cannot be "hand the raw value over", because a frozen object
-// is free to point AT a live mutable one and that road ends in the #219 hole.
 describe("readOnlyProjection through a class's own override of a finder (#1791)", () => {
-  // An override is not one of the engine's read doors, so it runs with the
-  // projection as its receiver and its super call walks projected elements.
-  // The walk is still a read, and dev mode must answer it as production does.
   function board() {
     const game = new ProjectionGame({ playerCount: 2, seed: "override", worldMode: true, elementIdKey: TEST_WORLD_ELEMENT_ID_KEY });
     const grid = game.create(Board, "grid");
@@ -336,9 +250,6 @@ describe("readOnlyProjection through a class's own override of a finder (#1791)"
 
 describe("readOnlyProjection over frozen values (#247)", () => {
   it("reads a nested object off a frozen value a callback returned", () => {
-    // The reported shape, reduced: a stored array is read through the
-    // projection, its `flatMap` answers a detached deeply frozen row, and the
-    // read that threw is one property deeper than the row.
     const detached = Object.freeze({ id: "body-1", holding: Object.freeze({ owner: "seat-1" }) });
     const stored = { planets: [{ id: "body-1" }] };
 
@@ -348,9 +259,7 @@ describe("readOnlyProjection over frozen values (#247)", () => {
   });
 
   it("reads through a FROZEN ARRAY, whose every index is locked the same way", () => {
-    // `Object.freeze` on an array locks each index, so the invariant bites on
-    // "0" rather than on a named property. Length and iteration have to keep
-    // working too, or the value is readable only one element at a time.
+    // Object.freeze on an array locks each index, so the proxy invariant bites on "0".
     const rows = Object.freeze([Object.freeze({ owner: "seat-1" }), Object.freeze({ owner: "s2" })]);
     const stored = { rows };
 
@@ -363,9 +272,7 @@ describe("readOnlyProjection over frozen values (#247)", () => {
   });
 
   it("reads a property locked on its own, without the whole object being frozen", () => {
-    // `defineProperty` with the defaults locks one slot and leaves the object
-    // extensible, so an object that is not frozen can still carry the property
-    // the invariant is about.
+    // defineProperty defaults lock one slot but leave the object unfrozen and extensible.
     const stored: Record<string, unknown> = { open: 1 };
     Object.defineProperty(stored, "locked", { value: { owner: "seat-1" }, enumerable: true });
 
@@ -376,10 +283,6 @@ describe("readOnlyProjection over frozen values (#247)", () => {
   });
 
   it("still REFUSES a write to the MUTABLE object a frozen value points at", () => {
-    // The reason the raw value cannot simply be handed over. `holding` is
-    // frozen INTO the snapshot, but the object it names is the live one, so a
-    // read that answered with it would hand a declaration a write it could not
-    // be told about -- #219 one property along.
     const live = { owner: "seat-1" };
     const snapshot = Object.freeze({ holding: live });
 
@@ -393,9 +296,6 @@ describe("readOnlyProjection over frozen values (#247)", () => {
   });
 
   it("still REFUSES a write to a stored object read alongside a frozen one", () => {
-    // The stored tree is not frozen and must not become writable because some
-    // value beside it was: one object, one frozen property and one live one,
-    // read through the same projection.
     const stored = { snapshot: Object.freeze({ id: "body-1" }), ledger: { owner: "seat-1" } };
     const projection = readOnlyProjection(stored);
 
@@ -410,8 +310,6 @@ describe("readOnlyProjection over frozen values (#247)", () => {
   });
 
   it("mints ONE projection for a frozen value, as it does for a live element", () => {
-    // Identity is what a declaration compares with, and it cannot depend on
-    // whether the value it is holding happens to be frozen.
     const frozen = Object.freeze({ holding: Object.freeze({ owner: "seat-1" }) });
 
     expect(readOnlyProjection(frozen)).toBe(readOnlyProjection(frozen));
@@ -419,11 +317,6 @@ describe("readOnlyProjection over frozen values (#247)", () => {
   });
 });
 
-// #285: a class read off a projection is code, not world state. It was being
-// wrapped like a method, so `element.constructor` came back as an anonymous
-// function with no name and no statics, and a finder handed it treated it as a
-// predicate instead of a class. A declaration then answered differently from
-// the same code in `execute`, and nothing said so.
 describe("readOnlyProjection over classes (#285)", () => {
   it("answers an element's constructor as its own class", () => {
     const { here } = world();

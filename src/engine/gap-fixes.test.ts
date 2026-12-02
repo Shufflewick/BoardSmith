@@ -1,9 +1,3 @@
-/**
- * Four reports from the Survival of the Fittest port (#24, #26, #30, #32).
- *
- * Each is a place where the engine knows something a game needs and does not
- * hand it over, or reports a fact it cannot actually support.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   Game,
@@ -45,9 +39,6 @@ afterEach(() => {
 
 describe('the unreachable-action check counts simultaneousActionStep (#24)', () => {
   it('says nothing about an action only a simultaneous step offers', () => {
-    // Every action here IS reachable, through a first-class flow primitive.
-    // Warning about all of them made the one warning that would genuinely mean
-    // "no human can take this" indistinguishable from noise.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     started();
     const unreachable = warn.mock.calls
@@ -85,8 +76,6 @@ describe('enumerateLegalMoves fails loudly on a bad seat (#26)', () => {
   });
 
   it('throws for a seat that does not exist, rather than returning zero moves', () => {
-    // "No legal moves" is exactly the answer that stops a bot pump and wedges a
-    // simultaneous round, so it must never be the answer to a bad argument.
     expect(() => enumerateLegalMoves(started(), 99)).toThrow(/seat 99/);
     expect(() => enumerateLegalMoves(started(), 0)).toThrow(/1-indexed/);
   });
@@ -113,21 +102,17 @@ describe('the root-field audience table is reachable from outside (#32)', () => 
   });
 
   it('answers the question a game actually asks: is this field mine to redact?', () => {
-    // Engine-owned, so a game's redaction pass must leave it alone.
     expect(isEngineRootField('tutorialProgress')).toBe(true);
     expect(isEngineRootField('messages')).toBe(true);
     expect(isEngineRootField('name')).toBe(true);
-    // The game's own field, so the game must classify it.
     expect(isEngineRootField('mapSeed')).toBe(false);
   });
 });
 
 describe('a game wires a table\'s actions through one public function (#30, #378)', () => {
   it('exports useTableActionWiring from boardsmith/ui alongside the pieces it pairs with', () => {
-    // Statically imported: see the note in `src/ui/utils/color.test.ts`
-    // (ShufflewickPub #385). The barrel's transform is not this test's cost.
+    // Statically imported, as src/ui/utils/color.test.ts explains (ShufflewickPub #385).
     expect(ui.useTableActionWiring).toBeTypeOf('function');
-    // The two it is useless without, already public.
     expect(ui.createBoardInteraction).toBeTypeOf('function');
     expect(ui.provideBoardInteraction).toBeTypeOf('function');
   });

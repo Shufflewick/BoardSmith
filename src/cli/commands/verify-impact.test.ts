@@ -66,12 +66,6 @@ const CONTRADICTORY_FIXTURE_ROOT = join(
 // These tests read the fixture from disk; importing it links them to it (#1370).
 import.meta.glob('/.planning/phases/175-impact-map-repair-gating/175-FIXTURES/**/*.md', { eager: true });
 
-/**
- * `verify-impact.test.ts` — Task 1: the rules-staleness marker's constants, renderer, and
- * strict parser. Test names below carry the token `marker` per `175-VALIDATION.md`'s
- * `-t "marker"` selection convention.
- */
-
 function baseRecord(overrides: Partial<RulesStalenessRecord> = {}): RulesStalenessRecord {
   return {
     marker: RULES_STALE_MARKER,
@@ -264,9 +258,6 @@ describe('marker — parseRulesStaleness (strict)', () => {
   });
 
   it('marker — a line-anchored heading match is required: a prose mention inside an HTML comment does not match', () => {
-    // The literal "## Rules Staleness" text appears ONLY inside a PARSE CONTRACT-style comment,
-    // embedded in surrounding prose on the same line — never alone on its own line — mirroring
-    // the real f73153a3 defect class this parser must not repeat.
     const text =
       `# Chunk: test\n\n` +
       `<!-- PARSE CONTRACT: this file must contain "## Rules Staleness" among its headings. -->\n\n` +
@@ -276,22 +267,12 @@ describe('marker — parseRulesStaleness (strict)', () => {
   });
 });
 
-/**
- * Task 2 — the CHUNK-first / SKETCH-second marker writer, over REAL temp-directory project
- * fixtures (real CHUNK.md/SKETCH.md pairs). Test names below carry the tokens `marker` and
- * `write-order` per `175-VALIDATION.md`'s `-t` selection convention.
- */
-
 vi.mock('../lib/atomic-write-file.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/atomic-write-file.js')>();
   return { ...actual, atomicWriteFile: vi.fn(actual.atomicWriteFile) };
 });
 
-// The mock above is FILE-wide, but only the write-order describe used to put its
-// throwing override back. Any test that ran after it in a different describe
-// inherited "simulated SKETCH.md write failure" — invisible in declaration order,
-// a failure under --sequence.shuffle. Restoring here covers every block, and
-// `vi.clearAllMocks()` is not enough: it clears call records, not implementations.
+// The mock is file-wide, so restore its implementation after every test; vi.clearAllMocks() does not.
 afterEach(async () => {
   const actual = await vi.importActual<typeof import('../lib/atomic-write-file.js')>('../lib/atomic-write-file.js');
   vi.mocked(atomicWriteFile).mockImplementation(actual.atomicWriteFile);
@@ -345,9 +326,6 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
     await fs.writeFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'), fixtureChunkText());
     await fs.writeFile(join(dir, DESIGN_DIR, 'SKETCH.md'), fixtureSketchText());
 
-    // Reset the mocked atomicWriteFile back to a plain call-through before every test, so a
-    // prior test's mockImplementation override (the simulated SKETCH.md write failure) never
-    // leaks into the next test.
     const actualModule = await vi.importActual<typeof import('../lib/atomic-write-file.js')>('../lib/atomic-write-file.js');
     vi.mocked(atomicWriteFile).mockImplementation(actualModule.atomicWriteFile);
   });
@@ -403,12 +381,6 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
   });
 
   it('write-order — the pointer line is on ITS OWN line: the very next bullet is neither swallowed nor fused onto it (175-08 live regression — a real SKETCH.md entry with a bullet immediately after Status, no blank-line separator)', async () => {
-    // fixtureSketchText() already places "- Test script (outcome-based): n/a" directly after the
-    // Status line with no blank line between them — matching one-two-punch's real "block"/
-    // "movement-advance-retreat" entry shape exactly (175-08-PLAN.md §4). A prior version of
-    // writeRulesStalenessMarker fused this line onto the end of the pointer line with no newline
-    // between them; only checking `startsWith` (the test above) did not catch it because the fused
-    // string still legitimately started with the expected prefix.
     await writeRulesStalenessMarker(dir, fixtureRecord());
     const sketchText = await fs.readFile(join(dir, DESIGN_DIR, 'SKETCH.md'), 'utf-8');
     const lines = sketchText.split('\n');
@@ -416,12 +388,9 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
       l.startsWith(`- Rules Staleness (derived from chunks/${SLUG}/CHUNK.md):`),
     );
     expect(pointerLineIdx).toBeGreaterThan(-1);
-    // The pointer line's OWN text ends exactly at the marker value — it must not contain any
-    // other bullet's text fused onto its end.
     expect(lines[pointerLineIdx]).toBe(
       `- Rules Staleness (derived from chunks/${SLUG}/CHUNK.md): ${RULES_STALE_MARKER}`,
     );
-    // The very next line is the untouched original bullet, on its own line, byte-for-byte intact.
     expect(lines[pointerLineIdx + 1]).toBe('- Test script (outcome-based): n/a');
   });
 
@@ -448,7 +417,6 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
     await writeRulesStalenessMarker(dir, fixtureRecord());
     const chunkAfterFirst = await fs.readFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'), 'utf-8');
 
-    // Seed SKETCH.md's derived pointer with the WRONG value.
     let sketchText = await fs.readFile(join(dir, DESIGN_DIR, 'SKETCH.md'), 'utf-8');
     sketchText = sketchText.replace(
       `- Rules Staleness (derived from chunks/${SLUG}/CHUNK.md): ${RULES_STALE_MARKER}`,
@@ -500,12 +468,6 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
     expect(sketchAfter).toBe(tailSketch);
   });
 });
-
-/**
- * Task 1 — VERIFY-04's read side: contradiction collection and both-readings formatting. Test
- * names below carry the tokens `contradictory` and `no-bypass` per the plan's `-t` selection
- * convention.
- */
 
 async function readRealContradictoryClassification(): Promise<ClassificationRecord> {
   const runMdText = await fs.readFile(
@@ -633,7 +595,6 @@ async function sha256OfDir(root: string): Promise<Record<string, string>> {
   return map;
 }
 
-/** Everything a run printed to stdout through console.log, joined as the terminal would see it. */
 async function captureStdout(run: () => Promise<unknown>): Promise<string> {
   const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
   try {
@@ -737,26 +698,9 @@ describe('contradictory — verifyImpactGateCommand: read-only, exit-0, no-bypas
   });
 });
 
-/**
- * Task 2 — the RULINGS.md append and the UNADJUDICATED record. Test names below carry the
- * tokens `contradictory`, `unadjudicated`, and `no-bypass` per the plan's `-t` selection
- * convention.
- */
-
-/**
- * How many entries `rulingsCorpus()` builds. Every expectation below is DERIVED from this — never
- * a second hardcoded literal — so changing the corpus size cannot leave a stale expectation
- * behind.
- */
 const CORPUS_ENTRY_COUNT = 26;
 
-/**
- * A self-contained corpus mirroring a real shipped `RULINGS.md` shape exactly (three fields, no
- * supersede verb). Built here rather than read from a sibling game repo: a test that reaches into
- * `~/BoardSmithGames/...` depends on content this repo does not own and cannot hold still — the
- * earlier version of these tests read `one-two-punch`'s live file and went red the moment that
- * game recorded its 27th ruling, which said nothing about this repo's code.
- */
+// Built here, not read from a game repo, whose rulings change under this repo's tests.
 function rulingsCorpus(entryCount: number = CORPUS_ENTRY_COUNT): string {
   const header =
     '# Rulings\n\n' +
@@ -774,7 +718,6 @@ function rulingsCorpus(entryCount: number = CORPUS_ENTRY_COUNT): string {
   return header + blocks.join('\n');
 }
 
-/** The number `appendRuling`/`nextRulingNumber` must produce for a corpus of `entryCount`. */
 const nextNumberFor = (entryCount: number = CORPUS_ENTRY_COUNT): number => entryCount + 1;
 
 describe('contradictory — nextRulingNumber / appendRuling — over a self-contained multi-entry RULINGS.md corpus', () => {
@@ -810,8 +753,6 @@ describe('contradictory — nextRulingNumber / appendRuling — over a self-cont
   });
 
   it('contradictory: renderRuling emits exactly the three real field labels, never a supersession field', () => {
-    // A pure renderer test: it builds no corpus, so its number is its own input echoed back —
-    // deliberately a plain literal on both sides, not `nextNumberFor()`.
     const block = renderRuling({
       number: 27,
       decision: 'A test decision.',
@@ -905,7 +846,6 @@ describe('contradictory — nextRulingNumber / appendRuling — over a self-cont
   });
 });
 
-/** Every JSON record in a run's RUN.md ledger, in order. */
 async function runLedgerRecords(project: string, runId: string): Promise<Array<Record<string, unknown>>> {
   const ledgerText = await fs.readFile(join(project, DESIGN_DIR, 'rulebook', '.verify', runId, 'RUN.md'), 'utf-8');
   return parseLedgerBody(ledgerText, 'RUN.md').lines.map((line) => line.record as unknown as Record<string, unknown>);
@@ -961,7 +901,6 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
     const rulingsText = await fs.readFile(join(project, DESIGN_DIR, 'RULINGS.md'), 'utf-8');
     expect(rulingsText.match(new RegExp(`^### Ruling ${nextNumberFor()}$`, 'gm'))).toHaveLength(1);
     expect(rulingsText.match(/^### Ruling /gm)).toHaveLength(rulingsCorpus().match(/^### Ruling /gm)!.length + 1);
-    // Each call records its adjudication line (last write wins per pair), both naming the one ruling.
     const adjudications = (await runLedgerRecords(project, runId)).filter((r) => r.kind === 'adjudication');
     expect(adjudications.map((r) => r.rulingNumber)).toEqual([first.rulingNumber, first.rulingNumber]);
   });
@@ -971,7 +910,6 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
     const rulingsBefore = await fs.readFile(join(project, DESIGN_DIR, 'RULINGS.md'), 'utf-8');
     const realOpen = fs.open.bind(fs);
     let reclassified = false;
-    // Lands the re-classification just before adjudicate's first try at the RUN.md lock.
     const openSpy = vi.spyOn(fs, 'open').mockImplementation(async (...args: Parameters<typeof fs.open>) => {
       if (!reclassified && String(args[0]).endsWith('RUN.md.lock')) {
         reclassified = true;
@@ -995,7 +933,6 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
 
   it('refuses a run that does not exist with its own message, not a bare ENOENT on the lock (#1164)', async () => {
     const { project, pairId } = await contradictoryProjectWithRulings();
-    // A well-formed id, so the run lookup (not the id format check) is what refuses it.
     const runId = '2099-01-01T00-00-00Z';
     const attempt = verifyImpactAdjudicateCommand({ project, runId, pairId, outcome: 'UNADJUDICATED', json: true });
     await expect(attempt).rejects.toThrow(runId);
@@ -1094,7 +1031,6 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
     };
 
     const first = await verifyImpactAdjudicateCommand(resolution);
-    // The crash: the ruling is written but the ledger record never was.
     await fs.writeFile(ledgerPath, ledgerBefore);
     const retry = await verifyImpactAdjudicateCommand(resolution);
 
@@ -1134,8 +1070,6 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
     const occurrences = rulingsText.match(new RegExp(`^### Ruling ${nextNumberFor()}$`, 'gm')) ?? [];
     expect(occurrences).toHaveLength(1);
 
-    // A second ledger line IS appended (last-write-wins per pairId), even though RULINGS.md
-    // gains no second entry.
     const ledgerText = await fs.readFile(
       join(project, DESIGN_DIR, 'rulebook', '.verify', runId, 'RUN.md'),
       'utf-8',
@@ -1165,18 +1099,12 @@ describe('unadjudicated — verifyImpactAdjudicateCommand: resolved requires hum
         runId,
         pairId,
         // @ts-expect-error — intentionally passing a non-representable outcome to prove no
-        // bypass value is accepted at runtime either.
         outcome: 'skip',
         json: true,
       }),
     ).rejects.toThrow(/resolved.*UNADJUDICATED|UNADJUDICATED.*resolved/s);
   });
 });
-
-/**
- * Task 1 (second half) — `computeRepairGate`, pure and total, table-driven across every
- * status × driftState × stale combination. Test names carry the token `repair-gate`.
- */
 
 describe('repair-gate — computeRepairGate (pure, total)', () => {
   const STATUSES = ['verified', 'verified (user-waived)', 'built'] as const;
@@ -1278,10 +1206,6 @@ describe('repair-gate — computeRepairGate (pure, total)', () => {
     }
   });
 
-  // Phase 176 Plan 02 (Pitfall 1 / Assumption A3) — `computeRepairGate` must be safe to invoke a
-  // SECOND time post-repair (`verify-repair-gate` asks for it again after repair). This proves
-  // the assumption RESEARCH.md flagged as unverified: two calls with identical input are deeply
-  // equal, and the function performs no I/O (it takes no path/handle and awaits nothing).
   it('idempotence (176-02 Pitfall 1 / Assumption A3): two computeRepairGate calls with equal input are deeply equal, and the function is synchronous (no I/O)', () => {
     const input = { status: 'verified', stale: true, driftState: 'clean' as const };
     const first = computeRepairGate(input);
@@ -1290,15 +1214,6 @@ describe('repair-gate — computeRepairGate (pure, total)', () => {
     expect(computeRepairGate.constructor.name).not.toBe('AsyncFunction');
   });
 });
-
-/**
- * Task 1/2 — `verifyImpactStatusCommand`/`verifyImpactApplyCommand` over a real project fixture:
- * a real git repo, a real verify-run/verify-classify pipeline, a real `chunks/movement/CHUNK.md`
- * citing the changed rulebook slice with a quoted-fragment `## Interpretation` anchor (so the
- * chunk verdict is genuinely `stale: true`), a real `## Build Manifest`/`## Verified Commit Hash`
- * pair drift-check reads. Test names carry `repair-gate`, `no-code-change`, `waived-reopen`,
- * `line-level-handoff`, `contradictory`, `marker`, and `no-bypass` per the plan's `-t` convention.
- */
 
 const IMPACT_QUOTED_PASS1 = 'The lower timing on their card resolves first.';
 
@@ -1310,8 +1225,6 @@ async function buildImpactTestProject(
   const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
   await fs.mkdir(rulebookDir, { recursive: true });
   await fs.writeFile(join(rulebookDir, 'x.md'), `p.1, X:\n"${IMPACT_QUOTED_PASS1}"\n`);
-  // A second, unrelated live slice + cosmetic pair, cited by a SECOND chunk that must stay
-  // untouched by `verify-impact-apply` (its `ChunkVerdict.stale` is `false`).
   await fs.writeFile(join(rulebookDir, 'y.md'), 'p.2, Y:\n"Scoring is unaffected by this change."\n');
 
   execSync('git init', { cwd: project, stdio: 'ignore' });
@@ -1462,7 +1375,6 @@ describe('line-level-handoff / repair-gate — verifyImpactStatusCommand over a 
     expect(movement.gate.nextStatus).toBe('built');
   });
 
-  /** The `movement` chunk's classify verdict and its impact-map entry, from one project. */
   async function movementVerdictAndEntry() {
     const { project, runId } = await buildImpactTestProject(root, { ruleDelta: 'sharper', drift: 'clean' });
     const classifyStatus = await verifyClassifyStatusCommand({ project, runId, json: true });
@@ -1505,16 +1417,11 @@ describe('line-level-handoff / repair-gate — verifyImpactStatusCommand over a 
 
     const result = await verifyRepairStatusCommand({ project, runId, json: true });
 
-    // The one real stale chunk this fixture produces ("movement") must resolve cleanly, never
-    // throw, and never report scope-limited (its staged slices genuinely exist).
     const movementRow = result.rows.find((r) => r.slug === 'movement');
     expect(movementRow).toBeDefined();
     expect(movementRow!.scopeLimited).toBe(false);
     expect(movementRow!.slicePaths!.length).toBeGreaterThan(0);
 
-    // json:true must print EXACTLY one JSON object to stdout — no concatenated human report
-    // from any internally-composed command (verifyImpactStatusCommand and everything it in turn
-    // composes) ahead of it.
     expect(logSpy).toHaveBeenCalledTimes(1);
     const printed = logSpy.mock.calls[0][0] as string;
     expect(() => JSON.parse(printed)).not.toThrow();
@@ -1581,7 +1488,6 @@ describe('verify-repair-round and verify-repair-gate, keyed to their verify run 
 
   const movementMd = (project: string) => join(project, DESIGN_DIR, 'chunks', 'movement', 'CHUNK.md');
 
-  /** The fixture's stale chunk, without the Findings Ledger every built chunk has. */
   async function withoutFindingsLedger(project: string): Promise<void> {
     const text = await fs.readFile(movementMd(project), 'utf-8');
     await fs.writeFile(movementMd(project), text.replace('## Findings Ledger\n\n', ''));
@@ -1674,11 +1580,6 @@ describe('verify-repair-round and verify-repair-gate, keyed to their verify run 
   });
 });
 
-/**
- * Task 2 — `verifyImpactApplyCommand`. Test names carry `contradictory`, `unadjudicated`,
- * `marker`, and `no-bypass` per the plan's `-t` convention.
- */
-
 describe('contradictory / marker — verifyImpactApplyCommand', () => {
   let root: string;
 
@@ -1712,7 +1613,6 @@ describe('contradictory / marker — verifyImpactApplyCommand', () => {
   it('keeps every record when apply and classify record calls run in parallel (#999)', async () => {
     const { project, runId, pairId } = await buildImpactTestProject(root, { ruleDelta: 'sharper', drift: 'clean' });
     const evidence = Array.from({ length: 12 }, (_, i) => `record ${i}`);
-    // One record after another, so the ledger is being written for the whole of apply's run.
     async function recordInTurn(): Promise<void> {
       for (const e of evidence) {
         // Quoted, so each re-classification stays "sharper" and apply's verdict does not depend on order (#1172).

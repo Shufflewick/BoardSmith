@@ -1,12 +1,3 @@
-/**
- * Proof-number search marks only certain results as proof (#720).
- *
- * A declared draw is neither win nor loss, so the bot must not refuse it as
- * one, and a finished game with no winners and no declared draw is a loss
- * (#1625, #1665), so the bot must refuse it. And a finished game reached through a dice roll is one
- * outcome of many, so the first outcome the search sees must not stand as the
- * move's proof.
- */
 import { describe, it, expect, vi } from 'vitest';
 import {
   Game,
@@ -23,7 +14,6 @@ import type { BotConfig, BotStrategy, DeterminizeSampler } from './types.js';
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => `proof-${i}`);
 
-/** Seat 1 opens with `draw` (the game ends in a declared draw) or `doom` (play goes on, scored low). */
 class DrawGame extends Game<DrawGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -49,7 +39,6 @@ class DrawGame extends Game<DrawGame, Player> {
   }
 }
 
-/** Seat 1 opens with `lose` (the game ends with no winners and no draw, a loss for both) or `doom` (play goes on, scored low). */
 class NobodyWinsGame extends Game<NobodyWinsGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -75,7 +64,6 @@ class NobodyWinsGame extends Game<NobodyWinsGame, Player> {
   }
 }
 
-/** Seat 1 picks `gamble` (wins on a 1 in 6 roll) or `safe` (wins on a 5 in 6 roll); either ends the game. */
 class DiceGame extends Game<DiceGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -95,7 +83,6 @@ class DiceGame extends Game<DiceGame, Player> {
   }
 }
 
-/** Seat 1 picks `win` (the game ends with seat 1 the winner) or `wait` (play goes on); nothing is random. */
 class InstantWinGame extends Game<InstantWinGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -115,11 +102,9 @@ class InstantWinGame extends Game<InstantWinGame, Player> {
 
 class Roller extends Player<HiddenDieGame, Roller> {
   static override visibleAttributes: string[] = [];
-  /** A die only seat 2 has seen. */
   roll = 0;
 }
 
-/** Seat 1 picks `gamble` (wins if seat 2's hidden die shows 0) or `safe` (wins otherwise); either ends the game. */
 class HiddenDieGame extends Game<HiddenDieGame, Roller> {
   static override PlayerClass = Roller;
 
@@ -141,13 +126,11 @@ class HiddenDieGame extends Game<HiddenDieGame, Roller> {
   }
 }
 
-/** Rolls seat 2's hidden die afresh in each sampled world. */
 const rollDie: DeterminizeSampler = (sandbox, seat, rng) => {
   const holder = (sandbox as HiddenDieGame).getPlayer(2)!;
   if (holder.seat !== seat) holder.roll = Math.floor(rng() * 6);
 };
 
-/** Scores every unfinished position at the bottom of the range. */
 const lowStrategy: BotStrategy = {
   objectives: () => ({ nothing: { weight: 1, checker: () => 0 } }),
 };
@@ -205,7 +188,7 @@ describe('proof-number search and uncertain results', () => {
 
   it('weighs a dice roll by its odds, not by the first outcome it saw', async () => {
     const seeds = Array.from({ length: 60 }, (_, i) => `dice-${i}`);
-    // With the random-draw check gone, the same 7 seeds pick `gamble` at 30 to 300 iterations, so 60 keeps the test's reach (#1480).
+    // Without the random-draw check, these 7 seeds pick `gamble` at 30 to 300 iterations, so 60 keeps reach (#1480).
     expect(await picks(DiceGame, { useRAVE: false, iterations: 60 }, seeds)).toEqual(seeds.map(() => 'safe'));
   });
 
@@ -231,7 +214,7 @@ describe('proof-number search and uncertain results', () => {
 describe('RAVE blend', () => {
   it('keeps exploring a move whose first roll was unlucky (#732)', async () => {
     const seeds = Array.from({ length: 60 }, (_, i) => `dice-${i}`);
-    // With exploration back inside the blend, the same 7 seeds pick `gamble` at 30 to 300 iterations, so 60 keeps the test's reach (#1480).
+    // With exploration back in the blend, these 7 seeds pick `gamble` at 30 to 300 iterations, so 60 keeps reach (#1480).
     expect(await picks(DiceGame, { useRAVE: true, usePNS: false, iterations: 60 }, seeds)).toEqual(seeds.map(() => 'safe'));
   });
 });

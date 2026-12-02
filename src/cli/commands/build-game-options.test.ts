@@ -1,13 +1,3 @@
-/**
- * `boardsmith build` and boardsmith.json's game options (#701): the manifest
- * the platform's lobby reads lists every option but the designer-only ones, and
- * the rules bundle carries them all, so a published game's `start` op starts
- * even a designer-only option at its default. A gameDefinition that still
- * declares gameOptions is refused, saying where they go.
- *
- * The builds run while the file is collected, where no test timeout applies
- * (#363). The tests assert what they left behind.
- */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire, isBuiltin } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -26,7 +16,6 @@ import.meta.glob('./simulate.fixture.ts');
 const lobbyOption = { id: 'rounds', type: 'number', label: 'Rounds', min: 1, max: 9, default: 3 };
 const knob = { id: 'lootScale', type: 'number', label: 'Loot scale', default: 1, designerOnly: true };
 
-/** A table project declaring both options in boardsmith.json, with `extra` in its gameDefinition. */
 function project(extra = ''): string {
   const dir = tempTree('boardsmith-build-game-options-');
   writeFileSync(
@@ -48,7 +37,6 @@ function project(extra = ''): string {
   return dir;
 }
 
-/** Runs build from inside `dir`, then restores the cwd. Returns what it threw, if anything. */
 async function buildIn(dir: string): Promise<unknown> {
   const originalCwd = process.cwd();
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -64,11 +52,7 @@ async function buildIn(dir: string): Promise<unknown> {
   }
 }
 
-/**
- * The built CommonJS rules, evaluated with this checkout standing in for the
- * boardsmith a platform runner provides. The fixture game imports the engine by
- * path, so the bundle holds a copy of it, which needs Node's own modules.
- */
+// The fixture imports the engine by path, so the bundle holds a copy of it, which needs Node's own modules.
 function loadBuiltRules(dir: string): Record<string, unknown> {
   const provided: Record<string, unknown> = { boardsmith: engine, 'boardsmith/session': session };
   const module = { exports: {} as Record<string, unknown> };

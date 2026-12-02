@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A GAME CHOOSES WHETHER THE ACTION BAR STARTS DOWN (#1439).
- *
- * Only the starting value: the player still opens and closes the bar as before,
- * and the bar never goes away, so it stays reachable by keyboard and screen reader.
- * Asserted on the real GameShell, driven by the host's own messages.
- */
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { enterIframe, leaveIframe, mountPlatformShell, type BoardComponent } from './GameShell.platform-mount.test-helper.js';
@@ -17,7 +10,6 @@ function post(data: Record<string, unknown>): void {
   window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { source: 'shufflewick', ...data } }));
 }
 
-/** A board that starts `move` itself, as a board answering its own questions does. */
 const AskingBoard = defineComponent({
   setup() {
     const { actionController } = usePlayContext();
@@ -40,7 +32,6 @@ interface TableOptions {
   actionBarStartsCollapsed?: boolean;
   actionBarOpensForActions?: boolean;
   sidebarStartsCollapsed?: boolean;
-  /** Extra fields on the host's init message. */
   init?: Record<string, unknown>;
   board?: BoardComponent;
 }

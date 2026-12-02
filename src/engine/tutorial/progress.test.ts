@@ -1,15 +1,3 @@
-/**
- * Tests for tutorial progress helpers (Phase 106, Plan 01).
- *
- * Covers:
- *   1. initialProgress — returns first step as running.
- *   2. nextProgress — transitions correctly, completes at end.
- *   3. evaluateAdvanceWhen — fired vs not-fired.
- *   4. autoAdvanceTutorial — chains through consecutive always-true steps,
- *      stops on false predicate, terminates on completion, bounded.
- *   5. validateTutorialDefinition — throws on empty steps and non-function advanceWhen.
- */
-
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -29,10 +17,6 @@ import {
   validateTutorialDefinition,
 } from './progress.js';
 import type { TutorialDefinition } from './types.js';
-
-// ============================================================
-// Minimal test game
-// ============================================================
 
 class ProgressTestGame extends Game<ProgressTestGame, Player> {
   constructor(options: { playerCount: number; playerNames?: string[]; seed?: string }) {
@@ -71,10 +55,6 @@ function makeRunner(seed = 'progress-test') {
   return runner;
 }
 
-// ============================================================
-// Tutorial definitions shared across tests
-// ============================================================
-
 const THREE_STEP_DEF: TutorialDefinition = {
   learnerSeat: 1,
   steps: [
@@ -91,10 +71,6 @@ const SINGLE_STEP_DEF: TutorialDefinition = {
   ],
 };
 
-// ============================================================
-// initialProgress
-// ============================================================
-
 describe('initialProgress', () => {
   it('returns the first step as running', () => {
     const progress = initialProgress(THREE_STEP_DEF);
@@ -106,10 +82,6 @@ describe('initialProgress', () => {
     expect(() => initialProgress({ learnerSeat: 1, steps: [] })).toThrow(/no steps/i);
   });
 });
-
-// ============================================================
-// nextProgress
-// ============================================================
 
 describe('nextProgress', () => {
   it('advances from step-1 to step-2', () => {
@@ -145,11 +117,10 @@ describe('nextProgress', () => {
       ],
     };
     nextProgress(def, 'a');
-    expect(def.steps).toHaveLength(2); // unchanged
+    expect(def.steps).toHaveLength(2);
   });
 
   it('throws a fail-loud error when currentStepId is not null but not found in steps (WR-01)', () => {
-    // Simulates stale persisted progress after a tutorial step was renamed or removed.
     expect(() => nextProgress(THREE_STEP_DEF, 'stale-step-id')).toThrow(
       /stale-step-id.*not found|not found.*stale-step-id/i
     );
@@ -169,16 +140,11 @@ describe('nextProgress', () => {
   });
 
   it('starts from index 0 when currentStepId is null (initial advance with no prior step)', () => {
-    // null means "no prior step" — advance to index 1 (step-2) from step-1.
     const next = nextProgress(THREE_STEP_DEF, null);
     expect(next.stepId).toBe('step-2');
     expect(next.status).toBe('running');
   });
 });
-
-// ============================================================
-// evaluateAdvanceWhen
-// ============================================================
 
 describe('evaluateAdvanceWhen', () => {
   it('returns fired=false when step has no advanceWhen', () => {
@@ -259,16 +225,8 @@ describe('evaluateAdvanceWhen', () => {
   });
 });
 
-// ============================================================
-// autoAdvanceTutorial
-// ============================================================
-
 describe('autoAdvanceTutorial', () => {
   it('advances through two consecutive always-true steps and stops on a false predicate', () => {
-    // 3-step tutorial:
-    //   step-1: advanceWhen always true → auto-advances to step-2
-    //   step-2: advanceWhen always true → auto-advances to step-3
-    //   step-3: no advanceWhen → pump stops here
     const runner = makeRunner('pump-chain');
     runner.game.tutorialDefinition = {
       learnerSeat: 1,
@@ -286,7 +244,6 @@ describe('autoAdvanceTutorial', () => {
         {
           id: 'step-3',
           gate: { action: 'pass' },
-          // no advanceWhen — pump stops here
         },
       ],
     };
@@ -295,7 +252,6 @@ describe('autoAdvanceTutorial', () => {
     const { advanced, finalStepId } = autoAdvanceTutorial(runner.game, 1);
 
     expect(advanced).toBe(true);
-    // Must land on step-3, NOT complete past it
     expect(finalStepId).toBe('step-3');
     expect(runner.game.tutorialProgress.get(1)?.status).toBe('running');
   });
@@ -353,8 +309,6 @@ describe('autoAdvanceTutorial', () => {
   });
 
   it('is bounded and cannot runaway past the last step', () => {
-    // All steps have always-true advanceWhen — pump must stop at completion,
-    // not loop infinitely or advance beyond the last step.
     const runner = makeRunner('pump-bounded');
     const steps = Array.from({ length: 5 }, (_, i) => ({
       id: `step-${i + 1}`,
@@ -367,16 +321,10 @@ describe('autoAdvanceTutorial', () => {
     const { advanced } = autoAdvanceTutorial(runner.game, 1);
 
     expect(advanced).toBe(true);
-    // Must have completed, not looped beyond
     expect(runner.game.tutorialProgress.get(1)?.status).toBe('completed');
-    // stepId must still be the last real step
     expect(runner.game.tutorialProgress.get(1)?.stepId).toBe('step-5');
   });
 });
-
-// ============================================================
-// validateTutorialDefinition (MR-03)
-// ============================================================
 
 describe('validateTutorialDefinition', () => {
   it('passes for a valid single-step definition', () => {

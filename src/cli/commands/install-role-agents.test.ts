@@ -1,11 +1,3 @@
-/**
- * `boardsmith claude` installs one Claude Code agent per role (#454): `bs-mechanical`, `bs-bounded`,
- * `bs-judgement`, `bs-review` and `bs-second-opinion`, so a designer with only BoardSmith can dispatch every role the
- * skills name.
- *
- * Every install here is real, and targets a temp tree: the global install runs with HOME set to a
- * temp home, so the real ~/.claude is never read or written.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +6,6 @@ import { installClaudeCommand, uninstallClaudeCommand } from './install-claude-c
 import { globalInstallInTempHome, installedSkillsTree } from './installed-skills.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
-/** The frontmatter fields of an agent file, as `key: value` pairs. */
 function frontmatter(text: string): Record<string, string> {
   const block = /^---\n([\s\S]*?)\n---\n/.exec(text);
   if (!block) throw new Error('agent file has no frontmatter');
@@ -66,7 +57,6 @@ describe('the role agents a global install writes into the home directory', () =
     for (const role of ROLES) {
       expect(readFileSync(join(agentsDir(), `bs-${role}.md`), 'utf-8')).toContain('Your prompt starts with `Work package: <id>`');
     }
-    // bs-judgement takes the red team, the fidelity lens and the cross-chunk lens, so it refuses the same way bs-review does.
     const refusal =
       'review nothing and reply only: `REVIEW REFUSED: no verify result in the prompt. Run npx boardsmith review-gate <slug> and put its brief in the review prompt.`';
     for (const role of ['review', 'judgement']) {

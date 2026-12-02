@@ -4,13 +4,6 @@ import { readTestProgress, runVitestRecorded, testRunVerdict, type TestProgress 
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import type { TestProgressEvent } from './test-progress-reporter.js';
 
-/**
- * How `boardsmith test` words the end of a run (#429). The run itself, with a
- * real vitest and a real kill, is driven in `src/cli/commands/test.test.ts`;
- * these pin every branch of the wording, including the ones a real run
- * reaches only by accident.
- */
-
 const CWD = '/work/game';
 const LOG = '/tmp/boardsmith-test-x/output.log';
 
@@ -136,8 +129,6 @@ describe('testRunVerdict', () => {
 
     const text = verdict({ code: 1, signal: null }, record);
     expect(text).toContain('Every test file passed, but vitest exited with code 1: it reported errors outside any test');
-    // A globalSetup teardown's error, such as the untracked-file guard's (#579), is printed under
-    // "Startup Error" even though it comes after the run.
     expect(text).toContain('Look for "Unhandled Errors", or "Startup Error" for an error from a globalSetup file,');
   });
 });
@@ -155,7 +146,6 @@ describe('runVitestRecorded in a project with no vitest (#595)', () => {
       else process.env.TMPDIR = original;
     }
     expect(readdirSync(tmp)).toEqual([]);
-    // #613: an unset TMPDIR must stay unset, not become the string 'undefined'.
     expect(process.env.TMPDIR).toBe(original);
   });
 });

@@ -1,14 +1,8 @@
 // @vitest-environment jsdom
-/**
- * `createFLIPSnapshot` is the one-shot form of the FLIP helper: capture where
- * things are now, let the DOM reflow, then animate each element from its old
- * position to its new one. `useFLIP.test.ts` covers the stateful composable.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref } from 'vue';
 
-// jsdom implements neither matchMedia nor ResizeObserver; modules read them at
-// import time, so they must be stubbed before the dynamic import below.
+// jsdom has neither matchMedia nor ResizeObserver, and modules read them at import, so stub before the import.
 vi.stubGlobal('matchMedia', vi.fn(() => ({
   matches: false,
   addEventListener: vi.fn(),
@@ -28,7 +22,6 @@ const rect = (left: number, top: number): DOMRect => ({
   toJSON: () => ({}),
 } as DOMRect);
 
-/** Positions each tracked element by id: first the "before", then the "after". */
 function stubPositions(before: Record<string, [number, number]>, after: Record<string, [number, number]>) {
   let phase: 'before' | 'after' = 'before';
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {

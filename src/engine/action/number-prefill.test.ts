@@ -1,27 +1,3 @@
-/**
- * #258: A NUMBER PICK CAN OPEN PRE-FILLED, AND CAN SAY WHAT ITS VALUE MEANS.
- *
- * `enterNumber` could state a floor, a ceiling and whether the value is whole,
- * and nothing else. A game asking for an age between 16 and 65 "defaulting to
- * 35, showing the life stage the number falls into" had no way to say either
- * half: the panel opened on an empty field, and `display` -- which the choice
- * kinds have had all along -- did not exist on the numeric kind at all. The
- * game's workaround was to say both in the prompt, which is a sentence rather
- * than a control.
- *
- * Two additions, and what each one has to survive:
- *
- *   `initial` is the value the FIELD OPENS ON. It is not a default applied to an
- *     omitted answer -- an optional pick that is skipped is still absent -- so
- *     it is declared, checked against the pick's own rules at declaration time,
- *     and carried on the pick metadata a host serializes.
- *   `display` is evaluated ONCE PER VALUE the field can hold, at offer time, and
- *     shipped as a label per value. That is the only honest way to label a
- *     number the player is still typing: a callback cannot cross the wire and a
- *     round trip per keystroke is not a label. It is why the range must be
- *     enumerable, and why declaring `display` without one is refused loudly
- *     rather than quietly labelling nothing.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action } from '../index.js';
 import type { GameOptions } from '../index.js';
@@ -39,7 +15,6 @@ function soloGame(): { game: AgeGame; player: Player } {
   return { game, player: game.getPlayer(1)! };
 }
 
-/** The ticket's own band, so the labels under test are the reported ones. */
 function lifeStage(age: number): string {
   if (age <= 20) return 'barely grown';
   if (age <= 30) return 'young';
@@ -72,7 +47,6 @@ describe('#258 — enterNumber carries a starting value', () => {
     const pick = buildPickMetadata(game, player, 'ask-age', askAge().selections[0]!);
 
     expect(pick.initial).toBe(35);
-    // Through the wire and back: a starting value a host cannot ship is not one.
     expect(JSON.parse(JSON.stringify(pick)).initial).toBe(35);
   });
 

@@ -5,10 +5,6 @@ import { SnapshotSessionHost } from './snapshot-session-host.js';
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import { refused, stubExecuteOp, succeeded } from './op-result.test-helper.js';
 
-// A demo's "back" replaces the runner, exactly as an undo does, so what every
-// seat holds against the old one goes with it: half-made picks, hints and
-// heatmaps (#811). Undo already dropped them; the demo's step back did not.
-
 async function until(pred: () => boolean): Promise<void> {
   for (let i = 0; i < 500; i++) {
     if (pred()) return;
@@ -18,15 +14,13 @@ async function until(pred: () => boolean): Promise<void> {
 }
 
 
-// A seat's pending state after the first pick of a two-pick action.
 const HALF_MADE = { actionName: 'two', playerPosition: 2, collectedArgs: { first: 'a' }, currentSelectionIndex: 1 };
 
 describe('demo step back (#811)', () => {
   it("drops every seat's half-made picks, hints and heatmaps", async () => {
     let moves = 0;
     let lastEnvelope: object = {};
-    // The fixture never awaits seat 2, so its teaching state and a two-pick
-    // action are stubbed: the first pick starts one, the second needs it.
+    // The fixture never awaits seat 2, so its teaching state and a two-pick action are stubbed.
     const stubbed: Partial<Record<string, (op: ExecutableOp, pend: Record<string, unknown> | null) => unknown>> = {
       hint: (op) => ({ success: true, hintAnnotation: { seat: (op as { seat: number }).seat, annotation: { text: 'move left' } } }),
       heatmapToggle: (op) => ({ success: true, heatmapUpdate: { seat: (op as { seat: number }).seat, visible: true, entries: [] } }),

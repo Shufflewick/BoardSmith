@@ -1,36 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE BROWSER REGRESSION FOR THE PANEL'S TYPED EDITORS (#229, #237).
- *
- * Both of them, in one script and by the same assertions. It began as the
- * multiline text check and grew the number editor when #237 found that editor
- * still carrying two defects this file had already proved fixed on the other
- * one -- a hint bound to nothing and a submit that refused in silence. Checking
- * them apart is how they diverged; checking them together is what makes the
- * next divergence loud.
- *
- * The complaint in the ticket is a MEASUREMENT: a 1,000 character empire
- * description drawn in a 120px single-line input cannot be written or reviewed.
- * A component test cannot see that. jsdom applies no stylesheet and lays nothing
- * out, so a textarea that renders correctly and comes out one line tall, or
- * shrink-wrapped to the width of its own caret, passes every assertion in
- * `ActionPanel.multiline-text.test.ts` while being exactly as unusable as the
- * input it replaced. That is the failure this script exists to catch, and the
- * only way to catch it is a real browser doing real layout.
- *
- * It also holds the two behaviours that are only true of a real keyboard: that
- * pressing Enter in the box inserts a newline instead of submitting the action,
- * and that the line breaks the player typed survive the whole way into the
- * world's own state.
- *
- * Built on `scripts/browser-harness.mjs`, the plumbing every browser regression
- * in this repo shares: real Chromium, the real `boardsmith dev` world chrome,
- * the real `world.html` in the real iframe, a real WebSocket to a real host.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/multiline-text-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 
 import {
   assert,
@@ -186,13 +154,6 @@ export const gameDefinition: GameDefinition = {
 };
 `;
 
-/**
- * The custom board: it does nothing but READ BACK what the world stored.
- *
- * The point of the last check is that the newlines a player typed are still
- * there after the round trip, and the only honest place to read that is the
- * state the world kept -- not the field the player typed into.
- */
 const BOARD = `import { computed, defineComponent, h } from 'vue';
 
 ${VIEW_FIELD_READER}
@@ -223,10 +184,6 @@ async function startAction(page, name, editor = '.text-input') {
   await surface.locator(editor).waitFor({ timeout: 15_000 });
 }
 
-// THE WHOLE RUN, IN THE HARNESS'S ORDER (#231). It checks the checkout is
-// installed, finds a Chromium or refuses, serves the fixture world, stops the
-// host before removing its project, and exits on what `driveThrough` reports --
-// so a temp world left behind by a crashed run is litter this cannot leave.
 await runBrowserRegression(
   {
     script: 'multiline-text-browser.mjs',
@@ -266,9 +223,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('the box is big enough to write and read a description in', async () => {
-      // THE MEASUREMENT THE TICKET IS ABOUT, taken in a browser that has done
-      // real layout. Everything else about this feature is provable in jsdom;
-      // this is not, and this is the part that was broken.
       const box = await area.boundingBox();
       assert(box !== null, 'the box has no layout box at all');
       assert(
@@ -289,9 +243,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('the box does not push the action bar off the screen', async () => {
-      // The bar is absolutely positioned over the bottom of the board and caps
-      // its own height. A box that overflowed it would put the submit button
-      // somewhere the player cannot reach.
       const bar = await surface.locator('[data-testid="bs-actionbar"]').boundingBox();
       const submit = await surface.locator('.text-input .done-button').boundingBox();
       assert(bar !== null && submit !== null, 'the bar or its submit button has no layout box');
@@ -302,8 +253,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('the count states the maximum, and no hint repeats it', async () => {
-      // The reported bug was `(?-1000 chars)`. A box answers it with the count
-      // instead, which carries the ceiling AND where the player stands in it.
       const count = surface.locator('.text-input .char-count');
       const read = (await count.textContent())?.trim();
       assert(read === '0 of 1000 characters', `the count read ${JSON.stringify(read)}`);
@@ -314,10 +263,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('the count stays on screen inside a bar that scrolls past its cap', async () => {
-      // THE DEFECT A SCREENSHOT FOUND AND NO COMPONENT TEST COULD. The bar caps
-      // its own height; with the count below the submit button the whole editor
-      // came to one row more than the cap and the count -- the line the player
-      // needs while typing -- was the part scrolled out of sight.
       const bar = await surface.locator('[data-testid="bs-actionbar"]').boundingBox();
       const count = await surface.locator('.text-input .char-count').boundingBox();
       assert(bar !== null && count !== null, 'the bar or the count has no layout box');
@@ -339,8 +284,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('Enter inserts a newline instead of submitting the action', async () => {
-      // The one behaviour a keyboard decides. If Enter submitted, the action
-      // would be gone from the bar by now and the box with it.
       await page.keyboard.press('Enter');
       await page.keyboard.press('Enter');
       await page.keyboard.type('Founded in the second age.');
@@ -367,9 +310,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('a value the rules refuse says why, on screen, tied to the field', async () => {
-      // The submit handler used to RETURN on a short value: the button moved,
-      // nothing happened, and there was nothing to read. This is the sentence
-      // the server would answer with, shown before anything is sent.
       await startAction(page, 'setCreed');
       const creed = surface.locator('.text-input textarea');
       const hint = (await surface.locator('.text-input .input-hint').textContent())?.trim();
@@ -395,8 +335,7 @@ async function driveThrough({ launch, hostUrl }) {
         'the message is not among the field descriptions',
       );
       assert(await creed.isVisible(), 'the refusal took the editor away');
-      // And it goes as soon as they start fixing it. Clicking back into the
-      // field first because the submit button took the focus.
+      // Clicking back into the field first because the submit button took the focus.
       await creed.click();
       await page.keyboard.press('End');
       await page.keyboard.type(' It goes on rather longer than that.');
@@ -408,12 +347,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('the NUMBER editor states its rule and reports a refusal too (#237)', async () => {
-      // THE PARITY CHECK. Everything above this line is the text editor, and
-      // for two tickets the number editor beside it had neither of the two
-      // things #229 gave that one: a hint the field actually points at, and a
-      // submit that says why it refused instead of moving and doing nothing.
-      // It runs here rather than in its own script because the point is that
-      // the two editors are checked in one place, by the same assertions.
       await startAction(page, 'recycle', '.number-input');
       const field = surface.locator('.number-input input[type="number"]');
       const hintEl = surface.locator('.number-input .input-hint');
@@ -447,8 +380,6 @@ async function driveThrough({ launch, hostUrl }) {
         'the refused number was thrown away, so there is nothing left to correct',
       );
 
-      // And it goes as soon as the player starts fixing it, then the corrected
-      // value goes all the way into the world's own state.
       await field.fill('5');
       assert(
         (await surface.locator('.number-input .selection-error').count()) === 0,
@@ -464,14 +395,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('collapsing the bar mid-draft, then re-opening it', async () => {
-      // NEW SINCE THIS WAS FIRST MEASURED (#230). A collapsed bar is a thin
-      // line (#1439) and the panel branch is not rendered, so the editor is
-      // UNMOUNTED rather than hidden.
-      //
-      // What is asserted is what a player can still do: the action survives
-      // the round trip and the box comes back, at a usable size, inside the
-      // bar's restored cap -- and with the prose still in it, which is #235's
-      // fix and the assertion at the bottom of this check.
       await startAction(page, 'setDescription');
       const box = surface.locator('.text-input textarea');
       await box.click();
@@ -501,11 +424,6 @@ async function driveThrough({ launch, hostUrl }) {
         done.y + done.height <= bar.y + bar.height + 1,
         'after restoring, the submit button laid out below the bottom of the bar',
       );
-      // THE DRAFT SURVIVES, and this is the inversion #235 was filed to make.
-      // The panel is still not rendered while the bar is down, so the editor
-      // is still UNMOUNTED -- what changed is that the value is no longer
-      // inside it. It lives in `useActionController` beside `multiSelectDraft`, which outlives the panel, so the round trip
-      // has nothing to throw away.
       assert(
         (await restored.inputValue()) === typed,
         `the draft came back as ${JSON.stringify(await restored.inputValue())} `
@@ -515,8 +433,6 @@ async function driveThrough({ launch, hostUrl }) {
     });
 
     await check('a short field is still one line, and still works', async () => {
-      // The flag is opt-in, and the regression to check for is the box arriving
-      // everywhere. This one shares every line of the editor except the control.
       await startAction(page, 'setNickname');
       assert(
         (await surface.locator('.text-input textarea').count()) === 0,
@@ -527,8 +443,6 @@ async function driveThrough({ launch, hostUrl }) {
       assert(hint === '(up to 20 characters)', `the short field's hint read ${JSON.stringify(hint)}`);
       await input.click();
       await page.keyboard.type('Hollow');
-      // Enter still submits a single-line field, which is what a single-line
-      // field is for.
       await page.keyboard.press('Enter');
       const stored = surface.locator('[data-fixture="stored-nickname"]');
       const read = await waitUntil(
@@ -548,21 +462,9 @@ async function driveThrough({ launch, hostUrl }) {
   return summarise('through the real dev host in a real browser.');
 }
 
-/**
- * THE PANEL AND THE BOX ON EVERY KIND OF SCREEN (issue 444).
- *
- * The bar floats over the board and is capped at two rows (`--bsg-panel-max`,
- * "the strip"); the one exception is a typed editor, which may grow the bar
- * while it is open. The checks above run at one desktop size. These hold the cap and the
- * exception where they are tightest: a phone, where the bar's width is the
- * scarce axis, and a short landscape screen, which caps the bar at one row and has
- * little height to grow into.
- */
 function screens() {
-  // A function, not a constant: the run starts at a top-level await above this
-  // line, before a `const` here would be initialised.
+  // A function, not a constant: the run starts at a top-level await above, before a const here is initialised.
   return [
-    // fieldRows: rows a one-line or number editor may grow the bar past the strip (#1058).
     { width: 375, height: 812, fieldRows: 1 },
     { width: 390, height: 844, fieldRows: 1 },
     { width: 844, height: 390 },
@@ -571,7 +473,6 @@ function screens() {
   ];
 }
 
-/** One control row of the bar plus the gap after it: what a one-line or number field may grow the bar by (#1058, #1300). */
 function fieldRow(surface) {
   return surface.locator('[data-testid="bs-actionbar"]').evaluate((el) => {
     const style = getComputedStyle(el);
@@ -579,7 +480,6 @@ function fieldRow(surface) {
   });
 }
 
-/** Run `body` with `editor` open, and close it however `body` ends, so a failed check leaves the next one at rest. */
 async function withEditorOpen(page, action, editor, body) {
   const surface = surfaceOf(page);
   await startAction(page, action, editor);
@@ -600,8 +500,6 @@ async function onASmallerScreen(browser, hostUrl, viewport) {
       assert(!bar.scrolls, `the bar scrolls at rest (${bar.height}px tall): its actions do not fit a menu level's cap`);
     });
 
-    // A one-line or number editor stacks label, hint and field + Done: three
-    // rows, one more than the strip holds on a phone, so it grows the bar too (#1058).
     for (const [action, editor] of [['setNickname', '.text-input'], ['recycle', '.number-input']]) {
       await check(`${size}: an open ${editor} shows the action, its label, field and submit without scrolling`, async () => {
         const bar = await withEditorOpen(page, action, editor, async () => {
@@ -656,8 +554,6 @@ async function onASmallerScreen(browser, hostUrl, viewport) {
     });
 
     await check(`${size}: the open box keeps the action, its label, count and submit in view`, async () => {
-      // The box may grow the bar past the strip; the bar floats over the board,
-      // so the board stays exactly where it was fitted.
       const board = surface.locator('.colony-board');
       const before = await board.boundingBox();
       await startAction(page, 'setDescription');
@@ -688,15 +584,12 @@ async function onASmallerScreen(browser, hostUrl, viewport) {
       assert(bar.top >= bar.menuStrip - 1, `the bar's top is at ${bar.top}, above a menu level's cap at ${bar.menuStrip}`);
     });
 
-    // A refusal the player cannot see is the silent Done of #229 again: the
-    // bar caps its height, and the message used to land below that cap (#1159).
     for (const [action, editor, value] of [
       ['setCreed', '.text-input', 'Too short.'],
       ['recycle', '.number-input', '1'],
       ['setNickname', '.text-input', 'NO'],
     ]) {
       await check(`${size}: a refusal in ${editor} is in view inside the bar when it appears`, async () => {
-        // Bringing the message into view must scroll only the bar, never the page or the board.
         const scrolled = async () => [
           await page.evaluate(() => document.scrollingElement.scrollTop),
           ...(await surface.locator('html').evaluate(() =>
@@ -704,7 +597,7 @@ async function onASmallerScreen(browser, hostUrl, viewport) {
         ];
         const { bar, before, after } = await withEditorOpen(page, action, editor, async () => {
           await surface.locator(`${editor} textarea, ${editor} input`).first().fill(value);
-          // The press that opened the editor can leave the pointer where Done lands; its hover lift makes Playwright scroll to click it.
+          // The press that opened the editor can leave the pointer where Done lands; its hover lift makes Playwright scroll.
           await page.mouse.move(0, 0);
           const before = await scrolled();
           await surface.locator(`${editor} .done-button`).click();

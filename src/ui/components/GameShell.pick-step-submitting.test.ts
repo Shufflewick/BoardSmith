@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A PICK SENT THROUGH THE SELECTION-STEP PATH MARKS THE PANEL SUBMITTING (#1595).
- *
- * A pick of an action held on the server, as a follow-up is, goes out as
- * `selection_step`, not `action`, and
- * the panel showed it as settled until the reply: the old choices on screen,
- * no `data-bs-submitting`. The smoke walk read that as a settled panel and
- * pressed a second choice of the request already sent.
- *
- * Driven on the REAL GameShell, controller and transport.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
@@ -35,7 +24,6 @@ const frame = {
         pass: { name: 'pass', prompt: 'Pass', selections: [] },
         wait: { name: 'wait', prompt: 'Wait', selections: [] },
       },
-      // The server holds `collect` for the seat, so the page starts it on arrival.
       followUp: { action: 'collect', metadata: collect },
     },
   },

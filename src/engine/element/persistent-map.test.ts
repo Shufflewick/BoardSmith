@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { Game, Player } from '../index.js';
 import { serializedRoundTrip } from './serialized-round-trip.test-helper.js';
 
-/** Built-in object names are ordinary keys of a PersistentMap, never inherited members (#761). */
 class MapGame extends Game<MapGame, Player> {
   map = this.persistentMap<string, number>('m');
 }

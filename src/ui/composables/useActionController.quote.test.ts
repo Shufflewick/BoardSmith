@@ -1,35 +1,3 @@
-/**
- * #248: THE PRICE IS ASKED FOR BEFORE THE PURCHASE, AND SHOWN ONLY WHILE IT IS TRUE.
- *
- * A world action that charges for a typed number had no way to tell the player
- * the total. Everything the controller already had came too late or too early:
- * the offer is enumerated with nothing bound, `validate` runs at submit, a
- * receipt is written after the money, and filling the last selection
- * auto-executed on the spot -- so there was no moment between "the draft is
- * complete" and "the world has been charged" for anything to be rendered in.
- *
- * So an action that declares `.quote()` is walked differently here, and these
- * are the four rules of it:
- *
- *   THE DRAFT IS WHAT IS PRICED, not the bound args. A number typed into the
- *     editor and never submitted is in the args the quote is asked with, which
- *     is the entire point -- and an omitted optional quantity stays omitted, so
- *     the game's own default applies to the preview exactly as it applies to the
- *     purchase.
- *   A QUOTE IS STAMPED WITH THE DRAFT IT IS FOR. A price for `weeks: 2` is
- *     unreadable the moment the field says 3. There is no way to render a stale
- *     price, because a quote whose stamp does not match the live draft is not
- *     exposed at all.
- *   THE LAST PICK IS NOT THE PURCHASE. Auto-execute is off for a quoted action:
- *     filling everything leaves the player in front of the quote, and confirming
- *     is what sends the order.
- *   AND IT IS ONE QUESTION AT A TIME. Only one quote is in flight; a draft that
- *     moves while one is outstanding is asked about when it comes back, so a
- *     player holding a key down cannot open a request per keystroke.
- *
- * An action with no quote is untouched by every one of those, which the last
- * describe block holds.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
@@ -38,7 +6,6 @@ import { _clearShownWarnings } from '../../utils/dev.js';
 
 beforeEach(() => { _clearShownWarnings(); });
 
-/** The reporter's own action: an optional quantity, then a required resource. */
 const BOOST: EnrichedActionMetadata = {
   name: 'boost',
   prompt: 'Purchase boost',
@@ -64,7 +31,6 @@ const BOOST: EnrichedActionMetadata = {
   ],
 };
 
-/** The same shape with no quote declared, which is every other action. */
 const PLAIN: EnrichedActionMetadata = {
   name: 'plain',
   prompt: 'Plain purchase',
@@ -73,7 +39,6 @@ const PLAIN: EnrichedActionMetadata = {
   ],
 };
 
-/** The game's own arithmetic, so a test asserts a price and not a mock. */
 function priceOf(args: Record<string, unknown>): ActionQuoteResult {
   const resource = args.resource as string | undefined;
   if (resource === undefined) return { success: true, lines: null };
@@ -104,17 +69,10 @@ function controllerOver(actions: EnrichedActionMetadata[], quote = async (
   return { controller, sendAction, fetchActionQuote };
 }
 
-/** Let the quote's own round trip settle. */
 const settled = async () => {
   for (let i = 0; i < 6; i++) await nextTick();
 };
 
-/**
- * BOOST, OPEN, WITH THE RESOURCE ANSWERED -- where every case below starts.
- *
- * The required pick is asked first however the action was declared, so "storage,
- * then the quantity" is the arrangement rather than the subject of anything here.
- */
 async function drafting(quote?: Parameters<typeof controllerOver>[1]) {
   const over = controllerOver([BOOST], quote);
   await over.controller.start('boost', {});
@@ -123,8 +81,6 @@ async function drafting(quote?: Parameters<typeof controllerOver>[1]) {
   return over;
 }
 
-/** That, with the quantity answered too, so the draft is complete and waiting to
- *  be confirmed. */
 async function complete(weeks: number | 'skipped', quote?: Parameters<typeof controllerOver>[1]) {
   const over = await drafting(quote);
   if (weeks === 'skipped') over.controller.skip('weeks');
@@ -141,7 +97,6 @@ describe('the draft in front of the player is what gets priced', () => {
     await settled();
 
     expect(fetchActionQuote).toHaveBeenCalledWith('boost', { resource: 'storage', weeks: 2 }, 0);
-    // The total the reporter's bar could not show, on screen before Done.
     expect(controller.actionQuote.value).toEqual(['10 Essentia', 'storage for 2 week(s)']);
   });
 
@@ -158,8 +113,6 @@ describe('the draft in front of the player is what gets priced', () => {
   });
 
   it('prices what is bound before anything is typed at all', async () => {
-    // An omitted quantity is the game's own default -- five, not zero -- and the
-    // player is shown that before they touch the field.
     const { controller } = await drafting();
 
     expect(controller.actionQuote.value).toEqual(['5 Essentia', 'storage for 1 week(s)']);
@@ -189,8 +142,6 @@ describe('the draft in front of the player is what gets priced', () => {
     expect(fetchActionQuote).not.toHaveBeenCalled();
     await controller.start('boost', {});
     await settled();
-    // Opened, nothing drafted: the game is asked, and says there is nothing to
-    // price yet rather than the controller guessing that for it.
     expect(fetchActionQuote).toHaveBeenCalledWith('boost', {}, 0);
     expect(controller.actionQuote.value).toBeNull();
   });
@@ -198,9 +149,6 @@ describe('the draft in front of the player is what gets priced', () => {
 
 describe('a price is shown only while it is the price of what is on screen', () => {
   it('never exposes a quote for a draft the player has moved on from', async () => {
-    // The answer for `weeks: 2` arrives AFTER the field has become 3. It is
-    // dropped rather than rendered beside the 3, because a price for a draft
-    // nobody is holding is worse than no price at all.
     let release: ((value: ActionQuoteResult) => void) | null = null;
     const { controller } = await drafting((_action, args) => {
       if (args.weeks === 2) {
@@ -263,7 +211,6 @@ describe('a price is shown only while it is the price of what is on screen', () 
     );
     expect(fetchActionQuote).toHaveBeenCalledTimes(1);
 
-    // Four keystrokes while the first answer is still outstanding.
     for (const typed of [1, 12, 123, 1234]) {
       controller.setPickDraft(typed);
       await settled();
@@ -273,7 +220,6 @@ describe('a price is shown only while it is the price of what is on screen', () 
     releases[0]!();
     await settled();
 
-    // Exactly one more, and it is about where the typing STOPPED.
     expect(fetchActionQuote).toHaveBeenCalledTimes(2);
     expect(fetchActionQuote.mock.calls[1]![1]).toEqual({ resource: 'storage', weeks: 1234 });
   });
@@ -344,8 +290,6 @@ describe('the last pick is not the purchase', () => {
   });
 
   it('refuses to confirm while the price of the final draft is still unknown', async () => {
-    // The one thing this feature exists to prevent: pressing the button with no
-    // price on screen.
     const { controller, sendAction } = await complete(2, () => new Promise(() => {}));
 
     expect(controller.confirmDisabledReason.value).toMatch(/price/i);

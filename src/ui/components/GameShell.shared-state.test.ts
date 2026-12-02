@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A NEW STATE KEEPS WHAT DID NOT CHANGE (#1616).
- *
- * The host posts each seat's whole view, structured-cloned, so every push used
- * to hand the board a new object for every part of the game and re-render all
- * of it. The shell keeps each part that did not change as the object it already
- * holds, so a component handed only that part is not rendered again.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
@@ -81,7 +73,6 @@ describe('GameShell keeps the parts of a new state that did not change', () => {
   });
 });
 
-// #1629: a host page relays the patch the socket carried, not the whole view it rebuilt.
 describe('GameShell applies a posted view patch', () => {
   const view = (scores: [number, number]) => stampRev((frame(scores) as { view: unknown }).view);
   const patchFrame = (from: ReturnType<typeof view>, to: ReturnType<typeof view>) => ({

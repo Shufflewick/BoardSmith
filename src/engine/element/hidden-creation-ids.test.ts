@@ -1,19 +1,3 @@
-/**
- * #447: an element id must not tell a seat how many elements were created
- * where it could not see them.
- *
- * Ids came from one shared counter, so every element a seat could see carried
- * the count of everything created before it, hidden or not. Seat 1 buys two
- * items into a zone hidden from seat 2; seat 2 then buys one, and its own new
- * element's id is two higher than it would have been -- seat 2 has counted
- * seat 1's secret purchases off its own element.
- *
- * Ids are now an opaque, keyed permutation of the creation counter: unique,
- * stable and deterministic for the game, but carrying no order or count to
- * anyone without the game's id key -- a 64-bit secret minted per game, never
- * derived from the seed (a host's seed may be guessable). These tests pin both halves: the leak is
- * gone, and replay, restore and undo still mint the same ids.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -37,13 +21,11 @@ class Zone extends Space<ShopGame> {}
 class ShopGame extends Game<ShopGame, Player> {
   vault!: Zone;
   shelf!: Zone;
-  /** Seat 1 shops first, then seat 2 for the rest of the game. */
   shopped = false;
 
   constructor(options: GameOptions) {
     super(options);
     this.registerElements([Item, Zone]);
-    // Seat 1's purchases, true-hidden from seat 2: no placeholders, no count.
     this.vault = this.create(Zone, 'vault');
     this.vault.contentsHidden();
     this.vault.addZoneVisibleTo(1);
@@ -76,18 +58,12 @@ class ShopGame extends Game<ShopGame, Player> {
   }
 }
 
-/** The shop as a platform host runs it, op by op. */
 const shopDefinition = { gameClass: ShopGame, gameType: 'shop', minPlayers: 2, maxPlayers: 2 } satisfies GameDefinitionLike;
 
 type ViewNode = { name?: string; children?: Array<{ id: number; name?: string }> };
 
-/** Seat 1 buys `secret` items in secret, then seat 2 buys one; seat 2's view of its own item's id. */
 async function idSeat2Sees(secret: number): Promise<number> {
-  // One seed and one id key for every run, so the hidden purchases are the
-  // only difference between them. A start op mints its own key and refuses
-  // one supplied from outside, so the game is started by a runner given the
-  // key, and the host's ops take it from that runner's snapshot, as they take
-  // a restored game's.
+  // One seed and id key per run; a start op mints its own key, so a runner given the key starts the game.
   const options = { playerCount: 2, playerNames: ['Ann', 'Bo'], seed: 'shop' };
   const runner = new GameRunner({
     GameClass: ShopGame,
@@ -115,7 +91,6 @@ async function idSeat2Sees(secret: number): Promise<number> {
   return shelf.children!.find((child) => child.name === 'bought-by-2')!.id;
 }
 
-/** A started shop table on the in-process session host. */
 async function startShop(seed: string) {
   const session = createHeadlessSession(shopDefinition, { playerCount: 2, playerNames: ['Ann', 'Bo'], seed });
   await session.start();
@@ -125,8 +100,6 @@ async function startShop(seed: string) {
 describe('a hidden creation cannot be counted through element ids (#447)', () => {
   it("seat 2's own new element does not carry the number of seat 1's secret purchases", async () => {
     const baseline = await idSeat2Sees(0);
-    // The same purchases mint the same id, so the differences below are the
-    // hidden purchases' doing and nothing else's.
     expect(await idSeat2Sees(0)).toBe(baseline);
     for (const secret of [1, 2, 3, 4, 5]) {
       expect(await idSeat2Sees(secret) - baseline).not.toBe(secret);
@@ -205,9 +178,7 @@ describe('opaque ids keep replay, restore and undo exact (#447)', () => {
 });
 
 describe('the id key does not rest on the seed (#447 review)', () => {
-  // A host's seed may be short and guessable (a 32-bit number is searchable
-  // in minutes), and the root's id is in every seat's view. If the key came
-  // from the seed, guessing the seed would decode every id.
+  // A host's seed may be guessable, so an id key derived from it would decode every id.
   it('two games from the same seed mint unrelated ids', () => {
     const a = new ShopGame({ playerCount: 2, seed: '1234' });
     const b = new ShopGame({ playerCount: 2, seed: '1234' });

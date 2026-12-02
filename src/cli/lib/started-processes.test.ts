@@ -16,10 +16,6 @@ const alive = (pid: number) => {
   }
 };
 
-/**
- * Runs the driver over `runner` and returns what it printed, once `afterReady` (given the driver
- * and the worker's pid) has run and the driver has exited. The worker is killed afterwards, whatever happened.
- */
 async function groupRun(
   runner: string,
   afterReady: (driver: ReturnType<typeof spawn>, workerPid: number) => unknown,
@@ -78,7 +74,6 @@ describe('Started on a signal', () => {
     process.on('unhandledRejection', onUnhandled);
     try {
       onSignal('SIGTERM');
-      // An unhandled rejection is reported once the microtasks have run, before the next macrotask.
       await new Promise((resolve) => setImmediate(resolve));
       expect(unhandled).toEqual([]);
       await expect(started.finish(async () => {})).rejects.toThrow('did not stop after SIGKILL');

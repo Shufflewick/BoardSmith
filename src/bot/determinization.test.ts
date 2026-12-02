@@ -13,32 +13,11 @@ import { MCTSBot } from './mcts-bot.js';
 import { DeterminizationError, adoptSeatView, applyDeterminization } from './determinization.js';
 import type { BotConfig, BotStrategy, DeterminizeSampler } from './types.js';
 
-// ============================================================================
-// #73: determinization — sampling a world consistent with the seat's own
-// information set, so a bot can SEARCH hidden state instead of skipping it.
-//
-// The game below is the smallest shape that makes the property visible:
-// three doors, one of them trapped. Which door is trapped is the keeper's
-// secret and is withheld from every other seat. What every seat DOES know is
-// `notTrapped`: one door the keeper has publicly declared safe.
-//
-// So the information set holds two worlds, and the three moves separate:
-//   open(notTrapped)  wins in BOTH worlds          -> 1.0
-//   open(other)       wins in exactly one of them  -> 0.5
-//   walkAway          draws in both                -> 0.5
-//
-// A single determinization cannot tell `open(notTrapped)` from whichever
-// other door happens to be safe in the one world it sampled. Only aggregating
-// across re-sampled worlds separates them, which is the whole point of the
-// feature and is what the strength test below pins.
-// ============================================================================
+// Two worlds: open(notTrapped) wins in both, another door in one; only re-sampling worlds separates them.
 
 class Keeper extends Player<VaultGame, Keeper> {
-  /** `notTrapped` is public; `secret` is not. */
   static override visibleAttributes = ['notTrapped'];
-  /** The trapped door. Withheld: `0` is a real door. */
   secret = 0;
-  /** A door the keeper has declared safe. Public, and never the trapped one. */
   notTrapped = 0;
 }
 
@@ -52,10 +31,7 @@ class VaultGame extends Game<VaultGame, Keeper> {
       Action.create('open')
         .chooseFrom('door', {
           prompt: 'Which door?',
-          // Reads the keeper's secret, exactly as the reporting game's
-          // `travel` reads a map seat it cannot see. In a redacted sandbox
-          // with no determinization this throws, the enumerator drops the
-          // action, and `open` is never searched at all.
+          // Reads the secret: in a redacted sandbox with no sampler this throws and open is never searched.
           choices: (ctx) => {
             const keeper = (ctx.game as VaultGame).keeper;
             return keeper.secret >= 0 ? [0, 1, 2] : [];
@@ -84,7 +60,6 @@ class VaultGame extends Game<VaultGame, Keeper> {
     });
   }
 
-  /** Seat 2 keeps the vault; seat 1 is the one deciding. */
   get keeper(): Keeper {
     return this.getPlayer(2)!;
   }
@@ -99,7 +74,6 @@ function createVault(secret: number, notTrapped: number, seed = 'vault'): VaultG
   return game;
 }
 
-/** Sample a trapped door consistent with the one public fact about it. */
 const honestSampler: DeterminizeSampler = (sandbox, seat, rng) => {
   const keeper = (sandbox as VaultGame).keeper;
   if (keeper.seat === seat || !keeper.isAttributeRedacted('secret')) return;
@@ -147,7 +121,6 @@ describe('#73 determinization: the sampler contract', () => {
         expect(entry.redacted).toBe(true);
         expect(entry.seat).toBe(1);
       }
-      // The authoritative game is untouched by anything the sampler wrote.
       expect(game.keeper.secret).toBe(1);
       expect(game.keeper.isAttributeRedacted('secret')).toBe(false);
     });
@@ -164,7 +137,6 @@ describe('#73 determinization: the sampler contract', () => {
     });
 
     await bot.play();
-    // One world per MCTS iteration (plus the root world the search starts in).
     expect(calls).toBeGreaterThan(50);
   });
 
@@ -181,8 +153,6 @@ describe('#73 determinization: the sampler contract', () => {
     await bot.play();
 
     expect(sampled.length).toBeGreaterThan(0);
-    // Every sampled world agrees with the public fact, and both consistent
-    // worlds actually come up (the sampler is not collapsing to one guess).
     expect(sampled.every((s) => s !== 0)).toBe(true);
     expect(new Set(sampled)).toEqual(new Set([1, 2]));
   });
@@ -191,9 +161,6 @@ describe('#73 determinization: the sampler contract', () => {
     const game = createVault(1, 0);
     const bot = makeBot(game, {
       determinize: (sandbox) => {
-        // `notTrapped` is public. Rewriting it invents a world that
-        // contradicts the seat's own view — #19's defect, through the front
-        // door and with the game's blessing.
         (sandbox as VaultGame).keeper.notTrapped = 2;
       },
     });
@@ -218,7 +185,7 @@ describe('#73 determinization: the sampler contract', () => {
     const game = createVault(1, 0);
     const bot = makeBot(game, {
       determinize: (sandbox) => {
-        (sandbox as VaultGame).keeper.notTrapped = 0; // no-op write, still known
+        (sandbox as VaultGame).keeper.notTrapped = 0;
         (sandbox as VaultGame)._t.children.length = 0;
       },
     });
@@ -230,8 +197,7 @@ describe('#73 determinization: the sampler contract', () => {
     const game = createVault(1, 0);
     const bot = makeBot(game, {
       determinize: (sandbox) => {
-        // No `isAttributeRedacted` guard: this reads a value the sandbox was
-        // never told, which is the one thing a sampler must never do.
+        // No isAttributeRedacted guard: this reads a value the sandbox was never told.
         const keeper = (sandbox as VaultGame).keeper;
         keeper.secret = keeper.secret;
       },
@@ -252,14 +218,12 @@ describe('#73 determinization: the sampler contract', () => {
 
     const move = await bot.play();
     expect(stillRedacted).toBe(true);
-    // Unsampled means unsearchable, exactly as before the feature existed.
     expect(move?.action).toBe('walkAway');
   });
 });
 
 describe('#73 determinization: the search sees only the information set', () => {
   it('returns the same move and the same statistics for two different truths', async () => {
-    // Same public view (notTrapped = 0), different hidden truth.
     const stats = await Promise.all([1, 2].map(async (secret) => {
       const bot = makeBot(createVault(secret, 0), {
           determinize: honestSampler,
@@ -305,9 +269,7 @@ describe('#73 determinization: aggregation beats skipping', () => {
   });
 
   it('scores the always-safe door above the doors that only sometimes win', async () => {
-    // RAVE off: it blends a GLOBAL per-move average into a low-visit child's
-    // score, which is the wrong lens for reading a child's own aggregated
-    // value. What is under test is the per-child average over sampled worlds.
+    // RAVE off: it blends a global per-move average into a low-visit child's score, hiding the per-child average.
     const { stats } = await makeBot(
       createVault(1, 0), determinizingStrategy, 'search', { useRAVE: false },
     ).playWithStats();
@@ -325,8 +287,8 @@ describe('#73 determinization: aggregation beats skipping', () => {
     const outcome = async (strategy: BotStrategy, secret: number) => {
       const game = createVault(secret, 0);
       const move = await makeBot(game, strategy).play();
-      if (!move || move.action !== 'open') return 0.5;      // walked away: a draw
-      return move.args.door === secret ? 0 : 1;             // opened: trapped or not
+      if (!move || move.action !== 'open') return 0.5;
+      return move.args.door === secret ? 0 : 1;
     };
 
     const truths = [1, 2];
@@ -347,19 +309,6 @@ describe('#73 determinization: games without hidden state pay nothing', () => {
     expect(move).toEqual({ action: 'walkAway', args: {} });
   });
 });
-
-// ============================================================================
-// #147 acceptance: hidden ELEMENTS are samplable too.
-//
-// A card game's hidden state is not a withheld attribute on a visible element,
-// it is a whole element the seat cannot see. Until #147 those placeholders
-// restored with their class-field defaults, which the consistency check read as
-// information the seat holds -- so writing a rank into an opponent's card was
-// refused and no card game could determinize at all.
-//
-// The fixture is the smallest hand-of-cards shape: four cards, two per seat, in
-// owner-visible hands. Seat 1 must name a rank seat 2 holds.
-// ============================================================================
 
 class HandCard extends Piece<CardGame> {
   rank = 0;
@@ -384,8 +333,6 @@ class CardGame extends Game<CardGame, Player> {
       Action.create('claim')
         .chooseFrom('rank', {
           prompt: 'Name a rank the opponent holds',
-          // Reads the OPPONENT's cards. Without a sample every one of them is
-          // withheld, the read throws, and the enumerator drops the action.
           choices: (ctx) => (ctx.game as CardGame).opponentRanks(),
         })
         .execute((args, ctx) => {
@@ -417,7 +364,6 @@ function createCardGame(): CardGame {
   return game;
 }
 
-/** Seat 1's sandbox, exactly as the bot builds it. */
 function sandboxForSeat1(): CardGame {
   const sandbox = new CardGame({ playerCount: 2, playerNames: ['Asker', 'Holder'], seed: 'cards', elementIdKey: '00000000000000b4' });
   sandbox.loadSerializedState(createCardGame().toJSONForPlayer(1));
@@ -445,7 +391,6 @@ describe('#147/#73: a card game can determinize a hidden hand', () => {
     }, () => 0.5);
 
     expect(sandbox.opponentRanks().sort()).toEqual([3, 4]);
-    // The seat's own hand is untouched, and still says so.
     expect([...sandbox.hand(1).all(HandCard)].map((c) => c.rank).sort()).toEqual([1, 2]);
   });
 
@@ -481,15 +426,6 @@ describe('#147/#73: a card game can determinize a hidden hand', () => {
     expect([3, 4]).toContain(move!.args.rank);
   });
 });
-
-// ============================================================================
-// #871: the contract checks which container each known element sits in, not
-// the order of a container's children. Seat 1 sees its own two cards; the other
-// hands reach it as anonymous placeholders, whose identity means nothing but
-// whose COUNT per hand, by back, the seat does know. Each hand holds one red-
-// and one blue-backed card. A face-down card on the open table keeps its real
-// id, so where it sits is known too.
-// ============================================================================
 
 class TrickGame extends Game<TrickGame, Player> {
   constructor(options: GameOptions) {
@@ -660,9 +596,6 @@ describe('#871 determinization: which container an element sits in is known', ()
   });
 });
 
-// #1032: an element the sampler creates was never in the before-record, so its
-// container is checked instead. A container whose contents the seat can see
-// cannot gain a card; a hidden one (Go Fish's pond) can.
 describe('#1032 determinization: a new element may appear only where the seat cannot see', () => {
   it('refuses a sampler that adds a card to the seat\'s own hand, naming the hand', () => {
     const sandbox = trickSandboxForSeat1();
@@ -714,8 +647,6 @@ describe('#1032 determinization: a new element may appear only where the seat ca
   });
 });
 
-// #1098: a hand whose cards the seat cannot see still shows how many it holds,
-// so a sampler may not add a card to it, even one the seat cannot see.
 describe('#1098 determinization: a container the seat can count keeps its count', () => {
   it('refuses a sampler that adds a hidden card to an opponent\'s hand, naming the hand and both counts', () => {
     const sandbox = trickSandboxForSeat1();
@@ -729,10 +660,6 @@ describe('#1098 determinization: a container the seat can count keeps its count'
   });
 });
 
-// #1108: the sandbox keeps what the seat's view says about elements it cannot
-// see. Seat 1 is denied seat 2's hand (`hideContentsFrom`), so it is sent one
-// face-down placeholder per card; a count-only box on the table is sent with
-// how many it holds; a face-down card covers a token nobody is sent.
 class PeekGame extends Game<PeekGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -822,11 +749,6 @@ describe('#1108 determinization: the sandbox keeps what the seat view says about
   });
 });
 
-// #1206: a seat granted a container below a hidden deck's hidden child is sent
-// it inside the deck (#961). With a zone rule of its own that shows its
-// contents (the pouch), every card in it reaches the seat, whole or face down,
-// so the seat counts it. With none (the bag), its cards inherit the deck's
-// hidden rule and only the granted ones are sent, so the seat cannot count it.
 class CrateGame extends Game<CrateGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -921,10 +843,6 @@ describe('#1206 determinization: a granted container below a concealer keeps wha
   });
 });
 
-// #1291: the sandbox is rebuilt from the seat's view, and it reads only what
-// that view proves. A non-explicit grant (#1270), a visible direct child of a
-// concealed zone (#1274), and an owner rule lifted below a hidden container
-// (#1280) each used to come back different from what the seat was shown.
 class ShownGame extends Game<ShownGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -932,23 +850,19 @@ class ShownGame extends Game<ShownGame, Player> {
     const deck = this.create(Space<ShownGame>, 'deck');
     deck.contentsHidden();
     deck.player = this.getPlayer(3)!;
-    // #1270: granted with addVisibleTo, which sets no visibility of its own.
     const pouch = deck.create(Space<ShownGame>, 'pouch');
     pouch.addVisibleTo(1);
     pouch.contentsVisible();
     pouch.create(HandCard, 'pouch-a', { rank: 1 });
     pouch.create(HandCard, 'pouch-b', { rank: 2 });
-    // #1274: a visible direct child of the deck with no zone rule of its own.
     const crate = deck.create(Space<ShownGame>, 'crate');
     crate.showOnlyTo(1);
     for (const rank of [3, 4, 5]) crate.create(HandCard, `crate-${rank}`, { rank });
-    // #1280: an owner rule granted below a hidden box, with no player of its own.
     const box = deck.create(Space<ShownGame>, 'box');
     const chest = box.create(Space<ShownGame>, 'chest');
     chest.showOnlyTo(3);
     chest.contentsVisibleToOwner();
     chest.create(HandCard, 'coin', { rank: 6 });
-    // #1271: an opponent's hand, with a card granted to seat 1 inside a hidden box.
     const hand = this.create(Space<ShownGame>, 'hand');
     hand.player = this.getPlayer(2)!;
     hand.contentsVisibleToOwner();

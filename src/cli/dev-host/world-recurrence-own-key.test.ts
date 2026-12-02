@@ -1,15 +1,3 @@
-/**
- * #583: A RECURRENCE WHOSE HANDLER RE-ARMS OR CANCELS ITS OWN KEY IS NOT
- * RE-ARMED BY THE HOST.
- *
- * The host re-arms a recurrence in the same write that settles the occurrence
- * it ran. When the handler itself upserted or cancelled the recurrence's own
- * key, that automatic re-arm used to land anyway: an upsert left two events
- * under one key, and a cancel was ignored. The handler's explicit request wins.
- *
- * Driven through `ResidentWorld` over the real SQLite store, because what has
- * to be right is what the queue holds once the checkpoint has landed.
- */
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Game, Player, Space, type GameElement, type GameOptions } from '../../engine/index.js';
@@ -31,7 +19,6 @@ const OPENED = 1_700_000_000_000;
 const LOG = 'log';
 
 class Log extends Space<Ticker> {
-  /** Every occurrence that committed, as `<due>m`. */
   marks = '';
 }
 
@@ -42,7 +29,6 @@ class Ticker extends Game<Ticker, Player> {
   }
 }
 
-/** What the tick's handler asks of the schedule on each occurrence. */
 let mode: 'upsert-own' | 'cancel-own' | 'other-key' = 'upsert-own';
 
 const tick = worldClockAction<Ticker>('tick')
@@ -70,7 +56,6 @@ const arm = worldClockAction<Ticker>('arm')
     world.schedule({ key: 'tick', delayMs: MINUTE, everyMs: MINUTE, action: 'tick' });
   });
 
-/** The same recurrence armed by a seat's own command, so the seat owns it. */
 const armBySeat = worldAction<Ticker>('armBySeat')
   .prompt('Start the tick')
   .needs(() => [])
@@ -100,9 +85,6 @@ beforeEach(() => {
   dir = tempTree('bs-recurrence-own-key-');
 });
 
-/** A world with the tick armed -- by the clock, or by a seat's command -- and
- *  its clock frozen `minutes` and a half after launch, so occurrences
- *  1m..<minutes>m are due. */
 async function behindBy(minutes: number, armedBy: 'world' | 'seat' = 'world') {
   const clock = frozenClock(OPENED);
   const budgets = worldBudgets();
@@ -128,8 +110,6 @@ async function behindBy(minutes: number, armedBy: 'world' | 'seat' = 'world') {
     );
   }
   clock.set(OPENED + minutes * MINUTE + MINUTE / 2);
-  /** One wake of the clock, and what it left: the log, and the queue as
-   *  `<owner>:<key>@<due>m/<every>m`, the owner being `world` or `seat`. */
   const wake = async () => {
     await world.fireDue();
     const stored = await store.read(LOG);
@@ -186,8 +166,6 @@ describe("#583: a recurrence's handler decides what happens to its own key", () 
   });
 
   it('each caught-up occurrence replaces the DIFFERENT key the one before it wrote (#746)', async () => {
-    // Occurrence 2 must plan against the queue occurrence 1 committed, or its
-    // upsert of `other` finds nothing to replace and queues a second one.
     mode = 'other-key';
     const { world, wake } = await behindBy(3);
     expect(await wake()).toEqual({ marks: '1m,2m,3m', queued: ['world:other@13m', 'world:tick@4m/1m'] });
@@ -196,8 +174,6 @@ describe("#583: a recurrence's handler decides what happens to its own key", () 
 });
 
 describe('#583: a recurrence a SEAT armed is not its handler\'s own key', () => {
-  // The handler runs as the clock, so its schedules belong to the world: the
-  // key it names is (world, tick), and the seat's (seat, tick) is untouched.
   it('a cancel from the handler leaves the seat-owned tick re-arming', async () => {
     mode = 'cancel-own';
     const { world, wake } = await behindBy(1, 'seat');

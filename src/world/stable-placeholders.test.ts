@@ -1,9 +1,3 @@
-/**
- * A world names a hidden card by a stable placeholder of the asking seat's own
- * (#715): a card keeps it until its pile is shuffled or a card enters or
- * leaves the pile, a placeholder names only that card, another seat's placeholder and a hidden card's real id
- * are refused, and a card in a fully hidden zone can be picked blind.
- */
 import { describe, it, expect } from 'vitest';
 import { Card, Game, Space, type GameOptions } from '../engine/index.js';
 import type { ElementJSON } from '../engine/element/types.js';
@@ -94,13 +88,11 @@ async function started() {
   return createTestWorld({ definition: { gameClass: PouchWorld, world } });
 }
 
-/** The ids `seat` is offered for the pouch's cards, in pouch order. */
 async function pouchIds(test: Awaited<ReturnType<typeof started>>, seat: number): Promise<number[]> {
   const pick = await test.resolvePick(seat, 'filch', 'card', {});
   return pick.validElements!.map((e) => e.id);
 }
 
-/** The names of the cards in the commons, as seat 1 sees them. */
 async function commonsCards(test: Awaited<ReturnType<typeof started>>): Promise<string[]> {
   const view = await test.getPlayerView(1);
   return (find(view.state as ElementJSON, 'commons')!.children ?? [])
@@ -139,7 +131,6 @@ describe("a world's stable per-seat placeholders (#715)", () => {
     const king = await realIdOf(test, 'KH');
 
     await expect(test.take(1, 'filch', { card: king })).rejects.toThrow();
-    // Refused as an answer it could not have been offered, the same as a card that is not there.
     await expect(test.resolvePick(1, 'peek', 'how', { card: king })).rejects.toMatchObject({ code: 'stale-draft' });
     await expect(test.resolvePick(1, 'peek', 'how', { card: 12345 })).rejects.toMatchObject({ code: 'stale-draft' });
     expect(await commonsCards(test)).toEqual([]);

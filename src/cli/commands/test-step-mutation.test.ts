@@ -66,11 +66,6 @@ const LIMIT: 3 = 3;
   });
 });
 
-/**
- * #425: a chunk's `.vue` changes were never mutated, so a test that pinned only component code
- * was blamed for asserting nothing the chunk controls. The script blocks are mutated like any
- * TypeScript, and so are the expressions of template bindings, conditions and interpolations.
- */
 describe('generateMutants on a single-file component (#425)', () => {
   const sfc = `<script setup lang="ts">
 import { computed } from 'vue';
@@ -95,7 +90,6 @@ const big = computed(() => props.n > 3);
       '8: 1 -> 2',
       '9: true -> false',
     ]);
-    // Each mutant is the whole component with one change, so the Vue plugin compiles it as usual.
     const change = (description: string) => mutants.find((m) => m.description === description)!.source;
     expect(change('> -> >=')).toBe(sfc.replace('props.n > 3', 'props.n >= 3'));
     expect(change('removed !')).toBe(sfc.replace('v-if="!big"', 'v-if="big"'));
@@ -118,11 +112,6 @@ const big = computed(() => props.n > 3);
   });
 });
 
-/**
- * #485 ruling (2026-10-03): an exempt chunk's `none (regression)` row is mutation-tested on the game
- * code it runs, in an order that puts what a test runs on its own before setup every test shares,
- * the same way every time.
- */
 describe('orderPinSites', () => {
   const mutantsOf = (file: string, count: number) => Array.from({ length: count }, (_, i) => ({ file, line: i + 1 }));
   const named = (mutants: Array<{ file: string; line: number }>) => mutants.map((m) => `${m.file}:${m.line}`);
@@ -168,28 +157,19 @@ describe('sampleMutants (#1486)', () => {
   });
 });
 
-/**
- * #485: a test that pins earlier behaviour runs all of the game's setup, so a mutant that makes
- * setup throw fails it without its assertions ever running. Such a failure is not credited: only
- * one raised by the test's own check is. The shapes here are what vitest reports for each kind.
- */
 describe('isAssertionFailure', () => {
   it('counts what expect, assert and expect.fail raise, and a snapshot mismatch', () => {
-    expect(isAssertionFailure({ name: 'AssertionError', diff: true })).toBe(true); // expect(x).toBe(y)
-    expect(isAssertionFailure({ name: 'AssertionError', diff: false })).toBe(true); // expect(fn).toThrow(), expect.fail()
-    expect(isAssertionFailure({ name: 'Error', diff: true })).toBe(true); // toMatchSnapshot, toMatchInlineSnapshot
+    expect(isAssertionFailure({ name: 'AssertionError', diff: true })).toBe(true);
+    expect(isAssertionFailure({ name: 'AssertionError', diff: false })).toBe(true);
+    expect(isAssertionFailure({ name: 'Error', diff: true })).toBe(true);
   });
 
   it('does not count an error thrown by the code the test ran', () => {
     expect(isAssertionFailure({ name: 'Error', diff: false })).toBe(false);
     expect(isAssertionFailure({ name: 'RulesError', diff: false })).toBe(false);
-    expect(isAssertionFailure({ name: undefined, diff: false })).toBe(false); // throw 'a string'
+    expect(isAssertionFailure({ name: undefined, diff: false })).toBe(false);
   });
 });
-
-// -------------------------------------------------------------------------------------------
-// runMutationCheck — a real vitest run in a generated project
-// -------------------------------------------------------------------------------------------
 
 async function makeProject(files: Record<string, string>): Promise<string> {
   const tree = tempTree('bs-mutation-');
@@ -198,7 +178,6 @@ async function makeProject(files: Record<string, string>): Promise<string> {
   return project;
 }
 
-/** Forty changed lines of one mutant each, more than a run samples (#1486). */
 const MANY_VALUES = Array.from({ length: 40 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n';
 const MANY_LINES = lines(...Array.from({ length: 40 }, (_, i) => i + 1));
 
@@ -211,7 +190,7 @@ const VITEST_CONFIG = `import { defineConfig } from 'vitest/config';
 export default defineConfig({ test: { include: ['tests/**/*.test.ts'] } });
 `;
 
-// One file at a time, in name order, so tests/a.test.ts always runs before tests/b.test.ts and leaves a file behind for it.
+// One file at a time, in name order, so tests/a.test.ts runs first and leaves a file behind for tests/b.test.ts.
 const IN_ORDER = `import { defineConfig } from 'vitest/config';
 class ByName { async shard(files) { return files; } async sort(files) { return [...files].sort((x, y) => (x.moduleId < y.moduleId ? -1 : 1)); } }
 export default defineConfig({ test: { include: ['tests/**/*.test.ts'], fileParallelism: false, sequence: { sequencer: ByName } } });
@@ -223,7 +202,6 @@ const SETS_UP = `${WRITES_READY}import { it, expect } from 'vitest';
 it('sets up', () => { expect(1).toBe(1); });
 `;
 
-/** The delays of the kill timers armed from now on: every mutant's limit is at least 30 seconds (#1512). */
 function killTimers(): () => number[] {
   const armed = vi.spyOn(globalThis, 'setTimeout');
   onTestFinished(() => armed.mockRestore());
@@ -267,7 +245,6 @@ it('equal offer', () => { expect(bid(3, 3)).toBe(false); });
     );
     expect(result.findings).toEqual([]);
     expect(result.summary.killed).toBeGreaterThan(0);
-    // The check removes only the directory it made (#544), and never touches the source.
     expectOtherRunsKept();
     expect(await fs.readFile(join(project, 'src/rules.ts'), 'utf-8')).toBe(RULES);
   }, 60_000);
@@ -316,7 +293,6 @@ it('claim 1 — every value is its index', () => { for (let i = 0; i < 40; i++) 
       testFiles.push({ path, absPath, source });
     }
     const result = await runMutationCheck({ projectDir: project, testFiles, added, claims: [1, 2, 3], seed: 'commit-a', log: () => {} });
-    // Claim 2 is also cited by a judged file, so it is still reported.
     expect(result.findings.map((f) => `${f.kind} ${f.subject}`)).toEqual([
       'claim-survives-mutation claim 2',
       'claim-survives-mutation claim 3',
@@ -325,8 +301,6 @@ it('claim 1 — every value is its index', () => { for (let i = 0; i < 40; i++) 
     expect(result.findings[2].detail).toContain('runs none of the code this chunk changed');
   }, 180_000);
 
-  // #1488: a mutant is served only to the test's own worker, so code the test runs in a child process
-  // loads the file from disk and never sees it; that test runs no sampled mutant's code in its worker, so it is not judged (#1783).
   it('a mutant cannot reach a file a test runs in a child process, so a test running only the code of an unsampled file in its worker is not judged (#1488)', async () => {
     const files: Record<string, string> = { 'vitest.config.ts': VITEST_CONFIG };
     for (let i = 0; i < 31; i++) files[`src/m${i}.ts`] = `export const v = ${i};\n`;
@@ -351,7 +325,6 @@ it('claim 1 — both values', () => {
     await fs.writeFile(absPath, source);
     const logged: string[] = [];
     const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source }], added, claims: [1], seed: 'commit-a', log: (line) => logged.push(line) });
-    // Every sampled mutant ran and none failed the test, the mutant of the file it runs in the child among them.
     expect(result.summary).toMatchObject({ mutants: 30, killed: 0, survived: 30 });
     expect(logged.filter((line) => line.includes(`: ${a}:1 `))).toHaveLength(1);
     expect(logged).toContain(`Not judged, as no sampled mutant was in code they run: ${path} > claim 1 — both values`);
@@ -458,8 +431,6 @@ it('claim 2 — tautology', () => { const high = 3; expect(high).toBe(3); });
       'test-survives-mutation tests/auction.test.ts > claim 2 — tautology',
     ]);
     expect(result.findings[1].detail).toMatch(/asserts|fail/);
-    // A source scan (the a11y floor's colour or asset scan) cannot be failed by a mutant either:
-    // the finding says where such a test belongs instead (#443).
     expect(result.findings[1].detail).toContain('tests/guards/');
   }, 60_000);
 
@@ -479,7 +450,6 @@ it('claim 1 — red', () => { expect(1).toBe(2); });
     expect(timers()).toEqual([]);
   }, 60_000);
 
-  // #840: a file that fails as a whole, or runs no test of a claim, must not read as a pass.
   it('refuses a test file whose beforeAll throws, naming the file and the error', async () => {
     const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/rules.ts': RULES });
     const result = await check(
@@ -651,8 +621,6 @@ it('claim 3 — the doubled score is shown', () => {
     expect(await fs.readFile(join(project, 'src/ui/Result.vue'), 'utf-8')).toBe(component);
   }, 120_000);
 
-  // #485 ruling (2026-10-03): an exempt chunk adds no game behaviour, so a `none (regression)` row that
-  // pins an earlier chunk's is mutation-tested on the game code it runs, found by running it with coverage.
   describe('a test file that pins earlier behaviour (#485)', () => {
     async function pinCheck(
       testSource: string,
@@ -685,7 +653,6 @@ it('a higher offer still wins', () => { expect(bid(3, 4)).toBe(true); expect(bid
       expect(result.findings).toEqual([]);
       expect(result.summary).toMatchObject({ files: 1 });
       expect(result.summary.killed).toBeGreaterThan(0);
-      // One limit per mutant run; the unmutated run and the coverage run have none (#1512).
       expect(timers()).toHaveLength(result.summary.mutants);
       expect(await fs.readFile(join(project, 'src/rules.ts'), 'utf-8')).toBe(RULES);
       await expect(fs.readdir(join(project, '.boardsmith'))).resolves.toEqual([]);
@@ -733,8 +700,6 @@ it('the special rule', () => { expect(special(${sum})).toBe(true); expect(specia
 `,
         files,
       );
-      // Each test still passing takes a turn: the shared total's first place breaks it, then the
-      // special rule's first is the code only it runs, not the shared setup.
       expect(result.findings).toEqual([]);
       expect(mutatedLines(logged).slice(0, 2)).toEqual(['src/m00.ts:2', 'src/special.ts:2']);
       expect(logged[0]).toMatch(/^mutant 1\/100: /);
@@ -758,8 +723,6 @@ it('runs', () => { fee(NAMES.length); expect(1).toBe(1); });
       expect(new Set(mutatedLines(logged).map((l) => l.split(':')[0]))).toEqual(new Set(['src/fee.ts']));
     }, 60_000);
 
-    // What a mock lets run is decided by what ran, not by the vi.mock call: an automock never runs
-    // the module's functions, and a spy mock runs the real ones.
     it('mutates what a mocked module still ran: nothing of an automock, all of a spy', async () => {
       const { result, logged } = await pinCheck(
         `import { it, expect, vi } from 'vitest';
@@ -775,8 +738,6 @@ it('runs', () => { bid(3, 4); fee(1); expect(1).toBe(1); });
       expect(new Set(mutatedLines(logged).map((l) => l.split(':')[0]))).toEqual(new Set(['src/fee.ts']));
     }, 60_000);
 
-    // A pin runs all of the game's setup, so a mutant that makes setup throw fails it with no
-    // assertion run. Only a failure the test's own check raises is credited (`isAssertionFailure`).
     describe('is credited only for a failure on its own assertion', () => {
       const GAME = `export class Game {
   readonly actions: string[] = [];
@@ -875,9 +836,7 @@ const props = defineProps<{ score: number }>();
     await expect(check(project, "it('x', () => {});\n")).rejects.toThrow(/npm install/);
   });
 
-  // #1340: a mutant runs against only some of the chunk's test files, so a failure there counts only if they pass unmutated on their own.
   describe('trusts a failure in some of the chunk test files only when they pass unmutated on their own (#1340)', () => {
-    // Fails without tests/a.test.ts's setup, and passes under any mutant of bid when it has it.
     const NEEDS_SETUP = `import { existsSync, rmSync } from 'node:fs';
 import { it, expect } from 'vitest';
 import { bid } from '../src/rules';
@@ -888,7 +847,6 @@ it('needs setup', () => { bid(3, 4); expect(ready).toBe(true); });
     const REFUSAL =
       'The chunk test files tests/b.test.ts fail when run without the chunk\'s other test files, though together they pass: tests/b.test.ts > needs setup: expected false to be true // Object.is equality.';
 
-    // tests/a.test.ts fails under every mutant of bid, so after the first mutant runs both files, later ones run tests/b.test.ts alone.
     const killsFirst = (b: string) =>
       chunkCheck(
         {
@@ -923,18 +881,12 @@ it('a higher offer wins', () => { expect(bid(3, 4)).toBe(true); expect(bid(3, 3)
     }, 120_000);
 
     it('names the files of an unmutated run that never finishes by their project paths (#1340 review F4)', async () => {
-      // tests/b.test.ts waits forever without tests/a.test.ts's setup, so its run alone is stopped at the check's time limit.
       const hangs = NEEDS_SETUP.replace("it('needs setup', () => { bid(3, 4); expect(ready).toBe(true); });", "it('needs setup', async () => { bid(3, 4); if (!ready) await new Promise(() => {}); }, 600_000);");
       await expect(killsFirst(hangs)).rejects.toThrow('The unmutated run of tests/b.test.ts did not finish within 30 seconds, though the whole suite did.');
     }, 120_000);
   });
 });
 
-/**
- * #452, #1496: `boardsmith mutate` mutates the lines changed since a base commit, with no chunk and
- * no Spec Manifest, and tries a sample of 3. The unmutated run, and each mutant's, is of the test
- * files that import a sampled mutant's file. What it reports is each mutant no test caught, by file and line.
- */
 describe('runDiffMutationCheck', () => {
   const RULES_TWO = `export function bid(high: number, offer: number): boolean {
   return offer > high;
@@ -956,7 +908,6 @@ export function fee(price: number): number {
     const tried = async () => {
       const logged: string[] = [];
       const result = await runDiffMutationCheck({ projectDir: project, added: new Map([['src/values.ts', MANY_LINES]]), log: (line) => logged.push(line) });
-      // No test imports src/values.ts, so no mutant runs, and each is reported as in a file no test loads.
       expect(result.summary).toEqual({ files: 1, mutants: 3, killed: 0, survived: 0, timedOut: 0, unreached: 3 });
       return logged.filter((line) => line.startsWith('mutant '));
     };
@@ -971,7 +922,6 @@ export function fee(price: number): number {
     const project = await designProjectFixtures(() => sandbox.root).makeProject({
       'src/rules.ts': 'export const enabled = true;\n',
       'node_modules/vitest/package.json': JSON.stringify({ name: 'vitest', version: '3.2.0' }),
-      // A vitest that leaves a folder where the run's report belongs, beside the config it is given.
       'node_modules/.bin/vitest':
         "#!/usr/bin/env node\nconst { dirname, join } = require('node:path');\n" +
         "require('node:fs').mkdirSync(join(dirname(process.argv[process.argv.indexOf('--config') + 1]), 'report.json'));\n",
@@ -1083,7 +1033,6 @@ afterAll(() => writeFileSync(new URL('./' + (process.env.BOARDSMITH_MUTANT ? 'mu
 
   it('runs the test files that import the changed file against each mutant and reports every mutant no test caught, by file and line', async () => {
     const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/rules.ts': RULES_TWO });
-    // Two test files: the one that catches the bid mutants is not the one "near" the change.
     await suite(project, {
       'tests/bid.test.ts': `import { it, expect } from 'vitest';
 import { bid } from '../src/rules';
@@ -1153,7 +1102,7 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
     expect(result.notGreen).toEqual(['tests/broken.test.ts: setup broke']);
   }, 60_000);
 
-  // A mutant a test or hook time-out fails on a busy machine looks the same as one it does not, so neither is a kill.
+  // A test or hook time-out on a busy machine looks the same with or without the mutant, so neither is a kill.
   it.each([
     ['a test', "it('runs the bid', () => (process.env.BOARDSMITH_MUTANT ? new Promise(() => {}) : undefined), 50);"],
     ['a hook', "beforeAll(() => (process.env.BOARDSMITH_MUTANT ? new Promise(() => {}) : undefined), 50);\nit('runs the bid', () => {});"],
@@ -1167,7 +1116,6 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
     expect(result.summary).toEqual({ files: 1, mutants: 2, killed: 0, survived: 0, timedOut: 2, unreached: 0 });
   }, 60_000);
 
-  // Under the mutant: "rules a bid" fails its assertion after "waits" has timed out (or, in a hook, after the time-out).
   it.each([
     ['a test after it', "it('waits', () => (mutated ? new Promise(() => {}) : undefined), 50);\nit('rules a bid', () => { expect(bid(3, 3)).toBe(false); expect(bid(3, 4)).toBe(true); });"],
     ['an afterAll hook', "it('waits', () => (mutated ? new Promise(() => {}) : undefined), 50);\nafterAll(() => { expect(bid(3, 3)).toBe(false); expect(bid(3, 4)).toBe(true); });"],
@@ -1243,7 +1191,6 @@ it('passes', () => {
   }, 60_000);
 
   it('names a test that fails without a test file that imports no changed file, since that file is left out of the run (#1496)', async () => {
-    // tests/a.test.ts never imports src/rules.ts, so it is left out, and tests/b.test.ts fails for want of its setup.
     const project = await makeProject({
       'vitest.config.ts': IN_ORDER,
       'src/rules.ts': 'export const enabled = true;\n',
@@ -1261,8 +1208,6 @@ it('reads the rule', () => { expect(ready).toBe(true); expect(typeof enabled).to
     expect(result.summary.mutants).toBe(0);
   }, 60_000);
 
-  // #937: a Vitest workspace project builds its own Vite server from its own config, so the
-  // mutant must reach each one, or the run must refuse rather than test the original code.
   describe('a project with Vitest workspace projects (#937)', () => {
     const PROJECT_CONFIG = `import { defineConfig } from 'vitest/config';
 export default defineConfig({ test: { include: ['tests/**/*.test.ts'], environment: 'node' } });
@@ -1333,7 +1278,6 @@ it('an equal offer loses', () => { expect(bid(3, 3)).toBe(false); });
       expect(result.summary.mutants).toBeGreaterThan(0);
     }, 120_000);
 
-    /** A project installed the way pnpm installs one: `node_modules/.bin/vitest` is a script, not a link. */
     async function pnpmProject(vitest: 'installed' | { version: string } | 'missing') {
       const tree = tempTree('bs-mutation-');
       const project = await designProjectFixtures(() => tree).makeProject({
@@ -1434,10 +1378,7 @@ export default defineConfig({ test: { workspace: './config/projects.ts' } });
   });
 
 
-  // #981, #1496: the runs are of the test files that import a sampled mutant's file, and a mutant in a
-  // file none of them loads is reported as such, neither killed nor survived.
   describe('runs the test files that import the changed files, and finds a mutant no test loads (#981, #1496)', () => {
-    /** A test file's first lines: under a mutant, it notes the mutated file's name and its own in tests/ran. */
     const notesRun = (name: string) => `import { appendFileSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { it, expect, inject } from 'vitest';
@@ -1455,7 +1396,7 @@ it('doubles', () => { expect(double(2)).toBe(4); });
       'tests/b.test.ts': `${notesRun('b')}import { triple } from '../src/b';
 it('triples', () => { expect(triple(2)).toBe(6); });
 `,
-      // No import names the plugin: the path is put together while the test runs, from a template Vite reads as a glob of src/.
+      // No import names the plugin: the path is built at run time, from a template Vite reads as a glob of src/.
       'tests/dynamic.test.ts': `${notesRun('dynamic')}const which = ['plug', 'in'].join('');
 it('loads a module by a path built at run time', async () => {
   const { name } = await import(\`../src/\${which}.ts\`);
@@ -1475,11 +1416,9 @@ it('loads a module by a path built at run time', async () => {
     it('runs only the test files that import a changed file, finds one a dynamic import reaches, and reports a file none of them loads', async () => {
       const { result, ran } = await selectionCheck(VITEST_CONFIG);
       expect(result.notGreen).toBeUndefined();
-      // b.test.ts imports no changed file, so it is left out of every run.
       expect(ran.length).toBeGreaterThan(0);
       expect(ran.filter((r) => r.endsWith(' b'))).toEqual([]);
       expect(result.summary).toEqual({ files: 3, mutants: 3, killed: 2, survived: 0, timedOut: 0, unreached: 1 });
-      // dynamic.test.ts may load any file of src/, but in the unmutated run it loaded only the plugin.
       expect(result.unreached).toEqual([{ file: 'src/orphan.ts', line: 2, description: 'return value replaced with undefined' }]);
     }, 120_000);
 
@@ -1492,7 +1431,6 @@ it('doubles again', () => { expect(double(3)).toBe(6); });
 `,
       }, new Map([['src/a.ts', lines(2)], ['src/orphan.ts', lines(2)]]));
       expect(result.notGreen).toBeUndefined();
-      // Whichever file ran second in the shared worker may have used the orphan, so its mutant runs, and survives.
       expect(result.unreached).toEqual([]);
       expect(result.survivors).toEqual([{ file: 'src/orphan.ts', line: 2, description: 'return value replaced with undefined' }]);
       expect(ran).toEqual(expect.arrayContaining(['orphan.ts a', 'orphan.ts a2']));
@@ -1507,7 +1445,6 @@ export default defineConfig({ test: { include: ['tests/**/*.test.ts'], globalSet
         'tests/seed.test.ts': `${notesRun('seed')}import { double } from '../src/a';\nit('starts from the seed', () => { expect(inject('seed')).toBe(7); expect(double(2)).toBe(4); });\n`,
       }, new Map([['src/a.ts', lines(2)], ['src/seed.ts', lines(2)]]));
       expect(result.notGreen).toBeUndefined();
-      // No test worker loads seed.ts; the global setup does, and hands its value to the tests.
       expect(result.unreached).toEqual([]);
       expect(result.survivors).toEqual([]);
     }, 120_000);

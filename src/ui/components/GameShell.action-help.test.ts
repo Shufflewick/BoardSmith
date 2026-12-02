@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * SHOW ACTION HELP, FROM THE CONTROLS MENU TO THE PANEL'S "?" (#1452).
- *
- * The real GameShell reads the shared action help preference (#1449): with it
- * on, an action with help text shows its "?" in the Action Panel; turning
- * "Show action help" off in the controls menu hides it and saves the choice
- * for every game in this browser.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';

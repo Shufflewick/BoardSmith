@@ -64,7 +64,6 @@ function vueDefaultImport(declaration) {
   return imported === 'default' && /^\..*\.vue$/.test(module?.text) ? resolve(dirname(declaration.getSourceFile().fileName), module.text) : undefined;
 }
 
-// Map<repository path, Array<{ pos, end }>> of the JSDoc a game author sees as hover text, by #1889's definition of public.
 export function publicJsDocBlocks() {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));
   const isPacked = packedBy(pkg.files);
@@ -102,7 +101,6 @@ export function publicJsDocBlocks() {
     visit(source);
   };
 
-  // An alias that imports a Vue file's default export makes that component public.
   const noteVueDefault = (alias) => {
     for (const declaration of alias.declarations ?? []) {
       const path = vueDefaultImport(declaration);

@@ -1,14 +1,3 @@
-/**
- * #660: A PICK THAT TAKES ONE VALUE IS NEVER SENT A LIST OF ITS CHOICES.
- *
- * A `chooseFrom` with no `multiSelect` or `orderedList` takes one choice. Its
- * validation used to check an array item by item, as if the pick were a
- * multiSelect, so `{ b: ['x', 'y'] }` was accepted and `execute` was handed
- * the array: a move no bot enumeration or UI ever offers. A single choice
- * whose VALUE is itself an array is still one choice, and is still accepted.
- *
- * Both submission paths are driven through the real executor.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, Action } from '../index.js';
 import type { ActionDefinition } from './types.js';
@@ -39,7 +28,6 @@ const paths: Array<[string, Submit]> = [
   }],
 ];
 
-/** Registers `take` with one pick `b`, recording what `execute` was handed. */
 function setUp(pick: (action: ReturnType<typeof Action.create>) => ReturnType<typeof Action.create>) {
   const game = new Yard();
   const executed: unknown[] = [];

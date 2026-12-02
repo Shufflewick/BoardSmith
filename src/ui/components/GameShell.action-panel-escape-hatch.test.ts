@@ -1,15 +1,10 @@
 // @vitest-environment jsdom
-/**
- * The platform's escape hatch is the one thing that removes the Action Panel (#1643): the bar
- * keeps the prompt and drops the panel. A game cannot reach it; every action a game offers is in the panel.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
 import { usePlayContext } from '../composables/useGameContext.js';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';
 
-/** The platform's own board, which asks the question the Action Panel would have asked. */
 const AskingBoard = defineComponent({
   name: 'AskingBoard',
   setup() {

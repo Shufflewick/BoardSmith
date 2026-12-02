@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE ACTION PANEL'S START-BUTTON HIERARCHY (#228).
- *
- * Every line of the issue's expected behaviour that a mounted component can
- * hold, held here. The three it CANNOT hold -- real focus across a real
- * re-render, real Escape from a real keyboard, and a narrow real viewport --
- * are in `scripts/action-menu-browser.mjs`, because this repo's own rule is
- * that a component test proves markup, copy, props, branches and events and
- * nothing visual, and a menu that renders correctly while trapping focus would
- * pass everything below.
- *
- * THE ONE THAT MATTERS MOST is `no group interaction is a game command`: the
- * controller is a spy on every verb it has, and opening, entering, leaving and
- * re-entering groups must leave every one of them uncalled.
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -25,7 +10,6 @@ import { documentHasFocus } from './document-has-focus.test-helper.js';
 
 documentHasFocus();
 
-/** An action as this file declares one: a name, and whatever else the test needs. */
 type Meta = Partial<EnrichedActionMetadata> & { name: string };
 
 function mountPanel(actions: Meta[], extra: Partial<ActionPanelProps> = {}) {
@@ -116,7 +100,6 @@ describe('a group occupies one button, and its children appear only after openin
     expect(dump.text()).toContain('Dump');
     expect(dump.text()).toContain('2 actions');
     const more = wrapper.find('[data-bs-action-group="More"]');
-    // One action of its own and two in the nested group: the count is actions, not buttons (#1639).
     expect(more.text()).toContain('3 actions');
   });
 });
@@ -179,7 +162,6 @@ describe('only available actions contribute to the hierarchy', () => {
     await wrapper.find('[data-bs-action-group="Empire settings"]').trigger('click');
     expect(leafNames(wrapper)).toEqual(['renamePlanet', 'describeEmpire']);
 
-    // Both members of the innermost group go; `More` still has `skipMission`.
     await wrapper.setProps({ availableActions: ['construct', 'skipMission'] });
     await nextTick();
     expect(wrapper.find('.action-menu-label').text()).toBe('More');
@@ -250,7 +232,6 @@ describe('grouping changes nothing about a leaf', () => {
       disabledActions: { dumpOre: 'You have no ore to dump.' },
     });
     await wrapper.find('[data-bs-action-group="Dump"]').trigger('click');
-    // Folded inside its group, which still holds Dump water and Dump food (#1638).
     await wrapper.find('[data-bs-unavailable-toggle]').trigger('click');
     const button = wrapper.find('[data-bs-action="dumpOre"]');
     expect(button.attributes('aria-disabled')).toBe('true');
@@ -317,8 +298,6 @@ describe('opening a menu is not a game command', () => {
     const { wrapper } = mountPanel(LACUNA);
     await wrapper.find('[data-bs-action-group="Dump"]').trigger('click');
     await wrapper.find('[data-bs-menu-back]').trigger('click');
-    // The panel's declared emits are the shell's cues to move the board or the
-    // game on. A group interaction produces none of them.
     expect(wrapper.emitted('undo')).toBeUndefined();
   });
 });
@@ -343,7 +322,6 @@ describe('the panel returns to a coherent menu state after an action', () => {
     controller.currentAction.value = 'dumpOre';
     await nextTick();
 
-    // The action consumed the last of the ore: neither dump is offered now.
     controller.currentAction.value = null;
     await wrapper.setProps({ availableActions: ['construct', 'upgrade'] });
     await nextTick();
@@ -353,26 +331,9 @@ describe('the panel returns to a coherent menu state after an action', () => {
 });
 
 describe('the level survives the moment a push has no offers in it yet (#253)', () => {
-  /**
-   * THE INTERSTITIAL IS NOT AN EMPTY MENU.
-   *
-   * A world push is two frames (#244): the state arrives, the offers follow, and
-   * between them the panel is handed NO available actions at all -- "not yet",
-   * which `useWorldHost` keeps distinct from "nothing". A table hands the panel
-   * the same blank whenever a turn passes. Resolving the open path against that
-   * blank answers the root for every path, so writing the answer back destroyed
-   * the level the player was standing in a tick before the real set arrived,
-   * and the announcement told a screen-reader user their group had gone when it
-   * had not. These drive that sequence in the order the browser produces it,
-   * which is the half `scripts/action-menu-browser.mjs` caught and this file
-   * could not: every `setProps` here used to hand over a populated set.
-   */
-  /** What is left after `dumpOre` spent the ore: `dumpWater` survives, so does `Dump`. */
   const ORE_SPENT = ['construct', 'upgrade', 'dumpWater', 'skipMission'];
-  /** What is left after another seat closed the registry: `Empire settings` is gone, `More` is not. */
   const REGISTRY_CLOSED = ['construct', 'skipMission'];
 
-  /** A world push, in its two halves: the blank, then the set. */
   const blankThen = async (
     wrapper: ReturnType<typeof mount>,
     available: string[],
@@ -383,7 +344,6 @@ describe('the level survives the moment a push has no offers in it yet (#253)', 
     await nextTick();
   };
 
-  /** A panel with the player standing in the level `path` names, keyboard and all. */
   const standingIn = async (path: string[]) => {
     const mounted = mountPanel(LACUNA);
     for (const label of path) {
@@ -422,7 +382,6 @@ describe('the level survives the moment a push has no offers in it yet (#253)', 
 
   it('leaves the keyboard on a control in the level it moved the player to', async () => {
     const { wrapper } = await standingIn(['More', 'Empire settings']);
-    // Where opening the level put it, and the node the loss is about to remove.
     expect(document.activeElement?.getAttribute('data-bs-action')).toBe('renamePlanet');
 
     await blankThen(wrapper, REGISTRY_CLOSED);
@@ -442,9 +401,6 @@ describe('the level survives the moment a push has no offers in it yet (#253)', 
   });
 
   it('remembers a level across a blank that nothing follows for a while', async () => {
-    // The blank can be the last thing that happens for a while: a quiet world
-    // sends no second set until something moves. The path is REQUESTED, never
-    // trusted, so it waits rather than being thrown away.
     const { wrapper } = await standingIn(['Dump']);
     await blankThen(wrapper, LACUNA.map((a) => a.name));
     expect(wrapper.find('.action-menu-label').text()).toBe('Dump');

@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The Action Panel never drops a keyboard user out of the tab order (#27).
- *
- * ActionPanel renders the current step's controls and nothing else, and the
- * controller advances a step by changing what the panel renders. A removed node
- * cannot hold focus, so at every transition — opening the action, each
- * selection, and the return to idle — `document.activeElement` fell back to
- * `document.body`: no position in the tab order, nothing announced. A player
- * completing a six-selection action was dropped seven times and had to tab in
- * from the top of the document each time.
- *
- * The rule is deliberately narrow: focus is only placed when it has been
- * STRANDED (on `body`, or on a node no longer in the document). A user who
- * deliberately tabbed somewhere else is never yanked back.
- */
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
@@ -51,8 +36,7 @@ function mountPanel() {
     autoExecute: false,
   });
 
-  // attachTo puts the panel in the real document, which is what makes
-  // document.activeElement meaningful.
+  // attachTo puts the panel in the real document, which document.activeElement needs.
   const wrapper = mount(ActionPanel, {
     attachTo: document.body,
     global: { provide: { [GAME_CONTEXT_KEYS.actionController as symbol]: controller } },
@@ -61,7 +45,6 @@ function mountPanel() {
   return { wrapper, controller, sendAction };
 }
 
-/** Where focus actually is, as a test can describe it. */
 function focusDescription(): string {
   const el = document.activeElement;
   if (!el || el === document.body) return 'BODY';
@@ -95,15 +78,12 @@ describe('focus after each step of a chained action', () => {
     await nextTick();
     await nextTick();
 
-    // Step one offers the species choices.
     expect(focusDescription()).toContain('Wolf');
 
     await controller.fill('species', 'wolf');
     await nextTick();
     await nextTick();
 
-    // Step two offers the region choices, and focus is on one of them — still
-    // connected, still inside the Action Panel, still in the tab order.
     expect(focusDescription()).not.toBe('BODY');
     expect(focusDescription()).not.toBe('DETACHED');
     expect(wrapper.element.contains(document.activeElement)).toBe(true);
@@ -118,7 +98,6 @@ describe('focus after each step of a chained action', () => {
     await nextTick();
     await nextTick();
 
-    // The player tabs to something outside the Action Panel.
     const outside = document.createElement('button');
     outside.textContent = 'Elsewhere';
     document.body.appendChild(outside);
@@ -129,7 +108,6 @@ describe('focus after each step of a chained action', () => {
     await nextTick();
     await nextTick();
 
-    // Still connected and still where the player put it.
     expect(document.activeElement).toBe(outside);
     wrapper.unmount();
   });
@@ -150,12 +128,9 @@ describe('focus when the panel returns to its idle list', () => {
     await nextTick();
     await nextTick();
 
-    // The action is offered again, and that is where focus belongs — the
-    // acceptance criterion is a connected node, and this is the useful one.
     expect(focusDescription()).not.toBe('BODY');
     expect(focusDescription()).not.toBe('DETACHED');
     expect(wrapper.element.contains(document.activeElement)).toBe(true);
-    // The action's own start button, which is the one the player wants.
     expect(focusDescription()).toContain('Enter World');
     wrapper.unmount();
   });
@@ -207,7 +182,6 @@ describe('a six-selection action, the shape the report measured', () => {
       observed.push(focusDescription());
     }
 
-    // The report measured BODY at every one of these seven points.
     expect(observed).toHaveLength(7);
     expect(observed.filter((f) => f === 'BODY')).toEqual([]);
     expect(observed.filter((f) => f === 'DETACHED')).toEqual([]);
@@ -215,11 +189,7 @@ describe('a six-selection action, the shape the report measured', () => {
   });
 });
 
-// A document without focus, such as the GameShell iframe while the player is
-// using the page around it (#649), has focus on its body by definition. That is
-// not a stranded keyboard user: placing focus there would pull it out of the
-// host page, closing its menus and interrupting its text fields, every time a
-// new state arrives. The repair is put off until the window regains focus.
+// An unfocused document has focus on body by definition; repairing it would steal focus from the host page.
 describe('a document that does not have focus (#649)', () => {
   let focus: MockInstance<() => void>;
   beforeEach(() => {
@@ -256,8 +226,6 @@ describe('a document that does not have focus (#649)', () => {
     wrapper.unmount();
   });
 
-  // A keyboard player switches tab while waiting, and the opponent's move
-  // removes the button they were on. The repair waits for them to come back.
   it('repairs a skipped stranding when the window regains focus', async () => {
     const { wrapper, controller } = mountPanel();
     await nextTick();
@@ -274,8 +242,7 @@ describe('a document that does not have focus (#649)', () => {
     wrapper.unmount();
   });
 
-  // A press places focus itself. Focusing the first button under it scrolled a
-  // scrolled action bar back to its top, and the press lost its click (#1473).
+  // Focusing a button under a press scrolled the bar to its top and the press lost its click (#1473).
   it('leaves focus to a pointer press that gives the window focus back', async () => {
     const { wrapper, controller } = mountPanel();
     await nextTick();
@@ -335,11 +302,6 @@ describe('a document that does not have focus (#649)', () => {
   });
 });
 
-// A step whose choices come from the server is drawn before they arrive (#653).
-// Go Fish's ask showed it: at the moment the step changed, the selection held no
-// control yet, so the repair fell through to the panel's first control, the
-// cancel button -- and focus parked there was no longer stranded, so it stayed
-// when the choices landed a moment later. Enter would have abandoned the action.
 describe('a step whose choices are still loading (#653)', () => {
   it('lands on the first choice once they arrive, not on cancel', async () => {
     let answer!: () => void;

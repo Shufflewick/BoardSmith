@@ -1,10 +1,3 @@
-/**
- * A run fails when a test's own code reads a repository file the test does not link (#1504).
- *
- * Each case runs a real vitest in a temp git repo wired to the guard the way `vitest.config.ts`
- * wires it, because the guard is only worth anything if such a run actually goes red and names
- * the read.
- */
 import { describe, it, expect } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -15,7 +8,6 @@ import { tempTree } from '../../src/testing/temp-tree.test-helper.ts';
 const PROJECT_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const GUARD_DIR = join(PROJECT_ROOT, 'scripts', 'reads-guard');
 
-/** Runs this repo's vitest over `files` in a temp git repo whose tracked `data/` holds `a.txt` and `b.txt`. */
 function runGuardedVitest(files) {
   const root = tempTree('bs-reads-guard-');
   execFileSync('git', ['init', '-q'], { cwd: root });
@@ -41,7 +33,6 @@ function runGuardedVitest(files) {
   return { status: run.status, output: run.stdout + run.stderr };
 }
 
-/** A check that finds `data/`'s files by walking the folder and reads each, as #236's check did. */
 const WALKS_DATA = [
   "import { it, expect } from 'vitest';",
   "import { readdirSync, readFileSync } from 'node:fs';",

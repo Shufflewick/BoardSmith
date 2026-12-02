@@ -1,24 +1,4 @@
-/**
- * THE ENGINE, COMPILED UNDER A WORKERS HOST'S GLOBALS (BoardSmith #488).
- *
- * ShufflewickPub runs the engine and session on Cloudflare Workers, and its
- * games worker type-checks our SOURCE (we ship `src/**`, not declarations)
- * against Cloudflare's generated types. Those declare the runtime's globals
- * differently from the DOM and Node libs this repo's own typecheck uses:
- * `crypto` and `console` are `declare const`, the timers are
- * `declare function`. A `const` or `function` global is NOT a property of
- * `typeof globalThis`, so `globalThis.crypto` compiles here and fails there.
- * That shipped in r118 and stopped the platform adopting it.
- *
- * So this gate compiles the platform-reachable entry points -- `boardsmith`,
- * `boardsmith/session`, `boardsmith/world`, `boardsmith/persistence` and
- * `boardsmith/runtime` -- from a consumer's
- * install with no DOM lib, no Node types, and only the Workers-shaped
- * declarations below. The declarations copy the SHAPE of Cloudflare's
- * (`declare const` where it says `const`), trimmed to the members the engine
- * uses; a new global the engine starts to use fails here until it is added,
- * which is the moment to check how Workers declares it.
- */
+// Workers declare crypto and console as `const`, which are not properties of `typeof globalThis` (#488).
 import { describe, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,11 +6,6 @@ import { join } from 'node:path';
 import { consumerInstall } from './consumer-install.test-helper.js';
 import { expectCleanCompile } from './vue-tsc-run.test-helper.js';
 
-/**
- * The entry points the platform runs on Workers. The list comes from
- * ShufflewickPub's `boardsmith*` imports in `games/src` and `executor/src`:
- * when the platform starts importing another subpath, add it here.
- */
 const PLATFORM_ENTRY_POINTS = [
   'src/engine/index.ts',
   'src/session/index.ts',
@@ -39,7 +14,6 @@ const PLATFORM_ENTRY_POINTS = [
   'src/runtime/index.ts',
 ] as const;
 
-/** Cloudflare's declarations of the globals the engine reads, in their shape. */
 const WORKERS_GLOBALS = `
 interface Console {
   debug(...data: any[]): void;

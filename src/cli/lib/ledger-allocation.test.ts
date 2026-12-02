@@ -8,14 +8,6 @@ import {
   unreadableShorthand,
 } from './ledger-allocation.js';
 
-/**
- * #294: chunks built at the same time on separate branches used to each take "the next" ruling
- * number and collide (sotf Ruling 138, Shufflewick/sotf#32). A branch now writes a provisional id,
- * `Ruling @<slug>.<n>`, and `boardsmith chunk-merge` allocates the real number on the combined
- * tree, one merge at a time. These pin the allocation and the refusals around it.
- */
-
-/** Each `unreadableShorthand` as written, for the tests that pin what it reads, not where. */
 const shorthandWritten = (path: string, text: string): string[] => unreadableShorthand(path, text).map((s) => s.written);
 
 const RULINGS = NUMBERED_LEDGER_SPECS.find((s) => s.file === 'RULINGS.md')!;
@@ -83,13 +75,6 @@ describe('the refusals around allocation', () => {
   });
 });
 
-/**
- * #437: a filing that describes a ledger bug quotes example ids (`### Filing @x.1`) in its
- * reproduction. Read as citations, they named entries nobody declared, and chunk-merge refused the
- * merge. The grammar: in a Markdown file, an id inside a code span, a fenced code block or an HTML
- * comment is quoted text, never a citation. It is neither a citation left unresolved nor rewritten
- * when the real number is allocated.
- */
 describe('quoted ids are never citations (#437)', () => {
   const FILING_PROSE = [
     '### Filing @ranged.1',
@@ -115,7 +100,7 @@ describe('quoted ids are never citations (#437)', () => {
     expect(provisionalReferences('src/a.ts', 'const note = `Ruling @a.1 holds`;\n')).toEqual(['Ruling @a.1']);
   });
 
-  // #1410: CommonMark reads no Markdown inside an HTML block, so backticks there are not a code span.
+  // CommonMark reads no Markdown inside an HTML block, so backticks there are not a code span (#1410).
   it('reads a backticked id inside an HTML block as a citation, and quotes it in a comment or on a Markdown line after a blank line', () => {
     const cites = (text: string): string[] => provisionalReferences('design/notes.md', text);
     expect(cites('<details>\n`Ruling @x.1` is the form\n</details>\n')).toEqual(['Ruling @x.1']);
@@ -146,7 +131,6 @@ describe('quoted ids are never citations (#437)', () => {
     expect(provisionalReferences('design/RULINGS.md', text)).toEqual([]);
   });
 
-  // #1393: a CRLF blank line was not read as one, so a stray backtick quoted every paragraph up to the next.
   it('ends a code span at a blank line, and closes a wrapped span and a fenced block, in an LF or a CRLF file', () => {
     for (const eol of ['\n', '\r\n']) {
       const text = `a \`b${eol}${eol}See Decision${eol}.2 and Ruling @a.1 \`c.${eol}`;
@@ -157,7 +141,6 @@ describe('quoted ids are never citations (#437)', () => {
     }
   });
 
-  // #1396: a line holding only `>` ends a paragraph in a blockquote, but did not end a code span.
   it('ends a code span at a blockquote line holding only quote markers, in an LF or a CRLF file', () => {
     const quotes = [['> ', '>'], ['> ', ' > '], ['> > ', '> >'], ['>> ', '>>'], ['> > ', '>\t>']];
     for (const eol of ['\n', '\r\n']) {
@@ -169,18 +152,15 @@ describe('quoted ids are never citations (#437)', () => {
         for (const fence of ['```', '~~~']) {
           const block = `${prefix}${fence}${eol}${prefix}Ruling @x.1${eol}${lone}${eol}${prefix}${fence}${eol}${prefix}Ruling @a.1${eol}`;
           expect({ eol, lone, fence, cites: provisionalReferences('design/notes.md', block) }).toEqual({ eol, lone, fence, cites: ['Ruling @a.1'] });
-          // A fence the quote ends without closing ends with the quote.
           const unclosed = `${prefix}${fence}${eol}${prefix}Ruling @x.1${eol}${lone}${eol}${eol}Ruling @a.1${eol}`;
           expect({ eol, lone, fence, cites: provisionalReferences('design/notes.md', unclosed) }).toEqual({ eol, lone, fence, cites: ['Ruling @a.1'] });
         }
       }
-      // Indented four spaces, a `>` is paragraph text, so the span runs on past it.
       const indented = `see \`Ruling${eol}    >${eol}@x.1\` here${eol}`;
       expect({ eol, cites: provisionalReferences('design/notes.md', indented) }).toEqual({ eol, cites: [] });
     }
   });
 
-  // #1397: a heading is a block of its own line(s), but a span ran into it and out of it.
   it('ends a code span at an ATX heading line and a setext = underline, in an LF or a CRLF file', () => {
     for (const eol of ['\n', '\r\n']) {
       const ended = [
@@ -197,7 +177,6 @@ describe('quoted ids are never citations (#437)', () => {
       for (const text of ended) {
         expect({ text, cites: provisionalReferences('design/notes.md', text) }).toEqual({ text, cites: ['Ruling @a.1'] });
       }
-      // Paragraph text, not a heading line, so the span runs on past it.
       const running = ['#hashtag', '####### seven', '    # indented', '\\# escaped', '= =', '=== x'];
       for (const line of running) {
         const text = `see \`Ruling${eol}${line}${eol}@x.1\` here${eol}`;
@@ -206,7 +185,6 @@ describe('quoted ids are never citations (#437)', () => {
     }
   });
 
-  // #1401: a blockquote, a list item and a thematic break or - underline each end a paragraph, but a span ran past them.
   it('ends a code span at a line that starts a blockquote, a list item or a thematic break, in an LF or a CRLF file', () => {
     for (const eol of ['\n', '\r\n']) {
       const ended = [
@@ -228,24 +206,21 @@ describe('quoted ids are never citations (#437)', () => {
       for (const text of ended) {
         expect({ text, cites: provisionalReferences('design/notes.md', text) }).toEqual({ text, cites: ['Ruling @a.1'] });
       }
-      // Paragraph text, not a block start, so the span runs on past it.
       const running = ['-not a list', '+', '* ', '1.', '2. two', '1.5 apples', '-- two', '**bold**', '_ _', '    - indented', '\\- escaped', 'a > b'];
       for (const line of running) {
         const text = `see \`Ruling${eol}${line}${eol}@x.1\` here${eol}`;
         expect({ line, cites: provisionalReferences('design/notes.md', text) }).toEqual({ line, cites: [] });
       }
-      // A comment over a quote's line breaks keeps them quoted, so the next quote line continues the span.
       const commented = `> x <!-- c${eol}> d --> \`Ruling${eol}> @x.1\` here${eol}`;
       expect({ eol, cites: provisionalReferences('design/notes.md', commented) }).toEqual({ eol, cites: [] });
     }
   });
 
-  // micromark lets only a one-digit 1 interrupt a paragraph, though CommonMark's start number of 01 is 1 (micromark/micromark#254).
+  // micromark lets only a one-digit 1 interrupt a paragraph (micromark/micromark#254).
   it.fails('ends a code span at a list item numbered 01, once micromark/micromark#254 is fixed', () => {
     expect(provisionalReferences('design/notes.md', 'a `b\n  01) See Ruling @a.1 and `c\n')).toEqual(['Ruling @a.1']);
   });
 
-  // #1401 review: a quote prefix the pattern could split two ways at each marker took twice as long per marker.
   it('reads a line of many quote markers in one pass', () => {
     const markers = '> '.repeat(48);
     expect(provisionalReferences('design/notes.md', `a \`b\n${markers}See Ruling @a.1 and \`c\n`)).toEqual(['Ruling @a.1']);
@@ -262,16 +237,9 @@ describe('quoted ids are never citations (#437)', () => {
   });
 });
 
-/**
- * #439: prose also cites in list form, `Rulings 8 and @ranged-units.1`, where the kind word is
- * written once, plural, and the provisional id after it carries none. The grammar: every id in a
- * list that follows a kind word takes that kind, and a bare provisional id with no kind before it
- * in its list is still a provisional id, which the merge refuses to leave on the main line.
- */
 describe('provisional ids in list citations (#439)', () => {
   const DECISIONS = NUMBERED_LEDGER_SPECS.find((s) => s.kind === 'Decision')!;
   const QUESTIONS = NUMBERED_LEDGER_SPECS.find((s) => s.kind === 'Question')!;
-  // The three list citations Windup Warfare's chunk/ranged-units left unrewritten.
   const WINDUP_DECISION_Q =
     '- Rationale: pending designer review (Questions @ranged-units.14 and @ranged-units.15, issue #93).\n';
   const WINDUP_DECISION_R = '- Rationale: Audit round 1 F1 (rulebook p.20; Rulings 8 and @ranged-units.1) and F12.\n';
@@ -340,12 +308,6 @@ describe('provisional ids in list citations (#439)', () => {
   });
 });
 
-/**
- * #446: prose cites a run of provisional ids with shorthand for the later ones, `Rulings @a.1 to .3`
- * or `Decisions @a.1, .2`. A `.N` directly after a provisional id in the same list is that slug's
- * id N, and `to` (or `through`, or a dash before a provisional id) makes a range. The merge
- * rewrites each one, or refuses one it cannot map one to one, so no stale `.3` reaches the main line.
- */
 describe('shorthand ids and ranges after a provisional id (#446)', () => {
   const DECISIONS = NUMBERED_LEDGER_SPECS.find((s) => s.kind === 'Decision')!;
   const rulings = (...ids: string[]) =>
@@ -382,7 +344,6 @@ describe('shorthand ids and ranges after a provisional id (#446)', () => {
 
   it('refuses a range whose ids did not become one unbroken run, and leaves it as written', () => {
     const text = 'See Rulings @a.1 to .3.\n';
-    // Allocated in heading order: @a.1 is 2, @a.3 is 3, @a.2 is 4, so "2 to 3" would drop @a.2.
     const result = allocate({ 'design/RULINGS.md': rulings('1', '3', '2'), 'design/notes.md': text });
     expect(result.files['design/notes.md']).toBe(text);
     expect(result.problems).toEqual([
@@ -416,11 +377,6 @@ describe('shorthand ids and ranges after a provisional id (#446)', () => {
   });
 });
 
-/**
- * #1363: a `.N` past a word or parenthetical after its provisional id (`Decision @a.2 supersedes .1`)
- * is not in the id's list, so it was left as written and named nothing after the merge. The merge
- * cannot tell such a `.N` from prose, so it refuses it when that slug's id N has an entry.
- */
 describe('a shortened id outside its provisional id\'s list (#1363)', () => {
   const DECISIONS = NUMBERED_LEDGER_SPECS.find((s) => s.kind === 'Decision')!;
   const allocate = (notes: string) =>
@@ -474,7 +430,6 @@ describe('a shortened id outside its provisional id\'s list (#1363)', () => {
     expect(allocateProvisional(files, [{ spec: DECISIONS, path: 'design/DECISIONS.md' }]).problems).toEqual([]);
   });
 
-  // #1400: a line holding only nested quote markers was not read as the end of the paragraph.
   it('reads a line holding only quote markers as the end of a blockquote paragraph, in an LF or a CRLF file', () => {
     const quotes = [['> ', '>'], ['> > ', '> >'], ['>> ', '>>'], ['> > ', ' >\t> ']];
     for (const eol of ['\n', '\r\n']) {
@@ -505,11 +460,6 @@ describe('shorthand the merge cannot read (#446)', () => {
   });
 });
 
-/**
- * #1389: a list may wrap after a kind word, so `Decision\n.2` is the same shortened id as `Decision .2`,
- * in an LF or CRLF file or on the next line of a comment. It was not caught, so it was refused under the
- * kind of the provisional id before it, or merged naming nothing.
- */
 describe('a shortened id on the line after its kind word (#1389)', () => {
   it('names it as written on one line, in an LF or CRLF file or a wrapped comment', () => {
     expect(shorthandWritten('design/notes.md', 'Rulings @a.1 and Decision\n.2.\n')).toEqual(['Decision .2']);
@@ -546,10 +496,6 @@ describe('a shortened id on the line after its kind word (#1389)', () => {
   });
 });
 
-/**
- * #1390: `G.2` after a constraint letter was neither read as a citation nor refused, so it merged naming
- * nothing. It is refused only where it would name an id the merge allocated, since "Appendix G.2" is prose.
- */
 describe('a shortened id straight after a constraint letter (#1390)', () => {
   const G = NUMBERED_LEDGER_SPECS.find((s) => s.kind === 'G')!;
   const problemsIn = (path: string, text: string) =>
@@ -576,11 +522,6 @@ describe('a shortened id straight after a constraint letter (#1390)', () => {
   });
 });
 
-/**
- * #1394: a dash range may wrap after its dash, like a list after its kind word (#1389), so
- * `@a.1 -\n3` is the same unreadable shorthand as `@a.1 - 3`, and `@a.1 -\n.3` the same range as
- * `@a.1 - .3`. The wrapped number was not caught, so the merge rewrote `@a.1` and named nothing.
- */
 describe('a dash range wrapped after its dash (#1394)', () => {
   const ledger = '### Ruling @a.1\n\n### Ruling @a.2\n\n### Ruling @a.3\n';
   const allocate = (notes: string) =>
@@ -615,11 +556,6 @@ describe('a dash range wrapped after its dash (#1394)', () => {
   });
 });
 
-/**
- * #1398: in Markdown a heading or a list item starts a new block, so it does not continue the line
- * before it, and a heading is one line. The line-wrap rule read `@a.1 -\n# 3 Player variant` as
- * `@a.1 - 3` and refused correct work.
- */
 describe('a Markdown line that starts a block does not continue a wrapped line (#1398)', () => {
   it('reads no dash range or shortened id onto a heading, a list item or past a heading line, in an LF or CRLF file', () => {
     for (const eol of ['\n', '\r\n']) {
@@ -666,33 +602,19 @@ describe('a Markdown line that starts a block does not continue a wrapped line (
   });
 });
 
-/**
- * #1402, #1404: whether a line starts a block depends on the list item or blockquote it is in, and on
- * the columns a tab reaches, which no regex can track. A Markdown file is read with a CommonMark parser
- * (#1403), so a code span, a wrap and a stray `.N` each stay inside the paragraph the parser finds.
- */
 describe('Markdown blocks inside lists and blockquotes (#1402, #1404)', () => {
   it('ends a code span where a list item or blockquote starts a block, and only there, in an LF or a CRLF file', () => {
     for (const eol of ['\n', '\r\n']) {
       const cases: Array<[string[], string[]]> = [
-        // An unquoted = line after a quote or list paragraph continues it lazily, as text (#1402 case 1).
         [['> see `Ruling', '===', '@x.1` here'], []],
         [['- see `Ruling', '===', '@x.1` here'], []],
-        // An underline may sit up to 3 spaces past the list item's content (#1402 case 2).
         [['1. a `b', '    ===', '    See Ruling @a.1 and `c'], ['Ruling @a.1']],
-        // A > > line in a quote paragraph opens a nested quote (#1402 case 3).
         [['> a `b', '> > See Ruling @a.1 and `c'], ['Ruling @a.1']],
-        // In a list, an item numbered 2 starts a sibling item (#1402 case 4).
         [['1. use `foo', '2. See Ruling @a.1 and `bar'], ['Ruling @a.1']],
-        // A quote line after a lazy line is the same quote paragraph (#1402 case 5).
         [['> a `b', 'lazy text', '> See Ruling @a.1 and `c'], []],
-        // A sublist at a content indent of 4 or more starts a block (#1402 case 6).
         [['10. a `b', '    - See Ruling @a.1 and `c'], ['Ruling @a.1']],
-        // A space then a tab between quote markers reads as two markers (#1404).
         [['> > a `b', '> \t>', '> > See Ruling @a.1 and `c'], ['Ruling @a.1']],
-        // An indented code block is code, as a fenced one is (#1403).
         [['Intro.', '', '    ### Ruling @x.1', '', 'Ruling @a.1'], ['Ruling @a.1']],
-        // A comment the quote ends before its --> is still a comment, to the quote's end (#1403 review F1).
         [['> <!--', '> Ruling @x.1', '-->', '', 'Ruling @a.1'], ['Ruling @a.1']],
       ];
       for (const [lines, cites] of cases) {

@@ -9,14 +9,6 @@ import { commandBuildDirs } from '../lib/command-build-dirs.test-helper.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
-/**
- * `boardsmith typecheck` runs `vue-tsc` over the workspace's tsconfig.json, and
- * in the BoardSmith repository `boardsmith test` runs it first (#312).
- *
- * Each case plants an error in a workspace shaped like this repository (it has
- * `src/engine/`) and proves the command sees it: once in a `.ts` file and once
- * in a `.vue` `<script setup>` block, the file kind plain `tsc` cannot read.
- */
 const CLEAN_TS = "export const answer: number = 42;\n";
 const BAD_TS = "export const answer: string = 42;\n";
 const CLEAN_VUE = '<script setup lang="ts">\nconst count: number = 1;\n</script>\n\n<template><p>{{ count }}</p></template>\n';
@@ -56,7 +48,6 @@ async function workspace(files: Record<string, string>): Promise<string> {
   });
 }
 
-/** A game whose board passes `role` to its own Card component, which declares only `name`. */
 const CARD_VUE = '<script setup lang="ts">\ndefineProps<{ name: string }>();\n</script>\n\n<template><p>{{ name }}</p></template>\n';
 const BOARD_VUE = '<script setup lang="ts">\nimport Card from \'./Card.vue\';\n</script>\n\n<template><Card name="ace" role="button" /></template>\n';
 

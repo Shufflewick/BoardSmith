@@ -1,15 +1,3 @@
-/**
- * Guard tests for the annotation content model (Phase 105, Plan 01).
- *
- * Verifies:
- *   1. An authored `content` array round-trips through `getActiveTutorialStepView`
- *      with deep equality preserved (all entries, all target kinds).
- *   2. A step with no `content` projects a view where `content` is absent
- *      (`'content' in view === false`).
- *   3. Compile-time: each of the three `AnnotationTarget` kinds is accepted by
- *      the `Annotation[]` type (construction below is the type-level assertion).
- */
-
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Space, Action, type FlowDefinition, loop, eachPlayer, actionStep, type FlowContext } from '../index.js';
 import { GameRunner } from '../../runtime/runner.js';
@@ -17,14 +5,7 @@ import { initialProgress, nextProgress } from './progress.js';
 import { getActiveTutorialStepView } from './gate.js';
 import type { Annotation, AnnotationTarget, TutorialDefinition } from './types.js';
 
-// ============================================================
-// Compile-time type guard: all three AnnotationTarget kinds
-// ============================================================
-
-// These constants are only constructed to assert at compile time that each
-// discriminant is accepted by `Annotation[]`. They are intentionally unused at
-// runtime (no `expect` calls); the TypeScript compiler rejects the file if the
-// shapes are wrong.
+// Compile-time check only: tsc rejects the file if any of these shapes is wrong.
 
 const _elementAnnotation: Annotation = {
   text: 'Move your piece to d4',
@@ -43,13 +24,8 @@ const _panelAnnotation: Annotation = {
   placement: 'bottom',
 };
 
-// Validate the array type accepts all three kinds
 const _allKinds: Annotation[] = [_elementAnnotation, _actionAnnotation, _panelAnnotation];
-void _allKinds; // suppress unused-variable lint
-
-// ============================================================
-// Minimal test game
-// ============================================================
+void _allKinds;
 
 class AnnotationTestGame extends Game<AnnotationTestGame, Player> {
   constructor(options: { playerCount: number; playerNames?: string[]; seed?: string }) {
@@ -83,10 +59,6 @@ class AnnotationTestGame extends Game<AnnotationTestGame, Player> {
 
 class AnnotationSpace extends Space<AnnotationTestGame> {}
 
-// ============================================================
-// Tutorial definitions used in the tests
-// ============================================================
-
 const CONTENT_ANNOTATIONS: Annotation[] = [
   {
     text: 'Move your piece to d4',
@@ -108,14 +80,9 @@ const ANNOTATION_TUTORIAL: TutorialDefinition = {
     {
       id: 'step-without-content',
       gate: { action: 'pass' },
-      // no content — view.content must be absent
     },
   ],
 };
-
-// ============================================================
-// Tests
-// ============================================================
 
 describe('annotation content model — projection round-trip', () => {
   it('content deep-equals the authored array through getActiveTutorialStepView', () => {
@@ -131,13 +98,12 @@ describe('annotation content model — projection round-trip', () => {
     });
     runner.start();
 
-    runner.game.tutorialProgress.set(1, initialProgress(ANNOTATION_TUTORIAL)); // activates 'step-with-content'
+    runner.game.tutorialProgress.set(1, initialProgress(ANNOTATION_TUTORIAL));
 
     const view = getActiveTutorialStepView(runner.game, 1);
 
     expect(view).toBeDefined();
     expect(view!.stepId).toBe('step-with-content');
-    // Deep equality — both entries present, order preserved, all fields intact
     expect(view!.content).toEqual(CONTENT_ANNOTATIONS);
   });
 
@@ -154,8 +120,6 @@ describe('annotation content model — projection round-trip', () => {
     });
     runner.start();
 
-    // Start the tutorial on its first step, then advance to the step that has
-    // no content, with the engine's own progress functions.
     runner.game.tutorialProgress.set(1, initialProgress(ANNOTATION_TUTORIAL));
     runner.game.tutorialProgress.set(1, nextProgress(ANNOTATION_TUTORIAL, 'step-with-content'));
 
@@ -163,7 +127,6 @@ describe('annotation content model — projection round-trip', () => {
 
     expect(view).toBeDefined();
     expect(view!.stepId).toBe('step-without-content');
-    // 'content' must not be a key on the projected view — not just undefined
     expect('content' in view!).toBe(false);
   });
 

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { describe, it, expect, vi } from 'vitest';
 import { generatePackageJson, boardsmithDependencySpec, type ProjectConfig } from './project-scaffold.js';
 
-// An installed copy of BoardSmith: a package root with no checkout around it (#849).
 const INSTALLED_ROOT = join(tmpdir(), 'bs849', 'lib', 'node_modules', 'boardsmith');
 
 vi.mock('./boardsmith-version.js', () => ({ boardsmithPackageRoot: () => INSTALLED_ROOT }));

@@ -1,15 +1,9 @@
-/**
- * The in-browser smoke check (#453), run for real: a walk over several games, one after another
- * (#458, #459). smoke-walk.test-helper.ts says how each walk runs. The check's tests are split
- * across the smoke*.test.ts files so they run side by side (#1319).
- */
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
 import { ledgerGame, QUIET_CLAIM_REASON, smokeSpec, truceGame } from './smoke-fixtures.test-helper.js';
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 120_000 });
 
-/** The scaffold's App.vue for a game whose board draws the ending itself, so the shell shows no game-over card. */
 const OWN_GAME_OVER_APP = `<script setup lang="ts">
 import { GameShell } from 'boardsmith/ui';
 import uis from './uis.js';
@@ -45,7 +39,6 @@ describe('boardsmith smoke', () => {
 
     expect(outcome.summary).toMatch(/^Served by `boardsmith dev` from a fresh start and dealt from seed "smoke", a seated player took "draw", "stack"/);
     expect(outcome.passed).toBe(true);
-    // Each time the walk takes it: entries up to the list's min of 2, then Done.
     const add = 'pressing "Add a" for "stack"';
     const done = 'pressing "Done" for "stack"';
     const presses = steps.filter((line) => /pressing "[^"]+" for "stack"$/.test(line)).map((line) => line.replace(/^smoke step \d+: /, ''));
@@ -92,8 +85,6 @@ describe('boardsmith smoke', () => {
 
     expect(outcome.passed).toBe(false);
     expect(outcome.summary).toMatch(/- The panel offered "acceptTruce", and taking it failed: .*the truce table collapsed/);
-    // The failure is reported once, and the walk goes on rather than retrying it: it still reaches
-    // "rally", which only a game that goes on after the failure offers.
     expect(outcome.summary.match(/taking it failed/g)).toHaveLength(1);
     expect(outcome.summary).not.toContain('"rally"');
   });

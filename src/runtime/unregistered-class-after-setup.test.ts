@@ -13,12 +13,6 @@ import {
 } from '../engine/index.js';
 import { GameRunner } from './runner.js';
 
-/**
- * Issue #496: `create()` used to register every class it made, so a class first
- * created during play worked live and only broke on the next restore ("Unknown
- * element class"). From `startFlow()` on, creating a class the constructor did
- * not register must fail at once, naming the fix.
- */
 class Tray extends GameElement {}
 class Token extends GameElement {}
 
@@ -146,7 +140,6 @@ describe('the rule holds for a restored game, a built-in name and a world (#496)
     const world = new WorldGame({
       playerCount: 2, seed: 'w', worldMode: true, elementIdKey: '0f1e2d3c4b5a69788796a5b4',
     });
-    // Construction: a class created here registers itself.
     world.create(Tray, 'tray');
     world.reserveConstructionIdSpace();
     expect(() => world.create(Token, 'tok')).toThrow(MESSAGE);

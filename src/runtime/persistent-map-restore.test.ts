@@ -11,29 +11,12 @@ import {
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 import { GameRunner } from './runner.js';
 
-/**
- * Issue #139: the HMR volatile-state warning tells authors to replace a plain
- * `Map` field with `this.persistentMap('name')`. That field is an ordinary own
- * property of the game, so `GameElement.toJSON` swept it into the attribute bag
- * (as `{}`, since a PersistentMap keeps its state in private fields) and
- * `Game.loadSerializedState` re-applied that `{}` over the live PersistentMap.
- * The next `.get()` on the restored game then threw
- * "positionCounts.get is not a function".
- *
- * The data itself always round-tripped: it lives in `game.settings`, which is
- * serialized and restored on its own. Only the field binding was destroyed.
- */
 class CounterGame extends Game<CounterGame, Player> {
-  /**
-   * Only `visibleRound` reaches a seat's view; `hiddenSeed` is withheld, which
-   * is what makes every per-seat payload of this game a REDACTED one.
-   */
   static override visibleAttributes = ['visibleRound'];
 
   visibleRound = 1;
   hiddenSeed = 99;
 
-  /** Exactly what the HMR warning recommends. */
   positionCounts = this.persistentMap<string, number>('positionCounts');
 
   constructor(options: { playerCount: number; playerNames?: string[]; seed?: string; elementIdKey?: string }) {
@@ -85,8 +68,6 @@ describe('persistentMap survives checkpoint/snapshot restore (#139)', () => {
     expect(game.positionCounts.size).toBe(1);
     expect([...game.positionCounts.values()]).toEqual([1]);
 
-    // And it must still be usable: this is the call that threw
-    // "positionCounts.get is not a function".
     expect(restored.performAction('bump', 1, {}).success).toBe(true);
     expect(game.positionCounts.size).toBe(2);
   });
@@ -98,16 +79,11 @@ describe('persistentMap survives checkpoint/snapshot restore (#139)', () => {
     const json = runner.game.toJSON();
 
     expect(json.attributes).not.toHaveProperty('positionCounts');
-    // The data still round-trips, via settings.
     expect(json.settings.positionCounts).toEqual({ 'pos-0': 1 });
   });
 
   it('is not mistaken for a withheld attribute by a redacted restore', () => {
-    // A redacted payload (the MCTS search sandbox, any per-seat view of a game
-    // with a `visibleAttributes` whitelist) carries only whitelisted
-    // attributes, and every own field the payload does NOT carry is taken for
-    // a withheld one and replaced with a throwing accessor. A persistentMap
-    // field is now never carried, so it has to count as known.
+    // A redacted restore replaces every uncarried own field with a throwing accessor, so the map must count as known.
     const runner = startedRunner();
     runner.performAction('bump', 1, {});
 
@@ -131,7 +107,6 @@ describe('persistentMap survives checkpoint/snapshot restore (#139)', () => {
       JSON.stringify(runner.getSnapshot()),
     ) as GameStateSnapshot;
 
-    // Checkpoint 0 is the pre-first-action state.
     const rewound = GameRunner.fromCheckpoint(snapshot, 0, CounterGame);
     expect(rewound).not.toBeNull();
 

@@ -1,8 +1,3 @@
-/**
- * BOARDSMITH #1558: a min-0 multiSelect or orderedList with no enabled choice
- * still has an answer, `[]`, so availability offers the action as
- * validateAction and enumerateLegalMoves do.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, Piece, actionStep, type GameOptions } from '../index.js';
 import { ActionExecutor } from './action.js';

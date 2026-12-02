@@ -1,9 +1,3 @@
-/**
- * `boardsmith build` targets the oldest browsers a game supports and fails when the bundle still
- * holds JavaScript or CSS they cannot parse (#1633). One unsupported construct in a bundle blanks
- * every game that ships it (#1631). Each build runs while the file is collected, where no test
- * timeout applies (#363); the tests assert what it left behind.
- */
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,7 +13,6 @@ const fixtureGame = join(here, 'simulate.fixture.ts');
 // These builds read the fixture, the shipped UI and the folders it imports by path; this links them, loading nothing (#1415).
 import.meta.glob(['./simulate.fixture.ts', '/src/{ui,engine,session,client,runtime,types,world,utils}/**/*.{ts,vue}', '!/src/**/*.test.ts', '!/src/**/*.test-helper.ts', '/src/vite-config/index.js']);
 
-/** A table project whose UI entry is `main` and whose files are `files`. */
 function project(main: string, files: Record<string, string> = {}): string {
   const dir = tempTree('boardsmith-build-browser-floor-');
   mkdirSync(join(dir, 'src', 'rules'), { recursive: true });
@@ -48,13 +41,11 @@ async function build(dir: string): Promise<unknown> {
   }
 }
 
-/** Every built file of `dir` ending in `extension`, joined. */
 const built = (dir: string, extension: string) => {
   const assets = join(dir, 'dist', 'ui', 'assets');
   return readdirSync(assets).filter((file) => file.endsWith(extension)).map((file) => readFileSync(join(assets, file), 'utf-8')).join('\n');
 };
 
-// The whole of boardsmith/ui and its subpaths, mounted the way a game's bundle carries them.
 const shipped = project(
   ['index', 'components/auto-ui/index', 'components/dice/index', 'debug']
     .map((path, i) => `import * as ui${i} from ${JSON.stringify(join(repo, 'src', 'ui', `${path}.ts`))};`)
@@ -71,20 +62,18 @@ const regexSetsError = await build(regexSets);
 const startingStyle = project("import './style.css';\n", { 'src/style.css': '.panel { opacity: 1; }\n@starting-style { .panel { opacity: 0; } }\n' });
 const startingStyleError = await build(startingStyle);
 
-// One stylesheet for the whole bundle, which Vite emits after the per-chunk ones (#1633 review F2).
+// One stylesheet for the whole bundle, which Vite emits after the per-chunk ones (#1633).
 const oneStylesheet = project("import './style.css';\n", {
   'src/style.css': '@starting-style { .panel { opacity: 0; } }\n',
   'vite.config.mjs': 'export default { build: { cssCodeSplit: false } };\n',
 });
 const oneStylesheetError = await build(oneStylesheet);
 
-// Tailwind v4's container utilities escape `@` in class names, and `@font-feature-values` holds at-rules of its own (#1633 review F1, F4).
 const floorCss = project("import './style.css';\n", {
   'src/style.css': '.\\@container { container-type: inline-size; }\n@container (min-width: 28rem) { .\\@md\\:flex { display: flex; } }\n@font-feature-values Fancy { @styleset { nice: 12; } @swash { flowing: 1; } }\n',
 });
 const floorCssError = await build(floorCss);
 
-// Tailwind v4's `before:content-['']` escapes quotes in its class name; an above-floor rule after it must still fail (#1634).
 const escapedQuote = project("import './style.css';\n", {
   'src/style.css': String.raw`.before\:content-\[\\\"\\\"\]:before{--tw-content:\"\";content:var(--tw-content)}
 .panel{opacity:1}
@@ -94,7 +83,7 @@ const escapedQuote = project("import './style.css';\n", {
 });
 const escapedQuoteError = await build(escapedQuote);
 
-// Each of these once hid the above-floor rules after it from the check (#1634 review F1, F2, F3, F5). Unminified, so the check sees them as written.
+// Unminified, so the check sees each rule as written.
 const hidingCss: Record<string, string> = {
   'a quoted url() holding a parenthesis': `.a{background:url("data:image/svg+xml,%3csvg fill='rgb(0,0,0)'%3e")}\n@starting-style{.p{opacity:0}}\n.c{content:'x'}\n`,
   'a string with a line continuation': `.a{content:"ab\\\ncd"}\n@starting-style{.p{opacity:0}}\n.c{content:"x"}\n`,

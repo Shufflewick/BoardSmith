@@ -1,21 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE ANIMATION QUEUE'S CONTRACT, CHECKED BY A SEEDED RANDOM WALK (#1820, #1821).
- *
- * Each walk drives every input a board can reach (a frame landing, an undo or
- * a change of seat, a board mounting and unmounting, a claim, Skip, a handler
- * settling, the wait timer, the shell's unmount), and from every call-out (a
- * handler, an abort listener, a watcher of the queue's snapshot) it may call
- * back in. Boards and claims are real components: children of the shell, which
- * mount and unmount in the shell's next update, or Vue apps of their own, which
- * mount and unmount at once. It asserts what docs/ui-components.md
- * § "The playback contract" says the walk asserts, at every call, at every
- * snapshot the queue publishes, in every abort listener, after every input
- * (where pendingCount must count exactly the events still queued), and, at the
- * end, that every event was handed to a handler or ended for a reason the
- * contract gives. Explicit releases, registrations in an effect scope, calls
- * from a scope's teardown and `handlerWaitTimeout: 0` are left to the cases below it.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, effectScope, h, nextTick, onBeforeUnmount, onMounted, onScopeDispose, provide, shallowRef, Suspense, watch, type App, type Component, type VNodeChild } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -28,17 +11,13 @@ const WAIT = 1000;
 
 type Frame = AnimationFrame & { seq: number };
 
-/** A board or a claim: a child of the shell or a Vue app of its own, with the mount lifetime its own hooks report. */
 interface Part {
   name: string;
   app?: App;
-  /** Handled types; empty for a claim. */
   types: Map<string, 'run' | 'drop'>;
   claim: boolean;
   life: 'pending' | 'mounted' | 'unmounted';
-  /** The order it mounted in, which is the order the queue takes parts in. */
   mountSeq?: number;
-  /** The queue has surely taken its handlers or claim in: set in a tick after the queue's own. It may take them sooner. */
   taken: boolean;
   component?: Component;
 }
@@ -52,21 +31,15 @@ interface Call {
   release: () => void;
 }
 
-/** What became of one event the walk landed. */
 interface Fate {
   key: string;
   type: string;
   offered?: Call['kind'];
-  /** Ended by Skip, a change of timeline or the shell's unmount before it was offered. */
   stopped: boolean;
-  /** Stopped from a watcher of the step that may be handing it out, so it may still play first. */
   mayStillPlay?: boolean;
-  /** When stopped, the board whose skip: 'run' handler the queue held for it then, until that board unmounts. */
   runOn?: Part;
   warned: boolean;
-  /** While it waited, a mounted claim may have counted, so the queue may have skipped it unseen. */
   claimed: boolean;
-  /** A watcher of the snapshot unmounted the board holding its type, so it may have been handed out and dropped unseen. */
   boardLost: boolean;
 }
 
@@ -78,23 +51,17 @@ class Walk {
   readonly calls: Call[] = [];
   readonly parts: Part[] = [];
   readonly fates = new Map<string, Fate>();
-  /** For each type, the last board surely taken in, until it unmounts. */
   readonly held = new Map<string, Part>();
-  /** Types whose holder is unsure since a board unmounted before it was surely taken, with that board's mount order. */
   readonly lost = new Map<string, number>();
   mounts = 0;
-  /** Stopped events with a skip: 'run' handler owed, in the order the queue runs them. */
   owed: Fate[] = [];
-  /** The last id handed to any handler in each timeline. */
   readonly lastOffered = new Map<string, number>();
   readonly nextId = new Map<string, number>();
   readonly mustAbort = new Set<Call>();
   queue!: UseAnimationEventsReturn;
   shellAlive = true;
   reentries = 0;
-  /** True while a frame with events lands and nothing re-entrant may end them: no snapshot may then say the queue is idle. */
   mustStayBusy = false;
-  /** The call-out the walk is calling back in from, if any. */
   from?: string;
   private readonly wrapper;
 
@@ -129,13 +96,11 @@ class Walk {
     return [...this.fates.values()].filter((f) => !f.offered && !f.stopped && !f.warned);
   }
 
-  /** The board the queue's map holds for `type`, or 'unsure' while a board for it is mounted but not surely taken, or after one was lost so. */
   holder(type: string): Part | undefined | 'unsure' {
     if (this.lost.has(type) || this.parts.some((p) => p.life === 'mounted' && !p.taken && p.types.has(type))) return 'unsure';
     return this.held.get(type);
   }
 
-  /** The queue may skip unseen what waits now: a claim is mounted and no board surely holds a handler. */
   claimsNone(): boolean {
     return this.parts.some((p) => p.claim && p.life === 'mounted') && !TYPES.some((type) => typeof this.holder(type) === 'object');
   }
@@ -148,7 +113,6 @@ class Walk {
     this.violations.push(message);
   }
 
-  /** The component a part mounts as, recording its true mount lifetime from its own hooks. */
   component(part: Part) {
     const walk = this;
     return defineComponent({
@@ -186,22 +150,16 @@ class Walk {
     part.life = 'unmounted';
     for (const call of this.running()) if (call.board === part) this.mustAbort.add(call);
     for (const type of part.types.keys()) this.unhold(part, type);
-    // A watcher sees the snapshot of the step that hands an event out, before the handler is called.
     if (this.from === 'watcher') for (const fate of this.waiting()) if (part.types.has(fate.type)) fate.boardLost = true;
-    // Its handler is gone before the turn of any stopped event it was owed for.
     for (const fate of this.owed) if (fate.runOn === part) fate.runOn = undefined;
     this.markClaimed();
   }
 
   unhold(part: Part, type: string): void {
     if (this.held.get(type) === part) this.held.delete(type);
-    // The queue may have taken it in, replacing the holder, and now drops it.
     if (!part.taken) this.lost.set(type, Math.max(this.lost.get(type) ?? -1, part.mountSeq!));
   }
 
-  // --- Inputs ---------------------------------------------------------------
-
-  /** The next frame: in the same timeline mostly, else after an undo or a change of seat, with up to two new events. */
   nextFrame(): Frame {
     const roll = this.random();
     const prev = this.frame.value;
@@ -242,7 +200,6 @@ class Walk {
     }
   }
 
-  /** A part that mounts as a child of the shell in its next update, or as a Vue app of its own at once. */
   addPart(part: Part): void {
     this.parts.push(part);
     part.component = this.component(part);
@@ -271,7 +228,6 @@ class Walk {
     if (part.life === 'unmounted') return;
     this.log.push(`unmount ${part.name}`);
     if (part.app) return part.app.unmount();
-    // A child that never rendered leaves without mounting.
     if (part.life === 'pending') part.life = 'unmounted';
     this.children.value = this.children.value.filter((p) => p !== part);
   }
@@ -286,11 +242,9 @@ class Walk {
     if (claim) this.removePart(claim);
   }
 
-  /** Mark every event not yet offered as stopped, noting the skip: 'run' handler the queue holds for each. */
   stopped(runsSkipped: boolean): void {
     for (const call of this.running()) this.mustAbort.add(call);
     const waiting = this.waiting();
-    // A watcher sees the snapshot of a step that may hand the first event out; a stop sent from it comes after.
     if (this.from === 'watcher' && waiting.length > 0) waiting[0].mayStillPlay = true;
     for (const fate of waiting) {
       fate.stopped = true;
@@ -299,9 +253,7 @@ class Walk {
     }
   }
 
-  /** The board whose skip: 'run' handler the queue surely holds for a stopped event. */
   owedRun(fate: Fate): Part | undefined {
-    // An event a claim or a lost board may have ended already has no skip: 'run' call owed.
     if (fate.claimed || fate.boardLost) return undefined;
     const board = this.holder(fate.type);
     return typeof board === 'object' && board.types.get(fate.type) === 'run' ? board : undefined;
@@ -339,7 +291,6 @@ class Walk {
     if (typeof board === 'object') this.violate(`${fate.key} timed out while ${board.name} handled it`);
   }
 
-  /** A board, listener or watcher calling back in, as the contract allows. */
   callOut(from: string): void {
     if (!this.shellAlive || this.reentries >= 3 || this.random() >= 0.3) return;
     this.reentries++;
@@ -353,7 +304,6 @@ class Walk {
       ['release claim', () => this.releaseClaim()],
       ['settle', () => this.settle()],
     ]);
-    // A re-entrant Skip or change of timeline may rightly end the events landing.
     if (input[0] === 'skip' || input[0] === 'land') this.mustStayBusy = false;
     const outer = this.from;
     this.from = from;
@@ -361,7 +311,6 @@ class Walk {
     this.from = outer;
   }
 
-  /** What every call must hold, whether it plays the event or runs it skipped. */
   checkCall(board: Part, skip: 'run' | 'drop', key: string, kind: Call['kind'], tl: string, id: number): void {
     if (board.life !== 'mounted') this.violate(`${key} was handed to ${board.name} while it was ${board.life}`);
     if (!this.shellAlive) this.violate(`${key} was handed out after the shell unmounted`);
@@ -378,7 +327,6 @@ class Walk {
     this.lastOffered.set(tl, id);
   }
 
-  /** What a call that plays its event must hold: its frame is drawn and nothing else plays. */
   checkPlay(key: string, seq: number): void {
     const drawn = Number(document.getElementById('drawn')?.dataset.seq);
     if (drawn < seq) this.violate(`${key} played before its frame ${seq} was drawn (drawn: ${drawn})`);
@@ -407,9 +355,6 @@ class Walk {
     return done;
   }
 
-  // --- Invariants -----------------------------------------------------------
-
-  /** A skipped event runs on the skip: 'run' handler the queue holds for its type now, after every owed run before it. */
   checkSkipRun(board: Part, skip: 'run' | 'drop', fate: Fate): void {
     if (skip === 'drop') this.violate(`skip: 'drop' handler was called for skipped ${fate.key}`);
     const holder = this.holder(fate.type);
@@ -421,20 +366,17 @@ class Walk {
     this.owed = this.owed.slice(turn + 1);
   }
 
-  /** The events the queue still holds, playing or waiting or queued, as far as the walk can tell: `sure` it must hold, `most` it may. */
   stillHeld(): { sure: number; most: number } {
     const open = [...this.fates.values()].filter((f) => !f.offered && !f.stopped && !f.warned);
     return { sure: open.filter((f) => !f.claimed && !f.boardLost).length, most: open.length };
   }
 
-  /** Every snapshot the queue publishes, the moment it publishes it. */
   checkSnapshot(): void {
     const { isAnimating, pendingCount } = this.queue;
     if (!isAnimating.value && pendingCount.value !== 0) this.violate(`a snapshot said pendingCount ${pendingCount.value} while isAnimating was false`);
     if (this.mustStayBusy && !isAnimating.value) this.violate('a snapshot said isAnimating false while a frame with events landed');
   }
 
-  /** In an abort listener the queue has moved on: nothing plays or waits, so it is busy exactly when events are queued. */
   checkMovedOn(key: string): void {
     const { isAnimating, pendingCount } = this.queue;
     if (isAnimating.value !== pendingCount.value > 0) {
@@ -442,7 +384,6 @@ class Walk {
     }
   }
 
-  /** After an input, pendingCount counts every event the queue holds but the one waiting, and isAnimating is true while it holds any. */
   checkCount(): void {
     const { isAnimating, pendingCount } = this.queue;
     const { sure, most } = this.stillHeld();
@@ -455,7 +396,6 @@ class Walk {
     if (!isAnimating.value && sure > 0) this.violate(`isAnimating was false with ${sure} events still held`);
   }
 
-  /** After every input. */
   check(): void {
     for (const call of this.mustAbort) if (!call.signal.aborted) this.violate(`${call.key}'s signal did not abort`);
     this.mustAbort.clear();
@@ -466,7 +406,6 @@ class Walk {
     this.checkSkipRuns();
   }
 
-  /** Every stopped event the queue held a skip: 'run' handler for, which it held still at the event's turn, was run skipped. */
   checkSkipRuns(): void {
     for (const { runOn, offered, key } of this.owed) {
       if (runOn && !offered) this.violate(`${key} was skipped without calling ${runOn.name}'s skip: 'run' handler`);
@@ -474,7 +413,6 @@ class Walk {
     this.owed = [];
   }
 
-  /** Once the queue has run dry: every event was handed to a handler or ended for a reason the contract gives. */
   checkComplete(): void {
     for (const fate of this.fates.values()) {
       if (!fate.offered && !fate.stopped && !fate.warned && !fate.claimed && !fate.boardLost) {
@@ -525,7 +463,6 @@ async function runWalk(seed: string): Promise<Walk> {
     if (walk.violations.length > 0) throw new Error(fail());
   }
 
-  // Every board unmounts without settling its handlers: the queue must still run dry.
   walk.reentries = 3;
   for (const part of walk.parts) walk.removePart(part);
   await flush();
@@ -563,7 +500,6 @@ describe('the seven sequences council found breaking the contract (#1821)', () =
     animationEvents: events, gameInstanceId: 'g', restoreEpoch, viewerSeat: 1,
   });
 
-  /** A mounted shell over `frame` that provides its queue to whatever `board` renders. */
   function shell(frame: { value: AnimationFrame }, board: () => VNodeChild = () => null, inShell: (queue: UseAnimationEventsReturn) => void = () => {}) {
     let queue!: UseAnimationEventsReturn;
     const Shell = defineComponent({
@@ -578,7 +514,6 @@ describe('the seven sequences council found breaking the contract (#1821)', () =
     return { queue, wrapper };
   }
 
-  /** A component whose setup registers `type`, recording each call and whether its mounted hook had run. */
   function player(type: string, calls: string[], skip: 'run' | 'drop' = 'drop') {
     return defineComponent({
       setup() {
@@ -756,8 +691,7 @@ describe('the seven sequences council found breaking the contract (#1821)', () =
     });
     mount(Shell, { attachTo: document.body });
     await flushPromises();
-    // As event 1 ends, a watcher lands event 2's frame and then mounts an app, which flushes Vue's
-    // pending post-flush callbacks at once, before the shell's update draws that frame.
+    // Mounting an app flushes Vue's pending post-flush callbacks at once, before the shell's update draws the frame.
     watch(queue.isAnimating, (busy) => {
       if (!busy && frame.value.animationEvents!.length === 1) frame.value = frameOf([event(1, 'hit'), event(2, 'hit')]);
       else if (busy && frame.value.animationEvents!.length === 2) createApp(defineComponent({ render: () => null })).mount(document.createElement('div'));
@@ -881,7 +815,6 @@ describe('the sequences council found breaking the contract after #1821 (#1822, 
     const Board = defineComponent({
       setup() {
         useAnimationEvents()!.registerHandler('y', (_e, { signal }) => {
-          // Sent during Skip's own step, so it counts after x2's turn and before x3's.
           signal.addEventListener('abort', () => effectScope(true).run(() => {
             queue.registerHandler('x', async (e, { signal: s }) => void calls.push(`x${e.id}${s.aborted ? ' skipped' : ''}`), { skip: 'run' });
           }));

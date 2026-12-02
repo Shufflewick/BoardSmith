@@ -1,10 +1,4 @@
-/**
- * The dev host's own pages name their icon (#453).
- *
- * A page with no icon makes the browser ask the server for `/favicon.ico`, which the dev server
- * answers 404, and Chromium logs that as a console error on every load. The in-browser smoke test
- * fails on any console error, so a page that asks for nothing is the fix, not a filter.
- */
+// Without an icon the browser asks for /favicon.ico, the 404 logs a console error, and the smoke test fails.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

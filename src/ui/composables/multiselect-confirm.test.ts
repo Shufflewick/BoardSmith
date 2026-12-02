@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1789: a fixed-count multiSelect declared with `confirm: true` waits for Done
- * after its last tick, so the player can still change the pick. Driven through a
- * live table, so the option travels engine -> session -> controller.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { VueWrapper } from '@vue/test-utils';
 import { Game, Player, Action, actionStep, type GameOptions } from '../../engine/index.js';

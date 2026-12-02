@@ -1,7 +1,3 @@
-/**
- * A game whose linked game cannot be exported fails without removing the work folder under an export
- * still being written (#1801): the removal raced the game's own `git checkout` and failed with ENOTEMPTY.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';

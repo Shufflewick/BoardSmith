@@ -1,15 +1,7 @@
-/**
- * When a card's placeholder is reissued (#715): whenever a card enters or
- * leaves a pile some seat cannot see into, every card in that pile gets a new
- * one, so neither where it went in nor which one left can be read from the ids
- * that stayed; a pile nothing entered or left keeps its ids. And the token
- * behind a placeholder never reaches a seat's view.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Space, Card, type GameOptions } from '../index.js';
 import { seatIdOf } from './seat-placeholders.js';
 
-/** A card class that withholds attributes from non-owners, which redacts its view by another branch. */
 class Secret extends Card<PileGame> {
   static override visibleAttributes = ['suit'];
   suit = 'spades';
@@ -43,7 +35,6 @@ function setup() {
   };
 }
 
-/** The ids seat 2 knows `pile`'s cards by, in pile order. */
 const idsFor2 = (pile: Space<PileGame>) => pile.all(Card).map((card) => seatIdOf(card, 2));
 
 describe('every card in a hidden pile is reissued when one enters or leaves it (#715)', () => {
@@ -121,7 +112,6 @@ describe('every card in a hidden pile is reissued when one enters or leaves it (
 describe('a placeholder token never reaches a seat (#715)', () => {
   it('is in the saved state and in no seat view, an attribute-whitelisted card included', () => {
     const { game, deck, table } = setup();
-    // Shuffled where every seat sees it, so seat 2 is sent it whole, through the whitelist.
     table.create(Secret, 'secret', { player: game.getPlayer(1)! });
     deck.shuffle();
     table.shuffle();

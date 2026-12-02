@@ -9,11 +9,6 @@ import { linkGameModules } from '../../testing/installed-modules.test-helper.js'
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
-/**
- * `boardsmith test` in a game project runs the main checkout's tests only (#298): the chunk
- * worktrees under `.boardsmith/worktrees/` are left out by the project's config, and a
- * project whose config would collect them is refused before vitest starts.
- */
 async function gameProject(files: Record<string, string>): Promise<string> {
   const tree = tempTree('bs-test-cmd-');
   const project = join(tree, 'game');
@@ -56,7 +51,6 @@ describe('boardsmith test', () => {
     expect(sims.code).toBe(0);
   });
 
-  /** A game project committed on `main`, then on a branch `work` with the change `edit` makes committed. */
   async function changedGame(files: Record<string, string>, edit: (project: string, git: (...args: string[]) => void) => Promise<void>): Promise<string> {
     const project = await gameProject({ '.gitignore': 'node_modules\n', ...files });
     await fs.rm(join(project, '.boardsmith'), { recursive: true });
@@ -147,8 +141,7 @@ describe('boardsmith test', () => {
   });
 
   it('runs the browser suite under --browser without type-checking again, since the default run did', async () => {
-    // A filter matching no browser regression, so no Chromium starts: what is
-    // asserted is that vitest was handed the browser config and no type check ran first.
+    // A filter matching no browser regression, so no Chromium starts.
     const run = await spawnCli(['test', '--browser', 'no-such-browser-regression']);
     expect(run.stdout).not.toContain('Type-checking');
     expect(run.stdout + run.stderr).toContain('scripts/browser-regressions.browser-test.mjs');
@@ -171,7 +164,6 @@ describe('boardsmith test', () => {
   });
 });
 
-/** Starts, says so, and outlives nothing: once vitest is gone it ends its own worker. */
 const SLOW_TEST = [
   "import { it } from 'vitest';",
   "import { writeFileSync } from 'node:fs';",
@@ -184,7 +176,6 @@ const SLOW_TEST = [
   '',
 ].join('\n');
 
-/** Waits for the slow file to be running, then kills the vitest process that runs them both. */
 const KILLS_VITEST_TEST = [
   "import { it } from 'vitest';",
   "import { existsSync } from 'node:fs';",
@@ -196,19 +187,8 @@ const KILLS_VITEST_TEST = [
   '',
 ].join('\n');
 
-/**
- * #429: a run that ends without vitest's summary says why, and where the rest is.
- *
- * The repo's merge gate refused merges with nothing but "Tests failed with exit code 1" when the
- * vitest process died partway: no summary, no failing test, no reason. These drive a real
- * `boardsmith test` whose vitest really is killed, from inside the run.
- */
 describe('boardsmith test reports how a run ended when vitest does not finish it (#429)', () => {
 
-  /**
-   * The log a verdict points at, read back. A failed run keeps its record for
-   * a person to read; these failures are planted, so the record goes once read.
-   */
   async function logNamedIn(text: string): Promise<string> {
     const path = /Full output: (\S+)/.exec(text)?.[1];
     expect(path, text).toBeDefined();
@@ -230,7 +210,6 @@ describe('boardsmith test reports how a run ended when vitest does not finish it
     expect(run.stderr).toMatch(/Still running when it stopped \(\d\):/);
     expect(run.stderr).toContain('  tests/slow.test.ts');
     expect(run.stderr).toContain('  tests/kills-vitest.test.ts');
-    // What vitest printed before it was stopped is in the log as well as on the terminal.
     const log = await logNamedIn(run.stderr);
     expect(log).toContain('RUN  v');
     expect(run.stdout).toContain('RUN  v');

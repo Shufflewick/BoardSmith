@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The zoom is a magnifier, 100% to 200%, with a button back to 100% (#1608).
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import ControlsMenu from './ControlsMenu.vue';

@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * GameShell theme integration test — Phase 98, Plan 04
- *
- * Proves the TOKEN-05 receiver is wired:
- *   1. consumeInitMessage installs the Slate base token <style> when called the
- *      first time (simulating the onMounted applyTheme() call).
- *   2. An init message with `theme: { '--bsg-accent': '#abc' }` calls applyTheme
- *      and the resolved inline token value updates to '#abc'.
- *   3. An init message WITHOUT a `theme` field invokes the seat/screen updates
- *      and does not throw.
- */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { consumeInitMessage, isOriginAllowed } from './GameShellInit.js';
@@ -55,8 +44,6 @@ describe('isOriginAllowed — postMessage origin guard (CR-01)', () => {
   });
 
   it('allows all origins when trustedOrigins is an empty array (no filtering)', () => {
-    // An empty array means "not configured" — no filtering, same as undefined.
-    // The host locks this down by supplying a non-empty trustedOrigins prop.
     expect(isOriginAllowed('https://any.example.com', [])).toBe(true);
   });
 
@@ -71,8 +58,6 @@ describe('isOriginAllowed — postMessage origin guard (CR-01)', () => {
   });
 
   it('rejects a theme injection from an untrusted origin — applyTheme is NOT called', () => {
-    // Simulate what the GameShell postMessage handler does: check origin, then
-    // conditionally call consumeInitMessage. A rejected origin must not reach applyTheme.
     const mockApplyTheme = vi.fn();
     const trustedOrigins = ['https://shufflewick.pub'];
     const untrustedOrigin = 'https://attacker.example.com';
@@ -86,7 +71,6 @@ describe('isOriginAllowed — postMessage origin guard (CR-01)', () => {
   });
 
   it('passes a theme injection from a trusted origin — applyTheme IS called', () => {
-    // Same simulation: a trusted origin must reach consumeInitMessage/applyTheme.
     const mockApplyTheme = vi.fn();
     const trustedOrigins = ['https://shufflewick.pub'];
     const trustedOrigin = 'https://shufflewick.pub';

@@ -211,18 +211,6 @@ describe('copyVisibilityState', () => {
   });
 });
 
-/**
- * ShufflewickPub #411: THE REDACTED STATE NAMES NOBODY.
- *
- * The roster is redacted because it names every other seat granted or denied
- * vision, and that is who-can-see-what (the F-09 leak class). What the reader
- * is owed out of it is one bit: whether IT is included. Spelling that bit as
- * `addPlayers: [yourSeat]` made every reader's copy different, so a room
- * scoped to everybody standing in it was one encoding per watcher. Spelling it
- * in the MODE instead says the same thing in the same bytes to every reader
- * who holds the same grant, and tells each of them strictly less than the
- * roster did.
- */
 describe('redactVisibilityForSeat', () => {
   const MODES: VisibilityMode[] = ['all', 'owner', 'hidden', 'count-only'];
 
@@ -252,19 +240,12 @@ describe('redactVisibilityForSeat', () => {
   });
 
   it('tells a granted reader nothing about who else was let in', () => {
-    // Strictly LESS than the roster told it: a reader can no longer tell a
-    // room it was let into from a room that was public all along, and there is
-    // nothing left in the state that could name another seat.
     const grantedIn = redactVisibilityForSeat(state({ mode: 'hidden', addPlayers: [1, 2, 3] }), 1);
     const publicAllAlong = redactVisibilityForSeat(state({ mode: 'all' }), 1);
     expect(grantedIn).toEqual(publicAllAlong);
   });
 
   it('gives every seat the answer canPlayerSee gave it, over every mode and roster', () => {
-    // THE SAFETY ARGUMENT, exhaustively rather than by sample. The redaction
-    // may spell the answer differently; it may never change it. `canPlayerSee`
-    // reads denial, then grant, then the base mode, which is exactly the three
-    // branches the redaction writes.
     for (const mode of MODES) {
       for (const addPlayers of [undefined, [1], [1, 2]]) {
         for (const exceptPlayers of [undefined, [1], [2, 3]]) {
@@ -288,7 +269,6 @@ describe('redactVisibilityForSeat', () => {
     ['count-only', 'count-only'],
     ['hidden', 'hidden'],
   ] as const)("tells a reader denied by a '%s' zone that it is '%s' (#1108)", (mode, told) => {
-    // A denied reader is sent one placeholder per child unless the zone is 'hidden', which sends nothing.
     const full = state({ mode, exceptPlayers: [1] });
     expect(redactVisibilityForSeat(full, 1)).toEqual({ mode: told, explicit: true });
   });
@@ -308,36 +288,18 @@ describe('redactVisibilityForSeat', () => {
   });
 });
 
-/**
- * The question a host has to answer BEFORE it encodes anything (#411, regrouped
- * by ShufflewickPub #413): which seats will hold the same bytes?
- *
- * Answered from what the state DECLARES, because finding out by comparing
- * encoded bodies costs the encoding this exists to remove -- and answered as
- * the very thing the redaction writes, which is a MODE and nothing else. Two
- * seats given the same mode are handed the same spelling and were given the
- * same answer by `canPlayerSee`.
- *
- * `null` IS THE REFUSAL, and it is what keeps the answer complete. An 'owner'
- * mode is decided against the reader's OWNERSHIP of the element, which is not
- * in the state at all: two seats can be spelled the same way by an owner-mode
- * state and still be shown different things, so it refuses to answer for them
- * rather than claim they match.
- */
 describe('redactedVisibilityFor', () => {
   const MODES_HERE: VisibilityMode[] = ['all', 'owner', 'hidden', 'count-only'];
   const ROSTERS = [undefined, [1], [1, 2], [1, 2, 3]];
   const SEATS_HERE = [0, 1, 2, 3, 4];
   const OWNERS = [undefined, 0, 1, 2, 3, 4];
 
-  /** Every state there is to spell: every mode against every pair of rosters. */
   const EVERY_STATE: VisibilityState[] = MODES_HERE.flatMap((mode) =>
     ROSTERS.flatMap((addPlayers) =>
       ROSTERS.map((exceptPlayers) => state({ mode, addPlayers, exceptPlayers })),
     ),
   );
 
-  /** Every pair of seats, including a seat against itself. */
   const EVERY_PAIR: [number, number][] = SEATS_HERE.flatMap((first) =>
     SEATS_HERE.map((second): [number, number] => [first, second]),
   );
@@ -346,8 +308,6 @@ describe('redactedVisibilityFor', () => {
     `mode ${full.mode} add ${full.addPlayers} except ${full.exceptPlayers}`;
 
   it('answers exactly the mode the redaction writes, over every mode and roster', () => {
-    // The tie that makes this a signature rather than a second opinion: where
-    // it answers at all, it answers what the bytes will actually say.
     for (const full of EVERY_STATE) {
       for (const seat of SEATS_HERE) {
         const spelled = redactedVisibilityFor(full, seat);
@@ -360,9 +320,6 @@ describe('redactedVisibilityFor', () => {
   });
 
   it('refuses an owner-mode state for every seat it does not grant outright', () => {
-    // Ownership is a fact about the ELEMENT, so the state cannot say what a
-    // reader left to the base mode -- or denied while owning the thing -- will
-    // be shown. A seat granted past the mode never reaches it.
     const owned = state({ mode: 'owner', addPlayers: [1], exceptPlayers: [2] });
     expect(redactedVisibilityFor(owned, 1)).toBe('all');
     expect(redactedVisibilityFor(owned, 2), 'a denied owner is still shown its own').toBe(null);
@@ -370,9 +327,6 @@ describe('redactedVisibilityFor', () => {
   });
 
   it('answers every seat of every mode ownership does not enter', () => {
-    // The complement, so the refusal cannot quietly widen into "never group
-    // anything": 'owner' is the ONLY mode ownership enters, and every seat of
-    // every other mode is answered whatever the rosters say.
     for (const full of EVERY_STATE) {
       for (const seat of SEATS_HERE) {
         const grantedOutright =
@@ -386,11 +340,6 @@ describe('redactedVisibilityFor', () => {
   });
 
   it('gives two seats spelled alike the same bytes and the same answer', () => {
-    // THE NON-COLLISION ARGUMENT, exhaustively rather than by sample: over
-    // every mode, every roster and every owner, two seats given the same mode
-    // here are handed identical redacted bytes AND were given identical answers
-    // by `canPlayerSee`. A signature that could group two seats owed different
-    // views would fail here.
     for (const full of EVERY_STATE) {
       for (const [first, second] of EVERY_PAIR) {
         const spelled = redactedVisibilityFor(full, first);
@@ -400,7 +349,6 @@ describe('redactedVisibilityFor', () => {
     }
   });
 
-  /** What two seats spelled the same way are owed: the same bytes, the same answer. */
   function expectSpelledAlike(
     full: VisibilityState,
     first: number,
@@ -421,16 +369,12 @@ describe('redactedVisibilityFor', () => {
   }
 
   it('merges a grant into a room that was public all along', () => {
-    // There is nothing to tell a granted reader of a public room that a reader
-    // who was never named is not already told, so they are one group.
     const full = state({ mode: 'all', addPlayers: [1] });
     expect(redactedVisibilityFor(full, 1)).toBe('all');
     expect(redactedVisibilityFor(full, 2)).toBe('all');
   });
 
   it('splits a partly-granted room into the two groups it really has', () => {
-    // What #413 is for. The whole audience does not agree, and it does not have
-    // to: the granted are spelled one way and the ungranted another.
     const full = state({ mode: 'hidden', addPlayers: [1, 2] });
     expect([1, 2, 3, 4].map((seat) => redactedVisibilityFor(full, seat))).toEqual([
       'all',

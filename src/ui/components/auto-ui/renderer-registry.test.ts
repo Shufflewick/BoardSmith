@@ -3,21 +3,14 @@ import { registerRenderer, resolveRenderer, resetRegistry } from './renderer-reg
 import type { RendererEntry } from './renderer-registry.js';
 import type { GameElement } from './auto-ui-helpers.js';
 
-// ---------------------------------------------------------------------------
-// Factory helpers
-// ---------------------------------------------------------------------------
 function buildElement(attributes: Record<string, unknown> = {}): GameElement {
   return { id: 1, className: 'Space', name: 'test', attributes, children: [] };
 }
 
-// Stub Vue components — plain objects with a name field are sufficient stand-ins
 const StubComponentA = { name: 'StubComponentA' };
 const StubComponentB = { name: 'StubComponentB' };
 const StubComponentC = { name: 'StubComponentC' };
 
-// ---------------------------------------------------------------------------
-// resolveRenderer
-// ---------------------------------------------------------------------------
 describe('resolveRenderer', () => {
   beforeEach(() => {
     resetRegistry();
@@ -103,9 +96,6 @@ describe('resolveRenderer', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// resetRegistry (test-only helper)
-// ---------------------------------------------------------------------------
 describe('resetRegistry', () => {
   it('empties the registry so resolveRenderer returns null afterward', () => {
     registerRenderer({ test: () => 5, component: StubComponentA as any });

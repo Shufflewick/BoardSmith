@@ -1,18 +1,3 @@
-/**
- * BUG-017 / BUG-012 — `ActionResult.data` (and `.message`) must survive every
- * layer between the action's `execute()` and the caller of the op.
- *
- * The defect this file exists to catch was invisible to every author-level
- * test, because `game.performAction()` has always returned the real
- * `ActionResult`. What dropped `data` was the chain ABOVE the engine — the
- * flow state, the runner, the session host, the stateless-ops envelope, and the
- * dev-host response whitelist — four hand-maintained field lists, each of
- * which silently omits a field by default.
- *
- * So every assertion here is made on the FAR side of a layer boundary. None of
- * them calls `game.performAction()`.
- */
-
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -29,16 +14,9 @@ import { boundaryKeyOf } from './testing/boundary-stamp.js';
 import { shapeResult } from '../cli/dev-host/bridge.js';
 import { succeeded } from './op-result.test-helper.js';
 
-// The map an action "returns" to the seat that paid for it. Structured, not
-// prose — the exact thing `message`/`messageTo` cannot carry.
 const CARTOGRAPHY = { sectors: ['a1', 'b2', 'c3'], gps: false };
 const NARRATION = 'You recall the shape of the coastline.';
 
-/**
- * A game with one single-step action and one two-step action, both of which
- * return `data` + `message` from `execute()`. Both live in the same looping
- * action step so seat 1 can take either at any time.
- */
 class ReportingGame extends Game<ReportingGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -96,7 +74,6 @@ function makeRunner(): GameRunner<ReportingGame> {
   return runner;
 }
 
-/** A started table on the live session host (`SnapshotSessionHost` over `executeOp`). */
 async function makeSession() {
   const session = createHeadlessSession(gameDef, { playerCount: 2, playerNames: ['Alice', 'Bob'], seed: 'bug-017' });
   await session.start();
@@ -118,8 +95,6 @@ describe('BUG-017 — ActionResult.data across layer boundaries', () => {
       const runner = makeRunner();
       const result = runner.performAction('viewMap', 1, {});
 
-      // `flowState` and the seats' views reach every seat and the spectator.
-      // `data` is the acting seat's private return value and must not ride them.
       expect(JSON.stringify(result.flowState)).not.toContain('cartography');
       expect(JSON.stringify(runner.getAllPlayerViews())).not.toContain('cartography');
     });
@@ -210,8 +185,6 @@ describe('BUG-017 — ActionResult.data across layer boundaries', () => {
         boundaryKey: boundaryKeyOf(start.snapshot),
       }));
 
-      // The whole point of `data` is that it goes to the acting caller only.
-      // A view that carried it would leak one seat's private report to the table.
       for (const view of result.playerViews as Array<{ flowState?: Record<string, unknown> }>) {
         expect(view.flowState?.data).toBeUndefined();
       }

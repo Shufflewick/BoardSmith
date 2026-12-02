@@ -26,7 +26,6 @@ import {
   PLAYBACK_MS,
 } from '../session/testing/fixtures/timed-step-fixture.js';
 
-/** Each seat adds 1-3 to its own score; the first to reach 10 ends the game, and the highest score wins. */
 class RaceGame extends Game<RaceGame, Player> {
   scores: Record<number, number> = {};
 
@@ -53,7 +52,6 @@ class RaceGame extends Game<RaceGame, Player> {
   }
 }
 
-/** Each seat in turn filches a card from a pouch nobody can see into; the game ends when it is empty. */
 class FilchGame extends Game<FilchGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -84,10 +82,6 @@ class FilchGame extends Game<FilchGame, Player> {
   }
 }
 
-/**
- * A game whose only move takes a number from 1 up: up to the `maxBid` game
- * option, which greedy can list, or with no upper bound, which it cannot.
- */
 class BidGame extends Game<BidGame, Player> {
   constructor(options: GameOptions & { maxBid?: number }) {
     super(options);
@@ -103,10 +97,6 @@ class BidGame extends Game<BidGame, Player> {
   }
 }
 
-/**
- * A game whose only move, 'open', holds a follow-up 'bid' that takes a number;
- * the `amount` game option, when set, answers that number in the follow-up's args.
- */
 class OpenThenBidGame extends BidGame {
   constructor(options: GameOptions & { amount?: number }) {
     super(options);
@@ -124,10 +114,6 @@ class OpenThenBidGame extends BidGame {
   }
 }
 
-/**
- * OpenThenBidGame in one simultaneous step: a seat that has opened is offered
- * no action, so its held follow-up 'bid' is all it has left to take.
- */
 class SimultaneousOpenThenBidGame extends OpenThenBidGame {
   constructor(options: GameOptions & { amount?: number; maxBid?: number }) {
     super(options);
@@ -144,7 +130,6 @@ class SimultaneousOpenThenBidGame extends OpenThenBidGame {
   }
 }
 
-/** RaceGame plus a 'leap' worth 5 that is always disabled, so a policy that plays it is refused. */
 class LeapRaceGame extends RaceGame {
   constructor(options: GameOptions) {
     super(options);
@@ -166,15 +151,6 @@ class LeapRaceGame extends RaceGame {
   }
 }
 
-/**
- * Each seat in turn shifts a marker from 0 or 100 by a number in -100..100,
- * confirming the shift by name; the action's `validate` keeps the
- * marker in 0..100, so whether a number is accepted depends on the start picked
- * before it (#1543). With `refuseAll` it refuses every shift; with
- * `refuseFrom100` the `from` pick refuses 100, which it still offers (#910).
- * With `nudge` it also takes an optional fractional nudge, which enumeration
- * cannot list (#1567). The game ends after six turns.
- */
 class ShiftGame extends Game<ShiftGame, Player> {
   turns = 0;
 
@@ -208,13 +184,6 @@ class ShiftGame extends Game<ShiftGame, Player> {
   }
 }
 
-/**
- * Each seat in turn puts two hits on targets; the action's `validate` lets at
- * most one go to a bonus target, a rule across the set no per-choice
- * `disabled` can say (#1559). With `ruleOnSet` the set's own `validate` holds
- * the rule instead. Only 8 of the 36 sets are accepted, so three random draws
- * all miss about half the time (#1567). The game ends after six turns.
- */
 class AllocateGame extends Game<AllocateGame, Player> {
   turns = 0;
 
@@ -244,7 +213,6 @@ class AllocateGame extends Game<AllocateGame, Player> {
   }
 }
 
-/** A game of one action whose count option is `count`, such as a function that returns undefined, a mistake the engine names (#1694). */
 function countGame(option: 'multiSelect' | 'orderedList', count: unknown) {
   return class UndefinedCountGame extends Game<UndefinedCountGame, Player> {
     constructor(options: GameOptions) {
@@ -261,7 +229,6 @@ function countGame(option: 'multiSelect' | 'orderedList', count: unknown) {
 
 const race = { gameClass: RaceGame, gameType: 'race', minPlayers: 2, maxPlayers: 4 };
 
-/** The fixture greedy policy: take the largest step. */
 const biggestStep = greedy((_game, move) => move.args.value as number);
 
 function play(policies: Policy[], seed: string) {
@@ -274,13 +241,11 @@ describe('playGame with policies (#556)', () => {
       const result = await play([biggestStep, biggestStep], seed);
       expect(result.error).toBeUndefined();
       expect(result.completed).toBe(true);
-      // Both seats always take 3: seat 1 reaches 12 first and wins alone.
       expect(result.actionCount).toBe(7);
       expect(result.winners).toEqual([1]);
     }
   });
 
-  // #695: no seat sees a simulated game, so building seat views each move was wasted work.
   it('builds no seat view while it plays a game', async () => {
     const seatViews = vi.spyOn(RaceGame.prototype, 'toJSONForPlayer');
     try {
@@ -383,7 +348,6 @@ describe('playGame with policies (#556)', () => {
     expect(result.completed).toBe(true);
   });
 
-  // #715: the bot names a card it cannot see by its seat's placeholder, which the simulator must read back.
   it('an MCTS seat picks a card it cannot see', async () => {
     const result = await playGame(
       { gameClass: FilchGame, gameType: 'filch' },
@@ -411,7 +375,6 @@ describe('playGame with policies (#556)', () => {
     expect(result.error).toMatch(/greedy cannot play action 'bid': its number input 'amount' cannot be listed: it needs min, max and integer: true/);
   });
 
-  // #911: the random policy read only the seat's actions, so it never played a held follow-up.
   it('random plays a held follow-up', async () => {
     const result = await playGame(
       { gameClass: OpenThenBidGame },
@@ -440,7 +403,6 @@ describe('playGame with policies (#556)', () => {
     expect(result.error).toMatch(/follow-up 'bid' has no move the simulator can list/);
   });
 
-  // #1078: a custom policy was handed only the seat's actions, so it never saw a held follow-up.
   it("a custom policy is handed the seat's held follow-up and can play it", async () => {
     const seen: Array<{ actions: string[]; followUp: unknown }> = [];
     const bidThree: Policy = {
@@ -490,12 +452,11 @@ describe('playGame with policies (#556)', () => {
       expect({ ...second, duration: 0 }).toEqual({ ...first, duration: 0 });
       lengths.push(first.actionCount);
     }
-    // Ties are not always broken the same way: different seeds play different games.
     expect(new Set(lengths).size).toBeGreaterThan(1);
   });
 
   it("keeps the action's reason when a rejected move cannot be shown (#910)", async () => {
-    // The engine encodes only the picks, so an extra arg the policy adds reaches the rejection unencoded.
+    // The engine encodes only the picks, so an extra arg reaches the rejection unencoded
     const dated: Policy = { name: 'dated', choose: () => ({ action: 'take', args: { value: 4, when: new Date(0) } }) };
     const result = await play([dated, dated], 'dated');
     expect(result.crashed).toBe(false);
@@ -511,16 +472,13 @@ describe('playGame with policies (#556)', () => {
     expect(result.error).toMatch(/^Action 'take' rejected .*, chosen by policy 'dated': Cannot serialize action 'take': Date at property 'args\.value'/);
   });
 
-  // #1535: the simulator has no wall clock, so every move is made the instant its step opened.
   it('plays a game whose rules read the step clock, with no time passing', async () => {
     const result = await playGame(playbackTurnDefinition, { playerCount: 2, seed: 'clock', policies: [random(), random()], maxActions: 20 });
     expect(result.error).toBeUndefined();
     expect(result.completed).toBe(true);
-    // One commit a seat: levelUp, greyed until 30 s into the turn, is never played.
     expect(result.actionCount).toBe(2);
   });
 
-  // #1541: a bot that waits for a timed refusal to lapse moves the simulator's clock to the instant it waits for.
   it.each([validateGatedDefinition, disabledGatedDefinition])('moves the clock to the instant a bot waits for and asks it again ($gameType)', async (definition) => {
     const result = await playGame(
       { ...definition, bot: levelUpWhenAllowed },
@@ -528,7 +486,6 @@ describe('playGame with policies (#556)', () => {
     );
     expect(result.error).toBeUndefined();
     expect(result.completed).toBe(true);
-    // Each seat levels up once the playback has ended, then is done.
     expect(result.actionCount).toBe(4);
   });
 
@@ -545,7 +502,6 @@ describe('playGame with policies (#556)', () => {
     expect(instants).toEqual([0, 0, 0, 0]);
   });
 
-  // #1719: as the live host does, the simulator holds a seat that waits with no instant until the game changes.
   it('lets the other seat move while a bot waits with no instant, then asks it again', async () => {
     for (const seed of ['a', 'b', 'c', 'd']) {
       const result = await playGame(
@@ -554,7 +510,6 @@ describe('playGame with policies (#556)', () => {
       );
       expect(result.error).toBeUndefined();
       expect(result.completed).toBe(true);
-      // One commit a seat.
       expect(result.actionCount).toBe(2);
     }
   });
@@ -567,7 +522,6 @@ describe('playGame with policies (#556)', () => {
       );
       expect(result.error).toBeUndefined();
       expect(result.completed).toBe(true);
-      // Seat 2 levels up once the playback has ended and is done; then seat 1 is done.
       expect(result.actionCount).toBe(3);
     }
   });
@@ -594,7 +548,6 @@ describe('playGame with policies (#556)', () => {
     );
   });
 
-  // #1543: random drew a number in min..max without asking validate, and the game failed on the refusal.
   it("random plays only numbers the action's validate accepts, playing a listed move when it refuses one, with the picks after a number following it (#1567)", async () => {
     for (const seed of Array.from({ length: 20 }, (_, i) => `s${i}`)) {
       const result = await playGame(
@@ -606,7 +559,6 @@ describe('playGame with policies (#556)', () => {
     }
   });
 
-  // #1559: random drew a multiSelect set without asking validate, and the game failed on the refusal.
   it.each([
     ["the action's validate", false],
     ["the set's own validate", true],
@@ -703,10 +655,6 @@ describe('playGame with policies (#556)', () => {
   });
 });
 
-/**
- * A round of `levelUp` and `done` where only seat 2's `levelUp` waits for the
- * playback, so seat 1 lists its moves without reading the step clock (#1719).
- */
 class SeatTwoGatedGame extends Game<SeatTwoGatedGame, Player> {
   levelledUp: number[] = [];
   done: number[] = [];
@@ -732,7 +680,6 @@ class SeatTwoGatedGame extends Game<SeatTwoGatedGame, Player> {
   }
 }
 
-/** Seat 1 waits, with no instant, until seat 2 is done; seat 2 levels up once it may, then is done. */
 const seatOneDoneAfterSeatTwo: BotStrategy = {
   candidateMoves: (game, seat, listMoves) => {
     const gated = game as SeatTwoGatedGame;
@@ -744,7 +691,6 @@ const seatOneDoneAfterSeatTwo: BotStrategy = {
   },
 };
 
-/** One shared token: each seat acts once, the first takes it, and the game ends. */
 class OneTokenGame extends Game<OneTokenGame, Player> {
   tokens = 1;
   acted: number[] = [];
@@ -772,7 +718,6 @@ class OneTokenGame extends Game<OneTokenGame, Player> {
 
 describe('playGame in a simultaneous step (#1551)', () => {
   it('never offers a seat an action another seat has just made unavailable', async () => {
-    // Picks from the offer alone, as the random policy does, without checking it is legal.
     const takeWhenOffered: Policy = {
       name: 'take-when-offered',
       choose: ({ actions }) => ({ action: actions.includes('take') ? 'take' : 'pass', args: {} }),

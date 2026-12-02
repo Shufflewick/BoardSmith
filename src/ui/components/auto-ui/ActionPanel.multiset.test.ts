@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #1561: A MULTISELECT PICK CAN TAKE A VALUE AS MANY TIMES AS IT IS OFFERED.
- *
- * The engine accepts a choices list that offers one value more than once, and
- * a submission holding up to that many copies (WR-07). The Action Panel draws
- * one checkbox per entry, and each entry is one slot: the panel and a custom
- * UI share the draft through the controller, which names a slot by its value
- * and which copy of that value it is.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
@@ -36,8 +27,7 @@ class AllocationGame extends Game<AllocationGame, Player> {
           return { success: true };
         }),
     );
-    // `prepare` is shared by one evaluation's `disabled` calls, which is how a
-    // game disables one copy of a value and not another.
+    // `prepare` is shared by one evaluation's `disabled` calls, which is how a game disables one copy only.
     const spending = (name: string, spent: (copy: number) => boolean) =>
       Action.create<AllocationGame>(name)
         .chooseFrom('allocations', {
@@ -101,7 +91,6 @@ async function table(action = 'allocate'): Promise<Table> {
   return { session, controller: wiring.controller, panel };
 }
 
-/** Each checkbox's label and whether it is checked, in the order drawn. */
 function boxes(t: Table): Array<[string, boolean]> {
   return t.panel.findAll('.multi-select-choice').map((label) => [
     label.find('.checkbox-label').text(),

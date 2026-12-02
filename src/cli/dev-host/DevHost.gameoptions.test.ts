@@ -1,29 +1,8 @@
 // @vitest-environment jsdom
-/**
- * DevHost.vue — lobby gameOption/preset selector (D13/DEVHOST-01, Plan 03)
- *
- * Pre-fix: the lobby claim area (`:482-508`) only offers a Name input and (when
- * declared) a color-swatch row — there is NO way for a human to pick a declared
- * `gameOption` or `preset` before the game starts. This test proves that gap
- * (RED), then (post-fix, GREEN) that:
- *
- * 1. A declared `select` gameOption renders a control in the lobby claim area.
- * 2. A declared preset renders a picker in the lobby claim area.
- * 3. Choosing `difficulty=hard` and applying sends
- *    `{ type:'configure', gameOptions:{ difficulty:'hard' } }` on the wire.
- * 4. Choosing the preset fills the option selector with the preset's bundle
- *    (`difficulty` reflects the preset's declared value) and applying sends
- *    `{ type:'configure', preset:'Quick Match' }`.
- *
- * Mirrors the FakeWebSocket + mountAndActivate scaffolding from
- * DevHost.restart.test.ts.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import DevHost from './DevHost.vue';
 import type { DevHostConfig } from './config-types.js';
-
-// ── Mock WebSocket ────────────────────────────────────────────────────────────
 
 interface MockWS {
   readyState: number;
@@ -69,8 +48,6 @@ class FakeWebSocket {
   }
 }
 
-// ── Test fixtures ─────────────────────────────────────────────────────────────
-
 const TEST_CONFIG: DevHostConfig = {
   displayName: 'Test Game',
   minPlayers: 2,
@@ -107,8 +84,6 @@ const SEAT_LOBBY = {
   seats: [{ seat: 1, held: false, mine: false, name: '', connected: false }],
 };
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
 async function mountInLobby(): Promise<VueWrapper> {
   const wrapper = mount(DevHost, {
     props: { config: TEST_CONFIG },
@@ -122,8 +97,6 @@ async function mountInLobby(): Promise<VueWrapper> {
   await wrapper.vm.$nextTick();
   return wrapper;
 }
-
-// ── Setup / teardown ──────────────────────────────────────────────────────────
 
 beforeEach(() => {
   mockWsInstance = null;
@@ -139,15 +112,12 @@ afterEach(() => {
   localStorage.clear();
 });
 
-// ── Selector renders declared options/presets ─────────────────────────────────
-
 describe('DevHost — lobby gameOption/preset selector (D13)', () => {
   it('renders a control for the declared gameOption in the lobby claim area', async () => {
     const wrapper = await mountInLobby();
     const claim = wrapper.find('.lobby__claim');
     expect(claim.exists()).toBe(true);
 
-    // A select-type control bound to the declared option id.
     const optionControl = wrapper.find('[data-testid="lobby-option-difficulty"]');
     expect(optionControl.exists()).toBe(true);
   });
@@ -189,7 +159,6 @@ describe('DevHost — lobby gameOption/preset selector (D13)', () => {
     await presetPicker.setValue('Quick Match');
     await wrapper.vm.$nextTick();
 
-    // The option selector should now reflect the preset's bundled value.
     const select = wrapper.find('[data-testid="lobby-option-difficulty"]');
     expect((select.element as HTMLSelectElement).value).toBe('hard');
 
@@ -204,12 +173,6 @@ describe('DevHost — lobby gameOption/preset selector (D13)', () => {
   });
 });
 
-// ── The host's applied selection is what the page shows (#541) ────────────────
-//
-// `boardsmith dev --game-option difficulty=hard` starts the game on 'hard', and
-// a `configure` from another page changes it. The page learns either only from
-// the lobby message, so the lobby fields and Table setup must show that value,
-// never the declared default.
 describe('DevHost: shows the game options the host applied (#541)', () => {
   const lobbyApplying = (gameOptions: Record<string, unknown>) => ({ ...SEAT_LOBBY, gameOptions });
 
@@ -257,8 +220,6 @@ describe('DevHost: shows the game options the host applied (#541)', () => {
 describe('DevHost: a change the host applies later replaces what the page shows (#541)', () => {
   const lobbyApplying = (gameOptions: Record<string, unknown>) => ({ ...SEAT_LOBBY, gameOptions });
 
-  // TEST_CONFIG's one option has two choices, so the field reads the old
-  // applied value here: anything else would already be the new one.
   it('a later lobby with new values replaces the field, and Table setup follows', async () => {
     const wrapper = await mountInLobby();
     const ws = mockWsInstance!;
@@ -314,11 +275,6 @@ describe('DevHost: a change the host applies later replaces what the page shows 
   });
 });
 
-// ── Designer-only options (#687) ──────────────────────────────────────────────
-//
-// No lobby, preset or platform offers a designer-only option, but the dev host
-// is the designer's table: it shows the option, says no player sees it, and
-// sets it through the same `configure` message as any other option.
 const DESIGNER_CONFIG: DevHostConfig = {
   ...TEST_CONFIG,
   gameOptions: [
@@ -368,12 +324,6 @@ describe('DevHost: designer-only game options (#687)', () => {
   });
 });
 
-// ── Each seat's player options (#1323, #1325) ─────────────────────────────────
-//
-// Table setup shows each seat's player options as the host holds them, one
-// control per option type, and an exclusive option as one choice across the
-// seats. Apply sends the whole table in one `setPlayerOptions`, which the host
-// checks and deals a game with.
 const SEAT_OPTIONS_CONFIG: DevHostConfig = {
   ...TEST_CONFIG,
   playerOptions: [

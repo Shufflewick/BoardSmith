@@ -11,7 +11,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 const engine = JSON.stringify(resolve(here, '../../engine/index.ts'));
 
-/** A project of `rules` (a rules index that adds `amount` 1, 2 or 3 per move), with a `biggest` policy that always adds 3. */
 function project(rules: string[]): string {
   const dir = tempTree('boardsmith-bot-strength-');
   const files: Record<string, string> = {
@@ -29,7 +28,6 @@ function project(rules: string[]): string {
   return dir;
 }
 
-/** A race for 2 or 3 players: each seat in turn adds 1, 2 or 3 to its own score, and the first to reach 10 wins. */
 const raceProject = project([
   `import { Game, Action, loop, eachPlayer, actionStep } from ${engine};`,
   `class RaceGame extends Game {`,
@@ -50,7 +48,6 @@ const raceProject = project([
   `export const gameDefinition = { gameClass: RaceGame, gameType: 'race', displayName: 'Race', minPlayers: 2, maxPlayers: 3 };`,
 ]);
 
-/** A cooperative game for 2 players: three rounds of adding to one shared total, and everyone wins when it reaches `target`. */
 const team = (target: number) => project([
   `import { Game, Action, loop, eachPlayer, actionStep } from ${engine};`,
   `class TeamGame extends Game {`,
@@ -68,10 +65,9 @@ const team = (target: number) => project([
   `export const gameDefinition = { gameClass: TeamGame, gameType: 'team', displayName: 'Team', minPlayers: 2, maxPlayers: 2 };`,
 ]);
 const teamProject = team(14);
-/** Random play reaches 11 in about 77% of games. */
+// Random play reaches 11 in about 77% of games.
 const easyTeamProject = team(11);
 
-/** A score-attack solo game: five moves that each add 1, 2 or 3 to the score, and its one seat wins whenever it ends. */
 const solo = (metrics: string) => project([
   `import { Game, Action, loop, actionStep, defineMetrics } from ${engine};`,
   `class SoloGame extends Game {`,
@@ -90,7 +86,6 @@ const solo = (metrics: string) => project([
 const scoredSoloProject = solo(', metrics: defineMetrics(({ finalScore }) => ({ points: finalScore((game) => game.score) }))');
 const unscoredSoloProject = solo('');
 
-/** A cooperative game for 2 players, scored by its total: six moves, lost only when every move adds 3. */
 const scoredTeamProject = project([
   `import { Game, Action, loop, eachPlayer, actionStep, defineMetrics } from ${engine};`,
   `class ScoredTeamGame extends Game {`,
@@ -110,7 +105,7 @@ const scoredTeamProject = project([
   `  minPlayers: 2, maxPlayers: 2, metrics: defineMetrics(({ finalScore }) => ({ total: finalScore((game) => game.total) })) };`,
 ]);
 
-/** Bundled while the file is collected (#363). */
+// Bundled while the file is collected, where no test timeout applies (#363).
 const bundle = (dir: string) => loadSimulation(dir, join(dir, 'src', 'rules'), tempTree('boardsmith-bot-strength-bundle-'), undefined);
 const rules = await bundle(raceProject);
 const teamRules = await bundle(teamProject);
@@ -170,7 +165,6 @@ describe('runBotStrength', () => {
   }, 120_000);
 });
 
-/** Runs bot-strength from inside `dir`. Returns what it printed and the exit code. */
 async function botStrengthIn(
   options: Parameters<typeof botStrengthCommand>[0],
   dir = raceProject,

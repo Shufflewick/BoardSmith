@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE TURN CHIME SOUNDS WHEN THE TURN COMES TO YOU, NOT WHEN THE PAGE LOADS.
- *
- * The first state a page receives says whose turn it already is. Loading (or
- * reloading) the page on your own turn is not the turn arriving, so it stays
- * silent; only a later change from "not your turn" to "your turn" chimes.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { audioService } from '../../client/audio.js';
@@ -44,8 +37,7 @@ async function mountAtSeat0() {
 }
 
 afterEach(() => {
-  // Unmount here, not at the end of each test: a failing assertion must not
-  // leave a shell listening for the next test's messages.
+  // Unmount here, not in each test: a failing assertion must not leave a shell listening for the next test.
   mounted.splice(0).forEach((w) => w.unmount());
   leaveIframe();
   vi.restoreAllMocks();

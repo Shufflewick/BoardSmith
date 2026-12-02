@@ -1,16 +1,3 @@
-/**
- * #482: A WORLD'S ELEMENT IDS ARE KEYED BY A SECRET ITS HOST KEEPS.
- *
- * #447 made a table game's ids opaque and left a world's sequential, so a world
- * seat could count the elements created where it could not see them from the
- * gaps in the ids it could. A world keeps no constructor options across wakes,
- * so its key cannot be minted per construction the way a table's is: the host
- * mints one when the world is created, stores it, and hands it back on every
- * wake. These cases pin the engine half: a world game takes that key, refuses
- * to exist without one, mints the same ids from it on every construction, and
- * reads stored ids back to counter values wherever it compares them with the
- * allocation stamp or the construction floor.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Space, Piece, Player, WORLD_PARTITION_ID_FLOOR, type ElementJSON, type GameOptions } from '../index.js';
 import { worldElementIds } from './element-ids.js';
@@ -28,14 +15,12 @@ class KeyedWorld extends Game<KeyedWorld, Player> {
 const KEY = '0f1e2d3c4b5a69788796a5b4';
 const OTHER_KEY = 'a5b4c3d2e1f00f1e2d3c4b5a';
 
-/** A world as `createWorld` builds one: construction, then the floor. */
 function world(key: string = KEY): KeyedWorld {
   const game = new KeyedWorld({ playerCount: 3, seed: 'keyed', worldMode: true, elementIdKey: key });
   game.reserveConstructionIdSpace();
   return game;
 }
 
-/** Five rooms, built where genesis would build them, as stored bytes. */
 function storedRooms(key: string = KEY): { rooms: ElementJSON[]; next: number; rootId: number } {
   const game = world(key);
   const rooms = Array.from({ length: 5 }, (_unused, index) => {
@@ -128,8 +113,6 @@ describe('#482 -- adoption reads stored ids back to the counter', () => {
   it('advances an undeclared counter past the highest COUNTER adopted, not the highest id', () => {
     const { rooms, next } = storedRooms();
     const woken = world();
-    // Adopted in an order whose largest id is not the latest-minted room: the
-    // counter has to come from the decoded value, or the next mint collides.
     for (const room of rooms) woken.adoptSubtree(room);
     expect(woken.worldIdAllocation()).toBe(next);
   });
@@ -141,7 +124,6 @@ describe('#482 -- adoption reads stored ids back to the counter', () => {
     expect(() => stale.adoptSubtree(rooms[4]!)).toThrow(/id allocation stamp/);
   });
 
-  /** A room whose coins were shuffled after it was built, so its tokens stand above every id in it (#715). */
   function shuffledRoom(): { room: ElementJSON; next: number; tokens: number[] } {
     const game = world();
     const room = game.create(Room, 'room');
@@ -171,7 +153,6 @@ describe('#482 -- adoption reads stored ids back to the counter', () => {
 });
 
 describe('#482 -- a hidden zone\'s placeholders under 48-bit ids', () => {
-  /** Every id in a projected tree. */
   const idsIn = (node: ElementJSON, into: number[] = []): number[] => {
     into.push(node.id);
     for (const child of node.children ?? []) idsIn(child, into);
@@ -186,8 +167,7 @@ describe('#482 -- a hidden zone\'s placeholders under 48-bit ids', () => {
     const ledger = game.create(Room, 'ledger');
     ledger.contentsCountOnly();
     for (let index = 0; index < 20; index += 1) ledger.create(Coin, `entry-${index}`);
-    // The shape the old numbering broke on: a container id past 2^43, where
-    // id * 1000 + index is no longer a safe integer and neighbours round to one.
+    // A container id past 2^43, where id * 1000 + index is no longer a safe integer.
     expect(purse.id).toBeGreaterThan(2 ** 43);
 
     const idRemap = new Map<number, number>();

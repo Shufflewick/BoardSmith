@@ -1,22 +1,3 @@
-/**
- * A multi-step action completes only when the flow offers it to that seat
- * (#492 review).
- *
- * A multi-step action is collected one selection at a time and executed when
- * the last one arrives. That completion path used to run the action first and
- * ask the flow afterwards, so:
- *
- * - a seat whose pending action was still open when ANOTHER seat finished the
- *   game could still complete it: the action body ran on the finished game,
- *   was saved to actionHistory, and then the flow threw "Flow is not awaiting
- *   input" as a raw error;
- * - a seat whose turn it was not could complete one, and the flow counted it
- *   as the CURRENT seat's move.
- *
- * Each case is driven through all three completion paths: a long-lived
- * PendingActionManager, the live session host (`SnapshotSessionHost`, which holds each
- * seat's pending state between ops), and the stateless `selectionStep` op.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -39,7 +20,6 @@ import { historyLabels } from './testing/history-labels.js';
 import { succeeded } from './op-result.test-helper.js';
 
 class BuildGame extends Game<BuildGame, Player> {
-  /** Every build that actually ran, so a test can see a refused one did not. */
   built: number[] = [];
 
   constructor(options: GameOptions) {
@@ -96,7 +76,6 @@ function def<G extends Game>(GameClass: GameClass<G>) {
   return { gameClass: GameClass, gameType: 'build', minPlayers: 2, maxPlayers: 3 } satisfies GameDefinitionLike;
 }
 
-/** A started live-host table of `GameClass`, with the moves these cases make. */
 async function session<G extends Game>(GameClass: GameClass<G>) {
   const table = createHeadlessSession<G>(def(GameClass), {
     playerCount: 3,
@@ -143,7 +122,6 @@ describe('GameRunner and PendingActionManager', () => {
     expect(step.error).toBe("It's not your turn.");
     expect(r.game.built).toEqual([]);
     expect(r.actionHistory).toEqual([]);
-    // Seat 1 is still up, with its move uncounted.
     expect(r.getFlowState()?.currentPlayer).toBe(1);
     expect(r.getFlowState()?.moveCount ?? 0).toBe(0);
   });
@@ -232,14 +210,7 @@ describe('stateless selectionStep op', () => {
   });
 });
 
-/**
- * A follow-up belongs to the seat whose action returned it (#492 review). In a
- * simultaneous step every seat may act, so the follow-up's name alone must not
- * let another seat take it: seat 1's `scout` publishes `loot`, and only seat 1
- * may loot.
- */
 class ScoutGame extends Game<ScoutGame, Player> {
-  /** Every loot that actually ran, by seat. */
   looted: number[] = [];
 
   constructor(options: GameOptions) {
@@ -249,8 +220,7 @@ class ScoutGame extends Game<ScoutGame, Player> {
         success: true,
         followUp: { action: 'loot' },
       })),
-      // Two selections, so it is collected as a pending action. Not offered by
-      // the step: only a follow-up reaches it.
+      // Two selections, so it is collected as a pending action. Only a follow-up reaches it.
       Action.create<ScoutGame>('loot')
         .prompt('Loot')
         .chooseFrom('where', { choices: ['north', 'south'] })

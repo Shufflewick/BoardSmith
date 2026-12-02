@@ -1,9 +1,3 @@
-/**
- * `WeightEvolver` runs the µ+λ loop that tunes an existing bot.ts's weights.
- * A real evaluation plays hundreds of games in worker threads, so the benchmark
- * layer is faked here and what is under test is the loop itself: the baseline,
- * the generation count, and that the best candidate ever seen is what comes out.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ObjectiveWeight } from './types.js';
 // Type imports are erased; this links the test to the file for verify's related-tests check.
@@ -19,7 +13,6 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 
-/** Fitness for each benchmarked population, controlled per test. */
 let fitnessOf: (objectives: ObjectiveWeight[], config?: BenchmarkConfig) => number;
 const benchmarkCalls: ObjectiveWeight[][][] = [];
 
@@ -32,7 +25,6 @@ vi.mock('./parallel-benchmark.js', () => ({
   }),
 }));
 
-/** Every path loads the bundle below, except where a test hands the real loader a file. */
 vi.mock('./training-bundle.js', () => ({ loadTrainingBundle: vi.fn() }));
 
 const { WeightEvolver } = await import('./weight-evolver.js');
@@ -40,7 +32,6 @@ const { loadTrainingBundle } = await import('./training-bundle.js');
 const realLoader = await vi.importActual<typeof import('./training-bundle.js')>('./training-bundle.js');
 const { runParallelBenchmarks } = await import('./parallel-benchmark.js');
 
-/** The config of every job in every benchmark run, run by run. */
 const benchmarkConfigs = () => vi.mocked(runParallelBenchmarks).mock.calls.map((call) => call[2].map((job) => job.config));
 
 class EvolveGame extends Game<EvolveGame, Player> {
@@ -51,7 +42,6 @@ class EvolveGame extends Game<EvolveGame, Player> {
   }
 }
 
-/** The game's own bot: objectives f0 to f3. */
 const bot: BotStrategy = {
   objectives: () =>
     Object.fromEntries(['f0', 'f1', 'f2', 'f3'].map((id) => [id, { checker: () => 0, weight: 1 }])),
@@ -70,15 +60,9 @@ const evolver = (config: Partial<WeightEvolverConfig> = {}) =>
     ...config,
   });
 
-/** Total weight of an individual — a stand-in for "how good is this candidate". */
 const totalWeight = (individual: ObjectiveWeight[]) =>
   individual.reduce((sum, o) => sum + o.weight, 0);
 
-/**
- * A benchmark with real sampling noise: `config.gameCount` games, each won with
- * probability `strength(individual)`, drawn from the benchmark's seed and the
- * individual, so the same games give the same score and fresh games a fresh one.
- */
 const noisy = (strength: (individual: ObjectiveWeight[]) => number) =>
   (individual: ObjectiveWeight[], config?: BenchmarkConfig) => {
     const rng = createSeededRandom(`${config!.seed}|${JSON.stringify(individual)}`);
@@ -88,7 +72,6 @@ const noisy = (strength: (individual: ObjectiveWeight[]) => number) =>
     return wins / games;
   };
 
-/** The search's own defaults, so the search is as easily fooled as a real run's. */
 const defaultSearch = { evolutionGenerations: 5, evolutionMu: 5, evolutionLambda: 20, evolutionBenchmarkGames: 50 };
 
 beforeEach(() => {
@@ -176,8 +159,6 @@ describe('WeightEvolver.evolve', () => {
   });
 
   it('never returns a fitness below the baseline', async () => {
-    // The starting objectives are always in the population, so evolution can
-    // only ever match or beat where it began.
     fitnessOf = (individual) => (totalWeight(individual) === 5 ? 0.9 : 0.1);
     const result = await evolver().evolve(objectives(5));
     expect(result.bestFitness).toBeGreaterThanOrEqual(result.initialFitness);
@@ -299,7 +280,7 @@ describe('WeightEvolver confirms the search pick on fresh games before keeping i
 
   it('keeps the original, and reports no improvement, when every candidate is as strong as it', async () => {
     fitnessOf = noisy(() => 0.5);
-    // A seed that is not one of the ~1 in 20 runs the rule may wrongly accept; the 100-run test below checks the rate
+    // A seed that is not one of the ~1 in 20 runs the rule may wrongly accept; the 100-run test checks the rate
     const result = await evolver({ ...defaultSearch, seed: 'equal-a' }).evolve(original);
 
     expect(result.bestFitness, 'the search should have been fooled by a lucky candidate').toBeGreaterThan(result.initialFitness);

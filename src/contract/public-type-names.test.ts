@@ -1,28 +1,3 @@
-/**
- * THE PUBLIC EXPORT SURFACE: ONE TYPE NAME, ONE DECLARATION (#367, #369, #374-#376),
- * AND ONE ENTRY POINT PER DECLARATION (#526).
- *
- * `ActionResult` was declared four times: in the engine (what an action's
- * `execute()` returns), in the session (what its session class's
- * `performAction` returned), in the client (what the server answers an action request with) and
- * in the UI (what the action controller resolves). `boardsmith`,
- * `boardsmith/session` and `boardsmith/client` each exported theirs under that
- * one name, so a game importing from two of them got two different types with
- * nothing in the compiler to say which one it held. The audit's duplicate-export
- * check only saw it when a branch changed two of the declaring files at once
- * (the #265 blind spot), so it sat in the tree.
- *
- * This test asks the compiler for the exports of every entry point in
- * package.json's `exports`, follows each type export to the declaration it
- * names, and fails when one exported name reaches more than one declaration.
- * A layer that needs a different shape gives it a different name; a layer that
- * needs the same shape imports the one declaration.
- *
- * It also fails when one declaration is exported from more than one entry point
- * (outside `SHARED_ACCEPTED` below), so an author never has to guess which entry
- * is the right one for a name, and when any export starts with `_`, the mark of
- * a test hook that tests should import by relative path instead.
- */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,10 +7,8 @@ import sessionDoc from '../../docs/api/session.md';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** Exported name -> sorted `file:declaredName` of every declaration it reaches -> the entry points exporting it. */
 type Collisions = Map<string, Map<string, string[]>>;
 
-/** The module symbol of one entry point, or a thrown error naming the entry that could not be read. */
 function entryModule(program: ts.Program, checker: ts.TypeChecker, entry: string, file: string): ts.Symbol {
   const source = program.getSourceFile(file);
   const moduleSymbol = source && checker.getSymbolAtLocation(source);
@@ -43,18 +16,12 @@ function entryModule(program: ts.Program, checker: ts.TypeChecker, entry: string
   return moduleSymbol;
 }
 
-/** `file:declaredName` of the type an export names, following re-exports and renames; null for a value. */
 function typeDeclarationId(checker: ts.TypeChecker, exported: ts.Symbol, root: string): string | null {
   const target = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
   const declaration = target.flags & ts.SymbolFlags.Type ? target.declarations?.[0] : undefined;
   return declaration ? `${path.relative(root, declaration.getSourceFile().fileName)}:${target.name}` : null;
 }
 
-/**
- * `file:declaredName` of the declaration any export (value or type) names,
- * following re-exports and renames. An export of a module the compiler cannot
- * read (a `.vue` component) is named by that module's file and the binding.
- */
 function declarationId(checker: ts.TypeChecker, exported: ts.Symbol, root: string): string {
   const symbol = lastReadableAlias(checker, exported);
   const declaration = symbol.declarations?.[0];
@@ -63,7 +30,6 @@ function declarationId(checker: ts.TypeChecker, exported: ts.Symbol, root: strin
   return `${path.relative(root, declaration.getSourceFile().fileName)}:${symbol.name}`;
 }
 
-/** `file:binding` for a re-export of a module the compiler cannot read, from the export's own text. */
 function unreadableModuleExportId(specifier: ts.ExportSpecifier, root: string): string {
   const from = specifier.parent.parent.moduleSpecifier;
   if (!from || !ts.isStringLiteral(from)) throw new Error(`The export ${specifier.name.text} names no module the compiler can find, so its entry points cannot be checked.`);
@@ -71,7 +37,6 @@ function unreadableModuleExportId(specifier: ts.ExportSpecifier, root: string): 
   return `${path.relative(root, file)}:${(specifier.propertyName ?? specifier.name).text}`;
 }
 
-/** The end of an export's alias chain, or its last link the compiler can read. */
 function lastReadableAlias(checker: ts.TypeChecker, exported: ts.Symbol): ts.Symbol {
   let symbol = exported;
   while (symbol.flags & ts.SymbolFlags.Alias) {
@@ -82,7 +47,6 @@ function lastReadableAlias(checker: ts.TypeChecker, exported: ts.Symbol): ts.Sym
   return symbol;
 }
 
-/** Every declaration two or more entry points export, mapped to those entry points, and every `_` export as `entry:name`. */
 function surfaceProblems(program: ts.Program, entries: Record<string, string>, root: string): {
   shared: Map<string, string[]>;
   underscored: string[];
@@ -102,10 +66,6 @@ function surfaceProblems(program: ts.Program, entries: Record<string, string>, r
   return { shared: new Map([...byDeclaration].filter(([, exporters]) => exporters.length > 1)), underscored };
 }
 
-/**
- * Every exported type name that two or more entry points resolve to different
- * declarations. `entries` maps an entry point's public name to its source file.
- */
 function typeNameCollisions(program: ts.Program, entries: Record<string, string>, root: string): Collisions {
   const checker = program.getTypeChecker();
   const byName: Collisions = new Map();
@@ -121,7 +81,6 @@ function typeNameCollisions(program: ts.Program, entries: Record<string, string>
   return new Map([...byName].filter(([, declarations]) => declarations.size > 1));
 }
 
-/** The `.ts` entry points package.json publishes, keyed by their import specifier. */
 function publicEntryPoints(): Record<string, string> {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8')) as {
     exports: Record<string, string | { types?: string }>;
@@ -148,29 +107,18 @@ const PROGRAM = ts.createProgram(Object.values(ENTRIES), parsed.options);
 const COLLISIONS = typeNameCollisions(PROGRAM, ENTRIES, ROOT);
 const SURFACE = surfaceProblems(PROGRAM, ENTRIES, ROOT);
 
-/**
- * Declarations deliberately exported from more than one entry point, as
- * `file:declaredName`. This list may only shrink: a new shared export picks
- * one entry point instead.
- */
 const SHARED_ACCEPTED: readonly string[] = [
-  // Game-author types a host also names: games declare their policies at the
-  // root, and the hosts that apply them take them from their own entry.
   'src/engine/element/game.ts:GameClass',
   'src/engine/action/types.ts:PickTrace',
   'src/engine/utils/snapshot.ts:CheckpointPolicy',
   'src/engine/utils/snapshot.ts:UndoPolicy',
   'src/types/protocol.ts:PickFilter',
-  // Engine shapes a custom UI reads off the view it is handed.
   'src/engine/element/hex-grid.ts:HexOrientation',
   'src/engine/element/game.ts:AnimationEvent',
   'src/types/protocol.ts:ElementRef',
   'src/world/contract.ts:WorldActionOffer',
-  // The flow state a client renders.
   'src/engine/flow/public-flow-state.ts:PublicFlowState',
-  // Player colours: the lobby (session) offers them and the UI paints them.
   'src/session/colors.ts:ColorChoice',
-  // boardsmith/ui/auto-ui is the auto UI on its own; boardsmith/ui carries it too.
   'src/ui/components/auto-ui/ActionPanel.vue:default',
   'src/ui/types.ts:GameViewElement',
   'src/ui/types.ts:BoardPlayer',
@@ -236,7 +184,6 @@ describe('the session API reference names only what boardsmith/session exports (
 });
 
 describe('the checks themselves', () => {
-  /** Compiles in-memory modules so each check can be shown to fail on a planted case. */
   function virtualProgram(files: Record<string, string>): ts.Program {
     const host = ts.createCompilerHost({});
     const readFile = host.readFile.bind(host);

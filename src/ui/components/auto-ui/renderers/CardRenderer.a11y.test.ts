@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Renderer a11y tests — A11Y-01 keyboard + A11Y-04 semantic state
- *
- * Covers CardRenderer, PieceRenderer, DeckRenderer.
- * Each renderer case asserts:
- *   - selectable root has role="button" and tabindex="0"
- *   - keydown Enter fires exactly one boardInteraction.triggerElementSelect call
- *
- * Mount strategy: a minimal wrapper component calls provideBoardInteraction()
- * during setup so the renderer's tryUseBoardInteraction() inject resolves to
- * a spy-backed mock — no symbol key export needed.
- */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { defineComponent, h } from 'vue';
@@ -23,17 +11,12 @@ import CardRenderer from './CardRenderer.vue';
 import PieceRenderer from './PieceRenderer.vue';
 import DeckRenderer from './DeckRenderer.vue';
 
-// ---------------------------------------------------------------------------
-// Minimal mock — only the surface used by the three renderers
-// ---------------------------------------------------------------------------
-
 function makeSelectableMock(): {
   mock: BoardInteraction;
   triggerSpy: ReturnType<typeof vi.fn>;
 } {
   const triggerSpy = vi.fn();
   const mock = {
-    // --- state ---
     hoveredChoice: null,
     selectedElement: null,
     validElements: [],
@@ -48,7 +31,6 @@ function makeSelectableMock(): {
     currentAction: null,
     currentPickIndex: 0,
     currentPickName: null,
-    // --- query methods ---
     isSelectableElement: (): boolean => true,
     isDisabledElement: (): string | false => false,
     canStartDrag: (): boolean => true,
@@ -60,7 +42,6 @@ function makeSelectableMock(): {
     isDraggableSelectedElement: (): boolean => false,
     isValidTarget: (): boolean => false,
     isHoveredDropTarget: (): boolean => false,
-    // --- mutation spies ---
     triggerElementSelect: triggerSpy,
     selectElement: vi.fn(),
     startDrag: vi.fn(),
@@ -81,10 +62,6 @@ function makeSelectableMock(): {
   return { mock, triggerSpy };
 }
 
-/**
- * Mount a renderer inside a wrapper component that provides boardInteraction.
- * The wrapper render fn passes all given props to the component.
- */
 function mountWithInteraction(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   component: any,
@@ -101,10 +78,6 @@ function mountWithInteraction(
   });
   return mount(Wrapper);
 }
-
-// ---------------------------------------------------------------------------
-// Shared element factories
-// ---------------------------------------------------------------------------
 
 function makeCardElement(id = 1) {
   return { id, className: 'Card', name: 'ace-of-spades', attributes: {} };
@@ -124,10 +97,6 @@ function makeDeckElement(id = 3) {
     childCount: 0,
   };
 }
-
-// ---------------------------------------------------------------------------
-// CardRenderer a11y
-// ---------------------------------------------------------------------------
 
 describe('CardRenderer — a11y (A11Y-01, A11Y-04)', () => {
   let triggerSpy: ReturnType<typeof vi.fn>;
@@ -178,10 +147,6 @@ describe('CardRenderer — a11y (A11Y-01, A11Y-04)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// PieceRenderer a11y — parametrized behavioral case (Task 2)
-// ---------------------------------------------------------------------------
-
 describe('PieceRenderer — a11y (A11Y-01, A11Y-04)', () => {
   let triggerSpy: ReturnType<typeof vi.fn>;
   let bi: BoardInteraction;
@@ -220,10 +185,6 @@ describe('PieceRenderer — a11y (A11Y-01, A11Y-04)', () => {
     expect(triggerSpy).toHaveBeenCalledTimes(1);
   });
 });
-
-// ---------------------------------------------------------------------------
-// DeckRenderer a11y — parametrized behavioral case (Task 3)
-// ---------------------------------------------------------------------------
 
 describe('DeckRenderer — a11y (A11Y-01, A11Y-04)', () => {
   let triggerSpy: ReturnType<typeof vi.fn>;

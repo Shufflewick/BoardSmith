@@ -1,12 +1,3 @@
-/**
- * ONE RUN PER WORLD (#881).
- *
- * Two `boardsmith dev` runs in one project used to open the same `world.db`,
- * each writing whole partitions back over the other's and both firing the same
- * scheduled events. The store now holds the database exclusively for as long as
- * it is open, so a second open is refused by name, and a holder that dies
- * releases it with nothing left to clean up.
- */
 import { describe, expect, it } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, rmdirSync } from 'node:fs';
@@ -22,7 +13,6 @@ const CHILD = join(dirname(fileURLToPath(import.meta.url)), 'world-store-child.t
 import.meta.glob('./world-store-child.test-helper.mjs');
 const BUDGETS = worldBudgets();
 
-/** A child process holding the store at `path` open, resolved once it says so. */
 function holdInChild(path: string, env: NodeJS.ProcessEnv): Promise<ChildProcess> {
   const child = spawn(process.execPath, ['--expose-gc', CHILD, 'hold', path, dirname(path)], {
     // tsx needs a worker thread and an esbuild process; node writes stay confined to the sandbox.

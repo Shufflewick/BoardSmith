@@ -10,24 +10,8 @@ import {
 } from '../engine/index.js';
 import { GameRunner } from './runner.js';
 
-/**
- * A GAME'S OWN OPTIONS TYPE MUST SURVIVE THE TRIP THROUGH `GameRunner`.
- *
- * `GameRunnerOptions.gameOptions` used to be typed as the base `GameOptions`,
- * so a game that widens it — Hex's `boardSize`, and every game with a rules
- * knob — could not be constructed through the runner without an excess-property
- * error (TS2353). The game class itself declares exactly which options it
- * accepts; the runner now reads that declaration off the `GameClass` rather
- * than substituting the base type for it.
- *
- * This file is the compile-time assertion. If `gameOptions` narrows back to
- * `GameOptions`, the `boardSize` below stops type-checking, which is the
- * failure this exists to produce. The runtime expectation underneath it proves
- * the option is not merely ACCEPTED by the type system but actually reaches the
- * constructed game.
- */
+// If GameRunner's gameOptions narrows back to GameOptions, boardSize below stops type-checking.
 interface SizedOptions extends GameOptions {
-  /** Rows on this game's board. */
   boardSize?: number;
 }
 

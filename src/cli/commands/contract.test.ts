@@ -37,19 +37,12 @@ describe('diffContract', () => {
   });
 
   it('reports drift when the committed contract declares no format at all', () => {
-    // Every revision before r61 is in this state and cannot leave it: their
-    // engines cannot be rebuilt, so nothing can compute a format for them. A
-    // contract being recorded NOW has one, and reading absence as "unchanged"
-    // is how it would go on being absent.
     const undeclared = { ...BASE, formatHash: undefined } as unknown as EngineContract;
     expect(diffContract(undeclared, { surfaceHash: 'aaaa', payloadHash: 'bbbb', formatHash: 'ffff' }))
       .toMatchObject({ formatChanged: true, drifted: true });
   });
 
   it('separates a format change from a payload change', () => {
-    // A world's STORED BYTES and what a seat SEES are different promises. The
-    // platform may run a live world on another engine when the format matches
-    // and the payload does not; the reverse is corruption.
     expect(diffContract(BASE, { surfaceHash: 'aaaa', payloadHash: 'zzzz', formatHash: 'ffff' }))
       .toMatchObject({ formatChanged: false, payloadChanged: true, drifted: true });
     expect(diffContract(BASE, { surfaceHash: 'aaaa', payloadHash: 'bbbb', formatHash: 'zzzz' }))
@@ -57,9 +50,6 @@ describe('diffContract', () => {
   });
 
   it('distinguishes a surface change from a payload change', () => {
-    // The two dimensions mean different things to the platform — an API change
-    // can break a game outright, a payload change alters what players see — so
-    // collapsing them into one boolean would lose the part worth reading.
     expect(diffContract(BASE, { surfaceHash: 'zzzz', payloadHash: 'bbbb', formatHash: 'ffff' }))
       .toMatchObject({ surfaceChanged: true, payloadChanged: false, drifted: true });
     expect(diffContract(BASE, { surfaceHash: 'aaaa', payloadHash: 'zzzz', formatHash: 'ffff' }))
@@ -83,9 +73,6 @@ describe('nextContract', () => {
   });
 
   it('keeps the head of history in sync with the top-level fields', () => {
-    // The platform reads the top-level fields but shows a human the history
-    // summaries. If those disagree, someone re-vendors on the strength of a
-    // changelog entry describing a different engine.
     const next = nextContract(BASE, computed, {
       summary: 'a change whose head entry must mirror the top-level fields',
       date: '2026-02-02',
@@ -124,8 +111,6 @@ describe('recordable', () => {
   });
 
   it('refuses a revision that would mean nothing', () => {
-    // A revision nobody can read a change out of trains the platform team to
-    // stop reading them, which is the whole system defeated.
     expect(recordable(still, { adopt: false })).toEqual({
       record: false,
       reason: 'nothing',
@@ -133,12 +118,6 @@ describe('recordable', () => {
   });
 
   it('records a revision the platform must ADOPT though no fingerprint can see it', () => {
-    // ShufflewickPub #409. The platform archives an engine BUILD under its
-    // revision number and refuses to overwrite one, on the rule that a revision
-    // identifies exactly one engine. So a change no fingerprint can see -- a
-    // performance fix, which by definition alters no surface, no payload and no
-    // stored byte -- cannot reach a live world at all unless it can be given a
-    // number of its own.
     expect(recordable(still, { adopt: true })).toEqual({
       record: true,
       reason: 'adopt',
@@ -146,9 +125,6 @@ describe('recordable', () => {
   });
 
   it('refuses --adopt when the contract moved on its own', () => {
-    // Then it is an ordinary revision and says so in its hashes. Accepting the
-    // flag anyway would let "the platform must adopt this" become the sentence
-    // every revision carries, which is how it would come to mean nothing.
     expect(recordable(moved, { adopt: true })).toEqual({
       record: false,
       reason: 'adopt-not-needed',
@@ -163,9 +139,6 @@ describe('boardsmith contract options (#524)', () => {
   });
 });
 
-// ShufflewickPub archives one engine per revision and refuses a BoardSmith main
-// that packs different files under the revision it vendored, so a merge that
-// changes a packed file must mint one (#1534).
 const git = (repo: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
     cwd: repo,
@@ -179,7 +152,6 @@ function write(repo: string, files: Record<string, string>): void {
   }
 }
 
-/** What unmintedPackedChanges says of one commit on a repo packing `src` minus tests at revision 1. */
 async function unmintedAfter(files: Record<string, string>, remove: string[] = []): Promise<string[]> {
   const repo = tempTree('bs-unminted-');
   git(repo, 'init', '-q');

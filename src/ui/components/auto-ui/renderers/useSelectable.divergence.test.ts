@@ -1,25 +1,3 @@
-/**
- * useSelectable divergence guard (A11Y-01 architectural invariant)
- *
- * Reads each renderer .vue source file and asserts:
- *   1. None of the forbidden pre-migration handler names are present:
- *      - `function handleClick`  — old per-renderer click handler
- *      - `handleCellClick`        — old grid cell click handler name
- *      - `handleHexClick`         — old hex cell click handler name
- *   2. `@click` is NOT bound directly to `triggerElementSelect` (bypassing the composable).
- *   3. Each renderer imports `useSelectable`, `useSelectableGrid`, or `useBoardCells`
- *      (the grid and hex boards' wrapper around `useSelectableGrid`).
- *
- * Purpose: Makes "Critical finding #1" (keyboard-via-one-composable) divergence-
- * impossible in CI. Any future edit that re-adds a per-renderer click handler causes
- * this test to fail, surfacing the regression before it ships.
- *
- * Note: `activateCell` (from `useBoardCells`, used by GridBoardRenderer /
- * HexBoardRenderer) is NOT forbidden — it is the post-migration activation that
- * goes through `useSelectableGrid` and `boardInteraction.triggerElementSelect`.
- * Only the original pre-migration names are listed here.
- */
-
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
@@ -30,7 +8,6 @@ import.meta.glob('/src/ui/components/auto-ui/renderers/*.vue');
 
 const RENDERERS_DIR = dirname(fileURLToPath(import.meta.url));
 
-/** The eight interactive renderers that must use the shared composable for selection. */
 const RENDERER_FILES = [
   'CardRenderer.vue',
   'PieceRenderer.vue',
@@ -42,11 +19,6 @@ const RENDERER_FILES = [
   'HexBoardRenderer.vue',
 ] as const;
 
-/**
- * Forbidden tokens: pre-migration handler names that must NEVER reappear.
- * These are the identifiers that were replaced by useSelectable / useSelectableGrid
- * during the A11Y-01 keyboard migration (plans 02/03/04).
- */
 const FORBIDDEN_PATTERNS: Array<{ name: string; pattern: RegExp }> = [
   {
     name: 'function handleClick',
@@ -62,8 +34,6 @@ const FORBIDDEN_PATTERNS: Array<{ name: string; pattern: RegExp }> = [
   },
   {
     name: '@click bound directly to triggerElementSelect',
-    // Matches @click="boardInteraction.triggerElementSelect(...)" or similar —
-    // callers must go through useSelectable/useSelectableGrid, not bypass it.
     pattern: /@click(?:\.[\w]+)*="[^"]*triggerElementSelect/,
   },
 ];
@@ -84,7 +54,6 @@ describe('useSelectable divergence guard — renderer source scan', () => {
         );
       }
 
-      // ── 1. Assert no forbidden pre-migration handler names ──────────────────
       for (const { name, pattern } of FORBIDDEN_PATTERNS) {
         const match = source.match(pattern);
         expect(
@@ -95,7 +64,6 @@ describe('useSelectable divergence guard — renderer source scan', () => {
         ).toBeNull();
       }
 
-      // ── 2. Assert composable import is present ───────────────────────────────
       // An import, not a mention: a comment naming the composable does not wire anything.
       const importsComposable = /import\s*\{[^}]*\b(?:useSelectable|useSelectableGrid|useBoardCells)\b[^}]*\}\s*from/.test(source);
       expect(

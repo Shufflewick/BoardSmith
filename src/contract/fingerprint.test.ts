@@ -1,7 +1,3 @@
-/**
- * `canonicalize` must render a value the way `JSON.stringify` would, only with
- * sorted keys, or a fingerprint misses a change it should catch (#808).
- */
 import { describe, expect, it } from 'vitest';
 
 import { canonicalize } from './fingerprint.js';

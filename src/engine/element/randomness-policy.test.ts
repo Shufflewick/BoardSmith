@@ -1,11 +1,3 @@
-/**
- * Engine-level contract for `GameOptions.randomness` and the
- * {@link RandomnessForbiddenError} it throws. The session-level consequences
- * (order-entry ops, undo fencing) live in
- * `src/session/testing/random-scumming.test.ts`; this file pins the engine
- * surface itself — the exported error class and the fact that EVERY draw path
- * on a forbidden game throws.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Piece, Player, RandomnessForbiddenError, Space } from '../index.js';
 

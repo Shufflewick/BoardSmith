@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A REFUSED TEACHING CONTROL SAYS SO (#859).
- *
- * The platform transport never rejects: a host that refuses an op, or never
- * answers, RESOLVES `{ success: false, error }`. The demo bar only caught a
- * rejection, so a refusal removed nothing and showed nothing, and in production,
- * where the host has no demo or teaching ops at all, every control looked dead.
- *
- * Driven on the REAL GameShell through the REAL transport: the button posts a
- * `server_request`, the host answers it, and the toast is read off the one
- * global toast list.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
@@ -32,7 +20,6 @@ function fromHost(data: Record<string, unknown>): void {
   window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { source: 'shufflewick', ...data } }));
 }
 
-/** Answer the one request `posted` holds for `op`. */
 function answerer(posted: unknown[]) {
   return (op: string, result: Record<string, unknown>): void => {
     const request = posted.find((m) => (m as { op?: string }).op === op) as { requestId: string } | undefined;
@@ -41,7 +28,6 @@ function answerer(posted: unknown[]) {
   };
 }
 
-/** Seat 1's frame while a paused bot demo runs; `complete` ends the game. */
 function postDemoState(complete = false): void {
   fromHost({
     type: 'game_state',
@@ -61,7 +47,6 @@ function postDemoState(complete = false): void {
   });
 }
 
-/** Seat 1 watching a running, paused bot demo. */
 async function mountDemoTable() {
   const posted = enterIframe();
   const wrapper = mountPlatformShell();
@@ -73,7 +58,7 @@ async function mountDemoTable() {
   return { wrapper, answer: answerer(posted) };
 }
 
-/** Every shell a test mounted: one left mounted answers the next test's request ids too. */
+// A shell left mounted answers the next test's request ids too.
 const mounted: { unmount(): void }[] = [];
 
 const shownToasts = () => toast.toasts.value.map((t) => [t.type, t.message]);
@@ -163,7 +148,6 @@ describe('GameShell shows a host refusal of undo and the debug ops (#859)', () =
 });
 
 describe('GameShell shows the host\'s reason for refusing a hint or heatmap (#952)', () => {
-  // The host's refusal of a result worked out on a position the game has since left (#742).
   const stale = 'The game moved on while this was being worked out. Ask again for the position as it is now.';
 
   it('toasts no hint refusal while the connection already shows as stale (#1649)', async () => {
@@ -195,7 +179,6 @@ describe('GameShell shows the host\'s reason for refusing a hint or heatmap (#95
 });
 
 describe('GameShell reads a refused action\'s reason as text only (#1860 review F1)', () => {
-  /** Seat 1 on move with `go` and `pass`, so the panel waits for a click. */
   async function mountOnMove() {
     const posted = enterIframe();
     const wrapper = mountPlatformShell();

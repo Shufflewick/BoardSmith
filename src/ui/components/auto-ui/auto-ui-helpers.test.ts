@@ -3,9 +3,6 @@ import { resolvePieceVisual, resolveGridSize } from './auto-ui-helpers.js';
 import type { PieceVisual, GridResult } from './auto-ui-helpers.js';
 import type { GameElement } from './auto-ui-helpers.js';
 
-// ---------------------------------------------------------------------------
-// Factory helpers
-// ---------------------------------------------------------------------------
 function buildPiece(attributes: Record<string, unknown> = {}): GameElement {
   return { id: 1, className: 'Piece', name: 'pawn', attributes, children: [] };
 }
@@ -31,9 +28,6 @@ function buildCell(
   };
 }
 
-// ---------------------------------------------------------------------------
-// resolvePieceVisual
-// ---------------------------------------------------------------------------
 describe('resolvePieceVisual', () => {
   it('returns kind:image for a bare-string $images URL', () => {
     const piece = buildPiece({ $images: 'http://x/p.png' });
@@ -60,16 +54,15 @@ describe('resolvePieceVisual', () => {
     expect(result.kind).toBe('token');
     const t = result as { kind: 'token'; color: string; label: string };
     expect(t.color).toBe('#ff0000');
-    expect(t.label).toBe('pawn'); // element.name
+    expect(t.label).toBe('pawn');
   });
 
   it('returns kind:token with #888888 when no $images and no owner', () => {
-    const piece = buildPiece({}); // no $images, no player
+    const piece = buildPiece({});
     const result = resolvePieceVisual(piece);
     expect(result.kind).toBe('token');
     const t = result as { kind: 'token'; color: string; label: string };
     expect(t.color).toBe('#888888');
-    // label falls back to element.name ('pawn') since name is defined
     expect(t.label).toBe('pawn');
   });
 
@@ -81,9 +74,6 @@ describe('resolvePieceVisual', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// resolveGridSize
-// ---------------------------------------------------------------------------
 describe('resolveGridSize', () => {
   it('sizes from the minimum to the maximum declared coordinate (#891)', () => {
     const board = buildBoard({ $rowCoord: 'row', $colCoord: 'col' }, [buildCell(1, 1), buildCell(3, 4)]);
@@ -118,17 +108,15 @@ describe('resolveGridSize', () => {
   });
 
   it('returns {ok:false, error} when children are present but no resolvable coord system', () => {
-    // Children have only string attributes — no numeric coords to infer from
     const children: GameElement[] = [
       { id: 10, className: 'Cell', attributes: { name: 'x' }, children: [] },
       { id: 11, className: 'Cell', attributes: { name: 'y' }, children: [] },
     ];
-    const board = buildBoard({}, children); // no $rowCoord/$colCoord, no numeric child attrs
+    const board = buildBoard({}, children);
     const result = resolveGridSize(board);
     expect(result.ok).toBe(false);
     const err = result as { ok: false; error: string };
-    // Must name the element and contain the exact prop hint
-    expect(err.error).toContain('board'); // element.name
+    expect(err.error).toContain('board');
     expect(err.error).toContain('$rowCoord/$colCoord');
   });
 

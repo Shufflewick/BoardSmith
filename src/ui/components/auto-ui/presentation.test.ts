@@ -39,7 +39,6 @@ describe('resolvePresentation', () => {
       const result = resolvePresentation(element, overlay);
       expect(result).not.toBeNull();
       expect(result!.label).toBe('Name Match Only');
-      // byClass fields must NOT be merged in
       expect(result!.image).toBeUndefined();
       expect(result!.stats).toBeUndefined();
     });
@@ -94,7 +93,6 @@ describe('resolvePresentation', () => {
       };
       const element = { className: 'Card', attributes: { suit: 'hearts', rank: 'king' } };
       const result = resolvePresentation(element, overlay);
-      // First attribute key wins — 'suit' comes before 'rank' in the object
       expect(result).not.toBeNull();
       expect(result!.label).toBe('Hearts');
     });
@@ -111,9 +109,6 @@ describe('resolvePresentation', () => {
   });
 
   describe('PRESENT-02: hidden placeholder guard (real per-seat view)', () => {
-    // Driven from the engine's own per-seat view, never a hand-built shape:
-    // a hand-built `{ __hidden: true }` once kept this guard green while it
-    // never fired on what the engine actually sends (BoardSmith #491).
     const opponentCard = hiddenOpponentCard();
 
     it('the fixture is a real placeholder: the marker sits in attributes, not at the top level', () => {
@@ -133,9 +128,7 @@ describe('resolvePresentation', () => {
       };
       const result = resolvePresentation(opponentCard, overlay);
       expect(result).not.toBeNull();
-      // label is allowed through
       expect(result!.label).toBe('Card');
-      // image and stats MUST be stripped
       expect(result!.image).toBeUndefined();
       expect(result!.stats).toBeUndefined();
     });
@@ -159,7 +152,6 @@ describe('resolvePresentation', () => {
       };
       const result = resolvePresentation(opponentCard, overlay);
       expect(result).not.toBeNull();
-      // image stripped, render allowed
       expect(result!.image).toBeUndefined();
       expect(result!.render).toBe(mockComponent);
     });

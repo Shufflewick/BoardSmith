@@ -16,15 +16,8 @@ import {
 import { ledgerFilePath, verifyRunInitCommand } from './verify-run.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * `verify-ruling-recheck.ts` is CHECK-01's mechanical half (176-CONTEXT.md decision 2). Every
- * fixture here is a real filesystem temp dir (no mocks), mirroring `verify-run.test.ts`.
- */
-
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
-// The real committed fixture (176-CONTEXT.md decision 19) — `one-two-punch`'s staged tree
-// genuinely retains a `slices/superseded/` subfolder with 2 files, confirmed on disk.
 const FIXTURE_SUPERSEDED_DIR = join(
   __dirname,
   '..',
@@ -48,10 +41,6 @@ beforeEach(async () => {
   dir = tempTree('bs-verify-ruling-recheck-');
 });
 
-// A live-shaped, no-dot path segment right after "rulebook/" — the exact convention
-// `stagingSlicesDir`'s own doc comment names ("dot-prefixed so no walker mistakes a staged slice
-// for a live one"). Any returned path matching this is a live rulebook/ slice reference, which
-// decision 9/10 forbid resolveFreshTranscription from ever producing.
 const LIVE_RULEBOOK_SLICE_PATTERN = /(^|\/)rulebook\/[^.]/;
 
 describe('RULING_VERDICTS', () => {
@@ -95,7 +84,6 @@ describe('createRulingVerdictRecord', () => {
 });
 
 describe('enumerateRulingsForRecheck', () => {
-  // seven's Ruling 3, quoted verbatim from 176-PATTERNS.md — the direction-reversed marker.
   function sevenRuling3And9(): string {
     return [
       '### Ruling 3',
@@ -314,8 +302,6 @@ describe('resolveFreshTranscription', () => {
     const stagingDir = join(project, DESIGN_DIR, 'rulebook', '.verify', runId, 'slices');
     await fs.mkdir(stagingDir, { recursive: true });
 
-    // Copy the REAL committed fixture layout byte-for-byte, including its `superseded/`
-    // subfolder — not a hand-built approximation.
     async function copyDir(src: string, dest: string): Promise<void> {
       await fs.mkdir(dest, { recursive: true });
       for (const entry of await fs.readdir(src, { withFileTypes: true })) {
@@ -330,8 +316,6 @@ describe('resolveFreshTranscription', () => {
     }
     await copyDir(FIXTURE_SUPERSEDED_DIR, stagingDir);
 
-    // Sanity: the fixture really does carry a superseded/ subfolder with .md files, or this
-    // test would pass vacuously.
     const supersededFiles = await fs.readdir(join(stagingDir, 'superseded'));
     expect(supersededFiles.filter((f) => f.endsWith('.md')).length).toBeGreaterThan(0);
 
@@ -341,8 +325,6 @@ describe('resolveFreshTranscription', () => {
       for (const p of result.slicePaths) {
         expect(p.split(/[\\/]/)).not.toContain('superseded');
       }
-      // Every non-superseded slice from the fixture is still resolved — this is an exclusion
-      // of the superseded subfolder specifically, not an accidental narrowing of the whole set.
       const nonSupersededSourceCount = (await fs.readdir(FIXTURE_SUPERSEDED_DIR)).filter((n) =>
         n.endsWith('.md'),
       ).length;
@@ -417,15 +399,12 @@ describe('recordRulingVerdicts — the one atomic write path (176-CONTEXT.md dec
     const after = await fs.readFile(join(project, DESIGN_DIR, 'RULINGS.md'), 'utf-8');
     expect(after).toBe(before);
 
-    // `ledgerPath` already comes back project-relative (it includes `design/`), so it is joined
-    // to the project root, not to the design dir.
     const ledgerText = await fs.readFile(join(project, ledgerPath), 'utf-8');
     expect(ledgerText).toContain('"verdict":"still-needed"');
   });
 });
 
 describe('verifyRulingRecheckCommand', () => {
-  /** A fixture RULINGS.md with `count` simple, non-superseded entries. */
   function manyRulingsText(count: number): string {
     const parts: string[] = [];
     for (let i = 1; i <= count; i++) {

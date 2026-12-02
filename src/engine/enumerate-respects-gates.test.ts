@@ -1,21 +1,3 @@
-/**
- * Move enumeration reads every gate a game can write, not just one (#19).
- *
- * `enumerateLegalMoves` took its action names from the flow state's FROZEN
- * `availableActions` — computed once on the authoritative game, with full
- * information, when the step opened, then serialized into the snapshot and
- * replayed verbatim into a bot's redacted search sandbox. So of the three
- * places a game can say "you may not do this", enumeration read only one:
- *
- *   condition   — skipped; the frozen list was taken as the answer
- *   validate()  — never called
- *   disabled / choices — the only one that worked
- *
- * An author following the documented patterns writes availability in the first
- * two. The consequences were a hard crash (a `choices` closure reading state a
- * failing `condition` was meant to guard) and a wedged pump (the bot playing a
- * move `.validate()` then refused, so the round never closed for any seat).
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -38,9 +20,7 @@ class FieldGame extends Game<FieldGame, Scout> {
     super(options);
 
     this.registerActions(
-      // Availability written as a `condition`: a scout with no position cannot
-      // travel. The `choices` closure below THROWS for such a scout, exactly as
-      // the reporting game's did, so a skipped condition is a crash.
+      // The choices closure throws for a scout with no position, so a skipped condition crashes.
       Action.create<FieldGame>('travel')
         .prompt('Travel')
         .condition({ 'scout has a position': (ctx) => (ctx.player as Scout).position > 0 })
@@ -55,9 +35,6 @@ class FieldGame extends Game<FieldGame, Scout> {
         })
         .execute(() => {}),
 
-      // Availability written as `.validate()`: kept available on purpose so a
-      // broke seat is not locked out of the round, and refused with a message
-      // naming the shortfall.
       Action.create<FieldGame>('sprint')
         .prompt('Sprint')
         .chooseFrom('distance', { choices: [1, 2, 3] })
@@ -81,7 +58,6 @@ class FieldGame extends Game<FieldGame, Scout> {
 
 function started(): FieldGame {
   const game = new FieldGame({ playerCount: 2, playerNames: ['A', 'B'], seed: 'field' });
-  // Both seats start placed and able, so the step opens offering everything.
   for (const scout of game.players as Scout[]) scout.position = 5;
   game.startFlow();
   return game;
@@ -95,8 +71,6 @@ describe('a condition the flow state was computed before', () => {
 
   it('stops offering it once the condition fails, despite the frozen list', () => {
     const game = started();
-    // What redaction does to a sandbox, and what a mid-step change does to a
-    // live game: the seat no longer has a position.
     (game.getPlayer(1) as Scout).position = 0;
 
     const moves = enumerateLegalMoves(game, 1);
@@ -126,7 +100,6 @@ describe('an action-level validate()', () => {
       .map((m) => m.args.distance);
 
     expect(distances).toEqual([1, 2]);
-    // 3 costs more than the seat has, and validate() says so.
     expect(distances).not.toContain(3);
   });
 
@@ -147,8 +120,6 @@ describe('what a bot would do with the result', () => {
     (game.getPlayer(1) as Scout).position = 0;
     (game.getPlayer(1) as Scout).actionPoints = 1;
 
-    // Every enumerated move must be one performAction would accept — that is
-    // the whole contract, and the pump halted because it did not hold.
     const executor = game.getActionExecutor();
     const scout = game.getPlayer(1)!;
     for (const move of enumerateLegalMoves(game, 1)) {

@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #890: A TEXT PATTERN'S FLAGS REACH THE CLIENT.
- *
- * The wire carried only a pattern's `source`, so the panel compiled `/^\p{L}+$/u`
- * without `u` (where `\p{L}` means the letter "p") and `/^[a-z]+$/i` without `i`:
- * it refused "Zoë" and "ABC" while the server accepted them. Each case here runs
- * the engine's own metadata through JSON, as a host sends it, and holds the panel
- * to the engine's verdict on the declared regex.
- */
 import { describe, it, expect } from 'vitest';
 
 import { Game, Player, Action, loop, eachPlayer, actionStep, type GameOptions } from '../../../engine/index.js';

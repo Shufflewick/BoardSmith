@@ -10,16 +10,6 @@ import {
 } from '../index.js';
 import { PlayThenAcknowledgeGame } from '../../session/testing/fixtures/play-then-acknowledge-fixture.js';
 
-/**
- * #324: `getFlowDebugInfo()` must name the step the engine is actually
- * awaiting. These tests drive a real engine to each step, so the position
- * they describe is the one the engine produced, not a hand-built path.
- *
- * Every step of the flow below is a named action step taking the one action
- * `go`, so each `go` moves the flow to the next step in declaration order:
- * two plain sequence children, the `else` branch of an `if`, the second case
- * of a `switch`, the `default` of a `switch`, and the last sequence child.
- */
 class StepTourGame extends Game<StepTourGame> {
   constructor(options: GameOptions) {
     super(options);

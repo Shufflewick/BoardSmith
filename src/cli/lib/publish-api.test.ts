@@ -169,13 +169,7 @@ describe('initiatePublish error reporting', () => {
 });
 
 describe('initiatePublish manifest payload', () => {
-  /**
-   * Publish `manifest` through the real `initiatePublish` against a stubbed
-   * fetch, and return the `manifest` object as it was actually serialized onto
-   * the wire. Goes through the transport deliberately rather than calling
-   * `buildInitiateManifest` directly: the bug being pinned was a key that
-   * existed everywhere except in the bytes that were sent.
-   */
+  // Goes through the transport: the bug was a key present everywhere except in the bytes sent.
   async function sentManifest(manifest: Record<string, unknown>): Promise<Record<string, unknown>> {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
@@ -212,11 +206,6 @@ describe('initiatePublish manifest payload', () => {
     expect(body.manifest.playerCount).toEqual({ min: 2, max: 4 });
   });
 
-  // The initiate body is an ALLOW-LIST projection, not the whole manifest, so a
-  // key the platform reads must be named here or it is silently dropped between
-  // dist/manifest.json and Convex's gameVersions.manifestJson. What a bundle can
-  // do travels in the DERIVED `capabilities` object (#171), so the case that
-  // guards the drop is the one below, on that object.
   it('threads the resolved capability set through to the initiate body', async () => {
     const capabilities = {
       table: true,
@@ -230,9 +219,6 @@ describe('initiatePublish manifest payload', () => {
       .toEqual(capabilities);
   });
 
-  // A declared `false` inside the set is an ANSWER and must arrive as `false`,
-  // not as an absent key the platform reads its own default into. The set is
-  // forwarded whole, so this is one assertion rather than one per member.
   it('carries every false in the set through as false', async () => {
     const capabilities = {
       table: false, world: true, undo: false, spectators: false,
@@ -247,46 +233,23 @@ describe('initiatePublish manifest payload', () => {
       .toBe('world');
   });
 
-  // The same drop, a second time, in the very function written to stop it:
-  // checkers 1.1.6 shipped a full `roundDeadline` block in dist/manifest.json
-  // and dev Convex still answered `roundDeadline: null`, because the forwarding
-  // list named only `asyncPlay`. ShufflewickPub's convex/sessions.ts
-  // parseRoundDeadline reads this block off the stored row; without it no
-  // deadline can ever be armed for the game.
   it('threads a roundDeadline block through to the initiate body', async () => {
     const roundDeadline = { defaultHours: 72, minHours: 6, maxHours: 336, mindingSafe: true };
     expect((await sentManifest({ displayName: 'Fixture', roundDeadline })).roundDeadline)
       .toEqual(roundDeadline);
   });
 
-  // A world's capacity and whether it ships its own surface. DERIVED by
-  // `deriveManifest` rather than authored, so like `playerCount` it is
-  // forwarded explicitly and is absent entirely on a table.
   it('threads a derived world block through, and omits it for a table', async () => {
     const world = { maxPlayers: 40, ui: true };
     expect((await sentManifest({ displayName: 'Fixture', world })).world).toEqual(world);
     expect(await sentManifest({ displayName: 'Fixture' })).not.toHaveProperty('world');
   });
 
-  // A world-only bundle has no seat range, and "no table" must not be
-  // indistinguishable from "nobody derived one" (ShufflewickPub #354).
   it('omits playerCount entirely for a world-only bundle', async () => {
     const sent = await sentManifest({ displayName: 'Fixture', backend: 'world' });
     expect(sent).not.toHaveProperty('playerCount');
   });
 
-  /**
-   * The named cases above are the three keys that were actually lost. This one
-   * covers the ones nobody has thought of yet: it walks the schema's OWN
-   * disposition list and demands each marked key survive the trip, so a future
-   * key is proven to reach the wire the moment it is marked — no third
-   * incident, and no third test to remember to write.
-   *
-   * It is deliberately end-to-end through `initiatePublish` and the serialized
-   * body rather than asserting on the exported constant: the bug both times was
-   * a key that existed everywhere EXCEPT the bytes that were sent, so a test
-   * that stops short of the bytes would have passed through both incidents.
-   */
   it('forwards every key the schema marks x-convex-sink, all the way to the wire', async () => {
     const declared = Object.fromEntries(CONVEX_SINK_KEYS.map((key) => [key, { probe: key }]));
 
@@ -295,12 +258,6 @@ describe('initiatePublish manifest payload', () => {
     expect(CONVEX_SINK_KEYS.filter((key) => sent[key] === undefined)).toEqual([]);
   });
 
-  /**
-   * The other half: this is an ALLOW-list, and it stays one. Forwarding the
-   * whole manifest would make the test above pass forever while leaking
-   * `gameId`, `publisherId`, `paths` and the rest of the author's local
-   * bookkeeping into a platform row that has no reader for any of it.
-   */
   it('forwards nothing the schema does not mark', async () => {
     const unmarked = ALLOWED_TOP_LEVEL_KEYS.filter((key) => !CONVEX_SINK_KEYS.includes(key));
     const declared = Object.fromEntries(unmarked.map((key) => [key, { probe: key }]));

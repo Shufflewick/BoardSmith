@@ -1,14 +1,3 @@
-/**
- * #1207: SEATS SHOWN THE SAME COUNT-ONLY PILE SHARE ONE BODY AGAIN.
- *
- * #715 gave each seat placeholder ids of its own for a card it cannot see, so
- * every seat shown a placeholder held a body of its own, and a world with one
- * shared count-only pile lost the one-body-per-group saving of #413: a plaza
- * with a face-down deck was a body per watcher. The body is shared again, with
- * each placeholder's id taken out, and each seat is sent only its own ids.
- *
- * Measured in bytes and bodies, never in time.
- */
 import { describe, it, expect, expectTypeOf } from "vitest";
 import { Game, Piece, Player, Space } from "../engine/index.js";
 import type { ElementJSON, GameOptions } from "../engine/index.js";
@@ -44,7 +33,6 @@ const players = Array.from({ length: SEATS }, (_unused, index) => `p${index + 1}
 const newGame = (): DeckWorld =>
   new DeckWorld({ playerCount: SEATS, seed: "deck-world", worldMode: true, elementIdKey: TEST_WORLD_ELEMENT_ID_KEY });
 
-/** A plaza of public stalls with a face-down deck everybody can count, and a back room holding another. */
 function stored(): Map<string, StoredPartition> {
   const game = newGame();
   const plaza = game.create(Plaza, PLAZA);
@@ -71,7 +59,6 @@ class Store implements WorldPartitionSource {
   forget(): void {}
 }
 
-/** Every seat looks at the plaza; seat 2 also has the back room resident through its own view. */
 function engine(view: (seat: number) => readonly string[] = () => [PLAZA]): BoardSmithWorldEngine {
   return new BoardSmithWorldEngine({
     game: newGame(),
@@ -82,7 +69,6 @@ function engine(view: (seat: number) => readonly string[] = () => [PLAZA]): Boar
   });
 }
 
-/** One seat's view out of a batch, filled in with its own placeholder ids. */
 function viewOf(answered: WorldAudienceViews, player: string): unknown {
   const seat = answered.seats.find((held) => held.player === player)!;
   if (seat.refused) throw new Error(`${player} was refused`);
@@ -99,8 +85,6 @@ describe("#1207 -- seats shown the same count-only pile share one body", () => {
   it(`sends ${SEATS} watchers of a plaza with a face-down deck one body and their own ids`, async () => {
     const answered = await engine().viewsFor(players);
 
-    // THE MEASUREMENT. What crosses a host's boundary is the table: each body
-    // once, and per seat only what is that seat's own.
     const bodyBytes = answered.bodies.map((body) => JSON.stringify(body).length);
     const idBytes = players.map((player) => JSON.stringify(placeholdersOf(answered, player)).length);
     const sent = bodyBytes.reduce((a, b) => a + b, 0) + idBytes.reduce((a, b) => a + b, 0);
@@ -139,9 +123,6 @@ describe("#1207 -- seats shown the same count-only pile share one body", () => {
   });
 
   it("sends a seat no ids for a pile its own view does not name, though another seat's made it resident", async () => {
-    // The prune (#183) is per declaration: a group's ids are for the placeholders
-    // left in its body, so a seat is not told how many cards are in a room it
-    // is not looking at.
     const world = engine((seat) => (seat === 2 ? [PLAZA, BACKROOM] : [PLAZA]));
     const answered = await world.viewsFor(["p1", "p2", "p3"]);
 

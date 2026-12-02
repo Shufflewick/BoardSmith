@@ -17,15 +17,6 @@ import {
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/cli/**/*.ts', '!**/*.test.ts']);
 
-/**
- * `build-manifest.ts` is Phase 172's "one parser, one authority" module (172-CONTEXT.md decision
- * 1): the Build Manifest is the claim-numbering authority for CHECK-03 and the file list for
- * CHECK-05, so both checks share exactly one parse of it. Every heading these parsers read is a
- * heading name that legitimately appears in prose elsewhere in a real CHUNK.md — the same defect
- * class `f73153a3` fixed once already — so `findHeadingIndex` is the ONLY heading-location
- * primitive this module exports, and every other parser here is built on it.
- */
-
 describe('FINDING_KINDS', () => {
   it('is the locked nine-member enum, frozen', () => {
     expect(FINDING_KINDS).toEqual([
@@ -68,7 +59,6 @@ describe('findHeadingIndex / extractSection', () => {
     const filler = Array.from({ length: 150 }, (_, i) => `filler line ${i}`).join('\n');
     const text = `<!-- see "${proseLine}" below -->\n${filler}\n\n## Build Manifest\n\nreal body\n`;
     const idx = findHeadingIndex(text, '## Build Manifest');
-    // The real heading is the ONE at line start; the prose mention is mid-line inside a comment.
     const expectedIdx = text.indexOf('## Build Manifest\n\nreal body');
     expect(idx).toBe(expectedIdx);
     expect(extractSection(text, '## Build Manifest')).toBe('\nreal body\n');
@@ -203,7 +193,7 @@ describe('parseBuildManifest', () => {
     expect(parseBuildManifest(chunk).entries.map((e) => e.path)).toEqual(['règles/a.ts', 'règles/b.ts']);
   });
 
-  // 'è' is the decomposed form some macOS tools write; git names the file 'règles'.
+  // 'è' is the decomposed form some macOS tools write; git names the file 'règles'.
   it.each(['règles/a.ts', '`règles/a.ts`'])(
     'refuses the decomposed accent in %s rather than miss the file git names (#1117)',
     (cell) => {
@@ -220,7 +210,6 @@ describe('parseBuildManifest', () => {
   });
 
   it('does not refuse prose about a path: notes are not checked, and a backticked `.name` is not a path', () => {
-    // Real cell shapes from the reference games' manifests.
     const chunk = tableChunk(
       [
         '| src/rules/elements.ts (Sector.gossip, Almanac.gossipVenues/gossipUses) | written |',
@@ -341,16 +330,10 @@ describe('parseBuildManifest', () => {
     expect(byPath['src/rules/block.ts']).toBe(false);
     expect(byPath['src/rules/punch.ts']).toBe(false);
     expect(byPath['src/rules/rest.ts']).toBe(false);
-    expect(byPath['src/rules/mixed.ts']).toBe(false); // editing verb wins
+    expect(byPath['src/rules/mixed.ts']).toBe(false);
   });
 
   it('authoring reads the LEADING verb only — an authoring word later in prose does not authorize', () => {
-    // Found by 172-PROOF.md's hand-walk of the resolution ladder. `/\b(new|written)\b/` matched
-    // anywhere in the status prose, so a row whose leading verb is an editing verb OUTSIDE the
-    // known list ("updated", "touched") but whose prose happens to say "new" or "written" was
-    // classified as authoring. That is the dangerous direction: rung 3 of the decision-3 ladder
-    // narrows TO the authoring chunk, so a false authoring silently attributes a claim citation
-    // to a chunk that merely touched the file.
     const chunk = tableChunk(
       [
         '| tests/a.test.ts | updated — new coverage added for claim 3 |',
@@ -358,8 +341,6 @@ describe('parseBuildManifest', () => {
         '| tests/c.test.ts | edited — new assertions written for claim 3 |',
         '| tests/d.test.ts | NEW (test step) — net-new coverage |',
         '| tests/e.test.ts | written — added breakGuard() |',
-        // The shape that actually fired on live data (seven/game-end-trigger): a leading
-        // `unchanged` whose prose mentions a hypothetical test that "would go green" if written.
         '| tests/f.test.ts | unchanged — deliberately; any test written for it would go green |',
       ].join('\n'),
     );
@@ -369,17 +350,12 @@ describe('parseBuildManifest', () => {
     expect(byPath['tests/a.test.ts']).toBe(false);
     expect(byPath['tests/b.test.ts']).toBe(false);
     expect(byPath['tests/c.test.ts']).toBe(false);
-    // The real leading-verb shapes must keep working.
     expect(byPath['tests/d.test.ts']).toBe(true);
     expect(byPath['tests/e.test.ts']).toBe(true);
     expect(byPath['tests/f.test.ts']).toBe(false);
   });
 
   it('authoring sees through markdown emphasis on the leading verb', () => {
-    // Bolded leading verbs are real in live manifest data (`**repair…` appears 12 times across the
-    // reference games), so an exact-match token test silently loses precision on `**written**`.
-    // Failing safe (non-authoring leaves a citation ambiguous rather than misattributed) is the
-    // right direction to be wrong in, but the emphasis is presentation, not meaning.
     const chunk = tableChunk(
       [
         '| tests/a.test.ts | **written** — added breakGuard() |',
@@ -444,7 +420,6 @@ describe('parseInterpretationClaims', () => {
       '',
     ].join('\n');
     expect(parseInterpretationClaims(chunk)).toEqual([1, 2]);
-    // The template's unfilled placeholder is not a claim.
     expect(
       parseInterpretationClaims('## Interpretation\n\n1. <!-- claim text --> — cites <!-- x -->\n'),
     ).toEqual([]);
@@ -670,9 +645,6 @@ describe('parseRulings', () => {
     expect(ruling1.unparsedSupersession.length).toBe(1);
   });
 
-  // 176-CONTEXT.md decision 18: parseRulings is widened ADDITIVELY with per-ruling body text,
-  // populated from the SAME `body` local the supersession scan already computes — never a second
-  // slice of rulingsText, never a second heading regex.
   it('exposes a body string per ruling containing its Decision/Citation/Rationale lines', () => {
     const text = [
       '### Ruling 1',
@@ -691,7 +663,6 @@ describe('parseRulings', () => {
   });
 
   it('a ruling with a reversed-direction SUPERSEDED BY marker still exposes that sentence in body', () => {
-    // seven's Ruling 3, quoted verbatim from 176-PATTERNS.md.
     const text = [
       '### Ruling 3',
       '',
@@ -736,19 +707,13 @@ describe('parseRulings', () => {
     const parsed = parseRulings(text);
     const ruling1 = parsed.find((r) => r.id === '1')!;
     const ruling2 = parsed.find((r) => r.id === '2')!;
-    // Ruling 1's body stops before Ruling 2's heading — proves body termination is per-entry.
     expect(ruling1.body).not.toContain('second ruling');
     expect(ruling2.body).toContain('Rationale: the final line of the file');
     expect(ruling2.body).toContain('This sentence comes after the final Rationale: line');
   });
 
   it('declares no ### Ruling (\\d+) heading regex of its own anywhere under src/cli/ (#293)', () => {
-    // Every ledger's entry headings are read by ONE kind-generic parser, parseLedgerEntries
-    // (lib/ledger-entries.ts); parseRulings and ledger-check both call it. A literal Ruling
-    // heading regex anywhere else is a second parser that can disagree with it.
-    // Strips /** ... */ block comments and // line comments before counting, so a *comment*
-    // mentioning the pattern in prose (as this very file, verify-impact.ts, and 176-PATTERNS.md
-    // do) is never mistaken for a second competing regex literal.
+    // Comments are stripped so prose that names the pattern is not counted as a second regex.
     function stripComments(source: string): string {
       return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     }
@@ -778,8 +743,6 @@ describe('parseRulings', () => {
 });
 
 describe('resolveManifestPath', () => {
-  // Shared by trace-check and drift-check. It lived in both as byte-identical copies until the
-  // 172 code review flagged it — a security guard is the last thing that should be free to drift.
   const project = '/tmp/proj';
 
   it('resolves an ordinary manifest path inside the project', () => {
@@ -801,8 +764,6 @@ describe('resolveManifestPath', () => {
   });
 
   it('resolves a manifest row naming a design ledger into design/, not the project root', () => {
-    // Real manifests list `DECISIONS.md` beside `src/rules/game.ts`. Ledgers live in `design/`
-    // (issue #6), so resolving one against the project root reports every such row as deleted.
     expect(resolveManifestPath(project, 'DECISIONS.md')).toBe('/tmp/proj/design/DECISIONS.md');
     expect(resolveManifestPath(project, 'RULINGS.md')).toBe('/tmp/proj/design/RULINGS.md');
     expect(resolveManifestPath(project, 'chunks/jab/CHUNK.md')).toBe(
@@ -811,7 +772,6 @@ describe('resolveManifestPath', () => {
     expect(resolveManifestPath(project, 'rulebook/01-x.md')).toBe(
       '/tmp/proj/design/rulebook/01-x.md',
     );
-    // Source paths are unaffected — they are project-relative.
     expect(resolveManifestPath(project, 'src/rules/game.ts')).toBe('/tmp/proj/src/rules/game.ts');
   });
 
@@ -824,7 +784,7 @@ describe('resolveManifestPath', () => {
   });
 
   it('does not treat a sibling directory with a shared prefix as inside', () => {
-    // `/tmp/proj-evil` shares the `/tmp/proj` prefix — a naive startsWith check would admit it.
+    // `/tmp/proj-evil` shares the `/tmp/proj` prefix: a naive startsWith check would admit it.
     expect(resolveManifestPath(project, '../../proj-evil/secrets.ts')).toBe('escapes');
   });
 });

@@ -1,16 +1,3 @@
-/**
- * Issue #152: every selection builder typed its `optional` option as `boolean`,
- * even though `BaseSelection.optional` is `boolean | string`, where the string is
- * the label the Skip button carries and `ActionPanel.vue` renders. A custom Skip
- * label therefore worked at runtime but was rejected by the compiler, and the path
- * of least resistance was `optional: true` (or a cast) with a generic "Skip".
- *
- * This is the same defect class as #140 (dynamic-prompt.test.ts), and the same
- * shape of guarantee: the TYPE guarantee below is enforced by `tsc` because every
- * `optional: '<label>'` in this file is a compile error until the builder's option
- * type matches the selection type. The RUNTIME assertions prove the label survives
- * into the pick metadata the panel reads.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Piece, Space, Player, Action } from '../index.js';
 import type { GameOptions } from '../index.js';

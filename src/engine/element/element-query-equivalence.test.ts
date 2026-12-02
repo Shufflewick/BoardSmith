@@ -1,13 +1,3 @@
-/**
- * Element queries answer exactly as the walk they replaced (#654).
- *
- * The query path was rewritten to cost less per call on the tiny collections a
- * bot asks about millions of times (a square's piece, a cell's stone). The
- * walk it replaced is copied below, verbatim, as the oracle, and random trees
- * are asked random queries through both. They must agree on the elements, their
- * order, which elements each function finder was asked about and in what
- * order, and the tree-corruption error, in development and production mode.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ElementCollection } from './element-collection.js';
 import { Game, GameElement, Piece, Player, Space } from '../index.js';
@@ -22,12 +12,6 @@ vi.mock('../../utils/dev.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../utils/dev.js')>();
   return { ...actual, isDevMode: () => devMode.override ?? actual.isDevMode() };
 });
-
-// ---------------------------------------------------------------------------
-// The oracle: ElementCollection._finder and finderToPredicate as they were
-// before #654, with `this` made the `roots` argument, and a backward walk
-// meeting an element after its children (#766).
-// ---------------------------------------------------------------------------
 
 type FinderOptions = { limit?: number; order?: 'asc' | 'desc' };
 
@@ -83,7 +67,6 @@ function oracleFinder<F extends GameElement>(
           traverse(el._t.children, order, depth + 1, `${el.name ?? el.constructor.name}#${el.id}`);
         }
       };
-      // #766: backwards, an element comes after its children (document order reversed).
       if (order === 'desc') intoChildren();
       collect(el, order);
       if (order === 'asc') intoChildren();
@@ -127,10 +110,6 @@ function oracleFinderToPredicate<F extends GameElement>(finder: ElementFinder<F>
   };
 }
 
-// ---------------------------------------------------------------------------
-// Random trees
-// ---------------------------------------------------------------------------
-
 class QueryGame extends Game<QueryGame, Player> {}
 class Zone extends Space<QueryGame> {
   color = 'red';
@@ -154,7 +133,6 @@ function randomTree(rng: Rng): { game: QueryGame; elements: GameElement[] } {
   const game = new QueryGame({ playerCount: 2, seed: 'equivalence' });
   const elements: GameElement[] = [game];
   const grow = (parent: GameElement, depth: number) => {
-    // Mostly 0 or 1 children, as on a board, sometimes a handful.
     const roll = rng();
     const count = depth >= 4 ? 0 : roll < 0.35 ? 0 : roll < 0.7 ? 1 : 2 + Math.floor(rng() * 4);
     for (let i = 0; i < count; i++) {
@@ -171,13 +149,8 @@ function randomTree(rng: Rng): { game: QueryGame; elements: GameElement[] } {
   return { game, elements };
 }
 
-// ---------------------------------------------------------------------------
-// Random queries, each built twice so the two runs keep separate call logs
-// ---------------------------------------------------------------------------
-
 type Calls = number[];
 
-/** A finder recipe: builds the finder, logging a function finder's calls to `calls`. */
 type Recipe = (calls: Calls) => ElementFinder<GameElement>;
 
 function randomRecipe(rng: Rng): Recipe {
@@ -223,7 +196,6 @@ function randomQuery(rng: Rng): Query {
 
 type Target = GameElement | ElementCollection<GameElement>;
 
-/** The query through the live code, by method. */
 const LIVE: Record<Method, (target: Target, n: number, args: QueryArgs) => unknown> = {
   all: (target, _n, args) => target.all(...args),
   first: (target, _n, args) => target.first(...args),
@@ -242,7 +214,6 @@ function ask(target: Target, query: Query, finders: ElementFinder<GameElement>[]
   return LIVE[query.method](target, query.n, args);
 }
 
-/** The same query through the oracle, shaped as the public methods shaped it. */
 function askOracle(target: Target, query: Query, finders: ElementFinder<GameElement>[]): unknown {
   const roots = target instanceof GameElement ? [...target._t.children] : [...target];
   const find = (options: FinderOptions) => oracleFinder(roots, query.className, options, ...finders);
@@ -257,7 +228,6 @@ function askOracle(target: Target, query: Query, finders: ElementFinder<GameElem
   }
 }
 
-/** Run `fn`, returning its answer or the error message it threw. */
 function outcome(fn: () => unknown): { value?: unknown; error?: string } {
   try {
     return { value: fn() };
@@ -277,8 +247,6 @@ function randomTarget(rng: Rng, game: QueryGame, elements: GameElement[]): Targe
   const roll = rng();
   if (roll < 0.6) return pick(rng, elements);
   if (roll < 0.8) return game.all(pick(rng, CLASSES) as ElementClass<GameElement>);
-  // A hand-built collection, which may hold an element and one of its
-  // descendants: a duplicate visit, refused in development mode.
   const collection = new ElementCollection<GameElement>();
   const size = Math.floor(rng() * 4);
   for (let i = 0; i < size; i++) collection.push(pick(rng, elements));
@@ -317,7 +285,6 @@ describe('element queries agree with the walk they replaced (#654)', () => {
   it('in development mode, including the tree-corruption error', () => {
     expect(isDevMode()).toBe(true);
     const corruptions = checkAgreement('dev-654', 60, 120);
-    // The hand-built collections must have exercised the corruption check.
     expect(corruptions).toBeGreaterThan(0);
   });
 
@@ -328,9 +295,7 @@ describe('element queries agree with the walk they replaced (#654)', () => {
   });
 });
 
-// The property test above cannot see a result that shares an array with the
-// tree: the oracle reads the same tree, so both would change together. A
-// query's answer is the caller's to sort, shuffle or splice.
+// The oracle reads the same tree, so the property test cannot see a result sharing the tree's array.
 describe('a query answers with an array of its own (#654)', () => {
   function table() {
     const game = new QueryGame({ playerCount: 2, seed: 'own-array' });

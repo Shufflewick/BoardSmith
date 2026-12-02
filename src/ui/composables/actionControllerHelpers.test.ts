@@ -1,9 +1,3 @@
-/**
- * `actionNeedsWizardMode` is the "which method should I call" helper a custom
- * UI uses to choose between `execute()` (all args known) and `start()` (the
- * player must pick something). Getting it wrong means either a dead-end wizard
- * or an execute() that can never be satisfied.
- */
 import { describe, it, expect } from 'vitest';
 import { actionNeedsWizardMode, formatActionName, getDisplayFromValue, refsHighlight } from './actionControllerHelpers.js';
 import { formatChoiceCandidates } from '../../engine/element/pick-candidates.js';
@@ -16,7 +10,6 @@ const selection = (overrides: Partial<EnrichedPickMetadata>): EnrichedPickMetada
   ...overrides,
 } as EnrichedPickMetadata);
 
-/** Static choices as the wire carries them: each value with its display text. */
 const choices = (...values: number[]): ChoiceWithRefs[] =>
   values.map((value) => ({ value, display: String(value) }));
 
@@ -131,11 +124,6 @@ describe('actionNeedsWizardMode', () => {
   });
 });
 
-/**
- * #509: a pick the client labels itself (a follow-up's or a prefill's arg in the
- * breadcrumb) reads the same label the server gives that value on the button.
- * `label` is the one label key; `display` on a value is ordinary data.
- */
 describe('getDisplayFromValue agrees with the server label (#509)', () => {
   const serverLabel = (value: unknown): string =>
     formatChoiceCandidates(

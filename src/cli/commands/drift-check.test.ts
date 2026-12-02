@@ -7,27 +7,12 @@ import { join } from 'node:path';
 import { diffedFilesSince, driftCheckCommand, UNRESOLVABLE } from './drift-check.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * `execFile` is mocked (call-through by default) rather than spied directly — `node:child_process`
- * exports non-configurable properties in this Node/Vitest combination, so `vi.spyOn(childProcess,
- * 'execFile')` throws `Cannot redefine property`. Wrapping it in `vi.fn(actual.execFile)` inside
- * `vi.mock` preserves real behavior for every test while exposing call assertions where needed.
- */
+// Mocked, not spied: node:child_process exports are non-configurable, so vi.spyOn throws.
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   return { ...actual, execFile: vi.fn(actual.execFile) };
 });
 const execFileMock = vi.mocked(execFileImport);
-
-/**
- * `drift-check.ts` is CHECK-05: the code-drift check. This file covers, in task order: the git
- * plumbing / hash validation / cwd discipline (Task 1), and `driftCheckCommand`'s three-state
- * sweep, findings, report, and read-only invariant (Task 2).
- *
- * Every git fixture here is a REAL temp git repo built with `git init` + two commits, per
- * `ingest-hook.test.ts`'s `gitProject()` convention, extended to two commits so a diff exists.
- * This plan reads and writes nothing under `~/BoardSmithGames/` — see 172-03-PLAN.md's context.
- */
 
 let dir: string;
 let logSpy: ReturnType<typeof vi.spyOn>;
@@ -42,17 +27,11 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/**
- * Builds a real temp git repo with TWO commits: the first adds `kept.txt` and `deleted.txt`, the
- * second modifies `kept.txt` and deletes `deleted.txt`. Returns the repo dir and both shas.
- */
 async function twoCommitRepo(): Promise<{ repoDir: string; firstSha: string; secondSha: string }> {
   const repoDir = join(dir, 'proj');
   await fs.mkdir(repoDir, { recursive: true });
   execSync('git init', { cwd: repoDir, stdio: 'ignore' });
-  // Every `git commit` otherwise ends by starting `git maintenance run --auto` detached, which
-  // can go on rewriting `.git/objects` after the commit has returned, while a test reads the repo
-  // (#588). Nothing here is about maintenance, so the fixture repo never runs it.
+  // git commit starts detached auto-maintenance that can rewrite .git/objects while a test reads it (#588).
   execSync('git config maintenance.auto false', { cwd: repoDir, stdio: 'ignore' });
 
   await fs.writeFile(join(repoDir, 'kept.txt'), 'v1\n');
@@ -70,10 +49,6 @@ async function twoCommitRepo(): Promise<{ repoDir: string; firstSha: string; sec
 
   return { repoDir, firstSha, secondSha };
 }
-
-// -------------------------------------------------------------------------------------------
-// diffedFilesSince — git plumbing, cwd discipline, hash validation (Task 1)
-// -------------------------------------------------------------------------------------------
 
 describe('diffedFilesSince', () => {
   it('returns exactly the files changed by the second commit, and nothing else', async () => {
@@ -101,14 +76,10 @@ describe('diffedFilesSince', () => {
   it('runs git with cwd = the passed project directory — a second, unrelated temp repo proves the diff did not run against BoardSmith', async () => {
     const { repoDir, firstSha, secondSha } = await twoCommitRepo();
 
-    // A second, wholly unrelated temp repo with its own distinct commit sha shape. If cwd were
-    // wrong (e.g. defaulting to BoardSmith's own repo, or to `dir` itself, which is not a repo),
-    // this call would either throw or return something that is not this repo's real diff.
     const result = await diffedFilesSince(repoDir, firstSha);
     expect(result).not.toBe(UNRESOLVABLE);
     expect((result as string[]).sort()).toEqual(['deleted.txt', 'kept.txt']);
 
-    // Sanity: the two commits are real, distinct, and belong to THIS repo only.
     expect(firstSha).not.toEqual(secondSha);
     expect(firstSha).toMatch(/^[0-9a-f]{40}$/);
   });
@@ -156,10 +127,6 @@ describe('driftCheckCommand — tool-failure preconditions', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// driftCheckCommand — three states, findings, read-only invariant (Task 2)
-// -------------------------------------------------------------------------------------------
-
 interface ManifestRow {
   files: string;
   status: string;
@@ -190,11 +157,6 @@ async function makeChunk(
   await fs.writeFile(join(chunkDir, 'CHUNK.md'), parts.join('\n'));
 }
 
-/**
- * Whole-project content snapshot: every file's path relative to `root`, mapped to the sha256 of
- * its bytes. Compared with `toEqual`, a failing READ-ONLY check names each file that appeared,
- * vanished or changed (#588), where a single whole-project hash only said that something did.
- */
 async function snapshotProject(root: string): Promise<Record<string, string>> {
   const files: string[] = [];
   async function walk(current: string): Promise<void> {
@@ -214,7 +176,6 @@ async function snapshotProject(root: string): Promise<Record<string, string>> {
   return snapshot;
 }
 
-/** Writes two files whose blob ids start with `17`, the directory git samples for `gc --auto`. */
 async function plantTwoLooseObjectsUnder17(repoDir: string): Promise<void> {
   const blobId = (content: string): string =>
     createHash('sha1').update(`blob ${Buffer.byteLength(content)}\0${content}`).digest('hex');
@@ -369,7 +330,6 @@ describe('driftCheckCommand', () => {
 
     const chunk = result.chunks.find((c) => c.chunk === 'bad-hash-chunk');
     expect(chunk?.state).toBe('unknown');
-    // The run completed and reported the OTHER chunk too — one bad hash never aborts the sweep.
     expect(result.chunks.some((c) => c.chunk === 'ok-chunk')).toBe(true);
   });
 
@@ -445,10 +405,7 @@ describe('driftCheckCommand', () => {
   it('READ-ONLY: every file in the project has the same bytes before and after a run', async () => {
     const { repoDir, firstSha } = await twoCommitRepo();
     await makeChunk(repoDir, 'jab', { hash: firstSha, manifestRows: [{ files: 'kept.txt', status: 'NEW' }] });
-    // Git estimates the loose-object count from `objects/17/` alone, and with two objects there
-    // the auto-maintenance that `git commit` starts in the background repacks the whole object
-    // store after the commit has returned (#588). Object ids are effectively random, so this
-    // happened to an ordinary fixture about once in a few hundred runs; here it always does.
+    // Git estimates loose objects from objects/17/ alone, so two there always start a background repack (#588).
     await plantTwoLooseObjectsUnder17(repoDir);
     execSync('git add -A', { cwd: repoDir, stdio: 'ignore' });
     execSync('git -c user.email=t@t -c user.name=t commit -m chunk', { cwd: repoDir, stdio: 'ignore' });
@@ -476,14 +433,9 @@ describe('driftCheckCommand', () => {
     const diffCalls = execFileMock.mock.calls.filter(
       (call) => call[0] === 'git' && Array.isArray(call[1]) && call[1].includes('diff'),
     );
-    // Two chunks share the SAME hash — only one `git diff` subprocess should have been spawned.
     expect(diffCalls.length).toBe(1);
   });
 });
-
-// -------------------------------------------------------------------------------------------
-// --json / human report contract
-// -------------------------------------------------------------------------------------------
 
 describe('driftCheckCommand — --json / human report', () => {
   it('--json prints the JSON result and returns it', async () => {

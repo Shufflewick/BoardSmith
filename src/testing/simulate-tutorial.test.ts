@@ -1,15 +1,3 @@
-/**
- * Tests for simulateTutorial DSL.
- *
- * Covers:
- * - Happy path: scripted tutorial runs to completion.
- * - Drift A (gate): scenario action excluded by the active gate throws.
- * - Drift B (predicate): expectStep not reached after action throws.
- * - Non-completion: assertTutorialCompletes throws when tutorial unfinished.
- *
- * Uses raw labeled advanceWhen predicates (independent of Plan 02 helpers).
- */
-
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -28,16 +16,6 @@ import { simulateTutorial } from './simulate-tutorial.js';
 import { assertTutorialCompletes } from './tutorial-assertions.js';
 import type { TutorialDefinition } from '../engine/tutorial/types.js';
 
-// ============================================
-// In-test game classes
-// ============================================
-
-/**
- * Minimal two-action game used for tutorial DSL tests.
- *
- * Tracks `moveCount` and `passCount` so advanceWhen predicates can observe
- * state change without requiring board elements.
- */
 class TutSimGame extends Game<TutSimGame, Player> {
   moveCount = 0;
   passCount = 0;
@@ -75,7 +53,6 @@ class TutSimGame extends Game<TutSimGame, Player> {
 class Token extends Piece<TokenGame> {}
 class Bag extends Space<TokenGame> {}
 
-/** One `take` action that picks a token, and a preset that replaces every token. */
 class TokenGame extends Game<TokenGame, Player> {
   bag!: Bag;
 
@@ -97,11 +74,6 @@ class TokenGame extends Game<TokenGame, Player> {
   }
 }
 
-// ============================================
-// Tutorial definitions
-// ============================================
-
-/** Two-step tutorial where both steps complete via advanceWhen predicates. */
 const HAPPY_TUTORIAL: TutorialDefinition = {
   learnerSeat: 1,
   steps: [
@@ -122,7 +94,6 @@ const HAPPY_TUTORIAL: TutorialDefinition = {
   ],
 };
 
-/** Two-step tutorial with no advanceWhen — used for non-completion tests. */
 const NO_AUTO_ADVANCE_TUTORIAL: TutorialDefinition = {
   learnerSeat: 1,
   steps: [
@@ -131,14 +102,9 @@ const NO_AUTO_ADVANCE_TUTORIAL: TutorialDefinition = {
   ],
 };
 
-// ============================================
-// Tests
-// ============================================
-
 describe('simulateTutorial', () => {
   describe('happy path', () => {
     it('runs a two-step scripted tutorial to completion', () => {
-      // Single-player: tutorial seat always has the next turn.
       const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'happy-seed' });
       const result = simulateTutorial(testGame, HAPPY_TUTORIAL, {
         scenario: () => [
@@ -226,13 +192,13 @@ describe('simulateTutorial', () => {
       const def: TutorialDefinition = {
         learnerSeat: 1,
         steps: [
-          { id: 'step-1', gate: { action: 'move' } }, // 'pass' is blocked
+          { id: 'step-1', gate: { action: 'move' } },
         ],
       };
 
       expect(() =>
         simulateTutorial(testGame, def, {
-          scenario: () => [{ action: 'pass' }], // 'pass' is blocked on step-1
+          scenario: () => [{ action: 'pass' }],
         })
       ).toThrow(/gate|disabled|step-1|pass/i);
     });
@@ -269,7 +235,6 @@ describe('simulateTutorial', () => {
           {
             id: 'step-1',
             gate: { action: 'move' },
-            // Predicate requires 2 moves, but scenario only does 1.
             advanceWhen: {
               'needs two moves': (ctx) => (ctx.game as TutSimGame).moveCount >= 2,
             },
@@ -281,7 +246,7 @@ describe('simulateTutorial', () => {
       expect(() =>
         simulateTutorial(testGame, def, {
           scenario: () => [
-            { action: 'move', expectStep: 'step-2' }, // predicate won't fire after 1 move
+            { action: 'move', expectStep: 'step-2' },
           ],
         })
       ).toThrow(/expected advance.*step-2.*did not fire/i);
@@ -293,7 +258,7 @@ describe('simulateTutorial', () => {
       const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'non-complete' });
       const result = simulateTutorial(testGame, NO_AUTO_ADVANCE_TUTORIAL, {
         scenario: () => [
-          { action: 'move' }, // gate on step-1 allows this, but no advanceWhen to move to step-2
+          { action: 'move' },
         ],
       });
 
@@ -327,7 +292,6 @@ describe('simulateTutorial', () => {
 
   describe('starts the tutorial the way the server does (#914)', () => {
     it('gives the learner the opening turn when the flow would open with another seat', () => {
-      // Seat 1 opens TutSimGame; the server restarts the flow with seat 2 to move.
       const testGame = TestGame.create(TutSimGame, { playerCount: 2, seed: 'learner-2' });
 
       const result = simulateTutorial(testGame, { ...HAPPY_TUTORIAL, learnerSeat: 2 }, {
@@ -344,7 +308,7 @@ describe('simulateTutorial', () => {
       simulateTutorial(testGame, def, {
         scenario: () => [
           { action: 'move' },
-          { action: 'pass', seat: 2 }, // 'pass' is gated for the learner only
+          { action: 'pass', seat: 2 },
         ],
       });
 

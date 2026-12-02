@@ -1,7 +1,3 @@
-/**
- * The count refusal lives in one place (#775): a count refusal names what was
- * counted (choices or elements).
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, Space, Piece } from '../index.js';
 import { ActionExecutor } from './action.js';

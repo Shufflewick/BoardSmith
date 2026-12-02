@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE SHELL LEAVES THE TOP-RIGHT CORNER TO THE HOST (#1548).
- *
- * A host such as ShufflewickPub draws its own control (its menu tab) over the
- * game frame's top-right corner. The shell declares that corner as
- * `--bsg-host-corner-width` by `--bsg-host-corner-height` and keeps every piece
- * of its own chrome out of it, so the host sizes its control to the corner
- * instead of copying the shell's pixel offsets. jsdom does no layout, so only a
- * real browser can say nothing the shell draws lands there.
- *
- * Served from `boardsmith init`'s table sample at a desktop width, both sides of
- * the phone tier (640 and 639), a phone and a landscape phone, with the chrome
- * that comes and goes showing: the connection dot (the frame stops hearing the
- * host's heartbeat), and the unread-log badge and a long bot-demo narration,
- * drawn with the shell's own scoped classes. The dot is checked again over a board
- * scrolled down, since it must not scroll into the corner with the board.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/host-corner-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, settle, summarise } from './browser-harness.mjs';
 
 const VIEWPORTS = [
@@ -32,12 +11,10 @@ const VIEWPORTS = [
 
 const NARRATION = 'Player 2 draws the top card of the deck and plays it onto the discard pile, ending their turn';
 
-/** The shell elements drawn in the host's corner, after the shell's easing settles. */
 async function inCorner(frame) {
   await settle(frame);
   return frame.locator('body').evaluate(async (body, narration) => {
     const doc = body.ownerDocument;
-    // A bot demo's narration and the unread-log badge need a demo and a game that logs; draw them with their components' own scoped classes.
     const scopeOf = (cls) => {
       const walk = (rules) => {
         for (const rule of rules) {
@@ -71,7 +48,6 @@ async function inCorner(frame) {
       el.checkVisibility() &&
       (el.matches('button, a, input, select, textarea, svg, img, [role="button"], [data-testid="bs-connection"], [data-bs-unread]') ||
         [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== ''));
-    // What of the element is on screen: its box cut by every ancestor that clips its overflow.
     const shown = (el) => {
       let box = el.getBoundingClientRect();
       for (let up = el.parentElement; up; up = up.parentElement) {
@@ -106,7 +82,6 @@ await runBrowserRegression({ script: 'host-corner-browser.mjs', engines: ['chrom
     const frame = await openTableSample(page, hostUrl);
 
     await check('the connection dot shows', async () => {
-      // The dot shows only while the host is silent: drop the host's heartbeat until the shell calls it stale.
       await frame.locator('body').evaluate((body) => {
         const doc = body.ownerDocument;
         const win = doc.defaultView;

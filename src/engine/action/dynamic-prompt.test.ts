@@ -1,15 +1,3 @@
-/**
- * Issue #140: every selection builder typed its `prompt` option as `string`,
- * even though `BaseSelection.prompt` is `string | ((ctx) => string)` and
- * `buildPickMetadata` has always evaluated the function form. A dynamic,
- * per-position prompt therefore worked at runtime but was rejected by the
- * compiler, and the path of least resistance was a static prompt (or a cast).
- *
- * The TYPE guarantee below is enforced by `tsc`: every `.prompt: (ctx) => ...`
- * in this file is a compile error until the builder's option type matches the
- * selection type. The RUNTIME assertions prove `buildPickMetadata` really does
- * evaluate each one against live game state.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Piece, Space, Player, Action } from '../index.js';
 import type { GameOptions } from '../index.js';

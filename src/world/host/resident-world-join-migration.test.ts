@@ -1,11 +1,3 @@
-/**
- * #787: A `join` MIGRATION RUN BY THE HOST CORE, IN ONE CALL.
- *
- * `ResidentWorld` (what `boardsmith dev` and `TestWorld` run) migrates by
- * handing the runner every stored root at once and no `sources`, because every
- * original is already in that one call. The runner used to refuse that call as
- * if it were a page that forgot its originals, so no join could ever run there.
- */
 import { describe, expect, it } from 'vitest';
 import { Game, Space, type GameElement, type GameOptions } from '../../engine/index.js';
 import { worldAction, worldBudgets, worldMigration, type WorldDefinition } from '../index.js';
@@ -61,7 +53,6 @@ function over(store: WorldStore, definition: ReturnType<typeof bundle>) {
   });
 }
 
-/** A launched world on state version 1, closed, then offered `migration`. */
 async function reopened(migration: unknown) {
   const store = createMemoryWorldStore(TEST_WORLD_ELEMENT_ID_KEY, worldBudgets());
   const first = over(store, bundle({ stateVersion: 1 }));

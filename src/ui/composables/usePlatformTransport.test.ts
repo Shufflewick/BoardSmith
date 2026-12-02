@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE ONE OUTBOUND CHOKEPOINT (#41).
- *
- * Every server call GameShell makes in the hosted shell -- actions, choices,
- * selection steps, cancel, undo, demo control, and all eleven `debug:*` ops --
- * goes through one request/response bridge over postMessage. It lived inside
- * GameShell.vue as a closure over a module-level counter and a pending map, so
- * the only way to exercise a timeout, a late response, or unmount-while-pending
- * was to mount the whole shell and drive it end to end. None of those three
- * paths had a test.
- *
- * These pin the wire contract as it shipped, before the extraction moved it.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { reactive, ref } from 'vue';
 import { hostRefusal, readHostReply, usePlatformTransport } from './usePlatformTransport.js';
@@ -43,8 +30,6 @@ describe('usePlatformTransport', () => {
         type: 'server_request',
         requestId: 'req-0',
         op: 'undo',
-        // The boundary key rides on EVERY op, not just the submitting ones, and
-        // reads `flow:unknown` when there is no rendered flow state to stamp from.
         payload: { player: 2, boundaryKey: 'flow:unknown' },
       },
       {
@@ -65,8 +50,6 @@ describe('usePlatformTransport', () => {
     void transport.request('action', { actionName: 'play', args: {} });
 
     const payload = (posted[0] as { payload: Record<string, unknown> }).payload;
-    // The key rides on the payload rather than being added per call site, which
-    // is how a submission ends up carrying no key and landing in the wrong round.
     expect(Object.keys(payload)).toContain('boundaryKey');
   });
 
@@ -104,7 +87,6 @@ describe('usePlatformTransport', () => {
     const pending = transport.request('undo', {});
     vi.advanceTimersByTime(20_000);
 
-    // No throw, no second resolution: the entry is already gone.
     transport.handleResponse({ requestId: 'req-0', result: { success: true } });
 
     await expect(pending).resolves.toEqual({ success: false, error: 'The table did not answer in time. Try again.' });
@@ -125,7 +107,6 @@ describe('usePlatformTransport', () => {
     await expect(a).resolves.toEqual({ success: false, error: 'GameShell unmounted' });
     await expect(b).resolves.toEqual({ success: false, error: 'GameShell unmounted' });
     expect(transport.pendingCount()).toBe(0);
-    // The timers are cleared with them: no stray callback fires afterwards.
     expect(vi.getTimerCount()).toBe(0);
   });
 

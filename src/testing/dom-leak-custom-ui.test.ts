@@ -1,24 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `assertNoHiddenInfoLeak`'s custom-UI seam.
- *
- * The utility used to render AutoUI and nothing else, which made it blind for
- * exactly the games that need it most: a game with a custom board could paint
- * an opponent's hidden card face-up and still get a green result, because the
- * markup being scanned was never the markup the player looks at. Reported from
- * the field (BOARDSMITH-BUGS BUG 4, "Secondary limitation").
- *
- * These tests prove the seam is real in BOTH directions:
- *   (1) a custom board that leaks IS caught — and, critically, the same game
- *       passes when scanned via AutoUI, so the new option is load-bearing
- *       rather than decorative;
- *   (2) a custom board that correctly renders only the redacted view passes;
- *   (3) the standard scaffold contract props are supplied automatically, so a
- *       real game board mounts without any `componentProps`;
- *   (4) a caller cannot substitute the rendered view out from under the scan.
- *
- * Cross-layer boundary: testing -> engine (toJSONForPlayer) -> a game's own UI.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, onMounted, ref, type PropType } from 'vue';
 import {
@@ -30,30 +10,15 @@ import {
 import type { TestGame } from './test-game.js';
 import { assertNoHiddenInfoLeak, preloadSeatRenderer, renderAsSeat } from './dom-leak.js';
 
-// #354: this file renders AutoUI too, so its module graph loads while the file
-// is collected rather than inside the first test's timeout.
+// Loads the renderer's module graph at collection, outside the first test's timeout (#354).
 await preloadSeatRenderer();
 
-// The fixture (two seats, one owner-only secret card each) lives in
-// ./dom-leak.test-helper.ts, shared with dom-leak-board-interaction.test.ts.
 const makeGame = () => makeSecretHandGame('custom-ui-leak');
 
-/** The full authoritative tree — what a careless custom board might reach for. */
 function authoritativeView(tg: TestGame<SecretHandGame>): unknown {
   return tg.game.toJSON();
 }
 
-// ---------------------------------------------------------------------------
-// Custom boards under test. CardBoard walks whatever tree it is handed and
-// stamps each card's identity into a real DOM surface, the way a game's own renderer
-// does (`data-element-id` + an aria-label).
-// ---------------------------------------------------------------------------
-
-/**
- * Renders only its per-seat view unless handed the authoritative tree as
- * `fullTree`: the shape of a real bug (a board reading from a store that was
- * never redacted).
- */
 const CardBoard = defineComponent({
   name: 'CardBoard',
   props: {
@@ -76,7 +41,6 @@ const CardBoard = defineComponent({
   },
 });
 
-/** A board declaring the full scaffold contract, asserting each prop arrives. */
 const ContractBoard = defineComponent({
   name: 'ContractBoard',
   props: {
@@ -93,25 +57,18 @@ const ContractBoard = defineComponent({
         'data-seat': String(props.playerSeat),
         'data-my-turn': String(props.isMyTurn),
         'data-actions': props.availableActions.join(','),
-        // Reads through the controller exactly as a real template would.
         'data-current-action': String((props.actionController.currentAction as { value: string | null }).value),
       });
   },
 });
 
-// ---------------------------------------------------------------------------
-
 describe('assertNoHiddenInfoLeak — custom UI component', () => {
   it('catches a leak in a game\'s OWN board that AutoUI would never surface', async () => {
     const tg = makeGame();
 
-    // Seat 2, off turn: its AutoUI offers no `peek` targets, whose labels are
-    // the fixture's own leak (#405, #1192), so only the board under test can leak.
-    // The load-bearing comparison: scanning via AutoUI passes...
+    // Seat 2 is off turn, so its AutoUI offers no `peek` targets (the fixture's own leak); only the board can leak.
     await expect(assertNoHiddenInfoLeak(tg, 2)).resolves.not.toThrow();
 
-    // ...while the very same game, scanned through the board its players
-    // actually see, fails — naming seat 1's secret card.
     await expect(
       assertNoHiddenInfoLeak(tg, 2, {
         component: CardBoard,
@@ -134,9 +91,6 @@ describe('assertNoHiddenInfoLeak — custom UI component', () => {
   it('supplies the standard scaffold contract props, so a real board needs no componentProps', async () => {
     const tg = makeGame();
 
-    // Vue would warn-and-fail on a missing required prop; a clean pass here is
-    // the proof that playerSeat/isMyTurn/availableActions/actionController all
-    // arrived without the caller naming any of them.
     await expect(
       assertNoHiddenInfoLeak(tg, 1, { component: ContractBoard }),
     ).resolves.not.toThrow();
@@ -145,10 +99,6 @@ describe('assertNoHiddenInfoLeak — custom UI component', () => {
   it('ignores a componentProps-supplied gameView — the scan always renders the real per-seat view', async () => {
     const tg = makeGame();
 
-    // A caller trying to hand the board the authoritative tree via
-    // componentProps must NOT be able to change what gets scanned; if the
-    // override won, this board would render seat 2's card and the assertion
-    // would be measuring a view no client receives.
     await expect(
       assertNoHiddenInfoLeak(tg, 1, {
         component: CardBoard,
@@ -158,10 +108,6 @@ describe('assertNoHiddenInfoLeak — custom UI component', () => {
   });
 });
 
-/**
- * A board that sizes itself from its own element, as Cribbage's table does: it
- * observes that element once it is in the page.
- */
 const SelfSizingBoard = defineComponent({
   name: 'SelfSizingBoard',
   props: { gameView: { type: Object as PropType<ViewNode | null>, default: null } },

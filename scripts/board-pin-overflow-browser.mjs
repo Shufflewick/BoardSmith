@@ -1,38 +1,4 @@
 #!/usr/bin/env node
-/**
- * A PINNED BOARD NEVER OVERFLOWS ITS REGION SIDEWAYS WHILE THE REGION NARROWS (#1336),
- * AND ITS WIDTH DOES NOT DEPEND ON THE REGION'S VERTICAL SCROLLBAR (#1343).
- *
- * `useBoardSize` pins a board to `.boardregion`'s width, and the pin is
- * re-measured by a ResizeObserver, which runs after layout. When the region
- * narrows with no window `resize` (the sidebar's width transition), the old pin
- * was one pixel wider than the region for that layout: with classic scrollbars
- * the region showed a horizontal scrollbar, lost its height to it, and the
- * browser reported `ResizeObserver loop completed with undelivered notifications`.
- *
- * In a browser without `scrollbar-gutter` (Safari before 18.2) and with classic
- * scrollbars, the region loses the scrollbar's width while its vertical
- * scrollbar shows. The pin followed that width, so it changed as the scrollbar
- * came and went. It now measures the region with its vertical scrollbar
- * showing, whether or not it shows.
- *
- * Without a gutter, Chromium and WebKit also resolve `100cqw` as if the
- * region's vertical scrollbar were not there, so the #1336 cap was a scrollbar
- * too wide and a stale pin overflowed while the region narrowed (#1353).
- *
- * Served from `boardsmith init`'s table sample with a board that calls
- * `useBoardSize`, in Chromium with classic (space-taking) scrollbars. The
- * board is first moved across the region's overflow point with the region's
- * gutter turned off, which is how such a Safari lays the region out. Then the
- * sidebar is widened a quarter pixel per frame, so the region crosses several
- * whole pixels with no resize event, and each frame is read before the
- * ResizeObserver can re-pin; once with the gutter, and once without it and
- * with the vertical scrollbar showing.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/board-pin-overflow-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, summarise } from './browser-harness.mjs';
 
 const PINNED_BOARD = `<script setup lang="ts">
@@ -61,13 +27,6 @@ import Pinned from './components/Pinned.vue';
 export default defineGameUIs({ Pinned: defaultUI(Pinned) });
 `;
 
-/**
- * With the region's gutter off, make the board just shorter, just taller, then
- * just shorter than the region's room for it, and last give it an aspect ratio
- * that makes it taller than that room at the region's full width and shorter at
- * that width less a scrollbar. Ten frames after each, read the pin and whether
- * the region scrolls either way. Puts the gutter and the board back.
- */
 function crossTheOverflowPoint(frame) {
   return frame.locator('body').evaluate(async (body) => {
     const doc = body.ownerDocument;
@@ -84,7 +43,6 @@ function crossTheOverflowPoint(frame) {
     await nextFrame();
 
     const cs = win.getComputedStyle(region);
-    // Less the scroll room after the board for the floating Action Panel (#1514).
     const runway = parseFloat(win.getComputedStyle(region, '::after').height);
     const room = region.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - runway;
     const width = region.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -117,12 +75,6 @@ function crossTheOverflowPoint(frame) {
   });
 }
 
-/**
- * Widen the sidebar 0.25px a frame and, each frame, read the region before the
- * ResizeObserver runs. `scrolling` first turns the region's gutter off and makes
- * the board taller than the region, so its vertical scrollbar shows (#1353);
- * both are put back after.
- */
 function narrowTheRegion(frame, scrolling = false) {
   return frame.locator('body').evaluate(async (body, scrolling) => {
     const doc = body.ownerDocument;
@@ -134,7 +86,7 @@ function narrowTheRegion(frame, scrolling = false) {
     const noGutter = doc.createElement('style');
     if (scrolling) {
       noGutter.textContent = '.boardregion { scrollbar-gutter: auto !important; }';
-      // Off while the board is short, so the region widens and the pin is re-measured, as it is from mount in such a browser.
+      // Gutter off while the board is short, so the region widens and the pin is re-measured, as in such a browser.
       doc.head.append(noGutter);
       for (let i = 0; i < 5; i++) await nextFrame();
       board.style.height = `${region.scrollHeight + 40}px`;
@@ -161,11 +113,6 @@ function narrowTheRegion(frame, scrolling = false) {
   }, scrolling);
 }
 
-/**
- * Narrow the sidebar in three steps, one a frame, so the region widens with no
- * resize event (#1357); the last step is under half a percent of the region.
- * Ten frames later, read whether the region scrolls sideways.
- */
 function widenTheRegionInSteps(frame) {
   return frame.locator('body').evaluate(async (body) => {
     const doc = body.ownerDocument;
@@ -188,7 +135,6 @@ function widenTheRegionInSteps(frame) {
   });
 }
 
-/** Once layout settles: the board's rendered width, the region's available width, and whether it scrolls sideways. */
 function settledBoard(frame) {
   return frame.locator('body').evaluate(async (body) => {
     const doc = body.ownerDocument;

@@ -2,8 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Game } from './game.js';
 import { Player } from '../player/player.js';
 
-// The Game constructor schedules the volatile-state scan only in dev mode, and
-// dev mode has one source: isDevMode() (#694).
+// The constructor schedules the volatile-state scan only in dev mode, and isDevMode() decides it (#694).
 const devMode = vi.hoisted(() => ({ value: true }));
 vi.mock('../../utils/dev.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../utils/dev.js')>();

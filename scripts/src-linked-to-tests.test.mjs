@@ -1,17 +1,3 @@
-/**
- * Every file under `src/` is imported at run time by a test (#1414, #1415, #1416). Markdown has its own
- * guard, `markdown-linked-to-tests.test.mjs`.
- *
- * `agent-policy verify` runs the tests `vitest run --changed` picks, and vitest picks a test by the
- * files it imports at run time, so a change to only a file no test imports ran no test and could not
- * pass verify. Two kinds of file slip past an ordinary import:
- *
- * - A file that holds only types: `import type` is erased. A test that checks those types also imports
- *   the file for real (`import './types.js';`), as #1413 did.
- * - A file a test runs, reads or serves by its path (a worker, a bundled entry, a fixture, a page a
- *   browser loads, a stylesheet): each test that does links it with `import.meta.glob('./file')`,
- *   which loads nothing.
- */
 import { describe, it, expect } from 'vitest';
 import { createVitest } from 'vitest/node';
 import { execFileSync } from 'node:child_process';
@@ -33,7 +19,6 @@ const source = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '-
 const vitest = await createVitest('test', { watch: false, related: source.map((file) => join(ROOT, file)) }, { root: ROOT });
 const tests = new Set((await vitest.getRelevantTestSpecifications()).map((spec) => spec.moduleId));
 const { moduleGraph } = vitest.projects[0].vite;
-// Follows importers up from the file to a test, leaving out this guard's own link to every file.
 const linkedToATest = (file) => {
   const queue = [...(moduleGraph.getModulesByFile(join(ROOT, file)) ?? [])];
   const seen = new Set(queue);

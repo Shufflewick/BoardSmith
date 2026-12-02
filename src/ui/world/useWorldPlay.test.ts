@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A WORLD'S HALF OF THE SHARED SHELL (#170).
- *
- * The shared unit between the two backends is not a component: it is the game
- * context plus `useActionController`, both already dependency-injected. This is
- * what a world supplies to them, and every assertion here is about the four
- * places a world's answer differs from a table's without the controller ever
- * finding out.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { effectScope, nextTick, ref, shallowRef } from 'vue';
 import { flushPromises } from '@vue/test-utils';
@@ -68,11 +59,6 @@ describe('what the controller is handed', () => {
   });
 
   it("hands the shared panel the world's own menu placement, untranslated (#228)", () => {
-    // The hierarchy is action metadata, and a world's offer IS action
-    // metadata -- so there is nothing here to translate and nothing to drop.
-    // Asserted because this is the bar the same feature has to cross in world
-    // mode: an offer whose `group` stopped at this boundary would give the
-    // shared panel a hierarchy at a table and a flat list in a world.
     const host = fakeHost();
     host.actions.value = [
       { name: 'dumpOre', prompt: 'Dump ore', group: ['Dump'], order: 30, selections: [] },
@@ -147,8 +133,6 @@ describe('the local fetchPickChoices (#170 §2.1)', () => {
 });
 
 describe('re-asking one pick once something is bound (ShufflewickPub #378)', () => {
-  /** A ship, then a crew whose size the ship decides. The offer's own copy is
-   *  what the world could say before any ship existed. */
   const DEPLOY: WorldActionOffer = {
     name: 'deploy',
     selections: [
@@ -178,7 +162,6 @@ describe('re-asking one pick once something is bound (ShufflewickPub #378)', () 
     const result = await play(host).fetchPickChoices('deploy', 'crew', 4, { ship: 'dory' });
 
     expect(resolvePick).toHaveBeenCalledWith('deploy', 'crew', { ship: 'dory' });
-    // THE CAP THE GAME MEANT, which the one-shot offer could not have known.
     expect(result.multiSelect).toEqual({ min: 1, max: 2 });
     expect(result.choices).toHaveLength(2);
   });
@@ -202,7 +185,6 @@ describe('re-asking one pick once something is bound (ShufflewickPub #378)', () 
       selection: { name: 'crew', type: 'choice' as const, choices: [{ value: 'ash', display: 'Ash' }], multiSelect: { min: 1 } },
     }));
     const host = fakeHost({ resolvePick });
-    // Another seat's command committed: the new state blanked the offers, and its own are on the way.
     host.offersPending.value = true;
 
     const asked = play(host).fetchPickChoices('deploy', 'crew', 4, { ship: 'dory' });
@@ -252,7 +234,6 @@ describe('re-asking one pick once something is bound (ShufflewickPub #378)', () 
   });
 
   it('asks the world for a later pick even with nothing bound, since the offer carries only its shape (#1355)', async () => {
-    // A skipped optional first pick leaves the args empty when the next pick is asked.
     const selection = { name: 'crew', type: 'choice' as const, choices: [{ value: 'ash', display: 'Ash' }] };
     const resolvePick = vi.fn(async () => ({ ok: true, selection }));
     const host = fakeHost({ resolvePick });
@@ -264,7 +245,6 @@ describe('re-asking one pick once something is bound (ShufflewickPub #378)', () 
     expect(result.choices).toEqual(selection.choices);
   });
 
-  /** A world that answers `crew` with exactly this, offered as `deploy`. */
   const asking = (
     selection: Record<string, unknown>,
     offer: WorldActionOffer = DEPLOY,
@@ -275,10 +255,6 @@ describe('re-asking one pick once something is bound (ShufflewickPub #378)', () 
   };
 
   it('says what was asked and why, when the re-asked pick comes back with nothing (#270)', async () => {
-    // An offered verb can now walk a seat to a question that, once its input is
-    // bound, genuinely has nothing to pick -- the case the old pruning hid by
-    // deleting the verb. An empty list under a prompt would be one silence
-    // traded for another, so the panel refuses and says what it asked for.
     const result = await asking(
       { name: 'crew', type: 'choice', choices: [] },
       { ...DEPLOY, prompt: 'Deploy operatives' },
@@ -299,8 +275,6 @@ describe('re-asking one pick once something is bound (ShufflewickPub #378)', () 
   });
 
   it('leaves a pick OPTIONAL BY ITS SKIP LABEL alone too (#476)', async () => {
-    // `optional` may be a string, the Skip button's label. Any truthy value is
-    // skippable, the same as the table's PickHandler.
     const result = await asking({ name: 'crew', type: 'choice', optional: 'no crew needed', choices: [] });
 
     expect(result.success).toBe(true);
@@ -308,8 +282,6 @@ describe('re-asking one pick once something is bound (ShufflewickPub #378)', () 
   });
 
   it('reports the world\'s own refusal rather than a stale offer', async () => {
-    // Falling back to the offer here would show the player a cap the world has
-    // just said is wrong, which is the divergence the round trip exists to end.
     const host = fakeHost({
       resolvePick: vi.fn(async () => ({ ok: false, message: 'That ship has already sailed.' })),
     });
@@ -399,15 +371,6 @@ describe('the board', () => {
   });
 });
 
-/**
- * #248: PRICING THE DRAFT, WHICH IS THE ONE QUESTION THE OFFER CANNOT ANSWER.
- *
- * A pick can sometimes be answered from the offer already in hand -- nothing is
- * bound, so the one-shot enumeration IS the answer. A quote never can: it is a
- * function of what the player has drafted, and the offer was enumerated before
- * they drafted anything. So this always asks, and what it must never do is
- * answer from something older.
- */
 describe('quoting a draft (#248)', () => {
   const BOOST: WorldActionOffer = {
     name: 'boost',
@@ -433,9 +396,6 @@ describe('quoting a draft (#248)', () => {
   });
 
   it('carries a draft with NO quantity through as a draft with no quantity', async () => {
-    // The omitted-quantity protocol, all the way to the bundle: an absent
-    // `weeks` must stay absent so the game's own default applies, and zero must
-    // stay zero.
     const quoteDraft = vi.fn(
       async (_action: string, _args: Record<string, unknown>) => ({ ok: true, quote: ['5 Essentia'] }),
     );

@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * The bot speed benchmark (#630).
- *
- *   node scripts/bench-bot/run.mjs [game ...] [--out <file>]
- *
- * With no game it runs the catalogue table games below, from ~/BoardSmithGames
- * (all read only). A game is a catalogue name (`chess`, `hex-19`) or the directory
- * of any game project. For each game it plays a seeded game of random moves to
- * an early, a middle and a late position, and there runs every difficulty
- * preset and a fixed-step search, against the BoardSmith in THIS checkout. It
- * prints the report as Markdown, and `--out` also writes it to a file;
- * docs/bot-speed-baseline.md is the committed baseline.
- *
- * It measures in production mode, as a worker child runs, whatever NODE_ENV the
- * shell has. docs/bot-system.md, "Measuring bot speed", says how to read it.
- */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, loadavg, tmpdir } from 'node:os';
@@ -26,10 +10,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
 const GAMES_DIR = join(homedir(), 'BoardSmithGames');
 
-/**
- * The catalogue table games, with the table sizes the 2026-10-10 measurement
- * used (#628).
- */
 const CATALOGUE = [
   { name: 'checkers', dir: join(GAMES_DIR, 'checkers'), playerCount: 2 },
   { name: 'chess', dir: join(GAMES_DIR, 'chess'), playerCount: 2 },
@@ -50,7 +30,6 @@ function parseArgs(args) {
   return { out, games };
 }
 
-/** What to run for one argument: a catalogue game, or a game project directory at its smallest table. */
 function setupFor(arg) {
   const listed = CATALOGUE.find((entry) => entry.name === arg);
   if (listed) {
@@ -72,7 +51,6 @@ function setupFor(arg) {
   return { name: basename(dir), dir };
 }
 
-/** The checkout `dir` is in: its short commit and whether it has uncommitted changes, or nothing outside git. */
 export function checkout(dir) {
   const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe' }).trim();
   try {
@@ -83,9 +61,7 @@ export function checkout(dir) {
 }
 
 async function main() {
-  // Production mode, as in a worker child, where `isDevMode()` is false. The
-  // engine reads it when it loads, so it holds for the bundles loaded below; the
-  // bundles report what the engine saw, and the report refuses anything else.
+  // The engine reads NODE_ENV when it loads, so production mode is set before the bundles load.
   process.env.NODE_ENV = 'production';
   const { out, games } = parseArgs(process.argv.slice(2));
   const setups = (games.length > 0 ? games : CATALOGUE.map((entry) => entry.name)).map(setupFor);
@@ -138,8 +114,7 @@ async function main() {
   process.stdout.write(report);
 }
 
-// Run only as a script: scripts/bench-sim/run.mjs imports checkout from here.
-// argv[1] keeps a symlinked path (node_modules/boardsmith) while import.meta.url is the real one.
+// Only as a script; argv[1] keeps a symlinked path while import.meta.url is the real one.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     await main();

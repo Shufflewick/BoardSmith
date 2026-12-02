@@ -1,17 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests proving GameShell's announcer wiring:
- *  - parity: a custom-UI-style descendant and an AutoUI-style descendant
- *    mounted under the same provider both receive the same announcer and
- *    drive the same live-region ref.
- *  - live regions: the seat's announcer writes its own live regions and
- *    posts nothing to any window (#1466).
- *
- * Does NOT mount the real GameShell.vue — see GameShell.live-region.test.ts
- * for the rationale (extensive client/session mocking required). Instead this
- * mounts minimal inline components that exercise the same
- * createAnnouncer/ANNOUNCER_KEY/useAnnouncer wiring GameShell installs.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { ref, defineComponent, h, nextTick, provide } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -23,7 +10,6 @@ import {
   type UseAnnouncerReturn,
 } from '../composables/useAnnouncer.js';
 
-// A "custom-UI-style" descendant: directly calls useAnnouncer() from a leaf component.
 const CustomUiDescendant = defineComponent({
   setup() {
     const { announce } = useAnnouncer();
@@ -34,8 +20,6 @@ const CustomUiDescendant = defineComponent({
   },
 });
 
-// An "AutoUI-style" descendant: same inject path, different component identity,
-// proving parity is about the injection mechanism, not the component type.
 const AutoUiDescendant = defineComponent({
   setup() {
     const { announce } = useAnnouncer();

@@ -1,7 +1,3 @@
-/**
- * What the in-browser smoke walk reports once it has walked (#453). The walk itself runs in
- * Chromium under `boardsmith smoke`; its verdict is decided here, from what it saw.
- */
 import { describe, expect, it } from 'vitest';
 import { rulesErrorSentence } from '../engine/action/rules-error.js';
 import { PageFrozen, PageTimeOverrun } from './browser-smoke-clock.js';
@@ -63,7 +59,6 @@ function walk(overrides: Partial<SmokeWalk>): SmokeWalk {
   };
 }
 
-/** How a walk started actions in games whose bar started closed (#1827), by layout: the actions it started from the panel and from the board. */
 function closedBar(starts: Partial<Record<SmokeLayout, { panel?: string[]; board?: string[] }>>): SmokeWalk['closedBar'] {
   const at = (layout: SmokeLayout) => ({ panel: new Set(starts[layout]?.panel), board: new Set(starts[layout]?.board), tried: new Set<string>() });
   return { desktop: at('desktop'), phone: at('phone') };
@@ -285,7 +280,6 @@ describe('smokeWalkLimit: the hang guard on a whole walk (#1601)', () => {
 
 const REASON = 'Offered only after fifty quiet moves, which a walk from a fresh game never plays.';
 
-/** What a table walk that stalled at step 9 of the deal from "smoke" reports (#473). */
 const TABLE_STALL =
   'The game stalled at step 9 of the game dealt from seed "smoke": no seat was offered anything for 30s, and the game ' +
   'was not over, so the players at that table could never finish it. Run `boardsmith smoke` to watch where the game ' +
@@ -410,7 +404,6 @@ describe('smokeProblems', () => {
         'game, or a position play does not get to), name it in `unreachable` there with the reason. If the game no ' +
         'longer has it, remove it from `actions`.',
     ]);
-    // A walk already playing several seats is not told to add one.
     expect(smokeProblems(walk({ listed: ['trade'], seeds: [], seats: [1, 2], steps: 12 }))[0]).not.toMatch(/seats/);
   });
 
@@ -450,7 +443,6 @@ describe('smokeProblems', () => {
     });
 
     it('fails a declared action the panel offered enabled that the walk never took, as it fails an undeclared one', () => {
-      // An enabled button that does nothing when pressed is a dead action, not an unreachable one.
       const declared = walk({ listed: ['move', 'claim'], unreachable: { claim: REASON }, offered: new Set(['move', 'claim']), enabled: new Set(['move', 'claim']), taken: new Set(['move']), steps: 9 });
       expect(smokeProblems(declared)).toEqual(['The panel offered "claim", but the walk never took it in 9 steps. The errors above, if any, say why.']);
       expect(smokeProblems(declared)).toEqual(smokeProblems(walk({ ...declared, unreachable: {} })));
@@ -747,7 +739,6 @@ describe('readyToTake: an action whose input reads a value off the page now (#47
 });
 
 describe('#470: the values a spec gives the walk to type, in `inputs`', () => {
-  /** A page whose elements, by selector, read as `shown`. */
   const page = (shown: Record<string, string[]> = {}, otherSeats: number[] = []): SmokeInputView => ({
     texts: async (selector) => shown[selector] ?? [],
     otherSeats,
@@ -758,7 +749,6 @@ describe('#470: the values a spec gives the walk to type, in `inputs`', () => {
     expect(await inputFor({}, 'attack', 'target', 'text', page(), 0)).toBeUndefined();
     expect(await inputFor({ attack: { weapon: 'axe' } }, 'attack', 'target', 'text', page(), 0)).toBeUndefined();
     expect(await inputFor({ attack: { target: 'p2' } }, 'heal', 'target', 'text', page(), 0)).toBeUndefined();
-    // Only the spec's own keys: an action named like an object's built-in member gets nothing from it.
     expect(await inputFor({}, 'constructor', 'name', 'text', page(), 0)).toBeUndefined();
   });
 
@@ -792,12 +782,10 @@ describe('#470: the values a spec gives the walk to type, in `inputs`', () => {
     const inputs = { movePacks: { columns: [-1, 1, -2] } };
     expect(await inputFor(inputs, 'movePacks', 'columns', 'number', page(), 0)).toEqual({ value: '-1', values: ['-1', '1', '-2'] });
     expect(await inputFor(inputs, 'movePacks', 'columns', 'number', page(), 2)).toEqual({ value: '-2', values: ['-1', '1', '-2'] });
-    // Refusals of a longer list in another field of the action leave this one at its last value.
     expect(await inputFor(inputs, 'movePacks', 'columns', 'number', page(), 5)).toEqual({ value: '-2', values: ['-1', '1', '-2'] });
     expect(await inputFor({ dig: { spot: ['north', ' '] } }, 'dig', 'spot', 'text', page(), 1)).toEqual({
       problem: `\`inputs.dig.spot\` in ${SMOKE_SPEC_PATH} gives a blank value in its list, so the walk would type nothing there. Give the text a player types in that field.`,
     });
-    // A value that is no number fails the list before the walk types any of it.
     expect(await inputFor({ pledge: { coins: [3, 'seven'] } }, 'pledge', 'coins', 'number', page(), 0)).toEqual({
       problem: `\`inputs.pledge.coins\` in ${SMOKE_SPEC_PATH} gives "seven" for a number field. Give a number, such as 7.`,
     });
@@ -877,11 +865,9 @@ describe('#470: the values a spec gives the walk to type, in `inputs`', () => {
     expect(smokeProblems(opened)).toEqual([
       `\`inputs.wave.whim\` in ${SMOKE_SPEC_PATH} names a field the walk never met in "wave", whose fields it met are ` +
         '"whom". Name the field by the pick name its rules give it.',
-      // "greet" was taken in one press, so it has no fields at all (#926).
       `\`inputs.greet.whom\` in ${SMOKE_SPEC_PATH} names a field the walk never met in "greet", whose fields it met are ` +
         'none. Name the field by the pick name its rules give it.',
     ]);
-    // An action the walk gave up on before it reached any field says nothing about the names.
     const stopped = walk({ listed: ['wave'], taken: new Set(), inputs: { wave: { whim: 'p2' } }, fieldsMet: new Map([['wave', new Map()]]) });
     expect(smokeProblems(stopped).filter((p) => p.includes('never met'))).toEqual([]);
   });
@@ -934,7 +920,6 @@ describe('#470: the values a spec gives the walk to type, in `inputs`', () => {
 });
 
 describe('recordResolved: what a resolved action leaves the walk remembering (#466)', () => {
-  /** A deal's memory, with the attempts of the one seat it plays. */
   function memory(): ResolvedMemory & SeatAttempts {
     return {
       resolved: new Map(),
@@ -948,7 +933,6 @@ describe('recordResolved: what a resolved action leaves the walk remembering (#4
     };
   }
   const failed = (action: string, error: string) => ({ action, success: false, error });
-  /** The walk typed `value` in the number field `field` of `action`, a number it chose itself. */
   const typedANumber = (m: SeatAttempts, action: string, field: string, value: string) =>
     m.typed.set(action, [{ field, value, from: 'walk', kind: 'number' }]);
 
@@ -982,7 +966,6 @@ describe('recordResolved: what a resolved action leaves the walk remembering (#4
     expect(m.failed.size).toBe(0);
     expect(m.refused.get('kindle')).toBe(2);
     expect([...m.refusals]).toEqual(['A fire needs two logs.', 'A fire needs three logs.']);
-    // The typed number is spent either way, so the next attempt types the next one up.
     expect(m.typed.has('kindle')).toBe(false);
 
     typedANumber(m, 'kindle', 'logs', '3');
@@ -1018,7 +1001,6 @@ describe('recordResolved: what a resolved action leaves the walk remembering (#4
     }
     expect(w.errors).toEqual([]);
     expect(m.failed.size).toBe(0);
-    // The walk's next number starts from the field's least again (`numberToEnter` reads this count).
     expect(m.refused.get('bid')).toBeUndefined();
   });
 
@@ -1030,7 +1012,6 @@ describe('recordResolved: what a resolved action leaves the walk remembering (#4
     recordResolved([failed('greet', 'Nobody is called that.'), { action: 'wave', success: true }], w, m, m);
     expect(w.errors).toEqual([actionFailed('greet', 'Nobody is called that.', [nobody], 0)]);
     expect(m.typed.size).toBe(0);
-    // Resolved either way, so neither is waiting on an input any more; only the taken one moved the game on.
     expect(w.wanting.size).toBe(0);
     expect(m.moves).toBe(1);
   });
@@ -1116,7 +1097,6 @@ describe('recordResolved: what a resolved action leaves the walk remembering (#4
     expect(tries({ aim: { x: [1, 2], y: [1, 2, 3, 4] } }, [fromList('x', ['1', '2']), fromList('y', ['1', '2', '3', '4'])])).toBe(4);
     expect(tries({ aim: { x: [1, 2] } }, [fromList('x', ['1', '2']), walkNumber])).toBe(3);
     expect(tries({ aim: { x: [1, 2, 3, 4, 5] } }, [fromList('x', ['1', '2', '3', '4', '5']), walkNumber])).toBe(5);
-    // #1682: a function's list counts as many tries as the list it returned when the walk typed from it.
     expect(tries({ aim: { x: () => [1, 2, 3, 4] } }, [fromList('x', ['1', '2', '3', '4'])])).toBe(4);
   });
 
@@ -1127,12 +1107,10 @@ describe('recordResolved: what a resolved action leaves the walk remembering (#4
     m.typed.set('movePacks', [{ field: 'columns', value: '-1', from: 'inputs', values: round1, kind: 'number' }]);
     recordResolved([failed('movePacks', 'A pack would leave its deployment area.')], w, m, m);
     expect(m.refused.get('movePacks')).toBe(1);
-    // The same list again: the walk types its next value.
     expect(typedFrom({ value: '1', values: round1 }, m, 'movePacks', 'columns', 'number')).toEqual({
       field: 'columns', value: '1', from: 'inputs', values: round1, kind: 'number',
     });
     expect(m.refused.get('movePacks')).toBe(1);
-    // Another list, read from a later round: none of it was refused, so the walk types its first value.
     expect(typedFrom({ value: '2', values: ['-2', '2'] }, m, 'movePacks', 'columns', 'number')).toEqual({
       field: 'columns', value: '-2', from: 'inputs', values: ['-2', '2'], kind: 'number',
     });

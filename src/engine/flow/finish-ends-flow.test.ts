@@ -1,17 +1,3 @@
-/**
- * A finished game is a complete flow, whatever loop it is in (#492).
- *
- * `isComplete` comes from the flow and `winners` from the game, and only
- * two loop builders (since removed) used to stop on `game.isFinished()`. A game
- * that called `this.finish([p])` from inside an
- * `eachPlayer`, `loop`, `sequence` or `repeat` therefore kept waiting on the
- * next action step: every host reported `isComplete: false` beside a winner,
- * and players could keep acting in a game that was over.
- *
- * The flow engine is the one place that decides completion, so these drive the
- * real `GameRunner` over every construct that can hold an action step, ending
- * the game both ways it can be ended.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -32,7 +18,6 @@ import {
 import { GameRunner } from '../../runtime/runner.js';
 
 class EndingGame extends Game<EndingGame, Player> {
-  /** Every node and action that ran, in order, so a test can see what ran after the end. */
   ran: string[] = [];
 
   constructor(options: GameOptions) {
@@ -41,13 +26,11 @@ class EndingGame extends Game<EndingGame, Player> {
       Action.create<EndingGame>('pass').prompt('Pass').execute((_a, ctx) => {
         (ctx.game as EndingGame).ran.push(`pass:${ctx.player.seat}`);
       }),
-      // Ends the game the way an action's own rules do: `this.finish([...])`.
       Action.create<EndingGame>('win').prompt('Win').execute((_a, ctx) => {
         const game = ctx.game as EndingGame;
         game.ran.push(`win:${ctx.player.seat}`);
         game.finish([ctx.player]);
       }),
-      // Ends the game and still asks for a follow-up, which must not be offered.
       Action.create<EndingGame>('winThenPass').prompt('Win, then pass').execute((_a, ctx) => {
         const game = ctx.game as EndingGame;
         game.ran.push(`winThenPass:${ctx.player.seat}`);
@@ -71,7 +54,6 @@ function start(root: FlowNode<EndingGame>, playerCount = 3): GameRunner<EndingGa
   return runner;
 }
 
-/** The game is over everywhere a host reads it: complete, nobody prompted, winners set. */
 function expectOver(runner: GameRunner<EndingGame>, winners: number[]): void {
   const state = runner.getFlowState()!;
   expect(runner.isComplete()).toBe(true);
@@ -82,7 +64,6 @@ function expectOver(runner: GameRunner<EndingGame>, winners: number[]): void {
   expect(state.awaitingPlayers).toBeUndefined();
   expect(state.followUps).toBeUndefined();
   expect(runner.getWinners().map((p) => p.seat)).toEqual(winners);
-  // The snapshot every host stores and the view every seat receives agree.
   expect(runner.getSnapshot().flowState?.complete).toBe(true);
   for (const seat of [1, 2]) {
     const view = runner.getPlayerView(seat);
@@ -91,7 +72,6 @@ function expectOver(runner: GameRunner<EndingGame>, winners: number[]): void {
   }
 }
 
-/** No seat can act once the game is over. */
 function expectNoFurtherActions(runner: GameRunner<EndingGame>): void {
   const before = [...runner.game.ran];
   for (const seat of [1, 2, 3]) {
@@ -102,7 +82,6 @@ function expectNoFurtherActions(runner: GameRunner<EndingGame>): void {
 
 const step = () => actionStep<EndingGame>({ actions: ACTIONS, turnScope: 'restart' });
 
-/** Every construct that can hold the action step the game ends in. */
 const constructs: Array<[string, () => FlowNode<EndingGame>]> = [
   ['eachPlayer', () => eachPlayer({ do: step() })],
   ['loop', () => loop({ maxIterations: 50, do: eachPlayer({ do: step() }) })],
@@ -207,7 +186,6 @@ describe('a game finished by a flow node rather than an action', () => {
   });
 });
 
-/** The same game with its flow fixed in the constructor, as a restore rebuilds it. */
 class EachPlayerEndingGame extends EndingGame {
   constructor(options: GameOptions) {
     super(options);

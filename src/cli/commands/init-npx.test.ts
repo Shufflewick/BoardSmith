@@ -1,8 +1,3 @@
-/**
- * `boardsmith init` run from npm's `_npx` cache (#1007). Init links the game to
- * the BoardSmith that ran it (#849), and npm clears that cache, so the game
- * would lose its engine. Init refuses instead, before writing anything.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';

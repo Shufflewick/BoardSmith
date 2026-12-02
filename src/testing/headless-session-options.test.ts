@@ -1,9 +1,3 @@
-/**
- * `createHeadlessSession` starts a game with every option the project's
- * boardsmith.json declares (#701), as `createTestGame` does and from the same
- * file: a game's tests import its gameDefinition from source, which carries no
- * declarations, so the session reads them from the project.
- */
 import { afterEach, describe, it, expect } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';

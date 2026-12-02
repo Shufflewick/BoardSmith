@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE DECKS TAB (#157).
- *
- * These moved here whole from `DebugPanel.characterization.test.ts` when the tab
- * became its own component: the concern moved, so its tests moved with it, and
- * they now mount the ~200 lines they are about instead of the 3000-line panel.
- *
- * The tab reaches the host through the same injected bridge the panel uses, so
- * the mount below provides `platformRequest` exactly as the panel's tests do.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -45,10 +35,8 @@ interface Vm {
   [key: string]: any;
 }
 
-/** The host's answer to every op: the unfiltered table for `debug:deck-view` and `debug:deck-view-at`, plain success otherwise. */
 const answersWith = (table: unknown): Op => async (op) => (op.startsWith('debug:deck-view') ? { success: true, view: table } : { success: true });
 
-/** The seat's view of VIEW's deck when its cards are face down: stand-ins, not cards. */
 const SEAT_VIEW = {
   id: 1,
   className: 'Board',
@@ -68,7 +56,6 @@ async function mountDecks(handler?: Op, props: { view?: unknown; historyIndex?: 
   return { wrapper, platformRequest, vm: wrapper.vm as unknown as Vm };
 }
 
-/** Every call the tab made for one op. */
 function callsFor(platformRequest: ReturnType<typeof vi.fn>, op: string) {
   return platformRequest.mock.calls.filter((c) => c[0] === op);
 }
@@ -296,8 +283,6 @@ describe('DecksTab search and copy', () => {
     await flushPromises();
     const vm = wrapper.vm as unknown as Vm;
 
-    // The deck goes to the clipboard with its cards flattened in, so what is
-    // pasted is the deck AND its contents rather than a deck full of refs.
     await vm.copyDeckToClipboard(vm.discoveredDecks[0]);
     const written = copied.at(-1) as { id: number; cards: Array<{ id: number }> };
     expect(written.id).toBe(2);

@@ -1,14 +1,3 @@
-/**
- * THE HOST'S DEADLINE, MEASURED ON THE HOST'S CLOCK (#301).
- *
- * A phone's clock is wrong by whatever it is wrong by, so a countdown drawn
- * from `deadlineAt - Date.now()` is wrong by the same amount. The host sends
- * `serverNow` beside `deadlineAt`, and the parent page stamps `receivedAt` when
- * the frame came off its socket; the difference is the offset between the two
- * clocks. The parent re-posts the SAME frame on iframe load and on
- * `request-state`, so the offset has to come from the frame's own stamps and
- * never from when the iframe happened to read it.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { effectScope, nextTick, ref } from 'vue';
 import {
@@ -37,15 +26,12 @@ function track(frame: TurnDeadlineFrame | null) {
 
 describe('useTurnDeadline', () => {
   it('measures the remaining time on the host clock when the host runs 10 s ahead of the page', () => {
-    // The host's clock read PAGE_T0 + 10 s at the moment the page's read PAGE_T0.
     const { deadline, scope } = track({
       deadlineAt: PAGE_T0 + 40_000,
       serverNow: PAGE_T0 + 10_000,
       receivedAt: PAGE_T0,
     });
 
-    // Host now is PAGE_T0 + 10 s, so 30 s are left -- not the 40 s the page's
-    // own clock would claim.
     expect(deadline.value).toEqual({ deadlineAt: PAGE_T0 + 40_000, remainingMs: 30_000, watchEndsAt: null, watchRemainingMs: 0 });
 
     vi.advanceTimersByTime(5_000);
@@ -63,7 +49,6 @@ describe('useTurnDeadline', () => {
     vi.advanceTimersByTime(20_000);
     const beforeRepost = deadline.value?.remainingMs;
 
-    // The iframe reloads and the parent re-posts its cached frame, stamps and all.
     source.value = { ...original };
     expect(deadline.value?.remainingMs).toBe(beforeRepost);
     expect(deadline.value?.remainingMs).toBe(10_000);

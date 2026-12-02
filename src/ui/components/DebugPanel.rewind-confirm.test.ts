@@ -1,27 +1,4 @@
 // @vitest-environment jsdom
-/**
- * "Rewind Here" must confirm through an IN-PANEL dialog, never `window.confirm`.
- *
- * Bug: the rewind control called `window.confirm`. A native modal dialog is the
- * wrong tool inside this shell for three independent reasons, and each one broke
- * the control in a different way:
- *
- *  1. It BLOCKS the renderer. The game holds a live WebSocket and renders
- *     continuously; while the dialog is up the whole tab is frozen — including
- *     the debug panel that raised it. Reproduced: clicking "Rewind Here" in
- *     `boardsmith dev` wedged the page until the dialog was dismissed by hand.
- *  2. The game runs INSIDE AN IFRAME, and Chrome blocks modal
- *     dialogs from cross-origin iframes outright — `confirm()` returns false
- *     without showing anything, so the button silently did nothing at all.
- *  3. Chrome's "prevent this page from creating additional dialogs" box makes
- *     every later `confirm()` return false, permanently disabling the control.
- *
- * This file guards the fix at both levels: the behaviour (confirm before the
- * request, cancel sends nothing) and the mechanism (no native dialog API is
- * reachable from the UI at all). `restartConfirming` in this same component was
- * already doing in-panel confirmation for the other destructive debug action —
- * rewind was the odd one out.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -64,7 +41,6 @@ function mountPanel() {
   return { wrapper, platformRequest };
 }
 
-/** Open the History tab, load actions, and select one so "Rewind Here" renders. */
 async function openRewindableHistory(wrapper: ReturnType<typeof mountPanel>['wrapper']) {
   const vm = wrapper.vm as unknown as {
     activeTab: string;
@@ -92,8 +68,7 @@ describe('DebugPanel rewind confirmation', () => {
   let native: { confirm: unknown; alert: unknown; prompt: unknown };
 
   beforeEach(() => {
-    // Fail LOUD if the component reaches for a native dialog: a stub returning
-    // `true` would let the old code path pass this whole file silently.
+    // Throw rather than stub: a stub returning true would let the old native-dialog path pass silently.
     native = { confirm: window.confirm, alert: window.alert, prompt: window.prompt };
     window.confirm = () => { throw new Error('window.confirm must never be called from the UI'); };
     window.alert = () => { throw new Error('window.alert must never be called from the UI'); };
@@ -116,7 +91,6 @@ describe('DebugPanel rewind confirmation', () => {
 
     expect(wrapper.find('.debug-dialog-overlay').exists()).toBe(true);
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
-    // The rewind is irreversible — nothing may reach the host on the first click.
     expect(platformRequest.mock.calls.some(([op]) => op === 'debug:rewind')).toBe(false);
 
     wrapper.unmount();
@@ -127,7 +101,6 @@ describe('DebugPanel rewind confirmation', () => {
     await openRewindableHistory(wrapper);
     await rewindButton(wrapper)!.trigger('click');
 
-    // 3 recorded actions, rewinding to index 1 → 2 discarded.
     expect(wrapper.find('.debug-dialog-body').text()).toContain('2 action');
 
     wrapper.unmount();
@@ -144,7 +117,6 @@ describe('DebugPanel rewind confirmation', () => {
     const call = platformRequest.mock.calls.find(([op]) => op === 'debug:rewind');
     expect(call).toBeDefined();
     expect((call as unknown as [string, { actionIndex: number }])[1]).toEqual({ actionIndex: 1 });
-    // Dialog closes once the request is on its way.
     expect(wrapper.find('.debug-dialog-overlay').exists()).toBe(false);
 
     wrapper.unmount();
@@ -167,9 +139,7 @@ describe('DebugPanel rewind confirmation', () => {
 });
 
 describe('no native modal dialogs anywhere in the UI', () => {
-  // The mechanism guard. Any `window.confirm/alert/prompt` in a shipped UI file
-  // freezes the renderer, and silently returns false inside the platform iframe
-  // — so the control it guards does nothing, with no error to explain it.
+  // A native dialog freezes the renderer and silently returns false inside the platform iframe.
   const UI_DIR = path.join(HERE, '..');
 
   function sourceFiles(dir: string, acc: string[] = []): string[] {

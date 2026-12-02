@@ -1,21 +1,3 @@
-/**
- * The worked-example contracts and the commands their returns go to, held together (#319).
- *
- * `verify/extract-example.md` and `verify/translate-example.md` each document an example of
- * what their subagent returns. This suite takes those documented examples straight out of the
- * two markdown files and feeds them, unchanged, through the whole pipeline the build and verify
- * skills describe:
- *
- *   extractor return -> verify-example-translate -> translator returns (filed under the
- *   exampleId each was dispatched for) -> verify-example-record -> verify-example-emit ->
- *   verify-example-run
- *
- * Before #319 the extractor was told to return `{ "examples": [...] }` while both commands
- * demanded a bare array, and the translator was told to return `{ testCode, imports,
- * verdictHint }` while the record command demanded verdict records nobody produced. Each side
- * was tested against its own idea of the shape. A contract whose example stops matching what
- * the commands accept now fails here.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
@@ -34,7 +16,6 @@ import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.j
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
 
-/** The slice both contracts' examples are written against. */
 const SLICE_PATH = 'rulebook/02-guards.md';
 const SLICE_TEXT = [
   'p.2, Punch Examples:',
@@ -48,7 +29,6 @@ const SLICE_TEXT = [
   '',
 ].join('\n');
 
-/** The game code the translator's documented example imports and exercises. */
 const GUARDS_SOURCE = [
   "export type GuardState = 'READY' | 'EXHAUSTED';",
   '',
@@ -60,11 +40,6 @@ const GUARDS_SOURCE = [
   '',
 ].join('\n');
 
-/**
- * Every fenced block of `language` inside the `## <heading>` section of a contract, in order.
- * Throws when the section or its blocks are missing, so deleting the documented example fails
- * this suite rather than quietly skipping it.
- */
 function fencedBlocks(contract: string, heading: string, language: string): string[] {
   const text = skillMarkdown(`bs/verify/${contract}`);
   const start = text.indexOf(`\n## ${heading}\n`);
@@ -99,8 +74,7 @@ describe('the worked-example contracts feed the commands they go to (#319)', () 
     await fs.writeFile(join(project, 'tsconfig.json'), generateTsConfig());
     await fs.writeFile(join(project, 'src', 'rules', 'guards.ts'), GUARDS_SOURCE);
     await fs.writeFile(join(project, 'src', 'rules', 'index.ts'), "export * from './guards.js';\n");
-    // The live-symlink layout every BoardSmithGames project uses, so the emitted test resolves
-    // 'vitest' exactly as a generated game does.
+    // The live-symlink layout games use, so the emitted test resolves vitest as a generated game does.
     await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
   });
 
@@ -125,8 +99,6 @@ describe('the worked-example contracts feed the commands they go to (#319)', () 
     ]);
     expect(translate.notTranslated.map((n) => n.lineNumber)).toEqual([7]);
 
-    // The skills file each translator return, unchanged, under the exampleId its payload
-    // was dispatched with. The contract's returns are documented in payload order.
     const translatorReturns = fencedBlocks('translate-example.md', 'Example', 'json');
     expect(translatorReturns).toHaveLength(translate.payloads.length);
     const translations: Record<string, unknown> = {};

@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The game context is typed, and says so when it is missing (#39).
- *
- * GameShell used to publish twelve values under bare string keys while the
- * library's own composables used typed InjectionKey symbols. Every consumer had
- * to cast — the shell's own overlays did — and a game author who typed
- * `inject('gameview')` got `undefined` with no error and no type help.
- */
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h, ref, computed, provide } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -42,7 +34,6 @@ function fakeContext(): GameContext {
   };
 }
 
-/** A shell stand-in that publishes what `provisions` builds, then renders its slot. */
 function providerOf(provisions: () => ReturnType<typeof gameContextProvisions>) {
   return defineComponent({
     setup(_, { slots }) {
@@ -52,10 +43,8 @@ function providerOf(provisions: () => ReturnType<typeof gameContextProvisions>) 
   });
 }
 
-/** A table's shell stand-in: the whole context. */
 const Provider = providerOf(() => gameContextProvisions(fakeContext()));
 
-/** What `useGameContext()` hands a component mounted inside the Provider. */
 function contextInsideProvider(): GameContext {
   let seen: GameContext | undefined;
   const Child = defineComponent({
@@ -80,8 +69,6 @@ describe('useGameContext inside a shell', () => {
   });
 
   it('publishes every key the context type declares — none can be forgotten', () => {
-    // gameContextProvisions derives its key list from GAME_CONTEXT_KEYS, so a new
-    // field cannot be added to the context without also being published.
     const seen = contextInsideProvider();
 
     for (const key of Object.keys(GAME_CONTEXT_KEYS)) {
@@ -90,7 +77,6 @@ describe('useGameContext inside a shell', () => {
   });
 });
 
-/** A component that reads the whole context, as a table's board does. */
 const ReadsTheContext = defineComponent({
   setup() {
     useGameContext();
@@ -115,7 +101,6 @@ describe('useGameContext outside a shell', () => {
 });
 
 describe("useGameContext inside a world's shell (#453)", () => {
-  /** What a world's shell publishes: the shared half, and none of a table's own keys. */
   const WorldProvider = providerOf(() => playContextProvisions(fakeContext()));
 
   it('says the component is in a world, which has no table context, and what to read instead', () => {
@@ -125,7 +110,6 @@ describe("useGameContext inside a world's shell (#453)", () => {
   });
 });
 
-/** Mount `read` as a child of `parent` (or alone) and hand back what its setup returned. */
 function readInside<T>(read: () => T, parent?: ReturnType<typeof providerOf>): T {
   let seen = { ran: false, value: undefined as T };
   const Child = defineComponent({

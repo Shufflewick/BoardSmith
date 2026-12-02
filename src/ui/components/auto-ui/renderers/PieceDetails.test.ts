@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A piece AutoUI draws in a row with room for it (a space, a top-level row)
- * names itself in full and lists the game's own attributes beside its token,
- * so a player sees the state their actions change without hovering or tapping
- * anything (#1628). A piece in a hand fan, a deck stack or a board cell keeps
- * its bare token, which is all those layouts have room for.
- */
 import { describe, it, expect } from 'vitest';
 import { computed } from 'vue';
 import { mount } from '@vue/test-utils';

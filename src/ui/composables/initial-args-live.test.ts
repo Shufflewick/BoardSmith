@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The args a seat sends reach the server as picks (#658): a held follow-up's
- * pre-filled args are the engine's, and an arg no pick declares is never sent.
- * Driven on a live table, wired as GameShell wires it.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { _clearShownWarnings } from '../../utils/dev.js';
 import type { VueWrapper } from '@vue/test-utils';
@@ -31,10 +26,6 @@ class PayGame extends Game<PayGame, Player> {
 class Checker extends Piece<HopGame> {}
 class Board extends Space<HopGame> {}
 
-/**
- * Checkers' multi-jump in small: a follow-up pre-fills the piece and carries a
- * `hops` count no pick declares; the seat picks where it lands.
- */
 class HopGame extends Game<HopGame, Player> {
   landed: string[] = [];
 
@@ -70,8 +61,7 @@ afterEach(() => {
 });
 
 describe('a seat sends only picks (#658)', () => {
-  // The server refuses a key no pick declares (#662), so the controller sends
-  // the follow-up's picks only, and the engine binds `hops` itself.
+  // The server refuses a key no pick declares (#662), so only the follow-up's picks are sent.
   it("takes a follow-up's pre-filled args from the engine and the seat's next pick through the step", async () => {
     const { session, wiring } = await mountLiveSeat(HopGame, 'initial-args-follow-up', mounted, { withPickStep: true });
     const { controller } = wiring;

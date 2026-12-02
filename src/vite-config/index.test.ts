@@ -12,7 +12,6 @@ import { commitAll, git, initRepo } from '../cli/lib/verify-result.test-helper.j
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** A game whose vite.config.ts uses a packed boardsmith: a real directory under node_modules, not a symlink to a checkout. */
 function packedGame(prefix: string, within = ''): string {
   const tree = tempTree(prefix);
   const game = join(tree, within);
@@ -26,10 +25,6 @@ function packedGame(prefix: string, within = ''): string {
   return game;
 }
 
-/**
- * #528: a game's vite and vitest config is shipped by BoardSmith, so a change to what a test run
- * leaves out reaches every game with the package, not by a copy in each game.
- */
 describe('defineGameViteConfig', () => {
   it('gives a game the Vue plugin and one Vue runtime', () => {
     const config = defineGameViteConfig();
@@ -42,7 +37,6 @@ describe('defineGameViteConfig', () => {
   });
 
   it("anchors the rerun triggers at the project root, not a test root inside it (#1307)", () => {
-    // boardsmith.json, package.json and vite.config.ts sit at the project root, whatever folder the tests run from.
     const plugin = defineGameViteConfig().plugins?.flat().find((p) => p && typeof p === 'object' && 'name' in p && p.name === 'boardsmith:rerun-triggers') as unknown as { config: (c: object) => { test: { forceRerunTriggers: string[] } } };
     const { test } = plugin.config({ root: '/p/game', test: { root: '/p/game/tests' } });
     expect(test.forceRerunTriggers).toEqual([...configDefaults.forceRerunTriggers, '{vitest,vite}.config.*', 'boardsmith.json'].map((t) => `/p/game/${t}`));
@@ -62,7 +56,6 @@ describe('defineGameViteConfig', () => {
   });
 
   it('loads from a packed boardsmith under node_modules, where Node strips no TypeScript', () => {
-    // A vendored or published boardsmith is a real directory under node_modules, not a symlink to a checkout.
     const game = packedGame('bs-vite-config-packed-');
     for (const file of ['tests/a.test.ts', '.worktrees/x/tests/a.test.ts', '.boardsmith/worktrees/y/tests/a.test.ts']) {
       mkdirSync(dirname(join(game, file)), { recursive: true });
@@ -75,7 +68,6 @@ describe('defineGameViteConfig', () => {
     expect(listed.status).toBe(0);
   }, 60_000);
 
-  /** A packed game holding `files`, each a passing test unless given its own text. */
   function packedGameWith(prefix: string, files: Record<string, string>): string {
     const game = packedGame(prefix);
     for (const [file, text] of Object.entries(files)) {
@@ -91,7 +83,7 @@ describe('defineGameViteConfig', () => {
     [[], ['tests/a.test.ts', 'tests/e.spec.js']],
     [['--mode', 'sims'], ['tests/b.sim.test.ts', 'tests/c.sim.spec.ts', 'tests/d.sim.test.js']],
   ])('leaves the sims out of a run, and runs only them in vitest %j (#1494)', (args, expected) => {
-    // `boardsmith test --sims` is `vitest run --mode sims`; every other run (verify, mutation, agent-policy's --changed and slices) is plain.
+    // `boardsmith test --sims` is `vitest run --mode sims`; every other run (verify, slices, --changed) is plain.
     const files = ['tests/a.test.ts', 'tests/b.sim.test.ts', 'tests/c.sim.spec.ts', 'tests/d.sim.test.js', 'tests/e.spec.js'];
     const game = packedGameWith('bs-vite-config-classes-', Object.fromEntries(files.map((file) => [file, PASSING])));
 
@@ -127,7 +119,6 @@ describe('defineGameViteConfig', () => {
     expect(run.status).not.toBe(0);
   }, 60_000);
 
-  /** What the test-classes plugin makes of `code` at `id`, in a project at /p/game: undefined, or the refusal. */
   function refusal(code: string, id: string): string | undefined {
     const plugin = testClasses() as unknown as { configResolved: (c: object) => void; transform: (code: string, id: string) => unknown };
     plugin.configResolved({ root: '/p/game' });
@@ -160,7 +151,6 @@ describe('defineGameViteConfig', () => {
     expect(refusal(code, id)).toBeUndefined();
   });
 
-  /** `vitest run --changed HEAD` in a packed game at `within` whose only uncommitted change is `changed`. */
   function changedRun(within: string, changed: string) {
     const game = packedGame('bs-vite-config-rerun-', within);
     writeFileSync(join(game, 'boardsmith.json'), '{ "name": "g" }\n');
@@ -183,8 +173,7 @@ describe('defineGameViteConfig', () => {
     ['', 'vite.config.ts'],
     ['.worktrees/t', 'vite.config.ts'],
   ])('runs every test under --changed when only its own config changed, in a game at "%s": %s (#1211, #1307)', (within, changed) => {
-    // No test imports boardsmith.json or vite.config.ts, yet TestGame and the headless session read their options from one and vitest runs on the other (#1420).
-    // A thread or chunk worktree puts the game under a dot folder, where verify runs.
+    // No test imports boardsmith.json or vite.config.ts, yet tests read their options from them (#1420).
     const run = changedRun(within, changed);
 
     expect(`${run.stdout}${run.stderr}`).toContain('tests/a.test.ts');
@@ -194,7 +183,6 @@ describe('defineGameViteConfig', () => {
   it.each(['sub/boardsmith.json', '.worktrees/x/boardsmith.json', '.boardsmith/worktrees/y/boardsmith.json'])(
     'runs no test under --changed when only a boardsmith.json other than its own changed: %s (#1307)',
     (changed) => {
-      // A nested checkout or another folder's file is not the options this game's tests read.
       const run = changedRun('', changed);
 
       expect(`${run.stdout}${run.stderr}`).not.toContain('tests/a.test.ts');

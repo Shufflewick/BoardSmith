@@ -1,7 +1,3 @@
-/**
- * Every refusal from execute() reaches lastError and errorTick, so the shell
- * toasts it even when a custom UI button ignores the returned result (#1342).
- */
 import { describe, it, expect, vi } from 'vitest';
 import { ref } from 'vue';
 import { useActionController, type ControllerActionResult } from './useActionController.js';

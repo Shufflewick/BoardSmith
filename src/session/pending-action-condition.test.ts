@@ -1,23 +1,3 @@
-/**
- * A multi-step action whose condition another seat has taken away is refused
- * (#493).
- *
- * Hosts hide an action whose `condition` fails, and a whole submission is
- * refused when it fails, but the pick-by-pick path used to check the condition
- * nowhere. In a simultaneous step seat 1 could start a two-pick action, seat 2
- * could then take its condition away, and seat 1 could still complete it.
- *
- * The rule (GameRunner.refusalToPick): before each step of a pending action the
- * condition is evaluated against the game as it stands. At the first step it
- * must hold. At a later step the action is refused only when the condition
- * held right after the seat's own previous pick and does not hold now, and a
- * held follow-up is never gated by its condition.
- *
- * Each case is driven through all three pending-action paths: the pick-by-pick
- * PendingActionManager on a runner, the live session host (`SnapshotSessionHost`,
- * which holds each seat's pending state between ops), and the stateless
- * `selectionStep` op.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -37,11 +17,8 @@ import { succeeded } from './op-result.test-helper.js';
 import { ErrorCode } from './types.js';
 
 class QuarryGame extends Game<QuarryGame, Player> {
-  /** Whether the one shared stone is still in the quarry. */
   stoneInQuarry = true;
-  /** Each seat's energy, by seat (index 0 unused). */
   energy = [0, 1, 1, 1];
-  /** Every action body that actually ran, as `name:seat`. */
   ran: string[] = [];
 
   constructor(options: GameOptions) {
@@ -73,7 +50,6 @@ class QuarryGame extends Game<QuarryGame, Player> {
       Action.create<QuarryGame>('rest').prompt('Rest').execute((_a, ctx) => {
         ctx.game.ran.push(`rest:${ctx.player.seat}`);
       }),
-      // Only seat 1 digs here.
       Action.create<QuarryGame>('dig')
         .prompt('Dig')
         .condition({ 'you have energy left': (ctx) => ctx.game.energy[ctx.player.seat] > 0 })
@@ -86,8 +62,7 @@ class QuarryGame extends Game<QuarryGame, Player> {
         success: true,
         followUp: { action: 'loot' },
       })),
-      // Never offered by the step and its condition never holds: only a
-      // follow-up reaches it, and a follow-up is offered by the chain.
+      // Its condition never holds: only a follow-up reaches it.
       Action.create<QuarryGame>('loot')
         .prompt('Loot')
         .condition({ 'only through scouting': () => false })
@@ -121,7 +96,6 @@ function runner(): GameRunner<QuarryGame> {
   return r;
 }
 
-/** A started live-host table, with the moves these cases make. */
 async function session() {
   const table = createHeadlessSession(gameDef, {
     playerCount: 3,
@@ -201,7 +175,6 @@ describe('PendingActionManager on a runner, pick by pick', () => {
     expect(r.performAction('scout', 1, {}).success).toBe(true);
     picks.startPendingAction('loot', 2);
 
-    // Its condition is checked for every seat but the one holding the follow-up, and names why (#1551).
     expect(await picks.processSelectionStep(2, 'where', 'north')).toEqual({
       success: false,
       error: "'loot' is not available to you right now: 'only through scouting' does not hold.",
@@ -266,7 +239,6 @@ describe('stateless selectionStep op', () => {
     }));
   }
 
-  /** Seat 1's pick, on the game `after` left, continuing the pending state `pending` holds. */
   function pick(
     after: StateEnvelope,
     pending: { pendingState: Record<string, unknown> | null } | null,
@@ -294,8 +266,6 @@ describe('stateless selectionStep op', () => {
     const taken = await act(first, 'take', 2);
     expect(await pick(taken, first, 'build', 'what', 'wall')).toMatchObject({ success: false, error: STONE_GONE });
 
-    // The refused step changed nothing, so the seat continues from the pending
-    // state it held before it.
     const returned = await act(taken, 'return', 3);
     const step = await pick(returned, first, 'build', 'what', 'wall');
 
@@ -335,11 +305,6 @@ describe('stateless selectionStep op', () => {
   });
 });
 
-/**
- * Seat 2 is offered the two-pick `build`, and `rest` once it has rested
- * nowhere else. Seat 1's `take` ends `build`'s condition, and `close` takes
- * `build` off the step's list while its condition still holds.
- */
 class OnlyBuildGame extends Game<OnlyBuildGame, Player> {
   stoneInQuarry = true;
   buildListed = true;

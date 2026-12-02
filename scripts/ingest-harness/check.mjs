@@ -1,32 +1,7 @@
-/**
- * scripts/ingest-harness/check.mjs
- *
- * Produced-artifact checker for the `/bs-ingest-rules` pipeline (Phase 170).
- *
- * Background: the 2026-07-27 proof run (see
- * .planning/phases/170-ingest-contract-upgrade/170-PROOF-RUN.md) failed 7 of 9 real-run
- * checks while every contract test for the same requirements stayed green. A contract test
- * proves an instruction exists in skill text; it cannot prove an agent received or followed
- * it. This module is the deterministic half of the fix: a pure filesystem + string function
- * that inspects a project directory an ingest run actually produced and reports, per named
- * check, whether the INGEST-01/02/03/04 contract landed in the artifacts themselves.
- *
- * It automates gate items (a)-(f), (h), (i) of 170-03-PLAN.md's Task 2 human checklist. Item
- * (g) — "~/BoardSmithGames/seven unmodified" — concerns an external git repository, not a
- * produced artifact, and deliberately belongs to the live-agent driver (Plan 06), not here.
- *
- * No dependencies beyond node builtins: this checker must never itself become a thing that
- * needs verifying.
- */
-
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-/**
- * Ordered list of check ids. Frozen so downstream consumers (Plan 06's driver, Plan 08's
- * additions) order their output from one source of truth instead of restating this list.
- */
 export const CHECK_IDS = Object.freeze([
   'archive-exists',
   'archive-hash',
@@ -53,27 +28,7 @@ const CHECK_META = Object.freeze({
   'derived-purity': { letter: 'i', label: 'No Derived (p. line is pure presentation description' },
 });
 
-// Case-insensitive presentation-description lexicon for the derived-purity heuristic (i).
-// This is deliberately a HEURISTIC, not a parser. Its job is to flag candidates; the Plan 10
-// human gate adjudicates. It is calibrated against the two real misfilings the 2026-07-27
-// proof run produced (02-solo-variant.md and 01-components-and-credits.md), both of which
-// still trip it — see 170-PROOF-RUN.md item (i).
-//
-// REFERENTIAL TERMS ARE DELIBERATELY EXCLUDED — 'depicted', 'illustration', 'shown', 'image'.
-// They were in the original list and produced three false positives on a real run:
-//
-//   "Derived (p.1): Sets match on number only — the depicted Set example mixes two green
-//    cards with one purple card, so color is not required to match within a Set."
-//
-// That line is correctly filed. It affects legality, and it references the diagram because
-// it INFERS A RULE FROM the diagram — which is precisely the contract's own canonical
-// Derived example ("a per-player starting-hand card count inferred from a setup diagram").
-// A rule derived from a diagram must be able to mention the diagram. Flagging referential
-// vocabulary penalizes the exact behavior INGEST-02 asks for, and a check that fires on
-// correct work gets waived, taking its true positives with it.
-//
-// What remains are terms describing how the page LOOKS, which cannot carry a rule: no
-// statement about legality, scoring, or sequencing needs to say 'sans-serif' or 'full-bleed'.
+// A heuristic; referential terms (depicted, image, shown) are left out: a rule inferred from a diagram names it.
 const PRESENTATION_LEXICON = [
   'sans-serif',
   'serif',
@@ -88,8 +43,6 @@ const PRESENTATION_LEXICON = [
   'art style',
   'rotated',
   'bold white',
-  // See the matching block in src/cli/commands/ingest-archive.ts for why these were added on
-  // 2026-07-28 and why 'numeral', 'pip', and 'card face' were deliberately left out.
   'card art',
   'color field',
   'colour field',
@@ -120,14 +73,7 @@ function sha256File(filePath) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-/**
- * "Slice files" are defined once, here, and used everywhere below: every
- * {projectDir}/rulebook/*.md file EXCEPT INDEX.md (which is the index, not a slice) and
- * 00-visual-survey.md (which is by design entirely presentation description — if it were
- * counted as a slice, `visual-lines` would become trivially passable off survey content
- * alone and `derived-purity` would become trivially failable off survey content alone;
- * excluding it is what makes both checks meaningful against real transcription slices).
- */
+// 00-visual-survey.md is all presentation, so counting it as a slice would make two checks meaningless.
 function getSliceFiles(dir) {
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return [];
   return readdirSync(dir)
@@ -216,7 +162,6 @@ function checkHeaderBlock(indexText, hasSourceDir) {
     }
   }
 
-  // Order check only meaningful if all four are present.
   if (failures.length === 0) {
     const indices = labels.map((l) => found[l].index);
     for (let i = 1; i < indices.length; i++) {
@@ -245,10 +190,6 @@ function checkHeaderBlock(indexText, hasSourceDir) {
     }
   }
 
-  // The exact (d) defect the 2026-07-27 proof run recorded: the interview-path Edition
-  // wording emitted on the rulebook (has-source-file) path. Invisible to a bare presence
-  // check because the label IS present and non-empty — the value is simply wrong for this
-  // path.
   if (found['Edition:'] && found['Edition:'].value === 'unpublished — designer statement' && hasSourceDir) {
     failures.push(
       '"Edition:" reads "unpublished — designer statement" (the interview-path wording) while rulebook/source/ exists — this is the exact defect the 2026-07-27 proof run recorded',
@@ -269,7 +210,6 @@ function checkGapsHeading(indexText) {
   if (hasExact && !hasParenthetical) {
     return makeResult('gaps-heading', true, 'found exact "## Open Rules Gaps" heading');
   }
-  // Report the actual gaps-shaped heading found, if any, so a failure is diagnosable.
   const lines = indexText.split('\n');
   const candidate = lines.find((line) => /^##\s.*(gap|question)/i.test(line));
   const detail = hasParenthetical
@@ -283,20 +223,6 @@ function checkGapsHeading(indexText) {
 const GAPS_BEGIN = '<!-- boardsmith:gaps:begin -->';
 const GAPS_END = '<!-- boardsmith:gaps:end -->';
 
-/**
- * (e0) The gaps section is machine-owned: its fences are intact, and nothing lives between them
- * except swept `Named-but-undefined` markers or the `_None._` token.
- *
- * This is the check that would have caught the 2026-07-28 human gate failure, and it is
- * deliberately asserted on the state the ingest session LEAVES — before any synthesis runs.
- * That run's orchestrator hand-authored the section with 2 entries while its slices carried 5.
- * Reading the result told you nothing: both entries were real gaps, correctly worded. The only
- * observable difference between a hand-authored section and a swept one is whether the writer
- * respected the fence, so that is what gets checked.
- *
- * Note this is NOT the same assertion as (e2). (e2) compares counts, which is meaningful only
- * before a sweep has made the two sides equal by construction — see the harness README.
- */
 function checkGapsMachineOwned(indexText) {
   if (indexText === null) {
     return makeResult('gaps-machine-owned', false, 'cannot check: rulebook/INDEX.md missing');
@@ -327,7 +253,6 @@ function checkGapsMachineOwned(indexText) {
     );
   }
 
-  // Anything the session wrote OUTSIDE the fences but inside the section is also hand-authoring.
   const bodyLines = getGapsSectionBodyLines(indexText) ?? [];
   const outside = [];
   let insideFence = false;
@@ -337,7 +262,6 @@ function checkGapsMachineOwned(indexText) {
     if (t === GAPS_END) { insideFence = false; continue; }
     if (insideFence) continue;
     if (t === '' || t.startsWith('<!--') || t.startsWith('-->') || t.endsWith('-->')) continue;
-    // Inside an HTML comment block spanning lines — cheap detection is enough here.
     if (t.startsWith('Named-but-undefined') || t === '_None._') outside.push(t);
   }
   if (outside.length) {
@@ -359,7 +283,7 @@ function checkGapsMachineOwned(indexText) {
 function getGapsSectionBodyLines(indexText) {
   const lines = indexText.split('\n');
   const headingIdx = lines.findIndex((l) => l.trim() === '## Open Rules Gaps');
-  if (headingIdx === -1) return null; // heading absent entirely
+  if (headingIdx === -1) return null;
   const body = [];
   for (let i = headingIdx + 1; i < lines.length; i++) {
     if (lines[i].startsWith('## ')) break;
@@ -368,20 +292,6 @@ function getGapsSectionBodyLines(indexText) {
   return body;
 }
 
-/**
- * Count gap entries in the `## Open Rules Gaps` body.
- *
- * Counts BOTH forms, and takes whichever is larger:
- *   - a verbatim `Named-but-undefined (p.N): <rule>` line (what `boardsmith ingest-gaps` writes)
- *   - a numbered list item (what a session writing the section by hand tends to produce)
- *
- * Originally this counted numbered list items only. That was inferred from the incidental
- * formatting of the 2026-07-27 failed run, not from any requirement, and it made the
- * reconciliation an apples-to-oranges comparison: numbered markers on the section side versus
- * `Named-but-undefined` occurrences on the slice side. Counting the same token on both sides is
- * the comparison the check is actually trying to make. Accepting both forms is a superset of the
- * old behaviour — a hand-written numbered list still counts exactly as it did before.
- */
 function countOrderedListEntries(bodyLines) {
   const numbered = bodyLines.filter((line) => /^\s*\d+[.)]\s+/.test(line)).length;
   const markers = bodyLines.filter((line) => /^\s*Named-but-undefined\b/.test(line)).length;
@@ -408,11 +318,7 @@ function checkGapsReconciliation(indexText, sliceFiles) {
   const bodyLines = getGapsSectionBodyLines(indexText);
   const sectionAbsent = bodyLines === null;
 
-  // When the machine-owned fences are present, read ONLY between them. Scanning the whole section
-  // body cannot work here: the scaffold's MACHINE-OWNED explainer is a multi-line HTML comment
-  // whose continuation lines do not start with `<!--`, so a body scan counts them as content and
-  // a pristine `_None._` project reads as "not empty". Fenced projects are the normal case; the
-  // unfenced branch below exists for pre-fence trees such as the non-conforming fixture.
+  // Only between the fences: the explainer comment's continuation lines would otherwise count as content.
   const begin = indexText.indexOf(GAPS_BEGIN);
   const end = indexText.indexOf(GAPS_END);
   const fenced = begin !== -1 && end > begin;
@@ -423,22 +329,7 @@ function checkGapsReconciliation(indexText, sliceFiles) {
   const explicitNone = !sectionAbsent && isExplicitNoneBody(scanLines);
   const entryCount = explicitNone ? 0 : countOrderedListEntries(scanLines);
 
-  // Run this comparison unconditionally, for every entry count — never gated on the count
-  // looking low; a drop can land anywhere.
-  //
-  // The empty section is the ONE exempt state, and only because of how the pipeline is now
-  // sequenced (2026-07-28). `/bs-ingest-rules` does not perform synthesis: it leaves the fenced
-  // section holding `_None._`, and `/bs-build-chunk` Step 0 fills it via `boardsmith
-  // ingest-check`. So "empty, with markers in the slices" is the CORRECT post-ingest state and
-  // must not fail — while any PARTIAL fill is the 2026-07-28 defect exactly (2 entries written
-  // against 5 slice markers) and must.
-  //
-  // Empty-or-exact is what makes this check meaningful on the as-left tree, which is where the
-  // harness now asserts it. Post-synthesis it is a tautology: `ingest-gaps` writes the section
-  // FROM the markers, so the two sides are equal by construction and nothing can ever fail.
-  // Exempt state is specifically the PRISTINE `_None._` token, not merely a zero count: a body
-  // someone emptied is not the same as a body synthesis has not reached yet, and a missing
-  // section is not exempt at all.
+  // Pristine _None._ is exempt: ingest leaves synthesis to /bs-build-chunk, but any partial fill must fail.
   const pass = !sectionAbsent && (explicitNone || entryCount === sliceMarkerCount);
 
   let direction = '';
@@ -478,34 +369,6 @@ function checkTablesIntact(indexText) {
   return makeResult('tables-intact', false, missing.join('; '));
 }
 
-/**
- * (h) INGEST-02 separability.
- *
- * RESHAPED 2026-07-27, on evidence from two live runs.
- *
- * This previously required at least one inline `Visual (p.N):` line in the rule slices. That was
- * a proxy, and the proxy inverted the requirement:
- *
- *   run 1 — one presentation line was misfiled under Derived; the synthesis hook relabelled it;
- *           Visual=1 -> PASS
- *   run 2 — nothing was misfiled at all; presentation went to 00-visual-survey.md, its designed
- *           home; every Derived line was rule-bearing; Visual=0 -> FAIL
- *
- * Run 2 is the better run. The old check passed only when a defect existed for the hook to fix,
- * and failed a session that classified correctly at write time — rewarding sloppy transcription
- * and punishing clean transcription.
- *
- * INGEST-02 asks that rule-bearing inference be SEPARABLE from presentation notes. That is what
- * is asserted now:
- *
- *   1. at least one `Derived (p.N):` line exists — transcription produced rule-bearing inference
- *      at all, so this cannot pass on an empty or unmarked slice set; and
- *   2. presentation content is recorded SOMEWHERE — inline `Visual (p.N):` lines, or a populated
- *      `rulebook/00-visual-survey.md`.
- *
- * Purity is checked separately by (i) `derived-purity`; together the two say "rule lines are
- * rule-bearing, and presentation is captured, not dropped." Neither is satisfiable by a defect.
- */
 function checkVisualLines(sliceFiles, surveyText) {
   let visualTotal = 0;
   let derivedTotal = 0;
@@ -518,8 +381,6 @@ function checkVisualLines(sliceFiles, surveyText) {
     perFile.push(`${f.name}: Visual=${visualCount}, Derived=${derivedCount}`);
   }
 
-  // A survey counts as "presentation recorded" only if it has substantive content. An empty or
-  // heading-only stub must not satisfy this — that would let a run drop presentation entirely.
   const surveyBody = (surveyText || '')
     .split('\n')
     .map((l) => l.trim())
@@ -557,12 +418,6 @@ function checkDerivedPurity(sliceFiles) {
   return makeResult('derived-purity', pass, detail);
 }
 
-/**
- * Read a project directory produced by an ingest run and report pass/fail per named check.
- *
- * @param {{ projectDir: string, sourceFileName: string, expectedSourceHash: string }} args
- * @returns {{ pass: boolean, checks: Array<{ id: string, letter: string, label: string, pass: boolean, detail: string }> }}
- */
 export function checkIngestArtifacts({ projectDir, sourceFileName, expectedSourceHash }) {
   const dir = rulebookDir(projectDir);
   const indexText = readIndexText(projectDir);

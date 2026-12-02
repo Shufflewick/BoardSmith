@@ -1,11 +1,3 @@
-/**
- * `createBot` is the documented entry point for bot opponents. This file
- * exercises it against a local test game.
- *
- * Driven through `GameRunner` — the same path `benchmark.ts` uses — because the
- * runner is what owns seat handling and action history; `game.performAction`
- * takes a Player object rather than a seat and is not the seat-level API.
- */
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import {
   Game,
@@ -20,7 +12,6 @@ import {
 import { GameRunner } from '../runtime/index.js';
 import { createBot, MCTSBot, DIFFICULTY_PRESETS } from './index.js';
 
-/** Players race to 4; there is always a strongest move, so search has a job. */
 class RaceGame extends Game<RaceGame, Player> {
   scores: Record<number, number> = {};
 
@@ -52,7 +43,6 @@ class RaceGame extends Game<RaceGame, Player> {
   }
 }
 
-/** A started runner, ready for a bot to act on. */
 const newRunner = (seed = 'bot-seed') => {
   const runner = new GameRunner({
     GameClass: RaceGame,
@@ -135,8 +125,7 @@ describe('createBot', () => {
   });
 
   it('is reproducible for the same bot seed', async () => {
-    // The GAME seed is fixed too, but that is not what makes this pass: the
-    // bot draws from its own random source, and only its own seed fixes it.
+    // The bot draws from its own random source, so only the bot's seed fixes its move.
     const move = async () => botFor(newRunner('fixed'), 1, 30, undefined, { seed: 'bot-fixed' }).play();
     const first = await move();
     for (let run = 0; run < 3; run++) {
@@ -169,9 +158,7 @@ describe('createBot', () => {
   });
 
   it('takes the winning move when the game is one move from over', async () => {
-    // The winning position is reached through REAL actions, so it survives the
-    // clone-and-replay the search does: custom game properties like `scores`
-    // are rebuilt from the action history, not copied.
+    // Reached through real actions, so it survives the search's clone-and-replay, which rebuilds scores.
     const runner = newRunner();
     runner.performAction('take', 1, { value: 3 });
     runner.performAction('take', 2, { value: 1 });

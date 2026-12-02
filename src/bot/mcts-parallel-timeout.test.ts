@@ -3,15 +3,7 @@ import { Game, Action, actionStep, type GameOptions } from '../engine/index.js';
 import { MCTSBot } from './mcts-bot.js';
 import { DIFFICULTY_PRESETS } from './types.js';
 
-/**
- * A parallel bot (the `hard` preset has `parallel: 2`) runs its sub-searches
- * one after another. They share the bot's one `timeout`, so a hard move
- * finishes within the time the preset states rather than `parallel` times it
- * (#634).
- *
- * The clock is fake: every `Date.now()` call advances it by a fixed step, so
- * no real time passes and the test asserts the fake time the move used.
- */
+// Every Date.now() read advances a fake clock a fixed step, so no real time passes.
 
 class ChoiceGame extends Game {
   constructor(options: GameOptions) {
@@ -31,7 +23,6 @@ function newGame(): ChoiceGame {
   return game;
 }
 
-/** A fake clock that moves forward `step` ms each time it is read. */
 function installFakeClock(step: number): { now: () => number } {
   let now = 0;
   vi.spyOn(Date, 'now').mockImplementation(() => (now += step));
@@ -54,11 +45,9 @@ describe('parallel MCTS time budget (#634)', () => {
     const elapsed = clock.now() - start;
 
     expect(move).not.toBeNull();
-    // Without a shared budget each sub-search could use the whole timeout. The
-    // slack covers the clock reads of the one iteration that crosses the deadline.
+    // The slack covers the clock reads of the one iteration that crosses the deadline.
     expect(elapsed).toBeLessThanOrEqual(timeout + 10 * step);
-    // The search really ran up against the clock, so the bound above is the
-    // timeout's doing and not the iteration count's.
+    // The search really ran up against the clock, so the bound above is the timeout's doing, not the iteration count's.
     expect(elapsed).toBeGreaterThanOrEqual(timeout);
   });
 });

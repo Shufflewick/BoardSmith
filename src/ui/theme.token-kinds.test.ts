@@ -1,22 +1,3 @@
-/**
- * Every --bsg-* token has ONE kind: a colour, a length, or something else
- * (a font stack, a shadow, a duration...). This file holds that rule in two
- * places, because a token that means two things fails silently in the browser:
- * whichever declaration wins the cascade makes the other use an invalid value,
- * and the browser quietly drops it (#349: `--bsg-cell` was both a cell colour
- * and a cell edge, so empty grid cells rendered 0px wide).
- *
- * 1. Definitions: every declaration of a token in `themeCSS` (dark, light and
- *    static blocks) must be of the same kind.
- * 2. Uses: every `var(--bsg-*)` in the shipped UI source, the CLI scaffolds and
- *    the docs is classified by the CSS property it feeds. A token must never
- *    feed both a colour property and a length property, and the kind it is fed
- *    as must be the kind it is defined as.
- *
- * A local alias (`--cell: var(--bsg-cell-size)` then `width: var(--cell)`) is
- * followed one level within the same file, since that is how the board
- * renderers size their cells.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -34,7 +15,6 @@ const COLOUR_VALUE =
   /^(#[0-9a-f]{3,8}|rgba?\(.*\)|hsla?\(.*\)|color-mix\(.*\)|transparent|currentcolor|white|black)$/i;
 const LENGTH_VALUE = /^(-?\d*\.?\d+(px|rem|em|vh|vw|%)|0|calc\(.*\)|min\(.*\)|max\(.*\)|clamp\(.*\))$/i;
 
-/** Properties whose whole value is a colour (or, for background, a paint). */
 const COLOUR_PROPS = new Set([
   'color', 'background', 'background-color', 'fill', 'stroke', 'border-color',
   'outline-color', 'caret-color', 'accent-color', 'text-decoration-color',
@@ -42,7 +22,6 @@ const COLOUR_PROPS = new Set([
   'stop-color', 'column-rule-color',
 ]);
 
-/** Properties whose whole value is a length. */
 const LENGTH_PROPS = new Set([
   'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
   'inline-size', 'block-size', 'flex-basis', 'gap', 'row-gap', 'column-gap',
@@ -58,7 +37,6 @@ function kebab(prop: string): string {
   return prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 }
 
-/** Every `--bsg-name: value;` declaration in the emitted theme stylesheet. */
 function themeDefinitions(): Map<string, string[]> {
   const defs = new Map<string, string[]>();
   for (const m of themeCSS.matchAll(/(--bsg-[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
@@ -100,13 +78,11 @@ const VAR_REF = /var\((--[a-z0-9-]+)\)/g;
 
 interface Decl { prop: string; value: string }
 
-/** Every `prop: value` in a file whose value reads a custom property. */
 function declarationsIn(text: string): Decl[] {
   return [...text.matchAll(/([a-zA-Z-]+)\s*:\s*['"`]?([^;{}\n'"`]*var\(--[^;{}\n'"`]*)/g)]
     .map((m) => ({ prop: kebab(m[1]!), value: m[2]! }));
 }
 
-/** Local aliases in one file, e.g. `--cell: var(--bsg-cell-size)`, or `--cell: clamp(var(--bsg-tap-min), …, var(--bsg-cell-size))`, which reads both. */
 function aliasesIn(decls: Decl[]): Map<string, string[]> {
   const aliases = new Map<string, string[]>();
   for (const { prop, value } of decls) {
@@ -115,7 +91,6 @@ function aliasesIn(decls: Decl[]): Map<string, string[]> {
   return aliases;
 }
 
-/** The --bsg-* tokens a fragment of a value reads, with aliases resolved. */
 function tokensIn(fragment: string, aliases: Map<string, string[]>): string[] {
   return [...fragment.matchAll(VAR_REF)]
     .flatMap((v) => aliases.get(v[1]!) ?? [v[1]!])
@@ -127,7 +102,6 @@ function propKind(prop: string): Use['kind'] | null {
   return LENGTH_PROPS.has(prop) ? 'length' : null;
 }
 
-/** Classify each `var(--bsg-*)` a file feeds, by the property it feeds. */
 function usesIn(file: string): Use[] {
   const where = relative(REPO, file);
   const decls = declarationsIn(readFileSync(file, 'utf8'));
@@ -135,7 +109,6 @@ function usesIn(file: string): Use[] {
   const uses: Use[] = [];
   for (const { prop, value } of decls) {
     const at = `${where} (${prop})`;
-    // Colour stops inside a gradient are colours, whatever property holds them.
     for (const g of value.matchAll(GRADIENT)) {
       for (const token of tokensIn(g[1]!, aliases)) uses.push({ token, kind: 'colour', where: at });
     }
@@ -146,7 +119,6 @@ function usesIn(file: string): Use[] {
   return uses;
 }
 
-/** What is wrong with how one token is used, or null. */
 function problemWith(token: string, uses: Use[], defs: Map<string, string[]>): string | null {
   const kinds = new Set(uses.map((u) => u.kind));
   if (kinds.size > 1) {
@@ -185,7 +157,6 @@ describe('--bsg-* tokens each have one kind (#349)', () => {
     const problems = [...byToken].map(([token, uses]) => problemWith(token, uses, defs)).filter(Boolean);
     expect(problems).toEqual([]);
 
-    // Guard the guard: the scan must see the board renderers' real uses.
     expect(byToken.get('--bsg-cell')?.some((u) => u.kind === 'colour')).toBe(true);
     expect(byToken.get('--bsg-cell-size')?.some((u) => u.kind === 'length')).toBe(true);
   });

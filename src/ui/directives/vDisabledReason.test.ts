@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * `v-disabled-reason` — the single binding that dims a control, explains it,
- * and makes it inert.
- *
- * The three halves are tested together on purpose: they are one contract, and
- * a control that dims but still fires (or fires-but-silently) is the failure
- * this directive exists to make unrepresentable.
- */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { defineComponent, ref, nextTick } from 'vue';
@@ -18,7 +10,6 @@ import {
   hideDisabledReason,
 } from '../composables/useDisabledReasonTooltip.js';
 
-/** A button whose reason is reactive, so `updated`/`unmounted` are exercised too. */
 function mountButton(initial: string | false) {
   const reason = ref<string | false>(initial);
   const onClick = vi.fn();
@@ -34,11 +25,7 @@ function mountButton(initial: string | false) {
   return { wrapper, reason, onClick, btn: wrapper.find('button') };
 }
 
-/**
- * Focus `el` the way a keyboard user gets there: the Tab that moved focus is
- * what tells the tooltip this focus is the player's own (#261), so a test that
- * only dispatches `focus` is describing a script, not a person.
- */
+// The Tab before focus is what tells the tooltip this focus is the player's own (#261).
 function tabTo(el: HTMLElement): void {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
   el.dispatchEvent(new FocusEvent('focus'));
@@ -46,7 +33,6 @@ function tabTo(el: HTMLElement): void {
 
 const tooltip = useDisabledReasonTooltip();
 
-/** The element a control's `aria-describedby` names, or null. */
 function describedBy(el: Element): HTMLElement | null {
   const id = el.getAttribute('aria-describedby');
   return id ? el.ownerDocument.getElementById(id) : null;
@@ -121,9 +107,6 @@ describe('vDisabledReason', () => {
     });
   });
 
-  // The tooltip exists only while it shows, so a screen reader in browse mode,
-  // or VoiceOver on iOS where a tap never opens it on focus, heard "dimmed" with
-  // no reason when the control pointed at the tooltip (#865).
   describe('the reason for assistive tech', () => {
     it('is in the document while the tooltip is closed', () => {
       const { btn, wrapper } = mountButton('A sheer cliff blocks your way.');
@@ -200,8 +183,7 @@ describe('vDisabledReason', () => {
       wrapper.unmount();
     });
 
-    // Chromium reads an inert describedby target, but Firefox and Safari were
-    // never shown to, so the reason must not depend on it (#1028).
+    // Chromium reads an inert describedby target, but Firefox and Safari may not, so the reason must not need it (#1028).
     it('stays out of the inert background while a focus-trapped dialog is open', async () => {
       const wrapper = mount(
         defineComponent({
@@ -297,11 +279,6 @@ describe('vDisabledReason', () => {
       wrapper.unmount();
     });
 
-    // #261: the Action Panel puts focus back inside itself after every redraw,
-    // and when the redrawn step offers nothing operable that lands on a dimmed
-    // control. The player is holding a mouse, so no blur is ever coming: the
-    // bubble that focus opens stays painted over the panel through redraw after
-    // redraw. A reason the player did not ask for is not worth that.
     it('stays shut when a redraw moves focus onto it after the player clicked', async () => {
       const { btn, wrapper } = mountButton('A gorge blocks your way.');
 
@@ -335,8 +312,7 @@ describe('vDisabledReason', () => {
     });
 
     it('moves cleanly between neighbouring controls without blanking', async () => {
-      // The pointer leaves A after entering B, so an unguarded hide would wipe
-      // the tooltip B just opened — the flicker the anchor guard prevents.
+      // The pointer leaves A after entering B, so an unguarded hide would wipe the tooltip B just opened.
       const wrapper = mount(
         defineComponent({
           directives: { disabledReason: vDisabledReason },

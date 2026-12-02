@@ -5,10 +5,6 @@ import { GameRunner } from './runner.js';
 import { ErrorCode } from '../types/protocol.js';
 import { enumerateActionMoves } from '../engine/utils/enumerate-moves.js';
 
-// #1129: a false condition guards the disabled rule on submission, as it does
-// on offer. In a redacted seat copy the rule reads an attribute the copy was
-// never told, so evaluating it first threw instead of refusing.
-
 let trace: string[] = [];
 
 class Buyer extends Player<RecoveryGame, Buyer> {

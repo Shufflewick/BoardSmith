@@ -1,17 +1,8 @@
-/**
- * The evolution loop's work distributor. Real benchmarks spawn worker threads
- * that play hundreds of games, so the worker itself is faked here — what is
- * under test is the coordination: every game of every weight set is played
- * exactly once, each set gets its win rate, in order, a crashed worker cannot
- * lose or duplicate work, and an erroring or exiting worker fails the run.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 
-/** One benchmark game's outcome, as a worker reports it. */
 type GameOutcome = { wins: number; losses: number; draws: number; incomplete: number };
 
-/** Behaviour a fake worker applies to each request it receives. */
 type WorkerBehaviour = (request: any) => GameOutcome | { error: string } | 'crash' | 'exit';
 
 let behaviour: WorkerBehaviour;
@@ -28,7 +19,6 @@ class FakeWorker extends EventEmitter {
 
   postMessage(request: any): void {
     this.received.push(request);
-    // Reply asynchronously, like a real worker thread.
     queueMicrotask(() => {
       const outcome = behaviour(request);
       if (outcome === 'crash') {
@@ -79,17 +69,13 @@ const run = (
   onProgress?: (completed: number, total: number) => void,
 ) => runParallelBenchmarks('/game.js', 'test', population.map((weights) => ({ weights, config })), workerCount, onProgress);
 
-/**
- * The fake workers answer in microtasks, so the run has settled by the next
- * macrotask; 'pending' there means it would hang.
- */
+// Fake workers answer in microtasks, so the run settles by the next macrotask; 'pending' there means a hang.
 const settledBeforeNextMacrotask = (promise: Promise<number[]>) =>
   Promise.race([
     promise.then((value) => value, (error: unknown) => error),
     new Promise((resolve) => setImmediate(() => resolve('pending'))),
   ]);
 
-/** Each request as [weight, game], sorted. */
 const sent = () => createdWorkers
   .flatMap((worker) => worker.received.map((r) => [r.weights[0].weight, r.config.game]))
   .sort(([a, b], [c, d]) => a - c || b - d);

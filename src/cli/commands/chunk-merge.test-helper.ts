@@ -1,7 +1,3 @@
-/**
- * THE GAME PROJECT AND CHUNK BRANCHES THE chunk-merge*.test.ts FILES MERGE (#294): `setUp` makes a
- * fresh main line at `main` for each test, and `buildOnBranch` builds a chunk on a branch beside it.
- */
 import { promises as fs } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -24,10 +20,6 @@ export async function write(dir: string, files: Record<string, string>): Promise
 
 export const read = (dir: string, rel: string) => fs.readFile(join(dir, rel), 'utf-8');
 
-/**
- * The measurement test the constraint names, run as code: the world partition is the sum of every
- * `PARTITION_BYTES` a chunk adds under src/, and the budget is 512.
- */
 export const budgetRunner: TestRunner = async (projectDir, files) => {
   const src = join(projectDir, 'src');
   let total = 0;
@@ -40,7 +32,7 @@ export const budgetRunner: TestRunner = async (projectDir, files) => {
     : { ok: false, output: `world partition is ${total} bytes, over the 512 byte budget` };
 };
 
-/** The project's type check, standing in for vue-tsc, which these fixtures do not install. */
+// Stands in for vue-tsc, which these fixtures do not install.
 export const typeCheck = async (): Promise<TypeCheckRun> => ({
   result: { name: 'TypeScript', passed: true, message: 'No type errors' },
   programFiles: [],
@@ -125,11 +117,6 @@ export async function setUp(): Promise<void> {
   git(main, 'commit', '-q', '-m', 'base');
 }
 
-/**
- * Builds `slug` on its own branch in its own worktree, the way a parallel dispatch does: its code,
- * its CHUNK.md, a signed-off verified status, its own run log, and whatever else `extra` adds.
- * Returns the worktree.
- */
 export async function buildOnBranch(slug: string, bytes: number, extra: Record<string, string> = {}): Promise<string> {
   const worktree = join(dirname(main), `wt-${slug}`);
   git(main, 'worktree', 'add', '-q', '-b', `chunk/${slug}`, worktree);
@@ -152,7 +139,6 @@ export async function buildOnBranch(slug: string, bytes: number, extra: Record<s
     [`tests/${slug}.test.ts`]: `// ${slug}'s test\n`,
     ...extra,
   });
-  // A sign-off needs the chunk's work committed and verified (#452).
   await recordPassingVerify(worktree, { chunk: slug, message: `chunk-${slug}/build` });
   await recordSignoff(slug, { project: worktree, automated: 'tests/budget.test.ts passed', now: new Date('2026-09-01T02:00:00Z') });
   // Close releases the lock on the branch; the run on the main line still holds it.

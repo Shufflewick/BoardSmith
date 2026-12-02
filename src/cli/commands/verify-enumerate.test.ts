@@ -25,14 +25,6 @@ import {
 import { quoteLinesOnly } from './verify-derive-check.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * `verify-enumerate.ts` is CHECK-04's REPLACEMENT mechanical core (177-EXPERIMENTS/README.md
- * "Direction"). Fixtures here are either a real filesystem temp dir (`fs.mkdtemp`, no mocks) or
- * the REAL re-transcribed, quote-verified 177-FIXTURES corpus — never invented slice bodies for
- * the assertions that pin behavior against real rulebook text. Per this plan's own instruction,
- * 174-FIXTURES/ (the stale, pre-2026-07-27 corpus) is never used here.
- */
-
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const FIXTURES_ROOT = join(
@@ -45,10 +37,6 @@ import.meta.glob('/.planning/phases/177-derived-line-re-derivation/177-FIXTURES/
 async function readFixture(relPath: string): Promise<string> {
   return fs.readFile(join(FIXTURES_ROOT, relPath), 'utf-8');
 }
-
-// ===========================================================================================
-// buildEnumeratorPayload — quote-lines-only, backstopped
-// ===========================================================================================
 
 describe('buildEnumeratorPayload', () => {
   it('carries the handshake token and the slice path', () => {
@@ -98,14 +86,10 @@ describe('buildEnumeratorPayload', () => {
     expect(payload).not.toMatch(/Derived \(p\./);
     expect(payload).not.toMatch(/Visual \(p\./);
     expect(payload).not.toMatch(/Named-but-undefined \(p\./);
-    // The passage's real quoted content must survive.
     expect(payload).toContain('in no particular order');
   });
 
   it('strips a PARENTHESISED annotation — the leading-decoration form the enumerated character class missed', () => {
-    // Verbatim shape from doom-machine CARDS.md:140. The first version of ANNOTATION_VOCABULARY_RE
-    // enumerated leading decoration as [\s>\-*] and this leaked straight past it, into a live
-    // dispatch. The pattern now consumes ALL non-alphanumerics rather than a guessed set.
     const payload = buildEnumeratorPayload({
       path: 'rulebook/CARDS.md',
       text: [
@@ -118,12 +102,6 @@ describe('buildEnumeratorPayload', () => {
   });
 
   it('strips the BARE `Derived:` marker form (no page citation) found live in doom-machine CARDS.md', () => {
-    // Plan 177-18 measured this leaking into a real dispatch. CARDS.md declares its own local
-    // convention ("Anything else is marked 'Derived'") and writes bare `Derived:` lines with no
-    // page citation. Both the strip filter AND the original backstop were keyed to `Derived (p.`,
-    // so these passed through SILENTLY — no throw, no warning — handing the enumerator the very
-    // inference it was supposed to reach independently. That is the "confirmation, not
-    // independence" failure the retired per-line design died of.
     const payload = buildEnumeratorPayload({
       path: 'rulebook/CARDS.md',
       text: [
@@ -139,14 +117,12 @@ describe('buildEnumeratorPayload', () => {
 
   it('throws on an annotation vocabulary the citation-keyed filter cannot see, rather than leaking it', () => {
     // The backstop must not share the filter's vocabulary, or it is the same check run twice.
-    // Here the filter is bypassed by handing quoteLinesOnly nothing to strip: a bare marker
-    // embedded mid-payload must still be caught by the vocabulary backstop.
     expect(() =>
       buildEnumeratorPayload({
         path: 'rulebook/CARDS.md',
         text: 'QUOTE (p.1): "text."\n> Visual: a bare decorated visual marker.',
       }),
-    ).not.toThrow(); // stripped by vocabulary filter, not leaked
+    ).not.toThrow();
   });
 
   it('the real one-two-punch/02-action-cards-and-resolution.md fixture (dense with Derived/Visual) produces zero leaks', async () => {
@@ -160,10 +136,6 @@ describe('buildEnumeratorPayload', () => {
     expect(payload).toContain('A Jab cannot break a Guard card');
   });
 });
-
-// ===========================================================================================
-// createEnumeratedFact — validated fact construction
-// ===========================================================================================
 
 describe('createEnumeratedFact', () => {
   it('constructs a fact with a deterministic id derived from statement + sourceSentence', () => {
@@ -226,21 +198,12 @@ describe('createEnumeratedFact', () => {
   });
 });
 
-// ===========================================================================================
-// validateGrounding — the mechanical fabrication check
-// ===========================================================================================
-
 function fact(statement: string, sourceSentence: string, numericValue?: EnumeratedFact['numericValue']): EnumeratedFact {
   return createEnumeratedFact({ statement, sourceSentence, numericValue });
 }
 
 describe('validateGrounding — deterministic match selection', () => {
   it('resolves the SAME fact regardless of enumerator list order when several facts share a sourceSentence', () => {
-    // The 177-20 consolidated run found seven L21 classifying differently across two runs on
-    // unchanged input: several of that slice's facts share one sourceSentence (normal — one
-    // rulebook sentence supports many facts), and `list.find()` returned whichever came first.
-    // Order-dependence is non-determinism, and non-determinism is what invalidated the retired
-    // design's numbers.
     const shared = 'There are numbers ranging from 1-7 in 4 colors, with 4 copies of each card.';
     const f1 = fact('The deck spans 7 numbers.', shared);
     const f2 = fact('There are 4 colors.', shared);
@@ -275,9 +238,6 @@ describe('validateGrounding — deterministic match selection', () => {
   });
 
   it('CR-03: two "both" claims quoting the SAME sourceSentence ground to DIFFERENT facts when each claim\'s own statement disambiguates', () => {
-    // "Draw 2 cards and discard 1 card each round." genuinely supports two distinct facts. A
-    // reconciler quoting the whole sentence for BOTH claims (permitted — quoting the specific
-    // sub-clause is not required) must not silently collapse both claims onto the SAME fact.
     const shared = 'Draw 2 cards and discard 1 card each round.';
     const drawFact = fact('Each round, players draw 2 cards.', shared, { magnitude: 2, unit: 'cards', approximate: false });
     const discardFact = fact('Each round, players discard 1 card.', shared, { magnitude: 1, unit: 'cards', approximate: false });
@@ -358,15 +318,13 @@ describe('validateGrounding', () => {
   });
 
   it('REJECTS the measured fabrication case: a quantity credited to one list that the OTHER list never stated', () => {
-    // Mirrors 177-EXPERIMENTS/README.md Finding 2: reconciler credited "5 cards each" to both
-    // enumerators when one never stated it. Here, B's list only ever discusses "3 cards", never "5".
     const listA = [fact('Each player is dealt 5 cards.', 'Deal each player 5 cards to start.')];
     const listB = [fact('Each player starts with 3 cards.', 'Each player draws 3 cards from the mess.')];
     const claims: ReconcilerBothClaim[] = [
       {
         statement: 'Each player starts with 5 cards.',
         quotedFromA: 'Each player is dealt 5 cards.',
-        quotedFromB: 'Each player is dealt 5 cards.', // fabricated — B never said this
+        quotedFromB: 'Each player is dealt 5 cards.',
       },
     ];
     const result = validateGrounding(listA, listB, claims);
@@ -396,7 +354,7 @@ describe('validateGrounding', () => {
     const claims: ReconcilerBothClaim[] = [
       {
         statement: 'invented',
-        quotedFromA: 'There are 5 bonus point cards.', // digit fabrication, must not match
+        quotedFromA: 'There are 5 bonus point cards.',
         quotedFromB: 'irrelevant',
       },
     ];
@@ -407,9 +365,6 @@ describe('validateGrounding', () => {
   });
 
   it('a short substring never spuriously matches an unrelated fact merely sharing a common word', () => {
-    // "guard" (quoted) is a strict substring of the longer statement, not an exact match — below
-    // MIN_MATCH_LENGTH the containment check is refused rather than trusted, so a short shared
-    // word cannot rubber-stamp a match against an otherwise-unrelated longer fact.
     const listA = [fact('Guard cards start in the ready state at setup.', 'guard cards start ready')];
     const listB = [fact('Guard cards start in the ready state at setup.', 'guard cards start ready')];
     const claims: ReconcilerBothClaim[] = [
@@ -433,10 +388,6 @@ describe('validateGrounding', () => {
   });
 });
 
-// ===========================================================================================
-// composeArithmeticClaim — arithmetic composed in code, checking a stated claim
-// ===========================================================================================
-
 function groundedNumeric(statement: string, magnitude: number, unit: string, approximate = false): GroundedBothFact {
   const f = createEnumeratedFact({
     statement,
@@ -453,13 +404,6 @@ function groundedNumeric(statement: string, magnitude: number, unit: string, app
   };
 }
 
-/**
- * Like `groundedNumeric`, but lets A and B carry DIFFERENT unit wording for the same magnitude —
- * which is what two independently-dispatched enumerators actually produce, since they never
- * coordinate on vocabulary. `groundedNumeric` reuses one fact for both sides, so every unit string
- * matches by construction; that is exactly why the original 42 tests could not catch the
- * exact-string-equality brittleness that refused every real composition in the 177-15 measurement.
- */
 function groundedNumericDivergentUnits(
   statement: string,
   magnitude: number,
@@ -484,9 +428,6 @@ function groundedNumericDivergentUnits(
 
 describe('composeArithmeticClaim — divergent unit wording between independent enumerators', () => {
   it('composes across the REAL unit-label pairs observed in the 177-15 measurement', () => {
-    // Both pairs are verbatim from the live run: run 1 produced "highest card number"/"card
-    // numbers", run 2 produced "4 copies of each card"/"4 copies". Magnitudes agreed exactly in
-    // every case; only the wording differed, and exact string equality refused all of it.
     const derivedLineText =
       'The full deck is therefore 7 numbers x 4 colors x 4 copies = 112 numbered cards, plus 7 "+1" bonus point cards.';
     const outcome = composeArithmeticClaim({
@@ -519,9 +460,6 @@ describe('composeArithmeticClaim — divergent unit wording between independent 
   });
 
   it('STILL REFUSES genuinely unlike quantities — the check was loosened, not removed', () => {
-    // The reason the unit check cannot simply be deleted: an unconstrained composer accepted
-    // "7 players x 10 end-hand cards = 70 cards distributed" in the ARITHMETIC-RECONCILER
-    // experiment, a quantity the rules never treat as meaningful. Same magnitude, unlike kinds.
     const outcome = composeArithmeticClaim({
       derivedLineText: 'A full match is 7 games x 7 minutes = 49 minutes.',
       operation: 'multiply',
@@ -603,9 +541,6 @@ describe('composeArithmeticClaim', () => {
   });
 
   it('refuses to compose a relationship the Derived line under test never states (no free product generation)', () => {
-    // Mirrors the measured "7 players x 10 cards = 70 cards distributed" fabrication — a
-    // grammatically valid product the rules never treat as meaningful. Here the Derived line text
-    // never mentions "10" at all.
     const derivedLineText = 'There are 7 players in the game.';
     const operands = [
       groundedNumeric('7 players.', 7, 'players'),
@@ -742,17 +677,8 @@ describe('composeArithmeticClaim', () => {
   });
 });
 
-// ===========================================================================================
-// composeArithmeticChain — bounded multi-step composition (177-17, closes the "seven L36" gap:
-// composeArithmeticClaim performs exactly one operation per call, so a genuine COMPOUND
-// relationship never reached composition at all — 177-15-MEASUREMENT's own measured finding)
-// ===========================================================================================
-
 describe('composeArithmeticChain', () => {
   it('verifies the REAL seven L36 chain: net = draw(2) - discard(1); span = end(10) - start(3); rounds = span / net', () => {
-    // Derived (p.1): "The round structure is draw 2 / discard 1, netting +1 card per round;
-    // starting at 3 cards and ending at 10 cards means 7 rounds, matching the 7 discards stated
-    // as the count at game end." Verbatim text, from the real 177-FIXTURES corpus.
     const derivedLineText =
       'The round structure is draw 2 / discard 1, netting +1 card per round; starting at 3 cards ' +
       'and ending at 10 cards means 7 rounds, matching the 7 discards stated as the count at game end.';
@@ -763,11 +689,8 @@ describe('composeArithmeticChain', () => {
       groundedNumeric("Each player's starting hand is 3 cards.", 3, 'cards'),
     ];
     const steps: ArithmeticChainStep[] = [
-      // step 0: net = 2 - 1 = 1
       { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 0 }, { kind: 'fact', index: 1 }] },
-      // step 1: span = 10 - 3 = 7
       { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 2 }, { kind: 'fact', index: 3 }] },
-      // step 2: rounds = span / net = 7 / 1 = 7
       { operation: 'divide', operandRefs: [{ kind: 'stepResult', index: 1 }, { kind: 'stepResult', index: 0 }] },
     ];
     const outcome = composeArithmeticChain({
@@ -799,8 +722,6 @@ describe('composeArithmeticChain', () => {
     });
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
-    // 28 (the intermediate) is present in the text, and 25 is the final claimed value — both
-    // required for the chain to proceed at all, proven by the sibling refusal tests below.
     expect(outcome.composed.chainSteps).toEqual(['7 multiply 4 = 28', '28 subtract 3 = 25']);
   });
 
@@ -813,7 +734,6 @@ describe('composeArithmeticChain', () => {
       groundedNumeric('3', 3, 'x'),
       groundedNumeric('5', 5, 'x'),
     ];
-    // 4 steps — one beyond the bound.
     const tooManySteps: ArithmeticChainStep[] = [
       { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 0 }, { kind: 'fact', index: 1 }] },
       { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 2 }, { kind: 'fact', index: 3 }] },
@@ -831,9 +751,6 @@ describe('composeArithmeticChain', () => {
   });
 
   it('EMPIRICALLY PROVEN bound: a 3-step chain at the bound still succeeds (the bound refuses depth 4, not depth 3)', () => {
-    // Reruns the real seven L36 chain (exactly 3 steps) to prove the bound is not off-by-one in
-    // the wrong direction — refusing the exact depth the one real measured case requires would be
-    // as broken as not bounding it at all.
     const derivedLineText =
       'draw 2 / discard 1, netting +1 card per round; starting at 3 cards and ending at 10 cards means 7 rounds.';
     const operands = [
@@ -857,11 +774,6 @@ describe('composeArithmeticChain', () => {
   });
 
   it('refuses when an intermediate result is NOT mentioned in the Derived line — an intermediate is not a free variable', () => {
-    // draw 3, discard 1 -> net = 2 (never stated); end 10, start 4 -> span = 6 (never stated);
-    // rounds = span / net = 3. Every LEAF value (3, 1, 10, 4) and the final claimed result (3)
-    // are mentioned; neither intermediate (2 or 6) is — a Derived line that states only the raw
-    // ingredients and the final answer, never the bridging quantity, must not let the chain
-    // silently invent that bridge.
     const derivedLineText =
       'Starting at 4 cards and ending at 10 cards, drawing 3 and discarding 1 each round, eventually means 3 rounds.';
     const operands = [
@@ -871,8 +783,8 @@ describe('composeArithmeticChain', () => {
       groundedNumeric('starting 4', 4, 'cards'),
     ];
     const steps: ArithmeticChainStep[] = [
-      { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 0 }, { kind: 'fact', index: 1 }] }, // net = 2, unmentioned
-      { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 2 }, { kind: 'fact', index: 3 }] }, // span = 6, unmentioned
+      { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 0 }, { kind: 'fact', index: 1 }] },
+      { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 2 }, { kind: 'fact', index: 3 }] },
       { operation: 'divide', operandRefs: [{ kind: 'stepResult', index: 1 }, { kind: 'stepResult', index: 0 }] },
     ];
     const outcome = composeArithmeticChain({
@@ -894,7 +806,6 @@ describe('composeArithmeticChain', () => {
       groundedNumeric('3', 3, 'x'),
     ];
     const steps: ArithmeticChainStep[] = [
-      // step 0 illegally references step 1's result, which has not run yet.
       { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 0 }, { kind: 'stepResult', index: 1 }] },
       { operation: 'subtract', operandRefs: [{ kind: 'fact', index: 2 }, { kind: 'fact', index: 3 }] },
     ];
@@ -958,10 +869,6 @@ describe('composeArithmeticChain', () => {
   });
 });
 
-// ===========================================================================================
-// QuoteVerifiedProvenance — the structural quote-provenance guard
-// ===========================================================================================
-
 let dir: string;
 
 beforeEach(async () => {
@@ -971,7 +878,7 @@ beforeEach(async () => {
 describe('QuoteVerifiedProvenance', () => {
   it('is null for the real 177-FIXTURES corpus — neither game has recorded provenance yet', async () => {
     const seven = await QuoteVerifiedProvenance.obtain(
-      join(FIXTURES_ROOT, 'seven', 'live', '..'), // FIXTURES_ROOT/seven — no rulebook/ subdir at all
+      join(FIXTURES_ROOT, 'seven', 'live', '..'),
     );
     expect(seven).toBeNull();
   });
@@ -1068,21 +975,6 @@ describe('QuoteVerifiedProvenance', () => {
   });
 });
 
-// ===========================================================================================
-// QuoteVerifiedProvenance.covers() — the per-slice, multi-source-honest fix (177-19)
-//
-// Reproduces the exact doom-machine shape (177-18-SUMMARY.md): a project with TWO root-level
-// source documents (`rules.pdf`, `cards.pdf`), only `rules.pdf` archived. Before this plan,
-// `QuoteVerifiedProvenance` was a project-wide flag and every slice — including CARDS.md, whose
-// quotes come from the UNARCHIVED `cards.pdf` — was silently treated as quote-verified.
-// ===========================================================================================
-
-/** Builds a project with an archived source at `rulebook/source/<archivedName>` AND, optionally,
- * extra root-level files that look like unarchived rulebook sources (per
- * `CANDIDATE_SOURCE_EXTENSIONS`). Mirrors real reference-game layout: the archived file's own
- * ORIGINAL copy also sits at the project root (that is where `ingest-archive` copies FROM), so
- * every real single-source project already has exactly one root-level candidate — the archived
- * one itself — and `unarchivedSources` still resolves to `[]` for it (case (1) below). */
 async function buildProjectWithSources(
   label: string,
   archivedName: string,
@@ -1106,7 +998,6 @@ async function buildProjectWithSources(
   );
   await fs.mkdir(dirname(join(project, DESIGN_DIR, relArchivedPath)), { recursive: true });
   await fs.writeFile(join(project, DESIGN_DIR, relArchivedPath), sourceBuf);
-  // The archived file's own original, at the project root — matches every real reference game.
   await fs.writeFile(join(project, archivedName), sourceBuf);
   for (const extra of rootExtras) {
     await fs.writeFile(join(project, extra), Buffer.from(`fake bytes for ${extra}\n`));
@@ -1116,7 +1007,6 @@ async function buildProjectWithSources(
   return { project, provenance };
 }
 
-/** Writes `rulebook/<name>` naming `source` as its document, or naming none. */
 async function writeSlice(project: string, name: string, source: string | undefined): Promise<void> {
   await fs.writeFile(
     join(project, DESIGN_DIR, 'rulebook', name),
@@ -1184,7 +1074,6 @@ describe('QuoteVerifiedProvenance.covers() — multi-source honesty (177-19, #31
 describe('classifyDerivedLines — provenance gated per-slice, not per-project (177-19)', () => {
   it('EMPIRICAL PROOF the gap existed and is now closed: a CARDS.md-shaped uncorroborated claim downgrades to quote-unverified even though the project has non-null provenance, while a rules.pdf-shaped claim in the SAME project does not', async () => {
     const { project } = await buildProjectWithSources('classify-multi-source', 'rules.pdf', ['cards.pdf']);
-    // The rules slice says which document it came from (#311); CARDS.md says nothing.
     await writeSlice(project, '01-objective-and-setup.md', 'rulebook/source/rules.pdf');
     const provenance = await QuoteVerifiedProvenance.obtain(project);
 
@@ -1215,13 +1104,10 @@ describe('classifyDerivedLines — provenance gated per-slice, not per-project (
       (c) => c.slicePath === 'rulebook/01-objective-and-setup.md',
     )!;
 
-    // The fix: CARDS.md is downgraded — provenance does not cover it (cards.pdf, its real
-    // source, was never archived).
     expect(cardsResult.classification).toBe('quote-unverified');
     expect(cardsResult.reason).toMatch(/does not cover/);
     expect(cardsResult.reason).toMatch(/cards\.pdf/);
 
-    // rules.pdf's own slice is unaffected — the archived source genuinely covers it.
     expect(rulesResult.classification).toBe('uncorroborated');
   });
 
@@ -1272,10 +1158,6 @@ describe('classifyDerivedLines — provenance gated per-slice, not per-project (
     expect(result.classifications[0].classification).toBe('quote-unverified');
   });
 });
-
-// ===========================================================================================
-// classifyDerivedLines — cross-reference + the quote-provenance downgrade guard
-// ===========================================================================================
 
 describe('classifyDerivedLines', () => {
   const okGroundedFact: GroundedBothFact = groundedNumeric('A round is draw 2, discard 1.', 2, 'cards');
@@ -1510,12 +1392,6 @@ describe('classifyDerivedLines', () => {
   });
 });
 
-// ===========================================================================================
-// classifyDerivedLines — absence claims (177-17, closes the "otp L128/L132" gap: dual
-// enumeration structurally cannot corroborate a negative, so an absence claim must never
-// masquerade as plain `uncorroborated`)
-// ===========================================================================================
-
 describe('classifyDerivedLines — absence claims', () => {
   async function fullProvenance(label: string): Promise<QuoteVerifiedProvenance> {
     const project = join(dir, label);
@@ -1542,11 +1418,6 @@ describe('classifyDerivedLines — absence claims', () => {
   }
 
   it('lands `absence-unverifiable` when the reconciler names no searchable target (otp L132 shape: "no rules marked as variants, optional modules, or advanced/expert rules") — never guessed', () => {
-    // This is the WORKED EXAMPLE the plan itself warns about: three loosely-related concepts
-    // (variants / optional modules / advanced-expert rules), no single literal phrase reliably
-    // stands in for all three, and guessing one would produce false confidence. The reconciler is
-    // expected to leave absenceTargets empty for exactly this shape, and this module must honor
-    // that rather than inventing a keyword scan on its own.
     const claim: ReconcilerDerivedLineClaim = {
       slicePath: 'rulebook/02-action-cards.md',
       lineNumber: 132,
@@ -1575,7 +1446,7 @@ describe('classifyDerivedLines — absence claims', () => {
       groundedBoth: [],
       composed: [],
       provenance: null,
-      passages: {}, // no entry for this slicePath
+      passages: {},
     });
     expect(result.classifications[0].classification).toBe('absence-unverifiable');
     expect(result.classifications[0].reason).toMatch(/No passage text was supplied/);
@@ -1625,12 +1496,6 @@ describe('classifyDerivedLines — absence claims', () => {
   });
 
   it('the scan excludes the Derived line\'s OWN text — otherwise every absence claim would trivially self-contradict (its own text always contains the claimed-absent word)', async () => {
-    // Sanity-checks the previous test's mechanism directly: the Derived line text itself contains
-    // the literal word "edition" ("No edition..."). If the scan searched the raw slice text
-    // (annotations included) rather than quoteLinesOnly()'s output, this claim would ALWAYS
-    // resolve `absence-contradicted` against itself, regardless of what the real passage says —
-    // which would make the check worthless. Reusing the previous test's real result proves that
-    // did not happen: the outcome was `absence-corroborated`, not `absence-contradicted`.
     const provenance = await fullProvenance('otp-absence-self-contradiction-guard');
     const passageText = await readFixture('one-two-punch/live/02-action-cards-and-resolution.md');
     expect(passageText).toContain('Derived (p.2): No edition or printing number is stated');
@@ -1676,19 +1541,10 @@ describe('classifyDerivedLines — absence claims', () => {
   });
 });
 
-// ===========================================================================================
-// WR-02 (177.1 code review) — the verify-enumerate.ts <-> verify-derive-check.ts import cycle
-// is safe only because neither module currently evaluates the cross-imported binding at
-// top-level module-init time. Nothing else enforces that invariant, so pin it: this file
-// imports both modules, and if either ever gains a top-level use of the other's export
-// (reintroducing a TDZ/`undefined`-at-init hazard), either that load or this test fails loudly
-// instead of silently.
-// ===========================================================================================
+// The verify-enumerate/verify-derive-check import cycle is safe only while neither uses the other's export at load.
 describe('WR-02: verify-enumerate.ts <-> verify-derive-check.ts import cycle stays safe', () => {
   it('every cross-cycle export is defined and callable once both modules are loaded', () => {
-    // verify-enumerate.ts imports quoteLinesOnly from verify-derive-check.ts.
     expect(typeof quoteLinesOnly).toBe('function');
-    // verify-derive-check.ts imports several functions from verify-enumerate.ts.
     expect(typeof createEnumeratedFact).toBe('function');
     expect(typeof validateGrounding).toBe('function');
     expect(typeof composeArithmeticClaim).toBe('function');
@@ -1697,8 +1553,6 @@ describe('WR-02: verify-enumerate.ts <-> verify-derive-check.ts import cycle sta
     expect(typeof buildEnumeratorPayload).toBe('function');
     expect(typeof QuoteVerifiedProvenance).toBe('function');
 
-    // Both sides are actually CALLABLE (not just defined) — proves neither was `undefined` at
-    // the moment the other module's top-level code ran.
     expect(quoteLinesOnly('Hello world, a directly-quoted sentence.')).toEqual([
       'Hello world, a directly-quoted sentence.',
     ]);

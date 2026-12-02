@@ -1,15 +1,3 @@
-/**
- * WHICH COMMAND EACH SUBCOMMAND BELONGS TO (#348).
- *
- * `claude uninstall` was once attached to `harness-ingest`, because a
- * registration was inserted between `const claudeCmd =` and the command it was
- * meant to name. Commander accepted `boardsmith claude uninstall` as `claude`
- * with a stray argument, so asking to remove the skills installed them.
- *
- * So the whole tree is read in-process through `createProgram()` and every
- * subcommand's full path is pinned here. Attaching one to the wrong parent, or
- * adding one without saying where it belongs, fails this file.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,7 +6,6 @@ import { createProgram } from './cli.js';
 import { SKILL_NAMES } from './commands/install-claude-command.js';
 import { globalInstallInTempHome, installedSkillsTree } from './commands/installed-skills.test-helper.js';
 
-/** Every command below the top level, as the words a user types to reach it. */
 function subcommandPaths(command: Command, parents: string[] = []): string[] {
   return command.commands.flatMap((sub) => {
     const path = [...parents, sub.name()];
@@ -52,7 +39,6 @@ describe('boardsmith test writes no verdict file (#1741)', () => {
   });
 });
 
-/** The flags of top-level command `name`, as its --help lists them. */
 function flagsOf(name: string): string[] {
   const command = createProgram().commands.find((c) => c.name() === name);
   if (!command) throw new Error(`boardsmith has no "${name}" command`);
@@ -92,10 +78,7 @@ describe('init has no template option (CLIX-05)', () => {
 describe('boardsmith claude uninstall --local (#348)', () => {
   const skills = installedSkillsTree('bs-cli-claude-uninstall-');
 
-  // `claude` has a `--local` of its own. Unless its options stop at the
-  // subcommand, it takes `uninstall --local` for itself and the uninstall runs
-  // globally, so HOME is a temp tree holding its own install: that mistake
-  // shows up as a failure here instead of emptying the real ~/.claude.
+  // HOME is a temp tree: if `claude` takes uninstall's --local, the uninstall runs globally.
   const tempHome = globalInstallInTempHome('bs-cli-claude-uninstall-home-');
 
   it('removes the project\'s bs- skills and leaves the global ones alone', async () => {

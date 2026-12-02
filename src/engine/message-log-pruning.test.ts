@@ -1,26 +1,3 @@
-/**
- * A game can cap its own message log without rewriting history (#25).
- *
- * `docs/state-size.md` tells a game the log is uncapped and theirs to prune,
- * and a persistent world with a long season has to — an uncapped season
- * measured ~123% of the reporting project's state ceiling. But
- * `ActionCheckpoint` recorded only the log's LENGTH at each action boundary,
- * and `fromCheckpoint` rebuilt the log as `fullLog.slice(0, messageCount)`.
- * That is a prefix watermark over an array the engine assumed was append-only:
- * removing one entry shifted every later index, so a watermark taken before the
- * removal then named a prefix containing lines written AFTER that boundary and
- * missing lines that existed AT it.
- *
- * It is reachable with no undo in the game at all — the debug state-at and
- * state-diff ops restore from a checkpoint — so a history view of a pruned seat
- * showed a fabricated log.
- *
- * The repair keeps the watermark an ABSOLUTE count of lines ever written and
- * has the game count the lines it has evicted. Eviction is front-only, so a
- * restore subtracts that count to find the boundary in the log as it now
- * stands, and every earlier boundary still names exactly the lines that
- * existed at it and survive.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, loop, eachPlayer, actionStep, type FlowContext, type GameOptions } from './index.js';
 import { GameRunner } from '../runtime/runner.js';
@@ -75,9 +52,7 @@ function played(actions: number): GameRunner<ChattyGame> {
   runner.start();
   for (let i = 0; i < actions; i++) {
     runner.performAction('speak', (i % 2) + 1, {});
-    // What every op of the session host does after the action (executeOp's
-    // `runner.getSnapshot()` records the op's checkpoint); a bare runner has
-    // no op around it, so the test plays that part.
+    // A host's op captures the checkpoint after each action; a bare runner has no op, so the test does it.
     runner.captureCheckpoint();
   }
   return runner;
@@ -93,13 +68,10 @@ describe('the log tracks what it has evicted', () => {
 
     expect(game.messages).toHaveLength(2);
     expect(game.messagesEvicted).toBe(3);
-    // Still five ever written — that is what a checkpoint's watermark counts.
     expect(game.messageCount).toBe(5);
   });
 
   it('costs one number for the whole game, not a field on every line', () => {
-    // The point of the offset over a per-entry identity: the log is the thing
-    // that grows, so the fix for a size ceiling must not be paid per line.
     const game = new ChattyGame({ playerCount: 2, seed: 'chat', elementIdKey: '00000000000000b3' });
     game.message('a line');
     expect(Object.keys(game.messages[0]).sort()).toEqual(['data', 'readings', 'text']);
@@ -137,16 +109,10 @@ describe('pruneMessages', () => {
 
     game.pruneMessages({ dropWhile: (entry) => entry.type === 'notice' });
 
-    // Stops at the first entry it declines, so what remains is a SUFFIX. It
-    // does not go on to remove 'also old' — that would take an entry out of the
-    // middle, which is the corruption the whole design forbids.
     expect(game.messages.map((m) => m.text)).toEqual(['recent', 'also old']);
   });
 
   it('has no way to remove from the middle, which is the point', () => {
-    // A checkpoint's watermark is a position in a chronological log. There is
-    // deliberately no predicate that could take an entry out of the middle and
-    // move later lines across boundaries recorded before the removal.
     const game = new ChattyGame({ playerCount: 2, seed: 'chat', elementIdKey: '00000000000000b3' });
     expect(Object.keys({ keepLast: 0, dropWhile: () => true })).toEqual(['keepLast', 'dropWhile']);
     expect(game.messages).toEqual([]);
@@ -171,25 +137,18 @@ describe('a checkpoint restore after pruning (#25)', () => {
     const runner = played(6);
     const atThree = runner.game.messages.slice(0, 3).map((m) => m.text);
 
-    // Prune, the thing docs/state-size.md tells a game to do. Two lines
-    // survive, and both were written AFTER action 3.
     runner.game.pruneMessages({ keepLast: 2 });
     expect(runner.game.messages.map((m) => m.text)).toEqual(['line 5', 'line 6']);
 
     const restored = GameRunner.fromCheckpoint(runner.getSnapshot(), 3, ChattyGame);
     expect(restored).not.toBeNull();
 
-    // Nothing that existed at action 3 is still in the log, so the honest
-    // answer is an empty one. The pre-fix prefix slice returned
-    // `['line 5','line 6']` here — two lines from the future, presented as the
-    // state at action 3.
     expect(restored!.game.messages.map((m) => m.text)).toEqual([]);
     expect(atThree).toEqual(['line 1', 'line 2', 'line 3']);
   });
 
   it('keeps the lines that existed at the boundary AND survived the prune', () => {
     const runner = played(6);
-    // Keep four, so two of the three that existed at action 3 survive.
     runner.game.pruneMessages({ keepLast: 4 });
 
     const restored = GameRunner.fromCheckpoint(runner.getSnapshot(), 3, ChattyGame);
@@ -204,8 +163,6 @@ describe('a checkpoint restore after pruning (#25)', () => {
     const restored = GameRunner.fromCheckpoint(runner.getSnapshot(), 1, ChattyGame);
     expect(restored).not.toBeNull();
 
-    // At action 1 the log held at most the first line. The pre-fix failure was
-    // a prefix slice that handed back later lines because indices had shifted.
     const future = beforePrune.slice(1);
     for (const text of restored!.game.messages.map((m) => m.text)) {
       expect(future).not.toContain(text);
@@ -254,12 +211,6 @@ describe('a restore keeps the live eviction count (#803)', () => {
   });
 });
 
-/**
- * Each seat numbers its own lines (#903). The log a seat receives is filtered to
- * the lines it may see, so the game-wide `messagesEvicted` is not its offset:
- * it counts other seats' private lines too, and sending it would tell a seat how
- * many of those there were. The engine counts evictions per audience instead.
- */
 describe("each seat's own eviction offset (#903)", () => {
   const newGame = () => new ChattyGame({ playerCount: 2, seed: 'chat', elementIdKey: '00000000000000b3' });
   const offsetOf = (game: Game, seat: number) => createPlayerView(game, seat).messageOffset ?? 0;
@@ -277,7 +228,6 @@ describe("each seat's own eviction offset (#903)", () => {
     game.pruneMessages({ keepLast: 1 });
 
     expect([0, 1, 2].map((seat) => offsetOf(game, seat))).toEqual([1, 4, 3]);
-    // A seat's lines keep their numbers: offset plus what it holds is what it saw.
     for (const seat of [0, 1, 2]) {
       expect(offsetOf(game, seat) + createPlayerView(game, seat).messages.length).toBe(seen[seat]);
     }
@@ -331,7 +281,6 @@ describe("each seat's own eviction offset (#903)", () => {
       runner.performAction(action, seat, {});
       runner.captureCheckpoint();
     }
-    // 'whisper to 1', 'line 2', 'whisper to 1', 'line 4': keep the last one.
     runner.game.pruneMessages({ keepLast: 1 });
     return runner;
   }
@@ -344,7 +293,6 @@ describe("each seat's own eviction offset (#903)", () => {
     const undone = GameRunner.fromCheckpoint(live.getSnapshot(), 3, ChattyGame, { checkpoints: { history: 'full' } });
     expect([0, 1, 2].map((seat) => offsetOf(undone!.game, seat))).toEqual(offsets);
 
-    // And again from the undone runner, which is where a stale count would show.
     const twice = GameRunner.fromCheckpoint(undone!.getSnapshot(), 2, ChattyGame);
     expect([0, 1, 2].map((seat) => offsetOf(twice!.game, seat))).toEqual(offsets);
   });
@@ -364,11 +312,6 @@ describe("each seat's own eviction offset (#903)", () => {
   });
 });
 
-/**
- * keepLast counts per audience (#1067): each seat, and the spectator, keeps its
- * own last N lines. A whole-log count let a seat infer how many private lines
- * other seats got from how many of its own lines survived.
- */
 describe('keepLast counts per audience (#1067)', () => {
   const newGame = () => new ChattyGame({ playerCount: 2, seed: 'chat', elementIdKey: '00000000000000b3' });
   const seen = (game: Game, seat: number) => {
@@ -429,7 +372,6 @@ describe('keepLast counts per audience (#1067)', () => {
       expect(runner.performAction(action, seat, {}).success).toBe(true);
       runner.captureCheckpoint();
     }
-    // 'line 1', 'line 2', 'whisper to 1', 'whisper to 2': seat 2 is cut at its whisper, two lines past the undo.
     runner.game.pruneMessages({ keepLast: 1 });
 
     const undone = GameRunner.fromCheckpoint(runner.getSnapshot(), 2, ChattyGame);
@@ -439,7 +381,6 @@ describe('keepLast counts per audience (#1067)', () => {
   });
 
   it('does not show a seat lines from before its cut when an undo leaves it fewer than N and it is pruned again', () => {
-    // Seat 1 whispers or passes; seat 2's lines are the same either way.
     function prunedTwice(seatOne: 'whisper' | 'pass') {
       const runner = new GameRunner({
         GameClass: ChattyGame,
@@ -452,9 +393,7 @@ describe('keepLast counts per audience (#1067)', () => {
         expect(runner.performAction(action, seat, {}).success).toBe(true);
         runner.captureCheckpoint();
       }
-      // Seat 2 is cut at its first whisper; spectators keep the note, so it stays stored.
       runner.game.pruneMessages({ keepLast: 2 });
-      // Back past seat 2's cut, then one new line, fewer than N.
       const undone = GameRunner.fromCheckpoint(runner.getSnapshot(), 3, ChattyGame)!;
       expect(undone.performAction('note', 2, {}).success).toBe(true);
       undone.game.pruneMessages({ keepLast: 2 });

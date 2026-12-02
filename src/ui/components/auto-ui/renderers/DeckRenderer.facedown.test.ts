@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A face-down deck is a stack, not "Empty" (#1056). The decks are a real seat's
- * view from the engine, so the test sees exactly what each visibility mode sends.
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { Game, Deck, Card, Player } from '../../../../engine/index.js';

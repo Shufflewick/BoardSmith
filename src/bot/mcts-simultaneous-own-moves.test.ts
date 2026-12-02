@@ -1,21 +1,8 @@
-/**
- * In a simultaneous step where a seat acts several times before it is done,
- * the search lists that seat's moves against the game after its own earlier
- * moves, with only the other seats' picks hidden (#1563). It used to re-capture
- * its hidden-picks baseline before every move while nobody was done, so a seat
- * never saw its own last move and did see the other seats' earlier ones.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Action, simultaneousActionStep, followUpForSeat, type GameOptions } from '../engine/index.js';
 import { MCTSBot } from './mcts-bot.js';
 import type { BotMove, BotStrategy } from './types.js';
 
-/**
- * Each seat explores once, which uses up the rope in its own stash and hands it
- * a follow-up to collect one item from that stash, then ends its turn. A seat
- * may cheer once another seat has explored, and may carve a marker, which makes
- * a new element.
- */
 class ExpeditionGame extends Game<ExpeditionGame, Player> {
   explored: number[] = [];
   ended: number[] = [];
@@ -60,7 +47,6 @@ class ExpeditionGame extends Game<ExpeditionGame, Player> {
 
 type Listing = { seat: number; heldFollowUp?: string; item: unknown; stash: string[] };
 
-/** Every `collect` move the search listed, with the game it was listed against, and every listing that saw another seat's exploring. */
 async function searchExpedition(): Promise<{ collects: Listing[]; leaks: string[] }> {
   const collects: Listing[] = [];
   const leaks: string[] = [];
@@ -87,7 +73,6 @@ async function searchExpedition(): Promise<{ collects: Listing[]; leaks: string[
   return { collects, leaks };
 }
 
-/** The bot's private search state this suite drives. */
 type SearchInternals = {
   captureSnapshot(): unknown;
   restoreGame(snapshot: unknown): ExpeditionGame;
@@ -133,7 +118,6 @@ describe('MCTSBot in a simultaneous step a seat acts in several times (#1563)', 
     expect(bot.makeSearchMove({ action: 'carve', args: {} }, 2).outcome).toBe('made');
     const inWorld = bot.searchGame!.first(Piece, 'marker-2')!.id;
     const inCopy = bot.simultaneousSeatGames.get(2)!.first(Piece, 'marker-2')!.id;
-    // Another id would name a different element, or none, when the copy's listing is made in the world.
     expect(inCopy).toBe(inWorld);
   });
 });

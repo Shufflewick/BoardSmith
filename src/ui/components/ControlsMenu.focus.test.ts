@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * When every item in the open controls menu is removed, focus goes to the
- * menu itself, so its keydown still hears Escape (#1457). Up, Down, Home and
- * End move between the items of every kind, wrapping (#1458). A disabled item
- * stays focusable and choosing it does nothing (#1465).
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import ControlsMenu from './ControlsMenu.vue';

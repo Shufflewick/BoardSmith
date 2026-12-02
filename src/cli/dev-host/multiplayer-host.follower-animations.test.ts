@@ -1,17 +1,3 @@
-/**
- * #489: a page that changes seat plays the new seat's animations.
- *
- * Each seat numbers only the animation events it may see, so two seats'
- * numbers say nothing about each other. The follower in `boardsmith dev` shows
- * whichever seat is due, so it changes seat in the middle of a game: here seat
- * 1 places three packs (animations only seat 1 sees) and signals, which leaves
- * seat 1's numbers well above seat 2's. When seat 1 is done the follower shows
- * seat 2, and seat 2's next signal must still play, though its number is below
- * the highest one the page saw as seat 1.
- *
- * The page's queue is built the way `useTableSeat` builds it, from the frames
- * the host sends the follower.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
 
@@ -42,7 +28,7 @@ describe('a page that changes seat plays the new seat its animations (#489)', ()
       maxPlayers: 2,
       makeSeed: () => 'bs489',
       executeOp: (gameOptions, snap, pend, op, hostOptions) =>
-        // The bot covering seat 2 until the follower takes it over never moves.
+        // No seats on botSuggest, so the bot covering seat 2 never moves before the follower takes it.
         executeOp(secretDeploymentDefinition, gameOptions, snap, pend, op.type === 'botSuggest' ? { ...op, seats: [] } as typeof op : op, hostOptions),
       send: (clientId, msg: HostOutbound) => {
         clients.remember(clientId, msg);
@@ -75,14 +61,12 @@ describe('a page that changes seat plays the new seat its animations (#489)', ()
         op: 'action',
         payload: { actionName, args: {}, boundaryKey: clients.key('A') },
       });
-      // The page plays what the frame brought before the next move.
       await nextTick();
       while (queue.isAnimating.value) await new Promise((resolve) => setTimeout(resolve, 0));
     };
 
     expect(seat).toBe(1);
     for (const move of ['placePack', 'placePack', 'placePack', 'signal', 'done']) await act(move);
-    // Seat 1 is done, so the follower now shows seat 2.
     expect(seat).toBe(2);
     await act('signal');
 

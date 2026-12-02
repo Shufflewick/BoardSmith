@@ -1,15 +1,3 @@
-/**
- * turnSequence / orderSeatsByTurn — recovering the running order the flow
- * already resolved, and turning it into a list safe to render.
- *
- * The whole point is that this is NOT seat order (`Game.nextAfter()`), which
- * is wrong for any game whose turn order is not seat order. The order the
- * flow will actually take is resolved once per round by `eachPlayer`
- * — direction, startingPlayer and filter all applied — and parked in its frame
- * as `eligibleSeats`, which is already serialized to every client. These tests
- * cover reading that back, and the two properties the panel depends on: every
- * seat appears, and no seat appears twice.
- */
 import { describe, it, expect } from 'vitest';
 import { turnSequence, orderSeatsByTurn } from './seat-activity.js';
 
@@ -26,7 +14,6 @@ describe('turnSequence', () => {
   });
 
   it('reports a rotated round in the order it will be played, not seat order', () => {
-    // `startingPlayer` rotating the dealer: seats 1..4, round starts at 3.
     const seq = turnSequence(withFrames({ __frame_0: { eligibleSeats: [3, 4, 1, 2] } }));
     expect(seq).toEqual([3, 4, 1, 2]);
     expect(seq).not.toEqual([1, 2, 3, 4]);
@@ -39,7 +26,6 @@ describe('turnSequence', () => {
   });
 
   it('takes the INNERMOST order when eachPlayer frames nest', () => {
-    // A round loop outside a bidding loop: bidding is what is being played now.
     expect(
       turnSequence(
         withFrames({
@@ -52,7 +38,6 @@ describe('turnSequence', () => {
   });
 
   it('returns [] when the flow has no order to report — simultaneous, or hand-rolled', () => {
-    // 1-2 Punch's opening step: both seats decide independently, no running order.
     expect(
       turnSequence({
         awaitingInput: true,
@@ -71,7 +56,6 @@ describe('turnSequence', () => {
 
   it('ignores a malformed eligibleSeats rather than reporting a partial order', () => {
     expect(turnSequence(withFrames({ __frame_0: { eligibleSeats: 'nope' } }))).toEqual([]);
-    // Non-numeric entries are dropped; the numeric order that remains is real.
     expect(
       turnSequence(withFrames({ __frame_0: { eligibleSeats: [1, null, 2] } })),
     ).toEqual([1, 2]);
@@ -84,8 +68,6 @@ describe('orderSeatsByTurn', () => {
   });
 
   it('KEEPS a seat the round filtered out — a folded player still has a row', () => {
-    // eachPlayer's `filter` legitimately omits seats from the running order.
-    // Dropping them from the panel would erase their name, score and presence.
     expect(orderSeatsByTurn([1, 2, 3, 4], [3, 1])).toEqual([3, 1, 2, 4]);
   });
 

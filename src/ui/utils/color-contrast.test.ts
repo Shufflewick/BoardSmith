@@ -44,9 +44,7 @@ describe('contrastInk', () => {
   });
 
   it('covers the full default player palette without throwing', () => {
-    // Reads the REAL exported palette. A hardcoded copy of the hex values used
-    // to live here, which meant adding or changing a player colour could not
-    // fail this test — exactly the case it exists to catch.
+    // Reads the real exported palette, so adding or changing a player colour can fail this test.
     for (const { value, label } of createColorOption().choices) {
       expect(() => contrastInk(value), `${label} (${value})`).not.toThrow();
     }
@@ -59,11 +57,8 @@ describe('contrastInk', () => {
     }
   });
 
-  // CR-02: colorPalette accepts ANY CSS color string with no format
-  // restriction — named colors and hsl() are legal, common author choices.
   describe('named colors and hsl() (CR-02)', () => {
     it('accepts a standard CSS named color and picks the correct ink', () => {
-      // crimson (#dc143c) is dark enough to need white ink.
       const { ink } = contrastInk('crimson');
       expect(ink).toBe('#ffffff');
     });
@@ -78,7 +73,6 @@ describe('contrastInk', () => {
     });
 
     it('accepts hsl() and hsla() and picks the correct ink', () => {
-      // hsl(348, 83%, 47%) ~= crimson
       const hslForm = contrastInk('hsl(348, 83%, 47%)');
       const hslaForm = contrastInk('hsla(348, 83%, 47%, 1)');
       expect(hslForm.ink).toBe('#ffffff');
@@ -90,9 +84,6 @@ describe('contrastInk', () => {
     });
   });
 
-  // WR-03: rgb()/rgba() must reject out-of-gamut channels rather than
-  // silently accepting them — matches the "fail loud on anything else"
-  // contract this function's own docstring promises.
   describe('out-of-range channel rejection (WR-03)', () => {
     it('throws for an rgb() channel above 255', () => {
       expect(() => contrastInk('rgb(999, 0, 0)')).toThrow(/out of range/i);
@@ -115,11 +106,8 @@ describe('contrastInk', () => {
   it('throws (not silently guesses) for a genuinely unparseable color', () => {
     expect(() => contrastInk('not-a-real-color-name')).toThrow(/not-a-real-color-name/);
   });
-  // #1754: colorPalette accepts any CSS colour, so every CSS Color 4 format
-  // must read as the colour the browser draws, or a pale seat gets white ink.
   describe('CSS Color 4 formats (#1754)', () => {
-    // Expected channels are what Chromium draws for each colour on an sRGB canvas, except
-    // rec2020, where Chromium still uses the transfer curve CSS Color 4 replaced; that row is the spec's.
+    // Expected channels are Chromium's on an sRGB canvas, except rec2020, where Chromium uses an outdated curve.
     it.each([
       ['oklch(0.95 0.05 100)', [246, 240, 202]],
       ['oklch(0.3 0.1 260)', [11, 43, 95]],
@@ -170,7 +158,6 @@ describe('contrastInk', () => {
       },
     );
 
-    // The ink cannot be judged without the surface a translucent fill shows through.
     it.each(['#ffffff00', 'rgb(255 255 255 / 0.5)', 'rgba(0, 0, 0, 0.5)', 'transparent'])(
       'refuses to pick ink for the translucent %s',
       (css) => {

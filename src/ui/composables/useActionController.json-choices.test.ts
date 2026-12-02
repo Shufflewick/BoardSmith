@@ -1,19 +1,4 @@
-/**
- * #219: the action controller refused JSON choice objects the engine accepts.
- *
- * Lacuna's operative actions offer choices like
- * `{ id: 'operative:1:1', name: 'Agent Null' }` with `display: spy => spy.name`,
- * so the id stays stable while the player sees the name. A custom UI reads the
- * offered choice out of its game view and submits it back -- and the value it
- * holds is a DESERIALIZED COPY, because object identity cannot survive the
- * wire. The controller compared by identity, so the browser answered
- * `Invalid selection for "spy"` for the same object the native runner applied
- * cleanly.
- *
- * Every submission below is round-tripped through JSON before it is offered to
- * the controller. A test that reuses the offered object proves nothing here:
- * it is the one case the old code got right.
- */
+// Every submission is round-tripped through JSON: reusing the offered object would prove nothing (#219).
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ref } from 'vue';
@@ -109,7 +94,6 @@ function assignSpyMetadata(): Record<string, EnrichedActionMetadata> {
   };
 }
 
-/** What a custom UI actually holds: a copy, not the offered object. */
 function overTheWire<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
@@ -417,7 +401,6 @@ describe('execute() resolves against the choices of the action it runs (#857)', 
       sendAction,
       availableActions: ref(['scoutA', 'scoutB', 'scoutC']),
       actionMetadata: ref<Record<string, EnrichedActionMetadata>>({
-        // manual: with auto-fill on, scoutA's one fetched choice stays on offer instead of filling itself.
         scoutA: { name: 'scoutA', prompt: 'A', manual: true, selections: target() },
         scoutB: { name: 'scoutB', prompt: 'B', selections: target([{ value: SCOUT_IN_B, display: 'Scout' }]) },
         scoutC: { name: 'scoutC', prompt: 'C', selections: target() },

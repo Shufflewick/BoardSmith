@@ -1,4 +1,3 @@
-/** The guard scans' tracked-file lister reads git's NUL-separated list, so a name git would quote is listed as written (#1729, #1846). */
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

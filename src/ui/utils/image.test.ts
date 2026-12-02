@@ -1,8 +1,3 @@
-/**
- * Image parsing for custom UIs. A game declares an element's art either as a
- * URL or as sprite-sheet coordinates; every renderer routes through these
- * helpers, so a misparse shows up as a blank card rather than an error.
- */
 import { describe, it, expect } from 'vitest';
 import {
   parseImageInfo,
@@ -12,7 +7,6 @@ import {
   getSpriteStyle,
 } from './image.js';
 
-// A standard 13x5 deck of 238x333 cards.
 const SHEET = { sheetWidth: 13 * 238, sheetHeight: 5 * 333 };
 const SPRITE = { sprite: '/cards.png', x: 238, y: 333, width: 238, height: 333, ...SHEET };
 const ORIGIN = { sprite: '/cards.png', x: 0, y: 0, width: 238, height: 333, ...SHEET };
@@ -155,7 +149,6 @@ describe('getSpriteStyle', () => {
   });
 
   it('with no size, fits one sprite cell to whatever box the element has (#1019)', () => {
-    // Resolve the percentages the way CSS does for a box, and compare with the pixel style for that box.
     const resolve = (style: ReturnType<typeof getSpriteStyle>, boxW: number, boxH: number) => {
       const [sw, sh] = String(style.backgroundSize).split(' ').map((v) => parseFloat(v) / 100);
       const [px, py] = String(style.backgroundPosition).split(' ').map((v) => parseFloat(v) / 100);

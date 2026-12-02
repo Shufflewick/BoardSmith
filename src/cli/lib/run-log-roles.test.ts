@@ -2,13 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { type VerifyLookup, checkRunLogRoles, reviewRoundVerifies, runLogEntries } from './run-log-roles.js';
 import { type VerifyResult, buildVerifyResult } from './verify-result.js';
 
-/**
- * The run log's record of who did the work and how review went (#454): each dispatch's role and
- * agent type, the one retry at the same role after a first failure and the move one role up after
- * a second, the designer after a second failure at the top role, and each review round's link to
- * the dispatch it reviewed and the verify result it started from.
- */
-
 function dispatch(n: number, fields: Record<string, string>): string {
   const all = {
     Work: 'build',
@@ -43,15 +36,11 @@ const noVerifyFiles: VerifyLookup = () => undefined;
 const details = (text: string, lookup: VerifyLookup = noVerifyFiles, config: Record<string, unknown> = {}) =>
   checkRunLogRoles(text, lookup, config).map((f) => `${f.entry}: ${f.detail}`);
 const log = (...entries: string[]) => entries.join('\n');
-/** The findings `details` should give, in order, each as a pattern it must match. */
 const matching = (...patterns: RegExp[]) => patterns.map((p) => expect.stringMatching(p));
 
-/** A bounded build (Dispatch 1) whose audit round (Review Round 1) asked for changes. */
 const buildWithFindings = [dispatch(1, {}), round(1, { Outcome: 'changes requested' })];
-/** Dispatch `n`: a repair at `role` (judgement unless given) retrying review round `r`. */
 const repairOf = (n: number, r: number, fields: Record<string, string> = {}) =>
   dispatch(n, { Work: 'repair', ...J, 'Retry of': `Review Round ${r}`, ...fields });
-/** An investigate (Dispatch 1) whose red team round (Review Round 1) asked for changes. */
 const refutedClaims = [dispatch(1, { Work: 'investigate', ...J }), round(1, { Step: 'redteam', Outcome: 'changes requested' })];
 
 function historical(n = 1, outcome = 'closed'): string {
@@ -253,7 +242,6 @@ describe('dispatch entries', () => {
     ]);
   });
 
-  /** A first failure (Dispatch 1), its retry (Dispatch 2) stopped by `stopped`, resumed by Dispatch 3, which fails. */
   const resumedRetry = (stopped: Record<string, string>, after: string) =>
     log(
       dispatch(1, { Outcome: 'failed' }),
@@ -421,12 +409,6 @@ describe('the ladder across verify failures and review rounds (routing.md "When 
     expect(details(text)).toEqual([expect.stringMatching(/^Dispatch 3: .*its second failure there.*ask the designer/)]);
   });
 
-  /**
-   * A judgement build (Dispatch 1) whose review asked for changes, a repair retrying it (Dispatch 2)
-   * that stopped with `stopped`, carried on by Dispatch 3 at the same role, whose review asked for
-   * changes again, and a Dispatch 4 retrying that round: a third judgement attempt, since Dispatch 3
-   * resumes the one retry rather than starting a fresh one.
-   */
   const resumedRepair = (stopped: Record<string, string>) =>
     log(
       dispatch(1, { ...J }),

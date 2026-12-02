@@ -1,20 +1,3 @@
-/**
- * Structural drift-protection test for the `/bs-verify-game` skill (VERIFY-01/02/07/08).
- *
- * `bs/verify-game.md` (the lean orchestrator) and its two `bs/verify/*.md` reference files are
- * plain markdown consumed by an agent session, NOT parsed by any runtime code in this repo. This
- * test pins the exact strings, citations, and cross-file pointers those files depend on so a
- * future reword/reorg fails loudly here instead of being discovered only when a downstream verify
- * session misbehaves.
- *
- * NOTE (honesty about what this file proves): these assertions prove the instruction EXISTS in
- * skill text; they do NOT prove a live session receives or follows it. Phase 170 found twelve
- * instruction-shaped mechanisms that were skipped on live runs while every automated check
- * (including tests exactly like this one) stayed green. The acceptance bar for VERIFY-01,
- * VERIFY-07, and VERIFY-08 is the live-session proof owed by plans 173-06 and 173-07, recorded in
- * `173-PROOF.md` — not this file. See `ingest.test.ts:352-356` for the identical caveat on the
- * sibling ingest contract.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, rmSync, existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -28,18 +11,15 @@ import { VERIFY_PIPELINE_STEPS } from '../../commands/verify-source-free.js';
 import { installedSkillsTree } from '../../commands/installed-skills.test-helper.js';
 import { flat, skillMarkdown } from '../skill-markdown.test-helper.js';
 
-// Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
+// Links the files this test reads by path, so `--changed` runs it when one alone changes (#1418).
 import.meta.glob('../../cli.ts');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-/** Read a bs/ shared-reference file relative to this test file's directory. */
 function read(relativePath: string): string {
   return skillMarkdown(`bs/${relativePath}`);
 }
 
-/** Strip HTML/Markdown comment lines before scanning for forbidden vocabulary, so a comment
- * mentioning a forbidden word in passing cannot self-invalidate the absence gate. */
 function stripComments(text: string): string {
   return text.replace(/<!--[\s\S]*?-->/g, '');
 }
@@ -83,9 +63,6 @@ describe('verify-game.md — entry point shape (VERIFY-01)', () => {
   });
 
   it('states plainly it never scaffolds a new chunk the BUILD pipeline\'s way, but repair MAY change an existing chunk\'s code (176-04)', () => {
-    // Phase 176 made the old "It never runs a build and never edits a chunk's design" claim
-    // false: repair (Step 6) MAY change an existing chunk's already-built code. Pin the narrowed,
-    // still-true claim instead, and pin the absence of the retired absolute claim.
     const skill = flat(read('verify-game.md'));
     expect(skill).toMatch(
       /does NOT run the BUILD pipeline's `investigate`\/`redteam`\/`ask`\/`build` steps to scaffold a new chunk/,
@@ -95,12 +72,6 @@ describe('verify-game.md — entry point shape (VERIFY-01)', () => {
   });
 
   it('has exactly ten numbered steps, each tagged with a VERIFY or CHECK requirement ID', () => {
-    // Steps 5 and 6 (Ruling Re-Check / Repair Dispatch) were added by Phase 176 — the count moved
-    // from six to eight. Step 7 (Derived-Line Re-Check, CHECK-04) was added by Phase 177 — the
-    // count moved from eight to nine. Step 8 (Worked-Example Replay, CHECK-06) was added by Phase
-    // 178 — the count moved from nine to ten. Pinning the exact number is intentional here
-    // (unlike the disposition enumeration): a NEW step is a structural addition this test exists
-    // to catch, not a free-floating count that drifts on its own.
     const skill = read('verify-game.md');
     const stepHeadings = skill.match(/^## Step \d+:.*$/gm) ?? [];
     expect(stepHeadings.length).toBe(10);
@@ -140,7 +111,6 @@ describe('verify-game.md — session lock reuse (decision 12)', () => {
   it('cites the shared Session Lock section rather than restating its full grammar', () => {
     const skill = read('verify-game.md');
     expect(skill).toMatch(/\("Session\s*Lock"\)/);
-    // The lock section is cited by name, not reproduced from templates/SKETCH.template.md.
     expect(skill).not.toContain('PARSE CONTRACT (TMPL-02)');
   });
 });
@@ -183,9 +153,6 @@ describe('verify/source-resolution.md — gated adoption flow (decision 1)', () 
   });
 
   it('forbids using chunk-provenance-status projectProvenanceState for the post-adoption re-check (173-06 live finding)', () => {
-    // Live proof 173-06 found `projectProvenanceState` never flips away from "pre-provenance" from
-    // ingest-archive alone (only a later chunk-check does) — using it here produces a false STOP
-    // on every successful Case-2 adoption. See 173-PROOF.md section 3.
     const doc = flat(read('verify/source-resolution.md'));
     expect(doc).toMatch(/Do NOT use `chunk-provenance-status --json`'s `projectProvenanceState` field/);
   });
@@ -283,11 +250,6 @@ describe('VERIFY-07 structural enforcement — the dispatch is a pointer, not a 
   });
 
   it('no file under bs/verify/ restates the transcription contract body verbatim', () => {
-    // Structural guard mirroring the no-fork check plan 173-03 added to ingest.test.ts. If this
-    // file ever pastes in the contract body instead of pointing at
-    // ingest/transcription-subagent.md, it must fail loudly — a fork here silently reintroduces
-    // the copy-drift trap (f73153a3 and its Phase 172 recurrence) at exactly the point decision
-    // 15 forbids it.
     const CONTRACT_BODY_MARKERS = [
       'legality, scoring, or sequencing',
       'Do not accept a paraphrase of this file in place of the file',
@@ -348,10 +310,6 @@ describe('verify-game.md — Step 3 classification routing (VERIFY-03)', () => {
 });
 
 describe('verify-game.md — Step 0 citing without a hardcoded item count (VERIFY-01)', () => {
-  // Plan 175-01 added a 5th item to state-machine.md's Consistency Check. Step 0 used to cite
-  // "its four items" — that count is now false. Rather than bump the number to five (a
-  // self-invalidating claim that falsifies itself on the NEXT addition too), the count was
-  // dropped outright. Pin against ANY hardcoded count re-appearing, not just the stale "four".
   it('cites the Consistency Check without restating a hardcoded item count', () => {
     const skill = read('verify-game.md');
     expect(skill).not.toMatch(/restate its (four|five|\d+) items/);
@@ -360,10 +318,6 @@ describe('verify-game.md — Step 0 citing without a hardcoded item count (VERIF
 });
 
 describe('VERIFY-04/05/06 — Step 4 exists and the Phase 175 boundary statement is gone', () => {
-  // 174-05 made this identical class of fix to this identical file for Phase 173's boundary
-  // statements, and Phase 170 found (fourteen live runs) that self-contradicting skill text gets
-  // half-followed rather than fully ignored. These negatives are what stop the same defect
-  // recurring for Phase 175's boundary claim.
   it('has a Step 4 naming the Adjudication Gate and Impact Map, pointing at adjudication-gate.md', () => {
     const skill = read('verify-game.md');
     expect(skill).toMatch(/^## Step 4: Adjudication Gate and Impact Map/m);
@@ -373,10 +327,6 @@ describe('VERIFY-04/05/06 — Step 4 exists and the Phase 175 boundary statement
   });
 
   it('has a Step 9 naming Close', () => {
-    // Renumbered from Step 5 by Phase 176's Step 5 (Ruling Re-Check) and Step 6 (Repair Dispatch)
-    // insertions, then from Step 7 to Step 8 by Phase 177's Step 7 (Derived-Line Re-Check)
-    // insertion, then from Step 8 to Step 9 by Phase 178's Step 8 (Worked-Example Replay)
-    // insertion.
     const skill = read('verify-game.md');
     expect(skill).toMatch(/^## Step 9: Close/m);
   });
@@ -478,9 +428,6 @@ describe('classification-dispatch.md — pointer, not restatement (VERIFY-07)', 
   });
 
   it('no file under bs/verify/ other than classification-subagent.md carries its decision-procedure marker', () => {
-    // Mirrors the no-fork guard VERIFY-07's earlier test applies to the transcription contract —
-    // a fork of the classification contract's own body is exactly the copy-drift trap decision 15
-    // (of this phase) forbids.
     const CONTRACT_BODY_MARKER = 'equivalence of CONSEQUENCE, not similarity of';
     const verifyDir = join(__dirname, 'verify');
     const files = readdirSync(verifyDir, { withFileTypes: true })
@@ -622,9 +569,6 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
   });
 
   it('reconcile-facts.md names every member of the real exported ArithmeticOp union (cross-file lexicon pin)', () => {
-    // ArithmeticOp is not itself exported as a runtime value (it is a type), so this pins the
-    // literal string union declared in verify-enumerate.ts against the contract's own prose,
-    // rather than importing a type at runtime (which is not possible).
     const src = readFileSync(
       join(__dirname, '..', '..', 'commands', 'verify-enumerate.ts'),
       'utf-8',
@@ -808,10 +752,6 @@ describe('translate-example.md — CHECK-06/TEST-01\'s second judgment contract 
     }
   });
 
-  // B19: the doc used to bless TWO testCode shapes ("composed under a describe/it the CLI wraps
-  // around it, OR a self-contained it(...) block") while the emitter only ever transported the
-  // second — a translator that took the first at its word produced a suite with no test in it.
-  // The emitter now rejects that shape, so the doc must offer exactly one.
   it('demands a self-contained it(...) block as testCode and never offers a wrapped-by-the-CLI alternative', () => {
     const doc = flat(read('verify/translate-example.md'));
     expect(doc).toMatch(/`testCode` MUST be a self-contained `it\('\.\.\.', \(\) => \{ \.\.\. \}\)` block/);
@@ -945,7 +885,6 @@ describe('verify-game.md — Context-Economics carve-out for CHECK-04 (177.1-05)
     const check06Idx = skill.indexOf('Context-Economics carve-out for CHECK-06');
     expect(check04Idx).toBeGreaterThan(-1);
     expect(check06Idx).toBeGreaterThan(check04Idx);
-    // Both carve-outs still live before Step 0 — the Hard Rule's own section, never inside a step.
     expect(check06Idx).toBeLessThan(skill.indexOf('## Step 0:'));
   });
 });
@@ -1004,8 +943,6 @@ describe('verify-game.md — CHECK-06 routing and Reference Files (178-09)', () 
       skill.indexOf('## Step 9: Close'),
     );
     expect(step8).toMatch(/ZERO extractable examples is reported as a real finding about the ingest/);
-    // "never a percentage" is an instruction AGAINST reporting one; only a literal digit-percent
-    // pattern (e.g. "42%") would be an actual percentage-bearing instruction.
     expect(step8).not.toMatch(/\d+%/);
   });
 
@@ -1051,7 +988,6 @@ describe('verify-game.md — CHECK-06 routing and Reference Files (178-09)', () 
     );
     const nums = [...mutated.matchAll(/^## Step (\d+):/gm)].map((m) => Number(m[1]));
     expect(nums).not.toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    // Duplicated 8, and 9 is gone entirely — both failure shapes the guard must catch.
     expect(nums.filter((n) => n === 8).length).toBe(2);
     expect(nums).not.toContain(9);
   });
@@ -1070,7 +1006,6 @@ describe('verify-game.md — CHECK-06 routing and Reference Files (178-09)', () 
 });
 
 describe('CHECK-02 no-fork guard — lens/repair prose sourced from build/*.md at test time (176-04)', () => {
-  /** Every `bs/verify/*.md` file, absolute paths. */
   function verifyFiles(): string[] {
     const verifyDir = join(__dirname, 'verify');
     return readdirSync(verifyDir, { withFileTypes: true })
@@ -1080,11 +1015,6 @@ describe('CHECK-02 no-fork guard — lens/repair prose sourced from build/*.md a
 
   it('no file under bs/verify/ contains a lens-template marker phrase (read from build/audit.md, not re-typed)', () => {
     const audit = flat(read('build/audit.md'));
-    // Two stable sentences unique to the fidelity and visibility templates. Read out of the real
-    // file's own content (companion assertions below) rather than trusted-blind literals, so a
-    // reworded template fails this test loudly instead of silently disarming the guard. Matched
-    // against `flat()`-collapsed text on both sides so hand-wrapped line breaks inside the
-    // template's own prose can't defeat either the presence or absence check.
     const fidelityMarker = 'you are checking the CODE against the RAW SOURCE';
     const visibilityMarker = 'These raw sources, NOT the Visibility Declaration';
     expect(audit).toContain(fidelityMarker);
@@ -1103,8 +1033,6 @@ describe('CHECK-02 no-fork guard — lens/repair prose sourced from build/*.md a
     const repair = read('build/repair.md');
     const boundSentence = 'Maximum 3 audit rounds per chunk.';
     const triageLabels = ['Real blocker', 'Defer to a later chunk', 'Auditor was wrong (refuted)'];
-    // Companion assertion: fail loudly if build/repair.md itself stops carrying this exact
-    // sentence/labels, rather than let the guard below pass vacuously against a moved target.
     expect(repair).toContain(boundSentence);
     for (const label of triageLabels) expect(repair).toContain(label);
 
@@ -1112,17 +1040,12 @@ describe('CHECK-02 no-fork guard — lens/repair prose sourced from build/*.md a
     for (const file of files) {
       const text = readFileSync(file, 'utf-8');
       expect(text).not.toContain(boundSentence);
-      // All three triage labels co-occurring in one verify/ file would mean a forked restatement
-      // of the round-3 triage script; any single label alone is plausible incidental prose (e.g.
-      // "real blocker" used generically), so the fork signal is all three appearing together.
       const allThreePresent = triageLabels.every((label) => text.includes(label));
       expect(allThreePresent).toBe(false);
     }
   });
 
   it('repair-dispatch.md DOES contain both build/audit.md and build/repair.md delegation paths (positive pin)', () => {
-    // A no-fork guard that would also pass if the delegation itself were deleted is worthless —
-    // pin that the by-reference pointers actually exist.
     const doc = read('verify/repair-dispatch.md');
     expect(doc).toContain('${CLAUDE_SKILL_DIR}/../bs-shared/build/audit.md');
     expect(doc).toContain('${CLAUDE_SKILL_DIR}/../bs-shared/build/repair.md');
@@ -1201,8 +1124,6 @@ describe('verify-game.md — repair/ruling-recheck routing and swept boundary cl
   });
 
   it('does not restate a hardcoded repair-gate disposition list; cites the source array instead', () => {
-    // 175's own "four items" defect class: an inline three-value (or any-value) enumeration of
-    // REPAIR_GATE_DISPOSITIONS would go stale the next time that array gains or loses a member.
     const skill = read('verify-game.md');
     expect(skill).not.toMatch(
       /\(`reopen-playtest`,\s*`close-without-replaytest`,\s*or\s*`unknown-drift`\)/,
@@ -1212,16 +1133,6 @@ describe('verify-game.md — repair/ruling-recheck routing and swept boundary cl
 });
 
 describe('drift guard — every named boardsmith verify-* command actually exists in cli.ts (177-10, closing CR-05\'s failure mode)', () => {
-  // CR-05's defect was skill text prescribing a call pattern (`recordDeriveVerdicts`) with no
-  // registered CLI entry point. This guard makes that class of drift impossible to reintroduce
-  // silently: every `verify-*` command name named across verify-game.md and bs/verify/*.md must
-  // be a real `.command('verify-...')` registration in cli.ts, not a name that only ever existed
-  // in prose.
-  //
-  // Matches a backtick-wrapped token starting with `verify-` (optionally preceded by
-  // "boardsmith "), followed by either the closing backtick directly or a space and more content
-  // before the closing backtick — deliberately excluding a bare `.ts`/`.md` file-reference suffix
-  // (e.g. `verify-derive-check.ts`, `verify-run.ts`), which names a MODULE, not a CLI command.
   const CMD_MENTION_RE = /`(?:boardsmith )?(verify-[a-z][a-z-]*)(?:\s[^`]*)?`/g;
 
   function registeredCliCommands(): Set<string> {
@@ -1308,9 +1219,6 @@ describe('verify/source-free-mode.md — the reduced pass (decisions 1-8) (179-0
   });
 
   it('the single-definition rule (decision 5): no defectClass string from VERIFY_PIPELINE_STEPS appears in any .md under src/cli/slash-command/', () => {
-    // Cross-file negation pin, enforced across the code/prose boundary — a second, hand-authored
-    // copy of the step-to-defect-class mapping anywhere in skill prose is exactly the
-    // drift-by-duplication failure this milestone has hit repeatedly.
         const skillDir = join(__dirname, '..');
     function allMarkdownFiles(dir: string): string[] {
       const out: string[] = [];
@@ -1336,10 +1244,6 @@ describe('verify/source-free-mode.md — the reduced pass (decisions 1-8) (179-0
   });
 
   it('the negation pin is a real regression detector: pasting a defectClass string into source-free-mode.md fails it', () => {
-    // Mirrors the pin's own logic (imported, not restated): the CLEAN file must contain none of the
-    // defect-class strings; a copy with one pasted in must fail the identical assertion. This is
-    // the in-suite proof; the SUMMARY records the verbatim failure from doing this against the real
-    // file on disk (temporarily edited, observed, and reverted) per this task's own instruction.
         const defectClass = VERIFY_PIPELINE_STEPS.flatMap((step) =>
       step.unchecked.map((u) => u.defectClass),
     )[0];
@@ -1348,7 +1252,7 @@ describe('verify/source-free-mode.md — the reduced pass (decisions 1-8) (179-0
 
     const mutated = `${clean}\n\n<!-- pasted-in verbatim: ${defectClass} -->\n`;
     const containsAfterMutation = mutated.includes(defectClass);
-    expect(containsAfterMutation).toBe(true); // this is what would fail the real pin
+    expect(containsAfterMutation).toBe(true);
   });
 });
 
@@ -1380,10 +1284,6 @@ describe('the durable Close write — both Closes dispatch it (179-04)', () => {
   });
 
   it('a whole-file toContain would NOT catch the dispatch drifting out of the Close — the section-scoped pin does', () => {
-    // Prove the extraction is load-bearing: build a mutated verify-game.md where the dispatch line
-    // has moved into the Reference Files list (still present in the whole file, absent from the
-    // extracted Close section) and show the section-scoped assertion catches it while a whole-file
-    // toContain would not.
     const skill = read('verify-game.md');
     const dispatchLine =
       '- Dispatch `boardsmith verify-close-record --project <project> --run <run-id>`, which durably\n  records each evaluated chunk\'s `## Verified Against` block — the scope, its reason when reduced,\n  the edition anchor, and the cited-slice hashes. This bullet exists because, until this phase,\n  `## Verified Against` was written only by the BUILD pipeline\'s `chunk-check` — a verify pass, the\n  one pipeline whose entire job is verification, recorded nothing. Report the command\'s\n  `recorded[]` and `errors[]` by formatting its `--json`; a non-empty `errors[]` names the chunks\n  that could not be recorded and does NOT fail the pass, matching this skill\'s standing rule that\n  advisory results never gate a Close. Place this bullet before the commit bullet below, so the\n  write is part of what gets committed.';
@@ -1392,10 +1292,8 @@ describe('the durable Close write — both Closes dispatch it (179-04)', () => {
       skill.replace(dispatchLine, '') +
       `\n\n(moved out of the Close for this test: ${dispatchLine})\n`;
 
-    // Whole-file check still passes — the substring is still present somewhere in the file.
     expect(mutated).toContain('verify-close-record --project <project> --run <run-id>');
 
-    // Section-scoped check fails — the extracted Step 9 Close no longer contains the dispatch.
     const mutatedStep9 = mutated.slice(
       mutated.indexOf('## Step 9: Close'),
       mutated.indexOf('## Reference Files'),

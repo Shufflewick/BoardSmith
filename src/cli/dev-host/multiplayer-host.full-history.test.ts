@@ -1,12 +1,3 @@
-/**
- * #504: `boardsmith dev` KEEPS THE FULL CHECKPOINT HISTORY.
- *
- * A hosted table keeps checkpoints only back to the turn start. The dev host
- * keeps every one, so time travel reaches the first action, and it does so
- * whether or not debugging is on: with two people at the table debugging is
- * off (`MultiplayerHost.debugOn`), and the history must not be pruned then
- * only to be missing when one of them leaves and debugging comes back.
- */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Action, Game, Player, actionStep, eachPlayer, loop, type GameOptions } from '../../engine/index.js';
 import { executeOp, type GameDefinitionLike } from '../../session/index.js';
@@ -17,7 +8,6 @@ import { createDevHostClientMemory } from './test-client-memory.js';
 const clients = createDevHostClientMemory();
 beforeEach(() => clients.reset());
 
-/** Two seats taking one-action turns: the default would keep one checkpoint. */
 class PassGame extends Game<PassGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -69,7 +59,6 @@ describe('#504: the dev host keeps full checkpoint history', () => {
     expect(last!.actionHistory).toHaveLength(PASSES);
     expect(last!.actionCheckpoints!.baseIndex).toBe(0);
     expect(last!.actionCheckpoints!.entries).toHaveLength(PASSES + 1);
-    // Debugging was off for these ops: the history is the dev host's own choice.
     expect(debugFlags.has(false)).toBe(true);
   });
 });

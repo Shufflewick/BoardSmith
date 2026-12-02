@@ -40,7 +40,7 @@ function openWorld(store: ReturnType<typeof createMemoryWorldStore>, budgets: Re
 }
 
 it('refuses a stored roster where two players hold one seat, naming both (#980)', () => {
-  // Before #796 `seat` let a second player take a held chair, so a store may hold this.
+  // Stores written before #796 may hold two players on one chair, so this state is reachable.
   const budgets = worldBudgets();
   const store = createMemoryWorldStore(TEST_WORLD_ELEMENT_ID_KEY, budgets);
   store.seat('player-a', 1, 0);

@@ -2,10 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, FlowEngine, actionStep, repeat, sequence } from '../index.js';
 import type { FlowDefinition } from '../index.js';
 
-/**
- * An action step asks `skipIf` only when it is entered, and asks `player` once
- * per pass: once on entry, then again after each move (#786).
- */
 class TestGame extends Game<TestGame, Player> {}
 
 function gameWithMove(): TestGame {

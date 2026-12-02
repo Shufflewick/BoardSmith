@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * A STUCK HOLD CANNOT HIDE A FINISHED GAME'S RESULT FOR GOOD.
- *
- * A board that holds its ending back (`holdGameOverUntil`) while it replays the
- * deciding moment can get stuck, and then the result, its announcement and
- * `game_over_shown` never come. GameShell offers "Show result" while a hold
- * keeps a finished game's ending back; pressing it reveals the ending.
- *
- * Served from `boardsmith init`'s table sample with a board whose hold never
- * releases and whose replay is a modal teleported into `#bs-game-modal`, the
- * layer a stuck replay most likely sits in. At 1440px and 390px the button must
- * sit over that modal, and a real click on it must bring up the game-over card.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/show-result-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, summarise } from './browser-harness.mjs';
 
 const STUCK_BOARD = `<template>
@@ -52,7 +35,6 @@ await runBrowserRegression(
     try {
       const page = await browser.newPage({ viewport: { width: WIDTHS[0], height: 900 } });
       const frame = await openTableSample(page, hostUrl);
-      // Driving is not under test: the sample's first offered choice, until the stuck replay shows.
       await frame.locator('body').evaluate(async (body) => {
         const doc = body.ownerDocument;
         for (let step = 0; step < 2000 && !doc.querySelector('.stuck-replay'); step++) {

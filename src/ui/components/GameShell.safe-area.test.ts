@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE HOST SENDS THE FRAME'S SAFE AREAS; THE SHELL NEVER GUESSES THEM (#1611).
- *
- * Inside an iframe `env(safe-area-inset-*)` cannot be trusted: Chrome reads 0
- * and Safari reads the parent page's values. So the host measures the four
- * insets over its frame and posts them as `safe_area`, again on every rotation,
- * and the shell exposes them as `--bsg-safe-top/right/bottom/left`. Until a
- * host says otherwise they are zero.
- */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';
@@ -44,7 +35,6 @@ describe('GameShell safe areas (#1611)', () => {
     await nextTick();
     postFromHost({ type: 'safe_area', top: 0, right: 47, bottom: 21, left: 47 });
     expect(insets()).toEqual({ top: '0px', right: '47px', bottom: '21px', left: '47px' });
-    // The phone turned upright.
     postFromHost({ type: 'safe_area', top: 47, right: 0, bottom: 34, left: 0 });
     expect(insets()).toEqual({ top: '47px', right: '0px', bottom: '34px', left: '0px' });
     wrapper.unmount();

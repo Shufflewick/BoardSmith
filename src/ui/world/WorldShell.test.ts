@@ -21,25 +21,6 @@ import { usePlayContext } from '../composables/useGameContext.js';
 import AutoUI from '../components/auto-ui/AutoUI.vue';
 import { anchorAttrs, candidateAttrs, useBoardInteraction } from '../composables/useBoardInteraction.js';
 
-/**
- * THE SHELL A BUNDLE MOUNTS FOR A RESIDENT WORLD (ShufflewickPub #128).
- *
- * What is proved here is the three states a game must never have to write --
- * a silent host, a refusal, a dropped connection -- and that everything else
- * is the game's own UI with the world in its props.
- */
-
-/**
- * A world BOARD that renders what it was handed, so the props are visible in
- * the markup rather than asserted against the component's internals.
- *
- * Since #170 a world board is reached through the registry, exactly as a
- * table's is, and it declares the SHARED board-area props rather than the
- * hand-rolled prop bag `WorldShell` used to pass. Everything it used to draw
- * for itself -- the world's name, the seat, presence, the log, the refusal --
- * is the shell's now, which is the whole point of the ticket. What it still
- * gets are the world-only props no table has.
- */
 // The shell observes panel size for its modal viewport; jsdom has no layout observer.
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 
@@ -74,7 +55,6 @@ const Rooms = defineComponent({
 
 const ROOMS_REGISTRY = defineGameUIs({ Rooms: defaultUI(Rooms) });
 
-/** Mount the shell over the registry, the way a bundle's `world.html` does. */
 function mountShell() {
   return mount(WorldShell, { props: { uis: ROOMS_REGISTRY, displayName: 'Gloamhall' } });
 }
@@ -84,17 +64,9 @@ function stateFrame(over: Record<string, unknown> = {}) {
     source: WORLD_HOST_SOURCE,
     type: 'world_state',
     phase: 'watching',
-    // a `viewsFor` body is `{state, phase}` and `state` is the serialized element
-    // tree -- the SAME call a table's `PlayerGameState.view` carries, which is what
-    // lets AutoUI be a world's default board. Who is looking is NOT in it
-    // (ShufflewickPub #408); `seat` beside it is where that lives.
     view: { phase: 'watching', state: { said: 'the fire is low' } },
     placeholders: [],
     seat: 4,
-    // #244: the offers ride their own frame now, and `tell` below splits this
-    // literal into the two the host actually sends. Composed together here
-    // because a case's subject is "the host said the world is THIS and the
-    // seat may do THAT", which is one fact from a test's point of view.
     actions: [{ name: 'look', selections: [] }, { name: 'move', selections: [] }],
     revision: 1,
     notice: null,
@@ -112,9 +84,6 @@ function tell(wrapper: ReturnType<typeof mount>, data: unknown) {
     send(frame);
     return;
   }
-  // A COMMITTED STATE AND ITS OFFERS, IN THE ORDER THE HOST SENDS THEM (#244):
-  // the projection first, then the verbs enumerated over it, stamped with the
-  // same revision so the page applies them.
   const { actions, ...state } = frame;
   send(state);
   send({
@@ -125,29 +94,12 @@ function tell(wrapper: ReturnType<typeof mount>, data: unknown) {
   });
 }
 
-/**
- * Tell the shell what the world is, and wait for the BOARD.
- *
- * Two ticks, and the second is #204: the chrome arrives with the first view,
- * and a board mounts one tick after it so a game's documented
- * `<Teleport to="#bs-game-modal">` finds a host that is already in the
- * document. A case that only wants the chrome (a seat list, a notice) still
- * uses `tell` and one tick.
- */
+// Two ticks: a board mounts a tick after the chrome so its Teleport to #bs-game-modal finds the host (#204).
 async function drawn(wrapper: ReturnType<typeof mount>, data: unknown): Promise<void> {
   tell(wrapper, data);
   await flushPromises();
 }
 
-/**
- * A shell whose UI is a component NESTED inside another, reading the world
- * through `useWorld()` rather than through its props.
- *
- * The nesting is the point: `provide` reaches any depth, which is what saves a
- * world UI from threading `view` and `act` through every component it is made
- * of. `read` is what the nested component prints, so each case asserts on one
- * class name and one value.
- */
 function mountNested(className: string, read: (world: WorldContext) => string) {
   const Nested = defineComponent({
     setup() {
@@ -161,14 +113,6 @@ function mountNested(className: string, read: (world: WorldContext) => string) {
   });
 }
 
-/**
- * A MOUNTED SHELL THAT HAS BEEN TOLD WHAT THE WORLD IS, with everything it
- * posts to the host recorded.
- *
- * Four cases need exactly this and differ only in what they do next, so it is
- * written once: a second copy is a copy free to drift into proving something
- * the first does not.
- */
 async function watching(): Promise<{
   wrapper: ReturnType<typeof mountShell>;
   posted: any[];
@@ -216,8 +160,6 @@ describe('WorldShell', () => {
     expect(wrapper.find('.seat').text()).toBe('4');
     expect(wrapper.find('.title').text()).toBe('Gloamhall Rooms');
     expect(wrapper.find('.verbs').text()).toBe('look,move');
-    // The world's name, the seat list and the log are the SHELL's now — the
-    // board no longer has to draw any of them, and no longer can lose them.
     expect(wrapper.find('[data-testid="bs-seats"]').text()).toContain('Seat 4');
     expect(wrapper.find('[data-testid="bs-actionbar"]').exists()).toBe(true);
     expect(wrapper.find('.said').text()).toBe('the fire is low');
@@ -305,15 +247,6 @@ describe('WorldShell', () => {
   });
 });
 
-/**
- * ShufflewickPub #331: A WORLD'S NARRATION REACHES THE GAME'S OWN UI.
- *
- * The shell is what turns the wire into props, and until #331 there was no
- * wire to turn: the platform routed every event to the seats that could see
- * it and the host page dropped the payloads. A game could not draw a line of
- * chat, an emote or a blow landing without writing it into its own stored
- * state first.
- */
 describe('WorldShell — narration (#331)', () => {
   function narrate(wrapper: ReturnType<typeof mount>, events: unknown[]) {
     tell(wrapper, { source: WORLD_HOST_SOURCE, type: 'world_events', events });
@@ -348,9 +281,6 @@ describe('WorldShell — narration (#331)', () => {
   });
 
   it('does not draw a board on narration alone, because narration is not a view', async () => {
-    // A frame that has only been narrated at has been told nothing about what
-    // the world IS. Drawing the game's UI over a null view would put an empty
-    // room on screen for a world that simply has not answered yet.
     const wrapper = mountShell();
     narrate(wrapper, [{ scope: 'world', payload: { dawn: true } }]);
     await nextTick();
@@ -361,17 +291,8 @@ describe('WorldShell — narration (#331)', () => {
   });
 });
 
-/**
- * #170: A WORLD GETS THE TABLE'S CHROME, AND THE GAME SUPPLIES THE BOARD.
- *
- * Four bundles were each hand-writing the same masthead, the same refusal line
- * and the same "waiting for your projection" panel against an untyped prop bag
- * that did not even match. These are the surfaces they no longer have to.
- */
 describe('WorldShell — the shared chrome (#170)', () => {
-  // A page finds the orders the LAST page left unanswered (#195), and these
-  // cases are about the press, not about recovery -- so each starts with a
-  // book nothing is outstanding in.
+  // The order book outlives a mount, so an unanswered command would replay into the next case (#195).
   beforeEach(() => localStorage.clear());
 
   it('draws the seat list, the log and the action bar the table draws', async () => {
@@ -492,7 +413,6 @@ describe('WorldShell — the shared chrome (#170)', () => {
     const wrapper = mountShell();
     tell(wrapper, stateFrame({ players: [{ seat: 2, name: 'Rook' }, { seat: 4, name: 'Ivy' }] } as never));
     await nextTick();
-    // presence is [2, 4]: both here.
     expect(wrapper.findAll('[data-testid="bs-seats"] .conn-status.is-online').length).toBe(2);
     wrapper.unmount();
   });
@@ -567,15 +487,6 @@ describe('WorldShell — the shared chrome (#170)', () => {
     wrapper.unmount();
   });
 
-  /**
-   * PRESS SOMETHING, HAVE THE WORLD REFUSE IT, AND ANSWER WHAT THE PLAYER WAS
-   * TOLD.
-   *
-   * One helper for both roads into a refusal because the two tests below differ
-   * only in WHICH CONTROL is pressed -- everything after the press is the same
-   * frame answered the same way, and writing it twice would let one copy drift
-   * into proving something the other does not.
-   */
   async function refusedAfter(
     press: (wrapper: ReturnType<typeof mountShell>) => Promise<void>,
     sentence: string,
@@ -589,7 +500,6 @@ describe('WorldShell — the shared chrome (#170)', () => {
 
     const command = posted.find((m) => m.type === 'world_command');
     expect(command, 'pressing it sends the world a command').toBeTruthy();
-    // The host answers the request that press just sent.
     tell(wrapper, {
       source: WORLD_HOST_SOURCE,
       type: 'world_response',
@@ -597,8 +507,7 @@ describe('WorldShell — the shared chrome (#170)', () => {
       ok: false,
       message: sentence,
     });
-    // A panel submit is several awaits deep in the controller before the
-    // refusal lands, so drain the queue rather than counting ticks.
+    // A panel submit is several awaits deep before the refusal lands, so drain the queue rather than count ticks.
     await flushPromises();
 
     const said = toasts.value.slice(before);
@@ -609,7 +518,6 @@ describe('WorldShell — the shared chrome (#170)', () => {
 
   it('speaks a post-hoc refusal through the toast a table refuses through', async () => {
     const said = await refusedAfter(
-      // The board's own control, which EMITS through `useWorld().act()`.
       async (wrapper) => void (await wrapper.find('.go').trigger('click')),
       'Your holding is bare.',
     );
@@ -619,19 +527,6 @@ describe('WorldShell — the shared chrome (#170)', () => {
     expect(said.assertive).toBe('Your holding is bare.');
   });
 
-  /**
-   * THE OTHER HALF OF #169.
-   *
-   * #169 fixed the board that EMITS: `useWorld().act()` used to drop its
-   * outcome on the floor. But a world with no board of its own -- the supported
-   * shape since #170/#181 -- never calls `act()` at all. Its player presses the
-   * SHARED ACTION PANEL, which goes through `useActionController`, and a refusal
-   * there set `lastError` and bumped `errorTick` with nobody in this shell
-   * watching. So on the generic board a refused command was invisible in the
-   * DOM: ShufflewickPub's e2e had to read the refusal off the `world_response`
-   * frame because the page never said it (its docs/E2E-TESTING.md notes this as
-   * a real gap upstream).
-   */
   it('speaks a refusal of an action taken through the shared panel, which is all a generic board has', async () => {
     const said = await refusedAfter(async (wrapper) => {
       const look = wrapper
@@ -701,7 +596,6 @@ describe('WorldShell — the shared chrome (#170)', () => {
 
   it('lists a large pick in the panel while the board shows its error, and hands it back when the board draws (#1153)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    // Once it draws, it offers every room, as `useSelectable` does (#1644).
     const Fragile = defineComponent({
       props: { gameView: { type: null, required: true } },
       setup: (props) => {
@@ -715,7 +609,6 @@ describe('WorldShell — the shared chrome (#170)', () => {
         };
       },
     });
-    // 50 rooms, each offered on the board, so the panel would hand the pick to the board.
     const rooms = Array.from({ length: 50 }, (_, i) => ({
       value: `r${i}`,
       display: `Room ${i}`,
@@ -753,13 +646,6 @@ describe('WorldShell — the shared chrome (#170)', () => {
   });
 });
 
-/**
- * The shared chrome is drawn in `--bsg-*` tokens, and something has to emit
- * them. `GameShell` calls `applyTheme()` on mount; before #170 a world shell had
- * no chrome of its own so it never needed to, and the first browser pass over a
- * world showed exactly that: a seat list, a log and an action bar with no
- * surface, no lines and no colour, because every token resolved to nothing.
- */
 describe('WorldShell — the chrome has tokens to be drawn in', () => {
   it('emits the theme on mount, as the table shell does', async () => {
     document.getElementById('bsg-tokens')?.remove();
@@ -772,19 +658,10 @@ describe('WorldShell — the chrome has tokens to be drawn in', () => {
   });
 });
 
-/**
- * #195: A PAGE THAT RELOADED MID-ORDER FINISHES THE SENTENCE.
- *
- * The shell's own half of it: what the player SEES while an uncertain order is
- * being asked about again, and what they are told when the world answers. What
- * they are never shown is the order itself -- no sequence number, no retry
- * button, no question in the middle of a game.
- */
 describe('WorldShell — recovering an order left over from the last page (#195)', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => localStorage.clear());
 
-  /** The book the shipped order book keeps, as the last page left it. */
   function leaveUnanswered(action: string, args: Record<string, unknown>): void {
     localStorage.setItem(
       orderBookKey(location.pathname),
@@ -840,20 +717,6 @@ describe('WorldShell — recovering an order left over from the last page (#195)
   });
 });
 
-/**
- * #204: A WORLD'S CUSTOM BOARD MAY USE THE DOCUMENTED PLAIN TELEPORT.
- *
- * `<Teleport to="#bs-game-modal">` is what a game is told to write, and the
- * HOST is the shell's (`PlayShell` renders it). A board that mounts in the same
- * pass as the shell resolves that selector against a document the shell's own
- * DOM is not in yet: Vue mounts the Teleport with a null target, warns twice,
- * and the modal is simply absent when the player opens it.
- *
- * `GameShell` has held the board back one tick for exactly this since it was
- * written. This is the same guarantee, in the shell a world gets -- asserted
- * with a REAL Teleport rather than a stub, and with no target pre-created by
- * the test, because a pre-created one is the bug wearing a fixture's clothes.
- */
 describe('WorldShell — the shell owns the modal host a board teleports into (#204)', () => {
   const Board = defineComponent({
     setup() {
@@ -864,7 +727,6 @@ describe('WorldShell — the shell owns the modal host a board teleports into (#
     },
   });
 
-  /** Mount the board, send `frames` in turn, and check its Teleport found the shell's host with no warning. */
   async function expectTeleportLands(frames: unknown[]) {
     const warnings: string[] = [];
     const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
@@ -891,7 +753,6 @@ describe('WorldShell — the shell owns the modal host a board teleports into (#
     expect(said).not.toContain('Failed to locate Teleport target');
     expect(said).not.toContain('Invalid Teleport target');
 
-    // AND IT LANDED IN THE HOST, which is the half a silent warning would hide.
     const host = document.querySelector('#bs-game-modal');
     expect(host, 'the shell renders the modal host').not.toBeNull();
     expect(host?.querySelector('.modal-line')?.textContent).toBe('A door.');
@@ -914,16 +775,6 @@ describe('WorldShell — the shell owns the modal host a board teleports into (#
   });
 });
 
-/**
- * #212: A WORLD NEVER STARTS AN ACTION THE PLAYER DID NOT.
- *
- * The board bridge auto-starts a seat's SOLE available action, which is right
- * for a table -- one obvious move, pressed twice for no reason -- and wrong for
- * a world. A world's offer is enumerated over what one seat can SEE, so "the
- * only action" is a fact about a moment; a player who had just paid for a
- * building was put straight back into choosing another plot, and the surface
- * read as an order they never placed.
- */
 describe('WorldShell — the panel does not choose for the player (#212)', () => {
   beforeEach(() => localStorage.clear());
 
@@ -944,8 +795,6 @@ describe('WorldShell — the panel does not choose for the player (#212)', () =>
     const wrapper = mountShell();
     await drawn(wrapper, stateFrame({ actions: [soleAction] }));
 
-    // The panel OFFERS it and has not ENTERED it: the controller holds no
-    // action, which is what "the player has not started one" means.
     await flushPromises();
     expect(wrapper.find('[data-testid="bs-action-panel"]').text()).toContain('Construct building');
     expect((wrapper.vm as any).actionController.currentAction.value).toBeNull();
@@ -953,8 +802,6 @@ describe('WorldShell — the panel does not choose for the player (#212)', () =>
   });
 
   it('does not re-enter it when the world moves under the player', async () => {
-    // The shape of the report: a paid order lands, the world pushes a frame,
-    // and the panel must not read that as the player asking to go again.
     const wrapper = mountShell();
     await drawn(wrapper, stateFrame({ actions: [soleAction] }));
     tell(wrapper, stateFrame({ actions: [soleAction], view: { player: 4, state: { moved: 1 } } }));
@@ -965,23 +812,8 @@ describe('WorldShell — the panel does not choose for the player (#212)', () =>
   });
 });
 
-/**
- * A CUSTOM UI THAT HANDS OVER EVERY SELECTION AT ONCE (#226).
- *
- * Lacuna's construction modal collects the plot and the building itself and
- * then starts the action with both already chosen. The first prefill landed
- * and the second was dropped, so the modal's "Construct building" button did
- * nothing: the panel went back to asking for a building the player had just
- * picked, and no command reached the world.
- *
- * The second selection is the one that goes over the wire. A world's offer is
- * enumerated with nothing bound, so the building list arrives only when the
- * panel re-asks with the plot bound (#378), and the prefill was being judged
- * against the empty offer while that answer was still in flight.
- */
 describe('WorldShell — a custom UI that prefills every selection (#226)', () => {
-  // The order book outlives a mount, so an unanswered command from one case
-  // would be replayed into the next one's outbox (#195).
+  // The order book outlives a mount, so an unanswered command would replay into the next case (#195).
   beforeEach(() => localStorage.clear());
 
   const buildAction = {
@@ -997,12 +829,10 @@ describe('WorldShell — a custom UI that prefills every selection (#226)', () =
           { value: 'home:1@0,0', display: 'Plot 0,0' },
         ],
       },
-      // Enumerated with no plot bound, so the world has nothing to offer yet.
       { name: 'building', type: 'choice', prompt: 'Building', choices: [] },
     ],
   };
 
-  /** Answer the panel's re-ask for the building list, the way the host does. */
   function answerBuildingPick(wrapper: ReturnType<typeof mountShell>, posted: any[]) {
     const ask = posted.find((m) => m.type === 'world_pick');
     expect(ask).toMatchObject({ action: 'build', selection: 'building', args: { plot: 'home:1@-2,1' } });
@@ -1066,8 +896,6 @@ describe('WorldShell — a custom UI that prefills every selection (#226)', () =
     answerBuildingPick(wrapper, posted);
     await flushPromises();
 
-    // Nothing was sent, the panel is still on the pick that needs correcting,
-    // and the player is told which value it was.
     expect(posted.filter((m) => m.type === 'world_command')).toHaveLength(0);
     expect((wrapper.vm as any).actionController.currentPick.value?.name).toBe('building');
     expect(toasts.value.slice(before).map((t) => t.message)).toContain(
@@ -1079,35 +907,12 @@ describe('WorldShell — a custom UI that prefills every selection (#226)', () =
   });
 });
 
-/**
- * #282: A PANEL THAT HAS NOT BEEN TOLD THE VERBS YET SAYS SO.
- *
- * A world host publishes a committed projection FIRST and the verbs
- * enumerated over it SECOND (#244), because enumeration is an unbounded cost
- * the view does not depend on -- measured at 3.3 to 13 seconds on a
- * 1,600-sector world whose twenty-seven verbs each declare their own
- * partitions. Every push is therefore a gap: state on screen, verbs still
- * being worked out. And a world that moves several times over an attach --
- * an arrival command, the clock starting, a tick draining -- opens that gap
- * once per push, which is what a player sees as the panel filling in waves.
- *
- * The gap is inherent and the waves are honest; what was NOT honest is the
- * panel during them. An empty button list is the same markup as "this seat may
- * do nothing", so a reader -- a person or a script -- could not tell a verb
- * that is still coming from a verb this seat does not have, and read a missing
- * control as a missing feature.
- *
- * `offersPending` already answered the question on `useWorldHost`; it simply
- * never reached the panel. These cases hold it there.
- */
 describe('WorldShell — the panel says when the verbs are still arriving (#282)', () => {
-  /** The projection frame ALONE, which is the first half of every push. */
   function tellState(wrapper: ReturnType<typeof mount>, over: Record<string, unknown> = {}) {
     const { actions: _enumerated, ...state } = stateFrame(over);
     (wrapper.vm as any).host.handleMessage({ source: window.parent, origin: 'https://shufflewick.pub', data: state });
   }
 
-  /** The verbs frame that follows it, stamped with the state it was over. */
   function tellOffers(
     wrapper: ReturnType<typeof mount>,
     revision: number,
@@ -1138,8 +943,6 @@ describe('WorldShell — the panel says when the verbs are still arriving (#282)
 
     expect(verbsOn(wrapper)).toEqual([]);
     expect(stillArriving(wrapper)).toBe(true);
-    // In words, and announced: a script reads the testid, a player reads this,
-    // and a screen reader is told without the panel stealing focus.
     const pending = wrapper.find('[data-testid="bs-actions-pending"]');
     expect(pending.text()).toBe('Working out what you can do here…');
     expect(pending.attributes('role')).toBe('status');
@@ -1160,16 +963,6 @@ describe('WorldShell — the panel says when the verbs are still arriving (#282)
     wrapper.unmount();
   });
 
-  /**
-   * THE WAVES THEMSELVES, COUNTED RATHER THAN TIMED.
-   *
-   * BoardSmith #281's lesson: a wall-clock assertion about this would be
-   * measuring the machine. What the report is actually about is the SEQUENCE --
-   * how many times the offered set is replaced across one attach and the
-   * command resolutions after it, and what the panel says in between -- so that
-   * is what is counted here. Three pushes, three gaps, and the invariant that
-   * matters holds at every reading.
-   */
   it('is never silently empty across a world that pushes three times', async () => {
     const wrapper = mountShell();
     const readings: { verbs: string[]; arriving: boolean }[] = [];
@@ -1189,27 +982,17 @@ describe('WorldShell — the panel says when the verbs are still arriving (#282)
       read();
     }
 
-    // The staged arrival is real and is the thing being explained: the offered
-    // set was replaced once per push and grew every time.
     expect(readings.filter((r) => !r.arriving).map((r) => r.verbs)).toEqual([
       ['look'],
       ['look', 'move'],
       ['look', 'move', 'trade'],
     ]);
-    // And at NO reading was the panel an empty list with nothing said about it.
     expect(readings.every((r) => r.verbs.length > 0 || r.arriving)).toBe(true);
 
     wrapper.unmount();
   });
 });
 
-/**
- * #308: THE TOAST AND THE DISABLED-REASON TOOLTIP ARE THE ROOT SHELL'S.
- *
- * They used to live in `PlayShell`, which this shell renders only once it has
- * a view -- so the silent, refused and waiting states had neither. Mounted at
- * the root they exist in every state, exactly once, and resolve.
- */
 describe('WorldShell — the page\'s singletons are mounted at its root (#308)', () => {
   function mountWatchingWarnings(warnings: string[]) {
     return mount(WorldShell, {
@@ -1368,7 +1151,6 @@ describe('WorldShell — the controls menu (#1443)', () => {
 
     replaying.value = true;
     await nextTick();
-    // The held action sits in the panel's "not available yet" fold (#1638).
     await wrapper.get('[data-bs-unavailable-toggle]').trigger('click');
     expect(move().attributes('aria-disabled')).toBe('true');
     expect(move().attributes('data-bs-disabled-reason')).toBe('Moving waits until the replay ends.');

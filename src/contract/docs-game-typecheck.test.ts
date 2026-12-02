@@ -1,22 +1,3 @@
-/**
- * THE GAME CODE THE DOCS TEACH, COMPILED AND RUN AS A GAME (#511).
- *
- * An author's first code is copied from `docs/getting-started.md`. Nothing
- * checked those blocks, so they drifted with every API change: the actions
- * example stopped compiling (`Action.create('play')` without the game type
- * makes `ctx.player` the base `Player`) and the flow example threw the moment
- * its `loop()` was built (no `maxIterations`).
- *
- * A block marked `<!-- typecheck: game <path> -->` is written to `<path>` in a
- * sandbox game holding what a consumer's install holds, one game per doc, and
- * compiled under the tsconfig `boardsmith init` writes. Compiling cannot see
- * what throws at construction, so the getting-started game is also built and
- * played one turn.
- *
- * The aspect templates `/design-game` copies game code from
- * (`src/cli/slash-command/aspects/*.md`) mark theirs the same way (#645): the
- * square-grid one taught a `from` that handed an array where one element goes.
- */
 import { describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -95,7 +76,6 @@ describe('the game code the docs teach (#511)', () => {
   it('plays the getting-started game to the end it declares, before the loop\'s tripwire', () => {
     const game = TestGame.create(MyGame, { playerCount: 2, seed: 'getting-started' });
 
-    // 52 cards, 5 dealt to each of 2 players: 42 draws empty the deck, 21 rounds of the 100 allowed.
     let draws = 0;
     while (!game.isComplete()) {
       const seat = game.getCurrentPlayer()!.seat;

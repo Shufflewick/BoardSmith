@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Alt+hover (and long-press) card zoom. GameShell mounts this for every game,
- * so the gating matters: nothing must appear unless Alt is held, and the
- * preview must stay inside the viewport wherever the cursor is.
- *
- * Mounted through a host component because the composable registers its DOM
- * listeners in onMounted.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -24,7 +16,6 @@ function withPreview() {
   return { preview: result, wrapper };
 }
 
-/** Alt is global state shared by every instance; press/release it explicitly. */
 const pressAlt = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt' }));
 const releaseAlt = () => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }));
 
@@ -318,10 +309,7 @@ describe('useZoomPreview', () => {
     });
 
     it('forgets a held Alt key, so the next mount does not start zoomed', async () => {
-      // isAltPressed is module-global and survives unmount. With the listeners
-      // detached nothing can observe the keyup, so a stale `true` would make
-      // the next UI (a UI switch, a new game, an HMR reload) zoom the first
-      // card the cursor touches.
+      // isAltPressed is module-global and survives unmount, so a stale true would zoom the next UI's first card.
       const first = withPreview();
       pressAlt();
       await nextTick();
@@ -379,7 +367,6 @@ describe('useZoomPreview', () => {
         touch('touchstart');
         vi.advanceTimersByTime(50);
         touch('touchend');
-        // Past the first press's deadline: its timer must be gone, not fire after the finger lifted.
         vi.advanceTimersByTime(400);
 
         expect(preview.previewState.visible).toBe(false);
@@ -417,7 +404,7 @@ describe('useZoomPreview', () => {
         return event.defaultPrevented;
       };
 
-      expect(contextMenu(card)).toBe(false); // a right-click keeps the browser's menu
+      expect(contextMenu(card)).toBe(false);
       touch('touchstart', card);
       expect(contextMenu(card)).toBe(true);
       touch('touchend', card);

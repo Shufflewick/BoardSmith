@@ -1,26 +1,3 @@
-/**
- * #231: A BROWSER REGRESSION CANNOT REMOVE ITS FIXTURE UNDER A LIVE HOST.
- *
- * The defect was an ordering one. Each script wrote a throwaway world project,
- * served it through the CLI's dev host, removed the project in a `finally`, and
- * then called `process.exit()`. Nothing ever stopped the host, so the removal
- * raced the host's own writes: the world's lock could still be draining the
- * disconnect the closing browser had just fired, and Vite's dep optimiser could
- * still be writing into the project. A run therefore sometimes left the whole
- * fixture world behind, re-created underneath the `rmSync`.
- *
- * `process.exit()` is not a fix for that and neither is another `finally`: the
- * writes are already in flight, and an exit abandons them rather than waiting
- * for them. What was missing was an owner. `startWorldDevServer` now hands back
- * an awaitable `stop()`, and `runBrowserRegression` owns the whole run -- it
- * awaits that stop in an inner guard and removes the project in an outer one,
- * and neither the fixture, the host nor the exit is reachable without it.
- *
- * What is asserted here is that no script can opt out of that again, which is
- * the whole point of putting it in the shared module. There were three scripts
- * when this was written and the mistake had been copied into every one of them;
- * a fourth must not be able to reintroduce it.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -40,11 +17,11 @@ import.meta.glob(['/src/testing/installed-modules.test-helper.ts', '/src/cli/spa
 
 // Links the files this test reads by path, so `--changed` runs it when one alone changes; nothing loads (#1418).
 import.meta.glob(['../src/cli/commands/dev-world.ts', '../src/cli/commands/fixture-table.test-helper.ts', '../src/cli/commands/fixture-world.test-helper.ts']);
-// Links the browser suite's test file, which `vitest list` below collects, so `--changed` runs this file when it changes; nothing loads (#1409).
+// Links the browser suite's test file, which `vitest list` collects, so `--changed` runs this file (#1409).
 import.meta.glob('./browser-regressions.browser-test.mjs');
-// Links the commands the import walk below starts from, so `--changed` runs this file when one or a file it imports changes; nothing loads (#1425).
+// Links the commands the import walk starts from, so `--changed` runs this file when one changes (#1425).
 import.meta.glob(['../src/cli/commands/init.ts', '../src/cli/commands/dev.ts']);
-// Links the scripts and setup files the walk below reads, for the same reason; nothing loads (#1425).
+// Links the scripts and setup files the walk reads, for the same reason; nothing loads (#1425).
 import.meta.glob(['./*-browser.mjs', './untracked-guard/*.mjs', '!./untracked-guard/*.test.mjs']);
 
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
@@ -52,10 +29,6 @@ const REPO = join(SCRIPTS, '..');
 
 const read = (name) => readFileSync(join(SCRIPTS, name), 'utf8');
 
-/**
- * The case names `boardsmith test --browser` would run, collected without
- * running them. Listed here at the top because collecting starts a vitest.
- */
 const vitest = join(dirname(createRequire(import.meta.url).resolve('vitest/package.json')), 'vitest.mjs');
 const listed = spawnSync(process.execPath, [vitest, 'list', '--config', BROWSER_SUITE_CONFIG], {
   cwd: REPO,
@@ -65,8 +38,7 @@ const browserSuiteCases = `${listed.stdout}${listed.stderr}`;
 
 describe('#231: the fixture world has one owner', () => {
   it('finds the browser regressions to check', () => {
-    // A derived list, so a script added tomorrow is held to this too. If this
-    // ever reads zero, the naming changed and every assertion below went quiet.
+    // If this ever reads zero, the naming changed and every assertion below went quiet.
     expect(browserScripts().length).toBeGreaterThanOrEqual(3);
   });
 
@@ -80,17 +52,12 @@ describe('#231: the fixture world has one owner', () => {
   });
 
   it.each(browserScripts())('%s does not remove a directory itself', (name) => {
-    // A script holding its own `rmSync` is a script that can remove the
-    // project while the host is still writing to it, which is exactly what
-    // happened. The harness owns the removal because it also owns the stop.
     expect(read(name), `${name} must not remove its own fixture; the harness does`).not.toMatch(
       /\brm(Sync|dir|)\s*\(/,
     );
   });
 
   it.each(browserScripts())('%s cannot start a host or write a fixture on its own', (name) => {
-    // All three are module-private in the harness now. Naming any of them is
-    // either a stale copy or a new export that reopened the hole.
     const source = read(name);
     expect(source, `${name} must not start its own world host`).not.toContain('startWorldHost');
     expect(source, `${name} must not write its own fixture`).not.toContain('writeWorldFixture');
@@ -102,10 +69,6 @@ describe('#231: the fixture world has one owner', () => {
 
 describe('every browser regression launches the one Chromium build the harness picks', () => {
   it.each(browserScripts())('%s launches through the harness, not chromium.launch()', (name) => {
-    // A bare `chromium.launch()` asks for Playwright's separate headless-shell
-    // build, which a machine with a perfectly good full Chromium may not have:
-    // the run then refused instead of checking anything. The harness owns the
-    // choice, so it is made once.
     const source = read(name);
     expect(source, `${name} must launch with the harness's launch(), directly or through onDesktopTable()`).toMatch(/await launch\((\{ classicScrollbars: true \})?\)|onDesktopTable\(launch,/);
     expect(source, `${name} must not choose its own browser build`).not.toContain('chromium.launch(');
@@ -118,8 +81,6 @@ describe('every browser regression launches the one Chromium build the harness p
 
 describe('#1669: a regression waits for transitions through the harness settle', () => {
   it.each(browserScripts())('%s does not wait on an animation finished promise itself', (name) => {
-    // getAnimations() lists a finished transition until the next frame, and a loop awaiting its
-    // already settled promise never lets that frame come (#1645); settle() waits only on running ones.
     expect(read(name), `${name} must wait for transitions with the harness's settle(frame)`).not.toMatch(/\.finished\b/);
   });
 });
@@ -137,9 +98,6 @@ describe('#1604: a regression that lays a page out at phone size names its brows
 });
 
 describe('#231: the fixture world stops the host before it removes the project', () => {
-  // The lifetime lives in TypeScript so `boardsmith typecheck` compiles its
-  // call to the world dev host (#357); the harness reaches it only through
-  // `runBrowserRegression`.
   const harness = readFileSync(join(SCRIPTS, 'browser-harness.mjs'), 'utf8');
   const lifetime = readFileSync(
     join(REPO, 'src', 'cli', 'commands', 'fixture-world.test-helper.ts'),
@@ -147,8 +105,6 @@ describe('#231: the fixture world stops the host before it removes the project',
   );
 
   it('exports no piece of the lifetime on its own', () => {
-    // Exporting `writeWorldFixture` or `startWorldHost` is what let three
-    // scripts each own the order and each get it wrong.
     expect(lifetime).not.toMatch(/export (async )?function (writeWorldFixture|startWorldHost)\b/);
     expect(lifetime).toMatch(/export async function withFixtureWorld\b/);
     expect(harness).not.toMatch(/export (async )?function withFixtureWorld\b/);
@@ -171,7 +127,6 @@ describe('#231: the fixture world stops the host before it removes the project',
   });
 
   it('withFixtureWorld holds the project before the host, so its holdings close the host first', () => {
-    // Holdings close last-held first (shutdown.ts), on a signal too (#922).
     const body = lifetime.slice(lifetime.indexOf('async function withFixtureWorld'));
     const remove = body.indexOf('rmSync(fixture');
     const host = body.indexOf('startWorldHost(fixture');
@@ -184,12 +139,6 @@ describe('#231: the fixture world stops the host before it removes the project',
 
 describe('#358: a browser regression finds the packages where Node does', () => {
   it('gets past the install check in any checkout, a worktree included', () => {
-    // A worktree has no `node_modules` of its own: Node resolves its packages
-    // from the main checkout's install. The harness used to look for
-    // `<checkout>/node_modules/vue` and refused every run in a worktree. With
-    // Playwright pointed at an empty browser directory, a run that got past the
-    // install check stops at the missing-Chromium refusal (#533), before any
-    // fixture or browser exists.
     const run = spawnSync(process.execPath, [join(SCRIPTS, 'world-offers-latch-browser.mjs')], {
       cwd: REPO,
       encoding: 'utf8',
@@ -203,19 +152,15 @@ describe('#358: a browser regression finds the packages where Node does', () => 
   });
 });
 
-/** The library the suite tests: the walk below stops at it, and the step runs only for the parts #533 named. */
 const inLibrary = (path) => /^src\/(?!cli\/|testing\/)/.test(path);
 
-/** An `import` or `export ... from` that loads its module when it runs, which a type-only one does not. */
 // `import { type A }` still loads its module: verbatimModuleSyntax keeps it as `import {}`.
 const isStaticLoad = (node) =>
   (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && !(node.importClause?.isTypeOnly ?? node.isTypeOnly);
 
-/** An `import()` of a literal path. */
 const isDynamicLoad = (node) =>
   ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && ts.isStringLiteralLike(node.arguments[0]);
 
-/** The repo files `path` loads when it runs: its static imports and literal dynamic ones, by relative path. */
 function runtimeImports(path) {
   const source = ts.createSourceFile(path, readFileSync(join(REPO, path), 'utf8'), ts.ScriptTarget.Latest);
   const specifiers = [];
@@ -234,11 +179,6 @@ function runtimeImports(path) {
   });
 }
 
-/**
- * Every file of this repo the browser suite runs, outside the library it tests:
- * the import graph of its config, the setup files and test it loads, the harness,
- * each script, and the commands the suite runs through (#1425).
- */
 function browserSuiteFiles() {
   const { include, globalSetup, setupFiles } = browserConfig.test;
   const entries = [
@@ -248,7 +188,6 @@ function browserSuiteFiles() {
     // The table fixture runs these as child processes, which no import shows.
     'src/cli/commands/init.ts', 'src/cli/commands/dev.ts',
   ];
-  // The step's `run` starts here; cli.ts imports every command only to register it, so neither is walked.
   const found = new Set(['bin/boardsmith.js', 'src/cli/cli.ts']);
   const walk = (path) => {
     if (found.has(path) || inLibrary(path)) return;
@@ -309,31 +248,17 @@ describe('#231: the world dev host hands back an awaitable stop', () => {
   };
 
   it('returns the stop rather than only registering a signal handler', () => {
-    // The old teardown existed only as the body handed to `onShutdown`, and
-    // that body ends in `process.exit`. A caller with no signal to send had no
-    // orderly stop available at all.
     expect(source).toContain('interface WorldDevServer');
     expect(source).toMatch(/return \{ hostUrl, stop: \(\) => options\.holdings\.run\(\) \}/);
   });
 
   it('closes the pages and Vite, then the world, and only then lets the process go', () => {
-    // The order is the guarantee. What the host holds closes newest first
-    // (#386), and the world is held when it opens, before the pages and Vite
-    // are served in front of it. So a stop forgets the pages, closes Vite and
-    // the HTTP server, after which nothing can reach the world, and then
-    // `run.close()` (the world host's own close, through `openWorldRun`, #379)
-    // drains the world lock and closes the store handle. Vite's watcher and
-    // dep optimiser write into the same project, and both are stopped before
-    // the stop resolves. Ending the process belongs to `onShutdown`, never to
-    // this file, so a programmatic stop does not end the process and a
-    // signalled one still does.
     expect(at('(opened) => [closesWorld(opened)]')).toBeLessThan(at('(opened) => [...pages, ...opened.resources]'));
     expect(source).not.toMatch(/process\.exit\(/);
   });
 });
 
 describe('#922: one recorder for the world socket\'s frames', () => {
-  /** A page that opens one socket to `url` and returns it, to emit frames on. */
   function pageWithSocket(page, url) {
     const ws = Object.assign(new EventEmitter(), { url: () => url });
     page.emit('websocket', ws);
@@ -378,7 +303,6 @@ describe('#1604: a script names the browsers it runs in', () => {
 });
 
 describe('#1604: a known failure passes only while it fails for its reason', () => {
-  /** What `knownFailure` printed for a body, read off the console. */
   async function outcome(body) {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
@@ -411,11 +335,9 @@ describe('#1604: a known failure passes only while it fails for its reason', () 
 });
 
 describe('#1645: a browser regression that hangs is stopped, and says how far it got', () => {
-  /** Calls the run hung once it has printed `marker`, so a case waits on the script, not on a clock. */
   const hungOnceItPrints = (marker) => (child) =>
     new Promise((resolve) => child.stdout.on('data', (chunk) => String(chunk).includes(marker) && resolve()));
   const harness = JSON.stringify(join(SCRIPTS, 'browser-harness.mjs'));
-  /** A script on the harness that passes a check, then never finishes `then`. */
   const stuck = (then) =>
     `const { check, sayWhereOnStop, step } = await import(${harness}); sayWhereOnStop(); await check('the first check', () => {}); setInterval(() => {}, 1000); ${then}`;
 

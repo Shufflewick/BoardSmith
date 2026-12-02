@@ -1,24 +1,3 @@
-/**
- * THE TWO PROPERTIES THAT NEED A REAL PROCESS TO DIE.
- *
- * Every other test of the local world store reuses a live handle, and a live
- * handle proves neither of the things the store exists for. So both tests here
- * spawn Node, drive the store from `world-store-child.test-helper.mjs`, SIGKILL it -- no
- * clean shutdown, no `close()`, nothing flushed on the way out -- and then
- * REOPEN THE FILE from this process.
- *
- *   1. SURVIVAL. Partitions, pending scheduled events and the roster are where
- *      they were left. This is #166's acceptance sentence, and killing the
- *      writer is the only way to assert it: an in-memory store passes any
- *      version of this test that keeps the handle.
- *
- *   2. ATOMICITY. A checkpoint interrupted PARTWAY reopens un-torn. This is the
- *      single reason the store is SQLite rather than a directory of JSON files:
- *      a checkpoint writes the partitions, the dirty set and the schedule
- *      together, and a file store killed between two of those writes leaves
- *      rooms that disagree about which command last ran and a scheduled event
- *      that has already been paid. Nothing downstream can detect either.
- */
 import { describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -34,20 +13,11 @@ const CHILD = join(dirname(fileURLToPath(import.meta.url)), 'world-store-child.t
 import.meta.glob('./world-store-child.test-helper.mjs');
 const BUDGETS = worldBudgets();
 
-/**
- * How much a checkpoint writes in these tests.
- *
- * Big enough that a kill lands inside the transaction rather than before or
- * after it, and small enough that the suite stays quick. `elapsed` is measured
- * for real below rather than assumed, so a slower or faster machine kills at
- * the same FRACTION of the write.
- */
+// Big enough that a kill lands inside the transaction; the write time is measured, not assumed.
 const PARTITIONS = 120_000;
 const PARTITION_BYTES = 200;
 
-/** How far into the measured write the kill lands. Far enough in that the
- *  transaction has begun and written, far enough from the end that a machine
- *  running the second pass faster than the first still lands inside it. */
+// Far enough in that the transaction has written, far enough from the end for a faster second pass.
 const KILL_AT = 0.35;
 
 interface ChildRun {
@@ -56,15 +26,7 @@ interface ChildRun {
   readonly stderr: string;
 }
 
-/**
- * Run the child, optionally killing it `killAfterMs` after it reports that the
- * checkpoint has BEGUN.
- *
- * Timed from the child's own `started` marker rather than from the spawn,
- * because most of a spawn is Node booting and `tsx` loading the store from
- * source -- time that has nothing to do with the write this kill has to land
- * inside, and that varies by machine far more than the write does.
- */
+// Timed from the child's started marker, since Node boot and tsx loading vary far more than the write.
 function runChild(
   mode: string,
   storePath: string,
@@ -108,8 +70,6 @@ describe('a world that outlives the process that wrote it', () => {
   it('finds its partitions, its pending events and its seats after a SIGKILL and a reopen', async () => {
     const { root, markers, store: path } = workspace();
     const run = await runChild('live', path, markers);
-    // The writer was KILLED, not closed: nothing ran on the way out, so
-    // anything found below was durable at the moment of the last commit.
     expect(run.signal, run.stderr).toBe('SIGKILL');
     expect(existsSync(join(markers, 'committed'))).toBe(true);
 
@@ -135,8 +95,6 @@ describe('a world that outlives the process that wrote it', () => {
         { player: 'player-a', seat: 1 },
         { player: 'player-b', seat: 2 },
       ]);
-      // The checkpoint cleared the room it wrote and left the one it did not,
-      // so a restarted host is told the truth about which bytes are stale.
       expect(store.dirtyPartitions()).toEqual(['room/unwritten']);
     } finally {
       store.close();
@@ -144,8 +102,6 @@ describe('a world that outlives the process that wrote it', () => {
   }, 60_000);
 
   it('reopens un-torn when a checkpoint is killed partway through', async () => {
-    // A timed run first, so the kill below lands at a FRACTION of a real
-    // write on this machine rather than at a number guessed on another one.
     const baseline = workspace();
     const interrupted = workspace();
     try {
@@ -159,9 +115,7 @@ describe('a world that outlives the process that wrote it', () => {
         killAfterMs: Math.max(20, Math.round(elapsed * KILL_AT)),
       });
       expect(killed.signal, killed.stderr).toBe('SIGKILL');
-      // If the child had finished, this test would be asserting about a
-      // completed checkpoint and would prove nothing. Stated rather than
-      // tolerated: an inconclusive run must fail, not pass quietly.
+      // A child that finished proves nothing, so an inconclusive run must fail rather than pass.
       expect(existsSync(join(interrupted.markers, 'done'))).toBe(false);
       expect(existsSync(join(interrupted.markers, 'started'))).toBe(true);
 
@@ -175,16 +129,10 @@ describe('a world that outlives the process that wrote it', () => {
         const pending = store.pendingEvents().map((event) => event.id);
         const dirty = store.dirtyPartitions();
 
-        // ONE VERSION ACROSS EVERY ROOM. Two would be the torn world: rooms
-        // disagreeing about which command last ran, which is exactly what a
-        // file store killed between two writes leaves behind.
         expect(versions.size).toBe(1);
         const [version] = versions;
 
         if (version === 0) {
-          // The transaction rolled back, so ALL THREE HALVES rolled back with
-          // it: no bytes written, nothing cleared from the dirty set, and not
-          // one of the five events settled or armed.
           expect(dirty).toHaveLength(PARTITIONS);
           expect(pending).toEqual([
             'seeded-0',
@@ -199,8 +147,6 @@ describe('a world that outlives the process that wrote it', () => {
             'seeded-9',
           ]);
         } else {
-          // The commit landed before the kill. Then all three halves landed
-          // too, which is the same promise from the other side.
           expect(dirty).toHaveLength(0);
           expect(pending).toEqual([
             'seeded-5',
@@ -215,8 +161,6 @@ describe('a world that outlives the process that wrote it', () => {
             'armed-4',
           ]);
         }
-        // And the run has to have been the interesting one: killed at 40% of a
-        // measured write, the checkpoint must not have committed.
         expect(version).toBe(0);
       } finally {
         store.close();

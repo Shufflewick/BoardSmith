@@ -1,10 +1,3 @@
-/**
- * A chooseFrom candidate that is a game element goes to the seat as
- * `{ id, className }` (#1789): what the seat sends back is then a reference the
- * engine resolves and the state codec encodes, so a refused pick answers with
- * the game's own message, and an element's contents never ride along with it.
- * An element inside an object or array choice goes the same way (#1793).
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Space, Card, Piece, Action, loop, eachPlayer, actionStep, type GameOptions } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';

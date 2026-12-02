@@ -13,20 +13,6 @@ import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { readChunkTemplate, withInterpretation, writeChunk } from './design-project.test-helper.js';
 
-/**
- * `verify-close-record — the durable Close write (SC-3, PROV-02)`
- *
- * `verify-close-record` is the fix for 179-CONTEXT.md's CORRECTED measured_reality #2: before
- * 179-03, the ONLY function that ever wrote `## Verified Against` was `chunk-check`, and every
- * call site lived in the BUILD pipeline — a verify pass never reached it. Every test in this file
- * asserts through DISK, never through the returned object alone (179-03-PLAN.md task 3's own
- * instruction) — a command that computes correctly and writes nothing would still pass a
- * returned-object-only assertion, which is precisely the defect this plan exists to repair.
- *
- * Fixtures are real git repos (`git init` + one commit) since `driftCheckCommand` — the source of
- * `computeTouchedChunks`'s evaluated set — requires real git history.
- */
-
 let dir: string;
 
 beforeEach(async () => {
@@ -42,11 +28,6 @@ async function gitCommitAll(repoDir: string, message: string): Promise<string> {
   return execSync('git rev-parse HEAD', { cwd: repoDir }).toString().trim();
 }
 
-/**
- * A real git-backed project with a `rulebook/` (source-free when `kind === 'source-free'` — the
- * archived file is deliberately never written, matching `computeVerificationScope`'s
- * `source-missing` reason; `full` when `kind === 'full'`) and one real slice file on disk.
- */
 async function makeRulebookProject(
   name: string,
   kind: 'source-free' | 'full',
@@ -81,14 +62,6 @@ async function makeRulebookProject(
   return { project, headSha };
 }
 
-/**
- * Scaffolds `chunks/<slug>/CHUNK.md` from the real template (171-04-PLAN.md precedent, reused
- * verbatim per this plan's own `<read_first>` instruction): fills the Interpretation citation, the
- * Build Manifest table (one real row citing `rulebook/01-setup.md`), and the Verified Commit Hash
- * — leaving the template's own already-fenced, not-yet-recorded `## Verified Against` section
- * exactly as shipped, so the writer's REPAIR path (not the from-scratch creation path) is what
- * every test here exercises, matching a real project's shape.
- */
 async function makeChunk(
   project: string,
   slug: string,
@@ -236,8 +209,6 @@ describe('verify-close-record — the durable Close write (SC-3, PROV-02)', () =
     expect(result.errors[0].slug).toBe('broken');
     expect(result.errors[0].message).toMatch(/machine-owned fences/i);
 
-    // The healthy chunk was still written; the broken one was left untouched (no fences to write
-    // between — recordVerifiedAgainst never touches the file on this throw path).
     const healthyText = await fs.readFile(healthyPath, 'utf-8');
     expect(healthyText).toContain(VERIFIED_AGAINST_BEGIN);
   });

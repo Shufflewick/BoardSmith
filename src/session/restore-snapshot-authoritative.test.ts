@@ -1,24 +1,3 @@
-/**
- * Audit F42: a restore must be SNAPSHOT-AUTHORITATIVE.
- *
- * A host restores game state from its stored snapshot, NOT by replaying the
- * action history. Replay is unsound: replaying an incomplete actionHistory
- * mis-positions the flow and loses what the actions changed.
- *
- * These run on the live session host: `SnapshotSessionHost.restore` takes back
- * the JSON round-trip of `durableState()` (a cold restart), and every op it then
- * runs rebuilds the game from that snapshot. They prove:
- *   1. A multi-step action's changes survive a
- *      save -> (JSON round-trip, simulating a cold restart) -> restore EXACTLY.
- *   2. The restored host rebuilds its game with GameRunner.fromSnapshot and
- *      NEVER GameRunner.replay.
- *   3. Undo and time-travel work AFTER restore (they were silently dead when
- *      restore cold-replayed action history, because the per-action undo
- *      checkpoints were never reconstructed).
- *   4. Stored state with NO snapshot fails loud with an actionable error instead
- *      of silently falling back to unsound replay.
- */
-
 import { describe, it, expect, vi } from 'vitest';
 import {
   Game,
@@ -40,19 +19,12 @@ import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import { succeeded } from './op-result.test-helper.js';
 import type { PlayerGameState } from './types.js';
 import type { TutorialDefinition } from '../engine/tutorial/types.js';
-// The test game is a pick-by-pick action whose execute moves pieces.
 import { PickCollectGame as CollectGame, Token } from './testing/fixtures/pick-collect-fixture.js';
 
-/** What a store hands back after a cold restart: a JSON round-trip of what the host persisted. */
 function coldStored(state: SnapshotHostState): SnapshotHostState {
   return JSON.parse(JSON.stringify(state)) as SnapshotHostState;
 }
 
-/**
- * A host restored in a fresh process from `state`, running `def` with debug ops
- * on, and the seat views it publishes. It is restored without the pages' views,
- * so it publishes the first views it builds itself, after its next op.
- */
 function restoredHost(def: GameDefinitionLike, options: Parameters<typeof executeOp>[1], state: SnapshotHostState) {
   const published: Array<Array<{ state: PlayerGameState }>> = [];
   const host = SnapshotSessionHost.restore(
@@ -75,7 +47,6 @@ async function buildPlayedSession() {
   const session = createHeadlessSession(collectDef, collectOptions);
   await session.start();
 
-  // Drive one full multi-step 'collect': pick p1, pick p2, then stop, which moves p1 and p2 into the hand.
   const pick = (selectionName: string, value: string) =>
     session.send(1, { type: 'selectionStep', player: 1, selectionName, value, actionName: 'collect' });
   expect((await pick('first', 'p1')).success).toBe(true);
@@ -98,7 +69,6 @@ describe('F42: a restored SnapshotSessionHost is snapshot-authoritative', () => 
   it('persists a snapshot and reconstructs the exact post-multi-step state', async () => {
     const { session, stored } = await buildPlayedSession();
 
-    // Sanity: the action's moves actually happened in the game.
     const liveGame = session.readGame();
     expect(tokenNames(liveGame.hand)).toEqual(['p1', 'p2']);
     expect(tokenNames(liveGame.stash)).toEqual(['p3']);
@@ -107,14 +77,11 @@ describe('F42: a restored SnapshotSessionHost is snapshot-authoritative', () => 
     expect(stored.snapshot).not.toBeNull();
     const { host } = restoredHost(collectDef, collectOptions, stored);
 
-    // The restored tree is byte-for-byte identical to the live one, because state, not action history, was authoritative.
     const restoredGame = runnerFromSnapshot(host.snapshot!, { ...collectDef, randomness: 'allowed' }).game as CollectGame;
     expect(JSON.stringify(restoredGame.toJSON())).toEqual(liveJson);
     expect(tokenNames(restoredGame.hand)).toEqual(['p1', 'p2']);
     expect(tokenNames(restoredGame.stash)).toEqual(['p3']);
 
-    // actionHistory is preserved (for undo turn-detection) — exactly one entry
-    // for the completed multi-step action.
     const history = succeeded(await host.handleOp(1, { type: 'debugHistory' })).actionHistory;
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ name: 'collect' });
@@ -144,11 +111,6 @@ describe('F42: a restored SnapshotSessionHost is snapshot-authoritative', () => 
     const { stored } = await buildPlayedSession();
     const { host } = restoredHost(collectDef, collectOptions, stored);
 
-    // It is still player 1's turn (the action-step repeats), so the just-completed
-    // 'collect' is undoable. Under the OLD replay restore this returned the
-    // "cold-restored ... cannot undo across pending mutations" error because the
-    // per-action undo checkpoints were never reconstructed. With fromSnapshot the
-    // snapshot carries them, so undo succeeds and rewinds the action history.
     const undo = await host.handleOp(1, { type: 'undo', player: 1 });
     expect(undo.success).toBe(true);
     expect(succeeded(await host.handleOp(1, { type: 'debugHistory' })).actionHistory).toHaveLength(0);
@@ -158,13 +120,9 @@ describe('F42: a restored SnapshotSessionHost is snapshot-authoritative', () => 
     const { stored } = await buildPlayedSession();
     const { host } = restoredHost(collectDef, collectOptions, stored);
 
-    // State at action 0 (turn start, before collect).
     expect((await host.handleOp(1, { type: 'debugStateAt', actionIndex: 0, player: 1 })).success).toBe(true);
-    // State at action 1 (after collect completed) — current state.
     expect((await host.handleOp(1, { type: 'debugStateAt', actionIndex: 1, player: 1 })).success).toBe(true);
 
-    // The restored game still reflects the collected state — viewing history
-    // did not mutate it.
     const game = runnerFromSnapshot(host.snapshot!, { ...collectDef, randomness: 'allowed' }).game as CollectGame;
     expect(tokenNames(game.hand)).toEqual(['p1', 'p2']);
   });
@@ -178,15 +136,7 @@ describe('F42: a restored SnapshotSessionHost is snapshot-authoritative', () => 
   });
 });
 
-// ---------------------------------------------------------------------------
-// BL-01: a restore must keep the tutorial definition, so gating and the
-// tutorial's lifecycle survive a cold restart (snapshot round-trip). The
-// definition is not serialized; the live host threads it from the game
-// definition onto every game it rebuilds.
-// ---------------------------------------------------------------------------
-
 class TutorialRestoreGame extends Game<TutorialRestoreGame, Player> {
-  /** How many `move`s have been made; RESTORE_TUTORIAL's first step advances on one. */
   moves = 0;
 
   constructor(options: GameOptions) {
@@ -239,7 +189,6 @@ const tutorialDef = {
   tutorial: RESTORE_TUTORIAL,
 } satisfies GameDefinitionLike;
 
-/** A table whose seat 1 has started the tutorial, as a store holds it after a cold restart. */
 async function storedTutorialTable(seed: string) {
   const options = { playerCount: 2, playerNames: ['Alice', 'Bob'], seed };
   const session = createHeadlessSession(tutorialDef, options);
@@ -253,13 +202,11 @@ describe('BL-01: a restored SnapshotSessionHost keeps the tutorial definition', 
     const { options, stored } = await storedTutorialTable('bl01-seed');
     const { host } = restoredHost(tutorialDef, options, stored);
 
-    // After restore, gating must still be active: 'pass' is out of step and refused.
     const pass = await host.handleOp(1, {
       type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: boundaryKeyOfHost(host),
     });
     expect(pass).toMatchObject({ success: false, error: expect.stringContaining('Tutorial step requires') });
 
-    // The allowed action 'move' is not.
     const move = await host.handleOp(1, {
       type: 'action', actionName: 'move', player: 1, args: { piece: 'a' }, boundaryKey: boundaryKeyOfHost(host),
     });
@@ -274,13 +221,11 @@ describe('BL-01: a restored SnapshotSessionHost keeps the tutorial definition', 
       type: 'action', actionName: 'move', player: 1, args: { piece: 'a' }, boundaryKey: boundaryKeyOfHost(host),
     });
     expect(move.success).toBe(true);
-    // Seat 2 takes its turn, so seat 1 is offered its actions again.
     const pass = await host.handleOp(2, {
       type: 'action', actionName: 'pass', player: 2, args: {}, boundaryKey: boundaryKeyOfHost(host),
     });
     expect(pass.success).toBe(true);
 
-    // step-1's advanceWhen fired, so seat 1 is on step-2, which gates to 'pass'.
     const seat1 = published.at(-1)![0]!.state;
     expect(seat1.tutorial?.stepId).toBe('step-2');
     expect(seat1.disabledActions?.['move']).toBeTruthy();
@@ -288,21 +233,7 @@ describe('BL-01: a restored SnapshotSessionHost keeps the tutorial definition', 
   });
 });
 
-// ---------------------------------------------------------------------------
-// SEC-01/F1/F7 companion assertion (case d of the D-SEC-01 coverage contract
-// in plan 131-02): a host's restore must preserve `Space._zoneVisibility` so a
-// hidden zone stays hidden to the opponent after a cold restore. This is the
-// session-host restore path — the other paths (fromSnapshot, undo, rewind,
-// stateless-ops) are asserted in
-// src/engine/element/zone-visibility-restore.test.ts.
-//
-// Uses a plain `Space` (not `Deck`/`Hand`): those classes set their OWN
-// zone-visibility default in their own constructors (F32 secure-by-default),
-// so a restore that does `new ElementClass(ctx)` incidentally re-applies that
-// default and would mask the F1/F7 bug for the common case. A plain `Space`
-// has no built-in default (effectively visible to all), so explicitly
-// diverging via `contentsHidden()` genuinely exercises the restore path.
-// ---------------------------------------------------------------------------
+// A plain Space, not Deck or Hand: those reapply their own hidden default and would mask a restore that drops it
 
 class SecretCard extends Piece<ZoneGame> {
   suit!: string;
@@ -344,7 +275,6 @@ describe('SEC-01/F1/F7 companion: a restored SnapshotSessionHost preserves zone 
     await session.start();
     const { host, published } = restoredHost(zoneDef, options, coldStored(session.host.durableState()));
 
-    // The same move, on the table that never restarted and on the restored one.
     expect((await session.send(1, { type: 'action', actionName: 'noop', player: 1, args: {} })).success).toBe(true);
     const restoredMove = await host.handleOp(1, {
       type: 'action', actionName: 'noop', player: 1, args: {}, boundaryKey: boundaryKeyOfHost(host),

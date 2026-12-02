@@ -26,7 +26,6 @@ function mountTracked(targets: AnnotationTarget[]) {
     setup() {
       const root = ref<HTMLElement | null>(null);
       useOverlayTracking({ root, content, targetOf: (t) => t, measure });
-      // Like the overlays: the root exists only while there is content.
       return () => (content.value.length > 0 ? h('div', { ref: root }) : null);
     },
   });
@@ -66,7 +65,6 @@ describe('useOverlayTracking', () => {
     expect(observer.observe).toHaveBeenCalledWith(boardless.wrapper.element);
     expect(addListener).not.toHaveBeenCalledWith('scroll', expect.anything(), expect.anything());
 
-    // A resize of the root, which the window's resize is, re-measures with no board.
     boardless.measure.mockClear();
     const ResizeObserverMock = vi.mocked(globalThis.ResizeObserver);
     const onResize = ResizeObserverMock.mock.calls[ResizeObserverMock.mock.calls.length - 1]![0];
@@ -89,7 +87,7 @@ describe('useOverlayTracking', () => {
   it('on unmount disconnects every observer and removes the scroll listener from the region it was added to (#749)', async () => {
     const { wrapper, region, measure } = mountTracked([{ kind: 'element', ref: { id: 1 } }]);
     await nextTick();
-    // The region stops matching `.boardregion` before unmount, so a re-query cannot find it.
+    // The region stops matching .boardregion before unmount, so a re-query cannot find it.
     region.classList.remove('boardregion');
     wrapper.unmount();
     for (const o of observers) expect(o.disconnect).toHaveBeenCalled();

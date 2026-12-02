@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #394: THE PANEL REFUSES WHAT THE ENGINE WOULD, BEFORE THE PLAYER SUBMITS IT.
- *
- * The engine now refuses control characters and unpaired surrogates, bounds a
- * field's stored bytes by `maxBytes`, and refuses a pattern mismatch with the
- * game's own sentence. The panel applies the same rules from the same module
- * (`text-rules.ts`) off what the wire carries, so the player reads the
- * engine's sentence before the round trip. The expected sentences are read out
- * of that module rather than spelled here, so a panel that grew its own
- * wording fails.
- */
 import { describe, it, expect } from 'vitest';
 
 import { mountPanelAt as panelAt, submitText as submit } from './action-panel-editor.test-helper.js';

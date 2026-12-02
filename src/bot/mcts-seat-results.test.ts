@@ -1,9 +1,3 @@
-/**
- * The search scores each seat from that seat's own result (#1679): 1 if it
- * won, 0.5 for a declared draw, 0 otherwise. A finish nobody wins is a loss
- * for every seat (#1625), so no seat is assumed to steer toward it, and a seat
- * is assumed to take an ending only when it wins there.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -20,11 +14,6 @@ import type { BotConfig, BotStrategy } from './types.js';
 
 const SEEDS = Array.from({ length: 10 }, (_, i) => `seat-result-${i}`);
 
-/**
- * A game where seat 1 opens with `doom` (play goes on, scored low) or `trust`.
- * After `trust`, seat 2 picks one of `replies`, which ends the game with the
- * seats it lists as the winners (none listed: nobody wins).
- */
 function replyGame(replies: Record<string, number[]>) {
   return class ReplyGame extends Game<ReplyGame, Player> {
     trusted = false;
@@ -63,12 +52,10 @@ function replyGame(replies: Record<string, number[]>) {
   };
 }
 
-/** Scores every unfinished position at the bottom of the range. */
 const lowStrategy: BotStrategy = {
   objectives: () => ({ nothing: { weight: 1, checker: () => 0 } }),
 };
 
-/** Seat 1's opening for each seed. */
 async function openings(
   replies: Record<string, number[]>,
   playerCount: number,
@@ -141,8 +128,7 @@ describe('solving a node from its children', () => {
 });
 
 describe('solving a node whose moves are a sample (#1680)', () => {
-  // 50 replies, more than the 20 the search lists below the root: seat 2 wins
-  // only with `win`, so a sample without it must not prove the node lost for seat 2.
+  // 50 replies, more than the 20 the search lists below the root, so some samples lack `win`.
   const replies = Object.fromEntries([
     ...Array.from({ length: 49 }, (_, i) => [`lose${i}`, [1]]),
     ['win', [2]],
@@ -161,7 +147,6 @@ describe('solving a node whose moves are a sample (#1680)', () => {
       if (tried.length === 20 && !tried.includes('win')) withoutWin++;
       expect(trust.solvedWinners === null || trust.solvedWinners.includes(2), `seed ${seed}`).toBe(true);
     }
-    // The fixture has teeth: some seeds try every sampled reply and none of them is `win`.
     expect(withoutWin).toBeGreaterThan(0);
   });
 

@@ -1,14 +1,3 @@
-/**
- * A client may send only the picks an action declares (#662).
- *
- * An action's args are its picks. A follow-up's other args (`.followUpArgs<...>()`)
- * are the engine's: they come from the follow-up the seat holds, never from a
- * client. A key that names no pick is refused, with the key named and the picks
- * the action takes listed, on every path a client's args enter: a whole
- * submission (the `action` op, `GameRunner.performAction`), a selection step and
- * its `initialArgs`, and a pick's choices. A pick a held follow-up answered is
- * the engine's too: a client's value for it is not used.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -28,7 +17,6 @@ import { ErrorCode } from './types.js';
 class Stone extends Piece<DuelGame> {}
 class Pile extends Space<DuelGame> {}
 
-/** One completed action, as its `execute` saw it. */
 type Run = Record<string, unknown>;
 
 class DuelGame extends Game<DuelGame, Player> {
@@ -50,8 +38,6 @@ class DuelGame extends Game<DuelGame, Player> {
       Action.create<DuelGame>('rest').execute((args) => {
         this.runs.push({ action: 'rest', ...args });
       }),
-      // Checkers' multi-jump in small: a jump chains to another jump with the
-      // same stone, and counts the jumps of the chain in `chain`.
       Action.create<DuelGame>('jump')
         .followUpArgs<{ chain: number }>()
         .chooseElement('stone', { elementClass: Stone })
@@ -88,7 +74,6 @@ function duel() {
   return { runner, game, stoneId, manager: new PendingActionManager(runner), picks: new PickHandler(runner) };
 }
 
-/** Take the first jump with stone A, so the seat holds a jump chained from it. */
 function holdJump(runner: GameRunner<DuelGame>, stoneId: (name: string) => number) {
   expect(runner.performAction('jump', 1, { stone: stoneId('A'), to: 'A-to-0' }).success).toBe(true);
   expect(runner.getFlowState()?.followUps).toEqual([{ action: 'jump', args: { stone: stoneId('A'), chain: 1 }, seat: 1 }]);
@@ -142,8 +127,7 @@ describe('a whole submission carries only declared picks (#662)', () => {
     const { runner, game, stoneId } = duel();
     holdJump(runner, stoneId);
 
-    // The client names stone B; the follow-up answered A, so `to` is judged
-    // against A's choices and execute gets A.
+    // The client names stone B but the follow-up answered A, so to is judged against A's choices
     expect(runner.performAction('jump', 1, { stone: stoneId('B'), to: 'A-to-1' }).success).toBe(true);
     expect(runner.performAction('jump', 1, { to: 'A-to-2' }).success).toBe(true);
 
@@ -186,7 +170,6 @@ describe('a selection step carries only declared picks (#662)', () => {
     const { runner, manager, game, stoneId } = duel();
     holdJump(runner, stoneId);
 
-    // The step for `stone` is passed over: B is not taken, and the next pick's choices are A's.
     const named = await manager.processSelectionStep(1, 'stone', stoneId('B'), 'jump');
     expect(named).toMatchObject({ success: true, actionComplete: false });
 
@@ -205,8 +188,7 @@ describe('a selection step carries only declared picks (#662)', () => {
       .toMatchObject({ success: true, actionComplete: true });
 
     expect(game.runs.map((run) => run.chain)).toEqual([undefined, 1, 2]);
-    // History holds what the seat sent; the engine binds the follow-up's args
-    // again when it is replayed.
+    // History holds what the seat sent; the engine binds the follow-up's args again on replay
     for (const entry of runner.actionHistory) {
       expect(Object.keys((entry as { args: Record<string, unknown> }).args).sort()).toEqual(['stone', 'to']);
     }

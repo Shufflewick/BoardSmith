@@ -1,14 +1,3 @@
-/**
- * A game's card data imported with `?raw` loads through every way the CLI
- * builds rules (#556): `boardsmith simulate` (the CLI's own esbuild bundle) and
- * `boardsmith build` (Vite for the shipped rules, the esbuild bundle for the
- * manifest). Vitest reads `?raw` natively; `src/engine/utils/csv.test.ts`
- * covers that.
- *
- * The fixture's seat range comes from its CSV, so a run that reports it proves
- * the file's text reached the rules. Both commands run while the file is
- * collected, where no test timeout applies (#363).
- */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +8,7 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureGame = resolve(here, 'simulate.fixture.ts');
-// These tests run the fixture by its path; this links them to it, loading nothing (#1415).
+// These tests run the fixture by path; this links them to it, loading nothing (#1415).
 import.meta.glob('./simulate.fixture.ts');
 const engine = resolve(here, '../../engine/index.ts');
 
@@ -44,7 +33,6 @@ writeFileSync(
   ].join('\n'),
 );
 
-/** Runs `command` from inside `dir`, returning what it printed, the exit code it set and what it threw. */
 async function runIn(command: () => Promise<void>): Promise<{ output: string; exitCode: unknown; thrown: unknown }> {
   const originalCwd = process.cwd();
   const originalExitCode = process.exitCode;

@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * AUTORENDERER'S LOADING TEXT IS FOR SCREEN READERS ONLY (#1213).
- *
- * While AutoRenderer has no game view it shows a skeleton with a "Loading
- * game…" span styled by the shared `sr-only.css` (#929). In the dev host that
- * state lasts only until the first view arrives, so the fixture's board mounts
- * AutoRenderer itself with no view, holding the loading state in the real
- * iframe with the real stylesheet. The span must have its text and take no
- * space, at 1440px and 390px.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/auto-renderer-loading-browser.mjs`; a missing Chromium says to
- * run `boardsmith install-browser`.
- */
 import { assert, check, onFreshPage, runBrowserRegression, summarise, surfaceOf } from './browser-harness.mjs';
 
 const RULES = `import { Game, Player, Space } from 'boardsmith';
@@ -81,7 +67,6 @@ await runBrowserRegression(
         const span = (surface) => surface.locator('.auto-renderer-skeleton > span').first();
         await onFreshPage(browser, hostUrl, { viewport }, (page) => span(surfaceOf(page)).waitFor({ state: 'attached' }), async (_page, surface) => {
           await check(`AutoRenderer's loading text is in the page but takes no space at ${width}px`, async () => {
-            // Text and box in one read, so both describe the same element.
             const { text, box, barShift } = await span(surface).evaluate((el) => {
               const { width, height } = el.getBoundingClientRect();
               // A 1px box can still sit in the flow and push the bars below it down.

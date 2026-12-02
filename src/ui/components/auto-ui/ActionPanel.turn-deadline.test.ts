@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE ACTION PANEL DRAWS THE HOST'S DEADLINE (#301).
- *
- * The panel and a custom UI read the same `turnDeadline` from the game context,
- * so a keyboard or screen-reader player sees the countdown a board draws. At
- * zero the panel says it is waiting for the server and leaves every action
- * operable: the host closes the step, never the panel on its own. The countdown
- * is a `timer`, which is not a live region, so nothing is announced each second.
- */
 import { describe, it, expect } from 'vitest';
 import { computed, ref } from 'vue';
 import { GAME_CONTEXT_KEYS } from '../../composables/useGameContext.js';
@@ -35,7 +26,6 @@ function mountPanel(
   );
 }
 
-/** A deadline with `remainingMs` left and no watching. */
 const at = (remainingMs: number): TurnDeadline => ({ deadlineAt: 1, remainingMs, watchEndsAt: null, watchRemainingMs: 0 });
 
 const countdown = (wrapper: ReturnType<typeof mountPanel>) =>
@@ -45,7 +35,6 @@ describe('ActionPanel turn deadline (#301)', () => {
   it('shows the time left when the host has set a deadline', () => {
     const wrapper = mountPanel(at(72_400));
     expect(countdown(wrapper).exists()).toBe(true);
-    // Rounded up: a second with any time left in it is still a second left.
     expect(countdown(wrapper).text()).toBe('Time left: 1:13');
   });
 

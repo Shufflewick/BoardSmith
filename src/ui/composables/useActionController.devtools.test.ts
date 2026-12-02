@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for the boardsmith:action-resolved CustomEvent dispatch
- * (DEV-03: dev-only instrumentation in useActionController)
- *
- * Covers three dispatch paths:
- *   1. execute() success path (both no-metadata and with-metadata branches)
- *   2. execute() failure path (sendAction returns success:false or throws)
- *   3. Selection-step completion path (fillOnServer + actionComplete)
- *
- * And confirms the dev-gate: import.meta.env.DEV is true under vitest,
- * so events MUST fire in these tests.
- */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, type Ref } from 'vue';
@@ -27,7 +15,6 @@ type ActionResolvedDetail = {
   error?: string;
 };
 
-/** Capture boardsmith:action-resolved events during an async operation. */
 function captureActionResolvedEvents(): {
   events: CustomEvent<ActionResolvedDetail>[];
   cleanup: () => void;
@@ -65,9 +52,6 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
     isMyTurn = ref(true);
   });
 
-  // -------------------------------------------------------------------------
-  // Test 1: execute() success path dispatches with success:true, no error key
-  // -------------------------------------------------------------------------
   it('dispatches boardsmith:action-resolved with success:true and no error key after execute() succeeds', async () => {
     const { events, cleanup } = captureActionResolvedEvents();
 
@@ -79,7 +63,6 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
       playerSeat: ref(2),
     });
 
-    // 'playCard' has metadata (selection required) → hits the metadata execute branch
     await controller.execute('playCard', { card: 2 });
 
     cleanup();
@@ -87,13 +70,9 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
     expect(events[0].detail.action).toBe('playCard');
     expect(events[0].detail.success).toBe(true);
     expect(events[0].detail.seat).toBe(2);
-    // error must be absent on success
     expect('error' in events[0].detail).toBe(false);
   });
 
-  // -------------------------------------------------------------------------
-  // Test 2: execute() failure path dispatches with success:false + error
-  // -------------------------------------------------------------------------
   it('dispatches boardsmith:action-resolved with success:false and error when execute() fails', async () => {
     sendAction.mockResolvedValueOnce({ success: false, error: 'Server rejected the move' });
 
@@ -107,7 +86,6 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
       playerSeat: ref(0),
     });
 
-    // 'endTurn' has no metadata → hits the no-metadata execute branch
     await controller.execute('endTurn');
 
     cleanup();
@@ -118,11 +96,7 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
     expect(events[0].detail.seat).toBe(0);
   });
 
-  // -------------------------------------------------------------------------
-  // Test 3: selection-step completion path — action name captured before clear
-  // -------------------------------------------------------------------------
   it('dispatches with the correct (non-empty) action name on selection-step completion (capture-before-null)', async () => {
-    // pickStep returns actionComplete: true on the single fill step
     const pickStep = vi.fn().mockResolvedValue({
       success: true,
       actionComplete: true,
@@ -164,35 +138,25 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
 
     const { events, cleanup } = captureActionResolvedEvents();
 
-    // fill() routes through fillOnServer → pickStep returns actionComplete: true
     const fillResult = await controller.fill('target', 'a');
     cleanup();
 
     expect(fillResult.valid).toBe(true);
-    expect(controller.currentAction.value).toBeNull(); // cleared by completion path
+    expect(controller.currentAction.value).toBeNull();
 
     expect(events).toHaveLength(1);
 
-    // Proves capture-before-null: action name must be the action that was active,
-    // NOT '' or null (which would happen if captured after currentAction.value = null)
     expect(events[0].detail.action).toBe('singleStepAction');
     expect(events[0].detail.action).not.toBe('');
     expect(events[0].detail.success).toBe(true);
     expect(events[0].detail.seat).toBe(1);
   });
 
-  // -------------------------------------------------------------------------
-  // Test 3b: REGRESSION — selection-step completion that chains a followUp MUST
-  // still dispatch. This is the go-fish "ask" path (a successful ask lets you go
-  // again → followUp). Before the centralized dispatch fix, the followUp branch of
-  // fillOnServer was silent, so an agent never saw the action resolve — proven
-  // in a live browser (DEV-04) and missed by the original execute()-only tests.
-  // -------------------------------------------------------------------------
   it('dispatches on selection-step completion EVEN WHEN the action chains a followUp (go-fish ask regression)', async () => {
     const pickStep = vi.fn().mockResolvedValue({
       success: true,
       actionComplete: true,
-      followUp: { action: 'ask', args: {} }, // successful ask → go again
+      followUp: { action: 'ask', args: {} },
     });
 
     const askMeta: Record<string, EnrichedActionMetadata> = {
@@ -232,18 +196,13 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
     await controller.fill('rank', 'K');
     cleanup();
 
-    // The event MUST fire even though a followUp was queued.
     expect(events).toHaveLength(1);
     expect(events[0].detail.action).toBe('ask');
     expect(events[0].detail.success).toBe(true);
     expect(events[0].detail.seat).toBe(1);
   });
 
-  // -------------------------------------------------------------------------
-  // Test 4: dev-gate is active — import.meta.env.DEV is true under vitest
-  // -------------------------------------------------------------------------
   it('import.meta.env.DEV is true in vitest, so events fire in tests (dev-gate is active)', async () => {
-    // Confirm the guard condition holds in the test environment
     expect(import.meta.env.DEV).toBe(true);
 
     const { events, cleanup } = captureActionResolvedEvents();
@@ -259,7 +218,6 @@ describe('useActionController devtools CustomEvent (boardsmith:action-resolved)'
     await controller.execute('endTurn');
     cleanup();
 
-    // At least one boardsmith:action-resolved event should have fired
     expect(events).toHaveLength(1);
     expect(events[0].detail.action).toBe('endTurn');
   });

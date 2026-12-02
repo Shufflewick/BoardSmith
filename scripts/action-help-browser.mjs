@@ -1,41 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE ACTION HELP "?" OPENS BY HOVER, CLICK, TAP AND KEYBOARD, AND A CLICK AFTER A HOVER KEEPS IT OPEN (#1451).
- *
- * The "?" beside an action opened its help on hover and toggled it on click, so
- * with a mouse the click that followed the hover closed it, and on a phone the
- * tap's emulated hover opened it and the tap's click closed it again. Only a
- * real browser sends the events a mouse and a touch screen send, in order.
- *
- * Served from `boardsmith init`'s table sample, with help on both actions and
- * both offered on the first step so the panel shows their buttons. With a
- * mouse at 1440px: hover opens, a click leaves it open, a second click closes
- * it. On a fresh touch page at 390px with no mouse: a tap opens, a second tap
- * closes. With the keyboard: Enter opens, Escape closes.
- *
- * The play action's help is taller than the window, so it fits neither above
- * nor below its "?". It must not be clamped down over the "?" (the pointer
- * would leave the "?", close it, land on the "?" again and reopen it, #1454):
- * it sits clear of the "?", scrolls inside, and the mouse can move into it and
- * scroll it without closing it, and the keyboard can scroll it from the "?".
- *
- * A disabled card's reason is a pointer-transparent tooltip nothing can scroll,
- * so one taller than the room on either side of the card shows whole, inside
- * the window, over the card, at 390x500 (#1459). The reason is sized to fall
- * between the room above the card and the window's height.
- *
- * Before any action is open, each "?" sits beside its action's button, in the
- * same row and touching none of it, with a mouse as on a touch screen (#1806).
- *
- * Once an action is open its button, and the "?" beside it, are gone (a
- * step's only action opens on its own, as Go Fish's ask
- * does). Its "?" then sits in the row after its prompt and before its cancel,
- * over neither, and shows its help (#1455).
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/action-help-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, onFreshPage, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const HELP = 'Take the top card of the deck into your hand.';
@@ -73,7 +36,6 @@ export function createPlayAction(): ActionDefinition {
 }
 `;
 
-/** Both actions on one step, so the panel lists their buttons and each "?". */
 const FLOW = `import { loop, eachPlayer, actionStep, type FlowDefinition } from 'boardsmith';
 import type { TableFixtureGame } from './game.js';
 
@@ -91,13 +53,11 @@ export function createGameFlow(): FlowDefinition<TableFixtureGame> {
 const TRIGGER = 'button[aria-label="Help for Draw a card from the deck"]';
 const TALL_TRIGGER = 'button[aria-label="Help for Play a card from your hand"]';
 
-/** The help this "?" opens, by its aria-controls: another "?" for the same action may still be fading its own out (#1460). */
 const tipOf = async (frame, trigger) => frame.locator(`[id="${await trigger.getAttribute('aria-controls')}"]`);
 
 const gameFrame = (page) => page.frameLocator('.dev-host__frame');
 const triggerDrawn = (page) => gameFrame(page).locator(TRIGGER).waitFor({ timeout: 60_000 });
 
-/** Whether the help shows, read once the trigger and the tip (which fades out) have settled on `expected`. */
 async function helpShows(frame, expected) {
   const tip = await tipOf(frame, frame.locator(TRIGGER));
   const read = async () => ({
@@ -108,7 +68,6 @@ async function helpShows(frame, expected) {
   return { ...seen, text: seen.visible ? (await tip.innerText()).trim() : '' };
 }
 
-/** Each listed action's "?" sits beside its button, on the button's line, over none of it (#1806). */
 async function checkBesideActions(frame, width) {
   for (const [action, selector] of [['draw', TRIGGER], ['play', TALL_TRIGGER]]) {
     const [button, help] = await Promise.all(
@@ -122,7 +81,6 @@ async function checkBesideActions(frame, width) {
   }
 }
 
-/** Opens the play action and checks its "?" beside the prompt, then cancels it (#1455). */
 async function checkOpenActionHelp(frame, width) {
   await frame.locator('.action-btn[data-bs-action="play"]').click();
   const trigger = frame.locator(`.config-header ${TALL_TRIGGER}`);
@@ -146,7 +104,6 @@ async function checkOpenActionHelp(frame, width) {
   await frame.locator('.cancel-btn').click();
 }
 
-/** A disabled card's reason, taller than the room on either side of the card, shows whole inside the window (#1459). */
 async function checkTallDisabledReason(page) {
   const frame = gameFrame(page);
   await frame.locator('.action-btn[data-bs-action="play"]').click();
@@ -224,7 +181,7 @@ await runBrowserRegression(
           assert(JSON.stringify(seen) === '[true,false]', `defaultPrevented of each Escape: ${JSON.stringify(seen)}`);
         });
 
-        // The pointer off the "?", or the dialog making it inert would close the help by pointerleave.
+        // Pointer off the "?", or the dialog making it inert would close the help by pointerleave.
         await page.mouse.move(2, 2);
         await frame.locator(TRIGGER).press('Enter');
         await helpShows(frame, true);
@@ -289,7 +246,7 @@ await runBrowserRegression(
         await tall.press('Escape');
         await checkOpenActionHelp(frame, 1440);
       });
-      // A fresh touch page with no mouse, so a pointer resting over the "?" cannot open the help the taps check.
+      // No mouse on the touch page, so a resting pointer cannot open the help the taps check.
       await onFreshPage(browser, hostUrl, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: player }, triggerDrawn, async (page) => {
         const frame = gameFrame(page);
         await checkBesideActions(frame, 390);

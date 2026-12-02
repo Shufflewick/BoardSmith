@@ -1,11 +1,3 @@
-/**
- * EVERY WIDTH MEDIA QUERY NAMES A TIER BY ITS HALF-OPEN RANGE (#1621).
- *
- * A zoomed or high-DPR viewport can be 639.5px wide. Whole-pixel edges such as
- * `(max-width: 639px)` and `(min-width: 640px)` leave that width in no tier, so
- * the chrome would get neither tier's styles while `useLayoutSize` names one.
- * The range forms below cover every width exactly once, at `BREAKPOINTS`' edges.
- */
 import { describe, it, expect } from 'vitest';
 import { BREAKPOINTS } from './theme.js';
 

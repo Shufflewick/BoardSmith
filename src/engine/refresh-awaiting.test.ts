@@ -1,12 +1,3 @@
-/**
- * A seat that becomes eligible mid-step can be admitted (#28).
- *
- * `simultaneousActionStep` works out every seat's `availableActions` at step
- * entry and again whenever any seat's action settles (#1551), and gates every
- * submission on that list. A change made OUTSIDE any action (a host, a test
- * setting state directly) is seen by no settling, so the seat keeps a stale
- * list until `refreshAwaitingActions()` works it out again.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { _clearShownWarnings } from '../utils/dev.js';
 import {
@@ -19,10 +10,6 @@ import {
   type GameOptions,
 } from './index.js';
 
-/**
- * Seat 2 starts without a character, so nothing is legal for it. Once it has
- * one, `act` becomes legal: through seat 1's `grant`, or set from outside.
- */
 class LateArrivalGame extends Game<LateArrivalGame, Player> {
   hasCharacter: Record<number, boolean> = { 1: true, 2: false };
   acted: string[] = [];
@@ -65,7 +52,6 @@ function started(): LateArrivalGame {
   return game;
 }
 
-/** The actions the flow will actually accept from `seat` right now. */
 function awaitingFor(game: LateArrivalGame, seat: number): string[] {
   const state = game.getFlowState();
   return state?.awaitingPlayers?.find((p) => p.playerIndex === seat)?.availableActions ?? [];
@@ -149,8 +135,6 @@ describe('game.refreshAwaitingActions() admits a seat that became eligible', () 
 
   it('is a no-op outside a simultaneous step, rather than throwing', () => {
     const game = new LateArrivalGame({ playerCount: 2, seed: 'late' });
-    // Not started: there is no awaiting set to refresh, and saying so by doing
-    // nothing is honest — there is no stale list to correct.
     expect(() => game.refreshAwaitingActions()).not.toThrow();
   });
 
@@ -160,13 +144,6 @@ describe('game.refreshAwaitingActions() admits a seat that became eligible', () 
   });
 });
 
-/**
- * A step's `players` filter decides which seats are considered at all (#557).
- * Refresh re-evaluates it to decide which ABSENT seats may be admitted, and
- * never uses it to remove a seat already in the awaiting set: that seat was
- * admitted under the filter, may already have acted, and dropping it would
- * take a seat out of a step it is partway through.
- */
 class FilteredGame extends Game<FilteredGame, Player> {
   participants: number[] = [1];
   skipped: number[] = [];
@@ -256,13 +233,6 @@ describe('game.refreshAwaitingActions() honours the step\'s players filter', () 
   });
 });
 
-/**
- * A seat that becomes done while the step is open must not leave the step
- * stuck (#783). Outside game code the refresh finishes the step itself; inside
- * an action (its `execute`) it only re-derives the set,
- * since settling that action re-checks `allDone` and must be what runs the
- * flow on, exactly once.
- */
 class DoneGame extends Game<DoneGame, Player> {
   done: Record<number, boolean> = {};
   afterRound = 0;
@@ -329,12 +299,10 @@ describe('game.refreshAwaitingActions() finishes a step every seat is done with 
     expect(state.actionError).toBeUndefined();
     expect(game.afterRound).toBe(1);
     expect(awaitingSeats(game)).toEqual([1, 2]);
-    // The action was settled in the step it was taken in, not counted as a move of the next one.
     expect(game.getFlowState()?.moveCount).toBe(0);
   });
 });
 
-/** The game's only step, held open by its `allDone` until `held` is cleared. */
 class FinalStepGame extends Game<FinalStepGame, Player> {
   done: Record<number, boolean> = {};
   held = false;

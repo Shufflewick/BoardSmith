@@ -1,9 +1,3 @@
-/**
- * `boardsmith evolve-bot-weights` plays the game as players get it (#701): with
- * every option the project's boardsmith.json declares, at its default, as every
- * host starts it. A game reads `options.x` without a fallback of its own, so a
- * benchmark that left the options out would play a game no host ever starts.
- */
 import { afterEach, describe, it, expect } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +5,6 @@ import { benchmarkBot, weightedBot } from './benchmark.js';
 import { Game, Player, Action, eachPlayer, actionStep, type GameOptions } from '../engine/index.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 
-/** Refuses to start without the `rounds` option boardsmith.json declares. */
 class RoundsGame extends Game<RoundsGame, Player> {
   constructor(options: GameOptions & { rounds?: number }) {
     super(options);
@@ -39,7 +32,6 @@ describe('the bot benchmark starts the game with the options boardsmith.json dec
   });
 });
 
-/** Refuses to start with a seat outside the palette boardsmith.json declares. */
 const palette = ['#123456', '#654321'];
 class PaletteGame extends Game<PaletteGame, Player> {
   constructor(options: GameOptions) {

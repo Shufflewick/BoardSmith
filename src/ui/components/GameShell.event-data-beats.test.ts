@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A BOARD DRAWS EACH QUEUED BEAT FROM ITS EVENT'S DATA (#1807, #1818).
- *
- * The shell hands the board the latest frame at once, while the queue still
- * plays earlier events, so a frame cannot show an earlier beat. A board draws
- * `gameView` and shows each beat from what its event carries, as
- * `docs/custom-ui-guide.md` § "Keeping the Board in Step with Queued
- * Animations" teaches; this runs it on the real GameShell.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { defineComponent, h, nextTick, shallowRef, type PropType } from 'vue';
@@ -16,9 +7,7 @@ import { findElements } from '../composables/useGameViewHelpers.js';
 import type { GameRootView } from '../types.js';
 import { enterIframe, leaveIframe, mountPlatformShell, postFromHost } from './GameShell.platform-mount.test-helper.js';
 
-/** The playing hit's handler waits on this, so the test can look at the board while it plays. */
 let releaseHit: () => void = () => {};
-/** What the board had drawn each time a hit's handler started. */
 const drawnAtStart: string[] = [];
 
 const PlaybackBoard = defineComponent({
@@ -67,7 +56,6 @@ function frame(hp: number | null, events: Array<{ id: number; hp: number }>) {
 let wrapper: ReturnType<typeof mountPlatformShell> | undefined;
 const text = (testId: string) => wrapper!.get(`[data-testid="${testId}"]`).text();
 
-/** Three hits take the scout from 3hp to gone, each frame landing while the first hit still plays. */
 async function threeHitsArrive() {
   enterIframe();
   wrapper = mountPlatformShell({ board: PlaybackBoard, attachTo: document.body });

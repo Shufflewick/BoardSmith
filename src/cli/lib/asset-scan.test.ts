@@ -10,7 +10,6 @@ const FIXTURES = join(__dirname, '__fixtures__', 'asset-scan');
 // These tests scan the fixtures by their paths; this links them to the fixtures, loading nothing (#1416).
 import.meta.glob('./__fixtures__/asset-scan/**');
 
-/** Write a single UI source file into a throwaway project and scan it. */
 function scanWith(files: Record<string, string>): ReturnType<typeof scanAssetReachability> {
   const root = tempTree('asset-scan-');
   for (const [rel, content] of Object.entries(files)) {
@@ -22,9 +21,7 @@ function scanWith(files: Record<string, string>): ReturnType<typeof scanAssetRea
 }
 
 describe('scanAssetReachability', () => {
-  // Pitfall 2: the scan must be a file-system-level static check, never an HTTP
-  // probe (Vite's SPA fallback returns 200 for missing assets, which would make
-  // an HTTP-based reachability check falsely pass every time).
+  // Vite's SPA fallback returns 200 for missing assets, so the scan must be static, never an HTTP probe.
   it('flags a bare <img> tag outside AssetImage.vue as a violation', () => {
     const violations = scanAssetReachability(join(FIXTURES, 'bare-img'));
     expect(violations.length).toBeGreaterThan(0);
@@ -46,13 +43,11 @@ describe('scanAssetReachability', () => {
     expect(violations).toEqual([]);
   });
 
-  // The scan reads every extension game code can live in (#848).
   it.each(['mts', 'cts', 'mjs', 'cjs'])('flags a bare <img> in a .%s file', (ext) => {
     const violations = scanWith({ [`src/ui/card.${ext}`]: 'export const html = `<img src="/a.svg">`;\n' });
     expect(violations.map((v) => v.file)).toEqual([`src/ui/card.${ext}`]);
   });
 
-  // WR-02 — regex robustness
   it('flags an uppercase <IMG> tag (HTML tag names are case-insensitive)', () => {
     const violations = scanWith({
       'src/ui/components/GameTable.vue': '<template>\n  <IMG src="/cards/AH.svg" />\n</template>',
@@ -67,10 +62,6 @@ describe('scanAssetReachability', () => {
     expect(violations).toEqual([]);
   });
 
-  // Issue #81 — AssetImage now lives in boardsmith/ui, so NO file in a game may
-  // carry a bare <img>. A hand-rolled per-game copy is the exact drift the hoist
-  // removed, and re-creating one under the old scaffold path no longer buys an
-  // exemption from the gate.
   it('flags a hand-rolled src/ui/components/AssetImage.vue — no path is exempt', () => {
     const violations = scanWith({
       'src/ui/components/AssetImage.vue': '<template>\n  <img :src="src" @load="onLoad" @error="onError" />\n</template>',
@@ -94,9 +85,6 @@ describe('scanAssetReachability', () => {
     expect(violations[0].message).toContain("boardsmith/ui");
   });
 
-  // D17 — commented-out <img> tags (JS line, JS block, Vue HTML, and a multi-line
-  // block comment) must NOT be reported as violations. This is a real false-FAIL
-  // repro: pre-fix, all four commented occurrences wrongly flag.
   it('does NOT flag <img> tags that only appear inside comments (JS line, JS block, Vue HTML, multi-line block)', () => {
     const violations = scanAssetReachability(join(FIXTURES, 'commented-img'));
     const commentedLines = [2, 9, 12, 16];
@@ -105,9 +93,6 @@ describe('scanAssetReachability', () => {
     }
   });
 
-  // Negative control: a genuinely-live <img> in the SAME fixture file (outside any
-  // comment) IS still reported — proves the strip is comment-scoped, not a blanket
-  // disable of the detector.
   it('still flags a genuinely-live <img> in a file that also contains commented-out <img> tags', () => {
     const violations = scanAssetReachability(join(FIXTURES, 'commented-img'));
     expect(violations.length).toBe(1);
@@ -115,11 +100,6 @@ describe('scanAssetReachability', () => {
     expect(violations[0].file.endsWith('src/ui/CommentedImg.vue')).toBe(true);
   });
 
-  // Adversarial (T3, T-162-01): over-strip guard — a live <img> AFTER a line
-  // comment opener on the SAME line must still be reported if it comes before
-  // the `//`; and a live <img> that follows a closed block comment on the same
-  // line must still be caught. Here: comment then live tag on separate
-  // segments of one line — the live one must not be swallowed by the strip.
   it('still flags a live <img> that appears on the same line as a comment, before the comment opens', () => {
     const violations = scanWith({
       'src/ui/components/GameTable.vue':
@@ -137,11 +117,6 @@ describe('scanAssetReachability', () => {
     expect(violations).toEqual([]);
   });
 
-  // Adversarial (T3): a string literal containing the text `<img` that is NOT a
-  // comment must still be flagged — proves the strip is comment-scoped, not a
-  // blanket suppression of anything resembling markup in a literal. Current
-  // behavior (pre- and post-D17) is unchanged: bare-string `<img` still counts
-  // as a bare <img> tag per the coarse heuristic this scanner uses.
   it('still flags <img> text inside a non-comment string literal (strip must not touch live literals)', () => {
     const violations = scanWith({
       'src/ui/components/GameTable.vue':
@@ -151,14 +126,6 @@ describe('scanAssetReachability', () => {
     expect(violations[0].line).toBe(2);
   });
 
-  // Adversarial (T3): an unterminated block comment must not crash and must not
-  // produce a spurious violation for anything after the open — every following
-  // line stays stripped since the comment never closes.
-  // WR-01: an unterminated block comment silently swallows the rest of the
-  // file (every <img> after it goes unscanned). Rather than a silent PASS,
-  // this must surface a loud, actionable violation of its own naming the
-  // line the comment opened on -- a malformed source file must not silently
-  // disable the gate for everything after it.
   it('surfaces a loud violation for an unterminated block comment instead of silently passing (WR-01)', () => {
     const violations = scanWith({
       'src/ui/components/GameTable.vue':
@@ -169,12 +136,6 @@ describe('scanAssetReachability', () => {
     expect(violations[0].message).toMatch(/unterminated/i);
   });
 
-  // CR-02: a `//` inside a quoted attribute value (a protocol-relative URL,
-  // e.g. `href="//example.com"`) is NOT a comment opener. Pre-fix, the
-  // detector only guards `https://`-style `:`-prefixed URLs, so this bare
-  // `//` gets treated as a line-comment opener and blanks the rest of the
-  // line -- silently swallowing a genuine bare <img> tag later on the SAME
-  // line and defeating the ASSET-02 build gate.
   it('still flags a live <img> on the same line as a protocol-relative URL attribute value (CR-02: quote-aware // detection)', () => {
     const violations = scanWith({
       'src/ui/components/GameTable.vue':
@@ -184,11 +145,6 @@ describe('scanAssetReachability', () => {
     expect(violations[0].line).toBe(2);
   });
 
-  // CR-02: a live `//` inside a JS string literal must not be treated as a
-  // comment opener either -- a bare <img> that follows the string (but
-  // precedes a REAL trailing `//` comment) on the same line must still be
-  // flagged, while the real comment further right on that line still blanks
-  // correctly.
   it('does not treat a `//` inside a JS string literal as a comment opener (a live <img> between the string and the real trailing comment is still flagged)', () => {
     const violations = scanWith({
       'src/ui/components/GameTable.vue':
@@ -198,10 +154,6 @@ describe('scanAssetReachability', () => {
     expect(violations[0].line).toBe(2);
   });
 
-  // F-11 (v4.8): stripComments must NOT apply JS `//` line-comment lexing to
-  // Vue TEMPLATE text. `//` in template text (e.g. "score // bonus") is literal
-  // content, not a comment — treating it as one blanks the rest of the line
-  // including a genuine bare <img>, defeating the gate.
   it('F-11: a `//` in template text is NOT a comment and does not swallow a following live <img>', () => {
     const violations = scanWith({
       'src/ui/components/GameTable.vue':
@@ -211,8 +163,6 @@ describe('scanAssetReachability', () => {
     expect(violations[0].line).toBe(2);
   });
 
-  // #852: a script file has no template region, so `//` and `/* */` are comments
-  // from line 1. Starting it in template mode reported the mentions below.
   it.each(['src/ui/helpers.ts', 'src/ui/helpers.mts'])('does NOT flag <img> mentioned only in comments of %s', (file) => {
     const violations = scanWith({
       [file]: '// Never render a bare <img> here\n/* nor <img src="x"> */\n/*\n * <IMG/>\n */\nexport const x = 1;\n',
@@ -220,7 +170,6 @@ describe('scanAssetReachability', () => {
     expect(violations).toEqual([]);
   });
 
-  // #852: the comment fix must not blind the gate to live markup in script files.
   it('still flags a live <img> in a .ts template string and in .tsx JSX', () => {
     const violations = scanWith({
       'src/ui/render.ts': '// <img> in a comment\nexport const html = `<img src="/x.png">`;\n',
@@ -229,9 +178,6 @@ describe('scanAssetReachability', () => {
     expect(violations.map((v) => `${v.file}:${v.line}`).sort()).toEqual(['src/ui/Card.tsx:1', 'src/ui/render.ts:2']);
   });
 
-  // Review of #852: comment-looking text that is NOT a comment in a script file
-  // (inside a multi-line template literal, after a regex `\/`, in JSX text) must
-  // never hide a live <img>.
   it.each([
     ['src/ui/a.ts', 'export const t = `\n  <p>a // b</p> <img src="y">\n`;\n', 2],
     ['src/ui/b.ts', 'export const t = `\n  /* x\n  <img src="y">\n  */\n`;\n', 3],
@@ -244,8 +190,6 @@ describe('scanAssetReachability', () => {
     expect(scanWith({ [file]: content }).map((v) => v.line)).toEqual([line]);
   });
 
-  // #1017: a .vue <script> block is read the same way as a script file, so the
-  // same comment-looking text cannot hide a live <img> there either.
   it.each([
     ['template literal //', '<script setup lang="ts">\nconst t = `\n  <p>a // b</p> <img src="y">\n`;\n</script>\n', 3],
     ['template literal /* */', '<script setup lang="ts">\nconst t = `\n  /* x\n  <img src="y">\n  */\n`;\n</script>\n', 4],
@@ -255,17 +199,14 @@ describe('scanAssetReachability', () => {
     expect(scanWith({ 'src/ui/V.vue': content }).map((v) => v.line)).toEqual([line]);
   });
 
-  // #1017: a .vue script block's comments still blank, at their file lines.
   it('does NOT flag <img> in .vue script comments, and reports an unterminated one at its file line', () => {
     expect(scanWith({ 'src/ui/V.vue': '<template>\n  <div />\n</template>\n<script setup lang="ts">\n// <img>\n/* <img> */\n</script>\n' })).toEqual([]);
     const violations = scanWith({ 'src/ui/W.vue': '<template>\n  <div />\n</template>\n<script setup lang="ts">\nconst a = 1;\n/* never closed\n<img src="y">\n</script>\n' });
     expect(violations.map((v) => [v.line, /unterminated/.test(v.message)])).toEqual([[6, true]]);
     const html = scanWith({ 'src/ui/X.vue': '<template>\n  <div />\n  <!-- never closed\n  <img src="y">\n</template>\n<script setup lang="ts">\nconst a = 1;\n</script>\n' });
-    // Vue's own errors for it (EOF in comment, a missing end tag) are the same cause, so only this one is reported (#1096).
     expect(html.map((v) => [v.line, /unterminated <!-- HTML/.test(v.message)])).toEqual([[3, true]]);
   });
 
-  // #1096: Vue's parser reports a malformed file in a list rather than throwing; the scan says so.
   it('reports a .vue file Vue cannot parse, at the line of the problem, alongside the <img> it still finds', () => {
     const violations = scanWith({ 'src/ui/V.vue': '<template>\n  <div />\n</template>\n<script setup lang="ts">\nconst a = \'<img src="x">\';\n' });
     expect(violations.map((v) => [v.file, v.line])).toEqual([['src/ui/V.vue', 5], ['src/ui/V.vue', 4]]);
@@ -292,13 +233,11 @@ describe('scanAssetReachability', () => {
     expect(violations.map((v) => [v.line, /unterminated (\/\* block|<!-- HTML)/.exec(v.message)?.[1]])).toEqual([[2, '/* block'], [5, '<!-- HTML']]);
   });
 
-  // Review of #1017: both script blocks of a file are scanned.
   it('flags a live <img> in either of a .vue file\'s two script blocks', () => {
     const content = '<script lang="ts">\nexport const a = \'<img src="x">\';\n</script>\n<script setup lang="ts">\nconst b = \'<img src="y">\';\n</script>\n';
     expect(scanWith({ 'src/ui/V.vue': content }).map((v) => v.line)).toEqual([2, 5]);
   });
 
-  // Review of #852: a comment after code on the same line is still a comment.
   it.each([
     ['src/ui/f.ts', 'export const a = 1; // <img>\n'],
     ['src/ui/g.ts', 'export const a = 1; /* <img src="y"> */ export const b = 2;\n'],
@@ -319,10 +258,6 @@ describe('scanAssetReachability', () => {
     expect(violations.map((v) => [v.line, /unterminated/.test(v.message)])).toEqual([[2, true]]);
   });
 
-  // F-11 (v4.8): an apostrophe in TEMPLATE text ("Player's hand") must NOT open
-  // JS string-quote state. Pre-fix it did, so a following genuine
-  // `<!-- <img> -->` HTML comment on the same line was not recognized and its
-  // <img> was flagged (a spurious FAIL retriggerable by ordinary English).
   it('F-11: an apostrophe in template text does not phantom-quote a following HTML comment (no false FAIL)', () => {
     const violations = scanWith({
       'src/ui/components/GameTable.vue':

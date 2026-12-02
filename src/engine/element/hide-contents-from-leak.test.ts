@@ -1,10 +1,3 @@
-/**
- * #750: a seat named in a zone's `hideContentsFrom` must not see what is in it.
- *
- * A zone in mode 'all' with `exceptPlayers` used to fall through to normal
- * child serialization, so the denied seat got every child's real id in the
- * zone's true order: a shuffled deck's order, read straight off the view.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Space, Piece, type GameOptions } from '../index.js';
 import { seatIdOf } from './seat-placeholders.js';
@@ -30,7 +23,6 @@ function zoneIn(game: DeckGame, seat: number, zone: string): Node {
   return view.children!.find((c) => c.name === zone)!;
 }
 
-/** Five cards seat 2 has seen, moved into a deck hidden from seat 2 and shuffled. */
 function shuffledDeck(): { game: DeckGame; realIds: number[] } {
   const game = new DeckGame({ playerCount: 2, seed: 'bs750' });
   game.deck.hideContentsFrom(2);
@@ -46,7 +38,6 @@ describe('hideContentsFrom conceals the zone from the denied seat (#750)', () =>
     const allReal = new Set(game.all(Card).map((c) => c.id));
     expect(children.some((c) => allReal.has(c.id)), 'no real card id reaches seat 2').toBe(false);
     expect(children.some((c) => c.name !== undefined), 'no card name reaches seat 2').toBe(false);
-    // The seat that may look still sees the true order.
     expect((zoneIn(game, 1, 'deck').children ?? []).map((c) => c.id)).toEqual(realIds);
   });
 

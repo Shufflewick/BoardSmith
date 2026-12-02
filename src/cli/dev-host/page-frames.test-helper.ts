@@ -1,11 +1,6 @@
 import { applyViewPatch, type ViewPatch } from '../../session/view-patch.js';
 import type { GameStateFrame, HostOutbound } from './multiplayer-host.js';
 
-/**
- * The whole view a page holds after each of `frames`, the `game_state` frames
- * one page was sent in order: the host pushes a page a patch against the view
- * it holds after the first frame (#1616), as `DevHost.vue` applies it.
- */
 export function pageViews(frames: ReadonlyArray<Record<string, unknown>>): unknown[] {
   let held: unknown;
   return frames.map((frame) => {
@@ -17,7 +12,6 @@ export function pageViews(frames: ReadonlyArray<Record<string, unknown>>): unkno
   });
 }
 
-/** Each `game_state` the host sent `clientId`, with the whole view its page holds once it has applied it. */
 export function pageFrames(sent: ReadonlyArray<{ clientId: string; msg: HostOutbound }>, clientId: string): GameStateFrame[] {
   const frames = sent.filter((e) => e.clientId === clientId && e.msg.type === 'game_state').map((e) => e.msg as Record<string, unknown>);
   const views = pageViews(frames);

@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #568: THE TABLE-WIRING HELPER SENDS OPS THE WAY PRODUCTION DOES.
- *
- * GameShell's transport strips Vue reactivity from every op through
- * `toCloneablePayload` before the op crosses postMessage. The helper used to
- * hand the controller's args to the session as they were, so an action whose
- * pick holds an object (a reactive proxy once the controller stores it) threw a
- * `DataCloneError` that production never hits, and tests fell back to a stub
- * controller. A live seat now plays such an action through to the game.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import type { VueWrapper } from '@vue/test-utils';
 import { mountLiveSeat, settle } from './table-wiring.test-helper.js';
@@ -19,7 +9,6 @@ interface Card { suit: string; rank: number }
 const CARDS: Card[] = [{ suit: 'hearts', rank: 3 }, { suit: 'spades', rank: 7 }];
 
 class CardGame extends Game<CardGame, Player> {
-  /** The card `play` executed with. */
   played: Card | undefined;
 
   constructor(options: GameOptions) {
@@ -54,7 +43,6 @@ describe('the table-wiring helper sends cloneable ops (#568)', () => {
     await settle();
 
     expect(result).toMatchObject({ valid: true });
-    // A reactive proxy in the args failed here as "#<Object> could not be cloned."
     expect(controller.lastError.value).toBeNull();
     expect(session.readGame().played).toEqual({ suit: 'spades', rank: 7 });
   });

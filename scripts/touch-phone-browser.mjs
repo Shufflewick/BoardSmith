@@ -1,39 +1,5 @@
 #!/usr/bin/env node
-/**
- * THE BROWSER REGRESSION FOR PLAYING BY TOUCH ON A PHONE (#1604).
- *
- * Every other regression drives a mouse. This one emulates a phone, touch and
- * all (`hasTouch`, `isMobile`), at 390x844 and 844x390, in Chromium and in
- * WebKit, which is where iOS behaves differently, against the auto-UI's shell,
- * action panel, hand and square-grid board:
- *
- *   1. The shell, the action bar, the hand and the board all show, and the page
- *      does not scroll sideways.
- *   2. Tapping my pawn, then an empty square, moves it: the tap path works.
- *   3. Tapping a card leaves no hover style on it. A tapped element keeps
- *      `:hover` until the next tap elsewhere, in both browsers, so every hover
- *      style applies only under `(hover: hover)` (#1606). The squares show their
- *      coordinates, which a mouse player sees on hover.
- *   4. Dragging my pawn onto a square by touch marks the drop targets, and the
- *      square under the finger, while it is dragged, and moves it there. Drag is
- *      pointer-event drag (#1605); native HTML5 drag never starts from touch.
- *   5. At 1440x900 the same drag by mouse still works.
- *   6. No touch or wheel listener on the window, document or body can block
- *      scrolling, a long press on a card zooms it, and a long press on a card
- *      cancels its context menu and iOS callout while one on a square does not (#1607).
- *   7. Two fingers pinch the board to 200% about the point between them, one
- *      finger on an empty square pans it, and one on my pawn drags it instead,
- *      and a tap on my pawn still chooses it (#1609). Chromium only, since a
- *      pinch needs two real touches.
- *
- * Chromium's drag is real touch, sent through CDP. WebKit has no way to move a
- * touch, so its drag is `PointerEvent`s dispatched in the page, with no live
- * pointer behind them: `setPointerCapture` captures nothing for them.
- * docs/browser-testing.md says what emulation cannot prove at all.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/touch-phone-browser.mjs`.
- */
+// WebKit cannot move a touch, so its drag is dispatched PointerEvents and setPointerCapture captures nothing.
 import { assert, check, onEachPhone, onFreshPage, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const ELEMENTS = `import { Card as BaseCard, Hand as BaseHand, Deck as BaseDeck, Grid, GridCell, Piece, Space } from 'boardsmith';
@@ -65,7 +31,6 @@ export class Square extends GridCell {
 export class Pawn extends Piece {}
 `;
 
-/** A 4x4 board with two pawns per seat, so choosing one is a real pick, and a hand of five cards each that no action asks for. */
 const GAME = `import { Game, Player, type GameOptions } from 'boardsmith';
 import { Board, Card, Deck, Hand, Pawn, Square } from './elements.js';
 import { createGameFlow } from './flow.js';
@@ -134,7 +99,6 @@ export function createMoveAction(): ActionDefinition {
 }
 `;
 
-/** Seat 1 moves for ever, so every page of the run is offered the move. */
 const FLOW = `import { loop, actionStep, type FlowDefinition } from 'boardsmith';
 import type { TableFixtureGame } from './game.js';
 
@@ -145,11 +109,9 @@ export function createGameFlow(): FlowDefinition<TableFixtureGame> {
 
 const gameFrame = (page) => page.frameLocator('.dev-host__frame');
 const MY_PAWN = '.piece[data-bs-candidate]';
-/** This page's own hand: the first page of a run is seat 1, and later pages reclaim it. */
 const MY_HAND = '[data-bs-el-name="hand-1"]';
 const myPawnReady = (page) => gameFrame(page).locator(MY_PAWN).first().waitFor({ timeout: 60_000 });
 
-/** The name of a pawn of mine the move will take, and an empty square as far from it as the board allows. */
 function aMove(frame) {
   return frame.locator('.board-grid').evaluate((grid) => {
     const cells = [...grid.querySelectorAll('.grid-cell')];
@@ -163,14 +125,9 @@ function aMove(frame) {
 const cellAt = (frame, index) => frame.locator('.grid-cell').nth(index);
 const pawnNamed = (frame, pawn) => frame.locator(`.piece[data-bs-el-name="${pawn}"]`);
 
-/** The index of the square the pawn stands on. */
 const squareOf = (frame, pawn) =>
   frame.locator('.board-grid').evaluate((grid, pawn) => [...grid.querySelectorAll('.grid-cell')].findIndex((cell) => cell.querySelector(`[data-bs-el-name="${pawn}"]`)), pawn);
 
-/**
- * Press the pawn, move the finger onto the square at `to` in steps, then lift it.
- * `whileOver` runs with the finger still down over the square.
- */
 async function touchDrag(page, engine, frame, { pawn: name, to }, whileOver) {
   const pawn = pawnNamed(frame, name);
   const start = await pawn.boundingBox();
@@ -192,7 +149,6 @@ async function touchDrag(page, engine, frame, { pawn: name, to }, whileOver) {
     }
     return;
   }
-  // The page's own coordinates: the points above are the outer page's.
   const frameBox = await page.locator('.dev-host__frame').boundingBox();
   const inFrame = ({ x, y }) => ({ x: x - frameBox.x, y: y - frameBox.y });
   const send = (type, point) =>
@@ -210,7 +166,6 @@ async function touchDrag(page, engine, frame, { pawn: name, to }, whileOver) {
   }
 }
 
-/** Press the pawn with the mouse, move onto the square at `to` in steps, then let go. */
 async function mouseDrag(page, frame, { pawn, to }, whileOver) {
   // hover() waits for the pawn to stop moving, as the board settles its fit after the page loads.
   await pawnNamed(frame, pawn).hover();
@@ -224,7 +179,6 @@ async function mouseDrag(page, frame, { pawn, to }, whileOver) {
   }
 }
 
-/** Drag a pawn of mine onto an empty square with `drag`, asserting the drop feedback while it is held there and the move after. */
 async function dragsAndDrops(frame, drag) {
   const move = await aMove(frame);
   await drag(move, async () => {
@@ -241,7 +195,6 @@ async function dragsAndDrops(frame, drag) {
 }
 
 
-/** Records, in every frame, each touch and wheel listener the page adds to the window, document or body, with its target and passive flag. */
 function recordPageListeners() {
   const added = (window.__pageListeners = []);
   const add = EventTarget.prototype.addEventListener;
@@ -255,7 +208,6 @@ function recordPageListeners() {
   };
 }
 
-/** Put a finger on each of `from`, move each in steps to its `to`, run `whileHeld`, then lift them all. Chromium only: real touch through CDP. */
 async function touchGesture(page, from, to, whileHeld = async () => {}) {
   const points = (step) => from.map((start, id) => ({ id, x: start.x + ((to[id].x - start.x) * step) / 8, y: start.y + ((to[id].y - start.y) * step) / 8 }));
   const cdp = await page.context().newCDPSession(page);
@@ -269,7 +221,6 @@ async function touchGesture(page, from, to, whileHeld = async () => {}) {
   }
 }
 
-/** The board's scale, how far the board region is scrolled each way, and the board element under the outer page's point `at`. */
 const boardView = (page, frame, at) =>
   frame.locator('.boardregion').evaluate((region, at) => {
     const board = region.querySelector('.game-shell__zoom-container');
@@ -278,7 +229,6 @@ const boardView = (page, frame, at) =>
     return { scale: board.getBoundingClientRect().width / board.offsetWidth, left: region.scrollLeft, top: region.scrollTop, under: under?.dataset.bsElName };
   }, at);
 
-/** The centre, in the outer page, of the first square with no piece on it. */
 const anEmptySquare = (frame) =>
   frame.locator('.board-grid .grid-cell:not(:has(.piece))').first().evaluate((cell) => {
     cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -287,7 +237,6 @@ const anEmptySquare = (frame) =>
     return { x: frameBox.x + box.x + box.width / 2, y: frameBox.y + box.y + box.height / 2 };
   });
 
-/** Two fingers pinch, one pans on an empty square, one on my pawn drags it, and a tap on my pawn chooses it (#1609). */
 async function pinchesAndPans(page, frame) {
   await check('390x844: two fingers spread on the board magnify it to 200%, keeping the square between them under them', async () => {
     const centre = await anEmptySquare(frame);
@@ -332,7 +281,6 @@ async function pinchesAndPans(page, frame) {
   });
 }
 
-/** Hold a finger on `locator` until `until` is true, then lift it. Chromium only: WebKit has no way to hold a touch. */
 async function longPress(page, locator, until) {
   // Clear of the floating action bar, which covers the bottom of the board region.
   await locator.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
@@ -363,7 +311,6 @@ await runBrowserRegression(
         await check(`${size}: the shell, the action bar, the hand and the board all show, the hand once the board region scrolls to it, and the page does not scroll sideways`, async () => {
           const measure = () => frame.locator('body').evaluate((body, hand) => {
             const doc = body.ownerDocument;
-            // The board is never shrunk to fit, so on a short screen the hand is below it (#1608).
             doc.querySelector(`${hand} .hand-cards`)?.scrollIntoView({ block: 'nearest' });
             const shown = (selector) => {
               const box = doc.querySelector(selector)?.getBoundingClientRect();
@@ -428,7 +375,6 @@ await runBrowserRegression(
           await button.tap();
           const previewed = await waitUntil(state, (now) => now.highlighted);
           assert(previewed.highlighted && previewed.prompt === 'Select your pawn', `the first tap did not just highlight ${pawn}: ${JSON.stringify(previewed)}`);
-          // #1635: a preview nobody can see reads as an ignored tap.
           assert(previewed.look !== selectable.look, `the highlighted ${pawn} looks the same as when it was only selectable: ${previewed.look}`);
           assert(previewed.armed === pawn, `the tapped button does not show it is armed: ${JSON.stringify(previewed)}`);
           assert(previewed.box === selectable.box, `arming moved or resized the buttons under the finger: ${selectable.box} became ${previewed.box}`);
@@ -466,7 +412,6 @@ await runBrowserRegression(
         await check('390x844: a long press on a card cancels its context menu and the iOS callout, and one on a square does not', async () => {
           const card = frame.locator(`${MY_HAND} .hand-card`).first();
           const square = frame.locator('.grid-cell').first();
-          // A finger held down, then the context menu Android opens for a long press, then the finger lifted.
           const look = (locator) => locator.evaluate((el) => {
             const touch = (type) => {
               const event = new Event(type, { bubbles: true, cancelable: true });
@@ -484,7 +429,7 @@ await runBrowserRegression(
           const onSquare = await look(square);
           assert(onCard.cancelled, 'a long press on a card would open the context menu: its contextmenu event was not cancelled');
           assert(onCard.select === 'none', `a long press on a card would select its text: user-select is ${onCard.select}`);
-          // Only iOS WebKit knows -webkit-touch-callout; desktop WebKit and Chromium drop it, so the real-phone check covers it.
+          // Only iOS WebKit knows -webkit-touch-callout; desktop WebKit and Chromium drop it.
           assert(onCard.callout === 'none' || onCard.callout === 'unsupported', `a long press on a card would show the iOS callout: -webkit-touch-callout is ${onCard.callout}`);
           assert(!onSquare.cancelled, 'a square cancelled its context menu; only zoomable cards should');
         });

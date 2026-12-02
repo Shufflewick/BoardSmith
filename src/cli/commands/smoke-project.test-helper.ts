@@ -1,12 +1,3 @@
-/**
- * A GAME `boardsmith verify` AND `boardsmith smoke` CAN RUN WHOLE (#453): a table or a world as
- * `boardsmith init` scaffolds it, installed the way a real game is (`devProject`), with the tools
- * the test and typecheck checks run through linked from this checkout's install.
- *
- * Everything, a world's own `tests/world.test.ts` (#456) and the a11y example that mounts the board
- * (#1658) included, is the scaffold as a designer receives it, so the smoke test a fixture runs is
- * the one `init` writes.
- */
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 
@@ -15,13 +6,6 @@ import { commitAll, writeFiles } from '../lib/verify-result.test-helper.js';
 import { devProject } from './dev-project.test-helper.js';
 import type { InitOptions } from './init.js';
 
-/**
- * Scaffolds a table (or a world when `world` is true, or a simulator-only table with `init.sim`),
- * gives a table the bot validate requires when `bot` is set, writes `files` over it, and commits
- * it all on `main`, ready for `boardsmith verify` or `runSmoke`.
- *
- * @returns the project directory
- */
 export async function smokeProject(
   world: boolean,
   files: Record<string, string> = {},
@@ -48,7 +32,6 @@ export async function smokeProject(
   return dir;
 }
 
-/** Whether a process is still running. */
 export function isRunning(pid: number): boolean {
   try {
     process.kill(pid, 0);

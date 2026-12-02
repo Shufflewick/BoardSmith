@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * ControlsMenu unmounted while open must not leave the app inert (#862).
- * The popover is teleported to <body>, so while open the app root is inert.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import ControlsMenu from './ControlsMenu.vue';

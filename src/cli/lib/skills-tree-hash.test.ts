@@ -4,21 +4,7 @@ import { join } from 'node:path';
 import { hashSkillsTree, resolveSkillsRoot, SKILLS_TREE_ABSENT } from './skills-tree-hash.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * `hashSkillsTree()` exists because Phase 170 ran almost entirely on `--local` working-tree
- * installs where the boardsmith package version never moved while the skill text changed on
- * nearly every run — recording version alone would have stamped fourteen materially different
- * skill contracts as identical (171-CONTEXT.md decision 7). This hash is what actually
- * distinguishes two installs.
- *
- * Fixture trees are built by hand rather than via `installClaudeCommand`, which has a global
- * `npm link` side effect this unit test must not couple to.
- *
- * The real dev machine running this suite has a real `~/.claude/skills` with real bs- skills
- * installed (this repo's own dogfood install). Any test asserting "no skills root found" must
- * override `$HOME` to an empty temp dir for the duration of the test, or it will silently pass
- * by falling through to the real global install instead of proving the absence path.
- */
+// A test asserting no skills root must point $HOME at an empty dir, or it passes on the real install.
 
 let dir: string;
 let originalHome: string | undefined;
@@ -36,7 +22,6 @@ afterEach(async () => {
   }
 });
 
-/** Writes a minimal installed skills tree under `<root>/.claude/skills`. */
 async function writeSkillsTree(
   root: string,
   files: Record<string, string>
@@ -150,12 +135,10 @@ describe('hashSkillsTree', () => {
   it('produces the same hash for identical content written in a different order', async () => {
     const dirA = tempTree('bs-skills-hash-order-a-');
     const dirB = tempTree('bs-skills-hash-order-b-');
-    // Write in one order
     await writeSkillsTree(dirA, {
       'bs-build-chunk/SKILL.md': 'alpha\n',
       'bs-shared/state-machine.md': 'beta\n',
     });
-    // Write in the reverse order
     await writeSkillsTree(dirB, {
       'bs-shared/state-machine.md': 'beta\n',
       'bs-build-chunk/SKILL.md': 'alpha\n',

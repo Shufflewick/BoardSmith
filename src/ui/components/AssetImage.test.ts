@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * AssetImage — the one sanctioned path for rendering game art (issue #81).
- *
- * The behaviors pinned here are the ones that were copy-pasted into five games
- * and drifted: a missing or failed image must never be what the player sees, and
- * an AssetImage reused for a different asset must re-guard rather than flash the
- * previous art at full opacity.
- */
 
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';

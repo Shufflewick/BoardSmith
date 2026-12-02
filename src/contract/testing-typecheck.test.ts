@@ -1,29 +1,4 @@
-/**
- * A GAME'S TEST, IMPORTING `boardsmith/testing`, COMPILED UNDER THE GAME'S OWN TSCONFIG (#411).
- *
- * `exports["./testing"]` maps `types` straight at `src/testing/index.ts`, so a
- * game that imports it compiles every file that entry reaches, under the
- * game's compiler options. Those options are a browser's: `boardsmith init`
- * lists `types: ["vite/client"]` and nothing else, so no Node global and no
- * `node:` module exists for the game's compiler unless the game brings them.
- *
- * #389 put a Node-only loader (`node:module`, `node:url`, `node:path`,
- * `process.cwd()`) straight into `dom-leak.ts`, and every game that did not
- * happen to pull Node's types in some other way failed `boardsmith validate`:
- *
- *   dom-leak.ts: TS2307 Cannot find module 'node:module' or its corresponding type declarations.
- *   dom-leak.ts: TS2339 Property 'cwd' does not exist on type 'Process'.
- *
- * `boardsmith typecheck` could not see it: this repository's own config lists
- * `node` in `types`, because its CLI and tests use Node. So this compiles the
- * smallest game that uses the entry -- one test file importing it and nothing
- * else, in particular not `vitest`, whose own types would pull Node's in and
- * hide the fault -- in a sandbox holding what a consumer's install holds, under
- * the tsconfig `boardsmith init` writes.
- *
- * The sandbox holds no peer dependency: `@vue/test-utils`, which `dom-leak.ts`
- * imports, is a regular dependency (#1578), so it arrives with BoardSmith.
- */
+// The test imports nothing else, notably not vitest, whose types pull in Node's and hide the fault (#411).
 import { describe, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +8,6 @@ import { gameTsConfig } from '../cli/lib/game-tsconfig.test-helper.js';
 import { consumerInstall } from './consumer-install.test-helper.js';
 import { expectCleanCompile } from './vue-tsc-run.test-helper.js';
 
-/** The smallest use of the entry: a board rendered as a seat, and the preload a rendering test file calls. */
 const GAME_TEST = `import { createTestGame, preloadSeatRenderer, renderAsSeat, type TestGame } from 'boardsmith/testing';
 import type { Game } from 'boardsmith';
 

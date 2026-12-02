@@ -9,25 +9,6 @@ import {
 import { MCTSBot } from './mcts-bot.js';
 import type { MCTSNode } from './types.js';
 
-// ============================================================================
-// The seat a search move is made for is the seat its moves were listed for
-// (#522).
-//
-// The search used to answer "which seat is moving?" three ways: the root
-// listed the bot's own moves, the simulation listed the first not-completed
-// awaiting seat's moves, and every move was submitted as the first awaiting
-// seat that had actions listed. In a simultaneous step those disagree: at the
-// root whenever the bot is not the first awaiting seat, and below it whenever
-// a seat holds a follow-up (the engine leaves such a seat `completed: false`
-// with no actions).
-// ============================================================================
-
-/**
- * Three seats scout at once (one of two routes); scouting hands the scout a
- * follow-up into `loot`, which the step does not list. `loot` throws when it is
- * carried by a seat other than the one taking it, as the follow-up-hold suite's
- * game does.
- */
 class RaidGame extends Game<RaidGame, Player> {
   scouted: number[] = [];
   looted: Array<{ seat: number; where: string }> = [];
@@ -59,19 +40,16 @@ class RaidGame extends Game<RaidGame, Player> {
     });
   }
 
-  /** Over once all three seats have looted. */
   override isFinished(): boolean {
     return super.isFinished() || this.looted.length === 3;
   }
 
-  /** Every seat that looted north wins. */
   override getWinners(): Player[] {
     if (!this.isFinished()) return [];
     return this.looted.filter((l) => l.where === 'north').map((l) => this.getPlayer(l.seat)!);
   }
 }
 
-/** The bot's private search state, which is what this suite inspects. */
 type SearchInternals = {
   runSearch(): Promise<{ root: MCTSNode }>;
   captureSnapshot(): unknown;
@@ -127,7 +105,6 @@ describe('MCTSBot: one seat per search node (#522)', () => {
   it('lists and makes a held follow-up for the seat that holds it', async () => {
     const game = newRaid();
     game.continueFlow('scout', { route: 'ridge' }, 1);
-    // Seat 1 holds its loot follow-up: not completed, no actions listed.
     expect(game.getFlowState()!.awaitingPlayers!.find((p) => p.playerIndex === 1))
       .toMatchObject({ completed: false, availableActions: [] });
 
@@ -135,11 +112,8 @@ describe('MCTSBot: one seat per search node (#522)', () => {
     const { root } = await bot.runSearch();
     const nodes = everyNode(root);
 
-    // Nothing the search listed was refused when it was made.
     for (const node of nodes) expect([...node.refusedMoveKeys]).toEqual([]);
 
-    // A loot move carries its pick only; the engine binds the seat's own `by`
-    // when it is made, and loot throws on any other, so none was refused above.
     const lootMoves = nodes.flatMap((node) =>
       node.children.filter((child) => child.parentMove!.action === 'loot').map((child) => child.parentMove!.args),
     );
@@ -148,13 +122,6 @@ describe('MCTSBot: one seat per search node (#522)', () => {
   });
 });
 
-/**
- * Two seats each pick once, and the step stays open after both have picked:
- * `allDone` is held false by something outside the step, the engine's
- * external-gate pattern (one-two-punch closes its blind bid this way). Below
- * the root the search reaches a position where the game is not over and no
- * seat has a move.
- */
 class GatedPickGame extends Game<GatedPickGame, Player> {
   picked: number[] = [];
 
@@ -210,11 +177,6 @@ describe('MCTSBot: a step held open after every seat is done', () => {
   });
 });
 
-/**
- * Three seats pick at once, but seat 1's only action is greyed out by its own
- * `.disabled()` reason, so the step offers it and seat 1 can never take it
- * (#1133, made common by #1090). Over once seats 2 and 3 have picked.
- */
 class SitOutGame extends Game<SitOutGame, Player> {
   picked: number[] = [];
 
@@ -245,7 +207,6 @@ describe('MCTSBot: a due seat with only disabled actions (#1133)', () => {
   it('searches the next due seat that has an enabled move', async () => {
     const game = new SitOutGame({ playerCount: 3, playerNames: ['A', 'B', 'C'], seed: 'sit-out' });
     game.startFlow();
-    // Seat 1 is offered pick, greyed out, so it is due but has no move.
     expect(game.getFlowState()!.awaitingPlayers!.find((p) => p.playerIndex === 1))
       .toMatchObject({ completed: false, availableActions: ['pick'] });
 

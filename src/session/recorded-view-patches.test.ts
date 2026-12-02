@@ -4,19 +4,6 @@ import { brotliDecompressSync } from 'node:zlib';
 import { StatePushGate } from './state-push-gate.js';
 import { applyViewPatch, diffView, patchView, stampRev } from './view-patch.js';
 
-/**
- * #1616 against whole recorded games: every view of record `SnapshotSessionHost`
- * handed `record`, for every seat and the spectators, after every change of a
- * game played to its end by easy bots on every seat (seed `bs1616`), one entry
- * per change: `{ players, spectator }`. Brotli-compressed JSON.
- *
- * - `cribbage`: ~/BoardSmithGames/cribbage at 894f17ea, 2 players, `targetScore` 61.
- * - `polyhedral-potions`: ~/BoardSmithGames/polyhedral-potions at 9017312d, 2 players.
- *
- * The ticket named MERC as the second game; that game was retired and its
- * state may not appear in this repo (#1603), so the catalogue game with the
- * most elements on its board stands in.
- */
 type Recorded = Array<{ players: unknown[]; spectator: unknown }>;
 
 // Links the recordings to this test, so a change to one runs it (vitest --changed).
@@ -28,7 +15,6 @@ function recorded(game: string): Recorded {
 
 const games = { cribbage: recorded('cribbage'), 'polyhedral-potions': recorded('polyhedral-potions') };
 
-/** Each seat's views in order: seat 0 is the spectators. */
 function seatSequences(game: Recorded): Map<number, unknown[]> {
   const seats = new Map<number, unknown[]>([[0, game.map((views) => views.spectator)]]);
   game[0]!.players.forEach((_, i) => seats.set(i + 1, game.map((views) => views.players[i])));

@@ -1,8 +1,3 @@
-/**
- * `isVisibleTo(seat)` says exactly what the seat's view carries (#1062): an
- * element below something hidden from the seat is never sent, so it is not
- * visible to that seat, whatever its own visibility says.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { outermostConcealer } from './concealed-refs.js';
 import { Game, Piece, Player, Space, type ElementJSON, GameElement, type GameOptions } from '../index.js';
@@ -19,7 +14,6 @@ class TestGame extends Game<TestGame, Player> {
 
 const SEATS = [1, 2, null] as const;
 
-/** Whether `seat`'s view (null: spectator) carries `element` under its real id, unhidden. */
 function revealedIn(game: TestGame, seat: number | null, element: GameElement): boolean {
   const find = (node: ElementJSON): ElementJSON | undefined =>
     node.id === element.id ? node : node.children?.map(find).find((n) => n !== undefined);
@@ -63,7 +57,6 @@ describe('isVisibleTo matches the seat view (#1062)', () => {
     levels.flatMap((middle) => levels.flatMap((inner) => owns.map((leaf) => ({ boxes: [outer, middle, inner], leaf })))),
   );
 
-  /** Three nested boxes holding a card, each given its own and zone visibility. */
   function build({ boxes, leaf }: (typeof cases)[number]): { game: TestGame; elements: GameElement[] } {
     const game = new TestGame({ playerCount: 2 });
     const elements: GameElement[] = [];
@@ -95,7 +88,6 @@ describe('isVisibleTo matches the seat view (#1062)', () => {
 });
 
 describe("a seat view checks each element's own visibility once (#1123)", () => {
-  /** Ten nested boxes holding a card. */
   function deepTree(): { game: TestGame; card: Card } {
     const game = new TestGame({ playerCount: 2 });
     let parent: Game | Box = game;
@@ -108,8 +100,7 @@ describe("a seat view checks each element's own visibility once (#1123)", () => 
     const rule = vi.spyOn(GameElement.prototype, 'getEffectiveVisibility');
     try {
       game.toJSONForPlayer(1);
-      // The game, its two players, the ten boxes and the card: twice each, once
-      // for the view's own read and once for the visibility rule.
+      // Game, two players, ten boxes and the card, twice each: once for the view, once for the rule.
       expect(new Set(rule.mock.contexts).size).toBe(14);
       expect(rule).toHaveBeenCalledTimes(28);
     } finally {
@@ -122,7 +113,6 @@ describe("a seat view checks each element's own visibility once (#1123)", () => 
     const rule = vi.spyOn(GameElement.prototype, 'getEffectiveVisibility');
     try {
       expect(outermostConcealer(card, 1)).toBeUndefined();
-      // The game root and the ten boxes, once each.
       expect(rule).toHaveBeenCalledTimes(11);
     } finally {
       rule.mockRestore();

@@ -1,12 +1,3 @@
-/**
- * A custom Skip label is still a skip (#152).
- *
- * `BaseSelection.optional` is `boolean | string`, where a string is the label
- * the Skip button carries. `skip()` gates on `selection.optional` being truthy,
- * and #92's history around that gate is the reason this is pinned rather than
- * reasoned about: a non-empty label must behave exactly like `optional: true`,
- * and `false` must still refuse.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ref, nextTick, type Ref } from 'vue';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
@@ -14,7 +5,6 @@ import { createMockSendAction, createTestMetadata } from './useActionController.
 
 const SKIP_LABEL = 'Keep them all';
 
-/** One action with a single optional selection, whose `optional` we vary. */
 function metaWithOptional(optional: boolean | string): Record<string, EnrichedActionMetadata> {
   return {
     donate: {

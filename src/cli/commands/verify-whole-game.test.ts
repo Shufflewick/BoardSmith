@@ -1,10 +1,3 @@
-/**
- * `boardsmith verify` on a whole game, as a user runs it (#453): the table `boardsmith init`
- * scaffolds, through all five real checks.
- *
- * These are the slowest verify runs, each building the game, so they live in their own file: vitest
- * runs it alongside the `verify*.test.ts` files rather than after them.
- */
 import { describe, expect, it, vi } from 'vitest';
 
 import { join } from 'node:path';
@@ -16,10 +9,6 @@ import { check, verifyAsAUser } from './verify-cli.test-helper.js';
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 60_000 });
 
-/**
- * The table `boardsmith init` scaffolds, given the bot validate requires and built on a branch that
- * adds `fee`: a whole game every one of the five real checks can run.
- */
 async function scaffoldedTableOnBranch(init: { sim?: boolean } = {}): Promise<string> {
   const dir = await smokeProject(false, {}, { ...init, bot: true });
   git(dir, 'checkout', '-q', '-b', 'fee');
@@ -44,7 +33,6 @@ describe('boardsmith verify on a whole game, as a user runs it', () => {
       ['validate', true, '`boardsmith validate` passed.'],
       ['verbs', true, 'Every one of the 2 verbs the game defines is dispatched through the engine by a test.'],
     ]);
-    // Publish uploads dist/ only while it is this bundle (#1495).
     expect(check(result, 'build').bundle).toBe(bundleDigest(readDistDir(join(dir, 'dist'))));
     expect(result.checks.filter((c) => c.skipped)).toEqual([]);
     expect(run.stdout).toMatch(/Every check passed for /);

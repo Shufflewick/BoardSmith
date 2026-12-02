@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE REDUCE MOTION ITEM, FROM THE CONTROLS MENU TO A BOARD THAT STOPS MOVING (#1442).
- *
- * The real GameShell lists the built-in Reduce motion item whether or not the
- * game declares preferences of its own. Turning it on stops a board's FLIP
- * animation, puts the `bs-reduce-motion` class on `<html>` for the CSS rules,
- * and is saved for every game in this browser.
- */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';
@@ -20,7 +12,6 @@ const Board = defineComponent({
   setup: () => () => h('div', { ref: card }, [h('div', { 'data-card-id': 'card' })]),
 });
 
-/** Snapshot the board, move its card, animate, and report whether anything animated. */
 async function cardAnimates(): Promise<boolean> {
   const snapshot = createFLIPSnapshot(card);
   moved = true;

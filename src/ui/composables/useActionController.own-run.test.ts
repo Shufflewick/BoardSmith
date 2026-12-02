@@ -1,7 +1,3 @@
-/**
- * Work that belongs to one run of an action reads that run, never whichever
- * action happens to be open when it gets round to reading (#1051).
- */
 import { describe, it, expect, vi } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { useActionController } from './useActionController.js';
@@ -24,7 +20,6 @@ const cards = [{ value: 1, display: 'One' }, { value: 2, display: 'Two' }];
 
 describe('execute() of an action that is not open reads its own args for filtered picks (#1030)', () => {
   const metadata: Record<string, EnrichedActionMetadata> = {
-    // Open while the custom UI executes `trade`; it has its own pick named `suit`.
     survey: {
       name: 'survey',
       prompt: 'Survey',
@@ -73,11 +68,6 @@ describe('auto-execute hooks and listeners are told which run they belong to (#1
     play: { name: 'play', prompt: 'Play', selections: [{ name: 'card', type: 'choice', prompt: 'Card', choices: cards }] },
   };
 
-  /**
-   * A game with a second before-hook that awaits on its first call. The player
-   * plays card 1, cancels while that hook waits, then plays card 2, which runs
-   * to the end before the first run's hook finishes.
-   */
   async function cancelDuringHookThenPlayAgain() {
     const sendAction = vi.fn(async (): Promise<ControllerActionResult> => ({ success: true }));
     const controller = useActionController({

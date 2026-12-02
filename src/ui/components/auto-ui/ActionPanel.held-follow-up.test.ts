@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The Action Panel lists a held follow-up (#494).
- *
- * A seat holding a follow-up keeps its turn until it takes it or takes another
- * action the step offers. A player who cancels the follow-up must still be able
- * to start it again, above all when the step offers nothing else: the panel
- * shows a button for it whenever no action is in progress.
- */
 import { describe, it, expect } from 'vitest';
 import { nextTick, ref } from 'vue';
 import { stubActionController, mountPanel } from './action-panel-controller.test-helper.js';
@@ -57,8 +49,6 @@ describe('a held follow-up in the Action Panel', () => {
     expect(mountPanel(none).find('[data-bs-follow-up]').exists()).toBe(false);
   });
 
-  // Beside a past board the panel offers nothing to take (#584): the button is
-  // not drawn while the seat is viewing history, and is drawn again on return.
   it('does not offer the follow-up while the seat is viewing history', async () => {
     const controller = stubActionController({ heldFollowUp: ref(held) });
     const viewingHistory = ref(true);

@@ -1,20 +1,3 @@
-/**
- * #394: WHAT A TEXT ARGUMENT MAY CONTAIN, AND WHAT IT MAY WEIGH.
- *
- * `enterText` used to check only length and `pattern`, so a player could store
- * invisible control characters and unpaired UTF-16 surrogates, and `maxLength`
- * (UTF-16 code units) said nothing about the bytes the text adds to a world
- * partition, which is measured as the UTF-8 bytes of its JSON. 200 x U+0001 is
- * 200 characters and 1,200 stored bytes.
- *
- * The rule, in one place for the engine and the Action Panel:
- * - refused always: C0 controls (U+0000-U+001F), DEL (U+007F), C1 controls
- *   (U+0080-U+009F) and unpaired surrogates, except that a `multiline` field
- *   admits line feed (U+000A) and tab (U+0009);
- * - `maxBytes`, when set, bounds the text's UTF-8 bytes as it sits inside a
- *   partition's JSON, which is how the partition store measures it;
- * - a `pattern` carries the sentence a player is shown when it does not match.
- */
 import { describe, expect, it } from 'vitest';
 
 import { textRuleErrors, textStoredBytes } from './text-rules.js';

@@ -1,22 +1,3 @@
-/**
- * BOARDSMITH #270, IN A WORLD: AN OFFER IS DECIDED BY ITS FIRST QUESTION.
- *
- * A world enumerates every selection of an action in ONE frame with `args: {}`,
- * and then drops the action when any required selection came back candidateless.
- * For a SECOND selection that is the wrong question: it was asked before the
- * first one was answered, so a dependent `choices` callback has nothing to
- * narrow by, and the natural `if (args.slot === undefined) return []` took the
- * whole verb out of the seat's offer -- silently, while every single-step verb
- * beside it was offered normally.
- *
- * The candidates for a later selection are re-asked with the args bound
- * (`resolvePick`, ShufflewickPub #378), so the panel gets the narrowed list the
- * moment the player answers the first question. Nothing was ever gained by
- * deciding the offer on a list nobody would see.
- *
- * What still drops an action is its FIRST question having no answer -- #187's
- * rule, unchanged: a pick that opens on nothing.
- */
 import { describe, expect, it, vi } from "vitest";
 import { Game, Piece, Player, Space } from "../engine/index.js";
 import type { ElementJSON, GameOptions } from "../engine/index.js";
@@ -27,7 +8,6 @@ import { MapStore, offerStamp } from "./stored-world.test-helper.js";
 import { TEST_WORLD_ELEMENT_ID_KEY } from "../engine/element/world-element-id-key.test-helper.js";
 
 class Item extends Piece<KitGame> {
-  /** Which of the two equipment slots this item may go in. */
   slot = "";
 }
 
@@ -43,7 +23,6 @@ class KitGame extends Game<KitGame, Player> {
 const KIT = "kit:1";
 const STAMP = offerStamp(1_700_000_000_000);
 
-/** The issue's own verb: a slot from a fixed pair, then an item OF that slot. */
 const equip = worldAction<KitGame>("equip")
   .prompt("Equip an item")
   .needs(() => [KIT])
@@ -52,15 +31,12 @@ const equip = worldAction<KitGame>("equip")
     prompt: "Item",
     choices: ({ game, args }) => {
       const slot = args.slot as string | undefined;
-      // NOTHING TO NARROW BY YET. The natural way to write it, and the whole
-      // of the bug: this used to take `equip` off the seat's panel.
       if (slot === undefined) return [];
       return game.all(Item).filter((item) => item.slot === slot).map((item) => item.name!);
     },
   })
   .execute(() => {});
 
-/** A single-step verb beside it, which was always offered correctly. */
 const look = worldAction<KitGame>("look")
   .prompt("Look around")
   .needs(() => [KIT])
@@ -112,10 +88,6 @@ describe("#270 — a dependent choice does not take the verb out of the offer", 
   });
 
   it("says nothing about a ONE-QUESTION verb it drops", async () => {
-    // A world drops a verb whenever its one question has no candidate, which is
-    // most of what a seat cannot do right now. Warning about it would fire for
-    // every such verb on every offer and teach its reader to ignore the warning
-    // that means something.
     const nothingHere = worldAction<KitGame>("nothingHere")
       .needs(() => [KIT])
       .chooseFrom("slot", { choices: () => [] as string[] })
@@ -132,8 +104,6 @@ describe("#270 — a dependent choice does not take the verb out of the offer", 
   });
 
   it("still drops an action whose FIRST question has no answer", async () => {
-    // #187's rule, and the half that stays: a pick that opens on nothing is a
-    // button whose every press is refused.
     const nothingToWear = worldAction<KitGame>("nothingToWear")
       .needs(() => [KIT])
       .chooseFrom("slot", { choices: () => [] as string[] })
@@ -150,9 +120,6 @@ describe("#270 — a dependent choice does not take the verb out of the offer", 
     ["true", true],
     ["a Skip label", "wear nothing"],
   ] as const)("offers an action whose empty FIRST question is optional by %s (#476)", async (_label, optional) => {
-    // An optional question with nothing in it is answered by skipping it, so
-    // the button is not dead. A string `optional` is the Skip button's label
-    // and counts exactly as `true` does.
     const skippable = worldAction<KitGame>("skippable")
       .needs(() => [KIT])
       .chooseFrom("slot", { optional, choices: () => [] as string[] })
@@ -165,8 +132,6 @@ describe("#270 — a dependent choice does not take the verb out of the offer", 
   });
 
   it("offers an action whose optional first question comes before an empty required one, as a table does (#1351)", async () => {
-    // The required pick's candidates may narrow on the optional answer (#270),
-    // and a table's availability stops at an optional step for that reason.
     const plotless = worldAction<KitGame>("plotless")
       .needs(() => [KIT])
       .chooseFrom("note", { choices: () => ["quick"], optional: true })

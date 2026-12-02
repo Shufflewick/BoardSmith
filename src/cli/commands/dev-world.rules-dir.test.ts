@@ -1,11 +1,3 @@
-/**
- * #882: THE WORLD HOST WATCHES THE RULES IT LOADS.
- *
- * It watched a hard-coded `src/rules` while loading from `paths.rules`, so with
- * a custom rules folder a save reached the browser through Vite and never the
- * world: the mixed-version world #201 exists to prevent. Driven through the
- * real host and its real Vite watcher, in a `boardsmith init --world` project.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,14 +8,12 @@ import { hostHoldings } from '../dev-host/shutdown.js';
 import { freePort } from '../lib/free-port.js';
 import { devProject, spawnDev } from './dev-project.test-helper.js';
 
-// The bundle runs the rules worker by its path; this links these tests to it, loading nothing (#1415).
+// The bundle runs the rules worker by path; this links these tests to it, loading nothing (#1415).
 import.meta.glob('../dev-host/world-rules-worker.ts');
 
-// Each run bundles the project's rules, which under full-suite parallelism can
-// exceed Vitest's default. A hang guard, not a budget.
+// Bundling the rules under full-suite load can pass Vitest's default. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 90_000 });
 
-/** Serve `cwd`'s world with its rules in `rulesDir`, save a rules file, and expect the world to reload. */
 async function reloadsOnSave(cwd: string, rulesDir: string): Promise<void> {
   const tempDir = makeCommandBuildDir(cwd, 'dev');
   const reloadRules = vi.fn(() => loadWorldRuntime(rulesDir, tempDir));
@@ -42,8 +32,7 @@ async function reloadsOnSave(cwd: string, rulesDir: string): Promise<void> {
     reloadRules,
   });
   try {
-    // A save made before the watcher is ready is not an edit it can miss on
-    // purpose, so keep saving until the host reloads or the guard runs out.
+    // A save before the watcher is ready can be missed, so keep saving until the host reloads.
     await vi.waitFor(
       () => {
         if (reloadRules.mock.calls.length === 0) appendFileSync(join(rulesDir, 'index.ts'), '\n// saved\n');
@@ -82,7 +71,6 @@ describe('#1037: `boardsmith dev` on a world project watches the rules folder it
     try {
       await vi.waitFor(() => expect(run.output()).toContain('Ready!'), { timeout: 60_000, interval: 200 });
       const reloaded = `${join('game-rules', 'index.ts')} changed -- reloading the world's rules`;
-      // A save made before the watcher is ready is not one it can miss on purpose, so keep saving.
       await vi.waitFor(
         () => {
           if (!run.output().includes(reloaded)) appendFileSync(join(cwd, 'game-rules', 'index.ts'), '\n// saved\n');

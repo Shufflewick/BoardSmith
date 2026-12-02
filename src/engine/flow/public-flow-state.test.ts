@@ -4,7 +4,6 @@ import { flowBoundaryKey } from './boundary-key.js';
 import { turnSequence, dueSeats } from './seat-activity.js';
 import type { FlowState } from './types.js';
 
-// #449: the flow state a seat is sent carries no action count of any kind.
 const server: FlowState = {
   position: {
     path: [1, 0, 2],
@@ -54,8 +53,6 @@ describe('toPublicFlowState (#449)', () => {
   });
 });
 
-// #778: a seat's available actions can reveal its hidden hand, so each viewer
-// is sent only its own.
 describe("toPublicFlowState sends no seat another seat's actions (#778)", () => {
   const simultaneous: FlowState = {
     position: { path: [0], variables: {} },

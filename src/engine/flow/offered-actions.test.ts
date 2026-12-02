@@ -11,25 +11,11 @@ import {
   simultaneousActionStep,
 } from '../index.js';
 
-/**
- * Which actions a seat is offered is decided in one place (#501).
- *
- * The flow engine asks "which of this step's actions can this seat take right
- * now" at five sites: a sequential step's entry, a sequential step re-opened for
- * a seat holding a follow-up, a simultaneous step's entry,
- * `refreshAwaitingActions`, and the re-evaluation of a seat that has just acted
- * in a simultaneous step. They used to be five copies that drifted: the
- * after-acting copy silently dropped an unregistered name and never consulted
- * `skipPlayer`. These tests hold every site to the same answer.
- */
-
 type Name = 'a' | 'b' | 'c' | 'finish';
 const NAMES: Name[] = ['a', 'b', 'c'];
 
 class Seat extends Player<SeatGame, Seat> {
-  /** The names this seat's `actions` callback declares. */
   declared: string[] = ['a', 'b', 'c'];
-  /** The names whose condition currently passes for this seat. */
   allowed: Name[] = ['a', 'b', 'c', 'finish'];
   skip = false;
   done = false;
@@ -40,7 +26,6 @@ class SeatGame extends Game<SeatGame, Seat> {
   advanced = false;
 }
 
-/** A deterministic PRNG so a failing seed can be replayed. */
 function rng(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -60,7 +45,6 @@ function subset<T>(random: () => number, items: readonly T[]): T[] {
   return items.filter(() => random() < 0.6);
 }
 
-/** Give `seat` a fresh random declared list, conditions, skip and done. */
 function reshuffle(seat: Seat, random: () => number): void {
   seat.declared = subset(random, NAMES);
   seat.allowed = [...subset(random, NAMES), 'finish'];
@@ -68,13 +52,7 @@ function reshuffle(seat: Seat, random: () => number): void {
   seat.done = random() < 0.15;
 }
 
-/**
- * Register a, b and c, each available while the seat allows it. Taking one
- * reshuffles ONLY the acting seat's state, so the one seat the engine
- * re-evaluates after an action is the only seat whose answer can have moved:
- * any difference between that re-evaluation and a refresh is drift between
- * the two sites, not a stale list (#28).
- */
+// Only the acting seat reshuffles, so any refresh difference is drift between the two sites, not a stale list.
 function registerActions(game: SeatGame, random: () => number): void {
   for (const name of NAMES) {
     game.registerAction(
@@ -113,17 +91,12 @@ function simultaneousEngine(game: SeatGame): FlowEngine<SeatGame> {
   );
 }
 
-/** The awaiting set in a comparable shape, independent of push order. */
 function awaiting(engine: FlowEngine<SeatGame>) {
   return [...(engine.getState().awaitingPlayers ?? [])]
     .map((p) => ({ seat: p.playerIndex, actions: [...p.availableActions].sort(), completed: p.completed }))
     .sort((x, y) => x.seat - y.seat);
 }
 
-/**
- * Have a random seat that is still to act take a random action it is offered
- * (its follow-up included). False when no seat can act.
- */
 function takeRandomMove(engine: FlowEngine<SeatGame>, random: () => number): boolean {
   const open = (engine.getState().awaitingPlayers ?? []).filter((p) => !p.completed);
   if (open.length === 0) return false;
@@ -135,7 +108,6 @@ function takeRandomMove(engine: FlowEngine<SeatGame>, random: () => number): boo
   return true;
 }
 
-/** Play one seeded game, checking after entry and every move that a refresh changes nothing. */
 function checkRefreshAgreesThroughout(seed: number): void {
   const random = rng(seed);
   const game = new SeatGame({ playerCount: 3, seed: `s${seed}` });
@@ -203,7 +175,6 @@ describe('a simultaneous step decides a seat the same way at entry, on refresh a
   });
 });
 
-/** Spy on the one availability check, counting how often each `seat:action` is checked. */
 function countChecks(game: SeatGame) {
   const calls = vi.spyOn(game.getActionExecutor(), 'isActionAvailable');
   return () => {
@@ -215,8 +186,6 @@ function countChecks(game: SeatGame) {
 
 describe('every site checks each declared action once per seat, and no action the step does not declare (#501, #1431)', () => {
   it('at simultaneous step entry, on refresh, and after a seat acts', () => {
-    // Taking an action changes nothing, so the acting seat stays awaited and
-    // is re-evaluated rather than finished. `undeclared` is never on offer.
     const game = new SeatGame({ playerCount: 2, seed: 's' });
     for (const name of [...NAMES, 'undeclared']) game.registerAction(Action.create(name).execute(() => {}));
     const checks = countChecks(game);
@@ -250,8 +219,6 @@ describe('every site checks each declared action once per seat, and no action th
     expect(checks()).toEqual(['1:a', '1:b', '1:finish']);
 
     const held = engine.resume('a', {});
-    // The step's one move is spent, but the held follow-up re-opens it, and the
-    // seat is offered the same names its plain entry would offer it.
     expect(held.awaitingInput).toBe(true);
     expect(held.availableActions).toEqual(entry.availableActions);
     expect(checks()).toEqual(['1:a', '1:b', '1:finish']);

@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A game's own board draws a seat's identity shape with the same component the
- * shell uses, so a seat is one shape everywhere in the game (#1864).
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { PlayerToken, PlayersPanel } from './index.js';

@@ -1,12 +1,7 @@
-/**
- * #195: WHAT THE PAGE REMEMBERS ABOUT AN ORDER IT DID NOT HEAR AN ANSWER TO.
- */
 import { describe, expect, it } from 'vitest';
 
 import { ORDERS_KEPT, createOrderBook, type OrderStorage } from './orderBook.js';
 
-/** A browser's storage, as a Map. Real enough: the contract is three string
- *  methods, and the shipped one is `localStorage`. */
 function memoryStorage(seed: Record<string, string> = {}): OrderStorage & { store: Map<string, string> } {
   const store = new Map(Object.entries(seed));
   return {
@@ -17,8 +12,6 @@ function memoryStorage(seed: Record<string, string> = {}): OrderStorage & { stor
   };
 }
 
-/** A storage that refuses everything, which is a browser with site data
- *  blocked. */
 const refusing: OrderStorage = {
   getItem() {
     throw new Error('site data is blocked');
@@ -59,7 +52,6 @@ describe('the order book', () => {
   });
 
   it('leaves an unanswered order for the next page to find', () => {
-    // THE WHOLE POINT. A reload is a new book over the same storage.
     const storage = memoryStorage();
     const one = book(storage);
     one.open(3, 'found', { name: 'Ceres' });
@@ -73,7 +65,6 @@ describe('the order book', () => {
   });
 
   it("does not erase another tab's orders when it writes (#889)", () => {
-    // Two tabs open on one world are two books over one storage.
     const storage = memoryStorage();
     const first = book(storage, ['a1']);
     const second = book(storage, ['b1', 'b2']);
@@ -93,8 +84,7 @@ describe('the order book', () => {
   });
 
   it('gives each seat only the orders it sent (#889)', () => {
-    // The host keeps receipts per player, so one seat re-sending another's order
-    // would run it a second time, as the wrong player.
+    // The host keeps receipts per player, so re-sending another seat's order would run it again as the wrong player.
     const storage = memoryStorage();
     const one = book(storage);
     one.open(3, 'found', {});
@@ -114,7 +104,6 @@ describe('the order book', () => {
     const many = createOrderBook({ key: 'k', storage, now: () => 1, mintId: mintCounter() });
     for (let i = 0; i < ORDERS_KEPT + 5; i++) many.open(3, 'chop', {});
     expect(many.pending(3)).toHaveLength(ORDERS_KEPT);
-    // The oldest go: they are the ones least likely to still be answerable.
     expect(many.pending(3)[0]?.id).toBe('order-6');
   });
 
@@ -127,12 +116,8 @@ describe('the order book', () => {
   it('still acts with no storage at all, and says it is not durable', () => {
     for (const storage of [null, refusing]) {
       const nowhere = book(storage);
-      // A browser with site data blocked hands out a storage object that throws
-      // on every call, so "durable" is about what works, not what was handed
-      // over.
       expect(nowhere.durable).toBe(false);
       expect(nowhere.open(3, 'found', {}).id).toBe('o1');
-      // It acted; what it cannot do is find that order again after a reload.
       expect(book(storage, ['o9']).pending(3)).toEqual([]);
     }
   });

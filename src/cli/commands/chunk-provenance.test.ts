@@ -29,27 +29,12 @@ import { ENGINE_REVISION } from '../../contract/index.js';
 import { readChunkTemplate, withInterpretation, writeChunk } from './design-project.test-helper.js';
 import { skillMarkdown } from '../slash-command/skill-markdown.test-helper.js';
 
-/**
- * `chunk-provenance` exists because PROV-02's whole point is that a partial verification must
- * not be able to present as a full one (171-CONTEXT.md decision 1). `computeVerificationScope`
- * is a pure hash-comparison against disk state, never a caller-declared value, and
- * `resolveCitedSlices` recovers the slices a chunk cites from its own existing prose rather than
- * from a new field a session would have to remember to fill (decision 8).
- */
-
 let dir: string;
 
 beforeEach(async () => {
   dir = tempTree('bs-chunk-provenance-');
 });
 
-/**
- * Builds one of the six scope-relevant project shapes. Reuses `renderIndex()` for the shapes
- * that have a real INDEX.md, per this plan's instruction — hand-writing header lines is how a
- * test drifts from the contract it claims to pin. `pre-provenance-project` cannot be built from
- * `renderIndex()` (it always writes `Source:`/`Source hash:`), so it reproduces the reference
- * games' real pre-Phase-170 shape directly, per this plan's own `<read_first>` instruction.
- */
 async function makeProject(
   shape:
     | 'no-rulebook-project'
@@ -69,9 +54,6 @@ async function makeProject(
   if (shape === 'index-missing') return project;
 
   if (shape === 'pre-provenance-project') {
-    // one-two-punch's and seven's real live shape, verified 2026-07-28: an Edition: line and
-    // content sections, but no Source: and no Source hash: line at all — they predate Phase
-    // 170's INDEX.md contract entirely.
     await fs.writeFile(
       join(rulebookDir, 'INDEX.md'),
       [
@@ -106,17 +88,16 @@ async function makeProject(
     }),
   );
 
-  if (shape === 'source-missing') return project; // archived file deliberately never written
+  if (shape === 'source-missing') return project;
 
   await fs.mkdir(dirname(archivedPath), { recursive: true });
 
   if (shape === 'source-hash-mismatch' || shape === 'source-hash-mismatch-hand-edited') {
-    // Present, but bytes differ from the recorded hash — a rewritten source, not a deleted one.
     await fs.writeFile(archivedPath, Buffer.from('entirely different bytes\n'));
     return project;
   }
 
-  await fs.writeFile(archivedPath, sourceBuf); // full — bytes match the recorded hash exactly
+  await fs.writeFile(archivedPath, sourceBuf);
   return project;
 }
 
@@ -193,16 +174,10 @@ describe('computeVerificationScope — scope', () => {
   it('normalizes a recognisably-empty edition through normalizeEdition, even in reduced scope', async () => {
     const project = await makeProject('source-missing');
     const result = await computeVerificationScope(project);
-    // renderIndex() itself already normalizes at write time, so the round-trip should read back
-    // the machine-checkable sentinel unless a genuine edition string was supplied.
     expect(result.edition).toBe('First Printing 2020');
   });
 });
 
-/**
- * A project archived through the real `ingest-archive`, with `RULES.md` as its primary source and
- * `REFERENCE.md` (holding `referenceBytes`) as an additional one.
- */
 async function archiveRulesWithReference(referenceBytes: Buffer): Promise<string> {
   const project = join(dir, 'windup');
   await fs.mkdir(project, { recursive: true });
@@ -219,12 +194,6 @@ async function archiveRulesWithReference(referenceBytes: Buffer): Promise<string
   return project;
 }
 
-/**
- * #305: an additional source (a companion document the rules incorporate by reference) is part of
- * the rules. When it changes or disappears the PROJECT's scope drops and names it; dropping the
- * entry silently, as this used to, left the scope `full` and every slice looking verified against
- * a document that had moved underneath it. Which chunks it reduces is #311's narrowing, below.
- */
 describe('computeVerificationScope — additional sources (#305)', () => {
   const REFERENCE_BYTES = Buffer.from('# Reference\n\nUnit stats.\n');
   const REFERENCE_HASH = createHash('sha256').update(REFERENCE_BYTES).digest('hex');
@@ -287,16 +256,10 @@ describe('computeVerificationScope — additional sources (#305)', () => {
   });
 });
 
-/**
- * #311: a slice names the document it was transcribed from, so a chunk's scope narrows to the
- * documents its cited slices came from. A changed companion document reduces only the chunks
- * built on it; a chunk built on the unchanged rulebook keeps its full scope.
- */
 describe('chunk-check — scope narrows to the documents a chunk\'s slices came from (#311)', () => {
   const REL_RULES = 'rulebook/source/RULES.md';
   const REL_REFERENCE = 'rulebook/source/REFERENCE.md';
 
-  /** The #305 project plus one slice from each document and a chunk citing `slice`. */
   async function chunkCiting(slice: string): Promise<string> {
     const project = await archiveRulesWithReference(Buffer.from('# Reference\n\nUnit stats.\n'));
     const rulebook = join(project, DESIGN_DIR, 'rulebook');
@@ -319,7 +282,6 @@ describe('chunk-check — scope narrows to the documents a chunk\'s slices came 
     return parseVerifiedAgainst(await fs.readFile(join(project, DESIGN_DIR, 'chunks', 'c', 'CHUNK.md'), 'utf-8'));
   }
 
-  /** What `chunk-check` records for a chunk citing `slice` after the archive of `changed` moved. */
   async function scopeAfterRewriting(slice: string, changed: string) {
     const project = await chunkCiting(slice);
     await fs.writeFile(join(project, DESIGN_DIR, changed), 'rewritten\n');
@@ -329,7 +291,6 @@ describe('chunk-check — scope narrows to the documents a chunk\'s slices came 
   it('a changed companion leaves a chunk built only on the rulebook at full scope', async () => {
     const parsed = await scopeAfterRewriting('01-turn.md', REL_REFERENCE);
     expect(parsed.state).toBe(SCOPE_FULL);
-    // The document that failed is not recorded as verified, so a later pass still sees it moved.
     expect(parsed.additionalSources).toEqual([]);
   });
 
@@ -356,7 +317,6 @@ describe('chunk-check — scope narrows to the documents a chunk\'s slices came 
 });
 
 describe('cited slices — resolveCitedSlices', () => {
-  // Slice filenames as they exist on disk for each reference game (verified 2026-07-28).
   const ONE_TWO_PUNCH_SLICES = [
     '00-visual-survey.md',
     '01-setup-and-round-structure.md',
@@ -370,7 +330,6 @@ describe('cited slices — resolveCitedSlices', () => {
   ];
 
   it('a full-filename citation matching a file in rulebook/ resolves to that path', () => {
-    // one-two-punch/chunks/jab/CHUNK.md — real citation prose.
     const text =
       '— cites RULINGS.md Ruling 6; rulebook/01-setup-and-round-structure.md, "Starting a New Game" steps 2–3 (p.1); rulebook/02-action-cards-and-resolution.md, JAB (p.2).';
     const { resolved, unresolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
@@ -380,7 +339,6 @@ describe('cited slices — resolveCitedSlices', () => {
   });
 
   it('rulebook/02 p.4 shorthand resolves to the unique 02--prefixed slice', () => {
-    // one-two-punch/chunks/plan-and-reveal/CHUNK.md — real shorthand citation prose.
     const text =
       'resting on the printed Tip "You should never have both rest cards in your hand at the same time." (rulebook/02, Tips bullet 1, p.2)';
     const { resolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
@@ -388,21 +346,15 @@ describe('cited slices — resolveCitedSlices', () => {
   });
 
   it('trailing punctuation variants (** } . possessive) all resolve to the same slice', () => {
-    // Each string below is copied verbatim from real one-two-punch chunk prose.
     const boldedFilename =
-      // plan-and-reveal/CHUNK.md:191
       '- **rulebook/02-action-cards-and-resolution.md** (p.2) — surfaced by INDEX.md on the terms `timing`.';
     const bracedFilename =
-      // discard-phase-and-reclaim/CHUNK.md:100
       'No slice outside {rulebook/01-setup-and-round-structure.md, rulebook/02-action-cards-and-resolution.md} was surfaced.';
     const trailingPeriod =
-      // rest/CHUNK.md:115
       "The chunk's cited slice was rulebook/02-action-cards-and-resolution.md. INDEX.md searches for this chunk's key terms surfaced the following additional slices, now cited above:";
     const trailingShorthandPeriod =
-      // setup-opening-discards/CHUNK.md:109 (paraphrased shorthand form of the same real sentence shape)
       'The chunk previously cited only rulebook/01.';
     const possessive =
-      // block/CHUNK.md:1204
       'branches from rulebook/02\'s printed text.';
 
     expect(resolveCitedSlices(boldedFilename, ONE_TWO_PUNCH_SLICES).resolved).toEqual([
@@ -423,7 +375,6 @@ describe('cited slices — resolveCitedSlices', () => {
   });
 
   it('rulebook/00-visual-survey.md resolves — it is a real slice file', () => {
-    // one-two-punch/chunks/setup-opening-discards/CHUNK.md:110
     const text =
       '- **rulebook/00-visual-survey.md** — the durable record of the p.1 Setup diagram: three dashed ring areas.';
     const { resolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
@@ -431,7 +382,6 @@ describe('cited slices — resolveCitedSlices', () => {
   });
 
   it('DESIGN.md / RULINGS.md / SKETCH.md / src/... citations produce no entries — no rulebook/ prefix', () => {
-    // one-two-punch/chunks/discard-phase-and-reclaim/CHUNK.md:70,72 and jab/CHUNK.md:99
     const text =
       '— cites src/rules/elements.ts (`PlanSlot`, per-slot `contentsVisibleToOwner()`); DECISIONS.md Decision 41 (pile is PUBLIC) and Decision 22. — cites RULINGS.md Ruling 6; DESIGN.md Section 4; SKETCH.md, Ordered Chunk List (scope boundary, not a rules claim). — cites src/rules/game.ts:695-720.';
     const { resolved, unresolved } = resolveCitedSlices(text, ONE_TWO_PUNCH_SLICES);
@@ -440,8 +390,7 @@ describe('cited slices — resolveCitedSlices', () => {
   });
 
   it('an ambiguous shorthand (seven\'s two 01- slices) is UNRESOLVED, recorded verbatim, never guessed', () => {
-    // seven/rulebook/: 01-definitions-and-components.md AND 01-overview-setup-and-play.md both
-    // begin `01-` — genuinely ambiguous, per 171-CONTEXT.md decision 8's binding resolution.
+    // Two seven slices begin `01-`, so `rulebook/01` is ambiguous.
     const text = 'This mechanic is defined per rulebook/01, Setup section.';
     const { resolved, unresolved } = resolveCitedSlices(text, SEVEN_SLICES);
     expect(unresolved).toContain('rulebook/01');
@@ -471,13 +420,6 @@ describe('cited slices — resolveCitedSlices', () => {
   });
 });
 
-/**
- * `chunk-check` — PROV-01/PROV-02's write side. `ingestCheckCommand` is the precedent copied
- * line-for-line (171-04-PLAN.md `<copy_these_mechanisms_exactly>`): a fenced machine-owned block,
- * refusal (never silent re-fencing) when the fences are gone, and repair-then-`process.exitCode`
- * rather than throwing on the terminal path — `program.parse()` does not await action handlers, so
- * a rejection there would surface as an unhandled-rejection stack trace (CLAUDE.md forbids that).
- */
 describe('chunk-check', () => {
   let exitCode: typeof process.exitCode;
   beforeEach(() => {
@@ -488,11 +430,7 @@ describe('chunk-check', () => {
     process.exitCode = exitCode;
   });
 
-  /**
-   * A project with a real archived+hashed source (full scope, when untouched) and two real slice
-   * files on disk — resolveCitedSlices resolves against a DIRECTORY LISTING, so the slice content
-   * must actually exist for a citation to resolve at all.
-   */
+  // resolveCitedSlices resolves against a directory listing, so the slice files must exist.
   async function makeCheckProject(): Promise<{ project: string; sliceHash: string }> {
     const project = join(dir, 'game-check');
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
@@ -522,10 +460,6 @@ describe('chunk-check', () => {
     return { project, sliceHash };
   }
 
-  /**
-   * Scaffolds `chunks/<slug>/CHUNK.md` from the real template's section order (171-04-PLAN.md
-   * Task 1's `<action>`), with a real `## Interpretation` citation line substituted in.
-   */
   async function makeChunk(project: string, slug: string, interpretation: string): Promise<string> {
     return writeChunk(project, slug, withInterpretation(await readChunkTemplate(), interpretation));
   }
@@ -534,15 +468,9 @@ describe('chunk-check', () => {
     '1. Jab is a basic strike — cites rulebook/01-setup-and-round-structure.md';
 
   it('finds the section by LINE, not by first substring — a prose mention above it must not truncate citations', async () => {
-    // The real 171-06 regression, pinned. CHUNK.template.md:18 names "## Verified Against" inside
-    // its required-headings comment, 130 lines above the real section. With a substring indexOf,
-    // citableText truncated there — before ## Interpretation — so every citation was silently
-    // dropped and each chunk recorded provenance citing NOTHING, while still looking healthy.
-    // Silent under-recording is the defect class this phase exists to prevent.
     const { project, sliceHash } = await makeCheckProject();
     const chunkPath = await makeChunk(project, 'prose-mention', JAB_CITES);
     const text = await fs.readFile(chunkPath, 'utf-8');
-    // Put the mention ABOVE everything, exactly as the template's comment does.
     await fs.writeFile(
       chunkPath,
       `<!-- required sections: "## Verified Against" must be present -->\n${text}`,
@@ -623,11 +551,6 @@ describe('chunk-check', () => {
     expect(after2).toBe(after1);
   });
 
-  /**
-   * #438: the skills hash is provenance (which skill text governed the verification), not an
-   * input to it. Reinstalling the skills used to make every closed chunk's block stale.
-   */
-  /** Runs chunk-check on `jab` as `close` does, from a clean exit code, and returns what it printed. */
   async function checkJab(project: string, json = false): Promise<string> {
     process.exitCode = undefined;
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -696,16 +619,9 @@ describe('chunk-check', () => {
 
   });
 
-  /**
-   * #440: the block's engine line was package.json's version, 0.0.1 for every engine there has
-   * been, so an engine change never made a closed chunk stale. It records the engine contract
-   * revision now. A block written before that carries the old line and says nothing about the
-   * engine: chunk-check records the engine installed now without making the chunk stale.
-   */
   describe('the engine a chunk was verified against (#440)', () => {
     const chunkPath = (project: string) => join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
     const engineLine = (text: string) => /^Engine revision: (.*)$/m.exec(text)?.[1];
-    /** A project whose chunk `jab` has been closed, and its CHUNK.md as closing wrote it. */
     async function closedJab(): Promise<{ project: string; text: string }> {
       const { project } = await makeCheckProject();
       await makeChunk(project, 'jab', JAB_CITES);
@@ -857,7 +773,7 @@ describe('chunk-check', () => {
   it('content OUTSIDE the fences (## Interpretation etc.) is byte-identical before and after a repair run', async () => {
     const { project } = await makeCheckProject();
     await makeChunk(project, 'jab', JAB_CITES);
-    await chunkCheckCommand('jab', { project, json: true }); // first run creates the section
+    await chunkCheckCommand('jab', { project, json: true });
     process.exitCode = undefined;
 
     const chunkPath = join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
@@ -865,7 +781,6 @@ describe('chunk-check', () => {
     const beforeHeadingIdx = beforeSecondRun.indexOf(VERIFIED_AGAINST_HEADING);
     const outsideBefore = beforeSecondRun.slice(0, beforeHeadingIdx);
 
-    // Force a repair: change the cited slice's bytes, which rewrites its hash row.
     await fs.appendFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'), '\nAdditional line.\n');
     await chunkCheckCommand('jab', { project, json: true });
     expect(process.exitCode).toBe(1);
@@ -901,14 +816,6 @@ describe('chunk-check', () => {
     errSpy.mockRestore();
   });
 
-  /**
-   * `<slug>` is an IDENTITY: it is recorded into the block this command writes, and it addresses
-   * `design/chunks/<slug>/CHUNK.md`. #240's shape, found in `init`, is one argument being both
-   * at once -- so a path-shaped slug reached `join(chunksDir, slug, 'CHUNK.md')` and this
-   * command would write a provenance block into a CHUNK.md belonging to another project, under
-   * a slug that is a path. `--chunk` on `verify-example-replay` already refuses that; the
-   * positional argument did not.
-   */
   it('refuses a path-shaped slug rather than writing outside the project (#240)', async () => {
     const { project } = await makeCheckProject();
     await makeChunk(project, 'jab', JAB_CITES);
@@ -924,13 +831,6 @@ describe('chunk-check', () => {
     expect(await fs.readFile(neighbourChunk, 'utf-8')).toBe(before);
   });
 
-  /**
-   * `recordVerifiedAgainst` — the reusable fenced writer extracted out of `chunkCheckCommand`
-   * (179-03). Behavior pinned here is IN ADDITION to every test above, which already exercises
-   * `chunkCheckCommand`'s own command-level contract (unmodified) on top of this same writer.
-   * Reuses `makeCheckProject`/`makeChunk` above rather than adding new fixture helpers, per this
-   * plan's own instruction.
-   */
   describe('recordVerifiedAgainst — the reusable fenced writer', () => {
     async function sha256File(path: string): Promise<string> {
       return createHash('sha256').update(await fs.readFile(path)).digest('hex');
@@ -974,7 +874,7 @@ describe('chunk-check', () => {
     it('a CHUNK.md whose heading exists but whose fences are missing THROWS the named fence-refusal error and leaves the file SHA-256 unchanged', async () => {
       const { project } = await makeCheckProject();
       await makeChunk(project, 'jab', JAB_CITES);
-      await recordVerifiedAgainst('jab', { project }); // first run creates the section
+      await recordVerifiedAgainst('jab', { project });
 
       const chunkPath = join(project, DESIGN_DIR, 'chunks', 'jab', 'CHUNK.md');
       const withBlock = await fs.readFile(chunkPath, 'utf-8');
@@ -1001,9 +901,8 @@ describe('chunk-check', () => {
       )}\n<!-- Designer prose below, after everything -->\n`;
       await fs.writeFile(chunkPath, withProse);
 
-      await recordVerifiedAgainst('jab', { project }); // first write — creates the section
+      await recordVerifiedAgainst('jab', { project });
 
-      // Force a second, real repair (changes the cited slice's bytes → rewrites its hash row).
       await fs.appendFile(join(project, DESIGN_DIR, 'rulebook', '01-setup-and-round-structure.md'), '\nMore.\n');
       const second = await recordVerifiedAgainst('jab', { project });
       expect(second.changed).toBe(true);
@@ -1035,14 +934,6 @@ describe('chunk-check', () => {
   });
 });
 
-/**
- * `chunk-provenance-status` — PROV-03's read-only aggregation. The three-state contract
- * (171-CONTEXT.md "specifics" item 3): `full`, `code-conformance-only`, and `unknown` — the last
- * one for a chunk verified before this phase existed, NEVER collapsed into
- * `code-conformance-only`. `verifiedWithoutProvenance` is the load-bearing flag (decision 6,
- * second half): a chunk whose Status claims verification but has no valid block, so a skipped
- * `chunk-check` invocation surfaces rather than passing silently.
- */
 describe('chunk-provenance-status', () => {
   let exitCode: typeof process.exitCode;
   beforeEach(() => {
@@ -1053,7 +944,6 @@ describe('chunk-provenance-status', () => {
     process.exitCode = exitCode;
   });
 
-  /** A project with a real archived+hashed source and one real slice file — mirrors makeCheckProject above. */
   async function makeStatusProject(): Promise<{ project: string }> {
     const project = join(dir, 'game-status');
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
@@ -1083,7 +973,6 @@ describe('chunk-provenance-status', () => {
     return { project };
   }
 
-  /** Scaffolds chunks/<slug>/CHUNK.md from the real template, with the given Status and citation. */
   async function addChunk(
     project: string,
     slug: string,
@@ -1094,7 +983,6 @@ describe('chunk-provenance-status', () => {
     return writeChunk(project, slug, cites ? withInterpretation(text, `1. A claim — cites ${cites}`) : text);
   }
 
-  /** Recursive path -> sha256 map, for the read-only proof. */
   async function hashTree(project: string): Promise<Map<string, string>> {
     const map = new Map<string, string>();
     async function walk(d: string): Promise<void> {
@@ -1258,9 +1146,6 @@ describe('chunk-provenance-status', () => {
     );
     await chunkCheckCommand('cross', { project, json: true });
 
-    // Hand-edit each block's "Rulebook edition:" line to different non-canonical free text that
-    // both normalise to EDITION_UNKNOWN — reproducing a pre-F-1 or hand-edited block
-    // (171-CONTEXT.md decision 5; RESEARCH.md Pitfall 3).
     const textA = await fs.readFile(chunkA, 'utf-8');
     await fs.writeFile(
       chunkA,
@@ -1347,7 +1232,7 @@ describe('chunk-provenance-status', () => {
     expect(output).toContain('legacy');
     expect(output).toMatch(/full/);
     expect(output).toMatch(/unknown/i);
-    expect(output).toMatch(/legacy/); // flagged in verifiedWithoutProvenance section
+    expect(output).toMatch(/legacy/);
   });
 
   it('the command writes nothing: every file byte-identical before and after', async () => {
@@ -1363,20 +1248,6 @@ describe('chunk-provenance-status', () => {
     expect(after).toEqual(before);
   });
 
-  /**
-   * `parseVerifiedAgainst` — the `f73153a3` defect class recurring at a SECOND, unfixed call
-   * site.
-   *
-   * `chunk-provenance.ts:394-395`'s write path already fixed the substring-heading bug once
-   * (`indexOf(heading)` matches a heading NAME echoed in prose, not just the real section). This
-   * read path, `parseVerifiedAgainst`, still used `chunkText.indexOf(VERIFIED_AGAINST_HEADING)`
-   * directly — reachable through this tool's OWN documented recovery instruction
-   * (`chunkCheckCommand`'s fence-refusal error tells the user to delete the entire
-   * "## Verified Against" section and re-run), after which the template's surviving line-18
-   * prose mention of "## Verified Against" made `parseVerifiedAgainst` find a heading index
-   * that isn't the real section — mislabeling a never-recorded chunk as `blockMalformed: true`
-   * (172-CONTEXT.md decision 10's exact state conflation: "older" reporting as "damaged").
-   */
   describe('parseVerifiedAgainst — heading location', () => {
     it('the template exactly as shipped (real section present) still returns unknown, not malformed', async () => {
       const template = skillMarkdown('bs/templates/CHUNK.template.md');
@@ -1388,12 +1259,12 @@ describe('chunk-provenance-status', () => {
     it('a chunk whose real "## Verified Against" section is deleted, with a prose mention of the heading still present, returns unknown/not-malformed — never blockMalformed: true', async () => {
       const template = skillMarkdown('bs/templates/CHUNK.template.md');
       const headingIdx = template.indexOf('\n## Verified Against\n');
-      expect(headingIdx).toBeGreaterThan(-1); // sanity: the real section exists in the shipped template
+      expect(headingIdx).toBeGreaterThan(-1);
       const sectionDeleted = '<!-- required: "## Verified Against" -->\n' + template.slice(0, headingIdx) + '\n';
 
       const parsed = parseVerifiedAgainst(sectionDeleted);
       expect(parsed.state).toBe(PROVENANCE_UNKNOWN);
-      expect(parsed.blockMalformed).toBe(false); // never-recorded, not damaged
+      expect(parsed.blockMalformed).toBe(false);
     });
 
     it('a real recorded block still parses to full — unmodified from the pre-existing contract', async () => {
@@ -1415,17 +1286,6 @@ describe('chunk-provenance-status', () => {
   });
 });
 
-/**
- * `projectProvenanceState` — what makes `verifiedWithoutProvenance` usable rather than noise.
- *
- * The flag's membership is correct: a chunk claiming `verified` with no backing block IS
- * unbacked, whether the project is old or someone skipped `chunk-check`. But the two cases have
- * opposite severity, and on a pre-provenance project the flag fires on 100% of chunks — verified
- * live against a copy of `one-two-punch`, where all 12 chunks flagged. Rendering that as an alert
- * on every run trains the reader to ignore the flag, and the flag is this phase's ONLY
- * enforcement half that does not depend on a live agent following a skill-text instruction.
- * A check that fires on correct work gets waived rather than fixed.
- */
 describe('projectProvenanceState', () => {
   async function projectWithChunks(chunks: Array<{ slug: string; status: string; block?: string }>) {
     const project = join(dir, `proj-${Math.abs(chunks.length * 7 + chunks[0].slug.length)}`);
@@ -1441,19 +1301,16 @@ describe('projectProvenanceState', () => {
   }
 
   it('classifies a project with no blocks at all as pre-provenance, not partial', async () => {
-    // Both reference games are exactly this shape.
     const project = await projectWithChunks([
       { slug: 'a', status: 'verified' },
       { slug: 'b', status: 'verified (user-waived)' },
     ]);
     const r = await chunkProvenanceStatusCommand({ project, json: false, quiet: true });
     expect(r.projectProvenanceState).toBe('pre-provenance');
-    // Membership is unchanged — both are still flagged. Only the severity signal differs.
     expect(r.verifiedWithoutProvenance).toEqual(['a', 'b']);
   });
 
   it('classifies a project that records provenance but has a blockless verified chunk as partial', async () => {
-    // THIS is the case that indicates a skipped chunk-check, and the only one worth alarming on.
     const withBlock = await projectWithChunks([{ slug: 'has-block', status: 'verified' }]);
     await chunkCheckCommand('has-block', { project: withBlock, json: true }).catch(() => {});
     const chunkDir = join(withBlock, DESIGN_DIR, 'chunks', 'skipped');
@@ -1508,11 +1365,6 @@ describe('## Verified Against — render and parse shape', () => {
   });
 });
 
-/**
- * #305: a chunk built from slices of a companion document must record which version of that
- * document it was verified against, or re-archiving a changed companion leaves every chunk
- * reading as verified against the current rules.
- */
 describe('## Verified Against — additional source hashes (#305)', () => {
   const HASH_A = 'a'.repeat(64);
   const HASH_B = 'b'.repeat(64);

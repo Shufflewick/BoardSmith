@@ -47,13 +47,6 @@ import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { createProgram } from '../cli.js';
 import { spawnCli } from '../spawn-cli.test-helper.js';
 
-/**
- * `verify-classify.ts` is the mechanical core of VERIFY-03. Every fixture here is either a real
- * filesystem temp dir (`fs.mkdtemp`, no mocks) or the REAL archived pass-1-vs-pass-2 slices plan
- * 174-01 produced and committed under `174-FIXTURES/` — never invented slice bodies for the
- * presentation/pairing behavior this plan pins.
- */
-
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_ROOT = join(
   __dirname,
@@ -83,10 +76,6 @@ beforeEach(async () => {
 function sha256(buf: Buffer): string {
   return createHash('sha256').update(buf).digest('hex');
 }
-
-// -------------------------------------------------------------------------------------------
-// presentation (Task 1)
-// -------------------------------------------------------------------------------------------
 
 describe('presentation — Visual note exclusion filter', () => {
   it('presentation-2: seven staged units — Visual (p.N): lines are classified as presentation and excluded from ruleBearingLines()', async () => {
@@ -125,10 +114,6 @@ describe('presentation — Visual note exclusion filter', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// staleness (Task 1)
-// -------------------------------------------------------------------------------------------
-
 describe('staleness — single-input derivation from the rule delta alone', () => {
   it('staleness-1: table-driven over RULE_DELTA_KINDS — cosmetic is not stale, every other code is stale', () => {
     const expected: Record<RuleDelta, boolean> = {
@@ -162,10 +147,6 @@ describe('staleness — single-input derivation from the rule delta alone', () =
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// pairing (Task 2)
-// -------------------------------------------------------------------------------------------
-
 describe('pairing — m:n page-overlap group join, over REAL archived fixtures', () => {
   it('pairing-1: livePageSpan() over real seven live slices derives spans from their own p.N, citation lines, no INDEX.md read', async () => {
     const definitions = await readFixture('seven/live/01-definitions-and-components.md');
@@ -195,10 +176,6 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
     const stagedNames = await listFixtureFiles('seven/staged');
     expect(stagedNames.length).toBe(6);
 
-    // Measured directly against the real archived files (174-CONTEXT.md decision 4's second
-    // amendment): five staged units carry only a p.1 citation, one only p.2, and
-    // 01-about-and-setup.md's own "Derived (p.1): ... the Solo Variant (p.2)." line makes it
-    // genuinely span both pages — a real content fact, not a rangeId artifact.
     const expectedSpans: Record<string, { first: number; last: number }> = {
       '01-about-and-setup.md': { first: 1, last: 2 },
       '01-definitions.md': { first: 1, last: 1 },
@@ -225,10 +202,7 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
           text: await readFixture(`${game}/live/${name}`),
         })),
       );
-      // Deliberately WRONG/absent rangeId values on every staged unit: if pairing were still
-      // keyed off rangeId, this would scramble or collapse the result differently. The point of
-      // this fix is that pairSlices() no longer reads rangeId for spans at all, so the grouping
-      // below must be identical regardless of what rangeId says.
+      // rangeId values are deliberately wrong, so the grouping proves pairSlices() does not read rangeId.
       const stagedUnits = await Promise.all(
         stagedNames.map(async (name, i) => ({
           unit: name.replace(/\.md$/, ''),
@@ -245,8 +219,6 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
       return { liveCount: liveNames.length, stagedNames };
     }
 
-    // seven: 3 live rule slices, 6 staged units — one bridging staged file (01-about-and-setup.md,
-    // p.1-2) unions the p.1 live/staged cluster with the p.2 live/staged cluster into one group.
     const seven = await pairGame('seven', [
       '01-definitions-and-components.md',
       '01-overview-setup-and-play.md',
@@ -254,9 +226,6 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
     ]);
     expect(seven.stagedNames.length).toBe(6);
 
-    // one-two-punch: 2 live rule slices, 6 staged units — TWO bridging staged files
-    // (01-round-structure.md and 02-punch-examples-discard.md both explicitly say "continues on
-    // p.2" / "begun on p.1" in their own prose) union the split into one group here too.
     const otp = await pairGame('one-two-punch', [
       '01-setup-and-round-structure.md',
       '02-action-cards-and-resolution.md',
@@ -265,9 +234,6 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
   });
 
   it('pairing-3c (corrective): the mechanism itself CAN produce finer per-page groups — it is the real fixtures\' genuine cross-page prose, not a pairSlices() limitation, that collapses seven/one-two-punch to one group', () => {
-    // No bridging unit here (unlike the real fixtures): every span is confined to a single page,
-    // so the same union-find algorithm correctly reports TWO groups, proving the collapse above is
-    // a fact about the real archived content, not something pairSlices() cannot avoid.
     const liveSlices = [
       { path: 'rulebook/a.md', text: 'p.1, A:\n"one"\n' },
       { path: 'rulebook/b.md', text: 'p.2, B:\n"two"\n' },
@@ -368,11 +334,6 @@ describe('pairing — m:n page-overlap group join, over REAL archived fixtures',
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// provenance (Task 3)
-// -------------------------------------------------------------------------------------------
-
-/** A fixture project with an archived source, INDEX.md, and one real live slice, in a temp dir. */
 async function provenanceProject(): Promise<{ project: string; liveSliceRel: string; sourceHash: string }> {
   const project = join(dir, 'game');
   const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
@@ -401,10 +362,6 @@ async function provenanceProject(): Promise<{ project: string; liveSliceRel: str
   return { project, liveSliceRel: `rulebook/${liveSliceName}`, sourceHash };
 }
 
-/**
- * Writes `chunks/<slug>/CHUNK.md` citing `citedSlice` and recording `recordedSourceHash` (or
- * none), plus any additional-source hashes the chunk was verified against.
- */
 async function writeCitingChunk(
   project: string,
   slug: string,
@@ -431,10 +388,6 @@ async function writeCitingChunk(
 }
 
 
-/**
- * #311: a slice's `p.N` is a page of the document it names, so two documents' page 1s are
- * different pages. Pairing by page overlap happens only within one document.
- */
 describe('pairing — within one document only (#311)', () => {
   const RULES = 'rulebook/source/rules.pdf';
   const CARDS = 'rulebook/source/cards.pdf';
@@ -501,8 +454,6 @@ describe('provenance — three states, hash-only, never the subagent\'s opinion'
 
   it('provenance-3: no citing chunk records a source hash — resolves to unknown, never source-unchanged by default', async () => {
     const { project, liveSliceRel } = await provenanceProject();
-    // A chunk exists but cites nothing and records no hash — the actual current state of both
-    // reference games (174-RESEARCH.md: neither has a recorded Source hash: line anywhere).
     await writeCitingChunk(project, 'unrelated', 'rulebook/some-other-slice.md', undefined);
 
     const result = await resolveProvenance(project, [liveSliceRel]);
@@ -523,7 +474,6 @@ describe('provenance — three states, hash-only, never the subagent\'s opinion'
   it('provenance-5: a project with no archived source at all resolves to unknown with a reason, and does not throw', async () => {
     const project = join(dir, 'bare');
     await fs.mkdir(join(project, DESIGN_DIR, 'rulebook'), { recursive: true });
-    // No INDEX.md at all.
     const result = await resolveProvenance(project, ['rulebook/whatever.md']);
     expect(result.provenance).toBe('unknown');
     expect(result.reason.length).toBeGreaterThan(0);
@@ -544,7 +494,6 @@ describe('provenance — three states, hash-only, never the subagent\'s opinion'
   describe('additional sources (#305)', () => {
     const REFERENCE = 'rulebook/source/REFERENCE.md';
 
-    /** `provenanceProject()` plus an archived, recorded companion document. */
     async function withReference(bytes: string): Promise<{ referenceHash: string }> {
       const project = join(dir, 'game');
       const referenceHash = sha256(Buffer.from(bytes));
@@ -602,7 +551,6 @@ describe('provenance — three states, hash-only, never the subagent\'s opinion'
     const REFERENCE = 'rulebook/source/REFERENCE.md';
     const RULES = 'rulebook/source/rules.pdf';
 
-    /** `provenanceProject()` with `REFERENCE.md` recorded, and the live slice naming `source`. */
     async function attributed(source: string, referenceOnDisk: string) {
       const setup = await provenanceProject();
       const recordedReference = '# Reference v1\n';
@@ -642,7 +590,6 @@ describe('provenance — three states, hash-only, never the subagent\'s opinion'
 
     it('a pair transcribed from the companion is compared against the companion only', async () => {
       const { project, liveSliceRel, referenceHash } = await attributed(REFERENCE, '# Reference v1\n');
-      // The rulebook hash this chunk recorded is stale, and does not matter to this pair.
       await writeCitingChunk(project, 'battle', liveSliceRel, 'stalehash0000000', [
         { sourcePath: REFERENCE, sourceHash: referenceHash },
       ]);
@@ -668,10 +615,6 @@ describe('provenance — three states, hash-only, never the subagent\'s opinion'
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// verify-classify-pairs (Task 1) — a real recorded run against the real `seven` fixture
-// -------------------------------------------------------------------------------------------
-
 const SEVEN_LIVE_FILES = [
   '00-visual-survey.md',
   '01-definitions-and-components.md',
@@ -687,14 +630,7 @@ const SEVEN_STAGED_FILES = [
   '02-solo-variant.md',
 ];
 
-/**
- * A real project — real `rulebook/*.md` live tree from the archived `seven` fixture, and a real
- * recorded `verify-run` (init + record, the actual commands, never hand-written ledger JSON) whose
- * staged units are the real archived `seven` staged fixture files. Returns the project dir, the
- * run-id, and the absolute staging dir so a test can additionally corrupt/omit a staged file.
- */
 async function recordedSevenRun(opts?: {
-  /** Recorded normally, then the staged file is DELETED afterward (crash/tamper simulation). */
   deleteAfterRecording?: string[];
   skipRecordingUnits?: string[];
 }): Promise<{ project: string; runId: string; stagingDirAbs: string }> {
@@ -726,7 +662,6 @@ async function recordedSevenRun(opts?: {
   return { project, runId, stagingDirAbs };
 }
 
-/** A recorded `seven` run and the id of the first pair it enumerates, for the record tests. */
 async function recordedSevenRunFirstPair(): Promise<{ project: string; runId: string; pairId: string }> {
   const { project, runId } = await recordedSevenRun();
   const pairsResult = await verifyClassifyPairsCommand({ project, runId, json: true });
@@ -790,7 +725,6 @@ describe('verifyClassifyPairsCommand — enumerate pairs with provenance, over a
       expect(Array.isArray(pair.stagedUnits)).toBe(true);
       expect(typeof pair.liveRuleBearingLines).toBe('number');
       expect(typeof pair.stagedRuleBearingLines).toBe('number');
-      // Provenance is NOT a field on the pair object itself.
       expect(pair).not.toHaveProperty('provenance');
     }
 
@@ -800,8 +734,6 @@ describe('verifyClassifyPairsCommand — enumerate pairs with provenance, over a
       expect(result.provenance[p.pairId]).toHaveProperty('recordedHashes');
     }
 
-    // The real seven fixture collapses to one paired group (174-03-SUMMARY.md's corrective
-    // follow-up) carrying all 3 rule-bearing live slices and all 6 staged units.
     const paired = result.pairs.filter((p) => p.kind === 'paired');
     expect(paired).toHaveLength(1);
     expect(paired[0].liveSlices.sort()).toEqual(
@@ -826,7 +758,6 @@ describe('verifyClassifyPairsCommand — enumerate pairs with provenance, over a
     });
     const result2 = await verifyClassifyPairsCommand({ project: project2, runId: runId2, json: true });
     expect(result2.warnings.some((w) => w.includes('01-round') && w.includes('not found'))).toBe(true);
-    // Reported, not dropped: the recorded-but-missing unit still surfaces somewhere in the pair set.
     const allUnitsSeen2 = result2.pairs.flatMap((p) => p.stagedUnits);
     expect(allUnitsSeen2).toContain('01-round');
   });
@@ -890,15 +821,9 @@ describe('verifyClassifyPairsCommand — enumerate pairs with provenance, over a
       verifyClassifyPairsCommand({ project, runId: '2020-01-01T00-00-00Z', json: true }),
     ).rejects.toThrow(/No verify run/);
 
-    // A run with findings (unpaired-slice/presentation-only groups) still resolves — decision 7:
-    // findings exit 0, never a thrown tool failure.
     await expect(verifyClassifyPairsCommand({ project, runId, json: true })).resolves.toBeTruthy();
   });
 });
-
-// -------------------------------------------------------------------------------------------
-// verify-classify-record (Task 2) — one verdict, atomically appended, stale/provenance derived
-// -------------------------------------------------------------------------------------------
 
 async function ledgerBody(project: string, runId: string): Promise<string> {
   const ledgerFile = ledgerFilePath(project, runId);
@@ -1100,8 +1025,6 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   it('ledger-6: there is no CLI option through which stale or provenance can be supplied — passing them has no effect on the derived values', async () => {
     const { project, runId, pairId } = await recordedSevenRunFirstPair();
 
-    // stale/provenance are not part of the options interface; a caller that
-    // passes them anyway (a forwarded JSON object, say) must have them ignored.
     const forged = {
       project,
       runId,
@@ -1112,7 +1035,6 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
       provenance: 'source-changed',
     };
     const result = await verifyClassifyRecordCommand(forged);
-    // A forced stale:true was ignored — cosmetic still derives to stale:false.
     expect(result.record.stale).toBe(false);
 
     const src = await fs.readFile(join(__dirname, 'verify-classify.ts'), 'utf-8');
@@ -1125,18 +1047,6 @@ describe('verifyClassifyRecordCommand — one verdict, atomically appended, stal
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// verify-classify-status + per-chunk verdict roll-up (Task 3, decisions 11 and 18)
-// -------------------------------------------------------------------------------------------
-
-/**
- * A hand-built project with THREE independent, non-bridging single-page paired groups
- * (pages-1-1/2-2/3-3), one presentation-only group (pages-4-4), and one unpaired-slice live-only
- * group (pages-5-5) — deliberately NOT the real `seven`/`one-two-punch` fixtures, which collapse
- * to one group each (174-03-SUMMARY.md's corrective follow-up) and so cannot exercise a
- * multi-group `status`/`pendingPairs` scenario. Returns the project, run-id, and each group's
- * `pairId` for direct classification in a test.
- */
 async function threeGroupProject(): Promise<{
   project: string;
   runId: string;
@@ -1186,7 +1096,6 @@ async function threeGroupProject(): Promise<{
   };
 }
 
-/** Writes `chunks/<slug>/CHUNK.md` with plain prose citing every `rulebook/<name>` in `citedNames`. */
 async function writeChunkCiting(project: string, slug: string, citedNames: string[]): Promise<void> {
   const chunkDir = join(project, DESIGN_DIR, 'chunks', slug);
   await fs.mkdir(chunkDir, { recursive: true });
@@ -1194,11 +1103,6 @@ async function writeChunkCiting(project: string, slug: string, citedNames: strin
   await fs.writeFile(join(chunkDir, 'CHUNK.md'), `# ${slug}\n\n${citations}\n`);
 }
 
-/**
- * Writes `chunks/<slug>/CHUNK.md` with a top-level citation line (for the main
- * `resolveCitedSlices` pass) AND a real `## Interpretation` section body (decision 19's
- * claim-level anchors) — for tests that need per-citation attribution, not just slice-level.
- */
 async function writeChunkCitingWithInterpretation(
   project: string,
   slug: string,
@@ -1249,8 +1153,6 @@ describe('verifyClassifyStatusCommand — pending pairs, summary counts, resume-
     });
 
     const result = await verifyClassifyStatusCommand({ project, runId, json: true });
-    // 2 cosmetic out of 3 classified paired-rule-bearing pairs = 66.7%. The presentation-only
-    // group (pages-4-4) was never classified nor counted here.
     expect(result.summary.cosmeticPct).toBeCloseTo(66.7, 1);
     expect(result.summary.contradictory).toBe(1);
   });
@@ -1301,7 +1203,6 @@ describe('a staged slice edited after its pair was classified (#837)', () => {
     expect(pairs.pairs.flatMap((p) => p.stagedUnits)).not.toContain('ua2');
     const ua2Warning = pairs.warnings.find((w) => w.includes('"ua2"') && w.includes('sha256'));
     expect(ua2Warning).toBeDefined();
-    // ua2 was recorded without a range, so there is no range to reset.
     expect(ua2Warning).not.toContain('--reset-range');
     expect(ua2Warning).not.toContain('NOT recorded');
     expect(ua2Warning).toContain('cannot be recorded again in this run');
@@ -1430,8 +1331,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
   it('chunk-1b: a chunk citing several pairs rolls up to MAX severity — contradictory > sharper > cosmetic, unclassified beats cosmetic', async () => {
     const { project, runId, pairIdA, pairIdB, pairIdC } = await threeGroupProject();
 
-    // Escalating case: sharper, then adding contradictory — both cited by the SAME chunk from the
-    // start, so the roll-up is re-measured as more of what it cites gets classified.
     await writeChunkCiting(project, 'escalate', ['a.md', 'b.md', 'c.md']);
 
     await verifyClassifyRecordCommand({ project, runId, pairId: pairIdA, label: 'cosmetic', json: true });
@@ -1448,7 +1347,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
     const escalateAfterSharper = afterSharper.chunkVerdicts.find((c) => c.slug === 'escalate')!;
     expect(escalateAfterSharper.ruleDelta).toBe('sharper');
     expect(escalateAfterSharper.stale).toBe(true);
-    // C is still pending: it counts as unclassified (#830), outranked here by sharper.
     expect(new Set(escalateAfterSharper.pairIds)).toEqual(new Set([pairIdA, pairIdB, pairIdC]));
 
     await verifyClassifyRecordCommand({
@@ -1467,8 +1365,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
     expect(escalateAfterContradictory.ruleDelta).toBe('contradictory');
     expect(new Set(escalateAfterContradictory.pairIds)).toEqual(new Set([pairIdA, pairIdB, pairIdC]));
 
-    // Independent mix: cosmetic + unclassified — decision 8: unclassified always beats cosmetic,
-    // since a malformed/blind verdict can never be reported clean.
     const rulebookDir = join(project, DESIGN_DIR, 'rulebook');
     await fs.writeFile(join(rulebookDir, 'g.md'), 'p.7, G:\n"Rule G live text."\n');
     const stagingDirAbs = join(
@@ -1479,7 +1375,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
     await verifyRunRecordCommand({ project, runId, unit: 'ug', slice: 'ug.md', json: true });
     const pairsAfterG = await verifyClassifyPairsCommand({ project, runId, json: true });
     const pairIdG = pairsAfterG.pairs.find((p) => p.liveSlices.includes('rulebook/g.md'))!.pairId;
-    // No --label at all — normalizes to unclassified (decision 8), never guessed as cosmetic.
     await verifyClassifyRecordCommand({ project, runId, pairId: pairIdG, json: true });
 
     await writeChunkCiting(project, 'mixed', ['a.md', 'g.md']);
@@ -1543,8 +1438,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
         expect(after.get(path)).toBe(hash);
       }
     }
-    // The ledger IS expected to change (that's the record write); assert no CHUNK.md/SKETCH.md
-    // file appeared that did not exist before, either.
     for (const path of after.keys()) {
       if (path.includes('CHUNK.md') || path.includes('SKETCH.md')) {
         expect(before.has(path)).toBe(true);
@@ -1595,8 +1488,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
     expect(chunkY.stale).toBe(false);
     expect(chunkY.ruleDelta).toBe('cosmetic');
     expect(chunkY.pairIds).not.toContain(pairId);
-    // Case (a) narrowing is proven correct, not just "not over-broadened" — no unattributable
-    // warning fires here, since the quote DID land on a live slice in the pair (just not chunk-y's).
     expect(result.warnings.some((w) => w.includes('unattributable') || w.includes('does not match verbatim'))).toBe(
       false,
     );
@@ -1621,9 +1512,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
     const pairsResult = await verifyClassifyPairsCommand({ project, runId, json: true });
     const pairId = pairsResult.pairs[0].pairId;
 
-    // A paraphrased "quote" that matches neither x.md nor y.md verbatim — the subagent summarized
-    // instead of quoting, which the code cannot tell apart from a genuinely blind attribution
-    // without checking the whole pair first.
     await verifyClassifyRecordCommand({
       project,
       runId,
@@ -1640,7 +1528,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
     const result = await verifyClassifyStatusCommand({ project, runId, json: true });
     const chunkX = result.chunkVerdicts.find((c) => c.slug === 'chunk-x')!;
     const chunkY = result.chunkVerdicts.find((c) => c.slug === 'chunk-y')!;
-    // Unattributable — broadened conservatively, NOT silently absorbed. Both citing chunks go stale.
     expect(chunkX.stale).toBe(true);
     expect(chunkX.ruleDelta).toBe('sharper');
     expect(chunkY.stale).toBe(true);
@@ -1671,9 +1558,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
     const pairsResult = await verifyClassifyPairsCommand({ project, runId, json: true });
     const pairId = pairsResult.pairs[0].pairId;
 
-    // Quote matches x.md verbatim — under normal narrowing chunk-y (citing only y.md) would NOT be
-    // affected (case a). Simulate y.md becoming unreadable at the moment computeChunkVerdicts
-    // re-reads it: it must never be silently treated as "read fine, matched nothing".
     await verifyClassifyRecordCommand({
       project,
       runId,
@@ -1695,9 +1579,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
         const [target] = args;
         if (target === yPath) {
           yReadCount += 1;
-          // Let the FIRST read (computeRunPairs building the pair/page-span set) succeed so
-          // pairing itself is unaffected; fail every subsequent read (computeChunkVerdicts'
-          // independent re-read) to simulate the slice going unreadable in between.
           if (yReadCount === 1) return originalReadFile(...args);
           throw new Error(`EACCES: permission denied, open '${yPath}' (simulated)`);
         }
@@ -1719,9 +1600,6 @@ describe('per-chunk verdict roll-up (VERIFY-01) — decision 18: line-level attr
 });
 
 describe('decision-19 — claim-level citation anchors (parseClaimCitationAnchors)', () => {
-  // Transcribed verbatim 2026-07-30 from the REAL
-  // ~/BoardSmithGames/one-two-punch/chunks/second-action-resolution/CHUNK.md `## Interpretation`
-  // section (claims 1-4 plus the file's own carried-citations guidance comment) — never invented.
   const SECOND_ACTION_RESOLUTION_INTERPRETATION = `<!-- Numbered list of factual claims this chunk's design rests on, each with a citation into
      the rulebook (via INDEX.md) or RULINGS.md. Every agent that reads a rulebook slice
      (investigate, redteam, audit) also reads RULINGS.md — the rulebook plus RULINGS.md together
@@ -2075,9 +1953,6 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
   });
 
   it('decision-19-guard-2: the pair-level blindness checks (unattributable quote, unreadable slice) still broaden to stale and still warn even with claim-level anchors present and non-overlapping — they outrank the ladder', async () => {
-    // Unattributable quote shape (174-04 corrective-a), with a chunk carrying an Interpretation
-    // section whose claim anchors do NOT overlap — rung 1 would say "not attributed" if the ladder
-    // ran, but it must never run here: the pair-level check fires first.
     const projectA = join(dir, `decision19-guard2a-${Math.random().toString(36).slice(2)}`);
     const rulebookDirA = join(projectA, DESIGN_DIR, 'rulebook');
     await fs.mkdir(rulebookDirA, { recursive: true });
@@ -2097,7 +1972,6 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
       runId: runIdA,
       pairId: pairIdA,
       label: 'sharper',
-      // Paraphrased — matches neither x.md nor y.md verbatim (case (b), unattributable).
       quotedPass1: 'The rule about X was tightened somewhat.',
       quotedPass2: 'X changed text.',
       json: true,
@@ -2114,10 +1988,8 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
     expect(
       resultA.warnings.some((w) => w.includes('[unattributable-quote]') && w.includes(pairIdA)),
     ).toBe(true);
-    // The ladder never ran for this pair on this chunk — no attribution entry was pushed at all.
     expect(chunkX.attributions.filter((att) => att.pairId === pairIdA)).toHaveLength(0);
 
-    // Unreadable-slice shape (174-04 corrective-b).
     const projectB = join(dir, `decision19-guard2b-${Math.random().toString(36).slice(2)}`);
     const rulebookDirB = join(projectB, DESIGN_DIR, 'rulebook');
     await fs.mkdir(rulebookDirB, { recursive: true });
@@ -2176,7 +2048,7 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
 
   it('decision-19-attrib-1: chunkVerdicts[].attributions[] carries one entry per (pairId, cited live slice) evaluated, each with a rung, attributed, and a non-empty reason', async () => {
     const { project, runId, pairId } = await onePairTwoSliceProject();
-    await writeChunkCiting(project, 'chunk-a', ['x.md']); // no Interpretation section — fallback rung
+    await writeChunkCiting(project, 'chunk-a', ['x.md']);
     const result = await verifyClassifyStatusCommand({ project, runId, json: true });
     const a = result.chunkVerdicts.find((c) => c.slug === 'chunk-a')!;
     expect(a.attributions.length).toBeGreaterThan(0);
@@ -2190,10 +2062,7 @@ describe('decision-19 — wiring into computeChunkVerdicts: per-citation narrowi
 });
 
 describe('CLI registration — real entry point', () => {
-  // Registration is read from the command tree itself, in-process: a `--help` spawn per command
-  // proved the same thing at several seconds of Node and tsx start-up each, which a loaded machine
-  // stretched past any timeout (#340). cli-2 below is the one real spawn, and it covers the entry
-  // point's wiring.
+  // Registration is read in-process: a --help spawn per command took seconds each and timed out on a loaded machine (#340).
   it('cli-1: all three commands are registered and name their documented options', () => {
     const program = createProgram();
     const help = (name: string): string => {

@@ -1,11 +1,3 @@
-/**
- * #747: A RESIDENT WORLD LETS GO OF ITS COLDEST ROOMS AFTER EACH CHECKPOINT.
- *
- * Every partition anyone touched used to stay loaded until "wake", so each view
- * push in a long `boardsmith dev` or `TestWorld` session serialized everything
- * ever touched. The platform evicts the least recently used clean partitions
- * past `maxResidentPartitions` after every checkpoint; this host now does too.
- */
 import { describe, expect, it } from 'vitest';
 
 import { planEviction, worldBudgets } from './index.js';
@@ -65,8 +57,6 @@ describe('ResidentWorld eviction (#747)', () => {
     await take(1, 'post');
     expect(resident()).toEqual(['commons', 'vault:3']);
 
-    // vault:1 was evicted after its stash landed; the stash survived and the
-    // room comes back for a view and for the next command.
     const views = await world.run(() => world.viewsFor([worldSeatPlayer(1)]));
     expect(JSON.stringify(views.seatFor(worldSeatPlayer(1)).view)).toContain('"tally":"*"');
     await take(1, 'stash');

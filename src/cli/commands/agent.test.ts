@@ -4,12 +4,6 @@ import { join } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { agentCommand } from './agent.js';
 
-/**
- * `boardsmith agent <role>` (#454): the agent type the bs- skills dispatch a role as, and the role a
- * failed step climbs to. HOME is a temp tree, so the check for an installed bs- agent never reads
- * the real ~/.claude.
- */
-
 let project: string;
 let home: string;
 let realHome: string | undefined;

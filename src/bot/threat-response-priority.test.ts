@@ -3,12 +3,10 @@ import { Game, Player, Action, actionStep, type GameOptions } from '../engine/in
 import { MCTSBot } from './mcts-bot.js';
 import type { BotStrategy } from './types.js';
 
-/** Every pick the search copies made, in order. */
 let made: string[] = [];
 
 const options = ['o0', 'o1', 'o2', 'o3', 'o4'];
 
-/** One pick from five options, and the game is over. */
 class PickGame extends Game<PickGame, Player> {
   constructor(gameOptions: GameOptions) {
     super(gameOptions);
@@ -23,7 +21,6 @@ class PickGame extends Game<PickGame, Player> {
   }
 }
 
-/** One cell from a 2x2 grid, and the game is over. */
 class CellGame extends Game<CellGame, Player> {
   constructor(gameOptions: GameOptions) {
     super(gameOptions);

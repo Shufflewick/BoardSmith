@@ -1,12 +1,3 @@
-/**
- * A two-seat game that declares its end and its winner ONLY by overriding
- * `Game.isFinished()` and `Game.getWinners()` (#503). It never calls
- * `finish()`, so nothing but those overrides says who won.
- *
- * Seat 1 moves once, picking `win` or one of `b1`..`b3`. `win` makes seat 1
- * the winner; any other pick makes seat 2 the winner. Either way the game is
- * over after that one move.
- */
 import {
   Game,
   Player,
@@ -50,14 +41,12 @@ class DeclaredResultGame extends Game<DeclaredResultGame, Player> {
   }
 }
 
-/** A fresh game waiting on seat 1's only move. */
 export function newDeclaredResultGame(): DeclaredResultGame {
   const game = new DeclaredResultGame({ playerCount: 2, seed: 'declared-result' });
   game.startFlow();
   return game;
 }
 
-/** A bot for seat 1, synchronous and bounded by iterations alone so a seed reproduces. */
 export function declaredResultBot(game: DeclaredResultGame, seed: string, config: Partial<BotConfig> = {}) {
   return new MCTSBot(
     game,

@@ -1,31 +1,8 @@
 #!/usr/bin/env node
-/**
- * FOLLOW ACTIVE SEAT NEVER SHOWS A BOARD ONE SEAT OVER ANOTHER SEAT'S VIEW (#1135).
- *
- * Follow active seat moves the page to the next seat with two host messages,
- * `init` and then that seat's `game_state`. The shell applied the seat on
- * `init`, so the board rendered once as the new seat over the old seat's view.
- * A board that read its own seat's private data there threw, Vue's patch of the
- * shell broke, and the Action Panel stayed drawn mid-submission ("Finishing
- * your last move") until a page reload. `GameShell.follow-seat.test.ts` proves
- * the order in jsdom; this proves it through the real dev host, socket and
- * iframe, where the two messages are separate tasks with a render between them.
- *
- * Served from `boardsmith init`'s table sample, whose hands are visible only to
- * their owner, with its board replaced by one that records, on every render,
- * whether the seat it was handed can see its own cards. The page follows the
- * active seat and plays through the Action Panel, so the seat changes after
- * every move.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/follow-seat-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assert, check, runBrowserRegression, summarise } from './browser-harness.mjs';
 
-/** Records each render's seat and whether that seat's own hand shows its cards. */
 const RECORDING_BOARD = `<script setup lang="ts">
 import type { TableBoardProps } from 'boardsmith/ui';
 
@@ -61,7 +38,6 @@ import RecordingBoard from './components/RecordingBoard.vue';
 export default defineGameUIs({ Recording: defaultUI(RecordingBoard) });
 `;
 
-/** Play whatever the Action Panel offers, `moves` times; clicks go through the DOM because driving is not under test. */
 function play(frame, moves) {
   return frame.locator('body').evaluate(async (body, count) => {
     const doc = body.ownerDocument;

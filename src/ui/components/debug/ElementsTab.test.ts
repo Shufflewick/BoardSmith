@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE ELEMENTS TAB (#157).
- *
- * Moved here whole from `DebugPanel.characterization.test.ts` when the tab became
- * its own component: the concern moved, so its tests moved with it, and they
- * mount the ~150 lines they are about rather than the whole panel.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';

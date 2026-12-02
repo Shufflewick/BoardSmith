@@ -1,8 +1,3 @@
-/**
- * `confirm: true` asks a fixed-count multiSelect to wait for Done (#1789). On
- * any other count Done is drawn anyway, so it would do nothing: it is refused,
- * naming the pick, rather than silently ignored.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, type GameOptions } from '../index.js';
 import type { MultiSelectConfig } from '../action/types.js';

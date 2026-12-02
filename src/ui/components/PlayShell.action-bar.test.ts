@@ -1,44 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE PLAYER MAY PUT THE ACTION BAR AWAY (#230).
- *
- * The sidebar already collapses to a rail, and the ask is for the same gesture on
- * the bar: a player who wants nothing but the game's own board should be able to
- * push the bar down and get the screen back. So this is deliberately the LEFT
- * PANEL'S IDIOM, applied to the other edge -- one chevron on the surface's
- * board-facing edge, `aria-expanded` on it, the state held by the adapter and
- * relayed with `v-model`, and a collapsed state that keeps an anchor rather than
- * vanishing.
- *
- * ## The half that is not the sidebar's
- *
- * Nothing is ever ASKED of the player through the sidebar, so a collapsed rail
- * cannot strand anybody. The bar is where a question lands, and a bar that
- * stayed down while the game waited on an answer would be actively harmful --
- * the player would be looking at a hidden panel with a live prompt and a live
- * Cancel in it.
- *
- * The rule, therefore:
- *
- *   1. Minimizing is a VIEW PREFERENCE. It never changes what actions exist,
- *      what the controller holds, or what the board offers (CLAUDE.md: the panel
- *      and the custom UI are two representations of ONE state).
- *   2. The bar OPENS ITSELF whenever an action starts, because that is the
- *      moment the bar owns the answer. The preference is remembered, not
- *      discarded, so the bar goes back down when the action resolves.
- *   3. The toggle stays live the whole time: a player may push the bar down
- *      again mid-action, and the NEXT action start brings it back. There is no
- *      state in which the control is dead and no state in which the bar is
- *      stuck down while the game needs something.
- *   4. Collapsed is a thin line, not nothing (#1439). It keeps the controls menu
- *      (in the hosted shell that is the player's ONLY control surface) and the
- *      toggle, with an attention mark on it when it is this seat's move, which
- *      is then the hint that the game is waiting.
- *
- * These assertions drive the REAL `PlayShell` over a REAL `useActionController`,
- * because rule 2 is a controller transition and a stubbed controller never makes
- * one.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { h, nextTick, ref, type Ref } from 'vue';
@@ -55,16 +15,13 @@ class PanelResizeObserver {
 }
 beforeEach(() => vi.stubGlobal('ResizeObserver', PanelResizeObserver));
 
-/** Mounted shells, torn down between tests because the focus ones live in the
- *  real document and a leftover shell there would answer the next test's
- *  `document.activeElement`. */
+// Torn down between tests: focus tests live in the real document, where a leftover shell answers activeElement.
 const mounted: VueWrapper[] = [];
 afterEach(() => {
   while (mounted.length) mounted.pop()!.unmount();
   vi.unstubAllGlobals();
 });
 
-/** One choice pick, so `start()` leaves the action open and awaiting an answer. */
 const MOVE: EnrichedActionMetadata = {
   name: 'move',
   prompt: 'Walk one sector',
@@ -81,7 +38,6 @@ const MOVE: EnrichedActionMetadata = {
   ],
 };
 
-/** A second one, to prove the bar re-opens for the NEXT question and not just once. */
 const REST: EnrichedActionMetadata = {
   name: 'rest',
   prompt: 'Rest here',
@@ -111,13 +67,10 @@ async function flush(n = 8): Promise<void> {
 interface Mounted {
   wrapper: VueWrapper;
   controller: UseActionControllerReturn;
-  /** What the backend enumerated for this seat, as the controller reads it. */
   enumerated: Ref<string[]>;
-  /** The preference as the adapter would hold it, re-fed on every emit. */
   minimized: () => boolean;
 }
 
-/** `attach` puts the shell in the real document, which focus needs to move. */
 function mountDock(props: Record<string, unknown> = {}, attach = false): Mounted {
   const enumerated = ref([...ACTIONS]);
   const controller = useActionController({
@@ -137,8 +90,6 @@ function mountDock(props: Record<string, unknown> = {}, attach = false): Mounted
       actionMetadata: METADATA,
       panelToken: { name: 'Ivy', seat: 0 },
       actionBarMinimized: false,
-      // The adapter owns the preference; relay every emit straight back, exactly
-      // as `v-model:action-bar-minimized` does.
       'onUpdate:actionBarMinimized': (value: boolean) => wrapper.setProps({ actionBarMinimized: value }),
       ...props,
     },
@@ -161,7 +112,6 @@ function mountDock(props: Record<string, unknown> = {}, attach = false): Mounted
 const toggle = (wrapper: VueWrapper) => wrapper.get('[data-testid="bs-actionbar-toggle"]');
 const collapsed = (wrapper: VueWrapper) =>
   wrapper.get('[data-testid="bs-actionbar"]').classes().includes('collapsed');
-/** Every action the panel is offering to start, in the order it offers them. */
 const offered = (wrapper: VueWrapper) =>
   wrapper.findAll('[data-bs-action]').map((button) => button.attributes('data-bs-action'));
 
@@ -200,8 +150,6 @@ describe('the bar carries the sidebar rail\'s own gesture', () => {
   it('keeps the controls menu and nothing else on the thin line (#1439)', async () => {
     const { wrapper } = mountDock({ actionBarMinimized: true, prompt: 'Walk one sector' });
     await flush();
-    // In the hosted shell the controls menu is the player's ONLY control surface, so
-    // minimizing the bar must never take it away.
     expect(wrapper.find('.my-controls').exists()).toBe(true);
     expect(wrapper.find('[data-testid="bs-actionbar"] .turn-token').exists()).toBe(false);
     expect(wrapper.get('[data-testid="bs-actionbar"]').text()).not.toContain('Walk one sector');
@@ -226,11 +174,6 @@ describe('the bar carries the sidebar rail\'s own gesture', () => {
 });
 
 describe('a minimized bar never strands the player', () => {
-  /**
-   * A minimized bar with `move` open: the state every assertion below starts
-   * from. It ASSERTS the opening, because a helper that quietly left the bar
-   * down would make the rest of these vacuous.
-   */
   async function asked(): Promise<Mounted> {
     const shell = mountDock({ actionBarMinimized: true });
     await flush();
@@ -244,7 +187,6 @@ describe('a minimized bar never strands the player', () => {
   it('opens itself when an action starts, without forgetting the preference', async () => {
     const { wrapper, minimized } = await asked();
     expect(wrapper.find('[data-testid="bs-action-panel"]').exists()).toBe(true);
-    // The player's own choice survives the interruption.
     expect(minimized()).toBe(true);
   });
 
@@ -255,7 +197,6 @@ describe('a minimized bar never strands the player', () => {
     expect(collapsed(wrapper)).toBe(true);
   });
 
-  /** The player pushing the bar down again with a question still open. */
   async function pushDownAgain(wrapper: VueWrapper): Promise<void> {
     await toggle(wrapper).trigger('click');
     await flush();
@@ -265,8 +206,6 @@ describe('a minimized bar never strands the player', () => {
   it('keeps the toggle live mid-action, so the control is never dead', async () => {
     const { wrapper, controller } = await asked();
     await pushDownAgain(wrapper);
-    // Still mid-action: the bar went down because the player said so, not
-    // because the question went away.
     expect(controller.currentAction.value).toBe('move');
   });
 
@@ -285,9 +224,7 @@ describe('a minimized bar never strands the player', () => {
     const { wrapper, controller } = await asked();
     await pushDownAgain(wrapper);
 
-    // A reply that lands after the new state: the finished `move` clears and the
-    // auto-start opens `move` again before Vue flushes, so the name never
-    // changes between two runs of a watcher.
+    // The finished move clears and restarts before Vue flushes, so the watcher never sees the name change.
     controller.cancel();
     await controller.start('move');
     await flush();
@@ -354,8 +291,6 @@ describe('the keyboard keeps its place', () => {
     expect(el.tagName).toBe('BUTTON');
     expect(el.type).toBe('button');
     expect(el.hasAttribute('tabindex')).toBe(false);
-    // It names the region it operates, so a screen reader reading the toggle is
-    // told what collapsed.
     expect(el.getAttribute('aria-controls')).toBe('bs-actionbar');
     expect(wrapper.get('[data-testid="bs-actionbar"]').attributes('id')).toBe('bs-actionbar');
   });
@@ -366,8 +301,6 @@ describe('the keyboard keeps its place', () => {
     await controller.start('move');
     await flush();
 
-    // A keyboard player is inside the panel when the action resolves, and the
-    // control they are on is about to be removed from the document.
     const inside = wrapper.get('[data-testid="bs-action-panel"] button').element as HTMLElement;
     inside.focus();
     expect(document.activeElement).toBe(inside);
@@ -381,8 +314,6 @@ describe('the keyboard keeps its place', () => {
   it('leaves focus where it is when the bar opens itself', async () => {
     const { wrapper, controller } = mountDock({ actionBarMinimized: true }, true);
     await flush();
-    // An action is usually started FROM the board; taking the keyboard off the
-    // board at that moment would be worse than leaving it there.
     const board = wrapper.get('.my-board').element as HTMLElement;
     board.tabIndex = -1;
     board.focus();
@@ -425,7 +356,6 @@ describe('minimizing is a view preference and nothing more', () => {
     expect(enumerated.value).toEqual(ACTIONS);
     expect(controller.currentAction.value).toBeNull();
 
-    // And the panel comes back offering exactly what it offered before.
     await toggle(wrapper).trigger('click');
     await flush();
     expect(offered(wrapper)).toEqual(before);

@@ -1,18 +1,10 @@
-/**
- * A table-game project for the `boardsmith simulate` variant and worker tests (#556): the
- * {@link ScoreGame} fixture with its metrics, the `target` (designer-only, #687), `limit` and
- * `breakInProduction` game options declared in its boardsmith.json (#701), its amounts read from `src/rules/data/amounts.csv` (1, 2 and 3) through `?raw`, a
- * `biggest` greedy policy and a `steady` class policy. `data/one.csv` and `data/three.csv` are
- * replacements for the amounts file, and `src/rules/data/unused.csv` is a data file the rules
- * never import.
- */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// The tests that use this run the fixture by its path; this links them to it, loading nothing (#1415).
+// The tests that use this run the fixture by path; this links them to it, loading nothing (#1415).
 import.meta.glob('./simulate.fixture.ts');
 
 export function scoreProject(): string {
@@ -42,7 +34,7 @@ export function scoreProject(): string {
     'src/sim/index.ts': [
       `import { greedy } from ${JSON.stringify(resolve(here, '../../sim/index.ts'))};`,
       `import { random } from ${JSON.stringify(resolve(here, '../../sim/index.ts'))};`,
-      // A class policy, which only works when it is called as a method of itself.
+      // A class policy, which works only when it is called as a method of itself.
       `class Steady { name = 'steady'; inner = random(); choose(turn) { return this.inner.choose(turn); } }`,
       `export const policies = { biggest: greedy((_game, move) => Number(move.args.amount)), steady: new Steady() };`,
     ].join('\n'),

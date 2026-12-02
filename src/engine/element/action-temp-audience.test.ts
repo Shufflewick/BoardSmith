@@ -1,11 +1,3 @@
-/**
- * #716: a seat's `actionTempState` values must not reach any other seat's view.
- *
- * They live in `game.settings`, which rides on the game root and so passed the
- * per-seat redaction unchanged: seat 2 and the spectator received seat 1's
- * temporary picks. These tests assert absence from the payload each audience
- * actually receives, through both projection paths.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Space, actionTempState, type ElementJSON } from '../index.js';
 

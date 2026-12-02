@@ -4,13 +4,7 @@ import { createPlayerView } from '../utils/snapshot.js';
 import { simulateRandomGames } from '../../testing/random-simulation.js';
 import { PlayThenAcknowledgeGame } from '../../session/testing/fixtures/play-then-acknowledge-fixture.js';
 
-/**
- * #321: once a simultaneous step is awaiting, the flow state must not carry
- * the previous action step's `currentPlayer` / `availableActions`. The
- * fixture is cribbage's play-then-score hand reduced to its bones.
- */
-// One element id key, so a game restored from another's flow state holds the
-// same element ids the state names.
+// One element id key, so a game restored from another's flow state holds the same element ids.
 const options = { playerCount: 2, seed: 'x', elementIdKey: '0000000000000321' };
 
 function atScoring(): PlayThenAcknowledgeGame {
@@ -68,9 +62,6 @@ describe('#321: a simultaneous step entered after an action step', () => {
   });
 
   it('a stored state that carries the leftover fields does not bring them back on restore', () => {
-    // Snapshots written before #321 hold the stale pair. Restoring one must
-    // not republish it: what the state reports is decided by the step that is
-    // awaiting, not by whatever the stored object happened to carry.
     const captured = { ...atScoring().getFlowState()!, currentPlayer: 2, availableActions: ['playCard'] };
 
     const restored = new PlayThenAcknowledgeGame(options);
@@ -87,17 +78,14 @@ describe('#321: a simultaneous step entered after an action step', () => {
     game.continueFlow('acknowledgeScore', {}, 1);
     const state = game.getFlowState()!;
 
-    // seat-activity: the one canonical answer the session host, turn boundary and UI read.
     expect(dueSeats(state)).toEqual([2]);
     expect(availableActionsForSeat(state, 1)).toEqual([]);
     expect(availableActionsForSeat(state, 2)).toEqual(['acknowledgeScore']);
 
-    // The host-embedded player view.
     const seat1View = createPlayerView(game, 1);
     expect(seat1View.flowState?.isMyTurn).toBe(false);
     expect(seat1View.flowState?.availableActions).toEqual([]);
 
-    // The debug description names the step's seats, not the last action step's seat.
     const debug = game.getFlowDebugInfo();
     expect(debug.awaiting).toEqual({ currentPlayer: undefined, awaitingPlayers: [1, 2] });
     expect(debug.describe()).toMatch(/, waiting on seats 1, 2$/);

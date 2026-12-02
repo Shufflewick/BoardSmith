@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #392: THE PANEL ASKS AN OPTIONAL PICK WHERE THE ACTION DECLARES IT.
- *
- * sotf's `sendMail` asks `to`, then an optional `recipient` narrowed by `to`,
- * then `message`. The panel used to ask `message` second and leave "Who
- * exactly?" to the end, where it read as an afterthought and got skipped. The
- * controller test (`useActionController.pick-order.test.ts`) holds the order;
- * this holds that the panel shows it, with the pick's own Skip label in place.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
@@ -98,14 +89,6 @@ describe('the Action Panel asks an optional pick in declared order (#392)', () =
   });
 });
 
-/**
- * AN OPTIONAL PICK OFFERS SKIP WHATEVER SHAPE IT TAKES.
- *
- * Driving #392 in a browser found that the panel drew no Skip for an optional
- * pick that `dependsOn` an earlier one, nor for an optional multi-select: those
- * templates never had one, so a player could not skip the pick at all. Every
- * optional pick now offers its Skip label beside its choices.
- */
 describe('an optional pick offers Skip in every shape (#392)', () => {
   async function panelAt(action: EnrichedActionMetadata) {
     const controller = useActionController({
@@ -115,7 +98,6 @@ describe('an optional pick offers Skip in every shape (#392)', () => {
       isMyTurn: ref(true),
       autoFill: false,
       autoExecute: false,
-      // Answers each pick with what its metadata carries, as a server would.
       fetchPickChoices: vi.fn(async (_a: string, pick: string): Promise<PickChoicesResult> => {
         const { choices, validElements, multiSelect } = action.selections.find((s) => s.name === pick)!;
         return { success: true, choices, validElements, multiSelect: typeof multiSelect === 'object' ? multiSelect : undefined };

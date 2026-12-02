@@ -2,31 +2,13 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, Player, Card, Space, type GameOptions, type ElementJSON } from '../index.js';
 import { RedactedAttributeError } from '../errors.js';
 
-/** One id key for every game here: a restore must be built with the key its state was minted under (#447). */
+// A restore must be built with the id key its state was minted under (#447).
 const ID_KEY = '0000000000000001';
-
-// #147: a HIDDEN ELEMENT must not restore with its class-field defaults.
-//
-// #19 closed the attribute case (`static visibleAttributes`): an attribute a
-// seat was not told restores as an accessor that throws. The ELEMENT case was
-// left open. `toJSONForPlayer` replaces an element the seat cannot see with a
-// placeholder carrying `__hidden: true` and nothing but safe layout keys — no
-// rank, no suit, no name. `GameElement.fromJSON` then constructs a fresh
-// instance and assigns only the keys the JSON carries, so every withheld
-// attribute came back as whatever the class field was initialized to. In real
-// go-fish that reads as `rank undefined, suit undefined, redactedAttributes []`:
-// ordinary known keys, indistinguishable from a card whose rank nobody set.
-//
-// The distinction has to survive AT THE ATTRIBUTE LEVEL, not by exempting the
-// element: a placeholder still carries facts the seat genuinely holds (its
-// `$type`, its `__hidden` state, its position in a visible parent), and those
-// must stay known and unforgeable.
 
 class PlayingCard extends Card<TestGame> {
   static override visibleAttributes = ['rank'];
   rank!: string;
   suit!: string;
-  /** A real value in the authoritative game: `0` is a legal wager. */
   wager = 0;
 }
 
@@ -55,8 +37,6 @@ class TestGame extends Game<TestGame, Player> {
       this.hands.push(hand);
     }
 
-    // A single, individually hidden element in an otherwise visible parent —
-    // the other placeholder path (`showOnlyTo`), which keeps its real id.
     this.table = this.create(Table, 'table');
     this.faceDown = this.table.create(PlayingCard, 'faceDown', {
       rank: 'K',
@@ -67,14 +47,12 @@ class TestGame extends Game<TestGame, Player> {
   }
 }
 
-/** Restore a fresh game from seat `seat`'s redacted view of `game`. */
 function restoreForSeat(game: TestGame, seat: number | null): TestGame {
   const restored = new TestGame({ playerCount: 2, elementIdKey: ID_KEY });
   restored.loadSerializedState(game.toJSONForPlayer(seat));
   return restored;
 }
 
-/** The one card inside seat `seat`'s hand, as restored. */
 function handCard(game: TestGame, seat: number): PlayingCard {
   const hand = game.first(Hand, `hand-${seat}`)!;
   return hand.first(PlayingCard)!;
@@ -132,11 +110,8 @@ describe('#147: a hidden element restores as unknown, not as its class defaults'
   it('keeps what the placeholder genuinely carries known and unredacted', () => {
     const opponentCard = handCard(restoreForSeat(game, 1), 2);
 
-    // `__hidden` rode on the wire, so this copy really does know it — and it is
-    // what tells a sampler the element is a placeholder in the first place.
     expect((opponentCard as unknown as Record<string, unknown>).__hidden).toBe(true);
     expect(opponentCard.isAttributeRedacted('__hidden')).toBe(false);
-    // Structure is never withheld: taking the tree apart withholds no secret.
     expect(opponentCard.parent?.name).toBe('hand-2');
     expect(opponentCard.isAttributeRedacted('$type')).toBe(false);
   });
@@ -147,7 +122,6 @@ describe('#147: a hidden element restores as unknown, not as its class defaults'
     expect(own.wager).toBe(3);
     expect(own.redactedAttributes).toEqual([]);
 
-    // The authoritative game itself is never redacted.
     expect(handCard(game, 2).rank).toBe('R2');
     expect(handCard(game, 2).isAttributeRedacted('rank')).toBe(false);
   });
@@ -185,12 +159,10 @@ describe('#147: a hidden element restores as unknown, not as its class defaults'
     expect(card.rank).toBe('Q');
     expect(card.isAttributeRedacted('rank')).toBe(false);
     expect(card.redactedAttributes).not.toContain('rank');
-    // A supplied value is an ordinary attribute again: it serializes.
     expect(findById(restored.toJSON(), card.id)!.attributes.rank).toBe('Q');
   });
 });
 
-/** A card whose own attributes share their names with a player's identity fields (#1433). */
 class TintedCard extends Card<TintedGame> {
   static override visibleAttributes: string[] = [];
   color = 'red';

@@ -1,12 +1,3 @@
-/**
- * `boardsmith dev --game-option` REACHES THE LOBBY (#541).
- *
- * The flag was applied to the game the host started, but the lobby showed the
- * option's declared default, because nothing told the page which value was
- * applied. This spawns the real CLI with the flag and reads the lobby a page
- * receives, so the whole road (flag, selection, host, lobby message, client)
- * is the one under test.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +6,7 @@ import { devProject, spawnDev } from './dev-project.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { createDevHostClient } from '../../client/dev-host-client.js';
 
-// The run bundles the project's rules and starts Vite. A hang guard, not a budget.
+// The run bundles the rules and starts Vite. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
 
 describe('boardsmith dev --game-option (#541)', () => {

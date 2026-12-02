@@ -1,10 +1,3 @@
-/**
- * `createTestGame` starts a game with every option the project declares in
- * `boardsmith.json` (#701), so a game reads `options.x` without repeating its
- * default in code, and its tests play the game production plays. The project is
- * the nearest boardsmith.json at or above the directory vitest runs in; outside
- * any game project and outside BoardSmith's own checkout, that is an error.
- */
 import { afterEach, describe, it, expect } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,7 +21,6 @@ class OptionsGame extends Game<OptionsGame, Player> {
 const home = process.cwd();
 afterEach(() => process.chdir(home));
 
-/** Runs the test from `under` inside a project whose boardsmith.json holds `config`. */
 function inProject(config: Record<string, unknown>, under = '.'): void {
   const dir = tempTree('bs-test-game-options-');
   writeFileSync(join(dir, 'boardsmith.json'), JSON.stringify({ name: 'options', backend: 'table', ...config }));
@@ -41,7 +33,6 @@ const gameOptions = [
   { id: 'lootScale', type: 'number', label: 'Loot scale', default: 1, designerOnly: true },
 ];
 
-/** A game palette whose fourth colour is not the engine default's fourth (#1552). */
 const colorPalette = [
   { id: 'red', hex: '#E74C3C', label: 'Red' },
   { id: 'blue', hex: '#3498DB', label: 'Blue' },

@@ -1,8 +1,3 @@
-/**
- * `createActionCheckpoint` — the per-action checkpoint carried inside the
- * authoritative snapshot, powering undo. It previously had existence-only
- * coverage (`typeof x === 'function'`).
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   Game,
@@ -106,13 +101,7 @@ describe('createActionCheckpoint', () => {
   it('records the message-log watermark rather than copying the log', () => {
     runner.performAction('add', 1, { value: 1 });
     const checkpoint = createActionCheckpoint(runner.game);
-    // The log's ABSOLUTE length — entries ever written (#25). The old form was
-    // `messages.length`, a prefix watermark over an array the engine assumed
-    // was append-only, so a game that pruned its log corrupted every earlier
-    // checkpoint's restore.
     expect(checkpoint.messageCount).toBe(runner.game.messageCount);
-    // The log itself is stored once at snapshot level; duplicating it per
-    // action is what the watermark exists to avoid.
     expect(checkpoint).not.toHaveProperty('messages');
   });
 
@@ -129,9 +118,6 @@ describe('createActionCheckpoint', () => {
     runner.performAction('add', 2, { value: 3 });
     runner.game.pruneMessages({ keepLast: 1 });
 
-    // The watermark still counts entries EVER WRITTEN, so it is unchanged by
-    // the prune; the eviction offset is what turns it back into a position.
-    // A current-length watermark would now name a line from after the boundary.
     expect(createActionCheckpoint(runner.game).messageCount!).toBeGreaterThan(watermark);
     expect(watermark - runner.game.messagesEvicted).toBeLessThanOrEqual(runner.game.messages.length);
   });
@@ -145,7 +131,6 @@ describe('createActionCheckpoint', () => {
   });
 
   it('carries no action history — that lives in the enclosing snapshot', () => {
-    // Keeping the history per action is exactly the cost this shape avoids.
     expect(createActionCheckpoint(runner.game)).not.toHaveProperty('actionHistory');
   });
 

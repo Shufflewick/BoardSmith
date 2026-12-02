@@ -1,8 +1,3 @@
-/**
- * #1796: undo puts the game back as it was before an action taken pick by
- * pick. The checkpoint undo restores is the state before the action's first
- * pick, not the state after it.
- */
 import { describe, expect, it } from 'vitest';
 
 import {

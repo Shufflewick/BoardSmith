@@ -1,19 +1,3 @@
-/**
- * Tests for dynamic (function-valued) multiSelect enumeration — bot-01 / D9.
- *
- * Pre-fix: `enumerate-moves.ts` treats ANY function-valued `multiSelect` as
- * "cannot be statically enumerated" and skips it (devWarn + skip-if-optional /
- * `[]`-if-required). For a required chooseElements selection this means the
- * action contributes ZERO moves, and MCTSBot.play() throws "No available
- * moves" even though the function would resolve to a perfectly enumerable
- * concrete config.
- *
- * Post-fix: enumeration resolves the function via the shared
- * `resolveMultiSelect` helper before deciding how to enumerate:
- *   - concrete `{min,max}` -> real combinations (generateCombinations)
- *   - `undefined`          -> single-select fallback (valid, not an error)
- *   - throws               -> propagates loudly (never silently skipped)
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -30,12 +14,7 @@ import {
 import { MCTSBot } from './mcts-bot.js';
 import { enumerateLegalMoves } from '../engine/utils/enumerate-moves.js';
 
-// ============================================================================
-// Test games — each registers a single `chooseElements` action over 3 pieces
-// (>=3 so C(3,2) yields multiple combos) whose `multiSelect` is function-valued.
-// Each game exposes only ONE action so bot.play()'s root moves
-// is driven entirely by that action's multiSelect resolution.
-// ============================================================================
+// Three pieces so C(3,2) gives several combos; one action so the root moves come from it alone.
 
 function makeFlow(): FlowDefinition {
   return {
@@ -48,7 +27,6 @@ function makeFlow(): FlowDefinition {
   };
 }
 
-/** multiSelect function resolves to a concrete { min: 2, max: 2 } config. */
 class ConcretePairGame extends Game<ConcretePairGame, Player> {
   board!: Space<ConcretePairGame>;
 
@@ -73,7 +51,6 @@ class ConcretePairGame extends Game<ConcretePairGame, Player> {
   }
 }
 
-/** multiSelect function resolves to a variable range { min: 1, max: 3 }. */
 class VariableRangeGame extends Game<VariableRangeGame, Player> {
   board!: Space<VariableRangeGame>;
 
@@ -98,11 +75,6 @@ class VariableRangeGame extends Game<VariableRangeGame, Player> {
   }
 }
 
-/**
- * multiSelect function returns undefined -> refused (#509). The value of a pick
- * that declares a count is an array in every state; the type forbids this, so
- * the fixture says so.
- */
 class UndefinedResolutionGame extends Game<UndefinedResolutionGame, Player> {
   board!: Space<UndefinedResolutionGame>;
 
@@ -128,7 +100,6 @@ class UndefinedResolutionGame extends Game<UndefinedResolutionGame, Player> {
   }
 }
 
-/** multiSelect function throws -> must fail loud, never silently skip. */
 class ThrowingResolutionGame extends Game<ThrowingResolutionGame, Player> {
   board!: Space<ThrowingResolutionGame>;
 
@@ -196,8 +167,6 @@ describe('dynamic (function-valued) multiSelect enumeration', () => {
   it('a function multiSelect returning undefined fails loud, naming the selection (#509)', () => {
     const game = startGame(UndefinedResolutionGame);
 
-    // It used to degrade to single-select, handing execute a bare element where
-    // the type promised an array.
     expect(() => enumerateLegalMoves(game, 1)).toThrow(
       'Selection "items": its multiSelect function returned undefined',
     );
@@ -211,8 +180,6 @@ describe('dynamic (function-valued) multiSelect enumeration', () => {
       seed: 'multiselect-throw-test',
     });
 
-    // The thrown error must propagate (fail loud) — not be swallowed into
-    // "No available moves" (the old silent-skip symptom).
     await expect(bot.play()).rejects.toThrow('cannot resolve here');
   });
 

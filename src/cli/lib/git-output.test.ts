@@ -1,8 +1,3 @@
-/**
- * Every CLI command runs git through `gitOutput` (#531). A second way to start git is how the CLI
- * ended up reading quoted paths in one command and raw paths in another, so this reads the CLI's
- * own source and refuses any other place that starts a git process.
- */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -11,16 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { gitNames, projectGitNames } from './git-output.js';
 
-// Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
+// Links the files this check reads, so vitest run --changed runs it when only one changes (#1504).
 import.meta.glob(['/src/cli/**/*.ts', '!**/*.test.ts']);
 
 const CLI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GIT_OUTPUT = join(CLI_DIR, 'lib', 'git-output.ts');
 
-/** A child-process call whose command is git, whichever of node's spawners it uses. */
 const SPAWNS_GIT = /\b(?:exec|execSync|execFile|execFileSync|spawn|spawnSync)\(\s*['"`]git\b/;
 
-/** Names git quotes in a newline-separated list even with `core.quotePath=false`. */
 const QUOTED = ['a"b.ts', 'c\\d.ts', 'e\tf.ts', 'g\nh.ts'];
 
 function cliSources(dir: string): string[] {
@@ -47,7 +40,6 @@ describe('gitOutput is the only way the CLI runs git (#531)', () => {
   });
 });
 
-/** A git call that prints a list of paths: one git quotes unless it is told `-z` (#1692). */
 const LISTS_NAMES = /'(?:--name-only|ls-files)'/;
 
 describe('gitNames reads the paths git lists whole (#1692)', () => {

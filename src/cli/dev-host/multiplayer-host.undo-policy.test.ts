@@ -1,15 +1,3 @@
-/**
- * #361: `boardsmith dev` ENFORCES A TABLE GAME'S UNDO AND CHECKPOINT POLICIES.
- *
- * The platform hands the bundle's whole `gameDefinition` to `executeOp`, so a
- * game's `undo` and `checkpoints` reach every runner it builds. The dev host
- * used to copy six named fields out of the definition and drop the rest, so a
- * game that fenced undo across random draws, or turned checkpoints off, could
- * undo freely under `boardsmith dev` and nowhere else.
- *
- * These tests drive the real road: a game project on disk, bundled by the same
- * loader `boardsmith dev` uses, run through `MultiplayerHost`.
- */
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { openTable, tableProject } from './table-host.test-helper.js';
@@ -18,11 +6,6 @@ import { createDevHostClientMemory } from './test-client-memory.js';
 const clients = createDevHostClientMemory();
 beforeEach(() => clients.reset());
 
-/**
- * A one-seat game whose `roll` draws and whose `move` does not, every move in
- * one repeating step so undo always has a turn to take back. `policy` is the
- * source text of the definition's policy fields.
- */
 function rulesSource(policy: string): string {
   return [
     "import { Action, Game, Player, actionStep, type GameOptions } from 'boardsmith';",
@@ -54,7 +37,6 @@ async function openPolicyTable(policy: string) {
   return { ...table, runtime, undo: () => table.ask('undo', {}) };
 }
 
-/** Undo, and expect the host to refuse it with `reason`. */
 async function expectUndoRefused(table: Awaited<ReturnType<typeof openPolicyTable>>, reason: RegExp) {
   const undo = await table.undo();
   expect(undo?.success).toBe(false);

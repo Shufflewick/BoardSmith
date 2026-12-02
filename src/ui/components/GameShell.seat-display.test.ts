@@ -1,12 +1,4 @@
 // @vitest-environment jsdom
-/**
- * EVERY SURFACE OF THE SHELL SHOWS A SEAT THE SAME WAY (#1044).
- *
- * A seat with no name is "Player <seat>", seats start at 1, and its token is
- * the seat's PlayerToken. The action bar once wrote `Player ${seat + 1}` while
- * the game-over announcement wrote `Player ${seat}`, so seat 2 was "Player 3"
- * on its turn and "Player 2" when it won. Asserted on the REAL GameShell.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { nextTick } from 'vue';
 import { enterIframe, leaveIframe, mountPlatformShell } from './GameShell.platform-mount.test-helper.js';
@@ -80,8 +72,6 @@ describe('an unnamed seat in the shell', () => {
       winners: [],
     });
     await settle();
-    // The action bar is down while another seat acts in a turn-based step, so
-    // the seat's turn is told by its player card.
     expect(wrapper.find('.waiting-message').exists()).toBe(false);
     const cards = wrapper.findAll('.side-scroll .player-card');
     expect(cards.map((c) => c.find('.player-name').text())).toEqual(['Ann', 'Player 2']);

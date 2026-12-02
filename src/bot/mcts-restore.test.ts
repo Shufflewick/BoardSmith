@@ -3,15 +3,7 @@ import { Game, Player, Piece, Space, Action, sequence, actionStep, execute, loop
 import { createSnapshot } from '../engine/utils/index.js';
 import { MCTSBot } from './mcts-bot.js';
 
-// ============================================================================
-// Test game where an execute block finishes the game during replay.
-// This reproduces the root cause of the infinite loop bug: restoreGame()
-// replays actions, the execute block finishes the game mid-loop, and the
-// remaining actions become stale.
-//
-// The action has a chooseFrom selection so that there are multiple moves
-// available (MCTS short-circuits and skips cloning when there's only 1 move).
-// ============================================================================
+// A chooseFrom with several moves, since MCTS skips cloning when there is only one move.
 
 class ExecuteFinishGame extends Game<ExecuteFinishGame, Player> {
   roundCount!: number;
@@ -36,9 +28,6 @@ class ExecuteFinishGame extends Game<ExecuteFinishGame, Player> {
       root: loop({
         maxIterations: 20,
         do: sequence(
-          // This execute block checks if the game should end BEFORE the action step.
-          // During replay, after enough actions, this will call finish() and the loop
-          // will end before reaching the actionStep, causing flow to complete.
           execute((ctx) => {
             if ((ctx.game as ExecuteFinishGame).roundCount >= 3) {
               ctx.game.finish([ctx.game.getPlayer(1)!]);
@@ -68,11 +57,9 @@ function createExecuteFinishGame() {
 
 describe('MCTSBot restoreGame with execute block', () => {
   it('restoreGame handles flow completing during replay', () => {
-    // Play enough rounds to trigger the execute block finish
     const game = createExecuteFinishGame();
     const history: any[] = [];
 
-    // Play rounds until the game finishes
     while (!game.isFinished()) {
       const flowState = game.getFlowState()!;
       if (!flowState.awaitingInput) break;
@@ -84,9 +71,6 @@ describe('MCTSBot restoreGame with execute block', () => {
     expect(game.isFinished()).toBe(true);
     expect(history.length).toBeGreaterThan(0);
 
-    // Create a snapshot with the full action history.
-    // When restoreGame replays these, the execute block will finish the game
-    // partway through, and the remaining actions are stale.
     const snapshot = createSnapshot(game, 'execute-finish', history, 'test-execute-finish');
 
     const bot = new MCTSBot(
@@ -97,19 +81,12 @@ describe('MCTSBot restoreGame with execute block', () => {
       { iterations: 1, playoutDepth: 1 }
     );
 
-    // restoreGame should return a game (not throw), even though flow completes mid-replay
     const restoredGame = (bot as any).restoreGame(snapshot);
     expect(restoredGame).toBeDefined();
     expect(restoredGame.isFinished()).toBe(true);
   });
 
   it('restoreGame preserves direct tree mutations not recorded in action history', () => {
-    // A pending/selection action's execute moves a piece via Piece.putInto, which
-    // mutates the element tree DIRECTLY — not recorded in actionHistory. The
-    // MCTS search root can carry such a mutation, so restoring the root by
-    // replaying history (the old behavior) silently loses it and the bot
-    // searches from the wrong position. Authoritative restore adopts the
-    // serialized tree and keeps the mutation.
     class MutationGame extends Game<MutationGame, Player> {
       stash!: Space<MutationGame>;
       held!: Space<MutationGame>;
@@ -139,7 +116,6 @@ describe('MCTSBot restoreGame with execute block', () => {
     const game = new MutationGame({ playerCount: 2, playerNames: ['A', 'B'], seed: 'mut' });
     game.startFlow();
 
-    // Direct tree mutation — exactly what a pending action's execute does.
     game.token.putInto(game.held);
     expect(game.token.parent?.name).toBe('held');
 
@@ -156,7 +132,6 @@ describe('MCTSBot restoreGame with execute block', () => {
     const restored = (bot as any).restoreGame(snapshot) as MutationGame;
     const restoredToken = restored.getElementById(game.token.id);
 
-    // The mutation must survive restore (was lost under replay: token back in stash).
     expect(restoredToken?.parent?.name).toBe('held');
   });
 });

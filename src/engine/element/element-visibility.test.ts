@@ -1,15 +1,3 @@
-/**
- * Issue #162: element-level visibility belongs to every element, not just Piece.
- *
- * A Space could declare who may see its CONTENTS (`contentsHidden`,
- * `addZoneVisibleTo`) but not who may see the SPACE ITSELF. The only route was
- * an internal setter meant for the command executor, with a hand-written
- * `VisibilityState` literal.
- *
- * Contract asserted here: the element-level API lives on `GameElement`, so a
- * Space, a Piece and the Game all carry it, and the two halves on a Space read
- * as the two different things they are.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, type GameOptions } from '../index.js';
 
@@ -79,7 +67,6 @@ describe('element-level visibility on GameElement', () => {
     expect(game.hall.isVisibleTo(1)).toBe(true);
     expect(game.hall.isVisibleTo(2)).toBe(false);
     expect(lantern.isVisibleTo(1)).toBe(false);
-    // The zone grant reaches seat 2, but the hall itself is hidden from it, so nothing inside is sent (#1062).
     expect(lantern.isVisibleTo(2)).toBe(false);
     game.hall.addVisibleTo(2);
     expect(lantern.isVisibleTo(2)).toBe(true);

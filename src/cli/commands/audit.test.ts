@@ -14,11 +14,6 @@ import {
 } from './audit.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * Issue #159: a drifted health baseline must report ITSELF as drifted, with
- * the regeneration command, rather than showing up later as an unrelated file
- * becoming uneditable.
- */
 describe('runHealthBaselineCheck', () => {
   async function withDir(fn: (dir: string) => Promise<void>) {
     const dir = tempTree('bs-health-');
@@ -72,9 +67,6 @@ describe('runHealthBaselineCheck', () => {
     });
   });
 
-  // `fallow health` exits non-zero on any above-threshold finding, which this
-  // repo's backlog guarantees -- so a non-zero exit that still wrote the
-  // baseline must be compared, not reported as a broken tool.
   it('compares a baseline fallow wrote while exiting non-zero on its own findings', async () => {
     await withDir(async (dir) => {
       writeFileSync(join(dir, '.fallow-health-baseline.json'), JSON.stringify(counts(7)));
@@ -87,19 +79,7 @@ describe('runHealthBaselineCheck', () => {
   });
 });
 
-/**
- * Issue #176: `boardsmith audit` ran a bare `fallow`, which reads none of the
- * three baselines in `.fallowrc.json` and is scoped to the whole repository —
- * so it reported the entire accepted backlog and exited 1 on every tree. The
- * gate everyone is told to run was the one that could never pass.
- *
- * The check now runs `fallow audit`: baseline-aware, scoped to the files the
- * branch changed. Its verdict is read from fallow's JSON report rather than
- * from its human output, so a rewording of that output cannot silently turn the
- * gate green.
- */
 describe('runChangedFilesAudit', () => {
-  /** A fake `fallow audit` that records the arguments each mode was given. */
   function fakeFallow(json: unknown, streamCode = 1) {
     const captured: string[][] = [];
     const streamed: string[][] = [];
@@ -140,9 +120,6 @@ describe('runChangedFilesAudit', () => {
     expect(result.report).toContain('main');
   });
 
-  // A pass over nothing is not a pass. On `main` straight after a merge there
-  // is no diff against the base branch, and a green tick there teaches people
-  // the gate means something it does not.
   it('reports that it checked nothing when no file changed against the base', async () => {
     const fallow = fakeFallow(verdict({ changed_files_count: 0 }));
 
@@ -151,7 +128,6 @@ describe('runChangedFilesAudit', () => {
     expect(result.outcome).toBe('nothing-to-check');
     expect(result.report).toMatch(/checked nothing/i);
     expect(result.report).toContain('--since');
-    // Nothing to audit means nothing to print a report about.
     expect(fallow.streamed).toHaveLength(0);
   });
 
@@ -165,8 +141,6 @@ describe('runChangedFilesAudit', () => {
     expect(fallow.streamed[0]).not.toContain('--format');
   });
 
-  // fallow itself exits 0 on `warn`. Blocking on one here would make the gate
-  // stricter than the tool it delegates to, which is how a gate becomes noise.
   it('shows a warn verdict without failing on it', async () => {
     const fallow = fakeFallow(verdict({ verdict: 'warn' }));
 
@@ -198,14 +172,6 @@ describe('runChangedFilesAudit', () => {
   });
 });
 
-/**
- * #232: the two questions the duplication baseline answers, and the order.
- *
- * Content first, because content that does not match is a finding about the
- * code. Addresses second, because addresses that moved are not a finding at
- * all -- that is the stale-key case that used to arrive as somebody else's
- * clone groups blocking your commit.
- */
 describe('runDupesBaselineCheck and rekeyDupesBaseline', () => {
   async function withDir(fn: (dir: string) => Promise<void>) {
     const dir = tempTree('bs-dupes-');
@@ -214,7 +180,6 @@ describe('runDupesBaselineCheck and rekeyDupesBaseline', () => {
 
   const FRAGMENT = 'const seated = () => 1;\nconst other = () => 2;';
 
-  /** A scanner standing in for `fallow dupes`, reporting one group at `at`. */
   const scanner = (at: readonly number[], fragment = FRAGMENT) =>
     async (baselinePath: string) => {
       const instances = at.map((start, index) => ({
@@ -246,35 +211,21 @@ describe('runDupesBaselineCheck and rekeyDupesBaseline', () => {
     });
   });
 
-  /**
-   * #256: A CONTENT-MATCHED ADDRESS MOVE IS NOT A DECISION.
-   *
-   * This used to fail and name `--rekey-dupes`. Measured three times in one
-   * session, every re-address reported "every one matched by content, so no
-   * debt was forgiven" -- so the human in the loop had no judgement to apply,
-   * and the cost of forgetting landed on whoever next edited a moved file. The
-   * audit does it itself now, and says it did.
-   */
   it('re-addresses a moved clone group itself and passes, with no manual step (#256)', async () => {
     await withDir(async (dir) => {
       await rekeyDupesBaseline(dir, scanner([10, 40]));
-      // The same clone, 25 lines further down both files: #230's own shape.
       const result = await runDupesBaselineCheck(dir, scanner([35, 65]));
 
       expect(result.code).toBe(0);
       expect(result.report).toContain('Re-addressed 1 accepted clone group');
       expect(result.report).toContain('no debt was forgiven');
-      // The derived address book now points at the moved lines...
       expect(readFileSync(join(dir, '.fallow-dupes-baseline.json'), 'utf-8')).toContain('35-36');
-      // ...and a second run has nothing left to do, so it is idempotent.
       const again = await runDupesBaselineCheck(dir, scanner([35, 65]));
       expect(again.code).toBe(0);
       expect(again.report).toContain('still describe this tree');
     });
   });
 
-  // #256's hard boundary: re-addressing must not be able to widen the record.
-  // The content key set the audit wrote must be exactly the one it read.
   it('re-addresses without accepting anything new (#256)', async () => {
     await withDir(async (dir) => {
       await rekeyDupesBaseline(dir, scanner([10, 40]));
@@ -301,17 +252,10 @@ describe('runDupesBaselineCheck and rekeyDupesBaseline', () => {
       const refused = await rekeyDupesBaseline(dir, changed);
       expect(refused.code).not.toBe(0);
       expect(refused.report).toContain('Nothing was written');
-      // Still refusing after the attempt: nothing was quietly accepted.
       expect((await runDupesBaselineCheck(dir, changed)).code).not.toBe(0);
     });
   });
 
-  /**
-   * #256: the self-healing half must not become a way to launder new debt.
-   * A clone group whose CONTENT changed, or brand new duplication, still fails
-   * -- and the check writes NOTHING, so the committed record is untouched and
-   * the next run reports the same thing.
-   */
   it('writes nothing at all when the content does not match (#256)', async () => {
     await withDir(async (dir) => {
       await rekeyDupesBaseline(dir, scanner([10, 40]));
@@ -319,8 +263,6 @@ describe('runDupesBaselineCheck and rekeyDupesBaseline', () => {
       const baselinePath = join(dir, '.fallow-dupes-baseline.json');
       const before = [readFileSync(acceptedPath, 'utf-8'), readFileSync(baselinePath, 'utf-8')];
 
-      // Edited duplication, AND moved, so an address-only rewrite would be
-      // tempting: the content check has to win.
       const edited = scanner([35, 65], `${FRAGMENT}\nconst third = () => 3;`);
       const result = await runDupesBaselineCheck(dir, edited);
 
@@ -333,7 +275,6 @@ describe('runDupesBaselineCheck and rekeyDupesBaseline', () => {
   it('still fails on brand new duplication alongside accepted debt (#256)', async () => {
     await withDir(async (dir) => {
       await rekeyDupesBaseline(dir, scanner([10, 40]));
-      // Two groups now: the accepted one, moved, plus one nobody accepted.
       const withExtra = async (baselinePath: string) => {
         const accepted = await scanner([35, 65])(baselinePath);
         const scan = JSON.parse(accepted.stdout) as { clone_groups: unknown[] };
@@ -355,14 +296,6 @@ describe('runDupesBaselineCheck and rekeyDupesBaseline', () => {
     });
   });
 
-  /**
-   * #353: AN ALLOWANCE THAT OUTLIVED ITS DUPLICATION.
-   *
-   * A branch removed the clone in `action-builder.ts` and left its entry in the
-   * record, so every later branch's audit failed on a file it never touched.
-   * The check must name the entry and the one command that drops it, and that
-   * command must drop it -- it only narrows the record, so nothing is forgiven.
-   */
   const noDuplication = async (baselinePath: string) => {
     writeFileSync(baselinePath, JSON.stringify({ clone_groups: [] }));
     return { code: 0, stdout: JSON.stringify({ clone_groups: [] }) };
@@ -417,31 +350,18 @@ describe('runDupesBaselineCheck and rekeyDupesBaseline', () => {
   });
 });
 
-/**
- * #596: `boardsmith audit --duplication` used to run jscpd with no baseline and
- * no `--threshold`, so it exited 0 on 134 clones and gated nothing. It now
- * gates duplicated Vue template and style markup -- the one kind fallow cannot
- * see -- against a content-keyed record, the same way the dupes baseline does.
- *
- * These drive the real, pinned jscpd over real `.vue` files: the claim under
- * test is what jscpd reports for them, not what a fixture says it would.
- */
 describe('runTemplateDupesCheck and rekeyTemplateDupes', () => {
   const RECORD = '.jscpd-accepted.json';
 
-  /** Twelve lines of template markup, long enough to clear jscpd's minimums. */
+  // Twelve lines, long enough to clear jscpd's minimums.
   const markup = (tag: string) =>
     Array.from({ length: 12 }, (_, i) =>
       `      <${tag} class="row-${i}" :data-total="item.a${i} + item.b${i}">{{ item.label${i} }} / {{ item.value${i} }}</${tag}>`);
 
-  /** Twelve lines of script, duplicated too, which fallow owns and this check must ignore. */
   const script = Array.from({ length: 12 }, (_, i) =>
     `const total${i} = (item: { a: number; b: number }) => item.a * ${i} + item.b - ${i};`);
 
-  /**
-   * A component whose duplicated markup sits under a heading of its own, so
-   * the clone's first line is fixed and `above` only moves it down.
-   */
+  // Under a heading of its own, so the clone's first line is fixed and `above` only moves it down.
   function component(above: string[] = [], tag = 'li', heading = 'h1'): string {
     return [
       '<template>',
@@ -541,7 +461,6 @@ describe('runTemplateDupesCheck and rekeyTemplateDupes', () => {
     expect(JSON.parse(record(dir)).accepted[0].files).toEqual(['src/A.vue', 'src/moved/C.vue']);
   });
 
-  // #176: a clean report over zero files is not a pass.
   it('gives no verdict when there are no .vue files to scan', async () => {
     const dir = project({ 'a.ts': 'export const a = 1;\n' });
     const result = await runTemplateDupesCheck(dir);
@@ -550,9 +469,6 @@ describe('runTemplateDupesCheck and rekeyTemplateDupes', () => {
     expect(result.report).toContain('jscpd analyzed 0 files');
   });
 
-  // #614: jscpd skips a file below its minimum size, so a tree whose only .vue
-  // file is small also analyses 0 sources. jscpd's report counts both cases the
-  // same, so the audit must name both rather than claim no .vue files exist.
   it('does not claim there are no .vue files when the only one is too small to analyse', async () => {
     const dir = project({ 'A.vue': '<template>\n  <div>hi</div>\n</template>\n' });
     const result = await runTemplateDupesCheck(dir);
@@ -580,15 +496,6 @@ describe('runTemplateDupesCheck and rekeyTemplateDupes', () => {
   });
 });
 
-/**
- * #256: WHERE THE RE-ADDRESS RUNS.
- *
- * The changed-files audit is the check that delegates to `fallow audit`, which
- * is the thing that READS `.fallow-dupes-baseline.json`. Re-addressing after
- * it would grade the branch against an address book the same run already knew
- * was wrong -- the drifted-baseline false block, inside the tool meant to
- * remove it. So the duplication-baseline check runs first.
- */
 describe('AUDIT_ORDER', () => {
   it('re-addresses the dupes baseline before the audit that reads it (#256)', () => {
     expect(AUDIT_ORDER.indexOf('dupesBaseline')).toBeLessThan(AUDIT_ORDER.indexOf('changes'));
@@ -600,12 +507,6 @@ describe('AUDIT_ORDER', () => {
     );
   });
 
-  /**
-   * #265: the whole-repository duplicate-export sweep FILES, it does not gate.
-   * Adding it here would make a bare `boardsmith audit` block a merge on
-   * latent debt the branch did not introduce, which is the failure mode the
-   * baselines exist to prevent.
-   */
   it('does not make the whole-repository sweep a gate check (#265)', () => {
     expect([...AUDIT_ORDER]).not.toContain('sweep');
   });

@@ -1,10 +1,3 @@
-/**
- * The search rebinds only real elements, not plain choices that carry an id (#873).
- *
- * A `chooseFrom` whose choices are plain `{ id, name }` objects naming spaces
- * had each choice swapped for the space with that id. The engine refused every
- * such move, so the search scored nothing and the bot chose at random.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,
@@ -20,7 +13,6 @@ import { MCTSBot } from './mcts-bot.js';
 
 const NAMES = ['north', 'south', 'east', 'west', 'gold', 'hill', 'lake', 'wood'];
 
-/** Seat 1 names a space; naming `gold` wins at once, any other keeps play going. */
 class PlainChoiceGame extends Game<PlainChoiceGame, Player> {
   constructor(options: GameOptions) {
     super(options);

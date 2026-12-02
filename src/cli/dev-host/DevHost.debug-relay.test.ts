@@ -1,24 +1,9 @@
 // @vitest-environment jsdom
-/**
- * DevHost.vue — debugToggle/uiSwitch host relay cases (DRIVE-03)
- *
- * Tests that:
- * 1. A host `{type:'debugToggle'}` message drives the EXISTING `toggleDebug()`
- *    function (postMessage `dev-debug-toggle` to the iframe) — no parallel logic.
- * 2. A host `{type:'uiSwitch', name}` message sets `selectedUi` and drives the
- *    EXISTING `onUiSelect()` function (postMessage `dev-ui-select` with the name).
- *
- * Reuses the FakeWebSocket harness from DevHost.restart.test.ts verbatim (do not
- * invent a new harness) and spies on the iframe's `contentWindow.postMessage`
- * exactly as that file's pattern implies (postToGame → win.postMessage).
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import DevHost from './DevHost.vue';
 import type { DevHostConfig } from './config-types.js';
 import { diffView, stampRev } from '../../session/view-patch.js';
-
-// ── Mock WebSocket (verbatim from DevHost.restart.test.ts) ───────────────────
 
 interface MockWS {
   readyState: number;
@@ -64,8 +49,6 @@ class FakeWebSocket {
   }
 }
 
-// ── Test fixtures ─────────────────────────────────────────────────────────────
-
 const TEST_CONFIG: DevHostConfig = {
   displayName: 'Test Game',
   minPlayers: 2,
@@ -89,8 +72,6 @@ const SEAT_LOBBY = {
   ],
 };
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
 async function mountAndActivate(): Promise<VueWrapper> {
   const wrapper = mount(DevHost, {
     props: { config: TEST_CONFIG },
@@ -107,7 +88,6 @@ async function mountAndActivate(): Promise<VueWrapper> {
   return wrapper;
 }
 
-/** Spy on the mounted iframe's contentWindow.postMessage (postToGame's target). */
 function spyOnIframePostMessage(wrapper: VueWrapper): ReturnType<typeof vi.fn> {
   const iframe = wrapper.find('iframe').element as HTMLIFrameElement;
   const spy = vi.fn();
@@ -117,8 +97,6 @@ function spyOnIframePostMessage(wrapper: VueWrapper): ReturnType<typeof vi.fn> {
   });
   return spy;
 }
-
-// ── Setup / teardown ──────────────────────────────────────────────────────────
 
 beforeEach(() => {
   mockWsInstance = null;
@@ -167,10 +145,6 @@ describe('DevHost — uiSwitch relay', () => {
   });
 });
 
-// Review follow-up (157-REVIEW Critical): the D10 draw signal must survive the
-// DevHost -> iframe relay. Regression: a host game_state carrying isDraw:true
-// must reach the iframe as isDraw:true, or every draw renders "Game Over" in
-// `boardsmith dev`.
 describe('DevHost — game_state isDraw relay (D10)', () => {
   it('relays isDraw:true from the host game_state through to the iframe', async () => {
     const wrapper = await mountAndActivate();
@@ -214,9 +188,6 @@ describe('DevHost — game_state isDraw relay (D10)', () => {
   });
 });
 
-// #302: the dev host is the parent page of the platform contract (#301). It
-// relays the host's deadline stamps, adds its own receipt time, and forwards
-// all three unchanged on every replay.
 describe('DevHost — game_state deadline relay (#302)', () => {
   afterEach(() => vi.restoreAllMocks());
   const lastGameState = (spy: ReturnType<typeof vi.fn>) =>
@@ -269,9 +240,6 @@ describe('DevHost — game_state deadline relay (#302)', () => {
   });
 });
 
-// #1616: after the first game_state the host pushes a patch against the view
-// this page holds. The page relays the patch to the game (#1629), replays the
-// whole view, and asks for the whole view when it missed a push.
 describe('DevHost — game_state patch relay (#1616)', () => {
   const lastFrame = (spy: ReturnType<typeof vi.fn>) =>
     spy.mock.calls.map((c) => c[0] as { type?: string; view?: unknown; patch?: unknown }).filter((m) => m.type === 'game_state').at(-1)!;
@@ -310,8 +278,6 @@ describe('DevHost — game_state patch relay (#1616)', () => {
   });
 });
 
-// #481: the host says whether debugging is on (only one person holds the
-// seats, or `--debug`), and the page follows it live.
 describe('DevHost — debugging availability', () => {
   const availability = (spy: ReturnType<typeof vi.fn>) =>
     spy.mock.calls
@@ -360,9 +326,6 @@ describe('DevHost — debugging availability', () => {
   });
 });
 
-// #1151: the page replays its cached init and game_state to a reloaded or
-// retrying game frame. An init for another seat with no game_state after it
-// must not leave the old seat's view to be replayed under the new seat.
 describe('DevHost — replay after a seat change with no state', () => {
   const replayed = (spy: ReturnType<typeof vi.fn>) =>
     spy.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((m) => m.type === 'init' || m.type === 'game_state');

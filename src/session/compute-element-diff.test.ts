@@ -1,15 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { computeElementDiff } from './utils.js';
 
-/**
- * Regression test for F6: the element-diff algorithm behind the
- * `debugStateDiff` op (stateless-ops.ts) is ONE shared implementation in
- * utils.ts.
- *
- * This test pins the behavior of the shared computeElementDiff helper. Before
- * the fix this function did not exist (the algorithm was copy-pasted into both
- * modules), so this test cannot even compile against the pre-fix code.
- */
 describe('computeElementDiff (shared element-diff helper)', () => {
   it('reports an added element when an id appears only in the new view', () => {
     const from = { id: 1, children: [{ id: 2 }] };
@@ -44,15 +35,12 @@ describe('computeElementDiff (shared element-diff helper)', () => {
       id: 1,
       children: [{ id: 7, attributes: { rank: 'A', player: { position: 2 }, _internal: 'y' } }],
     };
-    // Only player/_-prefixed metadata changed -> not a real game-state change.
     expect(computeElementDiff(from, to)).toEqual({ added: [], removed: [], changed: [] });
   });
 
   it('treats id-less nodes as transparent, preserving parent ids through them', () => {
-    // Wrapper node without an id; child 99 should be parented to id 1.
     const from = { id: 1, children: [{ children: [{ id: 99 }] }] };
     const to = { id: 1, children: [{ id: 99 }] };
-    // Same parent (1) in both -> no change reported.
     expect(computeElementDiff(from, to)).toEqual({ added: [], removed: [], changed: [] });
   });
 });

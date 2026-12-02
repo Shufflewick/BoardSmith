@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A BOARD HIDES THE SHELL'S CHROME WHILE ITS PLAYER WANTS THE FIELD (#1538).
- *
- * The board registers with `useHideChrome`; the real GameShell hides the players
- * panel (the phone strip with it) and the action bar while the board asks, and
- * shows them again when it stops asking or unmounts.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { enterIframe, leaveIframe, mountPlatformShell, mountTableWithDebugPanel, DEBUG_TABLE_PLAYERS } from './GameShell.platform-mount.test-helper.js';
@@ -45,7 +38,7 @@ async function mountAtTable() {
   return wrapper;
 }
 
-// jsdom applies no stylesheet, so this reads the class PlayShell's CSS hides the chrome under; scripts/hide-chrome-browser.mjs measures what shows.
+// jsdom applies no stylesheet, so this reads the class PlayShell's CSS hides the chrome under.
 const chromeHidden = (wrapper: { get(selector: string): { classes(): string[] } }) =>
   wrapper.get('.game-shell__game').classes().includes('chrome-hidden');
 

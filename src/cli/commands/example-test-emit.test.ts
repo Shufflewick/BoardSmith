@@ -22,20 +22,9 @@ import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.j
 
 const execFileAsync = promisify(execFile);
 
-// Running an emitted file in a real vitest process is what several tests here prove, and that
-// process can take longer than vitest's 5s default on a loaded machine (#340). This is a hang
-// guard, not a performance budget; spawn-cli.test-helper.ts says why.
+// A real vitest process can pass the 5s default on a loaded machine (#340). A hang guard, not a budget.
 vi.setConfig({ testTimeout: 60_000 });
 
-/**
- * Run a generated project's tests with a real vitest process and return what it printed.
- *
- * The project gets this checkout's installed packages as its `node_modules`, the live-symlink
- * layout every BoardSmithGames project uses, so 'vitest' resolves exactly as it would for a real
- * generated game. The install is the one Node resolves from here, which in a git worktree is the
- * main checkout's (#287). Rejects on a non-zero exit: a syntax error, an executed `require(...)`
- * or a file vitest collects no test from all fail the calling test.
- */
 async function runVitestIn(project: string): Promise<string> {
   await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
   const { stdout } = await execFileAsync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['run'], {
@@ -57,7 +46,6 @@ async function mkProject(dir: string, opts: { chunkSlug: string; slicePath: stri
   return project;
 }
 
-/** A translated example's record, as verify-example-record writes it, on rulebook/02-punch.md. */
 function translatedRecord(
   lineNumber: number,
   translation: Partial<ExampleTranslation> = {},
@@ -130,10 +118,6 @@ describe('scanGeneratedTestCode', () => {
     expect(violations.some((v) => v.ruleId === 'boardsmith/no-nondeterministic')).toBe(false);
   });
 
-  // CR-01 (178-REVIEW.md): GENERATED_TEST_SANDBOX_RULES named these two rules, but
-  // sandbox-scan.ts's SANDBOX_LINT_CONFIG never enabled them, so ESLint never even ran them — restricting
-  // the report to a rule id that was never active is a no-op, not a filter. These two cases prove
-  // both rules actually FIRE through scanGeneratedTestCode now that SANDBOX_LINT_CONFIG enables them.
   it('reports boardsmith/no-element-identity-comparison (a GENERATED_TEST_SANDBOX_RULES member)', () => {
     expect(GENERATED_TEST_SANDBOX_RULES).toContain('boardsmith/no-element-identity-comparison');
     const violations = scanGeneratedTestCode(
@@ -203,8 +187,6 @@ describe('verifyExampleEmitCommand', () => {
     });
     await verifyExampleEmitCommand({ project, chunk: 'chunk-vitest' });
 
-    // Run the emitted file inside its OWN generated project via the repo's own vitest CLI,
-    // exercising REAL vitest execution against a real project layout (not file inspection).
     expect(await runVitestIn(project)).toMatch(/1 passed|1 test/i);
   });
 
@@ -267,9 +249,7 @@ describe('verifyExampleEmitCommand', () => {
     expect(bytes).toContain('p.2, Punch Examples');
     expect(bytes).toContain('If you are punched while READY, you become EXHAUSTED.');
     expect(bytes).toContain('a READY guard becomes EXHAUSTED when punched');
-    // Its test sits in a describe() named for the example, which is how a result names it.
     expect(bytes).toContain("  describe('rulebook/02-punch.md:2', () => {");
-    // A test that asserts nothing fails, so it can never be recorded as agreeing (#826).
     expect(bytes).toContain(
       "  describe('rulebook/02-punch.md:2', () => {\n    beforeEach(() => {\n      expect.hasAssertions();\n    });\n",
     );
@@ -294,11 +274,6 @@ describe('verifyExampleEmitCommand', () => {
   );
 
   it('hoists translated imports to file scope, deduplicated across examples, and the emitted file actually executes them (178-11 fix)', async () => {
-    // Regression for a live-proof finding (178-11): test code alone has nowhere to put an
-    // `import` statement — putting one inside a `describe()` body is a syntax error — so a
-    // translated example that needs a project import could never actually run once emitted. This
-    // proves the hoisted-imports path fixes that: two examples share one duplicate import, plus
-    // each has its own distinct import, and the emitted file is executed by a real vitest process.
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-imports',
       slicePath: 'rulebook/02-punch.md',
@@ -318,7 +293,7 @@ describe('verifyExampleEmitCommand', () => {
           testCode:
             "it('uses a second, distinct import', () => {\n  expect(strictEqual(basename('/a/b.ts'), 'b.ts')).toBeUndefined();\n});",
           imports: [
-            "import { strictEqual } from 'node:assert';", // duplicate of example 1's import
+            "import { strictEqual } from 'node:assert';",
             "import { basename } from 'node:path';",
           ],
         },
@@ -330,10 +305,8 @@ describe('verifyExampleEmitCommand', () => {
     expect(result.emittedCount).toBe(2);
 
     const bytes = await fs.readFile(result.testFilePath, 'utf-8');
-    // Hoisted once each, deduplicated — not once per example.
     expect(bytes.match(/import \{ strictEqual \} from 'node:assert';/g)?.length).toBe(1);
     expect(bytes).toContain("import { basename } from 'node:path';");
-    // Never rendered inside the describe body — an import line never appears indented.
     expect(bytes).not.toMatch(/^[ \t]+import /m);
 
     expect(await runVitestIn(project)).toMatch(/2 passed|2 tests/i);
@@ -375,15 +348,6 @@ describe('verifyExampleEmitCommand', () => {
     ).rejects.toThrow();
   });
 
-  // -----------------------------------------------------------------------------------------
-  // B19 — a translated snippet that declares no test of its own once produced a file that was
-  // simultaneously "everything passed" and "there are no tests": the assertions ran at collect
-  // time inside the describe() body, registered nothing, and vitest failed the file with
-  // `No test found in suite` while the command printed `✓ … 1 test(s)`. The emitter never adds a
-  // test of its own around the translator's bytes, so the self-contained `it(...)` block is the
-  // ONE shape that can work — anything else is rejected before a byte is written.
-  // -----------------------------------------------------------------------------------------
-
   it('rejects translated code with no top-level it()/test(), naming the example; writes nothing (B19)', async () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-bare',
@@ -391,7 +355,6 @@ describe('verifyExampleEmitCommand', () => {
       sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
     });
     await recordExampleReplayVerdicts(project, [
-      // The exact shape translate-example.md used to bless: bare statements, no `it(...)`.
       translatedRecord(2, { testCode: "const state = 'READY';\nexpect(state).toBe('READY');" }),
     ]);
 
@@ -402,7 +365,6 @@ describe('verifyExampleEmitCommand', () => {
       verifyExampleEmitCommand({ project, chunk: 'chunk-bare' }),
     ).rejects.toThrow(/declares no top-level `it\(\.\.\.\)` or `test\(\.\.\.\)` block/);
 
-    // Nothing written: the file that would have collected zero tests never reaches disk.
     await expect(fs.access(generatedTestFilePath(project, 'chunk-bare'))).rejects.toThrow();
   });
 
@@ -433,8 +395,6 @@ describe('verifyExampleEmitCommand', () => {
     });
     await recordExampleReplayVerdicts(project, [
       translatedRecord(2, { testCode: "it('becomes EXHAUSTED', () => {\n  expect(true).toBe(true);\n});" }),
-      // One snippet, two tests — the ledger says "1 example" but the FILE carries two `it`s,
-      // which is exactly the gap the old `N test(s)` (a ledger count) hid.
       translatedRecord(
         4,
         {
@@ -448,10 +408,9 @@ describe('verifyExampleEmitCommand', () => {
     ]);
 
     const result = await verifyExampleEmitCommand({ project, chunk: 'chunk-counted' });
-    expect(result.emittedCount).toBe(2); // ledger records
-    expect(result.testBlockCount).toBe(3); // tests the file actually declares
+    expect(result.emittedCount).toBe(2);
+    expect(result.testBlockCount).toBe(3);
 
-    // The authority on that number is vitest itself, not our own parse of the file.
     expect(await runVitestIn(project)).toMatch(/3 passed/i);
   });
 
@@ -501,16 +460,12 @@ describe('verifyExampleEmitCommand', () => {
     expect(result.emittedCount).toBe(0);
     expect(result.exemptCount).toBe(2);
     expect(result.chunkExempt).toBe(false);
-    // The file declares exactly one test — the exemption itself — so the printed count is what
-    // vitest will collect, and the file is never the uncollectable "No test found in suite" kind.
     expect(result.testBlockCount).toBe(1);
 
     const bytes = await fs.readFile(result.testFilePath, 'utf-8');
-    // The test NAME alone must carry the real state, for a reader who only sees a CI log.
     expect(bytes).toContain('1 unexecutable, 1 example-inconsistent');
     expect(bytes).toContain('none executable');
 
-    // runVitestIn REJECTS on a non-zero exit: a suite vitest collects nothing from exits 1.
     expect(await runVitestIn(project)).toMatch(/1 passed|1 test/i);
   });
 
@@ -545,18 +500,7 @@ describe('verifyExampleEmitCommand', () => {
     expect(bytes).toContain('INDEX.md gap #4');
   });
 
-  // -----------------------------------------------------------------------------------------
-  // CR-02 + WR-03 (178-REVIEW.md) — hostile model/agent-controlled text (embedded newline, a
-  // `*/`-shaped sequence, and a quote) must never break out of its syntactic context (a
-  // single-quoted `describe()` title or a `//` comment line) into live, unscanned TypeScript
-  // source. Proven two ways: (1) the emitted file still PARSES as valid TypeScript — not just a
-  // string match — and (2) it is actually executed by a real vitest process and still runs
-  // exactly the tests it should, proving the injected text never became live code.
-  // -----------------------------------------------------------------------------------------
-
   it('a hostile chunkSlug/reason/pageCitation (newline, quote, "*/") never breaks generated-file syntax, proven by parsing it', async () => {
-    // chunkSlug's only structural constraint is "no path separator, no ..": a quote/backtick is
-    // legal input here (generatedTestFilePath's own guard, verified above, does not reject it).
     const hostileChunkSlug = "chunk-'hostile'";
     const project = await mkProject(dir, {
       chunkSlug: hostileChunkSlug,
@@ -583,18 +527,12 @@ describe('verifyExampleEmitCommand', () => {
 
     const bytes = await fs.readFile(result.testFilePath, 'utf-8');
 
-    // Must not have injected a raw newline into what's meant to be a single `//` comment line —
-    // string-search alone (the old, insufficient check): every line the hostile reason produced
-    // must itself start with `//`.
     for (const line of bytes.split('\n')) {
       if (line.includes('secretly hostile')) {
         expect(line.trim().startsWith('//')).toBe(true);
       }
     }
 
-    // The authoritative check: the emitted file must still PARSE as valid TypeScript. A
-    // pre-CR-02 unescaped interpolation of this reason would inject `*/ }); process.exit(1); //`
-    // as live source, breaking the enclosing describe() block — this throws if that happened.
     expect(() =>
       parseTypeScript(bytes, { ecmaVersion: 'latest', sourceType: 'module' }),
     ).not.toThrow();
@@ -607,11 +545,6 @@ describe('verifyExampleEmitCommand', () => {
       slicePath: 'rulebook/02-punch.md',
       sliceText: 'p.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
     });
-    // A real, executable entry, so the `it(...)` this file carries is a TRANSPORTED one — the
-    // path where a hostile pageCitation is actually interpolated (an exempt-only file would
-    // instead carry the renderer's own named-exemption test, which never touches a citation) —
-    // its pageCitation is the hostile WR-03 payload: a newline followed by a `require(...)` call
-    // that would run as live code if `commentSafeLine` did not strip the newline first.
     const hostilePageCitation =
       "p.2\n'); require('node:child_process').execSync('touch /tmp/pwned'); //";
     await recordExampleReplayVerdicts(project, [
@@ -621,13 +554,7 @@ describe('verifyExampleEmitCommand', () => {
     const result = await verifyExampleEmitCommand({ project, chunk: hostileChunkSlug });
     expect(result.emittedCount).toBe(1);
 
-    // runVitestIn REJECTS on a non-zero exit code — a syntax error (from an unescaped
-    // chunkSlug/pageCitation) or an actually-executed `require(...)` call would make vitest exit
-    // non-zero, failing this `await` and the test with it. The strong proof this exists to give:
-    // the process must complete with exit code 0 and report the real test passing.
     expect(await runVitestIn(project)).toMatch(/1 passed|1 test/i);
-    // And the injected `require('node:child_process').execSync(...)` payload the hostile
-    // pageCitation carried must never actually have run as code.
     await expect(fs.access('/tmp/pwned')).rejects.toThrow();
   });
 
@@ -635,7 +562,6 @@ describe('verifyExampleEmitCommand', () => {
     const project = await mkProject(dir, {
       chunkSlug: 'chunk-moved',
       slicePath: 'rulebook/02-punch.md',
-      // A Source line was inserted above the example, which the ledger recorded at line 2.
       sliceText:
         'Source: rulebook/source/rules.pdf\n\np.2, Punch Examples:\nIf you are punched while READY, you become EXHAUSTED.\n',
     });
@@ -673,21 +599,16 @@ describe('verifyExampleEmitCommand', () => {
     await verifyExampleEmitCommand({ project, chunk: 'chunk-boundary' });
 
     const after = await fs.stat(ledgerPath).catch(() => null);
-    // The ledger file's existence/mtime must be unaffected by the emit command: neither creates
-    // it (before === null implies after === null too) nor mutates an existing one.
     expect(after === null).toBe(before === null);
     if (before && after) {
       expect(after.mtimeMs).toBe(before.mtimeMs);
     }
 
-    // recordExampleReplayVerdicts (the write surface's own primitive) never writes a test file.
     await recordExampleReplayVerdicts(project, [translatedRecord(99)]);
     await expect(
       fs.access(join(project, 'tests', 'examples', 'chunk-boundary.examples.test.ts', '..', 'phantom')),
     ).rejects.toThrow();
     const examplesDirEntries = await fs.readdir(join(project, 'tests', 'examples')).catch(() => []);
-    // Only the file THIS test's own emit call wrote should exist — recordExampleReplayVerdicts
-    // must not have added a second one.
     expect(examplesDirEntries).toEqual(['chunk-boundary.examples.test.ts']);
   });
 });

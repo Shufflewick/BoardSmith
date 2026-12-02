@@ -1,18 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The connection dot the table half of #170 §2.5 promises (IA-01), asserted on
- * the REAL GameShell rather than a harness that restates its computed.
- *
- * BoardSmith #179: `connectionIndicator` read `props.platformMode` — a prop that
- * does not exist. `platformMode` is a local ref. So the computed's guard read
- * `undefined`, returned `null` unconditionally, and the dot NEVER rendered in
- * any game, in any state. A harness mirroring the computed would have been green
- * throughout, which is why this mounts the shell itself: the shell is the thing
- * that was broken.
- *
- * The shell talks to a host only when it is in an iframe, detected synchronously at setup as
- * `window.parent !== window`, so the test redefines `window.parent` before mount.
- */
+// The shell detects a host at setup by `window.parent !== window`, so tests redefine it before mount.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { nextTick } from 'vue';
 import {
@@ -33,7 +20,6 @@ describe('GameShell connection indicator (IA-01 / #179)', () => {
     const wrapper = mountShell();
     await nextTick();
 
-    // Inside a host the play surface -- and its dot -- is up from the start.
     const dot = wrapper.find('[data-testid="bs-connection"]');
     expect(dot.exists()).toBe(true);
     expect(dot.classes()).toContain('connecting');
@@ -52,8 +38,6 @@ describe('GameShell connection indicator (IA-01 / #179)', () => {
         new MessageEvent('message', { source: window.parent, data: { source: 'shufflewick', type: 'heartbeat' } }),
       );
       await nextTick();
-      // A healthy connection says nothing: a persistent green speck over the
-      // board reads as a mystery, not as reassurance.
       expect(wrapper.find('[data-testid="bs-connection"]').exists()).toBe(false);
 
       vi.advanceTimersByTime(10_001);

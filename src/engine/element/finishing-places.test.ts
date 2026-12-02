@@ -1,7 +1,3 @@
-/**
- * A finished game reports each seat's finishing place, ties allowed, so a
- * rating can use the whole finishing order and not only who won (#1724).
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions } from '../index.js';
 import { GameRunner } from '../../runtime/runner.js';

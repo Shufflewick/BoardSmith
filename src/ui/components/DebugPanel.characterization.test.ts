@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Characterization tests for DebugPanel.vue (#41).
- *
- * These pin the behaviour of the debug panel's request handlers, its view-tree
- * derivations, and its confirm flows BEFORE any of it was pulled out of the
- * component, so the extraction can be proved behaviour-preserving rather than
- * asserted to be.
- *
- * They deliberately drive the component through its own bindings and its host
- * bridge, not through the extracted units, so they keep their value after the
- * refactor: they are the contract the panel still has to honour.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -124,7 +112,6 @@ function mountPanel(handler?: Op, props: Record<string, unknown> = {}) {
   return { wrapper, platformRequest, vm: wrapper.vm as unknown as Vm };
 }
 
-/** Mount with NO host bridge provided. */
 function mountBridgeless() {
   const wrapper = mount(DebugPanel, {
     props: { state: STATE, playerSeat: 1, expanded: true },
@@ -137,7 +124,6 @@ function callsFor(pr: ReturnType<typeof vi.fn>, op: string) {
   return pr.mock.calls.filter((c) => c[0] === op);
 }
 
-/** Let every pending microtask AND the current macrotask settle. */
 function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -180,8 +166,6 @@ describe('DebugPanel host bridge', () => {
     expect(ops).toContain('debug:flow-state');
     expect(ops).toContain('debug:history');
     expect(ops).toContain('debug:logs');
-    // The deck ops go through the same bridge from DecksTab, which owns them
-    // now; DecksTab.test.ts asserts each one's op string and payload.
   });
 });
 
@@ -598,8 +582,6 @@ describe('DebugPanel view-tree derivations', () => {
     await vm.fetchStateAtAction(0);
     vm.selectedActionIndex = 0;
     await nextTick();
-    // `displayedView` is what every tab derives from, so this is the one place
-    // the switch has to be right; each tab's own tests cover what it makes of it.
     expect((vm.displayedView as { id: number }).id).toBe(90);
   });
 });
@@ -749,7 +731,6 @@ describe('DebugPanel clipboard and download', () => {
 });
 
 describe('DebugPanel refetch while a fetch is in flight (#901, #1073)', () => {
-  /** A host whose answers to `op` wait until the test releases or rejects them, in any order. */
   function deferredHost(op: string) {
     const pending: Array<(answer: Record<string, unknown>) => void> = [];
     const failures: Array<(err: Error) => void> = [];

@@ -1,12 +1,3 @@
-/**
- * Test suite for useActionController prefill handling.
- *
- * Covers the case a custom UI relies on: start() is handed every selection's
- * value up front and the action must submit without asking the player again.
- * The choices for each selection arrive asynchronously from the server, which
- * is how world mode works: the frozen metadata carries no choices at all.
- */
-
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ref, nextTick, type Ref } from 'vue';
 import {
@@ -16,17 +7,12 @@ import {
 } from './useActionController.js';
 import { createMockSendAction } from './useActionController.test-helper.js';
 
-/** Settle every queued watcher and every pending fetch microtask. */
 async function flush(): Promise<void> {
   for (let i = 0; i < 20; i++) {
     await nextTick();
   }
 }
 
-/**
- * Metadata shaped like a world-mode broadcast: the selections are declared but
- * every choice list is server-side, so nothing can be resolved without a fetch.
- */
 function buildMetadata(): Record<string, EnrichedActionMetadata> {
   return {
     build: {
@@ -62,10 +48,6 @@ describe('useActionController prefill', () => {
     isMyTurn = ref(true);
   });
 
-  /**
-   * Server stub whose choices only ever arrive after a real await, and whose
-   * building list depends on the plot already collected.
-   */
   function createFetchPickChoices() {
     return vi.fn(async (
       _actionName: string,
@@ -127,8 +109,7 @@ describe('useActionController prefill', () => {
     await flush();
 
     expect(controller.currentPick.value).toBeNull();
-    // One request per selection while the action is open: the watcher joins the
-    // fetch start() has in flight rather than issuing its own.
+    // One request per selection: the watcher joins the fetch start() has in flight rather than issuing its own.
     const sentAt = sendAction.mock.invocationCallOrder[0];
     expect(fetchPickChoices.mock.invocationCallOrder.filter(order => order < sentAt).length - before).toBe(2);
     expect(sendAction).toHaveBeenCalledTimes(1);
@@ -154,18 +135,7 @@ describe('useActionController prefill', () => {
     );
   });
 
-  /**
-   * #227: A PICK THE GAME WOULD NOT ANSWER IS SAID OUT LOUD.
-   *
-   * A dependent selection's list and bounds come from a round trip, and a
-   * refused one used to reach `console.error` and nowhere else -- so the panel
-   * quietly kept whatever the one-shot metadata carried and the player was
-   * shown a choice the game had just declined to describe. Both shells watch
-   * `errorTick` and speak, so surfacing it here is what puts the sentence on
-   * screen in a table AND in a world.
-   */
   describe('a pick the game would not describe (#227)', () => {
-    /** The plot answers; the building's own round trip fails as `fail` says. */
     function fetchWhereTheBuildingFails(fail: () => PickChoicesResult) {
       return vi.fn(async (
         _actionName: string,
@@ -179,7 +149,6 @@ describe('useActionController prefill', () => {
       });
     }
 
-    /** Walk straight into the dependent selection with the plot prefilled. */
     async function walkInto(fail: () => PickChoicesResult) {
       const controller = createController(fetchWhereTheBuildingFails(fail) as never);
       await controller.start('build', { prefill: { plot: 41 } });
@@ -210,8 +179,6 @@ describe('useActionController prefill', () => {
         throw new Error('the socket went');
       });
 
-      // NAMES THE SELECTION, and says nothing has been sent: the player's next
-      // move is to take the action again, and a bare exception says neither.
       expect(controller.lastError.value).toContain('Select a building');
       expect(controller.lastError.value).toContain('nothing has been sent');
     });

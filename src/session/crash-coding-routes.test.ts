@@ -1,8 +1,3 @@
-/**
- * A crash in the rules and a flow halt are coded ENGINE_ERROR on every route an action can take:
- * a single-step action, a whole submission, a pick-by-pick pending action and its completion
- * (#1141, #1142, #1143).
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Piece, Space, Action, actionStep, execute, loop, sequence, type GameOptions } from '../engine/index.js';
 import { GameRunner } from '../runtime/index.js';

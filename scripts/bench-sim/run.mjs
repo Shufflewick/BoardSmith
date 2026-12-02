@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * The balance simulator speed benchmark (#556).
- *
- *   node scripts/bench-sim/run.mjs [--games <n>] [--out <file>]
- *
- * Scaffolds a project with `boardsmith init --sim` in a temp directory, writes
- * the code blocks of docs/balance-simulator.md into it (its final, with
- * abilities, game), and times `boardsmith simulate` from THIS checkout with the
- * random and greedy policies: at 2, 4 and 6 players one at a time, then all
- * three in one command. `--games` is per player count, 3,000 by default. It
- * prints the report as Markdown, and `--out` also writes it to a file;
- * docs/sim-speed-baseline.md is the committed baseline.
- *
- * Run it on a quiet machine: the report records the load average, but cannot
- * take it out of the numbers.
- */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
@@ -30,7 +14,6 @@ const CLI = join(REPO, 'bin', 'boardsmith.js');
 const POLICIES = ['random', 'greedy'];
 const PLAYER_COUNTS = [2, 4, 6];
 
-/** Runs the CLI in `cwd`, failing loudly with its output when it fails. */
 function cli(cwd, args) {
   const ran = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (ran.status !== 0) {
@@ -39,7 +22,6 @@ function cli(cwd, args) {
   return ran.stdout;
 }
 
-/** The worked example's final game, in a project of its own under `parent`. */
 async function exampleProject(parent) {
   await import('tsx');
   const { applyFileStep, balanceSimulatorSteps } = await import('../../docs/balance-simulator-steps.ts');
@@ -53,7 +35,6 @@ async function exampleProject(parent) {
   return dir;
 }
 
-/** Times one simulate run, which must finish every game. */
 function timeRun(dir, policy, players, games) {
   const started = process.hrtime.bigint();
   const output = JSON.parse(cli(dir, [

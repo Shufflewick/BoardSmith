@@ -1,9 +1,3 @@
-/**
- * `createTestGame` is the function the docs tell game authors to start their
- * test suites with. Several test files in this repo define a LOCAL helper of
- * the same name, which is why the exported one went unexercised — a same-named
- * local satisfies a name search but not the API.
- */
 import { describe, it, expect } from 'vitest';
 import {
   Game,

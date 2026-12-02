@@ -1,26 +1,8 @@
-/**
- * BUILDING AN ORDERED, REPEATABLE LIST FROM THE UI (#249).
- *
- * The engine can take a list whose entries repeat and whose order is the rule.
- * A capability no player can reach is a bug (#167), so the draft that carries
- * one lives HERE, in the shared controller, for the same reason the multiSelect
- * draft does: the Action Panel and a custom board are two views of one
- * in-progress selection, and a draft held inside the panel cannot be read by a
- * board.
- *
- * `appendListEntry` is deliberately not `toggleMultiSelect`: a toggle cannot
- * express "again" -- pressing the same option twice in a set REMOVES it, which
- * is exactly the gesture a list needs to mean a second entry. Removal is by
- * INDEX for the same reason: with repeats, "remove university" does not name
- * one entry.
- */
-
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ref, type Ref } from 'vue';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
 import { createMockSendAction } from './useActionController.test-helper.js';
 
-/** One action: repair up to three buildings, in order, repeats allowed. */
 function repairMetadata(): Record<string, EnrichedActionMetadata> {
   return {
     repair: {
@@ -148,9 +130,6 @@ describe('useActionController ordered lists (#249)', () => {
   });
 
   it('submits the list, order and repeats intact, through the ordinary confirm path', async () => {
-    // autoExecute on, because a confirmed last selection is what the panel's Done
-    // button reaches: the point is that the ARRAY the server receives is the
-    // sequence the player built, repeats and all.
     const controller = useActionController({
       sendAction,
       availableActions,
@@ -224,9 +203,7 @@ describe('useActionController ordered lists (#249)', () => {
   });
 
   it('prefers the SERVER-resolved bounds for this step over the static metadata', async () => {
-    // The same rule multiSelect follows (v4.8-WR01): a function-valued bound is
-    // resolved against the arguments bound so far, and the fetched snapshot is
-    // the only thing that knows them.
+    // A function-valued bound resolves against the args bound so far, which only the fetched snapshot knows.
     actionMetadata.value = {
       repair: {
         name: 'repair',
@@ -237,7 +214,6 @@ describe('useActionController ordered lists (#249)', () => {
             name: 'buildings',
             type: 'choice',
             prompt: 'Repair, in order',
-            // Stale: baked at metadata time with no arguments bound.
             orderedList: { min: 1, max: 1 },
             choices: [{ value: 'university', display: 'University' }],
           },

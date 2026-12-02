@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * #172 — the floor beneath the panel→board handoff.
- *
- * AutoUI's boards move focus onto a real candidate themselves. This is what
- * catches a CUSTOM board that has not wired anything up, so pressing "Choose on
- * the board" can never leave focus on <body>.
- */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { defineComponent, nextTick, ref, h } from 'vue';
 import { mount } from '@vue/test-utils';

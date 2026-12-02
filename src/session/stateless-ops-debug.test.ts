@@ -7,11 +7,6 @@ import { boundaryKeyOf, boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import { collectFixtureDefinition } from './testing/fixtures/collect-fixture.js';
 import { succeeded, refused } from './op-result.test-helper.js';
 
-// ---------------------------------------------------------------------------
-// Inline game: player 1 repeatedly passes in a loop (player 1 stays current, so
-// history/state-at/rewind have a clean linear timeline to walk).
-// ---------------------------------------------------------------------------
-
 class PassGame extends Game<PassGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -33,10 +28,6 @@ const passDef: GameDefinitionLike = {
 };
 const passOptions = { playerCount: 2, seed: 'debug-seed' };
 
-/**
- * `n` passes in a debug session that keeps every checkpoint, as `boardsmith
- * dev` does, so time travel reaches the first action; returns the snapshot.
- */
 async function passNTimes(n: number): Promise<unknown> {
   const debug = { debug: true, fullHistory: true };
   let snapshot = succeeded(await executeOp(passDef, passOptions, null, null, { type: 'start' }, debug)).snapshot;
@@ -54,22 +45,16 @@ async function passNTimes(n: number): Promise<unknown> {
   return snapshot;
 }
 
-// ---------------------------------------------------------------------------
-// View-tree helpers for deck-surgery assertions
-// ---------------------------------------------------------------------------
-
 interface ViewNode {
   id?: number;
   className?: string;
   children?: ViewNode[];
 }
 
-/** The view tree for player 1 from an op's game. */
 function view(res: StateEnvelope): ViewNode {
   return (res.playerViews[0] as { state: { view: ViewNode } }).state.view;
 }
 
-/** Find the first node of a given element className anywhere in the tree. */
 function findByClass(root: ViewNode, className: string): ViewNode | null {
   if (root.className === className) return root;
   for (const child of root.children ?? []) {
@@ -79,7 +64,6 @@ function findByClass(root: ViewNode, className: string): ViewNode | null {
   return null;
 }
 
-/** Find a node by id anywhere in the tree. */
 function findById(root: ViewNode, id: number): ViewNode | null {
   if (root.id === id) return root;
   for (const child of root.children ?? []) {
@@ -88,10 +72,6 @@ function findById(root: ViewNode, id: number): ViewNode | null {
   }
   return null;
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 describe('executeOp debug ops', () => {
   describe('debugHistory', () => {
@@ -242,12 +222,6 @@ describe('executeOp debug ops', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// #898: a plain Deck hides its cards from every seat, so a seat's view lists
-// stand-ins with negative ids that no debug edit can name. The Decks tab reads
-// the unfiltered view instead.
-// ---------------------------------------------------------------------------
-
 class HiddenPileGame extends Game<HiddenPileGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -315,15 +289,6 @@ describe('debugDeckViewAt (#1071)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// #481: debug ops run only when the host turns debugging on, and a seat can
-// never use one to read another seat's view. Two layers gate them: the pure
-// `executeOp` (ShufflewickPub's executor and the dev host) and the
-// `SnapshotSessionHost` every host runs it under. The dev host's wire bridge
-// is checked in `src/cli/dev-host/bridge.test.ts`.
-// ---------------------------------------------------------------------------
-
-/** One instance of every debug op, each valid against a two-pass game. */
 const EVERY_DEBUG_OP: OpOfType<DebugOpType>[] = [
   { type: 'debugHistory' },
   { type: 'debugStateAt', actionIndex: 1, player: 1 },
@@ -339,7 +304,6 @@ const EVERY_DEBUG_OP: OpOfType<DebugOpType>[] = [
   { type: 'debugDeckViewAt', actionIndex: 1 },
 ];
 
-/** The debug ops that report one seat's view. */
 const SEAT_VIEW_OPS: OpOfType<DebugOpType>[] = [
   { type: 'debugStateAt', actionIndex: 1, player: 2 },
   { type: 'debugStateDiff', fromIndex: 0, toIndex: 1, player: 2 },
@@ -375,7 +339,7 @@ describe('#481 debug op gate', () => {
   });
 
   describe('SnapshotSessionHost', () => {
-    /** A host whose executor would run any debug op, so only the host's own gate can refuse. */
+    // The executor would run any debug op, so only the host's own gate can refuse
     async function startedHost(debug: boolean | undefined) {
       const executed: Op['type'][] = [];
       const host = new SnapshotSessionHost({

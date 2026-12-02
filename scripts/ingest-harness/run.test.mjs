@@ -1,10 +1,3 @@
-/**
- * scripts/ingest-harness/run.test.mjs
- *
- * The harness driver must never delete or commit outside its own throwaway tree (#917). Each run
- * happens in a fixture sandbox, so even a regressed driver can write only inside the test's temp tree.
- */
-
 import { describe, it, expect } from 'vitest';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -21,7 +14,6 @@ function runHarness(sandbox, args) {
   return spawnSync(process.execPath, [RUN, ...args], { cwd: sandbox.root, env, encoding: 'utf8' });
 }
 
-// The marker a real stage leaves: it names the folder it was written in.
 function writeStageMarker(workDir, stagedFor = workDir) {
   writeFileSync(path.join(workDir, '.harness-stage-state.json'), JSON.stringify({ workDir: realpathSync(stagedFor) }));
 }
@@ -246,7 +238,6 @@ describe('ingest harness work dir', () => {
   });
 });
 
-// A staged run whose project passes every produced-artifact check, so only the drive outcome decides the verdict.
 function assertAfterDrive(drive, extraArgs = []) {
   const sandbox = fixtureSandbox('bs-harness-verdict-', { tools: ['git'] });
   const workDir = path.join(sandbox.root, 'run');

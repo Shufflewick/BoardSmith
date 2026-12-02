@@ -1,19 +1,3 @@
-/**
- * Detected tree corruption stops the game (#45).
- *
- * Two places prove an invariant violation and used to log it and carry on:
- *
- * - `moveToInternal`, when an element's parent does not list it among its
- *   children. Proceeding re-parents the element while leaving the stale
- *   reference in place, so it exists in two places at once.
- * - the collection traversal, when it reaches the same element twice.
- *
- * Either way the corrupted tree then gets serialized into a snapshot and a
- * checkpoint, poisoning every later restore, while the one diagnostic scrolls
- * out of the console. The traversal check costs a walk, so it runs and throws
- * only at dev/test time. The `moveToInternal` check is free and throws in every
- * mode (#762).
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Game, Space, Piece, Player, type GameOptions } from '../index.js';
 
@@ -57,8 +41,6 @@ describe('moveToInternal, on a parent that does not list its child', () => {
   it('throws instead of moving the element into a second place in the tree', () => {
     const token = game.left.first(Token)!;
 
-    // Corrupt the tree the way a bad direct splice would: the token still
-    // points at `left`, but `left` no longer lists it.
     const children = (game.left as unknown as { _t: { children: unknown[] } })._t.children;
     children.splice(children.indexOf(token as unknown as never), 1);
 
@@ -102,7 +84,6 @@ describe.each([
 describe('traversal, on an element reachable twice', () => {
   it('throws rather than returning a result set that will be snapshotted', () => {
     const token = game.left.first(Token)!;
-    // Parent it in a second place without unparenting it from the first.
     (game.right as unknown as { _t: { children: unknown[] } })._t.children.push(token);
 
     expect(() => game.all(Token)).toThrow(/TREE CORRUPTION/);

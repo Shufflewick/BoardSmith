@@ -11,11 +11,6 @@ import {
 } from './game-project.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/**
- * Every guard in this module throws a readable error rather than ending the process (#532), so a
- * command can run inside another one (`boardsmith verify` runs `validate` and `build`) and still
- * stop there. The CLI entry turns the throw into its message and a non-zero exit.
- */
 describe('game-project guards', () => {
   let projectDir: string;
 

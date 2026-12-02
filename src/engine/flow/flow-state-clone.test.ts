@@ -18,31 +18,6 @@ import { executeOp, type GameDefinitionLike } from '../../session/stateless-ops.
 import type { FlowState } from './types.js';
 import { suggestedMoveOp } from '../../session/op-result.test-helper.js';
 
-/**
- * BSMITH-04, second half: the `eachPlayer` clone bug is closed as a CLASS, not
- * as an instance.
- *
- * `getPosition()` serializes `variables` with the general recursive
- * `encodeFlowValue`, so a live `GameElement`/`Player` bound by
- * `setVar`/`forEach` survives the structured-clone boundary (postMessage in
- * the iframe host, the executor RPC, the DO's storage envelope). This file
- * asserts the SAME property for the whole `FlowState` — including
- * `position.frameData`, which used to be spread raw with a single hand-written
- * `previousPlayer` special case.
- *
- * The fixture list is DERIVED from `src/session/testing/fixtures/` at load time
- * (`import.meta.glob`), so a fixture added to that directory is covered here
- * automatically and cannot escape by not being added to a hand-written list.
- *
- * Deliberately NOT duplicated here: `src/session/testing/eachplayer-clone.test.ts`
- * (the narrow `eachPlayer` broadcast case) and
- * `src/runtime/flow-variable-relink.test.ts` (the `forEach` snapshot relink).
- */
-
-// ---------------------------------------------------------------------------
-// The derived fixture registry
-// ---------------------------------------------------------------------------
-
 const fixtureModules = import.meta.glob('../../session/testing/fixtures/*.ts', {
   eager: true,
 }) as Record<string, Record<string, unknown>>;
@@ -63,22 +38,16 @@ for (const [file, module] of Object.entries(fixtureModules)) {
 }
 FIXTURES.sort((a, b) => a.exportName.localeCompare(b.exportName));
 
-/** Every `.ts` file under fixtures/ must contribute at least one definition —
- *  otherwise the glob silently covers less than the directory holds. */
 const FIXTURE_FILES = new Set(Object.keys(fixtureModules).map((f) => f.split('/').pop()!));
 
-/** How many steps to drive each fixture. Enough for an `eachPlayer` round to
- *  rotate seats and for a sequence to advance past its first child. */
 const STEPS = 8;
 
-/** A serialized element marker, as `encodeFlowValue` writes it. */
 interface Marker {
   __flowElementId: number;
   className: string;
 }
 
-/** A LIVE `GameElement` is not a marker, and its parent back-references would
- *  make a naive recursion blow the stack — so it terminates the walk. */
+// A live GameElement's parent back-references would make the recursion blow the stack, so the walk stops here.
 function walkable(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !(value instanceof GameElement);
 }
@@ -90,21 +59,18 @@ function isMarker(value: Record<string, unknown>): value is Record<string, unkno
 const markerLabel = (path: string, id: number): string => `${path || '<root>'}=${id}`;
 const childPath = (path: string, key: string): string => (path ? `${path}.${key}` : key);
 
-/** Every serialized element marker in a value, as `path=elementId`. */
 function findMarkers(value: unknown, path = '', found: string[] = []): string[] {
   if (!walkable(value)) return found;
   if (isMarker(value)) {
     found.push(markerLabel(path, value.__flowElementId));
     return found;
   }
-  // `Object.entries` covers arrays too (index keys), so one walk handles both.
   for (const [key, entry] of Object.entries(value)) {
     findMarkers(entry, childPath(path, key), found);
   }
   return found;
 }
 
-/** The marker set of a serialized position, order-independent. */
 function positionMarkers(position: { variables?: unknown; frameData?: unknown }): string[] {
   return [
     ...findMarkers(position.variables, 'variables'),
@@ -112,7 +78,6 @@ function positionMarkers(position: { variables?: unknown; frameData?: unknown })
   ].sort();
 }
 
-/** The live engine of a game, for asserting on RELINKED (post-restore) state. */
 interface LiveFlowEngine {
   variables: Record<string, unknown>;
   stack: Array<{ data?: Record<string, unknown> }>;
@@ -126,10 +91,7 @@ function liveEngineOf(game: unknown): LiveFlowEngine {
 async function driveFixture(def: GameDefinitionLike) {
   const playerCount = def.minPlayers ?? 2;
   const seats = Array.from({ length: playerCount }, (_, i) => ({ seat: i + 1, level: 'easy' }));
-  // botSeats is deliberately EMPTY: a bot roster makes the host's pump run the
-  // whole game (minutes, for the MCTS fixtures). A `botSuggest` run as the
-  // host's pump runs it, and the move it finds sent by hand, play exactly one
-  // due seat per step, which is the bounded "several steps" this test needs.
+  // No bot seats: a bot roster makes the host's pump play the whole game (minutes for the MCTS fixtures).
   const table = { playerCount, seed: 'flow-state-clone' };
   // Stamped as a host stamps every op, so a fixture whose rules read the step clock runs too (#1532).
   const now = 1_700_000_000_000;
@@ -148,16 +110,9 @@ async function driveFixture(def: GameDefinitionLike) {
   return { session, steps, playerCount };
 }
 
-// ---------------------------------------------------------------------------
-// The general case: every fixture, the WHOLE flow state
-// ---------------------------------------------------------------------------
-
 describe('the whole serialized flow state crosses the structured-clone boundary', () => {
   it('derives its fixture list from the fixtures directory', () => {
     expect(FIXTURES.length).toBeGreaterThan(0);
-    // Every fixture FILE contributes at least one definition. If a new fixture
-    // file exports its definition under a shape `isGameDefinition` does not
-    // recognise, this fails rather than silently covering less.
     const contributing = new Set(FIXTURES.map((f) => f.file));
     expect([...FIXTURE_FILES].filter((f) => !contributing.has(f))).toEqual([]);
   });
@@ -173,50 +128,32 @@ describe('the whole serialized flow state crosses the structured-clone boundary'
       const flowState = session.host.flowState as FlowState;
       expect(flowState).toBeTruthy();
 
-      // (a) The WHOLE state, not just position.variables.
       expect(() => structuredClone(flowState)).not.toThrow();
 
-      // (b) frameData explicitly, so the gap this test exists to close has its
-      //     own named assertion and not merely incidental coverage.
       expect(() => structuredClone(flowState.position.frameData)).not.toThrow();
 
       const markersBefore = positionMarkers(flowState.position);
       if (markersBefore.length > 0) elementBindingSeen.push(exportName);
 
-      // (c) Restore a fresh game from the CLONED snapshot and assert the live
-      //     engine holds relinked elements, never a leftover marker.
       const snapshot = structuredClone(session.host.snapshot) as GameStateSnapshot;
       const restored = GameRunner.fromSnapshot(
         snapshot,
         def.gameClass as Parameters<typeof GameRunner.fromSnapshot>[1],
       );
 
-      // Nothing that was serialized OUT is still a marker in the live engine —
-      // both in the flow variables and, crucially, in every frame's data.
       const engine = liveEngineOf(restored.game);
       expect(findMarkers(engine.variables)).toEqual([]);
       for (const frame of engine.stack) {
         expect(findMarkers(frame.data ?? {})).toEqual([]);
       }
 
-      // ...and re-serializing the restored engine reproduces the SAME element
-      // bindings, by id and by position. A relink that resolved to the wrong
-      // element, or dropped one, changes this set.
       const restoredPosition = restored.game.getFlowState()?.position;
       expect(restoredPosition).toBeTruthy();
       expect(positionMarkers(restoredPosition!)).toEqual(markersBefore);
 
-      // (d) The CLASS, for every fixture: a live element that lands in a
-      //     frame's data under an arbitrary field name must serialize and
-      //     relink exactly as a flow variable does. Games cannot write
-      //     `frame.data` themselves today, so this is planted at the engine
-      //     level -- but the engine writes `frame.data` from more than a
-      //     dozen sites, and only `previousPlayer` used to be handled.
+      // Games cannot write frame.data themselves, so the probe is planted at the engine level.
       const probeFrame = engine.stack[engine.stack.length - 1];
       if (!probeFrame) {
-        // The fixture ran to completion inside STEPS moves, so there is no
-        // frame left to plant in. Counted below so "no fixture was probed"
-        // cannot pass silently.
         return;
       }
       framePlantedIn.push(exportName);
@@ -239,22 +176,13 @@ describe('the whole serialized flow state crosses the structured-clone boundary'
   }
 
   it('the frame-data probe actually ran on most fixtures', () => {
-    // Guards case (d) from being vacuous: a fixture that finished inside STEPS
-    // moves has an empty stack and is skipped, so assert the majority were
-    // genuinely probed.
     expect(framePlantedIn.length).toBeGreaterThanOrEqual(Math.ceil(FIXTURES.length / 2));
   });
 
   it('at least one fixture actually bound a live element into the flow state', () => {
-    // Guards the assertions above from being vacuously true: if no fixture ever
-    // produces an element marker, "no markers survive restore" proves nothing.
     expect(elementBindingSeen.length).toBeGreaterThan(0);
   });
 });
-
-// ---------------------------------------------------------------------------
-// The targeted case: a live element in a frame's data
-// ---------------------------------------------------------------------------
 
 describe("a live element in a frame's data", () => {
   function startEachPlayer() {
@@ -274,9 +202,6 @@ describe("a live element in a frame's data", () => {
     const topFrame = engine.stack[engine.stack.length - 1];
     topFrame.data = { ...(topFrame.data ?? {}), spotlight };
 
-    // Before frame.data is routed through the general serializer this throws
-    // DataCloneError: `spotlight` is a live Player, and only `previousPlayer`
-    // had a hand-written special case.
     expect(() => structuredClone(runner.game.getFlowState())).not.toThrow();
 
     const restored = GameRunner.fromSnapshot(
@@ -292,9 +217,6 @@ describe("a live element in a frame's data", () => {
   });
 
   it('leaves plain frame data untouched, including the `eligibleSeats` number[] that turnSequence reads', () => {
-    // `turnSequence`/`dueSeats` (src/engine/flow/seat-activity.ts) read
-    // `position.frameData.__frame_N.eligibleSeats` as a `number[]`. Routing frame
-    // data through the general serializer must not disturb plain values.
     const runner = startEachPlayer();
     const position = runner.game.getFlowState()!.position;
     const frames = Object.values(position.frameData ?? {});
@@ -307,18 +229,13 @@ describe("a live element in a frame's data", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The regression the fix could otherwise introduce
-// ---------------------------------------------------------------------------
-
 class PlayerOverrideGame extends Game<PlayerOverrideGame, Player> {
   constructor(options: GameOptions) {
     super(options);
     this.registerAction(Action.create('pass').execute(() => ({ success: true })));
     this.setFlow({
       root: sequence(
-        // Seat 2 acts under a `player:` override, which makes the engine save
-        // the PREVIOUS current player (a live Player) into the frame's data.
+        // A player: override makes the engine save the previous current player (a live Player) in frame data.
         actionStep({
           actions: ['pass'],
           player: (ctx: FlowContext) => (ctx.game as PlayerOverrideGame).getPlayer(2)!,
@@ -352,12 +269,8 @@ describe('`previousPlayer` (the case that used to have a hand-written special ca
     const restoredEngine = liveEngineOf(restored.game);
     const restoredSaved = restoredEngine.stack.find((f) => f.data?.playerSaved === true);
     expect(restoredSaved, 'the restored stack should still carry the saved frame').toBeTruthy();
-    // A LIVE Player of the RESTORED tree — not a marker, and not an element of
-    // the original game.
     expect(restoredSaved!.data!.previousPlayer).toBe(restored.game.getPlayer(1));
 
-    // And it is behaviourally load-bearing: completing the overridden step hands
-    // the turn back to the saved player.
     const overridden = restored.game.getFlowState()!.currentPlayer;
     expect(overridden).toBe(2);
     const result = restored.performAction('pass', 2, {});

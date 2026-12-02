@@ -1,17 +1,5 @@
 // @vitest-environment jsdom
-/**
- * THE ACTION PANEL AND THE BOARD BRIDGE START AND EXECUTE ACTIONS THROUGH ONE
- * MODULE (BoardSmith #513).
- *
- * They used to hold two copies of start, execute, set-selection and the
- * multi-select toggle, and the copies drifted: #445's fix reached only the
- * panel's post-execute clear, so the bridge still wiped a pick a custom board
- * started the moment `isExecuting` dropped.
- *
- * Every test here runs the REAL controller, the REAL bridge and the REAL board
- * substrate. A fake controller never suspends inside `execute()`, which is where
- * the race lives.
- */
+// Real controller throughout: a fake one never suspends inside execute(), which is where the race lives.
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, effectScope, h, provide, ref, watch, nextTick } from 'vue';
@@ -40,10 +28,7 @@ const METADATA = { wait: waitAction, tend: tendAction };
 
 describe("the bridge's post-execute clear leaves a newer action alone (#445 on the bridge path)", () => {
   it('keeps a pick a custom board starts the moment the auto-executed action finishes', async () => {
-    // `wait` is the sole action and has no picks, so the bridge auto-executes it.
-    // Resolving it opens a new round that offers `tend`, and the custom board
-    // opens that pick the moment `isExecuting` drops -- before the bridge's own
-    // post-execute cleanup has run.
+    // The board opens `tend` the moment isExecuting drops, before the bridge's post-execute cleanup has run.
     const availableActions = ref<string[]>(['wait']);
     const sendAction = vi.fn(async () => {
       availableActions.value = ['wait', 'tend'];
@@ -95,15 +80,8 @@ describe("the bridge's post-execute clear leaves a newer action alone (#445 on t
   });
 });
 
-// ---------------------------------------------------------------------------
-// Parity: the same gesture through the panel and through the board leaves the
-// controller and the board in the same state.
-// ---------------------------------------------------------------------------
-
 type Surface = 'panel' | 'board';
 
-// `scout`'s first pick is an element pick its metadata answers, as a seat's
-// state does (#1615), so clicking a unit on the board starts the action through the bridge.
 const DIRECTIONS = [{ value: 'n', display: 'North' }];
 const scoutAction: EnrichedActionMetadata = {
   name: 'scout',
@@ -114,8 +92,6 @@ const scoutAction: EnrichedActionMetadata = {
   ],
 };
 
-// `aim`'s first pick has no static choices: they are fetched, and the one offered
-// names board element 31.
 const aimAction: EnrichedActionMetadata = {
   name: 'aim',
   prompt: 'Aim',
@@ -137,7 +113,6 @@ interface ParityOptions {
   disabledActions?: Record<string, string>;
 }
 
-/** The real controller, bridge and board, with the real panel mounted over them. */
 function mountTable(opts: ParityOptions) {
   const sendAction = vi.fn(async () => ({ success: true }));
   const fetchPickChoices = vi.fn(async (_action: string, selectionName: string) => {
@@ -216,7 +191,6 @@ describe.each<Surface>(['panel', 'board'])('the same gesture through the %s', (s
       heldFollowUp: { action: 'scout', args: { unit: 5 }, metadata: scoutAction },
     });
     await flush();
-    // The held follow-up auto-starts once; the player cancels it.
     expect(t.controller.currentAction.value).toBe('scout');
     t.controller.cancel();
     await flush();
@@ -263,8 +237,6 @@ describe.each<Surface>(['panel', 'board'])('the same gesture through the %s', (s
     t.wrapper.unmount();
   });
 
-  // The panel presses the `wait` button; the board path is the bridge's
-  // auto-execute of a sole no-selection action.
   it.each([
     ['the seat has committed the step', { completed: true }],
     ['the action is disabled', { disabledActions: { wait: 'Not yet.' } }],
@@ -294,10 +266,6 @@ describe.each<Surface>(['panel', 'board'])('the same gesture through the %s', (s
 });
 
 describe('a board click on a held follow-up action', () => {
-  // The issue's recommended option (#513): the action the server holds as a
-  // follow-up is started AS the follow-up, with the server's pre-filled args. A
-  // board click that names a different element than those args is a request to
-  // start that action, and the clicked element is not carried into it.
   it('resumes the follow-up with its own args and drops the clicked element', async () => {
     const t = mountTable({
       availableActions: ['scout', 'wait'],
@@ -314,10 +282,6 @@ describe('a board click on a held follow-up action', () => {
     t.wrapper.unmount();
   });
 });
-
-// ---------------------------------------------------------------------------
-// A custom UI holds a COPY of an object choice, never the offered object.
-// ---------------------------------------------------------------------------
 
 const CELL_A = { value: { row: 1, col: 1 }, display: 'A', refs: [{ ref: { id: 41 }, role: 'target' as const }] };
 const CELL_B = { value: { row: 2, col: 2 }, display: 'B' };
@@ -344,7 +308,6 @@ const CELL_METADATA: Record<string, EnrichedActionMetadata> = {
   },
 };
 
-/** The real controller, bridge and board, driven through the mutators. The bridge marks the board (#1380). */
 function cellTable(fetchPickChoices?: UseActionControllerOptions['fetchPickChoices']) {
   const board = createBoardInteraction();
   const availableActions = ref(['mark', 'markMany', 'markTwins']);

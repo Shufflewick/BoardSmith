@@ -19,7 +19,6 @@ const RULES = 'rulebook/source/rules.pdf';
 const CARDS = 'rulebook/source/cards.pdf';
 const HASH = 'a'.repeat(64);
 
-/** An INDEX.md recording `rules.pdf` as primary and, when asked, `cards.pdf` as additional. */
 function index(withCards: boolean): string {
   const base = renderIndex({
     gameName: 'game',
@@ -117,7 +116,6 @@ describe('ingest-slice-source', () => {
     const sources = await readSliceSources(project);
     expect(sources.get('01-cards-anatomy.md')).toBe(CARDS);
     expect(sources.get('01-setup.md')).toBeUndefined();
-    // The visual survey covers the whole rulebook, so it is not a slice of one document.
     expect(sources.has('00-visual-survey.md')).toBe(false);
   });
 

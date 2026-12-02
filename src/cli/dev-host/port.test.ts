@@ -1,6 +1,3 @@
-/**
- * `requireFreePort` refuses a taken port before `boardsmith dev` opens anything (#345).
- */
 import { describe, it, expect } from 'vitest';
 import { createServer, type AddressInfo, type Server } from 'node:net';
 

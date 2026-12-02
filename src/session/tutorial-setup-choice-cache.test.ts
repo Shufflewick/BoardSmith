@@ -1,11 +1,3 @@
-/**
- * A tutorial's `setup` is game code that changes the game (#631).
- *
- * A pick's choices are reused while the game's state version stands still.
- * Starting a tutorial restores the game, runs the tutorial's `setup` on it,
- * and restarts the flow, which asks every action's choices again. Those
- * answers must describe the board `setup` left, not the one it was handed.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Game, Player, Action, actionStep, loop, type GameOptions, type TutorialDefinition } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
@@ -22,7 +14,6 @@ afterEach(() => {
 });
 
 class LockedGame extends Game<LockedGame, Player> {
-  /** Until it is set, `open` has no choices and is not offered. */
   unlocked = false;
 
   constructor(options: GameOptions) {

@@ -1,22 +1,8 @@
 #!/usr/bin/env node
-/**
- * THE REDUCE MOTION ITEM STOPS CSS MOTION IN A REAL BROWSER (#1442).
- *
- * jsdom applies no stylesheet, so only a browser can show that turning on
- * Reduce motion in the controls menu actually stops a CSS transition, that the
- * choice survives a reload, and that a device asking for less motion does the
- * same without the item. Served from `boardsmith init`'s table sample; the
- * transition measured is the menu's own toggle pill.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/reduce-motion-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, openTableSample, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
 
 const ITEM = '[role="menuitemcheckbox"]:has-text("Reduce motion")';
 
-/** Open the controls menu and read the Reduce motion item: checked, <html> marked, and its pill's transition. */
 async function readItem(frame) {
   if (!(await frame.locator(ITEM).isVisible())) await frame.locator('button[aria-label="Game controls"]').click();
   const item = frame.locator(ITEM);
@@ -48,8 +34,7 @@ await runBrowserRegression({ script: 'reduce-motion-browser.mjs', table: true },
       assert(on.transitionMs < 1, `the pill still transitions for ${on.transitionMs}ms`);
     });
 
-    // A transition of .01ms on an element with none of its own transitions every property, holding the old value for a frame,
-    // and one's own delay would hold it for the whole delay (#1711).
+    // A .01ms transition on an element with none transitions every property for a frame; a delay holds it longer (#1711).
     const changed = (transition) => frame.locator('body').evaluate((body, own) => {
       const box = body.ownerDocument.createElement('div');
       body.append(box);

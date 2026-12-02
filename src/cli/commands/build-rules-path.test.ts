@@ -1,16 +1,3 @@
-/**
- * `boardsmith build` reads its rules from where the manifest says they are
- * (#531). `paths.rules` is honoured by `dev`, `simulate` and `validate`; a build
- * that hardcoded `src/rules` either failed on a project laid out another way or,
- * worse, shipped an old `src/rules` left beside the real one.
- *
- * It also empties its output folder first, so a file an earlier build left there cannot ship
- * (#842), and refuses an output folder that holds the project or is not a build output.
- *
- * Both builds run while the file is collected, where no test timeout applies,
- * because each runs Vite twice and bundles the rules (#363). The tests assert
- * what the builds left behind.
- */
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,12 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildCommand, buildProject, outDirRefusal } from './build.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 
-/** A real game class, so the build can load the rules it compiled. */
 const fixtureGame = resolve(dirname(fileURLToPath(import.meta.url)), 'simulate.fixture.ts');
 // These tests run the fixture by its path; this links them to it, loading nothing (#1415).
 import.meta.glob('./simulate.fixture.ts');
 
-/** Rules whose only distinguishing fact is their seat range. */
 function rulesSource(maxPlayers: number): string {
   return [
     `import { DeadEndGame } from ${JSON.stringify(fixtureGame)};`,
@@ -32,7 +17,6 @@ function rulesSource(maxPlayers: number): string {
   ].join('\n');
 }
 
-/** A table project whose real rules live in `custom/rules`, optionally with a decoy `src/rules`. */
 function customRulesProject(decoy: boolean): string {
   // One level down, so a test can hand build a folder holding the project that is still its own.
   const tree = tempTree('boardsmith-build-rules-path-');
@@ -53,7 +37,6 @@ function customRulesProject(decoy: boolean): string {
   return dir;
 }
 
-/** Runs build from inside `dir`, then restores the cwd. Returns what it threw, if anything. */
 async function buildIn(dir: string): Promise<unknown> {
   const originalCwd = process.cwd();
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -80,7 +63,6 @@ function builtRules(dir: string): string {
 const onlyCustom = customRulesProject(false);
 const onlyCustomError = await buildIn(onlyCustom);
 
-// An earlier build's output, plus an asset since deleted from public/.
 const withStale = customRulesProject(false);
 mkdirSync(join(withStale, 'dist', 'rules'), { recursive: true });
 writeFileSync(join(withStale, 'dist', 'rules', 'rules.js'), '');
@@ -184,7 +166,6 @@ describe('boardsmith build refuses a linked folder in public/ (#1114)', () => {
     mkdirSync(join(dir, 'art'));
     mkdirSync(join(dir, 'public'));
     symlinkSync(join(dir, 'art'), join(dir, 'public', 'cards'), 'dir');
-    // An earlier build's output, which a refusal must leave as it was.
     mkdirSync(join(dir, 'dist', 'rules'), { recursive: true });
     writeFileSync(join(dir, 'dist', 'rules', 'rules.js'), 'earlier build');
     await expect(buildProject(dir, {})).rejects.toThrow(

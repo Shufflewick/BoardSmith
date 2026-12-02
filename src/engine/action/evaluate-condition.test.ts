@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { evaluateCondition, evaluateConditionWithTrace, ConditionEvaluationError } from './action.js';
 import type { ActionContext, ConditionConfig } from './types.js';
 
-/** Conditions only ever read the context, so a stub stands in for a live game. */
 const ctx = { turn: 3, gold: 5 } as unknown as ActionContext;
 
 const conditions = (config: Record<string, (c: any) => boolean>): ConditionConfig =>
@@ -42,8 +41,7 @@ describe('evaluateCondition', () => {
   });
 
   it('throws on a crashing predicate rather than reporting a failed condition (#46)', () => {
-    // Folding a crash into "condition false" makes the action vanish from every
-    // player's list with no error anywhere on the availability path.
+    // Folding a crash into false would make the action vanish for every player with no error.
     const config = conditions({ explodes: () => { throw new Error('boom'); } });
     expect(() => evaluateCondition(config, ctx)).toThrow(ConditionEvaluationError);
     expect(() => evaluateCondition(config, ctx)).toThrow(/explodes/);

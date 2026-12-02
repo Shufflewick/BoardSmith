@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE HISTORY TAB's seat badge (#622, #641).
- *
- * A history entry's `player` is the 1-based seat that made the move
- * (`serializeAction` stores `player.seat`). These play real moves through a
- * headless session, feed its `debugHistory` answer and its players to the tab,
- * and check each badge names the seat that moved and wears that player's own
- * colour, the one the player cards show.
- */
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import HistoryTab from './HistoryTab.vue';
@@ -16,9 +7,6 @@ import { createHeadlessSession } from '../../../testing/headless-session.js';
 import type { GameDefinitionLike } from '../../../session/stateless-ops.js';
 import { seatUndoDefinition } from '../../../session/testing/fixtures/seat-undo-fixture.js';
 
-// The game's own colours, set in setup as `Player.color` documents: a dark one,
-// a light one (which needs dark ink to read), and none for seat 3, the case the
-// player cards draw in the accent colour with white ink.
 const GAME_COLOURS = ['#123456', '#b3b7bd', undefined];
 
 class TurnsGame extends Game<TurnsGame, Player> {
@@ -85,8 +73,6 @@ describe('HistoryTab seat badge (#622, #641)', () => {
     expect(badges).toEqual([
       { fill: '#123456', ink: 'rgb(255, 255, 255)' },
       { fill: '#b3b7bd', ink: 'rgb(0, 0, 0)' },
-      // No colour: no fill set, so the stylesheet's accent fallback applies,
-      // with the white ink PlayerToken and GameOverCard use for it.
       { fill: '', ink: 'rgb(255, 255, 255)' },
     ]);
   });
@@ -111,7 +97,6 @@ describe('HistoryTab step back (#900)', () => {
 });
 
 describe('HistoryTab when the game dropped the start of its history (#997)', () => {
-  // A game keeping only the history undo reads, played through a session as a hosted table runs it.
   async function keptHistory() {
     const kept: GameDefinitionLike = { ...def, checkpoints: { actionHistory: 'undo' } };
     const session = createHeadlessSession(kept, { playerCount: 3, playerNames: ['Alice', 'Bob', 'Cleo'], seed: 'history-kept' });

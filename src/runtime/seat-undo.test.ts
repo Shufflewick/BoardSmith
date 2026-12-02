@@ -4,10 +4,6 @@ import { snapshotTree } from '../engine/utils/index.js';
 import { GameRunner, type RunnerCheckpointPolicy } from './runner.js';
 import { decideUndo } from '../session/utils.js';
 
-// #1526: a simultaneous step declared `seatUndo: true`, at the runner. Every
-// action changes only its seat's own player, and `place` chains to `confirm`,
-// a follow-up the seat holds until it takes it or does something else.
-
 class Seat extends Player<PlanGame, Seat> {
   placed = 0;
   confirmed = 0;
@@ -144,7 +140,6 @@ class RaceGame extends Game<RaceGame, Seat> {
         simultaneousActionStep({
           name: 'race',
           actions: ['place'],
-          // Over once one seat has placed twice while another has placed nothing.
           allDone: (ctx) => ctx.game.players.some((p) => p.placed === 0) && ctx.game.players.some((p) => p.placed >= 2),
           seatUndo: true,
         }),

@@ -15,15 +15,6 @@ import { createPlayerView } from '../engine/utils/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { succeeded } from './op-result.test-helper.js';
 
-// ---------------------------------------------------------------------------
-// These tests pin the canonical "who can act now?" predicates that collapse
-// FlowState's two representations (awaitingPlayers[] for simultaneous steps,
-// currentPlayer for sequential steps). Before centralization each consumer
-// re-derived this branch by hand and they drifted; here we assert the single
-// source of truth handles both modes and that the boolean predicates
-// (Game.canPlayerAct) agree with it.
-// ---------------------------------------------------------------------------
-
 function sequentialState(currentPlayer: number, actions: string[]): FlowState {
   return {
     position: {} as FlowState['position'],
@@ -63,10 +54,10 @@ describe('canonical seat-activity predicates', () => {
     ]);
     expect(dueSeats(fs)).toEqual([1, 3]);
     expect(canSeatAct(fs, 1)).toBe(true);
-    expect(canSeatAct(fs, 2)).toBe(false); // completed
+    expect(canSeatAct(fs, 2)).toBe(false);
     expect(canSeatAct(fs, 3)).toBe(true);
     expect(availableActionsForSeat(fs, 1)).toEqual(['play']);
-    expect(availableActionsForSeat(fs, 2)).toEqual([]); // completed -> no actions
+    expect(availableActionsForSeat(fs, 2)).toEqual([]);
   });
 
   it('reports no due seats when not awaiting input', () => {
@@ -88,13 +79,6 @@ describe('canonical seat-activity predicates', () => {
     expect(availableActionsForSeat(null, 1)).toEqual([]);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Consumer regression: debug action traces must report a seat that cannot act
-// as having NO flow-allowed actions. Before centralization the sequential
-// branch leaked the *current* player's available actions to every other seat,
-// so seat 2 (not its turn) incorrectly reported the current player's actions.
-// ---------------------------------------------------------------------------
 
 class PassGame extends Game<PassGame, Player> {
   constructor(options: GameOptions) {
@@ -121,7 +105,6 @@ describe('debug action traces use the canonical predicate', () => {
   it('reports no flow-allowed actions for a seat that is not its turn', async () => {
     const start = succeeded(await executeOp(passDef, passOptions, null, null, { type: 'start' }));
 
-    // Seat 1 is the current (sequential) player.
     const seat1 = succeeded(await executeOp(passDef, passOptions, start.snapshot, null, {
       type: 'debugActionTraces',
       player: 1,
@@ -130,7 +113,6 @@ describe('debug action traces use the canonical predicate', () => {
     expect(flow1.isMyTurn).toBe(true);
     expect(flow1.flowAllowedActions).toEqual(['pass']);
 
-    // Seat 2 cannot act -> it must NOT inherit seat 1's allowed actions.
     const seat2 = succeeded(await executeOp(passDef, passOptions, start.snapshot, null, {
       type: 'debugActionTraces',
       player: 2,
@@ -142,9 +124,7 @@ describe('debug action traces use the canonical predicate', () => {
 });
 
 describe('createPlayerView uses the canonical predicates (#498)', () => {
-  // A restored checkpoint can carry `awaitingPlayers` from the step it was
-  // taken in while the flow is no longer awaiting input. The view must give
-  // the same answer as canSeatAct / availableActionsForSeat, not its own.
+  // A restored checkpoint can carry awaitingPlayers while the flow no longer awaits input
   const leftover: FlowState = {
     position: {} as FlowState['position'],
     complete: false,

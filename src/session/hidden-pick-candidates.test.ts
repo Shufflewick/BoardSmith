@@ -1,8 +1,3 @@
-/**
- * A pick candidate the asking seat cannot see goes out as that seat's board
- * shows it (#715): the placeholder id its view carries and a neutral label,
- * never the real id and name. A submitted placeholder id names the real card.
- */
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   Game,
@@ -19,7 +14,6 @@ import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { succeeded } from './op-result.test-helper.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
 
-/** The `execute` calls a blind chooseFrom ran, so a refused pick can show none did. */
 const ran: string[] = [];
 
 class BlindGame extends Game<BlindGame, Player> {
@@ -102,7 +96,6 @@ async function started() {
   return succeeded(await executeOp(definition, options, null, null, { type: 'start' }));
 }
 
-/** The ids seat 1's board shows for the cards in seat 2's hand. */
 function boardIdsOfHand2(envelope: { playerViews: unknown[] }): number[] {
   const view = envelope.playerViews[0] as { state: { view: Node } };
   return findByName(view.state.view, 'hand-2')!.children!.map((c) => c.id);
@@ -148,7 +141,6 @@ describe('pick candidates the seat cannot see (#715)', () => {
       boundaryKey: boundaryKeyOf(start.snapshot),
     }));
 
-    // Seat 1 owns hand-1 and sees what it took.
     const seat1 = (after.playerViews[0] as { state: { view: Node } }).state.view;
     expect(findByName(seat1, 'hand-1')!.children!.map((c) => c.name)).toEqual(['KH']);
   });
@@ -192,8 +184,6 @@ describe('pick candidates the seat cannot see (#715)', () => {
     expect(findByName(seat1, 'hand-1')!.children!.map((c) => c.name).sort()).toEqual(['AS', 'KH']);
   });
 
-  // A hidden card's name is refused exactly as a card that is not there, so a
-  // seat cannot probe the hand, and no callback ever sees the name.
   it.each([
     ['its secret name', 'draw', { card: 'AS' }],
     ['a partial object', 'draw', { card: { name: 'AS' } }],
@@ -238,7 +228,6 @@ describe('pick candidates the seat cannot see (#715)', () => {
   });
 });
 
-/** Seat 2's hand, with one card shown to seat 1 by a grant on the card itself (#758). */
 class PeekGame extends Game<PeekGame, Player> {
   constructor(options: GameOptions) {
     super(options);

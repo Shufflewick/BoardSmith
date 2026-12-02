@@ -6,18 +6,6 @@ import type { GameDefinitionLike } from '../session/stateless-ops.js';
 import { selectGameOptions } from '../session/game-option-selection.js';
 import type { GameStateSnapshot } from '../runtime/index.js';
 
-/**
- * Public-path tests for `createHeadlessSession` (boardsmith/testing).
- *
- * Proves the three contract guarantees a headless simulation driver depends on:
- * seeded determinism, bot seats acting on their own, and a normal action op
- * round-trip. All assertions run against the PUBLIC `./headless-session.js`
- * import — never the removed `testing/headless-harness.js` path.
- */
-
-// Inline fixture: a single-player action that draws from the game's seeded
-// RNG and records the result on game state. Exercises game.random() (not just
-// a no-randomness 'pass' action) so the determinism test is meaningful.
 class RollGame extends Game<RollGame, Player> {
   lastRoll = 0;
 
@@ -54,10 +42,7 @@ describe('createHeadlessSession (public path)', () => {
     await sessionA.start();
     await sessionB.start();
 
-    // Extracts the seeded RNG draw recorded on game state for each roll.
-    // (Full broadcasts/results also carry Date.now() action-history timestamps,
-    // which are legitimately wall-clock-based and not part of the seeded-RNG
-    // determinism contract this test proves.)
+    // Broadcasts carry wall-clock history timestamps, so only the seeded draw is compared.
     function lastRoll(res: { playerViews: Array<{ state: { view: { attributes: { lastRoll: number } } } }> }) {
       return res.playerViews[0].state.view.attributes.lastRoll;
     }
@@ -73,10 +58,7 @@ describe('createHeadlessSession (public path)', () => {
       rollsB.push(lastRoll(resultB as never));
     }
 
-    // Same seed drives the exact same sequence of RNG draws.
     expect(rollsA).toEqual(rollsB);
-    // A non-trivial sequence (not all identical values) proves this isn't a
-    // vacuous pass from a constant/broken RNG.
     expect(new Set(rollsA).size).toBeGreaterThan(1);
   });
 
@@ -87,17 +69,11 @@ describe('createHeadlessSession (public path)', () => {
 
     const broadcastsBefore = session.broadcasts.length;
 
-    // Only seat 1 is driven explicitly. The host's bot pump
-    // (SnapshotSessionHost.runBotTurns) fires automatically after this action
-    // because seat 2 is due next and is registered as a bot seat.
     const result = await session.send(1, { type: 'action', actionName: 'pass', player: 1, args: {} });
     expect(result.success).toBe(true);
 
-    // Two broadcasts occurred: seat 1's action, then seat 2's automatic bot move.
     expect(session.broadcasts.length).toBeGreaterThan(broadcastsBefore + 1);
 
-    // The 2-player eachPlayer loop rotates 1 -> 2(bot) -> 1, so the final
-    // broadcast shows play back on seat 1 without any session.send(2, ...) call.
     const lastBroadcast = session.broadcasts[session.broadcasts.length - 1] as Array<{
       flowState?: { currentPlayer?: number };
     }>;
@@ -114,10 +90,6 @@ describe('createHeadlessSession (public path)', () => {
   });
 });
 
-/**
- * A two-seat table where each seat in turn adds to its own tally. `step` is a
- * game option, so a test can show a chosen option reaching the game.
- */
 class TallyGame extends Game<TallyGame, Player> {
   tallies: number[] = [0, 0];
   step: number;
@@ -139,7 +111,6 @@ class TallyGame extends Game<TallyGame, Player> {
 
 const tallyGameDef = { gameClass: TallyGame, gameType: 'tally', minPlayers: 2, maxPlayers: 2 };
 
-/** The tallies a seat's published view shows. */
 function talliesIn(state: { view: unknown }): number[] {
   return (state.view as { attributes: { tallies: number[] } }).attributes.tallies;
 }
@@ -174,7 +145,6 @@ describe('createHeadlessSession as a test harness (#529)', () => {
     const game: TallyGame = session.readGame();
     expect(game.tallies).toEqual([1, 0]);
 
-    // An edit to the copy is not an edit to the table.
     game.tallies[0] = 99;
     expect(session.readGame().tallies).toEqual([1, 0]);
   });
@@ -253,7 +223,6 @@ describe('createHeadlessSession with teaching locked (#529)', () => {
     const session = createHeadlessSession(tallyGameDef, { playerCount: 2, seed: 'locked', teachingDisabled: true });
     await session.start();
 
-    // The executor refuses these.
     for (const op of [
       { type: 'hint', seat: 1 },
       { type: 'heatmapToggle', seat: 1, visible: true },
@@ -263,9 +232,7 @@ describe('createHeadlessSession with teaching locked (#529)', () => {
       expect(result.success, op.type).toBe(false);
       expect(result.error, op.type).toBe(LOCKOUT);
     }
-    // The host refuses the demo itself.
     await expect(session.send(1, { type: 'demoStart' })).rejects.toThrow(LOCKOUT);
-    // And every seat is told.
     expect(session.playerState(1).teachingDisabled).toBe(true);
   });
 
@@ -295,7 +262,6 @@ describe('host-only ops through send (#1109)', () => {
 });
 
 describe('a restore that lands on a bot seat\'s turn (#915)', () => {
-  /** A table where seat 2 has just become a bot on its own turn: on the roster, with nothing yet waking it. */
   async function parkedOnBotTurn(seed: string) {
     const session = createHeadlessSession(tallyGameDef, { playerCount: 2, seed });
     await session.start();

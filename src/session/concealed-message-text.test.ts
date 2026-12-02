@@ -3,8 +3,6 @@ import { Game, Player, Card, Deck, Hand, Space, Action, actionStep, loop, type G
 import { GameRunner } from '../runtime/runner.js';
 import { buildPlayerState } from './utils.js';
 
-// #1165: the message text a seat receives names a card it cannot see by the outermost container concealing it.
-
 class DrawGame extends Game<DrawGame, Player> {
   constructor(options: GameOptions) {
     super(options);

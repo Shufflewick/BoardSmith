@@ -1,25 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Tests for ActionPanel helpers and D-03 anchored-choice splitting.
- *
- * The D-03 splitter (splitAnchoredChoices) is extracted as a pure function so it
- * can be tested without mounting the component. This is the "pit of success" design:
- * pure functions are trivially testable.
- *
- * Coverage:
- * - Mixed-anchor choice pick (notation refs): notation choices → anchored, others → primary
- * - Id-only ref choices: KEPT in primary (id refs are highlighting hints, not click targets)
- * - All-unanchored choice pick: all choices in primary, anchored empty
- * - All notation-anchored: primary empty, all in anchored (never dropped)
- * - Non-choice pick type: splitter does not apply (all → primary)
- *
- * D-03 anchor semantics:
- *   NOTATION refs (e.g., { notation: 'a5' }) → anchored → secondary panel list
- *     → board grid makes the cell clickable; panel list provides parity for keyboard/SR.
- *   Id-only refs (e.g., { id: 10 }) → NOT anchored → KEPT in primary
- *     → board HIGHLIGHTS the element but it is not a click selection surface;
- *       panel buttons are the selection surface (Go Fish rank pick).
- */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
@@ -36,25 +15,14 @@ import {
   type ElementRef,
 } from '../../composables/useBoardInteraction.js';
 
-// ---------------------------------------------------------------------------
-// useToast mock — hoisted so the factory runs before module imports
-// ---------------------------------------------------------------------------
 const mockToast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock('../../composables/useToast', () => ({
   useToast: () => mockToast,
 }));
 
-// ---------------------------------------------------------------------------
-// Test fixtures
-// ---------------------------------------------------------------------------
-
-// Panel-only choices (no refs at all)
 const unanchored1: ChoiceWithRefs = { value: 'a', display: 'Option A' };
 const unanchored2: ChoiceWithRefs = { value: 'b', display: 'Option B', refs: [] };
 
-// Id-only ref choices (Go Fish style — highlighting, NOT board-clickable)
-// These must STAY in the panel (not filtered) because clicking the card
-// in the hand does not select the rank; the panel button does.
 const idOnlyRef1: ChoiceWithRefs = {
   value: 'A',
   display: 'Aces',
@@ -66,8 +34,6 @@ const idOnlyRef2: ChoiceWithRefs = {
   refs: [{ ref: { id: 11 }, role: 'target' }],
 };
 
-// Notation ref choices (Checkers style — truly board-clickable)
-// These ARE filtered from the panel because the board grid can select them directly.
 const notationRef1: ChoiceWithRefs = {
   value: { toNotation: 'a5' },
   display: 'a5',
@@ -78,10 +44,6 @@ const notationRef2: ChoiceWithRefs = {
   display: 'c5',
   refs: [{ ref: { notation: 'c5' }, role: 'target' }],
 };
-
-// ---------------------------------------------------------------------------
-// splitAnchoredChoices (D-03)
-// ---------------------------------------------------------------------------
 
 describe('splitAnchoredChoices (D-03)', () => {
   describe('choice pick with mixed notation anchors', () => {
@@ -99,9 +61,6 @@ describe('splitAnchoredChoices (D-03)', () => {
 
   describe('id-only ref choices (Go Fish rank / highlight-only)', () => {
     it('keeps id-only ref choices in primary (not board-anchored)', () => {
-      // Go Fish rank choices have id-only refs linking to card elements for visual
-      // highlighting. The board cannot "click" these selections (grid matches by notation,
-      // not by id). The panel buttons are the selection surface for these choices.
       const choices = [idOnlyRef1, idOnlyRef2];
       const result = splitAnchoredChoices(choices, 'choice');
       expect(result.primary).toHaveLength(2);
@@ -113,7 +72,6 @@ describe('splitAnchoredChoices (D-03)', () => {
     it('keeps id-only ref choices in primary even when mixed with unanchored choices', () => {
       const choices = [unanchored1, idOnlyRef1, unanchored2, idOnlyRef2];
       const result = splitAnchoredChoices(choices, 'choice');
-      // No notation refs → all go to primary
       expect(result.primary).toHaveLength(4);
       expect(result.anchored).toHaveLength(0);
     });
@@ -206,10 +164,6 @@ describe('splitAnchoredChoices (D-03)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// ActionPanel QUICK-01 + QUICK-02 component tests
-// ---------------------------------------------------------------------------
-
 describe('ActionPanel UIX-01 — no direct toast on rejected actions (GameShell is the sole chokepoint)', () => {
   beforeEach(() => {
     mockToast.error.mockReset();
@@ -229,17 +183,12 @@ describe('ActionPanel UIX-01 — no direct toast on rejected actions (GameShell 
       props: { availableActions: [], isMyTurn: true },
     });
 
-    // Click the choice button to trigger setSelectionValue → fill()
     const choiceBtn = wrapper.find('.choice-btn');
     expect(choiceBtn.exists()).toBe(true);
     await choiceBtn.trigger('click');
-    await Promise.resolve(); // flush async fill()
+    await Promise.resolve();
 
-    // The controller was invoked (this is what sets actionController.lastError,
-    // which GameShell's central watch surfaces as the single failure toast).
     expect(fillMock).toHaveBeenCalledWith('color', 'red');
-    // ActionPanel itself must NOT call toast.error — that would double-toast
-    // alongside the GameShell watch.
     expect(mockToast.error).not.toHaveBeenCalled();
   });
 
@@ -257,18 +206,16 @@ describe('ActionPanel UIX-01 — no direct toast on rejected actions (GameShell 
       },
     });
 
-    // Click an action button (no selections → goes directly to executeAction)
     const actionBtn = wrapper.find('.action-btn');
     expect(actionBtn.exists()).toBe(true);
     await actionBtn.trigger('click');
-    await Promise.resolve(); // flush async execute()
+    await Promise.resolve();
 
     expect(executeMock).toHaveBeenCalledWith('testAction', {});
     expect(mockToast.error).not.toHaveBeenCalled();
   });
 });
 
-/** The panel with `testAction` open, so its action-config view (and cancel button) renders. */
 function mountWithAnOpenAction() {
   const controller = stubActionController({ currentAction: ref('testAction') });
   return mount(ActionPanel, {
@@ -291,14 +238,6 @@ describe('ActionPanel names the action it has open (#453)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// ActionPanel 108-02 — ActionHelpPopover integration
-// ---------------------------------------------------------------------------
-
-/**
- * Helper: mount ActionPanel with isMyTurn=true, no currentAction, and the given
- * action metadata + props, with Teleport stubbed to render inline.
- */
 function mountWithHelp(opts: {
   actions: string[];
   actionMetadata?: Record<string, { name: string; prompt?: string; help?: string; selections: [] }>;
@@ -359,7 +298,6 @@ describe('ActionPanel 108-02 — ActionHelpPopover affordance visibility', () =>
     wrapper.unmount();
   });
 
-  // #1638: a disabled action folds away, and the fold shows its reason as text.
   it('shows a disabled reason as text in the fold, not behind a "?", when the action has no help', async () => {
     const wrapper = mountWithHelp({
       actions: ['build'],
@@ -376,7 +314,6 @@ describe('ActionPanel 108-02 — ActionHelpPopover affordance visibility', () =>
   });
 
   it('existing .action-btn still dispatches the action on click (behavior unchanged)', async () => {
-    // With selections:[], startAction calls executeAction → actionController.execute.
     const executeSpy = vi.fn().mockResolvedValue({ success: true });
     const controller = stubActionController({ execute: executeSpy });
 
@@ -419,20 +356,7 @@ describe('ActionPanel 108-02 — ActionHelpPopover affordance visibility', () =>
   });
 });
 
-// ---------------------------------------------------------------------------
-// Issue #4 — a disabled Action Panel button must say WHY
-// ---------------------------------------------------------------------------
-
-/**
- * These cover the contract from the player's side: a greyed-out button carries
- * the reason where a mouse and a screen reader can both reach it, and pressing
- * it does nothing. `aria-disabled` (rather than the native `disabled`
- * attribute) is load-bearing — a natively-disabled button is unfocusable and,
- * in several engines, untouchable by hover, so its tooltip would be
- * unreachable exactly when the player needs it.
- */
 describe('ActionPanel — disabled action buttons carry their reason', () => {
-  // #1638: a disabled action sits in the "not available yet" fold, so each of these opens it first.
   it('marks an action disabled with the server-supplied reason, on hover and for SR', async () => {
     const wrapper = mountWithHelp({
       actions: ['build'],
@@ -444,11 +368,9 @@ describe('ActionPanel — disabled action buttons carry their reason', () => {
     const btn = wrapper.find('[data-bs-action="build"]');
     expect(btn.attributes('aria-disabled')).toBe('true');
     expect(btn.attributes('data-bs-disabled-reason')).toBe('You need 3 wood; you have 1.');
-    // Described by a node holding the reason, there whether or not the tooltip shows (#865).
     const describedById = btn.attributes('aria-describedby')!;
     expect(document.getElementById(describedById)?.textContent).toBe('You need 3 wood; you have 1.');
-    // Never the native attribute: that would drop the button out of the tab
-    // order and take the reason with it.
+    // aria-disabled, never native disabled: that drops the button from the tab order with its reason.
     expect(btn.attributes('disabled')).toBeUndefined();
     wrapper.unmount();
   });
@@ -512,8 +434,6 @@ describe('ActionPanel — disabled action buttons carry their reason', () => {
     const undo = wrapper.find('.undo-btn');
     expect(undo.attributes('aria-disabled')).toBe('true');
     expect(undo.attributes('data-bs-disabled-reason')).toBeTruthy();
-    // Marked on the panel too, so a reader (the smoke walk, #474) can wait the submission out
-    // rather than read a panel greyed for a moment as one offering nothing.
     expect(wrapper.find('.action-panel-root').attributes('data-bs-submitting')).toBeDefined();
     wrapper.unmount();
   });
@@ -570,7 +490,6 @@ describe('ActionPanel — disabled action buttons carry their reason', () => {
     await Promise.resolve();
     expect(fillSpy).not.toHaveBeenCalled();
 
-    // The enabled sibling still works — the guard is per-choice, not blanket.
     await buttons.find(b => b.text() === 'Red')!.trigger('click');
     await Promise.resolve();
     expect(fillSpy).toHaveBeenCalledWith('color', 'red');
@@ -602,7 +521,6 @@ describe('ActionPanel — disabled action buttons carry their reason', () => {
     const selected = options.find(o => o.text() === 'Card A')!;
     const blocked = options.find(o => o.text() === 'Card B')!;
 
-    // The already-selected option stays operable — deselecting is always allowed.
     expect(selected.attributes('aria-disabled')).toBeUndefined();
     expect(blocked.attributes('aria-disabled')).toBe('true');
     expect(blocked.attributes('data-bs-disabled-reason')).toBeTruthy();
@@ -636,7 +554,6 @@ describe('ActionPanel — disabled action buttons carry their reason', () => {
     wrapper.unmount();
   });
 
-  // #1539: choices narrowed by an earlier answer can come back empty.
   function mountEmptyDiscard(overrides: Record<string, unknown> = {}) {
     const controller = stubActionController({
       currentAction: ref('discard'),
@@ -674,17 +591,14 @@ describe('ActionPanel — disabled action buttons carry their reason', () => {
   });
 });
 
-/** A board interaction whose board marks every one of `refs` as a candidate it offers, as `useSelectable` does (#1644). */
 function boardOffering(refs: ElementRef[]): BoardInteraction {
   const bi = createBoardInteraction();
   bi.setOfferedCandidates(refs);
   return bi;
 }
 
-/** A board interaction whose board offers every element the choices name. */
 const boardOfferingChoices = (choices: ChoiceWithRefs[]) => boardOffering(choices.flatMap((c) => c.refs ?? []).map((r) => r.ref));
 
-/** Mount the panel inside a host that provides a real board interaction. */
 function mountWithBoard(controller: Record<string, unknown>, bi: BoardInteraction, panelProps: Record<string, unknown> = {}) {
   const Host = defineComponent({
     setup() {
@@ -697,10 +611,6 @@ function mountWithBoard(controller: Record<string, unknown>, bi: BoardInteractio
   });
 }
 
-// ---------------------------------------------------------------------------
-// #172 — a large board-anchored element pick is handed to the board
-// ---------------------------------------------------------------------------
-
 describe('ActionPanel large element picks (#172)', () => {
   function anchoredElements(n: number) {
     return Array.from({ length: n }, (_, i) => ({
@@ -710,8 +620,6 @@ describe('ActionPanel large element picks (#172)', () => {
     }));
   }
 
-  /** The 'placeStone' cell pick, with N board-anchored candidates. */
-  /** A board that offers every cell. */
   const offeringCells = (count: number) => boardOffering(anchoredElements(count).map((cell) => cell.refs[0]!.ref));
 
   function mountCellPick(count: number, bi: BoardInteraction = offeringCells(count)) {
@@ -729,8 +637,6 @@ describe('ActionPanel large element picks (#172)', () => {
     expect(wrapper.findAll('.element-btn')).toHaveLength(0);
     const handoff = wrapper.find('.board-handoff-btn');
     expect(handoff.exists()).toBe(true);
-    // The count is stated, so a screen-reader user knows the size of the choice
-    // they are being sent to rather than walking into it blind.
     expect(handoff.text()).toContain('50');
   });
 
@@ -755,8 +661,6 @@ describe('ActionPanel large element picks (#172)', () => {
   });
 
   it('keeps every button when a large set has a candidate the board cannot draw', () => {
-    // Deferring here would make that one candidate reachable from NEITHER
-    // surface — the divergence bug this rule exists to forbid.
     const elements = [...anchoredElements(50), { id: 999, display: 'off-board' }];
     const controller = stubActionController({
       currentAction: ref('placeStone'),
@@ -769,7 +673,6 @@ describe('ActionPanel large element picks (#172)', () => {
     expect(wrapper.find('.board-handoff-btn').exists()).toBe(false);
   });
 
-  // #1644: a board may show only state. Drawing the cells is not offering them.
   it('lists every cell when the board draws them but offers none', () => {
     const bi = createBoardInteraction();
     bi.setDrawnElements(anchoredElements(30).map((cell) => cell.refs[0]!.ref));
@@ -786,7 +689,6 @@ describe('ActionPanel large element picks (#172)', () => {
     expect(wrapper.find('.board-handoff-btn').exists()).toBe(false);
   });
 
-  // #1644: a board that draws the pick as one surface (a cursor over a field) says so for the whole pick.
   it('hands the pick to a board that takes it on one surface, and only that pick', async () => {
     const bi = createBoardInteraction();
     bi.setPickSurfaces(['cell']);
@@ -801,12 +703,7 @@ describe('ActionPanel large element picks (#172)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// #313 — a large board-anchored chooseFrom is handed to the board too
-// ---------------------------------------------------------------------------
-
 describe('ActionPanel large board-anchored choice picks (#313)', () => {
-  /** N chooseFrom candidates, each on its own board space (`boardRefs` with a notation). */
   function spaces(n: number): ChoiceWithRefs[] {
     return Array.from({ length: n }, (_, i) => ({
       value: `s${i}`,
@@ -815,7 +712,6 @@ describe('ActionPanel large board-anchored choice picks (#313)', () => {
     }));
   }
 
-  /** Windup Warfare's placePack `space` step, with the given pick shape and candidates. */
   function mountSpacePick(
     choices: ChoiceWithRefs[],
     pick: Record<string, unknown> = {},
@@ -838,7 +734,6 @@ describe('ActionPanel large board-anchored choice picks (#313)', () => {
     expect(handoff.exists()).toBe(true);
     expect(handoff.text()).toContain('3720');
     expect(handoff.attributes('aria-label')).toContain('3720 options');
-    // The handoff is the only candidate control: no anchored list, no plain buttons.
     expect(wrapper.findAll('.anchored-choice-btn')).toHaveLength(0);
     expect(wrapper.findAll('.choice-btn:not(.board-handoff-btn)')).toHaveLength(0);
   });
@@ -882,7 +777,6 @@ describe('ActionPanel large board-anchored choice picks (#313)', () => {
     expect(wrapper.find('.board-handoff-btn').exists()).toBe(false);
   });
 
-  // #1644: a board that shows only state draws the spaces without offering one.
   it('lists every space when the board draws them but offers none', () => {
     const bi = createBoardInteraction();
     bi.setDrawnElements(spaces(30).map((space) => space.refs![0]!.ref));
@@ -893,9 +787,6 @@ describe('ActionPanel large board-anchored choice picks (#313)', () => {
   });
 
   it('counts every candidate the pick offers, one an earlier step took included (#407)', () => {
-    // The count is the length of the list the pick offers. A value an earlier
-    // choice step of the same action took is still offered unless the game's own
-    // list leaves it out, so the count the player is told includes it.
     const wrapper = mountSpacePick(spaces(50), { name: 'second' }, boardOfferingChoices(spaces(50)), {
       currentAction: ref('placeTwo'),
       currentArgs: ref({ first: 's0' }),
@@ -941,15 +832,12 @@ describe('ActionPanel large board-anchored choice picks (#313)', () => {
 
     expect(wrapper.find('.board-handoff-btn').exists()).toBe(true);
     expect(wrapper.findAll('.ordered-list-add')).toHaveLength(0);
-    // The list is still readable and each entry still removable from the panel.
     expect(wrapper.findAll('.ordered-list-entry')).toHaveLength(2);
-    // #935: notation refs leave the panel's own list empty, so the label comes from the offered choices.
     expect(wrapper.findAll('.ordered-list-label').map(l => l.text())).toEqual(['Space 3', 'Space 3']);
     expect(wrapper.findAll('.ordered-list-remove')).toHaveLength(2);
     expect(wrapper.find('.done-button').exists()).toBe(true);
   });
 
-  // #718: every candidate on the board, but few enough to list.
   it('lets a 2-of-N multi-select on board squares be completed from the panel', async () => {
     const toggleMultiSelect = vi.fn(async () => {});
     const fill = vi.fn(async () => ({ valid: true }));
@@ -989,7 +877,6 @@ describe('ActionPanel large board-anchored choice picks (#313)', () => {
     expect(fill).not.toHaveBeenCalled();
   });
 
-  // #934: a screen reader hears the square as well as the display text.
   const moveHere: ChoiceWithRefs[] = [
     { value: 'e4', display: 'Move here', refs: [{ ref: { notation: 'e4' }, role: 'target' }] },
     { value: 'pass', display: 'Pass' },
@@ -1011,7 +898,6 @@ describe('ActionPanel large board-anchored choice picks (#313)', () => {
     expect(adds.map(b => b.text())).toEqual(['Move here', 'Pass']);
   });
 
-  // #1084: every destination of one piece shares its source ref, so the name comes from the target.
   it('names each destination by its target square, not the shared source', () => {
     const fromB6 = (to: string): ChoiceWithRefs => ({
       value: to,
@@ -1024,7 +910,6 @@ describe('ActionPanel large board-anchored choice picks (#313)', () => {
     expect(buttons.map(b => b.attributes('aria-label'))).toEqual(['Move (a5)', 'Move (c5)']);
   });
 
-  // #1105: a display that already says the square is not followed by it again.
   it('does not repeat the square when the display already names it', () => {
     const to = (display: string, square: string): ChoiceWithRefs => ({
       value: display,
@@ -1070,12 +955,7 @@ describe('ActionPanel large board-anchored choice picks (#313)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// #341 — a large chooseFrom anchored on elements by id is handed over as well
-// ---------------------------------------------------------------------------
-
 describe('ActionPanel large element-id-anchored choice picks (#341)', () => {
-  /** N chooseFrom candidates, each on its own board element by id (`boardRefs` with an id). */
   function pieces(n: number): ChoiceWithRefs[] {
     return Array.from({ length: n }, (_, i) => ({
       value: `p${i}`,
@@ -1110,7 +990,6 @@ describe('ActionPanel large element-id-anchored choice picks (#341)', () => {
     expect(wrapper.text()).toContain('Choose a piece to recruit');
   });
 
-  // #935: id refs are not split out as anchored, so the Add buttons must be hidden by the handoff itself.
   it('shows only the handoff, not every Add button, for an ordered list handed to the board', () => {
     const wrapper = mountPiecePick(pieces(50), { orderedList: { min: 1, max: 4 } }, {
       multiSelectDraft: ref({ selectionName: 'piece', values: ['p3'], copies: [0] }),
@@ -1150,12 +1029,6 @@ describe('ActionPanel large element-id-anchored choice picks (#341)', () => {
     expect(wrapper.text()).toContain('Recruit nobody');
   });
 });
-
-// ---------------------------------------------------------------------------
-// #569 — a dependent choice pick (filterBy / dependsOn) and a plain one share
-// one button list, and differ only in what a click does: a dependent pick
-// shows the choice on the board (with its refs) before answering the pick.
-// ---------------------------------------------------------------------------
 
 describe('ActionPanel choice buttons: dependent and plain picks (#569)', () => {
   const choices: ChoiceWithRefs[] = [

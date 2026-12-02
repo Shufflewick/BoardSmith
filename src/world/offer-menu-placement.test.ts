@@ -1,18 +1,3 @@
-/**
- * A WORLD'S OFFER CARRIES ITS MENU PLACEMENT (#228).
- *
- * The hierarchy is metadata on the action, and a world's offer IS that
- * metadata: `WorldActionOffer extends ActionMetadata`, so the same `group` and
- * `order` a table's `buildActionMetadata` emits have to travel on the offer
- * frame or the shared panel gets a hierarchy in table mode and a flat list in
- * world mode.
- *
- * IT HAS TO SURVIVE JSON, which is the whole reason the offer path needs its
- * own test rather than trusting the table's. An offer is serialized into a
- * frame the host relays, so a field the engine sets but the wire drops would
- * look correct in every unit test on either side of the bar -- the shape #227
- * and ShufflewickPub #378 were both about.
- */
 import { describe, it, expect } from "vitest";
 import { worldAction } from "./index.js";
 import { offersFor, PARTITION } from "./offer-fixture.test-helper.js";
@@ -54,10 +39,7 @@ describe("a world offer's Action Panel menu placement", () => {
   });
 
   it("omits both keys for an unplaced action rather than sending an absent one", async () => {
-    // Absent rather than `undefined`, which is what every other optional field
-    // on the offer does: a key whose value is `undefined` vanishes in JSON, so
-    // the two forms are indistinguishable on the far side and only one of them
-    // is honest about what the game said.
+    // Absent, not undefined: an undefined-valued key vanishes in JSON, so only absence is honest.
     const byName = new Map((await offers()).map((offer) => [offer.name, offer]));
     const plain = byName.get("skipMission")!;
     expect("group" in plain).toBe(false);

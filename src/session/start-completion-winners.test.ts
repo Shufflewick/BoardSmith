@@ -4,21 +4,10 @@ import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { SnapshotSessionHost, type SnapshotSessionAdapters } from './snapshot-session-host.js';
 import { succeeded } from './op-result.test-helper.js';
 
-// ---------------------------------------------------------------------------
-// A flow that runs to completion INSIDE start(): the whole result is decided in
-// setup, so there is never a player action. This is the shape a persistent-world
-// resolver takes (and any restore that lands one step from the end).
-//
-// Before the startFlow() fix, `Game.settings.winners` was only populated by
-// continueFlow / continueFlowAfterPendingAction, so a start-time completion
-// broadcast `winners: []` -- which SnapshotSessionHost turns into
-// `isDraw: true`. A decisive game reported a draw.
-// ---------------------------------------------------------------------------
-
 class InstantWinGame extends Game<InstantWinGame, Player> {
   constructor(options: GameOptions) {
     super(options);
-    // Registered so the game has a legal action surface; the flow never reaches it.
+    // Registered so the game has a legal action surface; the flow never reaches it
     this.registerAction(Action.create('noop').execute(() => ({ success: true })));
     this.setFlow({
       root: execute(() => {
@@ -27,7 +16,6 @@ class InstantWinGame extends Game<InstantWinGame, Player> {
     });
   }
 
-  /** Seat 2 wins once the game is over, declared by the game itself (#503). */
   override getWinners(): Player[] {
     return this.isFinished() ? [this.getPlayer(2)!] : [];
   }

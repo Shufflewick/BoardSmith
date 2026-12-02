@@ -1,22 +1,4 @@
 // @vitest-environment jsdom
-/**
- * THE DEBUG PANEL OFFERS ONE SEAT BUTTON PER SEAT IN THE RUNNING GAME (#525).
- *
- * The Controls tab drew its "switch player" buttons from a `playerCount` prop
- * each game hand-wrote on `GameShell`, defaulting to 2. That is not the number
- * of seats at the table: seven passes its minimum, so a 5-player game offered
- * two buttons and seats 3 to 5 could not be reached. The count now comes from
- * the players in the state the host sends.
- *
- * Seats are numbered from 1, as the engine numbers them and the host sends
- * them. The buttons used to number from 0, so "Player 1" asked for seat 0 and
- * the last seat had no button; and the dev host forwarded the request to a
- * game server that has no such op, so no button switched anything.
- *
- * The `game_state` frame is built by the real `buildPlayerState` from a running
- * 5-seat game, so the seat list follows the shape production sends rather than
- * one this file wrote by hand.
- */
 import { describe, it, expect, afterEach } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -48,7 +30,6 @@ class FiveSeatGame extends Game<FiveSeatGame, Player> {
   }
 }
 
-/** The `game_state` view the host sends seat 1 of a running 5-seat game. */
 function fiveSeatView() {
   const names = ['P1', 'P2', 'P3', 'P4', 'P5'];
   const runner = new GameRunner({

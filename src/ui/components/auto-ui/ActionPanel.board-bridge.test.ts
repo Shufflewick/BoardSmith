@@ -1,29 +1,4 @@
 // @vitest-environment jsdom
-/**
- * PANEL-STARTED AND BOARD-STARTED ACTIONS MUST LEAVE THE BOARD IN THE SAME STATE
- * (BoardSmith #185).
- *
- * CLAUDE.md: "All UI interactions must work in a Custom UI and Action Panel in
- * parity with shared state through useBoardInteraction." That parity is exactly
- * what broke: `ActionPanel.startAction` called `boardInteraction.clear()` AFTER
- * `await actionController.start(...)` and then put back the action name alone.
- *
- * The bridge populates the board from INSIDE that await -- watcher E sets
- * `currentAction` and `onChoiceSelect`, watcher D sets `validElements` and
- * `onElementSelect` -- so the late `clear()` wiped all four, and neither watcher
- * re-ran because from their point of view nothing had changed. The board was
- * then dead for the whole action while `currentAction` still read the action's
- * name, so a custom board could not even detect the state to avoid drawing a
- * control it could not answer with.
- *
- * Measured in the field during #174: example-rts's `tend` pick never opened, and
- * sotf's compass rose rendered but refused every click.
- *
- * These tests wire the REAL controller + REAL bridge + REAL board substrate
- * under a REAL mounted ActionPanel, because that combination is the bug: a
- * mocked controller never suspends inside `start()`, which is where the whole
- * defect lives.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, provide, ref, watch, type Ref } from 'vue';
@@ -46,9 +21,6 @@ async function flush(n = 8): Promise<void> {
   }
 }
 
-// sotf's `move`: one choice pick whose options are compass directions the board
-// draws itself. Every option carries a notation ref, so the panel routes them to
-// its anchored list and the BOARD is the primary surface.
 const COMPASS = [
   { value: 'north', display: 'North', refs: [{ ref: { notation: 'n' }, role: 'target' as const }] },
   { value: 'south', display: 'South', refs: [{ ref: { notation: 's' }, role: 'target' as const }] },
@@ -67,17 +39,12 @@ const moveAction: EnrichedActionMetadata = {
   ],
 };
 
-// example-rts's `tend`: one element pick whose candidates the seat's metadata
-// carries (#1615) and the open pick asks for again.
 const tendAction: EnrichedActionMetadata = {
   name: 'tend',
   prompt: 'Tend',
   selections: [{ name: 'plot', type: 'element', prompt: 'Choose a plot', validElements: [{ id: 11 }, { id: 12 }] }],
 };
 
-// Board-startable: clicking one of its plots on the board starts the action
-// through the BRIDGE's own startAction -- the path the panel must not be fixed
-// at the expense of.
 const harvestAction: EnrichedActionMetadata = {
   name: 'harvest',
   prompt: 'Harvest',
@@ -92,11 +59,8 @@ const harvestAction: EnrichedActionMetadata = {
   ],
 };
 
-// A no-selection action keeps auto-start out of the way, so every start under
-// test is the one the test performed.
 const waitAction: EnrichedActionMetadata = { name: 'wait', prompt: 'Wait', selections: [] };
 
-// A follow-up the server holds, so the server answers each of its picks.
 const boardAction: EnrichedActionMetadata = {
   name: 'board',
   prompt: 'Board',
@@ -107,7 +71,6 @@ const boardAction: EnrichedActionMetadata = {
 };
 const heldBoard: FollowUpOffer = { action: 'board', metadata: boardAction };
 
-// A choice the board marks once chosen, then a plot.
 const steerAction: EnrichedActionMetadata = {
   name: 'steer',
   prompt: 'Steer',
@@ -117,7 +80,6 @@ const steerAction: EnrichedActionMetadata = {
   ],
 };
 
-// A marked choice, a plot that marks nothing, another marked choice, then a pick to keep the action open.
 const chartAction: EnrichedActionMetadata = {
   name: 'chart',
   prompt: 'Chart',
@@ -128,7 +90,6 @@ const chartAction: EnrichedActionMetadata = {
   ],
 };
 
-// A choice with one way to go, which auto-fill answers, then a plot.
 const driftAction: EnrichedActionMetadata = {
   name: 'drift',
   prompt: 'Drift',
@@ -138,7 +99,6 @@ const driftAction: EnrichedActionMetadata = {
   ],
 };
 
-// A marked choice, a plot, a heading with one way to go, which auto-fill answers, then a pick to keep the action open.
 const sightAction: EnrichedActionMetadata = {
   name: 'sight',
   prompt: 'Sight',
@@ -149,7 +109,6 @@ const sightAction: EnrichedActionMetadata = {
   ],
 };
 
-// A follow-up the server holds: a crew, a plot, then a heading.
 const musterAction: EnrichedActionMetadata = {
   name: 'muster',
   prompt: 'Muster',
@@ -177,11 +136,6 @@ interface Harness {
   isViewingHistory: Ref<boolean>;
 }
 
-/**
- * Mount the real panel over the real bridge, exactly as both shells do: the
- * shell creates the board substrate and runs the bridge, and PlayShell mounts
- * the panel inside it.
- */
 function mountHarness(
   pickStep?: (player: number, selectionName: string) => Promise<PickStepResponse>,
   heldFollowUp?: FollowUpOffer,
@@ -210,7 +164,6 @@ function mountHarness(
         actionMetadata: ref(METADATA),
         isMyTurn: ref(true),
         autoFill,
-        // Matches GameShell: once every pick is filled the action goes.
         autoExecute: true,
         fetchPickChoices,
         pickStep,
@@ -253,8 +206,6 @@ describe('ActionPanel start leaves the board wired (#185)', () => {
 
     expect(board.currentAction).toBe('move');
     expect(board.currentPickName).toBe('direction');
-    // The documented way for a custom board to answer a non-element choice.
-    // Pre-fix this was null while `currentAction` still read 'move'.
     expect(board.onChoiceSelect).not.toBeNull();
 
     board.triggerChoiceSelect('direction', 'north');
@@ -271,7 +222,6 @@ describe('ActionPanel start leaves the board wired (#185)', () => {
     await flush();
 
     expect(board.currentAction).toBe('tend');
-    // Pre-fix: 0 valid elements and a null callback, so the pick "never opened".
     expect(board.validElements.map(e => e.id)).toEqual([11, 12]);
     expect(board.onElementSelect).not.toBeNull();
 
@@ -282,8 +232,6 @@ describe('ActionPanel start leaves the board wired (#185)', () => {
   });
 
   it('still works when the BOARD starts the action, not the panel', async () => {
-    // The other half of the parity rule: fixing the panel must not cost the
-    // board-started path, which reaches the same sequence through the bridge.
     const { board, wrapper } = mountHarness();
     await flush();
 
@@ -297,8 +245,6 @@ describe('ActionPanel start leaves the board wired (#185)', () => {
   });
 
   it('leaves no candidates from an abandoned action behind', async () => {
-    // What the panel's late clear() was reaching for -- and doing it BEFORE the
-    // start achieves it without wiping what the start just wired.
     const { board, controller, wrapper } = mountHarness();
     await flush();
 
@@ -314,7 +260,6 @@ describe('ActionPanel start leaves the board wired (#185)', () => {
 
     expect(board.currentAction).toBe('move');
     expect(board.currentPickName).toBe('direction');
-    // The compass points, not the plots the player walked away from.
     expect(board.validElements.map(e => e.ref.notation).sort()).toEqual(['n', 's']);
     wrapper.unmount();
   });
@@ -322,10 +267,7 @@ describe('ActionPanel start leaves the board wired (#185)', () => {
 
 describe("ActionPanel's post-execute clear leaves a newer action alone (#445)", () => {
   it('keeps a pick the board starts the moment the executed action finishes', async () => {
-    // A custom board that opens its next pick when `isExecuting` drops (a new
-    // round beginning). The controller drops it before the panel's own cleanup
-    // runs, so a panel that clears unconditionally wipes the board's new pick and
-    // the bridge's external-cancel watcher then cancels it.
+    // The controller drops isExecuting before the panel's cleanup, so an unconditional clear wipes the board's new pick.
     const { board, controller, wrapper, sendAction } = mountHarness();
     await flush();
 
@@ -363,7 +305,6 @@ describe("ActionPanel's post-execute clear leaves a newer action alone (#445)", 
 
     expect(controller.currentAction.value).toBeNull();
     expect(board.currentAction).toBeNull();
-    // Only what a click can start is left on the board (#1192).
     expect(board.validElements.map(e => e.id)).toEqual([11, 12, 21, 22]);
     wrapper.unmount();
   });
@@ -383,7 +324,6 @@ describe("ActionPanel's clear of a pick while a later pick's step is out (#1364)
     const crewFill = controller.fill('crew', 'ann');
     await flush();
 
-    // The panel offers no clear the controller would refuse (#1373 review F2).
     expect(wrapper.find('.selected-value').exists()).toBe(true);
     expect(wrapper.find('.clear-selection-btn').exists()).toBe(false);
     expect(controller.clear('ship')).toBe(false);
@@ -424,7 +364,6 @@ describe("ActionPanel's chip for a follow-up's server-bound value (#1366)", () =
     expect(chips).toHaveLength(2);
     expect(chips[0].find('.value-display').text()).toBe('Old Mill');
     expect(chips[0].find('.clear-selection-btn').exists()).toBe(false);
-    // The step for 'item' reached the server, so clear() refuses it too (#1371, #1373).
     expect(chips[1].find('.clear-selection-btn').exists()).toBe(false);
     expect(controller.canClear('item')).toBe(false);
     wrapper.unmount();
@@ -433,7 +372,6 @@ describe("ActionPanel's chip for a follow-up's server-bound value (#1366)", () =
 
 describe("ActionPanel's chip for a pick the held follow-up answered (#1373)", () => {
   it('has no clear button, and controller.clear() refuses it, as the server will not use a new answer', async () => {
-    // Checkers' multi-jump: the capture chains to `move` with its own first pick bound.
     const { board, controller, wrapper } = mountHarness(() => Promise.resolve({ success: true }), {
       action: 'move',
       args: { piece: 7 },
@@ -499,7 +437,6 @@ describe("ActionPanel's clear chip does what controller.clear() does (#1371)", (
     await controller.fill('crew', 'ann');
     await flush();
 
-    // The panel offers no clear the controller would refuse (#1373).
     expect(wrapper.findAll('.selected-value')).toHaveLength(2);
     expect(wrapper.find('.clear-selection-btn').exists()).toBe(false);
     expect(controller.clear('ship')).toBe(false);
@@ -640,7 +577,6 @@ describe('The board marks a chosen choice however it was answered (#1380)', () =
     await controller.fill('direction', 'north');
     await flush();
     board.triggerElementSelect({ id: 11 });
-    // A custom board marks the plot it was clicked on.
     board.selectElement({ id: 11 });
     await flush();
 
@@ -705,11 +641,9 @@ describe('Coming back from history puts back the board mark of an action the ser
   });
 });
 
-// The held pick's step is still out when history opens, and its reply lands while history is on screen.
 function replyWhileInHistory(action: 'harvest' | 'sight') {
   let reply!: () => void;
   const outstanding = new Promise<PickStepResponse>((resolve) => { reply = () => resolve({ success: true }); });
-  // Sight's first step (the direction) goes through at once; harvest's (the plot) is the one left out.
   const late = action === 'sight' ? 2 : 1;
   const pickStep = vi.fn((..._step: unknown[]) => (pickStep.mock.calls.length === late ? outstanding : Promise.resolve<PickStepResponse>({ success: true })));
   const harness = mountHarness(pickStep, {
@@ -730,7 +664,6 @@ describe('Coming back from history puts back the board mark of an element pick t
       metadata: harvestAction,
     });
     await flush();
-    // A custom board marks the plot it was clicked on, as checkers does.
     board.selectElement({ id: 21 });
     board.triggerElementSelect({ id: 21 });
     await flush();

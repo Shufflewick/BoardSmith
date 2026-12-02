@@ -1,30 +1,9 @@
 #!/usr/bin/env node
-/**
- * THE FIRST CLICK ON A SCROLLED ACTION-BAR BUTTON STARTS ITS ACTION (#1473).
- *
- * While the game frame has no focus, the Action Panel puts off its repair of
- * stranded focus until the window regains it (#649). A click inside the frame
- * is what gives it back, during `mousedown`, and the repair used to focus the
- * first button then: the bar scrolled to its top under the pressed mouse, the
- * button came up under a different button, and no click reached either. A
- * press now places focus itself. Only a real mouse, over a real iframe that
- * does not have focus, shows it; Playwright's `locator.click()` checks its
- * target before pressing and reports success.
- *
- * A world whose idle bar holds far more buttons than it shows. At 1440px and
- * 390px, in a frame that has never been focused, the bar is scrolled to its
- * last button, and one real click on that button must open the action.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/scrolled-bar-first-click-browser.mjs`; a missing Chromium says
- * to run `boardsmith install-browser`.
- */
 import { assert, check, runBrowserRegression, summarise, surfaceOf, waitForAction, waitUntil } from './browser-harness.mjs';
 
 const VERBS = Array.from({ length: 24 }, (_, i) => `survey${i + 1}`);
 const LAST = VERBS.at(-1);
 
-/** Two dozen idle verbs, the last of which asks a question so a started action is visible. */
 const RULES = `import { Game, Player, Space } from 'boardsmith';
 import type { GameElement, GameOptions } from 'boardsmith';
 import type { GameDefinition } from 'boardsmith/session';
@@ -71,7 +50,6 @@ export default defineComponent({
 });
 `;
 
-/** The bar's scroll offset, and whether the frame's document has focus. */
 const barState = (surface) => surface.locator('[data-testid="bs-actionbar"]').evaluate((bar) => ({
   scrollTop: Math.round(bar.scrollTop),
   scrolls: bar.scrollHeight > bar.clientHeight + 1,

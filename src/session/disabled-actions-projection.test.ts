@@ -1,18 +1,3 @@
-/**
- * Cross-layer proof that a `.disabled()` reason survives every boundary
- * between the rule the designer wrote and the tooltip the player reads
- * (issue #4).
- *
- * The layers this walks: action definition → engine (`getDisabledActions`) →
- * session (`buildPlayerState.disabledActions`) → snapshot (`createPlayerView`,
- * the payload a reconnecting or spectating client gets). The UI end of the
- * chain is covered in `ui/components/auto-ui/ActionPanel.test.ts`.
- *
- * The regression this specifically guards: `disabledActions` used to be
- * populated ONLY inside the `if (tutorial)` branch, so an ordinary game's
- * reasons never reached the wire at all.
- */
-
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   Game,

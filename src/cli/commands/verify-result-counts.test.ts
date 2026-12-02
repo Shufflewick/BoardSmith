@@ -1,8 +1,3 @@
-/**
- * `boardsmith verify`: a result counts only for a clean tree, and only when what the tests ran with stayed the same.
- * The `boardsmith verify` tests are split across the verify*.test.ts files so they run side by
- * side (#1319); verify-fixture.test-helper.ts holds the fixtures they share.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { promises as fs, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -82,7 +77,6 @@ describe('boardsmith verify: a result counts only for a commit on a clean tree',
 });
 
 describe('boardsmith verify: a run counts only when what the tests run with stayed the same (#932)', () => {
-  /** A BoardSmith checkout outside the game's repository, linked in as the one the game loads. */
   async function linkedBoardsmith(dir: string): Promise<string> {
     const tree = tempTree('bs-verify-linked-');
     const bs = join(tree, 'BoardSmith');

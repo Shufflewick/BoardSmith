@@ -1,8 +1,3 @@
-/**
- * The bot benchmark's arithmetic and its baseline file (#630): which plies it
- * searches, how a measurement becomes steps per second and time shares, and
- * that the baseline states where and how it was measured.
- */
 import { describe, it, expect } from 'vitest';
 import { pickPositions, summarize, shares, formatReport } from './report.mjs';
 

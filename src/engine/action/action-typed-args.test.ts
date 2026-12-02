@@ -41,19 +41,13 @@ describe('Typed action execute args (F19 + F25)', () => {
       .chooseElement('coin', { elementClass: Coin })
       .enterText('note', {})
       .execute((args, ctx) => {
-        // TYPE assertions (verified by tsc): these compile only because the
-        // builder typed each arg and `ctx.game` is `TypedGame`, not `Game`.
-        // Without the fix `args.*` is `unknown` and `ctx.game` is the base
-        // `Game`, so every line below is a compile error.
+        // Checked by tsc: these lines compile only because each arg and `ctx.game` are typed.
         const typedAmount: number = args.amount;
         const typedFace: number = args.coin.faceValue;
         const typedNote: string = args.note;
         const typedTreasury: number = ctx.game.treasury;
 
         // @ts-expect-error - 'amounttypo' is not a declared selection key, so
-        // accessing it is rejected. Without the fix `args` is an index-signature
-        // record where every key is `unknown`, this is NOT an error, and the
-        // directive becomes "unused" -> tsc fails.
         void args.amounttypo;
 
         observed = {
@@ -65,7 +59,6 @@ describe('Typed action execute args (F19 + F25)', () => {
         return { success: true, data: { minted: typedAmount } };
       });
 
-    // Runtime: build a concrete game + coin and invoke the stored handler.
     const game = new TypedGame({ playerCount: 2 });
     const coin = game.create(Coin, 'coin', { faceValue: 25 });
     game.treasury = 500;
@@ -86,18 +79,6 @@ describe('Typed action execute args (F19 + F25)', () => {
   });
 });
 
-/**
- * #509: a chooseFrom arg is typed as the value its callbacks actually receive.
- *
- * A choice is a bare value `V` or the labelled shape `{ value: V; label?: string }`.
- * Either way every callback after `choices` gets `V`: the engine reads `value`
- * out of the labelled shape where the choices are built, and nowhere else. An
- * object with any other key is a value in its own right and arrives whole.
- * A pick that declares `multiSelect` or `orderedList` arrives as `V[]`.
- *
- * The type lines below are checked by `boardsmith typecheck`; the runtime lines
- * prove the engine delivers what the types promise.
- */
 describe('chooseFrom args are typed as the delivered value (#509)', () => {
   it('types a { value, label } choice as its value, in every callback', () => {
     const seen: Record<string, unknown> = {};
@@ -174,7 +155,6 @@ describe('chooseFrom args are typed as the delivered value (#509)', () => {
   it('refuses a multiSelect function that can return undefined: the value shape must be knowable', () => {
     Action.create<TypedGame>('maybe')
       // @ts-expect-error - a function-valued multiSelect returns a config; for a
-      // single pick it returns { min: 1, max: 1 }, never undefined.
       .chooseFrom('pick', { choices: ['x'], multiSelect: () => undefined });
   });
 
@@ -301,7 +281,6 @@ describe('builder callbacks are typed from the chain (#510)', () => {
     Action.create<TypedGame>('loose')
       .chooseElement('c', {
         // @ts-expect-error - filter is handed every board element here, so it
-        // cannot claim to receive only coins; T comes from elementClass or elements.
         filter: (c: Coin) => c.faceValue > 0,
       });
   });
@@ -363,16 +342,6 @@ describe('builder callbacks are typed from the chain (#510)', () => {
   });
 });
 
-/**
- * #627: the types say what the engine passes.
- *
- * - A `multiSelect` or `orderedList` pick is checked as a whole: its `validate`
- *   gets the array, as `execute` does. Per-choice callbacks
- *   (`display`, `disabled`, `boardRefs`) still get one value.
- * - An `optional` pick the player skipped is absent: `execute` and every later
- *   pick's `validate` see it as possibly `undefined`, whichever way the skip was
- *   submitted (left out, or sent as `null`).
- */
 describe('builder types match what the engine passes (#627)', () => {
   it('types a multiSelect or orderedList validate as the whole array', () => {
     Action.create<TypedGame>('many')
@@ -473,20 +442,6 @@ describe('builder types match what the engine passes (#627)', () => {
   });
 });
 
-/**
- * #626: `ctx.args` is typed from the chain, as strictly as `args` is.
- *
- * - In every callback that runs while the action is being filled in (a pick's
- *   `prompt`, `choices`, `filter`, `display`, `disabled`, `condition`, the
- *   action's `disabled`), `ctx.args` holds the picks declared before it, each
- *   possibly absent: the engine also evaluates them with nothing picked yet, to
- *   decide whether the action is offered at all.
- * - In the action's `validate` and in `execute`, every pick is made, so
- *   `ctx.args` is typed exactly as `args` is.
- * - A key nothing declared is an error. Args a follow-up is started with
- *   (`followUp.args`) are declared with `.followUpArgs<...>()`, where the action
- *   is defined.
- */
 describe('ctx.args is typed from the chain (#626)', () => {
   it('types ctx.args in pick callbacks as the earlier picks, each possibly absent', () => {
     Action.create<TypedGame>('ctx')

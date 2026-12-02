@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * A FLIP STARTS WHERE THE PIECE WAS, AND A FLYING CARD IS THE SIZE OF THE
- * CARD IT LEFT, AT ANY BOARD ZOOM (#1619, #1664).
- *
- * FLIP measures a move in screen pixels and plays it back as a translate
- * inside the board, which the player's magnifier scales. At 200% a piece that
- * moved 100 screen pixels used to start 200 away and jump. So at 200% zoom a
- * board moves a piece with `useFLIP` and another with `createFLIPSnapshot`,
- * and on the first frame of each animation the piece is where it was.
- *
- * A flying card is drawn in an overlay outside the board the magnifier scales,
- * so at 200% it used to fly at half the size of the cards it left and snap back
- * when it landed. So the board also flies a card, and on screen the card in
- * flight is the size of the card it left.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/flip-zoom-browser.mjs`.
- */
 import { assert, check, onDesktopTable, runBrowserRegression, summarise } from './browser-harness.mjs';
 
 // The animations are long and linear, so the first frame sampled is still at their start.
@@ -71,14 +53,12 @@ import Move from './components/Move.vue';
 export default defineGameUIs({ Move: defaultUI(Move) });
 `;
 
-/** Set the board magnifier from the controls menu, then close the menu. */
 async function zoomTo(frame, level) {
   await frame.getByRole('button', { name: 'Game controls' }).click();
   await frame.getByRole('slider', { name: 'Zoom' }).fill(level);
   await frame.getByRole('slider', { name: 'Zoom' }).press('Escape');
 }
 
-/** The piece's screen left, then its screen left on the next animation frame after `click`. */
 const leftAcrossMove = (frame, id, button) =>
   frame.locator('body').evaluate(
     (body, { id, button }) =>
@@ -94,7 +74,6 @@ const leftAcrossMove = (frame, id, button) =>
     { id, button },
   );
 
-/** The on-screen size of the card the flight leaves and of the card in flight. */
 const screenSizes = (frame) =>
   frame.locator('body').evaluate((body) => {
     const doc = body.ownerDocument;

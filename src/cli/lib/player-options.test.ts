@@ -1,9 +1,3 @@
-/**
- * A game's player options are the union of what its gameDefinition and its
- * boardsmith.json declare, by key, and a key the two declare differently is
- * refused (#992). Each merged option must be one the platform's manifest can
- * carry, since dev and the live lobby must offer the same list.
- */
 import { describe, it, expect } from 'vitest';
 import { defaultSeatOptions, exclusiveSeats, mergePlayerOptions, presetSeatSetup, seatOptionsRefusal } from './player-options.js';
 import type { PlayerOptionDefinition } from '../../session/index.js';
@@ -74,7 +68,6 @@ describe('mergePlayerOptions', () => {
 });
 
 describe('mergePlayerOptions refuses an option the platform\'s manifest cannot carry', () => {
-  // boardsmith.json is untyped, so these shapes still reach the check from there.
   const refused = (option: Record<string, unknown>) => () => mergePlayerOptions(undefined, [{ id: 'odd', ...option }]);
 
   it('names a type the lobby has no control for, and the types it has', () => {

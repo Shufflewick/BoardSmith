@@ -1,9 +1,3 @@
-/**
- * #1788: an action step declared `handoffUndo: true` lets the seat that acted
- * last take back its last action while the step waits on another seat that
- * has not yet picked or acted. The undo puts the flow back in the step the
- * action was taken in.
- */
 import { describe, expect, it } from 'vitest';
 
 import { handoffDefinition, type HandoffOptions } from './fixtures/handoff-undo-fixture.js';

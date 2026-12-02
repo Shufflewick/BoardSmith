@@ -6,14 +6,8 @@ import { createHeadlessSession } from '../testing/headless-session.js';
 import { secretDeploymentDefinition } from './testing/fixtures/secret-deployment-fixture.js';
 import { succeeded } from './op-result.test-helper.js';
 
-// #23 put `animateTo`'s audience on the game view; the session's own
-// `state.animationEvents` (the list the UI plays) must honour it too, or a seat
-// is handed another seat's private animation. In the fixture `placePack` plays
-// `packPlaced` to the placing seat only (#487 found the gap).
-
 const eventTypes = (state: PlayerGameState | undefined) => (state?.animationEvents ?? []).map((e) => e.type);
 
-/** A started table of the deployment on the live session host, and each seat's state of record (0 = the spectator). */
 async function liveTable() {
   const table = createHeadlessSession(secretDeploymentDefinition, { playerCount: 2, seed: 'animate-to' });
   await table.start();
@@ -74,7 +68,6 @@ describe("a seat's state carries only the animation events it may see", () => {
     expect(two.seat2.animationEvents).toEqual(none.seat2.animationEvents);
     expect(two.seat2.lastAnimationEventId).toBe(1);
     expect(two.spectator.animationEvents).toEqual(none.spectator.animationEvents);
-    // Seat 1 saw its own two, so the public event is its third.
     expect(two.seat1.lastAnimationEventId).toBe(3);
   });
 

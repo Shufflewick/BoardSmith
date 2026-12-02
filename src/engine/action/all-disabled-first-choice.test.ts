@@ -1,10 +1,3 @@
-/**
- * An action whose own `.disabled()` blocks it stays offered with that reason
- * even when every candidate of its first required choice is disabled too
- * (#1090). Availability used to walk the choice path first, find no enabled
- * pick, and drop the action, so the panel lost the reason and a submitted
- * attempt in a simultaneous step got "Action ... is not available".
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, actionStep, simultaneousActionStep, loop, type GameOptions } from '../index.js';
 import { createTestGame } from '../../testing/test-game.js';

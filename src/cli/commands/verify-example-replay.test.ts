@@ -34,12 +34,6 @@ import { archiveRulebookSource, designProjectFixtures } from './design-project.t
 // Links the files this check reads, so `vitest run --changed` runs it when only one changes; nothing loads (#1504).
 import.meta.glob(['/src/**/*.ts', '!**/*.test.ts']);
 
-/**
- * Writes the two subagent returns in the shapes the contracts give them (#319): the extractor's
- * `{ "examples": [...] }`, and the translator returns filed in one object under the exampleId
- * each was dispatched for. A translation entry names its slice and line only so this helper can
- * compute that id; neither field is part of the translator's return.
- */
 function exampleReturnWriters(writeJson: (name: string, value: unknown) => Promise<string>) {
   return {
     writeExtraction(name: string, examples: unknown[]) {
@@ -56,10 +50,6 @@ function exampleReturnWriters(writeJson: (name: string, value: unknown) => Promi
   };
 }
 
-/**
- * `verify-example-record` on rulebook/02-punch.md refuses these returns with `message`, and the
- * ledger stays empty.
- */
 async function expectRecordRefused(
   project: string,
   extraction: string,
@@ -77,7 +67,6 @@ async function expectRecordRefused(
   expect(await readExampleReplayVerdicts(project)).toEqual([]);
 }
 
-/** What `verify-example-replay` prints for `project`, as one string. */
 async function printedReport(project: string): Promise<string> {
   const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
   try {
@@ -88,11 +77,6 @@ async function printedReport(project: string): Promise<string> {
   }
 }
 
-// -------------------------------------------------------------------------------------------
-// Task 1 — verdict set + createExampleReplayRecord (the record choke point)
-// -------------------------------------------------------------------------------------------
-
-/** The test a translated record carries (not-run, agrees, disagrees). */
 const TRANSLATION = {
   pageCitation: 'p.2, Punch Examples',
   sourceText: 'If you are punched while READY, you become EXHAUSTED.',
@@ -102,10 +86,6 @@ const TRANSLATION = {
 
 const TRANSLATED_VERDICTS = ['not-run', 'agrees', 'disagrees'];
 
-/**
- * A valid record input. A translated verdict gets `TRANSLATION` unless the case passes its own
- * `translation` (including `undefined`, to prove it is required).
- */
 function validAgreesInput(overrides: Partial<Parameters<typeof createExampleReplayRecord>[0]> = {}) {
   const input = {
     exampleId: 'rulebook/02-punch.md:84',
@@ -308,10 +288,6 @@ describe('createExampleReplayRecord — verdict', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// Task 2 — the atomic upsert-append ledger triad with read-path revalidation
-// -------------------------------------------------------------------------------------------
-
 function makeRecord(overrides: Partial<Parameters<typeof createExampleReplayRecord>[0]> = {}) {
   return createExampleReplayRecord(validAgreesInput(overrides));
 }
@@ -415,10 +391,6 @@ describe('exampleReplayLedgerPath / recordExampleReplayVerdicts / readExampleRep
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// Task 3 — verifyExampleReplayCommand — the read/report command
-// -------------------------------------------------------------------------------------------
-
 describe('verifyExampleReplayCommand — command', () => {
   let dir: string;
 
@@ -504,13 +476,6 @@ describe('verifyExampleReplayCommand — command', () => {
   });
 
   it('a slice with zero extractable content lines is reported notDispatchable and carries no extractionPayload (178-12 RED)', async () => {
-    // Plain prose only — no quoted lines, no citation header, no Example/Visual marker, no
-    // doom-machine header form. `buildExampleExtractionPayload` returns `lines: []` for this
-    // text; the defect this test proves was real: BEFORE the fix, `verifyExampleReplayCommand`
-    // still emitted a dispatchable `extractionPayload` (just the handshake token + slice header,
-    // zero content), so a subagent was asked to "extract" from nothing and correctly refused —
-    // the 37.5% "malformed response rate" 178-11's live proof measured was this defect, not
-    // model unreliability (see 178-PROOF.md §11).
     const project = await makeProject({
       'rulebook/01-x.md': 'Just some plain prose with no quotes, headers, or markers at all.\n',
     });
@@ -599,10 +564,6 @@ describe('verifyExampleReplayCommand — command', () => {
     expect(printed).not.toContain('never a verdict');
   });
 });
-
-// -------------------------------------------------------------------------------------------
-// Plan 178-04, Task 1 — verifyExampleRecordCommand — the sole write surface
-// -------------------------------------------------------------------------------------------
 
 describe('verifyExampleRecordCommand — record', () => {
   let dir: string;
@@ -748,18 +709,10 @@ describe('verifyExampleRecordCommand — record', () => {
     expect(recorded.map((r) => r.exampleId)).toEqual(['rulebook/02-punch.md:2']);
   });
 
-  // -----------------------------------------------------------------------------------------
-  // CR-03 (178-REVIEW.md) — `lineNumber` is model-controlled input; it must be cross-validated
-  // against buildExampleExtractionPayload's own retained-line set for the slice BEFORE it is
-  // ever used to build a workedExampleId, and must fail closed (never silently collide with, or
-  // overwrite, a different genuine example's ledger entry) on a fabricated/off-by-one value.
-  // -----------------------------------------------------------------------------------------
-
   it('a fabricated --extraction lineNumber not among the slice\'s retained lines is rejected, naming the slice and value, writing nothing', async () => {
     const project = await makeProject({
       'rulebook/02-punch.md': SLICE_TEXT,
     });
-    // SLICE_TEXT has only 3 lines; 99 was never a retained extraction line.
     const extractionPath = await writeExtraction('extraction.json', [
       extractionEntry({ lineNumber: 99 }),
     ]);
@@ -774,7 +727,6 @@ describe('verifyExampleRecordCommand — record', () => {
     const project = await makeProject({
       'rulebook/02-punch.md': SLICE_TEXT,
     });
-    // First, record a genuine example at line 3.
     const extractionPath1 = await writeExtraction('extraction1.json', [
       extractionEntry({
         lineNumber: 3,
@@ -795,10 +747,6 @@ describe('verifyExampleRecordCommand — record', () => {
     expect(before).toHaveLength(1);
     expect(before[0].exampleId).toBe('rulebook/02-punch.md:3');
 
-    // A later dispatch reports a fabricated lineNumber (50 — never a retained line of this
-    // slice) that, absent the CR-03 fix, would still compose a workedExampleId and reach the
-    // upsert path — this must fail closed BEFORE any write, never silently coexist with or
-    // overwrite the genuine entry above.
     const extractionPath2 = await writeExtraction('extraction2.json', [
       extractionEntry({ lineNumber: 50, sourceText: 'A sentence never present in this slice.' }),
     ]);
@@ -828,12 +776,6 @@ describe('verifyExampleRecordCommand — record', () => {
     ).rejects.toThrow(/--translations/);
   });
 
-  // -----------------------------------------------------------------------------------------
-  // 178-08 — closing the seam wave 7 flagged: an `example-inconsistent` --extraction entry
-  // must be recorded, never thrown for. `seven`'s Run example (printed "5, 6, 7" vs. card art
-  // "1, 2, 3", INDEX.md:63 gap #4) is the designated adversarial fixture.
-  // -----------------------------------------------------------------------------------------
-
   const SEVEN_SLICE_TEXT =
     'p.1, Definitions:\n' +
     '"Run: 3+ cards in numeric order."\n' +
@@ -862,9 +804,6 @@ describe('verifyExampleRecordCommand — record', () => {
       'rulebook/01-definitions.md': SEVEN_SLICE_TEXT,
     });
     const extractionPath = await writeExtraction('extraction.json', [inconsistentEntry()]);
-    // No --translations entry: extract-example.md's example-inconsistent rule means this example
-    // was never dispatched for translation in the first place (verifyExampleTranslateCommand
-    // routes it to notTranslated[] instead) — an empty --translations object is the honest input.
     const translationPath = await writeTranslations('translations.json', []);
 
     const result = await verifyExampleRecordCommand({
@@ -936,9 +875,6 @@ describe('verifyExampleRecordCommand — record', () => {
     expect(byLine.get(6)?.verdict).toBe('not-run');
     expect(byLine.get(6)?.kind).toBe('transition');
   });
-
-  // #319: the command reads exactly what the contracts return. `example-contracts.test.ts`
-  // carries the contracts' own documented examples through; these cases pin each refusal.
 
   it('refuses a bare extraction array, naming the { "examples": [...] } shape, writing nothing', async () => {
     const project = await makeProject({ 'rulebook/02-punch.md': SLICE_TEXT });
@@ -1078,10 +1014,6 @@ describe('verifyExampleRecordCommand — record', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// #350 — a recorded example stays tied to the text of its slice line
-// -------------------------------------------------------------------------------------------
-
 describe('worked examples stay anchored to their slice line (#350)', () => {
   let dir: string;
 
@@ -1099,7 +1031,6 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
 
   const slicePathOnDisk = (project: string) => join(project, DESIGN_DIR, SLICE);
 
-  /** Records the two examples of SLICE_TEXT (lines 4 and 5): one translated, one unexecutable. */
   async function recordBoth(project: string, lines: [number, number] = [4, 5]): Promise<void> {
     const extraction = await writeExtraction(`extraction-${lines[0]}.json`, [
       {
@@ -1135,7 +1066,6 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
     await verifyExampleRecordCommand({ project, slicePath: SLICE, extraction, translations });
   }
 
-  /** Moves every slice line down by two, the way `ingest-slice-source` inserts a Source line. */
   async function insertSourceLine(project: string): Promise<void> {
     const text = await fs.readFile(slicePathOnDisk(project), 'utf-8');
     await fs.writeFile(
@@ -1215,7 +1145,6 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
       before.map((r) => ({ ...r, exampleId: `${SLICE}:${r.lineNumber + 2}`, lineNumber: r.lineNumber + 2 })),
     );
 
-    // Once anchored again, there is nothing left to move.
     expect(await reanchorExampleLedger(project)).toEqual({ moved: [], lost: [] });
   });
 
@@ -1293,7 +1222,6 @@ describe('worked examples stay anchored to their slice line (#350)', () => {
   });
 
   it('a move blocked only once another move is blocked is reported lost too (#836)', () => {
-    // A's text is now on B's line, B's text on D's line, and D stays put: B cannot move, so A cannot.
     const slice = { path: SLICE, text: `# Punch\n\n${READY_LINE}\n${TIRED_LINE}\n` };
     const records = [
       recordFor(SLICE, 2, { lineText: READY_LINE }),
@@ -1385,7 +1313,6 @@ describe('a slice recorded with no worked examples (#370)', () => {
   const sliceReport = async (project: string) =>
     (await verifyExampleReplayCommand({ project, json: true })).slices.find((s) => s.slicePath === SLICE);
 
-  /** Records SLICE the way the build does when its extractor found nothing: `{ "examples": [] }`. */
   async function recordNoExamples(project: string): Promise<void> {
     const extraction = await writeExtraction('none-extraction.json', []);
     const translations = await writeTranslations('none-translations.json', []);
@@ -1524,7 +1451,6 @@ describe('a slice recorded with worked examples goes pending when its text chang
   const sliceReport = async (project: string) =>
     (await verifyExampleReplayCommand({ project, json: true })).slices.find((s) => s.slicePath === SLICE);
 
-  /** Records SLICE with one worked example per line in `lineNumbers`, as verify-example-record does. */
   async function recordExamples(project: string, lineNumbers: number[]): Promise<void> {
     const extraction = await writeExtraction(
       'extraction.json',
@@ -1604,10 +1530,6 @@ describe('a slice recorded with worked examples goes pending when its text chang
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// Plan 178-04, Task 2 — provenance gating (178-CONTEXT.md decision 12)
-// -------------------------------------------------------------------------------------------
-
 describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance gating (decision 12)', () => {
   let dir: string;
 
@@ -1634,11 +1556,6 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
   const { writeJson } = designProjectFixtures(() => dir);
   const { writeExtraction, writeTranslations } = exampleReturnWriters(writeJson);
 
-  /**
-   * Records the example through verify-example-record, then stands in for verify-example-run
-   * observing a failure: the run keeps every field of the recorded example, provenance
-   * included, and changes only the verdict (`example-test-run.test.ts` proves that on a real run).
-   */
   async function recordThenObserveFailure(project: string, slicePath: string) {
     const extractionPath = await writeExtraction('extraction.json', [extractionEntry()]);
     const translationPath = await writeTranslations('translations.json', [
@@ -1663,7 +1580,6 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
     return result;
   }
 
-  /** No INDEX.md at all — computeVerificationScope never reaches "full"; provenance is null. */
   async function makeUnverifiedProject(): Promise<string> {
     const project = join(dir, 'unverified-project');
     await fs.mkdir(join(project, DESIGN_DIR, 'rulebook'), { recursive: true });
@@ -1671,7 +1587,6 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
     return project;
   }
 
-  /** A genuinely single-source, fully-archived project — provenance covers every slice. */
   async function makeVerifiedProject(): Promise<string> {
     const project = join(dir, 'verified-project');
     const { bytes: sourceBuf } = await archiveRulebookSource(project);
@@ -1680,11 +1595,6 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
     return project;
   }
 
-  /**
-   * The doom-machine shape (verify-enumerate.test.ts's own fixture): `rules.pdf` archived,
-   * `cards.pdf` present but unarchived, and the slice named to match `cards.pdf`'s stem so
-   * `QuoteVerifiedProvenance.covers()` reports `false` for it.
-   */
   async function makeUncoveredSliceProject(): Promise<string> {
     const project = join(dir, 'uncovered-project');
     const { bytes: sourceBuf } = await archiveRulebookSource(project);
@@ -1720,7 +1630,6 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
     const result = await recordThenObserveFailure(project, 'rulebook/02-punch.md');
     expect(result.provenance).toBe('quote-verified');
     expect(result.records[0].provenance).toBe('quote-verified');
-    // The downgrade never rewrites the verdict itself — it stays "disagrees" in every case.
     const [observed] = await readExampleReplayVerdicts(project);
     expect(observed.verdict).toBe('disagrees');
     expect(observed.provenance).toBe('quote-verified');
@@ -1755,10 +1664,6 @@ describe('verifyExampleRecordCommand / verifyExampleReplayCommand — provenance
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// Plan 178-05, Task 1 — verifyExampleTranslateCommand (the second dispatch's byte source)
-// -------------------------------------------------------------------------------------------
-
 describe('verifyExampleTranslateCommand — translate', () => {
   let dir: string;
 
@@ -1775,7 +1680,6 @@ describe('verifyExampleTranslateCommand — translate', () => {
     const project = join(dir, 'project');
     const withDefaults = {
       'rulebook/02-punch.md': SLICE_TEXT,
-      // Every generated game has one; the API surface resolves modules with it.
       'tsconfig.json': generateTsConfig(),
       'src/rules/index.ts':
         "export function checkPunch(input: { ready: boolean }): boolean {\n" +
@@ -1784,8 +1688,6 @@ describe('verifyExampleTranslateCommand — translate', () => {
       ...files,
     };
     for (const [relPath, text] of Object.entries(withDefaults)) {
-      // Keys are written the way a design doc writes them — `rulebook/02-x.md`, not
-      // `design/rulebook/02-x.md` — so the fixture exercises the same resolution the CLI does.
       const full = resolveDesignRelative(project, relPath);
       await fs.mkdir(dirname(full), { recursive: true });
       await fs.writeFile(full, text);
@@ -1849,7 +1751,6 @@ describe('verifyExampleTranslateCommand — translate', () => {
       workedExampleId({ slicePath: 'rulebook/02-punch.md', lineNumber: 2 }),
     );
 
-    // Changing the model-supplied prose (expected outcome) must not change the id.
     const extractionPath2 = await writeExtraction('extraction2.json', [
       extractionEntry({ expected: 'A totally different worded outcome.' }),
     ]);
@@ -1902,11 +1803,8 @@ describe('verifyExampleTranslateCommand — translate', () => {
     ).rejects.toThrow(/two entries resolving to the same slicePath\+lineNumber/);
   });
 
-  // CR-03 (178-REVIEW.md) — same cross-validation as verifyExampleRecordCommand: a fabricated
-  // lineNumber must fail closed BEFORE a payload (and therefore a workedExampleId) is ever built.
   it('a fabricated --extraction lineNumber not among the slice\'s retained lines is rejected, naming the slice and value, emitting no payload', async () => {
     const project = await makeProject();
-    // SLICE_TEXT has only 3 lines; 99 was never a retained extraction line.
     const extractionPath = await writeExtraction('extraction.json', [
       extractionEntry({ lineNumber: 99 }),
     ]);
@@ -1997,16 +1895,7 @@ describe('verifyExampleTranslateCommand — translate', () => {
   });
 });
 
-// -------------------------------------------------------------------------------------------
-// Plan 178-05, Task 2 — CHECK-06 one derivation implementation (SC-3)
-// -------------------------------------------------------------------------------------------
-
 describe('CHECK-06 — one derivation implementation (SC-3)', () => {
-  // THIS BLOCK IS THE FALSIFIER: it fails the moment a second implementation of either payload
-  // builder, or of collectGameApiSurface, is added anywhere under src/ — reading source text, not
-  // runtime behavior. This milestone has already retired three structurally unfireable backstops
-  // (178-CONTEXT.md decision 14's own stated cost); the third test below demonstrates this one
-  // genuinely fires, against an in-test mutated COPY of the scan input, never a real file.
   const SHARED_SYMBOLS = [
     'buildExampleTranslationPayload',
     'buildExampleExtractionPayload',
@@ -2070,9 +1959,6 @@ describe('CHECK-06 — one derivation implementation (SC-3)', () => {
       );
       expect(source).toMatch(importRe);
     }
-    // No local `function build...Payload` / `function collect...ApiSurface` declaration of any
-    // kind (exported or not) may exist in this module — the second implementation this gate
-    // exists to forbid.
     expect(source).not.toMatch(/\bfunction\s+build\w*Payload\b/);
     expect(source).not.toMatch(/\bfunction\s+collect\w*ApiSurface\b/);
   });
@@ -2085,9 +1971,6 @@ describe('CHECK-06 — one derivation implementation (SC-3)', () => {
     const realMatches = [...realText.matchAll(declarationRe(name))];
     expect(realMatches).toHaveLength(1);
 
-    // Mutate a COPY of the real text — appended in-memory, never written to disk — to simulate a
-    // second implementation appearing anywhere under src/, then re-run the SAME counting logic
-    // the two tests above use.
     const mutatedText =
       realText +
       `\nexport function ${name}(spec: unknown, api: unknown): string {\n  return '';\n}\n`;

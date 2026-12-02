@@ -1,12 +1,3 @@
-/**
- * The global CLI config: how a saved API key is read back per platform target.
- *
- * The pre-taxonomy config stored a single `apiKey` field for what was then the
- * only target. There is deliberately no migration for it (issue #59): the
- * project bans back-compat shims, and a shim that rewrites a human-owned file
- * on every read is the worst kind. A stale field is inert, and `publish` says
- * so in words.
- */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { getApiKey, saveApiKey } from './config.js';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync, chmodSync } from 'node:fs';

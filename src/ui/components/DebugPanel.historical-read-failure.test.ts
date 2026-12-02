@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A failed time-travel read is visible, not silent (#154).
- *
- * `historicalStateLoading` and `historicalStateError` were both set and neither
- * was rendered. Worse than silent: `isViewingHistory` stays true after a failed
- * read while `historicalState` is null, so `displayedState` falls back to the
- * LIVE state and the State tab dresses it in the historical border. The reader
- * is shown the live tree labelled as the state after action N.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -43,7 +34,6 @@ function mountPanel(handler: Op) {
   return { wrapper, vm: wrapper.vm as unknown as Vm };
 }
 
-/** A host whose history reads succeed and whose state-at reads always fail. */
 const failingStateAt: Op = async (op) => {
   if (op === 'debug:history') return { success: true, actionHistory: HISTORY };
   if (op === 'debug:state-at' || op === 'debug:state-diff') {

@@ -2,11 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { StatePushGate } from './state-push-gate.js';
 import { applyViewPatch, stampRev, type ViewPatch } from './view-patch.js';
 
-// #487: a recipient is never pushed a frame identical to the last one it was
-// sent. "Identical" is the frame as that recipient would receive it, except
-// for what is stamped fresh on every push (a send time) and for animation
-// events it has already been sent.
-
 interface Frame {
   view: { rev?: string; state: { board: string; animationEvents?: Array<{ id: number; type: string }>; lastAnimationEventId?: number; view?: { animationEvents?: Array<{ id: number }> } } };
   serverNow: number;
@@ -55,7 +50,6 @@ describe('StatePushGate', () => {
   it('does not count a drained animation buffer as a change', () => {
     const g = gate();
     g.toPush('a', frame('x', 1, [4, 5]));
-    // Another dispatch emptied the buffer; nothing this recipient may see moved.
     expect(g.toPush('a', frame('x', 2))).toBeUndefined();
     expect(g.toPush('a', frame('x', 3, [4, 5]))).toBeUndefined();
   });
@@ -88,8 +82,6 @@ describe('StatePushGate', () => {
   });
 });
 
-// #1616: after the first frame, a recipient is pushed a patch against the
-// view it was last sent, never the whole view again.
 describe('StatePushGate pushes what changed', () => {
   const stamped = (board: string, serverNow = 1): Frame => ({ view: stampRev({ state: { board } }), serverNow });
 
@@ -126,7 +118,6 @@ describe('StatePushGate pushes what changed', () => {
     const withEvents = (board: string, events: number[]): Frame => ({ view: stampRev(frame(board, 1, events).view), serverNow: 1 });
     const v1 = withEvents('x', [4]);
     g.toPush('a', v1);
-    // Another seat's action emptied the buffer: nothing new, so held back, but record serves this view.
     const v2 = withEvents('x', []);
     expect(g.toPush('a', v2)).toBeUndefined();
     const v3 = withEvents('y', [6]);

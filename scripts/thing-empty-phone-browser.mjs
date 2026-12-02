@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * "NOTHING CAN BE DONE WITH X RIGHT NOW" WRAPS WITHIN THE BAR ON A PHONE (#1652).
- *
- * A selected thing with nothing to offer shows that sentence in the Action Panel. It carried the
- * menu label's `white-space: nowrap`, so at 390x844 a thing with a long name ran it past the bar's
- * right edge, cut off. jsdom lays nothing out, so only a real browser can see where it ends.
- *
- * Served from `boardsmith init`'s table sample, with its cards as a subject type: the player
- * studies one, and a studied card can be studied no more, so the selected card has nothing left.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/thing-empty-phone-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import { assert, check, onFreshPage, runBrowserRegression, summarise } from './browser-harness.mjs';
 
 const ELEMENTS = `import { Card as BaseCard, Hand as BaseHand, Deck as BaseDeck } from 'boardsmith';
@@ -53,7 +39,6 @@ export function createPlayAction(): ActionDefinition {
 }
 `;
 
-/** The first seat acts again and again, so its panel stays on its own turn. */
 const FLOW = `import { actionStep, type FlowDefinition } from 'boardsmith';
 import type { TableFixtureGame } from './game.js';
 

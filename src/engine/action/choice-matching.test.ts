@@ -1,7 +1,3 @@
-/**
- * `choiceValueKey` names a choice the way `valuesEqual` identifies one (#563):
- * two values share a key exactly when the engine counts them as the same choice.
- */
 import { describe, it, expect } from 'vitest';
 import { choiceValueKey, findMatchingChoice, valuesEqual } from './choice-matching.js';
 

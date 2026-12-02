@@ -1,7 +1,3 @@
-/**
- * #294: `boardsmith chunk-merge`, for the files two chunks built together both touch, and its
- * preconditions. chunk-merge.test.ts holds the rest; the two run side by side (#1319).
- */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { existsSync, promises as fs } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -36,7 +32,6 @@ describe('chunkMerge: references between chunks built together go to the audit',
     await write(main, { 'src/venues.ts': venues("'market'") });
     git(main, 'add', '-A');
     git(main, 'commit', '-q', '-m', 'venues');
-    // Trading changes the venue list; quests, on its own branch, starts using one of them.
     await buildOnBranch('trading', 100, { 'src/venues.ts': venues("'market', 'harbor'") });
     await buildOnBranch('quests', 100, {
       'src/venues.ts': venues("'market'", "export const QUEST_VENUE = 'market';\n"),
@@ -62,7 +57,6 @@ describe('chunkMerge: references between chunks built together go to the audit',
 });
 
 describe('chunkMerge: a file it cannot read is refused, never read as missing (#1049)', () => {
-  /** Replaces `rel` in `dir` with a link to itself, which no read gets through, and commits it. */
   async function commitLoop(dir: string, rel: string): Promise<void> {
     await fs.mkdir(dirname(join(dir, rel)), { recursive: true });
     await fs.rm(join(dir, rel), { force: true });
@@ -95,8 +89,6 @@ describe('chunkMerge: preconditions', () => {
     if (typeof other === 'string') throw new Error(other);
 
     const refused = await chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck });
-    // A merge in flight leaves the main checkout dirty; a second run is told about the merge, not
-    // asked to clean up the files that merge is working on.
     const sketch = await read(main, 'design/SKETCH.md');
     await fs.writeFile(join(main, 'design/SKETCH.md'), `${sketch}\nmid-merge\n`);
     const whileDirty = await chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck });
@@ -150,7 +142,7 @@ describe('chunkMerge: preconditions', () => {
 
   it('refuses with git\'s own reason when git will not start the merge, leaving the index untouched (#824)', async () => {
     await buildOnBranch('trading', 100);
-    // An untracked file where the branch adds one: git refuses before writing anything, so no MERGE_HEAD.
+    // git refuses an untracked file the branch adds before writing anything, so no MERGE_HEAD.
     await fs.writeFile(join(main, 'src/trading.ts'), '// mine\n');
     const before = head();
     const result = await chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck });
@@ -163,7 +155,6 @@ describe('chunkMerge: preconditions', () => {
 });
 
 describe('chunkMerge: a design file one side deleted and the other edited (#825)', () => {
-  // git leaves a modify/delete conflict with no markers, so there is nothing a merge may resolve.
   async function expectRefused(): Promise<void> {
     const before = head();
     const result = await chunkMerge(main, 'trading', { runTests: budgetRunner, typeCheck });
@@ -201,14 +192,9 @@ describe('chunkMerge: a design file one side deleted and the other edited (#825)
 });
 
 describe('chunkMerge: a source file two chunks built together both edited (#403)', () => {
-  /** One rules module both chunks add to, each in its own part. */
   const world = (trading: number, quests: number) =>
     `// world\n// a\n// b\n// c\nexport const TRADING = ${trading};\n// one\n// two\n// three\nexport const QUESTS = ${quests};\n`;
 
-  /**
-   * Each chunk's own test, run as code: quests' test assumes trading's constant is still 0, so it
-   * passes on quests' branch and fails once trading's edit is in the combined file.
-   */
   const ownTestsRunner: TestRunner = async (projectDir, files) => {
     for (const file of files) {
       const source = await read(projectDir, file);
@@ -219,7 +205,6 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
     return budgetRunner(projectDir, files);
   };
 
-  /** A chunk whose Build Manifest names the shared file (src/world.ts), with a quoted claim and its own test. */
   async function sharedChunkMd(slug: string, claim: string, shared = 'src/world.ts'): Promise<string> {
     return (await chunkMd(slug))
       .replace(`| src/${slug}.ts | written |`, `| src/${slug}.ts | written |\n| ${shared} | written |`)
@@ -283,7 +268,6 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
     expect(ledger).toContain(`- Merge: chunk/quests ${branchTip} into ${mainBefore}`);
     expect(ledger).toMatch(/^- Content: [0-9a-f]{64}$/m);
     expect(ledger).toMatch(/^- Checks: tests, chunk-check, claim-quote-check$/m);
-    // The merge commit carries the record, and its parents are the two commits it names.
     expect(git(main, 'rev-parse', 'HEAD^1', 'HEAD^2').trim().split('\n')).toEqual([mainBefore, branchTip]);
 
     const signoffs = await assessSignoffs(main);
@@ -309,16 +293,11 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
     expect(await read(main, 'design/MERGE-SIGNOFFS.md')).toContain('### src/règles.ts');
   });
 
-  /**
-   * Merges `first`, then `second`, and expects the second merge to be refused with `refusal`,
-   * leaving the main line, its working tree and design/MERGE-SIGNOFFS.md as they were.
-   */
   async function expectSecondMergeRefused(first: string, second: string, refusal: RegExp): Promise<void> {
     expect((await chunkMerge(main, first, { runTests: ownTestsRunner, typeCheck })).refusals).toEqual([]);
     await expectMergeRefused(second, ownTestsRunner, refusal);
   }
 
-  /** Expects merging `slug` to be refused with `refusal`, leaving the main line and its records as they were. */
   async function expectMergeRefused(slug: string, runTests: TestRunner, refusal: RegExp): Promise<void> {
     const before = head();
     const result = await chunkMerge(main, slug, { runTests, typeCheck });
@@ -339,7 +318,6 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
   });
 
   it("refuses when a chunk's claim-quote-check fails on the combined tree", async () => {
-    // Trading quotes Ruling 1; quests, built alongside, rewords it.
     const rulingClaim = ['1. **The core loop comes first.**', '   > the core loop.', '   Source: RULINGS.md §"Ruling 1"'].join('\n');
     await buildShared('trading', { claim: rulingClaim });
     const quests = join(dirname(main), 'wt-quests');
@@ -373,7 +351,6 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
     await buildShared('trading');
     await buildShared('quests');
     expect((await chunkMerge(main, 'trading', { runTests: ownTestsRunner, typeCheck })).refusals).toEqual([]);
-    // An edit to trading's own file on the main line that no chunk accounts for voids its sign-off.
     await write(main, { 'src/trading.ts': 'export const PARTITION_BYTES = 101;\n' });
     git(main, 'commit', '-q', '-am', 'an unaccounted edit');
     await expectMergeRefused('quests', ownTestsRunner, /chunk-check fails for trading on the combined tree[\s\S]*src\/trading\.ts changed after it/);
@@ -400,25 +377,17 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
   });
 
   describe('a test-runner config the main line edited after a chunk signed it off (#479)', () => {
-    // A game's config, built with BoardSmith's (#528): vite.config.ts is its test-runner config too.
     const config = (exclude: string[], more = '') =>
       `import { defineGameViteConfig } from 'boardsmith/vite-config';\n` +
       `export default defineGameViteConfig({\n  test: {\n    exclude: ${JSON.stringify(exclude)},${more}\n  },\n});\n`;
 
-    /**
-     * Vitest as it really behaves: a test file named on the command line that the config excludes
-     * is skipped without a word, and the run still exits 0. Only the files that ran say otherwise.
-     */
+    // Vitest skips an excluded file named on the command line without a word and still exits 0.
     const configRunner: TestRunner = async (projectDir, files) => {
       const text = await read(projectDir, 'vite.config.ts');
       const run = await ownTestsRunner(projectDir, files);
       return 'refused' in run ? run : { ...run, ran: files.filter((f) => !text.includes(`"${f}"`)) };
     };
 
-    /**
-     * Trading signs off vite.config.ts with its code, with a second test file of its own; then the
-     * main line edits only the config, to `edited`.
-     */
     async function tradingSignsTheConfig(edited: string): Promise<void> {
       await write(main, { 'vite.config.ts': config(['node_modules/**']) });
       git(main, 'add', '-A');
@@ -434,7 +403,6 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
         },
       });
       expect((await chunkMerge(main, 'trading', { runTests: configRunner, typeCheck })).refusals).toEqual([]);
-      // Quests shares no file with trading; only the config stands between it and the main line.
       await buildOnBranch('quests', 100);
       await write(main, { 'vite.config.ts': edited });
       git(main, 'commit', '-q', '-am', 'tests: change the vite config');
@@ -506,7 +474,6 @@ describe('chunkMerge: a source file two chunks built together both edited (#403)
     });
 
     it('does not vouch for any other edit to the config, which voids the sign-off as before', async () => {
-      // A setup file can mock what the chunk's tests exercise, so this is not a collection change.
       await tradingSignsTheConfig(config(['node_modules/**', 'dist/**'], "\n    setupFiles: ['tests/setup.ts'],"));
       await expectMergeRefused('quests', configRunner, /chunks\/trading\/CHUNK\.md's sign-off \([^)]*\) was for different code: vite\.config\.ts changed after it/);
     });

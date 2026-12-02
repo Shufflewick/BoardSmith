@@ -1,18 +1,4 @@
 // @vitest-environment jsdom
-/**
- * HandRenderer a11y test — A11Y-01 + A11Y-04
- *
- * Verifies:
- *   1. Container is role="group" with a dynamic aria-label naming the live card count.
- *   2. When the whole hand is action-selectable, the container has tabindex="0" so
- *      keyboard users can Tab to it and activate it.
- *   3. keydown Enter on the selectable container fires exactly one triggerElementSelect
- *      (whole-hand activation path — closes warning-3 sampling gap for the hand path).
- *
- * Mount strategy: wrap HandRenderer in a defineComponent parent that calls
- * provideBoardInteraction so the InjectionKey is satisfied without needing to
- * import the unexported Symbol.
- */
 
 import { describe, it, expect, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
@@ -25,10 +11,6 @@ import {
 import type { BoardInteraction } from '../../../composables/useBoardInteraction.js';
 import { GAME_CONTEXT_KEYS } from '../../../composables/useGameContext.js';
 import type { GameElement } from '../auto-ui-helpers.js';
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 function buildHandElement(children: GameElement[] = []): GameElement {
   return {
@@ -44,11 +26,6 @@ function buildCardElement(id: number): GameElement {
   return { id, name: `card-${id}`, className: 'Card', attributes: {} };
 }
 
-/**
- * Mount HandRenderer inside a parent component that provides a mock
- * BoardInteraction via the injection key, so tryUseBoardInteraction()
- * returns the mock instead of undefined.
- */
 function mountWithInteraction(
   element: GameElement,
   interaction: BoardInteraction,
@@ -72,10 +49,6 @@ function mountWithInteraction(
     },
   });
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 describe('HandRenderer a11y — role=group container', () => {
   it('hand container has role="group"', () => {
@@ -112,7 +85,6 @@ describe('HandRenderer a11y — role=group container', () => {
 describe('HandRenderer a11y — selectable slot', () => {
   it('container has tabindex="0" when the whole hand is action-selectable', () => {
     const bi = createBoardInteraction();
-    // Mark the hand element (id: 10) as selectable
     bi.setValidElements([{ id: 10, ref: { id: 10 } }], () => {});
     const wrapper = mountWithInteraction(buildHandElement([buildCardElement(1)]), bi);
     const container = wrapper.find('.hand-container');
@@ -121,14 +93,12 @@ describe('HandRenderer a11y — selectable slot', () => {
 
   it('container has tabindex="-1" when hand is not action-selectable', () => {
     const bi = createBoardInteraction();
-    // No valid elements → not selectable
     const wrapper = mountWithInteraction(buildHandElement([buildCardElement(1)]), bi);
     const container = wrapper.find('.hand-container');
     expect(container.attributes('tabindex')).toBe('-1');
   });
 });
 
-/** A mounted hand (id 10) that the current action can select, with triggerElementSelect spied. */
 function selectableHandWithSpy() {
   const bi = createBoardInteraction();
   bi.setValidElements([{ id: 10, ref: { id: 10 } }], () => {});
@@ -173,7 +143,6 @@ describe('HandRenderer a11y — keyboard activation (Enter fires triggerElementS
 describe('HandRenderer — anchor attributes (105-02 structural-parity blocker fix)', () => {
   it('.hand-container carries data-bs-el-id matching the hand element id', () => {
     const bi = createBoardInteraction();
-    // id:10 from buildHandElement → anchorAttrs emits data-bs-el-id="10"
     const wrapper = mountWithInteraction(buildHandElement([buildCardElement(1)]), bi);
     const container = wrapper.find('.hand-container');
     expect(container.attributes('data-bs-el-id')).toBe('10');
@@ -190,7 +159,6 @@ describe('HandRenderer — anchor attributes (105-02 structural-parity blocker f
     const bi = createBoardInteraction();
     const wrapper = mountWithInteraction(buildHandElement([buildCardElement(1)]), bi);
     const container = wrapper.find('.hand-container');
-    // Both must coexist on the same element
     expect(container.attributes('data-bs-el-id')).toBe('10');
     expect(container.attributes('data-zone-id')).toBe('10');
   });

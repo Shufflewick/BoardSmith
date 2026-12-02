@@ -1,12 +1,6 @@
-/**
- * Choosing from a dev host menu (#609, #610): the menu is opened again when the game's frame took
- * focus and closed it before the walk's press landed, and is never left open once the choice has
- * taken effect, since nothing in the walk would close it after that.
- */
 import { describe, expect, it } from 'vitest';
 import { chooseFromMenu, type DevHostMenu, type PressWithin } from './browser-smoke-menu.js';
 
-/** A dev host menu as plain state, and the presses made into it, in order. */
 function fakeMenu(options: { open: boolean }) {
   const state = { open: options.open, taken: false, presses: [] as string[] };
   const menu: DevHostMenu = {
@@ -29,16 +23,11 @@ function fakeMenu(options: { open: boolean }) {
   return { state, menu };
 }
 
-/**
- * A press into the page that lands before the walk hears it has: `meanwhile` runs once after `act`
- * has done its work and before it is reported done, as the walk's poll does on a busy page.
- */
 const landsBeforeItIsReported: PressWithin = async (_what, act, meanwhile) => {
   await act();
   await meanwhile?.();
 };
 
-/** A press that waits for the menu, which the game's frame closed: `meanwhile` runs first, then `act`. */
 const findsTheMenuClosedFirst: PressWithin = async (_what, act, meanwhile) => {
   await meanwhile?.();
   await act();
@@ -67,7 +56,6 @@ describe('chooseFromMenu', () => {
 
   it('closes the menu when it is found open once the choice has taken effect', async () => {
     const { state, menu } = fakeMenu({ open: true });
-    // The page opens the menu again after the choice took effect, as a reopen already on its way does.
     let reopened = false;
     const reopensAfter: PressWithin = async (_what, act) => {
       await act();

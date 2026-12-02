@@ -1,18 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Game, Player, Piece, Space } from '../index.js';
 
-// Regression test for audit finding F2 (SEC-02): `static visibleAttributes` is
-// declared (game-element.ts:140) but read nowhere in `filterElement`
-// (`Game.toJSONForPlayer`'s per-viewer redaction chokepoint) -- a documented
-// no-op security control. This suite proves the fix: a non-owner's view of an
-// element with `static visibleAttributes` redacts any attribute NOT in the
-// whitelist, while the OWNER's own view keeps everything. `Player` is a
-// special case (Pitfall 4): a top-level Player has no `getEffectiveOwner()`
-// (that only resolves via a `.player` back-reference set on a CHILD element),
-// so ownership for a Player must compare `element.seat === visibilityPosition`
-// directly, or a player would be unable to see their own restricted
-// attributes.
-
 class RestrictedPiece extends Piece<TestGame> {
   static override visibleAttributes = ['publicField'];
   publicField = 'visible-to-all';
@@ -20,7 +8,6 @@ class RestrictedPiece extends Piece<TestGame> {
 }
 
 class OpenPiece extends Piece<TestGame> {
-  // No visibleAttributes declared -- public-by-default (go-fish `bookCount` style).
   bookCount = 3;
 }
 
@@ -30,19 +17,12 @@ class SecretPlayer extends Player<TestGame, SecretPlayer> {
   secretRole = 'undercover';
 }
 
-// CR-01 (iteration 2): a Space that declares BOTH `static visibleAttributes`
-// AND zone visibility — the most security-conscious combination. The zone
-// branches in `filterElement` early-return for the container, so the
-// whitelist must be applied BEFORE those early returns or the container's
-// own restricted attributes leak to non-owners.
 class RestrictedBoard extends Space<TestGame> {
   static override visibleAttributes = ['publicField'];
   publicField = 'board-public';
   secretPlan = 'owner-only-plan';
 }
 
-// #149: a per-seat board. Carries a numeric `seat` (which board belongs to
-// which seat) while being owned, via `.player`, by whoever is sitting there.
 class SeatBoard extends Space<TestGame> {
   static override visibleAttributes = ['publicField'];
   publicField = 'board-public';
@@ -117,8 +97,6 @@ describe('static visibleAttributes filtering (SEC-02 / F2)', () => {
     const otherSeatView = game.toJSONForPlayer(2);
     const spectatorView = game.toJSONForPlayer(null);
 
-    // Locate the owner's own Player node in each view by matching id (Player nodes
-    // are unnamed by default).
     const findPlayerNode = (view: typeof ownerView) =>
       view.children?.find((c: any) => c.className === 'SecretPlayer' && c.id === owner.id);
 
@@ -136,9 +114,6 @@ describe('static visibleAttributes filtering (SEC-02 / F2)', () => {
     expect(spectatorNode?.attributes.secretRole).toBeUndefined();
   });
 
-  // ── CR-01 (iteration 2): whitelist must survive the zone-visibility early
-  // returns for the CONTAINER's own attributes ─────────────────────────────
-
   it('contentsHidden() zone: container attributes are still whitelist-redacted for everyone (hidden branch)', () => {
     const board = game.create(RestrictedBoard, 'board-hidden');
     board.player = game.getPlayer(1)!;
@@ -151,9 +126,6 @@ describe('static visibleAttributes filtering (SEC-02 / F2)', () => {
     expect(boardJson).toBeDefined();
     expect(boardJson.attributes.publicField).toBe('board-public');
     expect(boardJson.attributes.secretPlan).toBeUndefined();
-    // SPACE-03/D24 (163-02): 'hidden' mode is true concealment -- the zone
-    // branch no longer anonymizes children into a placeholder array, it
-    // emits neither `children` nor `childCount` at all.
     expect('childCount' in boardJson).toBe(false);
     expect('children' in boardJson).toBe(false);
   });
@@ -199,14 +171,6 @@ describe('static visibleAttributes filtering (SEC-02 / F2)', () => {
     expect(boardJson.attributes.secretPlan).toBe('owner-only-plan');
     expect(boardJson.children?.[0]?.name).toBe('inner');
   });
-  // #149: a seat-tagged element that is NOT a player.
-  //
-  // `filterElement` used to answer "is this node a player?" with
-  // `'seat' in element && typeof element.seat === 'number'`, the same wrong
-  // duck-type #52 removed from `getPlayer`/`currentPlayer`. A per-seat board
-  // carries a numeric `seat` too, so the whitelist check took the board's OWN
-  // seat number for its owner: seat 2 (which does not own it) saw the
-  // restricted attributes, and seat 3 (which does) did not.
   it('a seat-tagged non-player element is owned by its .player, not by its seat number', () => {
     const board = game.create(SeatBoard, 'seat-board');
     board.seat = 2;
@@ -215,9 +179,7 @@ describe('static visibleAttributes filtering (SEC-02 / F2)', () => {
     const seatTwoView = game.toJSONForPlayer(2);
     const ownerView = game.toJSONForPlayer(3);
 
-    // Seat 2 does not own this board: the secret must be redacted.
     expect(findByName(seatTwoView.children, 'seat-board').attributes.secretPlan).toBeUndefined();
-    // Seat 3 owns it: the secret must survive.
     expect(findByName(ownerView.children, 'seat-board').attributes.secretPlan).toBe('owner-only-plan');
   });
 });

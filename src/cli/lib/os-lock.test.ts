@@ -5,13 +5,6 @@ import { join, resolve } from 'node:path';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { takeOsLock, type OsLock } from './os-lock.js';
 
-/**
- * #441: chunk-merge locked with `mkdir` and removed the directory in a `finally`, so a killed run
- * left the lock behind for good, and the refusal named no holder. The lock is now one the kernel
- * releases when the holding process exits, however it exits, as the repo's merge gate's lock does
- * (#333), and a refusal names the holder, whether it is still running, and how to check.
- */
-
 const held: OsLock[] = [];
 const children: ChildProcess[] = [];
 afterEach(async () => {
@@ -28,10 +21,6 @@ async function take(file: string, holder: string): Promise<OsLock | string> {
 const MODULE = resolve(import.meta.dirname, 'os-lock.ts');
 const REPO = resolve(import.meta.dirname, '../../..');
 
-/**
- * Takes the lock in a separate node process, which reports `locked` and then waits to be killed.
- * The program lives in the temp tree and locks the file beside itself, so it is handed no path.
- */
 async function holdInChild(dir: string): Promise<ChildProcess> {
   const program = join(dir, 'hold.mjs');
   writeFileSync(
@@ -79,7 +68,7 @@ describe('takeOsLock (#441)', () => {
     const exited = new Promise((done) => child.once('exit', done));
     child.kill('SIGKILL');
     await exited;
-    // The helper holding the lock reads end-of-file when its parent dies; let it exit.
+    // The child holding the lock exits once it reads end-of-file from its dead parent, so retry until it does.
     let next = await takeOsLock(file, 'chunk-merge', 'chunk-merge of quests');
     for (let tries = 0; typeof next === 'string' && tries < 100; tries++) {
       await new Promise((done) => setTimeout(done, 50));

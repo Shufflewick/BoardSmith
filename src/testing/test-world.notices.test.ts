@@ -1,12 +1,3 @@
-/**
- * ShufflewickPub #521 through the HOST CORE: `ResidentWorld` over the memory
- * store, the loop `boardsmith dev` and a test both run.
- *
- * `notice-box.test.ts` pins what the engine answers. This pins what a host
- * does with it: the box lands in the checkpoint's own write, a refused command
- * leaves every box as it was, the arrival hook moves a seat's notices into its
- * state, and `TestWorld.noticeBox` shows a game's own tests what is waiting.
- */
 import { describe, expect, it } from 'vitest';
 import { Game, Space, type GameElement, type GameOptions } from '../engine/index.js';
 import { worldAction, worldClockAction, type WorldRunnerOptions } from '../world/index.js';
@@ -26,7 +17,6 @@ class Pack extends Game<Pack> {
 
 const den = (seat: number): string => `den:${seat}`;
 
-/** Every other seat is told; nobody's den is loaded. */
 const howl = worldAction<Pack>('howl')
   .needs(({ player }) => [den(player.seat)])
   .execute((_args, { world, player }) => {
@@ -37,7 +27,6 @@ const howl = worldAction<Pack>('howl')
     }
   });
 
-/** A letter to seat 3, refused if seat 3's box is full. */
 const letter = worldAction<Pack>('letter')
   .needs(({ player }) => [den(player.seat)])
   .noticeBox(() => 3)
@@ -46,7 +35,6 @@ const letter = worldAction<Pack>('letter')
     world.notify(3, { payload: 'letter', line: 'A letter.', whenFull: 'refuse' });
   });
 
-/** The arrival hook: what was waiting moves into the arriving seat's den. */
 const arrive = worldClockAction<Pack>('arrive')
   .needs(({ args }) => [den(Number(args.seat))])
   .noticeBox(({ args }) => Number(args.seat))

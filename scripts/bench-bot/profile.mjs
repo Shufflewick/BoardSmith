@@ -1,14 +1,3 @@
-/**
- * Counts an MCTS search's steps and splits its time into parts (#630).
- *
- * `measureSearch` wraps the bot's own methods for the length of one
- * measurement and puts the originals back after it, so the bot carries no
- * timers and no counters when no benchmark is running. The wrapped names are
- * private methods of `MCTSBot` (`src/bot/mcts-bot.ts`); `profile.test.mjs`
- * fails when one is renamed, and a measurement refuses to start without it.
- */
-
-/** Which bot method's own time is charged to which part of the search. */
 export const SEARCH_PARTS = {
   restoreGame: 'rebuild',
   captureSnapshot: 'rebuild',
@@ -22,19 +11,14 @@ export const SEARCH_PARTS = {
   sampleWorld: 'determinize',
 };
 
-/** The parts, in report order. Time charged to none of them is "other". */
 export const PART_NAMES = ['rebuild', 'legalMoves', 'apply', 'reapply', 'scoring', 'determinize'];
 
-/** Called once per search step: one walk down the tree from the root. */
 export const STEP_METHOD = 'selectWithPath';
 
-/** Called once per step that was scored. A step thrown away never reaches it (#669). */
 export const SCORED_METHOD = 'backpropagate';
 
-/** The element tree walk behind every `all`/`first` query (#632), timed across all parts. */
 export const LOOKUP_METHOD = '_finder';
 
-/** Replace `object[name]` with `wrap(original)` and return what puts it back. */
 function patch(object, name, wrap) {
   const original = object[name];
   if (typeof original !== 'function') {
@@ -49,16 +33,6 @@ function patch(object, name, wrap) {
   };
 }
 
-/**
- * Run `search` and measure it.
- *
- * @param targets `{ bot, collection }`: `MCTSBot.prototype` and `ElementCollection` (whose `_finder` is static).
- * @param search the search to run, usually `() => bot.play()`.
- * @param options `profile` also splits the time into parts and times element
- *   lookups; that adds two clock reads per wrapped call, so leave it off where
- *   the step count under a timeout is what is measured. `now` is the clock.
- * @returns `{ result, steps, scored, ms }`, plus `parts` (ms per part) and `lookupMs` when profiled.
- */
 export async function measureSearch(targets, search, { profile, now = () => performance.now() }) {
   let steps = 0;
   let scored = 0;
@@ -68,7 +42,6 @@ export async function measureSearch(targets, search, { profile, now = () => perf
   let lookupMs = 0;
   let lookupDepth = 0;
 
-  // Charge the time since the last mark to the innermost part running.
   const charge = () => {
     const at = now();
     if (stack.length > 0) parts[stack.at(-1)] += at - mark;
@@ -89,7 +62,6 @@ export async function measureSearch(targets, search, { profile, now = () => perf
       for (const [name, part] of Object.entries(SEARCH_PARTS)) {
         restores.push(patch(targets.bot, name, (original) => function (...args) {
           charge();
-          // A move made on the way down the tree is re-applying, not applying.
           stack.push(stack.at(-1) === 'reapply' ? 'reapply' : part);
           try {
             return original.apply(this, args);

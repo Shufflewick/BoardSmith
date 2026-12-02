@@ -1,12 +1,3 @@
-/**
- * The suite fails when a test leaves a file in the checkout that git neither
- * tracks nor ignores (#579).
- *
- * The unit tests below pin what counts as such a file. The last block runs a
- * real vitest, with this repo's `vitest.config.ts` wiring copied into a temp
- * git repo, because the guard is only worth anything if a run that strays
- * actually goes red and says where.
- */
 import { describe, it, expect } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -18,10 +9,6 @@ import { newStrays, strayMessage, untrackedUnignored } from './guard.mjs';
 const PROJECT_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const GUARD_DIR = join(PROJECT_ROOT, 'scripts', 'untracked-guard');
 
-/**
- * A temp git repo with one tracked file and `.gitignore` ignoring `out/` and `*.log`. It has a
- * `package.json`, as this repo does, so vitest keeps its own cache in the ignored `node_modules/`.
- */
 function gitRepo() {
   const root = tempTree('bs-untracked-guard-');
   execFileSync('git', ['init', '-q'], { cwd: root });
@@ -77,10 +64,6 @@ describe('strayMessage', () => {
   });
 });
 
-/**
- * Runs this repo's vitest in `root`, wired to the guard the way `vitest.config.ts` wires it.
- * `settings` are added to the run's `test` config, such as a worker count.
- */
 function runGuardedVitest(root, testFiles, settings = {}) {
   symlinkSync(join(PROJECT_ROOT, 'node_modules'), join(root, 'node_modules'));
   writeFileSync(
@@ -119,8 +102,7 @@ describe('the guard in a real vitest run', () => {
   }, 120_000);
 
   it('passes a run whose test writes only to ignored paths, or cleans up what it wrote', () => {
-    // One test file only: with a second file running beside it, that file's guard could see
-    // scratch.txt before this file's afterAll removes it, and the run rightly fails (#611).
+    // One test file only: a second file's guard could see scratch.txt before this afterAll removes it (#611).
     const root = gitRepo();
     const run = runGuardedVitest(root, {
       'tidy.test.mjs': [
@@ -141,10 +123,7 @@ describe('the guard in a real vitest run', () => {
   }, 120_000);
 
   it('names the test file that saw a file another test file had not yet removed', () => {
-    // Forces the interleaving: lingers.test.mjs keeps scratch.txt until the guard has logged it
-    // after brief.test.mjs, so the sighting is certain rather than down to timing. Each waits on
-    // the other, so the run needs two workers whatever the machine's CPU count, and each inner
-    // test gets a timeout long enough for a loaded machine.
+    // Each file waits on the other, so the sighting is certain; the run needs two workers whatever the CPU count.
     const root = gitRepo();
     const run = runGuardedVitest(root, {
       'brief.test.mjs': [

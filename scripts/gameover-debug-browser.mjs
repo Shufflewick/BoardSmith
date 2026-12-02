@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE DEBUG PANEL STAYS USABLE ONCE THE GAME IS OVER (#1106).
- *
- * The game-over card is a modal for players: its focus trap makes the rest of
- * the page inert. The Debug panel (dev only) sat in that inert background, so
- * once a game ended its tabs could not be clicked; the click fell through to
- * the card's scrim. The end of a game is when the panel is most useful.
- *
- * Served from `boardsmith init`'s table sample. One browser holds seat 1 (the
- * open seat plays as bot, and debugging is on), plays the game to its end
- * through the Action Panel, opens the Debug panel from the Dev header and
- * clicks a tab with a real pointer, at 1440px and 390px. The card must still
- * be up and the board behind it still inert: the fix must not loosen the modal.
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/gameover-debug-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import {
   assert, check, openTableSample, playTableSampleToTheEnd, runBrowserRegression, summarise, waitUntil,
 } from './browser-harness.mjs';

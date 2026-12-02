@@ -1,12 +1,3 @@
-/**
- * A Grid or HexGrid finds the cell at a coordinate by looking it up (#632).
- *
- * `grid.first(CellClass, { <row>: r, <column>: c })`, with exactly the grid's
- * two coordinate attributes, is answered from an index of the grid's cells.
- * The rule that makes that safe: a cell's coordinates do not change while it
- * is in its grid. Development mode checks every indexed answer against a
- * search of the grid, and a mismatch throws; production trusts the rule.
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   Game,
@@ -69,7 +60,6 @@ class CellGame extends Game<CellGame, Player> {
   }
 }
 
-/** What a search of the grid finds, as `first` always answered. */
 function searched<T extends Square | Hex>(grid: Board | Hexes, cellClass: new (...args: never[]) => T, coordinates: object): T | undefined {
   return (ElementCollection.from(grid._t.children) as ElementCollection).first(cellClass as never, coordinates as never) as T | undefined;
 }
@@ -200,7 +190,6 @@ describe('the rule, checked in development mode', () => {
   });
 });
 
-/** A small seeded generator, so a failing sequence can be replayed from its seed. */
 function mulberry32(seed: number): () => number {
   let a = seed;
   return () => {
@@ -211,7 +200,6 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** The game's state restored into a new game, as GameRunner.fromSnapshot does. */
 function restoredFresh(game: CellGame): CellGame {
   const fresh = new CellGame({ ...game.getConstructorOptions(), playerCount: 2 } as GameOptions);
   fresh.loadSerializedState(game.toJSON());
@@ -220,7 +208,6 @@ function restoredFresh(game: CellGame): CellGame {
   return fresh;
 }
 
-/** The grids in the tree (a world may have evicted one), each with its cell class and coordinate names. */
 function gridsOf(game: CellGame) {
   return ([
     { grid: game.board, cellClass: Square, keys: ['file', 'rank'] },
@@ -228,7 +215,6 @@ function gridsOf(game: CellGame) {
   ] as const).filter(({ grid }) => game.getElementById(grid.id) === grid);
 }
 
-/** Every coordinate query on both grids answers as a search of the grid does. */
 function expectLookupsMatchSearch(game: CellGame): void {
   for (const { grid, cellClass, keys } of gridsOf(game)) {
     for (let a = 0; a < 6; a++) {
@@ -240,10 +226,6 @@ function expectLookupsMatchSearch(game: CellGame): void {
   }
 }
 
-/**
- * The operations a random run picks from, each as often as it appears. A
- * cell's coordinates change only while it is out of its grid: the rule.
- */
 function operations(game: CellGame, step: number, random: () => number) {
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
   const coordinate = () => Math.floor(random() * 6);
@@ -286,7 +268,6 @@ describe('the index never answers differently from a search while the rule holds
       }
     });
 
-    // A partition root hangs directly from the game (#1188), so a world evicts and adopts a whole grid.
     it(`over a random run in a world, with grids evicted and adopted back (seed ${seed})`, () => {
       devMode.override = false;
       const random = mulberry32(seed);

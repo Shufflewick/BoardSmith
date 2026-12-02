@@ -1,10 +1,3 @@
-/**
- * BOARDSMITH #770: availability binds an array where the earlier pick is an array.
- *
- * A pick that takes several values (chooseElements, multiSelect, orderedList)
- * answers with an array, so a dependent pick's callback must see an array while
- * availability walks it, not one bare candidate.
- */
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Action, Piece } from '../index.js';
 import { ActionExecutor } from './action.js';
@@ -19,7 +12,6 @@ function setup() {
   return { game, executor: new ActionExecutor(game), player: game.getPlayer(1)! };
 }
 
-// Throws on a non-array, as the issue's callback does.
 const namesOf = (picked: unknown) => (picked ? (picked as { name: string }[]).map((c) => c.name) : []);
 
 describe('#770 availability with a dependent pick after an array pick', () => {

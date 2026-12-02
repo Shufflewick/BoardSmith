@@ -1,19 +1,3 @@
-/**
- * Tests for buildPickMetadata's resolution of function-valued `multiSelect` —
- * bot-01 / C.2 (the panel half of the shared root cause closed by Plan 01's
- * `resolveMultiSelect` for MCTS enumeration).
- *
- * Pre-fix: `buildPickMetadata` emits `base.multiSelect` ONLY when
- * `typeof multiSelect !== 'function'` (choice `:148-158`, elements `:202-212`).
- * For a function-valued `multiSelect` this means the panel never sees a
- * resolved config even when the function resolves to a concrete `{min,max}`
- * in the current state — the checkbox widget is skipped and the pick falls
- * back to single-select (Doom BS-5, "requires >=2, got 1").
- *
- * Post-fix: both sites resolve via the SAME shared `resolveMultiSelect`
- * helper Plan 01 created for MCTS enumeration — panel and MCTS can never
- * disagree about whether a selection is multi-select in the current state.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { ref } from 'vue';
 import {
@@ -35,13 +19,6 @@ import type { ChoiceSelection, ElementsSelection } from '../action/types.js';
 import { GameRunner } from '../../runtime/index.js';
 import { buildPlayerState } from '../../session/utils.js';
 
-// ============================================================================
-// Test game: registers one action per case (choice/elements x
-// function-concrete/function-undefined/static) so each selection can be
-// pulled off the registered ActionDefinition and fed directly into
-// buildPickMetadata, exactly as the plan's interface contract specifies.
-// ============================================================================
-
 class MultiSelectMetadataGame extends Game<MultiSelectMetadataGame, Player> {
   board!: Space<MultiSelectMetadataGame>;
 
@@ -52,7 +29,6 @@ class MultiSelectMetadataGame extends Game<MultiSelectMetadataGame, Player> {
     this.board.create(Piece<MultiSelectMetadataGame>, 'token-b');
     this.board.create(Piece<MultiSelectMetadataGame>, 'token-c');
 
-    // choice: function multiSelect resolving to a concrete {min:2,max:2}
     this.registerAction(
       Action.create<MultiSelectMetadataGame>('pickChoice')
         .chooseFrom('flavor', {
@@ -63,7 +39,6 @@ class MultiSelectMetadataGame extends Game<MultiSelectMetadataGame, Player> {
         .execute(() => ({ success: true })),
     );
 
-    // choice: function multiSelect returning undefined -> refused (#509)
     this.registerAction(
       Action.create<MultiSelectMetadataGame>('pickChoiceUndefined')
         .chooseFrom('flavor', {
@@ -75,7 +50,6 @@ class MultiSelectMetadataGame extends Game<MultiSelectMetadataGame, Player> {
         .execute(() => ({ success: true })),
     );
 
-    // choice: static number multiSelect (negative control — must not regress)
     this.registerAction(
       Action.create<MultiSelectMetadataGame>('pickChoiceStaticNumber')
         .chooseFrom('flavor', {
@@ -86,7 +60,6 @@ class MultiSelectMetadataGame extends Game<MultiSelectMetadataGame, Player> {
         .execute(() => ({ success: true })),
     );
 
-    // elements: function multiSelect resolving to a concrete {min:1,max:3}
     this.registerAction(
       Action.create<MultiSelectMetadataGame>('pickElements')
         .chooseElements('items', {
@@ -97,7 +70,6 @@ class MultiSelectMetadataGame extends Game<MultiSelectMetadataGame, Player> {
         .execute(() => ({ success: true })),
     );
 
-    // elements: static {min,max} multiSelect (negative control — must not regress)
     this.registerAction(
       Action.create<MultiSelectMetadataGame>('pickElementsStaticConfig')
         .chooseElements('items', {
@@ -186,11 +158,6 @@ describe('buildPickMetadata: function-valued multiSelect (bot-01 / C.2)', () => 
     expect(meta.multiSelect).toEqual({ min: 1, max: 2 });
   });
 
-  // ==========================================================================
-  // C.2 single-source-of-truth: panel and MCTS resolve the SAME multiSelect
-  // config through the SAME resolveMultiSelect helper (CONTEXT D-01).
-  // ==========================================================================
-
   it('parity: buildPickMetadata (panel) and resolveMultiSelect (enumeration) agree on the resolved config', () => {
     const { game, player } = makeGame();
     const selection = getSelection(game, 'pickElements');
@@ -215,21 +182,12 @@ describe('buildPickMetadata: function-valued multiSelect (bot-01 / C.2)', () => 
     expect(panelResolved).toEqual({ min: 2, max: 2 });
   });
 
-  // ==========================================================================
-  // C.2 panel-completable: once metadata carries the resolved config, the
-  // controller's checkbox-multiSelect seam (toggleMultiSelect ->
-  // resolveMultiSelectConfig -> selection.multiSelect) engages natively — no
-  // ActionPanel.vue / useActionController.ts source change required.
-  // ==========================================================================
-
   describe('panel completion (C.2): the controller drives a dynamic multiSelect natively', () => {
     it('toggleMultiSelect accepts values for a dynamic-multiSelect pick instead of falling back to single-select', async () => {
       const { game, player } = makeGame();
       const selection = getSelection(game, 'pickElements');
       const pickMeta = buildPickMetadata(game, player, 'pickElements', selection);
 
-      // Resolved metadata carries a concrete multiSelect config (proven above) —
-      // this is exactly what a real server response would send to the client.
       expect(pickMeta.multiSelect).toEqual({ min: 1, max: 3 });
 
       const actionMetadata = ref<Record<string, EnrichedActionMetadata> | undefined>({
@@ -254,10 +212,6 @@ describe('buildPickMetadata: function-valued multiSelect (bot-01 / C.2)', () => 
       await controller.start('pickElements');
       await controller.toggleMultiSelect('items', 1);
 
-      // If the panel had fallen back to single-select (the pre-fix bug), this
-      // would be a no-op devWarn and the draft would stay null — the exact
-      // "requires >=2, got 1" dead end (Doom BS-5). Post-fix the checkbox
-      // widget's toggle path engages and records the draft.
       expect(controller.multiSelectDraft.value).toEqual({
         selectionName: 'items',
         values: [1],
@@ -273,21 +227,6 @@ describe('every action is in the Action Panel (#1643)', () => {
     expect('suppressFromActionPanel' in worldAction('anything')).toBe(false);
   });
 });
-
-// ============================================================================
-// SPACE-05 / D26: availableActions vs actionMetadata divergence (163-04)
-//
-// Root cause: `flowState.availableActions` (consumed via `availableActionsForSeat`
-// in `buildPlayerState`, utils.ts:453) is a SNAPSHOT computed once when the
-// action-step is entered (engine.ts:1494 `this.game.getAvailableActions(player)`).
-// `state.actionMetadata` (utils.ts:530 `buildActionMetadata`) re-checks each
-// action's `condition` LIVE at broadcast time and drops any action whose
-// condition is now false. If the condition flips false between step-entry and
-// broadcast (without the flow itself advancing), `availableActions` keeps the
-// stale entry while `actionMetadata` drops it -- the client offers an action it
-// cannot start, and `useActionController.start()` throws "No metadata for
-// action", stranding the panel.
-// ============================================================================
 
 class DivergenceGame extends Game<DivergenceGame, Player> {
   board!: Space<DivergenceGame>;
@@ -329,10 +268,6 @@ function makeDivergenceRunner(): GameRunner<DivergenceGame> {
   return runner;
 }
 
-/**
- * Seat 1's available actions and the keys of its action metadata, from one
- * `buildPlayerState`. A state that omits availableActions fails the test here.
- */
 function seatOneActionSets(runner: GameRunner<DivergenceGame>): { available: string[]; metadataKeys: string[] } {
   const state = buildPlayerState(runner, 1, { includeActionMetadata: true });
   if (!state.availableActions) throw new Error('buildPlayerState returned no availableActions for the seat');
@@ -343,18 +278,13 @@ describe('SPACE-05 (D26): availableActions and actionMetadata cannot diverge', (
   it('drops a now-false-condition action from BOTH availableActions and actionMetadata (no divergence)', () => {
     const runner = makeDivergenceRunner();
 
-    // Confirm the action-step snapshot captured 'conditional' while the
-    // condition was still true.
     const preFlip = runner.getFlowState();
     expect(preFlip?.availableActions).toContain('conditional');
 
-    // Flip the condition false WITHOUT advancing the flow -- this is the
-    // mid-step state mutation that produces the stale snapshot.
     runner.game.conditionOpen = false;
 
     const { available, metadataKeys } = seatOneActionSets(runner);
 
-    // The two sets must agree -- neither contains the now-unavailable action.
     expect(available).not.toContain('conditional');
     expect(metadataKeys).not.toContain('conditional');
     expect(available.slice().sort()).toEqual(metadataKeys.slice().sort());
@@ -394,16 +324,9 @@ describe('SPACE-05 (D26): availableActions and actionMetadata cannot diverge', (
 
     expect(thrown).toBeNull();
     expect(result?.success).toBe(false);
-    // The board stays interactive -- no wizard-mode action got pinned in place.
     expect(controller.currentAction.value).toBeNull();
   });
 });
-
-// ============================================================================
-// #268: per-action emphasis rides the actionMetadata channel exactly like
-// `manual`. A verb that permanently ends something says so on
-// its definition, and the panel and a custom board read it from the same place.
-// ============================================================================
 
 class DestructiveEmphasisGame extends Game<DestructiveEmphasisGame, Player> {
   board!: Space<DestructiveEmphasisGame>;
@@ -450,8 +373,7 @@ describe('buildActionMetadata: destructive (#268)', () => {
     const metadata = buildActionMetadata(game, player, ['endSurvivor', 'lookAround']);
 
     expect(metadata.endSurvivor.destructive).toBe(true);
-    // Absent rather than `undefined`: this record is serialized to a client, and
-    // a key holding `undefined` vanishes in JSON.
+    // Absent rather than undefined: this record is sent as JSON, where an undefined key vanishes.
     expect('destructive' in metadata.lookAround).toBe(false);
   });
 });

@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE BROWSER REGRESSION FOR A MENU LEVEL IN THE ACTION BAR ON A PHONE (#1627).
- *
- * Example Legacy offers three actions with sentence-long prompts. At 390x844
- * only the first showed: the bar was capped at two rows and the other two sat
- * below a scroll inside it with nothing showing they were there, and at 844x390
- * the same happened on a second row. A menu level now lays its buttons out in
- * three columns at phone width and may take four rows there (two on a short
- * landscape screen), so a whole level is in view, and the board's scroll room
- * covers the taller bar. jsdom lays nothing out, so only a real browser can see
- * which buttons are on screen. A sentence-long label takes four or five lines
- * at 360px, so a level's rows are taller than a control row there (#1627
- * review F5), and a landscape phone narrower than 640px lays a level out as the
- * short-landscape tier does, not as the upright phone's grid (review F3). A
- * level that still runs past its cap, the top level at 568x320, shows a cue on
- * the bar's bottom edge until the bar is scrolled to its end (#1650).
- *
- * Runs under `boardsmith test --browser`, or by hand with
- * `node scripts/action-menu-phone-browser.mjs`; a missing Chromium says to run
- * `boardsmith install-browser`.
- */
 import {
   assert,
   barGeometry,
@@ -32,7 +11,6 @@ import {
   waitForAction,
 } from './browser-harness.mjs';
 
-/** Example Legacy's three verbs at the top, Example MUD's four in a group, a level of seven and one of five short ones. */
 const RULES = `import { Game, Player, Space } from 'boardsmith';
 import type { GameElement, GameOptions } from 'boardsmith';
 import type { GameDefinition } from 'boardsmith/session';
@@ -87,7 +65,6 @@ export const gameDefinition: GameDefinition = {
 };
 `;
 
-/** A board taller than any phone, with a mark at its foot that must scroll clear of the bar. */
 const BOARD = `import { defineComponent, h } from 'vue';
 
 export default defineComponent({
@@ -134,7 +111,6 @@ async function driveThrough({ launch, hostUrl }) {
     const ready = (page) => waitForAction(page, 'haul');
     const all = Object.values(LEVELS);
     const player = await onEachPhone(browser, hostUrl, ready, (page, size) => everyLevelInView(surfaceOf(page), size, all));
-    // An upright phone narrower than 390px, and a landscape one narrower than the grid's 640px (iPhone SE).
     for (const [viewport, levels] of [[{ width: 360, height: 740 }, all], [{ width: 568, height: 320 }, [LEVELS.trade]]]) {
       const phone = { viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce', storageState: player };
       await onFreshPage(browser, hostUrl, phone, ready, (page) => everyLevelInView(surfaceOf(page), `${viewport.width}x${viewport.height}`, levels));

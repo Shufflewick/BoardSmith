@@ -1,24 +1,9 @@
 // @vitest-environment jsdom
-/**
- * DevHost.vue — two-click restart confirm + broadcast toast (DEV-07)
- *
- * Tests that:
- * 1. A single click on "New game" enters confirm state and does NOT send restart.
- * 2. A second click within the confirm window sends { type:'restart' }.
- * 3. The confirm window auto-cancels via timer without sending restart.
- * 4. Receiving game_state while pendingRestart is set fires toast.info and clears the flag.
- * 5. game_state without pendingRestart does NOT show a toast.
- *
- * We mock the global WebSocket (same pattern as DevHost.seats.test.ts) and use
- * vi.useFakeTimers() to control the 5-second confirm window.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import DevHost from './DevHost.vue';
 import type { DevHostConfig } from './config-types.js';
 import { useToast } from '../../ui/composables/useToast.js';
-
-// ── Mock WebSocket ────────────────────────────────────────────────────────────
 
 interface MockWS {
   readyState: number;
@@ -64,8 +49,6 @@ class FakeWebSocket {
   }
 }
 
-// ── Test fixtures ─────────────────────────────────────────────────────────────
-
 const TEST_CONFIG: DevHostConfig = {
   displayName: 'Test Game',
   minPlayers: 2,
@@ -88,8 +71,6 @@ const SEAT_LOBBY = {
   ],
 };
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
 async function mountAndActivate(config: DevHostConfig = TEST_CONFIG): Promise<VueWrapper> {
   const wrapper = mount(DevHost, {
     props: { config },
@@ -106,14 +87,10 @@ async function mountAndActivate(config: DevHostConfig = TEST_CONFIG): Promise<Vu
   return wrapper;
 }
 
-/** Find the first "New game" button variant (normal or confirm state) */
 function findNewGameBtn(wrapper: VueWrapper): ReturnType<VueWrapper['find']> {
-  // Look for btn--start class (both overflow and wide bar use it)
   const buttons = wrapper.findAll('.btn--start');
   return buttons[0];
 }
-
-// ── Setup / teardown ──────────────────────────────────────────────────────────
 
 beforeEach(() => {
   mockWsInstance = null;
@@ -131,15 +108,12 @@ afterEach(() => {
   localStorage.clear();
 });
 
-// ── Two-click confirm ─────────────────────────────────────────────────────────
-
 describe('DevHost — two-click restart confirm', () => {
   it('first click sets confirm state but does NOT send restart WS frame', async () => {
     const wrapper = await mountAndActivate();
     const ws = mockWsInstance!;
     ws.send.mockClear();
 
-    // Verify button starts in "New game" state
     const btn = findNewGameBtn(wrapper);
     expect(btn.exists()).toBe(true);
     expect(btn.text()).toContain('New game');
@@ -147,11 +121,9 @@ describe('DevHost — two-click restart confirm', () => {
     await btn.trigger('click');
     await wrapper.vm.$nextTick();
 
-    // No restart frame should have been sent
     const frames = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
     expect(frames.find((f) => f.type === 'restart')).toBeUndefined();
 
-    // Button label changes to confirm prompt
     expect(findNewGameBtn(wrapper).text()).toContain('Confirm restart');
   });
 
@@ -160,18 +132,15 @@ describe('DevHost — two-click restart confirm', () => {
     const ws = mockWsInstance!;
     ws.send.mockClear();
 
-    // First click — enters confirm state
     await findNewGameBtn(wrapper).trigger('click');
     await wrapper.vm.$nextTick();
 
-    // Second click — should send restart
     await findNewGameBtn(wrapper).trigger('click');
     await wrapper.vm.$nextTick();
 
     const frames = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
     expect(frames.find((f) => f.type === 'restart')).toBeDefined();
 
-    // Label should be back to "New game"
     expect(findNewGameBtn(wrapper).text()).toContain('New game');
   });
 
@@ -180,46 +149,36 @@ describe('DevHost — two-click restart confirm', () => {
     const ws = mockWsInstance!;
     ws.send.mockClear();
 
-    // First click — enters confirm state
     await findNewGameBtn(wrapper).trigger('click');
     await wrapper.vm.$nextTick();
     expect(findNewGameBtn(wrapper).text()).toContain('Confirm restart');
 
-    // Advance past the 5-second confirm window
     vi.advanceTimersByTime(6000);
     await wrapper.vm.$nextTick();
 
-    // No restart frame should have been sent
     const frames = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
     expect(frames.find((f) => f.type === 'restart')).toBeUndefined();
 
-    // Label should be back to "New game"
     expect(findNewGameBtn(wrapper).text()).toContain('New game');
   });
 });
-
-// ── Broadcast toast ───────────────────────────────────────────────────────────
 
 describe('DevHost — broadcast toast on restart', () => {
   it('receiving game_state after restart shows an info toast and clears pendingRestart', async () => {
     const wrapper = await mountAndActivate();
     const ws = mockWsInstance!;
 
-    // Perform a two-click restart so pendingRestart becomes true
     await findNewGameBtn(wrapper).trigger('click');
     await wrapper.vm.$nextTick();
     await findNewGameBtn(wrapper).trigger('click');
     await wrapper.vm.$nextTick();
 
-    // Capture current toast count before the game_state arrives
     const { toasts } = useToast();
     const countBefore = toasts.value.length;
 
-    // Simulate the game_state the host broadcasts after restart
     ws.simulateMessage({ type: 'game_state', view: {}, isComplete: false, winners: [] });
     await wrapper.vm.$nextTick();
 
-    // An info toast should have been added
     expect(toasts.value.length).toBe(countBefore + 1);
     const added = toasts.value[toasts.value.length - 1];
     expect(added.type).toBe('info');
@@ -233,7 +192,6 @@ describe('DevHost — broadcast toast on restart', () => {
     const { toasts } = useToast();
     const countBefore = toasts.value.length;
 
-    // Simulate game_state with no restart pending
     ws.simulateMessage({ type: 'game_state', view: {}, isComplete: false, winners: [] });
     await wrapper.vm.$nextTick();
 
@@ -241,11 +199,6 @@ describe('DevHost — broadcast toast on restart', () => {
   });
 });
 
-// ── Dealing from a seed (#460) ───────────────────────────────────────────────
-//
-// Table setup shows the seed the game on screen was dealt from, and deals a new
-// game from a seed typed there: how a designer plays a deal again, and how the
-// smoke walk deals the same game on every run.
 describe('DevHost: dealing from a seed (#460)', () => {
   async function openTableSetup(wrapper: VueWrapper): Promise<void> {
     await wrapper.findAll('[data-testid="table-setup-toggle"]')[0].trigger('click');
@@ -275,7 +228,6 @@ describe('DevHost: dealing from a seed (#460)', () => {
 
     const frames = ws.send.mock.calls.map((c) => JSON.parse(c[0] as string));
     expect(frames).toEqual([{ type: 'restart', seed: 'scoring-deal', playerCount: 2 }]);
-    // The game on screen is still the old one until the new one's state arrives.
     expect(wrapper.find('[data-testid="game-seed"]').text()).toBe('');
     ws.simulateMessage({ type: 'game_state', view: {}, isComplete: false, winners: [], seed: 'scoring-deal' });
     await wrapper.vm.$nextTick();
@@ -296,7 +248,6 @@ describe('DevHost: dealing from a seed (#460)', () => {
     await wrapper.find('[data-testid="deal-form"]').trigger('submit');
 
     expect(ws.send.mock.calls.map((c) => JSON.parse(c[0] as string))).toEqual([{ type: 'restart', seed: 'crowded', playerCount: 3 }]);
-    // The table now has three seats, which is what Table setup shows and deals at next.
     ws.simulateMessage({ ...SEAT_LOBBY, seats: [...SEAT_LOBBY.seats, { seat: 3, held: false, mine: false, name: '', connected: false }] });
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[data-testid="table-players"]').text()).toBe('3');
@@ -317,7 +268,6 @@ describe('DevHost: dealing from a seed (#460)', () => {
     await wrapper.vm.$nextTick();
     const tower = wrapper.find('[data-testid="deal-option-tower"]');
     expect((tower.element as HTMLSelectElement).selectedIndex).toBe(1);
-    // The walk finds a choice by its value.
     expect(tower.findAll('option').map((option) => option.attributes('data-value'))).toEqual(['none', 'tar']);
     ws.send.mockClear();
 
@@ -332,12 +282,6 @@ describe('DevHost: dealing from a seed (#460)', () => {
   });
 });
 
-// ── A new game clears an error about the old one (#343) ──────────────────────
-//
-// A rules reload that cannot carry a game across tells every page, and the way
-// forward is "New game". The host re-seats every page into the new game with an
-// `init`, and the banner about the game that could not continue must go with
-// it on EVERY page, not only the one that pressed the button.
 describe('DevHost — an error about the previous game', () => {
   it('is cleared when the page is seated into a new game', async () => {
     const wrapper = await mountAndActivate();
@@ -353,17 +297,6 @@ describe('DevHost — an error about the previous game', () => {
   });
 });
 
-// ── debug:restart postMessage routing (D11 / ENDGAME-02 — the real RED) ──────
-//
-// GameShell's GameOverCard "Rematch" (and, after the GameShell fix, "New Game")
-// posts `{source:'shufflewick-game', type:'server_request', op:'debug:restart'}`
-// to the iframe's parent window. `bridge.ts:42-43` claims "handled in DevHost,
-// not here" — but pre-fix, DevHost's `onWindowMessage` has NO branch for this
-// host-chrome op: it falls into the generic `server_request` forward, which
-// ships an unhandled `{type:'server_request', op:'debug:restart', ...}` frame
-// to the host (which has no handler for that op either) instead of the
-// `{type:'restart'}` the working `newGame()` path sends. The op round-trips to
-// nothing — this IS D11's primary crux.
 describe('DevHost — debug:restart postMessage routing (D11 RED #1)', () => {
   it('a server_request postMessage with op:"debug:restart" results in {type:"restart"} being sent on the wire', async () => {
     const wrapper = await mountAndActivate();
@@ -415,10 +348,6 @@ describe('DevHost — debug:restart postMessage routing (D11 RED #1)', () => {
   });
 });
 
-// ── #719: only the game frame may drive the host ──────────────────────────────
-//
-// Another site can iframe or open this page; its socket is then ours, so a message posted from that
-// site's window must not reach restartGame, switchSeat or the socket.
 describe('DevHost — messages from a window other than the game frame (#719)', () => {
   it('ignores a debug:restart that the game frame did not send', async () => {
     const wrapper = await mountAndActivate();
@@ -436,8 +365,6 @@ describe('DevHost — messages from a window other than the game frame (#719)', 
     expect(ws.send).not.toHaveBeenCalled();
   });
 });
-
-// ── #379: a saved rules edit that is still building ──────────────────────────
 
 describe('DevHost — while a saved rules edit is building (#379)', () => {
   it('says "Reloading rules…" until the host runs the new rules', async () => {

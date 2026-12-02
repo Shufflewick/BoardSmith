@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
-/**
- * A Die3D clears its own scene-init timer on unmount (#749). The timer runs 50ms
- * after the scene is built to start the roll or take the snapshot, and must not
- * reach a die that is gone. jsdom has no WebGL, so only the renderer is replaced.
- */
+// jsdom has no WebGL, so only the renderer is replaced.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 

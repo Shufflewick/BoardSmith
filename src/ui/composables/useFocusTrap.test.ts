@@ -1,16 +1,4 @@
 // @vitest-environment jsdom
-/**
- * useFocusTrap — A11Y-07 shared focus-trap composable
- *
- * Tests cover:
- *   - open(): moves focus to first focusable element inside dialog on nextTick
- *   - close(): restores focus to the element that was active before open()
- *   - Tab from last focusable wraps to first (cycle forward)
- *   - Shift+Tab from first focusable wraps to last (cycle backward)
- *   - Escape calls onClose when escapeToClose is true (default)
- *   - Escape does NOT call onClose when escapeToClose is false (GameOverCard case)
- *   - open() applies inert to sibling elements; close() removes it
- */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { ref, nextTick, effectScope } from 'vue';
 import { useFocusTrap } from './useFocusTrap.js';
@@ -19,7 +7,6 @@ function makeKeyEvent(key: string, shiftKey = false): KeyboardEvent {
   return new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
 }
 
-// Helper: append a dialog element with given HTML to body, return element
 function appendDialog(html: string): HTMLElement {
   const el = document.createElement('div');
   el.innerHTML = html;
@@ -41,12 +28,8 @@ describe('useFocusTrap', () => {
     vi.clearAllMocks();
   });
 
-  // -------------------------------------------------------------------------
-  // A focused item that turns disabled (#1453, #1457)
-  // -------------------------------------------------------------------------
-
   describe('a focused item that turns disabled hands focus to another item (#1457)', () => {
-    // A browser drops focus from a disabled or removed item with a focusout whose relatedTarget is null; jsdom does not, so blur() stands in.
+    // A browser drops focus from a disabled item with a null-relatedTarget focusout; jsdom does not, so blur() stands in.
     async function disable(button: HTMLButtonElement) {
       button.blur();
       button.disabled = true;
@@ -184,10 +167,6 @@ describe('useFocusTrap', () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // open() — focus move
-  // -------------------------------------------------------------------------
-
   it('open() focuses first focusable element inside the dialog after nextTick', async () => {
     const dialog = appendDialog('<button id="b1">First</button><button id="b2">Second</button>');
     const dialogRef = ref(dialog);
@@ -209,10 +188,6 @@ describe('useFocusTrap', () => {
       await nextTick();
     }).not.toThrow();
   });
-
-  // -------------------------------------------------------------------------
-  // close() — restore focus
-  // -------------------------------------------------------------------------
 
   it('close() restores focus to the element that was focused before open()', async () => {
     const trigger = document.createElement('button');
@@ -236,13 +211,8 @@ describe('useFocusTrap', () => {
     const dialogRef = ref(dialog);
     const { open, close } = trap(dialogRef, { onClose: vi.fn() });
 
-    // Do NOT call open() first — previouslyFocused is null
     expect(() => close()).not.toThrow();
   });
-
-  // -------------------------------------------------------------------------
-  // Tab trapping — cycle forward / backward within dialog
-  // -------------------------------------------------------------------------
 
   it('Tab from last focusable wraps to first', async () => {
     const dialog = appendDialog('<button id="b1">First</button><button id="b2">Last</button>');
@@ -252,7 +222,6 @@ describe('useFocusTrap', () => {
     open();
     await nextTick();
 
-    // Move focus to last button
     const lastBtn = dialog.querySelector('#b2') as HTMLButtonElement;
     lastBtn.focus();
 
@@ -269,8 +238,7 @@ describe('useFocusTrap', () => {
     open();
     await nextTick();
 
-    // After open(), focus is on first button already
-    handleKeydown(makeKeyEvent('Tab', /* shiftKey= */ true));
+    handleKeydown(makeKeyEvent('Tab', true));
 
     expect(document.activeElement).toBe(dialog.querySelector('#b2'));
   });
@@ -287,7 +255,6 @@ describe('useFocusTrap', () => {
     expect(document.activeElement).toBe(dialog.querySelector('#only'));
   });
 
-  // Each case is an element that matches the focusable selector but cannot take focus (#1024).
   describe.each([
     ['hidden attribute', '<button hidden>X</button>'],
     ['display: none', '<button style="display: none">X</button>'],
@@ -308,14 +275,10 @@ describe('useFocusTrap', () => {
       handleKeydown(makeKeyEvent('Tab'));
       expect(document.activeElement).toBe(dialog.querySelector('#b1'));
 
-      handleKeydown(makeKeyEvent('Tab', /* shiftKey= */ true));
+      handleKeydown(makeKeyEvent('Tab', true));
       expect(document.activeElement).toBe(dialog.querySelector('#b2'));
     });
   });
-
-  // -------------------------------------------------------------------------
-  // Escape key — escapeToClose option
-  // -------------------------------------------------------------------------
 
   it('Escape calls onClose when escapeToClose is true (default)', () => {
     const onClose = vi.fn();
@@ -332,7 +295,6 @@ describe('useFocusTrap', () => {
     const onClose = vi.fn();
     const dialog = appendDialog('<button id="b1">OK</button>');
     const dialogRef = ref(dialog);
-    // No escapeToClose specified — should default to true
     const { handleKeydown } = trap(dialogRef, { onClose });
 
     handleKeydown(makeKeyEvent('Escape'));
@@ -340,7 +302,7 @@ describe('useFocusTrap', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  // #1524: a game listening for Escape page-wide skips one a dialog already acted on.
+  // A game listening for Escape page-wide skips one a dialog already acted on (#1524).
   it('marks an Escape it closes on as handled, and leaves one it ignores unmarked', () => {
     const dialog = appendDialog('<button id="b1">OK</button>');
     const closing = makeKeyEvent('Escape');
@@ -362,10 +324,6 @@ describe('useFocusTrap', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  // -------------------------------------------------------------------------
-  // inert siblings — applied on open, removed on close
-  // -------------------------------------------------------------------------
-
   it('open() applies inert to body siblings of the dialog', () => {
     const sibling1 = document.createElement('div');
     sibling1.id = 'sibling1';
@@ -382,7 +340,6 @@ describe('useFocusTrap', () => {
 
     expect(sibling1.hasAttribute('inert')).toBe(true);
     expect(sibling2.hasAttribute('inert')).toBe(true);
-    // Dialog itself must NOT get inert
     expect(dialog.hasAttribute('inert')).toBe(false);
   });
 
@@ -403,7 +360,6 @@ describe('useFocusTrap', () => {
   });
 
   it('open() applies inert to body-level siblings even when dialog is deeply nested (CR-01)', () => {
-    // Simulate real DOM: body > hostRoot > wrapper > dialog
     const bodySibling = document.createElement('div');
     bodySibling.id = 'body-sibling';
     document.body.appendChild(bodySibling);
@@ -424,18 +380,13 @@ describe('useFocusTrap', () => {
 
     open();
 
-    // bodySibling is a sibling of hostRoot at body level — must be inerted
     expect(bodySibling.hasAttribute('inert')).toBe(true);
-    // hostRoot itself must NOT be inerted (it contains the dialog)
     expect(hostRoot.hasAttribute('inert')).toBe(false);
-    // The immediate wrapper around the dialog must NOT be inerted
     expect(wrapper.hasAttribute('inert')).toBe(false);
-    // The dialog itself must NOT be inerted
     expect(dialog.hasAttribute('inert')).toBe(false);
   });
 
   it('close() removes inert even after dialogRef is cleared (CR-02 guard)', () => {
-    // Simulate onBeforeUnmount / onUnmounted scenario: ref may be null at cleanup
     const sibling = document.createElement('div');
     sibling.id = 'sibling-guard';
     document.body.appendChild(sibling);
@@ -447,11 +398,10 @@ describe('useFocusTrap', () => {
     open();
     expect(sibling.hasAttribute('inert')).toBe(true);
 
-    // Simulate Vue clearing the template ref before cleanup runs
+    // Vue clears the template ref before cleanup runs, so close() must not depend on it.
     dialogRef.value = null;
 
     close();
-    // Cleanup must use the recorded elements (not dialogRef) so inert is removed even with null ref
     expect(sibling.hasAttribute('inert')).toBe(false);
   });
 
@@ -470,7 +420,6 @@ describe('useFocusTrap', () => {
     expect(app.hasAttribute('inert')).toBe(false);
   });
 
-  // body > [#app > [#board, #shell > [#action-panel, #bs-game-modal > dialog]], #other]
   function buildAppTree() {
     const el = (id: string, parent: HTMLElement) => {
       const node = document.createElement('div');
@@ -573,7 +522,6 @@ describe('useFocusTrap', () => {
   });
 
   it('a trap opened inside the background of an open trap is reachable, and the first comes back on close', () => {
-    // ControlsMenu (body-level popover) is open when the game ends and GameOverCard opens inside #app.
     const t = buildAppTree();
     const popover = appendDialog('<button>Menu</button>');
     popover.id = 'popover';

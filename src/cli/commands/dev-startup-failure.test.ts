@@ -1,13 +1,3 @@
-/**
- * `boardsmith dev` THAT NEVER GETS STARTED REMOVES ITS BUILD DIRECTORY TOO (#543).
- *
- * Each run makes a build directory of its own under `.boardsmith/`. A run that stops on Ctrl+C
- * removes it through its teardown, but a run that fails during startup (rules that do not load, a
- * flag the game refuses) used to end without running that teardown, so every failed start left one
- * more `dev-tmp-*` directory behind.
- *
- * Spawned through the real CLI, because what is under test is how the PROCESS ends.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +6,7 @@ import { devProject, spawnDev } from './dev-project.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { commandBuildDirs } from '../lib/command-build-dirs.test-helper.js';
 
-// Each run bundles the project's rules. A hang guard, not a budget.
+// Each run bundles the rules. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
 
 describe('boardsmith dev that fails during startup (#543)', () => {
@@ -32,8 +22,7 @@ describe('boardsmith dev that fails during startup (#543)', () => {
     expect(commandBuildDirs(cwd, 'dev'), `the build directory was left behind:\n${ended.output}`).toEqual([]);
   });
 
-  // #885: the rules run in a worker, which a flag Node refuses in workers must not stop, and
-  // a load that rejects must still fail when node is told to ignore unhandled rejections.
+  // Rules run in a worker, which a node flag refused in workers must not stop (#885).
   it('names the line the rules threw at while loading, under node flags a designer may run it with', async () => {
     const cwd = await devProject(false);
     writeFileSync(join(cwd, 'src', 'rules', 'index.ts'), "throw new Error('rules exploded while loading');\nexport const gameDefinition = {};\n");

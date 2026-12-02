@@ -1,8 +1,4 @@
-/**
- * The smoke check serves its copy with no file watcher (#1594): nothing edits the copy, and a sync
- * client writing metadata on the fresh files (Dropbox) made the watcher reload rules and pages
- * under the walk.
- */
+// No watcher: a sync client writing metadata on the fresh files reloaded rules under the walk (#1594).
 import { describe, expect, it, vi } from 'vitest';
 import { runSmoke } from './smoke.js';
 import { smokeProject } from './smoke-project.test-helper.js';

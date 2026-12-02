@@ -17,13 +17,6 @@ import { checkClaimQuotes } from './claim-quotes.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { buildVerifyResult, writeVerifyResult } from '../lib/verify-result.js';
 
-/**
- * `ledger-check` (#293): the mechanical integrity check for the design ledgers and the run log.
- * Every rule here was broken by a real run (Shufflewick/sotf#32, #37) while the prose that
- * forbade it sat in the templates, so each rule is pinned by a fixture that reproduces the
- * breakage and a fixture that shows the correct shape passing.
- */
-
 function ruling(n: number, extra = ''): string {
   return [
     `### Ruling ${n}`,
@@ -269,13 +262,8 @@ describe('checkRunLog', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The command, against a real git repository.
-// ---------------------------------------------------------------------------------------------
-
 const GIT = '-c user.email=t@t -c user.name=t';
 
-/** `ledger:kind` for each finding, in report order. */
 function located(findings: LedgerFinding[]): Array<`${string}:${LedgerFindingKind}`> {
   return findings.map((f) => `${f.ledger}:${f.kind}` as const);
 }
@@ -302,7 +290,6 @@ function commitAt(dir: string, iso: string): void {
   });
 }
 
-/** A committed project holding `files`, checked; `found` is each finding as `ledger:entry:kind`. */
 async function committedProject(files: Record<string, string>): Promise<{ result: LedgerCheckResult; found: string[] }> {
   const dir = await project(files);
   commitAt(dir, '2026-09-23T12:00:00Z');
@@ -614,11 +601,6 @@ describe('ledgerCheck — the whole project', () => {
   });
 });
 
-/**
- * #292: a ledger entry or a verified CHUNK.md (its sign-off included) that cites a script or a
- * capture is only evidence if that file is in git. sotf's food-invariant harness lived in the
- * gitignored scratch folder while Decision 257 said it was committed.
- */
 describe('ledgerCheck — cited evidence must be in git (#292)', () => {
   async function tree(files: Record<string, string>): Promise<string> {
     const dir = await project({});
@@ -903,12 +885,7 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
     expect(found[1].detail).toMatch(/line 7, but src\/rules\/game\.ts has 5 lines/);
   });
 
-  /**
-   * #432: a claim about how BoardSmith behaves quotes BoardSmith's own source, and claim-quote-check
-   * reads it from the installed package (`../node_modules/boardsmith/...`). That file is in no
-   * commit of the game (node_modules is gitignored, and a game's copy is a symlink to the library's
-   * checkout), so it is held to the installed package having it, and the lines cited, instead.
-   */
+  // BoardSmith source cited from node_modules is in no game commit, so the installed package must have it (#432).
   async function withInstalledBoardSmith(files: Record<string, string>, library: Record<string, string>): Promise<string> {
     const dir = await tree({ '.gitignore': '.boardsmith/\nnode_modules/\n', ...files });
     const checkout = join(dir, '..', 'BoardSmith');
@@ -968,11 +945,6 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
     expect(pastEnd.detail).toMatch(/line 9, but the installed BoardSmith's src\/engine\/flow\/engine\.ts has 4 lines/);
   });
 
-  /**
-   * #426: a verified chunk's claim may cite code as it was in a commit of the chunk's history
-   * (`path@<commit>:N-M`), so ledger-check holds that citation to the file having been in git
-   * there, with those lines, and not to the file as it is now.
-   */
   async function builtChunkCiting(source: (base: string) => string[]): Promise<string> {
     const dir = await tree({ 'src/rules/damage.ts': fiveLines });
     commitAt(dir, '2026-09-20T12:00:00Z');

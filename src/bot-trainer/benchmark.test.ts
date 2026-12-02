@@ -1,13 +1,3 @@
-/**
- * `benchmarkBot` is how training decides whether a set of weights is any good.
- * The number it reports drives evolution, so the seat-swapping bookkeeping has
- * to be exactly right — a trained bot benchmarked only as player 1 would score
- * first-player advantage as skill.
- *
- * The fixtures below are deliberately tiny and decided by the game, not by
- * search quality, so the assertions are about the accounting rather than about
- * how well MCTS plays.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { benchmarkBot, weightedBot, weightedObjectives } from './benchmark.js';
 import {
@@ -35,13 +25,11 @@ import {
 import type { Objective } from '../bot/index.js';
 import type { ObjectiveWeight } from './types.js';
 
-// The real createBot, watched so a test can see how each move's search was set up.
 vi.mock('../bot/index.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../bot/index.js')>();
   return { ...original, createBot: vi.fn(original.createBot) };
 });
 
-/** Every player acts once; the seat named by `winningSeat` always wins. */
 class FixedWinnerGame extends Game<FixedWinnerGame, Player> {
   static winningSeat: number | 'draw' | 'none' = 1;
 
@@ -64,7 +52,6 @@ class FixedWinnerGame extends Game<FixedWinnerGame, Player> {
   }
 }
 
-/** Ends the game after the last seat acts, awarding the configured outcome. */
 class DecisiveGame extends Game<DecisiveGame, Player> {
   static outcome: 'seat1' | 'seat2' | 'sharedWin' | 'declaredDraw' | 'noWinner' = 'seat1';
   acted = 0;
@@ -96,11 +83,6 @@ class DecisiveGame extends Game<DecisiveGame, Player> {
   }
 }
 
-/**
- * Ends after every seat has acted once, with seat 1 the winner, declared ONLY
- * by overriding `isFinished()` and `getWinners()` (#503). It never calls
- * `finish()`, so the benchmark has to read the result the game declares.
- */
 class OverrideDeclaredGame extends Game<OverrideDeclaredGame, Player> {
   acted = 0;
 
@@ -134,12 +116,6 @@ class AcknowledgingPlayer extends Player<ActThenAcknowledgeGame, AcknowledgingPl
   acknowledged = false;
 }
 
-/**
- * Each seat moves in turn, then both seats acknowledge in ONE simultaneous
- * step, and seat 1 wins. No seat is "the" current player during that step,
- * so the benchmark has to find the seats that are due from the step itself
- * (#321).
- */
 class ActThenAcknowledgeGame extends Game<ActThenAcknowledgeGame, AcknowledgingPlayer> {
   static PlayerClass = AcknowledgingPlayer;
 
@@ -174,11 +150,6 @@ class ActThenAcknowledgeGame extends Game<ActThenAcknowledgeGame, AcknowledgingP
   }
 }
 
-/**
- * Both seats are due in one simultaneous step, but seat 1's only action is
- * greyed out by its own `.disabled()` reason; seat 2's pick ends the game,
- * and seat 2 wins (#1133).
- */
 class SitOutGame extends Game<SitOutGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -206,7 +177,6 @@ const benchmark = (gameCount: number, outcome: typeof DecisiveGame.outcome) => {
   });
 };
 
-/** The games a benchmark decided: every game it played, since one that did not finish throws. */
 const decided = ({ wins, losses, draws }: { wins: number; losses: number; draws: number }) => wins + losses + draws;
 
 describe('benchmarkBot', () => {
@@ -230,7 +200,6 @@ describe('benchmarkBot', () => {
     expect(await benchmark(2, 'declaredDraw')).toEqual({ wins: 0, losses: 0, draws: 2 });
   });
 
-  // #1665: a finish with no winners and no declared draw is a loss for everyone (#1625).
   it('counts a finish nobody wins as a loss, not a draw', async () => {
     expect(await benchmark(2, 'noWinner')).toEqual({ wins: 0, losses: 2, draws: 0 });
   });
@@ -246,9 +215,6 @@ describe('benchmarkBot', () => {
   });
 
   it('counts a completed game with no winner as played, not incomplete', async () => {
-    // FixedWinnerGame's eachPlayer flow completes once both seats have acted,
-    // and names no winner: a loss for everyone (#1625), but a finished game.
-    // A game that never got there is incomplete (#37), see the tests below.
     const result = await benchmarkBot(FixedWinnerGame, 'fixed', undefined, noWeights, {
       gameCount: 2,
       mctsIterations: 1,
@@ -258,7 +224,6 @@ describe('benchmarkBot', () => {
     expect(result).toEqual({ wins: 0, losses: 2, draws: 0 });
   });
 
-  // #1535: the benchmark has no wall clock, so every move is made the instant its step opened.
   it('plays a game whose rules read the step clock, with no time passing', async () => {
     const result = await benchmarkBot(PlaybackTurnGame, 'playback', undefined, noWeights, {
       gameCount: 2,
@@ -269,7 +234,6 @@ describe('benchmarkBot', () => {
     expect(result).toEqual({ wins: 0, losses: 2, draws: 0 });
   });
 
-  // #1541: a bot that waits for a timed refusal to lapse moves the benchmark's clock to the instant it waits for.
   it('moves the clock to the instant the trained bot waits for and asks it again', async () => {
     const result = await benchmarkBot(disabledGatedDefinition.gameClass, 'gated', levelUpWhenAllowed, noWeights, {
       gameCount: 2,
@@ -288,7 +252,6 @@ describe('benchmarkBot', () => {
       return performAction.apply(this, args);
     });
     try {
-      // One game: the trained bot is seat 1, so it is asked first, and the baseline is seat 2.
       await benchmarkBot(disabledGatedDefinition.gameClass, 'gated', levelUpWhenAllowed, noWeights, {
         gameCount: 1,
         mctsIterations: 1,
@@ -301,7 +264,6 @@ describe('benchmarkBot', () => {
     expect(instants).toEqual([0]);
   });
 
-  // #1719: as the live host does, the benchmark holds a seat that waits with no instant until the game changes.
   it('lets the baseline move while the trained bot waits with no instant, then asks it again', async () => {
     const result = await benchmarkBot(commitRoundDefinition.gameClass, 'untimed', seatOneWaitsForSeatTwo, noWeights, {
       gameCount: 2,
@@ -361,14 +323,6 @@ describe('benchmarkBot', () => {
   });
 });
 
-/**
- * A game whose action always throws — the shape a trained bot with a broken
- * objectives function produces. It used to be indistinguishable from a
- * competitive matchup (#37): the benchmark substituted a random bot for the
- * crashing one and scored crashed games as draws, so a bot that failed on
- * every single call reported roughly a 50% win rate and weight evolution then
- * optimized pure noise.
- */
 class ExplodingGame extends Game<ExplodingGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -409,7 +363,6 @@ describe('benchmarkBot on a game that cannot finish (#37)', () => {
   });
 });
 
-/** Seat 1 wins every game except the one played from `stallSeed`, whose move throws. */
 class OneStallGame extends DecisiveGame {
   static stallSeed = 'one-stall-p0-0';
 
@@ -436,18 +389,12 @@ describe('a benchmark with one unfinished game (#37)', () => {
       maxActions: 10,
       seed: 'one-stall',
     });
-    // Seat 0 finished one game and won it; seat 1 finished two and lost both.
     await expect(run).rejects.toThrow('1 of 4 games did not finish, so the 33.3% win rate describes only the 3 that did.');
   });
 });
 
-/**
- * Each seat in turn adds 1 or 2 to its own total; the first to 12 wins. Long
- * enough that a search's playouts stop before the end, so the bot scores
- * positions with its objectives rather than with the game's result.
- */
+// First to 12: long enough that playouts stop early and score by objectives, not by the game's result.
 class RaceGame extends Game<RaceGame, Player> {
-  /** Every step taken by any RaceGame, as `seat:by`, for a test to compare runs by. */
   static moves: string[] = [];
   totals: Record<number, number> = { 1: 0, 2: 0 };
 
@@ -467,7 +414,6 @@ class RaceGame extends Game<RaceGame, Player> {
   }
 }
 
-/** The game's own objectives, with ids no generated feature has; counts each checker's calls. */
 function raceObjectives() {
   const calls = { lead: 0, 'long-stride': 0 };
   const objectives = (game: Game, seat: number): Record<string, Objective> => {
@@ -527,22 +473,13 @@ describe('weightedObjectives', () => {
   });
 });
 
-/** A card in a seat's hidden hand, or in the face-down pile. */
 class HiddenCard extends Piece<HiddenHandGame> {
   rank!: number;
 }
 class HiddenHand extends Space<HiddenHandGame> {}
 class HiddenPile extends Space<HiddenHandGame> {}
 
-/**
- * Each seat is dealt four of twelve shuffled cards that only it can see and
- * plays them one at a time; the higher total wins. Every move is the pick of
- * an element the other seat cannot see, so a search samples the hidden cards,
- * and the element ids, which the engine mints under a fresh key per game, are
- * what the moves name.
- */
 class HiddenHandGame extends Game<HiddenHandGame, Player> {
-  /** Every card played by any HiddenHandGame, as `seat:rank`, in play and in search. */
   static moves: string[] = [];
   totals: Record<number, number> = { 1: 0, 2: 0 };
 
@@ -585,7 +522,6 @@ describe('a reproducible benchmark is repeatable move for move (#699)', () => {
   const race = (config: RunConfig) =>
     benchmarkBot(RaceGame, 'race', undefined, noWeights, { gameCount: 4, mctsIterations: 8, maxActions: 40, ...config });
 
-  /** Every move made, in play and in search, by one benchmark run. */
   async function movesOf(config: RunConfig): Promise<string[]> {
     RaceGame.moves = [];
     await race(config);
@@ -641,7 +577,6 @@ describe('a reproducible benchmark is repeatable move for move (#699)', () => {
   });
 
   it('plays one game of the schedule on its own move for move as the whole benchmark plays it (#1307)', async () => {
-    // So a pool can share one benchmark's games out one at a time and still play the same games.
     const whole = await movesOf({ seed: 'shared', reproducible: true, gameCount: 3 });
     const oneByOne: string[] = [];
     for (const game of [0, 1, 2]) oneByOne.push(...(await movesOf({ seed: 'shared', reproducible: true, gameCount: 3, game })));
@@ -661,7 +596,6 @@ describe('a reproducible benchmark is repeatable move for move (#699)', () => {
   });
 });
 
-/** Each seat picks one of six options once; seat 1 wins. */
 class SixWayGame extends Game<SixWayGame, Player> {
   constructor(options: GameOptions) {
     super(options);
@@ -677,11 +611,9 @@ class SixWayGame extends Game<SixWayGame, Player> {
 }
 
 describe('the baseline opponent picks at random from the legal moves (#734)', () => {
-  /** The option the baseline seat played in each game, in order. */
   async function baselinePicks(seed: string): Promise<unknown[]> {
     const performAction = vi.spyOn(GameRunner.prototype, 'performAction');
     try {
-      // 20 games: the trained bot is seat 1 in the first 10, so the baseline is seat 2 there.
       await benchmarkBot(SixWayGame, 'six-way', undefined, noWeights, {
         gameCount: 20, mctsIterations: 1, maxActions: 4, seed, reproducible: true,
       });

@@ -1,22 +1,9 @@
 // @vitest-environment jsdom
-/**
- * Contract tests for BoardMessage.vue.
- *
- * BoardMessage is the standard primitive for transient board indicators. Its
- * core guarantee is NON-REFLOW: it must be absolutely positioned so showing /
- * hiding it never moves the board. These tests lock in:
- *  - absolute positioning of the anchor wrapper (the non-reflow contract)
- *  - role=status + aria-live=polite on the content (screen-reader announcement)
- *  - visible toggling shows/hides the content
- *  - position prop maps to the expected modifier class
- *  - it is exported from the UI barrel
- */
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import BoardMessage from './BoardMessage.vue';
 
-// jsdom lacks matchMedia; importing the full UI barrel pulls in modules that
-// read it at import time (prefers-reduced-motion detection).
+// jsdom lacks matchMedia, and the UI barrel reads it at import time (reduced-motion detection).
 vi.stubGlobal(
   'matchMedia',
   vi.fn(() => ({
@@ -25,7 +12,6 @@ vi.stubGlobal(
     removeEventListener: vi.fn(),
   })),
 );
-// Loaded here rather than imported statically, so the stub above is in place first.
 const ui = await import('../../index.js');
 
 const CONTENT = '.bsg-board-message__content';
@@ -34,9 +20,7 @@ describe('BoardMessage', () => {
   it('anchor wrapper is absolutely positioned (non-reflow contract)', () => {
     const wrapper = mount(BoardMessage, { slots: { default: 'Hello' } });
     const anchor = wrapper.get('.bsg-board-message').element as HTMLElement;
-    // jsdom does not apply scoped <style>, but the class drives the CSS rule
-    // (`.bsg-board-message { position: absolute }`). Asserting the class is
-    // present is the stable proxy for the positioning contract.
+    // jsdom applies no scoped styles; the class is the stable proxy for position: absolute.
     expect(anchor.classList.contains('bsg-board-message')).toBe(true);
   });
 

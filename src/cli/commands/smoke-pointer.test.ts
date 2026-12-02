@@ -1,9 +1,3 @@
-/**
- * The in-browser smoke check (#453), run for real: board controls that are hard to point at,
- * covered, or moved under the pointer (#468, #478, #646, #647). smoke-walk.test-helper.ts says how
- * each walk runs. The check's tests are split across the smoke*.test.ts files so they run side by
- * side (#1319).
- */
 import { describe, expect, it, vi } from 'vitest';
 import { smokeOf } from './smoke-walk.test-helper.js';
 import {
@@ -57,7 +51,6 @@ describe('boardsmith smoke', () => {
     it.each(['toast', 'toastAfterPointing'] as const)('reads an error toast over a control, waits for it to go, and presses again (%s)', async (kind) => {
       const { outcome, steps } = await smokeOf(false, { ...candidateBoard(kind), ...spec });
 
-      // The toast is an error, so it fails the walk; the presses it covered both landed.
       expect(outcome.summary).toBe(
         'The smoke walk, dealt from seed "smoke", found a problem: - The game showed an error: The ravens are loud.',
       );
@@ -158,8 +151,6 @@ button { width: 320px; height: 120px; }
       'tests/browser/smoke.spec.ts': smokeSpec(['draw', 'play'], undefined, { echo: MOVED_UNDER_THE_PRESS }),
     });
 
-    // The board moved its buttons under the walk's first press: without it, this test would not
-    // exercise the click that landed on another button.
     expect(said.filter((line) => line.includes(MOVED_UNDER_THE_PRESS))).toHaveLength(1);
     expect(outcome.summary).not.toContain('did not work');
     expect(steps.filter((line) => /pressing the board's "(North|South|East)"/.test(line))).toHaveLength(3);
