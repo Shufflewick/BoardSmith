@@ -69,16 +69,16 @@
  * isolate did not raise it.
  */
 import type {
-  DeclaredSeatActivityStamp,
   WorldWalkAnswers,
-  SeatActivityStamp,
   StoredPartition,
+  WorldDispatchNeeds,
   WorldDispatchWhen,
   WorldPartitionSource,
   WorldActionOffer,
   WorldCommand,
   WorldCommandResult,
   WorldEngine,
+  WorldEventStamp,
   WorldOfferStamp,
 } from "./contract.js";
 import type { Game, GameElement } from "../engine/index.js";
@@ -89,9 +89,7 @@ import type {
   WorldMigrationSurvey,
 } from "./migration.js";
 import { declaredSources } from "./migration.js";
-import type { ScheduleAllowance } from "./schedule-api.js";
-import type { DeclaredNoticeBox } from "./notices.js";
-import { WorldRefusal, unknownWorldFixture, worldRefusal } from "./refusals.js";
+import { WorldRefusal, migrationUnavailable, unknownWorldFixture, worldRefusal } from "./refusals.js";
 import { PlayerFacingError } from "../engine/errors.js";
 import { withDevDetail } from "../engine/action/rules-error.js";
 
@@ -153,17 +151,6 @@ function createdFrom(
   return records;
 }
 
-/** Paging a migration whose `finalize` needs the whole world, refused by name
- *  rather than run against a world that is half migrated (#402, #379). */
-function pagingRefused(): WorldRefusal {
-  return worldRefusal(
-    "world-migration-unavailable",
-    "This migration declares `finalize`, which is handed the WHOLE world once every root is " +
-      "resident, so it cannot be run a page at a time. A host that must page has to send every " +
-      "root in one call, or the migration has to stop deriving one root's value from another.",
-  );
-}
-
 /**
  * THE DIGEST'S BYTES, HELD TO A CEILING (ShufflewickPub #449, BoardSmith #255).
  *
@@ -183,8 +170,7 @@ function assertDigestBytes(json: string, authorBound: number, hostBound: number 
   const hostIsLower = hostBound !== undefined && hostBound < authorBound;
   const bound = hostIsLower ? (hostBound as number) : authorBound;
   if (size > bound) {
-    throw worldRefusal(
-      "world-migration-unavailable",
+    throw migrationUnavailable(
       `This world's migration accumulated a digest of ${size} bytes, past the ${bound}-byte ` +
         `ceiling ${
           hostIsLower
@@ -214,8 +200,7 @@ function serializedDigest(
 ): string {
   const json = JSON.stringify(digest);
   if (json === undefined) {
-    throw worldRefusal(
-      "world-migration-unavailable",
+    throw migrationUnavailable(
       "This world's migration answered a digest that does not survive JSON. A host persists the " +
         "digest between wakes and hands it back to the next call, so it has to be made of plain " +
         "values -- objects, arrays, numbers, strings, booleans and null. `undefined`, a " +
@@ -227,37 +212,13 @@ function serializedDigest(
   return json;
 }
 
-/** A paged survey migration whose host did not say which pass this is (#449). */
-function passMissing(): WorldRefusal {
-  return worldRefusal(
-    "world-migration-unavailable",
-    "This migration declares `survey`, so a paged run of it is TWO PASSES and this call named " +
-      "neither. Send every page with `pass: \"survey\"` first, carrying the digest forward, and " +
-      "only once every root has been folded in send the pages again with `pass: \"transform\"` " +
-      "and that digest. Transforming against a half-folded world is the ordering this design " +
-      "exists to remove. The world was not changed.",
-  );
-}
-
 /** A transform pass with no digest behind it (#449). */
 function digestMissing(): WorldRefusal {
-  return worldRefusal(
-    "world-migration-unavailable",
+  return migrationUnavailable(
     "This migration declares `survey`, and this `transform` pass was handed no digest. Every " +
       "root's new value is a function of the COMPLETED fold, so there is nothing to transform " +
       "against until the survey pass has seen every root. Run the survey pass over every page " +
       "and hand its answer back as `digest`. The world was not changed.",
-  );
-}
-
-/** A `pass` named for a migration that has no two passes (#449). */
-function passUnexpected(): WorldRefusal {
-  return worldRefusal(
-    "world-migration-unavailable",
-    "This call names a migration `pass`, and this migration declares no `survey` -- so it has " +
-      "only one pass and there is nothing for the name to select. Ask `migrationShape()` before " +
-      "running a migration: only a `\"survey\"` shape is run in two passes. The world was not " +
-      "changed.",
   );
 }
 
@@ -390,8 +351,7 @@ function assertSourceBytes(
   wanted: readonly string[],
 ): Readonly<Record<string, StoredPartition>> {
   if (supplied === undefined) {
-    throw worldRefusal(
-      "world-migration-unavailable",
+    throw migrationUnavailable(
       "This migration declares `join`, so a transform page carries the ORIGINAL bytes of the " +
         "roots it reads, and this call carried none. Ask `migrationSources()` which originals " +
         "this page's roots declare, read each one AS IT WAS WHEN THE MIGRATION BEGAN -- not as " +
@@ -404,8 +364,7 @@ function assertSourceBytes(
   const missing = wanted.filter((name) => !(name in supplied));
   const extra = sent.filter((name) => !wanted.includes(name));
   if (missing.length === 0 && extra.length === 0) return supplied;
-  throw worldRefusal(
-    "world-migration-unavailable",
+  throw migrationUnavailable(
     `This transform page was sent originals that are not the ones its roots declared. ` +
       `${missing.length === 0 ? "" : `Not sent: ${missing.join(", ")}. `}` +
       `${extra.length === 0 ? "" : `Sent and not declared: ${extra.join(", ")}. `}` +
@@ -430,8 +389,7 @@ function joinSources(
   if (sent !== undefined || whole === undefined) return assertSourceBytes(sent, wanted);
   const absent = wanted.filter((name) => !(name in whole));
   if (absent.length > 0) {
-    throw worldRefusal(
-      "world-migration-unavailable",
+    throw migrationUnavailable(
       `This migration's \`join.sources\` names ${absent.length === 1 ? "a root" : "roots"} this ` +
         `world does not hold: ${absent.join(", ")}. Change \`join.sources\` to name only roots ` +
         "the world holds when the migration begins. The world was not changed.",
@@ -456,8 +414,7 @@ function sourceReader(
 ): (name: string) => GameElement {
   return (name) => {
     if (!declared.includes(name)) {
-      throw worldRefusal(
-        "world-migration-unavailable",
+      throw migrationUnavailable(
         `This world's migration read the original of "${name}" while transforming "${root}", ` +
           `which did not declare it. \`join.sources("${root}", digest)\` answered ` +
           `${declared.length === 0 ? "nothing" : declared.join(", ")}, and that answer is what ` +
@@ -472,8 +429,7 @@ function sourceReader(
 
 /** A migration with no `join`, reached for an original anyway (#275). */
 function joinUndeclared(name: string, root: string): WorldRefusal {
-  return worldRefusal(
-    "world-migration-unavailable",
+  return migrationUnavailable(
     `This world's migration read the original of "${name}" while transforming "${root}", and it ` +
       "declares no `join` block. `ctx.source` answers another root's STORED bytes, and a host " +
       "only sends those for a migration that declared which roots need them: add " +
@@ -589,10 +545,30 @@ function assertPassNaming(
   paged: boolean,
   ctx: WorldMigrateContext,
 ): void {
-  if (paged && hooks.finalize !== undefined) throw pagingRefused();
-  if (hooks.join === undefined && ctx.sources !== undefined) throw sourcesUnexpected();
+  if (paged && hooks.finalize !== undefined) {
+    throw migrationUnavailable(
+      "This migration declares `finalize`, which is handed the WHOLE world once every root is " +
+        "resident, so it cannot be run a page at a time. A host that must page has to send every " +
+        "root in one call, or the migration has to stop deriving one root's value from another.",
+    );
+  }
+  if (hooks.join === undefined && ctx.sources !== undefined) {
+    throw migrationUnavailable(
+      "This call was sent original source roots to join against, and this migration declares no " +
+        "`join` -- so no hook can read one and every byte of them is page room something else " +
+        "needed. Ask `migrationShape()` before running a migration: only a shape carrying " +
+        "`joins` is sent originals. The world was not changed.",
+    );
+  }
   if (hooks.survey === undefined) {
-    if (ctx.pass !== undefined) throw passUnexpected();
+    if (ctx.pass !== undefined) {
+      throw migrationUnavailable(
+        "This call names a migration `pass`, and this migration declares no `survey` -- so it has " +
+          "only one pass and there is nothing for the name to select. Ask `migrationShape()` before " +
+          "running a migration: only a `\"survey\"` shape is run in two passes. The world was not " +
+          "changed.",
+      );
+    }
     return;
   }
   assertSurveyPassNaming(paged, ctx);
@@ -607,44 +583,33 @@ function assertPassNaming(
  * transform page joins against.
  */
 function assertSurveyPassNaming(paged: boolean, ctx: WorldMigrateContext): void {
-  if (paged && ctx.pass === undefined) throw passMissing();
+  if (paged && ctx.pass === undefined) {
+    throw migrationUnavailable(
+      "This migration declares `survey`, so a paged run of it is TWO PASSES and this call named " +
+        "neither. Send every page with `pass: \"survey\"` first, carrying the digest forward, and " +
+        "only once every root has been folded in send the pages again with `pass: \"transform\"` " +
+        "and that digest. Transforming against a half-folded world is the ordering this design " +
+        "exists to remove. The world was not changed.",
+    );
+  }
   if (ctx.pass !== "survey") return;
-  if (ctx.runCreate === true) throw createOnSurvey();
-  if (ctx.sources !== undefined) throw sourcesOnSurvey();
-}
-
-/** A page sent originals for a migration that reads none (#275). */
-function sourcesUnexpected(): WorldRefusal {
-  return worldRefusal(
-    "world-migration-unavailable",
-    "This call was sent original source roots to join against, and this migration declares no " +
-      "`join` -- so no hook can read one and every byte of them is page room something else " +
-      "needed. Ask `migrationShape()` before running a migration: only a shape carrying " +
-      "`joins` is sent originals. The world was not changed.",
-  );
-}
-
-/** A survey pass sent the originals a TRANSFORM page joins against (#275). */
-function sourcesOnSurvey(): WorldRefusal {
-  return worldRefusal(
-    "world-migration-unavailable",
-    "This call is a `survey` pass and was also sent original source roots to join against. A " +
-      "survey folds every root in the world exactly once and writes nothing -- it has every " +
-      "root's own bytes in front of it already -- so the originals are bytes the fold would " +
-      "never read and page room it did not need. Send them on the `transform` pages, which are " +
-      "the pages that join. The world was not changed.",
-  );
-}
-
-/** A survey pass told to create this version's roots (#449). */
-function createOnSurvey(): WorldRefusal {
-  return worldRefusal(
-    "world-migration-unavailable",
-    "This call is a `survey` pass and also asked to create this version's new roots. A survey " +
-      "pass writes nothing at all -- that is what makes it safe to run over a world a page at a " +
-      "time -- and a root created before the fold finished would be built from a partial world. " +
-      "Pass `runCreate: true` on exactly one `transform` page instead. The world was not changed.",
-  );
+  if (ctx.runCreate === true) {
+    throw migrationUnavailable(
+      "This call is a `survey` pass and also asked to create this version's new roots. A survey " +
+        "pass writes nothing at all -- that is what makes it safe to run over a world a page at a " +
+        "time -- and a root created before the fold finished would be built from a partial world. " +
+        "Pass `runCreate: true` on exactly one `transform` page instead. The world was not changed.",
+    );
+  }
+  if (ctx.sources !== undefined) {
+    throw migrationUnavailable(
+      "This call is a `survey` pass and was also sent original source roots to join against. A " +
+        "survey folds every root in the world exactly once and writes nothing -- it has every " +
+        "root's own bytes in front of it already -- so the originals are bytes the fold would " +
+        "never read and page room it did not need. Send them on the `transform` pages, which are " +
+        "the pages that join. The world was not changed.",
+    );
+  }
 }
 
 /**
@@ -862,48 +827,13 @@ export type WorldMigrationHooks = Readonly<
  * and a caller that transposed a pair of numbers would arm a timer at the wrong
  * instant with no type error anywhere.
  */
-export interface WorldApplyRequest {
+export interface WorldApplyRequest extends WorldEventStamp {
   readonly player: string | null;
   readonly command: WorldCommand;
   readonly timing: WorldTiming;
   /** The platform's stamped instant for this command (#57). A scheduled
    *  event's clock is its own `due` and comes from `timing` instead. */
   readonly arrivedAt: number;
-  /** What the queue already holds for this command's OWNER and for this world,
-   *  which is what `ctx.schedule()` refuses against (#56, #105). */
-  readonly allowance: ScheduleAllowance;
-  /** Which seats are connected as this command runs (#144). The parent's own
-   *  derivation from its attached sockets, per seat and never stored -- see
-   *  `WorldCommandStamp.presence` for the full promise. It rides BOTH roads:
-   *  a player's command and a due event alike may ask who is here. */
-  readonly presence: readonly number[];
-  /**
-   * THE WATERMARK FOR THE SEAT THIS DISPATCH IS ABOUT (ShufflewickPub #383).
-   *
-   * `presence`'s durable counterpart, and it rides both roads too -- but the
-   * seat it names is different on each. On a player's road it is the acting
-   * seat. On the clock's it is the OWNER of the event, which is not the seat
-   * being charged for it: a due event's schedules are billed to the world,
-   * while the deadline it is checking belongs to a person. Null when the
-   * dispatch is about nobody.
-   *
-   * See `SeatActivity` for what a host may count as activity; the parent is
-   * the only thing that may answer, because the child can see no store.
-   */
-  readonly activity: SeatActivityStamp | null;
-  /**
-   * EVERY CHAIR THIS DISPATCH'S WALK NAMED, ANSWERED (ShufflewickPub #423).
-   *
-   * What the walk collected, handed over whole. Empty for a seated action,
-   * always: a seat's verb may not declare an activity round, so the only
-   * honest thing to hand its handler is nothing to read.
-   */
-  readonly declaredActivity: readonly DeclaredSeatActivityStamp[];
-  /**
-   * EVERY NOTICE BOX THIS DISPATCH'S WALK NAMED, ANSWERED (ShufflewickPub
-   * #521). What the walk collected, handed over whole, on either road.
-   */
-  readonly declaredNotices: readonly DeclaredNoticeBox[];
 }
 
 /**
@@ -915,27 +845,6 @@ export interface WorldApplyRequest {
  */
 export interface WorldDeclaration {
   readonly needs: readonly string[];
-}
-
-/**
- * What a DISPATCH's `declare` answers (ShufflewickPub #423).
- *
- * A shape of its own rather than a field added to `WorldDeclaration`, because
- * the read paths beside it -- a view's declaration, an offer's, a pick's --
- * cannot ask about a chair at all: each of them belongs to a seat, and a seat's
- * road has no activity round. Putting an always-empty list on three surfaces to
- * serve one is how a field comes to be read as meaning something on a road that
- * never sets it.
- */
-export interface WorldDispatchDeclaration {
-  /** Partitions the parent must send before asking again. `WorldDeclaration`'s
-   *  `needs` under the name the two-list shape gives it. */
-  readonly partitions: readonly string[];
-  /** Chairs the parent must answer a point read for, at most one per round. */
-  readonly seats: readonly number[];
-  /** Seats whose notice box the parent must answer a point read for, at most
-   *  one per round (ShufflewickPub #521). */
-  readonly noticeBoxes: readonly number[];
 }
 
 /**
@@ -1162,6 +1071,21 @@ async function adopt(
 }
 
 /**
+ * Adopt what the parent sent, then answer which names it must still SEND:
+ * neither in the store nor resident in the engine (#217). Every declare path
+ * subtracts with this one predicate, so they cannot disagree on "already here".
+ */
+async function adoptThenMissing(
+  engine: WorldEngine,
+  store: InlinedPartitionStore,
+  supplied: Readonly<Record<string, StoredPartition>>,
+): Promise<(name: string) => boolean> {
+  await adopt(engine, store, supplied);
+  const resident = residentNames(engine);
+  return (name) => !store.holds(name) && !resident.has(name);
+}
+
+/**
  * The child's half: an engine and its command table, behind the
  * `WorldRunnerHandle` every caller holds.
  *
@@ -1205,17 +1129,14 @@ export function createWorldRunner(
       supplied: Readonly<Record<string, StoredPartition>>,
       when: WorldDispatchWhen,
       answered: WorldWalkAnswers,
-    ): Promise<WorldDispatchDeclaration> {
+    ): Promise<WorldDispatchNeeds> {
       // WHAT THE LAST ROUND ASKED FOR, MADE RESIDENT (#122). Adopted rather
       // than merely held, because a declaration reads through the ENGINE's live
       // tree and bytes sitting in the store answer nothing.
-      await adopt(engine, store, supplied);
-      const resident = residentNames(engine);
+      const missing = await adoptThenMissing(engine, store, supplied);
       const needs = engine.commandNeeds(player, command, when, answered);
       return {
-        partitions: needs.partitions.filter(
-          (name) => !store.holds(name) && !resident.has(name),
-        ),
+        partitions: needs.partitions.filter(missing),
         // NOT SUBTRACTED HERE, because there is nothing on this side to
         // subtract against (ShufflewickPub #423): a watermark never becomes
         // resident, so the engine's own ordered match against what the host has
@@ -1427,13 +1348,8 @@ export function createWorldRunner(
       now: number,
       supplied: Readonly<Record<string, StoredPartition>>,
     ): Promise<WorldDeclaration> {
-      await adopt(engine, store, supplied);
-      const resident = residentNames(engine);
-      return {
-        needs: engine
-          .pickPartitions(player, action, selection, args, now)
-          .filter((name) => !store.holds(name) && !resident.has(name)),
-      };
+      const missing = await adoptThenMissing(engine, store, supplied);
+      return { needs: engine.pickPartitions(player, action, selection, args, now).filter(missing) };
     },
 
     async resolvePick(
@@ -1458,13 +1374,8 @@ export function createWorldRunner(
       now: number,
       supplied: Readonly<Record<string, StoredPartition>>,
     ): Promise<WorldDeclaration> {
-      await adopt(engine, store, supplied);
-      const resident = residentNames(engine);
-      return {
-        needs: engine
-          .quotePartitions(player, action, args, now)
-          .filter((name) => !store.holds(name) && !resident.has(name)),
-      };
+      const missing = await adoptThenMissing(engine, store, supplied);
+      return { needs: engine.quotePartitions(player, action, args, now).filter(missing) };
     },
 
     async resolveQuote(
@@ -1509,8 +1420,7 @@ export function createWorldRunner(
       // The read path's half of #122's second round, and the same adoption: a
       // `view` that is about the room a player is standing in cannot know which
       // room that is until the index it named is in the tree.
-      await adopt(engine, store, supplied);
-      const resident = residentNames(engine);
+      const missing = await adoptThenMissing(engine, store, supplied);
       const needs = new Set<string>();
       const failures: Array<readonly [string, unknown]> = [];
       const loaded = Object.keys(supplied);
@@ -1532,9 +1442,7 @@ export function createWorldRunner(
         // the round after the one that loaded it.
         try {
           const named = viewRound(engine, player, viewRounds, loaded);
-          for (const name of named) {
-            if (!store.holds(name) && !resident.has(name)) needs.add(name);
-          }
+          for (const name of named.filter(missing)) needs.add(name);
         } catch (error) {
           failures.push([player, error]);
         }
@@ -1577,13 +1485,8 @@ export function createWorldRunner(
       // The offer path's half of the same adoption the write path makes: a
       // declaration reads through the ENGINE's live tree, and bytes sitting in
       // the store answer nothing.
-      await adopt(engine, store, supplied);
-      const resident = residentNames(engine);
-      return {
-        needs: engine
-          .offerPartitions(player, now)
-          .filter((name) => !store.holds(name) && !resident.has(name)),
-      };
+      const missing = await adoptThenMissing(engine, store, supplied);
+      return { needs: engine.offerPartitions(player, now).filter(missing) };
     },
 
     offersFor(player: string, stamp: WorldOfferStamp): Promise<readonly WorldActionOffer[]> {
@@ -1602,27 +1505,14 @@ export function createWorldRunner(
     },
 
     /** Run the command, against a world `declare` already finished assembling. */
-    async apply(request: WorldApplyRequest): Promise<WorldCommandResult> {
+    async apply({ player, command, timing, arrivedAt, ...stamp }: WorldApplyRequest): Promise<WorldCommandResult> {
       // `timing` decides which road, and it also decides the clock: a
       // scheduled event's `now` is its own `due`, which `onEvent` takes from
       // the timing it is already given. `arrivedAt` is the PLAYER command's
       // clock, stamped by the parent (#57).
-      return request.timing === null
-        ? engine.applyCommand(request.player as string, request.command, {
-            now: request.arrivedAt,
-            allowance: request.allowance,
-            presence: request.presence,
-            activity: request.activity,
-            declaredActivity: request.declaredActivity,
-            declaredNotices: request.declaredNotices,
-          })
-        : engine.onEvent(request.command, request.timing, {
-            allowance: request.allowance,
-            presence: request.presence,
-            activity: request.activity,
-            declaredActivity: request.declaredActivity,
-            declaredNotices: request.declaredNotices,
-          });
+      return timing === null
+        ? engine.applyCommand(player as string, command, { ...stamp, now: arrivedAt })
+        : engine.onEvent(command, timing, stamp);
     },
   });
 }
@@ -1943,6 +1833,6 @@ export interface WorldRunnerHandle {
     supplied: Readonly<Record<string, StoredPartition>>,
     when: WorldDispatchWhen,
     answered: WorldWalkAnswers,
-  ): Promise<WorldDispatchDeclaration>;
+  ): Promise<WorldDispatchNeeds>;
   apply(request: WorldApplyRequest): Promise<WorldCommandResult>;
 }

@@ -616,6 +616,11 @@ export function worldRefusal(code: WorldRefusalCode, message: string): WorldRefu
   return new WorldRefusal(code, message);
 }
 
+/** Raise `world-migration-unavailable`: this world's migration cannot run as it was asked. */
+export function migrationUnavailable(message: string): WorldRefusal {
+  return new WorldRefusal("world-migration-unavailable", message);
+}
+
 /** Raise `unknown-fixture` (#1825), naming what the bundle does declare. */
 export function unknownWorldFixture(name: string, declared: readonly string[]): WorldRefusal {
   const offered =

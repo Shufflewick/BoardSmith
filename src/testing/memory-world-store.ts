@@ -30,7 +30,6 @@ import {
   type WorldBudgets,
   type WorldCreatedPartition,
   type WorldGenesis,
-  type WorldMigrated,
   type WorldReceipt,
   type SettledNoticeBox,
   type WorldNoticeBox,
@@ -318,11 +317,11 @@ export function createMemoryWorldStore(
       // NEW ROOTS CARRY THEIR OWN PARENT, because there is no row to read one
       // from -- checked here, before anything lands, because a migration
       // refused halfway is the one failure this method exists to prevent.
-      const minted = storablePartitionRows((created as WorldMigrated).created, budgets);
+      const minted = storablePartitionRows(created.created, budgets);
       writePartitions(rows);
       for (const row of minted) partitions.set(row.name, { parentId: row.parentId, json: row.json });
       writeEvents(planned);
-      allocation = (created as WorldMigrated).nextElementId;
+      allocation = created.nextElementId;
       // LAST: the version is the claim that everything above is written, so it
       // must not become true before they are.
       stateVersion = toStateVersion;

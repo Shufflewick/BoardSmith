@@ -554,14 +554,6 @@ export interface WorldClockNeedsContext<G extends Game = Game> {
 }
 
 /**
- * One step's declaration, with its author's typing erased.
- *
- * The engine calls every declaration through this one shape, which is why both
- * contexts above are satisfied by a single runtime object: a seated step reads
- * `player`, a seatless one reads `seat`, and the fields the other kind must not
- * touch are absent from its type rather than merely undocumented.
- */
-/**
  * ONE ROUND OF THE WALK, and the step it comes before.
  *
  * TWO KINDS SINCE ShufflewickPub #423, discriminated by `kind` rather than by
@@ -628,31 +620,27 @@ export interface WorldNoticeBoxRound {
   readonly box: WorldNoticeSeatNeeds;
 }
 
-/** A notice-box declaration, with its author's typing erased. Either road's
- *  context: a seated step has a `player`, a seatless one has none. */
-export type WorldNoticeSeatNeeds = (context: {
+/** What every declaration reads once its author's typing is erased. */
+interface ErasedNeedsContext {
   readonly game: Game;
-  readonly player: Player | null;
-  readonly seat: number | null;
   readonly args: Record<string, unknown>;
   readonly world: WorldDeclarationFacilities;
-}) => number | null;
+}
+
+/** Either road's context: a seated step has a `player`, a seatless one has none. */
+interface EitherRoadNeedsContext extends ErasedNeedsContext {
+  readonly player: Player | null;
+  readonly seat: number | null;
+}
+
+/** A notice-box declaration, with its author's typing erased. */
+export type WorldNoticeSeatNeeds = (context: EitherRoadNeedsContext) => number | null;
 
 /** A seatless step's activity declaration, with its author's typing erased. */
-export type WorldSeatNeeds = (context: {
-  readonly game: Game;
-  readonly seat: null;
-  readonly args: Record<string, unknown>;
-  readonly world: WorldDeclarationFacilities;
-}) => number | null;
+export type WorldSeatNeeds = (context: ErasedNeedsContext & { readonly seat: null }) => number | null;
 
-export type WorldNeeds = (context: {
-  readonly game: Game;
-  readonly player: Player | null;
-  readonly seat: number | null;
-  readonly args: Record<string, unknown>;
-  readonly world: WorldDeclarationFacilities;
-}) => readonly string[];
+/** A partition declaration, with its author's typing erased. */
+export type WorldNeeds = (context: EitherRoadNeedsContext) => readonly string[];
 
 /**
  * THE ONE WORLD-OWNED BLOCK ON AN `ActionDefinition`.

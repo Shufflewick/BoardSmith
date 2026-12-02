@@ -130,6 +130,9 @@ export type WorldDevRequest =
   | { type: 'fire_due' }
   | { type: 'wake' };
 
+/** The replies a seat's own request is answered with. */
+type SeatedReply = 'world_response' | 'world_pick_result' | 'world_quote_result';
+
 /** What a refused frame carries in place of a projection. */
 const NO_VIEW = { view: null, placeholders: [] } as const;
 
@@ -555,32 +558,17 @@ export class LocalWorldHost {
     message: Extract<WorldDevRequest, { type: 'pick' }>,
   ): Promise<void> {
     const { requestId, action, selection } = message;
-    const args = message.args ?? {};
-    const seat = this.#attached.get(clientId);
-    if (seat === undefined) {
-      this.#send(clientId, {
-        type: 'world_pick_result',
-        requestId,
-        ok: false,
-        message: 'This page holds no seat in this world yet, so it has no offer to walk.',
-      });
-      return;
-    }
+    const seat = this.#seatOf(clientId, 'world_pick_result', requestId, 'has no offer to walk');
+    if (seat === undefined) return;
     try {
       this.#send(clientId, {
         type: 'world_pick_result',
         requestId,
         ok: true,
-        selection: await this.#world.resolvePick(devWorldPlayer(seat), action, selection, args),
+        selection: await this.#world.resolvePick(devWorldPlayer(seat), action, selection, message.args ?? {}),
       });
     } catch (error) {
-      this.#send(clientId, {
-        type: 'world_pick_result',
-        requestId,
-        ok: false,
-        message: messageOf(error),
-        ...(error instanceof WorldRefusal ? { code: error.code } : {}),
-      });
+      this.#refused(clientId, 'world_pick_result', requestId, error);
     }
   }
 
@@ -599,32 +587,17 @@ export class LocalWorldHost {
     message: Extract<WorldDevRequest, { type: 'quote' }>,
   ): Promise<void> {
     const { requestId, action } = message;
-    const args = message.args ?? {};
-    const seat = this.#attached.get(clientId);
-    if (seat === undefined) {
-      this.#send(clientId, {
-        type: 'world_quote_result',
-        requestId,
-        ok: false,
-        message: 'This page holds no seat in this world yet, so it has no draft to price.',
-      });
-      return;
-    }
+    const seat = this.#seatOf(clientId, 'world_quote_result', requestId, 'has no draft to price');
+    if (seat === undefined) return;
     try {
       this.#send(clientId, {
         type: 'world_quote_result',
         requestId,
         ok: true,
-        quote: await this.#world.quote(devWorldPlayer(seat), action, args),
+        quote: await this.#world.quote(devWorldPlayer(seat), action, message.args ?? {}),
       });
     } catch (error) {
-      this.#send(clientId, {
-        type: 'world_quote_result',
-        requestId,
-        ok: false,
-        message: messageOf(error),
-        ...(error instanceof WorldRefusal ? { code: error.code } : {}),
-      });
+      this.#refused(clientId, 'world_quote_result', requestId, error);
     }
   }
 
@@ -635,16 +608,8 @@ export class LocalWorldHost {
     message: Extract<WorldDevRequest, { type: 'action' }>,
   ): Promise<void> {
     const { requestId, action, order } = message;
-    const seat = this.#attached.get(clientId);
-    if (seat === undefined) {
-      this.#send(clientId, {
-        type: 'world_response',
-        requestId,
-        ok: false,
-        message: 'This page holds no seat in this world yet, so it cannot act in it.',
-      });
-      return;
-    }
+    const seat = this.#seatOf(clientId, 'world_response', requestId, 'cannot act in it');
+    if (seat === undefined) return;
     try {
       const outcome = await this.#world.command({
         player: devWorldPlayer(seat),
@@ -672,15 +637,34 @@ export class LocalWorldHost {
       // A REFUSAL RESOLVES. A world refuses constantly and legitimately -- a
       // bare holding, a door that is not there -- and the sentence is the
       // library's, unedited, because it is the one the author can act on.
-      this.#send(clientId, {
-        type: 'world_response',
-        requestId,
-        ok: false,
-        message: messageOf(error),
-        ...(error instanceof WorldRefusal ? { code: error.code } : {}),
-      });
+      this.#refused(clientId, 'world_response', requestId, error);
     }
     await this.#pushViews();
+  }
+
+  /** The seat this page holds, or undefined once the request is answered that it holds none. */
+  #seatOf(clientId: string, type: SeatedReply, requestId: string, cannot: string): number | undefined {
+    const seat = this.#attached.get(clientId);
+    if (seat === undefined) {
+      this.#send(clientId, {
+        type,
+        requestId,
+        ok: false,
+        message: `This page holds no seat in this world yet, so it ${cannot}.`,
+      });
+    }
+    return seat;
+  }
+
+  /** A seat's request answered with what refused it, and the refusal's code when the world gave one. */
+  #refused(clientId: string, type: SeatedReply, requestId: string, error: unknown): void {
+    this.#send(clientId, {
+      type,
+      requestId,
+      ok: false,
+      message: messageOf(error),
+      ...(error instanceof WorldRefusal ? { code: error.code } : {}),
+    });
   }
 
   // ── the dev controls ───────────────────────────────────────────────────────

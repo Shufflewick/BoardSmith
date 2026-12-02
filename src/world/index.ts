@@ -200,7 +200,6 @@ export type {
   WorldApplyRequest,
   WorldCreatedPartition,
   WorldDeclaration,
-  WorldDispatchDeclaration,
   WorldGenesis,
   WorldMigrateContext,
   WorldMigratePass,
