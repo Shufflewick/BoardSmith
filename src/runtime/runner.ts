@@ -813,6 +813,9 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return true;
   }
 
+  /** The state version just before the pick op in progress ran `execute()`, set by `executeCollectedAction` for `runPickOp`. */
+  private versionBeforeExecute: number | undefined;
+
   /**
    * Run one op of a seat's pick-by-pick action so that, if it fails, it keeps
    * nothing (#1169): a host saves nothing for a failed op, so the game and the
@@ -820,8 +823,9 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * the head checkpoint, refreshed as the op begins. An op that recorded the
    * action (one whose flow then halted) is not undone, nor is one that changed
    * the game with checkpoints turned off, whose error then says the game may
-   * still hold its changes. The op changed the game only when `execute()`
-   * threw part way (`partiallyApplied`): an `execute()` that refuses cleanly changed nothing,
+   * still hold its changes. The op changed the game when game code ran in it
+   * before `execute()` (the state version moved) or something threw part way
+   * (`partiallyApplied`): an `execute()` that refuses cleanly changed nothing,
    * as `performAction` takes it. `undone` says the game is as before the op;
    * the caller then puts the seat's pending action back as it was.
    * @internal The pick-by-pick state machine's runner half: the session's PendingActionManager is its only caller (#1231).
@@ -841,9 +845,12 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     const recorded = this.actionCount;
     this.captureCheckpoint();
     this.notePicksOpen(seat);
+    const version = this.game._ctx._stateVersion;
+    this.versionBeforeExecute = undefined;
     const result = run();
     if (result.success || this.actionCount !== recorded) return { result, undone: false };
-    if (!result.partiallyApplied) return { result, undone: true };
+    const changed = result.partiallyApplied || (this.versionBeforeExecute ?? this.game._ctx._stateVersion) !== version;
+    if (!changed) return { result, undone: true };
     const restored = this.restoreHeadCheckpoint();
     // As `performAction` says it: undone after a throw, and the changes kept when nothing could be restored.
     const told = restored && !result.partiallyApplied ? result : { ...result, error: this.undoneError(result.error, restored) };
@@ -1098,6 +1105,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     const serializedAction = this.serializeForHistory(action.name, player, pendingState.collectedArgs);
     const refusal = executor.pendingActionRefusal(action, player, pendingState);
     if (refusal !== null) return { success: false, error: refusal, errorCode: ErrorCode.ACTION_EXECUTION_ERROR };
+    this.versionBeforeExecute = this.game._ctx._stateVersion;
     const actionResult = executor.executePendingAction(action, player, pendingState);
 
     if (actionResult.success) {
@@ -1407,7 +1415,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
 
     const executor = this.game.getActionExecutor();
     const result = executor.processSelectionStep(action, player, pendingState, selectionName, value);
-    if (!result.success) return { success: false as const, error: result.error, errorCode: pickFailureCode(result), partiallyApplied: result.partiallyApplied };
+    if (!result.success) return { success: false as const, error: result.error, errorCode: pickFailureCode(result) };
 
     const complete = executor.isPendingActionComplete(action, pendingState);
     if (!complete) this.notePickTaken(pendingState, playerPosition);

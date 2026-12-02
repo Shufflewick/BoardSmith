@@ -50,12 +50,17 @@ class UndoGame extends Game<UndoGame, Player> {
       pair('pairRefused').execute(refuse as () => void),
       pair('pairCrash').execute(() => { move('one'); move('two'); crash(); }),
       pair('askVetoed').validate(() => 'Not with these.').execute(() => {}),
+      // A pick's validate that moves 'one' and then refuses: game code no rule lets write, before execute.
+      Action.create('meddle')
+        .chooseFrom('first', { choices: ['a'] })
+        .chooseFrom('second', { choices: ['b'], validate: () => { move('one'); return 'Not that one.'; } })
+        .execute(() => {}),
       Action.create('tap').execute(() => { this.taps++; }),
       Action.create('smash').execute(() => { move('two'); crash(); }),
     );
     this.setFlow({
       root: simultaneousActionStep({
-        actions: ['gather', 'pairRefused', 'pairCrash', 'askVetoed', 'tap', 'smash'],
+        actions: ['gather', 'pairRefused', 'pairCrash', 'askVetoed', 'tap', 'smash', 'meddle'],
         playerDone: () => false,
       }),
     });
@@ -138,6 +143,19 @@ describe('a failed pick-by-pick op keeps nothing (#1169)', () => {
         expect(held(seat)).toEqual(before);
       });
     }
+  }
+
+  for (const [name, route] of Object.entries(routes)) {
+    it(`undoes what a pick's own game code changed before it refused, and keeps the action open, on the ${name} route`, async () => {
+      const seat = route('meddle');
+      expect((await seat.pick('first', 'a')).success).toBe(true);
+      const before = held(seat);
+
+      expect(await seat.pick('second', 'b')).toMatchObject({ success: false, errorCode: ErrorCode.INVALID_PICK });
+
+      expect(moved(seat.game)).toEqual([]);
+      expect(held(seat)).toEqual(before);
+    });
   }
 
   for (const [name, route] of Object.entries(routes)) {

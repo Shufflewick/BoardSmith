@@ -148,7 +148,7 @@ export class PendingActionManager<G extends Game = Game> {
 
     const taken = this.#runner.takePick(pendingState, playerPosition, selectionName, value);
     if (!taken.success) {
-      return { success: false, error: taken.error, errorCode: taken.errorCode, partiallyApplied: taken.partiallyApplied };
+      return { success: false, error: taken.error, errorCode: taken.errorCode };
     }
 
     if (taken.complete) return this.#completePendingAction(pendingState, playerPosition);
