@@ -106,6 +106,22 @@ describe("a seat's own pending action (#1204)", () => {
     expect(JSON.stringify(flow.pendingAction)).not.toContain('gold');
   });
 
+  it('shows none of the fields a saved pending state carries beyond what a seat is shown (#1878)', async () => {
+    const start = succeeded(await executeOp(definition, options, null, null, { type: 'start' }));
+    const choices = succeeded(await executeOp(definition, options, start.snapshot, null, {
+      type: 'resolveChoices', actionName: 'fish', selectionName: 'card', player: 1, args: {},
+    }));
+    const [blind] = choices.validElements!.map((e) => e.id);
+    const step = succeeded(await executeOp(definition, options, start.snapshot, null, {
+      type: 'selectionStep', player: 1, selectionName: 'card', value: blind, actionName: 'fish', boundaryKey: boundaryKeyOf(start.snapshot),
+    }));
+    // A pending state an older engine saved mid-repeat held the picks themselves.
+    const saved = { ...JSON.parse(JSON.stringify(step.pendingState)), repeating: { selectionName: 'card', accumulated: ['gold'] } };
+    const flow = succeeded(await executeOp(definition, options, step.snapshot, saved, { type: 'debugFlowState', player: 1 }, { debug: true }));
+    expect(flow.pendingAction!.heldPicks).toEqual(['card']);
+    expect(flow.pendingAction).not.toHaveProperty('repeating');
+  });
+
   it('does not say where a pick it hid came from (#1144)', async () => {
     const session = createHeadlessSession(definition, { ...options, playerNames: ['Ann', 'Bob'] });
     await session.start();

@@ -128,14 +128,20 @@ export function deserializePendingState(s: SerializedPendingActionState | Record
  * picks it holds, never their values, which can be a blind pick's real element
  * (#1204), and never `branchesBeforePicks`, which names where this action's
  * callbacks moved elements from (#1144, #655). Both stay in the persisted
- * pending state, which completing the action needs.
+ * pending state, which completing the action needs. Built field by field, so a
+ * field a saved state carries that this engine does not know is never shown (#1878).
  */
 export function pendingActionForSeat(pending: Record<string, unknown>): SeatPendingAction {
-  const { collectedArgs, branchesBeforePicks: _persistedOnly, ...shown } =
-    serializePendingActionState(pending as unknown as PendingActionState);
+  const s = serializePendingActionState(pending as unknown as PendingActionState);
   return {
-    ...shown,
-    heldPicks: Object.keys(collectedArgs),
+    actionName: s.actionName,
+    playerPosition: s.playerPosition,
+    currentSelectionIndex: s.currentSelectionIndex,
+    onSelectFired: s.onSelectFired,
+    conditionHeld: s.conditionHeld,
+    picksOnOffer: s.picksOnOffer,
+    stalePicks: s.stalePicks,
+    heldPicks: Object.keys(s.collectedArgs),
   };
 }
 
