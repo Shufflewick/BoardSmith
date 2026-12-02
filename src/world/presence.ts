@@ -1,16 +1,4 @@
-/**
- * THE DEPARTURE GRACE: ONE DEFAULT AND ONE RANGE, FOR EVERY HOST (#338).
- *
- * `world.presence.departGraceMs` is how long a seat's last socket may be gone
- * before the world is told the seat left. Which hooks run, and what a socket
- * close means, are a host's lifecycle policy; the grace's default and its
- * bounds are not. A laptop that used a different default from the platform ran
- * `onArrive` on every page reload that production treats as a flap, so an
- * author's local run was a poor guide to their published one.
- *
- * Every host reads the grace through {@link presenceDepartGraceMs}:
- * `boardsmith dev`'s `LocalWorldHost`, and ShufflewickPub's presence policy.
- */
+// One default and range for every host, so a laptop does not run onArrive on reloads production treats as a flap (#338).
 import { worldRefusal } from './refusals.js';
 
 /** A minute: long enough that a phone changing networks is nobody's

@@ -1,50 +1,4 @@
-/**
- * A PAID ORDER'S IDENTITY, AND WHAT A HOST DOES WITH A REPEAT OF ONE (#195).
- *
- * ## The problem, in one sentence
- *
- * A player presses "found a colony", the command commits, and the reply is lost
- * on the way back -- a socket dropped, a tab reloaded, a laptop lid closed. The
- * page now cannot tell "it never arrived" from "it arrived and I did not hear",
- * and both of the things it can do are wrong: pressing again founds a second
- * colony, and not pressing again loses one the player already paid for.
- *
- * No amount of care in the game fixes this. The uncertainty is in the
- * TRANSPORT, so the answer is too.
- *
- * ## The answer: the page names the order, the host remembers the answer
- *
- * Every command a player sends carries a `WorldOrder` -- an id the PAGE minted
- * and wrote down durably before the command left, and the instant it did so.
- * The host records a RECEIPT for every order it commits, in the same durable
- * write as the command's own effects, so "the world changed" and "this order
- * changed it" become true together or not at all.
- *
- * A repeat of an order the host has a receipt for is answered FROM THE RECEIPT.
- * The handler does not run, the offer is not re-enumerated and the candidates
- * are not revalidated -- which matters, because the first attempt is exactly
- * what consumed them. A retry of an order that never committed simply runs, and
- * cannot double-spend, because a first attempt that had spent anything would
- * have left a receipt.
- *
- * ## Receipts are bounded, and running out is said out loud
- *
- * A world runs for months; its ledger of answered orders cannot. Receipts are
- * kept for `budgets.receiptRetentionMs` and swept after that, and the host
- * keeps the instant it swept to. An order minted BEFORE that instant with no
- * receipt is the one case nothing can answer: it may have committed and had its
- * receipt swept, or it may never have arrived. So it is refused, by name, with
- * the only honest sentence there is -- rather than being run and risking the
- * second spend this whole mechanism exists to prevent.
- *
- * ## What a GAME does about all this: nothing
- *
- * That is the point. A game does not declare a sequence number as a selection,
- * does not keep its own ledger, and is never asked about retries -- the player
- * is never shown a transport question in the middle of a gameplay one. A
- * handler runs exactly once per order, and the receipt that says so is written
- * with its effects.
- */
+// A repeat of a committed order is answered from its receipt, never rerun, so a lost reply cannot double-spend (#195).
 import { worldRefusal, type WorldRefusal } from "./refusals.js";
 import type { WorldBudgets } from "./budgets.js";
 
@@ -80,8 +34,7 @@ export interface WorldReceipt {
   readonly message?: string;
 }
 
-/** The longest an order id may be. Long enough for a UUID and a prefix, short
- *  enough that a client cannot use the ledger as storage. */
+// Fits a UUID and a prefix, but too short for a client to use the receipt ledger as storage.
 export const MAX_ORDER_ID_LENGTH = 128;
 
 /**
@@ -92,10 +45,7 @@ export const MAX_ORDER_ID_LENGTH = 128;
  * guarantee it was supposed to carry.
  */
 export function assertWorldOrder(order: unknown): asserts order is WorldOrder {
-  // `unknown`, because the caller is a HOST reading a frame off a wire: a
-  // command that arrived with no order at all is the commonest way for one to
-  // be unusable, and a signature that could not be handed it would push that
-  // check out to every host to write again -- differently.
+  // Takes unknown: hosts read this off the wire, and a command with no order is the commonest bad frame.
   const candidate = (typeof order === "object" && order !== null ? order : {}) as Partial<WorldOrder>;
   if (
     typeof candidate.id !== "string" ||
@@ -122,11 +72,8 @@ export function assertWorldOrder(order: unknown): asserts order is WorldOrder {
 
 /** What a host should do with a command that carries an order. */
 export type OrderDecision =
-  /** Run it: this order has never committed. */
   | { readonly kind: "run" }
-  /** Answer from the receipt: it committed already, and must not run again. */
   | { readonly kind: "replay"; readonly receipt: WorldReceipt }
-  /** Refuse: nothing can say whether it committed. */
   | { readonly kind: "unanswerable"; readonly refusal: WorldRefusal };
 
 /**

@@ -1,73 +1,4 @@
-/**
- * Issue #37 item 1: THE SEAM BETWEEN THE PARENT AND THE ENGINE.
- *
- * "`BoardSmithWorldEngine` is implemented and tested but never instantiated by
- * the DO" reads like a missing `new`. It is not, and this file is why.
- *
- * ## The problem, stated once
- *
- * The engine holds a live `Game` -- untrusted game code -- so it must run in
- * the CHILD ISOLATE. Section 3 and `world-session.ts:childIsolate()` both state
- * that boundary as `env: {}`: no network, no bindings, the child is handed
- * nothing. But the engine reads partitions through `WorldPartitionStore.read`,
- * which is asynchronous because the only place partitions exist is the
- * PARENT's `ctx.storage`. A child with no bindings cannot reach it.
- *
- * So the engine can be constructed on neither side as things stood. In the
- * parent, the trust boundary is gone. In the child, `ensureResident` has
- * nothing to ask.
- *
- * ## The answer: DECLARE, then APPLY
- *
- * Two calls, and the child never reaches out:
- *
- *   1. `declare(command, player, supplied, now)` -- the parent hands over whatever
- *      the LAST round asked for, the child adopts it, and the child's engine
- *      then answers which partitions this command still needs. It runs NO GAME
- *      CODE beyond the bundle's own declaration, so a command refused later has
- *      still not touched the world; what it changes is what is LOADED, which is
- *      residency and not state. The acting player is named because the
- *      declaration may name that seat's own partition (#121), and only the
- *      engine's roster can turn one into the other.
- *   2. Repeat 1 until it asks for nothing (#122). A declaration is answered
- *      against what is resident, so a world whose player LOCATION is state can
- *      name its index, read it, and then name the room -- the one thing no
- *      arrangement of arguments could express. `world-declaration.ts` carries
- *      the reasoning and the ceiling; a first round that asks for nothing is
- *      not asked again, so the steady state costs exactly what it did before.
- *   3. `apply(...)` -- everything the command declared is already resident, so
- *      the command runs against a world the parent finished assembling.
- *
- * `env: {}` is untouched. The child is still handed nothing; it is TOLD things,
- * which is a different relationship and the one the boundary was drawn for.
- *
- * ## Why not the two alternatives
- *
- * PUSH-ON-MISS -- one call, and a miss comes back as a refusal naming what was
- * missing. It discovers the miss part-way through the command rather than
- * before it, so the command re-runs from the start; that is only safe because
- * a faulted command has committed nothing, which is a property no type
- * enforces. Exception-driven control flow for a case that is not exceptional.
- *
- * AN RPC STUB IN THE CHILD'S `env` -- one call, no round trips, and `env` stops
- * being `{}`. Narrowing it to one read-only capability is arguable, but it is a
- * change to a stated trust boundary and would make `childIsolate()`'s "the
- * child is handed nothing" false.
- *
- * ## What the extra round trips actually cost
- *
- * Once per partition per Durable Object lifetime, not once per command: the
- * engine keeps a partition resident after adopting it, so `declare` answers an
- * empty list for every later command that names it, and the parent reads
- * nothing. #122's SECOND round is bounded the same way and by the same fact --
- * a declaration whose first round asks for nothing is not asked again, because
- * nothing became resident and nothing could have changed its answer -- so a
- * warm world pays one `declare` and one `apply`, exactly as it did before, and
- * a cold one pays one more round trip per level of the chain it declares.
- * The Stage 0 measurement (#36) says the parent has the headroom -- the object
- * billed 12-18% of wall clock while holding 551 sockets, and a loaded child
- * isolate did not raise it.
- */
+// Declare then apply: the child isolate has no bindings, so it is told what to adopt and never reads storage itself.
 import type {
   WorldWalkAnswers,
   StoredPartition,
@@ -125,15 +56,12 @@ export interface WorldCreatedPartition extends WorldAllocation {
   readonly partition: StoredPartition;
 }
 
-/** The serialized bytes for exactly these names, as a null-prototype record. */
 function bytesFor(names: readonly string[], written: Record<string, string>): Record<string, string> {
   const partitions: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const name of names) partitions[name] = written[name] as string;
   return partitions;
 }
 
-/** The roots a migration ADDED, as the host stores them: a parent and a parsed
- *  subtree, taken from the same serialization pass as everything else. */
 function createdFrom(
   created: Record<string, { parentId: number }>,
   written: Record<string, string>,
@@ -151,20 +79,7 @@ function createdFrom(
   return records;
 }
 
-/**
- * THE DIGEST'S BYTES, HELD TO A CEILING (ShufflewickPub #449, BoardSmith #255).
- *
- * ONE measurement, for every digest that crosses this boundary in either
- * direction: the bytes a pass just folded and is about to hand back, and the
- * bytes a host carried into a cold paged transform. A digest carried in used to
- * be taken on trust, so a resumed page could run its hooks against a fold no
- * ceiling had ever held (#255) -- and two measurements, one per direction, is
- * how those ceilings drift apart again.
- *
- * Refused past whichever ceiling is lower -- the author's `survey.maxBytes` or
- * the host's own -- and the refusal names the size, the bound and whose it was,
- * so nobody tunes the number that was not the one hit.
- */
+// One measurement for digests in both directions, so the ceilings cannot drift; the refusal names whose bound was hit (#255).
 function assertDigestBytes(json: string, authorBound: number, hostBound: number | undefined): void {
   const size = new TextEncoder().encode(json).length;
   const hostIsLower = hostBound !== undefined && hostBound < authorBound;
@@ -187,12 +102,7 @@ function assertDigestBytes(json: string, authorBound: number, hostBound: number 
   }
 }
 
-/**
- * A DIGEST ON ITS WAY OUT: serialized, then measured (#449).
- *
- * Measured AFTER the pass rather than estimated before it, because the only
- * honest size of a digest is the bytes the host is about to persist.
- */
+// Measured after serializing: the only honest size is the bytes the host will persist.
 function serializedDigest(
   digest: unknown,
   authorBound: number,
@@ -212,7 +122,6 @@ function serializedDigest(
   return json;
 }
 
-/** A transform pass with no digest behind it (#449). */
 function digestMissing(): WorldRefusal {
   return migrationUnavailable(
     "This migration declares `survey`, and this `transform` pass was handed no digest. Every " +
@@ -222,14 +131,6 @@ function digestMissing(): WorldRefusal {
   );
 }
 
-/**
- * THE ROOTS THIS VERSION ADDS, on the one call that adds them (#218, #402).
- *
- * A paged host says which call creates; a whole-world migration is always that
- * call. Their bytes are taken with everything else afterwards -- what this
- * establishes is the NAMES, their parents, and that none collides with a root
- * the world already holds.
- */
 function createdRoots(
   engine: WorldEngine,
   hooks: WorldMigrationHooks,
@@ -244,19 +145,7 @@ function createdRoots(
   );
 }
 
-/**
- * WHAT EACH SOURCE ROOT ON THIS PAGE SPLITS INTO (#246).
- *
- * Per root, while that root's own bytes are resident, and BEFORE `partition`:
- * the payload a new root carries is the STORED payload, and a split that ran
- * after the in-place transform would be handed whatever that transform had
- * already rewritten away.
- *
- * `existing` grows as the page goes, so two source roots on one page cannot
- * collide with each other any more than either can collide with a name the
- * world already holds -- and a host re-sending a page it already committed is
- * refused by the very same check.
- */
+// Split before partition, so a new root gets the stored payload, not one the in-place transform rewrote (#246).
 function deriveRoots(
   engine: WorldEngine,
   hooks: WorldMigrationHooks,
@@ -292,9 +181,6 @@ function deriveRoots(
   return derived;
 }
 
-/** The roots a page derived and the roots the version adds, as one set of new
- *  roots for the host's single write -- null-prototype for the reason
- *  `createMigratedPartitions` is. */
 function mergedRoots(
   derived: Record<string, StoredPartition>,
   created: Record<string, StoredPartition>,
@@ -308,15 +194,7 @@ function mergedRoots(
   return all;
 }
 
-/**
- * WHICH ORIGINALS THIS PAGE'S ROOTS DECLARED, BY ROOT (#275).
- *
- * The one place a `join.sources` answer is normalized, so the names a host is
- * told to load and the names a hook is then allowed to read are the SAME list.
- * Asked with the root's name and the completed digest and nothing else: a host
- * runs this to decide which bytes to read, so a declaration that needed the
- * root's own contents could only be answered after the load it is planning.
- */
+// One normalization of join.sources, so what the host loads and what a hook may read are the same list (#275).
 function declaredPerRoot(
   join: WorldMigrationJoin<unknown>,
   page: readonly string[],
@@ -329,23 +207,13 @@ function declaredPerRoot(
   return declared;
 }
 
-/** The union of what a page declared, sorted -- one row per name, however many
- *  of the page's roots named it (#275). */
 function sourceUnion(declared: ReadonlyMap<string, readonly string[]>): readonly string[] {
   const union = new Set<string>();
   for (const names of declared.values()) for (const name of names) union.add(name);
   return [...union].sort();
 }
 
-/**
- * WHAT THE HOST SENT IS EXACTLY WHAT THIS PAGE DECLARED, checked before a
- * single hook runs (#275).
- *
- * Both directions, and neither is pedantry. A MISSING original is a hook that
- * would read bytes nobody loaded. An EXTRA one is the two sides disagreeing
- * about what this page is -- which, on a resumed migration, is the difference
- * between re-running a page and running a different one.
- */
+// Both directions: a missing original is an unloaded read; an extra one means host and runner disagree on the page.
 function assertSourceBytes(
   supplied: Readonly<Record<string, StoredPartition>> | undefined,
   wanted: readonly string[],
@@ -374,11 +242,6 @@ function assertSourceBytes(
   );
 }
 
-/**
- * THE ORIGINALS A CALL'S JOIN READS. A page carries them as `sources`; a
- * whole-world call already holds every one it could declare among its own
- * roots, so they are taken from there (#787). Either way they are checked.
- */
 function joinSources(
   declared: ReadonlyMap<string, readonly string[]> | undefined,
   sent: Readonly<Record<string, StoredPartition>> | undefined,
@@ -398,15 +261,7 @@ function joinSources(
   return Object.fromEntries(wanted.map((name) => [name, whole[name]!]));
 }
 
-/**
- * ONE ROOT'S READER, HELD TO ONE ROOT'S DECLARATION (#275).
- *
- * The page's originals are hydrated once and shared, and what differs per root
- * is what that root may SEE: a read outside its own `join.sources` answer is
- * refused rather than served, because the declaration is what the host loaded
- * this page against and a hook that could read past it would make the page a
- * host sends depend on what the hooks happen to do.
- */
+// A read outside the root's declared sources is refused, or the page a host sends would depend on what hooks do.
 function sourceReader(
   read: (name: string) => GameElement,
   root: string,
@@ -427,7 +282,6 @@ function sourceReader(
   };
 }
 
-/** A migration with no `join`, reached for an original anyway (#275). */
 function joinUndeclared(name: string, root: string): WorldRefusal {
   return migrationUnavailable(
     `This world's migration read the original of "${name}" while transforming "${root}", and it ` +
@@ -438,12 +292,7 @@ function joinUndeclared(name: string, root: string): WorldRefusal {
   );
 }
 
-/**
- * THE WHOLE WORLD, ONCE (ShufflewickPub #379), with nothing serialized yet.
- *
- * The unbounded road, untouched by #449: it needs every root resident, which is
- * why a host that must page is refused before it reaches here.
- */
+// Needs every root resident, so a host that must page is refused before here.
 function finalizeAcross(
   engine: WorldEngine,
   hooks: WorldMigrationHooks,
@@ -457,12 +306,6 @@ function finalizeAcross(
   });
 }
 
-/**
- * FOLD THIS PAGE INTO THE DIGEST (ShufflewickPub #449).
- *
- * Read-only, one root at a time, continuing from whatever the host carried
- * back in -- so however many calls a world takes, the fold is the same fold.
- */
 function foldPage(
   engine: WorldEngine,
   survey: WorldMigrationSurvey<unknown>,
@@ -476,13 +319,6 @@ function foldPage(
   return digest;
 }
 
-/**
- * A SURVEY PASS, WHOLE: fold, measure, answer, write nothing (#449).
- *
- * The measurement is here rather than at the ceiling's own declaration because
- * these are the bytes the HOST is about to persist, and an estimate taken
- * anywhere else would be a different number.
- */
 function surveyPass(
   engine: WorldEngine,
   survey: WorldMigrationSurvey<unknown>,
@@ -501,20 +337,7 @@ function surveyPass(
   };
 }
 
-/**
- * THE COMPLETED DIGEST A TRANSFORM WRITES AGAINST (#449).
- *
- * A PAGED migration carries it in, because its fold finished on an earlier
- * call; an UNPAGED one was handed the whole world, so its fold is this call and
- * it meets the same ceiling before a single root is transformed.
- *
- * EITHER WAY IT IS MEASURED FIRST (BoardSmith #255). A digest that arrives as
- * bytes is still a digest this migration has to fit inside, and the wake that
- * receives it is the wake whose host ceiling binds -- a host may hand back a
- * lower one than the fold was measured against. So the carried bytes meet both
- * ceilings before `derive`, `partition` or `create` sees them, rather than
- * being trusted for having been measured on some earlier call.
- */
+// A carried digest is measured again: this wake's host ceiling may be lower than the one it was folded against (#255).
 function completedDigest(
   engine: WorldEngine,
   survey: WorldMigrationSurvey<unknown>,
@@ -532,14 +355,7 @@ function completedDigest(
   return JSON.parse(ctx.digest) as unknown;
 }
 
-/**
- * WHETHER THIS CALL NAMED THE PASS IT IS (#449), decided before anything runs.
- *
- * Every one of these is a host driving a migration the wrong way, and each is
- * refused rather than guessed at: guessing means transforming against a world
- * the fold has not finished reading, which is the ordering this whole design
- * exists to remove.
- */
+// Refused, not guessed: guessing would transform against a fold that has not finished.
 function assertPassNaming(
   hooks: WorldMigrationHooks,
   paged: boolean,
@@ -574,14 +390,6 @@ function assertPassNaming(
   assertSurveyPassNaming(paged, ctx);
 }
 
-/**
- * WHAT A BOUNDED MIGRATION'S OWN CALLS MUST SAY (#449), once its `survey` has
- * made the two passes real.
- *
- * A paged call names which pass it is, and a `survey` pass writes nothing at
- * all -- so it neither creates this version's roots nor carries the originals a
- * transform page joins against.
- */
 function assertSurveyPassNaming(paged: boolean, ctx: WorldMigrateContext): void {
   if (paged && ctx.pass === undefined) {
     throw migrationUnavailable(
@@ -790,11 +598,6 @@ export interface WorldMigrated extends WorldAllocation {
   readonly digest?: string;
 }
 
-/**
- * HOW A NEW WORLD'S FIRST PARTITIONS ARE BUILT: the bundle's `genesis`, or one
- * of its named `fixtures` (#1825). Supplied by `createWorld` for the reason the
- * migration hooks are: only it holds both the game and the declaration.
- */
 interface WorldRootBuilders {
   genesis(): Record<string, StoredPartition>;
   fixture(name: string): Record<string, StoredPartition>;
@@ -807,13 +610,7 @@ const NO_ROOTS: WorldRootBuilders = {
   },
 };
 
-/**
- * The bundle's own migration hooks, handed to the runner (#379).
- *
- * Supplied the way `WorldRootBuilders` is, and for the same reason: the runner is
- * handed the ENGINE rather than the game, and only `createWorld` holds both the
- * game and the bundle's declaration.
- */
+// Handed in because the runner holds the engine, and only createWorld holds both the game and the declaration.
 export type WorldMigrationHooks = Readonly<
   Pick<WorldMigration, "partition" | "derive" | "create" | "finalize" | "survey" | "join">
 >;
@@ -902,9 +699,7 @@ export interface WorldViews {
   readonly refused: Record<string, WorldViewRefusal>;
 }
 
-/** One player's failure, classified for the wire. `world-runner-entry.ts`'s
- *  catch writes the identical pair for a whole call, and the parent reads both
- *  the same way. */
+// world-runner-entry.ts's catch writes the same pair for a whole call, and the parent reads both alike.
 function viewRefusalOf(error: unknown): WorldViewRefusal {
   if (error instanceof WorldRefusal) return { code: error.code, message: error.message };
   if (error instanceof PlayerFacingError) return { message: error.message };
@@ -912,11 +707,7 @@ function viewRefusalOf(error: unknown): WorldViewRefusal {
   return { message: withDevDetail("This view could not be shown because of an error in the game's rules.", error) };
 }
 
-/**
- * Every failed seat of one call, classified, with the first bug logged ONCE and
- * a count: an audience of hundreds sharing one broken view is one defect, not
- * hundreds of stack traces per broadcast (#793).
- */
+// The first bug is logged once with a count: hundreds of seats sharing one broken view is one defect (#793).
 function viewRefusalsOf(failures: ReadonlyArray<readonly [string, unknown]>): Record<string, WorldViewRefusal> {
   const refused: Record<string, WorldViewRefusal> = {};
   const bugs = failures.filter(([, error]) => !(error instanceof WorldRefusal || error instanceof PlayerFacingError));
@@ -927,11 +718,7 @@ function viewRefusalsOf(failures: ReadonlyArray<readonly [string, unknown]>): Re
   return refused;
 }
 
-/**
- * One player's view for this round of a look, refused if it names fewer than
- * the round before (#936): #717 judges who hears an event by "more as more is
- * loaded, never fewer", so a drop is refused for the rest of the look.
- */
+// A view naming fewer partitions than last round is refused: event audiences assume more as more loads (#936, #717).
 function viewRound(
   engine: WorldEngine,
   player: string,
@@ -951,7 +738,6 @@ function viewRound(
   return named;
 }
 
-/** A view that stopped naming partitions once `loaded` arrived (#936). */
 function viewDroppedPartition(dropped: readonly string[], loaded: readonly string[]): WorldRefusal {
   const quote = (names: readonly string[]) => {
     const quoted = names.map((name) => `"${name}"`);
@@ -1000,10 +786,7 @@ export interface InlinedPartitionStore extends WorldPartitionSource {
 
 export function createInlinedPartitionStore(): InlinedPartitionStore {
   const pending = new Map<string, StoredPartition>();
-  // Everything handed to the engine so far. The engine holds the live subtree
-  // from then on, so the bytes are dropped -- keeping them would mean the
-  // child carried a second copy of every resident partition for the lifetime
-  // of the world.
+  // Bytes are dropped once adopted, or the child would hold a second copy of every resident partition.
   const adopted = new Set<string>();
 
   return {
@@ -1029,30 +812,12 @@ export function createInlinedPartitionStore(): InlinedPartitionStore {
   };
 }
 
-/**
- * THE PARTITIONS THE ENGINE HOLDS AS LIVE SUBTREES (#217).
- *
- * The other half of "this child already has it", and the half `declare` used
- * to miss. The inlined store holds bytes the parent sent; the ENGINE holds the
- * tree, and a partition the bundle's `genesis` BUILT was never in the store at
- * all -- `registerResident` put it straight into the engine. So a store-only
- * subtraction reported every genesis partition as needed on the first command
- * that named it, in the very instance that had just created it: one wasted
- * storage read and transfer per room, and a second serialized copy pinned in
- * isolate memory until an eviction forgot it.
- */
+// Genesis-built partitions live only in the engine, never the store, so declare must subtract these too (#217).
 function residentNames(engine: WorldEngine): Set<string> {
   return new Set(engine.residency().map((partition) => partition.name));
 }
 
-/**
- * Take what the parent sent, DROPPING what the engine already holds (#217).
- *
- * Bytes for a resident partition have nothing to be adopted into --
- * `ensureResident` returns early -- so keeping them would leave a second copy
- * of a live subtree sitting in the store's pending map for the life of the
- * world, which is exactly what `InlinedPartitionStore` says it does not do.
- */
+// Bytes for a resident partition are dropped: ensureResident ignores them, and kept they pin a second copy (#217).
 async function adopt(
   engine: WorldEngine,
   store: InlinedPartitionStore,
@@ -1070,11 +835,7 @@ async function adopt(
   await engine.hydrate(Object.keys(fresh));
 }
 
-/**
- * Adopt what the parent sent, then answer which names it must still SEND:
- * neither in the store nor resident in the engine (#217). Every declare path
- * subtracts with this one predicate, so they cannot disagree on "already here".
- */
+// Every declare path subtracts with this one predicate, so they agree on what is already here.
 async function adoptThenMissing(
   engine: WorldEngine,
   store: InlinedPartitionStore,
@@ -1085,44 +846,16 @@ async function adoptThenMissing(
   return (name) => !store.holds(name) && !resident.has(name);
 }
 
-/**
- * The child's half: an engine and its command table, behind the
- * `WorldRunnerHandle` every caller holds.
- *
- * A factory over an object literal rather than a class, because there is no
- * state here beyond what is closed over and nothing to subclass -- and because
- * a `WorldRunnerHandle` is what every caller actually holds. Its methods are
- * the whole of the child's surface.
- *
- * Deliberately NOT a `WorldEngine`. It is the same operations with the
- * partitions made explicit, and collapsing the two would hide exactly the
- * thing this file exists to make visible: that a command's partitions are
- * decided before it runs and supplied from outside.
- */
+// Deliberately not a WorldEngine: a command's partitions are decided before it runs and supplied from outside.
 export function createWorldRunner(
   engine: WorldEngine,
   store: InlinedPartitionStore,
   roots: WorldRootBuilders = NO_ROOTS,
   migrationHooks: WorldMigrationHooks = {},
 ): WorldRunnerHandle {
-  /** What each player's view named on the last round of the look in
-   *  progress, or the refusal its view earned on an earlier round (#936). */
   const viewRounds = new Map<string, readonly string[] | WorldRefusal>();
   return stopsOnStaleStamp({
-    /**
-     * Which partitions the parent must send for this command.
-     *
-     * Answered from the bundle's own declaration, WITHOUT running anything --
-     * that is what `partitions(args, seat)` is for, and it is why the contract
-     * requires it to be answerable with no world loaded. An unknown command,
-     * and a player reaching for the clock's own (#120), are refused here rather
-     * than after a storage read, so neither costs anything.
-     *
-     * THE ACTING PLAYER IS NAMED (#121), because the declaration is now allowed
-     * to see the acting seat -- and the ENGINE is what turns a player into one,
-     * since the roster is the engine's. This used to read the command table
-     * directly, which is exactly why a command could not name "my own holding".
-     */
+    // Answered from the declaration without running game code; unknown commands and clock reaches refuse before any read (#120).
     async declare(
       command: WorldCommand,
       player: string | null,
@@ -1130,17 +863,12 @@ export function createWorldRunner(
       when: WorldDispatchWhen,
       answered: WorldWalkAnswers,
     ): Promise<WorldDispatchNeeds> {
-      // WHAT THE LAST ROUND ASKED FOR, MADE RESIDENT (#122). Adopted rather
-      // than merely held, because a declaration reads through the ENGINE's live
-      // tree and bytes sitting in the store answer nothing.
+      // Adopted, not just held: a declaration reads the engine's live tree, and stored bytes answer nothing (#122).
       const missing = await adoptThenMissing(engine, store, supplied);
       const needs = engine.commandNeeds(player, command, when, answered);
       return {
         partitions: needs.partitions.filter(missing),
-        // NOT SUBTRACTED HERE, because there is nothing on this side to
-        // subtract against (ShufflewickPub #423): a watermark never becomes
-        // resident, so the engine's own ordered match against what the host has
-        // already answered is the whole of the bookkeeping.
+        // Not subtracted: a watermark never becomes resident, so the engine's match against host answers is the bookkeeping (#423).
         seats: needs.seats,
         // Nor a notice box, for the same reason (ShufflewickPub #521).
         noticeBoxes: needs.noticeBoxes,
@@ -1149,10 +877,7 @@ export function createWorldRunner(
 
     async genesis(): Promise<WorldGenesis> {
       const partitions = roots.genesis();
-      // THE STAMP RIDES WITH THE BYTES (#377). Genesis minted every id this
-      // world has, so the counter it leaves behind is the world's durable
-      // allocation -- and a host that wrote the partitions without it would
-      // have no way to mint safely on any later wake.
+      // The id counter rides with the bytes, or a later wake could not mint safely (#377).
       return { partitions, nextElementId: engine.nextElementId() };
     },
 
@@ -1162,17 +887,13 @@ export function createWorldRunner(
     },
 
     async serialize(dirty: readonly string[]): Promise<WorldSerialized> {
-      // THE STAMP RIDES WITH THE BYTES (#224), exactly as it does for genesis:
-      // the command that dirtied these roots may also have minted into them.
+      // The command that dirtied these roots may have minted into them, so the counter rides along (#224).
       const partitions = await engine.serializePartitions(dirty);
       return { partitions, nextElementId: engine.nextElementId() };
     },
 
     migrationShape(): WorldMigrationShape {
       if (migrationHooks.finalize !== undefined) return { kind: "whole-world" };
-      // THE JOIN RIDES EITHER PAGEABLE SHAPE (#275). It says what a transform
-      // page must CARRY, not how many passes there are, so a host reads it
-      // beside the pass structure rather than instead of it.
       const joins =
         migrationHooks.join === undefined
           ? {}
@@ -1188,18 +909,7 @@ export function createWorldRunner(
       return { kind: "independent", ...joins };
     },
 
-    /**
-     * WHICH ORIGINALS THIS TRANSFORM PAGE NEEDS (#275).
-     *
-     * Asked before the page's own bytes are read, because that is the point:
-     * the declaration is a function of each root's NAME and the completed
-     * digest, so a host can plan a page's whole cost -- the roots it transforms
-     * and the originals they join against -- before it loads any of it.
-     *
-     * Pure: it runs the bundle's `join.sources` and nothing else, adopts
-     * nothing and writes nothing, so a host that asks twice is told the same
-     * thing twice. That is what makes a cold resume send the same page.
-     */
+    // Pure and run before any bytes load, so a host can plan a page's cost and a cold resume sends the same page (#275).
     migrationSources(
       page: readonly string[],
       ctx: WorldMigrationSourcesContext,
@@ -1215,60 +925,27 @@ export function createWorldRunner(
       stored: Readonly<Record<string, StoredPartition>>,
       ctx: WorldMigrateContext,
     ): Promise<WorldMigrated> {
-      // WHAT THE WORLD HOLDS vs WHAT THIS CALL WAS HANDED (ShufflewickPub
-      // #402). They are the same thing for a whole-world migration and they
-      // are not for a PAGE: a host migrating a world too large for one call
-      // sends a slice of the bytes and the whole name list, because `create`
-      // has to know every name that is taken and a refusal has to name the
-      // world rather than the page.
-      // WHICH PASS OF A BOUNDED MIGRATION THIS IS (ShufflewickPub #449). A
-      // paged survey migration is TWO passes and the host says which; an
-      // unpaged one is handed the whole world, so the fold and the transform
-      // are this one call and there is no pass to name.
+      // A page gets a slice of the bytes but every name, so create knows what is taken; a paged survey names its pass (#402, #449).
       const paged = ctx.allNames !== undefined;
       assertPassNaming(migrationHooks, paged, ctx);
       const survey = migrationHooks.survey;
       const existing = [...(ctx.allNames ?? Object.keys(stored))].sort();
       const page = Object.keys(stored).sort();
 
-      // EVERY ROOT RESIDENT BEFORE ANY CALLBACK RUNS (ShufflewickPub #379).
-      // The host used to hydrate, transform and serialize each root as it
-      // reached it, so a hook could only ever see the one it was handed and
-      // anything derived across roots was a bet on key order.
+      // Every root resident before any hook, so cross-root derivation does not depend on key order (#379).
       await adopt(engine, store, stored);
 
-      // (0) THE FOLD, WHICH RUNS BEFORE ANY ROOT IS WRITTEN (#449). A survey
-      // pass folds this page in, answers the digest as bytes and writes
-      // nothing, so the host can carry it to the next page and let this one go;
-      // by the time anything transforms, the fold has seen every root and no
-      // iteration order can change the answer.
+      // The fold covers every root before anything transforms, so iteration order cannot change it (#449).
       if (survey !== undefined && ctx.pass === "survey") {
         return surveyPass(engine, survey, page, ctx);
       }
       const digest =
         survey === undefined ? undefined : completedDigest(engine, survey, page, ctx, paged);
 
-      // WHAT EVERY HOOK IS TOLD, BUILT RATHER THAN SPREAD. `ctx` carries the
-      // host's paging bookkeeping and a SERIALIZED digest; a hook is told the
-      // version gap and the digest as the author's own value, and nothing else.
+      // Built, not spread: hooks see the version gap and the author's digest, never the host's paging bookkeeping.
       const hookCtx = { from: ctx.from, to: ctx.to, digest };
 
-      // (1) PER ROOT, and only the ones this call was handed. `finalize` below
-      // reads the results rather than the bytes.
-      //
-      // THE SPLIT FIRST (#246), ON THE ROOT EXACTLY AS STORED. A source root
-      // that fans out into new durable roots can only do it here: the payload
-      // those roots carry is readable only while this root is resident, and
-      // `create` below runs once, on the last page, with every earlier root
-      // already serialized and let go of. Its answers join `created`, so the
-      // page and the roots it derived land in ONE host transaction.
-      //
-      // AND THE ORIGINALS THOSE HOOKS JOIN AGAINST (#275), resident for exactly
-      // as long as the hooks are. A digest is a fold and an exact join is a
-      // corpus, so the records one root rebuilds itself from travel as bytes
-      // beside the page rather than inside the digest -- declared per root
-      // before the host loaded anything, checked against what it sent before
-      // anything runs, and read through a second game that dies with this call.
+      // Split first, on the root as stored: its payload is readable only while resident, and create runs once at the end (#246).
       const join = migrationHooks.join;
       const declared = join === undefined ? undefined : declaredPerRoot(join, page, digest);
       const supplied = joinSources(declared, ctx.sources, paged ? undefined : stored);
@@ -1291,41 +968,23 @@ export function createWorldRunner(
       });
       const taken = [...existing, ...Object.keys(derived)];
 
-      // (2) THE ROOTS THIS VERSION ADDS (#218). Their bytes are re-taken in (4);
-      // what this step establishes is the NAMES, their parents, and that none
-      // of them collides with a root the world already holds -- including the
-      // ones this page just derived.
-      // RUN ONCE PER MIGRATION, NOT ONCE PER PAGE. A paged host says which call
-      // is the one that creates; a whole-world migration is always that call.
+      // Created once per migration, on the call the host names; collisions include roots this page just derived (#218).
       const created = mergedRoots(
         derived,
         createdRoots(engine, migrationHooks, paged, ctx, { ...hookCtx, existing: taken.sort() }),
       );
       const names = [...existing, ...Object.keys(created)].sort();
 
-      // (3) THE WHOLE WORLD, ONCE (#379). Old roots transformed, new roots
-      // built, nothing serialized -- the one phase that can derive an existing
-      // root's value from another root, in either direction.
       finalizeAcross(engine, migrationHooks, names, ctx);
 
-      // (4) AND ONLY THEN, BYTES. Taken after every callback, so a finalize
-      // that wrote to a root step (1) or (2) had already serialized is not a
-      // write the transaction loses.
+      // Bytes are taken after every callback, so a finalize write to an already handled root is not lost.
       const written = await engine.serializePartitions(
         paged ? [...page, ...Object.keys(created)] : names,
       );
       const partitions = bytesFor(page, written);
       const createdRecords = createdFrom(created, written);
 
-      // (5) AND THE ENGINE STOPS CALLING THEM CHANGED (ShufflewickPub #407).
-      // A migration is the one write that does not run through a dispatch, so
-      // nothing takes the touch-marks it leaves: the engine went on believing
-      // these roots differed from storage, `evictSubtree` kept a mark for each
-      // one, and the world's next command found a mark it could not name and
-      // refused -- for good. That is what made "migrate a page, then let go of
-      // it" impossible, and letting go of the page is the whole saving paging
-      // exists for. Said over exactly the names just serialized, and after
-      // them, because these bytes go into the host's transaction as one.
+      // A migration bypasses dispatch, so its touch-marks are cleared here; stale marks made the next command refuse forever (#407).
       engine.migrateBaseline(Object.keys(written));
 
       return {
@@ -1335,11 +994,6 @@ export function createWorldRunner(
       };
     },
 
-    /**
-     * ONE PICK, RE-ASKED (ShufflewickPub #378), on the same declare-then-read
-     * split every other read path has: the parent supplies what the LAST round
-     * asked for, and this answers what is still missing.
-     */
     async declarePick(
       player: string,
       action: string,
@@ -1362,11 +1016,6 @@ export function createWorldRunner(
       return engine.resolvePick(player, action, selection, args, stamp);
     },
 
-    /**
-     * WHAT A DRAFT WOULD COST (#248), on the same declare-then-read split every
-     * other read path has: the parent supplies what the last round asked for,
-     * and this answers what is still missing.
-     */
     async declareQuote(
       player: string,
       action: string,
@@ -1401,45 +1050,19 @@ export function createWorldRunner(
       return engine.residency();
     },
 
-    /**
-     * Which partitions these players' views are about (#95).
-     *
-     * The read path's `declare`, and the same subtraction: what the parent must
-     * SEND, not everything the views name -- so a second look at a world that
-     * is already resident reads no storage at all.
-     *
-     * MANY PLAYERS, ONE ANSWER (#114). A notice reaches an event's whole
-     * audience and every client answers with a view request, so the parent
-     * batches them; a per-player call would put the O(watchers) round trips
-     * back a layer down from where they were removed.
-     */
+    // Batched for the whole audience: a call per player would bring back O(watchers) round trips (#114).
     async declareViews(
       players: readonly string[],
       supplied: Readonly<Record<string, StoredPartition>>,
     ): Promise<WorldViewNeeds> {
-      // The read path's half of #122's second round, and the same adoption: a
-      // `view` that is about the room a player is standing in cannot know which
-      // room that is until the index it named is in the tree.
       const missing = await adoptThenMissing(engine, store, supplied);
       const needs = new Set<string>();
       const failures: Array<readonly [string, unknown]> = [];
       const loaded = Object.keys(supplied);
-      // A look's first round is the only one handed nothing, so it starts the
-      // comparison afresh, even after a look cut short: between looks a command
-      // may move the player. Looks are serialised by the world lock.
+      // Only a look's first round is handed nothing, so it resets the comparison; the world lock serialises looks.
       if (loaded.length === 0) viewRounds.clear();
       for (const player of players) {
-        // PER PLAYER, INSIDE ONE CALL (#310). `viewPartitions` runs the
-        // bundle's own `world.view` for that seat and reads the seat off the
-        // roster, so it throws for a seat the game cannot describe and for a
-        // player the engine does not hold. Recorded and skipped, because the
-        // union of everybody ELSE's declaration is still exactly right and the
-        // parent still loads it in one round trip.
-        //
-        // The refusals are the LAST round's, and that is what the parent keeps:
-        // a declaration is asked again once what it named is resident, so a
-        // seat that threw reaching for an absent partition may well succeed on
-        // the round after the one that loaded it.
+        // A seat that throws is recorded and skipped; it may succeed on a later round once its partition loads (#310).
         try {
           const named = viewRound(engine, player, viewRounds, loaded);
           for (const name of named.filter(missing)) needs.add(name);
@@ -1451,24 +1074,9 @@ export function createWorldRunner(
     },
 
     async viewsFor(players: readonly string[]): Promise<WorldViews> {
-      // NOTHING TO SUPPLY. Everything these views are about was adopted while
-      // the declaration was settling (#122), so this projects and never fetches.
       const of: WorldViews["of"] = {};
       const failures: Array<readonly [string, unknown]> = [];
-      // THE WHOLE AUDIENCE IN ONE ASK (ShufflewickPub #408). This used to loop
-      // over `viewFor`, which meant the engine serialized the resident tree in
-      // full once per watcher and then redacted each copy for one seat -- and
-      // only the redaction was ever about the seat. Handing the audience down
-      // whole lets the engine spend the shared pass once; it still projects,
-      // prunes and refuses per seat, so no view changes.
-      //
-      // ONE SEAT'S PROJECTION IS STILL ONE SEAT'S FATE (#310). A view can throw
-      // for one player while every other view in the batch is perfectly
-      // computable -- the observed case being a view that reaches a
-      // deliberately absent partition after a wake. The engine hands back what
-      // that seat threw, and TRANSLATING IT IS THIS LAYER'S JOB: the engine
-      // speaks to no platform, so a refusal minted down there would be minted
-      // twice.
+      // One shared serialization for the audience, redacted per seat; translating a seat's failure is this layer's job (#408, #310).
       const audience = await engine.viewsFor(players);
       for (const seat of audience.seats) {
         if (seat.refused) failures.push([seat.player, seat.failure]);
@@ -1482,9 +1090,6 @@ export function createWorldRunner(
       supplied: Readonly<Record<string, StoredPartition>>,
       now: number,
     ): Promise<WorldDeclaration> {
-      // The offer path's half of the same adoption the write path makes: a
-      // declaration reads through the ENGINE's live tree, and bytes sitting in
-      // the store answer nothing.
       const missing = await adoptThenMissing(engine, store, supplied);
       return { needs: engine.offerPartitions(player, now).filter(missing) };
     },
@@ -1494,22 +1099,12 @@ export function createWorldRunner(
     },
 
     evict(names: readonly string[]): void {
-      // BOTH HALVES ARE THE ENGINE'S NOW. It releases the live subtree and
-      // tells its own `WorldPartitionSource` to stop claiming the name, because
-      // eviction is no longer the only caller: #68's rollback drops a partition
-      // too, and a paired operation with two callers is how the pairing comes
-      // apart. Without the second half `declare` subtracts the partition from
-      // what the parent must send, so the next command that needs it finds
-      // nothing anywhere.
+      // The engine both releases the subtree and stops claiming the name, since rollback evicts too (#68).
       engine.evict(names);
     },
 
-    /** Run the command, against a world `declare` already finished assembling. */
     async apply({ player, command, timing, arrivedAt, ...stamp }: WorldApplyRequest): Promise<WorldCommandResult> {
-      // `timing` decides which road, and it also decides the clock: a
-      // scheduled event's `now` is its own `due`, which `onEvent` takes from
-      // the timing it is already given. `arrivedAt` is the PLAYER command's
-      // clock, stamped by the parent (#57).
+      // A scheduled event's now is its own due; arrivedAt is the parent's stamp for a player command (#57).
       return timing === null
         ? engine.applyCommand(player as string, command, { ...stamp, now: arrivedAt })
         : engine.onEvent(command, timing, stamp);
@@ -1517,23 +1112,7 @@ export function createWorldRunner(
   });
 }
 
-/**
- * A RUNNER THAT HAS PROVED ITS STAMP STALE RUNS NOTHING MORE (#540).
- *
- * `allocation-stale` is raised at the adoption that proves the host's id
- * allocation stamp stands below an id the world already stored. Every world a
- * current host can open was written with its stamp, so this is a host defect,
- * and there is no repair to run. From that refusal on, any id this runner
- * minted could collide with one a stored partition it never loaded holds --
- * and the half-finished adoption has left its tree in no state worth reading
- * -- so every operation that touches the game refuses with the SAME refusal,
- * on every host, until the host is fixed and the world is built again.
- *
- * Roster and residency bookkeeping (`seat`, `residency`, `evict`)
- * and the migration plan reads (`migrationShape`, `migrationSources`) touch no
- * stored element and stay answerable, so a host can still say what it holds
- * while it reports the defect.
- */
+// After allocation-stale every game-touching call refuses, as new ids could collide; bookkeeping reads stay answerable (#540).
 function stopsOnStaleStamp(handle: WorldRunnerHandle): WorldRunnerHandle {
   let stoppedBy: WorldRefusal | undefined;
   const gate =

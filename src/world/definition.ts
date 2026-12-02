@@ -1,26 +1,4 @@
-/**
- * WHAT A WORLD BUNDLE EXPORTS, AND HOW A HOST TURNS IT INTO A RUNNING WORLD.
- *
- * This is the contract half of what used to be ShufflewickPub's
- * `world-runner-entry.ts`. That file did two things at once: it defined what a
- * `gameDefinition.world` block must contain and built a runner over it, and it
- * wrapped both in a Cloudflare child-isolate entry point -- a CJS splice point,
- * a `sandboxedRequire`, a `fetch` dispatch over ten operations, and the
- * bookkeeping that tells one Durable Object instance's resident tree from
- * another's. The second half is isolate plumbing and stayed with the platform.
- * This half is the contract, and a contract that lives inside one host's
- * transport is a contract every other host has to guess at.
- *
- * ## Why the checks are here and not at publish time
- *
- * Nothing that reads a game's manifest can see inside its compiled rules. A
- * bundle whose `boardsmith.json` declares `"backend": "world"` and whose code
- * exports no `world.actions` passes every validation a build can run, and then fails as a
- * runtime TypeError on somebody's first command. `readWorldDefinition` is the
- * first moment anything CAN check, so it is where the refusals live, and every
- * one of them is written for the game author rather than for whoever is reading
- * the log.
- */
+// Checked when the world is read: the first moment anything can see inside a bundle's compiled rules.
 import { DEFAULT_COLOR_PALETTE, Game, WORLD_PARTITION_ID_FLOOR } from "../engine/index.js";
 import type { ElementJSON, GameElement } from "../engine/index.js";
 import { constructGame } from "../engine/element/game.js";
@@ -36,8 +14,7 @@ import { assertMintedUnderThisKey } from "./key-check.js";
 import { assertWorldMigration, type WorldMigration } from "./migration.js";
 import { worldBudgets, type WorldBudgets } from "./budgets.js";
 
-/** What a host calls ONCE, when it creates a world, for the key it then
- *  stores with that world and passes on every wake (#482). */
+// Called once when a host creates a world; the host stores the key and passes it on every wake (#482).
 export { mintWorldElementIdKey } from "../engine/element/element-ids.js";
 
 /**
@@ -461,7 +438,6 @@ export function readWorldDefinition(definition: {
   return world;
 }
 
-/** `world.fixtures`, when declared, is a record of named builders (#1825). */
 function assertWorldFixtures(fixtures: unknown): void {
   if (fixtures === undefined) return;
   const entries =
@@ -480,32 +456,7 @@ export function worldVacateAction(world: WorldDefinition): string {
   return world.vacate;
 }
 
-/**
- * WHICH VERB GIVES A DEPARTED SEAT'S GROUND BACK, checked at read time
- * (ShufflewickPub #399, #813).
- *
- * FOUR RULES, and each has a failure with no symptom behind it.
- *
- * A WORLD THAT NAMES NONE is refused, because it would hold every chair it has
- * ever given for as long as it lasts, and a world whose players come and go
- * fills up for good.
- *
- * A NAME NO VERB ANSWERS TO is refused, because a typo would otherwise mean the
- * host ran nothing on every departure and every chair stayed held, with nothing
- * anywhere saying why.
- *
- * A SEATLESS VERB is refused. This is the opposite rule to a presence hook's
- * and for the opposite reason: a presence transition is a platform fact, so a
- * seat that could send one could forge it, while a vacating is about the
- * sender's OWN ground and the worst a player does by sending it is give up
- * their own chair, which is leaving and is already theirs to do at any moment.
- * A seatless verb is the world's clock acting with nobody to be about, so it
- * could not name the holding it is meant to return.
- *
- * A VERB THAT ASKS QUESTIONS is refused. It is run for a player who has already
- * gone, so there is nobody left to answer one and a host could only dispatch it
- * with no arguments and watch it refuse.
- */
+// Each rule refuses a failure with no symptom: chairs held forever, a typo that runs nothing, a verb nobody can answer.
 function assertWorldVacate(world: WorldDefinition): void {
   if (world.vacate === undefined) {
     throw worldRefusal(
@@ -552,7 +503,6 @@ function assertWorldVacate(world: WorldDefinition): void {
   }
 }
 
-/** The three rules that make `vacateByClock` usable, raised as refusals at read time. */
 function assertWorldVacateByClock(world: WorldDefinition): void {
   if (world.vacateByClock === undefined) return;
 
@@ -631,15 +581,7 @@ export function worldSeatCount(
   return declared;
 }
 
-/**
- * HOW MANY NOTICES ONE SEAT'S BOX KEEPS, or undefined for a world that keeps
- * none (ShufflewickPub #521).
- *
- * `worldSeatCount`'s shape: the bundle declares, the host's budget caps, and a
- * declaration past the cap is refused when the world is built rather than
- * clamped -- a box silently smaller than its author wrote would drop notices
- * nobody decided to drop.
- */
+// Past the host's cap is refused, not clamped: a smaller box would drop notices nobody chose to drop.
 function worldNoticesPerSeat(
   declaration: { notices?: { perSeat?: unknown } },
   budgets: WorldBudgets,
@@ -718,13 +660,11 @@ export function worldColorPalette(seatCount: number): string[] | undefined {
   if (seatCount <= DEFAULT_COLOR_PALETTE.length) return undefined;
   return Array.from({ length: seatCount }, (_unused, index) => {
     const hue = Math.round((index * 360) / seatCount);
-    // Two lightnesses, alternating, so adjacent hues stay distinguishable at
-    // the small angles a large world produces.
+    // Two lightnesses alternate so adjacent hues stay distinguishable at a large world's small angles.
     return hslToHex(hue, 65, index % 2 === 0 ? 50 : 38);
   });
 }
 
-/** HSL to the `#rrggbb` the engine stores. */
 function hslToHex(hue: number, saturation: number, lightness: number): string {
   const s = saturation / 100;
   const l = lightness / 100;
@@ -749,16 +689,7 @@ function hslToHex(hue: number, saturation: number, lightness: number): string {
   return `#${channel(r)}${channel(g)}${channel(b)}`;
 }
 
-/**
- * Run the bundle's `world.genesis(game)`, or a fixture in its place (#1825),
- * and collect what it built. `source` names which, for a refusal.
- *
- * The hook returns the ELEMENTS it created as `name -> element`, and this turns
- * each into the `{ parentId, json }` a store holds -- because `parentId` is the
- * host's to record, not the game's: it is outside the subtree and so is not in
- * the serialized bytes. A game that had to supply it would be told about a
- * storage detail it has no business knowing.
- */
+// parentId is the host's to record: it sits outside the subtree and is not in the serialized bytes.
 function buildGenesis(
   game: Game,
   engine: BoardSmithWorldEngine,
@@ -769,8 +700,7 @@ function buildGenesis(
     registerGenesis(game, build(game), engine),
   );
   const unclaimed = namedForRefusal(added);
-  // An unreturned top-level element stays resident for the runner's life and
-  // is never stored, so a warm world would read what a cold one never has (#1474).
+  // An unreturned top-level element stays resident and is never stored, so a warm world would read what a cold one never has (#1474).
   if (unclaimed.length > 0) {
     throw worldRefusal(
       "invalid-partition-root",
@@ -784,13 +714,12 @@ function buildGenesis(
   return partitions;
 }
 
-/** The bundle's genesis and its named fixtures (#1825), as the runner builds a new world from them. */
 function rootBuilders(game: Game, engine: BoardSmithWorldEngine, world: WorldDefinition) {
   const fixtures = world.fixtures ?? {};
   return {
     genesis: () => (world.genesis === undefined ? {} : buildGenesis(game, engine, world.genesis, "genesis")),
     fixture: (name: string) => {
-      // OWN NAMES ONLY: a host's requested name must not reach `toString`.
+      // Own names only: a host's requested name must not reach `toString`.
       if (!Object.hasOwn(fixtures, name)) throw unknownWorldFixture(name, Object.keys(fixtures));
       return buildGenesis(game, engine, fixtures[name]!, `fixture ${JSON.stringify(name)}`);
     },
@@ -802,28 +731,18 @@ function registerGenesis(
   built: Record<string, GameElement>,
   engine: BoardSmithWorldEngine,
 ): Record<string, StoredPartition> {
-  // NULL PROTOTYPE: the names are the bundle's. `partitions["__proto__"] =
-  // record` on a plain object replaces this record's prototype instead of
-  // adding an entry, so the runner would believe the partition resident --
-  // `registerResident` has already run -- while the host never received it.
+  // Null prototype: a bundle's `__proto__` name would replace the prototype, and the host would never receive that partition.
   const partitions: Record<string, StoredPartition> = Object.create(null) as Record<
     string,
     StoredPartition
   >;
-  // GENESIS OWNS THE COUNTER (#377). This instance minted every id the world
-  // has, so its counter IS the world's durable allocation -- and saying so here
-  // is what lets a freshly born world create an on-demand root before any host
-  // has had a chance to persist a stamp.
+  // Genesis owns the counter, so a new world can create an on-demand root before any host persists a stamp (#377).
   engine.adoptAllocation(game.worldIdAllocation());
   for (const [name, element] of Object.entries(built)) {
-    // The hook CREATED these in the live game, so they are already in the tree.
-    // Telling the engine is what stops the first command trying to adopt them
-    // from the store and being refused -- adoption and creation are different
-    // events, and only this call site knows which one happened.
+    // Registered as created, not adopted, or the first command would try to adopt them from the store and be refused.
     engine.registerResident(name, element);
     partitions[name] = {
-      // The ROOT is the parent, because a partition hangs from the game tree
-      // and the subtree's own bytes cannot say where.
+      // The root is the parent: a subtree's own bytes cannot say where it hangs.
       parentId: game.id,
       json: element.toJSON() as StoredPartition["json"],
     };
@@ -849,25 +768,18 @@ export function worldIdAllocationOf(
   stored: Iterable<StoredPartition>,
   elementIdKey: string,
 ): number {
-  // THE STAMP IS A COUNTER VALUE, AND AN ID IS NOT ONE (#482). Every stored id
-  // is read back to the counter value it was minted from, with the world's own
-  // key, and the stamp is one above the highest of those. Each record's parent
-  // is checked against the root first: read back under another key, every id
-  // would decode to a meaningless number and the stamp with them.
+  // Ids decode to counter values only under this world's key, so each parent is checked against the root first (#482).
   const ids = worldElementIds(elementIdKey);
   const rootId = ids.mint(0);
   let highest = WORLD_PARTITION_ID_FLOOR - 1;
   for (const record of stored) {
     assertMintedUnderThisKey(undefined, record.parentId, rootId);
-    // `StoredPartition.json` is `unknown` to a host on purpose -- it never
-    // parses a partition -- so the shape is asserted here, at the one place
-    // that does read inside the bytes.
+    // The one place that reads inside partition bytes; a host never parses them.
     highest = Math.max(highest, highestElementCursor(record.json as ElementJSON, ids));
   }
   return highest + 1;
 }
 
-/** The highest counter value any id or placeholder token (#715) in a serialized subtree was minted from. */
 function highestElementCursor(json: ElementJSON, ids: WorldElementIds): number {
   let highest = typeof json.id === "number" ? ids.cursorOf(json.id) : WORLD_PARTITION_ID_FLOOR - 1;
   if (json.placeholderToken !== undefined) highest = Math.max(highest, ids.cursorOf(json.placeholderToken));
@@ -886,7 +798,6 @@ function highestElementCursor(json: ElementJSON, ids: WorldElementIds): number {
  */
 export type WorldOrdering = "arrival" | "chronological";
 
-/** The orderings a host runs, in one place, so the refusal can name them. */
 const WORLD_ORDERINGS: readonly WorldOrdering[] = ["arrival", "chronological"];
 
 /** What a host must supply to build a world out of a bundle's definition. */
@@ -989,14 +900,7 @@ export interface WorldRunner {
   readonly vacateByClock: string | null;
 }
 
-/**
- * A WORLD IS NOT BUILT WITHOUT ITS HOST'S KEY (#482).
- *
- * Checked here rather than left to the game constructor so the refusal is a
- * coded, platform-owned one a host can park on, and so it says what to do: a
- * host that never stored a key has nothing to hand back, and the only repair
- * is the one at world creation.
- */
+// Checked here, not in the game constructor, so a host gets a coded platform refusal it can park on.
 function assertWorldElementIdKey(key: unknown): void {
   if (typeof key === "string") {
     try {
@@ -1016,18 +920,7 @@ function assertWorldElementIdKey(key: unknown): void {
   );
 }
 
-/**
- * THE RULES AND THE RUNNER ARE ONE ENGINE (#283).
- *
- * A host that bundles a game's rules with the engine inlined, and then drives
- * them with a world runner it imported from its own copy, gets a world that
- * answers -- slowly, and wrongly in ways nothing reports. The read-only
- * projection knows the engine's finders by function identity, so it knows none
- * of the other copy's and every declaration walks the resident tree through a
- * proxy; `instanceof` checks against this copy's classes answer false for every
- * element the rules build. So it is refused here, where every host builds a
- * world, rather than left for a profiler to find.
- */
+// A second engine copy answers slowly and wrongly: the read-only proxy and instanceof know only this copy (#283).
 function assertRulesShareThisEngine(gameClass: unknown): void {
   if (gameClass === Game || (typeof gameClass === "function" && gameClass.prototype instanceof Game)) {
     return;
@@ -1063,9 +956,7 @@ export function createWorld(options: WorldRunnerOptions): WorldRunner {
   const world = readWorldDefinition(options.definition);
   assertRulesShareThisEngine(options.definition.gameClass);
   assertWorldElementIdKey(options.elementIdKey);
-  // THE WORLD BLOCK'S OWN NUMBER. Not `definition.maxPlayers`: a table's roster
-  // is a different fact, and a world game that has one at all is one #174 has
-  // not reached yet.
+  // Not definition.maxPlayers: a table's roster is a different fact.
   const seatCount = worldSeatCount(world, budgets);
   const noticesPerSeat = worldNoticesPerSeat(world, budgets);
   for (const [player, seat] of options.seats) {
@@ -1076,8 +967,7 @@ export function createWorld(options: WorldRunnerOptions): WorldRunner {
     const built = constructGame(options.definition.gameClass, {
       playerCount: seatCount,
       seed: options.seed,
-      // The SAME key for the live world and for a migration's source game
-      // (#275): an original's ids are the ids the live root already holds.
+      // The same key for a migration's source game: an original's ids are the ids the live root already holds (#275).
       elementIdKey: options.elementIdKey,
       colors: worldColorPalette(seatCount),
       worldMode: true,
@@ -1086,13 +976,7 @@ export function createWorld(options: WorldRunnerOptions): WorldRunner {
     return built;
   };
   const game = buildGame();
-  // CONSTRUCTION BELOW, THE DURABLE WORLD ABOVE (#218). Everything the game
-  // class built for itself -- players most of all -- has an id below the floor;
-  // everything genesis and every command build has one above it. That is what
-  // lets `world.maxPlayers` change on a live world without the wider
-  // construction minting ids its stored partitions already hold. Said inside
-  // `buildGame`, because the second game a migration's original sources are
-  // hydrated into (#275) is the same kind of world and adopts the same bytes.
+  // Construction ids sit below the floor and durable ones above, so world.maxPlayers can change on a live world (#218).
 
   const store = createInlinedPartitionStore();
   const engine = new BoardSmithWorldEngine({
@@ -1101,33 +985,21 @@ export function createWorld(options: WorldRunnerOptions): WorldRunner {
     store,
     actions: world.actions,
     view: world.view,
-    // THE SEAT'S OWN DEPARTURE (ShufflewickPub #813): the engine frees and
-    // clears the chair when this verb succeeds.
     vacate: world.vacate,
-    // WHICH VERB MAY FREE A CHAIR FROM THE CLOCK (ShufflewickPub #475), or
-    // nothing. The engine is the only thing that can hold the rule, because the
-    // rule is about a call made from inside a running dispatch.
+    // Only the engine can hold this rule: it is about a call made inside a running dispatch.
     ...(world.vacateByClock === undefined ? {} : { vacateByClock: world.vacateByClock }),
-    // HOW MANY NOTICES A SEAT'S BOX KEEPS (ShufflewickPub #521), or nothing.
     ...(noticesPerSeat === undefined ? {} : { noticesPerSeat }),
     budgets,
-    // A world that builds a root the first time somebody reaches for it (#218).
-    // Absent for a world whose every root came from genesis, which is most.
     ...(world.createPartition === undefined ? {} : { createPartition: world.createPartition }),
-    // THE HOST'S PERSISTED ALLOCATION (#377), or nothing -- and a world built
-    // with nothing refuses to mint rather than minting a guess.
+    // Without a persisted allocation the world refuses to mint rather than guess (#377).
     ...(options.nextElementId === undefined ? {} : { nextElementId: options.nextElementId }),
-    // WHERE A MIGRATION'S ORIGINAL SOURCES ARE HYDRATED (#275). A second, empty
-    // world of the same class: an original's element ids are the ids the live
-    // root already holds, and one identity may not be in a tree twice. Built
-    // only if a migration that declares `join` actually reads one.
+    // A second, empty world: one identity may not be in a tree twice (#275).
     sourceGame: buildGame,
   });
   const runner = createWorldRunner(
     engine,
     store,
     rootBuilders(game, engine, world),
-    // The bundle's own migration hooks, or a world that declares none.
     world.migration ?? {},
   );
   return {

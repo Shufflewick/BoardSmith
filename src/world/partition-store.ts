@@ -1,78 +1,15 @@
-/**
- * WHERE A WORLD'S PARTITIONS LIVE, AS A CONTRACT RATHER THAN A PLACE.
- *
- * A world engine reads partitions through `WorldPartitionStore` (`contract.ts`)
- * and hands a checkpoint back through `serializePartitions`. What is here is
- * the other half: the WRITE side every store must implement, and the two rules
- * every store must enforce before it writes -- what a partition may be NAMED,
- * and how large one may be.
- *
- * ## One key per partition, and that IS the cost argument
- *
- * A world could be one big value. It must not be: reading a partition would
- * then cost the whole world, and a checkpoint would rewrite every byte of it
- * because one player moved a chair. The entire point of the partitioned model
- * is that a command costs O(room), so any store's layout has to make a single
- * partition a POINT READ and a checkpoint a write of exactly the dirty set.
- * `WorldPartitionWriter` is shaped so that is the only way to implement it.
- *
- * ## `parentId` is remembered, not re-derived
- *
- * `serializePartitions` answers `name -> json` and says nothing about where the
- * subtree hangs, because a checkpoint does not move partitions -- only creation
- * decides a parent. So a store records `parentId` when a partition is created,
- * carries it through every rewrite, and refuses to write a partition it has
- * never seen. That refusal is the interesting half: a checkpoint naming an
- * unknown partition means the engine serialized something that reached the tree
- * without going through the store, and writing it under a guessed parent would
- * graft the subtree into the wrong place on the next wake.
- * `checkpoint-unknown-partition` is the code for it.
- *
- * ## What is NOT here
- *
- * Any actual store. A Durable Object's storage, a local SQLite file and an
- * in-memory map are three implementations of this interface, and each one owns
- * its own key layout, its own batching against its own multi-key limits, and
- * its own atomicity story. Those are properties of a place, and the whole
- * reason this is an interface is that the engine above it must not know which
- * place it is talking to.
- *
- * A host may also have naming rules of its own on top of `assertStorablePartitionName`
- * -- a platform that erases a person's data on request must refuse a partition
- * named after one, because a store the erasure proof cannot reach would outlive
- * the deletion request. That rule needs the host's own vocabulary for "one
- * person's data", so it composes rather than living here.
- */
+// Each partition is its own key, so a read is a point read and a checkpoint writes only the dirty set.
 import type { WorldGenesis, WorldSerialized } from "./runner.js";
 import { worldRefusal } from "./refusals.js";
 import { NOTICE_SCOPE } from "./notices.js";
 import type { WorldBudgets } from "./budgets.js";
 
-/**
- * What a partition name may contain.
- *
- * Deliberately narrow, and narrow in the shape a key is usually narrow: this
- * name becomes part of a storage key on every host, so a name that needs
- * escaping somewhere is a name that stores differently in two places.
- */
+// Narrow because the name becomes a storage key on every host; a name needing escaping would store differently.
 const PARTITION_NAME_PATTERN = /^[A-Za-z0-9._:@/-]+$/;
 
-/**
- * Names that are properties of every JavaScript object.
- *
- * The pattern above permits underscores, so `__proto__` was a legal partition
- * name -- and partition names come from an untrusted bundle. Each of these
- * crosses into a plain record somewhere on the way to storage, where
- * `record[name] = value` reaches an inherited accessor rather than creating an
- * own property: the partition vanishes from the checkpoint, or the record's
- * prototype is swapped, and nothing throws. The records this library builds are
- * Maps and null-prototype objects, so this refusal is the second lock rather
- * than the only one -- but it is the one that makes the wrong shape unreachable
- * at the door, before any of them has to be right.
- */
+// Names come from an untrusted bundle, and these reach inherited accessors when assigned into a plain record.
 const PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-/** How long a partition name may be. Bounds the key, which bounds the read. */
 const PARTITION_NAME_MAX_LENGTH = 128;
 
 /**
@@ -99,10 +36,7 @@ export function assertStorablePartitionName(name: string): void {
         `use letters, digits, and any of . _ : @ / -`,
     );
   }
-  // THE LIVE NOTICE SCOPE IS RESERVED (ShufflewickPub #521). A notice reaches a
-  // connected seat as an event on this scope, and an event's scope is otherwise
-  // a partition name -- so a partition called this would make a room's news and
-  // a seat's notice the same frame on the wire.
+  // Reserved: a notice reaches a seat as an event on this scope, so a partition of that name would collide on the wire.
   if (name === NOTICE_SCOPE) {
     throw worldRefusal(
       "invalid-partition-name",
@@ -123,8 +57,6 @@ export function assertStorablePartitionName(name: string): void {
   }
 }
 
-/** One encoder for the module: constructing one per call is pure waste on a
- *  path that runs once per partition per checkpoint. */
 const encoder = new TextEncoder();
 
 /** What a string weighs where it is actually stored. */

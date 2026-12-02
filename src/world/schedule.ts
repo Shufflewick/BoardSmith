@@ -1,42 +1,4 @@
-/**
- * THE SCHEDULING POLICY OF A RESIDENT WORLD.
- *
- * The primitive is the SCHEDULED EVENT. There is no tick: a recurring tick is
- * ONE event carrying its own interval, drift-free because every occurrence is
- * computed from the scheduled `due` rather than from `now`. It was a handler
- * that re-scheduled itself once, which left the host holding one due time and
- * no interval -- so a tick that fell three days behind could only be replayed,
- * and `catchUpPlan` below had nothing to compute a plan from.
- *
- * This module is the DECISION half: which events drain, in what order, when the
- * next wake is armed, what happens to a recurrence that missed three days, and
- * what a bundle can be refused for. The STORAGE half -- the due-time index, the
- * alarm or timer that actually fires, the same-transaction delete -- is the
- * host's, and is deliberately not here. So is the CPU budget one drain may
- * spend: how long a host may hold its world lock is a fact about that host's
- * runtime, not about the game.
- *
- * ## Every function here is pure
- *
- * `runDueOccurrences` is the one exception, and only in that it awaits the
- * dispatch a host hands it: what it decides is still a function of its
- * arguments and of which calls threw.
- *
- * Driving this policy needs no Durable Object, no alarm and no wall clock, and
- * that is what lets one set of tests hold the same behaviour true of a laptop
- * host and a hosting platform. Every ceiling arrives as an argument from
- * `WorldBudgets` rather than as a module constant, for the same reason: a
- * ceiling that could be read without being passed is one two hosts can silently
- * disagree about.
- *
- * ## What is deliberately NOT decided here
- *
- * Whether an effect should be a scheduled event at all. That is the lazy/eager
- * rule, and no host can classify it, because no host parses game data. What the
- * library does instead is make lazy the easy path: lazy needs no API, while
- * eager takes an explicit budgeted call. So there is no `shouldSchedule` in
- * this file, and there must not be one.
- */
+// Pure policy only: storage, alarms and the CPU budget are the host's, and lazy-vs-eager is the game's call.
 
 /** One scheduled event, as the queue orders it. */
 export interface ScheduledEvent {
@@ -140,7 +102,6 @@ export function rearmAt(
   return at;
 }
 
-
 /**
  * How a RECURRING event that fell behind should be run: some real iterations,
  * then one coalesced call carrying how many were folded into it.
@@ -180,7 +141,6 @@ export function catchUpPlan(
   if (intervalMs <= 0) throw new Error("A recurring event's interval must be positive.");
   if (firstDue > now) return [];
 
-  // How many occurrences are due, counting the first.
   const total = Math.floor((now - firstDue) / intervalMs) + 1;
   const real = Math.min(total, maxReal);
 
@@ -190,12 +150,7 @@ export function catchUpPlan(
   }));
   if (total <= maxReal) return plan;
 
-  // Everything past the real iterations becomes ONE call, stamped with the due
-  // time of the LAST occurrence it stands for -- the world's clock is where the
-  // world actually is, not where the catch-up started.
-  //
-  // MINUS ONE, because that call IS the last occurrence rather than a summary
-  // of it. What it carries is how many got no call at all.
+  // The folded call carries the last occurrence's due time; minus one because that call is itself the last occurrence.
   const folded = total - real - 1;
   plan.push({ due: firstDue + (total - 1) * intervalMs, missedCount: folded });
   return plan;
@@ -393,18 +348,7 @@ export async function runDueOccurrences(
   return { kind: "ran", ran: occurrences.length, ended: false, nextDue };
 }
 
-/**
- * Whether one more UNKEYED event may be scheduled for this player, or the
- * refusal that names the three ways forward.
- *
- * THE ONLY REFUSAL IN THE DESIGN, and it is shaped so that a bundle doing
- * anything reasonable can never see it. #35 is precise about the alternatives
- * it must name -- "use a key (upsert, count never grows), cancel one, or make
- * it lazy" -- because a refusal that does not leave a way forward is the trap
- * this repo's own rule forbids.
- *
- * Returns `null` when the schedule may proceed, so the caller branches once.
- */
+// The refusal names all three ways forward, since a refusal with no way forward is a trap (#35).
 export function unkeyedScheduleRefusal(
   pendingUnkeyed: number,
   owner: string,
@@ -422,18 +366,7 @@ export function unkeyedScheduleRefusal(
   );
 }
 
-/**
- * Whether one more DISTINCT KEY may be scheduled for this owner (#105).
- *
- * Only a NEW key is ever offered here: an upsert of a key the owner already
- * holds replaces the pending event and grows nothing, so it is admitted at the
- * cap and always will be. That exemption is the reason keys are the encouraged
- * shape, and this refusal exists so the exemption stays true of what it
- * actually claims -- the queue, not one key in it.
- *
- * The ways forward are the same three, reordered for what is actually wrong:
- * a game at this cap is minting key names, so REUSING one comes first.
- */
+// Only a new key is checked: an upsert of a held key grows nothing, so it is admitted even at the cap (#105).
 export function keyedScheduleRefusal(
   pendingKeyed: number,
   owner: string,
@@ -452,20 +385,7 @@ export function keyedScheduleRefusal(
   );
 }
 
-/**
- * Whether one command may ask for another event (#105).
- *
- * Counted as the command goes rather than checked once on the batch, so the
- * refusal lands at the offending line inside the handler -- the same place and
- * the same moment as every other schedule refusal.
- *
- * THE MESSAGE MUST NOT ADVISE WHAT THE AUTHOR ALREADY DID (#170). This
- * refusal used to say "give each thing a stable key", and a keyed batch is
- * exactly the shape that reaches it -- advice its author had already taken,
- * which is the trap this file's own rule forbids. The way forward for an
- * oversized ask is to SPLIT it across commands, or to stop asking at all
- * (lazy), and those are what the sentence names.
- */
+// Counted per request so it lands at the offending line; it must not advise keys, which the author already used (#170).
 export function scheduleBatchRefusal(
   requested: number,
   cap: number,
@@ -483,15 +403,7 @@ export function scheduleBatchRefusal(
   );
 }
 
-/**
- * Whether this WORLD may hold another pending event (#105).
- *
- * The backstop under both per-owner caps, and the one refusal here that is not
- * about the asking player: it is the world saying its queue is full. It stays
- * GAME-owned all the same, because a queue only ever fills with events bundles
- * asked for, and parking the world over it would kill a live world for one
- * bundle's doing -- exactly what `refusals.ts` splits owners to prevent.
- */
+// Game-owned though world-wide: only bundles fill the queue, so parking the world would kill it for one bundle.
 export function worldQueueRefusal(
   worldPending: number,
   cap: number,
