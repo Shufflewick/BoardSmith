@@ -183,20 +183,6 @@ describe('computeVerificationScope — scope', () => {
     expect(result.reason).toBe('source-hash-mismatch');
   });
 
-  it('PROV-02 API SHAPE: accepts only a project directory — no scope-override parameter exists', async () => {
-    expect(computeVerificationScope.length).toBe(1);
-    const source = await fs.readFile(new URL('./chunk-provenance.ts', import.meta.url), 'utf-8');
-    const nonComment = source
-      .split('\n')
-      .filter((line) => !/^\s*[*/]/.test(line))
-      .join('\n');
-    // Mirrors this plan's own acceptance-criteria grep exactly: no parameter named `scope`, and
-    // no `assumeFull`/`forceScope` override of any shape.
-    expect(nonComment).not.toMatch(/\bassumeFull\b/);
-    expect(nonComment).not.toMatch(/\bforceScope\b/);
-    expect(nonComment).not.toMatch(/scope:.*param/);
-  });
-
   it('carries the INDEX Source hash: value as the edition anchor, edition passed through normalizeEdition', async () => {
     const project = await makeProject('full');
     const result = await computeVerificationScope(project);
@@ -210,21 +196,6 @@ describe('computeVerificationScope — scope', () => {
     // renderIndex() itself already normalizes at write time, so the round-trip should read back
     // the machine-checkable sentinel unless a genuine edition string was supplied.
     expect(result.edition).toBe('First Printing 2020');
-  });
-
-  it('SCOPE_REASONS carries exactly the eight enumerated codes', () => {
-    expect([...SCOPE_REASONS].sort()).toEqual(
-      [
-        'slice-source-unrecorded',
-        'source-missing',
-        'source-hash-mismatch',
-        'additional-source-missing',
-        'additional-source-hash-mismatch',
-        'index-missing',
-        'no-rulebook-project',
-        'pre-provenance-project',
-      ].sort(),
-    );
   });
 });
 

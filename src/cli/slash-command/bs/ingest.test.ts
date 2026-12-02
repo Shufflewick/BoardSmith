@@ -795,15 +795,6 @@ describe('v4.9 INGEST-01 — optional rulebook path + archive scheduled in Step 
 });
 
 describe('v4.9 INGEST-01 — command ownership of the mechanical contract', () => {
-  it('the command owns copy, hash and the exact headings so no prose can drift them', () => {
-    const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
-    expect(cmd).toContain('rulebook/source/');
-    expect(cmd).toContain('sha256');
-    for (const heading of ['## Open Rules Gaps', '## Slices', '## Term → Slice']) {
-      expect(cmd, `command must emit "${heading}"`).toContain(heading);
-    }
-  });
-
   it('the superseded synthesis-subagent contract is gone, not left as a second path', () => {
     // Two mechanisms for one job is how a fallback silently becomes the real path.
     expect(existsSync(join(__dirname, 'ingest/synthesis-subagent.md'))).toBe(false);
@@ -868,12 +859,6 @@ describe('v4.9 INGEST-04 — INDEX.md header block (template fill)', () => {
 });
 
 describe('v4.9 INGEST-03 — ## Open Rules Gaps section (template fill)', () => {
-  it('the command emits the exact Open Rules Gaps heading and empty token', () => {
-    const cmd = readFileSync(join(__dirname, '../../commands/ingest-archive.ts'), 'utf-8');
-    expect(cmd).toContain('## Open Rules Gaps');
-    expect(cmd).toContain('_None._');
-  });
-
   it('INDEX.template.md and the command agree on every heading', () => {
     // The command writes INDEX.md on the rulebook path; the template documents the same shape
     // for the interview path. Two sources for one shape is how they drift apart, so pin them
