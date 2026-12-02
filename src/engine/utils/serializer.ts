@@ -7,9 +7,9 @@ import type { SerializedAction } from '../action/types.js';
  * Reference types used in serialized actions
  */
 export type SerializedReference =
-  | { __elementRef: string }  // Element reference by branch path
-  | { __elementId: number }   // Element reference by ID
-  | { __playerRef: number };  // Player reference by position
+  | { __elementRef: string }
+  | { __elementId: number }
+  | { __playerRef: number };
 
 /**
  * Serialize an action with its arguments. The arguments are written by
@@ -35,7 +35,6 @@ export function serializeAction(
     args: encodeValue(args, game._ctx, `action '${actionName}'`, 'args') as Record<string, unknown>,
   };
 
-  // Only include undoable if explicitly false (default is true)
   if (undoable === false) {
     serialized.undoable = false;
   }
@@ -50,7 +49,6 @@ export function deserializeAction(
   serialized: SerializedAction,
   game: Game
 ): { actionName: string; player: Player; args: Record<string, unknown> } {
-  // serialized.player is 1-indexed position
   const player = game.getPlayer(serialized.player);
   if (!player) {
     throw new Error(`Player at position ${serialized.player} not found.`);

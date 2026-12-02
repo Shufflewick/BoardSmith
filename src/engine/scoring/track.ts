@@ -1,27 +1,4 @@
 /**
- * Scoring tracks for dice and roll-and-write games, as plain data.
- *
- * A track is a plain object and the functions below act on it, so a track held
- * on a Player survives every snapshot, undo and bot clone as ordinary data.
- *
- * @example
- * ```typescript
- * class MyPlayer extends Player {
- *   fulminate = monotonicTrack({
- *     id: 'fulminate',
- *     direction: 'increasing',
- *     maxEntries: 10,
- *     pointsPerEntry: [0, 1, 3, 6, 11, 16, 23, 30, 40, 50],
- *     completionBonus: 65,
- *   });
- * }
- *
- * if (canAddToTrack(player.fulminate, 7)) addToTrack(player.fulminate, 7);
- * const points = trackPoints(player.fulminate);
- * ```
- */
-
-/**
  * An entry in a scoring track
  */
 export interface TrackEntry {
@@ -51,7 +28,6 @@ export interface TrackConfig {
   allowSpecialEntries?: boolean;
 }
 
-/** `config.maxEntries`, refused unless it is a whole number of 1 or more: a track with no positions is complete while empty. */
 function trackSize(config: TrackConfig): number {
   const { maxEntries } = config;
   if (!Number.isInteger(maxEntries) || maxEntries < 1) {

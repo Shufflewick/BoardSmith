@@ -1,47 +1,13 @@
-/**
- * Typed-array encoding for serialized game state.
- *
- * A typed array is the natural representation for bulk data in state — a terrain
- * map, a fog-of-war mask, a visited-sector bitmap — so it must survive a snapshot
- * round-trip with both its type and its size intact. Encoded as a tagged shape
- * mirroring the existing `{ __elementRef }` / `{ __map }` conventions:
- *
- * ```json
- * { "__typedArray": "Uint8Array", "data": "AQIDBA==" }
- * ```
- *
- * Two properties this encoding guarantees, both of which the obvious
- * `Array.from(value)` encoding does not:
- *
- * - **Compact.** base64 is 4 characters per 3 bytes. `Array.from` is one JSON
- *   number per *element* (up to ~4 characters per byte for `Uint8Array`), and the
- *   game tree is multiplied by the checkpoint window and by every per-seat view.
- * - **Host-independent.** Multi-byte elements are written explicitly
- *   little-endian rather than copying the raw buffer, whose byte order is the
- *   host's. A snapshot produced by the executor, the dev host and the browser is
- *   byte-identical, so it can be compared, cached and replayed across them.
- *
- * base64 is hand-rolled rather than delegated to `btoa`/`Buffer` because this code
- * is vendored into three different runtimes (Node, browser, Cloudflare Workers)
- * and `String.fromCharCode(...bytes)` — the usual `btoa` bridge — overflows the
- * call stack on exactly the large arrays this encoding exists to support.
- */
+// Hand-rolled base64: this runs in Node, browsers and Workers, and the usual btoa bridge overflows on large arrays.
 
-/** Element accessors for one typed-array type, always little-endian. */
+// Always little-endian, so a snapshot is byte-identical whichever host wrote it.
 type TypedArrayCodec = {
   readonly bytesPerElement: number;
-  /** Allocate an instance with `length` elements. */
   readonly allocate: (length: number) => ArrayBufferView & { length: number };
-  /** Write element `i` of `source` into `view` at `offset`, little-endian. */
   readonly write: (view: DataView, offset: number, source: ArrayBufferView, index: number) => void;
-  /** Read a little-endian element from `view` at `offset` into `target[index]`. */
   readonly read: (view: DataView, offset: number, target: ArrayBufferView, index: number) => void;
 };
 
-/**
- * The typed-array types we encode, keyed by constructor name — which is exactly
- * what `value.constructor.name` yields, so the tag is self-describing.
- */
 const CODECS: Readonly<Record<string, TypedArrayCodec>> = {
   Int8Array: {
     bytesPerElement: 1,
@@ -111,21 +77,17 @@ const CODECS: Readonly<Record<string, TypedArrayCodec>> = {
   },
 };
 
-/** The key that tags a serialized typed array; the state codec's marker list reads it from here. */
 export const TYPED_ARRAY_MARKER = '__typedArray';
 
-/** The serialized shape a typed array takes in game state. */
 export type SerializedTypedArray = {
   [TYPED_ARRAY_MARKER]: string;
   data: string;
 };
 
-/** Every typed-array type name this codec can encode, for error messages. */
 const SUPPORTED_TYPED_ARRAYS: readonly string[] = Object.keys(CODECS);
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-/** Reverse lookup for {@link BASE64_ALPHABET}; -1 for any non-alphabet code unit. */
 const BASE64_VALUES: Int8Array = (() => {
   const table = new Int8Array(128).fill(-1);
   for (let i = 0; i < BASE64_ALPHABET.length; i++) {
@@ -134,7 +96,6 @@ const BASE64_VALUES: Int8Array = (() => {
   return table;
 })();
 
-/** Encode bytes as standard (padded) base64. */
 function bytesToBase64(bytes: Uint8Array): string {
   let out = '';
   let i = 0;
@@ -161,7 +122,6 @@ function bytesToBase64(bytes: Uint8Array): string {
   return out;
 }
 
-/** Decode standard (padded) base64. Throws on anything malformed. */
 function base64ToBytes(text: string, describe: () => string): Uint8Array {
   if (text.length % 4 !== 0) {
     throw new Error(`${describe()}: base64 payload length ${text.length} is not a multiple of 4.`);
@@ -178,7 +138,6 @@ function base64ToBytes(text: string, describe: () => string): Uint8Array {
       const code = text.charCodeAt(i + j);
       const value = code < 128 ? BASE64_VALUES[code] : -1;
       if (value < 0) {
-        // The '=' padding only ever occupies the final one or two positions.
         const isPadding = code === 61 && i + 4 === text.length && j >= 4 - padding;
         if (!isPadding) {
           throw new Error(`${describe()}: base64 payload contains an invalid character at index ${i + j}.`);
@@ -193,20 +152,10 @@ function base64ToBytes(text: string, describe: () => string): Uint8Array {
   return bytes;
 }
 
-/**
- * True for a value this codec can encode. `DataView` is excluded deliberately:
- * it is a cursor over a buffer, not a value, so callers reject it loudly instead.
- */
 export function isEncodableTypedArray(value: object): boolean {
   return ArrayBuffer.isView(value) && value.constructor.name in CODECS;
 }
 
-/**
- * Encode a typed array as a tagged, little-endian, base64 shape.
- *
- * Only the view's own window is encoded — a `subarray` restores as a standalone
- * array of its own length, never as its (possibly much larger) backing buffer.
- */
 export function encodeTypedArray(value: ArrayBufferView, path: string): SerializedTypedArray {
   const typeName = value.constructor.name;
   const codec = CODECS[typeName];
@@ -217,9 +166,6 @@ export function encodeTypedArray(value: ArrayBufferView, path: string): Serializ
     );
   }
 
-  // Derived from the view's own byte length rather than read off a `length`
-  // property: `ArrayBufferView` declares `byteLength`, not `length`, so this is
-  // the same number with the type system left on.
   const length = value.byteLength / codec.bytesPerElement;
   const bytes = new Uint8Array(length * codec.bytesPerElement);
   const view = new DataView(bytes.buffer);
@@ -230,7 +176,6 @@ export function encodeTypedArray(value: ArrayBufferView, path: string): Serializ
   return { [TYPED_ARRAY_MARKER]: typeName, data: bytesToBase64(bytes) };
 }
 
-/** Rebuild the exact typed-array type {@link encodeTypedArray} recorded. */
 export function decodeTypedArray(value: SerializedTypedArray): ArrayBufferView {
   const typeName = value.__typedArray;
   const describe = () => `Cannot deserialize typed array '${typeName}'`;

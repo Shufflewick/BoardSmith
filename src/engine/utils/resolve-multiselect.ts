@@ -1,39 +1,7 @@
-/**
- * resolveMultiSelect — single source of truth for resolving a selection's
- * `multiSelect` config (bot-01 / D9, roadmap SC3 fail-loud principle).
- *
- * `multiSelect` on `chooseFrom`/`chooseElements` may be a plain value
- * (`number | MultiSelectConfig`) or a function of the same
- * `{ game, player, args }` context a function-valued CHOICE already receives
- * (`game.getSelectionChoices`). This helper is the ONE place that evaluates
- * that function so enumeration (`enumerate-moves.ts`) and metadata
- * (`buildPickMetadata`, Plan 02) can never disagree about whether a selection
- * is multi-select in the current state.
- *
- * Fail-loud tri-state contract:
- *  - concrete `{min,max}` (static or resolved from a function) -> returned,
- *    normalized. An unbounded selection OMITS `max` rather than carrying
- *    `Infinity`: these bounds travel as JSON, where `Infinity` becomes `null`
- *    and the action panel reads `null` as a cap of nothing (ShufflewickPub
- *    #378, BoardSmith #508). Enumeration, the one caller that does arithmetic
- *    with the bound, applies `?? Infinity` itself.
- *  - `undefined` (no multiSelect at all) -> returned as `undefined`: the
- *    selection asks for one value.
- *  - the function returns `undefined` -> refused with an error naming the
- *    selection. A declared count makes the value an array in every state, so
- *    the arg's type is knowable when the action is written (#509); a single
- *    pick is `{ min: 1, max: 1 }`.
- *  - the function THROWS -> the error propagates unchanged. Never caught,
- *    never swallowed into a silent skip. Callers that need a fail-loud
- *    boundary should let it surface.
- */
+// Unbounded omits max: Infinity becomes null in JSON, which the action panel reads as a cap of nothing (#508).
 import type { ActionContext, Selection } from '../index.js';
 import type { MultiSelectBounds, OrderedListBounds } from '../../types/protocol.js';
 
-/**
- * A resolved count config (`number | { min?, max? }`) as `{ min, max? }`, with
- * `max` absent when unbounded. The one place both resolvers decide that.
- */
 function boundsOf(resolved: unknown, selection: Selection, option: string): OrderedListBounds {
   if (resolved === undefined) {
     throw new Error(
@@ -49,14 +17,6 @@ function boundsOf(resolved: unknown, selection: Selection, option: string): Orde
     : { min: config.min ?? 1, max: config.max };
 }
 
-/**
- * resolveOrderedList — the same single source of truth for a choice selection's
- * `orderedList` bounds (#249).
- *
- * Lives beside `resolveMultiSelect` because the two answer the same question
- * about the same selection and must never be resolved two different ways. Both
- * omit `max` when unbounded (see the note at the top of this file).
- */
 export function resolveOrderedList(
   selection: Selection,
   ctx: ActionContext,
@@ -65,8 +25,6 @@ export function resolveOrderedList(
 
   if (orderedList === undefined) return undefined;
 
-  // Function form: evaluated against live state, and NOT wrapped in try/catch —
-  // a thrown error must propagate to the caller (fail loud).
   const resolved = typeof orderedList === 'function'
     ? (orderedList as (c: ActionContext) => unknown)(ctx)
     : orderedList;
@@ -84,8 +42,6 @@ export function resolveMultiSelect(
     return undefined;
   }
 
-  // Function form: evaluate against live state. Deliberately NOT wrapped in
-  // try/catch — a thrown error must propagate to the caller (fail loud).
   const resolved = typeof multiSelect === 'function' ? multiSelect(ctx) : multiSelect;
 
   const bounds = boundsOf(resolved, selection, 'multiSelect');

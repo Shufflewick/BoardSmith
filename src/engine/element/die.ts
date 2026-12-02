@@ -118,11 +118,9 @@ export class Die<G extends Game = any, P extends Player = any> extends Piece<G, 
    */
   getOpposite(): number {
     if (this.sides === 4) {
-      // d4 has no opposite - return a random other value
       const others = [1, 2, 3, 4].filter(n => n !== this.value);
       return others[Math.floor(this.game.random() * others.length)];
     }
-    // Standard dice: opposite faces sum to sides + 1
     return this.sides + 1 - this.value;
   }
 

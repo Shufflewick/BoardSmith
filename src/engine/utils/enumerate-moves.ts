@@ -1,23 +1,4 @@
-/**
- * enumerateLegalMoves — public engine utility (INTRO-04).
- *
- * Extracts the pure combinatorics enumeration from MCTSBot into a reusable
- * engine-layer function. The bot delegates to this core and applies its own
- * seeded-RNG sampling + wire serialization on top.
- *
- * INVARIANT: args returned here are in-process element OBJECTS, never numeric
- * IDs. The bot's serializeArgs converts them to IDs for its wire format.
- */
-
-// Imported from the DEFINING modules, not from `../index.js`.
-//
-// The package barrel re-exports this file, so importing the barrel from here
-// closed a cycle -- and not a harmless one: it was the single edge that all
-// THREE of this package's circular-dependency findings routed through
-// (`action-metadata -> resolve-multiselect -> enumerate-moves -> index -> ...`
-// twice, plus `index -> utils/index -> enumerate-moves -> index`). Breaking it
-// here breaks all three, because a barrel import is never load-bearing: every
-// name below has exactly one defining module.
+// Import from the defining modules, not ../index.js: the barrel re-exports this file, so that closes a cycle.
 import type { Game } from '../element/game.js';
 import type { Player } from '../player/player.js';
 import type { ActionDefinition, FollowUpAction, NumberSelection, Selection } from '../action/types.js';
@@ -32,44 +13,7 @@ import { MoveListTooLargeError, NotSimulableError, warnNoMoveFromWhatThisCopyKno
 import { devWarn } from '../../utils/dev.js';
 import type { SeededRandom } from '../../utils/random.js';
 
-// ─── Public API ──────────────────────────────────────────────────────────────
-
-/**
- * Enumerate every concrete legal move available to `seat` in the current game
- * state.
- *
- * Each move is an `{ action, args }` pair where `args` contains in-process
- * element objects (not serialized IDs).
- *
- * Throws rather than returning `[]` for a bad seat, a non-numeric seat, or a
- * game with no flow state (#26) — an empty enumeration must only ever mean
- * "this seat genuinely has nothing to do", because that is the state a caller
- * acts on by stopping.
- *
- * @param game - Live game instance (must have a flow state with awaitingInput)
- * @param seat - 1-indexed seat NUMBER (`player.seat`), not a `Player` object
- * @param options.maxPerAction - When provided, truncates results to this many
- *   moves per action name. Default: unlimited (full enumeration).
- *
- * @throws MoveListTooLargeError when one action has more moves than enumeration
- *   lists (see `ActionWalk`), rather than return a list that is not all of
- *   them (#691). `maxPerAction` truncates a complete list, so it does not
- *   lift that budget. The budget covers every selection, a multiSelect's
- *   combinations included (#692).
- *
- * @returns Array of `{ action, args }` pairs (element args are GameElement
- *   objects, not numeric IDs)
- */
-/**
- * Resolve the seat an enumeration was asked for, or say why it cannot be.
- *
- * Every refusal here is a THROW, never an empty array (#26). "This seat has no
- * legal moves" is the one answer that stops a bot pump and wedges a
- * simultaneous round for every seat at the table, so it must never also be how
- * a bad argument or an unstarted game reports itself. A `Player` object handed
- * in where a seat number belongs used to match nothing and come back as `[]`,
- * indistinguishable from a correctly built game with nothing to do.
- */
+// Throws, never returns [], on a bad seat or unstarted game: an empty list stops a bot pump (#26).
 function resolveSeat(game: Game, seat: number): { player: Player; flowState: NonNullable<ReturnType<Game['getFlowState']>> } {
   if (typeof seat !== 'number' || !Number.isInteger(seat)) {
     throw new TypeError(
@@ -122,8 +66,6 @@ export function enumerateLegalMoves(
     }
   }
 
-  // The seat's held follow-up is one of its moves too, and while the step
-  // offers it nothing else, its only one.
   const followUp = followUpForSeat(flowState, seat);
   const followUpDef = followUp && game.getAction(followUp.action);
   if (followUp && followUpDef) {
@@ -135,37 +77,13 @@ export function enumerateLegalMoves(
   return result;
 }
 
-/** How a caller that samples moves anyway takes an action's moves above the budget (see {@link enumerateActionMoves}). */
 interface MoveSample {
   count: number;
   random: SeededRandom;
   onSampled?: () => void;
 }
 
-/**
- * Every legal set of args for ONE action, with every gate the game can write
- * already applied.
- *
- * This is the single enumerator. `enumerateLegalMoves` loops it over a seat's
- * available actions; `MCTSBot` loops it over the actions the flow is awaiting
- * and then serializes and samples what comes back. Two loops, one set of
- * rules — a bot must never be able to reach a move that
- * `enumerateLegalMoves` would refuse, which is exactly what happened while the
- * bot had an enumerator of its own (#19).
- *
- * @param options.maxPerAction - Truncate to this many arg sets. Default:
- *   unlimited (full enumeration).
- * @param options.followUp - The seat's held follow-up naming this action: its
- *   args are bound while the moves are found, and its condition is not checked
- *   (the chain offers it, not the condition). A move carries only picks, as a
- *   seat submits it: the engine binds the follow-up's other args when it runs
- *   (#662).
- * @param options.sampleAboveBudget - For a caller that samples the moves
- *   anyway (the MCTS bot): an action with more moves than enumeration lists
- *   (see {@link ActionWalk}) gives `count` of them drawn with `random` instead
- *   of throwing {@link MoveListTooLargeError}, and calls `onSampled`, if
- *   given, to say so. An action within the budget still gives every move.
- */
+// The single enumerator, so a bot can never reach a move enumerateLegalMoves would refuse (#19).
 export function enumerateActionMoves(
   game: Game,
   actionDef: ActionDefinition,
@@ -187,45 +105,26 @@ export function enumerateActionMoves(
   const bound = followUp?.args ?? {};
 
   try {
-    // #19: an action list comes from the flow state's FROZEN `availableActions`,
-    // computed once on the authoritative game when the step opened and replayed
-    // verbatim — into a bot's redacted sandbox, and into a game whose state has
-    // moved on since. Re-check the action's own `condition` against the game as
-    // it stands: without this, a `choices` closure the condition was written to
-    // guard runs anyway, and the reporting game's threw outright.
+    // The action list was frozen when the step opened, so re-check the condition against the game as it stands (#19).
     if (!followUp && actionDef.condition && !executor.isActionAvailable(actionDef, player)) {
       return [];
     }
 
-    // #690: an action the game refuses outright (its own `.disabled()` rule or
-    // the tutorial gate) stays offered so the panel can grey it out, but
-    // performAction refuses it, so it has no moves. A held follow-up too. After
-    // the condition, which guards it as performAction's does (#1129).
+    // A disabled action stays offered so the panel can grey it out, but performAction refuses it (#690).
     if (game.getActionRefusalReason(actionDef, player)) return [];
 
     const legal = enumerateGatedSelections(game, actionDef, player, bound, followUp, sampleAboveBudget);
     const moves = legal.map((args) => executor.picksOf(actionDef, args));
 
-    // Apply maxPerAction truncation only when caller opts in (D-07: full enumeration default)
     return maxPerAction !== undefined ? moves.slice(0, maxPerAction) : moves;
   } catch (error) {
-    // #19: this game is a REDACTED clone (a bot's search sandbox) and one of
-    // the action's gates needed a value the clone was never told. There is no
-    // legal move to be had here: the honest answer is that this action cannot
-    // be enumerated from what this copy knows, and inventing one would score a
-    // world that does not exist. Anything else propagates — a rule that
-    // crashes is still a bug and still fails loud.
+    // A redacted bot clone lacks a value a gate needs; any other error is a real bug and propagates (#19).
     if (!(error instanceof NotSimulableError)) throw error;
     warnNoMoveFromWhatThisCopyKnows(actionDef.name, player.seat, error);
     return [];
   }
 }
 
-/**
- * Every combination of selection values that also passes the action-level
- * `validate` gate, or, above the budget, `sample.count` of them drawn at random
- * when the caller asked for a sample (#691).
- */
 function enumerateGatedSelections(
   game: Game,
   actionDef: ActionDefinition,
@@ -235,16 +134,9 @@ function enumerateGatedSelections(
   sample: MoveSample | undefined,
 ): Record<string, unknown>[] {
   const executor = game.getActionExecutor();
-  // Every pre-filled key is an answered pick, a `null` (skipped) one included:
-  // resolveArgs drops a null pick (#627), and the runner binds it back when the
-  // follow-up runs, so it is laid back under the resolved values here.
   const resolved = executor.resolveArgs(actionDef, bound, player);
   const start = { ...bound, ...resolved };
-  // #19: an action-level `.validate()` refuses a SUBMISSION, and enumeration
-  // never called it — so a bot enumerated moves the engine then rejected, and
-  // the pump halted on the rejection with the round never closing for any
-  // seat. Every move handed back must be one `performAction` would accept.
-  // A pick's own `validate` refuses a submission the same way (#768).
+  // Moves must pass validate too, or a bot submits moves the engine rejects and the round never closes (#19).
   const gated = !!actionDef.validate || actionDef.selections.some((s) => s.validate);
   const accepts = (args: Record<string, unknown>) =>
     !gated
@@ -257,29 +149,7 @@ function enumerateGatedSelections(
   }
 }
 
-/**
- * `sample.count` moves of an action with more moves than enumeration lists,
- * each found by picking every selection's value with the caller's own random
- * source (#691), so a seeded bot draws the same moves every time. Each pick is
- * uniform over the values that selection offers at that point, which makes the
- * move uniform when the selections are independent; when a later selection's
- * values depend on earlier picks, a move under a narrower branch is likelier.
- * Uniform over every move would need each branch's size, which is the count
- * the budget exists not to take. Two draws can be the same move.
- *
- * A draw follows one path, judging each selection on it once, so it is no
- * product and needs no budget of its own. The sample makes at most 2 draws per
- * move asked for: a rule may refuse half the draws and the sample still fills,
- * and an action whose rules refuse most random paths gets fewer moves (the
- * warning says how many) for the price of `2 * count` paths. That bound is
- * what a bot pays at every expansion and playout step that offers the action,
- * so it is kept to paths rather than to the full walk's budget: redrawing
- * until that budget was spent many times over made a dead-end action cost
- * about 21 full walks each time. A path is as dear as its selections' offers,
- * so an action whose first selection offers 10,000 values still costs that
- * once. The game cannot change during a sample, so a selection reached again
- * under the same earlier picks is not judged again (#1330).
- */
+// At most 2 draws per move asked for: redrawing up to the full budget made a dead-end action cost ~21 walks.
 function sampleSelections(
   game: Game,
   actionDef: ActionDefinition,
@@ -298,7 +168,6 @@ function sampleSelections(
   return moves;
 }
 
-/** Says once, in development, that an action's moves are a sample. */
 function warnSampled(actionDef: ActionDefinition, count: number): void {
   devWarn(
     `move-list-sampled:${actionDef.name}`,
@@ -309,12 +178,6 @@ function warnSampled(actionDef: ActionDefinition, count: number): void {
   );
 }
 
-/**
- * The args a rule callback (`choices`, `disabled`, `multiSelect`, `validate`)
- * is shown for a move, as execution shows them: a skipped (`null`) pick is
- * absent (#627, #648, #659). The move itself keeps the `null`, which the runner
- * binds back when a follow-up runs.
- */
 function argsCallbacksSee(actionDef: ActionDefinition, args: Record<string, unknown>): Record<string, unknown> {
   const seen = { ...args };
   for (const selection of actionDef.selections) {
@@ -323,36 +186,17 @@ function argsCallbacksSee(actionDef: ActionDefinition, args: Record<string, unkn
   return seen;
 }
 
-/**
- * Whether `game` takes `args` from `seat` for `actionName` now, judged as
- * `executeAction` judges a submission up to `execute`, with a held follow-up's
- * args, and without changing `game`.
- */
 export function acceptsSubmission(game: Game, actionName: string, seat: number, args: Record<string, unknown>): boolean {
   const action = game.getAction(actionName);
   if (!action || game.getActionExecutor().undeclaredArgsRefusal(action, args)) return false;
   return game.getActionExecutor().validateAction(action, game.getPlayer(seat)!, args, heldFollowUp(game, actionName, seat)).valid;
 }
 
-/** The follow-up `seat` holds for `actionName` in `game`, as `executeAction` takes it. */
 function heldFollowUp(game: Game, actionName: string, seat: number): PerformOptions | undefined {
   const followUp = followUpForSeat(game.getFlowState(), seat);
   return followUp?.action === actionName ? { followUp } : undefined;
 }
 
-// ─── Selection combinatorics ─────────────────────────────────────────────────
-
-/**
- * Every combination of selection values for one action, gates aside.
- *
- * Module-private: the combinatorics alone are not a legal move set (they see
- * `choices`/`disabled` but neither `condition` nor `validate`), and a caller
- * that reached them directly is how the bot came to search moves the engine
- * then refused. `enumerateActionMoves` is the way in.
- *
- * Values are in-process element objects (for element/elements selections) or
- * plain scalars — no serialization.
- */
 function enumerateSelections(
   game: Game,
   actionDef: ActionDefinition,
@@ -366,40 +210,10 @@ function enumerateSelections(
   return _enumerateRecursive(game, actionDef, player, 0, { ...bound }, walk);
 }
 
-/**
- * One walk over an action's selections, and the budget it walks within (#691).
- *
- * Each selection is capped on its own (a multiSelect's combinations, a number
- * input's range), but an action's moves are the PRODUCT of its selections:
- * 13 number inputs of 1 to 7 are 7^13, about 97 billion. So one walk tries at
- * most {@link MAX_MULTISELECT_COMBINATIONS} values: each value of each
- * selection, under every pick before it, counted when the selection's rules
- * judge it, whether they accept it or not. A partial move counts as well as a
- * finished one, and a refused value as well as an offered one, because a
- * selection late in the action can refuse every value (a total the last input
- * must make exact): a walk that counted only finished moves would visit 7^12
- * partial ones to find none. So the rules run at most this many times plus one
- * selection's worth, the count is checked BEFORE a selection's arg sets are
- * built, and going over builds nothing. (An element selection's `filter` over
- * the game's elements runs inside the choices and is not counted; it is
- * bounded by the size of the game, not by the product.) The ceiling is the
- * per-selection one because it already answers the same question: how much
- * one action may cost to list, when a bot samples 20 and greedy scores each.
- *
- * A multiSelect counts each of its combinations, and is refused before any
- * is built when they are more than the budget (#692).
- *
- * Going over throws {@link MoveListTooLargeError}, which `enumerateLegalMoves`
- * and greedy pass on rather than cut the list short. A caller that samples
- * anyway (the MCTS bot, random play) walks again with `random` choosing one
- * value per selection (see {@link sampleSelections}).
- */
+// Partial and refused values count too: a late selection can refuse every value after 7^12 partial moves.
 interface ActionWalk {
-  /** Values this walk may still try. */
   left: number;
-  /** When present, the walk tries one value per selection, drawn with this. */
   random?: SeededRandom;
-  /** A sample's judged offers, by selection and the picks before it (see {@link judgedOnce}). */
   judged?: { offers: Map<string, SelectionOffer>; ids: Map<object, number> };
 }
 
@@ -412,29 +226,11 @@ function tooManyMoves(actionDef: ActionDefinition, selection: Selection): MoveLi
   );
 }
 
-// ─── Pure Combinatorics Helpers ───────────────────────────────────────────────
-
-/**
- * bot-01 / F-08: hard ceiling on how many multiSelect combinations enumeration
- * will ever MATERIALIZE. An unbounded/dynamic multiSelect (e.g.
- * `multiSelect: { min: 1 }`, max defaulting to Infinity) over an N-item choice
- * set is 2^N−1 combinations — N=25 is 33M objects (multi-GB), N=30 hangs/OOMs.
- * The bot samples down to a handful of moves per node ANYWAY, so materializing
- * the full power set first is both a DoS and pointless. It is also
- * enumeration's budget for one action (see `ActionWalk`): a multiSelect with
- * more combinations than this is refused before any is built (#692). A number
- * input with more values than this is not listed (#689, see
- * `numberInputValues`).
- */
+// An unbounded multiSelect over N items is 2^N-1 combinations, which runs out of memory near N=30.
 export const MAX_MULTISELECT_COMBINATIONS = 10000;
 
-/** That ceiling as the docs and messages write it. */
 const BUDGET_TEXT = MAX_MULTISELECT_COMBINATIONS.toLocaleString('en-US');
 
-/**
- * Generate all combinations of `choices` with count in [min, max]. The caller
- * has already refused a count over the budget with `combinationCount` (#692).
- */
 function generateCombinations(choices: unknown[], min: number, max: number): unknown[][] {
   const results: unknown[][] = [];
   const { grouped, keys } = groupEqualChoices(choices);
@@ -444,11 +240,6 @@ function generateCombinations(choices: unknown[], min: number, max: number): unk
   return results;
 }
 
-/**
- * `choices` with equal values side by side, and each one's identity: an
- * element by itself, any other value by `choiceValueKey`. Combinations skip a
- * repeat of the value just tried, so each combination of values is listed once (#776).
- */
 function groupEqualChoices(choices: unknown[]): { grouped: unknown[]; keys: unknown[] } {
   const groups = new Map<unknown, unknown[]>();
   for (const choice of choices) {
@@ -464,7 +255,6 @@ function groupEqualChoices(choices: unknown[]): { grouped: unknown[]; keys: unkn
   };
 }
 
-/** Recursive helper: generate all combinations of exactly `size` items from `choices`. */
 function combinationsOfSize(
   choices: unknown[],
   keys: unknown[],
@@ -474,7 +264,6 @@ function combinationsOfSize(
   results: unknown[][],
 ): void {
   if (current.length === size) {
-    // Keep element objects as-is — no serialization here
     results.push([...current]);
     return;
   }
@@ -487,8 +276,6 @@ function combinationsOfSize(
   }
 }
 
-// ─── Internal recursive engine ────────────────────────────────────────────────
-
 function _enumerateRecursive(
   game: Game,
   actionDef: ActionDefinition,
@@ -498,22 +285,16 @@ function _enumerateRecursive(
   walk: ActionWalk,
 ): Record<string, unknown>[] {
   if (index >= actionDef.selections.length) {
-    // CRITICAL: return plain copy — NO serializeArgs. Callers receive element objects.
     return [{ ...currentArgs }];
   }
 
   const selection = actionDef.selections[index];
-  // Already bound (a follow-up's pre-filled arg): not a question to enumerate.
   if (Object.prototype.hasOwnProperty.call(currentArgs, selection.name)) {
     return _enumerateRecursive(game, actionDef, player, index + 1, currentArgs, walk);
   }
   const seen = argsCallbacksSee(actionDef, currentArgs);
   const tried = spend(walk, actionDef, selection, selectionValues(game, actionDef, player, selection, seen, walk));
 
-  // Nothing to offer (no enabled choice for a pick that cannot be answered
-  // with [], a text input, a number input that cannot be listed, a multiSelect
-  // with fewer candidates than its min): skip an optional selection, block a
-  // required one.
   if (tried === null || tried.length === 0) {
     if (selection.optional) {
       return _enumerateRecursive(game, actionDef, player, index + 1, currentArgs, walk);
@@ -521,25 +302,14 @@ function _enumerateRecursive(
     return [];
   }
 
-  // ONE LOOP, over whatever this selection's shape says its candidate VALUES
-  // are: a scalar choice, a multiSelect combination, an ordered list, or a
-  // number. They used to be copies of this recursion, which is how another
-  // shape would have arrived with its own subtly different one.
   const results: Record<string, unknown>[] = [];
   for (const value of tried) {
-    // Element objects stay in currentArgs so dependent selections receive the
-    // real objects (matching the bot's original behavior).
     const newArgs = { ...currentArgs, [selection.name]: value };
     results.push(..._enumerateRecursive(game, actionDef, player, index + 1, newArgs, walk));
   }
   return results;
 }
 
-/**
- * Charge a walk for what one selection judged, before any arg set is built
- * (#691), and return the values it will try: all it offers, or one drawn
- * with `walk.random`.
- */
 function spend(
   walk: ActionWalk,
   actionDef: ActionDefinition,
@@ -551,29 +321,16 @@ function spend(
   return offer.values.length > 0 ? [walk.random.pick(offer.values)] : [];
 }
 
-/** Take `judged` values from the walk's budget, or throw when it has fewer left. */
 function charge(walk: ActionWalk, actionDef: ActionDefinition, selection: Selection, judged: number): void {
   if (judged > walk.left) throw tooManyMoves(actionDef, selection);
   walk.left -= judged;
 }
 
-/**
- * What a selection offers a move: its values, or `null` when it offers none,
- * and how many values its rules judged to find them, refused ones included,
- * so never fewer than it offers.
- */
 interface SelectionOffer<T = unknown> {
   values: T[] | null;
   judged: number;
 }
 
-/**
- * The values both enumeration paths try for one selection, or `null` when it
- * has nothing to offer (an empty list means the same): no enabled choice, unless a multiSelect or
- * orderedList allows the empty pick, a text input, or a number input
- * with no value to offer (see {@link numberInputPicks}). With `random` (a
- * sampling walk), a multiSelect offers one combination drawn with it.
- */
 function selectionValues(
   game: Game,
   actionDef: ActionDefinition,
@@ -590,12 +347,6 @@ function selectionValues(
   return _valuesToTry(game, player, selection, choices, seen, walk.random);
 }
 
-/**
- * What `judge` finds for a selection under these earlier picks, judged once
- * per sample (#1330): a sample's draws walk the same unchanged game, so a
- * repeated path would get the same answer. A walk without `judged` judges
- * every time. Only the judging is kept; a multiSelect's draw is still made anew.
- */
 function judgedOnce<T extends SelectionOffer>(
   walk: ActionWalk,
   selection: Selection,
@@ -610,11 +361,6 @@ function judgedOnce<T extends SelectionOffer>(
   return offer as T;
 }
 
-/**
- * A pick as a key: a list by its entries, an object by identity (every draw
- * picks from the same judged offer, and an element or player cannot be
- * stringified), anything else by type and value.
- */
 function pickKey(value: unknown, ids: Map<object, number>): string {
   if (Array.isArray(value)) return `[${value.map((entry) => pickKey(entry, ids)).join(',')}]`;
   if (typeof value === 'object' && value !== null) {
@@ -624,12 +370,6 @@ function pickKey(value: unknown, ids: Map<object, number>): string {
   return typeof value === 'string' ? JSON.stringify(value) : `${typeof value}:${String(value)}`;
 }
 
-/**
- * The values a number input offers a move (#689), or `null` when it offers
- * none: it cannot be listed (see {@link numberInputValues}), or its rules and
- * `validate` refuse every value, judged as a submission is. Both enumeration
- * paths use it. A required input that cannot be listed says why, once.
- */
 function numberInputPicks(
   game: Game,
   actionDef: ActionDefinition,
@@ -655,15 +395,7 @@ function numberInputPicks(
   return { values: accepted.length > 0 ? accepted : null, judged: listed.values.length };
 }
 
-/**
- * The values enumeration lists for a number input (#689): every whole number
- * in its range ({@link numberRangeValues}), when it declares `min`, `max` and
- * `integer: true`. A range with more than {@link MAX_MULTISELECT_COMBINATIONS}
- * values (the same ceiling a multiSelect's combinations have) is not listed at
- * all rather than cut short, since a prefix of it is one corner of the range,
- * not a sample. An input that is not listed comes back with the reason, worded
- * for the game author.
- */
+// A range over the ceiling is not listed at all, since a prefix is one corner of the range, not a sample.
 export function numberInputValues(selection: NumberSelection): { values: number[] } | { unlistable: string } {
   const values = numberRangeValues(selection, MAX_MULTISELECT_COMBINATIONS);
   if (values === null) {
@@ -679,15 +411,6 @@ export function numberInputValues(selection: NumberSelection): { values: number[
   return { values };
 }
 
-/**
- * Every value this selection could be given, in enumeration order, and how
- * many values that judged.
- *
- * A single-select yields each choice; a `multiSelect` yields each combination
- * within its bounds, and judges each one; an `orderedList` yields the lists
- * `orderedListsToTry` describes. With `random`, a multiSelect yields one
- * combination drawn with it.
- */
 function _valuesToTry(
   game: Game,
   player: Player,
@@ -698,15 +421,9 @@ function _valuesToTry(
 ): SelectionOffer {
   const ctx = { game, player, args: currentArgs };
 
-  // AN ORDERED, REPEATABLE LIST IS ENUMERATED ONE ENTRY AT A TIME (#249) -- see
-  // `orderedListsToTry` for why that is the honest answer rather than a
-  // truncated walk of an unbounded space.
   const orderedList = resolveOrderedList(selection, ctx);
   if (orderedList) return { values: orderedListsToTry(orderedList, choices.values), judged: choices.judged };
 
-  // Static OR function-valued multiSelect through the single shared helper
-  // (bot-01 / D9). Concrete config -> real combinations; `undefined` ->
-  // single-select; a thrown error propagates (fail loud, never a silent skip).
   const resolved = resolveMultiSelect(selection, ctx);
   if (!resolved) return choices;
   const max = Math.min(resolved.max ?? Infinity, choices.values.length);
@@ -715,22 +432,15 @@ function _valuesToTry(
     const combination = randomCombination(choices.values, resolved.min, max, random);
     return { values: combination ? [combination] : [], judged: choices.judged };
   }
-  // More combinations than the budget: `spend` refuses on `judged` alone, so none is built (#692).
   const count = combinationCount(choices.values, resolved.min, max);
   const values = count > MAX_MULTISELECT_COMBINATIONS ? [] : generateCombinations(choices.values, resolved.min, max);
   return { values, judged: Math.max(choices.judged, count) };
 }
 
-/**
- * How many distinct combinations of `min` to `max` of `choices` there are,
- * equal values counted once as `generateCombinations` lists them (#967),
- * exactly up to {@link MAX_MULTISELECT_COMBINATIONS}; past it, some larger number.
- */
 function combinationCount(choices: unknown[], min: number, max: number): number {
   const cap = MAX_MULTISELECT_COMBINATIONS + 1;
   const groupSizes = new Map<unknown, number>();
   for (const key of groupEqualChoices(choices).keys) groupSizes.set(key, (groupSizes.get(key) ?? 0) + 1);
-  // ways[s]: distinct combinations of size s from the groups so far; adding a group never lowers one.
   let ways = [1];
   for (const size of groupSizes.values()) {
     const next = new Array<number>(Math.min(ways.length - 1 + size, max) + 1).fill(0);
@@ -743,11 +453,6 @@ function combinationCount(choices: unknown[], min: number, max: number): number 
   return ways.slice(min).reduce((a, b) => a + b, 0);
 }
 
-/**
- * One combination of `min` to `max` choices, in choice order, drawn with
- * `random` (#692): each size is equally likely, then each combination of that
- * size. `null` when there is none.
- */
 function randomCombination(choices: unknown[], min: number, max: number, random: SeededRandom): unknown[] | null {
   if (max < min) return null;
   const size = min + random.nextInt(max - min + 1);
@@ -755,17 +460,7 @@ function randomCombination(choices: unknown[], min: number, max: number, random:
   return picked.map((i) => choices[i]);
 }
 
-/**
- * The lists a bot will try for an `orderedList` selection (#249): the empty one
- * when the rules allow it, then each single-entry list.
- *
- * Deliberately not every legal list, and this is the whole reasoning. With
- * repeats allowed there are choices^max lists of length <= max, so there is no
- * cap under which "all of them" is tractable -- and no honest truncation of it
- * either: a bot handed the first 10,000 would be searching whichever corner the
- * generator happened to walk into. Every list this DOES produce is a real legal
- * move, and a bot reaches a longer sequence by acting again.
- */
+// Not every legal list: with repeats there are choices^max, and any truncation searches an arbitrary corner.
 function orderedListsToTry(
   bounds: OrderedListBounds,
   choices: unknown[],
@@ -778,24 +473,7 @@ function orderedListsToTry(
   return lists;
 }
 
-/**
- * Get enabled choices for a selection by calling game.getSelectionChoices,
- * and how many choices it judged, disabled ones included.
- * Inlines the bot's former getChoicesForSelection wrapper.
- *
- * A choice whose `value` is `undefined` is DROPPED, loudly. Such a choice is not
- * a usable move: `{...args, [name]: undefined}` serializes to args with the key
- * missing entirely, so the bot emits a move that looks complete, passes every
- * check here, and is then rejected by `performAction` with "Missing required
- * selection: <name>" — a bot seat that stops driving the flow for a reason
- * nothing upstream can see. The usual source is a `choices`/`filter` closure
- * reading state that is REDACTED in the bot's search sandbox (e.g. deriving
- * choices from an opponent's hidden hand), which yields `undefined` fields.
- * Dropping the choice leaves a required selection with none, so the action
- * produces no moves (or only the empty pick, for a min-0 multiSelect or
- * orderedList, which the rules accept) — the honest answer — and the warning names the
- * action and selection so the game author can make the choices public-info.
- */
+// An undefined value is dropped: it serializes to a missing key, so performAction rejects the bot's move.
 function _getChoices(
   game: Game,
   actionName: string,

@@ -82,18 +82,12 @@ export function phase<G extends Game = Game>(name: string, config: { do: FlowNod
  * ```
  */
 export function loop<G extends Game = Game>(config: LoopConfig<G>): FlowNode<G> {
-  // The type already refuses neither and both; these checks are for rules
-  // compiled without the type check, so they read the fields untyped.
   const { name, maxIterations, unbounded } = config as {
     name?: string;
     maxIterations?: number;
     unbounded?: boolean;
   };
-  // Fail fast at construction time unless the author has provided a numeric
-  // cap OR explicitly opted into `unbounded: true`. A missing cap with no
-  // opt-in silently falls back to the engine's DEFAULT_MAX_ITERATIONS (10000),
-  // which turns an authoring mistake into a surprise runtime throw deep into
-  // a game session instead of an actionable error at flow-definition time.
+  // A missing cap would silently fall back to the engine default and throw deep into a session instead of here.
   if (maxIterations === undefined && !unbounded) {
     throw new Error(
       `loop(${name ? `'${name}'` : ''}) requires maxIterations, or an explicit ` +
@@ -106,14 +100,6 @@ export function loop<G extends Game = Game>(config: LoopConfig<G>): FlowNode<G> 
     );
   }
 
-  // IN-02 (164 review): `unbounded: true` combined with an explicit
-  // `maxIterations` silently resolves to the bounded behavior --
-  // `unbounded` becomes a no-op with no diagnostic. This is confusing enough
-  // to be worth failing fast rather than warning: it's ambiguous which the
-  // author actually wants (a common cause is leftover `maxIterations` from
-  // before adding `unbounded: true`, or vice versa), and BoardSmith's
-  // "fail fast at construction, not deep in a render/runtime path" pattern
-  // (used for the missing-cap case just above) applies equally here.
   if (unbounded && maxIterations !== undefined) {
     throw new Error(
       `loop(${name ? `'${name}'` : ''}) cannot combine unbounded: true with an ` +

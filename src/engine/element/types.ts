@@ -11,7 +11,7 @@ import type { MetricSink } from '../metrics.js';
  * Sprite sheets use CSS background-position and work with any image format (SVG, PNG, JPG, etc.)
  */
 export type ImageRef =
-  | string // Simple path: '/cards/AH.svg' or '/cards/AH.png'
+  | string
   | {
       /** Path to sprite sheet file */
       sprite: string;

@@ -10,12 +10,12 @@ import type { Player } from '../player/player.js';
  * These are system-defined and guaranteed by the engine
  */
 export type ElementLayout =
-  | 'grid'           // 2D grid layout (chess, checkers, tic-tac-toe)
-  | 'hex-grid'       // Hexagonal grid (Catan, Civilization)
-  | 'list'           // Linear sequence (default for most containers)
-  | 'stack'          // Stacked elements (deck of cards)
-  | 'hand'           // Fanned hand of cards
-  | 'free-form';     // No specific layout (custom positioning)
+  | 'grid'
+  | 'hex-grid'
+  | 'list'
+  | 'stack'
+  | 'hand'
+  | 'free-form';
 
 /**
  * Rectangular grid board container.
@@ -154,7 +154,7 @@ export class GridCell<G extends Game = any, P extends Player = any> extends Spac
    * Indicates this is a positioned cell within a grid
    * $ prefix indicates this is a system property
    */
-  readonly $layout: ElementLayout = 'list'; // GridCell itself is just a container
+  readonly $layout: ElementLayout = 'list';
 
   static override unserializableAttributes = [
     ...Space.unserializableAttributes,

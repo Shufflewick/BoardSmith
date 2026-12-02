@@ -35,15 +35,7 @@ import { HexGrid, HexCell } from './hex-grid.js';
 import { hexCoordinateNames } from './hex-coordinates.js';
 import type { ElementAttributes, ElementContext, ElementClass, ElementJSON } from './types.js';
 
-/**
- * Built-in element classes provided by the framework. These are implicitly
- * "registered" at construction so that polymorphic queries by a built-in base
- * class (e.g. `dicePool.all(Die)`, `hand.all(Card)`) — including the engine's
- * own internal queries — never trip the PIT-02 unregistered-class guard, which
- * exists only to catch UNREGISTERED CUSTOM element classes. A game that defines
- * `class IngredientDie extends Die` still registers its OWN subclass; it must
- * not be forced to register the framework's base class.
- */
+// Built-ins count as registered so a query by a base class (all(Die)) never trips the unregistered-class guard.
 const BUILTIN_ELEMENT_CLASSES: ReadonlyArray<ElementClass> = [
   GameElement, Space, Piece, Card, Hand, Deck, Die, DicePool,
   Grid, GridCell, HexGrid, HexCell,
@@ -72,10 +64,6 @@ import type { ActionMetadata, PickMetadata } from '../../types/protocol.js';
 import { devWarn, isDevMode } from '../../utils/dev.js';
 import { SeededRandom, mintSeed, type RandomState } from '../../utils/random.js';
 import { PlayerFacingError, StaleAllocationStampError, orNoMoveWhenWithheld } from '../errors.js';
-
-// ---------------------------------------------------------------------------
-// INTRO-01 / INTRO-02 view types
-// ---------------------------------------------------------------------------
 
 /**
  * A ready-to-submit argument template for one action.
@@ -122,13 +110,11 @@ import { PERSIST_KEY, PERSIST_PRIVATE_KEY } from '../../persistence/persistence.
 import { ENGINE_OWNED_GAME_FIELDS, describeEngineFieldShadow } from './engine-owned-fields.js';
 import { DEFAULT_COLOR_PALETTE, DEFAULT_COLOR_LABELS, seatDisplayName } from './seat-defaults.js';
 
-/** Why a partition root may hang only from the game (#795, #1170, #1188). */
 export const PARTITION_ROOT_RULE =
   'a partition root must be a direct child of the game. A world stores and wakes every ' +
   'partition there, so a root anywhere else would be stored twice, inside its parent\'s ' +
   'partition as well as on its own, or come back directly under the game at the next wake.';
 
-/** Every element id carried by a serialized subtree, and every placeholder token (#715), for `adoptSubtree`. */
 function collectJsonIds(json: ElementJSON, ids: number[], tokens: number[]): void {
   ids.push(json.id);
   if (json.placeholderToken !== undefined) tokens.push(json.placeholderToken);
@@ -137,14 +123,12 @@ function collectJsonIds(json: ElementJSON, ids: number[], tokens: number[]): voi
   }
 }
 
-/** Every id a saved game state brings in, with the id of the pile it is restored beside. */
 function savedStateIds(pile: GameElement, json: ElementJSON & { pile?: ElementJSON[] }): number[] {
   const ids = [pile._t.id];
   for (const root of [json, ...(json.pile ?? [])]) collectJsonIds(root, ids, []);
   return ids;
 }
 
-/** Throw when `ids`, the ids stored bytes would bring into a game, hold one twice: a lookup by it would answer either element. */
 function refuseRepeatedId(ids: readonly number[], what: () => string, fix: string): void {
   const seen = new Set<number>();
   for (const id of ids) {
@@ -158,9 +142,6 @@ function refuseRepeatedId(ids: readonly number[], what: () => string, fix: strin
   }
 }
 
-/** The partition an element sits in: the nearest ancestor-or-self that is a
- *  declared partition root, or undefined for the game's own non-partitioned
- *  core. */
 function nearestPartition(
   from: GameElement,
   roots: ReadonlyMap<number, GameElement>,
@@ -304,10 +285,6 @@ export const ENGINE_OWNED_GAME_OPTION_KEYS = [
 
 type UnlistedGameOption = Exclude<keyof GameOptions, (typeof ENGINE_OWNED_GAME_OPTION_KEYS)[number]>;
 type Complete<T extends true> = T;
-/**
- * Compiles only while `ENGINE_OWNED_GAME_OPTION_KEYS` names every
- * `GameOptions` field; the error names the field that is missing.
- */
 type EngineOwnedGameOptionKeysAreComplete = Complete<[UnlistedGameOption] extends [never] ? true : UnlistedGameOption>;
 
 /**
@@ -394,22 +371,12 @@ function withoutRestoreOnlyFields(root: ReturnType<Game['toJSON']>) {
   return seatView;
 }
 
-/**
- * The removed elements as `toJSON()` writes them, so a reference to one
- * restores to it (#655): absent when the pile is empty, and in a world (which
- * saves its partitions, never `toJSON()`) and a seat's serialization.
- */
 function savedPile(game: Game): { pile?: ElementJSON[] } {
   const piled = game.pile._t.children;
   if (game._ctx._worldMode || game._ctx._seatView || piled.length === 0) return {};
   return { pile: piled.map((child) => child.toJSON()) };
 }
 
-/**
- * Run a serialization whose result goes to a seat, so a reference into the
- * pile is written without its position and the pile itself is left out
- * (#655). The saved state keeps both.
- */
 export function serializeForSeat<T>(ctx: ElementContext, write: () => T): T {
   const outer = ctx._seatView;
   ctx._seatView = true;
@@ -431,14 +398,9 @@ export type RestoreOnlyRootField = Exclude<keyof ReturnType<Game['toJSON']>, key
  */
 export type GamePhase = 'setup' | 'started' | 'finished';
 
-/** How to fix finishing places the engine refused (#1724). */
 export const PLACES_REMEDY =
   'Give every seat exactly one place, best place first, with tied seats (a team, say) in the same place.';
 
-/**
- * What is wrong with `places` as the finishing places of `seats`, worded to
- * follow "places", or `null` when every seat has exactly one place.
- */
 export function placesProblem(places: readonly (readonly number[])[], seats: readonly number[]): string | null {
   const empty = places.findIndex(group => group.length === 0);
   if (empty >= 0) return `with an empty place (place ${empty + 1})`;
@@ -452,7 +414,6 @@ export function placesProblem(places: readonly (readonly number[])[], seats: rea
   return `that name ${seatList(foreign)}, which ${foreign.length === 1 ? 'is not a seat' : 'are not seats'} of this game`;
 }
 
-/** "seat 3", or "seats 1, 2". */
 export function seatList(seats: readonly number[]): string {
   return seats.length === 1 ? `seat ${seats[0]}` : `seats ${seats.join(', ')}`;
 }
@@ -530,11 +491,6 @@ export interface GameRandom {
   setState(state: RandomState): void;
 }
 
-/**
- * The game's seeded generator: a {@link SeededRandom} (ChaCha20 keyed by
- * SHA-256 of the whole seed) as a function, with its state exposed so it can be
- * captured in a snapshot and restored authoritatively (no action replay needed).
- */
 function createGameRandom(seed: string, drawn: () => void): GameRandom {
   const generator = new SeededRandom(seed);
   const random = (() => {
@@ -573,25 +529,8 @@ export class RandomnessForbiddenError extends PlayerFacingError {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Per-player serialization helpers — module-private (not exported, not class
-// methods).  Placed at module level so they are pure functions with no access
-// to `this`, which keeps them trivially testable and avoids class coupling.
-// ---------------------------------------------------------------------------
-
-/**
- * A class's `static visibleAttributes`, checked not to name a field the engine
- * always sends (#448), keyed by class so the check and the Set are built once.
- */
 const gameAttributeWhitelists = new WeakMap<object, ReadonlySet<string>>();
 
-/**
- * The game attributes `element`'s class lets a non-owner see.
- *
- * A player's identity and the root's engine fields are sent whatever the list
- * says. Naming one is refused rather than ignored: such a list reads as though
- * the game decided that field's audience, and it did not.
- */
 function gameAttributeWhitelist(element: GameElement, isRoot: boolean): ReadonlySet<string> {
   const ElementClass = element.constructor as typeof GameElement;
   const cached = gameAttributeWhitelists.get(ElementClass);
@@ -617,17 +556,6 @@ function gameAttributeWhitelist(element: GameElement, isRoot: boolean): Readonly
   return whitelist;
 }
 
-/**
- * Allowlist of pure layout/topology $-keys that are safe to broadcast to a
- * viewer who cannot see a hidden element's identity.  All other $-keys are
- * treated as potentially sensitive and dropped (fail-safe).
- *
- * Value-bearing keys ($image, $images) are handled separately inside
- * redactHiddenElementAttrs.
- *
- * Verified against src/engine/element/ on 2026-06-20: these are the
- * complete set of layout-descriptor $-keys declared across the engine.
- */
 const SAFE_LAYOUT_KEYS = new Set([
   '$type', '$layout',
   '$direction', '$gap', '$overlap', '$fan', '$fanAngle', '$align',
@@ -636,7 +564,6 @@ const SAFE_LAYOUT_KEYS = new Set([
   '$hexSize',
 ]);
 
-/** The attributes a cell's board names as its coordinates; none for anything that is not a space on a grid or hex grid. */
 function cellCoordinateNames(element: GameElement): (string | undefined)[] {
   const parent = element._t.parent;
   // Only cells, which are spaces: a piece placed straight in a grid would give away where it is (#1199).
@@ -646,9 +573,7 @@ function cellCoordinateNames(element: GameElement): (string | undefined)[] {
   return [];
 }
 
-/** A grid or hex cell's numeric coordinates, the only own attributes a hidden cell keeps (#1055, #1198). */
 function cellCoordinates(attrs: Record<string, unknown>, element: GameElement): Record<string, unknown> {
-  // A cell's place on the board is layout the seat already sees; AutoUI cannot draw the board without it.
   const coordinates: Record<string, unknown> = {};
   for (const key of cellCoordinateNames(element)) {
     if (key !== undefined && typeof attrs[key] === 'number') coordinates[key] = attrs[key];
@@ -656,37 +581,21 @@ function cellCoordinates(attrs: Record<string, unknown>, element: GameElement): 
   return coordinates;
 }
 
-/**
- * Redact identity-bearing image refs from the attributes of an element that
- * the viewer is not permitted to fully see.  Returns a new object containing
- * only safe layout $-keys; the caller is responsible for injecting __hidden
- * and childCount (their shape contracts differ per branch).
- *
- * Rules:
- *   $image   → dropped unconditionally (single-sided — always identity-bearing)
- *   $images  → keep only { back } if present; omit $images entirely otherwise
- *   unknown $-keys → dropped (fail-safe)
- *   non-$ keys → dropped (callers seed __hidden/childCount themselves)
- *   SAFE_LAYOUT_KEYS → copied through as-is
- *   a space's two coordinate attributes on a Grid or HexGrid (named by the board) → copied through (#1055, #1198, #1294)
- */
 function redactHiddenElementAttrs(attrs: Record<string, unknown>, element: GameElement): Record<string, unknown> {
   const safe = cellCoordinates(attrs, element);
 
   for (const [key, value] of Object.entries(attrs)) {
-    if (key === '$image') continue; // identity-bearing single-sided image — drop
+    if (key === '$image') continue;
     if (key === '$images') {
       const images = value as Record<string, unknown>;
       if (images?.back !== undefined) {
         safe.$images = { back: images.back };
       }
-      // If no 'back' key, omit $images entirely (not even an empty object)
       continue;
     }
     if (SAFE_LAYOUT_KEYS.has(key)) {
       safe[key] = value;
     }
-    // Unknown $-keys and all non-$ keys are dropped (fail-safe)
   }
 
   return safe;
@@ -735,37 +644,7 @@ export interface FormattedMessage {
   type?: string;
 }
 
-/**
- * Game-level own properties that `Game` serializes ITSELF, rather than letting
- * `GameElement.toJSON()`'s generic attribute loop emit them.
- *
- * That loop writes every own enumerable property not listed in
- * `unserializableAttributes` into `attributes`. Each field below is handled
- * explicitly elsewhere, so without this strip the payload carried a SECOND copy
- * that no redaction pass ever touched:
- *
- * - `phase`, `settings` — hoisted to the top level of `toJSON()`. The duplicate
- *   was pure weight, paid in every broadcast and every retained checkpoint.
- * - `messages` — NOT in `toJSON()` at all; the log lives in
- *   `GameStateSnapshot.messageLog` (see `Game.messages`). The duplicate was an
- *   outright hidden-information leak (SEC-04): the redaction rebuilt one array
- *   while `attributes.messages` shipped the full log — every private line, tagged
- *   with the audience it was withheld from — to every seat and to the spectator,
- *   defeating `messageTo` inside its own payload.
- *
- * NOTE: deliberately NOT `unserializableAttributes`. That list means "never emitted
- * AND never loaded AND never ref-resolved", and it is read by
- * `GameElement.resolveElementReferences` as well as by `toJSON`. These fields ARE
- * loaded (`loadSerializedState` adopts them by reference) and DO need
- * ref-resolution — `settings` carries `persistentMap` payloads and element/player
- * refs, `messages` carries `data` payloads. Listing them as unserializable
- * de-aliases nothing and silently re-opens CR-02 (a restored game sharing its
- * `settings`/`messages` with the snapshot it restored from) and the F-01 MCTS
- * undo-soundness fix that depends on it.
- *
- * The restore path skips these same keys in its attribute loop — see
- * `loadSerializedState`.
- */
+// Deliberately not unserializableAttributes: these fields are still loaded and ref-resolved on restore.
 /**
  * WHERE A WORLD'S OWN ELEMENTS START (#218).
  *
@@ -782,11 +661,6 @@ export interface FormattedMessage {
  */
 export const WORLD_PARTITION_ID_FLOOR = 1_000_000;
 
-/**
- * The world key a world game was given, or a refusal that says where one comes
- * from (#482). A world's ids outlive the process that built it, so the key is
- * durable state its host keeps; the engine never mints one for a world.
- */
 function requireWorldElementIdKey(options: GameOptions): string {
   if (options.elementIdKey === undefined) {
     throw new Error(
@@ -801,18 +675,7 @@ function requireWorldElementIdKey(options: GameOptions): string {
   return options.elementIdKey;
 }
 
-/**
- * What each `'fixed'` engine field held when `Game`'s own constructor finished,
- * kept on the game until `constructGame` has checked it (#346).
- *
- * UNDER `Symbol.for`, for the reason `FACILITIES_KEY` in `world/action.ts` gives:
- * the engine that constructs a game is not always the copy the game's class
- * extends. `boardsmith validate` and `simulate` load rules bundled with the
- * engine inlined and drive them with the CLI's own engine, so a module-scope
- * WeakMap written by one copy is read, empty, by the other. The global symbol
- * is the same in both, and the game object is what they share. It is defined
- * non-enumerable, so nothing that walks a game's keys sees it.
- */
+// Symbol.for, not a WeakMap: the CLI drives bundled rules with its own engine copy, and both must read this.
 const CONSTRUCTION_BASELINE = Symbol.for('boardsmith.game.constructionBaseline');
 
 type BaselineHolder = { [CONSTRUCTION_BASELINE]?: ReadonlyMap<string, unknown> };
@@ -825,24 +688,7 @@ function recordFixedEngineFields(game: Game): ReadonlyMap<string, unknown> {
   return values;
 }
 
-/**
- * The own-field names of `game` that are currently bound to a
- * {@link PersistentMap}.
- *
- * A PersistentMap is a live view onto `game.settings[name]`, not a value of its
- * own. The data is therefore already serialized exactly once, with `settings`.
- * Emitting the FIELD as well wrote an empty object into the attribute bag (a
- * PersistentMap keeps its state in private fields, so it serializes as `{}`),
- * and every restore path then assigned that `{}` straight over the live map —
- * so the first call after a restore threw "<name>.get is not a function" (#139).
- *
- * Skipping the field on the way OUT and on the way BACK IN is what makes the
- * round-trip work: the constructor rebinds the field to a fresh PersistentMap,
- * and restoring `settings` refills it with the serialized contents. This is
- * also why these names must count as KNOWN to the redaction pass — a key the
- * payload does not carry is otherwise taken for a withheld attribute and
- * replaced with a throwing accessor.
- */
+// A PersistentMap serializes as {} and lives in settings; writing the field clobbered the live map on restore (#139).
 function persistentMapFields(game: Game): ReadonlySet<string> {
   const names = new Set<string>();
   for (const key of Object.keys(game)) {
@@ -853,13 +699,6 @@ function persistentMapFields(game: Game): ReadonlySet<string> {
   return names;
 }
 
-/**
- * Why an action whose condition passed is still not offered.
- *
- * Either a question the player would be asked has no answer, or -- when every
- * one of those does -- a DECLARED dependency that no value of its input can
- * satisfy, which is the only other thing availability walks (#270).
- */
 function unavailableReason(trace: ActionTrace, selections: PickDebugInfo[]): string {
   const blocking = selections.find(s => !s.passed);
   if (blocking) {
@@ -873,15 +712,6 @@ function unavailableReason(trace: ActionTrace, selections: PickDebugInfo[]): str
     : 'No valid selection path found';
 }
 
-/**
- * One step of an availability trace, in the words `debugActionAvailability`
- * answers in.
- *
- * `notYetAskable` comes first and decides both halves (#270): a step the player
- * has not reached was never evaluated, so its choice count says nothing, and
- * naming it as the reason an action is missing points the author at a question
- * that has not been asked.
- */
 function describePickForDebug(sel: PickTrace): PickDebugInfo {
   if (sel.notYetAskable) {
     return {
@@ -901,7 +731,6 @@ function describePickForDebug(sel: PickTrace): PickDebugInfo {
   };
 }
 
-/** The note half of the above, for a step that WAS evaluated. */
 function pickDebugNote(sel: PickTrace): string {
   if (sel.choiceCount === -1) return 'Free input (text/number) - always available';
   if (sel.optional) {
@@ -947,10 +776,6 @@ function pickDebugNote(sel: PickTrace): string {
  *                       `toJSON` strips these rows from the attribute bag.
  */
 export const GAME_ROOT_FIELD_AUDIENCE: Record<string, 'public' | 'seat-scoped' | 'self-serialized'> = {
-  // --- inherited from GameElement / Space -------------------------------
-  // Layout and identity fields. Undefined on a game root in practice, and
-  // public wherever they are set: they describe where a thing is drawn, not
-  // what anyone knows.
   name: 'public',
   player: 'public',
   row: 'public',
@@ -964,10 +789,8 @@ export const GAME_ROOT_FIELD_AUDIENCE: Record<string, 'public' | 'seat-scoped' |
   $fanAngle: 'public',
   $align: 'public',
   sealed: 'public',
-  // Set on every Space, the root included: the AutoUI marker for a space (#1667).
   $type: 'public',
 
-  // --- Game's own -------------------------------------------------------
   phase: 'self-serialized',
   settings: 'self-serialized',
   messages: 'self-serialized',
@@ -1161,16 +984,12 @@ export class Game<
    */
   settings: Record<string, unknown> = {};
 
-  /** Registered actions */
   private _actions: Map<string, ActionDefinition> = new Map();
 
-  /** Action executor for validation and execution */
   private _actionExecutor: ActionExecutor = undefined!;
 
-  /** Flow definition for this game */
   private _flowDefinition?: FlowDefinition<G> = undefined;
 
-  /** Flow engine instance */
   private _flowEngine?: FlowEngine<G> = undefined;
 
   /**
@@ -1189,53 +1008,23 @@ export class Game<
    */
   _reofferAt?: number = undefined;
 
-  /** Debug registry for custom debug data (dev mode only) */
   private _debugRegistry: Map<string, () => unknown> = new Map();
 
-  /** Persistent maps that survive HMR (synced to settings) */
   private _persistentMaps: Map<string, PersistentMap<string, unknown>> = new Map();
 
-  /** Animation events buffer (for UI playback) */
   private _animationEvents: AnimationEvent[] = [];
 
-  /** Animation event sequence counter (for unique IDs) */
   private _animationEventSeq: number = 0;
 
-  /** Each recipient's own animation event counter, by seat (`0` is the spectator) -- see AnimationEvent.seatIds. */
   private _animationSeqBySeat: Map<number, number> = new Map();
-  /**
-   * How many message-log entries have been evicted from the FRONT of the log
-   * over this game's life (#25).
-   *
-   * This is what makes a checkpoint's watermark survive pruning without costing
-   * a byte per entry. A checkpoint records the log's ABSOLUTE length at its
-   * boundary — entries ever written, not entries currently held — and a restore
-   * subtracts this offset to turn that back into a position in the log as it
-   * stands now. One number per game, rather than an identity on every line, in
-   * a system whose whole problem is that the log is the thing that grows.
-   *
-   * It only works because eviction is front-only by construction: see
-   * `pruneMessages`, which has no way to remove from the middle.
-   */
+  // A checkpoint stores the log's absolute length; a restore subtracts this to find its place after pruning (#25).
   private _messagesEvicted: number = 0;
 
-  /**
-   * The same evictions counted by audience (#903): lines with no audience, and
-   * for each seat the private lines addressed to it. A seat's log is filtered to
-   * what it may see, so `_messagesEvicted` is not its offset, and sending it
-   * would tell the seat how many private lines other seats had.
-   */
+  // Counted per audience: a seat sent the total would learn how many private lines other seats had (#903).
   private _messagesEvictedPublic: number = 0;
   private _messagesEvictedTo: Map<number, number> = new Map();
-  /**
-   * Where `keepLast` cut each audience (`0` the spectator), as an absolute
-   * position, when that is past the stored front: each audience keeps its own
-   * last N lines (#1067), so the log holds lines one audience kept and another
-   * is no longer shown. Entries at or before the front are dropped.
-   */
   private _messagesShownFrom: Map<number, number> = new Map();
 
-  /** Original constructor options (for snapshot restoration) */
   private _constructorOptions: Record<string, unknown> = {};
 
   /**
@@ -1304,19 +1093,14 @@ export class Game<
    * ```
    */
   constructor(options: GameOptions) {
-    // Create seed for random
     const seed = options.seed ?? mintSeed();
-    // A draw changes the game (#631): a candidate callback that draws must be
-    // run every time it is asked, as it always was, never answered from a reuse.
+    // A draw changes the game (#631): a candidate callback that draws must rerun every time, never be reused.
     const random = createGameRandom(seed, () => stateChanged(ctx as ElementContext));
 
-    // Ids are keyed by a secret of their own, never the seed, so they carry no
-    // count of hidden creations (#447). A table mints its own key; a world's
-    // is its host's, durable across every wake, and never minted here (#482).
+    // Ids are keyed by their own secret, never the seed, so they reveal no count of hidden creations (#447).
     const worldIds = options.worldMode === true ? worldElementIds(requireWorldElementIdKey(options)) : undefined;
     const elementIdKey = worldIds === undefined ? (options.elementIdKey ?? mintElementIdKey()) : undefined;
 
-    // Initialize context with Map for class registry
     const ctx: Partial<ElementContext> = {
       sequence: 0,
       ids: worldIds ?? opaqueElementIds(elementIdKey as string),
@@ -1333,47 +1117,17 @@ export class Game<
     this._ctx._elementsById.set(this._t.id, this);
 
     this.random = random;
-    // LOAD-BEARING. `G` is the game's own concrete class (`class MyGame extends
-    // Game<MyGame, MyPlayer>`), so at runtime `this` IS a `G` — but inside the base
-    // class `G` is an unresolved type parameter and the F-bounded relationship
-    // cannot be proven. Every element's `game` back-reference is typed `G` for the
-    // game author's benefit, and this is the one place it is established.
     this.game = this as unknown as G;
     this._ctx.game = this;
 
-    // Order-entry / intent-capture sessions consume no randomness at all, and
-    // the engine enforces that rather than trusting the game not to draw: one
-    // cosmetic shuffle silently reopens RNG scumming. Applied HERE, before any
-    // subclass constructor body has run, so a draw is impossible from the
-    // game's very first instruction — games routinely draw during construction
-    // (dealer choice, map seed), and those draws are exactly the ones a
-    // post-construction switch would miss.
+    // Before any subclass body runs: games draw during construction, and a later switch would miss those draws.
     if (options.randomness === 'forbidden') this.forbidRandomness();
 
-    // WORLD MODE, before any element exists. Applied here, beside `randomness`
-    // and for the same recorded reason: a subclass constructor body runs after
-    // this one and builds the game's furniture, and in snapshot mode every
-    // element reference it writes serializes as a positional branch path.
     if (options.worldMode === true) this._ctx._worldMode = true;
 
-    // The simulator's metric sink, before the subclass body deals (see `GameOptions.metricSink`).
     if (options.metricSink) this._ctx._metricSink = options.metricSink;
 
-    // Store all constructor options for snapshot restoration, EXCLUDING
-    // tutorial, randomness and the metric sink. This enables MCTS clones and other restores to
-    // receive full options.
-    //
-    // `tutorial` is intentionally excluded: it is static config (like _actions /
-    // flow definitions) that must be re-supplied on restore from the session layer
-    // (`executeOp` sets `tutorialDefinition` on every runner it restores), NOT
-    // serialized into the snapshot. Storing it here would silently embed it in
-    // `snapshot.gameOptions` via `getConstructorOptions()` → `createSnapshot()`.
-    // Functions in predicate-style gates would also fail JSON.stringify.
-    //
-    // `randomness` is excluded for the same reason and one more: it is the
-    // HOST's per-session policy, re-supplied on every stateless op from
-    // `hostOptions`. Persisting it into the snapshot would let a snapshot
-    // carry a policy the host did not declare for the op being run.
+    // Tutorial and randomness are re-supplied by the host on every op, so a snapshot must never carry them.
     const {
       tutorial: _tutorialOption,
       randomness: _randomnessOption,
@@ -1381,33 +1135,21 @@ export class Game<
       elementIdKey: _elementIdKeyOption,
       ...restOptions
     } = options;
-    // A table's id key rides here so every snapshot and restore carries it
-    // (#447). A world's does not: it keeps no snapshot, and its host already
-    // holds the key it passed (#482).
     this._constructorOptions = { ...restOptions, seed, ...(elementIdKey !== undefined && { elementIdKey }) };
 
-    // Wire tutorial definition (un-serialized static config, see tutorialDefinition JSDoc).
-    // Listed in unserializableAttributes so toJSON/loadSerializedState skip it.
     if (_tutorialOption) {
       this.tutorialDefinition = _tutorialOption;
     }
 
-    // Register built-in framework element classes. Seeding these means the
-    // PIT-02 registration guard only ever flags a genuinely unregistered CUSTOM
-    // class, and polymorphic base-class queries (dicePool.all(Die), hand.all(Card))
-    // — including the engine's own internal ones — resolve without a game having
-    // to register the framework's own classes.
     this._ctx._builtinSeededNames = new Set<string>();
     for (const cls of BUILTIN_ELEMENT_CLASSES) {
       this._ctx.classRegistry.set(cls.name, cls);
       this._ctx._builtinSeededNames.add(cls.name);
     }
 
-    // Create removed elements pile
     this.pile = this.createElement(Space, '__pile__');
-    this.pile._t.parent = undefined; // Remove from main tree
+    this.pile._t.parent = undefined;
 
-    // Store player config in settings for snapshot restoration
     this.settings.playerCount = options.playerCount;
     const playerNames = Array.from(
       { length: options.playerCount },
@@ -1415,31 +1157,16 @@ export class Game<
     );
     this.settings.playerNames = playerNames;
 
-    // Register Player class for serialization
     this._ctx.classRegistry.set('Player', Player);
 
-    // Get the Player class to use (subclass may define a custom one)
     const PlayerClassToUse = (this.constructor as typeof Game).PlayerClass ?? Player;
     if (PlayerClassToUse !== Player) {
-      // Register custom Player class for serialization
       this._ctx.classRegistry.set(PlayerClassToUse.name, PlayerClassToUse);
     }
 
-    // Resolve color palette
     const colorPalette = options.colors ?? DEFAULT_COLOR_PALETTE;
 
-    // Validate color count early (fail-fast). The message names the palette
-    // that actually ran out, because the fix differs: a game that supplied its
-    // own palette must lengthen it, whereas overrunning the default means asking
-    // for more seats than any platform will host.
-    //
-    // NOT A CAP IN WORLD MODE. The palette is a legend -- sixteen colours a
-    // person can tell apart when a table shows them side by side -- and a world
-    // of hundreds shows no legend. Colour is never the sole carrier of player
-    // identity here (every entry has a `colorLabel`), so seats past the end
-    // wrap: two players in a large world sharing "Red" is a true fact about its
-    // size rather than a loss. A game that supplied its OWN short palette meant
-    // it, and cycling two colours over eight seats is two teams of four.
+    // World mode wraps colours instead: a world shows no legend, and every seat also has a colorLabel.
     if (!this.worldMode && options.playerCount > colorPalette.length) {
       throw new Error(
         options.colors
@@ -1452,58 +1179,31 @@ export class Game<
       );
     }
 
-    // Resolve color labels: game-supplied map wins, falling back to the default
-    // palette names so a hex always has a chance of a human-readable name.
     const colorLabels = options.colorLabels;
 
-    // Create players (1-indexed: Player 1 has seat 1)
     for (let i = 0; i < options.playerCount; i++) {
-      // Typed against the concrete `Player` first so a renamed `seat` fails
-      // here, then bridged to the generic. `ElementAttributes<P>` is a mapped
-      // type over an unresolved type parameter, so TypeScript cannot see that
-      // `seat` survives it; the bridge is the limitation, not the shape.
+      // Typed against the concrete Player first so a renamed seat fails here; the generic mapped type would hide it.
       const playerAttributes: Partial<Pick<Player, 'seat'>> = { seat: i + 1 };
-      // LOAD-BEARING BRIDGE (both casts). `PlayerClass` is declared as
-      // `ElementClass<Player>` — the strongest type a base class can state, since
-      // `Game`'s own `P` is not in scope on a static — so nothing here can prove
-      // that this game's `PlayerClass` builds THIS game's `P`. The declaration is
-      // what a game author writes (`static override PlayerClass = MyPlayer`), and
-      // `Game<MyGame, MyPlayer>` is what they write one line above it; keeping the
-      // two in step is not something the type system can check for them.
-      // `ElementAttributes<P>` is a mapped type over an unresolved type parameter,
-      // so `seat` surviving it is unprovable for the same reason — hence the
-      // concrete `Player` typing on the line above, which does fail to compile if
-      // `seat` is renamed.
       const player = this.create(
         PlayerClassToUse as ElementClass<P>,
         playerNames[i],
         playerAttributes as ElementAttributes<P>,
       );
-      // Auto-assign color from palette (seat 1 = index 0, seat 2 = index 1, etc.).
-      // The modulo is a no-op outside world mode, where the check above has
-      // already refused any seat the palette cannot reach.
       const hex = colorPalette[i % colorPalette.length];
       player.color = hex;
-      // Human-readable name for the assigned color (e.g. "Red") for player-facing text.
       player.colorLabel = colorLabels?.[hex] ?? DEFAULT_COLOR_LABELS[hex];
     }
 
-    // Store color configuration for session layer access
     this.settings.colors = colorPalette;
 
-    // Initialize action executor
     this._actionExecutor = new ActionExecutor(this);
 
-    // Recorded LAST, so it holds exactly what the engine's constructor left in
-    // each fixed engine field. `constructGame` compares against it once the
-    // subclass constructor has run (#346).
     Object.defineProperty(this, CONSTRUCTION_BASELINE, {
       value: recordFixedEngineFields(this),
       configurable: true,
     });
 
-    // Schedule HMR warning check after subclass constructor completes
-    // Uses queueMicrotask so it runs after the full constructor chain
+    // A microtask, so the check runs after the subclass constructor has finished.
     if (isDevMode()) {
       queueMicrotask(() => {
         try {
@@ -1526,17 +1226,12 @@ export class Game<
    * Useful for testing to catch async initialization errors.
    */
   async ready(): Promise<this> {
-    // Let the microtask complete
     await Promise.resolve();
     if (this._initError) {
       throw this._initError;
     }
     return this;
   }
-
-  // ============================================
-  // Persistent State (HMR-safe)
-  // ============================================
 
   /**
    * Create a persistent Map that survives HMR (Hot Module Replacement).
@@ -1567,7 +1262,6 @@ export class Game<
    * - For element references, use element children instead
    */
   protected persistentMap<K extends string, V>(name: string): PersistentMap<K, V> {
-    // Return existing map if already created (for idempotency)
     if (this._persistentMaps.has(name)) {
       return this._persistentMaps.get(name) as PersistentMap<K, V>;
     }
@@ -1593,11 +1287,6 @@ export class Game<
   protected registerElements(
     classes: (new (...args: any[]) => GameElement)[]
   ): void {
-    // Routed through the shared SPACE-04/D25 collision guard: an explicit
-    // game registration still overrides a built-in default seed (see
-    // BUILTIN_ELEMENT_CLASSES), but a DIFFERENT class colliding with an
-    // already-registered CUSTOM name now throws instead of silently
-    // clobbering it.
     for (const cls of classes) {
       registerElementClass(this._ctx, cls.name, cls as ElementClass);
     }
@@ -1615,17 +1304,10 @@ export class Game<
     element.name = name;
     element.game = this;
 
-    // Registered while constructing, refused after setup if unregistered, and
-    // routed through the SPACE-04/D25 collision guard — see
-    // `registerCreatedElementClass` (game-element.ts).
     registerCreatedElementClass(this._ctx, elementClass as ElementClass);
 
     return element;
   }
-
-  // ============================================
-  // Element Lookup
-  // ============================================
 
   /**
    * Find an element by its branch path, in the tree or, for a path under
@@ -1643,36 +1325,12 @@ export class Game<
    * Find an element by its ID anywhere in the game tree
    */
   getElementById(id: number): GameElement | undefined {
-    // `atId` marks the partition it found the element in (ShufflewickPub
-    // #295): a lookup is a door, and a command can only write through a door.
-    // Check main tree
     const found = this.atId(id);
     if (found) return found;
 
-    // Check pile
     return this.pile.atId(id);
   }
 
-  // ============================================
-  // World mode: partition residency (#35 item 2)
-  // ============================================
-
-  /**
-   * Is this game in WORLD MODE?
-   *
-   * A world is too large to hold in memory at once, so the platform keeps only
-   * the partitions a command names resident and every other partition is
-   * ABSENT from the element tree — not stubbed, not lazy, absent. That leaves
-   * `atId`, `all()` and `toJSON` costing O(resident) with no change to
-   * traversal, and it is the whole point of the mode.
-   *
-   * Declared at construction ({@link GameOptions.worldMode}) and never after —
-   * the reason is written out on the option itself, and it is that a subclass
-   * constructor body builds the game's furniture before any post-construction
-   * switch could run.
-   *
-   * Snapshot mode — every published board game — is untouched by all of this.
-   */
   /** True when this game was constructed with `GameOptions.worldMode`. */
   get worldMode(): boolean {
     return this._ctx._worldMode === true;
@@ -1711,8 +1369,6 @@ export class Game<
       );
     }
     this._ctx.sequence = WORLD_PARTITION_ID_FLOOR;
-    // Construction is over (a world has no flow to start): from here, creating
-    // an unregistered class is refused (see `registerCreatedElementClass`).
     this._ctx._setupComplete = true;
   }
 
@@ -1853,9 +1509,7 @@ export class Game<
   takeTouchedPartitions(): ReadonlySet<number> {
     const touched = this._ctx._touchedPartitions ?? new Set<number>();
     this._ctx._touchedPartitions = new Set<number>();
-    // Copied, then CLEARED IN PLACE: the window object is what every door
-    // holds a route to, so replacing it would leave the doors marking a set
-    // nothing reads.
+    // Cleared in place: every door holds a route to this object, so replacing it would orphan their marks.
     const window = this._ctx._reachedPartitions;
     const reached = window ? [...window.partitions] : [];
     window?.partitions.clear();
@@ -1870,7 +1524,6 @@ export class Game<
     const baselines = this._ctx._partitionBaselines;
     const references = this._ctx._partitionReferences;
 
-    // THE CANDIDATE SET: every partition this command could have written.
     const queue: number[] = [];
     const queued = new Set<number>();
     const consider = (id: number): void => {
@@ -1880,18 +1533,12 @@ export class Game<
     };
     for (const id of reached) consider(id);
     for (const id of touched) consider(id);
-    // The non-partitioned core -- the game root and whatever hangs off it
-    // outside every partition -- is reachable from every element through the
-    // `game` handle each one carries, so a reference IT holds is a door that
-    // is always open. Nothing serializes the core, so nothing else records it.
     for (const id of this._coreReferences(roots)) consider(id);
 
     const seenIds = new Map<number, number | undefined>();
     while (queue.length > 0) {
       const id = queue.shift() as number;
-      // BEFORE the comparison, from the references as of the last one: a
-      // command may follow a reference and then delete it, and the partition
-      // it wrote through has to be compared either way.
+      // Before comparing: a command may follow a reference then delete it, and that partition still needs comparing.
       for (const target of references.get(id) ?? []) consider(target);
 
       const root = roots.get(id) as GameElement;
@@ -1900,33 +1547,15 @@ export class Game<
       const outward = this._referencedPartitions(json, roots, seenIds);
       references.set(id, outward);
       for (const target of outward) consider(target);
-      // A root with no baseline at all is reported dirty rather than skipped:
-      // "not compared" and "unchanged" are different facts, and only one of
-      // them is safe to answer with silence.
+      // No baseline counts as dirty: "not compared" and "unchanged" are different facts.
       if (baselines.get(id) !== fingerprint) touched.add(id);
       baselines.set(id, fingerprint);
     }
 
-    // Every partition NOT compared keeps the baseline and the reference set it
-    // already had. That is the whole saving, and it is only sound because it
-    // is also the whole claim: nothing handed that partition out, so nothing
-    // could have written through it, so its bytes are the bytes we hold.
     return touched;
   }
 
-  /**
-   * Which partitions one partition's serialized form points INTO.
-   *
-   * In world mode an element reference serializes as `{ __elementId }`
-   * (`encodeValue`), so the JSON the comparison just built
-   * carries every reference the partition holds. Ids belonging to this
-   * partition's own subtree are dropped -- following one of those reaches
-   * nothing new.
-   *
-   * Walked over the JSON OBJECT rather than scanned in its text: an attribute
-   * whose value is the string `{"__elementId":5}` is a string, and a scanner
-   * would read it as a reference.
-   */
+  // Walks the object, not the text: a string attribute that looks like {"__elementId":5} is not a reference.
   private _referencedPartitions(
     json: ElementJSON,
     roots: ReadonlyMap<number, GameElement>,
@@ -1967,17 +1596,6 @@ export class Game<
     return partitions;
   }
 
-  /**
-   * The partitions the NON-PARTITIONED core holds live references into.
-   *
-   * `moveToInternal`'s own detached-destination guard tells authors to reach
-   * elements "via game attributes (this.scorePile) or queries" rather than via
-   * captured locals, so a game-root attribute holding a partition root is a
-   * pattern the engine recommends -- and it is a door no partition's
-   * serialization can record, because the core is in no partition and nothing
-   * serializes it. Walked live, and only over what is OUTSIDE every partition,
-   * so it costs the game's own furniture rather than the resident world.
-   */
   private _coreReferences(roots: ReadonlyMap<number, GameElement>): ReadonlySet<number> {
     const partitions = new Set<number>();
     const visit = (element: GameElement): void => {
@@ -1989,8 +1607,6 @@ export class Game<
         collect(value, 0);
       }
       for (const child of element._t.children) {
-        // A partition root's subtree is the partition's own business, and its
-        // references are harvested from its serialization.
         if (!roots.has(child._t.id)) visit(child);
       }
     };
@@ -2096,9 +1712,6 @@ export class Game<
       }
       const json = root.toJSON();
       this._ctx._partitionBaselines.set(id, JSON.stringify(json));
-      // The reference set the next comparison seeds its candidates from, kept
-      // in step with the baseline exactly as `takeTouchedPartitions` keeps it:
-      // a migration is free to point one root at another.
       this._ctx._partitionReferences.set(id, this._referencedPartitions(json, roots, seenIds));
       this._ctx._touchedPartitions?.delete(id);
     }
@@ -2158,12 +1771,7 @@ export class Game<
     }
   }
 
-  /**
-   * The root table, opening the reach window with it the first time a
-   * partition exists. The two are created together because the window's
-   * PRESENCE is what every door checks: a table without a window would make
-   * every accessor mark nothing, silently.
-   */
+  // Created together: every door checks the window's presence, so a table without one would mark nothing.
   private _partitionRootTable(): Map<number, GameElement> {
     let roots = this._ctx._partitionRoots;
     if (!roots) {
@@ -2174,14 +1782,12 @@ export class Game<
     return roots;
   }
 
-  /** One resident partition's serialized form, or undefined when not resident. */
   private _partitionFingerprint(id: number): string | undefined {
     const root = this._ctx._partitionRoots?.get(id);
     if (!root) return undefined;
     return JSON.stringify(root.toJSON());
   }
 
-  /** Capture one partition's baseline at the moment it becomes (or is declared) resident. */
   private _baselinePartition(id: number): void {
     if (!this._ctx._partitionBaselines) this._ctx._partitionBaselines = new Map<number, string>();
     const fingerprint = this._partitionFingerprint(id);
@@ -2211,23 +1817,12 @@ export class Game<
   adoptSubtree(json: ElementJSON): GameElement {
     this._requireWorldMode('adoptSubtree');
 
-    // Ids arriving from storage were minted by an earlier run of the id
-    // counter, which is a bare `_ctx.sequence++` with no registry behind it.
-    // Two consequences, and both are corruption:
-    //   - a resident id repeated by the incoming subtree makes `atId` return
-    //     whichever copy the DFS reaches first;
-    //   - a counter left below the adopted ids makes the next `create()` mint
-    //     one that collides.
-    // An id is the keyed cipher of its counter value (#482), so every
-    // comparison with the counter below is made on the value read back with
-    // the world's key, never on the id.
     const adoptedIds: number[] = [];
     const adoptedTokens: number[] = [];
     collectJsonIds(json, adoptedIds, adoptedTokens);
     const worldIds = this._ctx._worldIds!;
 
     refuseRepeatedId(adoptedIds, () => `Partition "${json.name ?? json.className}"`, 'adopt the partition from an earlier checkpoint');
-    // The id index holds every element in the tree and the pile (#755).
     const clash = adoptedIds.find((id) => this._ctx._elementsById.has(id));
     if (clash !== undefined) {
       throw new Error(
@@ -2242,13 +1837,7 @@ export class Game<
       );
     }
 
-    // A STORED ID AT OR ABOVE THE COUNTER IS PROOF THE STAMP IS STALE (#377).
-    // Advancing quietly is what let a cold host mint over an unloaded root: the
-    // counter caught up to whatever happened to be hydrated, and the partitions
-    // that were NOT hydrated were the ones it then minted on top of. A world
-    // that declared an allocation stamp is therefore told here, at the bytes
-    // that prove it, rather than at the collision hours later.
-    // A placeholder token is minted from the same counter, so the next id must stand above every token too (#715).
+    // A stored id at or above the counter proves the stamp stale; advancing quietly let a host mint over roots (#377).
     let maxAdoptedCursor = -1;
     let maxAdoptedId = -1;
     for (const id of [...adoptedIds, ...adoptedTokens]) {
@@ -2273,15 +1862,7 @@ export class Game<
       this._ctx.sequence = maxAdoptedCursor + 1;
     }
 
-    // AN ADOPTION MINTS NOTHING (#482). `fromJSON` constructs every element it
-    // restores, and construction spends a counter value before the stored id
-    // overwrites the one it minted. A table's restore puts its counter back
-    // from the snapshot; an adoption has no snapshot to put it back from, so
-    // it puts back the value it started with. Left spent, every wake of a
-    // world burned one value per element it hydrated -- a hundred
-    // hydrations a second of a thousand elements each would spend a 32-bit
-    // id space in under twelve hours -- and the stamp a host persisted grew
-    // with every wake although nothing had been created.
+    // fromJSON spends a counter value per element; put it back, or every wake burns id space creating nothing (#482).
     const sequenceBeforeAdoption = this._ctx.sequence;
     const element = GameElement.fromJSON(json, this._ctx, this._ctx.classRegistry);
     this._ctx.sequence = sequenceBeforeAdoption;
@@ -2295,15 +1876,11 @@ export class Game<
     this._runAdoptedRestoreHooks(element);
 
     this._partitionRootTable().set(element._t.id, element);
-    // Baselined from the GRAFTED tree, not from the incoming bytes: the two
-    // can differ in key order, and a baseline that disagreed with the live
-    // serialization would report a fresh adoption dirty before anything wrote.
     this._baselinePartition(element._t.id);
 
     return element;
   }
 
-  /** Runs `afterRestore` over a grafted partition, and undoes the graft if a hook throws so the adoption can be tried again (#1349). */
   private _runAdoptedRestoreHooks(element: GameElement): void {
     try {
       element._afterRestoreSubtree();
@@ -2350,9 +1927,6 @@ export class Game<
       );
     }
 
-    // A content change not yet checkpointed must not leave with the subtree:
-    // promote it into the kept touch-marks before the baseline is dropped,
-    // exactly as a move-touch is kept (see the docblock above).
     const baseline = this._ctx._partitionBaselines?.get(id);
     if (baseline !== undefined && this._partitionFingerprint(id) !== baseline) {
       if (!this._ctx._touchedPartitions) this._ctx._touchedPartitions = new Set<number>();
@@ -2364,19 +1938,12 @@ export class Game<
     element._t.parent = undefined;
     childrenChanged(parent);
 
-    // An evicted partition must not stay in memory through the id index.
     forEachInSubtree(element, (evicted) => this._ctx._elementsById.delete(evicted._t.id));
     this._ctx._partitionRoots?.delete(id);
     this._ctx._partitionBaselines?.delete(id);
     this._ctx._partitionReferences?.delete(id);
   }
 
-  /**
-   * World-mode operations are refused in snapshot mode rather than quietly
-   * working, because a subtree serialized outside world mode carries
-   * positional branch refs and grafting it into a partial tree resolves them
-   * to the wrong elements.
-   */
   private _requireWorldMode(method: string): void {
     if (this._ctx._worldMode) return;
     throw new Error(
@@ -2438,10 +2005,6 @@ export class Game<
   oncePerState<T>(key: string, workOut: () => T): T {
     return oncePerState(this._ctx, key, workOut);
   }
-
-  // ============================================
-  // Action System
-  // ============================================
 
   /**
    * Register a single action definition.
@@ -2602,9 +2165,7 @@ export class Game<
       const reason = orNoMoveWhenWithheld(
         name,
         seat,
-        // A held follow-up skips its condition, as performAction does.
         () => (name === followUp || this._actionExecutor.isActionAvailable(action, player) ? this.getActionRefusalReason(action, player) : null),
-        // No move for the seat is a refusal, so a seat offered only this one cannot move (#1432).
         (error) => error.message.split('\n')[0],
       );
       if (reason) reasons[name] = reason;
@@ -2636,13 +2197,7 @@ export class Game<
     reading?: Game,
   ): string | null {
     if (!action.disabled) return null;
-    // `reading` is the game the RULE sees, and it exists for one caller: a
-    // world's offer hands over a read-only projection, because an offer runs on
-    // a path with no rollback and no checkpoint and a rule that wrote there
-    // would be reverted at the next hibernation with nobody told
-    // (ShufflewickPub #384). Enforcement passes nothing and gets the live game,
-    // so the button a player sees and the gate the server applies are still one
-    // rule evaluated one way.
+    // A world's offer passes a read-only game: an offer has no rollback, so a rule's write would vanish silently.
     const disabled = action.disabled;
     const reason = offering(() => disabled({ game: reading ?? this, player, args: {} }));
     return reason === false ? null : reason;
@@ -2694,10 +2249,6 @@ export class Game<
     return this._actionExecutor.getChoices(selection, player, args, actionName);
   }
 
-  // -------------------------------------------------------------------------
-  // INTRO-01: getActionSpace — full legal action space for a seat
-  // -------------------------------------------------------------------------
-
   /**
    * Return every action this seat can legally execute right now, each with its
    * static selection metadata and a D-01 `argTemplate`.
@@ -2718,7 +2269,6 @@ export class Game<
 
     const actionNames = availableActionsForSeat(this.getFlowState(), seat);
 
-    // buildActionMetadata handles condition re-checking internally — no parallel validator
     const metadata = buildActionMetadata(this, player, actionNames);
 
     const actions: ActionSchemaView[] = Object.values(metadata).map((m: ActionMetadata) => {
@@ -2737,10 +2287,6 @@ export class Game<
 
     return { actions };
   }
-
-  // -------------------------------------------------------------------------
-  // INTRO-02: getActionSchema — single-action convenience method
-  // -------------------------------------------------------------------------
 
   /**
    * Return the static `ActionMetadata` for one action name from this seat's
@@ -2765,8 +2311,6 @@ export class Game<
     const actionDef = this._actions.get(actionName);
     if (!actionDef) return undefined;
 
-    // Intentionally skip condition check — returns schema regardless of current
-    // availability. Use getActionSpace() when you need condition-filtered actions.
     const selections = actionDef.selections.map(sel =>
       buildPickMetadata(this, player, actionName, sel)
     );
@@ -2797,13 +2341,10 @@ export class Game<
       return { success: false, error: `Unknown action: ${actionName}` };
     }
 
-    // The condition first, as the offer checks it: a false condition guards every rule after it (#1129).
     if (!options?.followUp && !this._actionExecutor.conditionHolds(action, player)) {
       return { success: false, error: 'Action is not available' };
     }
 
-    // Enforce action-level disabling at execution, not just in the projection
-    // layer: a greyed-out button must also be a closed door (HR-01).
     const disabledReason = this.getActionRefusalReason(action, player);
     if (disabledReason) {
       return {
@@ -2812,18 +2353,13 @@ export class Game<
       };
     }
 
-    // A refused action is not a new batch, so the buffer is cleared only once
-    // the checks accept the submission (#1128).
+    // A refused action is not a new batch, so the buffer is cleared only once the checks accept the submission (#1128).
     const onAccepted = (accepted: Record<string, unknown>): void => {
       options?.onAccepted?.(accepted);
       this._animationEvents = [];
     };
     return this._actionExecutor.executeAction(action, player, args, { ...options, onAccepted });
   }
-
-  // ============================================
-  // Debug API
-  // ============================================
 
   /**
    * Register a custom debug entry.
@@ -2945,13 +2481,9 @@ export class Game<
     return this.getActionTraces(player).map(trace => this._formatActionDebugInfo(trace));
   }
 
-  /**
-   * Convert an ActionTrace to human-readable ActionDebugInfo
-   */
   private _formatActionDebugInfo(trace: ActionTrace): ActionDebugInfo {
     const selections: PickDebugInfo[] = trace.selections.map(describePickForDebug);
 
-    // Determine the reason
     let reason: string;
     const conditionPassed = trace.conditionResult !== false;
     let conditionNote: string | undefined;
@@ -2960,7 +2492,6 @@ export class Game<
       reason = `Condition threw an error: ${trace.conditionError}`;
       conditionNote = trace.conditionError;
     } else if (!conditionPassed) {
-      // Build condition note from details if available
       if (trace.conditionDetails && trace.conditionDetails.length > 0) {
         const failedChecks = trace.conditionDetails.filter(d => !d.passed);
         if (failedChecks.length > 0) {
@@ -2977,7 +2508,6 @@ export class Game<
     } else if (!trace.available) {
       reason = unavailableReason(trace, selections);
     } else {
-      // Action is available
       if (selections.length === 0) {
         reason = 'Action is available (no selections required)';
       } else {
@@ -2997,10 +2527,6 @@ export class Game<
       },
     };
   }
-
-  // ============================================
-  // Flow System
-  // ============================================
 
   /**
    * Set the flow definition for this game.
@@ -3042,32 +2568,10 @@ export class Game<
     return this._flowDefinition;
   }
 
-  /**
-   * PIT-03: Statically walk the flow-node tree and validate that every
-   * action referenced by an `action-step` / `simultaneous-action-step` is
-   * registered.
-   *
-   * Throws on any referenced-but-unregistered action (a typo'd action name
-   * would otherwise only surface at runtime, and only when that specific
-   * flow branch is reached). The reverse case — a registered action
-   * referenced by no `action-step` — is a `devWarn`, not a throw, since
-   * an action may be intentionally invoked outside the static flow tree
-   * (e.g. from another action's `.execute()`, or a follow-up action).
-   *
-   * Blind spot (documented, not fixable by static analysis): when
-   * `config.actions` is a function (e.g. `polyhedral-potions`'s dynamic
-   * per-context action lists), the referenced names cannot be enumerated
-   * without invoking the function — which may depend on runtime game
-   * state that doesn't exist yet at `startFlow()` time. Function-valued
-   * `actions` are skipped entirely by this static walk — and when any are
-   * present, the unreachable-action warning pass is suppressed too, since
-   * the referenced set is incomplete and warnings would be false positives.
-   */
   #validateActionReachability(): void {
     if (!this._flowDefinition) return;
 
     const referencedNames = new Set<string>();
-    /** First step that named each action, so an error can point at it. */
     const referencedBy = new Map<string, string>();
     let hasDynamicActionStep = false;
 
@@ -3076,8 +2580,6 @@ export class Game<
         continue;
       }
       const { actions } = node.config;
-      // Function-valued `actions` cannot be statically enumerated — skip.
-      // (documented static-walk blind spot; see method doc comment above)
       if (typeof actions === 'function') {
         hasDynamicActionStep = true;
         continue;
@@ -3101,10 +2603,7 @@ export class Game<
       }
     }
 
-    // Any function-valued `actions` makes `referencedNames` incomplete —
-    // every registered action could be offered dynamically, so the
-    // unreachable-action warning would be guesswork. Stay silent rather
-    // than cry wolf.
+    // Function-valued actions could offer any registered action, so an unreachable-action warning would be guesswork.
     if (hasDynamicActionStep) return;
 
     for (const name of this.getActionNames()) {
@@ -3140,31 +2639,10 @@ export class Game<
 
     this.#validateActionReachability();
 
-    // Setup is over: from here, creating an unregistered class is refused
-    // (see `registerCreatedElementClass`).
     this._ctx._setupComplete = true;
 
-    // `this.game` rather than `this`: the engine is generic over the game type
-    // the flow was WRITTEN against (`FlowDefinition<G>`), and inside the base
-    // class `this` is the polymorphic `this` type, which TypeScript cannot
-    // relate to `G`. `this.game` is the same object, already carried as `G` by
-    // the one F-bounded self-bridge this class establishes (see its assignment).
     this._flowEngine = new FlowEngine(this.game, this._flowDefinition);
 
-    // PIT-02: record every element class queried through the GameElement
-    // finder methods (all/first/firstN/last/lastN/has) during this FIRST
-    // traversal only, then diff against the class registry below. This
-    // catches a class queried via e.g. `game.all(Foo)` but never registered
-    // (typo / dead class reference) — which otherwise fails silently
-    // because an unregistered-class query just returns an empty collection.
-    // Scope boundary (documented limitation): only queries made through the
-    // GameElement finder methods during this first traversal are checked.
-    // Queries made directly on an ElementCollection (e.g.
-    // `board.children.all(Foo)`, which has no `_ctx` linkage and cannot
-    // call into the recording hook — see game-element.ts) and any
-    // post-start / async queries are NOT covered. The try/finally
-    // guarantees recording never leaks into normal play, even if start()
-    // throws.
     this._ctx._pit02RecordingActive = true;
     this._ctx._pit02RecordedClasses = new Set();
     let state: FlowState;
@@ -3184,15 +2662,11 @@ export class Game<
       }
     }
 
-    // Update game phase based on flow state
     if (this.phase === 'setup') {
       this.phase = 'started';
       stateChanged(this._ctx);
     }
-    // A flow can run to completion inside start() (a game whose whole result is
-    // decided in setup, or a flow restored one step from its end). That is a
-    // completion like any other, so it must publish winners the same way --
-    // otherwise the session host reports `winners: []` and derives a false draw.
+    // start() can complete the flow, and winners must publish or the host derives a false draw.
     this.#applyFlowCompletion(state);
 
     return state;
@@ -3224,16 +2698,6 @@ export class Game<
     return state;
   }
 
-  /**
-   * Single place where a completed `FlowState` is reflected onto the game.
-   * Every flow-advancing entry point (`startFlow`, `continueFlow`,
-   * `continueFlowAfterPendingAction`, `refreshAwaitingActions`) routes
-   * completion through here so a new entry point cannot complete a flow
-   * without finishing the game.
-   *
-   * It writes no winners: the game declares those itself (#503), through
-   * `finish(winners)` or a `getWinners()` override.
-   */
   #applyFlowCompletion(state: FlowState): void {
     if (!state.complete) return;
     this.phase = 'finished';
@@ -3399,7 +2863,6 @@ export class Game<
     return this.timedStepClock('stepOpenMs', "its actions' execute").elapsed;
   }
 
-  /** The open timed step's opening instant and how long it has been open, at the host's instant for this op. */
   private timedStepClock(reader: string, where: string): { openedAt: number; elapsed: number } {
     const openedAt = this._flowEngine?.openTimedStepOpenedAt();
     if (openedAt === undefined) {
@@ -3416,7 +2879,6 @@ export class Game<
           'A replay of the move history (GameRunner.replay) has none, because the history records no instants.',
       );
     }
-    // Two host machines' clocks can disagree by a little; a step is never open for less than no time.
     return { openedAt, elapsed: Math.max(0, this._hostNow - openedAt) };
   }
 
@@ -3515,9 +2977,6 @@ export class Game<
     if (!this._flowDefinition) {
       throw new Error('No flow definition set');
     }
-    // Restoring a flow ends setup just as `startFlow()` does: from here,
-    // creating an unregistered element class is refused (see
-    // `registerCreatedElementClass`).
     this._ctx._setupComplete = true;
     const flowEngine = new FlowEngine(this.game, this._flowDefinition);
     const result = flowEngine.restoreFullState(state, idRemap);
@@ -3576,32 +3035,7 @@ export class Game<
     this.random.setState(state);
   }
 
-  /**
-   * Make every random draw on this game throw {@link RandomnessForbiddenError}.
-   *
-   * PRIVATE and called from this class's own constructor only, driven by
-   * `GameOptions.randomness` — which `GameRunner` writes from the host's
-   * `hostOptions.randomness` (an order-entry / intent-capture session). There is
-   * no public switch on purpose: flipping randomness off partway through a
-   * session leaves whatever was already drawn standing, and calling it after
-   * `new GameClass(...)` returned misses every draw a subclass constructor
-   * made. The constructor is the only moment at which "this session drew zero
-   * times" is still provable.
-   *
-   * It is deliberately a hard failure rather than a lint or a convention: a
-   * single cosmetic shuffle in an order-entry session silently reopens RNG
-   * scumming, and the author must find out at development time.
-   *
-   * Both holders of the generator are swapped — `this.random` (what game code
-   * calls) and `this._ctx.random` (what `Space.shuffle` and every other element
-   * reads, since every element shares this one context object). Swapping only
-   * one would leave a live draw path open, which is the exact failure this
-   * exists to prevent.
-   *
-   * `getState`/`setState` keep delegating to the real generator, so snapshot
-   * capture and checkpoint restore continue to work untouched — a forbidden
-   * session must still round-trip its (never-advancing) RNG position.
-   */
+  // Constructor-only: a later switch misses draws already made, and one cosmetic shuffle reopens RNG scumming.
   private forbidRandomness(): void {
     const real = this.random;
     const forbidden = function (): number {
@@ -3642,46 +3076,6 @@ export class Game<
   canPlayerAct(playerIndex: number): boolean {
     return canSeatAct(this._flowEngine?.getState(), playerIndex);
   }
-
-  // ============================================
-  // Player Helpers
-  // ============================================
-  //
-  // Players are direct children of the Game in the element tree. These helper
-  // methods provide convenient access to players without requiring manual tree
-  // queries. For complex player queries, use `game.all(Player, ...)` directly:
-  //
-  //   // Find players with more than 10 gold
-  //   const richPlayers = game.all(Player, p => p.gold > 10);
-  //
-  //   // Find the player with the most cards
-  //   const leader = game.all(Player).maxBy(p => p.allMy(Card).length);
-  //
-  // **Custom Player types**: If you use a custom Player subclass, set
-  // `static PlayerClass = MyPlayer` on your Game class:
-  //
-  //   class MyGame extends Game<MyGame, MyPlayer> {
-  //     static PlayerClass = MyPlayer;
-  //   }
-  //
-  // This ensures these helpers return your custom type with full type safety.
-  //
-  // **Anti-patterns to avoid:**
-  //
-  // 1. **Don't cache player references** - Player objects may be recreated during
-  //    state restoration (undo, redo, bot simulation). Always query fresh:
-  //      // WRONG: const player = game.getPlayer(1); ... later use player
-  //      // RIGHT: always call game.getPlayer(1) when you need it
-  //
-  // 2. **Don't use fallbacks when player not found** - If getPlayer() returns
-  //    undefined, that's a bug. Use getPlayerOrThrow() in actions where the
-  //    player must exist, and fix the root cause rather than masking it.
-  //
-  // 3. **Don't duplicate player data** - Store data on the Player instance,
-  //    not redundantly on owned elements. Query the player when you need data.
-  //
-  // @see {@link Player} for player-side methods like `allMy()`, `my()`
-  // ============================================
 
   /**
    * Get all players in the game.
@@ -3787,9 +3181,6 @@ export class Game<
    * @see {@link Player.seat} - The seat property on players
    */
   getPlayer(seat: number): P | undefined {
-    // Same structural test as `players` -- matching on a
-    // numeric `seat` alone used to hand back any seat-tagged child, such as a
-    // per-seat board.
     return this._t.children.find(
       (el): el is P => isPlayerElement<P>(el) && el.seat === seat
     );
@@ -3973,10 +3364,6 @@ export class Game<
     }));
   }
 
-  // ============================================
-  // Game Lifecycle
-  // ============================================
-
   /**
    * Start the game (called after setup).
    *
@@ -4035,7 +3422,6 @@ export class Game<
     }
     this.phase = 'finished';
     stateChanged(this._ctx);
-    // The last call is the outcome, so a draw, winners and places are never stored from two calls.
     this.settings.winners = places ? places[0] : Array.isArray(result) ? result.map(p => p.seat) : [];
     this.settings.declaredDraw = result === 'draw';
     this.settings.declaredPlaces = places;
@@ -4132,10 +3518,6 @@ export class Game<
     return this._constructorOptions;
   }
 
-  // ============================================
-  // Player Context
-  // ============================================
-
   /**
    * Set the current player context for "mine" queries
    * @param player - Player object or 1-indexed seat
@@ -4156,10 +3538,6 @@ export class Game<
   getPlayerContext(): P | undefined {
     return this._ctx.player as P | undefined;
   }
-
-  // ============================================
-  // Messaging
-  // ============================================
 
   /**
    * Add a message to the game log.
@@ -4246,15 +3624,10 @@ export class Game<
     data?: Record<string, unknown>,
     options?: MessageOptions,
   ): void {
-    // Fail loud rather than write a message nobody can ever read — see
-    // `resolveAudience`, shared with `animateTo` so both channels agree.
     const seats = this.resolveAudience(audience, `messageTo("${text}")`);
     this.addMessageInternal(text, data, seats, options?.type);
   }
 
-  /**
-   * Append a message to the log: `message()` and `messageTo()` are the ways in.
-   */
   private addMessageInternal(
     text: string,
     data?: Record<string, unknown>,
@@ -4334,7 +3707,6 @@ export class Game<
     }
   }
 
-  /** Cut each audience to its own last `n` lines, then evict what no audience keeps. */
   #keepLastPerAudience(n: number): void {
     let front = this.messageCount;
     for (const key of [0, ...this.players.map((p) => p.seat)]) {
@@ -4349,31 +3721,26 @@ export class Game<
     this.#evictFront(front - this._messagesEvicted);
   }
 
-  /** Forget cuts the front has reached, so a log with none stores none. */
   #dropCutsAtFront(): void {
     for (const [key, from] of this._messagesShownFrom) {
       if (from <= this._messagesEvicted) this._messagesShownFrom.delete(key);
     }
   }
 
-  /** The stored lines `seat` (null the spectator) is shown: its audience's, from its `keepLast` cut. */
   #shownTo(seat: number | null | undefined): MessageEntry[] {
     const from = this.#cutIndex(seat);
     return this.messages.filter((m, i) => i >= from && this.canSeeMessage(m, seat));
   }
 
-  /** The stored index of the first line `seat`'s audience may be shown. */
   #cutIndex(seat: number | null | undefined): number {
     return (this._messagesShownFrom.get(seat ?? 0) ?? this._messagesEvicted) - this._messagesEvicted;
   }
 
-  /** Drop `count` entries from the front, keeping the eviction offset in step. */
   #evictFront(count: number): void {
     if (count <= 0) return;
     for (let i = 0; i < count; i++) {
       const { to } = this.messages[i];
       if (!to) this._messagesEvictedPublic++;
-      // A Set, as canSeeMessage asks "is the seat in it", not "how often".
       else for (const seat of new Set(to)) this._messagesEvictedTo.set(seat, (this._messagesEvictedTo.get(seat) ?? 0) + 1);
     }
     this.messages = this.messages.slice(count);
@@ -4413,14 +3780,12 @@ export class Game<
     return this._messagesEvictedPublic + (this._messagesEvictedTo.get(seat) ?? 0) + cut;
   }
 
-  /** Adopt the eviction counts `logEviction` wrote; absent ones are zero. */
   #restoreLogEviction(json: LogEviction): void {
     this._messagesEvicted = json.messagesEvicted ?? 0;
     this._messagesEvictedPublic = json.messagesEvictedPublic ?? 0;
     this._messagesEvictedTo = new Map(
       Object.entries(json.messagesEvictedTo ?? {}).map(([seat, n]) => [Number(seat), n] as const),
     );
-    // A checkpoint restore keeps the live cuts over a shorter log; a cut past its end would hide lines not yet written.
     this._messagesShownFrom = new Map(
       Object.entries(json.messagesShownFrom ?? {}).map(([key, from]) => [Number(key), Math.min(from, this.messageCount)] as const),
     );
@@ -4441,10 +3806,6 @@ export class Game<
     };
   }
 
-    /**
-   * Whether `seat` is allowed to receive `message`. A message with no audience
-   * is public. `null`/undefined seat is a spectator, who sees only public ones.
-   */
   private canSeeMessage(
     message: { to?: number[] },
     seat: number | null | undefined,
@@ -4484,7 +3845,6 @@ export class Game<
       });
   }
 
-  /** The text `seat` (`0` the spectator) reads for `message`, fixed when it was written. */
   private readingFor(message: MessageEntry, seat: number): string {
     const reading = message.readings?.find((r) => r.seats.includes(seat));
     if (!reading) {
@@ -4496,22 +3856,15 @@ export class Game<
     return reading.text;
   }
 
-  /** `text` with its placeholders filled in as the seat at `position` may read them now. */
   private readMessageAs(text: string, data: Record<string, unknown> | undefined, position: number): string {
-    // An element the seat cannot see is named by the nearest container it can (#1165).
     const shown = (value: unknown): unknown =>
       isElement(value) ? nameableFor(value, this, position) : Array.isArray(value) ? value.map(shown) : value;
     let processed = text;
     for (const [key, value] of Object.entries(data ?? {})) {
-      // An element (a Player is one) is written by its own toString(). split/join keeps `$` codes in values literal.
       processed = processed.split(`{{${key}}}`).join(String(shown(value)));
     }
     return processed;
   }
-
-  // ============================================
-  // Animation Events
-  // ============================================
 
   /**
    * Emit an animation event for UI playback.
@@ -4581,8 +3934,6 @@ export class Game<
     data: Record<string, unknown>,
   ): void {
     const seats = this.resolveAudience(audience, `animateTo("${type}")`);
-    // Seat 0 is where the spectator's numbers are kept (#489), so an event
-    // addressed to it would move them for an event no spectator is sent.
     if (seats.includes(0)) {
       throw new Error(
         `animateTo("${type}") was given seat 0, but seat 0 is no player: seats start at 1. ` +
@@ -4592,14 +3943,6 @@ export class Game<
     this.pushAnimationEvent(type, data, seats);
   }
 
-  /**
-   * Turn a Player/seat audience into a validated seat list.
-   *
-   * Shared by `messageTo` and `animateTo` so the two channels agree on what an
-   * audience is and refuse the same things — an empty audience is always a bug
-   * at the call site (a filter that matched nothing, an undefined player), and
-   * silently dropping the emission would lose it with no signal anywhere.
-   */
   private resolveAudience(
     audience: P | number | Array<P | number>,
     what: string,
@@ -4624,17 +3967,10 @@ export class Game<
     return seats;
   }
 
-  /**
-   * Push an animation event to the buffer: `animate()` and `animateTo()` are
-   * the ways in. `to` lists the receiving seats; absent means everyone.
-   */
   private pushAnimationEvent(eventType: string, data: Record<string, unknown>, to?: number[]): void {
     // Encoded now only to refuse data `toJSON` cannot write inside the action that sent it, where it rolls back.
     encodeValue(data, this._ctx, `animation event "${eventType}"`, 'data');
     this._animationEventSeq++;
-    // Every recipient numbers the event in its own sequence (#489): a public
-    // event goes to every seat and the spectator (0), a private one to its
-    // audience only, so no seat's numbers move for an event it never receives.
     const recipients = to ?? [0, ...this.players.map((player) => player.seat)];
     const seatIds: Record<string, number> = {};
     for (const seat of recipients) {
@@ -4663,11 +3999,6 @@ export class Game<
     return [...this._animationEvents];
   }
 
-
-  // ============================================
-  // Serialization
-  // ============================================
-
   /**
    * Serialize the complete game state
    */
@@ -4682,23 +4013,7 @@ export class Game<
     /** The elements in `game.pile`, when there are any (#655). Never in a seat's view. */
     pile?: ElementJSON[];
   } & LogEviction {
-    // CR-02: the top-level fields below MUST be copies, never live references.
-    // `createActionCheckpoint`/`createSnapshot` store this result as-is, and
-    // the live-session undo/rewind/time-travel paths never JSON-round-trip it.
-    // Emitting `this.settings` by reference meant every retained checkpoint
-    // shared ONE settings object with the live game: post-checkpoint mutations
-    // retroactively corrupted checkpoints, and undo could never roll back
-    // `actionTempState()`/`persistentMap()` state. `encodeValue` deep-copies
-    // and also tags element/player references so they survive cold storage.
-    //
-    // The MESSAGE LOG is deliberately absent from this payload — it is a
-    // snapshot-level sibling (`GameStateSnapshot.messageLog`), serialized once
-    // per snapshot by `serializeMessageLog()`. Inside the tree it was copied
-    // into every retained checkpoint, which is what put a narration-heavy game
-    // over its host's state ceiling. See `Game.messages` / `docs/state-size.md`.
-    //
-    // Strip the self-serialized fields from the generic attribute bag first.
-    // Without this the payload carries a second, never-redacted copy of each.
+    // Copies, never live references: checkpoints store this as-is, so a shared object would corrupt them (CR-02).
     const base = super.toJSON();
     for (const key of GAME_SELF_SERIALIZED_FIELDS) {
       delete base.attributes[key];
@@ -4709,33 +4024,14 @@ export class Game<
       phase: this.phase,
       isFinished: this.isFinished(),
       settings: encodeValue(this.settings, this._ctx, this.constructor.name, 'settings') as Record<string, unknown>,
-      // The seq must survive a snapshot round-trip on its OWN, independent of
-      // whether the CURRENT buffer happens to be empty (the buffer clears at
-      // the start of every performAction -- see `:1130`). Gating it on
-      // buffer-non-emptiness would silently drop the counter back to
-      // undefined the moment one action doesn't animate, and the next
-      // `loadSerializedState` reconstruction (every op, in the stateless
-      // executor) would then default it back to 0 -- reintroducing the exact
-      // animation-id collision UNDO-04 exists to prevent, just via the
-      // empty-buffer path instead of the undo path. Only include it once
-      // `animate()` has ever actually run (avoid cluttering a snapshot that
-      // never used animation events at all).
+      // Kept even when the buffer is empty, or a restore resets it to 0 and animation ids collide (UNDO-04).
       ...(this._animationEventSeq > 0 && { animationEventSeq: this._animationEventSeq }),
       ...(this._animationSeqBySeat.size > 0 && {
         animationSeqBySeat: Object.fromEntries(this._animationSeqBySeat),
       }),
-      // How many log entries have been evicted (#25), and by audience (#903).
-      // Restored below so a resumed game still resolves an old checkpoint's
-      // watermark, and each seat keeps its offset. Not a field on every line.
       ...this.logEviction,
       ...savedPile(this),
-      // Only include the events array if the buffer is non-empty (avoid
-      // cluttering empty snapshots with an empty array).
       ...(this._animationEvents.length > 0 && {
-        // Copy the buffer (same CR-02 aliasing concern: the live array is
-        // mutated in place as later events are recorded). `data` is encoded
-        // here, not at `animate()`, so an element in it is written as a
-        // reference to where it is now (#752).
         animationEvents: this._animationEvents.map((e) => ({
           ...e,
           data: encodeValue(e.data, this._ctx, `animation event "${e.type}"`, 'data') as Record<string, unknown>,
@@ -4768,7 +4064,6 @@ export class Game<
   serializeMessageLog(forSeat?: number | null): MessageEntry[] {
     if (forSeat === undefined) return encodeValue(this.messages, this._ctx, this.constructor.name, 'messages') as MessageEntry[];
     const key = forSeat ?? 0;
-    // A seat's copy carries only its own text: another seat's names what this one cannot see.
     const source = this.#shownTo(forSeat)
       .map((m) => ({ ...m, readings: [{ text: this.readingFor(m, key), seats: [key] }] }));
     const encoded = serializeForSeat(this._ctx, () => encodeValue(source, this._ctx, this.constructor.name, 'messages'));
@@ -4855,13 +4150,10 @@ export class Game<
   projectionSignaturesFor(seats: readonly number[]): readonly string[] | null {
     if (this.rootDiffersBySeat(seats)) return null;
 
-    /** Every state the tree declares, in one fixed order for every seat. */
     const declared: VisibilityState[] = [];
     const collect = (element: GameElement): boolean => {
       const ElementClass = element.constructor as typeof GameElement;
       if (ElementClass.visibleAttributes !== undefined) return false;
-      // #269: a derived attribute is author code handed the seat, so no two
-      // seats may be assumed to receive the same bytes for this element.
       if (ElementClass.seatAttributes !== undefined) return false;
       if (element._visibility !== undefined) declared.push(element._visibility);
       if (hasZoneVisibility(element)) {
@@ -4880,14 +4172,11 @@ export class Game<
         if (mode === null) return null;
         spelled.push(mode);
       }
-      // A comma between the modes, because they are four fixed words and a
-      // separator is what makes one seat's list unreadable as another's.
       signatures.push(spelled.join(','));
     }
     return signatures;
   }
 
-  /** Whether any root-level input to `projectionSignaturesFor` is seat-scoped. */
   private rootDiffersBySeat(seats: readonly number[]): boolean {
     const GameClass = this.constructor as typeof Game;
     return (
@@ -4895,8 +4184,6 @@ export class Game<
       this.tutorialProgress.size > 0 ||
       hasActionTemp(this.settings) ||
       this._animationEvents.some((event) => event.to !== undefined) ||
-      // Each seat's events carry that seat's own numbers (#489), which differ
-      // between seats whenever their counters have.
       this._animationEvents.some((event) => new Set(seats.map((seat) => event.seatIds?.[seat])).size > 1)
     );
   }
@@ -4946,26 +4233,14 @@ export class Game<
     return players.map((player, i) => this.redactTreeForSeat(fullJson, player, idRemaps?.[i]));
   }
 
-  /**
-   * One seat's redacted copy of an already-serialized tree.
-   *
-   * `fullJson` is read and never written: every branch below either returns a
-   * freshly-built node or spreads into a new object, which is what lets one
-   * serialization answer an audience.
-   */
   private redactTreeForSeat(
     fullJson: ReturnType<Game['toJSON']>,
     player: P | number | null,
     idRemap?: Map<number, number>,
   ): SeatViewJSON {
     const playerSeat = player === null ? null : (typeof player === 'number' ? player : player.seat);
-    // For visibility checks, spectators use -1 (no special access)
     const visibilityPosition = playerSeat ?? -1;
 
-    // #961: below a hidden child of a concealed zone only an element's own grant
-    // sends it, as a child of its nearest sent ancestor, and the hidden ones
-    // between are left out. `deepestRevealed` is the same rule for `isVisibleTo`.
-    // `owner` is `element`'s when it is sent, else undefined: past an unsent element only an element's own player counts (#1209).
     const grantedBelowHidden = (element: GameElement, json: ElementJSON, owner: number | undefined): ElementJSON[] =>
       (json.children ?? []).flatMap((childJson, i) => {
         const child = element._t.children[i]!;
@@ -4974,28 +4249,11 @@ export class Game<
           : grantedBelowHidden(child, childJson, undefined);
       });
 
-    // `json` sent with only the given children, and no `children` key when there are none.
     const withOnly = (json: ElementJSON, children: ElementJSON[]): ElementJSON => {
       const { children: _omittedRealChildren, ...rest } = json;
       return children.length > 0 ? { ...rest, children } : rest;
     };
 
-    // A CONCEALED ZONE'S CHILDREN AS ANONYMOUS PLACEHOLDERS, for the zone
-    // branch below (count-only, owner-only and `exceptPlayers` zones). Each keeps its class and only the
-    // safe layout $-keys of its attributes (identity-bearing image refs are
-    // redacted), never its name, and takes this seat's placeholder id for it,
-    // which never says what the card is and is reissued with its pile when
-    // that is shuffled or a card enters or leaves it (#715, `seat-placeholders.ts`).
-    // __hidden is seeded here (not in redactHiddenElementAttrs) so the zone
-    // itself keeps its distinct shape (no __hidden, has childCount). CR-02 (159): original -> placeholder id is recorded in
-    // `idRemap`, so an element-typed flow variable pointing at an anonymized
-    // child can still be relinked to its placeholder on restore. A child whose
-    // visibility reaches this seat goes out whole in its place (#758).
-    //
-    // A granted element below a hidden child follows all the placeholders
-    // (#961), with no id, name or count for the containers between. The zone
-    // is sent with its childCount (#1208), which says how many trailing
-    // entries are nested, so with one hidden child the seat knows which holds them.
     const placeholderChildren = (json: ElementJSON, element: GameElement, owner: number | undefined): ElementJSON[] => {
       const placeholders: ElementJSON[] = [];
       const nested: ElementJSON[] = [];
@@ -5017,120 +4275,47 @@ export class Game<
       return [...placeholders, ...nested];
     };
 
-    // `ownerAbove` is its parent's owner when this seat is sent the parent, else undefined (#1209).
     const filterElement = (json: ElementJSON, element: GameElement, ownerAbove: number | undefined, belowHidden = false): ElementJSON => {
       const visibility = element.getEffectiveVisibility();
       const owner = viewOwner(element, ownerAbove);
 
-      // Handle count-only mode: show count but not contents
-      // Preserve element name and safe $-prefixed system attributes (like $type) for AutoUI
-      // rendering; redact identity-bearing image refs ($image, $images.face).
       if (visibility.mode === 'count-only' && !ownVisibilityAllows(element, visibilityPosition, owner)) {
-        // Drop `name` — for a leaf element (e.g. a Card named "AS") the name is
-        // identity-bearing. Seed __hidden so the SEC-02 regression guard
-        // (collectAllHiddenAttrs) sweeps this surface too.
         return {
           className: json.className,
           id: json.id,
           attributes: { [HIDDEN_PLACEHOLDER_ATTRIBUTE]: true, ...redactHiddenElementAttrs(json.attributes ?? {}, element) },
           childCount: element._t.children.length,
-          // What this seat was shown, no roster (#411), so a restore knows it cannot see in (#1108).
           visibility: { mode: 'count-only', explicit: true },
         };
       }
 
-      // Its ancestors were all visible, or this walk would not have reached it (#1123).
       if (!ownVisibilityAllows(element, visibilityPosition, owner)) {
-        // Return a hidden placeholder.
-        //
-        // INTENTIONAL ASYMMETRY (WR-02, iteration 2): unlike the zone branches
-        // below (count-only / hidden / owner-only), this branch keeps the real,
-        // stable `json.id`. This branch handles a SINGLE element that is
-        // individually hidden (e.g. a face-down card placed in an otherwise
-        // VISIBLE parent via `hideFromAll()` / `showOnlyTo()`), not a fungible
-        // child of a hidden collection.
-        //
-        // The FLIP animation layer (src/ui/composables/useFlyingElements.ts —
-        // collectElements keys `elementLocations`/`result` by `id`, and
-        // `defaultShouldFlip` correlates the hidden↔visible transition by
-        // `element.id`) requires a STABLE handle to animate this element when it
-        // flips face-up/face-down or moves while face-down. Anonymizing the id
-        // here would make the hidden and revealed views look like two different
-        // elements, degrading the flip into a disappear/reappear.
-        //
-        // The zone branches CAN anonymize because their children are fungible
-        // and rendered as an undifferentiated stack — they are never animated
-        // individually, and position-based anonymization is what defeats
-        // shuffle/reveal correlation inside a hidden collection. A deliberately
-        // placed standalone face-down element already sits in a visible parent,
-        // so its position is observable by design; the only residual signal is
-        // reveal-correlation of a card the viewer watched go face-down, which is
-        // inherent to the game (true of physical play too), not a hidden-
-        // collection leak. Accept decision: keep the stable id for animation.
+        // Keeps the real id, unlike zone placeholders: FLIP animation needs one stable id across face-down and face-up.
         return {
           className: json.className,
-          id: json.id, // intentional: stable id for FLIP (see comment above)
-          // Preserve safe layout/back attributes ($type for AutoUI dispatch,
-          // $images.back for the face-down card-back graphic) so this element
-          // can render face-down on first paint, consistent with the zone
-          // branches below. redactHiddenElementAttrs drops $image and narrows
-          // $images to { back } only, so $images.face still never leaks.
+          id: json.id,
           attributes: { [HIDDEN_PLACEHOLDER_ATTRIBUTE]: true, ...redactHiddenElementAttrs(json.attributes ?? {}, element) },
           visibility: { mode: 'hidden', explicit: true },
         };
       }
 
-      // SEC-02 (F2): enforce `static visibleAttributes`. Public-by-default:
-      // `visibleAttributes === undefined` means every attribute stays visible
-      // (do not flip default semantics -- go-fish's `bookCount`-style custom
-      // attributes must keep working with zero configuration). When declared,
-      // a non-owner's view is redacted down to the whitelist. `Player` is a
-      // special case (Pitfall 4): a top-level Player has no
-      // `getEffectiveOwner()` (that only resolves via a `.player`
-      // back-reference set on a CHILD element pointing at its owning Player),
-      // so a plain owner check would wrongly hide a player's own restricted
-      // attributes from themself. Spectators (`visibilityPosition === -1`)
-      // are non-owners of everything, so they get the most restrictive view.
-      //
-      // CR-01 (iteration 2): this whitelist MUST run BEFORE the zone-visibility
-      // branches below. Those branches early-return `{ ...ownJson, children }`
-      // for the container itself -- if the whitelist ran after them (as it
-      // originally did), a Space that declared `static visibleAttributes` AND
-      // set zone visibility (the most security-conscious combination) would
-      // leak every non-whitelisted container attribute to non-owners.
+      // Must run before the zone branches below, which return ownJson early (CR-01).
       const ElementClass = element.constructor as typeof GameElement;
-      // A placeholder token is the server's; a seat that held it could match a card's placeholders to it.
       let ownJson: ElementJSON = json;
       if (json.placeholderToken !== undefined) {
         const { placeholderToken: _token, ...seen } = json;
         ownJson = seen;
       }
       if (ElementClass.visibleAttributes !== undefined) {
-        // WR-01: a player is not resolved by `instanceof Player` — bundlers
-        // (esbuild) can create separate Player class copies, making instanceof
-        // return false and redacting a player out of their OWN restricted
-        // attributes (the exact Pitfall-4 failure this special case exists to
-        // prevent). #149: nor by a numeric `seat`, which a per-seat board
-        // carries too — that read the BOARD's seat as its owner, showing its
-        // restricted attributes to whichever seat the board was numbered for
-        // instead of to the seat that owns it. `isPlayerElement` is the one
-        // structural answer, shared with `players`/`getPlayer`.
+        // Not instanceof (bundlers can copy Player) nor a numeric seat (a per-seat board has one too, #149).
         const isOwner = isPlayerElement(element)
           ? element.seat === visibilityPosition
           : owner === visibilityPosition;
-        // Checked for every seat, the owner's included, so a list naming an
-        // engine field is refused at the first projection of any view.
         const isRoot = element === this;
         const whitelist = gameAttributeWhitelist(element, isRoot);
         if (!isOwner) {
           const filteredAttrs: Record<string, unknown> = {};
           for (const [key, value] of Object.entries(json.attributes ?? {})) {
-            // The whitelist names the GAME's attributes. The engine's own root
-            // fields (#148) and a player's identity (#448) are not the game's
-            // to withhold: each has an audience the engine settled, and
-            // sweeping one off the wire withholds no secret -- it takes an
-            // opponent's name and colour off the table, or a seat's own
-            // `tutorialProgress` out of its view.
             if (
               whitelist.has(key) ||
               isPlayerIdentityAttribute(element, key) ||
@@ -5139,45 +4324,16 @@ export class Game<
               filteredAttrs[key] = value;
             }
           }
-          // `redacted: true` (#19) marks WHY the missing attributes are
-          // missing. Restoring this tree rebuilds a live game (the MCTS search
-          // sandbox does exactly that), and without the marker every withheld
-          // attribute came back as its class-field default — a specific false
-          // fact the searcher then reasoned from. See `GameElement.fromJSON`.
+          // Marks why attributes are missing, so a restored search copy does not read class defaults as facts (#19).
           ownJson = { ...ownJson, attributes: filteredAttrs, redacted: true };
         }
       }
 
-      // #269: attributes COMPUTED for this seat, from state, right here.
-      //
-      // After the whitelist and not before it: a derivation ran knowing the
-      // receiving seat, so it is already the gate, and passing its result
-      // through a whitelist written for STORED attributes would only make the
-      // author declare the same name twice. Merged over `ownJson.attributes`,
-      // which is where every later branch reads the element's own attributes
-      // from -- the container early-returns below included. Both fully-hidden
-      // branches returned long before this line, so an element the seat cannot
-      // see derives nothing.
       const seatAttributes = element._seatAttributesFor(playerSeat);
       if (seatAttributes !== undefined && Object.keys(seatAttributes).length > 0) {
         ownJson = { ...ownJson, attributes: { ...(ownJson.attributes ?? {}), ...seatAttributes } };
       }
 
-      // F-09 (residual): redact grant rosters on the way OUT of the per-player
-      // serializer. `Space.toJSON` emits the FULL `zoneVisibility` (and
-      // `GameElement.toJSON` the full element `visibility`), including the
-      // `addPlayers`/`exceptPlayers` lists naming EVERY seat that has been
-      // granted or denied vision. Broadcasting that to all seats discloses
-      // who-can-see-what — the same information-leak class F-09 addressed.
-      // Collapse each emitted roster to the receiving seat's OWN grant/denial.
-      //
-      // This is safe for restore: the checkpoint/restore path serializes via
-      // the full `toJSON()` (NOT this per-player path), so the complete roster
-      // still round-trips there. The live `_zoneVisibility`, read via
-      // `getZoneVisibility()` below for `canPlayerSee`, is likewise untouched —
-      // redaction happens only on the copy placed in `ownJson`.
-      // A shallow spread never mutates the source `json` (the shared,
-      // full-fidelity object), so restore/checkpoint state is never corrupted.
       if (ownJson.zoneVisibility) {
         ownJson = {
           ...ownJson,
@@ -5191,44 +4347,17 @@ export class Game<
         };
       }
 
-      // Check zone visibility for children (if this is a Space)
       const zoneVisibility = hasZoneVisibility(element) ? element.getZoneVisibility() : undefined;
 
-      // #961: with no zone rule of its own, a granted element's contents would inherit a hidden ancestor's, so only their own grants send them.
       if (belowHidden && !zoneVisibility) return withOnly(ownJson, grantedBelowHidden(element, json, owner));
 
-      // SPACE-03 / F-09: a per-seat visibility GRANT (`addZoneVisibleTo`, i.e.
-      // `zoneVisibility.addPlayers`) must reveal the zone's real contents to the
-      // granted seat even on a hidden/count-only/owner zone — `canPlayerSee`
-      // already encodes exceptPlayers/addPlayers/mode precedence, so consult it
-      // rather than branching on `mode` alone (which made `addZoneVisibleTo`
-      // dead API on hidden zones and even hid contents from the granted seat).
-      // When the seat CAN see, we fall through to normal child serialization
-      // below (real children, each still subject to its own visibility).
       const seatCanSeeZone = zoneVisibility
         ? canPlayerSee(zoneVisibility, visibilityPosition, owner)
         : true;
 
-      // If zone has hidden or count-only visibility, handle children specially
       if (zoneVisibility && !seatCanSeeZone) {
         if (zoneVisibility.mode === 'hidden') {
-          // D24/SPACE-03: true concealment. Unlike the placeholders below, a
-          // 'hidden' zone must not leak even its exact child count to a
-          // non-owner -- no `children` key, no `childCount` key at all (not
-          // `childCount: 0`, which would still distinguish empty from full).
-          // No synthetic placeholders are built, so there is nothing to
-          // register in `idRemap` either -- an element-typed flow variable
-          // pointing into a 'hidden' zone has no redacted placeholder to
-          // relink to (CR-02/159 only applies where placeholders exist).
-          //
-          // ownJson (not json) still carries the container's own attributes,
-          // whitelist-redacted per CR-01 -- but ownJson.children is the RAW,
-          // unfiltered child array (json.children), so it must be explicitly
-          // destructured OUT (`withOnly`). Setting `children: undefined` is not
-          // enough: the `in` operator (and Object.keys) still sees an
-          // explicitly-undefined key, which the true-concealment contract
-          // (no `children` key at all) forbids.
-          // #758, #961: granted elements are still sent, alone, so the zone's size stays secret.
+          // No children or childCount key at all: even a count would tell an empty hidden zone from a full one.
           const granted = (json.children ?? []).flatMap((childJson, i) => {
             const child = element._t.children[i]!;
             return ownVisibilityAllows(child, visibilityPosition, viewOwner(child, owner))
@@ -5237,23 +4366,14 @@ export class Game<
           });
           return withOnly(ownJson, granted);
         }
-        // Every other zone this seat cannot see (count-only, a non-owner of an
-        // owner zone, or a seat in `exceptPlayers` of any mode, #750) gets
-        // anonymous placeholders, which render the right number and kind of
-        // children without their identity and keep the ids its picks are
-        // offered by (#715). childCount, as its children may also carry nested
-        // grants (#1208).
         const hiddenChildren = placeholderChildren(json, element, owner);
         return {
-          // ownJson (not json): the container's own attributes must stay
-          // whitelist-redacted in this early return (CR-01).
           ...ownJson,
           children: hiddenChildren.length > 0 ? hiddenChildren : undefined,
           childCount: element._t.children.length,
         };
       }
 
-      // Filter children normally
       const filteredChildren: ElementJSON[] = [];
       if (ownJson.children) {
         for (let i = 0; i < ownJson.children.length; i++) {
@@ -5269,50 +4389,17 @@ export class Game<
       };
     };
 
-    // #1043: one pass for every reference in the view (attributes, settings, animation data).
     let filteredState = concealRefsForSeat(filterElement(fullJson, this, undefined), this, visibilityPosition);
 
-    // Apply playerView transformation if defined
     const GameClass = this.constructor as typeof Game;
     if (GameClass.playerView) {
       filteredState = GameClass.playerView(filteredState, playerSeat, this);
     }
 
-    // The game root is always visible to its own players, so `filterElement`
-    // takes the recursive (spread) path and preserves the top-level game fields
-    // (phase/isFinished/settings/animation*) that `toJSON()` adds — it only
-    // strips CHILD elements. `filterElement`'s return is typed to the base
-    // `ElementJSON`, so re-assert the enriched shape the root always carries
-    // (this is what makes the redacted view a valid, restorable game state).
-    //
-    // The MESSAGE LOG is not here to redact: it is not part of `toJSON()` at
-    // all. Its audience gate lives at the two boundaries that actually emit it
-    // — `serializeMessageLog(forSeat)` for snapshots and `getFormattedMessages(seat)`
-    // for player views. Do not reintroduce a `messages` field on this payload;
-    // a per-seat tree is not the log's home, and the leak SEC-04 fixed came
-    // from exactly that arrangement.
-    //
-    // The restore-only root fields go: see `withoutRestoreOnlyFields`.
+    // Never add a messages field here: the log is gated at its own boundaries, and SEC-04 leaked from this payload.
     const view = withoutRestoreOnlyFields(filteredState as ReturnType<Game['toJSON']>);
 
-    // SEC-05: scope `tutorialProgress` to the receiving seat.
-    //
-    // It is an engine-owned `Map<seat, TutorialProgress>` and an ordinary own
-    // property, so it rides in the generic attribute bag on the game ROOT —
-    // which is visible to everyone, and therefore untouched by the element
-    // visibility pass above. Unscoped, every seat and the spectator learned
-    // which tutorial step each OTHER seat is on and whether they completed or
-    // quit the tutorial. That is nobody else's business: it is a fact about a
-    // person learning the game, not a fact about the game.
-    //
-    // A seat keeps its OWN entry so the redacted view stays self-consistent —
-    // `getDisabledActions` evaluates the same way against a restored per-seat
-    // clone as against the live game. The spectator is nobody, so it gets
-    // nothing.
-    //
-    // Rebuilt by re-serializing a filtered Map from the live source rather than
-    // by editing the tagged `{__map: [...]}` encoding in place — the redaction
-    // must not have to know how `encodeValue` spells a Map.
+    // The root is visible to all, so tutorialProgress is scoped by hand or every seat sees the others' progress.
     if (view.attributes.tutorialProgress !== undefined) {
       const own = playerSeat === null ? undefined : this.tutorialProgress.get(playerSeat);
       const scoped = own === undefined ? new Map() : new Map([[playerSeat, own]]);
@@ -5322,17 +4409,8 @@ export class Game<
       };
     }
 
-    // #716: `settings` is public, except each seat's `actionTempState` values.
     view.settings = settingsForSeat(view.settings, playerSeat);
 
-    // #23: enforce `animateTo`'s audience here, the same boundary the message
-    // log's is enforced at. The buffer is game-wide and rides in `toJSON()`, so
-    // without this every seat's payload carried every seat's private events
-    // until the dispatch that produced them drained.
-    //
-    // #489: each event the seat keeps carries the seat's OWN number for it,
-    // not the game-wide id, which counts every seat's events and so would let
-    // a seat count another seat's private ones from the gaps.
     if (view.animationEvents) {
       const recipient = playerSeat ?? 0;
       const visible = view.animationEvents
@@ -5352,12 +4430,7 @@ export class Game<
       else view.animationEvents = visible;
     }
 
-    // #527: the persistence commit is the HOST's, never a seat's. A game writes
-    // it by setting the reserved root attributes `persist` and `persistPrivate`,
-    // and the executor hands both to the host on the op result
-    // (`StateEnvelope.persistCommit`), so no view carries either: the private
-    // one is sealed, and the public one is a record for the host to store, not
-    // board state. Removed after `static playerView`, so no hook can put them back.
+    // Removed after playerView so no hook can put the host's persistence commit back into a view (#527).
     if (PERSIST_KEY in view.attributes || PERSIST_PRIVATE_KEY in view.attributes) {
       const { [PERSIST_KEY]: _public, [PERSIST_PRIVATE_KEY]: _sealed, ...attributes } = view.attributes;
       view.attributes = attributes;
@@ -5388,10 +4461,7 @@ export class Game<
     json: ReturnType<Game['toJSON']>,
     options?: { animationFloor?: AnimationFloor; messageLog?: MessageEntry[] }
   ): void {
-    // Ids are keyed (#447), and the root is always the first element a game
-    // creates, so a root id that differs from this game's own says the tree
-    // was minted under another key. Adopting it would let the next element
-    // created here take an id the tree already holds.
+    // The root is the first element created, so a different root id means the tree was minted under another key.
     if (json.id !== this._t.id) {
       throw new Error(
         `This game state was minted under a different element id key: its root element has id ` +
@@ -5403,53 +4473,17 @@ export class Game<
       );
     }
 
-    // Checked here, before anything changes, rather than by every query's walk (#1579).
     refuseRepeatedId(savedStateIds(this.pile, json), () => 'This game state', 'restore an earlier one, or start the game again');
 
-    // Restore game-level state from JSON. `messages`/`settings` are adopted
-    // here by reference but rebuilt into fresh objects (with element/player
-    // refs and Map/Set shapes resolved) by `resolveElementReferences(this)`
-    // at the end of this method — so a restored game never shares mutable
-    // state with the snapshot it was restored from (CR-02: a retained
-    // checkpoint may be restored again; live mutations must not reach it).
-    // The tree is replaced whole, not through its tree methods, so the game is
-    // marked changed here, before the first write: a restore that throws part
-    // way leaves no answer from before it live (#631).
     stateChanged(this._ctx);
     this.phase = json.phase;
     this.settings = json.settings;
 
-    // The message log does NOT ride in the tree (see `Game.messages`), so it is
-    // supplied separately by whoever holds the enclosing snapshot. Assigned
-    // UNCONDITIONALLY: a caller restoring a tree without a log gets an empty
-    // log, deterministically, rather than silently keeping whatever this
-    // instance happened to hold before — a stale log grafted onto a restored
-    // tree is far worse than an honestly empty one, and reads as history
-    // corruption rather than as a missing argument.
+    // Assigned unconditionally: a stale log grafted onto a restored tree is worse than an honestly empty one.
     this.messages = options?.messageLog ?? [];
-    // Resume the eviction counts, so an old checkpoint's watermark still
-    // resolves to the right boundary after a restore (#25), and each seat keeps
-    // its offset (#903).
     this.#restoreLogEviction(json);
 
-    // Restore animation events if present.
-    //
-    // `animationFloor` distinguishes the two callers of this method
-    // (UNDO-04): a FULL restore of a stored game (GameRunner.fromSnapshot,
-    // no floor) is correct to unconditionally ADOPT the persisted counters --
-    // the process is starting fresh, there is no live counter to protect. An
-    // undo/rewind CHECKPOINT restore (GameRunner.fromCheckpoint) supplies a
-    // floor read from the enclosing LIVE snapshot (`animationFloorOf`): the
-    // checkpoint's own counters are historical and may be behind the live
-    // ones, and letting them overwrite the live counters backwards is exactly
-    // what makes the client's monotonic watermark (`e.id > lastQueuedId`)
-    // silently drop every replayed beat. When a floor is supplied, no counter
-    // drops below it, and the restored buffer is re-stamped with fresh numbers
-    // above it -- the game-wide id and each recipient's own (#489) -- so those
-    // beats still animate instead of colliding with ids already delivered.
-    // Game-wide undo hands over no buffer (#1855), so it replays nothing.
-    // Do not "simplify" this back into a single unconditional adopt -- see
-    // RESEARCH.md §C.
+    // A checkpoint's counters may be behind the live ones; moving them back drops replayed beats (UNDO-04).
     const jsonWithEvents = json as {
       animationEvents?: AnimationEvent[];
       animationEventSeq?: number;
@@ -5460,20 +4494,12 @@ export class Game<
     );
     const floor = options?.animationFloor;
     if (floor !== undefined) {
-      // Checkpoint/undo-rewind restore: never let a counter drop below the
-      // live floor, whether or not this checkpoint happened to have a
-      // non-empty buffer (toJSON omits the fields entirely when nothing was
-      // ever animated, so the floor must be applied unconditionally here).
       this._animationEventSeq = Math.max(jsonWithEvents.animationEventSeq ?? 0, floor.seq);
       for (const [seat, n] of Object.entries(floor.bySeat)) {
         const key = Number(seat);
         savedBySeat.set(key, Math.max(savedBySeat.get(key) ?? 0, n));
       }
       this._animationSeqBySeat = savedBySeat;
-      // Copy the event objects too (CR-02): the snapshot may be restored
-      // again. Re-stamp each restored event above the floor, preserving
-      // relative order, so a watermark that already passed its old numbers
-      // does not filter it out.
       this._animationEvents = (jsonWithEvents.animationEvents ?? []).map((e) => {
         const seatIds: Record<string, number> = {};
         for (const seat of Object.keys(e.seatIds ?? {})) {
@@ -5484,9 +4510,7 @@ export class Game<
         return { ...e, id: ++this._animationEventSeq, seatIds };
       });
     } else {
-      // Full restore (no floor supplied): always adopt the persisted counters,
-      // even when toJSON omitted them, or a rolled-back action's events survive (#751).
-      // Copy the event objects too (CR-02): the snapshot may be restored again.
+      // Always adopt, even when toJSON omitted them, or a rolled-back action's events survive (#751).
       this._animationEvents = (jsonWithEvents.animationEvents ?? []).map((e) => ({
         ...e,
         ...(e.seatIds && { seatIds: { ...e.seatIds } }),
@@ -5495,9 +4519,6 @@ export class Game<
       this._animationSeqBySeat = savedBySeat;
     }
 
-    // Rebuild the tree and the pile from JSON (#655), then rebuild the id index
-    // from the finished tree and pile (#632), so nothing the restore discarded stays in
-    // it and every rebuilt element is in it.
     for (const [container, children] of [[this, json.children], [this.pile, json.pile]] as const) {
       container._t.children = [];
       for (const childJson of children ?? []) {
@@ -5521,26 +4542,10 @@ export class Game<
       forEachInSubtree(root, (element) => this._ctx._elementsById.set(element._t.id, element));
     }
 
-    // Re-apply the game's OWN serialized attributes (e.g. convenience element
-    // refs assigned in the constructor like `game.sector`/`game.held`). The
-    // constructor set these to point at the now-discarded original elements;
-    // overwriting them with the serialized refs lets resolveElementReferences
-    // below re-point them at the freshly loaded tree. phase/messages/settings are
-    // restored explicitly above, so skip them here.
     const unserializable = new Set(
       (this.constructor as typeof GameElement).unserializableAttributes
     );
-    // persistentMap fields are handled by restoring `settings` above — the
-    // constructor already rebound each one to a live PersistentMap over it —
-    // so they are KNOWN, not withheld. Without this the redaction pass below
-    // sees a field the payload does not carry, takes it for an attribute this
-    // seat was denied, and replaces the live map with a throwing accessor
-    // (#139).
-    // #269: a `seatAttributes` name on the game ROOT is derived, never stored,
-    // for the same reason `GameElement.fromJSON` skips one on any other
-    // element — assigning it back would restore a stored copy of a value the
-    // hook exists to keep uncopied. It is KNOWN rather than withheld, so the
-    // redaction pass below must not turn it into a throwing accessor either.
+    // Known, not withheld: otherwise the redaction pass below replaces a live map with a throwing accessor (#139).
     const handledKeys = new Set<string>([
       ...GAME_SELF_SERIALIZED_FIELDS,
       ...persistentMapFields(this),
@@ -5552,20 +4557,7 @@ export class Game<
       }
     }
 
-    // #148: the ROOT is redacted on restore too.
-    //
-    // Every other element reaches the redaction path through
-    // `GameElement.fromJSON`, but the root is rebuilt HERE — by this method,
-    // into an instance whose constructor has already run. So a root field the
-    // per-seat view withheld (`static visibleAttributes` on the Game class,
-    // applied to the root by `toJSONForPlayer` exactly as it is to any other
-    // element) kept whatever the constructor put there: the real seed, the
-    // real deck order, a specific false fact a searcher then reasoned from.
-    //
-    // The engine's own root fields are never withheld here. Their audience is
-    // settled by `GAME_ROOT_FIELD_AUDIENCE`, they are passed through the
-    // whitelist on the way out, and `phase`/`settings`/`messages` are restored
-    // above from their own top-level slots rather than from the attribute bag.
+    // The root is rebuilt here, not through fromJSON, so a withheld root field would keep its constructor value.
     if (json.redacted) {
       const whitelist = new Set(
         (this.constructor as typeof GameElement).visibleAttributes ?? []
@@ -5578,11 +4570,8 @@ export class Game<
       );
     }
 
-    // Resolve element references in all restored elements, the pile's included.
-    // This converts { __elementRef: "path" } objects back to actual element references
     this.resolveElementReferences(this);
     this.pile.resolveElementReferences(this);
-    // `_`-prefixed, so not walked above; the buffer holds elements live, as `toJSON` expects (#752).
     for (const event of this._animationEvents) event.data = decodeValue(event.data, this) as Record<string, unknown>;
   }
 
@@ -5593,24 +4582,7 @@ export class Game<
   }
 }
 
-/**
- * Build a game, and refuse it if its class took over a field the engine owns
- * (#346).
- *
- * This is how the engine constructs every game: the runner, a world, a bot's
- * search copy, the capability and introspection passes.
- * `engine-owned-fields.test.ts` holds that there is no other construction site.
- * The check has to run here rather than in `Game`'s constructor, because a
- * subclass's field declarations and constructor body run only after that
- * constructor has returned.
- *
- * It compares each `'fixed'` field in {@link ENGINE_OWNED_GAME_FIELDS} with what
- * the engine's constructor left there. A subclass that declared, assigned or
- * defined a member of that name has changed it, and without this the game would
- * work until its first restore and then silently read the engine's value again.
- * The `boardsmith/no-engine-field-shadow` lint rule catches the same mistake,
- * and the `'engine-set'` fields as well, at `boardsmith validate`.
- */
+// Checked here, not in Game's constructor: a subclass's fields and body run only after that returns (#346).
 export function constructGame<G extends Game, O extends GameOptions>(
   GameClass: new (options: O) => G,
   options: O,

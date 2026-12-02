@@ -1,15 +1,4 @@
-/**
- * The attribute a per-seat view puts on an element the seat cannot see.
- *
- * `toJSONForPlayer` replaces such an element with a placeholder carrying this
- * marker, safe layout keys and nothing else. It is engine metadata rather than
- * a game attribute (hence the `_` prefix, which keeps it out of the generic
- * attribute loops), and it is what tells a restore that EVERY game attribute
- * this element would otherwise carry was withheld (#147).
- *
- * This module has no imports so the UI can read the marker without pulling in
- * the engine.
- */
+// No imports, so the UI can read the marker without loading the engine.
 export const HIDDEN_PLACEHOLDER_ATTRIBUTE = '__hidden';
 
 /**
@@ -23,7 +12,6 @@ export function isHiddenPlaceholder(
   return node?.attributes?.[HIDDEN_PLACEHOLDER_ATTRIBUTE] === true;
 }
 
-/** Whether an element id is a per-seat view's placeholder (#715): those are negative, and real ids never are. */
 export function isPlaceholderId(id: number): boolean {
   return id < 0;
 }

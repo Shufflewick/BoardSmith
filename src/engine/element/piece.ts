@@ -4,50 +4,6 @@ import type { ElementClass, ElementAttributes, ElementContext } from './types.js
 import type { Player } from '../player/player.js';
 import type { Game } from './game.js';
 
-/**
- * Movable game element. Pieces represent items that can be relocated during play.
- *
- * Use Piece (or subclasses like Card, Die) for:
- * - Tokens and meeples
- * - Cards
- * - Dice
- * - Any component players can move around
- *
- * **Key features:**
- * - Movement: Relocate via `putInto(destination)`
- * - Removal: Remove from play via `remove()` (goes to game.pile)
- * - Visibility: element-level visibility is inherited from `GameElement`
- *   (`showToAll()`, `hideFromAll()`, `showOnlyTo()`, ...).
- *
- * @example
- * ```typescript
- * // Move a piece to a new location
- * piece.putInto(targetSpace);
- *
- * // Draw a card from deck to hand
- * const card = deck.first(Card);
- * card?.putInto(player.hand);
- *
- * // Remove a captured piece
- * capturedPiece.remove();
- *
- * // Show a card to specific player
- * card.showOnlyTo(player);
- * ```
- *
- * @typeParam G - The Game subclass type
- * @typeParam P - The Player subclass type
- */
-
-/**
- * Is this element class `Space` itself, or a subclass of it?
- *
- * Written as a function so the identity comparison happens against a parameter
- * typed `ElementClass<GameElement>`, which `Space` satisfies outright. Compared
- * inline against `create`'s `ElementClass<T>` it needed a cast purely to make
- * the two sides comparable — a cast that also stopped checking that the left
- * side was an element class at all.
- */
 function isSpaceClass(elementClass: ElementClass<GameElement>): boolean {
   return elementClass === Space || Object.prototype.isPrototypeOf.call(Space, elementClass);
 }
@@ -56,10 +12,6 @@ export class Piece<G extends Game = any, P extends Player = any> extends GameEle
   constructor(ctx: Partial<ElementContext>) {
     super(ctx);
   }
-
-  // ============================================
-  // Movement
-  // ============================================
 
   /**
    * Move this piece into another container.
@@ -108,10 +60,6 @@ export class Piece<G extends Game = any, P extends Player = any> extends GameEle
       this.putInto(this.game.pile);
     }
   }
-
-  // ============================================
-  // Piece Restrictions
-  // ============================================
 
   /**
    * Override create to prevent creating Spaces inside Pieces

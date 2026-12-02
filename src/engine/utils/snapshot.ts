@@ -474,9 +474,7 @@ export interface OpenPicks {
 
 /** Why a checkpoint lookup found nothing — the two cases need different errors. */
 export type CheckpointAbsence =
-  /** Older than the retained window: dropped as older than the turn start, or by `checkpoints.max`. */
   | 'pruned'
-  /** Never captured: ahead of the window, or checkpointing is disabled. */
   | 'uncaptured';
 
 /**
@@ -572,28 +570,17 @@ export interface PlayerStateView {
   disabledActions?: Record<string, string>;
 }
 
-/**
- * The flow state a snapshot holds. A seat's is written for the seat, as its
- * tree is, so an element the flow holds in the pile is withheld (#655, #497).
- */
+// Written for the seat, so an element the flow holds in the pile is withheld (#655).
 function snapshotFlowState(game: Game, opts: { forSeat?: number | null } | undefined): FlowState | undefined {
   return opts?.forSeat === undefined ? game.getFlowState() : serializeForSeat(game._ctx, () => game.getFlowState());
 }
 
-/**
- * The random source a snapshot holds. A seat's clone gets its own seed: the
- * game's seed and random position would tell it every future draw (#776).
- */
+// A seat's clone gets its own seed: the game's seed and position would reveal every future draw (#776).
 function snapshotRandom(game: Game, seat: { reseed: string } | undefined): Pick<GameStateSnapshot, 'randomState' | 'gameOptions'> {
   if (seat === undefined) return { randomState: game.getRandomState(), gameOptions: game.getConstructorOptions() };
   return { randomState: new SeededRandom(seat.reseed).getState(), gameOptions: { ...game.getConstructorOptions(), seed: seat.reseed } };
 }
 
-/**
- * The outcome the game declares: its winners, whether a finished game is a
- * draw (#1625), and every seat's finishing place, first place being exactly
- * the winners (#1724).
- */
 function outcomeOf(game: Game): Pick<GameStateSnapshot, 'winners' | 'draw' | 'places'> {
   const winners = game.getWinners().map((p) => p.seat);
   const draw = game.isFinished() && game.isDraw();
@@ -607,7 +594,6 @@ function outcomeOf(game: Game): Pick<GameStateSnapshot, 'winners' | 'draw' | 'pl
   return { winners, draw, places: placesOf(game, winners) };
 }
 
-/** `game.getPlaces()` as seats, refused unless every seat has one place and first place is exactly `winners` (#1724). */
 function placesOf(game: Game, winners: number[]): number[][] {
   const places = game.getPlaces().map((group) => group.map((p) => p.seat));
   if (places.length === 0) return places;
@@ -630,12 +616,10 @@ function placesOf(game: Game, winners: number[]): number[][] {
   return places;
 }
 
-/** How many actions a snapshot's game has recorded, those dropped from its history included (#997). */
 export function actionCountOf(snapshot: Pick<GameStateSnapshot, 'actionHistory' | 'actionHistoryBase'>): number {
   return (snapshot.actionHistoryBase ?? 0) + snapshot.actionHistory.length;
 }
 
-/** Everything a snapshot holds except the tree. `opts`: the seat of `createSeatSnapshot`, or undefined for the truth. */
 function snapshotFields(
   game: Game,
   gameType: string,
@@ -646,13 +630,7 @@ function snapshotFields(
   return {
     version: 1,
     gameType,
-    // The log is a snapshot sibling, not part of the tree. It carries the SAME
-    // audience gate as the tree: on the default path the unfiltered truth (a
-    // persisted snapshot that dropped other seats' lines would destroy their
-    // history on restore), and on the seat's redacted clone only what
-    // that seat may see. Without the second half, the MCTS search sandbox — a
-    // clone built precisely so a bot cannot reason over hidden information —
-    // would hold every seat's private log.
+    // Same audience gate as the tree: the full log for restore, and only the seat's lines in a bot's clone.
     messageLog: game.serializeMessageLog(opts?.forSeat),
     flowState: snapshotFlowState(game, opts) ?? undefined,
     ...outcomeOf(game),
@@ -695,10 +673,6 @@ export function createSeatSnapshot(
   seed: string | undefined,
   seat: { forSeat: number | null; reseed: string },
 ): SeatSnapshot {
-  // CR-02 (159): collects the originalId -> syntheticId remap `toJSONForPlayer`
-  // produces for anonymized hidden-zone children, so a caller restoring this
-  // snapshot can relink an element-typed flow variable pointing at a now-hidden
-  // element (see `hiddenIdRemap`'s doc on `GameStateSnapshot`).
   const hiddenIdRemap = new Map<number, number>();
   return {
     ...snapshotFields(game, gameType, [], seed, seat),
@@ -708,11 +682,6 @@ export function createSeatSnapshot(
   };
 }
 
-/**
- * A runner's snapshot, which serializes the tree once (#804): it is the
- * newest entry of `checkpoints` when there is one, and `state` only when the
- * window is empty (checkpoints disabled).
- */
 export function createRunnerSnapshot(
   game: Game,
   gameType: string,
@@ -774,10 +743,7 @@ export function createActionCheckpoint(game: Game): ActionCheckpoint {
     ...outcomeOf(game),
     sequence: game._ctx.sequence,
     randomState: game.getRandomState(),
-    // A watermark into the snapshot-level log, not a copy of it — see
-    // `ActionCheckpoint.messageCount`. This is what keeps undo able to drop the
-    // lines an undone action wrote now that the log is stored once, and being
-    // ABSOLUTE (entries ever written) is what survives a game pruning the log.
+    // Absolute count of entries ever written, so undo can still drop an action's lines after the log is pruned.
     messageCount: game.messageCount,
   };
 }
@@ -791,16 +757,9 @@ export function createPlayerView(
 ): PlayerStateView {
   const flowState = game.getFlowState();
 
-  // Tutorial projection — parity with buildPlayerState (T-104-07).
-  // Uses the shared getActiveTutorialStepView helper so this call site and
-  // buildPlayerState cannot diverge.
   const tutorial = playerPosition > 0
     ? getActiveTutorialStepView(game, playerPosition)
     : undefined;
-  // Disabled-action reasons are NOT tutorial-only: an action's own `.disabled()`
-  // rule applies in ordinary play, so this is projected for every seated player
-  // (spectators have no actions to disable). getDisabledActions returns `{}`
-  // when nothing is disabled, which the spread below omits from the wire.
   const disabledActions = playerPosition > 0
     ? game.getDisabledActions(playerPosition)
     : undefined;
@@ -814,10 +773,7 @@ export function createPlayerView(
       isMyTurn: canSeatAct(flowState, playerPosition),
       availableActions: availableActionsForSeat(flowState, playerPosition),
     } : undefined,
-    // Seat-scoped: `messageTo()` messages addressed to other seats are withheld
-    // here, not hidden in the UI — this is the payload the client receives.
-    // Keeps each line's game-supplied `type` (#21) — flattening to `{ text }`
-    // here was the last hop that dropped it.
+    // This is the wire payload, so other seats' messageTo lines must be withheld here, not in the UI.
     messages: game.getFormattedMessageEntries(playerPosition),
     ...(messageOffset > 0 && { messageOffset }),
     phase: game.phase,

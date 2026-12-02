@@ -1,4 +1,3 @@
-// Serialization utilities
 export {
   serializeAction,
   deserializeAction,
@@ -9,7 +8,6 @@ export type {
   SerializedReference,
 } from './serializer.js';
 
-// State snapshots
 export {
   createSnapshot,
   createSeatSnapshot,
@@ -33,6 +31,5 @@ export type {
   PlayerStateView,
 } from './snapshot.js';
 
-// Legal-move enumeration (INTRO-04)
 export { enumerateLegalMoves } from './enumerate-moves.js';
 

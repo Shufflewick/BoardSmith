@@ -39,19 +39,14 @@ export class Hand<G extends Game = any, P extends Player = any> extends Space<G,
 
   constructor(ctx: Partial<ElementContext>) {
     super(ctx);
-    // Explicitly set as instance property for serialization
     this.$type = 'hand';
 
-    // Default layout: horizontal fan with overlap
     this.$direction = 'horizontal';
     this.$fan = true;
     this.$fanAngle = 30;
     this.$overlap = 0.5;
     this.$align = 'center';
 
-    // Secure by default: a hand's contents are visible only to its owner.
-    // Opponents see count-only/nothing unless the designer opts into more
-    // visibility afterward via contentsVisible(), contentsCountOnly(), etc.
     this.setZoneVisibility('owner');
   }
 }

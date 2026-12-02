@@ -1,14 +1,11 @@
 import type { GameElement } from '../element/game-element.js';
 import type { Game, PlayerOf } from '../element/game.js';
-// TYPE ONLY, and it must stay type only: `boardsmith/world` imports the engine
-// at runtime, so a value import here would close the cycle. See
-// `ActionDefinition.world`.
+// Type only: boardsmith/world imports the engine at runtime, so a value import here would close the cycle.
 import type { WorldActionBlock } from '../../world/action.js';
 import type { ElementClass } from '../element/types.js';
 import type { ActionMetadata, ElementRef, PickFilter, PickSubject, RefWithRole, ValidElement } from '../../types/protocol.js';
 import type { TextPattern } from './text-rules.js';
 import type { SubjectBinding, SubjectType } from './subject-type.js';
-// The protocol owns the element reference shapes; the engine's action API hands them out as they are.
 export type { PickFilter, RefWithRole };
 
 /**
@@ -396,9 +393,6 @@ export interface ElementsSelection<T extends GameElement = GameElement> extends 
 }
 
 /**
- * Enter text
- */
-/**
  * The `maxLength` `enterText()` applies when a game does not set its own.
  *
  * There is no "unbounded" option, on purpose. Player-authored text lands in the
@@ -534,10 +528,6 @@ export interface ActionContext<G extends Game = Game, Args extends Record<string
   /** Arguments collected so far */
   args: Args;
 }
-
-// ============================================
-// Condition Types
-// ============================================
 
 /**
  * A condition predicate function that checks if an action is available.
@@ -918,10 +908,6 @@ export interface ValidationResult {
   errors: string[];
 }
 
-// ============================================
-// Action Tracing Types (for debug interface)
-// ============================================
-
 /**
  * Detail of a condition check for deep tracing.
  * Used when game developers opt-in to detailed condition tracing.
@@ -983,10 +969,6 @@ export interface ActionTrace {
   /** Trace of each pick */
   selections: PickTrace[];
 }
-
-// ============================================
-// Action Debug Types (human-readable output)
-// ============================================
 
 /**
  * Detailed info about a pick's availability.

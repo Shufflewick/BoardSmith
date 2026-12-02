@@ -4,46 +4,17 @@ import { PersistentMap } from './persistent-map.js';
 import { isEngineOwnedGameField } from './engine-owned-fields.js';
 import type { Game } from './game.js';
 
-/**
- * Dev-only "volatile state" plumbing for {@link Game}.
- *
- * In dev mode (`isDevMode()` in utils/dev.ts) a game is scanned after
- * construction for state that would silently reset across Hot Module Replacement
- * (HMR). Native `Map`/`Set` properties produce actionable warnings, because
- * `toJSON` cannot serialize them, so their contents are lost on a hot reload (or
- * any snapshot/undo/network round-trip).
- *
- * Plain arrays are intentionally left untouched: they serialize cleanly through
- * {@link GameElement.toJSON} as ordinary attributes, which is the single source
- * of truth for persistence. We never rewrite a designer-declared property into a
- * Proxy at runtime — doing so would make a property's runtime identity (Array vs
- * Proxy) and a snapshot's shape depend on NODE_ENV, and would create a second,
- * dev-only copy of the same data in `game.settings`.
- *
- * This scan is orthogonal to a game's rules: it never affects production
- * behavior or the designer-facing API. It lives here, composed by Game, rather
- * than inflating the Game class with dev-only machinery.
- */
+// Arrays are never proxied: that would make a property's identity and a snapshot's shape depend on NODE_ENV.
 
-/**
- * Warn about Map/Set properties that won't survive HMR (or any
- * toJSON-based round-trip). Runs after construction in development mode.
- *
- * Plain arrays are deliberately not flagged: they are persisted as ordinary
- * attributes by {@link GameElement.toJSON} and survive HMR through that single
- * serialization path.
- */
 export function checkForVolatileState(game: Game): void {
   const warnings: string[] = [];
 
   for (const key of Object.keys(game)) {
-    // The engine's own fields are not the game's state to warn about.
     if (isEngineOwnedGameField(key)) continue;
-    if (key.startsWith('_')) continue; // Private by convention
+    if (key.startsWith('_')) continue;
 
     const value = readDynamicAttribute(game, key);
 
-    // Check for native Map (not PersistentMap)
     if (value instanceof Map && !(value instanceof PersistentMap)) {
       warnings.push(
         `  ⚠️  game.${key} is a Map - will be reset on HMR.\n` +
@@ -52,7 +23,6 @@ export function checkForVolatileState(game: Game): void {
       );
     }
 
-    // Check for native Set
     if (value instanceof Set) {
       warnings.push(
         `  ⚠️  game.${key} is a Set - will be reset on HMR.\n` +
@@ -61,7 +31,6 @@ export function checkForVolatileState(game: Game): void {
     }
   }
 
-  // Also check Player instances
   for (const player of game.all(Player)) {
     for (const key of Object.keys(player)) {
       if (key.startsWith('_')) continue;

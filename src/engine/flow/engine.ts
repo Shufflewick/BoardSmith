@@ -32,57 +32,23 @@ import type {
 import { flowChildCount, resolveFlowChild, SWITCH_DEFAULT_KEY } from './flow-navigation.js';
 import { resolveWatchSeconds, timedStepFields } from './timed-step.js';
 
-/**
- * What running one flow node reports: whether the flow now waits for input.
- */
 interface StepResult {
   awaitingInput: boolean;
 }
 
-/**
- * Maximum iterations for safety (prevent infinite loops)
- */
 const DEFAULT_MAX_ITERATIONS = 10000;
 
-/**
- * Marker for an element held in flow state: a flow variable (e.g.
- * `eachPlayer`'s `currentPlayer`, a `forEach` `as` binding), or frame data
- * (`forEach`'s snapshot of its collection, `previousPlayer`). A live element is
- * NOT structured-cloneable, so a flow state carrying one throws
- * `DataCloneError` when broadcast over postMessage or sent across the executor
- * RPC boundary. `encodeFlowValue` writes this marker on the way out (in
- * `getPosition`); `relinkFlowValue` resolves it back to the live element on
- * the way in (in `restore`). Ids, not branches, so a redacted clone can relink
- * through `idRemap`.
- */
+// A live element is not structured-cloneable, so flow state holds this marker to cross postMessage and RPC.
 interface SerializedFlowElement {
   __flowElementId: number;
   className: string;
-  /**
-   * WR-01 (163-REVIEW), #726: the id of the element's outermost concealing
-   * ancestor at serialize time (see `hiddenContainerIdOf`), present ONLY when
-   * it has one. A concealed subtree builds no per-descendant placeholder below
-   * its first level and registers nothing in `idRemap` for it (for a
-   * `'hidden'` zone, an entry per child would let the map's SIZE leak the
-   * exact count) -- so this marker carries the ONE piece of already-disclosed
-   * information needed to relink safely on redacted-clone restore: that
-   * ancestor, which every viewer sees because nothing above it conceals. This
-   * is a single scalar per flow-variable marker, not a structure that scales
-   * with hidden-zone child count, so it cannot re-leak the count.
-   */
+  // One scalar ancestor id, so a redacted restore can relink without leaking a hidden zone's child count (#726).
   __hiddenContainerId?: number;
 }
 
-/** How flow state written for a seat holds an element in the pile (#655): as
- *  attributes do, without its id or place, and it restores to nothing. */
 const WITHHELD_FLOW_ELEMENT = { __elementRef: WITHHELD_PILE_BRANCH } as const;
 
-/** WR-01 (163-REVIEW), #726: the id of `element`'s OUTERMOST ancestor that may
- *  conceal its subtree from some seat (a non-public zone, or an element some
- *  seat cannot see), so a redacted-clone restore degrades to that
- *  (already-disclosed) ancestor, never a per-child structure whose size would
- *  leak a hidden zone's exact child count. Outermost, not nearest: anything
- *  below a concealing ancestor may itself be missing from the view. */
+// Outermost, not nearest: anything below a concealing ancestor may itself be missing from the view.
 function hiddenContainerIdOf(element: GameElement): number | undefined {
   let found: number | undefined;
   for (let ancestor = element.parent; ancestor; ancestor = ancestor.parent) {
@@ -107,8 +73,6 @@ function isSerializedFlowElement(value: unknown): value is SerializedFlowElement
   );
 }
 
-/** Replace live `GameElement` values (anywhere in the structure) with a
- *  structured-cloneable marker. Non-element values pass through unchanged. */
 function encodeFlowValue(value: unknown): unknown {
   if (value instanceof GameElement) {
     if (withheldFromSeat(value)) return WITHHELD_FLOW_ELEMENT;
@@ -132,23 +96,6 @@ function encodeFlowValue(value: unknown): unknown {
   return result;
 }
 
-/**
- * The live element of `game` a flow marker names.
- *
- * @param idRemap - CR-02 (159): the `originalId -> syntheticId` map
- *   `Game.toJSONForPlayer` produces for a per-seat REDACTED clone (e.g. the MCTS
- *   bot's search sandbox), passed exactly when restoring one, even if empty.
- *   A fungible hidden-zone child is anonymized to a synthetic id there, so a
- *   marker holding its ORIGINAL id resolves through the remap to the
- *   (still-redacted) placeholder. Failing that, a marker that recorded its
- *   outermost concealing ancestor (WR-01, #726) resolves to that ancestor,
- *   which every viewer already sees. Without it (a full restore) neither
- *   fallback applies (#947).
- * @param name - The flow slot holding the marker, for the error.
- * @throws When nothing resolves: the element is gone from the game, and handing
- *   the rules a marker object where they expect an element would fail later
- *   and far from the cause.
- */
 function resolveFlowElement(
   marker: SerializedFlowElement,
   game: Game,
@@ -172,13 +119,6 @@ function resolveFlowElement(
   );
 }
 
-/** Inverse of `encodeFlowValue`: resolve every marker in `value` to a live
- *  element of `game` (see `resolveFlowElement`). A marker withheld from a seat
- *  becomes `undefined`, as a withheld attribute does. A live element
- *  (in-process, never serialized) is passed through unchanged.
- *
- *  @param kind - What `value` is, for the error: `variable` or `step data`.
- *  @param path - Where in it the recursion is; omitted for the record itself. */
 function relinkFlowValue(
   value: unknown,
   game: Game,
@@ -205,9 +145,6 @@ function relinkFlowValue(
   return result;
 }
 
-/**
- * Creates a flow context for execution
- */
 function createContext<G extends Game>(
   game: G,
   player?: PlayerOf<G>,
@@ -237,50 +174,13 @@ function createContext<G extends Game>(
   };
 }
 
-/**
- * Internal execution state for tracking position in nested flows
- */
 interface ExecutionFrame<G extends Game = Game> {
   node: FlowNode<G>;
-  index: number; // Current step index for sequences, iteration for loops
+  index: number;
   completed: boolean;
-  data?: Record<string, unknown>; // Node-specific data
+  data?: Record<string, unknown>;
 }
 
-/**
- * Executes flow definitions and manages game state progression.
- *
- * FlowEngine is the runtime interpreter for flow definitions: plain objects
- * whose nodes come from the flow builder functions. It handles:
- * - Executing flow nodes (sequences, loops, conditionals, action steps)
- * - Pausing at action steps to wait for player input
- * - Resuming after player actions
- * - Ending the flow once the game says it is finished
- * - Serializing/restoring state for persistence
- *
- * Most game developers don't interact with FlowEngine directly - instead use
- * the flow builder functions to define game flow, and the game session handles
- * engine operations automatically.
- *
- * @example
- * ```typescript
- * // Define the flow
- * const flow: FlowDefinition = {
- *   setup: (ctx) => { ... },
- *   root: loop({
- *     while: (ctx) => !ctx.game.isFinished(),
- *     do: eachPlayer({ do: playerTurn })
- *   }),
- * };
- *
- * // Engine is created internally by GameRunner
- * const engine = new FlowEngine(game, flow);
- * const state = engine.start();
- *
- * // When player acts
- * const newState = engine.resume('playCard', { card: 42 });
- * ```
- */
 /**
  * Thrown when the flow throws AFTER the triggering action has already
  * committed game state (e.g. a switchOn immediately following an action step
@@ -304,22 +204,15 @@ export class FlowHaltedError extends PlayerFacingError {
   }
 }
 
-/** The data of the open step's frame in `state`'s position, by the key `getPosition` writes it under. */
 function openFrameKey(state: FlowState): string {
   return `__frame_${state.position.path.length - 1}`;
 }
 
-/**
- * The follow-up the open step of `state` holds for `seat`, as its position
- * stores it (element values encoded), so it can be put back with
- * {@link withHeldFollowUp} after the tree it names is rebuilt.
- */
 export function heldFollowUpIn(state: FlowState, seat: number): unknown {
   const followUps = state.position.frameData?.[openFrameKey(state)]?.followUps as Record<string, unknown> | undefined;
   return followUps?.[String(seat)];
 }
 
-/** `state` with its open step holding `followUp` (as {@link heldFollowUpIn} read it) for `seat`, or none. */
 export function withHeldFollowUp(state: FlowState, seat: number, followUp: unknown): FlowState {
   const key = openFrameKey(state);
   const { followUps, ...data } = state.position.frameData?.[key] ?? {};
@@ -340,24 +233,11 @@ export class FlowEngine<G extends Game = Game> {
   private availableActions: string[] = [];
   private complete = false;
   private lastActionResult?: ActionResult;
-  /** Error from last action if it failed (cleared on success) */
   private actionError?: string;
-  /** See FlowState.actionPartiallyApplied — set alongside actionError. */
   private actionPartiallyApplied = false;
-  /** For simultaneous action steps - tracks which players can act */
   private awaitingPlayers: PlayerAwaitingState[] = [];
-  /** Current named phase (for UI display) */
   private currentPhase?: string;
-  /**
-   * Refuse a flow step that names an action the game never registered.
-   *
-   * This used to warn once and filter the name out, which turned a typo in a
-   * flow definition into a missing button: the step still ran, the action was
-   * simply never offered, and if it was the step's only action the step
-   * completed or hung with the one console line long gone. The set of
-   * registered actions is fixed at construction, so a name that is not in it
-   * can never become available later — there is nothing to wait for.
-   */
+  // Throws, not warns: registered actions are fixed at construction, so a missing name never becomes available.
   private requireRegisteredActions(actionNames: string[], stepName: string): void {
     for (const actionName of actionNames) {
       if (this.game.getAction(actionName)) continue;
@@ -371,12 +251,6 @@ export class FlowEngine<G extends Game = Game> {
     }
   }
 
-  /**
-   * The names in `declared` that `player` can take right now: the one answer
-   * every step gives to "which of this step's actions does this seat get".
-   * Refuses an unregistered name first (see requireRegisteredActions), and
-   * checks only the declared actions, so an action the step does not offer never runs.
-   */
   private offeredActions(declared: string[], player: Player, stepName: string): string[] {
     this.requireRegisteredActions(declared, stepName);
     const executor = this.game.getActionExecutor();
@@ -385,13 +259,6 @@ export class FlowEngine<G extends Game = Game> {
     ));
   }
 
-  /**
-   * Where `player` stands in the open simultaneous step `frame`: excluded by
-   * `skipPlayer`, finished by `playerDone`, or still awaited. A seat holding a
-   * follow-up is awaited whatever the two callbacks say, because the follow-up
-   * is what it has left to take. Entry, refresh and the re-evaluation after a
-   * seat acts all ask this, and differ only in what they do with the answer.
-   */
   private seatEligibility(
     config: SimultaneousActionStepConfig<G>,
     context: FlowContext<G>,
@@ -404,12 +271,10 @@ export class FlowEngine<G extends Game = Game> {
     return 'awaited';
   }
 
-  /** The names a sequential action step offers `player`, from its declared list. */
   private offeredSequentialActions(config: ActionStepConfig<G>, context: FlowContext<G>, player: Player): string[] {
     return this.offeredActions(this.declaredSequentialActions(config, context), player, config.name ?? 'action-step');
   }
 
-  /** The names a simultaneous step offers `player`, from its declared list. */
   private offeredSimultaneousActions(
     config: SimultaneousActionStepConfig<G>,
     context: FlowContext<G>,
@@ -451,21 +316,9 @@ export class FlowEngine<G extends Game = Game> {
       && this.declaredSimultaneousActions(config, context, player).includes(actionName);
   }
 
-  /** Move count for current action step with move limits */
   private moveCount = 0;
-  /**
-   * The acting seat's run of committed actions, carried across the frame
-   * boundaries a `loop` iteration or a `sequence` of action steps creates.
-   *
-   * `moveCount` lives on the action-step FRAME, so a step re-entered in a new
-   * frame starts at 0 and undo reaches nothing -- even mid-turn. This is what
-   * a `turnScope: 'continue'` step seeds its fresh frame from so the reach
-   * covers the whole run. Mirrored into `FlowPosition.turnRun` so a restore
-   * landing between one frame closing and the next opening carries the same
-   * count it would have carried without one.
-   */
+  // Carries a seat's run across frames so a turnScope 'continue' step keeps its undo reach.
   private turnRun?: TurnRun;
-  /** Current action step config (for move limit tracking) */
   private currentActionConfig?: ActionStepConfig<G>;
   /**
    * Monotonic count of completed IRREVERSIBLE `execute()` flow nodes --
@@ -481,22 +334,12 @@ export class FlowEngine<G extends Game = Game> {
    * a commitment happen since I last checked".
    */
   irreversibleCommitCount = 0;
-  /**
-   * Set only inside `restartWithoutOpening`'s run, to the seat the restart
-   * hands the turn to: `execute` nodes are passed over, and every round the
-   * run enters is joined at this seat's place in it.
-   */
   private restartSeat: number | undefined;
 
   constructor(game: G, definition: FlowDefinition<G>) {
     this.game = game;
     this.definition = definition;
   }
-
-  // ============================================================================
-  // SECTION: Public API
-  // Purpose: External interface - start, resume, getState, restore, isComplete
-  // ============================================================================
 
   /**
    * Start the flow from the beginning: run the flow's `setup`, then every node
@@ -543,7 +386,6 @@ export class FlowEngine<G extends Game = Game> {
     }
   }
 
-  /** Clear every position field and stand the flow at its root node. */
   private resetToRoot(variables: Record<string, unknown>): void {
     this.stack = [{ node: this.definition.root, index: 0, completed: false }];
     this.variables = { ...variables };
@@ -575,36 +417,26 @@ export class FlowEngine<G extends Game = Game> {
 
     const currentFrame = this.stack[this.stack.length - 1];
 
-    // Handle simultaneous action step
     if (currentFrame?.node.type === 'simultaneous-action-step') {
       return this.resumeSimultaneousAction(actionName, args, playerIndex, currentFrame, onAccepted);
     }
 
     const player = this.currentPlayer!;
 
-    // The acting seat's own follow-up, taken as one whole action.
     const followUp = currentFrame && this.heldFollowUp(currentFrame, player.seat);
     if (followUp?.action === actionName) {
       return this.resumeAfterExternalAction(this.performFollowUp(followUp, player, args, onAccepted), player.seat);
     }
 
-    // Enforce flow-level allow-list for regular action steps.
     if (currentFrame?.node.type === 'action-step' && !this.availableActions.includes(actionName)) {
       this.actionError = `Action ${actionName} is not available in the current flow step`;
       return this.getState();
     }
 
-    // Execute the action (regular action step), then settle its result exactly
-    // as a result executed elsewhere (a completed pending action) is settled.
     return this.resumeAfterExternalAction(this.game.performAction(actionName, player, args, { onAccepted }), player.seat);
   }
 
-  /**
-   * Take a seat's held follow-up as one whole action. Its condition is not
-   * checked (the chain offers it, not the condition) and the args it was
-   * published with are the ones it runs with: a follow-up is pre-filled.
-   * `args` are the client's, and may name only picks (#662).
-   */
+  // A follow-up's condition is not rechecked and it runs with its published args; client args name only picks (#662).
   private performFollowUp(
     followUp: FollowUpAction,
     player: PlayerOf<G>,
@@ -625,9 +457,6 @@ export class FlowEngine<G extends Game = Game> {
       throw new Error('Flow is not awaiting input');
     }
 
-    // In a simultaneous step the action is settled for its seat alone, exactly
-    // as one taken through resume() is: the other seats, and what the step
-    // holds for them, are left as they are.
     const frame = this.stack[this.stack.length - 1];
     if (frame?.node.type === 'simultaneous-action-step') return this.settleExternalSimultaneousAction(frame, seat, result);
 
@@ -643,7 +472,6 @@ export class FlowEngine<G extends Game = Game> {
     return this.continueAfterCommittedAction(result);
   }
 
-  /** Settles an action taken outside the flow for `seat` alone, in the open simultaneous step `frame`. */
   private settleExternalSimultaneousAction(frame: ExecutionFrame<G>, seat: number, result: ActionResult): FlowState {
     const playerState = this.awaitingPlayers.find((p) => p.playerIndex === seat && !p.completed);
     const player = this.game.getPlayer(seat);
@@ -690,10 +518,6 @@ export class FlowEngine<G extends Game = Game> {
     return this.run();
   }
 
-  /**
-   * `expireHeldSeat` in a simultaneous step: the seat is marked done, and the
-   * step ends when its `allDone` says so.
-   */
   private expireSimultaneousSeat(frame: ExecutionFrame<G>, seat: number): FlowState {
     const config = frame.node.config as SimultaneousActionStepConfig;
     const playerState = this.awaitingPlayers.find((p) => p.playerIndex === seat);
@@ -702,7 +526,6 @@ export class FlowEngine<G extends Game = Game> {
     return this.endSimultaneousStepIfAllDone(frame, config);
   }
 
-  /** Count every recorded op for the undo window and track actions still in effect per seat. */
   private countSimultaneousOp(frame: ExecutionFrame<G>, action?: { seat: number; delta: 1 | -1 }): void {
     const moveCount = ((frame.data?.moveCount as number) ?? 0) + 1;
     const counts = frame.data?.simultaneousActionCounts as FlowState['simultaneousActionCounts'];
@@ -714,7 +537,6 @@ export class FlowEngine<G extends Game = Game> {
     this.moveCount = moveCount;
   }
 
-  /** End the open simultaneous step `frame` and run the flow on when its `allDone` holds; otherwise it stays open. */
   private endSimultaneousStepIfAllDone(frame: ExecutionFrame<G>, config: SimultaneousActionStepConfig): FlowState {
     const allDone = config.allDone
       ? config.allDone(this.createContext())
@@ -748,24 +570,15 @@ export class FlowEngine<G extends Game = Game> {
     playerState.completed = false;
     const config = frame.node.config as SimultaneousActionStepConfig;
     this.reevaluateSimultaneousSeat(frame, config, playerState, player, this.createContext());
-    // The seat's restored state may finish the step, as the settling of an action can.
     return this.endSimultaneousStepIfAllDone(frame, config);
   }
 
-  /**
-   * Record an action's result. A failure stays in the same state with its error
-   * recorded, and leaves every held follow-up as it was; returns whether the
-   * action succeeded. A success replaces `seat`'s follow-up with the one the
-   * action returned, or drops it when it returned none: taking another action
-   * is how a seat declines its follow-up.
-   */
+  // Taking another action is how a seat declines its follow-up.
   private recordActionResult(result: ActionResult, seat: number): boolean {
     this.lastActionResult = result;
     if (!result.success) {
       this.actionError = result.error;
-      // #44/#325: a failure that may have applied part of its changes.
-      // Staying put is right for the flow, but the runner still has to roll
-      // the game state back, and this is how it learns it must.
+      // The flow stays put, but the runner still has to roll back a failure that applied part of its changes (#325).
       this.actionPartiallyApplied = result.partiallyApplied === true;
       return false;
     }
@@ -775,21 +588,14 @@ export class FlowEngine<G extends Game = Game> {
     return true;
   }
 
-  /**
-   * The follow-ups a step frame holds, keyed by seat. They live in the frame's
-   * own data, so they end with the step and survive every position round trip
-   * (checkpoint, snapshot, undo) with nothing else to restore.
-   */
   private heldFollowUps(frame: ExecutionFrame<G> | undefined): Record<string, FollowUpAction> {
     return (frame?.data?.followUps as Record<string, FollowUpAction> | undefined) ?? {};
   }
 
-  /** The follow-up `frame` holds for `seat`, if any. */
   private heldFollowUp(frame: ExecutionFrame<G>, seat: number): FollowUpAction | undefined {
     return this.heldFollowUps(frame)[String(seat)];
   }
 
-  /** Set (or, with no follow-up, drop) the follow-up `frame` holds for `seat`. */
   private holdFollowUp(frame: ExecutionFrame<G> | undefined, seat: number, followUp: FollowUpAction | undefined): void {
     if (!frame) return;
     const held = { ...this.heldFollowUps(frame) };
@@ -804,11 +610,6 @@ export class FlowEngine<G extends Game = Game> {
     frame.data = Object.keys(held).length > 0 ? { ...rest, followUps: held } : rest;
   }
 
-  /**
-   * Development warning: `seat` is held for a follow-up it cannot take, because
-   * the follow-up's action has no valid choice for it. Nothing else will move
-   * that seat on, so the step stalls.
-   */
   private warnIfFollowUpStalls(stepName: string, seat: number, followUp: FollowUpAction): void {
     if (!isDevMode()) return;
     const player = this.game.getPlayer(seat);
@@ -833,15 +634,7 @@ export class FlowEngine<G extends Game = Game> {
     );
   }
 
-  /**
-   * Advance the flow after a SUCCESSFUL (committed) action.
-   *
-   * Any throw from this point on happens after game state has already been
-   * mutated by the action, so it is wrapped in FlowHaltedError: a distinct,
-   * clearly non-retryable error that lets callers maintaining an action
-   * history (GameRunner) record the committed action before surfacing the
-   * failure — keeping actionHistory consistent with applied state (WR-02).
-   */
+  // The action already committed, so a throw here is wrapped for the runner to record that action first.
   private continueAfterCommittedAction(result: ActionResult): FlowState {
     try {
       this.handleActionStepCompletion(result);
@@ -852,18 +645,6 @@ export class FlowEngine<G extends Game = Game> {
     }
   }
 
-  // ============================================================================
-  // SECTION: Resume Handling
-  // Purpose: Private methods for handling different resume scenarios
-  // ============================================================================
-
-  /**
-   * Handle action step completion after a successful action.
-   * Updates move count, checks completion conditions, and marks frame complete if appropriate.
-   *
-   * @param result - The action result (used to check for followUp)
-   * @returns true if the step should run() immediately (followUp case), false otherwise
-   */
   private handleActionStepCompletion(result: ActionResult): boolean {
     const currentFrame = this.stack[this.stack.length - 1];
     if (currentFrame?.node.type !== 'action-step') {
@@ -872,32 +653,23 @@ export class FlowEngine<G extends Game = Game> {
 
     const config = currentFrame.node.config as ActionStepConfig;
 
-    // Every committed action counts toward how far undo reaches back, each link
-    // of a follow-up chain included (#495). Moves, below, count a chain once.
+    // Every committed action, each follow-up link included, counts toward undo reach (#495); moves count a chain once.
     const actionCount = ((currentFrame.data?.actionCount as number) ?? 0) + 1;
     currentFrame.data = { ...currentFrame.data, actionCount };
 
-    // If action returned a followUp, don't complete the step or count the move yet.
-    // The followUp chain must complete first. Only when the final action in the chain
-    // completes (no followUp) do we count it as a move and check completion.
-    // This prevents followUp chains from counting against parent loop's maxIterations.
+    // A follow-up chain counts as one move, so it never counts against a parent loop's maxIterations.
     if (result.followUp) {
-      return true; // Caller should run() immediately
+      return true;
     }
 
-    // Increment move count (only when action chain is complete - no followUp)
     const currentMoveCount = (currentFrame.data?.moveCount as number) ?? 0;
     const newMoveCount = currentMoveCount + 1;
     currentFrame.data = { ...currentFrame.data, moveCount: newMoveCount };
 
-    // The run this seat is on, which a `turnScope: 'continue'` step re-entered
-    // in a fresh frame seeds itself from. Recorded per seat so an entry for a
-    // DIFFERENT seat never carries -- that is a turn boundary by definition.
     if (this.currentPlayer) {
       this.turnRun = { player: this.currentPlayer.seat, count: newMoveCount, actions: actionCount };
     }
 
-    // Check completion conditions
     if (config.maxMoves && newMoveCount >= config.maxMoves) {
       this.completeActionStep(currentFrame);
     } else if (config.repeatUntil) {
@@ -905,16 +677,12 @@ export class FlowEngine<G extends Game = Game> {
         this.completeActionStep(currentFrame);
       }
     } else if (!config.maxMoves) {
-      // No repeatUntil and no maxMoves - complete after single action
       this.completeActionStep(currentFrame);
     }
 
     return false;
   }
 
-  /**
-   * Mark an action step frame as completed and reset tracking state.
-   */
   private completeActionStep(frame: ExecutionFrame<G>): void {
     this.restorePlayerFromActionStep(frame);
     frame.completed = true;
@@ -922,24 +690,12 @@ export class FlowEngine<G extends Game = Game> {
     this.moveCount = 0;
   }
 
-  /**
-   * Restore currentPlayer after a player: override completes.
-   * Only restores if this frame saved a previous player (i.e., had a player: override).
-   */
   private restorePlayerFromActionStep(frame: ExecutionFrame<G>): void {
     if (frame.data?.playerSaved) {
-      // Always a live Player (or a deliberate `undefined`, when no player was
-      // current at save time): `getPosition`/`restore` round-trip frame data
-      // through encodeFlowValue/relinkFlowValue, so there is no
-      // serialized form to decode here.
       this.currentPlayer = frame.data.previousPlayer as PlayerOf<G> | undefined;
     }
   }
 
-  /**
-   * Restore move-limit tracking fields from the current stack frame.
-   * Used after state restore so maxMoves remains correct.
-   */
   private restoreActionStepTracking(): void {
     const currentFrame = this.stack[this.stack.length - 1];
     if (currentFrame?.node.type === 'action-step') {
@@ -948,12 +704,7 @@ export class FlowEngine<G extends Game = Game> {
       return;
     }
 
-    // 160-02 (D4 step-window bound): a simultaneous-action-step frame has no
-    // `currentActionConfig` (that field is action-step-only), but it DOES
-    // carry its own per-frame `moveCount` (see `executeSimultaneousActionStep`
-    // / `resumeSimultaneousAction`) that must be rehydrated the same way, or
-    // every checkpoint restore mid-simultaneous-step would silently reset
-    // the step-window boundary to 0.
+    // Rehydrate it too, or a restore mid-step resets the simultaneous step's undo window to 0.
     if (currentFrame?.node.type === 'simultaneous-action-step') {
       this.currentActionConfig = undefined;
       this.moveCount = (currentFrame.data?.moveCount as number) ?? 0;
@@ -964,22 +715,7 @@ export class FlowEngine<G extends Game = Game> {
     this.moveCount = 0;
   }
 
-  /**
-   * F-06/SIM-03: warn (dev-only, deduped) when a simultaneous step is in the
-   * "no eligible actor yet allDone is false" deadlock shape -- every awaiting
-   * seat has already individually `completed` (or there are none) AND the
-   * step-wide `allDone` gate returned false, so the step will NOT finalize on
-   * its own.
-   *
-   * Option C keeps `allDone` authoritative: the step legitimately stays open
-   * because something outside this action pipeline is expected to move it
-   * forward (an external `resume()`, or a game-state change that flips
-   * `allDone()` to true). But that same state is indistinguishable from a
-   * deadlock bug where `allDone()` can NEVER become true -- in which case the
-   * step hangs forever with no eligible actor. This is a dev diagnostic ONLY:
-   * emitting a production throw or force-complete here would break the
-   * legitimate external-gate pattern, so we only warn.
-   */
+  // Only warns: allDone stays authoritative because something outside the step may still flip it.
   private warnIfDeadlockedSimultaneousStep(
     config: SimultaneousActionStepConfig<G>
   ): void {
@@ -1039,7 +775,6 @@ export class FlowEngine<G extends Game = Game> {
    * @returns The flow's state, once a refresh outside game code has re-checked `allDone`.
    */
   refreshAwaitingActions(seat?: number): FlowState | undefined {
-    // A complete flow prompts no seat, so there is nothing to admit.
     if (this.complete) return;
     const frame = this.stack[this.stack.length - 1];
     if (frame?.node.type === 'action-step') return this.refreshActionStep(seat);
@@ -1056,19 +791,12 @@ export class FlowEngine<G extends Game = Game> {
       );
     }
 
-    // The seat whose action is running is settled by that action, by the same rules (#973).
     this.rederiveSimultaneousSeats(frame, config, context, seat, this.game._ctx._actingSeat);
 
-    // Inside game code (an action) the action's settling re-checks allDone and runs the flow once.
     if (this.game._ctx._changingDepth > 0) return;
     return this.endSimultaneousStepIfAllDone(frame, config);
   }
 
-  /**
-   * Work out again which seats the open simultaneous step awaits and what each
-   * is offered, for `seat` or every seat, leaving `exceptSeat` alone: admit a
-   * seat that can now act, drop one that cannot, never touch a completed one.
-   */
   private rederiveSimultaneousSeats(
     frame: ExecutionFrame<G>,
     config: SimultaneousActionStepConfig,
@@ -1084,8 +812,6 @@ export class FlowEngine<G extends Game = Game> {
       if (seat !== undefined && player.seat !== seat) continue;
       if (player.seat === exceptSeat) continue;
       const existing = this.awaitingPlayers.find((p) => p.playerIndex === player.seat);
-      // A seat that already committed this step stays committed. Re-deriving
-      // its list would be the one change a refresh must never make.
       if (existing?.completed) continue;
       // The players filter decides who joins, never who is removed.
       if (!existing && admissible && !admissible.has(player.seat)) continue;
@@ -1114,24 +840,12 @@ export class FlowEngine<G extends Game = Game> {
     }
   }
 
-  /**
-   * Offer the open action step's seat what the step offers it now, as after a
-   * move: the step ends when nothing is left to take. The step clock can
-   * change that list with no move made (#1545). Inside game code the running
-   * action's settling does this, and `seat` names only the seat the step awaits.
-   */
   private refreshActionStep(seat: number | undefined): FlowState | undefined {
     if (this.game._ctx._changingDepth > 0 || (seat !== undefined && seat !== this.currentPlayer?.seat)) return;
     this.awaitingInput = false;
     return this.run();
   }
 
-  /**
-   * After a seat acts in a simultaneous step: is it done (`playerDone`), and
-   * if not, which of its actions are still available? A seat left with none
-   * is done, unless it holds a follow-up: then it is not done whatever
-   * `playerDone` says, and the follow-up is what it has left to take.
-   */
   private reevaluateSimultaneousSeat(
     frame: ExecutionFrame<G>,
     config: SimultaneousActionStepConfig,
@@ -1165,10 +879,8 @@ export class FlowEngine<G extends Game = Game> {
     frame: ExecutionFrame<G>,
     onAccepted: AcceptedArgs | undefined,
   ): FlowState {
-    // Determine which player is acting
     let actingPlayerIndex = playerIndex;
     if (actingPlayerIndex === undefined) {
-      // If not provided, use the first awaiting player
       const firstAwaiting = this.awaitingPlayers.find(p => !p.completed);
       if (firstAwaiting) {
         actingPlayerIndex = firstAwaiting.playerIndex;
@@ -1176,31 +888,7 @@ export class FlowEngine<G extends Game = Game> {
     }
 
     if (actingPlayerIndex === undefined) {
-      // D21/SIM-03: no explicit playerIndex was given AND no seat is both
-      // incomplete and able to act. If that's because every awaiting seat
-      // has already individually completed (or there are no awaiting seats
-      // at all), there is nothing left to ever award this resume to -- the
-      // step must finalize here rather than throw. This is the SOURCE fix:
-      // it closes the gap that produces the crash instead of merely
-      // guarding the throw below.
-      // W3 (160-REVIEW): this branch force-completes UNCONDITIONALLY --
-      // it does NOT consult `config.allDone`, unlike the normal post-action
-      // completion path (which checks allDone before finalizing). By the
-      // time every awaiting seat is individually `completed`, there is no
-      // remaining seat state for `allDone` to usefully evaluate against, so
-      // skipping it here is intentional, not an oversight.
-      //
-      // F-06/SIM-03 (residual inconsistency, deliberately retained): the
-      // post-action path (below) treats `allDone` as authoritative and, when a
-      // CUSTOM `allDone` returns false with no eligible actor, stays open and
-      // dev-warns via `warnIfDeadlockedSimultaneousStep`. This resume path does
-      // NOT -- it still force-completes. Unifying the two (making this branch
-      // also consult `allDone`) was attempted and reverted: it breaks the D21
-      // resume-crash regression tests (`simultaneous-alldone-empty.test.ts`),
-      // which encode the documented design position that a stray no-seat resume
-      // after every seat is done must complete cleanly rather than hang. That is
-      // a deliberate, load-bearing behavior for the resume entrypoint, not the
-      // buggy shape F-06 targets, so the paths remain intentionally divergent.
+      // Completes without consulting allDone on purpose: a stray resume after every seat is done must not hang.
       const noEligibleActor = this.awaitingPlayers.length === 0
         || this.awaitingPlayers.every(p => p.completed);
       if (noEligibleActor) {
@@ -1212,11 +900,7 @@ export class FlowEngine<G extends Game = Game> {
       throw new Error('No player specified and no awaiting players found');
     }
 
-    // Validate player can act. These are ordinary player-input races in
-    // concurrent play (double-submits, stale clients) — not developer errors —
-    // so they mirror resume()'s graceful actionError contract instead of
-    // throwing (WR-03): the runner surfaces them as an actionable rejection
-    // rather than ENGINE_ERROR.
+    // Player-input races (double submits, stale clients) are rejected like resume(), not thrown as engine errors.
     const playerState = this.awaitingPlayers.find(p => p.playerIndex === actingPlayerIndex);
     if (!playerState) {
       this.actionError = `Player ${actingPlayerIndex} is not awaiting action`;
@@ -1233,7 +917,6 @@ export class FlowEngine<G extends Game = Game> {
       return this.getState();
     }
 
-    // Execute the action (actingPlayerIndex is 1-indexed position)
     const player = this.game.getPlayer(actingPlayerIndex);
     if (!player) {
       throw new Error(`Invalid player position: ${actingPlayerIndex}`);
@@ -1244,11 +927,6 @@ export class FlowEngine<G extends Game = Game> {
     return this.settleSimultaneousAction(frame, playerState, player, result);
   }
 
-  /**
-   * Settle one seat's action in the open simultaneous step, however it was
-   * taken (whole, through resume(), or pick by pick as a pending action): count
-   * it, re-evaluate that seat, and finish the step when every seat is done.
-   */
   private settleSimultaneousAction(
     frame: ExecutionFrame<G>,
     playerState: PlayerAwaitingState,
@@ -1260,20 +938,11 @@ export class FlowEngine<G extends Game = Game> {
 
     this.countSimultaneousOp(frame, { seat: player.seat, delta: 1 });
 
-    // Everything below runs AFTER the action committed its state changes.
-    // playerDone / actions re-eval / allDone are developer callbacks
-    // evaluating live game state — the same failure class as switchOn's on()
-    // (WR-02) — so any throw from here on must surface as FlowHaltedError,
-    // letting GameRunner record the committed action instead of silently
-    // diverging actionHistory from applied game state (WR-06).
     try {
-      // The action finished the game, whoever else was still to act. run()
-      // ends the flow before anything else is asked or offered (#492).
       if (this.game.isFinished()) return this.run();
 
       const context = this.createContext();
       this.reevaluateSimultaneousSeat(frame, config, playerState, player, context);
-      // This move can open or close what every other seat may do (#1551).
       this.rederiveSimultaneousSeats(frame, config, context, undefined, player.seat);
 
       return this.endSimultaneousStepIfAllDone(frame, config);
@@ -1301,12 +970,7 @@ export class FlowEngine<G extends Game = Game> {
    */
   getState(): FlowState {
     flowStateRead(this.game._ctx);
-    // `currentPlayer` and `availableActions` describe ONE seat's prompt, so they
-    // are published only while an action step is the step awaiting input. The
-    // private fields keep the last action step's values after the flow moves
-    // on (`currentPlayer` also serves as the flow context's player), and a
-    // simultaneous step that published them beside `awaitingPlayers` offered a
-    // stale prompt to every reader that checks them first (#321).
+    // Published only for an action step, or a simultaneous step offers every reader a stale prompt (#321).
     const awaitingActionStep =
       this.awaitingInput && this.stack[this.stack.length - 1]?.node.type === 'action-step';
     const state: FlowState = {
@@ -1315,20 +979,7 @@ export class FlowEngine<G extends Game = Game> {
       awaitingInput: this.awaitingInput,
       currentPlayer: awaitingActionStep ? this.currentPlayer?.seat : undefined,
       availableActions: awaitingActionStep ? this.availableActions : undefined,
-      // D3/SIM-01: return a deep-copied value, never the live private array.
-      // `completed` lives ONLY here (excluded from FlowPosition) and is
-      // mutated in place by resumeSimultaneousAction -- every prior caller
-      // that captured this array by reference (including every
-      // ActionCheckpoint, which stores getState()'s return un-cloned; see
-      // snapshot.ts createActionCheckpoint) would otherwise see a LATER
-      // seat's completion retroactively rewrite an EARLIER capture. Mirrors
-      // the restore-side copy already at restoreFullState (below).
-      // W1 (160-REVIEW): also clone the nested `availableActions` array, not
-      // just the per-seat object shell -- `{ ...p }` alone still shares that
-      // array BY REFERENCE with the private `FlowEngine.awaitingPlayers`
-      // entry. Safe today only because every mutation site reassigns rather
-      // than `.push()`/`.splice()`s it in place; cloning here means a future
-      // in-place mutation can't silently reintroduce the D3 aliasing bug.
+      // Deep copy: checkpoints keep this array uncloned, so a later in-place change would rewrite an earlier capture.
       awaitingPlayers: this.awaitingPlayers.length > 0
         ? this.awaitingPlayers.map(p => ({ ...p, availableActions: [...p.availableActions] }))
         : undefined,
@@ -1343,23 +994,8 @@ export class FlowEngine<G extends Game = Game> {
     return state;
   }
 
-  /** Writes the move counts an active action or simultaneous step publishes into `state`. */
   private publishMoveCounts(state: FlowState): void {
-    // Publish move count for ANY active action step, not just ones that
-    // declare maxMoves (UNDO-03). moveCount is the sole authoritative
-    // input to computeUndoEligibility's undo-boundary computation (session/utils.ts)
-    // now that its backward-scan fallback is gone -- a step that never
-    // reports moveCount is a step undo can never be offered for.
-    //
-    // 160-02 (D4 step-window bound): also publish for an active simultaneous
-    // step (`this.awaitingPlayers.length > 0`) -- `currentActionConfig` is
-    // never set there (it's action-step-only), but the simultaneous step now
-    // tracks its own per-frame moveCount (see `executeSimultaneousActionStep`
-    // / `resumeSimultaneousAction`), which is the step-window lower bound
-    // `session/utils.ts`'s per-seat simultaneous undo boundary depends on.
     if (!this.currentActionConfig && this.awaitingPlayers.length === 0) return;
-    // An action step publishes its committed actions (every link of a
-    // follow-up chain), not its moves: this is undo's boundary (#495).
     const top = this.stack[this.stack.length - 1];
     const data = top?.data ?? {};
     state.moveCount = top?.node.type === 'action-step' && typeof data.actionCount === 'number'
@@ -1367,10 +1003,7 @@ export class FlowEngine<G extends Game = Game> {
       : this.moveCount;
     const counts = data.simultaneousActionCounts as FlowState['simultaneousActionCounts'];
     if (counts) state.simultaneousActionCounts = { ...counts };
-    // Why moveCount is 0 here, when the seat plainly just acted: the step
-    // this frame belongs to never said whether re-entering it continues the
-    // same turn. Published so the undo refusal can name the cause instead of
-    // reporting "No actions to undo" -- see `entryRun`.
+    // Published so the undo refusal can name the cause instead of saying "No actions to undo".
     const undeclared = data.turnScopeUndeclared;
     if (typeof undeclared === 'string') {
       state.turnScopeUndeclared = undeclared;
@@ -1395,21 +1028,18 @@ export class FlowEngine<G extends Game = Game> {
     if (frame?.data?.timed === true) frame.data = { ...frame.data, openedAt: now };
   }
 
-  /** Whether the step awaiting input is a simultaneous step that undoes per seat (#1526). */
   private openStepUndoesPerSeat(): boolean {
     const top = this.stack[this.stack.length - 1];
     return this.awaitingInput && top?.node.type === 'simultaneous-action-step'
       && (top.node.config as SimultaneousActionStepConfig).seatUndo === true;
   }
 
-  /** Whether the step awaiting input is an action step declared `undo: 'action'` (#1759). */
   private openStepUndoesEachAction(): boolean {
     const top = this.stack[this.stack.length - 1];
     return this.awaitingInput && top?.node.type === 'action-step'
       && (top.node.config as ActionStepConfig).undo === 'action';
   }
 
-  /** Whether the open action step is declared `handoffUndo` and its seat has neither picked nor acted in it yet (#1788). */
   private openStepAwaitsHandoffUndo(): boolean {
     const top = this.stack[this.stack.length - 1];
     return this.awaitingInput && top?.node.type === 'action-step'
@@ -1423,22 +1053,15 @@ export class FlowEngine<G extends Game = Game> {
     if (this.openStepAwaitsHandoffUndo()) top.data = { ...top.data, picked: true };
   }
 
-  /** Writes the open step's window, the last action's error and the held follow-ups into `state`. */
   private publishOpenStep(state: FlowState): void {
-    // Kept on the step's frame (see `openStepWindow`), so every restore path
-    // that rebuilds the frame from `position.frameData` publishes it the same.
     if (this.awaitingInput) Object.assign(state, timedStepFields(this.stack[this.stack.length - 1]?.data));
 
-    // Include action error if present
     if (this.actionError) {
       state.actionError = this.actionError;
       if (this.actionPartiallyApplied) state.actionPartiallyApplied = true;
     }
 
-    // The follow-ups the open step holds, one per seat, each with its owner. A
-    // complete flow holds none. NOTE: an action's `data`/`message` are
-    // deliberately NOT published here — see the note on FlowState (BUG-017);
-    // they would fan out to every seat.
+    // An action's data and message are not published here: they would fan out to every seat.
     if (this.awaitingInput && !this.complete) {
       const held = this.heldFollowUps(this.stack[this.stack.length - 1]);
       const seats = Object.keys(held).map(Number).sort((a, b) => a - b);
@@ -1448,29 +1071,13 @@ export class FlowEngine<G extends Game = Game> {
     }
   }
 
-  /**
-   * Restore flow from a serialized position.
-   *
-   * @param idRemap - CR-02 (159): set only when restoring into a redacted
-   *   (`forSeat`) clone; see `resolveFlowElement`.
-   * @throws When an element the position holds no longer resolves, naming the
-   *   flow variable or step data that holds it.
-   */
   private restore(position: FlowPosition, idRemap?: Map<number, number>): void {
-    // Relink serialized element-valued flow variables back to live elements of
-    // this game (inverse of getPosition's encodeFlowValue). Doing it here
-    // means every restore path — runner.fromSnapshot, MCTS clone, and a rules
-    // reload in the dev host — is covered without each caller relinking.
     this.variables = relinkFlowValue({ ...position.variables }, this.game, idRemap, 'variable') as Record<string, unknown>;
     this.stack = [];
 
-    // Rebuild stack from path
     let currentNode = this.definition.root;
     for (let i = 0; i < position.path.length; i++) {
       const index = position.path[i];
-      // Inverse of getPosition's encodeFlowValue on frame data: an
-      // element-valued entry (a `forEach` item included) comes back as a LIVE
-      // element of this game, under whatever field name the engine wrote it to.
       const restoredFrameData = relinkFlowValue(
         { ...(position.frameData?.[`__frame_${i}`] ?? {}) },
         this.game,
@@ -1485,14 +1092,12 @@ export class FlowEngine<G extends Game = Game> {
         data: restoredFrameData,
       });
 
-      // Navigate to child node for next level
       const child = resolveFlowChild(currentNode, index, restoredFrameData);
       if (child) {
         currentNode = child;
       }
     }
 
-    // Set player from position (playerIndex is 1-indexed)
     if (position.playerIndex !== undefined) {
       this.currentPlayer = this.game.getPlayer(position.playerIndex);
     }
@@ -1502,17 +1107,7 @@ export class FlowEngine<G extends Game = Game> {
     this.restoreActionStepTracking();
   }
 
-  /**
-   * Try to restore flow from a serialized position with bounds checking.
-   * Unlike restore(), this method validates the path and returns failure info
-   * instead of throwing or accessing invalid indices.
-   *
-   * @param position - The flow position to restore
-   * @param idRemap - See {@link restore}.
-   * @returns Success or failure with the last valid path
-   */
   private tryRestore(position: FlowPosition, idRemap?: Map<number, number>): { success: true } | { success: false; error: string; validPath: number[] } {
-    // Validate path before attempting restore
     const validationResult = this.validatePath(position.path, position.frameData);
 
     if (!validationResult.valid) {
@@ -1523,7 +1118,6 @@ export class FlowEngine<G extends Game = Game> {
       };
     }
 
-    // Path is valid, perform the restore
     this.restore(position, idRemap);
     return { success: true };
   }
@@ -1533,13 +1127,11 @@ export class FlowEngine<G extends Game = Game> {
    * This should be used for HMR where we want to restore exactly where we were.
    */
   restoreFullState(state: FlowState, idRemap?: Map<number, number>): { success: true } | { success: false; error: string; validPath: number[] } {
-    // First restore the position (stack structure)
     const result = this.tryRestore(state.position, idRemap);
     if (!result.success) {
       return result;
     }
 
-    // Restore the awaiting state directly (don't run the flow)
     this.awaitingInput = state.awaitingInput;
     this.complete = state.complete;
 
@@ -1549,34 +1141,23 @@ export class FlowEngine<G extends Game = Game> {
 
     this.availableActions = state.availableActions ? [...state.availableActions] : [];
 
-    // Restore awaiting players for simultaneous actions. W1 (160-REVIEW): clone
-    // the nested `availableActions` array too -- mirrors the getState() copy.
     this.awaitingPlayers = state.awaitingPlayers
       ? state.awaitingPlayers.map(p => ({ ...p, availableActions: [...p.availableActions] }))
       : [];
 
-    // Restore phase
     if (state.currentPhase !== undefined) {
       this.currentPhase = state.currentPhase;
     }
 
-    // Restore action error state
     this.actionError = state.actionError;
     this.actionPartiallyApplied = state.actionPartiallyApplied === true;
-    // A restored flow has no last action of its own (see getLastActionResult).
-    // The follow-ups the open step holds came back with its frame's data.
     this.lastActionResult = undefined;
 
-    // Restore move-limit tracking for action steps
     this.restoreActionStepTracking();
 
     return { success: true };
   }
 
-  /**
-   * Validate that a flow path is still valid with the current flow definition.
-   * Returns the longest valid prefix if the path is invalid.
-   */
   private validatePath(
     path: number[],
     frameData?: Record<string, Record<string, unknown>>
@@ -1651,11 +1232,6 @@ export class FlowEngine<G extends Game = Game> {
     return this.lastActionResult;
   }
 
-  // ============================================================================
-  // SECTION: Core Execution Loop
-  // Purpose: Context creation, position tracking, main execution loop
-  // ============================================================================
-
   private createContext(): FlowContext<G> {
     const context = createContext(this.game, this.currentPlayer, this.variables);
     context.lastActionResult = this.lastActionResult;
@@ -1670,17 +1246,7 @@ export class FlowEngine<G extends Game = Game> {
       const frame = this.stack[i];
       path.push(frame.index);
       if (frame.data) {
-        // Serialize element-valued FRAME data by exactly the same general path
-        // as `variables` below (BSMITH-04). The engine writes `frame.data` from
-        // more than a dozen sites and any of them can put a live
-        // `GameElement`/`Player` there -- `executeActionStep`'s `previousPlayer`
-        // and `executeForEach`'s `forEachItems` do today -- so a hand-written
-        // special case per field name is a hole waiting for the fourteenth
-        // site. Plain values (`moveCount`, `iteration`,
-        // `eligibleSeats: number[]`, `branchIndex`, `branchKey`) pass through untouched, which
-        // is what `turnSequence`/`dueSeats` (seat-activity.ts) and
-        // `resolveFlowChild` read back out. Do NOT "simplify" this to a
-        // spread: that is the asymmetry this replaced.
+        // One general path for all frame data; a special case per field name misses the next site that stores an element.
         const serializedData = encodeFlowValue({ ...frame.data }) as Record<string, unknown>;
         frameData[`__frame_${i}`] = serializedData;
       }
@@ -1690,38 +1256,14 @@ export class FlowEngine<G extends Game = Game> {
       path,
       frameData: Object.keys(frameData).length > 0 ? frameData : undefined,
       playerIndex: this.currentPlayer?.seat,
-      // Serialize element-valued flow variables (e.g. a forEach item)
-      // so the position is structured-cloneable across the broadcast/RPC boundary.
       variables: encodeFlowValue({ ...this.variables }) as Record<string, unknown>,
-      // Plain seat number and count, so it needs no relinking on the way back.
       turnRun: this.turnRun ? { ...this.turnRun } : undefined,
     };
   }
 
-  /**
-   * Main execution loop - runs until awaiting input or complete.
-   *
-   * Uses a stack-based state machine to execute nested flow nodes. Each iteration
-   * processes one node, which may push children onto the stack (e.g., sequence steps)
-   * or mark itself complete. The loop exits when:
-   * - The game is finished (`game.isFinished()`, #492, #503), checked on entry
-   *   and after every node,
-   *   so a game finished by an action or a node runs nothing further and
-   *   leaves no step open
-   * - A node requires player input (awaitingInput)
-   * - The stack empties (all nodes processed)
-   *
-   * Every path that advances the flow ends here, including one that leaves a
-   * step open, so this is the one place completion is decided.
-   *
-   * Includes iteration safety (DEFAULT_MAX_ITERATIONS) to detect infinite loops
-   * from misconfigured while/repeatUntil conditions.
-   */
   private run(): FlowState {
     let iterations = 0;
 
-    // Once on entry (a resume can arrive after the action that finished the
-    // game), then once after each node that runs.
     if (!this.complete && this.game.isFinished()) this.endFlow();
 
     while (!this.complete && !this.awaitingInput) {
@@ -1732,7 +1274,6 @@ export class FlowEngine<G extends Game = Game> {
 
       iterations++;
       if (iterations > DEFAULT_MAX_ITERATIONS) {
-        // Build helpful error message with context
         const frame = this.stack[this.stack.length - 1];
         const nodeName = frame?.node?.config?.name ?? frame?.node?.type ?? 'unknown';
         const nodeType = frame?.node?.type ?? 'unknown';
@@ -1755,7 +1296,6 @@ export class FlowEngine<G extends Game = Game> {
 
       const frame = this.stack[this.stack.length - 1];
 
-      // If frame is already completed (e.g., from resume), pop it and continue
       if (frame.completed) {
         this.stack.pop();
         continue;
@@ -1786,7 +1326,6 @@ export class FlowEngine<G extends Game = Game> {
     return true;
   }
 
-  /** Mark the flow complete. A complete flow prompts no seat. */
   private endFlow(): void {
     this.complete = true;
     this.awaitingInput = false;
@@ -1794,14 +1333,6 @@ export class FlowEngine<G extends Game = Game> {
     this.awaitingPlayers = [];
   }
 
-  // ============================================================================
-  // SECTION: Node Dispatch
-  // Purpose: Node type dispatch and routing
-  // ============================================================================
-
-  /**
-   * Execute a single flow node
-   */
   private executeNode(frame: ExecutionFrame<G>): StepResult {
     const context = this.createContext();
 
@@ -1834,11 +1365,6 @@ export class FlowEngine<G extends Game = Game> {
     }
   }
 
-  // ============================================================================
-  // SECTION: Flow Control Executors
-  // Purpose: Sequence, loop, each-player, for-each execution
-  // ============================================================================
-
   private executeSequence(
     frame: ExecutionFrame<G>,
     config: SequenceConfig<G>
@@ -1848,7 +1374,6 @@ export class FlowEngine<G extends Game = Game> {
       return { awaitingInput: false };
     }
 
-    // Push next step onto stack
     const nextStep = config.steps[frame.index];
     this.stack.push({ node: nextStep, index: 0, completed: false });
     frame.index++;
@@ -1865,16 +1390,12 @@ export class FlowEngine<G extends Game = Game> {
     const maxIterations = config.maxIterations ?? (config.unbounded ? Infinity : DEFAULT_MAX_ITERATIONS);
     const loopName = config.name ?? 'unnamed';
 
-    // Clean exit: the while condition became false. This is the ONLY correct
-    // way for a loop to terminate.
     if (config.while && !config.while(context)) {
       frame.completed = true;
       return { awaitingInput: false };
     }
 
-    // Safety assertion: hitting maxIterations means the loop did NOT terminate
-    // via its `while` condition. The cap is a tripwire for runaway loops, not a
-    // terminator — so fail loud instead of silently completing.
+    // The cap is a tripwire for runaway loops, not a terminator, so it throws instead of completing.
     if (iteration >= maxIterations) {
       throw new Error(
         `Loop ${config.name ? `"${loopName}" ` : ''}hit its maxIterations safety cap ` +
@@ -1893,7 +1414,6 @@ export class FlowEngine<G extends Game = Game> {
       );
     }
 
-    // Push loop body and increment iteration
     this.stack.push({ node: config.do, index: 0, completed: false });
     frame.data = { ...frame.data, iteration: iteration + 1 };
     frame.index++;
@@ -1923,8 +1443,6 @@ export class FlowEngine<G extends Game = Game> {
     config: EachPlayerConfig<G>,
     context: FlowContext<G>
   ): StepResult {
-    // Build eligible seat list once so turn order is deterministic, then re-check
-    // filter dynamically each iteration so mid-round state changes are respected.
     if (frame.data?.eligibleSeats === undefined) {
       const players: PlayerOf<G>[] = [...this.game.players];
 
@@ -1932,11 +1450,7 @@ export class FlowEngine<G extends Game = Game> {
         players.reverse();
       }
 
-      // Rotate to the starting player BEFORE filtering (WR-01): when the
-      // starting player is itself filtered out (e.g. startingPlayer is left of
-      // the dealer and a filter skips folded seats, and that seat has folded), the round
-      // must start from the next eligible seat AFTER the starting player —
-      // not silently fall back to the first seat of the filtered list.
+      // Rotate before filtering, so a filtered-out starting seat starts the round at the next eligible seat.
       let startIndex = 0;
       if (config.startingPlayer) {
         const startPlayer = config.startingPlayer(context);
@@ -1951,8 +1465,6 @@ export class FlowEngine<G extends Game = Game> {
       }
 
       const eligibleSeats = rotated.map(p => p.seat);
-      // A restart joins the round at its seat's place, skipping the seats
-      // before it, so the next round runs in its usual order.
       const joinIndex = this.restartSeat === undefined ? -1 : eligibleSeats.indexOf(this.restartSeat);
       frame.data = {
         ...frame.data,
@@ -1995,11 +1507,7 @@ export class FlowEngine<G extends Game = Game> {
     config: ForEachConfig<GameElement | string | number | boolean | null, G>,
     context: FlowContext<G>
   ): StepResult {
-    // Snapshot the collection exactly once on first entry (mirrors executeEachPlayer's
-    // eligibleSeats pattern) so a loop body that mutates the source collection (removes
-    // or moves items) still visits every original item. The snapshot is frame data, so
-    // `getPosition` writes its elements as flow markers and `restore` relinks them, as it
-    // does every element the flow holds.
+    // Snapshot once so a body that moves or removes items still visits every original item.
     if (frame.data?.forEachItems === undefined) {
       const items = typeof config.collection === 'function'
         ? config.collection(context)
@@ -2040,28 +1548,7 @@ export class FlowEngine<G extends Game = Game> {
     return { awaitingInput: false };
   }
 
-  // ============================================================================
-  // SECTION: Action Step Executors
-  // Purpose: Action step and simultaneous action step execution
-  // ============================================================================
-
-  /**
-   * The move and action counts a FRESH action-step frame starts at.
-   *
-   * Zero unless the seat about to be prompted is the same seat that committed
-   * the immediately preceding action -- the one case where the frame boundary
-   * and the turn boundary can disagree. `moveCount` is the sole input to undo's
-   * rewind anchor (`session/utils.ts` `computeUndoEligibility`), so starting a
-   * continuing turn's second entry at 0 means the seat cannot take back the
-   * action it just took.
-   *
-   * The engine cannot infer which was meant, and the two readings are not
-   * distinguishable from the flow's shape: a `sequence` of same-seat action
-   * steps is ONE turn in Polyhedral Potions and THREE separate turns in
-   * `session/testing/solo-undo-authoritative.test.ts`. So the author declares
-   * it with `turnScope`, and an ambiguous entry that declares nothing warns in
-   * dev and marks the frame, so the undo it disables says why.
-   */
+  // The flow's shape cannot tell one turn from several, so the author declares it with turnScope.
   private entryRun(config: ActionStepConfig<G>, player: Player, frame: ExecutionFrame<G>): { moves: number; actions: number } {
     const none = { moves: 0, actions: 0 };
     const run = this.turnRun;
@@ -2070,30 +1557,17 @@ export class FlowEngine<G extends Game = Game> {
     if (config.turnScope === 'continue') return { moves: run.count, actions: run.actions };
 
     if (config.turnScope === 'restart') {
-      // The run ends here: this entry is the start of a new turn.
       this.turnRun = undefined;
       return none;
     }
 
-    // Undeclared, and ambiguous. Behave as `'restart'` -- the safe reading,
-    // since reaching too far back discards actions the author may consider
-    // finished -- but never silently: warn here, and mark the frame so an undo
-    // attempted at this point is refused with the reason rather than with the
-    // misleading "No actions to undo" that hid this defect for so long.
-    //
-    // Deliberately NOT a throw. This is only detectable at the moment the flow
-    // reaches the shape, so a throw would be exactly the "surprise runtime
-    // throw deep into a game session" that `loop`'s construction-time check
-    // (builders.ts) exists to avoid, and it would fire in games where undo is
-    // never offered and the distinction cannot be observed.
+    // Warns rather than throws: the shape shows only at runtime, and in games without undo it is harmless.
     const stepName = config.name ?? 'action-step';
     const where = config.name
       ? `'${stepName}'`
       : `'${stepName}' at flow path ${this.stack.map((f) => f.index).join('.')}`;
     devWarn(
-      // Keyed on the step's IDENTITY (name plus stack depth), never on the
-      // path -- a loop's path index moves every iteration, which would re-warn
-      // once per move instead of once per step.
+      // Keyed on identity, not path: a loop's path index moves every iteration and would re-warn per move.
       `turn-scope:${stepName}:${this.stack.length}`,
       `Flow step ${where} is about to prompt seat ${player.seat} again, in a new ` +
       `action-step frame, right after that same seat committed an action. Undo reach is ` +
@@ -2109,20 +1583,7 @@ export class FlowEngine<G extends Game = Game> {
     return none;
   }
 
-  /**
-   * Mark a timed step's frame ONCE, as it is entered and before its offers are
-   * read (#300), with the host's instant for the op that opened it (#1532),
-   * which `game.stepOpenFor()` measures from, so its actions' rules can read
-   * the clock while they are offered.
-   *
-   * Once per frame: an action step re-runs this executor after every move while
-   * it stays open (`repeatUntil`, `maxMoves`), and a seat's move must not move
-   * the opening it is acting inside. A fresh frame -- the next round of a loop,
-   * the next seat of an `eachPlayer` -- opens its own. The frame is the durable
-   * home because `getPosition`/`restore` round-trip `frame.data`, so a snapshot
-   * restore, an undo checkpoint and an MCTS clone all carry it, and the step's
-   * watch time (#1831) is resolved here once, never against later state.
-   */
+  // Once per frame: a seat's move must not move the opening it is acting inside.
   private openStepWindow(
     frame: ExecutionFrame<G>,
     config: ActionStepConfig<G> | SimultaneousActionStepConfig<G>,
@@ -2145,8 +1606,6 @@ export class FlowEngine<G extends Game = Game> {
     config: ActionStepConfig<G>,
     context: FlowContext<G>
   ): StepResult {
-    // A seat holding a follow-up keeps the turn until it takes it, or takes
-    // another action this step offers it. Nothing else ends the step.
     const [heldSeat] = Object.keys(this.heldFollowUps(frame)).map(Number);
     if (heldSeat !== undefined) return this.awaitHeldSeat(frame, config, context, heldSeat);
 
@@ -2157,28 +1616,19 @@ export class FlowEngine<G extends Game = Game> {
       return { awaitingInput: false };
     }
 
-    // Initialize move count on first entry. A fresh frame does not always start
-    // at 0: `turnScope` decides whether this entry continues the run the same
-    // seat is already on, which is what gives undo its reach across the frame
-    // boundary a loop iteration or a sibling step creates.
-    // The entry's player is used for this pass too, so `player` is asked once per pass.
     let player: PlayerOf<G> | undefined;
     if (entering) {
       player = this.actionStepPlayer(config, context);
-      // Resolved BEFORE the assignment: `entryRun` may also mark the
-      // frame, and a spread evaluated first would discard that mark.
+      // Resolved before the spread: entryRun may also mark the frame, and spreading first would drop that mark.
       const start = this.entryRun(config, player, frame);
       frame.data = { ...frame.data, moveCount: start.moves, actionCount: start.actions };
     }
     const moveCount = (frame.data as { moveCount: number }).moveCount;
 
-    // Save previous player on first entry so we can restore after a player: override completes.
-    // This prevents a player override from leaking into subsequent sibling steps.
     if (config.player && !frame.data?.playerSaved) {
       frame.data = { ...frame.data, playerSaved: true, previousPlayer: this.currentPlayer };
     }
 
-    // Check if maxMoves reached
     if (config.maxMoves && moveCount >= config.maxMoves) {
       this.completeActionStep(frame);
       return { awaitingInput: false };
@@ -2186,7 +1636,6 @@ export class FlowEngine<G extends Game = Game> {
 
     player ??= this.actionStepPlayer(config, context);
 
-    // Current while its conditions are checked, so `ctx.player.isCurrent()` holds for it.
     this.currentPlayer = player;
     this.openStepWindow(frame, config, context, 'action-step');
     const available = this.offeredSequentialActions(config, context, player);
@@ -2196,18 +1645,14 @@ export class FlowEngine<G extends Game = Game> {
       return { awaitingInput: false };
     }
 
-    // Store config for getState() move count tracking
     this.currentActionConfig = config;
     this.moveCount = moveCount;
 
-    // Prompt for input
     this.availableActions = available;
 
-    // Don't mark completed yet - we'll continue after input
     return { awaitingInput: true };
   }
 
-  /** The seat an action step prompts: its `player`, or the flow's current player. */
   private actionStepPlayer(config: ActionStepConfig<G>, context: FlowContext<G>): PlayerOf<G> {
     const player = config.player ? config.player(context) : context.player;
     if (!player) {
@@ -2216,11 +1661,6 @@ export class FlowEngine<G extends Game = Game> {
     return player;
   }
 
-  /**
-   * Re-open an action step for the seat that holds a follow-up in it: the seat
-   * is offered the step's actions it can still take (possibly none) beside its
-   * follow-up, and the step neither skips nor completes meanwhile.
-   */
   private awaitHeldSeat(
     frame: ExecutionFrame<G>,
     config: ActionStepConfig<G>,
@@ -2247,29 +1687,15 @@ export class FlowEngine<G extends Game = Game> {
     config: SimultaneousActionStepConfig<G>,
     context: FlowContext<G>
   ): StepResult {
-    // Get players who should participate
     const players: PlayerOf<G>[] = config.players
       ? config.players(context)
       : [...this.game.players];
 
-    // Build awaiting state for each player
     this.awaitingPlayers = [];
 
-    // 160-02 (D4 step-window bound): reset the per-step move counter on
-    // fresh entry into THIS simultaneous-action-step frame -- the
-    // simultaneous analogue of `executeActionStep`'s per-frame `moveCount`.
-    // Without a step-scoped counter, `session/utils.ts`'s per-seat undo
-    // boundary has no way to distinguish "this seat acted earlier in the
-    // CURRENT step" from "this seat also acted in a PRIOR step/phase" when
-    // no other seat's action happens to fall between the two -- the
-    // simultaneous-step cross-phase trap. Stored in `frame.data` (not just
-    // the private field) so it survives the position round-trip exactly
-    // like `executeActionStep`'s moveCount (`getPosition`/`restore`).
+    // A step-scoped counter, so per-seat undo cannot reach into the seat's actions from a prior step.
     frame.data = { ...frame.data, moveCount: 0, simultaneousActionCounts: {} };
     this.moveCount = 0;
-    // A simultaneous step is a turn boundary in its own right: its undo
-    // boundary comes from `simultaneousUndoBoundary` (session/utils.ts), not
-    // from a sequential run, so no run survives across it.
     this.turnRun = undefined;
     this.openStepWindow(frame, config, context, 'simultaneous-action-step');
 
@@ -2278,7 +1704,6 @@ export class FlowEngine<G extends Game = Game> {
 
       const available = this.offeredSimultaneousActions(config, context, player);
 
-      // Only add player if they have available actions
       if (available.length > 0) {
         this.awaitingPlayers.push({
           playerIndex: player.seat,
@@ -2288,25 +1713,13 @@ export class FlowEngine<G extends Game = Game> {
       }
     }
 
-    // D21/SIM-03: consult allDone BEFORE the empty-guard so an empty
-    // awaiting set is decided through the SAME allDone-aware path as every
-    // other completion, rather than short-circuiting past it.
     if (config.allDone?.(context)) {
       this.awaitingPlayers = [];
       frame.completed = true;
       return { awaitingInput: false };
     }
 
-    // If no players need to act, the step is over -- but only when the game has
-    // not declared its own completion condition. A custom `allDone` was
-    // consulted just above and returned false, which makes it authoritative:
-    // completing here anyway would advance the flow into a state the game
-    // explicitly says has not been reached. That is BUG 7's failure -- a seat
-    // is absent from `awaitingPlayers` merely because it cannot currently form
-    // a legal action (a depleted hand), not because it is done, so the next
-    // node reads the half-built state the step was supposed to guard. Staying
-    // awaiting with an empty set is an honest stall the game can resolve (refill
-    // the hand, reach a terminator); force-advancing is not recoverable.
+    // A custom allDone that said no is authoritative: a seat may only lack a legal move for now.
     if (this.awaitingPlayers.length === 0) {
       if (config.allDone) {
         this.warnIfDeadlockedSimultaneousStep(config);
@@ -2316,21 +1729,14 @@ export class FlowEngine<G extends Game = Game> {
       return { awaitingInput: false };
     }
 
-    // Don't mark completed - waiting for all players
     return { awaitingInput: true };
   }
-
-  // ============================================================================
-  // SECTION: Conditional Executors
-  // Purpose: Switch, if, execute, phase execution
-  // ============================================================================
 
   private executeSwitch(
     frame: ExecutionFrame<G>,
     config: SwitchConfig<G>,
     context: FlowContext<G>
   ): StepResult {
-    // If we've already pushed a branch, we're done (child has completed)
     if (frame.data?.branchPushed) {
       frame.completed = true;
       return { awaitingInput: false };
@@ -2365,7 +1771,6 @@ export class FlowEngine<G extends Game = Game> {
     config: IfConfig<G>,
     context: FlowContext<G>
   ): StepResult {
-    // If we've already pushed a branch, we're done (child has completed)
     if (frame.data?.branchPushed) {
       frame.completed = true;
       return { awaitingInput: false };
@@ -2380,7 +1785,6 @@ export class FlowEngine<G extends Game = Game> {
       this.stack.push({ node: config.else, index: 0, completed: false });
       frame.data = { ...frame.data, branchPushed: true, branchIndex: 1 };
     } else {
-      // No branch to execute, complete immediately
       frame.completed = true;
     }
 
@@ -2396,19 +1800,10 @@ export class FlowEngine<G extends Game = Game> {
       frame.completed = true;
       return { awaitingInput: false };
     }
-    // Run the side effect function
     changing(this.game._ctx, () => config.fn(context));
-    // Update variables in engine from context
     this.variables = { ...context.variables };
     frame.completed = true;
-    // UNDO-02: signal a COMMITMENT the author declared irreversible, so
-    // `GameRunner` can set/advance its durable `executeBarrierIndex` (it reads
-    // this after every recorded action). An ordinary bookkeeping `execute()`
-    // deliberately does not fence undo -- see `ExecuteConfig.irreversible`.
-    // `frame.completed` above does NOT survive checkpoint restore (a fresh
-    // FlowEngine is built with a fresh stack), so it cannot be the fence on its
-    // own -- this counter exists only to be observed by the runner before that
-    // engine is discarded.
+    // frame.completed does not survive a restore, so the runner reads this counter to fence undo.
     if (config.irreversible) this.irreversibleCommitCount++;
     return { awaitingInput: false };
   }
@@ -2418,30 +1813,24 @@ export class FlowEngine<G extends Game = Game> {
     config: PhaseConfig<G>,
     context: FlowContext<G>
   ): StepResult {
-    // If we haven't entered this phase yet
     if (!frame.data?.entered) {
-      // Set current phase
       const previousPhase = this.currentPhase;
       this.currentPhase = config.name;
 
-      // Call onEnterPhase hook
       if (this.definition.onEnterPhase) {
         changing(this.game._ctx, () => this.definition.onEnterPhase!(config.name, context));
       }
 
-      // Push the phase body and mark as entered
       this.stack.push({ node: config.do, index: 0, completed: false });
       frame.data = { entered: true, previousPhase };
 
       return { awaitingInput: false };
     }
 
-    // Phase body has completed - call onExitPhase hook
     if (this.definition.onExitPhase) {
       changing(this.game._ctx, () => this.definition.onExitPhase!(config.name, context));
     }
 
-    // Restore previous phase (for nested phases)
     this.currentPhase = frame.data.previousPhase as string | undefined;
     frame.completed = true;
 

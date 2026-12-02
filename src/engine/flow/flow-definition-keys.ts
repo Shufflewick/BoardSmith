@@ -1,6 +1,5 @@
 import type { FlowDefinition } from './types.js';
 
-/** Every key a flow definition takes; typed so a new FlowDefinition key must be added here. */
 const FLOW_DEFINITION_KEYS = {
   root: true,
   setup: true,
@@ -8,14 +7,9 @@ const FLOW_DEFINITION_KEYS = {
   onExitPhase: true,
 } satisfies Record<keyof FlowDefinition, true>;
 
-/** Keys #503 moved from the flow definition to Game. */
 const MOVED_TO_GAME = new Set(['isComplete', 'getWinners']);
 
-/**
- * Throw on any key a flow definition does not take. Called by `Game.setFlow()`,
- * so a definition that skipped the typecheck (a test run strips types) fails
- * here instead of having the key silently ignored.
- */
+// A definition that skipped the typecheck (a test run strips types) must fail here, not have keys ignored.
 export function refuseUnknownFlowKeys(definition: object): void {
   for (const key of Object.keys(definition)) {
     if (Object.hasOwn(FLOW_DEFINITION_KEYS, key)) continue;

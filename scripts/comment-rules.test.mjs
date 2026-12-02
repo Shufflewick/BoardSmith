@@ -17,7 +17,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // The comment cut has not reached these yet; each slice deletes its own entry when its files pass.
 const NOT_YET_CUT = [
-  ['#1891', ['src/engine/**']],
   ['#1892', ['src/world/**']],
   ['#1893', ['src/ui/**', 'src/client/**', 'src/types/**']],
   ['#1894', ['src/cli/**']],

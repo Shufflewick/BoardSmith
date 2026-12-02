@@ -43,32 +43,15 @@ export class Deck<G extends Game = any, P extends Player = any> extends Space<G,
 
   constructor(ctx: Partial<ElementContext>) {
     super(ctx);
-    // Explicitly set as instance property for serialization
     this.$type = 'deck';
 
-    // Decks default to stacking order (new items go on top)
     this.setOrder('stacking');
 
-    // Default layout: stacked with heavy overlap (deck appearance)
     this.$direction = 'vertical';
     this.$overlap = 0.95;
     this.$align = 'center';
 
-    // Secure by default: a draw pile's contents (faces AND order) are hidden
-    // from all players. The COUNT stays visible, because that is what a draw
-    // pile is on a real table — you cannot read the cards, but you can see how
-    // many are left, and games routinely depend on it (a deck that is nearly
-    // out is public information, and scoring UIs read the count).
-    //
-    // 'count-only', not 'hidden'. Those two modes used to be synonyms here; when
-    // 'hidden' was later given true-concealment semantics (D24/SPACE-03 — no
-    // `childCount` key at all, so a non-owner cannot even distinguish empty from
-    // full) this default was not revisited, which silently removed the card count
-    // from every game that uses a plain Deck. 'hidden' remains the right mode for
-    // a zone whose very size is secret; a draw pile is not that.
-    //
-    // Designers can still opt either way: contentsVisible() to reveal faces, or
-    // setZoneVisibility('hidden') for a pile whose depth must stay secret too.
+    // Count-only, not hidden: a draw pile's size is public on a real table, and games read it.
     this.contentsCountOnly();
   }
 
@@ -116,15 +99,11 @@ export class Deck<G extends Game = any, P extends Player = any> extends Space<G,
     elementClass?: ElementClass<T>
   ): Piece[] {
     const drawn: Piece[] = [];
-    // No cast: the overloads above carry the caller's element type, so the body
-    // only ever needs to know it is drawing pieces. The old single signature
-    // claimed `T[]` even when nothing named `T`, which meant
-    // `deck.drawTo<Card>(hand, 5)` typed a pile of tokens as cards.
     const cls: ElementClass<Piece> = elementClass ?? Piece;
 
     for (let i = 0; i < count; i++) {
       const card = this.first(cls);
-      if (!card) break; // Deck is empty
+      if (!card) break;
       card.putInto(destination);
       drawn.push(card);
     }

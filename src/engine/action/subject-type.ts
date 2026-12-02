@@ -1,13 +1,4 @@
-/**
- * WHAT A VERB IS ABOUT (#1640).
- *
- * A subject type is declared once per game: its name, how a thing is keyed and
- * labelled, and whether its things are pieces the player already has on the
- * board. A pick then says only which thing its value is (`subject: PACKS`, or
- * `PACKS.of(mapping)`), so two actions cannot key or label one thing two ways.
- * Each candidate row carries the thing it is, and `subjectIndex` inverts the
- * first-pick lists into which verbs take which thing.
- */
+// A subject type is declared once per game, so two actions cannot key or label one thing two ways.
 import { isElement, type GameElement } from '../element/game-element.js';
 import type { PickSubject, PickSubjectType, SubjectRef } from '../../types/protocol.js';
 import type { ActionContext } from './types.js';
@@ -94,7 +85,6 @@ export class SubjectType<T, C extends ActionContext = ActionContext> implements 
     return `${this.options.name} "${subject.key}"`;
   }
 
-  /** Where the thing sits: its category, related things and container. */
   #place(subject: PickSubject, thing: T, context: C): void {
     const category = this.#category(subject, thing, context);
     if (category.length > 0) subject.category = category;

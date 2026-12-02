@@ -1,8 +1,4 @@
-/**
- * WHICH VERBS TAKE WHICH THING (#1640), inverted from the first-pick lists the
- * offer already carries: a table's state push and a world's offer. There is no
- * separate "accepts" rule, so the list that validates a pick is the one source.
- */
+// Built from the first-pick lists, so the list that validates a pick is the one source.
 import type { ActionMetadata, ChoiceWithRefs, PickMetadata, PickSubject, PickSubjectType, SubjectRef } from '../../types/protocol.js';
 
 /** One verb under a thing: the first pick and the row value that names the thing, or neither for `.about()`. */
@@ -40,7 +36,6 @@ export function subjectIndex(actions: readonly ActionMetadata[]): SubjectIndex {
   return { things: [...things.values()], listedUnderThings, laterVerbs };
 }
 
-/** Puts an action's verbs under its things; true when it is listed under them instead of in the action list. */
 function indexAction(action: ActionMetadata, entryOf: (subject: PickSubject) => SubjectEntry): boolean {
   for (const subject of action.about ?? []) entryOf(subject).verbs.push({ action: action.name });
   const first = action.selections[0];
@@ -52,7 +47,6 @@ function indexAction(action: ActionMetadata, entryOf: (subject: PickSubject) => 
   return listsThings(first.subjectTypes, rows);
 }
 
-/** The thing's one entry; a later row's label names it when the first row had none. */
 function entryFor(things: Map<string, SubjectEntry>, onBoard: ReadonlyMap<string, boolean>, subject: PickSubject): SubjectEntry {
   const id = thingId(subject);
   const entry = things.get(id) ?? { ...subject, label: subject.label ?? subject.key, onBoard: onBoard.get(subject.type) ?? false, verbs: [] };
@@ -63,7 +57,6 @@ function entryFor(things: Map<string, SubjectEntry>, onBoard: ReadonlyMap<string
 
 const thingId = (subject: SubjectRef): string => `${subject.type}\u0000${subject.key}`;
 
-/** Each declared type's `onBoard`, and the verbs that take a thing in a later pick or as typed text. */
 function declaredTypes(actions: readonly ActionMetadata[]): { onBoard: Map<string, boolean>; laterVerbs: SubjectIndex['laterVerbs'] } {
   const onBoard = new Map<string, boolean>();
   const laterVerbs: SubjectIndex['laterVerbs'] = [];
@@ -83,7 +76,6 @@ function rowsOf(pick: PickMetadata): ChoiceWithRefs[] {
   return pick.choices ?? pick.validElements?.map((element) => ({ ...element, value: element.id, display: element.display ?? '' })) ?? [];
 }
 
-/** Listed under its things only when every type is on the board and each row is a different thing. */
 function listsThings(types: readonly PickSubjectType[], rows: readonly ChoiceWithRefs[]): boolean {
   const things = new Set(rows.flatMap((row) => (row.subject ? [thingId(row.subject)] : [])));
   return rows.length > 0 && types.every((type) => type.onBoard) && things.size === rows.length;

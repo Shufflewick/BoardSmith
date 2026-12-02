@@ -1,13 +1,10 @@
 /// <reference path="../types/node-globals.d.ts" />
 /// <reference path="../ui/global.d.ts" />
 
-// The engine contract: ENGINE_REVISION moves whenever the platform-reachable
-// surface or the player-view payload changes, so the platform can detect an
-// engine it has not vendored yet. See docs/engine-contract.md.
+// ENGINE_REVISION moves whenever the platform-reachable surface changes; see docs/engine-contract.md.
 export { ENGINE_CONTRACT, ENGINE_REVISION } from '../contract/index.js';
 export type { EngineContract, EngineContractRevision } from '../contract/index.js';
 
-// Element system
 export {
   GameElement,
   Space,
@@ -51,8 +48,6 @@ export type {
   GameClass,
   GamePhase,
   PlayerViewFunction,
-  // The type of `Game.random`, which rules and tests may replace -- a game that
-  // may set the field must be able to name what it is setting it to.
   GameRandom,
   ElementLayout,
   HexOrientation,
@@ -61,18 +56,14 @@ export type {
   DieSides,
   AnimationEvent,
   AnimationFloor,
-  // A seat's view of the game root, and the root fields it never carries (#671).
   SeatViewJSON,
   RestoreOnlyRootField,
-  // INTRO-01/02: action-space introspection view types
   ActionSpaceView,
   ActionSchemaView,
   ArgTemplate,
 } from './element/index.js';
-// What `GameRandom.getState` returns and `Game.setRandomState` takes (#483).
 export type { RandomState } from '../utils/random.js';
 
-// Author metrics for the balance simulator (#556).
 // The kind types are exported so a game's declaration output can name them (TS2742).
 export {
   defineMetrics,
@@ -91,8 +82,6 @@ export {
 } from './metrics.js';
 export { parseCsv, type CsvColumnType, type CsvValue, type CsvRow } from './utils/csv.js';
 
-
-// Player system
 export {
   Player,
   addAbility,
@@ -104,7 +93,6 @@ export {
 
 export type { Ability, PlayerStatus } from './player/index.js';
 
-// Scoring system (tracks for dice/roll-and-write games)
 export {
   monotonicTrack,
   counterTrack,
@@ -125,20 +113,16 @@ export type {
   CounterTrackState,
 } from './scoring/index.js';
 
-// Element visibility
 export { canPlayerSee } from './element/visibility.js';
 
 export type { VisibilityMode, VisibilityState } from './element/visibility.js';
 
-// Action system
 export { Action, evaluateCondition } from './action/index.js';
 export { subjectType, eitherSubject, MAX_SUBJECT_ROWS, type SubjectType, type SubjectTypeOptions, type SubjectBinding } from './action/subject-type.js';
 export { subjectIndex, type SubjectIndex, type SubjectEntry, type SubjectVerb } from './action/subject-index.js';
 
-// Action temp state helper (for choices → execute state persistence)
 export { actionTempState, type ActionTempState } from './action/index.js';
 
-// Default ceiling applied to every `enterText()` selection (see docs/state-size.md)
 export { DEFAULT_TEXT_MAX_LENGTH, isSeatExpiry, isSeatUndo } from './action/index.js';
 
 export type {
@@ -162,17 +146,14 @@ export type {
   RefWithRole,
   ChoiceBoardRefs,
   PickFilter,
-  // Debug tracing types
   ConditionDetail,
   PickTrace,
   ActionTrace,
-  // Human-readable debug types
   PickDebugInfo,
   ActionDebugInfo,
   PendingActionState,
 } from './action/index.js';
 
-// Flow system
 export {
   FlowEngine,
   FlowHaltedError,
@@ -228,7 +209,6 @@ export type {
   PublicFlowState,
 } from './flow/index.js';
 
-// Utilities (action helpers, checkpoints)
 export {
   enumerateLegalMoves,
   createActionCheckpoint,
@@ -244,7 +224,6 @@ export type {
   UndoPolicy,
 } from './utils/index.js';
 
-// Tutorial predicate helpers (TUT-03)
 export { whenForced } from './tutorial/predicates.js';
 
 export type {
@@ -264,21 +243,7 @@ export type {
   ElementRef,
 } from './tutorial/types.js';
 
-/**
- * Base class for a throw whose message is meant to be read (see errors.ts).
- * A game extends it when its error text is the actionable next step; a plain
- * `Error` is sanitized at the action boundary instead.
- */
 export { PlayerFacingError, NotSimulableError, RedactedAttributeError, MoveListTooLargeError } from './errors.js';
 
-/**
- * The engine's one diagnostic channel: a warning an author sees in development
- * and a shipped game never pays for, printed once per key.
- *
- * Exported from the barrel because `boardsmith/world` may reach the engine and
- * itself at runtime and nothing else (see `src/world/purity.test.ts`), and a
- * world drops an action for exactly one reason -- its first question having no
- * answer -- which it must say out loud rather than leaving a verb missing from
- * a seat's panel (#270).
- */
+// Exported here because boardsmith/world may import only the engine at runtime (#270).
 export { devWarn } from '../utils/dev.js';

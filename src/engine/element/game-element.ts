@@ -33,26 +33,7 @@ import {
   type SerializedTypedArray,
 } from './typed-array-codec.js';
 
-/**
- * SPACE-04/D25: the ONE shared write path for `ctx.classRegistry`. Every
- * site that registers an element constructor under a name (explicit
- * `Game#registerElements`, the internal `Game#createElement`, and this
- * file's own lazy `create()`) routes through this guard instead of a bare
- * `Map.set`, so a name collision can never again be silently reintroduced.
- *
- * - Unregistered name: register, done.
- * - Same constructor already registered under `name`: no-op (idempotent
- *   re-registration — a game legitimately re-registering its own class).
- * - Name currently owned by a built-in default seed (`_builtinSeededNames`):
- *   a game class overriding a built-in name (e.g. its own `Hand`) is a
- *   legitimate override, not a collision — register and un-seed the name.
- * - Otherwise a DIFFERENT, non-builtin-seeded constructor already owns
- *   `name`: a real collision. Dev-mode-gated (and skipped for
- *   minified/mangled short names, since a minifier legitimately collapses
- *   distinct class names to the same short identifier in production) —
- *   throws an actionable error naming the class and telling the designer
- *   to rename it; never leaks paths/line-numbers/stack traces.
- */
+// The one write path for classRegistry, so a name collision can never be silently reintroduced.
 export function registerElementClass(
   ctx: ElementContext,
   name: string,
@@ -75,11 +56,7 @@ export function registerElementClass(
     return;
   }
 
-  // Real collision: two distinct constructors both claim `name`. A minifier
-  // legitimately collapses distinct class names to short/mangled
-  // identifiers in production, so a short name is not a trustworthy
-  // collision signal there — only throw when running in dev AND the name
-  // is long enough to be a genuine (non-minified) identifier.
+  // A minifier collapses distinct class names to short ones, so a short name is no collision signal.
   const MINIFIED_NAME_MAX_LENGTH = 2;
   const looksMinified = name.length <= MINIFIED_NAME_MAX_LENGTH;
   if (isDevMode() && !looksMinified) {
@@ -89,28 +66,15 @@ export function registerElementClass(
     );
   }
 
-  // Minified/production bundle: preserve today's last-wins behavior
-  // silently, since the collapsed name is not a real design collision.
   ctx.classRegistry.set(name, cls);
 }
 
-/**
- * Registers the class an element is being created from, for deserialization.
- *
- * While the game is being constructed this registers the class itself: the
- * constructor runs again on every restore, so the class is known again. Once
- * setup is over (`startFlow()`, a flow restore or a world's `reserveConstructionIdSpace()` has run) a restore would NOT
- * see the class, so a class that is not already registered is refused here,
- * where the author can fix it, instead of failing on the next undo or restart
- * with "Unknown element class".
- */
+// After setup a restore would not see an unregistered class, so refuse here rather than on the next undo.
 export function registerCreatedElementClass(
   ctx: ElementContext,
   cls: ElementClass,
 ): void {
-  // A name held only by the built-in seed is not registered by the game: a
-  // subclass named like a built-in would be swapped in live and come back as
-  // the built-in on restore.
+  // A subclass named like a built-in would be swapped in live but come back as the built-in on restore.
   const registered = ctx.classRegistry.get(cls.name);
   const heldByBuiltInSeed = registered !== cls && ctx._builtinSeededNames?.has(cls.name);
   if (ctx._setupComplete && (!registered || heldByBuiltInSeed)) {
@@ -122,70 +86,13 @@ export function registerCreatedElementClass(
   registerElementClass(ctx, cls.name, cls);
 }
 
-/**
- * PIT-02: record a class-typed finder arg into the per-game `_ctx` recorded
- * set, but only while recording is active (first `startFlow()` traversal).
- * No-op (single boolean check, no allocation) when recording is inactive —
- * this keeps the finder hot path free of overhead during normal play.
- *
- * Coverage bound (documented limitation, not a bug): this hook is called
- * from the `GameElement` finder methods (`all`/`first`/`firstN`/`last`/
- * `lastN`/`has`) only, during the first `startFlow()` traversal. Two
- * classes of queries are NOT covered and will not trigger the PIT-02
- * unregistered-class throw:
- *   1. Queries made directly on an `ElementCollection` instance, e.g.
- *      `board.children.all(Foo)` — a collection has no `_ctx` linkage, so
- *      its queries cannot call into this hook. Instrumenting `ElementCollection` itself was considered and
- *      rejected for this reason.
- *   2. Any query made after `startFlow()`'s first traversal completes
- *      (post-start / async queries) — recording is switched off by then.
- */
 function recordQueriedClassIfActive(ctx: ElementContext, classNameOrFinder: unknown): void {
   if (!ctx._pit02RecordingActive) return;
   if (!isElementClass(classNameOrFinder)) return;
   ctx._pit02RecordedClasses!.add(classNameOrFinder);
 }
 
-/**
- * Base class for all game elements. Elements form a tree structure representing
- * the game state.
- *
- * **Do not extend directly** - use {@link Space} for containers (boards, hands, decks)
- * or {@link Piece} for movable items (tokens, cards, dice).
- *
- * GameElement provides:
- * - **Tree structure**: Parent/child relationships via `parent`, `children`
- * - **Queries**: Find descendants via `all()`, `first()`, `last()`, `has()`
- * - **Creation**: Create children via `create()`, `createMany()`
- * - **Movement**: Move between containers via `putInto()`, `remove()`
- * - **Visibility**: Control who sees what via visibility system
- *
- * @example
- * ```typescript
- * // Querying elements
- * const allCards = game.all(Card);
- * const redCards = game.all(Card, { color: 'red' });
- * const topCard = deck.first(Card);
- *
- * // Finding with functions
- * const playableCards = hand.all(Card, c => c.cost <= player.mana);
- *
- * // Creating elements
- * const card = deck.create(Card, 'Fireball', { damage: 5 });
- *
- * // Moving elements
- * card.putInto(hand);
- * card.remove(); // Goes to game.pile
- * ```
- *
- * @typeParam G - The Game subclass type
- * @typeParam P - The Player subclass type
- */
-/**
- * World mode (#1170): the store restores every partition root directly under
- * the game, so a root moved anywhere else would silently snap back at the next
- * wake. Refused before the move touches anything.
- */
+// The store restores every partition root directly under the game, so a root moved elsewhere snaps back.
 function assertPartitionRootStays(element: GameElement, destination: GameElement): void {
   if (!element._ctx?._partitionRoots?.has(element._t.id) || destination === element._ctx.game) return;
   throw new Error(
@@ -195,12 +102,6 @@ function assertPartitionRootStays(element: GameElement, destination: GameElement
   );
 }
 
-/**
- * Record the partition `from` belongs to: the nearest ancestor-or-self that
- * the platform declared a partition root. An element in no partition marks
- * nothing, which is what keeps the game's own non-partitioned core out of the
- * dirty set.
- */
 function markNearestPartition(
   from: GameElement,
   roots: ReadonlyMap<number, GameElement>,
@@ -214,7 +115,6 @@ function markNearestPartition(
   }
 }
 
-/** World mode: record that a command wrote to `element`'s partition; in snapshot mode there are no partitions and this does nothing. */
 function markTouchedPartition(element: GameElement): void {
   const roots = element._ctx?._partitionRoots;
   if (!roots || roots.size === 0) return;
@@ -222,54 +122,21 @@ function markTouchedPartition(element: GameElement): void {
   markNearestPartition(element, roots, element._ctx._touchedPartitions);
 }
 
-/**
- * Record the partition an element was HANDED OUT of (ShufflewickPub #295).
- *
- * The dirty-set comparison in `Game#takeTouchedPartitions` is scoped to the
- * partitions a command could have written, and this is how the engine knows
- * that set: every accessor that answers with an element is a door, and a
- * command can only write through a door it was let in by. Marking here is
- * deliberately blunt -- a partition merely LOOKED at becomes a candidate --
- * because a candidate only costs the comparison, and the comparison is what
- * decides dirtiness. Over-marking is slower; under-marking loses a write.
- *
- * Free in snapshot mode: no partitions, one map check.
- */
+// Deliberately blunt: a partition merely looked at becomes a candidate; under-marking would lose a write.
 export function reachPartition<T extends GameElement | undefined>(from: T): T {
   if (!from) return from;
   const ctx = from._ctx;
-  // THE SET IS THE SWITCH. It exists from the moment the game has a partition
-  // (`definePartition`) until it is suspended by `Game#readingOnly`, and this
-  // reads it rather than creating one: an accessor reached through a
-  // read-only projection of the tree (the platform's declaration surface)
-  // would be REFUSED if it tried to write, and it has nothing to mark anyway.
   const reached = ctx?._reachedPartitions;
   if (!reached) return from;
   markNearestPartition(from, reached.roots, reached.partitions);
   return from;
 }
 
-/** The first segment of the branch path of an element in `game.pile` (#655). */
 export const PILE_BRANCH = 'pile';
 
-/**
- * How a seat's view writes a reference to any element in the pile (#655): its
- * position would tell the seat how many elements were removed before it, and
- * in what order. It resolves to nothing.
- */
+// A pile position would tell the seat how many elements were removed before it, and in what order.
 export const WITHHELD_PILE_BRANCH = `${PILE_BRANCH}/removed`;
 
-/**
- * The element with this id in `from`'s subtree, WITHOUT marking anything
- * reached: `atId` is the door that marks, and the engine's own reference
- * harvest must not (ShufflewickPub #295).
- *
- * Looked up in the game's id index (#632) when the element filed there is in
- * the game's tree under `from`: ids are unique in the game's tree, so that is
- * the element a walk would find. Anything else -- a lookup in the pile, which
- * is outside the game's tree, or an id the subtree does not hold -- walks the
- * subtree, so the answer is always the walk's.
- */
 export function lookUpId(from: GameElement, id: number): GameElement | undefined {
   const indexed = from._ctx._elementsById.get(id);
   let underFrom = false;
@@ -292,41 +159,25 @@ function walkForId(from: GameElement, id: number): GameElement | undefined {
   return undefined;
 }
 
-/** Visit `element` and everything under it, in tree order, marking nothing reached. */
 export function forEachInSubtree(element: GameElement, visit: (element: GameElement) => void): void {
   visit(element);
   for (const child of element._t.children) forEachInSubtree(child, visit);
 }
 
-/**
- * Give every child of `pile`, and everything under it, a fresh placeholder
- * token (#715), which no element's id or token has been, so every placeholder
- * a seat knew them by names nothing. Called when a card enters or leaves a pile
- * some seat cannot see into, and when a space is shuffled: the ids are sent in
- * pile order, so any id that stayed would show where a card went in, which one
- * left, or where one was moved to within the pile. Whole subtrees, because a
- * pick names a hidden element at any depth by its own token (`seatIdOf`), so a
- * kept token on something inside a card would show where the card went, as a
- * kept grant would (#962). A token is minted from the creation counter, as an
- * id is, so each element reissued spends one of the game's 2^32 creations (a
- * world's 2^48).
- */
+// Ids are sent in pile order, so any id that stayed would show where a card went in or which one left.
 export function reissuePlaceholders(pile: GameElement): void {
   for (const child of pile._t.children) {
     forEachInSubtree(child, (reissued) => {
       reissued._t.placeholderToken = reissued._ctx.ids.mint(reissued._ctx.sequence++);
-      // The partition the element belongs to is written: a shuffle of the game reaches every root.
       markTouchedPartition(reissued);
     });
   }
 }
 
-/** Whether a state keeps what it covers from some seat. */
 function concealsFromSomeSeat(state: VisibilityState | undefined): boolean {
   return state !== undefined && (state.mode !== 'all' || (state.exceptPlayers?.length ?? 0) > 0);
 }
 
-/** Whether some seat cannot see into `place`: it, or something it sits in, hides its contents from that seat. */
 function hiddenFromSomeSeat(place: GameElement): boolean {
   for (let at: GameElement | undefined = place; at; at = at._t.parent) {
     if (concealsFromSomeSeat(at._visibility)) return true;
@@ -335,13 +186,6 @@ function hiddenFromSomeSeat(place: GameElement): boolean {
   return false;
 }
 
-/**
- * Every element a query answered with, marked at once.
- *
- * The residency check is hoisted OUT of the loop: a published board game has
- * no partitions at all, and a `game.all(Card)` over a big table must not pay a
- * call per result to be told so.
- */
 function reachAll<T extends Iterable<GameElement>>(owner: GameElement, found: T): T {
   const reached = owner._ctx?._reachedPartitions;
   if (!reached) return found;
@@ -351,18 +195,9 @@ function reachAll<T extends Iterable<GameElement>>(owner: GameElement, found: T)
   return found;
 }
 
-/**
- * Attribute names `create()` refuses. `id` is what every element reference,
- * snapshot entry and `atId` lookup keys on; `_t` and `_ctx` are the element's
- * own internals. A game that sets any of them does not get a slightly odd
- * element, it gets a tree whose identity system no longer holds.
- */
+// `id` keys every reference, snapshot entry and lookup, and `_t`/`_ctx` are internals; setting one breaks identity.
 const RESERVED_ELEMENT_KEYS: ReadonlySet<string> = new Set(['id', '_t', '_ctx']);
 
-/**
- * Thrown when `create()`/`createMany()` is handed an attribute that would
- * overwrite an element's identity or internals.
- */
 class ReservedAttributeError extends Error {
   constructor(
     readonly key: string,
@@ -403,13 +238,6 @@ export type SeatAttributeDerivation<E extends GameElement = any> = (
   seat: number | null,
 ) => unknown;
 
-/**
- * Refuse a derived NAME that something else already writes (#269).
- *
- * Two sources for one attribute is the hazard the hook removes, so a
- * derivation may not shadow an engine-owned name or a name the element stores.
- * Both are authoring mistakes and both are refused at the first projection.
- */
 function assertSeatAttributeName(element: GameElement, name: string, className: string): void {
   const engineOwned = engineOwnedAttributes(element);
   if (name.startsWith('_') || name.startsWith('$') || engineOwned.has(name)) {
@@ -430,15 +258,6 @@ function assertSeatAttributeName(element: GameElement, name: string, className: 
   }
 }
 
-/**
- * Refuse a derived value JSON cannot carry, naming the exact path inside it.
- *
- * `encodeValue` already refuses cycles, over-deep shapes and raw buffers.
- * What it passes through untouched is the set of values `JSON.stringify` drops
- * or chokes on silently -- a function, a symbol, a bigint -- and a derived
- * attribute that vanishes between the engine and the wire is precisely the
- * quiet failure this hook exists to remove.
- */
 function assertSeatAttributeSerializable(value: unknown, path: string, describe: () => string): void {
   const type = typeof value;
   if (type === 'function' || type === 'symbol' || type === 'bigint') {
@@ -458,21 +277,14 @@ function assertSeatAttributeSerializable(value: unknown, path: string, describe:
   }
 }
 
-/** Is `key` one of `element`'s player identity fields, which every seat is sent? (#448) */
 export function isPlayerIdentityAttribute(element: GameElement, key: string): boolean {
   return isPlayerElement(element) && PLAYER_IDENTITY_ATTRIBUTES.has(key);
 }
 
-/** The names the engine owns on `element` (#1433). */
 function engineOwnedAttributes(element: GameElement): ReadonlySet<string> {
   return engineOwnedAttributeNames((element as Partial<Pick<Player, '$type'>>).$type);
 }
 
-/**
- * Why `create` refuses an attribute a new element of its class does not have
- * (#1782): a seat's copy rebuilds a hidden element from a new one, so it
- * cannot withhold that attribute, and a bot's search reads `undefined`.
- */
 function notAFieldMessage(className: string, name: string, key: string): string {
   return (
     `Cannot create ${className} "${name}": "${key}" is not a field of ${className}, so a new ${className} has no "${key}".\n` +
@@ -484,12 +296,6 @@ function notAFieldMessage(className: string, name: string, key: string): string 
   );
 }
 
-/**
- * The attributes `toJSON` saves and `resolveElementReferences` decodes: own
- * keys that are not `_`-prefixed engine state or one of the class's
- * `unserializableAttributes`, and whose value is neither `undefined` nor a
- * {@link PersistentMap}, a live view onto `settings`, which saves its data (#139).
- */
 export function savedAttributeKeys(element: GameElement): string[] {
   const unserializable = (element.constructor as typeof GameElement).unserializableAttributes;
   return Object.keys(element).filter((key) => {
@@ -534,7 +340,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   /** Internal tree structure */
   _t: ElementTree<GameElement> = undefined!;
 
-  /** A proxy over an element answers every property but carries no private field, so this tells the element from a world's read-only projection of it (#1791). */
   readonly #live = true;
 
   /** Internal: whether `value` is the element itself, which a walk may write its dev-mode visit stamp onto, rather than a proxy over one. */
@@ -618,13 +423,10 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   constructor(ctx: Partial<ElementContext>) {
     this._ctx = ctx as ElementContext;
 
-    // Initialize class registry as Map
     if (!this._ctx.classRegistry) {
       this._ctx.classRegistry = new Map();
     }
 
-    // The next creation-counter value, made into an id that carries no count
-    // (#447). `Game` sets up both before its own root element is built.
     if (this._ctx.ids === undefined) {
       throw new Error(
         `Cannot construct ${this.constructor.name} outside a game: an element takes its id from ` +
@@ -646,10 +448,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   toString(): string {
     return this.name ?? this.constructor.name.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
   }
-
-  // ============================================
-  // Tree Structure
-  // ============================================
 
   /**
    * Get the parent element
@@ -725,11 +523,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     return reachPartition(lookUpId(this, id));
   }
 
-
-  // ============================================
-  // Element Creation
-  // ============================================
-
   /**
    * Create a child element within this container.
    *
@@ -773,7 +566,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     name: string,
     attributes?: Record<string, unknown>
   ): T {
-    // Validate element class
     if (!elementClass) {
       throw new Error(
         `Cannot create element: elementClass is ${elementClass}.\n` +
@@ -793,12 +585,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       );
     }
 
-    // Register class for deserialization before anything is built, so a refusal
-    // (after setup if unregistered, see `registerCreatedElementClass`) leaves
-    // no element behind (#766). Routed through the shared SPACE-04/D25 collision guard (see `registerElementClass` above) — a
-    // built-in default seed is still overridden by the class actually
-    // instantiated, but a DIFFERENT custom class colliding with an
-    // already-registered custom name now throws instead of clobbering.
     registerCreatedElementClass(this._ctx, elementClass as ElementClass);
 
     let element: T;
@@ -817,28 +603,17 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     element.name = name;
     element.game = this.game;
 
-    // Apply attributes with validation
     if (attributes) {
       const unknownKey = Object.keys(attributes).find((key) => !(key in element));
       if (unknownKey !== undefined) throw new Error(notAFieldMessage(elementClass.name, name, unknownKey));
       try {
         for (const [key, value] of Object.entries(attributes)) {
           if (RESERVED_ELEMENT_KEYS.has(key)) {
-            // Not a warning: `id` is the key the whole snapshot, reference and
-            // element-lookup machinery is built on, and `_t`/`_ctx` are the
-            // element's own internals. Overwriting any of them corrupts state
-            // that every later restore reads, so this cannot be allowed through.
             throw new ReservedAttributeError(key, elementClass.name, name);
           }
-          // The key is only known at runtime (it came off a caller's attribute
-          // bag), so Object.assign is the one write form that does not require
-          // lying to the type system about the element's shape. Reserved keys
-          // are already refused above.
           Object.assign(element, { [key]: value });
         }
       } catch (error) {
-        // A reserved-key rejection already says exactly what is wrong and how
-        // to fix it; wrapping it would bury that behind a generic heading.
         if (error instanceof ReservedAttributeError) throw error;
         const errMsg = error instanceof Error ? error.message : String(error);
         throw new Error(
@@ -849,8 +624,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       }
     }
 
-    // Indexed only once built, with what its constructor created: a constructor or attribute that throws leaves nothing in it (#963, #1093, #1107).
-    // A parent still being built is not filed yet, and files its children when it is.
     if (this._ctx._elementsById.get(this._t.id) === this) {
       forEachInSubtree(element, (built) => this._ctx._elementsById.set(built._t.id, built));
     }
@@ -911,10 +684,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     this._t.order = order;
   }
 
-  // ============================================
-  // Movement (shared by Piece.putInto/remove and Space.reparent/remove)
-  // ============================================
-
   /**
    * Internal move method shared by every element that can relocate in the
    * tree (`Piece.putInto`/`remove`, `Space.reparent`/`remove`). Lifted
@@ -923,13 +692,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * sealed-old-parent check below cannot be bypassed by a new caller.
    */
   moveToInternal(destination: GameElement, position?: 'first' | 'last'): void {
-    // ENG-01 (phase 132), ALL modes: reject a move onto this element's own
-    // descendant (or itself). Unlike WR-03 below (a dev-only diagnostic for
-    // detached destinations), this is real production tree corruption: an
-    // unconditional splice of `this` out of its current parent followed by
-    // reassigning `this._t.parent = destination` would leave `this` as both
-    // an ancestor and a descendant of `destination`, producing a detached
-    // cycle. Must run BEFORE any mutation below, in every environment.
+    // Must run before any mutation: moving into a descendant would leave a detached cycle.
     if (destination === this) {
       throw new Error(
         `Cannot move "${this.name ?? this.constructor.name}" into itself ` +
@@ -947,14 +710,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       }
     }
 
-    // WR-03 (phase 131), DEV-only: detect a move into a DETACHED tree. The
-    // classic cause is a closure built in the game constructor (an action's
-    // execute, a flow step) that captured a constructor-local element
-    // (`const scorePile = this.create(...)`): after a snapshot restore it still
-    // points at the DISCARDED pre-restore tree, so the moved element silently
-    // vanishes from the serialized game with no error. A detached destination has an ancestor
-    // whose recorded parent no longer contains it (the restore rebuilt the
-    // parent's children). `game.pile` is exempt by construction (no parent).
+    // A closure holding a constructor-local element points at the discarded tree after a restore, so the move vanishes.
     if (isDevMode()) {
       for (let el: GameElement = destination; el._t.parent; el = el._t.parent) {
         if (!el._t.parent._t.children.includes(el)) {
@@ -975,11 +731,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
 
     const oldParent = this._t.parent;
 
-    // D22 (163-01): a sealed Space rejects a child being spliced OUT of it.
-    // Must run BEFORE the splice below — a rejected removal must leave
-    // `_t.children`/`_t.parent` byte-identical to before the call
-    // (no corrupt-on-reject). Adding INTO a sealed Space (sealed is the
-    // DESTINATION, not oldParent) is unaffected — append-only, not frozen.
+    // Must run before the splice, so a rejected removal leaves the tree untouched; adding into a sealed Space is fine.
     if (oldParent && isSealableContainer(oldParent) && oldParent.sealed) {
       throw new Error(
         `Cannot remove "${this.name ?? this.constructor.name}" from "${oldParent.name ?? oldParent.constructor.name}": ` +
@@ -988,27 +740,13 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       );
     }
 
-    // World mode (#35 item 2): mark BOTH endpoints' partitions. A
-    // cross-partition move dirties a destination this command's reads never
-    // hydrated — the room a thrown object lands in — so marking the source
-    // alone loses it. Placed AFTER the guard throws above, so a move they
-    // reject marks nothing, and BEFORE the splice, so the source walk still
-    // sees the pre-move parent chain. A move refused below (parent does not
-    // list the element) leaves both marked, which
-    // only costs an extra partition write. In snapshot mode there are no
-    // partitions at all and this costs one undefined check.
-    // Walking from `this` rather than from `oldParent` also covers the case
-    // where `this` IS a partition root reordered among the game's children
-    // (the only root move the #1170 guard above lets through).
+    // Both ends: a cross-partition move dirties a destination never hydrated; after the guards, before the splice.
     markTouchedPartition(this);
     markTouchedPartition(destination);
 
-    // Remove from current parent
     if (oldParent) {
       const index = oldParent._t.children.indexOf(this);
       if (index === -1) {
-        // Completing the move would leave the element in two places at once, and
-        // that tree is what the next snapshot captures (#45).
         const elementName = `"${this.name ?? this.constructor.name}" (id: ${this.id})`;
         const parentName = `"${oldParent.name ?? oldParent.constructor.name}" (id: ${oldParent.id})`;
         throw new Error(
@@ -1022,7 +760,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       childrenChanged(oldParent);
     }
 
-    // Add to new parent
     this._t.parent = destination;
     childrenChanged(destination);
 
@@ -1033,14 +770,10 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       destination._t.children.push(this);
     }
 
-    // A seat that cannot see into either pile must not read where it went in or which card left from the ids that stayed (#715).
+    // Ids that stayed would show a seat where a card went in or which one left (#715).
     if (hiddenFromSomeSeat(destination)) reissuePlaceholders(destination);
     if (oldParent && oldParent !== destination && hiddenFromSomeSeat(oldParent)) reissuePlaceholders(oldParent);
   }
-
-  // ============================================
-  // Queries
-  // ============================================
 
   /**
    * Find all matching descendant elements.
@@ -1270,19 +1003,13 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     return this.all(classNameOrFinder as ElementClass<F>, ...finders).length;
   }
 
-  // ============================================
-  // Visibility
-  // ============================================
-
   /**
    * Get effective visibility (own or inherited from parent zone)
    */
   getEffectiveVisibility(): VisibilityState {
-    // If this element has explicit visibility, use it
     if (this._visibility?.explicit) {
       return this._visibility;
     }
-    // Otherwise inherit from parent's zone visibility
     return resolveVisibility(this._visibility, this.getParentZoneVisibility());
   }
 
@@ -1290,17 +1017,14 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Get the zone visibility from the nearest parent Space
    */
   protected getParentZoneVisibility(): VisibilityState | undefined {
-    // Import Space dynamically to avoid circular dependency
     const parent = this._t.parent;
     if (!parent) return undefined;
 
-    // Check if parent is a Space with zone visibility
     if (hasZoneVisibility(parent)) {
       const zoneVis = parent.getZoneVisibility();
       if (zoneVis) return zoneVis;
     }
 
-    // Otherwise continue up the tree
     return parent.getParentZoneVisibility?.();
   }
 
@@ -1407,14 +1131,8 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    * Internal method to add players to visibility list
    */
   addVisibleToInternal(players: number[]): void {
-    // Without a setting of its own the card stores only the seats and keeps following its current zone (#758);
-    // 'hidden' is what this state alone shows everyone else, which keeps projection signatures apart.
     this._visibility = grantSeats(this._visibility ?? { mode: 'hidden', explicit: false }, players);
   }
-
-  // ============================================
-  // Serialization
-  // ============================================
 
   /**
    * Does this copy of the game know `key`, or was it withheld (#19)?
@@ -1438,14 +1156,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     return this._redactedAttributes ? [...this._redactedAttributes] : [];
   }
 
-  /**
-   * Replace `keys` with accessors that throw on read (#19).
-   *
-   * The setter is the way back: assigning a real value makes the attribute
-   * known again and restores it as an ordinary enumerable data property, so a
-   * search that learns or decides a value can write it and carry on. Without
-   * that, every write inside the sandbox would fail on a getter-only property.
-   */
+  // The setter lets a search write a value it learns; a getter-only property would fail every sandbox write.
   private _redactAttributes(keys: Iterable<string>, reason: RedactionReason): void {
     for (const key of keys) {
       (this._redactedAttributes ??= new Set()).add(key);
@@ -1542,8 +1253,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
         );
       }
 
-      // Absent, not null: a gate closes by leaving the attribute out of the
-      // seat's view entirely.
       if (value === undefined) continue;
 
       const serialized = encodeValue(value, this._ctx, className, name);
@@ -1563,13 +1272,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       attributes[key] = encodeValue((this as Record<string, unknown>)[key], this._ctx, className, key);
     }
 
-    // Serialize a `notation` getter into attributes. `notation` is a
-    // framework-recognized board-coordinate key (ElementRef.notation): the
-    // auto-UI renderers read element.attributes.notation and ref-matching keys on
-    // it (Pitfall 6). Getters live on the prototype, so the own-key loop above
-    // never captures them — without this, notation-only board refs (e.g. Checkers
-    // squares, Hex cells) can never match the client element and the board is
-    // unplayable. Only added when the author defined a non-empty string getter.
+    // Getters live on the prototype, so the own-key loop misses notation, which board refs are matched on.
     if (attributes.notation === undefined) {
       try {
         const notation = (this as { notation?: unknown }).notation;
@@ -1581,12 +1284,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       }
     }
 
-    // #147: carry the placeholder marker forward. `__hidden` is engine
-    // metadata, so the `_`-prefix rule in the loop above skips it — but an MCTS
-    // descendant clone re-serializes an ALREADY redacted sandbox with plain
-    // `toJSON()`, and without the marker the second restore would take the
-    // placeholder for an ordinary element and hand back every class-field
-    // default one ply into the search, which is this defect again.
+    // An MCTS clone re-serializes a redacted sandbox, and without the marker restore hands back class defaults (#147).
     if (readDynamicAttribute(this, HIDDEN_PLACEHOLDER_ATTRIBUTE) === true) {
       attributes[HIDDEN_PLACEHOLDER_ATTRIBUTE] = true;
     }
@@ -1600,16 +1298,11 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     const name = knownName(this);
     if (name) json.name = name;
 
-    // #19: carry the redaction forward. An MCTS descendant clone re-serializes
-    // an ALREADY redacted sandbox with plain `toJSON()` — without this flag the
-    // second restore would hand the class-field default back one ply into the
-    // search, which is the whole defect again.
     if (this._redactedAttributes && this._redactedAttributes.size > 0) {
       json.redacted = true;
     }
 
-    // Include visibility if set, a bare `addVisibleTo` grant included (#758). Emit a COPY — a snapshot/checkpoint
-    // sharing the live object would be retroactively corrupted by later mutations (CR-02).
+    // A copy: a snapshot sharing the live object would be corrupted by later mutations.
     if (this._visibility) {
       json.visibility = copyVisibilityState(this._visibility);
     }
@@ -1633,7 +1326,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       (this as Record<string, unknown>)[key] = decodeValue((this as Record<string, unknown>)[key], game);
     }
 
-    // Recursively resolve references in children
     for (const child of this._t.children) {
       child.resolveElementReferences(game);
     }
@@ -1693,14 +1385,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     }
 
     const element = new ElementClass(ctx);
-    // Every deserialized element needs its game back-reference. Without this,
-    // nested elements restored from a snapshot have `game === undefined` (only
-    // the game's direct children get it in loadSerializedState), so e.g.
-    // `piece.remove()` → `this.game.pile` throws after any restore.
     if (ctx.game) (element as GameElement).game = ctx.game;
-    // The stored id replaces the one construction minted. Whoever builds the
-    // tree files it in the id index once it is built (`Game#loadSerializedState`,
-    // `Game#adoptSubtree`).
     element._t.id = json.id;
     if (json.placeholderToken !== undefined) element._t.placeholderToken = json.placeholderToken;
 
@@ -1709,35 +1394,16 @@ export class GameElement<G extends Game = any, P extends Player = any> {
     }
     if (json.childCount !== undefined) element._viewChildCount = json.childCount;
 
-    // Restore visibility if present. Adopt a COPY so the restored element
-    // never shares mutable state with the snapshot it was restored from —
-    // a later in-place mutation (addVisibleTo) must not corrupt a retained
-    // checkpoint that may be restored again (CR-02).
     if (json.visibility) {
       element._visibility = copyVisibilityState(json.visibility);
     }
 
-    // Restore zone visibility if present (SEC-01/F1/F7). Space-only, but
-    // duck-typed here (rather than an `instanceof Space` check) to avoid a
-    // circular import between game-element.ts and space.ts (Space extends
-    // GameElement). `_restoreZoneVisibility` is Space's scoped internal
-    // accessor — see the comment on that method for why it exists instead of
-    // widening `_zoneVisibility` to public.
     if (json.zoneVisibility) {
       if (isZoneVisibilityRestorer(element)) {
         element._restoreZoneVisibility(json.zoneVisibility);
       }
     }
 
-    // Apply attributes. Skip keys backed by a getter-only accessor (e.g. a
-    // `notation` getter that toJSON serializes for the client): the getter
-    // recomputes the value from restored coordinates, and assigning to it would
-    // throw "Cannot set property ... which has only a getter".
-    // #269: a `seatAttributes` name is DERIVED, not stored. The per-seat view
-    // it rode in on was computed for one seat at one instant; assigning it here
-    // would turn it back into exactly the stored, staleable copy the hook
-    // exists to remove. The restored element derives it again when IT is
-    // projected.
     const derivedNames = new Set(
       Object.keys((element.constructor as typeof GameElement).seatAttributes ?? {}),
     );
@@ -1755,24 +1421,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       Object.assign(element, { [key]: value });
     }
 
-    // #19 / #147: this JSON was redacted for a seat, so every attribute it does
-    // NOT carry is an attribute this copy of the game was never told. The
-    // constructor above already filled those in with class field defaults,
-    // which is exactly the lie: `0` is a real map square and `[]` is a real
-    // empty pack. Take them away, and make reading one throw.
-    //
-    // Two ways an element gets here, and they withhold different amounts:
-    //
-    // - `__hidden` (#147): the seat cannot see the ELEMENT at all
-    //   (`showOnlyTo`/`hideFrom`, or a hidden/count-only/owner-only zone), and
-    //   the placeholder carries no game attributes whatsoever. Not even the
-    //   class's `visibleAttributes` survived that pass, so nothing on the
-    //   whitelist may be assumed either. What the placeholder DOES carry (its
-    //   `$type`, its `$images.back`, the marker itself, its position in a
-    //   visible parent) stays known and unforgeable, which is why this is done
-    //   per attribute rather than by exempting the element.
-    // - `redacted` (#19): the element itself is visible and only the
-    //   non-whitelisted attributes were dropped.
+    // Class field defaults are a lie for a withheld attribute (0 is a real square), so reading one must throw.
     const hiddenPlaceholder = json.attributes[HIDDEN_PLACEHOLDER_ATTRIBUTE] === true;
     if (hiddenPlaceholder || json.redacted) {
       const Class = element.constructor as typeof GameElement;
@@ -1785,7 +1434,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
       );
     }
 
-    // Recursively create children
     if (json.children) {
       for (const childJson of json.children) {
         const child = GameElement.fromJSON(childJson, ctx, classRegistry);
@@ -1796,10 +1444,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
 
     return element as T;
   }
-
-  // ============================================
-  // ID Access and Comparison
-  // ============================================
 
   /**
    * Get the immutable ID
@@ -1822,14 +1466,8 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   }
 }
 
-/** Each element's last known place among its siblings: a hint, checked before it is trusted. */
 const siblingHints = new WeakMap<GameElement, number>();
 
-/**
- * `child`'s index in `siblings`, or -1. Encoding a whole deck's references
- * asks this once per card, so a scan per call was quadratic (#766); a stale
- * hint re-indexes every sibling at once.
- */
 function siblingIndexOf(siblings: readonly GameElement[], child: GameElement): number {
   let index = siblingHints.get(child);
   if (index === undefined || siblings[index] !== child) {
@@ -1839,19 +1477,12 @@ function siblingIndexOf(siblings: readonly GameElement[], child: GameElement): n
   return index !== undefined && siblings[index] === child ? index : -1;
 }
 
-/**
- * Whether a reference to `element` is withheld from what is being written: a
- * seat's view never carries an element's place in the pile (#655), so every
- * codec writes such a reference as `WITHHELD_PILE_BRANCH`, which resolves to
- * nothing.
- */
 export function withheldFromSeat(element: GameElement): boolean {
   return element._ctx?._seatView === true && element.branch().startsWith(PILE_BRANCH);
 }
 
-/** Assignment would turn a `__proto__` key into a prototype change and lose the entry (#761). */
+// Assignment would turn a `__proto__` key into a prototype change and lose the entry (#761).
 function setOwnKey(target: Record<string, unknown>, key: string, value: unknown): void {
-  // Only `__proto__` needs the slow path; defineProperty on every key made encode/decode 2.5-4x slower.
   if (key === '__proto__') {
     Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
   } else {
@@ -1859,33 +1490,6 @@ function setOwnKey(target: Record<string, unknown>, key: string, value: unknown)
   }
 }
 
-/**
- * Encode a value for saved state: an element attribute, an action argument in
- * history, the game's settings or message log. The one codec for all of them
- * (#497), so a shape one of them keeps, every one keeps.
- *
- * - A player becomes `{ __playerRef, seat, color, name }`. Elements and players
- *   are recognised with {@link isElement} and {@link isPlayerElement}, never a
- *   class check, which fails across bundled copies of the engine.
- * - Any other element becomes `{ __elementRef: branch }`, or `{ __elementId }`
- *   in world mode, where non-resident partitions shift every branch index. A
- *   seat's view, in a world too, writes an element in the pile as
- *   `WITHHELD_PILE_BRANCH`.
- * - A Map, Set or typed array becomes a tagged shape {@link decodeValue}
- *   rebuilds.
- *
- * Fails loud, naming `subject` and the property path, on a circular reference,
- * nesting past {@link GameElement.MAX_SERIALIZE_DEPTH}, a raw `ArrayBuffer` or
- * `DataView`, or a Date or class instance (#759): dropping or flattening the
- * value silently would corrupt every snapshot, undo and network payload built
- * from it.
- *
- * @param ctx - The context of the game the value belongs to; decides world
- *   mode and whether a seat's view is being written.
- * @param subject - What holds the value, for error messages (a class name, or
- *   `action 'play'`).
- * @param path - The property path to `value`, for error messages.
- */
 export function encodeValue(
   value: unknown,
   ctx: ElementContext | undefined,
@@ -1896,19 +1500,11 @@ export function encodeValue(
 }
 
 function encodeElementRef(value: GameElement, ctx: ElementContext | undefined): object {
-  // #149: the one shared structural answer to "is this a player?" -- a
-  // numeric `seat` is not it, because a per-seat board carries one too and
-  // would then serialize as a `__playerRef` to a seat with no such player.
   if (isPlayerElement(value)) {
     const player: Player = value;
-    // The UI reads seat, color and name; `__playerRef` is what resolves.
     return { __playerRef: player.seat, seat: player.seat, color: player.color, name: player.name };
   }
-  // A branch is the position among the siblings that are PRESENT, so in a
-  // world, where non-resident partitions are absent, a path recorded against
-  // the full world resolves against a partial one to a different element,
-  // silently. Ids do not move.
-  // Before world mode's id: a seat is never told which element was removed, in a world either (#1043).
+  // In a world, branches shift with non-resident partitions and would resolve to another element; ids do not move.
   if (withheldFromSeat(value)) {
     return { __elementRef: WITHHELD_PILE_BRANCH };
   }
@@ -1930,9 +1526,7 @@ function encodeAt(
     return value;
   }
 
-  // An element becomes a reference, so it carries no cycle risk. Recognised
-  // with `isElement`, not `instanceof`: an action argument can come from a
-  // game bundled with its own copy of the engine.
+  // isElement, not instanceof: an action argument can come from a game bundled with its own engine copy.
   if (isElement(value)) {
     return encodeElementRef(value, ctx);
   }
@@ -1959,8 +1553,7 @@ function encodeAt(
       return value.map((v, i) => encode(v, `${path}[${i}]`));
     }
 
-    // Object.entries() is empty for a Map or Set, so a plain-object pass
-    // would write {} and lose every entry.
+    // Object.entries is empty for a Map or Set, so a plain-object pass would lose every entry.
     if (value instanceof Map) {
       return {
         __map: [...value.entries()].map(([k, v], i) => [encode(k, `${path}.<key:${i}>`), encode(v, `${path}.<val:${i}>`)]),
@@ -1970,14 +1563,10 @@ function encodeAt(
       return { __set: [...value].map((v, i) => encode(v, `${path}.<item:${i}>`)) };
     }
 
-    // A plain-object pass would inflate a typed array ~7x and restore it
-    // without its methods.
     if (isEncodableTypedArray(value)) {
       return encodeTypedArray(value as ArrayBufferView, path);
     }
 
-    // Raw memory, not a value: a plain-object pass would write {} and lose
-    // every byte.
     if (value instanceof ArrayBuffer || value instanceof DataView) {
       const kind = value instanceof ArrayBuffer ? 'ArrayBuffer' : 'DataView';
       throw new Error(
@@ -1986,8 +1575,6 @@ function encodeAt(
       );
     }
 
-    // A Date or class instance would come back a plain object, without its
-    // methods or getters, on the first restore.
     const proto: unknown = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) {
       const kind = (proto as { constructor?: { name?: string } }).constructor?.name || 'class instance';
@@ -2009,16 +1596,12 @@ function encodeAt(
     }
     return result;
   } finally {
-    // Removed on the way back up, so a shared (non-cyclic) node encodes fine.
     ancestors.delete(value);
   }
 }
 
-// Unresolved world-mode refs decodeValue handed back as they are; only these may re-encode through encodeAt.
 const keptWorldRefs = new WeakSet<object>();
 
-// One entry per tag the encoder writes. This table is the single list of marker keys: the decoder reads it
-// and the encoder refuses a plain object holding any of its keys.
 const TAG_DECODERS: Record<string, (value: object, game: Game) => unknown> = {
   __elementRef: (value, game) => game.atBranch((value as { __elementRef: string }).__elementRef),
   __elementId: (value, game) => {
@@ -2038,24 +1621,11 @@ const TAG_DECODERS: Record<string, (value: object, game: Game) => unknown> = {
 
 export const CODEC_MARKER_KEYS: readonly string[] = Object.keys(TAG_DECODERS);
 
-/**
- * Decode a value {@link encodeValue} wrote, resolving its references against
- * `game`.
- *
- * In world mode an id that does not resolve is NORMAL, not a fault: it points
- * into a partition that is not resident. It is kept verbatim, so it re-encodes
- * to the same `{ __elementId }` instead of being written away, and a rule that
- * reads it sees a ref object rather than an element, which tells the author the
- * command did not hydrate what it used. A live element, `PersistentMap` or
- * typed array (a restore that never went through JSON) is returned as it is.
- */
 export function decodeValue(value: unknown, game: Game): unknown {
   if (value === null || typeof value !== 'object') {
     return value;
   }
-  // A PersistentMap is a VIEW onto `game.settings`: rebuilding it as a plain
-  // object made the first call after a restore throw "<name>.get is not a
-  // function" (#139). Its contents are decoded once, with `settings` itself.
+  // A PersistentMap is a view onto settings; rebuilt as a plain object it would lose its methods (#139).
   if (isElement(value) || value instanceof PersistentMap || ArrayBuffer.isView(value)) {
     return value;
   }
@@ -2073,56 +1643,21 @@ export function decodeValue(value: unknown, game: Game): unknown {
   return result;
 }
 
-/**
- * The one answer to "is this element a player?".
- *
- * Structural, via `Player`'s own `$type` marker, for two reasons. `instanceof
- * Player` is unusable because a bundler can produce a second copy of the class
- * (and `Player` extends this module, so importing it here would be a cycle).
- * A numeric `seat` is not the answer either: a per-seat board carries one too,
- * and taking that for a player is the defect #52 removed from `getPlayer` and
- * #149 removed from the per-seat redaction walk.
- *
- * The marker is typed against `Player` itself, so renaming `$type` or changing
- * its literal fails to compile here rather than silently answering `false`
- * everywhere.
- */
+// Structural: instanceof fails across bundled copies, and a numeric seat is also on per-seat boards.
 export function isPlayerElement<P extends Player = Player>(el: GameElement): el is P {
   const playerType: Player['$type'] = 'player';
   return (el as Partial<Pick<Player, '$type'>>).$type === playerType;
 }
 
-/**
- * Read a property whose name is only known at runtime.
- *
- * Serialization, HMR restore, the volatile-state audit and command inversion
- * all walk keys that come from JSON or `Object.keys`, so the property being
- * read is on no declared type. The result is deliberately `unknown`: every
- * caller has to narrow it before use, which is what separates this from the
- * `as unknown as Record<string, unknown>` casts it replaces — those handed
- * back a bag the caller could also silently WRITE through.
- *
- * To write a runtime-named attribute, use `Object.assign(element, { [key]:
- * value })`, which needs no cast at all.
- */
 export function readDynamicAttribute(element: GameElement, key: string): unknown {
-  // Widened to `object` first so the index cast is the ordinary "this object
-  // has string keys" one, not a claim about `GameElement`'s declared shape.
   const bag: object = element;
   return (bag as Record<string, unknown>)[key];
 }
 
-/** An element that rejects children being removed from it (i.e. a sealed Space). */
 interface SealableContainer {
   sealed: boolean;
 }
 
-/**
- * Narrow an element to one that can be sealed.
- *
- * Duck-typed rather than `instanceof Space` for the same reason as
- * {@link hasZoneVisibility}: `Space` imports from this module.
- */
 function isSealableContainer(value: unknown): value is SealableContainer {
   return (
     typeof value === 'object' &&
@@ -2131,20 +1666,10 @@ function isSealableContainer(value: unknown): value is SealableContainer {
   );
 }
 
-/** An element that can restore its own zone visibility from serialized state (i.e. a Space). */
 interface ZoneVisibilityRestorer {
   _restoreZoneVisibility(state: NonNullable<ElementJSON['zoneVisibility']>): void;
 }
 
-/**
- * Narrow an element to one that can restore zone visibility.
- *
- * `_restoreZoneVisibility` is `Space`'s scoped internal accessor — see the
- * comment on that method for why it exists instead of widening
- * `_zoneVisibility` to public. Duck-typed rather than `instanceof Space` for
- * the same reason as {@link hasZoneVisibility}: `Space` imports from this
- * module.
- */
 export function isZoneVisibilityRestorer(value: unknown): value is ZoneVisibilityRestorer {
   return (
     typeof value === 'object' &&
@@ -2153,80 +1678,36 @@ export function isZoneVisibilityRestorer(value: unknown): value is ZoneVisibilit
   );
 }
 
-/**
- * Narrow an unknown value to a live element.
- *
- * `instanceof GameElement` is not usable for this: a bundler can produce more
- * than one copy of the class, which is why `Game.getPlayer` and friends
- * duck-type as well. Every live element carries a numeric `id` and the engine's
- * `_t` tree record, and both are in {@link RESERVED_ELEMENT_KEYS}, so no
- * game-authored object can impersonate one.
- *
- * Use this wherever a value typed `unknown` (a selection choice, a flow
- * variable, a wire argument) is about to be read as an element. It is the
- * difference between refusing a choice that carries no element and throwing
- * `Cannot read properties of undefined` at the player.
- */
+// Duck-typed: a bundler can make a second copy of the class; id and _t are reserved, so nothing impersonates one.
 export function isElement(value: unknown): value is GameElement {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as { id?: unknown; _t?: unknown };
   return typeof candidate.id === 'number' && typeof candidate._t === 'object' && candidate._t !== null;
 }
 
-/** An element that declares zone visibility for its children (i.e. a Space). */
 export interface ZoneVisibilityOwner {
   getZoneVisibility(): VisibilityState | undefined;
 }
 
-/**
- * The seat that owns `element` as a seat's view resolves it (#1209): its own
- * player, or else `above`: its parent's owner when the view carries the
- * parent, else undefined. So a hidden container's owner, or one above it,
- * changes nothing sent below it.
- */
 export function viewOwner(element: GameElement, above: number | undefined): number | undefined {
   return element.player?.seat ?? above;
 }
 
-/**
- * Whether the element's own visibility allows the seat, ancestors aside
- * (#1123), with `owner` its {@link viewOwner}. Only for a walk from the top
- * that already knows what its ancestors leave open (`deepestRevealed`);
- * anywhere else, `isVisibleTo` is the answer. Not re-exported from the engine.
- */
 export function ownVisibilityAllows(element: GameElement, seat: number, owner: number | undefined): boolean {
   return canPlayerSee(element.getEffectiveVisibility(), seat, owner);
 }
 
-/** Whether `element`, owned by `owner` as the view resolves it, is a zone whose contents the seat cannot see. */
 export function hidesContents(element: GameElement, seat: number, owner: number | undefined): boolean {
   const zone = hasZoneVisibility(element) ? element.getZoneVisibility() : undefined;
   return zone !== undefined && !canPlayerSee(zone, seat, owner);
 }
 
-/**
- * Whether the element's OWN setting shows it to the seat (#961): an explicit
- * visibility that allows the seat, or the seat in its own `addVisibleTo`
- * grant. A rule inherited from a zone above it never counts.
- */
 export function ownGrantAllows(element: GameElement, seat: number, owner: number | undefined): boolean {
   const own = element._visibility;
   if (!own) return false;
   return own.explicit ? canPlayerSee(own, seat, owner) : own.addPlayers?.includes(seat) === true;
 }
 
-/**
- * The deepest of `element` and its ancestors that the seat's view carries, or
- * undefined when not even the topmost is. The one rule `redactTreeForSeat`
- * applies, walked from the top. Where contents are shown, a hidden element
- * closes everything under it. A concealed zone's child is carried when its
- * visibility allows the seat (#758). Below a hidden child of a concealed zone,
- * only an element's own grant carries it (#961), since an open zone rule
- * there sits on a container the seat cannot see. A granted element there with
- * a zone rule of its own applies that rule to its contents, as usual. An
- * element's owner is its own player, or its parent's owner when the seat is
- * sent the parent, else none (#1209).
- */
 export function deepestRevealed(element: GameElement, seat: number): GameElement | undefined {
   const chain: GameElement[] = [];
   for (let at: GameElement | undefined = element; at; at = at._t.parent) chain.unshift(at);
@@ -2252,22 +1733,11 @@ export function deepestRevealed(element: GameElement, seat: number): GameElement
 
 type RevealWalk = 'open' | 'in-concealed-zone' | 'below-hidden';
 
-/** The walk's state for the contents of `at`, an element the seat's view carries. */
 function walkBelow(at: GameElement, seat: number, state: RevealWalk, owner: number | undefined): RevealWalk {
-  // With no zone rule of its own, a granted element's contents inherit one from a hidden container above.
   if (state === 'below-hidden' && !(hasZoneVisibility(at) && at.getZoneVisibility())) return state;
   return hidesContents(at, seat, owner) ? 'in-concealed-zone' : 'open';
 }
 
-/**
- * Narrow a value to an element that declares zone visibility.
- *
- * Deliberately duck-typed rather than `instanceof Space`: `Space` imports from
- * this module, and every visibility walk starts from a `GameElement`, so an
- * `instanceof` here would be a cycle. Kept in one place because the three
- * callers (a child's parent walk, per-seat serialization, and flow-variable
- * relinking) must agree on what counts as a zone.
- */
 export function hasZoneVisibility(value: unknown): value is ZoneVisibilityOwner {
   return (
     typeof value === 'object' &&
