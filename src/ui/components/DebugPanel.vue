@@ -7,9 +7,8 @@ export interface DebugPanelProps {
   /** Whether panel is expanded */
   expanded?: boolean;
   /**
-   * Whether the game history log has any messages. Drives the :disabled state
-   * of the Copy button in the Controls tab — sourced from GameHistory.hasMessages
-   * via GameShell (IN-03, DEV-06 single source of truth).
+   * Whether the game history log has any messages. While false, the Controls tab's Copy button is
+   * disabled.
    */
   historyHasMessages?: boolean;
 }

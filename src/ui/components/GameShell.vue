@@ -60,31 +60,27 @@ import { seatDisplayName } from '../../engine/element/seat-defaults.js';
 
 interface GameShellProps {
   /**
-   * Platform-only escape hatch that suppresses the entire Action Panel
-   * (D-02 escape hatch, LIBX-01). Do NOT use from a game's own
-   * scaffold/bridge: every action a game offers is in the Action Panel.
-   * Referenced by the platform client and Phase 166 SKILLDEF-03. Default: false.
+   * Platform-only escape hatch that suppresses the entire Action Panel. Do not use
+   * it from a game's own scaffold or bridge: every action a game offers is in the
+   * Action Panel. Default: false.
    */
   platformActionPanelEscapeHatch?: boolean;
   /**
-   * The game renders its own end-state UI inside its own board (D10/ENDGAME-01).
-   * When true, BOTH the default GameOverCard and any `#game-over` slot content
-   * are suppressed — the game draws the outcome. The shell still announces the
-   * result to screen readers, when the ending is on screen: a board that holds
-   * its result back calls `holdGameOverUntil` (#419). Written
-   * `provides-own-game-over-ui` or `providesOwnGameOverUi` (#433). Default: false.
+   * The game renders its own end-state UI inside its own board.
+   * When true, both the default GameOverCard and any `#game-over` slot content
+   * are suppressed: the game draws the outcome. The shell still announces the
+   * result to screen readers when the ending is on screen; a board that holds
+   * its result back calls `holdGameOverUntil`. Written `provides-own-game-over-ui`
+   * or `providesOwnGameOverUi`. Default: false.
    */
   providesOwnGameOverUi?: boolean;
-  /** Per-UI presentation overlay — keyed by element class/name/attribute → visuals (D-04). */
+  /** Per-UI presentation overlay, keyed by element class, name or attribute, to visuals. */
   presentation?: PresentationOverlay;
   /**
-   * The game's UI registry — every board it owns and which one ships. Built by
-   * `defineGameUIs()` in the game's `src/ui/uis.ts`, which is the single place
-   * this is declared (see src/ui/game-uis.ts).
+   * The game's UI registry: every board it owns and which one ships. Built by
+   * `defineGameUIs()` in the game's `src/ui/uis.ts`.
    *
-   * Required, and the ONLY way to supply a board. GameShell has no slot
-   * for the board: two ways to name the default UI is two things that can
-   * disagree, and the manifest's old `"ui"` key already proved how that ends.
+   * Required, and the only way to supply a board: GameShell has no board slot.
    * A production build renders `registry.defaultName`, or `registry.phoneName`
    * at the compact size; every devUI() entry exists only under `boardsmith dev`
    * and is stripped from the bundle entirely.
@@ -92,11 +88,8 @@ interface GameShellProps {
   uis: GameUIRegistry;
   /**
    * Origins allowed to send postMessages to this GameShell iframe.
-   * When non-empty, any message whose event.origin is NOT in this list is
-   * silently dropped before the payload is inspected. When empty or unset,
-   * the current behavior is retained (no origin filtering) so the existing
-   * embed flow is unbroken — the host (HOST-02) supplies this list to lock
-   * down the production embed.
+   * When non-empty, a message whose `event.origin` is not in this list is
+   * dropped before its payload is read. When empty or unset, every origin passes.
    *
    * Example: ['https://shufflewick.pub', 'http://localhost:5173']
    */
@@ -104,21 +97,18 @@ interface GameShellProps {
   /**
    * How the players panel orders seats. Default `'turn'`.
    *
-   * - `'turn'` — the order the flow will actually take. Recovered from the
-   *   running order `eachPlayer` already resolved (`turnSequence`), so a
-   *   rotating dealer, a reversed round, or a filtered round all read correctly
-   *   with nothing to declare. Falls back to seat order whenever the flow has
-   *   no order to report (a simultaneous step, a hand-rolled turn structure).
-   * - `'seat'` — plain seat order. The opt-out.
-   * - `number[]` — an explicit seat order the game supplies, for turn orders the
-   *   flow cannot express (e.g. iterating players sorted by a role's printed
-   *   rank). Seats you omit keep their seat-ordered place after the ones you
-   *   name; no seat is ever dropped from the panel.
+   * - `'turn'`: the order the flow will actually take, from the running order
+   *   `eachPlayer` resolved (`turnSequence`), so a rotating dealer, a reversed
+   *   round, or a filtered round all read correctly with nothing to declare. Falls
+   *   back to seat order when the flow has no order to report (a simultaneous
+   *   step, a hand-rolled turn structure).
+   * - `'seat'`: plain seat order.
+   * - `number[]`: an explicit seat order, for turn orders the flow cannot express
+   *   (e.g. players sorted by a role's printed rank). Seats you omit keep their
+   *   seat-ordered place after the ones you name; no seat is ever dropped.
    *
-   * The list is NOT rotated to put the acting player first: the panel is the
-   * one stable reference surface in the UI, and moving every row on every turn
-   * costs more (spatial memory, screen-reader position) than the one wrap it
-   * saves when reading "who's next". The acting seat is marked in place.
+   * The list is not rotated to put the acting player first, so rows keep their
+   * place for spatial memory and screen readers. The acting seat is marked in place.
    */
   playerOrder?: 'turn' | 'seat' | number[];
   /**
@@ -133,7 +123,7 @@ interface GameShellProps {
    */
   showTurnStatus?: boolean;
   /**
-   * Marks each seat card in the players panel with its player's colour (#1733):
+   * Marks each seat card in the players panel with its player's colour:
    * `'stripe'` draws a stripe down the card's edge, `'name'` writes the name in
    * the colour where it reads on the card at WCAG AA, else in the normal text
    * colour. BoardSmith draws both, so the card stays the same in every game.
@@ -141,38 +131,38 @@ interface GameShellProps {
    */
   playerColorMarks?: readonly PlayerColorMark[];
   /**
-   * Writes the Action Panel's countdown line from the time left on the host's
-   * clock, in ms (#1437). Default: "Time left: M:SS", or "H:MM:SS" from an hour up. At zero the panel always
-   * says it is waiting for the server, and while the turn opens on watch time (#1831) it writes how long the
-   * watching lasts and the time to act after it. A custom UI draws its own countdown
-   * from `turnDeadline` on the game context.
+   * Writes the Action Panel's countdown line from the time left on the host's clock, in ms.
+   * Default: "Time left: M:SS", or "H:MM:SS" from an hour up. At zero the panel always says it is
+   * waiting for the server, and while the turn opens on watch time it writes how long the watching
+   * lasts and the time to act after it. A custom UI draws its own countdown from `turnDeadline` on
+   * the game context.
    */
   formatTurnDeadline?: (remainingMs: number) => string;
   /**
-   * Start with the action bar collapsed to its thin line (#1439). Set it only
+   * Start with the action bar collapsed to its thin line. Set it only
    * when the board offers every action, on the phone layout too: a closed bar
    * hides the actions the board leaves out. Each player may prefer Open in the
    * controls menu, saved under the game's `preferences`, which this needs; a host
-   * may seed that pick (#1826). The automatic UI always starts open. Default:
+   * may seed that pick. The automatic UI always starts open. Default:
    * false (open).
    */
   actionBarStartsCollapsed?: boolean;
   /**
    * Whether the action bar opens itself when an action starts while the player
-   * has it down (#1519). Default: true. Set `false` only for a board that answers
+   * has it down. Default: true. Set `false` only for a board that answers
    * every question, confirmation and Cancel itself, by keyboard and screen reader
    * too; the bar then stays where the player put it, and the toggle's mark still
    * says when it is their move.
    */
   actionBarOpensForActions?: boolean;
   /**
-   * Start with the player sidebar collapsed to its rail (#1529). Only the
+   * Start with the player sidebar collapsed to its rail. Only the
    * starting state: the player can still open it. Phones show their one-line
    * strip either way. Default: false (open).
    */
   sidebarStartsCollapsed?: boolean;
   /**
-   * The game's own player preferences from `definePlayerPreferences` (#1440),
+   * The game's own player preferences from `definePlayerPreferences`,
    * listed in the controls menu. Saved in this browser only.
    */
   preferences?: PlayerPreferences;

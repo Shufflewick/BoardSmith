@@ -140,13 +140,10 @@ export interface WizardModeCheck {
 /**
  * Check if an action needs wizard mode (start()) vs direct execution (execute()).
  *
- * This helps developers choose the right method:
  * - execute(): Use when you have all parameter values upfront
  * - start(): Use when the user needs to make selections interactively
  *
- * @param meta - Action metadata (from actionController.getActionMetadata())
- * @param providedArgs - Arguments already provided to execute()
- * @returns Analysis of whether wizard mode is needed and why
+ * @param meta - From `actionController.getActionMetadata()`
  *
  * @example
  * ```typescript

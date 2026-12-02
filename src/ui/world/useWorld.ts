@@ -2,15 +2,11 @@ import { inject, type InjectionKey } from 'vue';
 import type { WorldHost } from './useWorldHost.js';
 
 /**
- * WHAT A GAME'S WORLD UI IS HANDED (ShufflewickPub #128).
+ * What a game's world UI is handed: the whole world and the one verb.
  *
- * The whole of the world, and the one verb. `WorldShell` provides it; any
- * component under it -- a room panel, a village map, a chat line -- injects it
- * rather than threading `view` and `act` down through every prop.
- *
- * The shell ALSO passes the same values as props to the UI it mounts, so a
- * one-component world UI never has to know this exists. Both are the same
- * refs; there is one source.
+ * `WorldShell` provides it; any component under it injects it with `useWorld()`
+ * rather than threading `view` and `act` through props. The shell also passes
+ * the same refs as props to the UI it mounts.
  */
 export type WorldContext = Pick<
   WorldHost,

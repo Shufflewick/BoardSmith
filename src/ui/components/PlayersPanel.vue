@@ -20,7 +20,7 @@ export interface Player extends SeatIdentity {
 }
 
 /**
- * A treatment that marks a seat card with its player's colour (#1733), drawn by
+ * A treatment that marks a seat card with its player's colour, drawn by
  * BoardSmith so every game's panel stays alike:
  *
  * - `'stripe'`: a stripe in the player's colour down the card's edge;
@@ -38,11 +38,10 @@ const props = withDefaults(defineProps<{
    * Every seat that has to act right now, the viewer's own included: the one
    * seat of a turn-based step, or every seat a simultaneous step is still
    * waiting on. Each is drawn as acting, the viewer's card says "Your move" and
-   * every other says "{name} is playing". One list for both kinds of step, so a
-   * simultaneous step cannot lose the viewer (#337).
+   * every other says "{name} is playing". One list for both kinds of step.
    */
   dueSeats?: readonly number[];
-  /** Compact one-line seat-strip mode for phones (IA-06) */
+  /** Compact one-line seat-strip mode for phones. */
   seatStrip?: boolean;
   /**
    * Render the shell's turn-status sentence ("Your move" / "{name} is playing")
@@ -69,7 +68,7 @@ const props = withDefaults(defineProps<{
    * per-player flag wins: it is the more specific claim.
    */
   presentSeats?: readonly number[] | null;
-  /** The colour treatments each seat card carries (#1733). Default: none. */
+  /** The colour treatments each seat card carries. Default: none. */
   playerColorMarks?: readonly PlayerColorMark[];
 }>(), {
   playerColorMarks: () => [],

@@ -1,8 +1,10 @@
 /** One order this page has sent and not yet heard an authoritative answer to. */
 export interface PendingOrder {
   readonly id: string;
-  /** The seat that sent it. The host keeps receipts per player, so only this
-   *  seat may ask about it again (#889). */
+  /**
+   * The seat that sent it. The host keeps receipts per player, so only this
+   * seat may ask about it again.
+   */
   readonly seat: number;
   /** When this page minted it. The host reads it to tell an order that never
    *  committed from one whose receipt has been swept. */

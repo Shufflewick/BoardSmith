@@ -42,7 +42,10 @@ export function useToast() {
     }
   }
 
-  /** The player closed toast `id`: take its words down for every call showing them. */
+  /**
+   * The player closed toast `id`: remove it and, when it is timed, every other
+   * timed call showing the same message and type.
+   */
   function dismiss(id: number) {
     const shown = calls.value.find((t) => t.id === id);
     if (shown) calls.value = calls.value.filter((t) => t !== shown && !twins(t, shown));

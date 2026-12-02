@@ -80,24 +80,20 @@ export interface FlyConfig {
   /**
    * Starting position (DOMRect, element, or function returning either).
    *
-   * The flying card scales to the board zoom at each end (#1664): an element
-   * gives its own, and a DOMRect is taken as measured on the board. Pass the
-   * element for an end outside the board, such as a player panel.
+   * The flying card scales to the board zoom at each end: an element gives its
+   * own, and a DOMRect is taken as measured on the board. Pass the element for an
+   * end outside the board, such as a player panel.
    *
-   * Fail-loud: if this resolves to `null`/`undefined` on first resolution
-   * (before the flying element is created), it is NOT a silent no-op —
-   * throws in dev, `console.error`s and skips in production (ANIM-03).
+   * If this resolves to `null`/`undefined` on first resolution, the flight throws
+   * in dev, and in production logs an error and is skipped.
    */
   startRect: DOMRect | HTMLElement | (() => DOMRect | HTMLElement | null);
 
   /**
-   * Ending position (use function to track moving targets).
+   * Ending position (use a function to track moving targets).
    *
-   * Fail-loud: same first-resolution behavior as `startRect` above — a
-   * `null`/`undefined` first resolution throws in dev / logs+skips in
-   * production, rather than silently no-op'ing (ANIM-03). A target that
-   * later disappears DURING flight is unaffected by this and stays a
-   * silent complete (see `animate()`'s per-frame re-check).
+   * A `null`/`undefined` first resolution fails as `startRect` does. A target that
+   * disappears during flight ends the flight silently.
    */
   endRect: DOMRect | HTMLElement | (() => DOMRect | HTMLElement | null);
 
@@ -120,28 +116,24 @@ export interface FlyConfig {
   holdDuration?: number;
 
   /**
-   * Container/anchor identity this element flies FROM, for animation-trace
-   * assertions in test mode (ANIM-01..03). Optional — `autoWatch` supplies
-   * this automatically from its container names; manual `fly()`/`flyMultiple()`
-   * calls may omit it (falls back to the `startRect` element's anchor
-   * attribute when it's an `HTMLElement`, else stays `undefined` for a raw
-   * `DOMRect`/function target).
+   * Container or anchor identity this element flies FROM, recorded in animation
+   * traces in test mode. `autoWatch` supplies it from its container names; a manual
+   * `fly()`/`flyMultiple()` call may omit it, and it falls back to the `startRect`
+   * element's anchor attribute when that is an `HTMLElement`, else `undefined`.
    */
   from?: string;
 
   /**
-   * Container/anchor identity this element flies TO, for animation-trace
-   * assertions in test mode (ANIM-01..03). Same fallback rules as `from`.
+   * Container or anchor identity this element flies TO, recorded in animation
+   * traces in test mode. Same fallback rules as `from`, using `endRect`.
    */
   to?: string;
 
   /**
-   * Element identity recorded as the trace's `element` field, for animation-
-   * trace assertions in test mode (ANIM-01..03). Distinct from `id` (which is
-   * this flight's internal animation-bookkeeping key and, for `autoWatch`, is
-   * a generated composite string like `auto-fly-{elementId}-{timestamp}` —
-   * not assertable). `autoWatch` supplies the engine element id here
-   * automatically; manual `fly()`/`flyMultiple()` calls default to `id`.
+   * Element identity recorded as the trace's `element` field in animation test
+   * mode. Distinct from `id`, this flight's bookkeeping key, which `autoWatch`
+   * generates and is not assertable. `autoWatch` supplies the engine element id
+   * here; manual `fly()`/`flyMultiple()` calls default to `id`.
    */
   element?: string;
 }
@@ -342,9 +334,6 @@ function reportMissingFlyTarget(which: 'start' | 'end', id: string): void {
  * Unified flying elements composable.
  *
  * Provides methods for flying elements between positions with optional flipping.
- *
- * @param options - Configuration options
- * @returns Flying element controls
  */
 export function useFlyingElements(
   options: UseFlyingElementsOptions = {}

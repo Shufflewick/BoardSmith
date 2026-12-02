@@ -47,7 +47,6 @@ export function getSuitSymbol(suit: string): string {
  * Hearts and Diamonds are red, Clubs and Spades are dark.
  *
  * @param suit - Suit abbreviation ('H', 'D', 'C', 'S'), either case
- * @returns CSS color string
  */
 export function getSuitColor(suit: string): string {
   return SUIT_COLORS[suit.toUpperCase()] ?? '#2c3e50';
@@ -95,8 +94,7 @@ export function getCardName(rank: string, suit = ''): string {
  * Get the point value for a card (standard playing card values).
  * Ace = 1, Number cards = face value, Face cards (J/Q/K) = 10.
  *
- * @param rank - Rank abbreviation
- * @returns Point value (1-10)
+ * @returns The rank's leading number for any other rank, or 0 when it has none
  */
 export function getCardPointValue(rank: string): number {
   if (rank === 'A') return 1;
@@ -104,12 +102,7 @@ export function getCardPointValue(rank: string): number {
   return parseInt(rank, 10) || 0;
 }
 
-/**
- * Check if a suit is red (Hearts or Diamonds).
- *
- * @param suit - Suit abbreviation
- * @returns true if the suit is red
- */
+/** Check if a suit is red (Hearts or Diamonds). */
 export function isRedSuit(suit: string): boolean {
   return suit === 'H' || suit === 'D';
 }

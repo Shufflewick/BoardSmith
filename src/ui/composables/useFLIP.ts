@@ -127,9 +127,6 @@ interface ContainerHandler {
  *
  * Provides both manual and automatic modes for FLIP animations.
  * Supports single container or multiple containers.
- *
- * @param options - Configuration options
- * @returns FLIP animation controls
  */
 export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
   const {
@@ -310,9 +307,7 @@ export function useFLIP(options: UseFLIPOptions): UseFLIPReturn {
  * One-off FLIP animation: `useFLIP` captured on creation. `animate()` plays once,
  * records traces in animation test mode, and reports an element with no anchor attribute.
  *
- * @param containerRef - Ref to container element
- * @param selector - CSS selector for elements to animate
- * @param options - Animation options
+ * @param selector - Elements to animate. Defaults to `'[data-card-id]'`.
  * @returns The animate function for the positions captured now
  */
 export function createFLIPSnapshot(

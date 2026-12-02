@@ -50,10 +50,11 @@ export function createGameOverReveal(complete: () => boolean): GameOverReveal {
 }
 
 /**
- * Hold the table's ending -- the shell's game-over card and its "Game over"
- * announcement -- until `shown()` returns true. Call it in a board's `setup`;
- * the hold is released when the board unmounts. See the file comment for when
- * `shown` is read.
+ * Hold the table's ending (the shell's game-over card and its "Game over"
+ * announcement) until `shown()` returns true. Call it in a board's `setup`;
+ * the hold is released when the board unmounts. `shown` is read after the
+ * completing frame renders, so a hold that turns on only after an await has
+ * already let the ending through.
  */
 export function holdGameOverUntil(shown: () => boolean): void {
   const holds = inject(GAME_OVER_HOLDS_KEY, null);

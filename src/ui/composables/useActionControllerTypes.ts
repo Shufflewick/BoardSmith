@@ -54,14 +54,14 @@ export interface ControllerActionResult {
 
 /**
  * Runs just before an action is auto-executed. `run` names this one
- * auto-execution; the after-listeners are told how it ended under the same number (#1026).
+ * auto-execution; the after-listeners are told how it ended under the same number.
  */
 export type BeforeAutoExecuteHook = (actionName: string, args: Record<string, unknown>, run: number) => void | Promise<void>;
 
 /**
  * Told how an auto-executed action ended: the server's result, or why it was
- * never sent (#861). `run` is the number its before-hooks were given, so an
- * outcome that lands after another action started is not mistaken for that one's (#1026).
+ * never sent. `run` is the number its before-hooks were given, so an
+ * outcome that lands after another action started is not mistaken for that one's.
  */
 export type AfterAutoExecuteListener = (result: ControllerActionResult, run: number) => void | Promise<void>;
 
@@ -77,12 +77,12 @@ export interface PickStepResponse {
   error?: string;
   actionComplete?: boolean;
   /**
-   * `ActionResult.data` from the action this step completed (BUG-017). Present
-   * only on the step where `actionComplete` is true — that is the step on which
-   * the server actually ran `execute()`.
+   * `ActionResult.data` from the action this step completed. Present only on
+   * the step where `actionComplete` is true, the step on which the server
+   * actually ran `execute()`.
    */
   data?: Record<string, unknown>;
-  /** `ActionResult.message` from the action this step completed (BUG-012). */
+  /** `ActionResult.message` from the action this step completed. */
   message?: string;
   followUp?: FollowUpOffer<EnrichedValidElement>;
 }
@@ -90,12 +90,11 @@ export interface PickStepResponse {
 /**
  * An action that has just resolved on the server, with the result verbatim.
  *
- * This is the ONE place a UI reads an action's return value, whichever transport
- * carried it: `execute()`/`executeCurrentAction()` return their `ControllerActionResult`
- * to their caller, but a pick-driven action (a held follow-up)
- * completes inside `fill()` — often triggered by an ActionPanel
- * click that no board code called at all — so a return value would reach nobody.
- * Watch `lastActionResult` and every path is covered on the same terms.
+ * The one place a UI reads an action's return value, whichever path carried it.
+ * `execute()` and `confirm()` return their `ControllerActionResult` to their caller,
+ * but a pick-driven action (a held follow-up) completes inside `fill()`, often from
+ * an ActionPanel click no board code made, so a return value would reach nobody.
+ * Watch `lastActionResult` to cover every path on the same terms.
  *
  * A fresh object is assigned on every resolution, so a `watch` fires even when
  * two consecutive results are value-identical.
@@ -105,7 +104,7 @@ export interface ResolvedAction {
   action: string;
   /** Seat that took it. */
   seat: number;
-  /** The server's result, verbatim — including `data` (BUG-017) and `message`. */
+  /** The server's result, verbatim, including `data` and `message`. */
   result: ControllerActionResult;
 }
 
@@ -116,11 +115,11 @@ export interface PickChoicesResult extends PickSnapshot {
 }
 
 /**
- * WHAT THE GAME SAYS THE DRAFT WOULD COST (#248).
+ * What the game says the draft would cost.
  *
  * `lines` is what to put in front of the player, `null` when the game has
- * nothing to price about this draft yet -- an action just opened, a quantity not
- * yet typed. A failure carries `error` and NO lines: a price that could not be
+ * nothing to price about this draft yet (an action just opened, a quantity not
+ * yet typed). A failure carries `error` and no lines: a price that could not be
  * obtained is never rendered as a price of nothing.
  */
 export interface ActionQuoteResult {
@@ -147,9 +146,9 @@ export interface PickSnapshot {
   validElements?: EnrichedValidElement[];
   /** MultiSelect config (evaluated when fetched) */
   multiSelect?: MultiSelectBounds;
-  /** Ordered-list entry bounds (#249), evaluated when fetched */
+  /** Ordered-list entry bounds, evaluated when fetched */
   orderedList?: OrderedListBounds;
-  /** The pick's prompt, evaluated when fetched, for one the metadata could not word yet (#1350) */
+  /** The pick's prompt, evaluated when fetched, for one the metadata could not word yet */
   prompt?: string;
 }
 
@@ -168,8 +167,8 @@ export interface CollectedPick {
 
 /**
  * Complete snapshot of an in-progress action.
- * Created when start() is called, not affected by server broadcasts.
- * This is the "pit of success" - client owns action state once started.
+ * Created when start() is called, not affected by server broadcasts: the client
+ * owns action state once started.
  */
 export interface ActionStateSnapshot {
   /** Action name */
@@ -187,7 +186,7 @@ export interface ActionStateSnapshot {
    * while its request is outstanding, so a second caller joins the same request
    * instead of issuing a duplicate, and anything that needs the choices can
    * await the request rather than racing it. A caller whose earlier answers
-   * differ from the entry's `askedAgainst` starts a fresh request instead (#1358).
+   * differ from the entry's `askedAgainst` starts a fresh request instead.
    */
   choiceFetches: Map<string, ChoiceFetch>;
 }
@@ -219,33 +218,24 @@ export interface UseActionControllerOptions {
    */
   heldFollowUp?: Ref<FollowUpOffer | undefined> | ComputedRef<FollowUpOffer | undefined>;
   /**
-   * The acting seat's OWN `completed` flag for the current simultaneous step
-   * (from `flowState.awaitingPlayers[playerSeat].completed`; `false`/`undefined`
-   * outside a simultaneous step). This is the SHARED chokepoint for the D27
-   * commit-leak gate (T-160-27 / BLOCKER-160): `execute()` and
-   * `executeCurrentAction()` both refuse once this is true, so every consumer —
-   * ActionPanel AND every custom/drag-drop UI routed through
-   * `useBoardActionBridge` — inherits the same guard from one source. A seat
-   * that already committed this step can never re-submit through either path,
-   * even if `isMyTurn`/`availableActions` are stale (haven't yet reflected the
-   * seat's own commit).
+   * The acting seat's own `completed` flag for the current simultaneous step
+   * (`flowState.awaitingPlayers[playerSeat].completed`; false or undefined
+   * outside one). Once true, `execute()`, `confirm()` and auto-execute all refuse,
+   * so a seat that already committed this step cannot re-submit through the panel
+   * or a custom board, even if `isMyTurn` or `availableActions` are stale.
    */
   completed?: Ref<boolean | undefined> | ComputedRef<boolean | undefined>;
   /**
-   * Action name → why it is disabled, from `PlayerGameState.disabledActions`
+   * Action name to why it is disabled, from `PlayerGameState.disabledActions`
    * (the action's `.disabled()` rule, or the active tutorial step's gate).
    *
-   * The SHARED chokepoint for disabled actions, on the same principle as
-   * `completed` above: `start()` and `execute()` both refuse with the reason,
-   * so the auto ActionPanel, a custom board UI calling
-   * `actionController.start()` directly, and the drag-drop bridge all inherit
-   * one refusal. A disabled action deliberately stays in `availableActions` so
-   * the panel can render it greyed out WITH the reason — which means the
-   * availability check alone would let it through.
+   * `start()` and `execute()` both refuse a disabled action with its reason, so the
+   * panel and a custom board share one refusal. A disabled action stays in
+   * `availableActions` so the panel can show it greyed out with the reason.
    */
   disabledActions?: Ref<Record<string, string> | undefined> | ComputedRef<Record<string, string> | undefined>;
   /**
-   * Action name to why this screen holds it back for now (`useActionHolds`, #1450).
+   * Action name to why this screen holds it back for now (`useActionHolds`).
    * Pass them in `disabledActions` too; this is only so an open draft of an action
    * that becomes held is cancelled, with the reason as its error.
    */
@@ -269,17 +259,15 @@ export interface UseActionControllerOptions {
     currentArgs: Record<string, unknown>
   ) => Promise<PickChoicesResult>;
   /**
-   * ASK THE GAME WHAT THE DRAFT IN FRONT OF THE PLAYER WOULD COST (#248).
+   * Ask the game what the draft in front of the player would cost.
    *
-   * Supplied by the backend that can answer it -- a world's shell wires it to
-   * the bundle's own `.quote()` -- and called only for an action whose metadata
-   * carries `quote: true`. `draftArgs` is what the player HAS so far, including a
-   * number typed into the editor and not yet submitted; a selection they have not
-   * answered is absent, so an omitted optional quantity reaches the game as
-   * omitted rather than as a zero.
+   * Called only for an action whose metadata carries `quote: true`. `draftArgs` is
+   * what the player has so far, including a number typed into the editor and not
+   * yet submitted; a selection they have not answered is absent, so an omitted
+   * optional quantity reaches the game as omitted rather than as a zero.
    *
-   * Not supplied and an action that quotes cannot be walked: the controller
-   * refuses to confirm a draft it could not price, which is the whole point.
+   * Without it an action that quotes cannot be confirmed: the controller refuses
+   * to confirm a draft it could not price.
    */
   fetchActionQuote?: (
     actionName: string,
@@ -303,34 +291,27 @@ export interface UseActionControllerOptions {
    */
   cancelPendingAction?: (player: number) => Promise<void>;
   /**
-   * Animation events instance for animation-gated action panel.
-   * When provided, animationsPending and showActionPanel become functional.
-   * If not provided, animationsPending is always false and showActionPanel equals isMyTurn.
+   * Animation events instance for the animation-gated action panel.
+   * When provided, `animationsPending` follows its `isAnimating`.
+   * If not provided, `animationsPending` is always false, so `showActionPanel` ignores animations.
    */
   animationEvents?: UseAnimationEventsReturn;
   /**
-   * Active tutorial step for the current player, sourced from `PlayerGameState.tutorial`.
+   * Active tutorial step for the current player, from `PlayerGameState.tutorial`.
    *
-   * When set and the step has `suppressAutoFill: true`, `tryAutoFillSelection`
-   * will NOT auto-fill the single enabled choice for that selection, preserving
-   * the teaching click interaction.
+   * When the step has `suppressAutoFill: true`, the controller does not auto-fill
+   * the single enabled choice for a selection, preserving the teaching click.
+   * If the step also sets `suppressAutoFillFor`, suppression applies to that
+   * named selection only; other selections still auto-fill.
    *
-   * If `suppressAutoFillFor` is also set on the step, suppression is scoped to
-   * that named selection only; other selections still auto-fill normally.
-   *
-   * Defaults to `undefined` (no tutorial active, default auto-fill behavior).
+   * Defaults to `undefined` (no tutorial active, normal auto-fill).
    */
   tutorialStep?: Ref<TutorialStepView | undefined>;
   /**
-   * True while the debug panel is showing a historical (time-traveled) game
-   * state (LIBX-04/CR-01). This is the SHARED chokepoint: `fill()`,
-   * `toggleMultiSelect()`, `start()`, and the internal auto-execute watch all
-   * refuse (or no-op) while this is true, so NO commit path — board click,
-   * ActionPanel, or the controller's own auto-execute — can reach the live
-   * engine while the UI is displaying historical state. A follow-up that
-   * arrives while it is true is started when it turns false (#585, #586).
-   * Defaults to `false` (never viewing history) for callers that don't wire
-   * time-travel.
+   * True while the debug panel shows a historical (time-traveled) game state.
+   * While true, `start()`, `fill()`, `execute()`, `confirm()` and auto-execute all
+   * refuse, so nothing reaches the live game. A follow-up that arrives meanwhile
+   * starts when it turns false. Defaults to `false`.
    */
   isViewingHistory?: Ref<boolean>;
 }
@@ -341,13 +322,13 @@ export interface StartCandidates {
   elements: EnrichedValidElement[];
 }
 
-/** A thing to select (#1641), with the label and related things a board knows when no offered pick lists it. */
+/** A thing to select, with the label and related things a board knows when no offered pick lists it. */
 export interface SubjectChoice extends SubjectRef {
   label?: string;
   related?: readonly SubjectRef[];
 }
 
-/** A selection a game keeps in its own state (#1641): read from its view, written through its own actions. */
+/** A selection a game keeps in its own state: read from its view, written through its own actions. */
 export interface SubjectSelectionBinding {
   read: () => SubjectChoice | null;
   write: (thing: SubjectChoice | null) => void;
@@ -361,7 +342,10 @@ export interface StartOptions {
   args?: Record<string, unknown>;
   /** Picks to fill when each becomes the open one. */
   prefill?: Record<string, unknown>;
-  /** The thing the verb acts on (#1641): it fills the pick that lists it, narrows a pick to the rows that belong to it, or is carried to the later pick that takes it. */
+  /**
+   * The thing the verb acts on: it fills the pick that lists it, narrows a pick to the rows that
+   * belong to it, or is carried to the later pick that takes it.
+   */
   subject?: SubjectRef;
 }
 
@@ -381,12 +365,12 @@ export interface UseActionControllerReturn {
    */
   validElements: ComputedRef<EnrichedValidElement[]>;
   /**
-   * Reactive choices for the current pick (re-runs when async-fetched choices arrive).
-   * Re-runs when async-fetched choices arrive; use getChoices(pick) for an arbitrary pick.
+   * Reactive choices for the current pick; re-runs when fetched choices arrive.
+   * Use getChoices(pick) for any other pick.
    */
   currentChoices: ComputedRef<ChoiceWithRefs[]>;
   /**
-   * With no action open, what a board click or drag can start (#1192): each
+   * With no action open, what a board click or drag can start: each
    * available, enabled action that opens with an element pick, in
    * `availableActions` order, with that pick's candidates. Empty off turn.
    */
@@ -410,24 +394,22 @@ export interface UseActionControllerReturn {
   /**
    * Why the open action was just cancelled by a hold on this screen
    * (`useActionHolds`), a new object each time. Not a failure, so the shells
-   * show it as a notice, never through `lastError` (#1461).
+   * show it as a notice, never through `lastError`.
    */
   holdNotice: Readonly<Ref<{ readonly reason: string } | null>>;
   /** Whether choices are being fetched from server */
   isLoadingChoices: Ref<boolean>;
   /**
    * Whether a followUp action is pending (scheduled but not yet started).
-   * Use this to prevent starting new actions while a followUp is queued.
-   * This prevents the race condition where currentAction is null but
-   * a followUp is about to start via setTimeout.
+   * Check it before starting a new action: `currentAction` is null for the
+   * moment before a queued followUp starts.
    */
   pendingFollowUp: Ref<boolean>;
 
   /**
-   * True while the current action is server-pending — a followUp started via
-   * startFollowUp. These actions are never in
-   * availableActions by design, so UIs must not treat their absence from
-   * availableActions as a reason to cancel the current action.
+   * True while the current action is server-pending: a followUp the server holds.
+   * These are never in `availableActions`, so do not cancel the current action
+   * because it is missing from there.
    */
   pendingOnServer: Readonly<Ref<boolean>>;
   /**
@@ -445,9 +427,10 @@ export interface UseActionControllerReturn {
   resumeFollowUp: () => Promise<void>;
 
   /**
-   * Increments each time an action chain fully resolves (end-of-chain). Consumed by the
-   * board bridge to auto-advance the next action. Distinct from the DEV-03
-   * `boardsmith:action-resolved` event, which fires on every individual action resolution.
+   * Increments each time a pick step completes an action that hands back no further
+   * follow-up: the end of a server-held chain. An action completed by `execute()`,
+   * `confirm()` or auto-execute does not bump it. Distinct from the dev-build
+   * `boardsmith:action-resolved` event, which fires on every action resolution.
    */
   actionCompletedTick: Readonly<Ref<number>>;
 
@@ -456,16 +439,14 @@ export interface UseActionControllerReturn {
    * handed back), including when the action that just finished starts again.
    * `currentAction` names the action, and this names the start: the same action
    * can finish and restart inside one Vue flush, so a watch on `currentAction`
-   * alone sees no change. Anything that mirrors the current action (the board
-   * bridge, the action bar) watches both (#384).
+   * alone sees no change. Anything that mirrors the current action watches both.
    */
   actionStartTick: Readonly<Ref<number>>;
 
   /**
-   * The most recently resolved action and its server result — `null` until one
-   * resolves. Set at EVERY terminal resolution site (execute, executeCurrentAction,
-   * and both pick-driven completion paths), on failure as well as success, so a
-   * board reads an action's `data`/`message` the same way no matter which transport
+   * The most recently resolved action and its server result, `null` until one
+   * resolves. Set on every resolution, by any path, on failure as well as success,
+   * so a board reads an action's `data` and `message` the same way whichever path
    * ran it. See `ResolvedAction`.
    */
   lastActionResult: ComputedRef<ResolvedAction | null>;
@@ -499,11 +480,11 @@ export interface UseActionControllerReturn {
   cancel: () => void;
 
   /**
-   * In-progress multiSelect "draft" — the shared source of truth for an accumulating
-   * multiSelect selection, observed by both the auto ActionPanel and custom UIs so
-   * they stay in parity. SEPARATE from currentArgs: currentArgs[name] stays undefined
-   * until confirmMultiSelect() runs the fill() path with the complete array.
-   * `copies[i]` is which copy of its value `values[i]` is (#1574): for a multiSelect,
+   * In-progress multiSelect draft: the shared source of truth for an accumulating
+   * multiSelect selection, read by both the auto ActionPanel and custom UIs so
+   * they stay in parity. Separate from currentArgs: currentArgs[name] stays undefined
+   * until confirmMultiSelect() fills the pick with the complete array.
+   * `copies[i]` is which copy of its value `values[i]` is: for a multiSelect,
    * which offered entry it holds; for an orderedList, which repeat of the value it is.
    */
   multiSelectDraft: Ref<MultiSelectDraft | null>;
@@ -512,16 +493,13 @@ export interface UseActionControllerReturn {
    * What the player has entered into the current number or text editor and not
    * yet submitted, or `null` when they have entered nothing.
    *
-   * Shared for the same reason as {@link multiSelectDraft}: the auto ActionPanel
-   * and a custom UI are two representations of one state, and this used to be a
-   * ref inside the panel -- so a custom UI could not see what the player was in
-   * the middle of writing, and anything that unmounted the panel threw it away
-   * (#235: collapsing the action bar unmounts it).
+   * Shared for the same reason as {@link multiSelectDraft}: the panel and a custom
+   * UI read one state, and the draft survives the panel unmounting.
    *
-   * SEPARATE from `currentArgs`, which receives the value only when the player
+   * Separate from `currentArgs`, which receives the value only when the player
    * submits it. A draft belongs to one action asking one selection, and reads
-   * as `null` outside that -- so a value typed
-   * into one field can never open another one prefilled.
+   * as `null` outside that, so a value typed into one field can never open
+   * another one prefilled.
    */
   currentPickDraft: ComputedRef<string | number | null>;
   /**
@@ -533,17 +511,16 @@ export interface UseActionControllerReturn {
   setPickDraft: (value: string | number | null) => void;
 
   /**
-   * WHAT THE GAME SAYS THE DRAFT ON SCREEN WOULD COST, or `null`.
+   * What the game says the draft on screen would cost, or `null`.
    *
-   * The shared source of truth for the price: the action panel renders these
-   * lines and a custom UI reads the same ref, so the two surfaces cannot show
-   * different prices for one draft.
+   * The action panel renders these lines and a custom UI reads the same ref, so
+   * the two cannot show different prices for one draft.
    *
-   * `null` in every case where there is no price that is TRUE RIGHT NOW -- no
-   * quoted action open, the game had nothing to say about this draft, the answer
-   * for the live draft has not arrived yet, or the world refused. A quote is
-   * stamped with the draft it was computed for and withdrawn the instant the
-   * draft moves, so a stale price is not merely avoided here, it is unreachable.
+   * `null` whenever no price is true right now: no quoted action open, the game
+   * had nothing to say about this draft, the answer for the live draft has not
+   * arrived yet, or the world refused. A quote is stamped with the draft it was
+   * computed for and withdrawn as soon as the draft moves, so a stale price is
+   * never shown.
    */
   actionQuote: ComputedRef<readonly string[] | null>;
   /** True while the price of the CURRENT draft is still being worked out. What a
@@ -553,10 +530,7 @@ export interface UseActionControllerReturn {
    *  an error about a draft the player has moved past is not shown. */
   quoteError: ComputedRef<string | null>;
   /**
-   * True when the draft is complete and the player has not confirmed it yet
-   * (#248) -- the moment that did not exist before, because filling the last
-   * selection used to be the purchase.
-   *
+   * True when the draft is complete and the player has not confirmed it yet.
    * Only ever true for an action whose metadata carries `quote`.
    */
   awaitingConfirmation: ComputedRef<boolean>;
@@ -572,44 +546,47 @@ export interface UseActionControllerReturn {
   confirm: () => Promise<ControllerActionResult>;
 
   /**
-   * The group path the player has navigated to in the action hierarchy (#228),
+   * The group path the player has navigated to in the action hierarchy,
    * or an empty array at the top level.
    *
-   * Held here so it survives the panel being unmounted (#235). It is an opaque
-   * list of group labels as far as the controller is concerned: the controller
-   * never reads it, and writing it can start nothing, take no turn and change
-   * no game state. The panel resolves it against the menu on every read, so a
-   * path into a group that has gone away lands on the deepest level that is
-   * still there.
+   * Held here so it survives the panel being unmounted. The controller never
+   * reads it, and writing it can start nothing, take no turn and change no game
+   * state. The panel resolves it against the menu on every read, so a path into
+   * a group that has gone away lands on the deepest level that is still there.
    */
   actionMenuPath: Ref<readonly string[]>;
-  /** True while the panel shows its ordinary menu though a thing is selected: a world's selection is never empty, so Back only looks away from it (#1641). */
+  /**
+   * True while the panel shows its ordinary menu though a thing is selected: a world's selection is
+   * never empty, so Back only looks away from it.
+   */
   actionMenuAway: Ref<boolean>;
-  /** The things the offered verbs take, inverted from their first-pick lists, each verb with its action's disabled reason (#1641). */
+  /**
+   * The things the offered verbs take, inverted from their first-pick lists, each verb with its
+   * action's disabled reason.
+   */
   subjects: ComputedRef<SubjectIndex>;
-  /** The one thing the board and the panel have selected, with its verbs, or null (#1641). */
+  /** The one thing the board and the panel have selected, with its verbs, or null. */
   selection: ComputedRef<SubjectEntry | null>;
-  /** Select a thing, or nothing, for the board and the panel alike (#1641). */
+  /** Select a thing, or nothing, for the board and the panel alike. */
   select: (thing: SubjectChoice | null) => void;
-  /** Keep the shared selection in the game's own state instead of the controller's; null unbinds (#1641). */
+  /** Keep the shared selection in the game's own state instead of the controller's; null unbinds. */
   bindSubjectSelection: (binding: SubjectSelectionBinding | null) => void;
   /**
-   * Toggle a value in the in-progress multiSelect draft for a selection.
-   * Respects the selection's max; auto-confirms when min === max and the exact count
-   * is reached (running fill → auto-execute), unless the pick declares `confirm: true`. No-op (with devWarn) if the selection
+   * Toggle a value in the in-progress multiSelect draft for a selection. Respects the selection's
+   * max; auto-confirms when min === max and the exact count is reached (running fill →
+   * auto-execute), unless the pick declares `confirm: true`. No-op (with devWarn) if the selection
    * isn't active or isn't a multiSelect.
    *
    * A value the choices list offers more than once is one slot per entry: `copy`
    * (from 0) names which, so ticking copy 1 of a held value adds a second copy
-   * instead of removing the first (#1561). With no `copy`, a held copy is removed,
-   * else copy 0 is added (#1574).
+   * instead of removing the first. With no `copy`, a held copy is removed,
+   * else copy 0 is added.
    */
   toggleMultiSelect: (selectionName: string, value: unknown, copy?: number) => Promise<void>;
   /**
-   * Confirm the in-progress multiSelect draft — the only place currentArgs receives
-   * the multiSelect array (via the existing fill() path). With no draft for the named
-   * pick, and that pick current, it fills the pick with `[]`. Returns the fill result,
-   * or void when the named pick is neither drafted nor the current list pick.
+   * Confirm the in-progress multiSelect draft, filling the pick with its array. With no
+   * draft for the named pick, and that pick current, it fills the pick with `[]`. Returns
+   * the fill result, or void when the named pick is neither drafted nor the current list pick.
    */
   confirmMultiSelect: (selectionName: string) => Promise<PickValidationResult | void>;
   /** Whether the multiSelect draft for the given selection holds that `copy` of a value, or with no `copy`, any copy. */
@@ -618,15 +595,12 @@ export interface UseActionControllerReturn {
   /**
    * Append one entry to the in-progress draft for an `orderedList` selection.
    *
-   * Deliberately NOT `toggleMultiSelect`: a toggle cannot say "again" -- pressing
-   * the same option twice in a set removes it, which is exactly the gesture a
-   * list needs to mean a second entry. Appends past the selection's `max` are
-   * ignored. No-op (with a devWarn) when the selection is not an ordered list,
-   * so a caller reaching for the wrong verb is told rather than silently obeyed.
+   * Not `toggleMultiSelect`, because a toggle cannot say "again": pressing the
+   * same option twice in a set removes it. Appends past the selection's `max`
+   * are ignored. No-op (with a devWarn) when the selection is not an ordered list.
    *
-   * The draft it writes is {@link multiSelectDraft} -- the same shared
-   * in-progress list the Action Panel and a custom board both read, which is what
-   * keeps the two in parity. Confirm it with {@link confirmMultiSelect}.
+   * Writes {@link multiSelectDraft}, the same draft the Action Panel and a custom
+   * board read. Confirm it with {@link confirmMultiSelect}.
    */
   appendListEntry: (selectionName: string, value: unknown) => Promise<void>;
   /**
@@ -714,7 +688,7 @@ export interface UseActionControllerReturn {
 }
 
 /**
- * The controller as a board is handed it (#1641): every member but `execute`,
+ * The controller as a board is handed it: every member but `execute`,
  * which would take an action the panel never showed. A board starts a verb with
  * `start`, so the panel follows it and the shared selection is judged.
  */

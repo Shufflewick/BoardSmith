@@ -13,27 +13,24 @@ withDefaults(
     /**
      * Rendering variant.
      *
-     * - `'default'` (default): pill chip centered in the board — the turn-prompt form.
+     * - `'default'` (default): pill chip centered in the board, the turn-prompt form.
      * - `'annotation'`: left-aligned prose card (--bsg-r-md, --bsg-shadow, caret)
      *   for tutorial annotation bubbles. Requires `anchorStyle` to position the card.
      * - `'narration'`: centered card anchored top of the board area for bot demo
      *   pre-move announcements (z-10, --bsg-surface-3, --bsg-r-md card shape).
-     *   Renders text as plain interpolation only (T-107-08).
+     *   Renders text as plain interpolation only.
      */
     variant?: 'default' | 'annotation' | 'narration';
     /**
-     * Absolute CSS position overrides for the annotation variant.
-     *
-     * The caller (TutorialOverlay) computes `left`/`top` after measuring target
-     * rects. Pass `{ left: '…px', top: '…px', transform: '…' }`. Ignored in the
-     * default variant.
+     * Absolute CSS position overrides for the annotation variant, computed by the
+     * caller after measuring the target: `{ left: '…px', top: '…px', transform: '…' }`.
+     * Ignored in the default variant.
      */
     anchorStyle?: Record<string, string>;
     /**
      * Which side of the bubble the connector caret appears on (annotation variant
-     * only). Set by TutorialOverlay based on placement (bubble below target →
-     * `'top'`; bubble above target → `'bottom'`). Omit when no target is resolved
-     * so no caret is drawn.
+     * only): `'top'` for a bubble below its target, `'bottom'` for one above. Omit
+     * when no target is resolved so no caret is drawn.
      */
     caretSide?: 'top' | 'bottom' | 'left' | 'right';
   }>(),

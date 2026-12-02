@@ -19,11 +19,11 @@ export interface PresentationEntry {
 }
 
 export interface PresentationOverlay {
-  /** Keyed by element.className. Lowest precedence. */
+  /** Keyed by element.className. Middle precedence. */
   byClass?: Record<string, PresentationEntry>;
   /** Keyed by element.name. Highest precedence. */
   byName?: Record<string, PresentationEntry>;
-  /** Keyed by attribute key → attribute value → entry. Middle precedence. */
+  /** Keyed by attribute key → attribute value → entry. Lowest precedence. */
   byAttribute?: Record<string, Record<string, PresentationEntry>>;
 }
 
@@ -33,14 +33,12 @@ export interface PresentationOverlay {
  * Precedence: byName > byClass > byAttribute (first match wins, no field merging).
  * Returns null when overlay is undefined or no key matches.
  *
- * SECURITY (PRESENT-02): When the element is a hidden placeholder
- * (`isHiddenPlaceholder`), strips `image` and `stats`
- * from the resolved entry — only `label` and `render` are safe to expose for hidden
- * elements. This prevents the overlay from re-introducing visual cues (face images,
- * stat values) that Phase 91's toJSONForPlayer redacted.
+ * When the element is a hidden placeholder (`isHiddenPlaceholder`), strips `image`
+ * and `stats` from the resolved entry and keeps only `label` and `render`, so the
+ * overlay cannot re-introduce face images or stat values the player's view redacted.
  *
- * Renderers MUST route through this function and never index overlay maps directly
- * (doing so would bypass the hidden-placeholder guard).
+ * Renderers must route through this function and never index overlay maps directly,
+ * which would bypass the hidden-placeholder guard.
  */
 export function resolvePresentation(
   element: ElementForPresentation,

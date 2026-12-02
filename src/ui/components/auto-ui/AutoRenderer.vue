@@ -24,7 +24,7 @@ const props = defineProps<{
   gameView: GameElement | null | undefined;
   /** Current player's seat */
   playerSeat: number;
-  /** Per-UI presentation overlay for visual metadata (D-04) */
+  /** Per-UI presentation overlay for visual metadata. */
   presentation?: PresentationOverlay;
 }>();
 

@@ -16,21 +16,18 @@ interface SelectableAttrs {
 }
 
 /**
- * Wire click + keydown (Enter/Space) to triggerElementSelect for a single element.
+ * Wire click and keydown (Enter/Space) to triggerElementSelect for a single element.
  *
- * @param identity    Function returning the element's identity ref (id/name/notation)
- * @param boardInteraction  BoardInteraction from tryUseBoardInteraction() — may be null/undefined
- * @param isActionSelectable  Computed: true when this element is a valid pick target
- * @param isDisabled          Computed: true when this element is disabled for selection
- * @param elementType         Optional label identifying the caller's element kind (e.g.
- *   `'card'`, `'piece'`, `'die'`), forwarded to `anchorAttrs()`'s missing-anchor
- *   dev-warning dedup key so distinct renderers each warn once instead of
- *   collapsing into one shared `'unknown'` bucket.
+ * @param boardInteraction - From tryUseBoardInteraction(); may be null or undefined
+ * @param isActionSelectable - True when this element is a valid pick target
+ * @param isDisabled - True when this element is disabled for selection
+ * @param elementType - Your element kind (e.g. `'card'`, `'piece'`, `'die'`), the dedup
+ *   key of `anchorAttrs()`'s missing-anchor dev warning, so each renderer warns once
  *
  * @returns { onActivate, onKeydown, attrs }
- *   - onActivate  — bind to @click on the element root (handles mouse activation)
- *   - onKeydown   — bind to @keydown on the element root (handles Enter / Space only)
- *   - attrs       — computed object; spread onto the element root with v-bind
+ *   - onActivate: bind to @click on the element root
+ *   - onKeydown: bind to @keydown on the element root (handles Enter and Space only)
+ *   - attrs: computed object; spread onto the element root with v-bind
  */
 export function useSelectable(
   identity: () => ElementRef,
@@ -66,7 +63,8 @@ export function useSelectable(
 }
 
 /**
- * Manage roving-tabindex keyboard navigation for a 2D grid of board cells.
+ * Manage roving-tabindex keyboard navigation for a 2D grid of board cells. The
+ * composable owns both the cursor and DOM focus.
  *
  * @example
  * ```ts
@@ -86,41 +84,30 @@ export function useSelectable(
  * Each cell should receive:
  *   role="gridcell"  :tabindex="currentIdx === cellIndex ? '0' : '-1'"
  *
- * @param cells           ComputedRef of all grid cells, in any order
- * @param position        A cell's row and column on the board. Arrow keys move to
- *   the nearest cell in the same row or column, so tree order and gaps never matter (#891).
- * @param getIdentity     Maps a cell to its ElementRef (id/name/notation)
- * @param boardInteraction  BoardInteraction from tryUseBoardInteraction() — may be null/undefined
- * @param onActivate      What Enter/Space does to a cell. The composable calls it
- *   with the cell that actually received the key — see `handleGridKeydown` for why
- *   the renderer must not pick that cell itself (#190).
- * @param elementType     Optional label identifying the caller's grid-cell kind (e.g.
- *   `'grid-cell'`, `'hex-cell'`), forwarded to `anchorAttrs()`'s missing-anchor
- *   dev-warning dedup key so distinct grid renderers each warn once instead of
- *   collapsing into one shared `'unknown'` bucket.
- * @param isCandidate     Optional predicate: is this cell a valid target for the
- *   choice currently being made? Supplying it makes the roving cursor
- *   candidate-aware (#172) — see `focusFirstCandidate` below. Omit it and the
- *   grid behaves exactly as it did: a plain spatial cursor over every cell.
+ * @param cells - All grid cells, in any order
+ * @param position - A cell's row and column on the board. Arrow keys move to the
+ *   nearest cell in the same row or column, so tree order and gaps never matter.
+ * @param boardInteraction - From tryUseBoardInteraction(); may be null or undefined
+ * @param onActivate - What Enter/Space does to a cell; see `handleGridKeydown` for
+ *   which cell it is called with.
+ * @param elementType - Your grid-cell kind (e.g. `'grid-cell'`, `'hex-cell'`), the
+ *   dedup key of `anchorAttrs()`'s missing-anchor dev warning, so each renderer warns once
+ * @param isCandidate - Whether a cell is a valid target for the choice being made.
+ *   Supplying it makes the cursor candidate-aware (see `focusFirstCandidate`); omit
+ *   it for a plain spatial cursor over every cell.
  *
  * @returns { currentIdx, focusCell, handleGridKeydown, handleGridFocusIn, registerCell,
  *            focusCursorCell, cellAttrs, candidateIndices, focusFirstCandidate }
- *   - currentIdx          — reactive index of the cell that owns tabindex="0"
- *   - focusCell(i)        — move cursor to cell i (clamped to valid range)
- *   - handleGridKeydown   — bind to @keydown on the grid container: navigation AND
- *                           Enter/Space activation, both aimed at the focused cell
- *   - handleGridFocusIn   — bind to @focusin on the grid container element
- *   - registerCell(el, i) — bind as each cell's :ref, so the composable can move focus
- *   - focusCursorCell     — put DOM focus on the cursor's cell
- *   - candidateIndices    — indices of the cells that are valid targets right now
- *   - focusFirstCandidate — put the cursor on the first of them; returns whether it could
- *
- * #190: the cursor and real focus are ONE thing, and this composable owns both.
- * They used to be two: the cell reported its own focus, the renderer held the DOM
- * refs and picked the cell to activate, and the candidate cursor below could move
- * with no focus event anywhere. When they drifted, Enter activated the cursor's
- * cell while the player was looking at another one — a move that succeeds and is
- * not the move they made.
+ *   - currentIdx: reactive index of the cell that owns tabindex="0"
+ *   - focusCell(i): move the cursor to cell i (clamped to valid range); not DOM focus
+ *   - handleGridKeydown: bind to @keydown on the grid container: navigation and
+ *     Enter/Space activation
+ *   - handleGridFocusIn: bind to @focusin on the grid container element
+ *   - registerCell(el, i): bind as each cell's :ref, so the composable can move focus
+ *   - focusCursorCell: put DOM focus on the cursor's cell
+ *   - cellAttrs(cell): the cell's anchor and candidate attributes
+ *   - candidateIndices: indices of the cells that are valid targets right now
+ *   - focusFirstCandidate: put the cursor on the first of them; returns whether it could
  */
 export function useSelectableGrid<T>(
   cells: ComputedRef<T[]>,
@@ -174,12 +161,8 @@ export function useSelectableGrid<T>(
   }
 
   /**
-   * Indices of the cells the current choice will actually accept.
-   *
-   * #172: when the panel yields to the board for a large choice, the board is
-   * the ONLY path into it. A cursor parked on cell 0 of a 121-cell board leaves
-   * a keyboard player arrowing blind through squares that cannot be chosen, so
-   * the cursor has to know which cells are real.
+   * Indices of the cells the current choice will actually accept, so the cursor
+   * never leaves a keyboard player arrowing through cells that cannot be chosen.
    */
   const candidateIndices = computed<number[]>(() => {
     if (!isCandidate) return [];
@@ -212,10 +195,7 @@ export function useSelectableGrid<T>(
 
   /**
    * Move the roving-tabindex cursor to cell i, clamped to [0, cells.length - 1].
-   * In the real DOM, callers set tabindex="-1" on the old cell and tabindex="0"
-   * + .focus() on the new cell; that DOM wiring belongs in the renderer since
-   * it requires template refs. This composable tracks the authoritative index;
-   * the renderer derives :tabindex from `currentIdx === myIdx`.
+   * It moves only the cursor, not DOM focus; call `focusCursorCell` to put focus on it.
    */
   function focusCell(i: number) {
     const len = cells.value.length;
@@ -259,13 +239,9 @@ export function useSelectableGrid<T>(
    * Handle the grid's keyboard: Enter/Space activate, Arrow/Home/End navigate and
    * carry DOM focus with them. Bind to @keydown on the `role="grid"` container.
    *
-   * #190: the cell this acts on comes from the EVENT, not from the cursor. A key
-   * event is delivered to the focused element, so its target is the cell the player
-   * is on — the one fact that is true even when no focus event ever arrived. And
-   * one does not always arrive: measured in Chrome, `.focus()` on a cell in a
-   * document that lacks system focus moves `document.activeElement` and fires
-   * neither `focus` nor `focusin`. A handler that trusted the cursor instead played
-   * a cell the player never chose, silently, because the move still succeeded.
+   * When the event's target is inside a registered cell, the cursor moves to that
+   * cell first, since a `.focus()` call does not always fire a focus event; Enter/Space
+   * then activates it. Otherwise Enter/Space activates the cursor's cell.
    */
   function handleGridKeydown(e: KeyboardEvent) {
     const focusedIdx = cellIndexOf(e.target as Node | null);

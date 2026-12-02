@@ -42,7 +42,6 @@ export function getPlayerStatElement(
  * Fly cards to a player's stat display in the player panel.
  *
  * @param flyMultiple - The flyMultiple function from useFlyingElements
- * @param options - Animation options
  * @returns true if animation was started, false if target not found or no cards
  */
 export function flyToPlayerStat(

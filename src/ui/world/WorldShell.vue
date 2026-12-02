@@ -96,28 +96,26 @@ import { actionHelpPreference, hasActionHelp } from '../composables/actionHelp.j
 
 const props = withDefaults(defineProps<{
   /**
-   * The game's UI registry, from `src/ui/uis.ts` -- the same one a table
-   * declares, and the reason `WorldShell` no longer takes a single `ui`
-   * component with a hand-rolled prop bag.
+   * The game's UI registry, from `src/ui/uis.ts`, the same one a table declares.
    *
-   * A world had no registry because (said `validate.ts`) it had "no turn, no
-   * flow position and no action table to switch boards over". #169 gave it an
-   * action table, so the reason expired. A world renders the registry's
-   * `defaultUI()` entry and nothing else: it has no dev UI switcher, so its
-   * `devUI()` entries never show (#896).
+   * A world renders the registry's `defaultUI()` entry, or its `phoneUI()` entry
+   * on a compact screen. It has no dev UI switcher, so `devUI()` entries never show.
    */
   uis: GameUIRegistry;
   /** What to call this game before the host has said what this world is called. */
   displayName: string;
   /** Origins allowed to talk to this frame. See `GameShellInit.isOriginAllowed`. */
   trustedOrigins?: string[];
-  /** Start with the action bar collapsed; see GameShell's prop of the same name for when a game may (#1439, #1826). */
+  /** Start with the action bar collapsed; see GameShell's prop of the same name for when a game may. */
   actionBarStartsCollapsed?: boolean;
-  /** Whether a question opens the bar the player put down (#1519). Default true; see GameShell's prop of the same name. */
+  /**
+   * Whether a question opens the bar the player put down. Default true; see GameShell's prop of the
+   * same name.
+   */
   actionBarOpensForActions?: boolean;
-  /** Start with the player sidebar collapsed to its rail; the player can still open it (#1529). */
+  /** Start with the player sidebar collapsed to its rail; the player can still open it. */
   sidebarStartsCollapsed?: boolean;
-  /** The game's own player preferences from `definePlayerPreferences`, listed in the controls menu (#1443). */
+  /** The game's own player preferences from `definePlayerPreferences`, listed in the controls menu. */
   preferences?: PlayerPreferences;
 }>(), {
   actionBarOpensForActions: true,

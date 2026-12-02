@@ -10,12 +10,11 @@ interface GameMessage {
 }
 
 /**
- * ONE LINE IN THE LOG, whichever backend wrote it.
+ * One line in the log, whichever backend wrote it.
  *
  * A table's come from `game.messages`; a world's from a `WorldNarration` that
- * carried a `text` (#170 §2.4). The shape is the same because the log is the
- * same component -- what differs is durability, and that difference is carried
- * by `emptyText` rather than papered over.
+ * carried a `text`. The shape is the same; what differs is durability, and that
+ * difference is carried by `emptyText`.
  */
 export type HistoryMessage = string | { text: string; type?: string };
 
@@ -24,7 +23,7 @@ interface GameHistoryProps {
   messages: HistoryMessage[];
   /**
    * The line number of `messages[0]`: how many of this seat's lines the game
-   * has pruned from the front of its log (#903). Without it a sliding window
+   * has pruned from the front of its log. Without it a sliding window
    * reads as a different log on every trim.
    */
   messageOffset?: number;

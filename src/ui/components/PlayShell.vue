@@ -39,7 +39,7 @@ const props = withDefaults(defineProps<{
 
   /** The lines the log shows, oldest first. */
   messages: HistoryMessage[];
-  /** The line number of `messages[0]`, once a game prunes its log (#903). See `GameHistory`. */
+  /** The line number of `messages[0]`, once a game prunes its log. See `GameHistory`. */
   messageOffset?: number;
   /** What the log says when it is empty, if "No activity yet" would be a lie.
    *  A world's log is a live tail, not a history. */
@@ -56,18 +56,20 @@ const props = withDefaults(defineProps<{
   /** Action name to why it is offered but cannot be taken. */
   disabledActions?: Record<string, string>;
   /**
-   * WHETHER `availableActions` IS "NOT TOLD YET" RATHER THAN "NOTHING" (#282).
+   * Whether `availableActions` means "not told yet" rather than "nothing".
    *
-   * A table leaves it alone: its action table rides the same frame as the state
-   * it is about, so an empty list there is the whole answer. A world's verbs
-   * arrive on a frame of their own, after the projection (#244) and on a real
-   * world seconds after it, and the panel has to be able to tell a reader which
-   * of the two silences it is showing.
+   * A table leaves it alone: its actions arrive with the state they are about,
+   * so an empty list there is the whole answer. A world's verbs arrive on a later
+   * frame than the projection, and the panel has to tell a reader which of the
+   * two silences it is showing.
    */
   actionsPending?: boolean;
   /** Whether the panel is showing each action's help text. */
   isActionHelpVisible?: boolean;
-  /** True while the board shows its error message in place of the board; the default panel then lists every pick (#1153). */
+  /**
+   * True while the board shows its error message in place of the board; the default panel then
+   * lists every pick.
+   */
   boardFailed: boolean;
   /** The identity token at the head of the action bar. Never absent while the
    *  bar is up: an anchor that comes and goes between phases reads as broken. */
@@ -85,14 +87,9 @@ const props = withDefaults(defineProps<{
   /** Whether undo is offered right now. A world never offers it. */
   canUndo?: boolean;
   /**
-   * Take the action panel away entirely (the platform's D-02 escape hatch).
-   * The prompt survives it: a board that says nothing and offers nothing is the
-   * one state the chrome must never be in.
-   *
-   * Named identically to the adapter's own prop on purpose. It is the SAME flag
-   * relayed, not a second gate. The shorter name it might have had is retired
-   * (LIBX-01): it belonged to a shell-level suppression gate that was deleted,
-   * and a test guards against its return.
+   * Take the action panel away entirely (the platform's escape hatch). The same
+   * flag as the adapter's own prop, relayed. The prompt survives it: a board that
+   * says nothing and offers nothing is the one state the chrome must never be in.
    */
   platformActionPanelEscapeHatch?: boolean;
 
@@ -103,20 +100,20 @@ const props = withDefaults(defineProps<{
   /** Whether the sidebar is collapsed to its rail. `v-model`. */
   sidebarRail?: boolean;
   /**
-   * Whether the player has put the action bar down (#230). `v-model`.
+   * Whether the player has put the action bar down. `v-model`.
    *
-   * The PREFERENCE, not the rendered state: the bar opens itself over this
+   * The preference, not the rendered state: the bar opens itself over this
    * whenever an action is in progress, and comes back down after. So the flag
    * says what the player asked for and survives every interruption.
    */
   actionBarMinimized?: boolean;
-  /** Whether an action starting opens a put-down bar over the preference (#1519). */
+  /** Whether an action starting opens a put-down bar over the preference. */
   actionBarOpensForActions?: boolean;
   /** Whether the mobile seat strip is expanded into the full overlay. `v-model`. */
   mobileExpanded?: boolean;
   /** Whether the viewport is at the compact tier. */
   isCompact?: boolean;
-  /** Hide the players panel and the action bar while a board asks (`useHideChrome`, #1538). */
+  /** Hide the players panel and the action bar while a board asks (`useHideChrome`). */
   chromeHidden?: boolean;
 }>(), {
   showTurnStatus: true,

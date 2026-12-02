@@ -18,17 +18,11 @@ export interface TimeTravelDiff {
 }
 
 /**
- * WHAT BOTH BACKENDS PUBLISH (BoardSmith #170).
+ * The part of the context both a table's shell and a world's shell publish.
  *
- * The half of the context a world can honestly provide, and it is most of it.
- * A world has a seat, an element tree, an enumerated action list and an action
- * controller; what it does not have is a `GameState` — there is no flow, no
- * turn, no per-action snapshot — and therefore no time-travel diff either.
- *
- * Splitting it is what lets `PlayShell`, `ActionPanel` and the board bridge be
- * ONE implementation each. Keeping the table-only fields in the same interface
- * would have forced a world to fabricate a `gameState`, which is exactly the
- * lie `worldProtocol.ts` was written to prevent.
+ * A world has a seat, an element tree, an action list and an action controller,
+ * but no `GameState`: no flow, no turn, no per-action snapshot, and so no
+ * time-travel diff. Those fields are on {@link GameContext} only.
  */
 export interface PlayContext {
   /** The game's own player view — what a board component renders. */
@@ -53,7 +47,10 @@ export interface PlayContext {
   isViewingHistory: Ref<boolean> | ComputedRef<boolean>;
   /** Action names available to the viewer this step. Empty while {@link isViewingHistory} is true. */
   availableActions: ComputedRef<string[]>;
-  /** The action controller, the one write path for taking an action. No execute: a board starts a verb, so the panel shows it (#1641). */
+  /**
+   * The action controller, the one write path for taking an action. It has no execute: a board
+   * starts an action, so the panel shows it.
+   */
   actionController: BoardActionController;
   /** The presentation overlay, if the host supplied one. */
   presentation: Ref<unknown>;
@@ -62,12 +59,8 @@ export interface PlayContext {
 }
 
 /**
- * Everything `GameShell` makes available — the shared context plus the
- * fields only a table has.
- *
- * Every field is reactive; read `.value` as usual. The shape is what the shell
- * actually provides — if a field is here, the shell provides it, and if it is
- * not, no amount of guessing at a string key will find it.
+ * Everything `GameShell` provides: the shared context plus the fields only a
+ * table has. Every field is reactive; read `.value` as usual.
  */
 export interface GameContext extends PlayContext {
   /** The whole server state for this seat, or null before the first frame. */
@@ -231,10 +224,7 @@ export function tryUseGameContext(): GameContext | undefined {
 
 /**
  * The viewing seat as a plain number, for a renderer that only ever reads it.
- *
- * The context carries a `Ref<number>`; the AutoUI renderers want the value.
- * `0` outside a shell, matching the default they carried when they injected
- * under a bare string key.
+ * `0` outside a shell.
  */
 export function injectPlayerSeat(): number {
   const seat = inject(GAME_CONTEXT_KEYS.playerSeat, undefined);

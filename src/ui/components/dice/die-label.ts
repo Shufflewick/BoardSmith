@@ -1,7 +1,6 @@
 /**
  * Name a die and the face it is showing, e.g. `'d6 showing 4'`.
  *
- * @param sides - How many faces the die has
  * @param value - The face currently up, 1-indexed as the engine stores it; 0 means never rolled
  * @param faceLabels - Optional custom face words, indexed from face 1
  */

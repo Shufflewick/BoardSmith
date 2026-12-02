@@ -15,86 +15,53 @@ export const WORLD_HELLO_TIMEOUT_MS = 20_000;
 export const WORLD_COMMAND_TIMEOUT_MS = 20_000;
 
 /**
- * How many narrated lines a world UI is handed at once.
+ * How many narrated lines a world UI keeps at once; the oldest are dropped.
  *
- * A resident world runs for months and narrates for as long as anybody is in
- * it, so `useWorldHost`'s log is bounded rather than left to grow for the life
- * of an open frame. The OLDEST go, which is the right end for something that
- * scrolls: what a person is reading is the recent lines.
- *
- * It is the shell's bound and not a game's. A game that wants a longer memory
- * of what was said keeps it in its own state, where it is durable and visible
- * to somebody who was not connected -- which is a different promise from this
- * one, and the reason both exist.
+ * This is the shell's bound, not a game's. A game that wants a longer memory
+ * of what was said keeps it in its own state.
  */
 export const WORLD_NARRATION_KEPT = 200;
 
 export type { WorldActionOffer } from '../../world/contract.js';
 
 /**
- * ONE THING THAT HAPPENED, AS THE WORLD ADDRESSED IT (ShufflewickPub #331).
+ * One thing that happened, as the world addressed it: the scope the game
+ * named and the payload the game wrote.
  *
- * A world's narration IS its routed events, and this is one of them: the scope
- * the game named, and the payload the game wrote.
+ * The audience is not on the wire: a UI is never told which other seats an
+ * event was addressed to.
  *
- * THE AUDIENCE IS NOT ON THE WIRE. Which seats an event was addressed to is
- * the platform's own routing fact; a UI that received it would learn who else
- * is in the room from an event that was addressed to it. The platform has
- * already decided this frame's reader is in the audience, and nothing here
- * re-checks.
+ * A notice arrives here too. `ctx.world.notify(seat, ...)` reaches a connected
+ * seat at once as a narration on the reserved scope `"notice"`, addressed to
+ * that seat alone; the same notice also waits in the seat's notice box until
+ * the game takes it. No partition may be named `notice`.
  *
- * A NOTICE ARRIVES HERE TOO (ShufflewickPub #521). `ctx.world.notify(seat, ...)`
- * reaches a connected seat at once as a narration on the reserved scope
- * `"notice"`, addressed to that seat alone; the same notice also waits in the
- * seat's notice box until the game takes it. No partition may be named
- * `notice`, so the scope says which this is.
+ * `payload` is the game's own shape and stays `unknown`: written by the game's
+ * rules and read by the game's UI.
  *
- * `payload` IS THE GAME'S OWN SHAPE, and stays `unknown` the whole way here:
- * it is written by the game's rules and read by the game's UI, and every layer
- * between the two is deliberately incapable of interpreting it.
- *
- * NARRATION IS NOT STATE, which is why it has a message of its own rather than
- * a field on `world_state`. State is re-pushed whenever any part of it moves,
- * so a line carried on it would be re-delivered on every later push; and a
- * view answers "what is here", while an event answers "what just happened" --
- * a thing that leaves no trace in the tree for a view to report.
+ * Narration is not state: it is delivered once, on its own message, not
+ * re-sent with every `world_state` push.
  */
 export interface WorldNarration {
   readonly scope: string;
   readonly payload: unknown;
   /**
-   * THE SENTENCE, IF THE GAME WROTE ONE (BoardSmith #170).
-   *
-   * `payload` is the board's and stays uninterpretable by everything between
-   * the rules and the game's own UI. But the shared shell has a message log now,
-   * and a log that could only print JSON would be a debug console rather than
-   * chrome -- which is exactly what `WorldDevBoard` was.
-   *
-   * So the game writes the line it wants said, in the same shape a table's
-   * `game.messages` already has (`GameHistory` takes `string | {text, type}`).
-   * OPTIONAL, and absent means silence: an event with no `text` puts no line in
-   * the log. The shell renders nothing rather than inventing a sentence out of a
-   * scope name and a payload it is not allowed to read.
+   * The sentence to log, if the game wrote one, in the same shape a table's
+   * `game.messages` has. Optional: an event with no `text` puts no line in the log.
    */
   readonly text?: string;
-  /** The line's kind, verbatim to `GameHistory` -- what a table's message log
-   *  already carries. Presentation only; the shell never reads it as a rule. */
+  /**
+   * The line's kind, passed verbatim to `GameHistory` as a table's message log
+   * carries it. Presentation only; the shell never reads it as a rule.
+   */
   readonly type?: string;
 }
 
 /**
- * ONE SEAT'S IDENTITY, AS THE HOST KNOWS IT (BoardSmith #170).
+ * One seat's identity, as the host knows it.
  *
- * The shared shell draws a seat row per player, and a row needs a name. A
- * TABLE's names come from `PlayerGameState.players`, which the session composes from
- * the lobby. A world has no lobby: the wire carries a seat number and a presence
- * set, and who seat 7 IS belongs to whoever owns accounts -- ShufflewickPub, or
- * `boardsmith dev`'s seat switcher.
- *
- * So the host composes this and BoardSmith never derives it. A host that sends
- * nothing gets seat-numbered rows, which is honest: the shell knows the seat and
- * does not know the person. Inventing "Player 7" inside the library would be a
- * name that outranks the real one on the platform that has it.
+ * A world has no lobby, so the host composes names and BoardSmith never
+ * derives one. A host that sends nothing gets seat-numbered rows.
  */
 export interface WorldPlayer {
   readonly seat: number;
@@ -105,9 +72,8 @@ export interface WorldPlayer {
 /**
  * Where the player is with respect to the world, as the host reports it.
  *
- * The same four the host's own attachment uses, and deliberately not fewer: a
- * world that would not let you in and a world you were watching until the
- * socket dropped want different words on the screen.
+ * A world that refused you and a world you were watching until the socket
+ * dropped are distinct phases, so a UI can say different things.
  */
 export type WorldPhase = 'attaching' | 'watching' | 'lost' | 'refused';
 
@@ -118,30 +84,24 @@ interface WorldStateMessage {
   readonly phase: WorldPhase;
   /**
    * The world's projection for this player, as `viewsFor` answered it: a body
-   * every seat shown the same thing shares byte for byte, so a host encodes it
-   * once (#1207). `null` before the first one.
+   * every seat shown the same thing shares byte for byte. `null` before the first one.
    */
   readonly view: unknown;
   /**
    * This player's own ids for the placeholders in `view`, in order, exactly as
-   * `viewsFor` answered them beside it (#1326). The page puts them back with
+   * `viewsFor` answered them beside it. The page puts them back with
    * `seatView` before anything reads the view; `[]` when it holds none.
    */
   readonly placeholders: readonly number[];
   /** The seat this player holds, or `null` before the world has said. */
   readonly seat: number | null;
   /**
-   * WHICH COMMITTED STATE THIS PROJECTION IS OF (BoardSmith #244).
+   * Which committed state this projection is of.
    *
    * A number that moves whenever the host commits a change to the world, and
-   * never otherwise. Its only job is to let a page tell an offer that is about
-   * the world on its screen from one that is about a world that has since
-   * moved: `world_offers` carries the same number, and a page applies an offer
-   * set only when the two agree.
-   *
-   * It is a HOST'S counter and not a world's. Comparable within one host's run
-   * and meaningless across two, which is all the question needs -- a page that
-   * reconnects is sent a fresh state frame before it is sent any offer.
+   * never otherwise. `world_offers` carries the same number, and a page applies
+   * an offer set only when the two agree. It is the host's counter, comparable
+   * only within one host's run.
    */
   readonly revision: number;
   /** The host's or the world's own sentence about the current state. */
@@ -153,13 +113,10 @@ interface WorldStateMessage {
    * platform-composed, or `null` when the host has no live claim to make
    * (before its socket has said anything, and from the moment it closes).
    *
-   * The promise is exactly the platform's own (ShufflewickPub #144/#174), no
-   * more: per seat, so a second tab changes nothing; derived from the open
-   * sockets at each use and never stored, so a parked world reports an empty
-   * set rather than a stale one; and a seat that left is indistinguishable
-   * from one that dropped and is reconnecting. `null` is not `[]`: an empty
-   * array says "nobody is here" and a UI must not say that on a dead socket,
-   * where the truth is "this page no longer knows".
+   * Per seat, so a second tab changes nothing; derived from the open sockets
+   * and never stored, so a parked world reports an empty set; and a seat that
+   * left looks the same as one reconnecting. `null` is not `[]`: an empty
+   * array says "nobody is here", which a UI must not say on a dead socket.
    */
   readonly presence: readonly number[] | null;
   /**
@@ -171,35 +128,16 @@ interface WorldStateMessage {
 }
 
 /**
- * WHAT THIS SEAT MAY DO, AND WHICH WORLD IT MAY DO IT IN (BoardSmith #244).
+ * What this seat may do, and which committed state it may do it in.
  *
- * ITS OWN FRAME, AND AFTER THE STATE, because the two cost different things. A
- * committed projection is finished the moment the world commits; enumerating a
- * seat's offers walks every offerable action's declaration, hydrates whatever
- * those name, and evaluates every candidate of every selection. Carrying the
- * offers on `world_state` made the finished projection wait on that walk -- and
- * in a batch it made every LATER watcher wait on the earlier seats' walks too.
- * A world measured 5,351ms between "taken" and the state reaching the screen
- * with nothing wrong but the order.
+ * Sent as its own frame after the state, so the projection is not held up
+ * while offers are enumerated. `revision` names the state the offers were
+ * enumerated over, and a page shows a set only while that is the state on
+ * screen. A page keeps the newest set it was sent and shows it once its state
+ * arrives, since the two frames have no promised arrival order.
  *
- * `revision` IS WHAT KEEPS THAT SAFE. An offer set that arrived after the state
- * it belongs to would otherwise be indistinguishable from one that is about a
- * state the world has since left, and a page holding the second would be
- * holding a permission nobody re-checked. So every offer names the committed
- * state it was enumerated over, and a page SHOWS one only while that is the
- * state it is showing.
- *
- * SHOWING IS NOT THE SAME AS KEEPING (#250). A page holds the newest set it was
- * sent whether or not it can show it yet, and shows it the moment the state it
- * names is the state on screen -- because the two frames of one push have no
- * promised arrival order at the page, a page can join mid-stream, and a quiet
- * world never sends a second set. A set judged once on arrival and thrown away
- * left worlds whose whole action panel was empty for the life of the page.
- *
- * AN OFFER IS STILL NOT AUTHORIZATION, matching revision or not. It says what
- * was legal at that state, to draw a panel with. Whether a command may run is
- * decided when it is submitted, against the state it finds -- which is the
- * check that was there before this frame existed and is unchanged by it.
+ * An offer is not authorization: whether a command may run is decided when it
+ * is submitted, against the state it finds.
  */
 interface WorldOffersMessage {
   readonly source: typeof WORLD_HOST_SOURCE;
@@ -212,11 +150,9 @@ interface WorldOffersMessage {
 }
 
 /**
- * WHAT THE WORLD HAS JUST NARRATED to the seat this frame belongs to.
- *
- * ONE DELIVERY. Every message is news that has not been sent before, so a UI
- * appends rather than replaces -- `useWorldHost` does that appending, and its
- * `events` ref is the log a world UI renders.
+ * What the world has just narrated to this frame's seat. Every message is
+ * news not sent before, so a UI appends rather than replaces; `useWorldHost`
+ * does that in its `events` ref.
  */
 interface WorldEventsMessage {
   readonly source: typeof WORLD_HOST_SOURCE;
@@ -236,25 +172,19 @@ interface WorldResponseMessage {
    *  fail to parse an answer from a host that knows a code it does not. */
   readonly code?: string;
   /**
-   * TRUE WHEN THIS ANSWER CAME FROM AN ORDER'S RECEIPT rather than from running
-   * it (#195): the world had already committed this order, so the handler did
-   * not run again. A UI reports a recovered order differently from a fresh one
-   * -- "that had already gone through" is not "done".
+   * True when this answer came from the order's receipt rather than from running
+   * it: the world had already committed this order, so the handler did not run
+   * again.
    */
   readonly replayed?: boolean;
 }
 
 /**
- * ONE PICK, RE-ASKED WITH THE ARGUMENTS BOUND SO FAR (ShufflewickPub #378).
+ * One pick, re-asked with the arguments bound so far.
  *
- * A world's offer resolves only the first selection, with nothing bound, which
- * is the cost model and not an oversight. Every later selection may read an
- * earlier answer -- a crew whose size is the chosen ship's cargo hold -- so the
- * offer carries its shape only (#1345, #1355).
- *
- * So the panel asks for it when the player reaches it, with the answers so far,
- * exactly as a table's does. One round trip per pick, and only while somebody
- * is mid-action.
+ * A world's offer resolves only the first selection, with nothing bound; a
+ * later selection may read an earlier answer, so the offer carries its shape
+ * only and the panel asks for it when the player reaches it.
  */
 interface WorldPickResultMessage {
   readonly source: typeof WORLD_HOST_SOURCE;
@@ -269,16 +199,12 @@ interface WorldPickResultMessage {
 }
 
 /**
- * WHAT THE DRAFT IN FRONT OF THE PLAYER WOULD COST (#248).
+ * What the draft in front of the player would cost, including a number typed
+ * into the panel and never submitted.
  *
- * The pick road's twin, one step further on: a pick asks what ONE selection may
- * be, and this asks what the whole draft adds up to -- including a number typed
- * into the panel's field and never submitted, which is the one input no other
- * message on this wire carries.
- *
- * The lines are the GAME's, computed inside the bundle under the read-only
- * facilities an offer runs under, and they are ADVISORY: the order that follows
- * is validated against whatever the world holds when it arrives.
+ * The lines are the game's, computed under the read-only facilities an offer
+ * runs under, and advisory: the order that follows is validated against
+ * whatever the world holds when it arrives.
  */
 interface WorldQuoteResultMessage {
   readonly source: typeof WORLD_HOST_SOURCE;
@@ -294,7 +220,7 @@ interface WorldQuoteResultMessage {
 }
 
 /**
- * THE HOST'S SETTINGS FOR THIS PLAYER, sent once the frame loads (#1826), as
+ * The host's settings for this player, sent once the frame loads, as
  * the table's `init` carries them. Every field is optional.
  */
 interface WorldInitMessage {
@@ -308,7 +234,7 @@ interface WorldInitMessage {
   readonly actionPanel?: 'open' | 'closed';
 }
 
-/** The frame's safe areas in CSS pixels, sent on load and on every change (#1611, `src/ui/safe-area.ts`). */
+/** The frame's safe areas in CSS pixels, sent on load and on every change. */
 interface WorldSafeAreaMessage {
   readonly source: typeof WORLD_HOST_SOURCE;
   readonly type: 'safe_area';
@@ -319,13 +245,8 @@ interface WorldSafeAreaMessage {
 }
 
 /**
- * EVERYTHING THE HOST SENDS, and the only name the two halves share.
- *
- * The message shapes above are not exported individually on purpose: a reader
- * of this protocol only ever handles the union -- one listener, one switch --
- * and exported names nothing imports are things a future change can leave
- * behind. `WorldNarration` IS exported, because it is not a message: it is the
- * item a game's own UI declares a prop of.
+ * Everything the host sends. A reader handles this union with one listener
+ * and one switch; the individual message shapes are not exported.
  */
 export type WorldHostMessage =
   | WorldStateMessage
@@ -343,13 +264,12 @@ interface WorldCommandMessage {
   readonly type: 'world_command';
   readonly requestId: string;
   /**
-   * THE ORDER'S DURABLE IDENTITY (#195).
+   * The order's durable identity.
    *
-   * Minted by the page and written down BEFORE the command is sent, so a repeat
-   * after a lost reply or a reload carries the same one -- and the host answers
+   * Minted by the page and written down before the command is sent, so a repeat
+   * after a lost reply or a reload carries the same one, and the host answers
    * it from the order's receipt instead of running it a second time.
-   * `requestId` beside it is not a substitute: it correlates one answer to one
-   * promise inside one page load, and is gone the moment the page is.
+   * `requestId` is not a substitute: it lives only for one page load.
    */
   readonly order: WorldOrder;
   /** The action's name, from the offer this seat was given. */
@@ -360,7 +280,7 @@ interface WorldCommandMessage {
   readonly args: Readonly<Record<string, unknown>>;
 }
 
-/** One pick's re-ask, with everything bound so far (#378). */
+/** One pick's re-ask, with everything bound so far. */
 interface WorldPickMessage {
   readonly source: typeof WORLD_UI_SOURCE;
   readonly type: 'world_pick';
@@ -373,7 +293,7 @@ interface WorldPickMessage {
   readonly args: Readonly<Record<string, unknown>>;
 }
 
-/** The whole draft, priced by the game before it is submitted (#248). */
+/** The whole draft, priced by the game before it is submitted. */
 interface WorldQuoteMessage {
   readonly source: typeof WORLD_UI_SOURCE;
   readonly type: 'world_quote';
@@ -381,12 +301,11 @@ interface WorldQuoteMessage {
   /** The action being drafted, from the offer this seat was given. */
   readonly action: string;
   /**
-   * EVERY SELECTION AS THE PLAYER HAS IT SO FAR, by selection name.
+   * Every selection as the player has drafted it so far, by selection name.
    *
-   * Not "bound": DRAFTED. A number the player has typed and not submitted is in
-   * here, because the whole point is to price it before they do, and a selection
-   * they have not reached is absent -- which is exactly how an omitted optional
-   * quantity reaches the game's own default rather than reaching it as a zero.
+   * A number typed and not submitted is included. A selection not yet reached
+   * is absent, so an omitted optional quantity gets the game's own default
+   * rather than zero.
    */
   readonly args: Readonly<Record<string, unknown>>;
 }
@@ -404,11 +323,8 @@ export type WorldUiMessage =
   | WorldQuoteMessage;
 
 /**
- * What re-asking one pick answers (#378).
- *
- * A refusal RESOLVES, for the reason `WorldActionOutcome` does: a world refuses
- * legitimately, and a panel that had to catch one would treat "that ship left"
- * as an exception.
+ * What re-asking one pick answers. A refusal resolves rather than rejects:
+ * a world refuses legitimately and a panel should not treat it as an exception.
  */
 export interface WorldPickOutcome {
   readonly ok: boolean;
@@ -418,11 +334,8 @@ export interface WorldPickOutcome {
 }
 
 /**
- * What quoting a draft answers (#248).
- *
- * A refusal RESOLVES, exactly as a pick's does. `quote: null` is not a refusal:
- * it is the game saying there is nothing to price about this draft yet, which is
- * the ordinary state of an action a player has only just opened.
+ * What quoting a draft answers. A refusal resolves, as a pick's does.
+ * `quote: null` is not a refusal: the game has nothing to price about this draft yet.
  */
 export interface WorldQuoteOutcome {
   readonly ok: boolean;
@@ -431,14 +344,17 @@ export interface WorldQuoteOutcome {
   readonly code?: string;
 }
 
-/** What acting on a world answers. A refusal RESOLVES: a world refuses commands
- *  constantly and legitimately, and a caller that had to catch one would treat
- *  "your holding is bare" as an exception. */
+/**
+ * What acting on a world answers. A refusal resolves rather than rejects:
+ * a world refuses commands constantly and legitimately.
+ */
 export interface WorldActionOutcome {
   readonly ok: boolean;
   readonly message?: string;
   readonly code?: string;
-  /** True when the world answered from this order's receipt rather than by
-   *  running it again (#195). */
+  /**
+   * True when the world answered from this order's receipt rather than by
+   * running it again.
+   */
   readonly replayed?: boolean;
 }

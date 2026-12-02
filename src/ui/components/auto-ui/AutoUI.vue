@@ -10,7 +10,7 @@ defineProps<{
   gameView: GameViewElement | null | undefined;
   /** Current player's seat */
   playerSeat: number;
-  /** Per-UI presentation overlay — keyed by element class/name/attribute → visuals (D-04). */
+  /** Per-UI presentation overlay, keyed by element class, name or attribute, to visuals. */
   presentation?: PresentationOverlay;
 }>();
 

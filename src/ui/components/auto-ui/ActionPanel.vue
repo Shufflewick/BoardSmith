@@ -74,14 +74,7 @@ function clockText(ms: number): string {
 
 /** A pick/choice the player must make */
 export type Pick = EnrichedPickMetadata;
-/**
- * A seat the panel names in "waiting for ..." during a simultaneous step.
- *
- * Exported because `PlayShell` forwards this prop straight through and must
- * declare the SAME shape. It once declared `string[]`, which type-checked
- * nowhere and would have rendered a row of blanks had anything ever passed
- * bare names (#179).
- */
+/** A seat the panel names in "waiting for ..." during a simultaneous step. */
 export interface AwaitingPlayer { seat: number; name: string; color?: string }
 
 const ACTIONS_PENDING_TEXT = 'Working out what you can do here\u2026';
@@ -91,18 +84,16 @@ const props = defineProps<{
   actionMetadata?: Record<string, EnrichedActionMetadata>;
   isMyTurn: boolean;
   /**
-   * The viewer's OWN `completed` flag for the current simultaneous step
-   * (from `flowState.awaitingPlayers[playerSeat].completed`; `false`/
-   * `undefined` outside a simultaneous step). D27 (T-160-27): a seat that
-   * already committed this step must never be able to re-submit — gated
-   * in the shared action mutators in addition to `isMyTurn`, since `isMyTurn` alone
-   * is not a contractual guarantee against a stale/optimistic prop value.
+   * The viewer's own `completed` flag for the current simultaneous step
+   * (`flowState.awaitingPlayers[playerSeat].completed`; false or undefined outside one).
+   * Once true, the panel refuses to submit again, even if `isMyTurn` is stale.
    */
   completed?: boolean;
   canUndo?: boolean;
-  /** Game messages to display while waiting. The same shape the log renders:
-   *  a line is a bare string or a `{ text }` record, and `latestMessage` below
-   *  has always handled both -- only this declaration disagreed (#179). */
+  /**
+   * Game messages to display while waiting: each a bare string or a `{ text }` record, as the log
+   * renders them.
+   */
   messages?: HistoryMessage[];
   /** Name of the player whose turn it is */
   currentPlayerName?: string;
@@ -110,34 +101,31 @@ const props = defineProps<{
   currentPlayerColor?: string;
   /** Players currently awaiting action during simultaneous steps */
   awaitingPlayers?: AwaitingPlayer[];
-  /** Global action-help visibility — driven by localStorage toggle in GameShell (Plan 03) */
+  /** Whether the panel shows each action's help text (the player's "Show action help" preference). */
   isActionHelpVisible?: boolean;
   /** Per-action disabled reasons from PlayerGameState.disabledActions */
   disabledActions?: Record<string, string>;
   /**
-   * THE OFFERED SET HAS NOT ARRIVED YET (#282).
+   * Whether the offered set has not arrived yet.
    *
-   * A table never sets this: its available actions ride the same frame as the
-   * state they are about, so an empty list there IS "you may do nothing". A
-   * RESIDENT WORLD publishes the projection first and the verbs enumerated
-   * over it second (#244), and the second frame can be seconds behind the
-   * first -- so between them an empty list means "not told yet", which is a
-   * different sentence and the only honest one.
+   * A table never sets this: its actions arrive with the state they are about, so an
+   * empty list there means "you may do nothing". A resident world sends its verbs on a
+   * later frame than the projection, so between the two an empty list means "not told yet".
    *
    * Absent and `false` both mean the list on screen is the whole answer.
    */
   actionsPending?: boolean;
   /**
    * True while the shell's BoardErrorBoundary shows its message in place of the
-   * board (#1153): there is no board to choose on, so the panel hands no pick to it.
+   * board: there is no board to choose on, so the panel hands no pick to it.
    * Optional because games mount the panel in their own tests; both shells always pass it.
    */
   boardFailed?: boolean;
   /**
-   * Writes the countdown line from the time left on the host's clock (#1437).
-   * Absent, the panel writes "Time left: M:SS", or "H:MM:SS" from an hour up. At zero the panel always says
-   * it is waiting for the server, because the host closes the step, and while the turn opens on watch time
-   * (#1831) it writes how long the watching lasts and the time to act after it.
+   * Writes the countdown line from the time left on the host's clock. Absent, the panel writes
+   * "Time left: M:SS", or "H:MM:SS" from an hour up. At zero the panel always says it is waiting
+   * for the server, because the host closes the step, and while the turn opens on watch time it
+   * writes how long the watching lasts and the time to act after it.
    */
   formatTurnDeadline?: (remainingMs: number) => string;
 }>();
