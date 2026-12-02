@@ -1,49 +1,7 @@
 import type { Rule } from 'eslint';
 
-/**
- * Disallows a per-item dispatch written as a chain of `if (...) { ...; continue; }`
- * with nothing after it.
- *
- * Rationale (issue #161): an item whose type matches no branch reaches the end
- * of the loop body having produced NOTHING -- no outcome, no refusal, no
- * record. In a game that reads as "the card was played and simply had no
- * effect", and no test fails, because nothing asserts that every item produces
- * an outcome. It is the same class of defect as a refusal that names no error:
- * a code path whose failure mode is silence.
- *
- * The fix is a `switch` over the discriminant returning an outcome, which
- * TypeScript can then prove exhaustive, or an `else` that records one.
- *
- * SYNTACTIC-ONLY HEURISTIC (no type information: SANDBOX_LINT_CONFIG in
- * cli/lib/sandbox-scan.ts parses without a TypeScript project), like the
- * other rules in this plugin. A loop is flagged when ALL of:
- *
- *   (a) Its body is a block whose LAST statement is an `if` with no `else`
- *       whose consequent ends in `continue` -- so an item matching no branch
- *       falls off the end of the body having run nothing.
- *   (b) The trailing run of such `if` statements is at least
- *       MIN_DISPATCH_BRANCHES long. One trailing `if (...) continue` is a
- *       filter (`if (card.spent) continue`), not a dispatch; two or more in a
- *       row, with no unconditional work after them, is a dispatch chain.
- *
- * ACCEPTED BOUNDS (documented, not bugs):
- *   - False negatives: a dispatch chain that ends with an unconditional
- *     statement which is itself a no-op, or one written over `return` inside
- *     a per-item callback rather than `continue` inside a loop, is not
- *     flagged. Both need intent or type information a syntactic rule lacks.
- *   - False positives: a chain of two or more genuine filters at the END of a
- *     loop body, with no work after them, is flagged. That shape is already
- *     redundant (the trailing `continue`s do nothing), so rewriting it is an
- *     improvement rather than a workaround.
- *
- * Not auto-fixable: what an unmatched item should DO is the decision the
- * missing branch was supposed to make.
- */
+// Syntactic only: SANDBOX_LINT_CONFIG parses without a TypeScript project, so this rule has no type information (#161).
 
-/**
- * How many trailing `if (...) { ...; continue; }` statements make a chain a
- * dispatch rather than a filter. One is `if (card.spent) continue`.
- */
 const MIN_DISPATCH_BRANCHES = 2;
 
 interface AstNode {
@@ -51,7 +9,6 @@ interface AstNode {
   [key: string]: unknown;
 }
 
-/** Does this statement definitely end the current loop iteration via `continue`? */
 function endsInContinue(statement: AstNode | undefined | null): boolean {
   if (!statement) return false;
   if (statement.type === 'ContinueStatement') return true;
@@ -62,10 +19,6 @@ function endsInContinue(statement: AstNode | undefined | null): boolean {
   return false;
 }
 
-/**
- * An `if` with no `else` whose consequent ends the iteration -- one link of a
- * dispatch chain.
- */
 function isDispatchBranch(statement: AstNode | undefined): boolean {
   if (!statement || statement.type !== 'IfStatement') return false;
   if (statement.alternate) return false;

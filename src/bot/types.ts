@@ -103,64 +103,22 @@ export interface BotMoveStats {
   value: number;
 }
 
-/**
- * Internal node in the MCTS search tree
- *
- * Path-based: a node stores the move that reached it, not a snapshot. Each
- * iteration replays the path from the root on a game restored from the root
- * snapshot.
- */
+// Path-based: a node stores the move that reached it, not a snapshot, and each iteration replays the path from the root snapshot.
 export interface MCTSNode {
-  /** Flow state at this node (small, kept as snapshot) */
   flowState: FlowState;
-  /** Parent node (null for root) */
   parent: MCTSNode | null;
-  /** Move that led to this node from parent */
   parentMove: BotMove | null;
-  /** Child nodes that have been explored */
   children: MCTSNode[];
-  /** All legal moves at this position (cached, enumerated once per node) */
   allMoves: BotMove[];
-  /** Moves that haven't been tried yet (subset of allMoves) */
   untriedMoves: BotMove[];
-  /**
-   * Keys of moves the engine refused when the search made them here (#421).
-   * They are never tried at this node again: a refused move is not a move, and
-   * under determinization the untried list is rebuilt every visit.
-   */
+  // Never retried here: under determinization the untried list is rebuilt every visit, so it would otherwise come back (#421).
   refusedMoveKeys: Set<string>;
-  /** Number of times this node has been visited */
   visits: number;
-  /** Cumulative value (wins) from this node */
   value: number;
-  /**
-   * The seat that moves at this node: the seat its moves are listed for and
-   * made as (#522). The bot's own seat at the root; below it, the first due
-   * seat with a move to make.
-   */
   currentPlayer: number;
-  /**
-   * The seats certain to win from this node when its result is solved, or
-   * null while it is open (#720, #1679). Empty for a solved finish nobody wins.
-   * Solved for the bot's seat is a proven win; solved without it, a proven loss.
-   */
   solvedWinners: readonly number[] | null;
-  /**
-   * True when `allMoves` is, or under a world sampler has taken in, a random
-   * sample of the seat's moves (#1680), so every listed move tried and solved
-   * still leaves moves it never listed.
-   */
   sampled: boolean;
-  /**
-   * How many times this node's move was LEGAL at a selection step (#73).
-   *
-   * Only meaningful under determinization, where a move's legality depends on
-   * the world sampled for this iteration. Information-set MCTS explores against
-   * the number of times a move was on offer, not the number of times its parent
-   * was visited — otherwise a move that only a rare world makes legal looks
-   * under-explored forever. Without a sampler it stays 0 and the classic
-   * parent-visits UCT term is used unchanged.
-   */
+  // Explore against how often the move was on offer, not parent visits, or a move only a rare world allows looks under-explored forever (#73).
   availability: number;
 }
 
@@ -349,7 +307,7 @@ export interface BotStrategy {
  */
 export const DEFAULT_CONFIG: BotConfig = {
   iterations: 300,
-  playoutDepth: 3, // Simulate 3 random moves ahead before evaluating
+  playoutDepth: 3,
   async: true,
   timeout: 2000,
 };

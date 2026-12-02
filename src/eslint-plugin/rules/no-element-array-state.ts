@@ -95,7 +95,6 @@ const rule: Rule.RuleModule = {
           const propDef = member as Record<string, unknown>;
           if (propDef.type !== 'PropertyDefinition') continue;
 
-          // (b) GameElement[]-typed field.
           const { name: typeName, isArray } = annotatedTypeName((propDef as { typeAnnotation?: unknown }).typeAnnotation);
           if (isArray && typeName && elementTypeNames.has(typeName)) {
             context.report({
@@ -106,8 +105,6 @@ const rule: Rule.RuleModule = {
             continue;
           }
 
-          // (c) PropertyDefinition initializer is a persisted collection call,
-          // e.g. `captured = game.all(Piece);` as a class field initializer.
           const value = propDef.value as Record<string, unknown> | null | undefined;
           if (isCollectionCall(value)) {
             const callee = value!.callee as { property?: { name?: string } };

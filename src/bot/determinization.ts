@@ -1,25 +1,4 @@
-/**
- * Determinization — sampling a concrete world out of a seat's information set
- * so an MCTS bot can SEARCH hidden state instead of skipping it (#73).
- *
- * The engine already tells a search sandbox precisely what it was not told:
- * a redacted attribute restores as an accessor that throws
- * `RedactedAttributeError` on read, and `element.isAttributeRedacted(key)`
- * asks without reading (#19). That is the whole substrate this needs. A
- * sampler's job is to turn "not told" into "supposed", once per playout, and
- * the search aggregates over the suppositions.
- *
- * The one rule is what makes this honest rather than a licensed version of the
- * defect #19 fixed:
- *
- *   A sampler may write ONLY attributes the sandbox was never told.
- *   Anything the seat legitimately knows must survive the sample unchanged.
- *
- * That rule is checkable without knowing anything about the game, and it is
- * checked here on every sample. A sampler that breaks it is not producing a
- * hypothesis; it is producing a world that contradicts what the seat can see,
- * and scoring moves in it is worse than not searching them at all.
- */
+// A sampler may write only attributes the sandbox was never told; anything the seat knows must survive the sample, checked on every sample (#73).
 
 import type { Game } from '../engine/index.js';
 import type { GameElement } from '../engine/index.js';
@@ -46,20 +25,16 @@ export class DeterminizationError extends Error {
   }
 }
 
-/** Every attribute, and the container, of one element the sandbox claims to know. */
 interface KnownElement {
   element: GameElement;
   className: string;
   attributes: Map<string, string>;
   parent: GameElement | undefined;
-  /** Its place among its parent's children. */
   index: number;
 }
 
-/** Every element the sandbox currently claims to know, by id. */
 type KnownWorld = Map<number, KnownElement>;
 
-/** `HandCard#12 "card-11"`: how a refusal names an element. */
 function nameOf(element: GameElement | undefined): string {
   if (!element) return 'no container';
   const known = knownName(element);
@@ -67,16 +42,9 @@ function nameOf(element: GameElement | undefined): string {
   return `${element.constructor.name}#${element._t.id}${name}`;
 }
 
-/** Nesting depth past which a fingerprint stops descending. */
 const MAX_FINGERPRINT_DEPTH = 12;
 
-/**
- * A stable, cycle-safe string for one attribute value, written the way a game
- * author writes it (`"red"`, `3`, `{back: "red"}`), so refusals can quote it.
- *
- * Elements collapse to their id: two samples that leave an attribute pointing
- * at the same element agree, whatever that element's own attributes did.
- */
+// Elements collapse to their id, so two samples that point an attribute at the same element agree whatever that element's own attributes did.
 function fingerprintValue(value: unknown, depth = 0): string {
   if (value === null) return 'null';
   if (value === undefined) return 'undefined';
@@ -99,19 +67,11 @@ function fingerprintValue(value: unknown, depth = 0): string {
   return `{${entries.join(', ')}}`;
 }
 
-/** An object key as an author writes it: bare when it can be, quoted otherwise. */
 function keyOf(key: string): string {
   return /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
 }
 
-/**
- * Record what this copy of the game knows, element by element.
- *
- * A redacted attribute is an own NON-ENUMERABLE accessor, so `Object.keys`
- * skips it and it never enters the record — which is exactly right: the whole
- * point is that it is not known, and writing it is the sampler's job. Reading
- * it here would throw, and would also be the cheating this guards against.
- */
+// A redacted attribute is a non-enumerable accessor, so Object.keys skips it; reading it would throw and would be the cheating this guards against.
 function recordKnownWorld(game: Game): KnownWorld {
   const world: KnownWorld = new Map();
 
@@ -137,18 +97,12 @@ function recordKnownWorld(game: Game): KnownWorld {
   return world;
 }
 
-/** One container's face-down placeholders of one look: class plus every attribute the seat holds. */
 interface PlaceholderGroup {
   parent: GameElement | undefined;
   look: string;
   count: number;
 }
 
-/**
- * What the seat can see of each anonymous placeholder: its class and every
- * attribute it was told, such as its card back. Taken before sampling, so the
- * values a sampler fills in do not change a placeholder's look.
- */
 function placeholderLooks(world: KnownWorld): Map<number, string> {
   const looks = new Map<number, string>();
   for (const [id, entry] of world) {
@@ -162,13 +116,6 @@ function placeholderLooks(world: KnownWorld): Map<number, string> {
   return looks;
 }
 
-/**
- * How many anonymous placeholders of each look each container holds.
- *
- * A hidden zone's children reach a seat with fresh negative ids precisely so
- * the seat cannot tell them apart, so which placeholder sits where is not
- * known; how many of each look each container holds is.
- */
 function placeholderCounts(world: KnownWorld, looks: Map<number, string>): Map<string, PlaceholderGroup> {
   const counts = new Map<string, PlaceholderGroup>();
   for (const [id, look] of looks) {
@@ -181,7 +128,6 @@ function placeholderCounts(world: KnownWorld, looks: Map<number, string>): Map<s
   return counts;
 }
 
-/** A container whose count of face-down placeholders of one look the sample changed, or `null`. */
 function placeholderCountChange(before: KnownWorld, after: KnownWorld): string | null {
   const looks = placeholderLooks(before);
   const afterCounts = placeholderCounts(after, looks);
@@ -200,7 +146,6 @@ function placeholderCountChange(before: KnownWorld, after: KnownWorld): string |
   return null;
 }
 
-/** The first attribute of one element the sample deleted or changed, or `null`. */
 function attributeChange(id: number, prior: KnownElement, now: KnownElement): string | null {
   for (const [key, value] of prior.attributes) {
     if (!now.attributes.has(key)) {
@@ -221,7 +166,6 @@ function attributeChange(id: number, prior: KnownElement, now: KnownElement): st
   return null;
 }
 
-/** The first element the sample created where the seat would see it, or `null`. */
 function visibleNewElement(before: KnownWorld, after: KnownWorld, seat: number): string | null {
   for (const [id, now] of after) {
     if (before.has(id)) continue;
@@ -237,24 +181,11 @@ function visibleNewElement(before: KnownWorld, after: KnownWorld, seat: number):
   return null;
 }
 
-/** Whether the seat was sent `element` face down, as a placeholder. */
 function isSentFaceDown(element: GameElement): boolean {
   return readDynamicAttribute(element, HIDDEN_PLACEHOLDER_ATTRIBUTE) === true;
 }
 
-/**
- * Make a game rebuilt from a seat's view read it as that seat was shown it
- * (#1291). Two spellings of the view mean something else to a live game:
- * - A grant with no visibility setting of its own (`addVisibleTo`, #758) is
- *   sent as `{ mode: 'all', explicit: false }`, which a live game resolves from
- *   the zone above, hidden ones included. It is given back the grant the
- *   engine writes, for this seat (#1270).
- * - An owner rule granted below a hidden container (#961) is sent with no
- *   owner, and its count, as the seat cannot see into it. A live game takes the
- *   owner of the zone it was lifted into instead, so it is sent count-only
- *   (#1280): a count is all the seat was given.
- * Running it again changes nothing.
- */
+// A settingless grant and an owner rule lifted below a hidden zone read differently in a live game, so both become what the seat saw (#1291).
 export function adoptSeatView(game: Game, seat: number): void {
   const visit = (element: GameElement): void => {
     adoptGrant(element, seat);
@@ -264,7 +195,6 @@ export function adoptSeatView(game: Game, seat: number): void {
   visit(game as unknown as GameElement);
 }
 
-/** A grant with no setting of its own, sent as `all`, back as the grant the engine writes. */
 function adoptGrant(element: GameElement, seat: number): void {
   const own = element._visibility;
   if (own && !own.explicit && own.mode === 'all' && !own.addPlayers?.length) {
@@ -272,7 +202,6 @@ function adoptGrant(element: GameElement, seat: number): void {
   }
 }
 
-/** An owner rule the seat was sent a count of, as count-only, so no owner above it opens it. */
 function adoptLiftedOwnerRule(zone: GameElement, seat: number): void {
   if (zone._viewChildCount === undefined || isSentFaceDown(zone) || !hasZoneVisibility(zone) || !isZoneVisibilityRestorer(zone)) return;
   const rule = zone.getZoneVisibility();
@@ -281,14 +210,6 @@ function adoptLiftedOwnerRule(zone: GameElement, seat: number): void {
   }
 }
 
-/**
- * Whether the seat's view proves it was sent `container` with every child
- * (#1291). Below a zone that hides its contents, a container with no zone rule
- * of its own may be a grant lifted from inside a hidden element (#961), sent
- * with only its own grants. The view proves it was not when the container
- * holds a face-down placeholder, which a cut container never does, or sits
- * among its zone's counted children, which the lifted ones trail (#1208).
- */
 function sentWhole(container: GameElement, seat: number, sent: SentView): boolean {
   if (hasZoneVisibility(container) && container.getZoneVisibility()) return true;
   const known = sent.world.get(container._t.id);
@@ -299,7 +220,6 @@ function sentWhole(container: GameElement, seat: number, sent: SentView): boolea
   return parent._viewChildCount !== undefined && known.index < parent._viewChildCount;
 }
 
-/** The world as the seat was sent it, before sampling, and the containers sent a face-down child. */
 interface SentView {
   world: KnownWorld;
   holdsFaceDown: ReadonlySet<GameElement | undefined>;
@@ -311,12 +231,6 @@ function sentView(world: KnownWorld): SentView {
   return { world, holdsFaceDown };
 }
 
-/**
- * Whether the seat's view says how many children this container holds (#1206).
- * For one the seat cannot see, `redactTreeForSeat` sends a count-only
- * element's count, kept as `_viewChildCount`. For one it can see, the view
- * must prove it sent every child, as it was before sampling.
- */
 function countVisibleTo(container: GameElement, seat: number, sent: SentView): boolean {
   if (!container.isVisibleTo(seat)) return container._viewChildCount !== undefined;
   if (!sentWhole(container, seat, sent)) return false;
@@ -324,24 +238,16 @@ function countVisibleTo(container: GameElement, seat: number, sent: SentView): b
   return zone?.mode !== 'hidden' || canPlayerSee(zone, seat, container.getEffectiveOwner()?.seat);
 }
 
-/** How many children each element of a world holds. */
 function childCounts(world: KnownWorld): Map<GameElement | undefined, number> {
   const counts = new Map<GameElement | undefined, number>();
   for (const { parent } of world.values()) counts.set(parent, (counts.get(parent) ?? 0) + 1);
   return counts;
 }
 
-/**
- * How many children the seat knows `element` holds. A count-only element
- * arrives empty, with its count: a sampler may leave it so or fill it to that
- * count. A zone sent with children holds as many as were sent, its lifted
- * grants included (#1271).
- */
 function knownCount(element: GameElement, sent: number): number {
   return sent === 0 ? element._viewChildCount ?? 0 : sent;
 }
 
-/** The first container the seat can count whose number of children the sample changed, or `null`. */
 function childCountChange(before: KnownWorld, after: KnownWorld, seat: number): string | null {
   const sent = sentView(before);
   const priorCounts = childCounts(before);
@@ -360,7 +266,6 @@ function childCountChange(before: KnownWorld, after: KnownWorld, seat: number): 
   return null;
 }
 
-/** The first way `after` contradicts `before`, or `null` if it does not. */
 function findContradiction(before: KnownWorld, after: KnownWorld, seat: number): string | null {
   const countChange = placeholderCountChange(before, after);
   if (countChange) return countChange;
@@ -387,21 +292,7 @@ function findContradiction(before: KnownWorld, after: KnownWorld, seat: number):
   return visibleNewElement(before, after, seat) ?? childCountChange(before, after, seat);
 }
 
-/**
- * Sample one world into `sandbox` and prove it is still a world this seat
- * could be in.
- *
- * `sandbox` MUST be the seat's redacted clone, never the authoritative game:
- * that is what makes it impossible for a sampler to read the truth it is
- * supposed to be guessing. `MCTSBot` is the only caller and builds it from
- * `createSeatSnapshot`.
- *
- * @param sandbox - The seat's redacted search sandbox, restored as a live game
- * @param seat - 1-indexed seat the search belongs to
- * @param sampler - The game's declared `BotStrategy.determinize`
- * @param rng - Seeded [0, 1) source, so a seeded search stays reproducible
- * @throws {DeterminizationError} if the sampler throws, or contradicts the view
- */
+// sandbox must be the seat's redacted clone, never the authoritative game, so a sampler cannot read the truth it is supposed to guess.
 export function applyDeterminization(
   sandbox: Game,
   seat: number,

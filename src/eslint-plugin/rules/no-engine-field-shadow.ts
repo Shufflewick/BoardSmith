@@ -2,37 +2,10 @@ import type { Rule } from 'eslint';
 import { describeEngineFieldShadow, isEngineOwnedGameField } from '../../engine/element/engine-owned-fields.js';
 import { collectSubclassNames, staticName, superClassName } from './element-types.js';
 
-/**
- * Disallows a Game subclass from using the name of a field the engine owns on
- * every Game (#346): `pile`, `random`, `phase`, `settings`, `messages`,
- * and the rest of `ENGINE_OWNED_GAME_FIELDS`.
- *
- * A zone called `pile` type-checks (it narrows `Game.pile`) and works in a
- * fresh game, but the engine never serializes `pile` and rebuilds it on every
- * restore, so after the first session op, undo or bot search the game reads a
- * discarded copy while the live tree holds the real one. The same happens,
- * one way or another, to every name in the table.
- *
- * Reported, inside a class that extends `Game` (also when imported from
- * boardsmith under another name, or a same-file subclass of it, transitively):
- *   - a class member of that name: a field (including `declare`), a method, or
- *     an accessor;
- *   - an assignment `this.<name> = ...` whose `this` is the game, including
- *     inside arrow functions in the class.
- *
- * Reading and mutating engine fields (`this.settings.variant = ...`,
- * `this.pile.all()`) is the engine's API and is not reported.
- *
- * SYNTACTIC, like the other rules here (SANDBOX_LINT_CONFIG parses without
- * type information): a
- * class whose Game ancestry passes through an import from another file is not
- * recognised. `constructGame` refuses the same mistake at runtime for the
- * fields whose value it can check, which covers that case for those.
- */
+// The engine rebuilds these fields on every restore, so a subclass that claims one reads a discarded copy after the first undo or bot search (#346).
 
 type AstNode = Record<string, unknown> & { type: string; parent?: AstNode };
 
-/** The name a class is known by: its own id, or the variable it is assigned to. */
 function className(classNode: AstNode): string {
   const id = classNode.id as { name?: string } | null | undefined;
   if (id?.name) return id.name;
@@ -51,14 +24,12 @@ const MEMBER_TYPES: ReadonlySet<string> = new Set([
   'TSAbstractMethodDefinition',
 ]);
 
-/** The engine field an instance member of a class claims, if it claims one. */
 function claimedMemberField(member: AstNode): string | undefined {
   if (!MEMBER_TYPES.has(member.type) || member.static || member.kind === 'constructor') return undefined;
   const name = staticName(member.key, member.computed);
   return name !== undefined && isEngineOwnedGameField(name) ? name : undefined;
 }
 
-/** The engine field an assignment `this.<name> = ...` writes, if it writes one. */
 function assignedThisField(assignment: AstNode): string | undefined {
   const target = assignment.left as AstNode;
   if (target.type !== 'MemberExpression' || (target.object as AstNode).type !== 'ThisExpression') return undefined;
@@ -66,11 +37,6 @@ function assignedThisField(assignment: AstNode): string | undefined {
   return name !== undefined && isEngineOwnedGameField(name) ? name : undefined;
 }
 
-/**
- * The class whose instance `this` is at `node`: the nearest enclosing class,
- * unless a non-arrow function that is not one of that class's own members
- * rebinds `this` first.
- */
 function enclosingThisClass(node: AstNode): AstNode | undefined {
   for (let current = node.parent; current; current = current.parent) {
     if (current.type === 'ClassBody') return current.parent;

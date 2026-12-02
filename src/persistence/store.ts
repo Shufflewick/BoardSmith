@@ -1,65 +1,4 @@
-/**
- * A cross-session persistence STORE, as a pure in-memory object.
- *
- * ## What it is for
- *
- * `boardsmith dev` had no store, so a game that declares `persistence: true`
- * could not be exercised at all until it was published: no entries arrived at
- * start and nothing was committed at game over. This is the store that closes
- * that, and it is deliberately the SAME shape ShufflewickPub's Convex store
- * presents to a session, so the dev host's read and commit paths are the
- * production ones.
- *
- * ## What it is NOT
- *
- * It is not a reimplementation of `convex/gamePersistence.ts`. The platform's
- * store owns the per-game and per-campaign growth quotas, scoping across
- * campaigns, staging that settles inside the same transaction as the play row,
- * and a sweeper. None of that is emulated and none of it is claimed: those are
- * properties of a DEPLOYMENT, and a local copy of them would be exactly the
- * second implementation this whole directory exists to avoid.
- *
- * What IS emulated is the part a game author can get wrong on their own
- * machine, and only learns about after publishing:
- *
- *   - the SEAL. `player:<token>/<key>` is one player's row. A session is
- *     handed, and may write, sealed rows only for the players it acts for.
- *   - the WIRE CEILING, the per-commit entry cap, the key rules and every
- *     shape rule, which are not this file's at all: `commit()` calls
- *     `readPersistCommit` from `persistence.ts`, the one the platform's Durable
- *     Object calls.
- *
- * ## THE SEAL HAS NO BYPASS, AND THAT IS A DECISION (ShufflewickPub #47)
- *
- * It had one until #47. A round-era `resolution` session was SEATLESS -- its
- * single seat was host-held and no human sat in it -- so "may write only what
- * you are seated by" would have refused it every sealed row it existed to
- * rewrite. It was therefore trusted with all of them, on read and on write.
- *
- * When the round architecture was deleted, the obvious move was to hand that
- * privilege to `world`, on the reading that a resident world owns the whole
- * world and so writes everybody's state. It is NOT handed over, for three
- * reasons, and the platform side is written the same way:
- *
- *   1. The bypass was a consequence of SEATLESSNESS, not of authority. A
- *      resident world is never seatless at a write: a player attaches, is
- *      seated, and the world applies THAT player's command and answers with
- *      THAT player's view. There is no moment when the writer does not know
- *      whose row it is touching, so there is nothing for a bypass to rescue.
- *   2. A world's SHARED state does not live here at all. It is the world
- *      object's own partitions, held beside the object that owns them. What
- *      reaches a store is per-player and sealed by construction -- which is
- *      precisely so that deleting an account can reach it.
- *   3. Convex is the authoritative gate for every campaign-scope write, and it
- *      chooses its allowance by SCOPE, never by kind. A bypass here would only
- *      teach a game author that a commit is legal which production refuses --
- *      the exact "it worked locally" this store exists to prevent.
- *
- * ## Time is injected
- *
- * `writtenAt` comes from a `now()` the caller supplies, so a test can order two
- * commits without sleeping and a replay can be deterministic.
- */
+// The seal has no bypass on purpose: a bypass would let a commit pass locally that the platform refuses (ShufflewickPub #47).
 
 import {
   PLAYER_KEY_PREFIX,
@@ -106,9 +45,6 @@ export interface CommitRequest {
   now: () => number;
 }
 
-/** The tokens a session acts for: every seated player with an account behind
- *  the seat. A seat with `playerId: null` (a bot, a guest) owns no sealed row,
- *  which is why it contributes no token rather than an empty one. */
 function actingTokens(players: PersistPlayer[]): Set<string> {
   return new Set(
     players.map((p) => p.playerId).filter((id): id is string => id !== null && id !== ''),
@@ -183,7 +119,6 @@ export class PersistenceStore {
     return { ok: true, written: parsed.entries.length };
   }
 
-  /** Why this entry may not be committed by this session, or `null`. */
   private refusalFor(entry: PersistCommitEntry, tokens: Set<string>): string | null {
     const owner = sealedKeyOwner(entry.key);
     if (owner === null) return null;

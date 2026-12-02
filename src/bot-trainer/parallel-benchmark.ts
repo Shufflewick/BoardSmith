@@ -1,7 +1,3 @@
-/**
- * Parallel benchmark coordinator.
- * Uses worker threads to evaluate multiple objective sets (population) across CPU cores.
- */
 import { Worker } from 'worker_threads';
 import { cpus } from 'os';
 import { extname } from 'path';
@@ -15,19 +11,7 @@ import type {
   BenchmarkErrorResponse,
 } from './benchmark-worker.js';
 
-/**
- * How to start a benchmark worker (#401): its entry file is `benchmark-worker`
- * beside this module, with this module's own extension.
- *
- * In an install this module is part of the CLI bundle `dist/cli.js`, and the
- * CLI build emits `dist/benchmark-worker.js` beside it (`WORKER_ENTRIES` in
- * `src/cli/lib/build-cli.ts`).
- *
- * Run from source, as `bin/boardsmith.js` runs this checkout, the entry is
- * `benchmark-worker.ts`. tsx registers its hooks on the main thread only, and
- * without them the worker's `./x.js` imports of `.ts` files do not resolve, so
- * the worker registers tsx itself before it loads its entry.
- */
+// tsx registers its hooks on the main thread only, so a worker run from source must register tsx itself before loading its .ts entry.
 function benchmarkWorker(): { url: URL; execArgv: string[] | undefined } {
   const extension = extname(fileURLToPath(import.meta.url));
   const url = new URL(`./benchmark-worker${extension}`, import.meta.url);
@@ -39,7 +23,6 @@ function benchmarkWorker(): { url: URL; execArgv: string[] | undefined } {
   };
 }
 
-/** tsx's registration API, from the packages this module was installed with. */
 function tsxApiUrl(): string {
   try {
     return pathToFileURL(createRequire(import.meta.url).resolve('tsx/esm/api')).href;
@@ -53,36 +36,18 @@ function tsxApiUrl(): string {
   }
 }
 
-/** Worker threads when none are configured: one per CPU, less one for the coordinator. */
 export function defaultWorkerCount(): number {
   return Math.max(1, cpus().length - 1);
 }
 
-/** One benchmark to run: a weight set and the games it plays. */
 export interface BenchmarkJob {
   weights: ObjectiveWeight[];
   config: BenchmarkConfig & { gameCount: number };
 }
 
-/**
- * Progress callback for parallel benchmarks: games played so far, of every job's games.
- */
 export type BenchmarkProgressCallback = (completed: number, total: number) => void;
 
-/**
- * Run benchmark jobs in parallel. Every game of every job is its own piece of
- * work (#1307), so even one job's games spread across the whole pool, and a
- * reproducible job plays the same games however the pool shares them out.
- *
- * @param gameModulePath - Absolute path to the compiled game module (.js)
- * @param gameType - Game type identifier
- * @param jobs - Each weight set to benchmark, with its own benchmark configuration
- * @param workerCount - Worker threads (default: {@link defaultWorkerCount}), at least 1 and at most one per game
- * @param onProgress - Optional progress callback, once per game played
- * @returns Each job's win rate, its wins over the games it decided, in the order of `jobs`
- * @throws When a benchmark game fails or a worker stops unexpectedly; the
- *   remaining workers are terminated, so a failure is never scored as fitness 0.
- */
+// Each game is its own piece of work so a seeded job plays the same games however the pool splits them (#1307); a failure rejects, never scores 0.
 export async function runParallelBenchmarks(
   gameModulePath: string,
   gameType: string,
@@ -90,7 +55,6 @@ export async function runParallelBenchmarks(
   workerCount: number = defaultWorkerCount(),
   onProgress?: BenchmarkProgressCallback
 ): Promise<number[]> {
-  // An empty weight set is scored 0 and plays no game.
   const pieces = jobs.flatMap((job, jobIndex) =>
     job.weights.length === 0 ? [] : Array.from({ length: job.config.gameCount }, (_, game) => ({ jobIndex, game })),
   );
@@ -106,7 +70,6 @@ export async function runParallelBenchmarks(
   let completedCount = 0;
   const workQueue = pieces.map((_, index) => index);
 
-  // Create worker pool
   const { url: workerUrl, execArgv } = benchmarkWorker();
 
   const workers: Worker[] = [];
@@ -125,12 +88,10 @@ export async function runParallelBenchmarks(
       reject(new Error(message));
     }
 
-    // Create workers
     for (let i = 0; i < poolSize; i++) {
       const worker = new Worker(workerUrl, { execArgv });
       workers.push(worker);
 
-      // Handle worker messages
       worker.on('message', (message: BenchmarkResponse | BenchmarkErrorResponse) => {
         if (settled) return;
         inFlightWork.delete(worker);
@@ -153,44 +114,36 @@ export async function runParallelBenchmarks(
           return;
         }
 
-        // Assign more work if available
         assignWork(worker);
       });
 
-      // Handle worker errors/crashes
       worker.on('error', (error) => {
         if (settled) return;
         console.error(`Benchmark worker crashed: ${error.message}`);
 
-        // Get the index that was being processed
         const lostIndex = inFlightWork.get(worker);
         inFlightWork.delete(worker);
 
         if (lostIndex !== undefined) {
-          // Put the lost work back in the queue for another worker
           workQueue.push(lostIndex);
         }
 
-        // Remove crashed worker from pool
         const idx = workers.indexOf(worker);
         if (idx !== -1) {
           workers.splice(idx, 1);
         }
 
-        // If no workers left, we need to fail or recreate
         if (workers.length === 0) {
           reject(new Error('All benchmark workers crashed'));
           return;
         }
 
-        // Try to redistribute work to remaining workers
         for (const remaining of workers) {
           assignWork(remaining);
         }
       });
 
-      // A crash emits 'error' first and has already left the pool; any other exit
-      // before the run settles (game code calling process.exit) is a failure.
+      // A crash emits 'error' first and has already left the pool; any other exit before the run settles (game code calling process.exit) is a failure.
       worker.on('exit', (code) => {
         if (settled || !workers.includes(worker)) return;
         const lostIndex = inFlightWork.get(worker);
@@ -199,9 +152,6 @@ export async function runParallelBenchmarks(
       });
     }
 
-    /**
-     * Assign work to a worker
-     */
     function assignWork(worker: Worker): void {
       if (inFlightWork.has(worker) || workQueue.length === 0) {
         return;
@@ -222,9 +172,6 @@ export async function runParallelBenchmarks(
       worker.postMessage(request);
     }
 
-    /**
-     * Terminate all workers
-     */
     function terminateAllWorkers(): void {
       for (const worker of workers) {
         worker.terminate().catch(() => {
@@ -233,7 +180,6 @@ export async function runParallelBenchmarks(
       }
     }
 
-    // Start assigning work to all workers
     for (const worker of workers) {
       assignWork(worker);
     }

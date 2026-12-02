@@ -78,7 +78,6 @@ export function rerunTriggers() {
   };
 }
 
-/** What makes a test a sim: the names it imports that play whole games, by module. */
 const SIM_TOOLS = {
   'boardsmith/testing': ['simulateRandomGames', 'replayRandomGame'],
   'boardsmith/sim': ['playGame'],

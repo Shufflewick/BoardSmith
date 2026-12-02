@@ -69,15 +69,10 @@ export const ruleGroups = {
   ownership: ['no-engine-field-shadow'],
 } as const satisfies Record<string, readonly RuleName[]>;
 
-/** `names` as a flat-config rules record, each at `level`. */
 function ruleLevels(names: readonly RuleName[], level: Linter.RuleSeverity): Linter.RulesRecord {
   return Object.fromEntries(names.map((name) => [`boardsmith/${name}`, level]));
 }
 
-// Flat-config (ESLint 9+) shape: `plugins` is an object, not a string array.
-// `configs.recommended` is an array of config blocks: spread it into an
-// eslint.config.js array. `Object.assign` adds `configs` to the same object the
-// config names under `plugins`, so the config refers to the plugin it belongs to.
 const plugin = Object.assign(base, {
   configs: {
     recommended: [
@@ -87,8 +82,6 @@ const plugin = Object.assign(base, {
         rules: ruleLevels(Object.values(ruleGroups).flat(), 'error'),
       },
       {
-        // UI runs in the browser, not the executor sandbox: the determinism
-        // rules do not apply there; every other group stays in force.
         name: 'boardsmith/recommended-ui',
         files: ['src/ui/**'],
         rules: ruleLevels(ruleGroups.determinism, 'off'),
