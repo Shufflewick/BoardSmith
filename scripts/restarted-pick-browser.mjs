@@ -39,7 +39,7 @@ export function createPlayAction(): ActionDefinition {
     });
 }
 
-// The sample's game registers this export by name; this table's flow never offers it.
+// The sample's game registers this export by name. Offered beside \`play\`, so the panel lists \`play\` as a button rather than starting it as the only action.
 export function createDrawAction(): ActionDefinition {
   return Action.create<TableFixtureGame>('draw').prompt('Draw').execute(() => ({ success: true }));
 }
@@ -54,7 +54,7 @@ export function createGameFlow(): FlowDefinition<TableFixtureGame> {
       name: 'game-loop',
       maxIterations: 100,
       // Every turn is the page's seat's.
-      do: actionStep({ name: 'turn', actions: ['play'], player: (ctx) => ctx.game.getPlayer(1)! }),
+      do: actionStep({ name: 'turn', actions: ['draw', 'play'], player: (ctx) => ctx.game.getPlayer(1)! }),
     }),
   };
 }
