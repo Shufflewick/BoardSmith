@@ -610,20 +610,6 @@ describe('Player', () => {
     const found = game.getPlayer(1)!.my(Hand);
     expect(found).toBe(hand);
   });
-
-  it('should query mine with player context', () => {
-    const hand1 = game.create(Hand, 'p1hand');
-    hand1.player = game.getPlayer(1)!;
-    hand1.create(Card, 'card1', { suit: 'H', rank: 'A', value: 14 });
-
-    const hand2 = game.create(Hand, 'p2hand');
-    hand2.player = game.getPlayer(2)!;
-    hand2.create(Card, 'card2', { suit: 'S', rank: 'K', value: 13 });
-
-    game.setPlayerContext(game.getPlayer(1)!);
-    const myHand = game.first(Hand, { mine: true });
-    expect(myHand).toBe(hand1);
-  });
 });
 
 describe('playerView Function', () => {

@@ -308,7 +308,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   /** Element name for identification and queries */
   name?: string = undefined;
 
-  /** Player who owns this element (affects "mine" queries and visibility) */
+  /** Player who owns this element: `player.allMy()` and `{ player }` queries match it, and owner-only visibility follows it */
   player?: P = undefined;
 
   /** Row position in grid layout */
@@ -457,14 +457,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
    */
   isEmpty(): boolean {
     return this._t.children.length === 0;
-  }
-
-  /**
-   * Check if this element belongs to the current player context
-   */
-  isMine(): boolean {
-    if (!this._ctx.player) return false;
-    return this.player === this._ctx.player;
   }
 
   /**
@@ -1003,14 +995,6 @@ export class GameElement<G extends Game = any, P extends Player = any> {
   getEffectiveOwner(): Player | undefined {
     if (this.player) return this.player;
     return this._t.parent?.getEffectiveOwner();
-  }
-
-  /**
-   * Check if this element is visible in the current context
-   */
-  isVisible(): boolean {
-    if (!this._ctx.player) return true;
-    return this.isVisibleTo(this._ctx.player);
   }
 
   /**

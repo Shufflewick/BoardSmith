@@ -423,8 +423,6 @@ function toPredicate<F extends GameElement>(finder: ElementFinder<F>): (el: F) =
     for (const [key, value] of entries) {
       if (key === 'empty') {
         if (value !== el.isEmpty()) return false;
-      } else if (key === 'mine') {
-        if (value !== el.isMine()) return false;
       } else {
         if (!attributeMatches(el, key, value)) return false;
       }
