@@ -178,16 +178,36 @@ describe('the dev relay checking that pages agree', () => {
     ]);
   });
 
-  it('reports without a page that leaves before answering, and only the first desync', () => {
+  it('reports a page that leaves before answering as sending no state, and only the first desync', () => {
     const { relay, reports, heard, one, two, watcher } = disagreeing();
     two.leave();
     one.receive(stateMessage(1, { x: 1 }));
-    expect(reports.map((report) => report.pages.map((page) => page.page))).toEqual([[1]]);
+    expect(reports.map((report) => report.pages)).toEqual([
+      [
+        { page: 1, seat: 1, checksum: 22, state: { x: 1 } },
+        { page: 2, seat: 2, checksum: 23, missing: 'it left before sending its state' },
+      ],
+    ]);
     relay.tick();
     one.receive(checksums(2, 9));
     watcher.receive(checksums(1, 22, 8));
     expect(heard.map((page) => captures(page.heard).length)).toEqual([1, 1, 0]);
     expect(reports).toHaveLength(1);
+  });
+
+  it('reports, rather than refuses, a state played again that is not plain JSON, since that is what a desync looks like', () => {
+    const { reports, one, two } = disagreeing();
+    one.receive(stateMessage(1, { x: 1 }));
+    two.receive(stateMessage(1, { x: 1.5 }));
+    expect(reports[0].pages[1]).toEqual({ page: 2, seat: 2, checksum: 23, missing: expect.stringMatching(/^its state after playing the steps again cannot be compared: .* but state\.x is 1\.5$/) });
+  });
+
+  it('reports even when every page asked leaves before answering', () => {
+    const { reports, one, two } = disagreeing();
+    one.leave();
+    two.leave();
+    expect(reports[0].pages.map((page) => 'missing' in page)).toEqual([true, true]);
+    expect(describeDesync(reports[0])).toContain('Page 1 (seat 1) sent no state to compare: it left before sending its state.');
   });
 
   it('refuses checksums and states it cannot place, saying why', () => {
@@ -198,7 +218,6 @@ describe('the dev relay checking that pages agree', () => {
       'The relay takes { "type": "checksums", "from": <whole number of at least 0>, "checksums": [<whole number from 0 to 4294967295>, ...] }, got {"type":"checksums","from":2,"checksums":[-1]}.',
     );
     expect(() => watcher.receive(stateMessage(1, {}))).toThrow('The relay did not ask this page for its state after step 1.');
-    expect(() => one.receive(stateMessage(1, { x: 1.5 }))).toThrow('but state.x is 1.5.');
     expect(() => one.receive(JSON.stringify({ type: 'nap' }))).toThrow(
       'The relay takes "input", "checksums" and "state" messages, got {"type":"nap"}.',
     );
@@ -221,6 +240,23 @@ describe('describeDesync', () => {
         'Pages disagree after step 4.',
         '  Page 1 (seat 1) and page 3 (watching) agree.',
         '  Page 2 (seat 2) first differs at state.y[1]: 3 there, 2 on page 1.',
+      ].join('\n'),
+    );
+  });
+
+  it('names a page that sent no state, whichever side it was on', () => {
+    const text = describeDesync(
+      report([
+        { page: 1, seat: 1, checksum: stateChecksumOf({ x: 1 }), state: { x: 1 } },
+        { page: 2, seat: 2, checksum: stateChecksumOf({ x: 1 }), state: { x: 1 } },
+        { page: 3, seat: 3, checksum: 9, missing: 'it left before sending its state' },
+      ]),
+    );
+    expect(text).toBe(
+      [
+        'Pages disagree after step 4.',
+        '  Page 1 (seat 1) and page 2 (seat 2) agree.',
+        '  Page 3 (seat 3) sent no state to compare: it left before sending its state.',
       ].join('\n'),
     );
   });
@@ -309,7 +345,7 @@ describe('pages on the dev relay', () => {
     expect(reports).toHaveLength(1);
     const [report] = reports;
     const honest = playRealtime(shove, report);
-    expect(report.pages.map((page) => page.state)).toEqual([honest, playRealtime(drifting, report)]);
+    expect(report.pages.map((page) => ('state' in page ? page.state : page.missing))).toEqual([honest, playRealtime(drifting, report)]);
     expect(honest.pawns[0].y).toBe(3);
     expect(describeDesync(report)).toContain(`Page 2 (seat 2) first differs at state.pawns[1].score: 1 there, 0 on page 1.`);
   });

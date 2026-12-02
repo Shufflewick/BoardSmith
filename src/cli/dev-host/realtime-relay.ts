@@ -1,7 +1,6 @@
 import {
   firstDifference,
   INPUT_DELAY_STEPS,
-  REVEAL_LIMIT,
   stateChecksum,
   type InputLog,
   type InputValue,
@@ -27,9 +26,16 @@ export interface RelayConnection {
 export interface DesyncReport extends InputLog<InputValue> {
   /** The first step after which pages' states disagree; `steps` runs through it. */
   readonly step: number;
-  /** Each page that played that step, with the checksum it sent live and its state after that step played again. */
-  readonly pages: readonly { readonly page: number; readonly seat: number | null; readonly checksum: number; readonly state: unknown }[];
+  /** Each page that played that step, with the checksum it sent live and its state after that step played again, or why it has none. */
+  readonly pages: readonly DesyncPage[];
 }
+
+type Capture = { readonly state: unknown } | { readonly missing: string };
+
+type DesyncPage = { readonly page: number; readonly seat: number | null; readonly checksum: number } & Capture;
+
+
+const CHECKSUM_LIMIT = 2 ** 32;
 
 const isWholeBelow = (value: unknown, limit: number) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < limit;
 
@@ -49,9 +55,9 @@ function pageMessageOf(data: string): PageMessage<InputValue> {
   }
   if (fields.type === 'checksums') {
     const { from, checksums } = fields;
-    if (!isWholeBelow(from, Infinity) || !Array.isArray(checksums) || !checksums.every((checksum) => isWholeBelow(checksum, REVEAL_LIMIT))) {
+    if (!isWholeBelow(from, Infinity) || !Array.isArray(checksums) || !checksums.every((checksum) => isWholeBelow(checksum, CHECKSUM_LIMIT))) {
       throw new Error(
-        `The relay takes { "type": "checksums", "from": <whole number of at least 0>, "checksums": [<whole number from 0 to ${REVEAL_LIMIT - 1}>, ...] }, got ${data}.`,
+        `The relay takes { "type": "checksums", "from": <whole number of at least 0>, "checksums": [<whole number from 0 to ${CHECKSUM_LIMIT - 1}>, ...] }, got ${data}.`,
       );
     }
     return { type: 'checksums', from: from as number, checksums: checksums as number[] };
@@ -62,6 +68,16 @@ function pageMessageOf(data: string): PageMessage<InputValue> {
   throw new Error(`The relay takes "input", "checksums" and "state" messages, got ${data}.`);
 }
 
+// A state that cannot be checked is what a desync can look like, so it goes in the report rather than being refused.
+function captureOf(state: unknown): Capture {
+  try {
+    stateChecksum(state);
+    return { state };
+  } catch (error) {
+    return { missing: `its state after playing the steps again cannot be compared: ${(error instanceof Error ? error.message : String(error)).replace(/\.$/, '')}` };
+  }
+}
+
 // Stands in for the platform's relay, so like it this never reads an input or a state, only carries and compares them.
 export function createRealtimeRelay(options: { seats: number; seed: string; reveal(): number; desynced(report: DesyncReport): void }) {
   const pages = new Set<RelayPage>();
@@ -70,7 +86,7 @@ export function createRealtimeRelay(options: { seats: number; seed: string; reve
   const waiting = new Map<number, Map<number, InputValue>>();
   let joined = 0;
   // Only the first desync is reported: after it the pages' states stay apart.
-  let desync: { readonly step: number; readonly asked: Set<RelayPage>; readonly states: Map<RelayPage, unknown> } | null = null;
+  let desync: { readonly step: number; readonly asked: Set<RelayPage>; readonly captures: Map<RelayPage, Capture> } | null = null;
   let reported = false;
 
   const freeSeat = (): number | null => {
@@ -81,15 +97,15 @@ export function createRealtimeRelay(options: { seats: number; seed: string; reve
   };
 
   const reportOnceAnswered = () => {
-    if (desync === null || reported || [...desync.asked].some((page) => !desync!.states.has(page))) return;
+    if (desync === null || reported || [...desync.asked].some((page) => !desync!.captures.has(page))) return;
     reported = true;
-    const { step, states } = desync;
+    const { step, captures } = desync;
     options.desynced({
       seed: options.seed,
       seats: options.seats,
       steps: played.slice(0, step + 1),
       step,
-      pages: [...states].map(([page, state]) => ({ page: page.page, seat: page.seat, checksum: page.checksums[step], state })),
+      pages: [...desync.asked].map((page) => ({ page: page.page, seat: page.seat, checksum: page.checksums[step], ...captures.get(page)! })),
     });
   };
 
@@ -97,7 +113,7 @@ export function createRealtimeRelay(options: { seats: number; seed: string; reve
     for (let step = from; step < sender.checksums.length && desync === null; step += 1) {
       if (![...pages].some((other) => step < other.checksums.length && other.checksums[step] !== sender.checksums[step])) continue;
       const asked = new Set([...pages].filter((page) => step < page.checksums.length));
-      desync = { step, asked, states: new Map() };
+      desync = { step, asked, captures: new Map() };
       for (const page of asked) page.send({ type: 'capture', step });
     }
   };
@@ -151,16 +167,17 @@ export function createRealtimeRelay(options: { seats: number; seed: string; reve
           if (desync === null || desync.step !== message.step || !desync.asked.has(page)) {
             throw new Error(`The relay did not ask this page for its state after step ${message.step}.`);
           }
-          stateChecksum(message.state);
-          desync.states.set(page, message.state);
+          desync.captures.set(page, captureOf(message.state));
           reportOnceAnswered();
         },
         leave() {
           pages.delete(page);
           const { seat } = page;
           if (seat !== null) for (const inputs of waiting.values()) inputs.delete(seat);
-          desync?.asked.delete(page);
-          reportOnceAnswered();
+          if (desync !== null && desync.asked.has(page) && !desync.captures.has(page)) {
+            desync.captures.set(page, { missing: 'it left before sending its state' });
+            reportOnceAnswered();
+          }
         },
       };
     },
@@ -174,14 +191,14 @@ export function createRealtimeRelay(options: { seats: number; seed: string; reve
   };
 }
 
-type ReportedPage = DesyncReport['pages'][number];
-
-const nameOf = ({ page, seat }: ReportedPage) => `page ${page} (${seat === null ? 'watching' : `seat ${seat}`})`;
+const nameOf = ({ page, seat }: DesyncPage) => `page ${page} (${seat === null ? 'watching' : `seat ${seat}`})`;
 const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
 const shown = (value: unknown) => {
   const text = value === undefined ? 'nothing' : JSON.stringify(value);
   return text.length > 80 ? `${text.slice(0, 77)}...` : text;
 };
+
+type Compared = DesyncPage & { readonly state: unknown };
 
 /** Says which pages agree after a desync's step, and where each other page first differs from them. */
 export function describeDesync(report: DesyncReport): string {
@@ -190,9 +207,9 @@ export function describeDesync(report: DesyncReport): string {
   // The most pages agreeing wins; a tie goes to the page that joined first, as the platform's host breaks ties.
   const byJoin = [...report.pages].sort((a, b) => a.page - b.page);
   const majority = byJoin.reduce((best, page) => (counts.get(page.checksum)! > counts.get(best)! ? page.checksum : best), byJoin[0].checksum);
-  const replayed = new Set(byJoin.filter((page) => stateChecksum(page.state) === page.checksum));
-  const agreeing = byJoin.filter((page) => page.checksum === majority && replayed.has(page));
-  const reference = agreeing[0];
+  const replayed = (page: DesyncPage): page is Compared => 'state' in page && stateChecksum(page.state) === page.checksum;
+  const agreeing = byJoin.filter((page): page is Compared => page.checksum === majority && replayed(page));
+  const reference = agreeing.at(0);
 
   const lines = [`Pages disagree after step ${report.step}.`];
   if (agreeing.length > 1) {
@@ -200,16 +217,19 @@ export function describeDesync(report: DesyncReport): string {
     lines.push(`  ${capitalized(`${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)} agree.`);
   }
   for (const page of byJoin) {
-    if (!replayed.has(page)) {
+    const name = capitalized(nameOf(page));
+    if ('missing' in page) {
+      lines.push(`  ${name} sent no state to compare: ${page.missing}.`);
+    } else if (!replayed(page)) {
       lines.push(
-        `  ${capitalized(nameOf(page))} played the steps again to a different state than it had live, so its game is not deterministic on that page: look for a clock, Math.random, or a state changed in place.`,
+        `  ${name} played the steps again to a different state than it had live, so its game is not deterministic on that page: look for a clock, Math.random, or a state changed in place.`,
       );
     } else if (page.checksum !== majority) {
       const difference = reference === undefined ? null : firstDifference(page.state, reference.state);
       lines.push(
-        difference === null
-          ? `  ${capitalized(nameOf(page))} differs from the rest, but no page that agrees with the most others sent a state to compare.`
-          : `  ${capitalized(nameOf(page))} first differs at ${difference.path}: ${shown(difference.a)} there, ${shown(difference.b)} on page ${reference.page}.`,
+        difference === null || reference === undefined
+          ? `  ${name} differs from the most pages, but none of them sent a state to compare.`
+          : `  ${name} first differs at ${difference.path}: ${shown(difference.a)} there, ${shown(difference.b)} on page ${reference.page}.`,
       );
     }
   }

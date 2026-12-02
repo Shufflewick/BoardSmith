@@ -40,10 +40,18 @@ export async function startRealtimeDevServer(options: {
   readonly watch: boolean;
 }): Promise<void> {
   const seed = randomUUID();
+  // A page's bad message, or a desync report that cannot be saved, must not stop the host for every other page.
+  const reported = (run: () => void) => {
+    try {
+      run();
+    } catch (error) {
+      console.error(styleText('red', `[boardsmith dev] ${error instanceof Error ? error.message : String(error)}`));
+    }
+  };
   const saveDesync = (report: DesyncReport) => {
     const dir = join(options.cwd, '.boardsmith', 'desyncs');
     mkdirSync(dir, { recursive: true });
-    const path = join(dir, `step-${report.step}.json`);
+    const path = join(dir, `${report.seed}-step-${report.step}.json`);
     writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
     console.error(styleText('red', `\n[boardsmith dev] ${describeDesync(report)}`));
     console.error(
@@ -64,15 +72,9 @@ export async function startRealtimeDevServer(options: {
   const relaySocket = claimWebSocketPath(REALTIME_RELAY_PATH, (socket) => {
     const page = relay.join((message) => socket.send(JSON.stringify(message)));
     keepTime();
-    socket.on('message', (data) => {
-      try {
-        page.receive(String(data));
-      } catch (error) {
-        console.error(styleText('red', `[boardsmith dev] ${error instanceof Error ? error.message : String(error)}`));
-      }
-    });
+    socket.on('message', (data) => reported(() => page.receive(String(data))));
     socket.on('close', () => {
-      page.leave();
+      reported(() => page.leave());
       keepTime();
     });
   });

@@ -91,9 +91,8 @@ describe('boardsmith dev on a real-time project', () => {
       check();
     });
     expect(run.output()).toContain('Pages disagree after step 0.\n  Page 2 (seat 2) first differs at state.pawns[0].x: 2 there, 1 on page 1.');
-    const saved = JSON.parse(readFileSync(join(cwd, '.boardsmith', 'desyncs', 'step-0.json'), 'utf-8'));
+    const saved = JSON.parse(readFileSync(join(cwd, '.boardsmith', 'desyncs', `${(pages[0].heard[0] as { seed: string }).seed}-step-0.json`), 'utf-8'));
     expect(saved).toMatchObject({ seats: 2, step: 0, steps: [{ inputs: {} }], pages: [{ page: 1, state: states[0] }, { page: 2, state: states[1] }] });
-    expect(saved.seed).toBe((pages[0].heard[0] as { seed: string }).seed);
     for (const each of pages) each.socket.close();
     run.child.kill('SIGINT');
     expect((await run.ended).code).toBe(0);

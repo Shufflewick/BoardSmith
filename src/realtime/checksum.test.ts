@@ -10,6 +10,7 @@ describe('stateChecksum', () => {
   it('gives equal states the same checksum, however they were built', () => {
     expect(stateChecksum(shoveAfter(3))).toBe(stateChecksum(JSON.parse(JSON.stringify(shoveAfter(3)))));
     expect(stateChecksum({ a: 1, b: undefined })).toBe(stateChecksum({ a: 1 }));
+    expect(stateChecksum({ a: 1, b: { c: 2, d: 3 } })).toBe(stateChecksum({ b: { d: 3, c: 2 }, a: 1 }));
   });
 
   it('gives states that differ anywhere a different whole-number checksum from 0 to 2^32 - 1', () => {

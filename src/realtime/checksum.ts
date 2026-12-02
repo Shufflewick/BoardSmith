@@ -51,7 +51,9 @@ export function stateChecksum(state: unknown): number {
       feed(']');
     } else if (typeof value === 'object' && isPlainObject(value)) {
       feed('{');
-      for (const [key, child] of Object.entries(value)) {
+      // Sorted, so two pages that built the same state in a different key order still agree.
+      for (const key of Object.keys(value).sort()) {
+        const child = value[key];
         if (child === undefined) continue;
         feed(JSON.stringify(key));
         feed(':');
