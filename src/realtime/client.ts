@@ -25,13 +25,14 @@ export type RelayMessage<Input extends InputValue> =
   | { readonly type: 'step'; readonly index: number; readonly step: StepRecord<Input> }
   | { readonly type: 'capture'; readonly step: number };
 
-/** What a page sends the relay. */
+/**
+ * What a page sends the relay: a seated page's input (one for a step the relay has already played applies at
+ * its next step instead), the checksum of its state after each step it ran this frame (the first after step
+ * `from`), and its state after `step`, answering the relay's capture.
+ */
 export type PageMessage<Input extends InputValue> =
-  /** A seated page's input. One for a step the relay has already played applies at its next step instead. */
   | { readonly type: 'input'; readonly step: number; readonly input: Input }
-  /** The checksum of this page's state after each step it ran this frame, the first after step `from`. */
   | { readonly type: 'checksums'; readonly from: number; readonly checksums: readonly number[] }
-  /** This page's state after `step`, answering the relay's capture. */
   | { readonly type: 'state'; readonly step: number; readonly state: unknown };
 
 export interface RealtimeView<State> {

@@ -22,11 +22,9 @@ export interface RelayConnection {
   leave(): void;
 }
 
-/** What the dev relay saves when pages disagree. Play it offline with `playRealtime(game, report)`. */
+// An input log through the first step pages disagree after, so `playRealtime(game, report)` replays it offline.
 export interface DesyncReport extends InputLog<InputValue> {
-  /** The first step after which pages' states disagree; `steps` runs through it. */
   readonly step: number;
-  /** Each page that played that step, with the checksum it sent live and its state after that step played again, or why it has none. */
   readonly pages: readonly DesyncPage[];
 }
 
@@ -216,7 +214,6 @@ function pageLine(page: DesyncPage, majority: number, reference: Compared | unde
   return `  ${name} first differs at ${difference.path}: ${shown(difference.a)} there, ${shown(difference.b)} on page ${reference.page}.`;
 }
 
-/** Says which pages agree after a desync's step, and where each other page first differs from them. */
 export function describeDesync(report: DesyncReport): string {
   const counts = new Map<number, number>();
   for (const { checksum } of report.pages) counts.set(checksum, (counts.get(checksum) ?? 0) + 1);
