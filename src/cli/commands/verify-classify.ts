@@ -44,34 +44,7 @@ import {
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * `verify-classify.ts` — the mechanical, judgment-free half of VERIFY-03: enumerated codes, the
- * presentation-exclusion filter, m:n page-overlap pairing, the staleness map, and
- * three-state provenance resolution.
- *
- * WHY THIS IS CODE AND NOT SKILL TEXT
- *
- * 174-CONTEXT.md's sort table places every piece here MECHANICAL — exactly one input maps to
- * exactly one output for each function below. The one genuinely judgment-shaped piece, the
- * `cosmetic`/`sharper`/`contradictory` rule-delta LABEL, is NOT in this file: it comes from a
- * per-pair classification subagent (a later plan). This module never opens a slice to form an
- * opinion about its content's rules — it only counts, spans, and derives.
- *
- * SCOPE FENCE: this module enumerates pairs and derives staleness/provenance. It records no
- * ledger line and registers no CLI command — that is plan 174-04.
- */
-
-// -------------------------------------------------------------------------------------------
-// Enumerated codes (174-CONTEXT.md decisions 2b, 6)
-// -------------------------------------------------------------------------------------------
-
-/**
- * The three-state provenance enum (174-CONTEXT.md decision 2b). `unknown` is NOT an edge case —
- * neither reference game (`seven`, `one-two-punch`) currently has a `Source hash:` line recorded
- * by any chunk, so a first-ever verify pass on either lands here. `unknown` is never collapsed
- * into `source-changed` or `source-unchanged`: reporting a verdict the tool cannot support is the
- * exact failure mode this milestone keeps catching (172 decision 10 / PROV-03's own `unknown`).
- */
+// unknown is the normal result before any chunk records a Source hash, and is never collapsed into changed or unchanged.
 const PROVENANCE_KINDS = Object.freeze([
   'source-changed',
   'source-unchanged',
@@ -80,7 +53,6 @@ const PROVENANCE_KINDS = Object.freeze([
 
 export type Provenance = (typeof PROVENANCE_KINDS)[number];
 
-/** The rule-delta label enum a classification subagent (later plan) returns exactly one of. */
 export const RULE_DELTA_KINDS = Object.freeze([
   'cosmetic',
   'sharper',
@@ -90,33 +62,14 @@ export const RULE_DELTA_KINDS = Object.freeze([
 
 export type RuleDelta = (typeof RULE_DELTA_KINDS)[number];
 
-/**
- * A `Visual (p.N):` line, optionally qualified (`Visual (p.1) (Plan phase):`), describes a diagram
- * or art, not a rule. The qualifier body is `[^:]*` so it may hold its own parentheses.
- */
 const VISUAL_NOTE_RE = /^Visual \(p\.\d+\)(?: \([^:]*\))?:/i;
 
 export function isPresentationLine(line: string): boolean {
   return VISUAL_NOTE_RE.test(line.trim());
 }
 
-/**
- * A bare `p.N, <label>:` citation header (e.g. `p.1, Title block:`) names WHICH page a quoted
- * passage or `Derived` line comes from — it carries no rule content of its own. The quoted
- * sentences and `Derived (p.N):` lines that follow it are the actual rule-bearing transcription.
- * Excluded from `ruleBearingLines()` for that reason, but still scanned by `livePageSpan()` below
- * (a citation header is exactly what carries the page-span signal).
- */
 const CITATION_HEADER_RE = /^p\.\d+,.*:$/;
 
-/**
- * Returns `sliceText`'s content lines with blank lines, markdown headings (`#`), bare `p.N,`
- * citation headers, and presentation notes (per `isPresentationLine`) removed — the
- * rule-bearing content a caller counts or compares. `Derived (p.N):` lines remain and ARE counted.
- *
- * Line-based, not paragraph-based: the transcription contract writes one rule-bearing statement
- * (a quoted sentence or a `Derived (p.N):` line) per raw line.
- */
 export function ruleBearingLines(sliceText: string): string[] {
   return sliceText
     .split('\n')
@@ -130,17 +83,7 @@ export function ruleBearingLines(sliceText: string): string[] {
     );
 }
 
-// -------------------------------------------------------------------------------------------
-// Staleness (174-CONTEXT.md decision 3 / SC-4)
-// -------------------------------------------------------------------------------------------
-
-/**
- * Staleness is derived from the rule delta ALONE (decision 3 / SC-4). Provenance is never an
- * input to this map, even optionally: `source-changed` with a `cosmetic` delta is NOT stale, and
- * `source-unchanged` with a `sharper` delta IS stale. This is a structural gate, not a style
- * preference — `deriveStale`'s single-parameter arity (pinned by `staleness-2` below) makes the
- * wrong thing impossible to express rather than merely discouraged.
- */
+// Staleness comes from the rule delta alone; provenance is never an input, which deriveStale's single parameter enforces.
 const STALE_BY_RULE_DELTA: Record<RuleDelta, boolean> = {
   cosmetic: false,
   sharper: true,
@@ -148,46 +91,20 @@ const STALE_BY_RULE_DELTA: Record<RuleDelta, boolean> = {
   unclassified: true,
 };
 
-/** Exactly one parameter — see the doc comment on `STALE_BY_RULE_DELTA` above. */
 export function deriveStale(ruleDelta: RuleDelta): boolean {
   return STALE_BY_RULE_DELTA[ruleDelta];
 }
-// -------------------------------------------------------------------------------------------
-// Page-span extraction and m:n pairing (174-CONTEXT.md decision 4, amended)
-// -------------------------------------------------------------------------------------------
 
 export interface PageSpan {
   first: number;
   last: number;
 }
 
-/**
- * True when two page spans share at least one page.
- */
 function spansOverlap(a: PageSpan, b: PageSpan): boolean {
   return a.first <= b.last && b.first <= a.last;
 }
 
-/**
- * A slice's page span, derived from its OWN content's `p.N` page citations — every occurrence of
- * the `p.N` shape anywhere in the text (a bare citation header like `p.1, Distribution of Cards:`,
- * a `Derived (p.N):`/`Named-but-undefined (p.N):`/`Visual (p.N):` line, or an inline aside like
- * `(p.2)` inside a sentence) — never from `INDEX.md` and never from the ledger's `rangeId`.
- * `one-two-punch`'s real `INDEX.md` has no `## Slices` table at all (174-RESEARCH.md Pattern 2),
- * so an INDEX-keyed implementation is blind on it; this function is not.
- *
- * This is the ONE content-derived span mechanism `pairSlices()` below applies to BOTH the live
- * side and the staged side (174-CONTEXT.md decision 4's second amendment) — the ledger `rangeId`
- * records which dispatch produced a staged unit, not which page(s) its content actually cites, so
- * it is retained on the record for traceability but is never the pairing key. Verified directly
- * against the real archived `seven` staged fixtures: `01-about-and-setup.md` carries only bare
- * `p.1,` headers, but its `Derived (p.1): ... the Solo Variant (p.2).` line's inline `(p.2)` aside
- * is what makes this function correctly report its span as `{first: 1, last: 2}` — a citation
- * that a header-only scan would miss entirely.
- *
- * Returns `undefined` when the slice carries no `p.N` citation at all (e.g. a non-rule visual
- * survey file) — the caller reports that rather than guessing a span.
- */
+// Spans come from the slice's own p.N citations, never INDEX.md or the ledger's rangeId, which every unit of a small book shares.
 export function livePageSpan(sliceText: string): PageSpan | undefined {
   const pages: number[] = [];
   const citationRe = /\bp\.(\d+)/g;
@@ -199,17 +116,10 @@ export function livePageSpan(sliceText: string): PageSpan | undefined {
   return { first: Math.min(...pages), last: Math.max(...pages) };
 }
 
-/** The three shapes a page-overlap GROUP can be (174-CONTEXT.md decision 4, amended). */
 const PAIR_KINDS = Object.freeze(['paired', 'presentation-only', 'unpaired-slice'] as const);
 
 export type PairKind = (typeof PAIR_KINDS)[number];
 
-/**
- * One page-overlap GROUP — the pairing unit is a group, not a 1:1 pair, because the split is m:n
- * (decision 4 amended: a real `seven` re-transcription produced 6 staged files against 3 live
- * rule slices). `liveSlices`/`stagedSlices`/`stagedUnits` are all ARRAYS, mirrored field-for-field
- * into `ClassificationRecord` (174-02) with no collapsing step.
- */
 export interface SlicePair {
   pairId: string;
   kind: PairKind;
@@ -219,33 +129,22 @@ export interface SlicePair {
   stagedUnits: string[];
   liveRuleBearingLines: number;
   stagedRuleBearingLines: number;
-  /** Only present when `kind` is `unpaired-slice`. */
   missingSide?: 'live-missing' | 'staged-missing';
 }
 
 interface PairSlicesInput {
   liveSlices: { path: string; text: string }[];
   stagedUnits: { unit: string; slicePath: string; rangeId?: string; text: string }[];
-  /** The documents `INDEX.md` records (`recordedSourcePaths`), `[]` when it records none. */
   sources: readonly string[];
 }
 
-/**
- * Deterministic derivation for a group's `pairId` — stable across runs and input order. In a
- * project with more than one document, the document's file name leads, since each document has
- * its own page 1.
- */
+// In a project with several documents the document name leads, since each document has its own page 1.
 function derivePairId(span: PageSpan | undefined, fallback: string, document: string | undefined): string {
   const id = span ? `pages-${span.first}-${span.last}` : `unspanned-${fallback}`;
   return document ? `${basename(document)}:${id}` : id;
 }
 
-/**
- * The one document a slice's pages belong to (#311): the one it names, or, for a slice naming
- * none, the project's only document. `''` when the project records none (a pre-provenance
- * project, where every slice shares one unnamed page numbering). A slice naming none in a project
- * with several documents cannot be placed, so it is refused rather than paired by a guess.
- */
+// A slice naming no document in a project with several cannot be placed, so it is refused rather than paired by a guess.
 function slicePageDocument(path: string, text: string, sources: readonly string[]): string {
   const documents = sliceDocuments(parseSliceSource(text), sources);
   if (documents.length <= 1) return documents[0] ?? '';
@@ -257,40 +156,6 @@ function slicePageDocument(path: string, text: string, sources: readonly string[
   );
 }
 
-/**
- * Pairs live↔staged slices by PAGE-SPAN OVERLAP (decision 4, amended) — a pure function, no I/O,
- * following `resolveLedgerState`'s style (single input, single output, no ambient state).
- *
- * Algorithm: BOTH sides' spans come from the SAME content-derived mechanism, `livePageSpan`
- * applied to that slice's own text (174-CONTEXT.md decision 4's second amendment) — **never
- * `INDEX.md`** (which `one-two-punch` does not carry a Slices table for at all) and **never the
- * ledger's `rangeId`** (which records which dispatch produced a staged unit, an engineering
- * artifact of transcription-pipeline granularity, not a content fact — both reference rulebooks
- * are 2-page books dispatched as a single range, so every staged unit shares the same `rangeId`
- * and a `rangeId`-keyed pairing collapses an entire game into one group). `rangeId` is retained on
- * each staged unit's input record for traceability, but it is never consulted here. Spans are
- * joined into connected groups via union-find over pairwise overlap (live-staged, live-live, and
- * staged-staged), so an m:n group — one live slice bridging several staged units, or several live
- * slices sharing one staged span — is a single group rather than an approximated 1:1 lookup.
- *
- * A group with files on only one side is `unpaired-slice`, naming which side is missing — never
- * silently dropped (decision 4's whole reason for existing: silent under-recording is the defect
- * class Phase 170 spent itself on). A group where BOTH sides' `ruleBearingLines()` counts are zero
- * is `presentation-only` — reported, never silently skipped, and excluded from the rule-bearing
- * denominator (decision 17). Everything else is `paired`, including a group whose two sides carry
- * different file counts — that asymmetry is NORMAL, not a finding.
- *
- * A staged unit with no derivable `p.N` span at all is reported, not dropped: it gets a singleton
- * group of its own, `kind: 'unpaired-slice'`, `missingSide: 'live-missing'`.
- *
- * A live slice with no page span at all (`livePageSpan` returned `undefined` — no `p.N`
- * citation anywhere in it, e.g. a non-rule visual-survey file) likewise gets a singleton group of
- * its own rather than being silently excluded from the result, `missingSide: 'staged-missing'`.
- *
- * Pages overlap only within ONE document (#311). Each slice's document comes from its own
- * `Source:` line, the same content-derived way its span does (`slicePageDocument`), so a card
- * list's p.1 is never grouped with the rulebook's p.1.
- */
 export function pairSlices(input: PairSlicesInput): SlicePair[] {
   const liveCount = input.liveSlices.length;
   const stagedCount = input.stagedUnits.length;
@@ -396,55 +261,35 @@ export function pairSlices(input: PairSlicesInput): SlicePair[] {
   results.sort((a, b) => a.pairId.localeCompare(b.pairId));
   return results;
 }
-// -------------------------------------------------------------------------------------------
-// Provenance resolution (174-CONTEXT.md decisions 2, 2b)
-// -------------------------------------------------------------------------------------------
 
 export interface ProvenanceResult {
   provenance: Provenance;
-  /**
-   * The documents this pair's live slices were transcribed from (#311): each slice's `Source:`
-   * document, or every recorded document for a slice naming none. Provenance is computed against
-   * these alone, so a change to any other document never touches this pair.
-   */
   sources: string[];
-  /** Every hash a citing chunk recorded for one of `sources`. */
   recordedHashes: string[];
-  /** The `sources` at least one citing chunk was NOT verified against in their current version. */
   changedSources: string[];
-  /** A short, enumerated, machine-stable phrase — never free prose a human report re-derives. */
   reason: string;
 }
 
-/** Every `.md` file directly in the project's `rulebook/` — `[]` when there is no such directory. */
 async function rulebookSliceFilenames(projectDir: string): Promise<string[]> {
   const entries = await readIfExists(designRulebookDir(projectDir), (p) => fs.readdir(p, { withFileTypes: true }));
   return (entries ?? []).filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => e.name);
 }
 
-/** Each chunk's `CHUNK.md` text, in `chunkSlugs` order; a chunk directory without one is skipped. */
 async function readChunkTexts(projectDir: string): Promise<Array<{ slug: string; chunkText: string }>> {
   const chunks: Array<{ slug: string; chunkText: string }> = [];
   for (const slug of await chunkSlugs(projectDir)) {
     const chunkText = await readChunkMdIfExists(projectDir, slug);
-    // No CHUNK.md in this directory: not a chunk to scan.
     if (chunkText !== undefined) chunks.push({ slug, chunkText });
   }
   return chunks;
 }
 
-/** Strips a leading `rulebook/` prefix, if present, for comparing citation names uniformly. */
 function bareSliceName(path: string): string {
   return path.startsWith('rulebook/') ? path.slice('rulebook/'.length) : path;
 }
 
-/**
- * The documents `liveSlices` were transcribed from, sorted: each slice's `Source:` document, or
- * every recorded document for a slice that names none (`rulebook-sources.ts`'s `sliceDocuments`).
- */
 async function documentsOfLiveSlices(dir: string, liveSlices: string[]): Promise<string[]> {
   const recorded = await readRecordedSourcePaths(dir);
-  // Nothing archived: no slice has a document to name, and provenance is unknown regardless.
   if (recorded.length === 0) return [];
   const sources = new Set<string>();
   for (const slice of liveSlices) {
@@ -457,12 +302,6 @@ async function documentsOfLiveSlices(dir: string, liveSlices: string[]): Promise
   return [...sources].sort();
 }
 
-/**
- * Reads every chunk citing one of `liveSlices` and compares the hash it recorded for each of
- * `sources` with that document's current one. A chunk recording no `Source hash:` at all predates
- * provenance and is skipped. Returns every hash recorded and the documents some chunk recorded a
- * different hash (or none) for.
- */
 async function compareCitingChunks(
   dir: string,
   liveSlices: string[],
@@ -494,32 +333,6 @@ async function compareCitingChunks(
   return { recordedHashes, changedSources };
 }
 
-/**
- * Provenance is mechanical CLI, hash-only — never the classification subagent's opinion (decision
- * 2). This function takes exactly two parameters and has no `label`/`ruleDelta` parameter through
- * which a subagent's judgment could influence it.
- *
- * Resolution ladder (decision 2b), enumerated:
- *
- *  1. The documents this pair's live slices came from (#311): the one each slice's `Source:` line
- *     names, or every recorded document for a slice naming none. Each is checked through
- *     `computeVerificationScope()` — never a re-implemented sha256-of-archive — narrowed to those
- *     documents by `scopeForDocuments`. One of them unavailable (missing, changed on disk, not
- *     recorded) → `unknown`, naming why. A different document being unavailable changes nothing.
- *  2. Every CHUNK.md in the project is scanned via `resolveCitedSlices()` for whether it cites any
- *     of this pair's live slices; for each that does, `parseVerifiedAgainst()` reads the hash it
- *     recorded for each of those documents (the primary's `Source hash:`, an additional document's
- *     `Additional source hash:` line). A chunk recording no `Source hash:` at all predates
- *     provenance and is skipped.
- *  3. No citing chunk records a hash → `unknown` (decision 2b: a first-ever verify pass has no
- *     prior hash, and both populated states would be claims the tool cannot support). A citing
- *     chunk that recorded a different hash for one of the documents, or none for it →
- *     `source-changed`, naming the document (any disagreement is a change the designer must see).
- *     Otherwise → `source-unchanged`.
- *
- * No branch of this function can return `source-unchanged` when `recordedHashes` is empty —
- * pinned directly by `provenance-3`.
- */
 export async function resolveProvenance(
   projectDir: string,
   liveSlices: string[],
@@ -579,16 +392,6 @@ export async function resolveProvenance(
   };
 }
 
-// -------------------------------------------------------------------------------------------
-// Run-scoped commands (174-CONTEXT.md decision 5): verify-classify-pairs, -record, -status.
-// -------------------------------------------------------------------------------------------
-
-/**
- * Mirrors `verifyRunStatusCommand`'s "most recent run" resolution — never a second lookup style.
- * An explicit `--run-id` naming a run that does not exist on disk is an actionable tool failure
- * naming the run and listing the runs that DO exist (174-PLAN.md pairs-5), never a bare "not
- * found" with no way forward.
- */
 async function resolveRunId(projectDir: string, runId?: string): Promise<string> {
   if (runId) {
     if (!RUN_ID_RE.test(runId)) {
@@ -598,7 +401,6 @@ async function resolveRunId(projectDir: string, runId?: string): Promise<string>
           `2026-07-28T22-18-00Z — the exact value \`boardsmith verify-run-init\` printed.`,
       );
     }
-    // Only the named run: another run that cannot be read is no reason to refuse this one.
     if (!(await pathExists(ledgerFilePath(projectDir, runId)))) throw new Error(await missingRunMessage(projectDir, runId));
     return runId;
   }
@@ -612,13 +414,6 @@ async function resolveRunId(projectDir: string, runId?: string): Promise<string>
   return latest;
 }
 
-/**
- * Reads the run's ledger and the live rulebook tree, then computes the pair set once — the shared
- * path both `verifyClassifyPairsCommand` and `verifyClassifyRecordCommand`/`verifyClassifyStatusCommand`
- * build on (174-PLAN.md Task 2's "resolve the run and its pair set by calling the pairing path from
- * Task 1"). **The staged side is the ledger's recorded units, never a directory scan** —
- * `staging-dispatch.md`'s discipline, restated for classification.
- */
 async function computeRunPairs(
   projectDir: string,
   runId: string,
@@ -644,8 +439,7 @@ async function computeRunPairs(
         `reporting it as an unpaired finding rather than silently dropping it`,
     );
   }
-  // A missing slice stays in the pair set with empty text (174-PLAN.md pairs-2): it has no p.N
-  // span, so pairSlices() reports it as its own unpaired-slice group instead of dropping it.
+  // A missing slice keeps empty text so pairSlices reports it as its own unpaired group instead of dropping it.
   const stagedUnits = [
     ...intact.map(({ record, bytes }) => ({ record, text: bytes.toString('utf-8') })),
     ...missing.map((record) => ({ record, text: '' })),
@@ -669,25 +463,16 @@ async function computeRunPairs(
 export interface VerifyClassifyPairsResult {
   runId: string;
   pairs: SlicePair[];
-  /** Keyed by `pairId` — provenance is deliberately NOT a field on `SlicePair` itself (see doc). */
   provenance: Record<string, ProvenanceResult>;
   warnings: string[];
   summary: { paired: number; presentationOnly: number; unpaired: number; ruleBearingPairs: number };
 }
 
-/**
- * `boardsmith verify-classify-pairs` — enumerate a run's live↔staged pair GROUPS, with provenance
- * (a sibling map, never embedded in `SlicePair` — `pairSlices()` stays pure/no-I/O) and rule-bearing
- * line counts. Read-only; findings (unpaired slices, presentation-only groups, a missing staged
- * file) exit 0 (decision 7) — only a tool failure (unknown run, no rulebook/) is non-zero.
- */
 export async function verifyClassifyPairsCommand(
   options: VerifyRunOptions & { runId?: string; liveSlice?: string } = {},
 ): Promise<VerifyClassifyPairsResult> {
   const projectDir = projectDirOption(options.project);
 
-  // T-174-14: --live-slice must resolve inside this project's rulebook dir, validated before any
-  // read. Mirrors verify-run.ts:756-763's path-escape guard verbatim.
   if (options.liveSlice !== undefined) {
     const rulebookDir = designRulebookDir(projectDir);
     const abs = resolve(rulebookDir, options.liveSlice);
@@ -735,8 +520,6 @@ export async function verifyClassifyPairsCommand(
     `  ${styleText('gray', 'paired:')} ${summary.paired}  ${styleText('gray', 'presentation-only:')} ` +
       `${summary.presentationOnly}  ${styleText('gray', 'unpaired:')} ${summary.unpaired}`,
   );
-  // Report volume, not emptiness (172's finding): one line per pair, grouped by kind, never a
-  // per-line body dump.
   for (const kind of PAIR_KINDS) {
     const group = pairs.filter((p) => p.kind === kind);
     if (group.length === 0) continue;
@@ -759,20 +542,7 @@ export interface VerifyClassifyRecordResult {
 
 const RULE_DELTA_SET: ReadonlySet<string> = new Set(RULE_DELTA_KINDS);
 
-/**
- * `boardsmith verify-classify-record` — append exactly ONE verdict for a pair through the SAME
- * atomic ledger write `verify-run-record` hardened (173-08/CR-01). `stale` and `provenance` are
- * NOT options on this command — both are derived here, never accepted from a caller (decision 3;
- * the options interface below deliberately carries no field for either, and `options.stale`/
- * `options.provenance` are never read anywhere in this module).
- *
- * A missing or out-of-enum `--label` is never thrown on — it is a subagent-fidelity failure, not
- * a caller bug (decision 8) — it silently normalizes to `unclassified` with a
- * `console.error(styleText('yellow', ...))` warning naming what was received verbatim. `sharper`/
- * `contradictory` additionally REQUIRE both `--quoted-pass1` and `--quoted-pass2` non-empty
- * (decision 9); either missing (or whitespace-only) demotes the same way, naming which quote was
- * absent, never recording an evidence-free `sharper`/`contradictory`.
- */
+// stale and provenance are derived here, never accepted from a caller; a bad or unquoted label demotes to unclassified instead of throwing.
 export async function verifyClassifyRecordCommand(
   options: VerifyRunOptions & {
     runId?: string;
@@ -841,8 +611,6 @@ export async function verifyClassifyRecordCommand(
   const record: ClassificationRecord = {
     kind: 'classification',
     pairId: pair.pairId,
-    // Assigned straight across from the pair, no collapsing step (decision 4/6 amended) — even
-    // when this group is 1-live/N-staged or vice versa.
     units: pair.stagedUnits,
     liveSlices: pair.liveSlices,
     stagedSlices: pair.stagedSlices,
@@ -873,18 +641,7 @@ export async function verifyClassifyRecordCommand(
   return result;
 }
 
-// -------------------------------------------------------------------------------------------
-// verify-classify-status + per-chunk verdict roll-up (174-CONTEXT.md decisions 11, 18)
-// -------------------------------------------------------------------------------------------
-
-/**
- * The one shared severity-order constant every MAX-severity roll-up in this module reads from —
- * never a duplicated if/else chain that can silently drift from decision 11's pair-level order.
- * `unclassified` ranks ABOVE `cosmetic` (decision 8: a pair/chunk the tool could not classify can
- * never be reported clean) but the exact ordering against `sharper` is not specified by any test;
- * placed just below `sharper` so `contradictory > sharper > unclassified > cosmetic` holds and
- * `unclassified` still always beats `cosmetic`.
- */
+// unclassified ranks above cosmetic so a pair the tool could not classify is never reported clean.
 export const RULE_DELTA_SEVERITY: Record<RuleDelta, number> = Object.freeze({
   cosmetic: 0,
   unclassified: 1,
@@ -907,17 +664,6 @@ export interface ChunkVerdict {
   }>;
 }
 
-// -------------------------------------------------------------------------------------------
-// Per-citation attribution (174-CONTEXT.md decision 19) — a deterministic 3-rung ladder,
-// modelled on 172-CONTEXT.md decision 3's resolution ladder, that narrows a delta's attribution
-// from "the live SLICE a chunk cites" (decision 18) down to "the specific CITATION a chunk
-// names" — its own `## Interpretation` claim-level quoted fragments and page references.
-// -------------------------------------------------------------------------------------------
-
-/**
- * The three deterministic rungs, in the order they are tried (174-CONTEXT.md decision 19). Never
- * a hand-written union — every caller narrows against this frozen array.
- */
 export const CITATION_ANCHOR_RUNGS = Object.freeze([
   'quoted-fragment',
   'cited-page',
@@ -926,21 +672,12 @@ export const CITATION_ANCHOR_RUNGS = Object.freeze([
 
 export type CitationAnchorRung = (typeof CITATION_ANCHOR_RUNGS)[number];
 
-/**
- * Long enough that a scrap like `"+1"` cannot match nearly every line in a live slice — measured
- * reality (174-CONTEXT.md decision 19's `<measured_reality>`) shows real quoted anchors are full
- * clauses or sentences, never single-token asides. Not a tuned threshold: it exists to reject
- * degenerate matches, not to move a measured percentage.
- */
 export const MIN_FRAGMENT_CHARS = 12;
 
 function normalizeWhitespace(s: string): string {
   return s.replace(/\s+/g, ' ').trim();
 }
 
-/** One text span per claim in force (build-manifest.ts's WHAT A CLAIM IS, less WHICH CLAIMS ARE
- * SUPERSEDED), comments removed, so a multi-line claim's continuation lines stay attached to their
- * own claim. */
 function splitInterpretationClaims(lines: InterpretationLine[], superseded: ReadonlySet<number>): string[] {
   const claims: string[][] = [];
   let current: string[] | undefined;
@@ -962,25 +699,7 @@ export interface ClaimCitationAnchors {
   fragments: string[];
 }
 
-/**
- * The claim-level citation anchors a chunk's `## Interpretation` claims actually name — never
- * scanned from `chunkText` directly (that would also pick up the redteam/findings-ledger/HTML-
- * comment prose 174-CONTEXT.md's `decision-19-anchors-2` measured as noise). Reuses
- * `interpretationLines` (the one claim rule, shared with claim-quote-check), `parseSupersededClaims`
- * (a superseded claim is no longer what the chunk rests on, #410) and
- * `resolveCitedSlices` (the shorthand-resolving citation parser) rather than inventing a second
- * convention.
- *
- * HTML comments (`<!-- ... -->`) are not read — the template's own
- * guidance comment inside `## Interpretation` names example `rulebook/...` tokens (measured
- * against `second-action-resolution`'s carried-citations comment) and must not become an anchor.
- *
- * Fragments below `MIN_FRAGMENT_CHARS` are rejected (a degenerate scrap like `"+1"` would match
- * nearly every line). Anchors are unioned across all claims into one chunk-wide set — never bound
- * to a specific slice at parse time (measured reality: many real fragments carry no co-located
- * slice token); binding happens at attribution time, by asking whether the fragment occurs in a
- * given slice's own text.
- */
+// HTML comments are skipped because the template's guidance comment names example rulebook tokens that must not become anchors.
 export function parseClaimCitationAnchors(
   chunkText: string,
   sliceFilenames: string[],
@@ -1020,10 +739,6 @@ export function parseClaimCitationAnchors(
   };
 }
 
-/**
- * The single line of `sliceText` containing `quote` — whitespace-normalized comparison so a
- * re-wrapped quote still lands. First match; `undefined` when the quote appears nowhere.
- */
 export function matchedLiveLine(sliceText: string, quote: string): string | undefined {
   const normalizedQuote = normalizeWhitespace(quote);
   if (!normalizedQuote) return undefined;
@@ -1033,10 +748,6 @@ export function matchedLiveLine(sliceText: string, quote: string): string | unde
   return undefined;
 }
 
-/**
- * The page a live line belongs to: a `p.N` on the line itself wins; otherwise the nearest
- * PRECEDING bare `p.N,` citation header (`CITATION_HEADER_RE`'s shape); otherwise `undefined`.
- */
 export function citedPageForLine(sliceText: string, line: string): number | undefined {
   const inline = /p\.(\d+)/.exec(line);
   if (inline) return Number(inline[1]);
@@ -1058,21 +769,6 @@ export interface CitationAttribution {
   reason: string;
 }
 
-/**
- * The deterministic 3-rung ladder (174-CONTEXT.md decision 19), modelled on 172-CONTEXT.md
- * decision 3's ladder — no heuristics, no proximity guessing.
- *
- * - **`quoted-fragment`:** this slice's fragment set (this chunk's anchor fragments that occur
- *   verbatim, whitespace-normalized, in `liveSliceText`) DECIDES when non-empty — `attributed` iff
- *   some fragment overlaps `deltaLine` (containment either direction, whitespace-normalized). A
- *   non-empty, non-overlapping fragment set returns `attributed: false` — the narrowing decision
- *   19 asks for, and the `reason` is what makes a clean chunk's cleanliness nameable.
- * - **`cited-page`:** only tried when this slice's fragment set is empty — `attributed` iff
- *   `anchors.pages` is non-empty, `deltaLinePage` is known, and the page is among the cited pages.
- * - **`slice-fallback`:** neither anchor kind is usable for this slice → `attributed: true` always
- *   — a finer key has strictly more ways to fail to resolve, so the fallback must be exactly as
- *   conservative as decision 18's shipped slice-level answer, never more permissive.
- */
 export function resolveCitationAttribution(input: {
   liveSlice: string;
   liveSliceText: string;
@@ -1129,60 +825,7 @@ export function resolveCitationAttribution(input: {
   };
 }
 
-/**
- * Chunk staleness narrows through THREE successive decisions, applied in order, each one level
- * finer than the last:
- *
- *   1. **Decision 11** — a pair/group verdict rolls up to MAX severity over its line-level deltas.
- *   2. **Decision 18 — the most goal-critical decision in the phase up to this point.** Chunk
- *      staleness is derived from the LINE-LEVEL deltas attributable to a chunk's OWN cited
- *      content, never from the group/pair verdict wholesale. Why: pairing groups by page-overlap
- *      (decision 4, amended), and real rulebooks measurably collapse to very few groups — genuine
- *      cross-page prose bridges page spans through the overlap join, so both real reference games
- *      pair into exactly ONE group each (174-03-SUMMARY.md's corrective follow-up). If chunk
- *      staleness keyed off the GROUP verdict, one `sharper` line anywhere in the rulebook would
- *      mark the game's only group `sharper`, and therefore mark EVERY chunk citing anything in
- *      that group stale. The fix: a classification record's `quotedPass1` (decision 9's mandatory
- *      verbatim live-side quote) is used to find WHICH of the pair's own `liveSlices` actually
- *      contains that quoted line — only chunks citing THAT specific live slice inherit the delta.
- *   3. **Decision 19** — narrows one level further, from "the live SLICE a chunk cites" to "the
- *      specific CITATION a chunk names" (its own `## Interpretation` claim's quoted fragment or
- *      page reference). Two chunks citing the SAME live slice can land on DIFFERENT verdicts when
- *      one's claim quotes the changed line and the other's claim quotes something else in that
- *      slice entirely — a distinction decision 18 alone cannot express.
- *
- * `cosmetic` never contributes (nothing to attribute). A record with NO quote at all — an
- * `unclassified` verdict demoted for a missing quote, or a malformed-label `unclassified` the
- * subagent never quoted anything for — cannot be narrowed, so conservatively every one of the
- * pair's live slices the chunk cites is treated as affected (decision 8: never silently clean
- * where the tool is blind). An `unpaired-slice` group (nothing was ever compared for it), or a
- * paired group still in pendingPairs (not compared yet), always contributes `unclassified` to any
- * chunk citing its live slice(s); `presentation-only` groups contribute nothing, matching decision
- * 17's treatment of presentation content as outside the rule-bearing comparison entirely.
- *
- * **Corrective follow-up (174-04 FALSE-CLEAN fix), and why it OUTRANKS decision 19's ladder:**
- * narrowing to "does this chunk's OWN cited live slice contain the quote" is only correct once you
- * already know the quote lands SOMEWHERE in the pair. The pair-level check is NOT a single
- * situation — it conflates two:
- *   (a) the quote matches some OTHER live slice in the pair, one this chunk does not cite —
- *       genuinely not this chunk's problem, the narrowing working exactly as designed; or
- *   (b) the quote matches NO live slice in the pair AT ALL — a paraphrase instead of a verbatim
- *       quote, a re-wrapped line, drifted whitespace/punctuation, or a live slice that could not
- *       even be read. This is not proof the chunk is unaffected; it is the tool being blind, and
- *       the delta must not evaporate silently.
- * Distinguishing them requires checking the quote against the PAIR's whole `liveSlices` set, not
- * just this chunk's citations, and this check runs BEFORE decision 19's per-citation ladder ever
- * does — never inside it. A citation-level "not attributed" answer computed from a quote that
- * matches nothing in the pair would be a FABRICATED EXEMPTION: it would silently re-open exactly
- * the false-clean 174-04 closed, while looking like an improvement because the stale count would
- * drop. Case (b) — the UNATTRIBUTABLE quote — broadens conservatively to every one of this chunk's
- * own cited live slices (the same fallback the no-quote branch already uses) and is additionally
- * surfaced in the returned `warnings`, never silently absorbed. A live slice that cannot be read is
- * treated the same way: it is never silently cached as `''` (which would make it match no quote by
- * construction and feed straight back into the same false-clean), it is surfaced and the affected
- * chunk conservatively broadened. Only case (a) — the quote genuinely lands somewhere in the pair —
- * reaches decision 19's ladder, per live slice this chunk cites that the quote actually matches.
- */
+// Staleness follows line deltas in the chunk's own cited slices: real rulebooks pair into one group, so a group verdict would stale every chunk.
 async function computeChunkVerdicts(
   projectDir: string,
   pairs: SlicePair[],
@@ -1191,10 +834,7 @@ async function computeChunkVerdicts(
   const rulebookDir = designRulebookDir(projectDir);
   const sliceFilenames = await rulebookSliceFilenames(projectDir);
 
-  // `null` means "could not be read" — NEVER collapsed to `''`. A live slice cached as `''` on a
-  // read failure would match no quote by construction, which is indistinguishable from "read fine,
-  // genuinely doesn't contain this quote" — precisely the false-clean this fix closes. Callers
-  // below must handle `null` as its own, surfaced condition.
+  // null means unreadable; caching '' would match no quote and silently report the chunk clean.
   const liveTextCache = new Map<string, string | null>();
   async function liveText(bareName: string): Promise<string | null> {
     if (!liveTextCache.has(bareName)) {
@@ -1225,11 +865,10 @@ async function computeChunkVerdicts(
       const pairCitedLiveSlices = pair.liveSlices.filter((s) => citedBare.has(bareSliceName(s)));
       if (pairCitedLiveSlices.length === 0) continue;
 
-      if (pair.kind === 'presentation-only') continue; // decision 17: never a stale contribution
+      if (pair.kind === 'presentation-only') continue;
 
       const record = classificationsByPairId.get(pair.pairId);
       if (pair.kind === 'unpaired-slice' || !record) {
-        // Nothing was ever compared (unpaired), or not yet (pendingPairs) — never silently clean (decision 8, #830).
         pairIds.add(pair.pairId);
         if (RULE_DELTA_SEVERITY.unclassified > RULE_DELTA_SEVERITY[ruleDelta]) {
           ruleDelta = 'unclassified';
@@ -1238,18 +877,10 @@ async function computeChunkVerdicts(
       }
 
       if (record.ruleDelta === 'cosmetic') {
-        // Cosmetic carries no quote to narrow by — it is reported as "nothing changed here" for
-        // every citing chunk uniformly, never severity-bumped, but still a classified pair this
-        // chunk's verdict was actually evaluated against.
         pairIds.add(pair.pairId);
         continue;
       }
 
-      // Decision 18: narrow to only the live slice(s) whose OWN text contains the recorded quote —
-      // never broaden the whole group's citing chunks by default. But before narrowing, check
-      // whether the quote lands ANYWHERE in the pair's live slices at all — that single check is
-      // what tells case (a) (matches elsewhere in the pair) apart from case (b) (matches nothing —
-      // unattributable).
       const quote = record.quotedPass1?.trim();
       let affected: string[];
       if (quote && quote.length > 0) {
@@ -1265,9 +896,6 @@ async function computeChunkVerdicts(
         }
 
         if (unreadableInPair.length > 0) {
-          // PAIR-LEVEL BLINDNESS — checked BEFORE decision 19's ladder, never inside it. An
-          // unreadable/missing live slice can never rule itself out as the one that would have
-          // matched — surface it and broaden conservatively rather than guess it read empty.
           affected = pairCitedLiveSlices;
           warningSet.add(
             `[unreadable-live-slice] Pair "${pair.pairId}": ${unreadableInPair.length} live ` +
@@ -1276,10 +904,7 @@ async function computeChunkVerdicts(
               `"${slug}" rather than reported clean.`,
           );
         } else if (!matchedAnywhereInPair) {
-          // PAIR-LEVEL BLINDNESS, case (b) — checked BEFORE decision 19's ladder, never inside it.
-          // The recorded quote is UNATTRIBUTABLE — it matches no live slice in this pair at all
-          // (paraphrase, re-wrap, or drift). Broaden conservatively and surface it; a citation-level
-          // "not attributed" answer computed from this quote would be a fabricated exemption.
+          // The quote matches no live slice in this pair, so a citation-level 'not attributed' would be a fabricated exemption; broaden instead.
           affected = pairCitedLiveSlices;
           warningSet.add(
             `[unattributable-quote] Pair "${pair.pairId}": the recorded quote for a ` +
@@ -1288,10 +913,6 @@ async function computeChunkVerdicts(
               `rather than reported clean.`,
           );
         } else {
-          // Case (a): the quote lands somewhere in the pair. ONLY here does decision 19's
-          // per-citation ladder run — one evaluation per cited live slice the quote actually lands
-          // on, never per slice the quote does not touch (that slice is genuinely not this chunk's
-          // problem, exactly as decision 18 already established).
           affected = [];
           for (const liveSlice of pairCitedLiveSlices) {
             const text = await liveText(bareSliceName(liveSlice));
@@ -1325,13 +946,8 @@ async function computeChunkVerdicts(
           }
         }
       } else {
-        // No quote recorded at all — cannot be narrowed, so conservatively treat every one of this
-        // chunk's cited live slices in the pair as affected (decision 8).
         affected = pairCitedLiveSlices;
       }
-      // Only reachable via case (a): the quote matched elsewhere in the pair, not on any live slice
-      // this chunk itself cites — genuinely not this chunk's problem — OR every one of this
-      // chunk's cited live slices resolved to `attributed: false` at rung `quoted-fragment`.
       if (affected.length === 0) continue;
 
       pairIds.add(pair.pairId);
@@ -1356,12 +972,7 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-/**
- * A verdict counts only for the staged content it was made on: once its pair's units or staged
- * slices change, or one of its units is recorded again, the pair must be classified again (#837).
- * A verdict whose pair no longer exists is in neither list, and only a `paired` pair is out of
- * date, so `outOfDatePairs` is always a subset of `pendingPairs`.
- */
+// A verdict counts only for the staged content it was made on, so a changed or re-recorded pair must be classified again (#837).
 function splitCurrentClassifications(
   recorded: ClassificationRecord[],
   pairsById: Map<string, SlicePair>,
@@ -1385,7 +996,6 @@ function splitCurrentClassifications(
 export interface VerifyClassifyStatusResult {
   runId: string;
   pendingPairs: string[];
-  /** Pairs whose recorded classification no longer matches their staged content — classify them again. */
   outOfDatePairs: string[];
   classified: ClassificationRecord[];
   warnings: string[];
@@ -1405,17 +1015,6 @@ export interface VerifyClassifyStatusResult {
   chunkVerdicts: ChunkVerdict[];
 }
 
-/**
- * `boardsmith verify-classify-status` — which pairs still need classifying (the resume decision),
- * summary counts, and the per-chunk verdict roll-up (VERIFY-01's remaining half). Read-only; a
- * pure function of the ledger (`status-5`) — never a directory scan.
- *
- * `pendingPairs` covers only `paired`-kind groups — there is nothing to classify in an
- * `unpaired-slice`/`presentation-only` group, but both are still reported in `summary` rather than
- * dropped (decision 4/17). `cosmeticPct` is computed over classified verdicts on `paired`,
- * rule-bearing pairs ONLY — `presentation-only` groups never enter numerator or denominator
- * (decision 17).
- */
 export async function verifyClassifyStatusCommand(
   options: VerifyRunOptions & { runId?: string } = {},
 ): Promise<VerifyClassifyStatusResult> {

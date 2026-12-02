@@ -1,45 +1,4 @@
-/**
- * `boardsmith ledger-check` (#293): the mechanical integrity check for a game project's design
- * ledgers and its orchestrated-run journal.
- *
- * The templates state these rules in prose, and a real run (Shufflewick/sotf#32, #37) broke every
- * one of them while the prose sat there: a ruling number used twice, a decision superseded with
- * no pointer on the old entry, a filing whose banner said posted while its fields said recorded,
- * and run-log timestamps typed by hand that the git history contradicts. A rule that lives only
- * in Markdown is followed by some models and not others, so this runs as code and fails loudly.
- *
- * It checks, in `design/`:
- *   - RULINGS.md, DECISIONS.md, FILINGS.md, QUESTIONS.md: no entry number, and no provisional id
- *     (`Ruling @<slug>.<n>`, #294), used twice; every `supersedes X N` is matched by
- *     `- Superseded by: X M` on entry N itself, and every pointer names a real entry.
- *   - Every numbered ledger, CONSTRAINTS.md included: no provisional id in the main checkout. Only a
- *     chunk's own worktree holds them, and `boardsmith chunk-merge` allocates them as it merges.
- *   - FILINGS.md: each entry's `Reported:`, `Issue:` and any status banner agree.
- *   - run-log/<slug>.md, one per chunk (#294): every `Dispatched at` / `Finished at` is a
- *     `date -u` clock read, in order, and no later than the commit that recorded that line (or
- *     than now, for a line not yet committed). RUN.md holds no dispatch entries of its own.
- *     Every dispatch names its role and the agent type dispatched, a failed dispatch or a review round
- *     that asked for changes is retried once at the same role, then one role up, and after a second
- *     failure at the top by the designer (never a third attempt at one role), and every review round
- *     names the dispatch it reviewed and started from a passing verify, confirmed against
- *     `.boardsmith/verify/` when the result is on this machine (`lib/run-log-roles.ts`, #454). `ingest-rules` and `verify-game`
- *     keep a run log of their own dispatches here too, so no chunk may take either name.
- *   - CROSS-CHUNK.md (#294): every merge of a chunk built alongside others has a ruling from the
- *     audit's cross-chunk lens, not `pending`.
- *   - RULINGS.md, DECISIONS.md and every verified `chunks/<slug>/CHUNK.md` (its sign-off
- *     included): every script or capture they cite is in git (#292). A cited file that is
- *     missing, untracked, gitignored (the scratch folder) or outside the project is not evidence.
- *     One cited by line (`path:N`, `path:N-M`, #414) must also have those lines in the version
- *     the citing line was written against. A file of BoardSmith's own, cited from the installed
- *     package (`../node_modules/boardsmith/src/...`, #432), is in no commit of the game, so it
- *     must instead be in the package as installed, with the lines cited. One pinned to a commit
- *     (`path@<commit>:N-M`, #426) must have been in git there, with those lines; only a chunk's
- *     own CHUNK.md may pin, and only to a commit of that chunk's history.
- *
- * It reads the working tree as it stands, so the same command checks one branch at close time
- * and a combined tree at merge time. READ-ONLY: it never writes a file, and the only git
- * subcommands it runs are `rev-parse`, `ls-files`, `blame` and `check-ignore`.
- */
+// Read-only. These rules run as code because a real run broke every one its templates stated in prose (sotf#32).
 
 import { promises as fs } from 'node:fs';
 import { blameHeader, gitNames, gitOutput as git, gitSucceeds, isGitRepo, requireGitRepo } from '../lib/git-output.js';
@@ -99,36 +58,25 @@ export type LedgerFindingKind =
   | 'cited-lines-missing';
 
 export interface LedgerFinding {
-  /** The file the finding is in, relative to design/, or to the project when `outsideDesign`. */
   ledger: string;
-  /** True for a file outside design/, such as a source file citing a provisional id (#446). */
   outsideDesign?: boolean;
-  /** The entry the finding is about, e.g. `Ruling 138`. */
   entry: string;
   kind: LedgerFindingKind;
-  /** What is wrong and what to change, in plain language. */
   detail: string;
 }
 
 export interface LedgerCheckResult {
-  /** Ledgers found and checked, in check order. */
   checked: string[];
-  /** Ledgers this project does not have yet (not a finding). */
   absent: string[];
   findings: LedgerFinding[];
 }
 
-/** The numbered ledgers, in check order, and the heading kind each one's entries use. */
 const NUMBERED_LEDGERS = [
   { file: RULINGS_MD, kind: 'Ruling' },
   { file: DECISIONS_MD, kind: 'Decision' },
   { file: FILINGS_MD, kind: 'Filing' },
   { file: QUESTIONS_MD, kind: 'Question' },
 ] as const;
-
-// ---------------------------------------------------------------------------------------------
-// Numbering and supersession
-// ---------------------------------------------------------------------------------------------
 
 function groupById(entries: LedgerEntry[]): Map<string, LedgerEntry[]> {
   const byId = new Map<string, LedgerEntry[]>();
@@ -162,7 +110,6 @@ function duplicateFindings(byId: Map<string, LedgerEntry[]>, kind: string, ledge
   return findings;
 }
 
-/** Every entry id `pattern` captures in `text`, real or provisional. */
 function allMatches(pattern: RegExp, text: string): string[] {
   return [...text.matchAll(new RegExp(pattern.source, 'gi'))].map((m) => m[1]);
 }
@@ -175,7 +122,6 @@ interface Supersession {
   supersededBy: RegExp;
 }
 
-/** Findings for every `supersedes <Kind> M` written on `entry`. */
 function forwardSupersessionFindings(entry: LedgerEntry, s: Supersession): LedgerFinding[] {
   const { kind, ledger, byId } = s;
   const findings: LedgerFinding[] = [];
@@ -209,7 +155,6 @@ function forwardSupersessionFindings(entry: LedgerEntry, s: Supersession): Ledge
   return findings;
 }
 
-/** Findings for every in-place `Superseded by: <Kind> M` pointer on `entry` that names nothing. */
 function pointerFindings(entry: LedgerEntry, s: Supersession): LedgerFinding[] {
   const { kind, ledger, byId } = s;
   return allMatches(s.supersededBy, entry.body)
@@ -224,10 +169,6 @@ function pointerFindings(entry: LedgerEntry, s: Supersession): LedgerFinding[] {
     }));
 }
 
-/**
- * Duplicate numbers and supersession pointers for one numbered ledger (`RULINGS.md`,
- * `DECISIONS.md`, `FILINGS.md`). `kind` is the heading word, e.g. `Ruling`.
- */
 export function checkNumberedLedger(text: string, kind: string, ledger: string): LedgerFinding[] {
   const entries = parseLedgerEntries(text, kind);
   const byId = groupById(entries);
@@ -241,13 +182,8 @@ export function checkNumberedLedger(text: string, kind: string, ledger: string):
   ];
 }
 
-// ---------------------------------------------------------------------------------------------
-// FILINGS.md status fields
-// ---------------------------------------------------------------------------------------------
-
 type Reported = 'recorded' | 'posted' | 'posted-by-designer' | 'declined';
 const REPORTED_VALUE = /^(recorded|posted-by-designer|posted|declined)\b/i;
-/** A status line that is not the `Reported:` field, e.g. a `**POSTED 2026-09-22: ...**` banner. */
 const STATUS_BANNER = /^[\s>*_#-]*(POSTED|RECORDED|DECLINED)\b/;
 const URL = /https?:\/\//;
 const STATUSES = 'recorded, posted, posted-by-designer or declined';
@@ -258,7 +194,6 @@ function isPosted(value: Reported): boolean {
 
 type Problem = { kind: LedgerFindingKind; detail: string };
 
-/** The entry's one `Reported:` status, or the problem that stops it having one. */
 function reportedStatus(body: string, where: string): Reported | Problem {
   const raw = bodyFields(body, 'Reported');
   if (raw.length === 0) {
@@ -283,7 +218,6 @@ function reportedStatus(body: string, where: string): Reported | Problem {
   return distinct[0];
 }
 
-/** Whether the `Issue:` field agrees with `status`. */
 function issueProblem(body: string, where: string, status: Reported): Problem | undefined {
   const issues = bodyFields(body, 'Issue');
   if (issues.length !== 1) {
@@ -312,7 +246,6 @@ function issueProblem(body: string, where: string, status: Reported): Problem | 
   return undefined;
 }
 
-/** Every status banner line in the entry that contradicts `status`. */
 function bannerProblems(body: string, where: string, status: Reported): Problem[] {
   return body
     .split('\n')
@@ -340,21 +273,14 @@ function filingProblems(entry: LedgerEntry): Problem[] {
   return bannerProblems(entry.body, where, status);
 }
 
-/** Checks that each filing's `Reported:`, `Issue:` and any status banner tell one story. */
 export function checkFilingStatus(text: string): LedgerFinding[] {
   return parseLedgerEntries(text, 'Filing').flatMap((entry) =>
     filingProblems(entry).map((p) => ({ ledger: FILINGS_MD, entry: `Filing ${entry.id}`, ...p })),
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// RUN.md timestamps
-// ---------------------------------------------------------------------------------------------
-
-/** The exact shape `date -u +%Y-%m-%dT%H:%M:%SZ` prints. */
 const CLOCK_READ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const CLOCK_COMMAND = '`date -u +%Y-%m-%dT%H:%M:%SZ`';
-
 
 function isoOf(epochSeconds: number): string {
   return new Date(epochSeconds * 1000).toISOString().replace(/\.000Z$/, 'Z');
@@ -365,10 +291,6 @@ interface Clock {
   nowSeconds: number;
 }
 
-/**
- * Parses one clock-read field and holds it to the commit that recorded it (or to now, when not
- * committed). Returns the time, or undefined when it is not a clock read at all.
- */
 function readClock(name: string, field: string, f: EntryField, clock: Clock, out: string[]): number | undefined {
   if (!CLOCK_READ.test(f.value)) {
     out.push(
@@ -391,7 +313,6 @@ function readClock(name: string, field: string, f: EntryField, clock: Clock, out
   return at;
 }
 
-/** Outcome and Finished at must agree about whether the dispatch has returned. */
 function pendingMismatch(name: string, outcome: string | undefined, finished: EntryField): string | undefined {
   const outcomePending = outcome === 'pending';
   const finishPending = finished.value === 'pending';
@@ -410,7 +331,6 @@ function pendingMismatch(name: string, outcome: string | undefined, finished: En
   return undefined;
 }
 
-/** The finish-side rules: Finished at agrees with Outcome, and is not before the dispatch. */
 function finishProblems(
   name: string,
   entry: LedgerEntry,
@@ -443,7 +363,6 @@ function finishProblems(
   }
 }
 
-/** The dispatch-side rules; returns the dispatch time for the ordering check. */
 function dispatchProblems(
   name: string,
   entry: LedgerEntry,
@@ -459,14 +378,6 @@ function dispatchProblems(
   return at === undefined ? undefined : { field, at };
 }
 
-/**
- * Checks one work package's run log (`run-log/<id>.md`, named by `ledger`). `commitTimeOfLine(n)`
- * returns the committer time (epoch seconds) of the commit that recorded line `n`, or null when that
- * line is not committed yet; such a line is held to `nowSeconds` instead. A clock read taken when
- * the line was written can never be later than the commit that recorded it. `verifyOnFile` looks up
- * the verify result on this machine for the commit a review round names. `projectConfig` is the
- * project's boardsmith.json, whose `agents` block says which role each agent is dispatched as.
- */
 export function checkRunLog(
   text: string,
   ledger: string,
@@ -498,26 +409,16 @@ export function checkRunLog(
   return findings;
 }
 
-/** A finding as one line: where it is, the entry, and what to do. */
 export function describeFinding(f: LedgerFinding): string {
   return `${f.outsideDesign ? f.ledger : `${DESIGN_DIR}/${f.ledger}`}, ${f.entry}: ${f.detail}`;
 }
 
-/** True in a repository's main checkout; false in a linked worktree (`git worktree add`). */
 async function isMainCheckout(projectDir: string): Promise<boolean> {
   const [gitDir, commonDir] = (await git(projectDir, ['rev-parse', '--git-dir', '--git-common-dir'])).trim().split('\n');
   return pathResolve(projectDir, gitDir) === pathResolve(projectDir, commonDir);
 }
 
-/**
- * A provisional id (`Ruling @<slug>.<n>`) is written on a chunk's parallel branch, in its own
- * worktree, and `boardsmith chunk-merge` turns it into a real number as it lands (#294). One in the
- * main checkout means a branch was merged some other way, skipping the allocation and every
- * combined-tree check that goes with it, or that a citation of one got past the merge's rewrite
- * (#446). So in the main checkout every provisional id is a finding: each one headed in a ledger,
- * and each one cited in any file of the project, tracked or not yet (an id a Markdown file only
- * quotes, in a code span, a fenced block or a comment, is not cited; `citableText`).
- */
+// A provisional id in the main checkout means a branch skipped chunk-merge's allocation, or a citation escaped its rewrite (#446).
 async function provisionalOnMainLine(projectDir: string): Promise<LedgerFinding[]> {
   const headed: LedgerFinding[] = [];
   for (const spec of NUMBERED_LEDGER_SPECS) {
@@ -536,7 +437,6 @@ async function provisionalOnMainLine(projectDir: string): Promise<LedgerFinding[
     }
   }
   if (!(await isGitRepo(projectDir))) {
-    // Outside git there is no telling a chunk worktree from the main checkout.
     if (headed.length) await requireLedgerGitRepo(projectDir, 'tells a chunk worktree, where provisional ids belong, from the main checkout');
     return [];
   }
@@ -544,7 +444,6 @@ async function provisionalOnMainLine(projectDir: string): Promise<LedgerFinding[
   return [...headed, ...(await provisionalCitedOnMainLine(projectDir, headed))];
 }
 
-/** Each provisional id cited in a project file, other than one `headed` already reports as a ledger heading. */
 async function provisionalCitedOnMainLine(projectDir: string, headed: LedgerFinding[]): Promise<LedgerFinding[]> {
   const design = `${DESIGN_DIR}/`;
   const already = new Set(headed.map((f) => `${design}${f.ledger}\0${f.entry}`));
@@ -552,7 +451,6 @@ async function provisionalCitedOnMainLine(projectDir: string, headed: LedgerFind
   const found: LedgerFinding[] = [];
   for (const file of [...new Set(files)].sort()) {
     const text = await readListedText(pathJoin(projectDir, file));
-    // A file deleted from the working tree, a folder git lists, or a binary file, cites nothing.
     if (text === undefined) continue;
     for (const id of provisionalReferences(file, text)) {
       if (already.has(`${file}\0${id}`)) continue;
@@ -573,10 +471,7 @@ async function provisionalCitedOnMainLine(projectDir: string, headed: LedgerFind
   return found;
 }
 
-/**
- * RUN.md holds only run-level lines (#294). A dispatch entry there is a log two chunks built at
- * once would both append to, which is how sotf's run log came to carry conflicting times.
- */
+// A dispatch entry in RUN.md is a log two parallel chunks would both append to, which gave sotf conflicting times (#294).
 function misplacedRunLog(text: string): LedgerFinding[] {
   const entries = parseLedgerEntries(text, 'Dispatch');
   if (entries.length === 0) return [];
@@ -594,11 +489,6 @@ function misplacedRunLog(text: string): LedgerFinding[] {
   ];
 }
 
-/**
- * The verify results in `.boardsmith/verify/` for `commits`, each written as a review round writes
- * it (a prefix of the full id), as a lookup. A commit with no result on this machine looks up as
- * undefined: the check then rests on the round's own line.
- */
 export async function verifyResultsOnFile(projectDir: string, commits: string[]): Promise<VerifyLookup> {
   let names: string[];
   try {
@@ -623,13 +513,8 @@ export async function verifyResultsOnFile(projectDir: string, commits: string[])
   return (commit) => found.get(commit);
 }
 
-/** The skills that keep a run log of their own dispatches, by the work package it is named for. */
 const SKILL_RUN_LOGS = ['ingest-rules', 'verify-game'];
 
-/**
- * A chunk named like a skill that keeps its own run log would write its dispatches into that
- * skill's file, and each would be checked as the other's history.
- */
 function sharedRunLogs(slugs: string[]): LedgerFinding[] {
   return slugs
     .filter((slug) => SKILL_RUN_LOGS.includes(slug))
@@ -644,7 +529,6 @@ function sharedRunLogs(slugs: string[]): LedgerFinding[] {
     }));
 }
 
-/** Every run log, design-relative (`run-log/<id>.md`), sorted: one per chunk, plus `ingest-rules` and `verify-game`. */
 async function runLogFiles(projectDir: string): Promise<string[]> {
   try {
     const names = await fs.readdir(designPath(projectDir, RUN_LOG_DIR));
@@ -655,10 +539,6 @@ async function runLogFiles(projectDir: string): Promise<string[]> {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Git: the commit time of each line of a run log
-// ---------------------------------------------------------------------------------------------
-
 function requireLedgerGitRepo(projectDir: string, why: string): Promise<void> {
   return requireGitRepo(
     projectDir,
@@ -667,16 +547,11 @@ function requireLedgerGitRepo(projectDir: string, why: string): Promise<void> {
   );
 }
 
-/** The subset of `relPaths` that git tracks, in one `ls-files` for all of them. */
 async function trackedFiles(projectDir: string, relPaths: string[]): Promise<Set<string>> {
   if (relPaths.length === 0) return new Set();
   return new Set(await gitNames(projectDir, ['--literal-pathspecs', 'ls-files', '--', ...relPaths]));
 }
 
-/**
- * The commit that recorded a line: its hash, its committer time in epoch seconds, and where the
- * line was in that commit (its number, and the file's path from the top of the repository).
- */
 interface LineCommit {
   sha: string;
   time: number;
@@ -684,10 +559,6 @@ interface LineCommit {
   path: string;
 }
 
-/**
- * The commit that recorded each line of the tracked file `relPath`, indexed by 1-based line
- * number; null for a line not committed yet.
- */
 async function lineCommits(projectDir: string, relPath: string): Promise<Array<LineCommit | null>> {
   const porcelain = await git(projectDir, ['blame', '--line-porcelain', '--', relPath]);
   const commits: Array<LineCommit | null> = [];
@@ -711,11 +582,6 @@ async function lineCommits(projectDir: string, relPath: string): Promise<Array<L
   return commits;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Cited evidence (#292): every script or capture a design record cites is in git
-// ---------------------------------------------------------------------------------------------
-
-/** A design record whose citations are checked, named design-relative as in every message. */
 interface EvidenceSource {
   file: string;
   text: string;
@@ -752,25 +618,16 @@ function isIgnored(projectDir: string, rel: string): Promise<boolean> {
   return gitSucceeds(projectDir, ['check-ignore', '-q', '--', rel]);
 }
 
-/** Whether `rel` (project-relative) was a tracked file in commit `sha`. */
 function trackedAt(projectDir: string, sha: string, rel: string): Promise<boolean> {
   return gitSucceeds(projectDir, ['cat-file', '-e', `${sha}:./${rel}`]);
 }
 
-/** Every commit that wrote the line `at` names, newest first, following it back through its edits. */
 async function lineHistory(projectDir: string, at: LineCommit): Promise<string[]> {
   const top = (await git(projectDir, ['rev-parse', '--show-cdup'])).trim() || '.';
   const log = await git(projectDir, ['-C', top, 'log', `-L${at.line},${at.line}:${at.path}`, '--format=%H', '--no-patch', at.sha]);
   return log.split('\n').filter(Boolean);
 }
 
-/**
- * The commit whose copy of `rel` the citing line was written against: the commit that recorded
- * the line or, when it did not have the file, the newest earlier version of the line that did
- * (a citation beside it was corrected in place) or whose commit deleted it (the line records the
- * file's retirement), read in that commit's first parent (#1522). Null when the line is not
- * committed yet or no version of it was written while the file was in git.
- */
 async function citedCommit(projectDir: string, rel: string, at: LineCommit | null): Promise<string | null> {
   if (at === null || (await trackedAt(projectDir, at.sha, rel))) return at?.sha ?? null;
   for (const sha of await lineHistory(projectDir, at)) {
@@ -780,12 +637,7 @@ async function citedCommit(projectDir: string, rel: string, at: LineCommit | nul
   return null;
 }
 
-/**
- * What is wrong with one citation, if anything. `citedIn` is the commit `citedCommit` finds. A
- * file that is gone now but was in git when the citing line was written (#398, #1522) is not a
- * problem: the design records are append-only, so an entry that cited a file deleted on purpose
- * later stays as it was written.
- */
+// A file deleted later is fine: design records are append-only, so an entry citing it stays as written (#398, #1522).
 async function problemOf(
   projectDir: string,
   rel: string | undefined,
@@ -803,21 +655,13 @@ async function problemOf(
   return (await isIgnored(projectDir, rel)) ? 'ignored' : 'untracked';
 }
 
-/** The copy of a cited file whose lines a citation is held to, and how a message names it. */
 interface CitedCopy {
   key: string;
   text: () => Promise<string>;
-  /** How the copy is named in a message that gives its line count. */
   hasLines: (count: number) => string;
 }
 
-/**
- * The copy of `rel` the citing line was written against: the file as it was in `citedCommit`, or,
- * when that has none (the file was committed later), the file as it is now, which is the copy the rest of this check
- * accepts. A file of the installed BoardSmith is in no commit of the game, so it is the package
- * as installed, the copy `claim-quote-check` reads (#432). A citation pinned to a commit of its
- * chunk (#426) is that commit's copy.
- */
+// A file of the installed BoardSmith is in no commit of the game, so it is read as installed, as claim-quote-check does (#432).
 async function citedCopy(
   projectDir: string,
   rel: string,
@@ -845,7 +689,6 @@ async function citedCopy(
   return { ...now, hasLines: (n) => `${rel} has ${n} lines` };
 }
 
-/** What is wrong with the lines a citation names, if anything (#414), read in `citedCopy`. */
 async function citedLinesProblem(
   projectDir: string,
   written: string,
@@ -871,16 +714,10 @@ async function citedLinesProblem(
   }
 }
 
-/** A cited path as `checkCitedEvidence` holds it: where it was cited, and what it names. */
 type Citation = ReturnType<typeof citedEvidencePaths>[number] & { file: string; rel: string | undefined };
 
 const CHUNK_MD_FILE = new RegExp(`^${CHUNKS_DIR}/([^/]+)/${CHUNK_MD.replace('.', '\\.')}$`);
 
-/**
- * The commit a citation pinned to one (`path@<commit>`, #426) is read in, or why it cannot be. The
- * commit must be in the history of the chunk whose CHUNK.md cites it (`chunkPins`,
- * chunk-commits.ts) and have the file, as `claim-quote-check` requires of the quote.
- */
 async function pinnedCommitOf(
   projectDir: string,
   c: Citation & { commit: string },
@@ -908,12 +745,10 @@ async function pinnedCommitOf(
   return { commit: pinned.commit };
 }
 
-/** The citation as a location, `path:N` or `path:N-M`, for messages. */
 function writtenLocation(path: string, [from, to]: LineRange): string {
   return from === to ? `${path}:${from}` : `${path}:${from}-${to}`;
 }
 
-/** What is wrong with a citation of a file as it is (not pinned to a commit), if anything. */
 async function unpinnedCitation(
   projectDir: string,
   c: Citation,
@@ -924,10 +759,6 @@ async function unpinnedCitation(
   return problem ? { problem: evidenceDetail(c.path, c.rel, problem) } : { commit: undefined };
 }
 
-/**
- * One finding per cited script or capture that is not a committed file in the project, and one
- * per citation of lines that file does not have (#414).
- */
 async function checkCitedEvidence(projectDir: string, sources: EvidenceSource[]): Promise<LedgerFinding[]> {
   const cited: Citation[] = sources.flatMap((source) =>
     citedEvidencePaths(source.text).map((c) => ({ ...c, file: source.file, rel: designRecordPath(projectDir, c.path) })),
@@ -937,7 +768,6 @@ async function checkCitedEvidence(projectDir: string, sources: EvidenceSource[])
   const rels = [...new Set(cited.flatMap((c) => (c.rel === undefined || c.commit !== undefined ? [] : [c.rel])))];
   const tracked = await trackedFiles(projectDir, rels);
 
-  // Blamed only when a cited file is missing or lines of it are cited, and at most once per design record.
   const trackedSources = await trackedFiles(projectDir, sources.map((source) => `${DESIGN_DIR}/${source.file}`));
   const blames = new Map<string, Promise<Array<LineCommit | null>>>();
   const commitOfLine = async (file: string, line: number): Promise<LineCommit | null> => {
@@ -970,7 +800,6 @@ async function checkCitedEvidence(projectDir: string, sources: EvidenceSource[])
 
 const VERIFIED_STATUS = /^Status:[ \t]*verified(?: \(user-waived\))?[ \t]*$/m;
 
-/** Every chunk whose CHUNK.md says it is verified: the ones whose evidence must already be in git. */
 async function verifiedChunks(projectDir: string): Promise<EvidenceSource[]> {
   const sources: EvidenceSource[] = [];
   for (const slug of await chunkSlugs(projectDir)) {
@@ -979,10 +808,6 @@ async function verifiedChunks(projectDir: string): Promise<EvidenceSource[]> {
   }
   return sources;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The whole project
-// ---------------------------------------------------------------------------------------------
 
 async function readLedger(projectDir: string, file: string): Promise<string | undefined> {
   try {
@@ -993,12 +818,10 @@ async function readLedger(projectDir: string, file: string): Promise<string | un
   }
 }
 
-/** Checks each chunk's and skill's run log against its commits, its verify results and the project's role mapping. */
 async function checkRunLogs(projectDir: string, command: string, logs: string[], result: LedgerCheckResult): Promise<void> {
   if (logs.length === 0) return;
   await requireLedgerGitRepo(projectDir, 'compares each run log\'s timestamps against the commits that recorded them');
   const config = await readProjectConfig(projectDir, { command, purpose: "check each run log's agents against their roles" });
-  // An untracked run log has no commit times: every line of it reads as not committed yet.
   const trackedLogs = await trackedFiles(projectDir, logs.map((log) => `${DESIGN_DIR}/${log}`));
   for (const log of logs) {
     const text = (await readLedger(projectDir, log))!;
@@ -1010,11 +833,6 @@ async function checkRunLogs(projectDir: string, command: string, logs: string[],
   }
 }
 
-/**
- * Runs every ledger rule against `projectDir`'s `design/` as it stands on disk. `checked` lists
- * the ledgers read, then each verified CHUNK.md whose cited evidence was checked. `command` is
- * the command the user ran, which a refusal names (#1277).
- */
 export async function ledgerCheck(projectDir: string, command: string): Promise<LedgerCheckResult> {
   const result: LedgerCheckResult = { checked: [], absent: [], findings: [] };
   // FILINGS.md is not an evidence source: a filing cites BoardSmith's own files, not the game's.
@@ -1066,10 +884,6 @@ export async function ledgerCheck(projectDir: string, command: string): Promise<
   return result;
 }
 
-/**
- * `boardsmith ledger-check [--project <dir>] [--json]`. Exits non-zero when any finding is
- * reported, so a skill step that runs it cannot pass over a broken ledger without noticing.
- */
 export async function ledgerCheckCommand(
   options: { project?: string; json?: boolean } = {},
 ): Promise<void> {

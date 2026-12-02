@@ -17,59 +17,18 @@ import {
   parseAdditionalSources,
 } from './rulebook-sources.js';
 
-/**
- * `boardsmith ingest-archive <rulebook>` — the deterministic half of ingest Step 3.
- *
- * WHY THIS IS CODE AND NOT SKILL TEXT
- *
- * Archiving a file, hashing it, and emitting four exact header lines are mechanical operations
- * with one correct output. Nine successive attempts to get an ingest session to perform them from
- * skill-text instructions all failed against live runs — reworded instructions, a self-limiting
- * definition, an extracted contract file, a shipped template, a step reorder, a delegated
- * subagent, two re-read gates, and a dispatch handshake. Direct tool-call capture showed why: the
- * session reads its skill files at the start and then executes from recall, reproducing a
- * superseded version of the contract. Instructions placed in the drifting text drift with it.
- *
- * What the same traces showed working reliably, every single run, is Bash. So the mechanical
- * contract moves into a command the session invokes rather than prose it is asked to honour.
- * This function cannot forget a heading or skip a hash.
- *
- * The session still does the judgment work — transcription, term extraction, gap identification —
- * and fills the rows this command scaffolds. See `ingest/transcription-subagent.md`.
- */
-
 export interface IngestArchiveOptions {
-  /** Project directory to write into. Defaults to cwd. */
   project?: string;
-  /** Edition string. Written verbatim; omitted value produces the explicit not-stated token. */
   edition?: string;
-  /** Emit machine-readable JSON instead of human output. */
   json?: boolean;
-  /**
-   * Further documents the rules incorporate (`--additional-source`, repeatable): a companion
-   * reference the rulebook defers to, a separate card list. Each is archived beside the primary
-   * and recorded with its own SHA-256 in `## Additional Sources`, which the verify pass checks.
-   */
   additionalSource?: string[];
-  /**
-   * The game's name for the index title. `boardsmith init` passes the `<name>` it was given,
-   * because `init --into-existing` scaffolds into a directory named anything. Without it the
-   * project directory's name is used.
-   */
   gameName?: string;
 }
 
-/** Where archiving `userPath` into `projectDir` puts its copy: `rulebook/source/<its file name>`. */
 function archivePathFor(projectDir: string, userPath: string): string {
   return join(designRulebookDir(resolve(projectDir)), 'source', basename(resolveUserPath(process.cwd(), userPath)));
 }
 
-/**
- * The files archiving `rulebook` and its `additionalSources` into `projectDir` writes: one
- * archived copy per source (the rulebook's first) and the index. `boardsmith init
- * --into-existing` checks all of them for conflicts before writing anything, so this is the one
- * statement of where they go.
- */
 export function rulebookArchivePaths(
   projectDir: string,
   rulebook: string,
@@ -81,25 +40,12 @@ export function rulebookArchivePaths(
   };
 }
 
-/** The exact strings downstream tooling parses. Changing one is a breaking change. */
 export const INDEX_HEADINGS = ['## Open Rules Gaps', '## Slices', '## Term → Slice'] as const;
 export const HEADER_LABELS = ['Edition:', 'Source:', 'Source hash:', 'Transcribed:'] as const;
 export const EDITION_UNKNOWN = 'not stated in the rulebook';
 export const GAPS_EMPTY = '_None._';
 
-/**
- * Lowercase phrases that mean "no edition was stated" — matched case-insensitively as a
- * substring of a caller-supplied `--edition` value. Found via the 2026-07-28 human gate
- * (`170-PROOF-RUN-2.md`, finding F-1): a free-text paraphrase (`none stated in the rulebook`)
- * displaced the machine-checkable `EDITION_UNKNOWN` sentinel within a single ingest run, and
- * Phase 171's PROV-01/PROV-03 both read this field — it must be machine-checkable before
- * anything reads it. Live in real project data: `seven` and `one-two-punch` both carry
- * non-canonical `Edition:` free text right now (171-CONTEXT.md decision 5).
- *
- * Deliberately ABSENT: the bare word `edition` and the bare word `unknown`. Both would fire on
- * legitimate editions — "First edition", "Unknown Armies 2nd printing" — and a check that fires
- * on correct work gets waived (the same rationale that shapes the presentation lexicon below).
- */
+// Bare 'edition' and 'unknown' are left out: they would fire on real editions like "First edition".
 export const EDITION_EMPTY_LEXICON = Object.freeze([
   'not stated',
   'none stated',
@@ -111,20 +57,8 @@ export const EDITION_EMPTY_LEXICON = Object.freeze([
   'n/a',
 ]);
 
-/**
- * The un-parsed field CONTEXT.md decision 2 calls for: "any human note goes in a separate
- * adjacent field that nothing parses." Deliberately NOT added to `HEADER_LABELS` — that tuple is
- * the parsed-header contract pinned by tests and by `scripts/ingest-harness/check.mjs`.
- */
 const EDITION_NOTE_LABEL = 'Edition note:';
 
-/**
- * `--edition` normalization for finding F-1 (`170-PROOF-RUN-2.md`, 2026-07-28 human gate): a
- * free-text paraphrase ("none stated in the rulebook") displaced the machine-checkable
- * `EDITION_UNKNOWN` sentinel within a single ingest run, and Phase 171's PROV-01/PROV-03 both
- * read this field. Recognisably-empty free text collapses to the sentinel; a genuine edition
- * string is preserved verbatim (trimmed). Nothing else is transformed.
- */
 export function normalizeEdition(raw: string | undefined): string {
   const trimmed = raw?.trim();
   if (!trimmed) return EDITION_UNKNOWN;
@@ -133,25 +67,15 @@ export function normalizeEdition(raw: string | undefined): string {
   return trimmed;
 }
 
-/**
- * Fences delimiting the machine-owned body of `## Open Rules Gaps`.
- *
- * The section is written by `boardsmith ingest-gaps` and by nothing else. It is fenced rather
- * than merely documented because the 2026-07-28 human gate (`170-PROOF-RUN-2.md`) found an
- * ingest orchestrator that filled the section by hand with 2 entries while its own slices
- * carried 5 markers — a section that is wrong while looking entirely healthy. Prose could not
- * stop that; a fence makes hand-authoring detectable, and `ingest-check` makes it fatal.
- */
+// Fenced so hand-authoring is detectable: a session once filled this by hand with 2 of 5 gaps and it looked healthy.
 export const GAPS_BEGIN = '<!-- boardsmith:gaps:begin -->';
 export const GAPS_END = '<!-- boardsmith:gaps:end -->';
 
-/** ISO date (YYYY-MM-DD) in local time — the value written to `Transcribed:`. */
 function isoDate(now: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** Renders the `## Additional Sources` section body (between the fences), one row per record. */
 function renderAdditionalSourcesSection(records: AdditionalSourceRecord[]): string {
   const rows = records.map((r) => `| ${r.path.replaceAll('|', '\\|')} | ${r.sourceHash} |`).join('\n');
   return `${ADDITIONAL_SOURCES_HEADING}
@@ -172,12 +96,6 @@ ${ADDITIONAL_SOURCES_END}
 `;
 }
 
-/**
- * Inserts or updates one record in `## Additional Sources`, creating the section if absent.
- * Idempotent: re-recording the SAME path with the SAME hash is a byte-identical no-op (mirrors
- * `repairExistingIndex`'s idempotence discipline for the primary header). Re-recording the same
- * path with a DIFFERENT hash updates that one row in place. Returns whether the file changed.
- */
 async function addAdditionalSource(
   indexPath: string,
   record: AdditionalSourceRecord,
@@ -185,7 +103,7 @@ async function addAdditionalSource(
   const before = await fs.readFile(indexPath, 'utf-8');
   const existing = parseAdditionalSources(before);
   const already = existing.find((r) => r.path === record.path);
-  if (already && already.sourceHash === record.sourceHash) return false; // byte-identical no-op
+  if (already && already.sourceHash === record.sourceHash) return false;
 
   const merged = already
     ? existing.map((r) => (r.path === record.path ? record : r))
@@ -197,19 +115,11 @@ async function addAdditionalSource(
   const end = before.indexOf(ADDITIONAL_SOURCES_END);
   let after: string;
   if (begin !== -1 && end !== -1 && end > begin) {
-    // Section already exists — replace the whole heading+fences block. Locate the heading start
-    // by scanning backward from the fence, same anchoring style as `chunkCheckCommand`'s
-    // heading-then-fence pattern (never a bare substring search — CHUNK.template.md's own
-    // f73153a3 defect class).
     const headingMatch = /^## Additional Sources[ \t]*$/m.exec(before);
     const headingStart = headingMatch ? headingMatch.index : begin;
     const sectionEnd = end + ADDITIONAL_SOURCES_END.length;
     after = before.slice(0, headingStart) + newSection + before.slice(sectionEnd);
   } else {
-    // Section absent — insert immediately before the first INDEX_HEADINGS entry
-    // (`## Open Rules Gaps`), so the primary header + its explanatory comment (above) stay
-    // completely untouched. Falls back to appending at end of file if that heading is somehow
-    // missing (defensive only — every INDEX.md `renderIndex` produces carries it).
     const gapsHeadingMatch = /^## Open Rules Gaps[ \t]*$/m.exec(before);
     if (gapsHeadingMatch) {
       after = before.slice(0, gapsHeadingMatch.index) + newSection + '\n' + before.slice(gapsHeadingMatch.index);
@@ -291,35 +201,14 @@ ${INDEX_HEADINGS[2]}
 `;
 }
 
-/**
- * `boardsmith ingest-gaps` — fill `## Open Rules Gaps` from the slice files.
- *
- * The section's content is a literal sweep of every `Named-but-undefined (p.N): <rule>` line the
- * transcription wrote. No judgment is involved, so it does not belong in skill text either — a
- * live session left the section empty while the slices carried four markers.
- *
- * This does NOT violate the Context-Economics Hard Rule. That rule stops the *orchestrator*
- * accumulating slice text in its context across a long session; a CLI process reading files costs
- * the session nothing.
- *
- * Entries are NOT deduplicated: a rule named in two slices and defined in neither is two
- * entries, and the recurrence is signal. The harness reconciles the section's entry count against
- * the slice-side marker count, so dedup here would make a working sweep look like a dropping one.
- */
+// Not deduplicated: a rule named in two slices is two entries, and the harness reconciles this count against slice markers.
 export async function ingestGapsCommand(
   options: { project?: string; json?: boolean; skipRelabel?: boolean; quiet?: boolean; printChanged?: boolean } = {},
 ): Promise<{ gapsWritten: number; slicesScanned: number; changed: boolean; files: string[] }> {
   const projectDir = projectDirOption(options.project);
   const quiet = options.quiet || options.printChanged;
 
-  // Relabel FIRST, as part of this command rather than as a second one the session must
-  // remember. Both were separate commands for one run: the archive landed (it is forced by an
-  // init flag) and the gaps sweep landed, but `ingest-relabel` was simply never invoked --
-  // the same way every other newly-introduced step in this pipeline has been skipped. Reducing
-  // synthesis to a single command removes the thing that gets forgotten.
-  //
-  // Ordering matters: relabelling moves presentation lines off the Derived prefix, and the gaps
-  // sweep below reads final slice content.
+  // Relabel first, inside this command, because a separate step was forgotten; the gaps sweep must read final slice content.
   const rulebookDir = designRulebookDir(projectDir);
   const files = new Set<string>();
   if (!options.skipRelabel) {
@@ -355,10 +244,6 @@ export async function ingestGapsCommand(
     );
   }
 
-  // Write strictly between the machine-owned fences. Replacing "heading to next heading" was the
-  // old behaviour and it silently tolerated a hand-authored section: whatever the orchestrator
-  // wrote simply got overwritten on the next run, so nothing ever reported that it had happened.
-  // Bounding the write to the fences means their absence is a hard, nameable error instead.
   const begin = index.indexOf(GAPS_BEGIN);
   const end = index.indexOf(GAPS_END);
   if (begin === -1 || end === -1 || end < begin) {
@@ -384,7 +269,6 @@ export async function ingestGapsCommand(
 
   const result = { gapsWritten: entries.length, slicesScanned: names.length, changed: files.size > 0, files: [...files] };
   if (options.printChanged) {
-    // NUL-terminated so the pre-commit hook can hand any file name to `git add` intact.
     process.stdout.write(result.files.map((f) => `${f}\0`).join(''));
     return result;
   }
@@ -402,16 +286,6 @@ export async function ingestGapsCommand(
   return result;
 }
 
-/**
- * Presentation-only vocabulary: terms describing how a page LOOKS, which cannot carry a
- * statement about legality, scoring, or sequencing.
- *
- * MUST stay in sync with PRESENTATION_LEXICON in scripts/ingest-harness/check.mjs — a test pins
- * the two together. Referential terms ('depicted', 'illustration', 'shown') are deliberately
- * ABSENT: a rule inferred from a diagram legitimately mentions the diagram, and that is the
- * contract's own canonical Derived example. Flagging those produced false positives on real
- * output, and a check that fires on correct work gets waived.
- */
 const PRESENTATION_LEXICON = Object.freeze([
   'sans-serif',
   'serif',
@@ -426,15 +300,7 @@ const PRESENTATION_LEXICON = Object.freeze([
   'art style',
   'rotated',
   'bold white',
-  // Added 2026-07-28 after the human gate (170-PROOF-RUN-2.md item (i)). The list above is
-  // typography- and layout-weighted and let a whole-line card-art description through:
-  //   "Card art depicted on this page uses flat, fully saturated color fields — red, green,
-  //    blue, purple, and black — with a large white numeral centered on the face, small white
-  //    pip-like dots along the card edges, and slightly rounded corners."
-  // Terms below describe how a component is RENDERED and cannot carry legality, scoring, or
-  // sequencing. Deliberately NOT added, despite appearing in that line: 'numeral', 'pip',
-  // 'card face'. Each of those can legitimately name a rule-bearing property ("cards match on
-  // the numeral", "count the pips"), and a check that fires on correct work gets waived.
+  // Rendering terms only; 'numeral', 'pip' and 'card face' are left out because they can name rule-bearing properties.
   'card art',
   'color field',
   'colour field',
@@ -445,33 +311,6 @@ const PRESENTATION_LEXICON = Object.freeze([
   'background fill',
 ]);
 
-/**
- * Move presentation descriptions off the `Derived (p.N):` prefix. The first step of
- * `boardsmith ingest-gaps` (and of `ingest-check`), not a command of its own (#534).
- *
- * INGEST-02 exists because rule-bearing inferences must be separable from presentation notes.
- * Twelve mechanisms were tried to get transcription to make that split at write time and the
- * live output is unchanged every run: zero `Visual (p.N):` lines, with layout, typography and
- * wordmark descriptions filed under `Derived (p.N):`, often beneath an invented
- * `## Visual notes` heading that appears in no skill file.
- *
- * Classification is genuine judgment and cannot be a command in general. But the unambiguous
- * cases are exactly what the harness's `derived-purity` heuristic already detects, so the same
- * signal can drive the correction: a `Derived (p.N):` line containing presentation-only
- * vocabulary is relabelled `Visual (p.N):`. Nothing is deleted and no text is rewritten — only
- * the prefix changes, which is the marker the contract cares about.
- *
- * Lines that need human judgment are left alone and reported, not guessed at.
- */
-/**
- * The relabeller's citation-body group, derived from the shared `DERIVED_LINE_RE`
- * (`derived-line-pattern.ts`, also consumed by `verify-derive-check.ts`) rather than a second
- * hand-spelled literal (177-08, closing WR-01) — two modules disagreeing on what a `Derived` line
- * IS is the drift class this milestone keeps closing. `DERIVED_LINE_RE.source` is
- * `^Derived \(p\.[^)]*\)`; stripping the leading `^Derived ` leaves exactly the citation-body
- * pattern (`\(p\.[^)]*\)`), which is captured here so a multi-page citation
- * (`Derived (p.1, continues on p.2):`) is recognized identically by both modules.
- */
 const DERIVED_CITATION_BODY_SOURCE = DERIVED_LINE_RE.source.replace(/^\^Derived /, '');
 const RELABEL_DERIVED_LINE_RE = new RegExp(
   `^(\\s*)Derived (${DERIVED_CITATION_BODY_SOURCE}):(.*)$`,
@@ -487,7 +326,6 @@ export async function relabelDerivedLines(
   let names: string[];
   try {
     names = (await fs.readdir(dir)).filter(
-      // 00-visual-survey.md is presentation by design — it has no Derived lines to relabel.
       (f) => f.endsWith('.md') && f !== 'INDEX.md' && f !== '00-visual-survey.md',
     );
   } catch {
@@ -531,22 +369,13 @@ export async function relabelDerivedLines(
   return result;
 }
 
-/** One source file as read from the designer's path, with where it will be archived. */
 interface SourceToArchive {
-  /** Absolute path the designer supplied, resolved. */
   sourcePath: string;
   bytes: Buffer;
-  /** Absolute path of the archived copy under `rulebook/source/`. */
   archivePath: string;
-  /** The same, relative to `design/` -- the form every `Source:` and table row records. */
   relArchivePath: string;
 }
 
-/**
- * Reads one source the designer named. A supplied-but-unreadable path fails loudly: falling
- * through would produce an INDEX.md with a provenance record describing a file that was never
- * archived. `role` names which argument was wrong in the message.
- */
 async function readSourceToArchive(
   projectDir: string,
   userPath: string,
@@ -570,13 +399,9 @@ async function readSourceToArchive(
   };
 }
 
-/**
- * Never clobber: ingest does not overwrite a designer's archived source. A byte-identical copy
- * already in place is fine (a re-run); a different one is refused before anything is written.
- */
 async function assertArchiveSlotFree(source: SourceToArchive): Promise<void> {
   const existing = await readIfExists(source.archivePath, (p) => fs.readFile(p));
-  if (existing === undefined) return; // Not archived yet -- the normal path.
+  if (existing === undefined) return;
   if (sha256Hex(existing) !== sha256Hex(source.bytes)) {
     throw new Error(
       `${source.relArchivePath} already exists in this project and differs from ${source.sourcePath}.\n` +
@@ -585,7 +410,6 @@ async function assertArchiveSlotFree(source: SourceToArchive): Promise<void> {
   }
 }
 
-/** Copies (never moves) one source into `rulebook/source/` and returns the archived copy's hash. */
 async function archiveSource(source: SourceToArchive): Promise<string> {
   await fs.mkdir(dirname(source.archivePath), { recursive: true });
   await fs.writeFile(source.archivePath, source.bytes);
@@ -596,12 +420,6 @@ async function archiveSource(source: SourceToArchive): Promise<string> {
   return sourceHash;
 }
 
-/**
- * Reads and checks every source this call names BEFORE anything is written, so a bad
- * `--additional-source` never leaves a primary archived with its companion missing. Refuses an
- * additional source that is the primary itself (by the path it would archive to, or by the
- * primary INDEX.md already records) and two sources that would archive to the same file name.
- */
 async function readAllSources(
   projectDir: string,
   rulebook: string,
@@ -653,11 +471,7 @@ export async function ingestArchiveCommand(
   const gameName = options.gameName ?? basename(projectDir);
   const transcribed = isoDate(new Date());
 
-  // Decide the branch BEFORE any try/catch that performs a write. Today's bug (T-173-01): the
-  // existence probe and the real repair write shared one try, with a catch that overwrote a real
-  // designer INDEX.md with a fresh scaffold on ANY throw raised while repairing — a read failure,
-  // a transform error, a partial write. The scaffold branch below is now reached ONLY when
-  // INDEX.md genuinely does not exist; a repair error propagates as a plain exception instead.
+  // Probe before any write: a shared try once overwrote a designer's INDEX.md with a fresh scaffold on any repair error (T-173-01).
   const existingText = await readIfExists(indexPath, (p) => fs.readFile(p, 'utf-8'));
 
   let wroteIndex = false;
@@ -680,13 +494,7 @@ export async function ingestArchiveCommand(
   } else {
     const canonicalPrimary = readCanonicalPrimarySource(existingText);
 
-    // A DIFFERENT source is already the canonical primary — this call must NOT silently
-    // overwrite it (177-19's fix for the doom-machine measurement: a second `ingest-archive`
-    // call on a two-source-PDF project discarded the first source's provenance entirely).
-    // Record this archive as an ADDITIONAL source instead. When there is no canonical primary
-    // yet (absent, or still wrapped prose `repairExistingIndex` needs to transform), or when
-    // this call's file IS the existing primary (idempotent re-run), fall through to the
-    // existing repair path unchanged — every single-source project's behavior is untouched.
+    // A different canonical primary is kept and this file recorded as an additional source, so a second call never discards the first's provenance.
     if (canonicalPrimary && canonicalPrimary.path !== relArchivePath) {
       recordedAsAdditionalSource = await addAdditionalSource(indexPath, {
         path: relArchivePath,
@@ -702,9 +510,6 @@ export async function ingestArchiveCommand(
     }
   }
 
-  // Every source named by --additional-source, archived and recorded in `## Additional Sources`
-  // once the primary header exists to hold that section. All of them were already read and
-  // checked by `readAllSources`, so nothing below can fail on a bad argument half-way through.
   const additionalSources: Array<{ archivedPath: string; sourceHash: string }> = [];
   for (const extra of sources.additional) {
     const extraHash = await archiveSource(extra);
@@ -741,8 +546,6 @@ export async function ingestArchiveCommand(
     console.log(styleText('green', '✓ Archived source rulebook'));
     console.log(`  ${styleText('gray', 'path:')} ${relArchivePath}`);
     console.log(`  ${styleText('gray', 'sha256:')} ${sourceHash}`);
-    // Only report the header as updated when it was actually brought to the four-line contract —
-    // the unconditional "provenance header updated" message is what hid this defect (T-173-03).
     if (wroteIndex) {
       console.log(
         `  ${styleText('gray', 'index:')} rulebook/INDEX.md written with provenance header + section scaffolding`,
@@ -769,7 +572,6 @@ export async function ingestArchiveCommand(
   console.log(styleText('gray', 'Keep every heading exactly as written — downstream tooling parses them.'));
 }
 
-/** The line-bounds of one matched `^Label:` line (multiline-anchored), or `undefined` if absent. */
 function findLabelLine(
   text: string,
   label: string,
@@ -780,10 +582,6 @@ function findLabelLine(
   return { start: match.index, end: match.index + match[0].length, value: match[1].trim() };
 }
 
-/**
- * Whether a `Source:` line is a bare path (replaceable in place) rather than the first line of
- * wrapped prose. A space is allowed only in an archived path, whose file name may have one (#823).
- */
 function isBarePathSource(text: string, sourceLine: { end: number; value: string }): boolean {
   const lineEnd = text.indexOf('\n', sourceLine.end);
   const nextLine = lineEnd === -1 ? undefined : text.slice(lineEnd + 1).split('\n')[0];
@@ -796,18 +594,6 @@ function isBarePathSource(text: string, sourceLine: { end: number; value: string
   );
 }
 
-/**
- * Reads the PRIMARY `Source:`/`Source hash:` pair ONLY when it is already fully canonical — a
- * bare path (never wrapped prose) with a `Source hash:` line present too. Returns `undefined`
- * for every other shape (no `Source:` line at all, a `Source hash:` line missing, or the
- * wrap-safe "prose" shape `repairExistingIndex` above is built to transform) — those are exactly
- * the cases `repairExistingIndex`'s existing logic must keep handling unchanged, so a caller
- * (`ingestArchiveCommand`, deciding whether the CURRENT archive call names a genuinely DIFFERENT
- * primary source) only acts on this when the comparison is actually meaningful.
- *
- * Shares `isBarePathSource` with `repairExistingIndex`'s own `Source:` branch, so the two can
- * never disagree about which shape a `Source:` line has.
- */
 function readCanonicalPrimarySource(text: string): { path: string; hash: string } | undefined {
   const sourceLine = findLabelLine(text, 'Source:');
   const hashLine = findLabelLine(text, 'Source hash:');
@@ -818,42 +604,17 @@ function readCanonicalPrimarySource(text: string): { path: string; hash: string 
   return { path: sourceLine.value, hash: hashLine.value };
 }
 
-/**
- * The insertion point for a header sentinel line when its anchor label is entirely absent from
- * the document: immediately after the `# ` title line (and the blank line that follows it, if
- * present) — never offset 0 (WR-01: a sentinel prepended at offset 0 landed ABOVE the document's
- * own `# Rulebook Index — <name>` title). Falls back to offset 0 only when there is no title line
- * either, which should not occur for a real INDEX.md but is a harmless degrade if it ever did.
- */
+// Below the title, never offset 0, which once put the header line above the document's title (WR-01).
 function afterTitleInsertionPoint(text: string): number {
   const titleMatch = /^# .*\r?\n/m.exec(text);
   if (!titleMatch) return 0;
   let insertAt = titleMatch.index + titleMatch[0].length;
-  // Skip the single blank line immediately following the title, if present, so the sentinel lands
-  // below that separator rather than jammed directly under the title line.
   if (text.slice(insertAt, insertAt + 1) === '\n') {
     insertAt += 1;
   }
   return insertAt;
 }
 
-/**
- * Repairs an existing INDEX.md's provenance header in place, per CONTEXT.md decision 1b. Returns
- * whether the header was actually brought to the `HEADER_LABELS` contract (so the caller can stop
- * printing an unconditional success line).
- *
- * Root causes closed, in `HEADER_LABELS` order:
- *  - `Source hash:` / `Transcribed:` are INSERTED when absent, never blind-`.replace()`d (a
- *    no-match replace is a silent no-op — root cause (a)).
- *  - `Source:` is wrap-safe: an already-canonical bare path is left untouched (idempotence), a
- *    bare-path-with-trailing-heading is replaced in place, and WRAPPED prose is never truncated —
- *    only its `Source: ` label prefix is stripped, and a new canonical line is inserted above it
- *    (root cause (b)). `computeVerificationScope` reads the FIRST `^Source:` match and joins it
- *    to the project dir, so the canonical bare-path line must exist and must come first; the
- *    wrapped prose is the designer's own annotation and is not this command's to delete.
- *  - `Edition:` is left byte-identical when `--edition` is omitted and a real value already
- *    exists — never regressed to `EDITION_UNKNOWN` (root cause (c)).
- */
 async function repairExistingIndex(
   indexPath: string,
   params: { edition: string | undefined; relArchivePath: string; sourceHash: string; transcribed: string },
@@ -862,8 +623,6 @@ async function repairExistingIndex(
   const before = await fs.readFile(indexPath, 'utf-8');
   let text = before;
 
-  // 1. Edition: — only touch it when the caller actually supplied a value. An omitted --edition
-  //    must never clobber a real designer-authored Edition: line.
   const editionLine = findLabelLine(text, 'Edition:');
   const suppliedEdition = edition?.trim();
   if (suppliedEdition) {
@@ -872,8 +631,6 @@ async function repairExistingIndex(
       normalizedEdition === EDITION_UNKNOWN && suppliedEdition !== EDITION_UNKNOWN
         ? `${EDITION_NOTE_LABEL} ${suppliedEdition}`
         : undefined;
-    // Strip any prior Edition note: line before rewriting, so a repeated run does not accumulate
-    // duplicates — the same "replace, don't append" discipline as the Edition: line itself.
     text = text.replace(/^Edition note:.*\n?/m, '');
     const replacement = editionNoteLine
       ? `Edition: ${normalizedEdition}\n${editionNoteLine}`
@@ -885,27 +642,18 @@ async function repairExistingIndex(
       text = `Edition: ${normalizedEdition}${editionNoteLine ? `\n${editionNoteLine}` : ''}\n\n${text}`;
     }
   } else if (!editionLine) {
-    // No --edition supplied AND no existing Edition: line — insert the sentinel so the header
-    // still converges on the HEADER_LABELS contract. Below the title line (WR-01), never above it.
     const at = afterTitleInsertionPoint(text);
     text = text.slice(0, at) + `Edition: ${EDITION_UNKNOWN}\n\n` + text.slice(at);
   }
-  // Else: a real Edition: line already exists and --edition was omitted — leave it byte-identical,
-  // including any adjacent Edition note: line.
 
-  // 2. Source: — wrap-safe classification. Re-locate after step 1 may have shifted offsets.
   const sourceLine = findLabelLine(text, 'Source:');
   if (!sourceLine) {
-    // Absent — insert immediately after the Edition: line (or at the top of the header region if
-    // Edition: is also absent, though step 1 guarantees an Edition: line exists by this point).
     const editionAt = findLabelLine(text, 'Edition:');
     if (editionAt) {
       const insertAt = text.indexOf('\n', editionAt.end);
       const at = insertAt === -1 ? text.length : insertAt + 1;
       text = text.slice(0, at) + `Source: ${relArchivePath}\n` + text.slice(at);
     } else {
-      // Defensive fallback only — step 1 above always leaves an Edition: line in place, so this
-      // branch should be unreachable in practice. Below the title line (WR-01) if it ever runs.
       const at = afterTitleInsertionPoint(text);
       text = text.slice(0, at) + `Source: ${relArchivePath}\n\n` + text.slice(at);
     }
@@ -916,13 +664,9 @@ async function repairExistingIndex(
   } else {
     const lineEnd = text.indexOf('\n', sourceLine.end);
     if (isBarePathSource(text, sourceLine)) {
-      // bare path (today's shape) — replace the line in place.
       text = text.slice(0, sourceLine.start) + `Source: ${relArchivePath}` + text.slice(sourceLine.end);
     } else {
-      // wrapped prose — never truncate. Strip only the "Source: " label prefix from the first
-      // physical line (leaving the prose intact via `text.slice(lineEnd)`, which preserves
-      // everything after the label line, continuation included) and insert a new canonical
-      // bare-path line immediately above it.
+      // Wrapped prose is never cut: only its Source: label moves to a new canonical line inserted above it.
       text =
         text.slice(0, sourceLine.start) +
         `Source: ${relArchivePath}\n` +
@@ -931,7 +675,6 @@ async function repairExistingIndex(
     }
   }
 
-  // 3. Source hash: — insert-if-absent, never blind-replace.
   const hashLine = findLabelLine(text, 'Source hash:');
   if (hashLine) {
     text = text.slice(0, hashLine.start) + `Source hash: ${sourceHash}` + text.slice(hashLine.end);
@@ -942,9 +685,7 @@ async function repairExistingIndex(
     text = text.slice(0, pos) + `Source hash: ${sourceHash}\n` + text.slice(pos);
   }
 
-  // 4. Transcribed: — insert-if-absent, immediately after Source hash:, never blind-replace. It
-  //    dates the primary's transcription, so it moves only when the primary record itself changed
-  //    (#351): re-running on the same document, or adding an --additional-source, keeps it.
+  // The transcription date moves only when the primary record changed (#351), not on a rerun or an added source.
   const transcribedLine = findLabelLine(text, 'Transcribed:');
   const priorPrimary = readCanonicalPrimarySource(before);
   const primaryUnchanged =

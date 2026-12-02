@@ -35,50 +35,6 @@ import {
 import { projectDirOption } from '../lib/user-path.js';
 import { isRecord } from '../../utils/is-record.js';
 
-/**
- * `verify-example-replay.ts` — CHECK-06's ledger + read/report command, mirroring the LIVE
- * CHECK-04 pairing (`verify-derive-check.ts`) in structure: a frozen verdict enum, ONE
- * choke-point constructor (`createExampleReplayRecord`), an atomic upsert-append ledger triad,
- * and a read-only `--json` command that exits 0 unconditionally.
- *
- * This module copies the STRUCTURE 177.1's code review verified intact on the CHECK-04 ledger —
- * atomic upsert-append (CR-06), fence-injection rejection at the single construction site
- * (CR-04), read-path revalidation through that same choke point (CR-02), and an evidence
- * requirement so a verdict citing nothing is never a valid record (WR-05 analog). It does NOT
- * import any of the retired blind-derivation module's per-line judgment machinery — that solved
- * a different problem (178-RESEARCH Pitfall 3): CHECK-04 re-derives a value; CHECK-06 replays a
- * worked example's expected outcome against the real engine.
- *
- * Two commands write the ledger: `verify-example-record` records what the extractor and
- * translator returned (a slice with no worked example as a `SliceWithoutExamplesRecord`, #370), and `verify-example-run` (`example-test-run.ts`) records what running the
- * emitted tests observed. `ingest-check` only moves a record to the line its text is now on
- * (`reanchorExampleLedger`, #350). This module's own
- * `verifyExampleReplayCommand` is read-only: it never dispatches a subagent and never assigns
- * `process.exitCode`, including when every recorded verdict is `disagrees` (178-CONTEXT.md
- * decision 11 — CHECK-06 REPORTS, exit 0, and never gates).
- */
-
-// -------------------------------------------------------------------------------------------
-// Task 1 — EXAMPLE_REPLAY_VERDICTS + createExampleReplayRecord (the record choke point)
-// -------------------------------------------------------------------------------------------
-
-/**
- * The frozen verdict set. Unlike `DERIVE_CHECK_VERDICTS` (`verify-derive-check.ts`),
- * which is compile-time tied to an EXTERNALLY-imported `DerivedLineClassification` union, this
- * set has no external type to drift from — it IS the canonical source of truth for
- * `ExampleReplayVerdict`, and the type below is derived directly from it (`(typeof
- * EXAMPLE_REPLAY_VERDICTS)[number]`), which is definitionally exhaustive by construction: there
- * is no second declaration of the union anywhere in this module for the array to drift against.
- *
- * Each example moves through these explicitly (#319):
- *
- *   - `example-inconsistent` — decided by the extractor; final.
- *   - `unexecutable` — decided by the translator, with a named reason; final.
- *   - `not-run` — the translator wrote a test, `verify-example-record` stored it, and nothing
- *     has run it yet. It is not an outcome: `verify-example-run` runs the emitted test and
- *     replaces it with `agrees` (the test passed) or `disagrees` (it failed). Those two are
- *     only ever observed, never taken from the translator's `verdictHint`.
- */
 const EXAMPLE_REPLAY_VERDICTS = Object.freeze([
   'agrees',
   'disagrees',
@@ -89,7 +45,6 @@ const EXAMPLE_REPLAY_VERDICTS = Object.freeze([
 
 export type ExampleReplayVerdict = (typeof EXAMPLE_REPLAY_VERDICTS)[number];
 
-/** The verdicts whose record carries a translated test (`ExampleReplayRecord.translation`). */
 const TRANSLATED_VERDICTS: readonly ExampleReplayVerdict[] = Object.freeze([
   'not-run',
   'agrees',
@@ -100,7 +55,6 @@ function isExampleReplayVerdict(value: string): value is ExampleReplayVerdict {
   return (EXAMPLE_REPLAY_VERDICTS as readonly string[]).includes(value);
 }
 
-/** The two provenance states plan 178-04's `QuoteVerifiedProvenance` gating decides between. */
 export type ExampleReplayProvenance = 'quote-verified' | 'quote-unverified';
 
 const EXAMPLE_REPLAY_PROVENANCE_VALUES: readonly ExampleReplayProvenance[] = Object.freeze([
@@ -112,115 +66,41 @@ function isExampleReplayProvenance(value: string): value is ExampleReplayProvena
   return (EXAMPLE_REPLAY_PROVENANCE_VALUES as readonly string[]).includes(value);
 }
 
-// -------------------------------------------------------------------------------------------
-// EXAMPLE_REPLAY_LEDGER_BEGIN / END — the ledger's own fence markers (CR-04)
-// -------------------------------------------------------------------------------------------
-
 const EXAMPLE_REPLAY_LEDGER_BEGIN = '<!-- boardsmith:example-replay-verdicts:begin -->';
 export const EXAMPLE_REPLAY_LEDGER_END = '<!-- boardsmith:example-replay-verdicts:end -->';
 
-// -------------------------------------------------------------------------------------------
-// ExampleReplayRecord
-// -------------------------------------------------------------------------------------------
-
-/**
- * The set of `kind` values a RECORD may carry — a strict superset of `WORKED_EXAMPLE_KINDS`
- * (`transition`/`predicate`, which is what a `WorkedExampleSpec` may be). An `example-inconsistent`
- * extraction entry never becomes a spec (`createWorkedExampleSpec` only accepts
- * `WORKED_EXAMPLE_KINDS`, deliberately — decision 4 forbids ever picking a side, and a spec implies
- * a single agreed-on example to build a test from) but IS a legitimate record: the extractor
- * already decided the example contradicts its own source, and that decision is exactly what this
- * record exists to preserve. This is the record-level (not spec-level) widening — it never loosens
- * `WORKED_EXAMPLE_KINDS` itself, so `createWorkedExampleSpec`/`buildExampleTranslationPayload` are
- * untouched.
- */
 const EXAMPLE_REPLAY_RECORD_KINDS = Object.freeze([
   ...WORKED_EXAMPLE_KINDS,
   'example-inconsistent',
 ] as const);
 
-/**
- * The test a translator wrote for one example, stored on its record so the emitted file can be
- * regenerated from the ledger alone. `pageCitation` and `sourceText` come from the extractor's
- * spec and head the emitted test as a comment, so a failing test traces back to its rulebook line.
- */
 export interface ExampleTranslation {
   readonly pageCitation: string;
   readonly sourceText: string;
-  /** One self-contained `it(...)` block, exactly as the translator returned it. */
   readonly testCode: string;
-  /** Single-line `import ... ;` statements `testCode` depends on. */
   readonly imports: readonly string[];
 }
 
 export interface ExampleReplayRecord {
-  /** Caller-assigned (`workedExampleId({ slicePath, lineNumber })`) — never a model-returned field. */
   readonly exampleId: string;
   readonly slicePath: string;
-  /** 1-based, matching the slice file's own line numbering. */
   readonly lineNumber: number;
-  /**
-   * The trimmed text of line `lineNumber` when the example was recorded (#350). It is what ties
-   * the record to its slice: a slice edited above the example moves the text to another line, and
-   * `findUnanchoredExamples` finds it there, or reports that it is gone.
-   */
   readonly lineText: string;
   readonly kind: WorkedExampleKind | 'example-inconsistent';
   readonly verdict: ExampleReplayVerdict;
-  /** The reasoning IS the artifact — required for every verdict, not only `unexecutable`. */
   readonly reason: string;
-  /**
-   * The example's expected outcome, from the extractor's spec, on every translated record
-   * (`not-run`/`agrees`/`disagrees`); required non-empty for `disagrees`; '' otherwise.
-   */
   readonly expected: string;
-  /** `disagrees` only (required, non-empty); '' for every other verdict. */
   readonly observed: string;
-  /** `example-inconsistent` only (required, non-empty); '' for every other verdict. */
   readonly contradictionA: string;
-  /** `example-inconsistent` only (required, non-empty); '' for every other verdict. */
   readonly contradictionB: string;
   readonly supportingQuoteLines: readonly string[];
-  /** Set by plan 178-04's write surface — never inferred here. */
   readonly provenance: ExampleReplayProvenance;
-  /** ISO 8601, UTC. */
   readonly recordedAt: string;
-  /** Present only when a generated test file backs this record. */
   readonly testFilePath?: string;
-  /** Present exactly when `verdict` is `not-run`, `agrees` or `disagrees`. */
   readonly translation?: ExampleTranslation;
-  /**
-   * `sliceExtractionHash` of the slice when it was extracted (#835). When it no longer matches,
-   * the slice may have gained an example, and `verify-example-replay` reports it pending. A record
-   * written before records carried it has none, and its slice is pending until recorded again.
-   */
   readonly extractionHash?: string;
 }
 
-/**
- * Validates and constructs an `ExampleReplayRecord`. This is the ONLY place a verdict string is
- * checked against `EXAMPLE_REPLAY_VERDICTS`; every recording path AND the read path
- * (`readExampleReplayVerdicts`, CR-02) route through it. Throws when:
- *
- *   - `verdict` is outside `EXAMPLE_REPLAY_VERDICTS` (message names every legal verdict)
- *   - `kind` is outside `WORKED_EXAMPLE_KINDS`
- *   - `provenance` is outside the two legal provenance values
- *   - `reason` is empty or whitespace-only — the reason IS the artifact, required for every
- *     verdict (a strict superset of the `unexecutable`-only requirement this check exists to
- *     satisfy)
- *   - `lineText` is empty — a record that cannot say which text it cites cannot be checked
- *     against its slice (#350)
- *   - `verdict === 'disagrees'` and `expected` or `observed` is empty
- *   - `verdict === 'example-inconsistent'` and `contradictionA` or `contradictionB` is empty
- *   - `reason`, `lineText`, `expected`, `observed`, `contradictionA`, `contradictionB`, `testFilePath`, or any
- *     `supportingQuoteLines` string contains the ledger's own begin/end fence marker (CR-04),
- *     naming the offending field
- *   - `exampleId` does not equal `workedExampleId({ slicePath, lineNumber })` for the record's
- *     own fields — identity is caller-assigned, never model-supplied
- *
- * Modeled as `if` blocks inside this function and the private helpers only it calls — never a
- * second validator elsewhere in the module.
- */
 export function createExampleReplayRecord(input: {
   exampleId: string;
   slicePath: string;
@@ -345,7 +225,6 @@ export function createExampleReplayRecord(input: {
   });
 }
 
-/** `{ extractionHash }` when the record has one (#835), refusing one that is not a SHA-256 digest. */
 function optionalExtractionHash(location: string, hash: string | undefined): { extractionHash?: string } {
   if (hash === undefined) return {};
   if (!SHA256_HEX_RE.test(hash)) {
@@ -357,7 +236,6 @@ function optionalExtractionHash(location: string, hash: string | undefined): { e
   return { extractionHash: hash };
 }
 
-/** Every record says why it has its verdict, and which slice text it cites (#350). */
 function assertReasonAndLineText(location: string, reason: string, lineText: string): void {
   if (reason.trim().length === 0) {
     throw new Error(
@@ -375,7 +253,6 @@ function assertReasonAndLineText(location: string, reason: string, lineText: str
   }
 }
 
-/** A translated test belongs on a not-run, agrees or disagrees record, and only there. */
 function assertTranslationFitsVerdict(
   location: string,
   verdict: ExampleReplayVerdict,
@@ -416,30 +293,14 @@ function frozenTranslation(translation: ExampleTranslation): ExampleTranslation 
   });
 }
 
-// -------------------------------------------------------------------------------------------
-// SliceWithoutExamplesRecord — a slice checked and found to hold no worked example (#370)
-// -------------------------------------------------------------------------------------------
-
-/**
- * A slice whose extraction returned `{ "examples": [] }`. It has no example records to say it was
- * checked, so without this it would be reported pending forever. `extractionHash` fingerprints the
- * lines the extractor was shown (`sliceExtractionHash`): when they change, the slice may have
- * gained an example, and `verify-example-replay` reports it pending again. A slice never has both
- * this record and example records.
- */
 export interface SliceWithoutExamplesRecord {
   readonly slicePath: string;
   readonly noWorkedExamples: true;
   readonly extractionHash: string;
-  /** ISO 8601, UTC. */
   readonly recordedAt: string;
 }
 
-/**
- * The SHA-256 of the text of every line `buildExampleExtractionPayload` retains, in order and
- * without line numbers, so a line added the extractor never reads (a `Source:` line) or a line
- * moving leaves it unchanged, and any change to what the extractor reads changes it.
- */
+// Hashes line text without line numbers, so a moved line or an added Source: line leaves it unchanged.
 function sliceExtractionHash(slice: { path: string; text: string }): string {
   const { lines } = buildExampleExtractionPayload(slice);
   return sha256Hex(lines.map((l) => l.text).join('\n'));
@@ -447,7 +308,6 @@ function sliceExtractionHash(slice: { path: string; text: string }): string {
 
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
-/** Validates and constructs a `SliceWithoutExamplesRecord`, on the write path and the read path. */
 function createSliceWithoutExamplesRecord(input: {
   slicePath: string;
   extractionHash: string;
@@ -470,16 +330,6 @@ function createSliceWithoutExamplesRecord(input: {
   });
 }
 
-// -------------------------------------------------------------------------------------------
-// Task 2 — exampleReplayLedgerPath / recordExampleReplayVerdicts /
-// readExampleReplayVerdicts — the atomic upsert-append ledger triad (CR-02/CR-04/CR-06)
-// -------------------------------------------------------------------------------------------
-
-/**
- * The project-level ledger path — `rulebook/.example-replay/EXAMPLE-VERDICTS.md`. No `.verify/`
- * segment, no `runId` anywhere in this path: CHECK-06 has nothing to scope to a run, exactly
- * like its CHECK-04 sibling.
- */
 export function exampleReplayLedgerPath(projectDir: string): string {
   return join(designRulebookDir(projectDir), '.example-replay', 'EXAMPLE-VERDICTS.md');
 }
@@ -488,16 +338,11 @@ function exampleReplayKey(r: Pick<ExampleReplayRecord, 'exampleId'>): string {
   return r.exampleId;
 }
 
-/** Everything the ledger holds: example records, and the slices recorded as having none (#370). */
 interface ExampleReplayLedger {
   records: ExampleReplayRecord[];
   slicesWithoutExamples: SliceWithoutExamplesRecord[];
 }
 
-/**
- * Throws when the ledger would say two things about one slice: that it has examples and that it
- * has none, or that it has none twice. Checked on every write and every read.
- */
 function assertOneAnswerPerSlice(ledger: ExampleReplayLedger, where: string): void {
   const withExamples = new Set(ledger.records.map((r) => r.slicePath));
   const seen = new Set<string>();
@@ -513,10 +358,6 @@ function assertOneAnswerPerSlice(ledger: ExampleReplayLedger, where: string): vo
   }
 }
 
-/**
- * The ONE durable write: the whole ledger, through `atomicWriteFile`. Example records keep the
- * order given; the no-examples records follow them, in slice order.
- */
 async function writeExampleReplayLedger(
   projectDir: string,
   ledger: ExampleReplayLedger,
@@ -529,21 +370,12 @@ async function writeExampleReplayLedger(
   ]);
 }
 
-/** Runs one read-modify-write of the ledger while holding its lock (#831). */
 async function withExampleReplayLedgerLock<T>(projectDir: string, work: () => Promise<T>): Promise<T> {
   const ledgerPath = exampleReplayLedgerPath(projectDir);
   await fs.mkdir(dirname(ledgerPath), { recursive: true });
   return withLedgerLock(ledgerPath, work);
 }
 
-/**
- * Records a BATCH of verdicts, upserting each by `exampleId` (CR-06): reads the ledger's
- * existing records, replaces any record already recorded for the same `exampleId` (keeping every
- * other record untouched, in existing order), appends new ids last (so the ledger diff stays
- * reviewable), then writes the merged set through `writeExampleReplayLedger` — so there is
- * still exactly ONE durable write path in the module. Recording example B's verdict never
- * destroys example A's; re-recording example A replaces A's entry in place.
- */
 export async function recordExampleReplayVerdicts(
   projectDir: string,
   records: ExampleReplayRecord[],
@@ -558,14 +390,7 @@ export async function recordExampleReplayVerdicts(
   });
 }
 
-/**
- * Replaces everything the ledger holds for `slicePath` with `records`, or, when there are none,
- * with a record that the slice has no worked examples (`noExamples`, #370). Every other slice is
- * left untouched and in order. `verify-example-record` writes through this because an extraction
- * covers its whole slice: an example recorded earlier at a line the new extraction does not name
- * (a line that has since moved, say) is no longer one of the slice's examples, and an upsert by id
- * would leave it behind (#350).
- */
+// Replaces the whole slice rather than upserting by id: an example at a line the new extraction no longer names must go (#350).
 async function replaceSliceExampleReplayVerdicts(
   projectDir: string,
   slicePath: string,
@@ -586,18 +411,7 @@ async function replaceSliceExampleReplayVerdicts(
   });
 }
 
-/**
- * Round-trips exactly what the ledger writers wrote. Returns an empty ledger (never throws) when
- * none has been written yet — a project that has never run CHECK-06's recording step has nothing
- * recorded, which is not a tool failure.
- *
- * RE-ENTERS `createExampleReplayRecord` (or `createSliceWithoutExamplesRecord`) ON EVERY PARSED
- * LINE (CR-02): the ledger is a second entry path into those types, not a bypass of them — no
- * `as ExampleReplayRecord` cast may appear anywhere in this module. A hand-edited or out-of-enum
- * ledger record throws through the constructor's own checks rather than reaching the report
- * unvalidated. A malformed JSON line, or a ledger whose fence markers are absent or unbalanced,
- * throws one actionable message naming the ledger's relative path (`readFencedJsonLedger`).
- */
+// Every line goes back through the record constructors, so a hand-edited ledger fails loudly; never cast to the record type.
 async function readExampleReplayLedger(projectDir: string): Promise<ExampleReplayLedger> {
   const file = exampleReplayLedgerFile(projectDir);
   const relLedgerPath = relative(projectDir, file.path);
@@ -616,22 +430,18 @@ async function readExampleReplayLedger(projectDir: string): Promise<ExampleRepla
   return partitionLedgerLines(lines.filter((line) => line !== PRE_LINE_TEXT), relLedgerPath);
 }
 
-/** Stands in for a pre-lineText record while `readExampleReplayLedger` counts them. */
 const PRE_LINE_TEXT = Symbol('pre-lineText record');
 
-/** A ledger line written before #350 gave every example record its `lineText`. */
 function isPreLineTextRecord(r: Record<string, unknown>): boolean {
   return !isSliceWithoutExamplesLine(r) && r.lineText === undefined;
 }
 
-/** One validated ledger line: an example record, or a slice recorded as having none. */
 function readLedgerLine(
   r: Record<string, unknown>,
 ): ExampleReplayRecord | SliceWithoutExamplesRecord {
   return isSliceWithoutExamplesLine(r) ? readSliceWithoutExamplesLine(r) : readExampleRecordLine(r);
 }
 
-/** Sorts validated ledger lines into an `ExampleReplayLedger`, refusing two answers for a slice. */
 function partitionLedgerLines(
   lines: readonly (ExampleReplayRecord | SliceWithoutExamplesRecord)[],
   relLedgerPath: string,
@@ -657,19 +467,16 @@ function exampleReplayLedgerFile(projectDir: string): FencedJsonLedgerFile {
   };
 }
 
-/** A ledger line that records a slice as having no worked examples, not one example (#370). */
 function isSliceWithoutExamplesLine(r: Record<string, unknown>): boolean {
   return r.noWorkedExamples !== undefined;
 }
 
-/** The example records `readExampleReplayLedger` returns. */
 export async function readExampleReplayVerdicts(
   projectDir: string,
 ): Promise<ExampleReplayRecord[]> {
   return (await readExampleReplayLedger(projectDir)).records;
 }
 
-/** The slices `readExampleReplayLedger` returns as recorded with no worked examples (#370). */
 export async function readSlicesWithoutExamples(
   projectDir: string,
 ): Promise<SliceWithoutExamplesRecord[]> {
@@ -711,7 +518,6 @@ function readExampleRecordLine(r: Record<string, unknown>): ExampleReplayRecord 
   });
 }
 
-/** A ledger line's `translation`, typed field by field so a hand-edited one fails loudly. */
 function readLedgerTranslation(raw: unknown): ExampleTranslation | undefined {
   if (raw === undefined) return undefined;
   const t = (raw ?? {}) as Record<string, unknown>;
@@ -735,16 +541,6 @@ function readLedgerTranslation(raw: unknown): ExampleTranslation | undefined {
   };
 }
 
-// -------------------------------------------------------------------------------------------
-// Anchors (#350) — each record is tied to the text of its slice line, not only to its number
-// -------------------------------------------------------------------------------------------
-
-/**
- * A recorded example whose slice line no longer holds its `lineText`. `moved`: the text is now on
- * exactly one other line, `movedTo`, whose id no other record keeps or moves to. `text-gone`: the
- * slice no longer contains it. `text-ambiguous`: it is on several other lines, or on one whose id
- * another record keeps or also moves to, so which one the example is cannot be told from the text.
- */
 interface UnanchoredExample {
   exampleId: string;
   slicePath: string;
@@ -753,18 +549,10 @@ interface UnanchoredExample {
   movedTo?: number;
 }
 
-/** An unanchored example that cannot be moved: its slice must be recorded again. */
 type LostExample = Omit<UnanchoredExample, 'movedTo'> & {
   reason: 'text-gone' | 'text-ambiguous';
 };
 
-/**
- * Every record in `records` whose slice is among `slices` and whose line no longer reads its
- * `lineText`, in ledger order. A record whose slice is not among `slices` is not checked here.
- * When `movable` is given, only records with those ids are checked; every other record keeps its
- * id, so none is moved onto it. Lines are compared trimmed, the way
- * `buildExampleExtractionPayload` numbered them.
- */
 export function findUnanchoredExamples(
   records: readonly ExampleReplayRecord[],
   slices: readonly { path: string; text: string }[],
@@ -805,19 +593,10 @@ function isLost(u: UnanchoredExample): u is LostExample {
 }
 
 export interface ReanchorResult {
-  /** Each re-anchored record's old and new exampleId. */
   moved: { from: string; to: string }[];
-  /** Records whose text could not be found once; left exactly as they were. */
   lost: LostExample[];
 }
 
-/**
- * Moves every recorded example whose text now sits on one other line of its slice to that line
- * (new `lineNumber` and `exampleId`, every other field unchanged), in one ledger write. Records it
- * cannot place are returned in `lost` and left as they are. `ingest-check` runs this, so a slice
- * edited after its examples were recorded (a `Source:` line from `ingest-slice-source`, #311)
- * keeps its ledger pointing at the right lines. Writes nothing when nothing moved.
- */
 export async function reanchorExampleLedger(projectDir: string): Promise<ReanchorResult> {
   return withExampleReplayLedgerLock(projectDir, async () => {
     const { records, slicesWithoutExamples } = await readExampleReplayLedger(projectDir);
@@ -829,10 +608,6 @@ export async function reanchorExampleLedger(projectDir: string): Promise<Reancho
   });
 }
 
-/**
- * `records` with every `moved` example in `unanchored` moved to the line its text is now on (new
- * `lineNumber` and `exampleId`, every other field unchanged), in the same order.
- */
 function moveUnanchoredExamples(
   records: readonly ExampleReplayRecord[],
   unanchored: readonly UnanchoredExample[],
@@ -855,10 +630,6 @@ function moveUnanchoredExamples(
   return { rewritten, moved };
 }
 
-/**
- * What to tell a person about unanchored examples, one line each plus the fix: a moved one is
- * re-anchored by `ingest-check`; a lost one needs its slice's examples recorded again.
- */
 export function describeUnanchoredExamples(unanchored: readonly UnanchoredExample[]): string[] {
   const lines: string[] = [];
   for (const u of unanchored) {
@@ -886,7 +657,6 @@ export function describeUnanchoredExamples(unanchored: readonly UnanchoredExampl
   return lines;
 }
 
-/** `verify-example-replay`'s lines about records whose slice line moved or lost their text. */
 function printUnanchoredExamples(unanchored: readonly UnanchoredExample[]): void {
   if (unanchored.length === 0) return;
   console.log(
@@ -895,7 +665,6 @@ function printUnanchoredExamples(unanchored: readonly UnanchoredExample[]): void
   for (const line of describeUnanchoredExamples(unanchored)) console.log(`  ${line}`);
 }
 
-/** `verify-example-replay`'s lines about slices recorded as having no worked examples (#370). */
 function printSlicesWithoutExamples(slices: readonly VerifyExampleReplaySlice[]): void {
   const recorded = slices.filter((s) => s.noWorkedExamples === 'recorded');
   const changed = slices.filter((s) => s.noWorkedExamples === 'slice-changed');
@@ -924,60 +693,22 @@ function printSlicesWithoutExamples(slices: readonly VerifyExampleReplaySlice[])
   }
 }
 
-// -------------------------------------------------------------------------------------------
-// Task 3 — verifyExampleReplayCommand — the read/report surface
-// -------------------------------------------------------------------------------------------
-
 export interface VerifyExampleReplayOptions {
   project?: string;
   json?: boolean;
   chunk?: string;
 }
 
-/**
- * The single named reason a slice is reported `notDispatchable` (178-12) — frozen to one member
- * today, declared as a union rather than a bare string so a future second reason has a home
- * without a shape change at every call site.
- */
 export type ExampleReplayNotDispatchableReason = 'no-extractable-content';
 
 export interface VerifyExampleReplaySlice {
   slicePath: string;
-  /** The exact `buildExampleExtractionPayload(...).payload` bytes for this slice. */
   extractionPayload?: string;
-  /** Names the slice `buildExampleExtractionPayload` threw for; never dispatched when set. */
   extractionError?: string;
-  /**
-   * Named, machine-readable reason this slice was NEVER offered an `extractionPayload` at all
-   * (178-12) — distinct from `extractionError`: this is not a thrown defect, it is the normal,
-   * expected state of a slice whose text carries zero lines `isExtractionLine` retains (a
-   * `buildExampleExtractionPayload(...).lines.length === 0` slice). Dispatching such a slice's
-   * near-empty payload (just the handshake token + `Slice:` header, no content) asks a model to
-   * "extract" from nothing; the model's only correct response is to decline, which is exactly the
-   * "malformed response" 178-11's live proof measured and mis-attributed to model unreliability —
-   * see `178-PROOF.md` §11. Report it mechanically here instead of ever constructing that
-   * dispatch. First-class-blindness discipline (this module's own `extractionError` precedent,
-   * `verify-ruling-recheck.ts`'s `undetermined` verdict): NAME the state, never drop it silently.
-   */
+  // A slice with nothing to extract is never dispatched: the model can only decline, which was once misread as model unreliability.
   notDispatchable?: ExampleReplayNotDispatchableReason;
-  /**
-   * Set when the ledger records this slice as having no worked examples (#370): `recorded` while
-   * the lines the extractor reads are unchanged since, `slice-changed` once they have changed
-   * (the slice is then pending again, since it may have gained an example).
-   */
   noWorkedExamples?: 'recorded' | 'slice-changed';
-  /**
-   * Set when the ledger records worked examples for this slice (#835): `recorded` while the lines
-   * the extractor reads are unchanged since, `slice-changed` once they have changed or a record
-   * carries no `extractionHash` (the slice is then pending, since it may have gained an example).
-   */
   examples?: 'recorded' | 'slice-changed';
-  /**
-   * `true` when the slice has something for the extractor to read and the ledger records, for its
-   * current text, neither its examples (#835) nor that it has none; or when one of its recorded
-   * examples' text is no longer in it (`unanchored`, #350). A slice with nothing to extract
-   * (`notDispatchable`) is pending only in that last case.
-   */
   pending: boolean;
 }
 
@@ -990,21 +721,9 @@ export interface VerifyExampleReplayResult {
   projectDir: string;
   slices: VerifyExampleReplaySlice[];
   verdicts: ExampleReplayRecord[];
-  /** Raw per-verdict integers — NEVER a percentage. */
   counts: Record<ExampleReplayVerdict, number>;
   perGameBreakdown: VerifyExampleReplaySliceBreakdown[];
-  /**
-   * Root-level files that LOOK like rulebook source documents but are neither the project's
-   * primary archived source nor a hash-verified `## Additional Sources` entry
-   * (`QuoteVerifiedProvenance.unarchivedSources`, project-level). Surfaced here rather than
-   * swallowed (178-CONTEXT.md decision 12's "never swallow `unarchivedSources`" requirement) —
-   * empty for the common single-source project.
-   */
   unarchivedSources: readonly string[];
-  /**
-   * Recorded examples whose slice line no longer holds their text (#350). A slice with a lost
-   * one (not merely moved) is reported pending, so its examples get recorded again.
-   */
   unanchored: UnanchoredExample[];
 }
 
@@ -1014,39 +733,19 @@ function emptyExampleReplayVerdictCounts(): Record<ExampleReplayVerdict, number>
   return counts;
 }
 
-/**
- * `boardsmith verify-example-replay` — CHECK-06's read/report surface: enumerates every live
- * rulebook slice PROJECT-WIDE (via `readLiveSlices`, never scoped to a `.verify/<runId>/`
- * staging path), builds each slice's extraction dispatch payload
- * (`buildExampleExtractionPayload`), and joins it to whatever `verify-example-record` (plan
- * 178-04) has already persisted to the project-level ledger.
- *
- * ADVISORY, EXIT 0, NEVER GATES (178-CONTEXT.md decision 11): this function never assigns
- * `process.exitCode` anywhere, including when every recorded verdict is `disagrees`. Only a
- * tool failure (an unreadable project/rulebook, an unresolvable `--chunk`, or a `--chunk` value
- * that escapes the project's `chunks/` directory) throws.
- *
- * No run identifier flag, and no bypass option of any kind — this command is source-free and
- * unscoped by construction, exactly like its `verify-derive-check` sibling.
- */
+// Advisory: never sets process.exitCode, even when every verdict disagrees; only a tool failure throws.
 export async function verifyExampleReplayCommand(
   options: VerifyExampleReplayOptions = {},
 ): Promise<VerifyExampleReplayResult> {
   const projectDir = projectDirOption(options.project);
 
-  // Project-level provenance (178-CONTEXT.md decision 12) — obtained once, purely for reporting
-  // `unarchivedSources` here. The per-record `provenance` value each ExampleReplayRecord already
-  // carries was decided at RECORD TIME by `verifyExampleRecordCommand` (obtain + `.covers()`
-  // against that record's own slicePath) — this command never recomputes or overrides it.
   const provenanceInstance = await QuoteVerifiedProvenance.obtain(projectDir);
   const unarchivedSources: readonly string[] = provenanceInstance?.unarchivedSources ?? [];
 
   let liveSlices = await readLiveSlices(projectDir);
 
   if (options.chunk !== undefined) {
-    // Path containment guard — mirrors `verify-classify.ts`'s `--live-slice` guard (~line 700):
-    // 177.1's code review found a traversal exactly at an unvalidated `--*` option reaching
-    // `fs.readFile`. `--chunk` resolves into `chunks/<chunk>/CHUNK.md`; validate BEFORE any read.
+    // Check --chunk stays inside chunks/ before any read; an unchecked option path was a traversal bug.
     const chunksDir = designChunksDir(projectDir);
     const abs = resolve(chunksDir, options.chunk);
     const rel = relative(chunksDir, abs);
@@ -1092,9 +791,6 @@ export async function verifyExampleReplayCommand(
       } catch (err) {
         return { slicePath: s.path, extractionError: (err as Error).message, pending: lost || !hasExamples };
       }
-      // 178-12: a zero-content slice never gets an `extractionPayload` — see
-      // `notDispatchable`'s own doc comment for why this is reported, not thrown. With nothing
-      // to extract there is nothing to check, so it is not pending (#370).
       if (extraction.lines.length === 0) {
         return { slicePath: s.path, notDispatchable: 'no-extractable-content', pending: lost };
       }
@@ -1146,7 +842,6 @@ export async function verifyExampleReplayCommand(
     unanchored,
   };
 
-  // `--json` emits the result and nothing else on stdout.
   if (options.json) {
     console.log(JSON.stringify(result, null, 2));
     return result;
@@ -1189,10 +884,6 @@ export async function verifyExampleReplayCommand(
   printUnanchoredExamples(unanchored);
   printSlicesWithoutExamples(slices);
 
-  // 178-CONTEXT.md decision 12: a replay mismatch is grouped into two explicitly-named buckets by
-  // the PER-RECORD provenance `verifyExampleRecordCommand` already decided (never recomputed
-  // here) — the downgrade never rewrites `verdict` itself, only which bucket/label it is reported
-  // under.
   const disagreesVerified = verdicts.filter(
     (v) => v.verdict === 'disagrees' && v.provenance === 'quote-verified',
   );
@@ -1243,16 +934,6 @@ export async function verifyExampleReplayCommand(
   return result;
 }
 
-// -------------------------------------------------------------------------------------------
-// The extractor's and translator's returns, as the commands read them (#319)
-// -------------------------------------------------------------------------------------------
-
-/**
- * One entry of the extractor's return (`verify/extract-example.md` § RETURN). The extractor never
- * returns a slice path or an id: the slice is the caller's `--slice-path`, and the id is assigned
- * from it and `lineNumber`. An `example-inconsistent` entry carries `reason` and
- * `supportingQuoteLines` in place of the spec fields.
- */
 interface RawExtractedExample {
   lineNumber: number;
   pageCitation?: string;
@@ -1275,11 +956,6 @@ async function readSubagentJsonFile(
   return parseSubagentJsonInput(text, flagLabel, filePath);
 }
 
-/**
- * Reads the extractor's return: exactly the one object `verify/extract-example.md` tells it to
- * return, `{ "examples": [...] }`. A bare array, or anything else, is refused with the shape
- * spelled out, because the contract and this reader are one agreement (#319).
- */
 async function readExtractorReturn(
   filePath: string,
   command: string,
@@ -1305,7 +981,6 @@ async function readExtractorReturn(
   return { examples: value.examples as RawExtractedExample[], repairs: parsed.repairs };
 }
 
-/** A short, non-identifying preview of a colliding entry's text for an error message. */
 function shortEntryPreview(text: string, maxLen = 80): string {
   const trimmed = text.trim();
   return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen)}…` : trimmed;
@@ -1318,16 +993,6 @@ interface InconsistentExample {
   supportingQuoteLines: string[];
 }
 
-/**
- * Turns one slice's extractor return into the specs a translator can work from and the
- * `example-inconsistent` findings it cannot — the ONE place both `verify-example-translate` and
- * `verify-example-record` do this, so they can never disagree about an extraction.
- *
- * Identity is the caller's: every id is `workedExampleId({ slicePath: --slice-path, lineNumber })`,
- * and every `lineNumber` is first checked against the lines the extractor was actually shown
- * (CR-03). Two entries at the same line throw rather than replace one another (CR-01/CR-02). An
- * `example-inconsistent` entry must carry its reason; it is never re-judged here.
- */
 function readSliceExamples(
   slicePath: string,
   sliceText: string,
@@ -1394,10 +1059,6 @@ function readSliceExamples(
   return { specsById: collectWorkedExampleSpecs(specs), inconsistent };
 }
 
-/**
- * The translator's named reasons for declining (`verify/translate-example.md` § unexecutable),
- * each with the plain sentence the ledger records beside it.
- */
 const UNEXECUTABLE_REASONS: Readonly<Record<string, string>> = Object.freeze({
   'no-matching-symbol': "no exported symbol expresses this example's action or predicate.",
   'unmodeled-component-state':
@@ -1410,17 +1071,11 @@ const UNEXECUTABLE_REASONS: Readonly<Record<string, string>> = Object.freeze({
 
 const TRANSLATOR_VERDICT_HINTS: readonly string[] = ['agrees', 'disagrees', 'unexecutable'];
 
-/** What one translator return means for the ledger. */
 type TranslatorOutcome =
   | { kind: 'translated'; testCode: string; imports: string[] }
   | { kind: 'unexecutable'; reason: string };
 
-/**
- * Validates one translator return against `verify/translate-example.md` § RETURN — `testCode`,
- * `imports`, `verdictHint`, and `unexecutableReason` exactly when the hint is `unexecutable` —
- * and says what it means. `verdictHint` decides only whether a test exists; `agrees`/`disagrees`
- * is never taken from it, only observed by `verify-example-run`.
- */
+// agrees and disagrees are only ever observed by verify-example-run, never taken from verdictHint.
 function readTranslatorOutcome(exampleId: string, value: unknown): TranslatorOutcome {
   const where = `--translations entry "${exampleId}"`;
   if (!isTranslatorReturn(value)) {
@@ -1448,7 +1103,6 @@ function readTranslatorOutcome(exampleId: string, value: unknown): TranslatorOut
   return { kind: 'translated', testCode: value.testCode, imports: value.imports };
 }
 
-/** A translator return as `verify/translate-example.md` § RETURN shapes it. */
 interface TranslatorReturn {
   testCode: string;
   imports: string[];
@@ -1467,7 +1121,6 @@ function isTranslatorReturn(value: unknown): value is TranslatorReturn {
   );
 }
 
-/** An `unexecutable` return: a named reason from the contract's list, and no test. */
 function readUnexecutableOutcome(where: string, value: TranslatorReturn): TranslatorOutcome {
   const reason = value.unexecutableReason;
   const sentence = typeof reason === 'string' ? UNEXECUTABLE_REASONS[reason] : undefined;
@@ -1488,10 +1141,6 @@ function readUnexecutableOutcome(where: string, value: TranslatorReturn): Transl
   return { kind: 'unexecutable', reason: `${reason}: ${sentence}` };
 }
 
-/**
- * Reads `--translations`: one JSON object per slice mapping each `exampleId`
- * `verify-example-translate` handed out to that example's translator return, unchanged.
- */
 async function readTranslatorReturns(
   filePath: string,
 ): Promise<{ byId: Map<string, unknown>; repairs: string[] }> {
@@ -1506,10 +1155,6 @@ async function readTranslatorReturns(
   return { byId: new Map(Object.entries(parsed.value)), repairs: parsed.repairs };
 }
 
-// -------------------------------------------------------------------------------------------
-// verifyExampleRecordCommand — the extraction/translation write surface, provenance-gated
-// -------------------------------------------------------------------------------------------
-
 export interface VerifyExampleRecordOptions {
   project?: string;
   slicePath?: string;
@@ -1521,41 +1166,10 @@ export interface VerifyExampleRecordOptions {
 export interface VerifyExampleRecordResult {
   records: ExampleReplayRecord[];
   ledgerPath: string;
-  /** The single provenance value applied to EVERY record this invocation wrote (decision 12). */
   provenance: ExampleReplayProvenance;
-  /**
-   * Every JSON-transport repair `parseSubagentJsonInput` performed across `--extraction`/
-   * `--translations` (180-01 finding 5) — logged, never silent. Empty when both files parsed as
-   * bare JSON.
-   */
   repairs: string[];
 }
 
-/**
- * `boardsmith verify-example-record` — writes one slice's extraction and translation results to
- * CHECK-06's ledger. Reads the extractor's return (`--extraction`, `{ "examples": [...] }`) and
- * the translator returns (`--translations`, keyed by the exampleIds `verify-example-translate`
- * handed out), then records each example as:
- *
- *   - `example-inconsistent` — the extractor found it contradicts its own source;
- *   - `unexecutable` — the translator declined, with its named reason;
- *   - `not-run` — the translator wrote a test. The record carries that test; `verify-example-emit`
- *     writes it into the chunk's file and `verify-example-run` observes `agrees`/`disagrees`.
- *
- * The records it writes REPLACE everything the ledger held for the slice (#350): an extraction
- * covers its whole slice, so an earlier record it does not name is no longer one of its examples.
- *
- * VALIDATES EVERYTHING, THEN WRITES: every spec, translator return and record is built and
- * checked before the single `replaceSliceExampleReplayVerdicts` call. Every consistent example needs a
- * translator return and every translator return needs an example, or nothing is written.
- *
- * PROVENANCE GATING (178-CONTEXT.md decision 12): resolved ONCE per invocation via
- * `QuoteVerifiedProvenance.obtain(projectDir)` + `.covers(slicePath)`, and carried on every
- * record, including the ones `verify-example-run` later rewrites.
- *
- * No run identifier flag, and no bypass option of any kind, exists anywhere on this command —
- * CHECK-06 is project-level and source-free by construction.
- */
 export async function verifyExampleRecordCommand(
   options: VerifyExampleRecordOptions = {},
 ): Promise<VerifyExampleRecordResult> {
@@ -1601,8 +1215,6 @@ export async function verifyExampleRecordCommand(
   const provenance: ExampleReplayProvenance =
     provenanceInstance && provenanceInstance.covers(slicePath) ? 'quote-verified' : 'quote-unverified';
 
-  // Every lineNumber is one of these retained lines (`readSliceExamples` checked), so each record
-  // carries the exact text it cites (#350).
   const lineTextAt = new Map(
     buildExampleExtractionPayload({ path: slicePath, text: sliceText }).lines.map((l) => [l.lineNumber, l.text]),
   );
@@ -1638,8 +1250,6 @@ export async function verifyExampleRecordCommand(
     });
   });
 
-  // `supportingQuoteLines` carries BOTH contradicting excerpts verbatim (`extract-example.md`);
-  // the first two become contradictionA/B, which `createExampleReplayRecord` requires non-empty.
   const inconsistentRecords: ExampleReplayRecord[] = inconsistent.map((entry) =>
     createExampleReplayRecord({
       exampleId: entry.id,
@@ -1661,8 +1271,6 @@ export async function verifyExampleRecordCommand(
     (a, b) => a.lineNumber - b.lineNumber,
   );
 
-  // The ONE mutation this function performs — everything above is validation. An extraction
-  // with no examples is recorded too, so the slice counts as checked (#370).
   const { ledgerPath } = await replaceSliceExampleReplayVerdicts(
     projectDir,
     slicePath,
@@ -1703,10 +1311,6 @@ export async function verifyExampleRecordCommand(
   return result;
 }
 
-// -------------------------------------------------------------------------------------------
-// Plan 178-05 — verifyExampleTranslateCommand — the second dispatch's byte source
-// -------------------------------------------------------------------------------------------
-
 export interface VerifyExampleTranslateOptions {
   project?: string;
   slicePath?: string;
@@ -1715,14 +1319,9 @@ export interface VerifyExampleTranslateOptions {
 }
 
 export interface VerifyExampleTranslatePayloadEntry {
-  /**
-   * Caller-assigned (`workedExampleId({ slicePath, lineNumber })`) — never a model-returned field.
-   * The translator's return for this payload is filed under this id in `--translations`.
-   */
   exampleId: string;
   lineNumber: number;
   kind: WorkedExampleKind;
-  /** Byte-equal to `buildExampleTranslationPayload(spec, api)` — this command's entire purpose. */
   translationPayload: string;
 }
 
@@ -1733,32 +1332,12 @@ export interface VerifyExampleTranslateNotTranslatedEntry {
 
 export interface VerifyExampleTranslateResult {
   slicePath: string;
-  /** The size of the `GameApiSurface` every payload above was built against (a finding, not test data). */
   apiSurfaceSymbolCount: number;
   payloads: VerifyExampleTranslatePayloadEntry[];
-  /** Entries the extractor already marked `example-inconsistent` — never translated, never re-judged. */
   notTranslated: VerifyExampleTranslateNotTranslatedEntry[];
-  /**
-   * Every JSON-transport repair `parseSubagentJsonInput` performed on `--extraction` (180-01
-   * finding 5) — logged, never silent. Empty when the file parsed as bare JSON.
-   */
   repairs: string[];
 }
 
-/**
- * `boardsmith verify-example-translate` — the SECOND dispatch's byte source (178-CONTEXT.md
- * decisions 6 and 9): reads the extractor's return (`--extraction`, `{ "examples": [...] }`) for
- * ONE `--slice-path`, turns it into specs through `readSliceExamples` (the same reading
- * `verify-example-record` does), collects the generated project's real exported API surface
- * EXACTLY ONCE per invocation (`collectGameApiSurface`), and maps every spec through
- * `buildExampleTranslationPayload` — never composing that prompt text itself.
- *
- * An entry the extractor already marked `example-inconsistent` is NOT translated; it is reported
- * in `notTranslated[]` with its reason.
- *
- * READ-ONLY: this command writes nothing. A finding (zero payloads, a non-empty
- * `notTranslated[]`) never sets `process.exitCode` — only a tool failure does.
- */
 export async function verifyExampleTranslateCommand(
   options: VerifyExampleTranslateOptions = {},
 ): Promise<VerifyExampleTranslateResult> {
@@ -1775,8 +1354,6 @@ export async function verifyExampleTranslateCommand(
   const extraction = await readExtractorReturn(options.extraction, 'verify-example-translate');
   const { specsById, inconsistent } = readSliceExamples(slicePath, sliceText, extraction.examples);
 
-  // `collectGameApiSurface` called EXACTLY ONCE per invocation — the same surface object is
-  // passed to every `buildExampleTranslationPayload` call below.
   const api = await collectGameApiSurface(projectDir);
 
   const payloads: VerifyExampleTranslatePayloadEntry[] = [...specsById.values()]
@@ -1798,7 +1375,6 @@ export async function verifyExampleTranslateCommand(
     repairs: extraction.repairs,
   };
 
-  // `--json` emits the result and nothing else on stdout. This command writes NOTHING to disk.
   if (options.json) {
     console.log(JSON.stringify(result, null, 2));
     return result;

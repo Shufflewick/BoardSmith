@@ -1,47 +1,8 @@
-/**
- * WHAT `boardsmith init --world` WRITES.
- *
- * A persistent world is the other backend, not a variation on a table (#164,
- * #175): named partitions rather than a whole resident tree, a checkpoint of
- * what an action dirtied rather than a snapshot per action, a clock that acts
- * on its own rather than a turn order. A scaffold that started from the card
- * game and bolted a `world` block onto it would teach the wrong model on the
- * first day, so the world project's rules are written from the world down.
- *
- * ## Every type here comes from `boardsmith/world`
- *
- * Nothing in the generated `src/rules/world.ts` re-declares the contract. That
- * is the whole point of #165 landing `boardsmith/world`: the four world games
- * written before it each hand-copied `WorldCommandHandler` and its neighbours
- * into their own source, four copies drifted, and the library that RUNS the
- * contract now also types it. A new project starts on the shared declaration.
- *
- * ## OBVIOUS RATHER THAN ELABORATE
- *
- * The generated rules are one partition per seat and two verbs: a seat's
- * `tend`, which asks WHICH row of its own plot, and the clock's own `ripen`,
- * which nobody may press. That is the smallest shape that still shows all
- * three things an author has to learn on the first day -- a partition, an
- * action's ordered declaration, and a selection whose candidates the world
- * enumerates -- and nothing beyond them is here to be read past.
- */
 import { toPascalCase, type ProjectConfig } from './project-scaffold.js';
 import { WORLD_AUTHORING_DOC } from './world-project.js';
 
-/** How many seats a scaffolded world holds, in its manifest and in its rules. */
 export const WORLD_SCAFFOLD_SEATS = 8;
 
-/**
- * WHAT A SCAFFOLDED WORLD CAN DO, in one place because two copies of a moving
- * answer move separately.
- *
- * It used to be a "what does not work yet" list, because `boardsmith dev` did
- * not run a world and an author who scaffolded one discovered that by watching
- * their genesis never run. #167 built the local host, so this is now the list
- * of commands rather than a warning -- and it is still said twice on purpose:
- * printed once by `init`, and written into the project's own README where it
- * keeps.
- */
 export function worldScaffoldStatus(): string[] {
   return [
     'What your world does now:',
@@ -68,7 +29,6 @@ export function worldScaffoldStatus(): string[] {
   ];
 }
 
-/** `src/rules/elements.ts` -- the world's own furniture. */
 export function generateWorldElementsTs(): string {
   return `import { Space } from 'boardsmith';
 
@@ -100,7 +60,6 @@ export class Row extends Space {
 `;
 }
 
-/** `src/rules/game.ts` -- the element tree a world adopts partitions into. */
 export function generateWorldGameTs(pascal: string): string {
   return `import { Game, Player, type GameOptions } from 'boardsmith';
 import { Plot, Row } from './elements.js';
@@ -143,7 +102,6 @@ export class ${pascal}Game extends Game<${pascal}Game, ${pascal}Player> {
 `;
 }
 
-/** `src/rules/world.ts` -- the world half, typed by `boardsmith/world`. */
 export function generateWorldTs(pascal: string): string {
   return `import type { GameElement } from 'boardsmith';
 import { worldAction, worldClockAction } from 'boardsmith/world';
@@ -340,7 +298,6 @@ export const worldActions: WorldDefinition['actions'] = [tend, ripen, leave];
 `;
 }
 
-/** `src/rules/index.ts` -- what the platform and the library register. */
 export function generateWorldRulesIndexTs(config: ProjectConfig): string {
   const pascal = toPascalCase(config.name);
   return `import type { GameDefinition } from 'boardsmith/session';
@@ -370,7 +327,6 @@ export const gameDefinition: GameDefinition = {
 `;
 }
 
-/** `tests/world.test.ts` -- the world driven by the library that runs it. */
 export function generateWorldTestTs(): string {
   return `import { describe, expect, it } from 'vitest';
 import {
@@ -696,19 +652,7 @@ describe('the world', () => {
 `;
 }
 
-/**
- * `src/ui/uis.ts` -- the board registry, which a WORLD has too now (#170).
- *
- * The same file a table declares, for the same reason: it is the one place a
- * game says which boards it owns and which one production renders, and the
- * compiler counts the defaults. A world had none because it "had no turn, no
- * flow position and no action table to switch boards over" -- #169 gave it an
- * action table and the rest of that reason went with it.
- *
- * `devUI` costs nothing in a production build: its `import()` sits inside a
- * branch on `import.meta.env.DEV`, which Vite constant-folds away, so AutoUI is
- * a switcher entry under `boardsmith dev` and absent from what players download.
- */
+// devUI costs nothing in production: its import() sits behind import.meta.env.DEV, which Vite folds away.
 export function generateWorldUisTs(): string {
   return `import { defineGameUIs, defaultUI, devUI } from 'boardsmith/ui';
 import WorldBoard from './components/WorldBoard.vue';
@@ -724,7 +668,6 @@ export default defineGameUIs({
 `;
 }
 
-/** `src/ui/components/WorldBoard.vue` -- this world's BOARD AREA. */
 export function generateWorldBoardVue(): string {
   return `<script setup lang="ts">
 import type { WorldBoardProps } from 'boardsmith/ui';
@@ -796,7 +739,6 @@ const props = defineProps<WorldBoardProps>();
 `;
 }
 
-/** `tests/a11y.example.test.ts` for a world project. */
 export function generateWorldA11yTestTs(): string {
   return `// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
@@ -843,7 +785,6 @@ describe('WorldBoard — a11y floor (axe-core scan)', () => {
 `;
 }
 
-/** `README.md` -- where the status above keeps, after the terminal scrolls. */
 export function generateWorldReadme(config: ProjectConfig): string {
   return `# ${config.displayName}
 

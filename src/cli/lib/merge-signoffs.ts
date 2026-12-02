@@ -3,35 +3,15 @@ import { MERGE_SIGNOFFS_MD, designPath } from './project-paths.js';
 import { readIfExists } from './read-if-exists.js';
 import { bodyField } from './ledger-entries.js';
 
-/**
- * `design/MERGE-SIGNOFFS.md` (#403): what `boardsmith chunk-merge` vouched for when the merged
- * tree has a source file in a form no designer signed off: two chunks built at the same time both
- * edited it, the merge rewrote its provisional ledger citations to real numbers (#435), or it is a
- * test-runner config edited since a verified chunk signed it off (#479). The
- * merge re-runs the own checks (tests, chunk-check and claim-quote-check) of the chunks whose
- * Build Manifest names it and records each such file here, with its content hash, the chunks it
- * vouched for, and the merge. The sign-off check (`checkSignoff`) then accounts for that file's
- * edit the way it accounts for one a later sign-off saw.
- *
- * Written only by `chunk-merge`, on the main line; a branch that writes it is refused. A merge
- * commit cannot contain its own hash, so an entry names the merge by its two parents, the
- * branch tip and the main line it was merged into.
- */
-
 export interface MergeSignoff {
-  /** The source file, project-relative, as the Build Manifests name it. */
   path: string;
-  /** SHA-256 of the file as the merge combined it. */
   content: string;
-  /** The chunks whose own checks passed on the combined file, sorted. */
   chunks: string[];
-  /** `<branch> <branch tip> into <main line commit>`: the merge commit's two parents. */
+  // Names the merge by its two parents, since a merge commit cannot contain its own hash.
   merge: string;
-  /** When the merge recorded it. */
   when: string;
 }
 
-/** The checks a merge runs for each chunk before it records an entry. */
 const MERGE_CHECKS = 'tests, chunk-check, claim-quote-check';
 
 const HEADER = `# Merge Sign-offs
@@ -59,7 +39,6 @@ function parseEntry(path: string, body: string): MergeSignoff {
   return { path, content, chunks: chunks.split(',').map((c) => c.trim()), merge, when };
 }
 
-/** Every entry, oldest first; `[]` when no merge has recorded one. */
 export async function readMergeSignoffs(projectDir: string): Promise<MergeSignoff[]> {
   const text = await readIfExists(designPath(projectDir, MERGE_SIGNOFFS_MD), (path) => fs.readFile(path, 'utf-8'));
   if (text === undefined) return [];
@@ -81,7 +60,6 @@ function renderEntry(entry: MergeSignoff): string {
   ].join('\n');
 }
 
-/** The ledger with `entries` appended after whatever it already holds. */
 export function appendMergeSignoffs(existing: string | undefined, entries: MergeSignoff[]): string {
   const base = existing ?? HEADER;
   return [base.endsWith('\n') ? base : `${base}\n`, ...entries.map(renderEntry)].join('\n');

@@ -16,16 +16,6 @@ import {
 import { readIfExists } from '../lib/read-if-exists.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * `example-test-run.ts` — where a worked example's `agrees`/`disagrees` verdict comes from (#319).
- *
- * The translator only writes a test and offers a `verdictHint`, which is a guess. The verdict of
- * record is what happens when that test runs against the real game, so this command runs the
- * chunk's emitted example-test file with the project's own vitest and records, for each
- * translated example, `agrees` when its test passed and `disagrees` when it failed — with the
- * failure as the observed outcome. It is the only place either verdict is written.
- */
-
 interface VerifyExampleRunOptions {
   project?: string;
   chunk?: string;
@@ -35,11 +25,9 @@ interface VerifyExampleRunOptions {
 interface VerifyExampleRunResult {
   chunk: string;
   relTestFilePath: string;
-  /** The records this run wrote: one `agrees`/`disagrees` per translated example. */
   records: ExampleReplayRecord[];
 }
 
-/** The parts of vitest's JSON report this command reads. */
 interface VitestJsonReport {
   testResults: {
     name: string;
@@ -53,17 +41,11 @@ interface VitestJsonReport {
   }[];
 }
 
-/**
- * Runs one test file with the project's vitest and returns its JSON report. Not
- * `runVitestRecorded` (lib/vitest-run.ts), which prints the run for a person: this command reads
- * each test's result from vitest's JSON reporter instead.
- */
 async function runVitestReport(projectDir: string, relTestFilePath: string): Promise<VitestJsonReport> {
   const outDir = await fs.mkdtemp(join(tmpdir(), 'boardsmith-example-run-'));
   const outFile = join(outDir, 'report.json');
   try {
-    // The exit code is not the verdict: vitest exits non-zero whenever a test fails, and a
-    // failing test is a `disagrees`, not a tool failure. The report says what happened.
+    // The exit code is not the verdict: vitest exits non-zero when a test fails, and a failing test is disagrees, not a tool failure.
     await runToolCapturingStdout(
       'vitest',
       ['run', relTestFilePath, '--reporter=json', `--outputFile=${outFile}`],
@@ -83,7 +65,6 @@ async function runVitestReport(projectDir: string, relTestFilePath: string): Pro
   }
 }
 
-/** vitest's failure text up to its stack trace, without colour codes. */
 function failureSummary(messages: readonly string[]): string {
   const text = messages.join('\n').replace(/\u001b\[[0-9;]*m/g, '');
   const lines = text.split('\n');
@@ -92,16 +73,13 @@ function failureSummary(messages: readonly string[]): string {
   return summary.length > 0 ? summary : 'The test failed without a message.';
 }
 
-/** What vitest reports, stack aside, when a test ran with `expect.hasAssertions()` and made none. */
 const NO_ASSERTIONS_FAILURE = 'Error: expected any number of assertion, but got none';
 
-/** The emitted file's results, found by path (vitest reports the file's real path). */
 async function fileResultFor(
   report: VitestJsonReport,
   tests: ChunkExampleTests,
 ): Promise<VitestJsonReport['testResults'][number]> {
-  // Real path on both sides: under a symlinked directory (macOS's /var -> /private/var, for one)
-  // the path we composed and the one vitest reports differ.
+  // Real path on both sides: under a symlinked directory such as macOS's /var, the composed path and vitest's differ.
   const realTestFilePath = await fs.realpath(tests.testFilePath);
   const fileResult = report.testResults.find((r) => resolve(r.name) === realTestFilePath);
   if (!fileResult) {
@@ -113,11 +91,6 @@ async function fileResultFor(
   return fileResult;
 }
 
-/**
- * One translated example's verdict from its tests' results: `agrees` when every one passed,
- * `disagrees` (with the failure as the observed outcome) when any failed. Throws when none ran
- * or one was skipped, because then nothing was observed.
- */
 function observeExample(
   record: ChunkExampleTests['executable'][number],
   fileResult: VitestJsonReport['testResults'][number],
@@ -198,15 +171,6 @@ function printRunResult(result: VerifyExampleRunResult): void {
   }
 }
 
-/**
- * `boardsmith verify-example-run` — runs `--chunk`'s emitted example-test file and records the
- * observed verdict of every translated example in it.
- *
- * Refuses to run unless the file on disk is exactly what `verify-example-emit` would write from
- * the ledger now, so the verdict it records is about the test the ledger holds. Every translated
- * example must have run: a test that was skipped, or a file that failed to load, is a tool
- * failure with the reason, never a verdict. Nothing is written until every example has one.
- */
 export async function verifyExampleRunCommand(
   options: VerifyExampleRunOptions = {},
 ): Promise<VerifyExampleRunResult> {

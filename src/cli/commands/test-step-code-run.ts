@@ -1,55 +1,22 @@
-/**
- * `test-step-code-run.ts`: whether a test file runs the game's code. `boardsmith test-step-check`
- * asks it of two kinds of file:
- *
- * - A guard (a file under `tests/guards/`, #443) reads source as text, such as the a11y floor's
- *   colour-literal and asset scans, so it is never mutation-tested. A guard that runs the game's
- *   code would be a behaviour test hidden from the mutation check.
- * - A new test file a chunk writes outside its Spec Manifest is never mutation-tested either, so one
- *   that runs the game's code must be a manifest row (#485).
- *
- * A file runs the game's code when it imports a `.vue` component, `@vue/test-utils` or
- * `boardsmith/testing`, uses `renderAsSeat`, dispatches an action, or loads any module from the
- * game's `src/` other than as text (an import ending `?raw`), directly or through a support file
- * under `tests/`. Loading counts in every form: `import`, `import(...)` with a string or template
- * path, a re-export, `require(...)`, `vi.importActual(...)`, `vi.importMock(...)`, and `vi.mock(...)`
- * without a factory written inline (no second argument, or an options object such as `{ spy: true }`),
- * which loads the real module to mock it, and `import.meta.glob(...)` of the game's `src/` or `tests/`
- * unless it asks for raw text (#841). Reading source with `readFileSync` or a `?raw` import is a scan.
- *
- * The one game module a scan may import as code is literal constants under `src/ui/`: a contrast
- * check needs the theme's colours, and a TypeScript palette (one a WebGL scene reads, which cannot
- * read CSS custom properties) can only be read by importing it. Such an import runs nothing only
- * when every name it takes is a constant written out as literal data (strings, numbers, arrays and
- * objects of them) or a type that no value shares its name with, and the module itself runs
- * nothing when it loads: no value imports
- * and no top-level statement other than declarations. Anything else, a function from the same
- * module included, is the game's code.
- */
+// A guard or an unlisted test file is never mutation-tested, so one that runs the game's code would hide a behaviour test (#443, #485).
 import { posix } from 'node:path';
 import { isSameOrInside, mayBeSameOrInside } from '../lib/path-inside.js';
 import { findDispatches, parseSource, resolveScript, walk, type AstNode, type DispatchWrappers } from './test-step-ast.js';
 
-/** Modules a scan never needs: they mount components or run a game. */
 const CODE_RUNNING_MODULES = new Set(['@vue/test-utils', 'boardsmith/testing']);
 
-/** The shell stub that mounts a board as a seat. */
 const MOUNTING_HELPERS = new Set(['renderAsSeat']);
 
-/** Where a game keeps its theme: the one place a scan may import constants from (see above). */
+// Scans may import literal constants only from here: a contrast check needs a TS palette, which a WebGL scene cannot read from CSS.
 const THEME_CONSTANTS_DIR = 'src/ui/';
 
 interface CodeRun {
   line: number;
-  /** What the line does, in words for a finding, e.g. `imports src/rules/auction.ts`. */
   what: string;
 }
 
-/** What `findCodeRun` can see of the project beyond the file it reads. */
 export interface CodeRunContext {
-  /** The text of a project script (under `src/` or `tests/`), by project-relative path. */
   text(path: string): string | undefined;
-  /** The project's own dispatch helpers (`findDispatchWrappers`). */
   wrappers: DispatchWrappers;
 }
 
@@ -61,17 +28,11 @@ const isTypeOnlyImport = (node: Statement): boolean => {
   return node.type === 'ImportDeclaration' && specifiers.length > 0 && specifiers.every((s) => s.importKind === 'type');
 };
 
-/** `vi` methods that load the real module: the import helpers, and a mock with no factory (an automock). */
 const LOADING_VI_METHODS = new Set(['importActual', 'importMock']);
 const AUTOMOCK_VI_METHODS = new Set(['mock', 'doMock']);
 const FACTORY_TYPES = new Set(['ArrowFunctionExpression', 'FunctionExpression']);
 
-/**
- * Calls that load a module by path: `require(...)`, `vi.importActual(...)`, `vi.importMock(...)`,
- * and `vi.mock(path)` or `vi.doMock(path)` without a factory written inline, which loads the real
- * module to mock it. An options object (`{ spy: true }`) is not a factory; neither is a value whose
- * shape this cannot see, so only an inline function counts as one.
- */
+// Only an inline function counts as a factory: an options object or a value of unseen shape still loads the real module.
 function isLoadingCall(node: AstNode): boolean {
   if (node.type !== 'CallExpression') return false;
   const callee = node.callee as AstNode;
@@ -83,11 +44,6 @@ function isLoadingCall(node: AstNode): boolean {
   return AUTOMOCK_VI_METHODS.has(method) && (factory === undefined || !FACTORY_TYPES.has(factory.type));
 }
 
-/**
- * The path a module specifier names: a string, or a template literal. A template with expressions
- * gives its fixed start with `*` for the computed rest, which is enough to tell whether it reaches
- * into the game's `src/`.
- */
 function specifierText(node: AstNode | undefined): string | undefined {
   if (!node) return undefined;
   if (node.type === 'Literal') return typeof node.value === 'string' ? node.value : undefined;
@@ -96,14 +52,12 @@ function specifierText(node: AstNode | undefined): string | undefined {
   return (node.expressions as AstNode[]).length === 0 ? head : `${head}*`;
 }
 
-/** The module a statement or expression loads: imports, dynamic imports, re-exports and loading calls. */
 function loadedModule(node: AstNode): string | undefined {
   if (isLoadingCall(node)) return specifierText((node.arguments as AstNode[])[0]);
   const loads = ['ImportDeclaration', 'ImportExpression', 'ExportNamedDeclaration', 'ExportAllDeclaration'];
   return loads.includes(node.type) ? specifierText(node.source as AstNode | undefined) : undefined;
 }
 
-/** Whether a node is `import.meta.glob(...)`. */
 function isImportGlob(node: AstNode): boolean {
   if (node.type !== 'CallExpression') return false;
   const callee = node.callee as AstNode;
@@ -112,7 +66,6 @@ function isImportGlob(node: AstNode): boolean {
     (object.meta as AstNode).name === 'import' && (callee.property as AstNode).name === 'glob';
 }
 
-/** The key a property is written with, `query` or `'query'`; undefined for a spread, a computed key or a numeric key. */
 function propertyKey(property: AstNode): string | undefined {
   if (property.type !== 'Property' || property.computed) return undefined;
   const key = property.key as AstNode;
@@ -120,7 +73,6 @@ function propertyKey(property: AstNode): string | undefined {
   return typeof name === 'string' ? name : undefined;
 }
 
-/** Glob options as written, by key; undefined when they are not an object literal this can read. */
 function globOptions(node: AstNode | undefined): Map<string, AstNode> | undefined {
   if (!node) return new Map();
   if (node.type !== 'ObjectExpression') return undefined;
@@ -133,37 +85,23 @@ function globOptions(node: AstNode | undefined): Map<string, AstNode> | undefine
   return options;
 }
 
-/** Whether an option is the string literal `value`. */
 const optionIs = (options: Map<string, AstNode>, key: string, value: string): boolean =>
   options.get(key)?.type === 'Literal' && options.get(key)?.value === value;
 
-/** Where the game's code lives: a glob reaching either loads it. */
 const CODE_DIRS = ['src/', 'tests/'];
 
-/**
- * Whether a glob pattern can match a file under the game's `src/` or `tests/`. Like vite, it joins
- * the whole pattern to the importer's folder (or the root) first, wildcards as plain segments, so
- * `docs/*\/../..` cancels out; then the folder before the first glob character must lie under, or
- * contain, one of them.
- */
+// Like vite, the pattern is joined to the importer's folder first, wildcards as plain segments, so docs/*/../.. cancels out.
 function globReachesCode(pattern: string, file: string): boolean {
   const relative = pattern.startsWith('./') || pattern.startsWith('../');
-  if (!relative && !pattern.startsWith('/')) return true; // an alias or a bare `**`, which reach from the root
+  if (!relative && !pattern.startsWith('/')) return true;
   const joined = relative ? posix.join(posix.dirname(file), pattern) : posix.join('.', pattern.slice(1));
-  // A `..` the join left is above the project or inside a glob group, where no fixed folder bounds it;
-  // a name like `notes..md` also contains one and is reported, the safe side.
+  // A .. left after the join has no fixed folder bounding it; a name like notes..md is reported too, the safe side.
   if (joined.includes('..')) return true;
   const fixed = joined.split(/[*?[{(]/)[0];
   const dir = fixed.slice(0, fixed.lastIndexOf('/') + 1);
   return CODE_DIRS.some((code) => mayBeSameOrInside(code, dir) || mayBeSameOrInside(dir, code));
 }
 
-/**
- * Why an `import.meta.glob(pattern, options)` call runs the game's code, or undefined. It loads
- * every file its pattern matches (lazily, through importers, when not eager) unless the options ask
- * for raw text (`query: '?raw'`, or the older `as: 'raw'`). A `!` pattern only excludes. Options or a
- * pattern that are not literals, and a `base` option, are code, since this cannot follow them.
- */
 function globCodeRun(node: AstNode, file: string): string | undefined {
   const [patternNode, optionsNode] = node.arguments as AstNode[];
   const options = globOptions(optionsNode);
@@ -183,29 +121,18 @@ function globCodeRun(node: AstNode, file: string): string | undefined {
   return reached && `loads ${reached} with import.meta.glob`;
 }
 
-// -------------------------------------------------------------------------------------------
-// Literal theme constants
-// -------------------------------------------------------------------------------------------
-
 const TYPE_DECLARATIONS = new Set(['TSTypeAliasDeclaration', 'TSInterfaceDeclaration']);
-/** Declarations of a function, which run nothing until called. An overload signature is one. */
 const FUNCTION_DECLARATIONS = new Set(['FunctionDeclaration', 'TSDeclareFunction']);
 const TYPE_WRAPPERS = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion', 'TSNonNullExpression']);
 const INERT_INITIALIZERS = new Set(['ArrowFunctionExpression', 'FunctionExpression']);
 
-/** A module's top-level constants and types, when loading it runs nothing; undefined otherwise. */
 interface InertModule {
-  /** Top-level `const` initializers, by local name. */
   constants: Map<string, AstNode | null>;
-  /** Names declared as a type or interface. */
   types: Set<string>;
-  /** Names declared as a value (a constant or a function). A name in both is a value. */
   values: Set<string>;
-  /** Exported name to local name. */
   exports: Map<string, string>;
 }
 
-/** Records a function or type declaration; true, since declaring one runs nothing. */
 function declareNamed(module: InertModule, node: AstNode, exported: boolean): true {
   const name = (node.id as AstNode | null)?.name as string | undefined;
   if (name === undefined) return true;
@@ -214,7 +141,6 @@ function declareNamed(module: InertModule, node: AstNode, exported: boolean): tr
   return true;
 }
 
-/** Records a `const` declaration; false when an initializer runs code. */
 function declareConstants(module: InertModule, node: AstNode, exported: boolean): boolean {
   for (const declarator of node.declarations as AstNode[]) {
     const id = declarator.id as AstNode;
@@ -228,14 +154,12 @@ function declareConstants(module: InertModule, node: AstNode, exported: boolean)
   return true;
 }
 
-/** Records a declaration; false when it is not one that runs nothing. */
 function declare(module: InertModule, node: AstNode, exported: boolean): boolean {
   if (TYPE_DECLARATIONS.has(node.type) || FUNCTION_DECLARATIONS.has(node.type)) return declareNamed(module, node, exported);
   if (node.type === 'VariableDeclaration' && node.kind === 'const') return declareConstants(module, node, exported);
   return false;
 }
 
-/** Records an `export` statement; false when it loads another module's values or runs code. */
 function declareExport(module: InertModule, node: Statement): boolean {
   if (node.source) return isTypeOnlyImport(node);
   if (node.declaration) return declare(module, node.declaration as AstNode, true);
@@ -246,7 +170,6 @@ function declareExport(module: InertModule, node: Statement): boolean {
   return true;
 }
 
-/** Records one top-level statement; false when loading the module would run it as code. */
 function readStatement(module: InertModule, node: Statement): boolean {
   switch (node.type) {
     case 'ImportDeclaration':
@@ -268,7 +191,6 @@ function readInertModule(text: string, path: string): InertModule | undefined {
 
 type LiteralReader = (node: AstNode, visit: (node: AstNode) => boolean, refs: string[]) => boolean;
 
-/** How each kind of node may appear in literal data; a kind not listed is code. */
 const LITERAL_READERS: Readonly<Record<string, LiteralReader>> = Object.freeze({
   Literal: () => true,
   TemplateLiteral: (n) => (n.expressions as AstNode[]).length === 0,
@@ -280,10 +202,8 @@ const LITERAL_READERS: Readonly<Record<string, LiteralReader>> = Object.freeze({
     (n.properties as AstNode[]).every((p) => visit(p.type === 'SpreadElement' ? p : (p.value as AstNode))),
 });
 
-/** A `key: value` property, not a method, getter or computed key. */
 const isDataProperty = (p: AstNode) => p.kind === 'init' && !p.method && (!p.computed || (p.key as AstNode).type === 'Literal');
 
-/** The identifiers a literal-data expression refers to, or undefined when it is not literal data. */
 function literalIdentifiers(node: AstNode): string[] | undefined {
   const refs: string[] = [];
   const visit = (n: AstNode): boolean => {
@@ -294,7 +214,6 @@ function literalIdentifiers(node: AstNode): string[] | undefined {
   return visit(node) ? refs : undefined;
 }
 
-/** Whether a local name of the module is a constant written out as literal data, all the way down. */
 function isLiteralConstant(module: InertModule, name: string, seen = new Set<string>()): boolean {
   if (seen.has(name)) return true;
   seen.add(name);
@@ -304,7 +223,6 @@ function isLiteralConstant(module: InertModule, name: string, seen = new Set<str
   return refs !== undefined && refs.every((ref) => ref === 'undefined' || isLiteralConstant(module, ref, seen));
 }
 
-/** Whether an import takes only literal constants and types from a module that runs nothing on load. */
 function importsOnlyThemeConstants(node: AstNode, modulePath: string, context: CodeRunContext): boolean {
   if (node.type !== 'ImportDeclaration' || !isSameOrInside(THEME_CONSTANTS_DIR, modulePath)) return false;
   const specifiers = node.specifiers as Statement[];
@@ -321,11 +239,6 @@ function importsOnlyThemeConstants(node: AstNode, modulePath: string, context: C
   });
 }
 
-// -------------------------------------------------------------------------------------------
-// findCodeRun
-// -------------------------------------------------------------------------------------------
-
-/** Why loading `specifier` from `file` runs the game's code, or undefined when it does not. */
 function codeRunByImport(
   node: AstNode,
   specifier: string,
@@ -338,7 +251,6 @@ function codeRunByImport(
   return specifier.startsWith('.') ? codeRunByRelativeImport(node, specifier, file, context, visited) : undefined;
 }
 
-/** `codeRunByImport` for a relative path: a module of the game's `src/`, or a support file under `tests/`. */
 function codeRunByRelativeImport(
   node: AstNode,
   specifier: string,
@@ -377,15 +289,10 @@ function codeRunIn(source: string, file: string, context: CodeRunContext, visite
   return found.sort((a, b) => a.line - b.line)[0];
 }
 
-/**
- * The first line of a test file that runs the game's code (see the file comment), or undefined
- * for a file that only reads source as text. `file` is the file's project-relative path.
- */
 export function findCodeRun(source: string, file: string, context: CodeRunContext): CodeRun | undefined {
   return codeRunIn(source, file, context, new Set());
 }
 
-/** The support files under `tests/` that loading a test file loads, directly or through each other (#1013). */
 export function supportFilesLoaded(source: string, file: string, context: CodeRunContext): Set<string> {
   const visited = new Set<string>();
   codeRunIn(source, file, context, visited);

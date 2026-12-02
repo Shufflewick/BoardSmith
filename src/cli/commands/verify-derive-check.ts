@@ -43,122 +43,24 @@ import {
 } from './verify-enumerate.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * The role each of the three CHECK-04 dispatches goes to (#454). The skills name roles, never
- * models; `boardsmith agent <role>` names the agent. Independence between the two enumerators was
- * load-bearing in every CHECK-04 measurement, so enumerator B is the `second-opinion` role, which
- * `boardsmith validate` refuses to map to the same agent type as `judgement`.
- */
+// Enumerator B is the second-opinion role, which validate refuses to map to judgement's agent type, because their independence is load-bearing.
 export const DERIVE_CHECK_ROLES = Object.freeze({
   enumeratorA: 'judgement',
   enumeratorB: 'second-opinion',
   reconciler: 'judgement',
 } as const satisfies Record<string, Role>);
 
-/**
- * `verify-derive-check.ts` — CHECK-04's mechanical core, RETARGETED onto the closed
- * dual-enumeration design (177.1-CONTEXT.md decision 2). This module owns the same four
- * guarantees the retired blind-derivation ledger proved across an 18-finding review
- * (177-09/177-10): atomic upsert-append (CR-06), fence-injection rejection at the single
- * construction site (CR-04), read-path revalidation through that same choke point (CR-02), and
- * an evidence requirement so a corroboration/contradiction citing nothing is never a valid
- * record (WR-05 analog). The machinery is MOVED, not rewritten — only the verdict enum and the
- * record's judgment fields change.
- *
- * DELIBERATE, DOCUMENTED SEMANTIC CHANGE (177.1-02): the retired record's `rederivedValue`/
- * `originalReading`/`rederivedReading`/`factAlignment` fields, and the WR-04 pass-through
- * cross-check between `rederivedValue` and `verdict`, have NO analogue under dual enumeration —
- * there is no second BLIND reading of the same line to align against the first. Dual enumeration
- * instead produces `groundedQuotes`: verbatim passages independently found by BOTH enumerators
- * and cross-checked by a reconciler, which is the evidence artifact that replaces them. Nothing
- * in this module is a "silent adaptation" of the retired fields — they are dropped entirely,
- * recorded here and in the plan's SUMMARY as a finding, not carried forward under a new name.
- *
- * The verdict set is NOT re-spelled here — it is imported from `verify-enumerate.ts`, the single
- * source of truth for `DerivedLineClassification`, and `DERIVE_CHECK_VERDICTS` is compile-time
- * tied to it (see the exhaustiveness guard immediately below the array) so the two can never
- * silently drift apart.
- *
- * The ledger this module writes (`recordDeriveCheckVerdicts`/`replaceDeriveCheckVerdicts`/
- * `readDeriveCheckVerdicts`) stays PROJECT-LEVEL — `rulebook/.derive-check/verdicts.md`, no
- * `.verify/<runId>/` segment, no `runId` parameter anywhere in any function's signature — CHECK-04
- * has nothing to scope to a run: it is source-free by construction, exactly like its retired
- * predecessor and CHECK-03/CHECK-05. Every durable write in this module goes through
- * `atomicWriteFile` (`lib/atomic-write-file.ts`) — the ONE atomic write path in the repo — never a second
- * `fs.writeFile`/`writeFileSync` call.
- */
-
-// -------------------------------------------------------------------------------------------
-// annotationBody / quoteLinesOnly / enumerateDerivedLines — MOVED wholesale from
-// the retired blind-derivation module (177.1-CONTEXT.md decision 6; the module itself, and every
-// symbol not moved here, was deleted outright in 177.1-07). These are the design-agnostic parts
-// the CHECK-04 closure note already named as carrying forward unchanged: the live-tree read, the
-// decoration-normalization choke point, the quote-only payload filter, and candidate enumeration.
-// The targeting-specific machinery (the opaque-handle/focus-window/payload-construction/
-// per-slice-payload-set functions, plus the retired per-line judgment field) is NOT moved — it
-// was specific to the retired design and no longer exists anywhere in the tree.
-// -------------------------------------------------------------------------------------------
-
-
-/**
- * Leading blockquote markers, list bullets, and ordered-list markers, repeatable (a line can be
- * both quoted AND bulleted, e.g. `> - Derived (p.1): ...`) — stripped before every prefix test.
- * This is the ONE decoration-normalization site (`annotationBody`, immediately below); no caller
- * re-derives its own trim/strip logic.
- */
 const LINE_DECORATION_RE = /^(?:[>\-*+]\s*|\d+\.\s+)*/;
 
-/**
- * Trims `line` and strips any leading markdown decoration (blockquote markers, list bullets,
- * ordered-list markers), returning the annotation-testable body. `quoteLinesOnly` and
- * `enumerateDerivedLines` both route through this single function before testing any of the three
- * prefix regexes below, so the two can never diverge on what counts as decoration (CR-01). Not
- * applied to anything else — a directly-quoted sentence's own leading `"` is never decoration and
- * must never be stripped.
- */
 export function annotationBody(line: string): string {
   return line.trim().replace(LINE_DECORATION_RE, '');
 }
 
-/**
- * Built via the shared `annotationLineStartRe` factory (`derived-line-pattern.ts`) rather than a
- * hand-spelled literal — equivalent to the former `/^Visual \(p\.[^)]*\)/i`.
- *
- * Exported (178-01 Task 3): plan 178-02's example-extraction payload needs `Visual (p.N):` lines
- * — `seven`'s Run-example contradiction (text "5, 6, 7" vs. card art 1, 2, 3) is recorded ONLY in
- * a `Visual (p.1):` line, not a `Derived` line, so extraction cannot rely on `Derived` alone.
- */
 export const VISUAL_LINE_RE = annotationLineStartRe('Visual');
-/**
- * A `Named-but-undefined` line is an ingest-time INFERENCE about undefined terminology, not
- * directly-quoted rulebook prose — excluded from every "quote lines only" payload alongside
- * `Derived`/`Visual`/`Example`.
- *
- * Built via the shared `annotationLineStartRe` factory rather than a hand-spelled literal —
- * equivalent to the former `/^Named-but-undefined \(p\.[^)]*\)/i`.
- */
 const NAMED_BUT_UNDEFINED_LINE_RE = annotationLineStartRe('Named-but-undefined');
 
-/**
- * A `Example (p.N):` line marks a worked-example annotation (178-01, closing WR-07 by Option B —
- * see `178-WR07-DECISION.md`) — added to `quoteLinesOnly`'s deny-list alongside the other three
- * family forms rather than treated as directly-quoted content. CHECK-06 (plan 178-02+) needs the
- * lines this excludes, so it builds its OWN separate extraction payload rather than reusing
- * `quoteLinesOnly` — this module's "quote lines only" payload stays CHECK-04's, unchanged in
- * composition on every reference game (178-01-MEASUREMENT/RESULTS.md: zero `Example (p.` lines
- * exist today, so this exclusion is measured zero-behavior-change).
- *
- * Built via the shared `annotationLineStartRe` factory rather than a hand-spelled literal —
- * equivalent to `/^Example \(p\.[^)]*\)/i`. Exported: `verify-derive-check.test.ts` and plan
- * 178-02's extraction module both need it.
- */
 export const EXAMPLE_LINE_RE = annotationLineStartRe('Example');
 
-/**
- * True when `line` (already `.trim()`ed) belongs in a "quote lines only" payload: not blank, not
- * a markdown heading, and not one of the four annotation-family lines (via `annotationBody`, the
- * single decoration-normalization site).
- */
 function isQuoteLine(line: string): boolean {
   if (line.length === 0 || line.startsWith('#')) return false;
   const body = annotationBody(line);
@@ -170,24 +72,7 @@ function isQuoteLine(line: string): boolean {
   );
 }
 
-/**
- * Selects ONLY directly-quoted rulebook content and its citation headers from `sliceText` — the
- * deliberate INVERSE of `ruleBearingLines()` (`verify-classify.ts`), which KEEPS unqualified
- * `Derived` lines because they are rule-bearing for classification purposes. Every enumerator
- * payload `buildEnumeratorPayload` (`verify-enumerate.ts`) builds is assembled from exactly this
- * filter's output — reused rather than re-derived, so the two modules can never diverge on what
- * counts as a quote line. This IS WR-07's deny-list; WR-07 was RESOLVED by 178-01 Task 2 as
- * Option B — keep the deny-list (do NOT invert to an allow-list), and add `Example` to it
- * (`EXAMPLE_LINE_RE`, above) rather than treat `Example (p.N):` as quotable content. See
- * `.planning/phases/178-worked-example-tests/178-WR07-DECISION.md` for the full evidence.
- *
- * Drops blank lines and markdown headings (`#`). Bare `p.N, <label>:` citation headers are
- * RETAINED (they carry no rule content of their own, but an enumerator needs them to know which
- * page a quote comes from) along with the directly-quoted prose beneath them.
- *
- * This is the single construction site for what counts as a "quote line" in this module — no
- * caller re-derives its own subset of a slice's content.
- */
+// Deliberately the inverse of ruleBearingLines, and a deny-list on purpose; do not invert it to an allow-list.
 export function quoteLinesOnly(sliceText: string): string[] {
   return sliceText
     .split('\n')
@@ -195,42 +80,15 @@ export function quoteLinesOnly(sliceText: string): string[] {
     .filter(isQuoteLine);
 }
 
-// -------------------------------------------------------------------------------------------
-// enumerateDerivedLines — enumerate-and-report, never silently drop
-// -------------------------------------------------------------------------------------------
-
 export interface DerivedLineEntry {
   slicePath: string;
-  /** 1-based, matching the file's own line numbering. */
   lineNumber: number;
-  /** The line's own verbatim, trimmed text. */
   text: string;
 }
 
-/**
- * A `Derived (p.N):` occurrence whose citation body contains NO digit at all — the literal
- * annotation-convention LEGEND text some rulebooks (e.g. `doom-machine/rulebook/CARDS.md`) write
- * to explain the `Derived (p.N):` convention itself, using the letter `N` as a placeholder, not a
- * real page citation. `DERIVED_LINE_RE`'s citation body (`[^)]*`) matches this literal text same
- * as a real citation would — it is NOT a real annotation and must never become a candidate. This
- * is the harness's own disclosed 177-21 fix (`extract-corpus.mjs`'s `DERIVED_ANYWHERE_RE`,
- * `/Derived\s*\(p\.\d/i`, requiring an actual digit), carried into the product path here rather
- * than left as a measurement-only patch: the retired blind-derivation module never carried
- * this fix, because its own real `buildEnumeratorPayload`/`quoteLinesOnly` pipeline happened never
- * to be exercised against a slice where the legend line escapes its usual backtick/quote
- * decoration. A future rulebook writing that legend WITHOUT decoration must still yield zero
- * candidates for it, mechanically, not by accident of formatting.
- */
+// A Derived (p.N) with no digit is the annotation legend's placeholder, not a citation, and must never become a candidate.
 const DERIVED_CITATION_LEGEND_PLACEHOLDER_RE = /^Derived \(p\.[^0-9)]*\)/i;
 
-/**
- * Enumerates every `Derived (p.` line in the live tree: the candidates a judgment subagent
- * evaluates. The annotation-convention legend placeholder (`Derived (p.N):`, no digit) is not a
- * real annotation and is skipped, exactly as the `buildEnumeratorPayload`/`quoteLinesOnly`
- * pipeline already treats it (it is never a quote line either).
- *
- * Does NOT decide rule-bearingness here — that is the reconciler's job.
- */
 export function enumerateDerivedLines(slices: { path: string; text: string }[]): DerivedLineEntry[] {
   const candidates: DerivedLineEntry[] = [];
 
@@ -248,16 +106,6 @@ export function enumerateDerivedLines(slices: { path: string; text: string }[]):
   return candidates;
 }
 
-// -------------------------------------------------------------------------------------------
-// DERIVE_CHECK_VERDICTS — compile-time tied to DerivedLineClassification (177.1-02)
-// -------------------------------------------------------------------------------------------
-
-/**
- * The eight-member dual-enumeration verdict set, in the order `DerivedLineClassification`
- * declares it (`verify-enumerate.ts`). This is NOT a re-spelling of the retired four-member
- * blind-derivation verdict enum — it is the closed design's own classification set, imported by
- * type so this array and the union it must exactly cover can never silently diverge.
- */
 export const DERIVE_CHECK_VERDICTS = Object.freeze([
   'corroborated',
   'corroborated-by-composition',
@@ -271,10 +119,6 @@ export const DERIVE_CHECK_VERDICTS = Object.freeze([
 
 export type DeriveCheckVerdict = (typeof DERIVE_CHECK_VERDICTS)[number];
 
-// Exhaustiveness guard: if `DerivedLineClassification` (verify-enumerate.ts) ever gains a member
-// not present in `DERIVE_CHECK_VERDICTS`, this type resolves to something other than `never` and
-// the assignment below fails to compile. Widening the union without widening the array is a
-// compile error, not a runtime surprise discovered later.
 type _MissingFromDeriveCheckVerdicts = Exclude<
   DerivedLineClassification,
   (typeof DERIVE_CHECK_VERDICTS)[number]
@@ -287,16 +131,8 @@ function isDeriveCheckVerdict(value: string): value is DeriveCheckVerdict {
   return (DERIVE_CHECK_VERDICTS as readonly string[]).includes(value);
 }
 
-// -------------------------------------------------------------------------------------------
-// DERIVE_CHECK_LEDGER_BEGIN / END — the ledger's own fence markers (CR-04)
-// -------------------------------------------------------------------------------------------
-
 export const DERIVE_CHECK_LEDGER_BEGIN = '<!-- boardsmith:derive-check-verdicts:begin -->';
 export const DERIVE_CHECK_LEDGER_END = '<!-- boardsmith:derive-check-verdicts:end -->';
-
-// -------------------------------------------------------------------------------------------
-// DeriveCheckRecord — the CLI-validated, subagent-supplied verdict record
-// -------------------------------------------------------------------------------------------
 
 export interface DeriveCheckGroundedQuote {
   statement: string;
@@ -307,47 +143,14 @@ export interface DeriveCheckGroundedQuote {
 export interface DeriveCheckRecord {
   slicePath: string;
   lineNumber: number;
-  /** The original `Derived (p.N): ...` line, verbatim — never mutated. */
   derivedLineText: string;
   verdict: DeriveCheckVerdict;
-  /** The reasoning IS the artifact, mirroring every sibling ledger's decision. */
   reason: string;
-  /** Grounded-both-bucket (or composed) fact ids the classification cites as support/conflict. */
   citedFactIds: string[];
-  /**
-   * The dual-enumeration evidence artifact that replaces the retired `originalReading`/
-   * `rederivedReading` pair: verbatim passages independently found by both enumerators and
-   * cross-checked by the reconciler. May be empty for a verdict with nothing to cite (mirrors
-   * `citedFactIds`'s own honest-empty-state rule below).
-   */
   groundedQuotes: DeriveCheckGroundedQuote[];
-  /** ISO 8601, UTC. */
   recordedAt: string;
 }
 
-/**
- * Validates and constructs a `DeriveCheckRecord` from a subagent/reconciler-derived
- * classification. This is the ONLY place a verdict string is checked against
- * `DERIVE_CHECK_VERDICTS`; every recording path AND the read path
- * (`readDeriveCheckVerdicts`, CR-02) route through it. Throws when:
- *
- *   - the verdict is outside `DERIVE_CHECK_VERDICTS` (message names all eight legal verdicts)
- *   - `reason` is empty or whitespace-only — the reason IS the artifact
- *   - `reason`, `derivedLineText`, or any `groundedQuotes` string contains the ledger's own
- *     begin/end fence marker (CR-04 — `reason` is model-controlled free prose and
- *     `JSON.stringify` does not escape `<`, so an unrejected fence permanently corrupts the
- *     ledger), naming the offending field
- *   - the verdict is `corroborated`/`corroborated-by-composition`/`contradicted` and
- *     `citedFactIds` has no entry (WR-05 analog — a corroboration or contradiction citing
- *     nothing is not a valid record)
- *
- * `uncorroborated`, `quote-unverified`, `absence-corroborated`, `absence-contradicted`, and
- * `absence-unverifiable` construct successfully with empty `citedFactIds` — nothing to cite is
- * the honest state for those verdicts, never an error.
- *
- * Modeled as additional `if` blocks inside this same function — never a second validator
- * elsewhere in the module.
- */
 export function createDeriveCheckRecord(input: {
   slicePath: string;
   lineNumber: number;
@@ -377,9 +180,7 @@ export function createDeriveCheckRecord(input: {
   const citedFactIds = input.citedFactIds ?? [];
   const groundedQuotes = input.groundedQuotes ?? [];
 
-  // CR-04: reject any field carrying the ledger's own fence marker at the one construction site —
-  // the read path (`readDeriveCheckVerdicts`) re-enters this same choke point, so a fence can
-  // never reach a ledger, written by any caller, through any path.
+  // JSON.stringify does not escape the fence markers, so a field holding one would corrupt the ledger; the read path re-checks here too.
   const fenceCheckFields: [string, string][] = [
     ['reason', input.reason],
     ['derivedLineText', input.derivedLineText],
@@ -399,7 +200,6 @@ export function createDeriveCheckRecord(input: {
     );
   }
 
-  // WR-05 analog: a corroboration or contradiction citing no material is not a valid record.
   if (
     (input.verdict === 'corroborated' ||
       input.verdict === 'corroborated-by-composition' ||
@@ -425,16 +225,6 @@ export function createDeriveCheckRecord(input: {
   };
 }
 
-// -------------------------------------------------------------------------------------------
-// deriveCheckLedgerPath / deriveCheckKey / replaceDeriveCheckVerdicts /
-// recordDeriveCheckVerdicts / readDeriveCheckVerdicts — the PROJECT-LEVEL ledger
-// (moved from the retired blind-derivation module, CR-02/CR-04/CR-06)
-// -------------------------------------------------------------------------------------------
-
-/**
- * The project-level ledger path — `rulebook/.derive-check/verdicts.md`. No `.verify/` segment,
- * no `runId` anywhere in this path: CHECK-04 has nothing to scope to a run.
- */
 export function deriveCheckLedgerPath(projectDir: string): string {
   return join(designRulebookDir(projectDir), '.derive-check', 'verdicts.md');
 }
@@ -455,25 +245,7 @@ function deriveCheckKey(r: Pick<DeriveCheckRecord, 'slicePath' | 'lineNumber'>):
   return `${r.slicePath}:${r.lineNumber}`;
 }
 
-/**
- * Persists a batch of already-validated `DeriveCheckRecord`s (every record MUST have already
- * passed through `createDeriveCheckRecord` — this function accepts validated records and does not
- * re-parse verdict strings) to the project-level ledger, through `atomicWriteFile` — the ONE
- * atomic write path in the repo. `atomicWriteFile`'s temp-write-then-rename means no partial file
- * is ever observable.
- *
- * REPLACES the ENTIRE ledger body with exactly the `records` array supplied — this is a full
- * rewrite, not the callable the workflow uses. The dual-enumeration unit of work is a SLICE (all
- * its lines classified from one reconciler return), so the obvious per-slice call pattern against
- * this function would silently destroy every previously-recorded verdict from every OTHER slice on
- * each call. Use `recordDeriveCheckVerdicts` (plural, array-shaped) for that — it upserts through
- * this function rather than replacing directly. This function remains exported for the one
- * legitimate full-rewrite use case (e.g. re-seeding a ledger from a fresh batch) and for
- * `recordDeriveCheckVerdicts`'s own use.
- *
- * Accepts no `runId` parameter (2-arity: `projectDir`, `records`) — the ledger path contains no
- * run-id segment.
- */
+// Replaces the whole ledger; a per-slice call here would erase every other slice's verdicts, so use recordDeriveCheckVerdicts.
 export async function replaceDeriveCheckVerdicts(
   projectDir: string,
   records: DeriveCheckRecord[],
@@ -481,20 +253,6 @@ export async function replaceDeriveCheckVerdicts(
   return writeFencedJsonLedger(deriveCheckLedgerFile(projectDir), records);
 }
 
-/**
- * Records a BATCH of verdicts, upserting each by `slicePath:lineNumber` (CR-06): reads the
- * ledger's existing records, replaces any record already recorded for the same location (keeping
- * every other record untouched, in existing order), appends new keys last (so the ledger diff
- * stays reviewable), then writes the merged set through `replaceDeriveCheckVerdicts` — so there is
- * still exactly ONE durable write path in the module, just no longer the destructive default.
- *
- * SHAPE CHANGE FROM THE RETIRED PER-LINE API (177.1-02, per the plan's own note): this takes an
- * ARRAY, because the dual-enumeration unit of work is a SLICE (all its lines classified from one
- * reconciler return), not a single line recorded independently. The upsert-append guarantee is
- * unchanged — recording slice B's records never destroys slice A's: calling this twice for two
- * different slices leaves BOTH readable; calling it twice for the SAME `slicePath:lineNumber`
- * leaves exactly one record, carrying the second call's content.
- */
 export async function recordDeriveCheckVerdicts(
   projectDir: string,
   records: DeriveCheckRecord[],
@@ -509,20 +267,7 @@ export async function recordDeriveCheckVerdicts(
   });
 }
 
-/**
- * Round-trips exactly what `replaceDeriveCheckVerdicts`/`recordDeriveCheckVerdicts` wrote,
- * including every one of the eight verdicts. Returns an empty array (never throws) when no ledger
- * has been written yet — a project that has never run CHECK-04's recording step has nothing
- * recorded, which is not a tool failure. Accepts no `runId` parameter (1-arity: `projectDir`).
- *
- * RE-ENTERS `createDeriveCheckRecord` ON EVERY PARSED LINE (CR-02): the ledger is a second entry
- * path into `DeriveCheckRecord`, not a bypass of the type — no `as DeriveCheckRecord` cast may
- * appear anywhere in this module. A hand-edited or out-of-enum ledger record throws through
- * `createDeriveCheckRecord`'s own checks (out-of-set verdict, missing evidence, a forged fence)
- * rather than reaching the report unvalidated and corrupting a verdict count with a `NaN`/`null`
- * key. A malformed JSON line throws one actionable message naming the ledger's relative path and
- * the 1-based record index — never a raw `SyntaxError`.
- */
+// Every parsed line goes back through createDeriveCheckRecord, so a hand-edited ledger record is validated rather than cast.
 export async function readDeriveCheckVerdicts(projectDir: string): Promise<DeriveCheckRecord[]> {
   return readFencedJsonLedger(deriveCheckLedgerFile(projectDir), (r) =>
     createDeriveCheckRecord({
@@ -540,10 +285,6 @@ export async function readDeriveCheckVerdicts(projectDir: string): Promise<Deriv
   );
 }
 
-// -------------------------------------------------------------------------------------------
-// verifyDeriveCheckCommand — the read/report surface (177.1-04)
-// -------------------------------------------------------------------------------------------
-
 export interface VerifyDeriveCheckOptions {
   project?: string;
   json?: boolean;
@@ -551,17 +292,9 @@ export interface VerifyDeriveCheckOptions {
 
 export interface VerifyDeriveCheckSlice {
   slicePath: string;
-  /** Count of `Derived (p.` candidates in this slice. */
   candidates: number;
-  /**
-   * Emitted ONLY when this slice has at least one pending candidate (not yet ledger-recorded, or
-   * stale) — a fully-recorded slice does not need re-dispatching, and emitting its payload would
-   * put quote lines on stdout for no reason. The exact `buildEnumeratorPayload` output bytes.
-   */
   enumeratorPayload?: string;
-  /** Names the slice `buildEnumeratorPayload` threw for; the slice is never dispatched when set. */
   payloadError?: string;
-  /** lineNumber + verbatim text for every surviving candidate in this slice, for the reconciler. */
   derivedLines: { lineNumber: number; text: string }[];
 }
 
@@ -584,16 +317,7 @@ export interface VerifyDeriveCheckResult {
   pendingCount: number;
   staleRecords: string[];
   orphanedRecords: string[];
-  /**
-   * Always empty: this is a READ/REPORT command — it never dispatches an enumerator or
-   * reconciler and never runs `reconcileSlice`/`validateGrounding` itself, so it has no grounding
-   * rejections of its own to report. Present for `--json` shape stability with the write
-   * surface's own `rejected` field (`verifyDeriveRecordCommand`); a fabricating reconciler's
-   * rejections are surfaced there, at record time, not re-derived here from a ledger that does
-   * not persist them.
-   */
   groundingRejections: GroundingRejection[];
-  /** Always 0, for the same reason as `groundingRejections` above. */
   missedFactCount: number;
 }
 
@@ -603,23 +327,7 @@ function emptyDeriveCheckVerdictCounts(): Record<DeriveCheckVerdict, number> {
   return counts;
 }
 
-/**
- * `boardsmith verify-derive-check` — CHECK-04's read/report surface: enumerates every live-tree
- * `Derived` line PROJECT-WIDE (never scoped to stale chunks, never reading a `rulebook/.verify/`
- * staging path — `readLiveSlices` reads only `rulebook/*.md`), joins each surviving candidate to
- * whatever `verify-derive-record` has already persisted to the project-level ledger, and hands
- * back the exact `buildEnumeratorPayload` bytes for every slice with at least one pending
- * candidate so the orchestrator can dispatch it without re-deriving anything itself.
- *
- * ADVISORY, EXIT 0, NEVER GATES (177.1-CONTEXT.md decision 14): this function never assigns
- * `process.exitCode` anywhere, including when the ledger contains a `contradicted` record — a
- * rewiring is exactly the kind of change that could silently flip a gate, so this posture is
- * pinned by a behavioral test asserting `process.exitCode` stays `undefined` even then. A
- * non-corroboration is reported to a human as "worth a glance", never as a verdict of failure.
- *
- * Only an unreadable project/rulebook throws (via `readLiveSlices`), with a single actionable
- * line naming `--project` — no stack frame, no `.ts:` reference.
- */
+// Advisory: never sets process.exitCode, even for a contradicted record, and a test pins that.
 export async function verifyDeriveCheckCommand(
   options: VerifyDeriveCheckOptions = {},
 ): Promise<VerifyDeriveCheckResult> {
@@ -646,11 +354,7 @@ export async function verifyDeriveCheckCommand(
 
   const findings: VerifyDeriveCheckFinding[] = candidates.map((entry) => {
     const record = recordedByLocation.get(deriveCheckKey(entry));
-    // CR-03: the join is on LOCATION + TEXT, never location alone. A record whose
-    // `derivedLineText` no longer matches the current candidate's text was recorded against text
-    // that has since been edited or shifted — inheriting its verdict would report a false
-    // corroboration/contradiction of text that was never reconciled. Report it `pending` and
-    // surface the mismatch in `staleRecords` instead of silently reusing the stale verdict.
+    // Joined on location and text: a record whose text has since changed would otherwise pass its old verdict to new text.
     if (record && record.derivedLineText === entry.text) {
       verdictCounts[record.verdict]++;
       return {
@@ -682,9 +386,6 @@ export async function verifyDeriveCheckCommand(
     };
   });
 
-  // WR-03: a ledger record whose location matches no current candidate (a deleted slice, a moved
-  // line, a line the presentation filter now excludes) is reported as an orphan, never silently
-  // discarded.
   const orphanedRecords = recorded
     .filter((r) => !candidateLocations.has(deriveCheckKey(r)))
     .map(
@@ -710,15 +411,11 @@ export async function verifyDeriveCheckCommand(
       derivedLines,
     };
 
-    // Emit `enumeratorPayload` ONLY for slices with pending candidates — a fully-recorded slice
-    // does not need re-dispatching.
     if (hasPending) {
       const sliceText = sliceTextByPath.get(slicePath) ?? '';
       try {
         sliceEntry.enumeratorPayload = buildEnumeratorPayload({ path: slicePath, text: sliceText });
       } catch (err) {
-        // A slice whose payload throws is reported with `payloadError` naming the slice, never
-        // silently skipped and never dispatched.
         sliceEntry.payloadError = `${slicePath}: ${(err as Error).message}`;
       }
     }
@@ -740,7 +437,6 @@ export async function verifyDeriveCheckCommand(
     missedFactCount: 0,
   };
 
-  // `--json` emits the result and nothing else on stdout.
   if (options.json) {
     console.log(JSON.stringify(result, null, 2));
     return result;
@@ -781,16 +477,6 @@ export async function verifyDeriveCheckCommand(
   return result;
 }
 
-// -------------------------------------------------------------------------------------------
-// reconcileSlice() — the compute pipeline (177.1-03)
-// -------------------------------------------------------------------------------------------
-
-/**
- * One enumerator's already-parsed structured return — the `verify/enumerate-facts.md` RETURN
- * shape, exactly. Never a raw dispatch envelope: a Task-tool dispatch returns already-structured
- * output, so there is no `raw`/fenced-text layer to unwrap here (unlike the `.planning/`
- * measurement harness's `analyze.mjs`, which parsed manual `--output-format json` captures).
- */
 export interface EnumeratorFactInput {
   statement: string;
   sourceSentence: string;
@@ -801,7 +487,6 @@ export interface EnumeratorReturn {
   facts: EnumeratorFactInput[];
 }
 
-/** One leaf/step-result reference inside an `arithmeticSpec` chain step (reconcile-facts.md). */
 export type ArithmeticSpecOperandRef =
   | { kind: 'fact'; statement: string }
   | { kind: 'stepResult'; index: number };
@@ -824,13 +509,6 @@ export interface ArithmeticSpecChain {
   claimedResult: NumericValue;
 }
 
-/**
- * The machine-readable pointer `reconcile-facts.md` (177.1-03 Task 1) instructs the reconciler to
- * populate for every `corroborated-by-composition` proposal, additive to the free-prose
- * `arithmeticNote`. Code — never the reconciler — performs the arithmetic and rejects a wrong
- * `claimedResult`; this type only carries WHICH facts and WHICH operation the reconciler is
- * pointing at.
- */
 export type ArithmeticSpec = ArithmeticSpecSingle | ArithmeticSpecChain;
 
 export interface ReconcilerDerivedLineProposal {
@@ -848,7 +526,6 @@ export interface ReconcilerDerivedLineProposal {
   absenceTargets?: string[];
 }
 
-/** The `verify/reconcile-facts.md` RETURN shape, exactly — one reconciler dispatch, one slice. */
 export interface ReconcilerReturn {
   both: ReconcilerBothClaim[];
   aOnly: { statement: string; sourceSentence: string }[];
@@ -873,25 +550,10 @@ export interface ReconcileSliceResult {
   bOnly: { statement: string; sourceSentence: string }[];
 }
 
-/**
- * Sentinel stored in {@link buildGroundedByStatement}'s map when two DISTINCT grounded facts in
- * the same slice share identical `statement` text — CR-01 (177.1 code review). Nothing enforces
- * `statement` uniqueness across a slice's "both" claims; it is model-authored prose. Composing
- * from whichever fact happened to be inserted last (the prior behavior) can silently substitute a
- * different fact's magnitude into an arithmetic operand than the reconciler actually intended —
- * fail-closed instead: a collision resolves to this sentinel, never to either fact.
- */
+// Statements are model prose and may collide; a collision resolves to this sentinel so no operand is silently swapped.
 const AMBIGUOUS_OPERAND_STATEMENT = Symbol('ambiguous-operand-statement');
 type GroundedLookupValue = GroundedBothFact | typeof AMBIGUOUS_OPERAND_STATEMENT;
 
-/**
- * Builds the `statement -> GroundedBothFact` lookup `resolveArithmeticSpec` resolves operand
- * pointers through, refusing (never last-write-wins) when two distinct grounded facts in
- * `grounded` share identical `statement` text (CR-01). A collision maps to
- * `AMBIGUOUS_OPERAND_STATEMENT`, which every lookup site below must check for explicitly and
- * report as an unresolvable operand — the same posture as "no match at all", never treated as a
- * usable operand.
- */
 function buildGroundedByStatement(
   grounded: readonly GroundedBothFact[],
 ): Map<string, GroundedLookupValue> {
@@ -902,17 +564,6 @@ function buildGroundedByStatement(
   return map;
 }
 
-/**
- * Resolves ONE `arithmeticSpec` against this proposal's grounding-validated "both" facts, and
- * performs the actual composition check through the real, unmodified `composeArithmeticClaim`/
- * `composeArithmeticChain` (`verify-enumerate.ts`) — this function's ONLY job is turning the
- * reconciler's verbatim-statement pointers into the `GroundedBothFact[]`/`ArithmeticChainStep[]`
- * shapes those functions require; it never itself computes or judges an arithmetic result.
- *
- * A `chain` spec with more than `MAX_ARITHMETIC_CHAIN_DEPTH` steps is NOT checked here — that
- * bound is `composeArithmeticChain`'s own refusal, reached unmodified, never re-implemented as a
- * second check in this module.
- */
 function resolveArithmeticSpec(
   spec: ArithmeticSpec,
   derivedLineText: string,
@@ -951,10 +602,6 @@ function resolveArithmeticSpec(
     });
   }
 
-  // 'chain': flatten every 'fact' operand ref, across every step, into ONE ordered operand array
-  // (deduplicated by statement, first-occurrence order), then resolve each step's operandRefs
-  // against that array's indices — 'stepResult' refs pass through untouched, exactly as
-  // `composeArithmeticChain` expects.
   const operandIndexByStatement = new Map<string, number>();
   const operands: GroundedBothFact[] = [];
   for (const step of spec.steps) {
@@ -1003,20 +650,6 @@ function resolveArithmeticSpec(
   });
 }
 
-/**
- * The CLI's compute pipeline for ONE slice: ingests the two enumerator returns and the reconciler
- * return, and runs `validateGrounding` -> arithmetic composition -> `classifyDerivedLines` — the
- * exact order `.planning/phases/177-derived-line-re-derivation/177-22-MEASUREMENT/analyze.mjs`
- * (the reference implementation CHECK-04's closure was measured against) runs the same real,
- * unmodified `verify-enumerate.ts` functions in. This function calls NO subagent and reads NO
- * file — every argument is an already-parsed object; dispatching and file I/O are the CALLER's
- * job (the skill orchestrator dispatches, `verifyDeriveRecordCommand` — Task 3 — reads files).
- *
- * The ONE deliberate deviation from `analyze.mjs`: arithmetic operand resolution goes through
- * `arithmeticSpec` (177.1-03 Task 1's machine-readable pointer), not `analyze.mjs`'s hand-curated
- * `ARITHMETIC_LINES` table — the product has no hand list a live reconciler dispatch could ever
- * populate. See `resolveArithmeticSpec` above.
- */
 export function reconcileSlice(input: {
   projectDir: string;
   slicePath: string;
@@ -1042,14 +675,7 @@ export function reconcileSlice(input: {
 
   const composed: ComposedFact[] = [];
   const composeAttempts: ReconcileSliceComposeAttempt[] = [];
-  // CR-02: carries EACH proposal's own identity (its index in `derivedLineProposals`) through to
-  // its composed fact, if any — never re-derived afterward via a `claimText === derivedLineText`
-  // text lookup. `composed` is a flat pool accumulated across every `corroborated-by-composition`
-  // proposal in the slice; two different proposals can carry byte-identical `derivedLineText`
-  // (a repeated legend line, a duplicated annotation, two occurrences of the same templated
-  // sentence — all plausible in real rulebooks), and a text-keyed `.find()` would then hand a
-  // proposal whose OWN arithmetic was rejected the citation evidence of a DIFFERENT proposal that
-  // merely happens to share its line's wording.
+  // Carries each proposal's own index, since two proposals can share identical text and a text lookup would borrow another's evidence.
   const composedFactIdByIndex = new Map<number, string>();
 
   reconciler.derivedLineProposals.forEach((prop, index) => {
@@ -1079,8 +705,6 @@ export function reconcileSlice(input: {
   });
 
   const claims: ReconcilerDerivedLineClaim[] = reconciler.derivedLineProposals.map((prop, index) => {
-    // CR-01: an ambiguous (collided) statement lookup is never a usable citation, same posture as
-    // "not found" — filtered out below rather than propagating the sentinel as a fact id.
     const citedFactIds = prop.citedBothStatements
       .map((s) => groundedByStatement.get(s))
       .filter((g): g is GroundedBothFact => g !== undefined && g !== AMBIGUOUS_OPERAND_STATEMENT)
@@ -1121,39 +745,13 @@ export function reconcileSlice(input: {
   };
 }
 
-/**
- * `parseSubagentJsonInput`'s return shape: the parsed value, plus a human-readable log of every
- * transport-artifact repair it took to get there. `repairs` is EMPTY when `text` parsed as JSON
- * on the first attempt — a repair is only ever reported when one actually ran, never emitted
- * speculatively (180-01 finding 5: "reports what it repaired... never a silent fix").
- */
 export interface SubagentJsonParseResult {
   value: unknown;
   repairs: string[];
 }
 
-/**
- * Matches a markdown code fence wrapping the ENTIRE document — ``` or ```json on its own opening
- * line, a closing ``` on its own line, nothing outside either fence line but surrounding
- * whitespace. Deliberately narrow: this only recognizes a fence that wraps the *whole* return,
- * the transport artifact 180-PROOF.md finding 5 observed live (enumerator B's dispatch). It is
- * NOT the same guard as CR-04's `DERIVE_CHECK_LEDGER_BEGIN`/`END` fence-marker rejection in
- * `createDeriveCheckRecord` — that guard polices ledger-corruption inside a already-parsed
- * record's OWN field values and stays exactly as strict; this one only ever strips a fence
- * surrounding the raw bytes read off disk, before JSON.parse ever runs.
- */
 const WRAPPING_MARKDOWN_FENCE_RE = /^\s*```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/;
 
-/**
- * Finds the outermost `{...}`/`[...]` span in `text` by locating the first `{` or `[` and the
- * LAST occurrence of that bracket's matching close character, and returns just that span when it
- * is a strict subset of `text` (i.e. there is prose to discard on at least one side). Returns
- * `null` when there is no bracket to anchor on, or when the span is the entirety of `text.trim()`
- * (nothing to repair). This is deliberately a byte-span heuristic, not a JSON tokenizer — good
- * enough to discard a prose PREFIX/SUFFIX around one JSON document (180-PROOF.md finding 7: the
- * reconciler's "```json is forbidden, returning raw JSON." line ahead of its actual return), not
- * meant to repair malformed JSON *inside* the span.
- */
 function stripSurroundingProse(text: string): string | null {
   const firstBracket = text.search(/[{[]/);
   if (firstBracket === -1) return null;
@@ -1166,23 +764,6 @@ function stripSurroundingProse(text: string): string | null {
   return span;
 }
 
-/**
- * Parses one subagent-return JSON input file's already-read text, throwing ONE actionable
- * message naming the flag and the file path on failure — never a raw `SyntaxError`. Shared by
- * `verifyDeriveRecordCommand`/`verifyExampleRecordCommand`/`verifyExampleTranslateCommand` for
- * every `--enumerator-a`/`--enumerator-b`/`--reconciler`/`--extraction`/`--translations` file
- * input, so no call site can drift on error shape or repair behavior (SC-3: exactly one export
- * site — `example-derivation.test.ts`'s own duplicate-export guard covers this module too).
- *
- * A live dispatch's structured "return" is not always bare JSON on disk (180-01 finding 5): a
- * model can wrap its object in a ` ```json ` fence, or prefix/suffix it with prose. Before
- * failing, this function tries — in order, each attempt building on the last, each ONLY reported
- * in `repairs` when it actually changes the candidate text — (1) parsing `text` as-is, (2)
- * stripping a whole-document wrapping markdown fence, (3) discarding prose before the first
- * bracket and after the last matching one. A repair is a logged fact about a transport artifact,
- * never a silent rewrite: `repairs` always reaches the caller (via `readRequiredJsonFile`/
- * `readRequiredExampleJsonFile`) and from there into the command's own `--json` output.
- */
 export function parseSubagentJsonInput(
   text: string,
   flagLabel: string,
@@ -1231,22 +812,7 @@ export function parseSubagentJsonInput(
   );
 }
 
-/**
- * Reads the slice a `--slice-path` argument names, for `command`, after checking it stays inside
- * `design/rulebook` — the one guard every command that takes `--slice-path` uses
- * (`verify-derive-record`, `verify-example-translate`, `verify-example-record`).
- *
- * CR-04 (177.1 code review): `--slice-path` reaches `fs.readFile` directly off disk, and
- * `resolve()` collapses `..` segments — without this guard, `--slice-path
- * rulebook/../../../../etc/passwd` (or any path escaping `design/rulebook`) is read without
- * complaint. `slicePath` is a citation, `rulebook/<file>`, and citations are relative to
- * `design/` — so this resolves against the DESIGN directory and requires the result stay inside
- * `design/rulebook`, BEFORE any read. Mirrors `verify-classify.ts`'s `--live-slice` guard
- * (T-174-14).
- *
- * Returns the slice's text with its canonical `rulebook/<file>` path, the ledger key, so
- * `./rulebook/x.md` and `rulebook/x.md` name one record.
- */
+// resolve() collapses .. segments, so the path must stay inside design/rulebook before any read.
 export async function readSliceArgument(
   projectDir: string,
   slicePath: string,
@@ -1272,11 +838,6 @@ export async function readSliceArgument(
   return { slicePath: relative(designDir(projectDir), sliceAbsPath).split(sep).join('/'), text };
 }
 
-// -------------------------------------------------------------------------------------------
-// verifyDeriveRecordCommand — the write surface, retargeted onto reconcileSlice (177.1-03 Task 3)
-// -------------------------------------------------------------------------------------------
-
-/** Reads a subagent's JSON return, refusing one that lacks any of the `lists` it must carry. */
 async function readRequiredJsonFile(
   filePath: string,
   flagLabel: string,
@@ -1306,40 +867,14 @@ export interface VerifyDeriveRecordOptions {
   json?: boolean;
 }
 
-/**
- * The exact, documented `--json` output shape — `records`, `ledgerPath`, and `rejected`, and
- * nothing else. `rejected` is NEVER omitted or silently dropped, even when empty: a fabricating
- * reconciler's grounding rejections are a signal worth surfacing (177.1-CONTEXT.md decision 3),
- * not a detail this command hides from its own output.
- */
 export interface VerifyDeriveRecordResult {
   records: DeriveCheckRecord[];
   ledgerPath: string;
   rejected: GroundingRejection[];
-  /**
-   * Every JSON-transport repair `parseSubagentJsonInput` performed across the three subagent
-   * input files (180-01 finding 5) — a fence-wrapped or prose-wrapped return that still parsed,
-   * logged rather than silently fixed. Empty when all three files parsed as bare JSON.
-   */
   repairs: string[];
 }
 
-/**
- * `boardsmith verify-derive-record` — the ONLY write surface for CHECK-04's ledger, retargeted
- * onto the closed dual-enumeration design (177.1-CONTEXT.md decisions 1/3). Reads the THREE
- * subagent-return JSON files the skill orchestrator dispatched (`--enumerator-a`/`--enumerator-b`/
- * `--reconciler`), runs `reconcileSlice` — the CLI classifies; it never dispatches a model itself
- * (no `claude -p`/`execFile`/`spawn` call appears anywhere in this module) — and records EVERY
- * classification from that one reconciler return in ONE `recordDeriveCheckVerdicts` call.
- *
- * `--verdict` is DELIBERATELY NOT AN OPTION on this command (177.1-CONTEXT.md decision 1 vs
- * decision 3, reconciled): the verdict is COMPUTED by `reconcileSlice`/`classifyDerivedLines`, not
- * asserted by the caller. Registers no `--force`/`--skip`/`--overwrite`/`--run-id` or any other
- * bypass of any kind, matching every sibling write command's posture.
- *
- * Validation is delegated entirely to `createDeriveCheckRecord` (the one choke point) and to
- * `reconcileSlice`'s own grounding/composition checks — this function adds no second validator.
- */
+// --verdict is deliberately not an option: the verdict is computed by reconcileSlice, never asserted by the caller.
 export async function verifyDeriveRecordCommand(
   options: VerifyDeriveRecordOptions = {},
 ): Promise<VerifyDeriveRecordResult> {

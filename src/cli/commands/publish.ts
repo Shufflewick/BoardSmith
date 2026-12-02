@@ -24,15 +24,7 @@ import {
 } from '../lib/game-project.js';
 import { publishGate } from '../lib/publish-gate.js';
 
-/**
- * END A FAILED PUBLISH.
- *
- * The platform states its own reason when it has one, and that reason is
- * always more useful than the exception's `toString`; anything else is
- * reported verbatim rather than swallowed. Three stages -- init, upload and
- * finalize -- each ended this way, and never returns, so the caller cannot
- * carry on with a half-published version.
- */
+// Never returns, so the caller cannot carry on with a half-published version.
 function reportPublishFailure(err: unknown): never {
   console.error(styleText('red', isPublishError(err) ? err.message : String(err)));
   process.exit(1);
@@ -46,7 +38,6 @@ interface PublishOptions {
   dryRun?: boolean;
 }
 
-/** A publish that does not name exactly one platform. */
 export class PublishTargetError extends Error {
   constructor(message: string) {
     super(message);
@@ -54,19 +45,7 @@ export class PublishTargetError extends Error {
   }
 }
 
-/**
- * Work out which platform a publish is aimed at.
- *
- * There is deliberately NO default (#36). `boardsmith publish` used to mean
- * "ship to production", so the most dangerous target was the zero-effort one
- * and the safe target was the one you had to type — the Pit of Success
- * exactly inverted. One forgotten flag while iterating against dev put a
- * work-in-progress build in front of players, with no confirmation anywhere in
- * the flow to catch it.
- *
- * Naming the target is one word, and it is the word that makes the difference
- * between a dev deploy and a live one.
- */
+// Deliberately no default (#36): defaulting to production once put a work-in-progress build in front of players.
 export function resolveTarget(options: PublishOptions): PlatformTarget {
   const named: PlatformTarget[] = [];
   if (options.dev) named.push('dev');
@@ -88,20 +67,13 @@ export function resolveTarget(options: PublishOptions): PlatformTarget {
   return named[0];
 }
 
-/**
- * The ids saved for `target`, and only for it: dev and prod are separate
- * deployments, so one platform's ids mean nothing on the other (#704).
- *
- * The old top-level `gameId`/`publisherId` are refused rather than read,
- * because nothing says which platform they came from.
- */
+// Dev and prod are separate deployments, so one's ids mean nothing on the other (#704); old top-level ids name neither, so are refused.
 export function savedPlatformIds(config: GameProjectConfig, target: PlatformTarget): PlatformIds {
   const retired = (['gameId', 'publisherId'] as const).filter((key) => config[key] !== undefined);
   if (retired.length > 0) throw new Error(retired.map(topLevelIdMessage).join('\n'));
   return { ...config.platforms?.[target] };
 }
 
-/** Save what `target` answered under its own block; returns whether boardsmith.json needs writing. */
 export function recordPlatformIds(
   config: GameProjectConfig,
   target: PlatformTarget,
@@ -113,7 +85,6 @@ export function recordPlatformIds(
   return true;
 }
 
-/** What to do when `target` may no longer know the ids saved for it, after a platform reset. */
 export function staleIdsHint(target: PlatformTarget): string {
   return (
     `If the ${target} platform was reset since your last publish to it, the ids saved ` +
@@ -135,7 +106,6 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     process.exit(1);
   }
 
-  // -- Validate project, before any key or network: a project with no UI has nothing to publish --
   const { configPath, config, pkg } = requireGameProjectManifests(cwd);
   const saved = savedPlatformIds(config, target);
   requireTableUi(cwd, config);
@@ -145,8 +115,6 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     process.exit(1);
   }
 
-  // -- Resolve API key (per target: dev and prod are separate deployments
-  // with separate key stores) --
   let apiKey = options.apiKey;
 
   if (apiKey) {
@@ -175,15 +143,9 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   const displayName = config.displayName || config.name || 'Unknown';
   const platformUrl = getPlatformUrl(target);
 
-  // -- Resolve game identity early (needed for preflight) --
-  // Prefer this platform's saved gameId (stable across slug changes).
-  // Fall back to slug derivation if none (first publish here, or deleted).
   const existingGameId = saved.gameId;
   const baseSlug = toSlug(config.name || pkg.name || 'game');
 
-  // -- Resolve publisher target --
-  // --publisher overrides everything; otherwise reuse this platform's persisted publisherId.
-  // A brand-new game (no persisted publisherId, no flag) has no target and must fail.
   const existingPublisherId = saved.publisherId;
   const existingPublisherSlug = config.publisher;
   let targetPublisherSlug: string | undefined;
@@ -197,7 +159,6 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     console.error(styleText('dim', 'Pass --publisher <slug> to specify which publisher owns this game.'));
     process.exit(1);
   }
-  // Slug used when naming the publisher in access/scope error messages.
   const effectiveSlug = options.publisher ?? existingPublisherSlug ?? existingPublisherId ?? '(unknown)';
 
   console.log(styleText('cyan', `\nPublishing ${displayName} v${version}\n`));
@@ -205,21 +166,16 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   console.log(styleText('dim', `  API Key:   ${apiKey.slice(0, 12)}...`));
   console.log('');
 
-  // -- Preflight: check version availability before packaging --
   try {
     await checkVersionAvailable(platformUrl, apiKey, existingGameId ?? baseSlug, version);
   } catch (err: unknown) {
     if (isPublishError(err) && err.kind === 'VERSION_EXISTS') {
-      // The platform's message names the latest published version.
       console.error(styleText('red', err.message));
       console.error(styleText('dim', 'Bump the version in package.json past it and try again.'));
       process.exit(1);
     }
-    // Network errors during preflight are non-fatal — continue
-    // and let the existing initiatePublish catch it later
   }
 
-  // -- Package the bundle verify built, validated and measured for this commit (#1495) --
   const spinner = ora('Packaging build...').start();
   const fileMap = verified.files;
   const zip = createZip(fileMap);
@@ -236,13 +192,10 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     return;
   }
 
-  // -- Read manifest for initiate --
   const manifest = JSON.parse(new TextDecoder().decode(fileMap.get('boardsmith.json')));
 
-  // -- Preflight: validate audience against the platform's canonical list --
   await preflightAudience(platformUrl, manifest.audience);
 
-  // -- Initiate --
   spinner.start('Publishing...');
 
   let initResult;
@@ -280,7 +233,6 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     reportPublishFailure(err);
   }
 
-  // Save this platform's ids + resolved publisher target to boardsmith.json for future publishes
   let configDirty = recordPlatformIds(config, target, {
     gameId: initResult.gameId,
     publisherId: initResult.publisherId,
@@ -293,7 +245,6 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n');
   }
 
-  // -- Upload --
   spinner.text = 'Uploading bundle...';
   try {
     await uploadBundle(initResult.uploadUrl, initResult.uploadCode, zip);
@@ -303,7 +254,6 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
     reportPublishFailure(err);
   }
 
-  // -- Complete --
   spinner.text = 'Finalizing...';
   try {
     const result = await completePublish(platformUrl, apiKey, initResult.versionId);
@@ -319,12 +269,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
   }
 }
 
-/**
- * Best-effort cleanup after a failed upload/finalize. The platform only ever
- * deletes a still-"uploading" row, so this can never destroy a completed
- * publish; a cleanup failure is reported dimly but never masks the original
- * error.
- */
+// The platform only deletes a still-uploading row, so this cleanup can never destroy a completed publish.
 export async function abortInFlightPublish(
   platformUrl: string,
   apiKey: string,
@@ -337,11 +282,6 @@ export async function abortInFlightPublish(
   }
 }
 
-/**
- * Pure mismatch check for the preflight — returns the actionable error lines
- * when `audience` is not one of the platform's audiences, or null when valid.
- * Exported for tests; the network fetch lives in preflightAudience.
- */
 export function describeAudienceMismatch(
   audience: unknown,
   audiences: TaxonomyAudience[],
@@ -358,13 +298,7 @@ export function describeAudienceMismatch(
   ];
 }
 
-/**
- * Fetch the platform's canonical audience list and abort publish (exit 1)
- * when the manifest's audience is not on it. The platform is the value
- * authority; `boardsmith validate` only shape-checks. Network failure is
- * fatal — publish requires network anyway, and skipping the check would just
- * defer the same rejection to the server.
- */
+// Network failure is fatal here: publish needs the network anyway, and skipping would only defer the server's rejection.
 async function preflightAudience(platformUrl: string, audience: unknown): Promise<void> {
   let audiences: TaxonomyAudience[];
   try {

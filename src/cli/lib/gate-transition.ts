@@ -3,18 +3,6 @@ import { GATE_TRANSITION_MD, designPath } from './project-paths.js';
 import { readIfExists } from './read-if-exists.js';
 import { bodyField, bodyFields } from './ledger-entries.js';
 
-/**
- * `design/GATE-TRANSITION.md` (#397): the one-time record of the chunks a project had verified
- * before the sign-off gate (#291) and the claim-quote gate (#289) existed. Written only by
- * `boardsmith chunk-gate-transition`; read by `checkSignoff` (a `transition` sign-off counts only
- * for a chunk named here) and by `claim-quote-check` (a claim recorded here without a quote is
- * accepted while its text is unchanged).
- */
-
-/**
- * A chunk given a `transition` sign-off: the verified Status it keeps, why it had no valid one, and
- * the content of each code file it vouched for, so a rerun can only restore that sign-off as issued.
- */
 export interface TransitionedSignoff {
   slug: string;
   status: string;
@@ -23,11 +11,9 @@ export interface TransitionedSignoff {
 }
 
 export interface GateTransition {
-  /** When the designer recorded the transition. Every `transition` sign-off carries this time. */
   recorded: string;
   by: string;
   signoffs: TransitionedSignoff[];
-  /** Per chunk: each claim that had no quote, by number, with the hash of its text then. */
   claims: Record<string, Record<number, string>>;
 }
 
@@ -49,7 +35,6 @@ function field(body: string, label: string): string {
   return bodyField(body, label) ?? '';
 }
 
-/** The `### <slug>` entries under one `## ` section, each with its body. */
 function entries(text: string, heading: string): Array<{ slug: string; body: string }> {
   // `$` with the m flag also stops before a `\r`, so a CRLF file reads the same (#853).
   const start = new RegExp(`^${heading}[ \\t]*$`, 'm').exec(text);
@@ -102,7 +87,6 @@ function parseGateTransition(text: string): GateTransition {
   };
 }
 
-/** The project's transition record, or `undefined` when it has never run. */
 export async function readGateTransition(projectDir: string): Promise<GateTransition | undefined> {
   const text = await readIfExists(designPath(projectDir, GATE_TRANSITION_MD), (path) => fs.readFile(path, 'utf-8'));
   return text === undefined ? undefined : parseGateTransition(text);

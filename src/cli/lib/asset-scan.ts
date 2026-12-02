@@ -1,21 +1,4 @@
-/**
- * Asset-reachability scanner: the one check that refuses a bare `<img>` tag in a
- * game's own UI source (`src/ui`).
- *
- * It reads the files off disk and never issues an HTTP request: Vite's SPA
- * fallback serves a 200 for any unmatched path, including a missing image, so an
- * HTTP probe would pass every time. `AssetImage` lives in `boardsmith/ui`
- * (issue #81), so no path inside a game is exempt: routing art through
- * `<AssetImage>` is the one sanctioned path, and anything else fails whatever
- * `src` resolves to. Today the `/bs:build-chunk` `test` step is the caller (see
- * `src/cli/slash-command/bs/build/test.md`); any other caller should delegate
- * here rather than grow a second scanner, as with `sandbox-scan.ts`.
- *
- * Games import it from its own subpath, `boardsmith/asset-scan` (the `exports`
- * entry in package.json), not from `boardsmith/testing`, so the testing barrel
- * stays free of Node types (see `src/testing/index.ts`). If you move or rename
- * this file, update that `exports` entry.
- */
+// Reads files off disk, never over HTTP: Vite's SPA fallback answers 200 for a missing image, so a probe would always pass.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
@@ -31,22 +14,12 @@ export interface AssetViolation {
   message: string;
 }
 
-// A real <img> tag: `<img` followed by whitespace, `/`, or `>` — case-insensitive
-// (HTML tag names are). The trailing class excludes kebab-case custom elements
-// like `<img-carousel>` (a false positive `\b` would have matched).
+// The trailing class, not \b, so kebab-case custom elements like <img-carousel> do not match.
 const BARE_IMG_TAG = /<img[\s/>]/i;
 
-/** A file's lines with comments blanked, so line numbers and lengths match the original. */
 interface StripCommentsResult {
   lines: string[];
-  /**
-   * WR-01: each block/HTML comment opener never closed by EOF —
-   * everything after it was silently blanked (treated as commented-out) and
-   * NOT scanned for bare `<img>` tags. `line` is the 1-based line the
-   * comment opened on; `kind` distinguishes `/* *\/` from `<!-- -->`.
-   */
   unterminated: { line: number; kind: 'block' | 'html' }[];
-  /** #1096: what Vue's parser could not read in a `.vue` file, at 1-based lines. */
   parseErrors?: { line?: number; reason: string }[];
 }
 
@@ -54,16 +27,10 @@ const blank = (text: string): string => text.replace(/[^\r\n]/g, ' ');
 
 const SCRIPT_KINDS: Record<string, ts.ScriptKind> = { '.tsx': ts.ScriptKind.TSX, '.jsx': ts.ScriptKind.JSX, '.js': ts.ScriptKind.JS, '.mjs': ts.ScriptKind.JS, '.cjs': ts.ScriptKind.JS };
 
-/**
- * Blank out the comments of a script file (`.ts`, `.tsx`, `.js` and the rest),
- * keeping line count and lengths. The comments come from TypeScript's parser, so
- * comment-looking text inside a template literal, a regex or JSX text is kept
- * and still scanned (#852).
- */
+// Comments come from TypeScript's parser, so comment-like text in a template literal, regex or JSX text is still scanned (#852).
 function stripScriptComments(content: string, filePath: string): StripCommentsResult {
   const source = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true, SCRIPT_KINDS[extname(filePath)] ?? ts.ScriptKind.TS);
   const tokens: ts.Node[] = [];
-  // A JSDoc node lies inside its comment, which the token it documents already reports.
   const isJSDoc = (node: ts.Node): boolean => node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode;
   const visit = (node: ts.Node): void => {
     const children = node.getChildren(source).filter((child) => !isJSDoc(child));
@@ -73,7 +40,6 @@ function stripScriptComments(content: string, filePath: string): StripCommentsRe
   visit(source);
   const comments = new Map<number, number>();
   const collect = (ranges: ts.CommentRange[] | undefined): void => { for (const r of ranges ?? []) comments.set(r.pos, r.end); };
-  // Leading ranges start after a line break, trailing ones before it; JSX text has no trivia, so a `//` in it is text.
   tokens.forEach((token, i) => {
     if (token.kind === ts.SyntaxKind.JsxText) return;
     collect(ts.getLeadingCommentRanges(content, token.pos));
@@ -96,14 +62,7 @@ function stripScriptComments(content: string, filePath: string): StripCommentsRe
   return { lines: parts.join('').split('\n'), unterminated };
 }
 
-/**
- * Blank out the comments of a `.vue` file, keeping line count and lengths. Vue's
- * own parser finds the blocks: each `<script>` goes through `stripScriptComments`
- * like any script file (#1017), `<style>` is blanked whole since CSS cannot render
- * an `<img>`, and the rest is template, where only `<!-- -->` is a comment (F-11).
- */
 function stripVueComments(content: string, relPath: string): StripCommentsResult {
-  // Vue puts this name in some of its error text, so it is the project path, never the machine one.
   const { descriptor, errors } = parseSfc(content, { filename: relPath });
   const blocks = [descriptor.script, descriptor.scriptSetup, ...descriptor.styles]
     .filter((block) => block !== null)
@@ -128,19 +87,17 @@ function stripVueComments(content: string, relPath: string): StripCommentsResult
     cursor = end.offset;
   }
   out += template(content.slice(cursor), cursor);
-  // An unclosed template comment runs to the end of the file, so Vue's errors are that same cause, already reported.
+  // An unclosed template comment runs to the end of the file, so Vue's errors share that cause, already reported.
   const parseErrors = unterminated.some(({ kind }) => kind === 'html') ? [] : errors.map((error) => ({ line: 'loc' in error ? error.loc?.start.line : undefined, reason: error.message }));
   return { lines: out.split('\n'), unterminated, parseErrors };
 }
 
-/** The parts of a file the scan could not read, each as a violation: a false PASS otherwise. */
 function unscannedParts(relPath: string, { unterminated, parseErrors = [] }: StripCommentsResult): AssetViolation[] {
   const violations: AssetViolation[] = parseErrors.map(({ line, reason }) => ({
     file: relPath,
     line,
     message: `${relPath}${line === undefined ? '' : `:${line}`} could not be read as a Vue file: ${reason} Fix it so Vue can parse the file (close every tag you open, such as <template> or <script>); until then the file is not fully scanned for bare <img> tags.`,
   }));
-  // WR-01: a comment that never closes silently blanks everything after it (including any real <img> tags).
   for (const { line, kind } of unterminated) {
     const commentLabel = kind === 'block' ? '/* block' : '<!-- HTML';
     violations.push({

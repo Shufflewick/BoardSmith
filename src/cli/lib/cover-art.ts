@@ -1,11 +1,4 @@
-/**
- * A game's cover art: the `backdrop`, `logo` and `box` fields of `boardsmith.json` (#1630).
- *
- * Each names one file, by a path relative to the project, that `boardsmith build` copies into the
- * bundle at that same path, so the manifest's value is also where the bundle carries it. The spec
- * below mirrors ShufflewickPub's game art spec (GAME-ART.md there), which it checks again on upload.
- * The platform makes every smaller size itself, so nothing here resizes.
- */
+// Mirrors ShufflewickPub's game art spec (GAME-ART.md), which it checks again on upload; the platform makes smaller sizes itself.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, posix, resolve } from 'node:path';
 
@@ -22,7 +15,6 @@ interface ArtSpec {
   width: number;
   height: number;
   formats: readonly ImageFormat[];
-  /** Whether the image must carry transparency. */
   alpha: boolean;
   maxBytes: number;
 }
@@ -55,7 +47,6 @@ function readPng(bytes: Uint8Array, view: DataView): ImageHeader | undefined {
   return { format: 'png', width: view.getUint32(16), height: view.getUint32(20), alpha };
 }
 
-/** Whether a JPEG marker starts a frame header (SOF0-SOF15), which carries the image size. */
 function isFrameMarker(marker: number): boolean {
   return marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 }
@@ -89,16 +80,14 @@ function readWebp(bytes: Uint8Array, view: DataView): ImageHeader | undefined {
   return undefined;
 }
 
-/** The format, size and transparency an image's header states, or undefined for anything not a PNG, JPEG or WebP. */
 export function readImageHeader(bytes: Uint8Array): ImageHeader | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return readPng(bytes, view) ?? readJpeg(bytes, view) ?? readWebp(bytes, view);
 }
 
-/** The packer moves ui/ to the bundle root and rules/ beside rules.js, and build empties dist/ first. */
+// The build replaces these: the packer moves ui/ to the bundle root and rules/ beside rules.js, and build empties dist/ first.
 const REPLACED_FOLDERS = new Set(['ui', 'rules', 'dist']);
 
-/** Why the bundle could not carry `declared` at its own path, or undefined when it can. */
 function bundlePathRefusal(declared: unknown): string | undefined {
   if (typeof declared !== 'string' || declared === '') return 'is not a path';
   if (declared.includes('\\')) return 'has a backslash; separate folders with "/"';
@@ -110,10 +99,6 @@ function bundlePathRefusal(declared: unknown): string | undefined {
   return REPLACED_FOLDERS.has(top) ? `is under ${top}/, which the build replaces` : undefined;
 }
 
-/**
- * Where the bundle carries a declared art file: its path relative to the project, normalised.
- * Throws for a path the bundle could not carry at that same place.
- */
 export function coverArtBundlePath(key: string, declared: unknown): string {
   const refusal = bundlePathRefusal(declared);
   if (refusal !== undefined) {
@@ -124,7 +109,6 @@ export function coverArtBundlePath(key: string, declared: unknown): string {
   return posix.normalize(declared as string);
 }
 
-/** The bundle path of each cover-art field `config` declares. */
 export function coverArtPaths(config: Record<string, unknown>): Record<string, string> {
   const paths: Record<string, string> = {};
   for (const key of Object.keys(COVER_ART)) {
@@ -165,10 +149,7 @@ function artFileProblems(key: string, spec: ArtSpec, path: string, bytes: Uint8A
   return problems;
 }
 
-/**
- * Every way the cover art `config` declares is outside the spec. A file that does not exist is left
- * to the Asset Paths check, which names every declared asset path that resolves to nothing.
- */
+// A missing file is left to the Asset Paths check, which already names every declared asset path that resolves to nothing.
 export function coverArtProblems(cwd: string, config: Record<string, unknown>): string[] {
   const problems: string[] = [];
   for (const [key, spec] of Object.entries(COVER_ART)) {

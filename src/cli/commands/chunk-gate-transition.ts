@@ -29,53 +29,18 @@ import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { verifiedProblem } from '../lib/verify-result.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * `boardsmith chunk-gate-transition --by <designer>` (#397): the one-time transition for chunks a
- * project verified before the sign-off gate (#291) and the claim-quote gate (#289) existed. Every
- * reader of those gates stays strict and names this command.
- *
- * For each verified chunk it decides, before writing anything:
- *
- *   - a CHUNK.md with no `## Sign-off` section at all was made before #291 scaffolded one: it gets
- *     a `transition` sign-off that keeps its verified Status;
- *   - for each such chunk, every claim in force that has no quote is recorded by number
- *     with a hash of its text, so `claim-quote-check` accepts it while that text is unchanged.
- *     A claim is what `claim-quote-check` reads as one (any `N. ` line, #402). A full-ceremony
- *     chunk in which it finds no claim and no open question has its claims in some other form, and
- *     recording nothing for it would leave every one of them owing a quote once they are
- *     renumbered, so the run refuses before writing anything and names those chunks.
- *
- * A verified chunk whose section was scaffolded empty and never signed was verified by hand under
- * the gate; the transition does not cover it, and it stays refused.
- *
- * It records chunks as done, so it is refused unless the commit checked out, on a clean tree, passed
- * `boardsmith verify` (#452).
- *
- * The decisions go to `design/GATE-TRANSITION.md` first, then to each CHUNK.md. The ledger exists
- * once: a second run only completes chunk writes a crash interrupted, from the ledger, and refuses
- * when there are none. Nothing is written when no chunk needs the transition.
- */
-
 interface GateTransitionOptions {
   project?: string;
-  /** The designer recording the transition. */
   by: string;
-  /** Tests only. */
   now?: Date;
 }
 
 interface GateTransitionResult {
   ledgerPath: string;
-  /** Chunks given a `transition` sign-off by this run. */
   transitioned: TransitionedSignoff[];
-  /** Claims recorded without a quote, per chunk. Empty on a run that completes an earlier one. */
   claims: Record<string, number[]>;
 }
 
-/**
- * The `transition` sign-off for one verified chunk made before #291 scaffolded a `## Sign-off`
- * section, or nothing (its sign-off is current, or it was verified by hand under the gate).
- */
 async function decideChunk(
   dir: string,
   slug: string,
@@ -91,16 +56,11 @@ async function decideChunk(
   };
 }
 
-/**
- * The chunk's declared ceremony (`full`, `light` or `final-acceptance`, CHUNK.template.md). Only a
- * full-ceremony chunk has an investigate step, so only it owes claims.
- */
 function ceremonyOf(text: string): string | undefined {
   const body = extractSection(text, '## Ceremony')?.replace(/<!--[\s\S]*?-->/g, '');
   return body?.trim().split(/\s+/)[0] || undefined;
 }
 
-/** A full-ceremony chunk whose `## Interpretation` holds no claim and no open question. */
 function hasNoReadableClaims(text: string): boolean {
   if (ceremonyOf(text) === 'light' || ceremonyOf(text) === 'final-acceptance') return false;
   const parsed = parseInterpretationQuotes(text);
@@ -116,14 +76,12 @@ function unreadableClaimsError(slugs: string[]): Error {
   );
 }
 
-/** Adds one covered chunk's decision and its unquoted claims to the plan. */
 function addToPlan(plan: GateTransition, decided: TransitionedSignoff, text: string): void {
   plan.signoffs.push(decided);
   const claims = unquotedClaims(text);
   if (Object.keys(claims).length) plan.claims[decided.slug] = claims;
 }
 
-/** Decides the transition for every verified chunk. Writes nothing. */
 async function planTransition(dir: string, recorded: string, by: string): Promise<GateTransition> {
   const plan: GateTransition = { recorded, by, signoffs: [], claims: {} };
   const unreadable: string[] = [];
@@ -139,7 +97,6 @@ async function planTransition(dir: string, recorded: string, by: string): Promis
   return plan;
 }
 
-/** Writes each chunk the ledger decides and that does not yet carry it. Returns what it wrote. */
 async function applyTransition(dir: string, ledger: GateTransition): Promise<TransitionedSignoff[]> {
   const written: TransitionedSignoff[] = [];
   for (const entry of ledger.signoffs) {
@@ -158,7 +115,6 @@ async function applyTransition(dir: string, ledger: GateTransition): Promise<Tra
   return written;
 }
 
-/** A second run: completes the chunk writes the recorded ledger decides, or refuses. */
 async function completeTransition(dir: string, existing: GateTransition): Promise<Omit<GateTransitionResult, 'ledgerPath'>> {
   const transitioned = await applyTransition(dir, existing);
   if (!transitioned.length) {
@@ -180,8 +136,6 @@ export async function recordGateTransition(options: GateTransitionOptions): Prom
   const existing = await readGateTransition(dir);
   if (existing) return { ledgerPath, ...(await completeTransition(dir, existing)) };
 
-  // #452: the transition records chunks as done, so the project as it stands must have passed
-  // `boardsmith verify`. A run completing an interrupted one (above) already passed this.
   const unverified = await verifiedProblem(dir);
   if (unverified) throw new Error(`The gate transition was not recorded: ${unverified}`);
 
@@ -196,7 +150,6 @@ export async function recordGateTransition(options: GateTransitionOptions): Prom
   return { ledgerPath, transitioned: await applyTransition(dir, plan), claims };
 }
 
-/** `boardsmith chunk-gate-transition`. Throws (clean one-line message via cli.ts) on refusal. */
 export async function chunkGateTransitionCommand(options: {
   project?: string;
   by: string;

@@ -1,23 +1,12 @@
-/**
- * `boardsmith catalogue` — does this BoardSmith tree break a catalogue game? (#591)
- *
- * Run from the top of a BoardSmith checkout. It validates, and loads the test files of, each game in the catalogue
- * (`~/BoardSmithGames`, or `--catalogue <folder>`) on the game's committed `main`, or its branch
- * named as the checkout's branch (#1322), against the
- * checkout it is run in; `src/cli/lib/catalogue-check.ts` says how, without touching the games'
- * shared checkouts. It is run by hand; verify and merge do not run it (#1662).
- */
 import { styleText } from 'node:util';
 import { gitOutput as git } from '../lib/git-output.js';
 import { DEFAULT_CATALOGUE_ROOT, DEFAULT_GAME_TIME_LIMIT_MS, checkCatalogue, type CatalogueGameResult, type CatalogueRun } from '../lib/catalogue-check.js';
 
-/** What the report says of a game that passed. */
 function passLine(result: CatalogueGameResult): string {
   const branch = result.ref === 'main' ? '' : `, on its branch ${result.ref}`;
   return `  ${result.slug}: validates against this tree${branch}${result.status === 'cached' ? ' (passed before on these inputs)' : ''}`;
 }
 
-/** What the report says of a game that failed, and how to fix it. */
 function failureLines(failure: CatalogueGameResult): string[] {
   return [
     '',
@@ -30,11 +19,9 @@ function failureLines(failure: CatalogueGameResult): string[] {
   ];
 }
 
-/** What the command prints for `run`, and whether it passes. */
 export function catalogueReport(run: CatalogueRun): { ok: boolean; text: string } {
   const failures = run.results.filter((r) => r.status === 'failed');
   const lines = [...run.results.filter((r) => r.status !== 'failed').map(passLine), ...failures.flatMap(failureLines)];
-  // Only a passing run lands, so only then is there a game branch to merge after it.
   for (const repo of failures.length === 0 ? run.paired : []) {
     lines.push(
       '',
@@ -47,7 +34,6 @@ export function catalogueReport(run: CatalogueRun): { ok: boolean; text: string 
   return { ok: failures.length === 0, text: lines.join('\n') };
 }
 
-/** `--skip` entries, each `<game>=<reason>`, by game. A skip with no reason is refused. */
 export function parseSkips(entries: string[]): Record<string, string> {
   const skips: Record<string, string> = {};
   for (const entry of entries) {
@@ -60,7 +46,6 @@ export function parseSkips(entries: string[]): Record<string, string> {
   return skips;
 }
 
-/** `--time-limit` in minutes, as milliseconds. */
 function parseTimeLimit(minutes: string | undefined): number {
   if (minutes === undefined) return DEFAULT_GAME_TIME_LIMIT_MS;
   const value = Number(minutes);

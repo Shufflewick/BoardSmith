@@ -1,21 +1,4 @@
-/**
- * What a game's tests run with besides the repository's own files (#932): the BoardSmith running
- * this command and the one the game loads, what is installed, and every package installed as a link
- * to a folder outside the repository. `boardsmith verify` captures it when it starts and refuses to
- * record a result when it changed by the end, since checks after the change ran against different code.
- *
- * - what is installed: npm's record of each install (`node_modules/.package-lock.json`) in the game
- *   folder and every folder above it, the folders Node resolves the tests' imports from, in the
- *   order Node tries them. A folder with no install, or one whose record repeats an earlier one in
- *   that order, changes nothing Node resolves, so it is left out: a worktree whose `node_modules`
- *   links to the main checkout's resolves exactly what the main checkout does;
- * - every package installed as a link to a folder outside the repository (`"dep": "file:../dep"`),
- *   by that folder's content (`linkedPackagesHash`): npm's install record names the link, not what
- *   is behind it (#484). When a linked folder cannot be read, the context names why instead;
- * - the BoardSmith the game's tests load, resolved from the game folder as Node resolves
- *   `boardsmith` (`gameBoardsmithRoot`), and the BoardSmith running this command; each named by
- *   `toolRevision`.
- */
+// boardsmith verify captures this at start and refuses its result if it changed, since later checks ran against different code (#932).
 import { createHash } from 'node:crypto';
 import { sha256Hex } from './hash.js';
 import { promises as fs } from 'node:fs';
@@ -25,18 +8,12 @@ import { boardsmithPackageRoot } from './boardsmith-version.js';
 import { gitNames, gitOutput as git } from './git-output.js';
 import { readIfExists } from './read-if-exists.js';
 
-/** `dir` and each of its parents, up to the filesystem root: the folders Node resolves packages from. */
 function ancestors(dir: string): string[] {
   const dirs = [dir];
   for (let parent = dirname(dir); parent !== dirs[dirs.length - 1]; parent = dirname(parent)) dirs.push(parent);
   return dirs;
 }
 
-/**
- * The BoardSmith package a game's tests load: the first `node_modules/boardsmith` in the game
- * folder or a folder above it, as Node resolves the import, with links followed. Undefined when
- * none is installed, as for a game whose tests import no BoardSmith.
- */
 async function gameBoardsmithRoot(projectDir: string): Promise<string | undefined> {
   for (const dir of ancestors(await fs.realpath(projectDir))) {
     const candidate = join(dir, 'node_modules', 'boardsmith');
@@ -45,10 +22,6 @@ async function gameBoardsmithRoot(projectDir: string): Promise<string | undefine
   return undefined;
 }
 
-/**
- * A git checkout at `root` named by its commit and by the content of its uncommitted and untracked
- * changes. Undefined when `root` is not the top of a git checkout.
- */
 async function checkoutRevision(root: string): Promise<string | undefined> {
   let top: string;
   try {
@@ -63,11 +36,6 @@ async function checkoutRevision(root: string): Promise<string | undefined> {
   return `${commit} ${await uncommittedContentHash(root)}`;
 }
 
-/**
- * The content of the uncommitted and untracked changes in the checkout at `root` (its top), as one
- * hash: equal for two checkouts of the same commit exactly when their working trees hold the same
- * changes. Files git ignores are not in it.
- */
 export async function uncommittedContentHash(root: string): Promise<string> {
   const hash = createHash('sha256');
   hash.update(await git(root, ['diff', '--binary', '--no-ext-diff', 'HEAD', '--']));
@@ -83,7 +51,6 @@ export async function uncommittedContentHash(root: string): Promise<string> {
   return hash.digest('hex');
 }
 
-/** Which of `paths` (relative to `root`, the top of a checkout) git ignores, whether or not they exist, in one git call. */
 async function ignoredByGit(root: string, paths: readonly string[]): Promise<Set<string>> {
   try {
     return new Set((await git(root, ['check-ignore', '--', ...paths])).split('\n').filter(Boolean));
@@ -93,7 +60,6 @@ async function ignoredByGit(root: string, paths: readonly string[]): Promise<Set
   }
 }
 
-/** Every file path a package.json field names: `main`, `module`, and each target in `exports`. */
 function entryTargets(value: unknown, into: string[] = []): string[] {
   if (typeof value === 'string') into.push(value);
   else if (Array.isArray(value)) for (const item of value) entryTargets(item, into);
@@ -101,11 +67,6 @@ function entryTargets(value: unknown, into: string[] = []): string[] {
   return into;
 }
 
-/**
- * The folder inside the package at `root` that the entry target `target` reaches, as path parts,
- * and whether the target is a `*` pattern. A pattern reaches the folder before its `*`; a plain
- * path, the folder holding it. Throws when that is the whole package or lies outside it.
- */
 function entryScope(root: string, target: string): { parts: string[]; star: boolean } {
   const star = target.indexOf('*');
   const fixed = star === -1 ? target : target.slice(0, star);
@@ -117,10 +78,8 @@ function entryScope(root: string, target: string): { parts: string[]; star: bool
   return { parts: scope.split(sep), star: star !== -1 };
 }
 
-/** Each folder `parts` names, from the top down. */
 const prefixes = (parts: string[]) => parts.map((_, n) => parts.slice(0, n + 1).join('/'));
 
-/** Every ignored file or folder under the folder `parts` names, except those inside `node_modules`. */
 async function ignoredUnder(root: string, parts: string[]): Promise<string[]> {
   const listing = await gitNames(root, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--', `${parts.join('/')}/`]);
   return listing
@@ -128,17 +87,7 @@ async function ignoredUnder(root: string, parts: string[]): Promise<string[]> {
     .filter((path) => !path.split('/').includes('node_modules'));
 }
 
-/**
- * The git-ignored files a linked checkout's package exposes, by content: `checkoutRevision` sees
- * only what git tracks or would track, and a package often loads build output git ignores.
- *
- * Each target of `main`, `module` and `exports` (or `index.js`, Node's default, when none is
- * given) is looked at as a path. For a plain path, the outermost ignored folder holding it, or the
- * file itself when only it is ignored, is hashed whole, so files the entry point imports beside it
- * count too. A `*` pattern reaches every file under the folder before the `*`, so every ignored
- * file or folder under it counts, except those inside `node_modules`, which install records name.
- * A pattern that reaches the whole package, and a target outside it, cannot be bounded, and throw.
- */
+// checkoutRevision sees only what git tracks, and a package often loads build output git ignores.
 async function ignoredEntryPointsHash(root: string): Promise<string> {
   const manifest = await readIfExists(join(root, 'package.json'), fs.readFile);
   const pkg = (manifest === undefined ? {} : JSON.parse(manifest.toString('utf-8'))) as Record<string, unknown>;
@@ -162,12 +111,7 @@ async function ignoredEntryPointsHash(root: string): Promise<string> {
   return sha256Hex(JSON.stringify([...hashed].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))));
 }
 
-/**
- * The BoardSmith package at `root`, by name and version. A git checkout (as a game linked to a
- * local BoardSmith has) is also named by its commit and by the content of its uncommitted and
- * untracked changes, so editing BoardSmith is a new revision. An installed copy has no git of its
- * own, and a published version is immutable, so the version names it.
- */
+// A published version is immutable so it names an installed copy; a checkout adds its commit and changes so editing BoardSmith counts.
 async function toolRevision(root: string): Promise<string> {
   const pkg = JSON.parse(await fs.readFile(join(root, 'package.json'), 'utf-8')) as { name: string; version: string };
   const release = `${pkg.name}@${pkg.version}`;
@@ -175,7 +119,6 @@ async function toolRevision(root: string): Promise<string> {
   return checkout === undefined ? release : `${release} ${checkout}`;
 }
 
-/** The BoardSmith running this command and the one the game loads, each named once. */
 async function toolRevisions(projectDir: string): Promise<string> {
   const cli = await fs.realpath(boardsmithPackageRoot());
   const game = await gameBoardsmithRoot(projectDir);
@@ -183,13 +126,6 @@ async function toolRevisions(projectDir: string): Promise<string> {
   return `${revisions.join(' + ')}; game loads ${game === undefined ? 'no boardsmith' : game}`;
 }
 
-/**
- * npm's record of what each install put in place, for the game folder and every folder above it,
- * in the order Node resolves the tests' imports from them. A folder with no install (or one made by
- * a tool that keeps no such record), and a record equal to one nearer the game, are left out: Node
- * finds every package such an install holds in the nearer one first. So the hash says what the
- * tests resolve, not where the checkout is.
- */
 async function installedPackagesHash(projectDir: string): Promise<string> {
   const records: string[] = [];
   for (const dir of ancestors(await fs.realpath(projectDir))) {
@@ -201,12 +137,6 @@ async function installedPackagesHash(projectDir: string): Promise<string> {
   return sha256Hex(records.join('\0'));
 }
 
-/**
- * Every file under `dir` by path and content, with a link inside it named by where it points, so
- * a folder git does not track is fingerprinted, and so is a build output git ignores. `node_modules`
- * and `.git` are left out: what is installed is named by the install records, and git's own store
- * is not something a test loads.
- */
 async function folderContentHash(dir: string): Promise<string> {
   const hash = createHash('sha256');
   async function walk(folder: string): Promise<void> {
@@ -227,7 +157,6 @@ async function folderContentHash(dir: string): Promise<string> {
   return hash.digest('hex');
 }
 
-/** The links in `dir/node_modules`, scoped packages included, each with the path it is reached by. */
 async function installedLinks(nodeModules: string): Promise<string[]> {
   const links: string[] = [];
   const entries = await readIfExists(nodeModules, (p) => fs.readdir(p, { withFileTypes: true }));
@@ -244,11 +173,6 @@ async function installedLinks(nodeModules: string): Promise<string[]> {
   return links;
 }
 
-/**
- * What names the linked folder `target` in the context: `checkoutRevision` and the ignored files its
- * package exposes when it is the top of a git checkout, otherwise every file in it. Throws, naming
- * the folder and `link`, when it cannot be read.
- */
 async function linkedFolderName(target: string, link: string): Promise<string> {
   try {
     const checkout = await checkoutRevision(target);
@@ -258,25 +182,10 @@ async function linkedFolderName(target: string, link: string): Promise<string> {
   }
 }
 
-/**
- * Every package the tests can load through a link to a folder outside the repository, by that
- * folder's content. npm installs `"dep": "file:../dep"` as such a link, and its install record names
- * the link, not what is behind it.
- *
- * The links looked at are those in `node_modules` of the game folder and every folder above it,
- * then, for each linked folder, those its own imports resolve through (its `node_modules` and the
- * folders above it), with the install records of those folders that are not above the game too. A link into the repository is
- * left out, since its files are the repository's own, and so is a link into a `node_modules`
- * folder, as an install record names that package. A linked folder is named by its path and, when
- * it is the top of a git checkout, by `checkoutRevision` plus the ignored files its package
- * exposes (`ignoredEntryPointsHash`), otherwise by every file in it (`folderContentHash`); a link whose folder is missing is named by where it points. Nothing names
- * the link's own location, so a worktree whose `node_modules` links to the main checkout's resolves
- * to the same context as the main checkout. A folder that cannot be read throws.
- */
+// npm's install record names a file: link, not what is behind it (#484); the link's own location is left out so a worktree matches its main checkout.
 async function linkedPackagesHash(projectDir: string): Promise<string> {
   const repository = await fs.realpath((await git(projectDir, ['rev-parse', '--show-toplevel'])).trim());
   const game = await fs.realpath(projectDir);
-  // The install records here are in the context already (`installedPackagesHash`).
   const gameFolders = new Set(ancestors(game));
   const named = new Map<string, string>();
   const scanned = new Set<string>();
@@ -308,11 +217,6 @@ async function linkedPackagesHash(projectDir: string): Promise<string> {
   return sha256Hex(JSON.stringify([...named].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))));
 }
 
-/**
- * What the tests run with besides the repository's own files: the BoardSmith running this command
- * and the one the game loads (`toolRevisions`), what is installed, and every package linked from
- * outside the repository. Each is named in words, so `executionContextChange` can say which moved.
- */
 export interface ExecutionContext {
   readonly parts: Readonly<Record<'boardsmith' | 'installed' | 'linked', string>>;
 }
@@ -323,17 +227,12 @@ const PART_NAMES: Readonly<Record<keyof ExecutionContext['parts'], string>> = {
   linked: 'the packages linked from outside the repository',
 };
 
-/** Reads the execution context of the game in `projectDir` as it stands now. */
 export async function captureExecutionContext(projectDir: string): Promise<ExecutionContext> {
   const linked = await linkedPackagesHash(projectDir).catch((error: unknown) => `unreadable: ${error instanceof Error ? error.message : String(error)}`);
   const [installed, boardsmith] = await Promise.all([installedPackagesHash(projectDir), toolRevisions(projectDir)]);
   return { parts: { boardsmith, installed, linked } };
 }
 
-/**
- * What changed in the execution context since `before` was captured, in words, or undefined when
- * nothing did. The BoardSmith revisions are shown before and after, since a person can read them.
- */
 export async function executionContextChange(projectDir: string, before: ExecutionContext): Promise<string | undefined> {
   const now = await captureExecutionContext(projectDir);
   const changed = (Object.keys(PART_NAMES) as (keyof ExecutionContext['parts'])[])

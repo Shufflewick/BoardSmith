@@ -11,45 +11,13 @@ import {
 import { ledgerFilePath, parseLedgerBody, readLedgerOrThrow } from './verify-run.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * `verify-close-record.ts` — the durable write a verify pass's Close performs (179-CONTEXT.md
- * measured_reality #2 CORRECTED, decision "WIRE IT"). Before this module, the ONLY function that
- * ever wrote a chunk's `## Verified Against` block was `chunkCheckCommand` (`chunk-provenance.ts`),
- * and every one of its call sites lived in the BUILD pipeline — `/bs-verify-game` never dispatched
- * it. PROV-02 ("a verification that could not re-read source records its scope as
- * code-conformance-only") was closed (Phase 171) on the build path only; the mechanism was
- * unreachable from the pipeline its own text describes. This module is the fix: it reuses the
- * SAME fenced writer (`recordVerifiedAgainst`), never a second write path.
- *
- * SCOPED TO TOUCHED CHUNKS ONLY. `computeTouchedChunks` derives the evaluated set from a check's
- * OWN RESULT (`driftCheckCommand`'s `chunks[].chunk`) — never from a directory listing of
- * `chunks/` taken in this module. A directory-listing sweep would make a Close a blanket rewrite
- * of chunks the pass never evaluated; the honest scope of a Close write is what the pass actually
- * looked at.
- *
- * NEVER A GATE. `verifyCloseRecordCommand` exits 0 on every outcome except a tool failure that
- * prevented the command from running at all — including when `errors[]` is non-empty. A Close
- * reports; it does not gate. This is deliberately UNLIKE `chunk-check`, which repairs-then-fails —
- * exactly why the writer is extracted rather than the command reused (179-03-PLAN.md
- * `<the_extraction_is_the_risk>`).
- *
- * NO SCOPE-DECLARING OPTION OF ANY KIND is registered for this command — scope comes only from
- * `computeVerificationScope(projectDir)` and disk state, per 171-CONTEXT.md decision 1. A caller
- * cannot claim `full` on a project that lacks source, here or anywhere else in this codebase.
- */
+// A Close reports and never gates: it exits 0 even with errors, unlike chunk-check, which is why only the writer is shared.
 
 export interface TouchedChunksOptions {
   runId?: string;
 }
 
-/**
- * Derives the sorted, de-duplicated set of chunk slugs a verify pass evaluated: every chunk
- * `driftCheckCommand` classified (`chunks[].chunk` — a chunk with no readable `CHUNK.md` is never
- * classified, so it never appears here), UNIONED — only when `runId` is supplied — with the
- * affected slugs recorded in that run's ledger `impact` records.
- *
- * MUST NOT enumerate the `chunks/` directory itself — see this module's header comment.
- */
+// Never list chunks/ here: a Close writes only the chunks the pass actually evaluated.
 export async function computeTouchedChunks(
   projectDir: string,
   options: TouchedChunksOptions = {},
@@ -86,19 +54,6 @@ export interface VerifyCloseRecordOptions {
   json?: boolean;
 }
 
-/**
- * `boardsmith verify-close-record` — a verify pass's Close writes durable `## Verified Against`
- * provenance for exactly the chunks it evaluated, through `recordVerifiedAgainst` — the ONE fenced
- * writer this command shares with `chunk-check`.
- *
- * Per-chunk failures (a missing `CHUNK.md`, a hand-authored section with its fences removed) are
- * caught individually, land in `errors[]` with the writer's own message, are printed loudly to
- * stderr, and do NOT abort the remaining chunks — a Close that could not record a chunk must say
- * which chunk and why, never swallow it silently. This command never assigns a non-zero exit
- * status: exit is always 0 absent a genuine tool failure (an unreadable `--project`, a missing run
- * ledger when `--run` names one that does not exist) that prevented the command from running at
- * all.
- */
 export async function verifyCloseRecordCommand(
   options: VerifyCloseRecordOptions = {},
 ): Promise<VerifyCloseRecordResult> {

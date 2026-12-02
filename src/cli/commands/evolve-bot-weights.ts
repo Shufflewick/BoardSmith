@@ -30,14 +30,10 @@ export async function evolveBotWeightsCommand(options: EvolveBotWeightsOptions):
   const config = JSON.parse(readFileSync(configPath, 'utf-8'));
   const gameName = config.displayName || config.name;
 
-  // Where the rules live is `resolveRulesDir`'s to decide, so a project cannot
-  // be laid out one way for `dev` and another for weight evolution. Deriving it
-  // here also joined an absolute `paths.rules` onto cwd (#239).
   const rulesDir = resolveRulesDir(cwd, config);
   requireRulesIndex(rulesDir);
   const botPath = join(rulesDir, 'bot.ts');
 
-  // Require existing bot.ts
   if (!existsSync(botPath)) {
     console.error(styleText('red', 'Error: bot.ts not found'));
     console.error(styleText('dim', `Expected at: ${botPath}`));
@@ -63,12 +59,7 @@ export async function evolveBotWeightsCommand(options: EvolveBotWeightsOptions):
 
   const spinner = ora('Bundling the game rules...').start();
 
-  // This run's own build directory (#543), removed below; never `.boardsmith/`
-  // itself (#391). The rules are bundled from source here rather than read from
-  // some earlier build, so the weights are tuned against the rules as they are
-  // now (#399). The bundle stays until the evolution ends: the worker threads
-  // load the game from it. The benchmark is built into it beside the rules, so
-  // the bot plays on the engine the rules are built with (#697).
+  // Bundled fresh into this run's own directory so weights tune against the rules as they are now (#399); workers load the game from it.
   await withCommandBuildDir(cwd, 'evolve-bot-weights', async (tempDir) => {
     try {
       const { gameDefinition, bundlePath: modulePath } = await importRuntimeBundle({
@@ -87,7 +78,6 @@ export async function evolveBotWeightsCommand(options: EvolveBotWeightsOptions):
 
       spinner.succeed('Game rules bundled');
 
-      // Parse existing bot
       spinner.start('Parsing existing bot.ts...');
       const existingObjectives = readObjectiveWeights(readFileSync(botPath, 'utf-8'));
 
@@ -101,7 +91,6 @@ export async function evolveBotWeightsCommand(options: EvolveBotWeightsOptions):
 
       if (options.verbose) printExistingObjectives(existingObjectives);
 
-      // Run evolution
       spinner.start(`Evolving weights (${generations} generations x ${population} population)...`);
       const startTime = Date.now();
 
@@ -146,11 +135,6 @@ export async function evolveBotWeightsCommand(options: EvolveBotWeightsOptions):
       printNextSteps();
     } catch (error) {
       spinner.fail('Weight evolution failed');
-      // THROWN, NOT PRINTED (#240): `cli.ts`'s handler renders one clean line.
-      // `--verbose` used to add the stack on top of the printed error object, and
-      // it is gone rather than kept behind a flag: CLAUDE.md's rule that a stack
-      // trace never reaches a user has no opt-out, and a flag that turns the
-      // forbidden output back on is the rule with a hole in it.
       throw new Error(
         `Evolving this bot's weights failed: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -158,10 +142,6 @@ export async function evolveBotWeightsCommand(options: EvolveBotWeightsOptions):
   });
 }
 
-/**
- * Refuse a game whose bot wires up no objectives: the weights
- * tuned are those of the objectives the game's bot plays with (#523).
- */
 function requireBotObjectives(bot: BotStrategy | undefined): void {
   if (!bot?.objectives) {
     throw new Error(
@@ -171,7 +151,6 @@ function requireBotObjectives(bot: BotStrategy | undefined): void {
   }
 }
 
-/** The run's settings, from the flags or their defaults. */
 function evolutionSettings(options: EvolveBotWeightsOptions) {
   return {
     workerCount: options.workers === undefined ? defaultWorkerCount() : parsePositiveWholeNumber('--workers', options.workers),
@@ -181,7 +160,6 @@ function evolutionSettings(options: EvolveBotWeightsOptions) {
   };
 }
 
-/** `--verbose`: the first few objectives the evolution starts from. */
 function printExistingObjectives(objectives: readonly ObjectiveWeight[]): void {
   console.log(styleText('dim', '\nExisting objectives:'));
   for (const obj of objectives.slice(0, 5)) {

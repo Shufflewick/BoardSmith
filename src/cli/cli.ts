@@ -81,23 +81,12 @@ import { packCommand } from './commands/pack.js';
 import { doctorCommand } from './commands/doctor.js';
 import { catalogueCommand } from './commands/catalogue.js';
 
-/**
- * Wraps a command that returns its result (so its tests can read it) for
- * commander, whose actions return nothing. The command has already printed what
- * the user needs and set the exit code.
- */
 function discardResult<A extends unknown[]>(command: (...args: A) => Promise<unknown>) {
   return async (...args: A): Promise<void> => {
     await command(...args);
   };
 }
 
-/**
- * The whole `boardsmith` command tree. It registers every command and parses
- * nothing, so a test can read a command's registration (its options, its help)
- * in-process instead of spawning the CLI. `runCli` is what the real entry point
- * runs.
- */
 export function createProgram(): Command {
   const program = new Command();
 
@@ -105,13 +94,11 @@ export function createProgram(): Command {
     .name('boardsmith')
     .description('BoardSmith CLI - Build and run board games')
     .version(readBoardsmithVersion())
-    // A command's options stop at its subcommand, so a subcommand can reuse a
-    // parent's option name and still receive it (`claude uninstall --local`, #348).
+    // Options stop at a subcommand, so a subcommand can reuse a parent's option name and still receive it (#348).
     .enablePositionalOptions()
     // A stray word is an error, so a hint naming a command that does not exist cannot pass as another one (#1870).
     .allowExcessArguments(false);
 
-  // Project initialization
   program
     .command('init <name>')
     .description('Create a new BoardSmith game project')
@@ -129,7 +116,6 @@ export function createProgram(): Command {
     .description('Add the UI to a game started with `boardsmith init --sim` (refuses if any UI file already exists)')
     .action(addUiCommand);
 
-  // Development
   program
     .command('dev')
     .description('Start local development server')
@@ -149,7 +135,6 @@ export function createProgram(): Command {
     .option('--reset', 'Delete this persistent world\'s local store (partitions, schedule and roster) and start it again from genesis. Never happens on shutdown -- a world is only erased by asking.')
     .action(devCommand);
 
-  // Testing
   program
     .command('test [patterns...]')
     .description('Run this workspace\'s tests (the game\'s, or BoardSmith\'s own after a type check)')
@@ -165,14 +150,12 @@ export function createProgram(): Command {
     .description("Type-check this workspace's tsconfig.json with vue-tsc (BoardSmith's own tests run it first)")
     .action(typecheckCommand);
 
-  // Building
   program
     .command('build')
     .description('Build this workspace for distribution (a game bundle, or BoardSmith\'s CLI)')
     .option('-o, --out-dir <dir>', 'Output directory, emptied before each build', 'dist')
     .action(buildCommand);
 
-  // Packing for local development
   program
     .command('pack')
     .description('Create a tarball of the boardsmith package for local installation')
@@ -185,13 +168,11 @@ export function createProgram(): Command {
     )
     .action(packCommand);
 
-  // Validation
   program
     .command('validate')
     .description('Validate game before publishing')
     .action(validateCommand);
 
-  // The done gate (#452): every check, recorded for the commit it ran on.
   program
     .command('verify')
     .description(
@@ -208,7 +189,6 @@ export function createProgram(): Command {
     .option('--project <dir>', 'Project directory (defaults to cwd)')
     .action((options: { base?: string; chunk?: string; check?: boolean; project?: string }) => verifyCommand(options));
 
-  // A sample of mutants of the change, for merge time (#1496).
   program
     .command('mutate')
     .description(
@@ -219,7 +199,6 @@ export function createProgram(): Command {
     .option('--project <dir>', 'Project directory (defaults to cwd)')
     .action((options: { base: string; project?: string }) => mutateCommand(options));
 
-  // The in-browser smoke test alone (#453), and the browser it runs in.
   program
     .command('smoke')
     .description(
@@ -238,7 +217,6 @@ export function createProgram(): Command {
     .description("Download the Chromium build this BoardSmith's Playwright drives, for the smoke test (one time per machine)")
     .action(installBrowserCommand);
 
-  // No model review starts until verify has passed for the commit under review (#454).
   program
     .command('review-gate <slug>')
     .description(
@@ -248,7 +226,6 @@ export function createProgram(): Command {
     .option('--project <dir>', 'Project directory (defaults to cwd)')
     .action((slug: string, options: { project?: string }) => reviewGateCommand(slug, options));
 
-  // The bs- skills name roles, never models (#454): which agent type each role is dispatched as.
   program
     .command('agent <role>')
     .description(
@@ -258,14 +235,12 @@ export function createProgram(): Command {
     .option('--project <dir>', 'Project directory (defaults to cwd)')
     .action((role: string, options: { escalate?: boolean; project?: string }) => agentCommand(role, options));
 
-  // Linting
   program
     .command('lint')
     .description('Run every lint check this workspace configures (ESLint, Stylelint, BoardSmith pitfalls)')
     .option('--fix', 'Auto-fix what the underlying linters can fix')
     .action(lintCommand);
 
-  // Code-quality audits
   program
     .command('audit')
     .description("Audit what this branch changed (fallow), plus duplication and baseline drift")
@@ -289,8 +264,6 @@ export function createProgram(): Command {
     )
     .action(auditCommand);
 
-  // The engine contract — what the platform is promised, and how it learns the
-  // promise changed. See docs/engine-contract.md.
   program
     .command('contract')
     .description("Check (or record) the engine contract the game platform vendors against")
@@ -310,7 +283,6 @@ export function createProgram(): Command {
     )
     .action(contractCommand);
 
-  // Whether this BoardSmith tree breaks a catalogue game. See src/cli/lib/catalogue-check.ts.
   program
     .command('catalogue')
     .description("Validate each catalogue game's main, or its branch named as this checkout's branch, against this BoardSmith checkout")
@@ -319,7 +291,6 @@ export function createProgram(): Command {
     .option('--time-limit <minutes>', "Stop and fail a game whose validate runs longer than this (default: 5)")
     .action(catalogueCommand);
 
-  // Headless simulation
   program
     .command('simulate')
     .description("Play seeded headless games and report, per player count, win share, ties, game length, scores and the game's own metrics")
@@ -349,7 +320,6 @@ export function createProgram(): Command {
     .option('--jobs <n>', 'Worker threads to play games on (default: every core); 1 plays in this process')
     .action(botStrengthCommand);
 
-  // Bot Weight Evolution (new focused command)
   program
     .command('evolve-bot-weights')
     .description('Optimize bot weights through evolutionary self-play (requires existing bot.ts)')
@@ -361,7 +331,6 @@ export function createProgram(): Command {
     .option('-v, --verbose', 'Show detailed progress')
     .action(evolveBotWeightsCommand);
 
-  // Publishing
   program
     .command('publish')
     .description('Publish game to shufflewick.pub')
@@ -372,8 +341,6 @@ export function createProgram(): Command {
     .option('--prod', 'Publish to the LIVE platform (shufflewick.pub) -- required, there is no default target')
     .action(publishCommand);
 
-  // Ingest: deterministic archive + hash + INDEX provenance header.
-  // Mechanical work belongs in code, not in skill text an agent executes from recall.
   program
     .command('ingest-archive <rulebook>')
     .description('Archive a source rulebook, hash it, and write rulebook/INDEX.md provenance header')
@@ -407,8 +374,6 @@ export function createProgram(): Command {
       await ingestSliceSourceCommand(document, slices, options);
     });
 
-  // Provenance: record or repair a chunk's `## Verified Against` block. Same mechanical-work-
-  // belongs-in-code rationale as the ingest-* family above (171-CONTEXT.md).
   program
     .command('chunk-check <slug>')
     .description("Record or repair a chunk's Verified Against provenance block, and exit non-zero if it was stale; refuse a CHUNK.md with a section written twice or a heading or checklist line inside a comment")
@@ -416,9 +381,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(chunkCheckCommand);
 
-  // The build skill's test-step gate (#290): the Spec Manifest maps to real tests, every verb the
-  // chunk added runs through the engine, no guard is called unreachable, and a mutation run shows
-  // every claim's tests can fail. Exits non-zero on any finding.
   program
     .command('test-step-check <slug>')
     .description(
@@ -428,8 +390,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(testStepCheckCommand);
 
-  // Issue #289: every Interpretation claim carries an exact quote and its location, and the quote
-  // must be there. Read-only; exits non-zero on any refused claim so a build session cannot pass it.
   program
     .command('claim-quote-check <slug>')
     .description("Refuse a chunk's Interpretation claims that carry no exact source quote, or whose quote is not at its cited location")
@@ -437,8 +397,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON (the quotes and their sources, without the claim text) instead of human-readable output')
     .action(claimQuoteCheckCommand);
 
-  // #288: the project's hard constraints and every growing structure, checked as code. With no
-  // slug it checks the whole tree, which is what a merge re-runs on the combined result.
   program
     .command('constraint-check [slug]')
     .description(
@@ -448,9 +406,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(constraintCheckCommand);
 
-  // #291: a chunk's verified status is derived from a recorded sign-off, and a playtest waiver is
-  // scoped to the chunks it names and expires. Both are written here and nowhere else, so
-  // `chunk-check` can refuse a verified status these did not produce.
   program
     .command('chunk-signoff <slug>')
     .description(
@@ -480,8 +435,6 @@ export function createProgram(): Command {
     .requiredOption('--reason <text>', 'Why the designer waived these chunks')
     .action(chunkWaiverCommand);
 
-  // #397: chunks verified before the sign-off and claim-quote gates existed get through them once,
-  // recorded by the designer in design/GATE-TRANSITION.md. Every gate's refusal names this command.
   program
     .command('chunk-gate-transition')
     .description(
@@ -499,15 +452,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(chunkProvenanceStatusCommand));
 
-  // CHECK-03/CHECK-05: the two source-free conformance sweeps (172-CONTEXT.md decisions 5-6).
-  // Unlike chunk-check above, these never write a file and never repair anything — there is
-  // nothing to repair, only findings to report — so they never exit non-zero for a finding.
-  // Non-zero is reserved for a TOOL failure (not a bs- project, not a git repo, etc.).
-  // `doctor` is the layout's migration path (issue #6): every design artifact belongs under
-  // `design/`, every throwaway script under `.boardsmith/scratch/`. Report-by-default so a bare run
-  // is safe to script, non-zero when anything is out of place so a skill notices without parsing
-  // output, and idempotent so every bs- skill can open with it. It also keeps the ingest pre-commit
-  // hook current (#1009); a hook it did not write gets a note that leaves the exit code alone.
   program
     .command('doctor')
     .description("Check a game project's layout (design/ artifacts, stray scratch files) and its ingest pre-commit hook, and optionally repair them; a pre-commit hook BoardSmith did not write is left alone with a note")
@@ -523,10 +467,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(traceCheckCommand));
 
-  // #293: ledger integrity (duplicate numbers, supersession pointers, filing status, run-log
-  // timestamps against the commits that recorded them). Unlike the report-only sweeps above, a
-  // finding exits non-zero: close runs it as a gate. It reads the tree as it stands, so the same
-  // command checks a combined tree at merge time.
   program
     .command('ledger-check')
     .description('Check the design ledgers and the run log for numbering, supersession, status and timestamp errors, and that every script or capture a ledger or verified chunk cites is committed')
@@ -534,10 +474,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(ledgerCheckCommand);
 
-  // #294: chunks built at the same time. `parallel-check` decides, from the sketch's dependency
-  // graph and the chunks' rulebook citations, whether they may be; `chunk-merge` is the serial gate
-  // every such chunk's branch reaches the main line through, re-running the tree-wide checks on the
-  // combined tree and refusing (leaving the main line unchanged) when it fails one.
   program
     .command('parallel-check <slugs...>')
     .description('Decide whether these chunks may be built at the same time: no dependency between them and no rulebook section both cite')
@@ -545,8 +481,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(parallelCheckCommand);
 
-  // #1660: a chunk parked on a designer's answer does not stop a run while a chunk that does not
-  // build on it remains; `next-chunk` names the chunks that may be built now.
   program
     .command('next-chunk')
     .description('Name the chunks a run may build now: not verified, not waiting on the designer in RUN.md, and with everything they depend on verified')
@@ -570,9 +504,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(driftCheckCommand));
 
-  // Verify: staging-tree allocation + the append-only RUN.md resume ledger (VERIFY-02/VERIFY-08,
-  // 173-CONTEXT.md decisions 5/9/11). Mechanical work belongs in code, not in skill text a session
-  // executes from recall — same rationale as the ingest-*/chunk-check families above.
   program
     .command('verify-run-init')
     .description("Allocate (or resume) a verify pass's non-destructive staging tree and RUN.md resume ledger")
@@ -636,9 +567,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyRunStatusCommand));
 
-  // Verify classification: VERIFY-03's recordable, resumable verdicts on top of the same run-scoped
-  // ledger (174-CONTEXT.md decision 5). Findings exit 0 (decision 7) — only a tool failure (unknown
-  // run, no rulebook/) is non-zero.
   program
     .command('verify-classify-pairs')
     .description(
@@ -687,11 +615,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyClassifyStatusCommand));
 
-  // Verify impact / repair gating: VERIFY-04's contradiction gate, VERIFY-05's staleness write, and
-  // VERIFY-06's repair-gate disposition (175-CONTEXT.md). Findings exit 0 (172-CONTEXT.md decision
-  // 6) — only a tool failure (unknown run, no chunks/, missing RULINGS.md) is non-zero. None of
-  // these commands registers a bypass option of any kind (decision 9) — a contradictory finding
-  // always stops the pass and a stale write always refuses while any contradiction is pending.
   program
     .command('verify-impact-gate')
     .description(
@@ -742,9 +665,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyImpactStatusCommand));
 
-  // CHECK-01 / CHECK-02 (176-CONTEXT.md): re-checking every RULINGS.md entry against the fresh
-  // staged transcription, and reporting each rules-stale chunk's next repair step. Neither command
-  // registers a bypass option of any kind — the same no-bypass discipline verify-impact-* holds.
   program
     .command('verify-ruling-recheck')
     .description(
@@ -757,13 +677,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyRulingRecheckCommand));
 
-  // `verify-ruling-record` is the ONLY write surface for CHECK-01's ledger, mirroring the
-  // check/record pairing every sibling already had (verify-classify-record, verify-derive-record,
-  // verify-example-record). Without it a dispatched ruling's verdict could be judged but never
-  // recorded, so `verify-ruling-recheck` reported `pending` forever. Deliberately unlike
-  // `verify-classify-record`, an unrecognized `--verdict` is NOT softened to a catch-all member:
-  // CHECK-01's enum has none, and `undetermined` is a real judgment a subagent must choose, never a
-  // coercion target. No bypass option of any kind, per the discipline noted above.
   program
     .command('verify-ruling-record')
     .description(
@@ -821,16 +734,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyRepairGateCommand));
 
-  // CHECK-04 (177.1-CONTEXT.md decision 2): dual-enumeration derived-line check — two
-  // independently-dispatched enumerators (the judgement and second-opinion roles) each read a
-  // slice's quote lines, a reconciler (the judgement role) grounds their overlap and cross-checks it
-  // against every `Derived (p.N):` line, and the CLI classifies each into one of eight verdicts
-  // (corroborated / corroborated-by-composition / uncorroborated / contradicted /
-  // quote-unverified / absence-corroborated / absence-contradicted / absence-unverifiable). Advisory
-  // — the check always exits 0; a non-corroboration is worth a human glance, never a build gate.
-  // Both commands are project-level and source-free BY CONSTRUCTION — neither registers --run-id
-  // or any bypass option of any kind. `verify-derive-record` is the ONLY write surface for
-  // CHECK-04's ledger (carried forward from CR-05).
   program
     .command('verify-derive-check')
     .description(
@@ -865,20 +768,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyDeriveRecordCommand));
 
-  // CHECK-06 (178-CONTEXT.md decision 12): worked-example replay — an extractor turns a rulebook
-  // slice's worked examples into structured specs, a translator turns each spec into a runnable
-  // test against the real engine, and each example ends with one verdict: example-inconsistent
-  // (extractor), unexecutable (translator), or agrees/disagrees, observed by running the test
-  // (`verify-example-run`). A `disagrees` verdict is gated on quote provenance
-  // (`QuoteVerifiedProvenance`): only when the example's supporting quotes are verified against an
-  // archived, hash-verified source is a mismatch reported as a genuine code defect — otherwise it
-  // is downgraded to an explicitly lower-confidence finding. `verify-example-replay` is advisory on
-  // the verify side (always exits 0); the build side's own consumer (`build/test.md`) treats a
-  // mismatch as build-blocking. None of these commands registers a run identifier flag or any
-  // bypass option. `verify-example-translate` produces the SECOND dispatch's payload from the
-  // FIRST dispatch's return; it writes nothing, and it is what skill prose cites instead of
-  // describing the game's API surface. `verify-example-record` and `verify-example-run` are the
-  // only ledger writers; `verify-example-emit` is the only test-file writer.
   program
     .command('verify-example-replay')
     .description(
@@ -922,18 +811,7 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyExampleTranslateCommand));
 
-  // VERIFY-09 (179-CONTEXT.md decision 1/4): source-free mode's one read-only CLI surface, over the
-  // step -> defect-class mapping and computation `verify-source-free.ts` owns. This command RENDERS
-  // `computeSourceFreeReport`'s pure result; it computes nothing itself.
-  //
-  // NO `--source-free`, no forcing flag, no `--assume-full`, and no scope-override option is
-  // registered here, now or ever: source-free is entered from disk state alone (the same
-  // `computeVerificationScope` every sibling provenance path already uses), never declared by a
-  // caller. A scope-declaring flag here is exactly how a project that HAS source could claim a
-  // reduced pass while still looking verified.
-  //
-  // Exit code is always 0 absent a genuine tool failure (an unreadable `--project` directory) —
-  // a reduced, honestly-degraded pass is a SUCCESSFUL pass, never a failure.
+  // No scope-declaring flag, ever: one would let a project that has source claim a reduced pass and still look verified.
   program
     .command('verify-source-free-check')
     .description(
@@ -945,21 +823,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifySourceFreeCheckCommand));
 
-  // VERIFY-09/PROV-02 (179-CONTEXT.md decision "WIRE IT"): a verify pass's Close durably records
-  // `## Verified Against` provenance for exactly the chunks it evaluated, reusing the ONE fenced
-  // writer (`recordVerifiedAgainst`, `chunk-provenance.ts`) `chunk-check` itself calls — never a
-  // second write path. The touched set is derived from `drift-check`'s own evaluated set, plus a
-  // staging run's ledger impact records when `--run` names one; this command never lists `chunks/`
-  // itself, so it can only ever record what a check actually looked at.
-  //
-  // NO scope-declaring option of any kind is registered here, now or ever: scope comes only from
-  // `computeVerificationScope(projectDir)` and disk state, per 171-CONTEXT.md decision 1 — no
-  // forcing flag, no `--source-free`, no `--assume-full`, no scope-override option.
-  //
-  // Exit code is ALWAYS 0 absent a genuine tool failure (an unreadable `--project`, a `--run` naming
-  // a run whose ledger does not exist) — deliberately UNLIKE `chunk-check`, which repairs-then-fails.
-  // A Close reports; it does not gate. A per-chunk write failure lands in `errors[]`, is printed
-  // loudly to stderr, and does not abort the remaining chunks or set a non-zero exit code.
   program
     .command('verify-close-record')
     .description(
@@ -976,13 +839,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyCloseRecordCommand));
 
-  // TEST-01 (178-CONTEXT.md decision 8): the build-side write surface — one generated example-test
-  // file per chunk (`tests/examples/<chunk>.examples.test.ts`), written idempotently and atomically
-  // from the CHECK-06 ledger alone: every translated example's stored test, and a named-reason
-  // comment for each unexecutable/example-inconsistent one (decision 7). Every translated snippet
-  // is scanned against the measured GENERATED_TEST_SANDBOX_RULES subset (`example-test-emit.ts`)
-  // before anything is written; a violation anywhere rejects the WHOLE emission. This command never
-  // writes the ledger.
   program
     .command('verify-example-emit')
     .description(
@@ -995,9 +851,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyExampleEmitCommand));
 
-  // The only source of an agrees/disagrees verdict: runs --chunk's emitted example-test file with
-  // the project's own vitest and records each translated example's observed result. Refuses to run
-  // a file that no longer matches what verify-example-emit would write from the ledger.
   program
     .command('verify-example-run')
     .description(
@@ -1009,7 +862,6 @@ export function createProgram(): Command {
     .option('--json', 'Emit JSON instead of human-readable output')
     .action(discardResult(verifyExampleRunCommand));
 
-  // Live-agent ingest harness (BoardSmith repo only, operator-invoked)
   program
     .command('harness-ingest')
     .description('Drive the live-agent /bs-ingest-rules produced-artifact harness (BoardSmith repo only)')
@@ -1018,9 +870,7 @@ export function createProgram(): Command {
     .helpOption(false)
     .action(harnessIngestCommand);
 
-  // Claude Code integration. `claude` and `claude uninstall` both take `--local`,
-  // so `claude`'s options stop at the subcommand too: otherwise `claude uninstall
-  // --local` hands `--local` to `claude` and the uninstall runs globally (#348).
+  // Positional options here too, or `claude uninstall --local` hands --local to `claude` and uninstalls globally (#348).
   const claudeCmd = program
     .command('claude')
     .description('Install BoardSmith bs- skills for Claude Code')
@@ -1038,13 +888,7 @@ export function createProgram(): Command {
   return program;
 }
 
-// `program.parse()` does not await async action handlers — a rejection from one (any command
-// that throws, e.g. an unreadable rulebook path or a missing chunk slug) would otherwise surface
-// as a raw Node unhandled-rejection stack trace, leaking internal file paths and line numbers.
-// CLAUDE.md forbids that ("never leak implementation details ... stack traces, internal paths"),
-// and this is the same guarantee `ingestCheckCommand`/`chunkCheckCommand` already give on their
-// own repair-then-fail terminal paths. `parseAsync()` awaits the action, so a thrown Error can be
-// caught here once, for every command, and reported as a clean one-line message instead.
+// parseAsync awaits async actions, so a thrown error is printed here as one line instead of a stack trace with internal paths.
 export async function runCli(): Promise<void> {
   try {
     await createProgram().parseAsync();

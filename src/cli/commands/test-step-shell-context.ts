@@ -1,35 +1,18 @@
-/**
- * `test-step-shell-context.ts`: which lines of a test provide, by hand, a key only one shell
- * provides (#453). `boardsmith test-step-check` reports each one.
- *
- * A board test once passed with a hand-built context that offered a table's `gameState` to a
- * world's board, which a world's shell never provides, and the board threw the moment it rendered
- * in the real world. `renderAsSeat`, `tableShellContext` and `worldShellContext` give exactly what
- * the real shell gives and refuse a key it does not, so a key handed to one of them is left to
- * that check. A key both shells provide (board interaction, the announcer, the shared half of the game context)
- * cannot make a board pass here and throw there, so it is not reported.
- */
+// A key both shells provide cannot make a board pass here and throw in the real shell, so only one-shell keys are reported (#453).
 import { parseSource, walk, type AstNode } from './test-step-ast.js';
 
-/**
- * The game-context fields a table's shell provides and a world's never does. A test in
- * `test-step-shell-context.test.ts` holds this list equal to the one the shells are built from.
- */
+// test-step-shell-context.test.ts holds this list equal to the one the shells are built from.
 export const ONE_SHELL_CONTEXT_FIELDS = ['gameState', 'dueSeats', 'timeTravelDiff', 'platformRequest', 'turnDeadline'] as const;
 
-/** The other keys only one shell provides: the table's animations, and the world itself. */
 const ONE_SHELL_KEYS = new Set(['ANIMATION_EVENTS_KEY', 'WORLD_CONTEXT_KEY']);
 
-/** The stubs whose `provide` option is checked against the real shell when the test runs. */
 const CHECKED_STUBS = new Set(['renderAsSeat', 'tableShellContext', 'worldShellContext', 'assertNoHiddenInfoLeak']);
 
 interface HandBuiltProvision {
   line: number;
-  /** The key as the test names it, e.g. `GAME_CONTEXT_KEYS.gameState`, or the helper it calls. */
   key: string;
 }
 
-/** `x as symbol`, `x!` and `<symbol>x` are all `x`. */
 function unwrapped(node: AstNode): AstNode {
   let current = node;
   while (['TSAsExpression', 'TSNonNullExpression', 'TSTypeAssertion', 'TSSatisfiesExpression'].includes(current.type)) {
@@ -42,7 +25,6 @@ function identifierName(node: AstNode | undefined): string | undefined {
   return node?.type === 'Identifier' ? (node.name as string) : undefined;
 }
 
-/** The name a one-shell key goes by in `node`, or undefined when `node` is not one. */
 function oneShellKey(node: AstNode | undefined): string | undefined {
   if (node === undefined) return undefined;
   const expression = unwrapped(node);
@@ -54,17 +36,12 @@ function oneShellKey(node: AstNode | undefined): string | undefined {
   return (ONE_SHELL_CONTEXT_FIELDS as readonly (string | undefined)[]).includes(field) ? `GAME_CONTEXT_KEYS.${field}` : undefined;
 }
 
-/** The called function's own name: `provide(...)` and `app.provide(...)` are both `provide`. */
 function calleeName(call: AstNode): string | undefined {
   const callee = call.callee as AstNode;
   if (callee.type === 'MemberExpression' && !callee.computed) return identifierName(callee.property as AstNode);
   return identifierName(callee);
 }
 
-/**
- * Whether the object property whose ancestors these are sits in the `provide` option of a checked
- * stub: `stub(subject, seat, { provide: { [key]: value } })`.
- */
 function inCheckedStubOption(ancestors: AstNode[]): boolean {
   if (ancestors.length < 4) return false;
   const [call, options, provideProperty, object] = ancestors.slice(-4);
@@ -73,7 +50,6 @@ function inCheckedStubOption(ancestors: AstNode[]): boolean {
   return isProvideOption && shapes === 'CallExpression ObjectExpression ObjectExpression' && CHECKED_STUBS.has(calleeName(call) ?? '');
 }
 
-/** The key a node provides by hand, or undefined. */
 function handProvided(node: AstNode, ancestors: AstNode[]): string | undefined {
   if (node.type === 'CallExpression') {
     const name = calleeName(node);
@@ -84,7 +60,6 @@ function handProvided(node: AstNode, ancestors: AstNode[]): string | undefined {
   return undefined;
 }
 
-/** Every place `source` provides a one-shell key by hand, in source order. */
 export function findHandBuiltShellContext(source: string, file?: string): HandBuiltProvision[] {
   const found: HandBuiltProvision[] = [];
   walk(parseSource(source, file).ast, (node, ancestors) => {

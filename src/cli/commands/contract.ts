@@ -1,13 +1,3 @@
-/**
- * `boardsmith contract` — inspect or record the engine contract.
- *
- * See `docs/engine-contract.md` for why the contract exists. In short: a
- * published game runs on the engine the PLATFORM vendored, not the one it was
- * built against, so a BoardSmith change is invisible to production until
- * someone re-vendors. This command is how a change gets recorded so the
- * platform can find out.
- */
-
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,31 +18,22 @@ export interface ContractOptions {
   mintedSince?: string;
 }
 
-// This file lives at src/cli/commands/contract.ts — repo root is three levels up.
 const CONTRACT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../contract/engine-contract.json',
 );
 
-/** The committed corpus of world partition bytes `formatHash` round-trips. */
 const FORMAT_FIXTURE_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../contract/format-fixture.json',
 );
 
 function readContract(): EngineContract | null {
-  // In an INSTALLED copy the CLI runs from the bundled `dist/cli.js`, so this
-  // path resolves outside the package and the read fails with a raw ENOENT
-  // naming an internal path. The contract is a repo-development concern, so
-  // say that instead of leaking a resolution detail.
+  // An installed copy runs from dist/cli.js, where this path does not exist; the contract is a repo-development concern.
   if (!existsSync(CONTRACT_PATH)) return null;
   return JSON.parse(readFileSync(CONTRACT_PATH, 'utf8')) as EngineContract;
 }
 
-/**
- * Compare the committed contract against what the engine actually looks like
- * now. Returns which dimensions moved — the caller decides what to do about it.
- */
 export function diffContract(
   contract: EngineContract,
   computed: { surfaceHash: string; payloadHash: string; formatHash: string },
@@ -64,10 +45,7 @@ export function diffContract(
 } {
   const surfaceChanged = computed.surfaceHash !== contract.surfaceHash;
   const payloadChanged = computed.payloadHash !== contract.payloadHash;
-  // A committed contract with NO `formatHash` is drift, not a pass. Declaring
-  // no format is a real state -- every revision before r61 is in it -- but a
-  // contract this repo is recording now has one, and treating absence as
-  // "unchanged" is how it would go on being absent.
+  // A missing formatHash is drift, not a pass: treating absence as unchanged is how it would stay absent.
   const formatChanged = computed.formatHash !== contract.formatHash;
   return {
     surfaceChanged,
@@ -77,22 +55,7 @@ export function diffContract(
   };
 }
 
-/**
- * Whether this run may record a revision, and why.
- *
- * A revision that means nothing trains the platform team to stop reading them,
- * so a bump with nothing behind it is refused. `--adopt` is the one case where
- * nothing IS behind it and the revision is still owed, and it exists because of
- * how the platform stores an engine rather than how BoardSmith describes one:
- * ShufflewickPub archives each engine BUILD under its revision number and
- * refuses to overwrite one, on the rule that a revision identifies exactly one
- * engine. A change no fingerprint can see -- a performance fix alters no
- * surface, no payload and no stored byte -- therefore has no way to reach a
- * live world at all unless it is given a number of its own.
- *
- * It is refused when the contract DID move, so "the platform must adopt this"
- * cannot become the sentence every revision carries.
- */
+// --adopt exists because the platform archives each engine build by revision and never overwrites one, so an invisible change needs a number.
 export function recordable(
   diff: { drifted: boolean },
   options: { adopt: boolean },
@@ -106,10 +69,6 @@ export function recordable(
   return { record: false, reason: "nothing" };
 }
 
-/**
- * Build the next contract. Pure, so the bump arithmetic and the history
- * append are testable without touching the filesystem.
- */
 export function nextContract(
   current: EngineContract,
   computed: { surfaceHash: string; payloadHash: string; formatHash: string },
@@ -136,7 +95,6 @@ export function nextContract(
   };
 }
 
-/** Each path npm would pack from the tree at `ref`, mapped to its git blob id. */
 async function packedBlobs(repo: string, ref: string): Promise<Map<string, string>> {
   const dir = mkdtempSync(join(tmpdir(), 'boardsmith-packed-'));
   try {
@@ -156,10 +114,6 @@ async function packedBlobs(repo: string, ref: string): Promise<Map<string, strin
   }
 }
 
-/**
- * The packed files that differ between `base` and HEAD when HEAD mints no engine revision
- * past `base`'s, sorted; empty when nothing packed changed or a revision was minted.
- */
 export async function unmintedPackedChanges(repo: string, base: string): Promise<string[]> {
   const revisionAt = async (ref: string) =>
     (JSON.parse(await gitOutput(repo, ['show', `${ref}:src/contract/engine-contract.json`])) as { revision: number }).revision;
@@ -234,10 +188,7 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     await reportMinted(options.mintedSince);
     return;
   }
-  // REGENERATING THE CORPUS IS A DELIBERATE FORMAT BREAK, and it happens
-  // before the fingerprints are computed because computing them is what refuses
-  // while the old corpus is unreadable. Every world holding the old bytes is
-  // ended by this, so it is its own flag and never a side effect of `--update`.
+  // Regenerating the corpus ends every world holding the old bytes, so it is its own flag, run before the fingerprints refuse the old corpus.
   if (options.regenerateFormat === true) {
     const fixture = await buildFormatFixture();
     writeFileSync(FORMAT_FIXTURE_PATH, `${JSON.stringify(fixture, null, 2)}\n`);

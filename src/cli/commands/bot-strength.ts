@@ -20,11 +20,8 @@ import {
 } from './simulate.js';
 
 interface BotStrengthOptions {
-  /** The policy measured: `mcts:<level>` or any `boardsmith simulate` policy name. */
   bot?: string;
-  /** The policy every other seat plays. */
   against?: string;
-  /** Games per seat at each player count. */
   games?: string;
   players?: string;
   seed?: string;
@@ -40,57 +37,38 @@ export interface RunBotStrengthOptions {
   jobs: number;
 }
 
-/** How the bot did at one player count, over every seat. */
 export type StrengthAtCount = {
   players: number;
-  /** Games played times seats the bot took: one per game per seat. */
   seatGames: number;
-  /**
-   * Seed by seed, the bot seat's win credit or score minus the same seat's when every seat plays the
-   * opponents' policy, averaged over the seats the bot took: one value per seed, so the seats share its luck.
-   */
   gain: Summary;
-  /** Seeds whose gain is above 0. */
   better: number;
-  /** Seeds whose gain is below 0. */
   worse: number;
-  /** The low end of `gain`'s 95% interval is above 0, and an exact one-sided sign test of `better` against `worse` passes at 2.5%. */
   stronger: boolean;
 } & (
   | {
       by: 'wins';
-      /** The bot's share of the wins, a win shared by k seats counting 1/k to each. */
       botShare: number;
-      /** One seat's share of the wins when every seat plays the opponents' policy, on the same seeds. */
       baselineShare: number;
-      /** Every seat won every game, with the bot and without, and the game declares no `finalScore` metric to measure it by. */
       unmeasured: boolean;
     }
   | {
-      /** Every seat won every game, with the bot and without, so the bot's final score is compared with the baseline's instead. */
       by: 'score';
-      /** The `finalScore` metric compared. */
       metric: string;
     }
 );
 
-/** A game that did not finish, and the `--policy` flags it was played with. */
 type FailingGame = PerGameReport & { policyFlags: string[] };
 
 export interface BotStrengthResult {
   failing: FailingGame[];
-  /** The game options every game was played with, which a replay command must carry. */
   gameOptions: Record<string, unknown>;
-  /** One entry per player count, or `null` when a game did not finish, which stops the run. */
   counts: StrengthAtCount[] | null;
 }
 
 type PlayedGame = { winners: number[]; metrics: GameMetricSummary };
 
-/** `seat`'s share of `game`'s win: 1/k when it is one of k winners. */
 const winCredit = (game: PlayedGame, seat: number) => (game.winners.includes(seat) ? 1 / game.winners.length : 0);
 
-/** The chance of `k` or more heads in `n` fair coin flips. */
 function chanceOfAtLeast(k: number, n: number): number {
   let logWays = 0;
   let chance = 0;
@@ -101,21 +79,16 @@ function chanceOfAtLeast(k: number, n: number): number {
   return chance;
 }
 
-/** Seed by seed, `value` of the bot's seat minus the same seat's in the baseline game, averaged over the seats. */
 function pairedGain(baseline: PlayedGame[], botRuns: PlayedGame[][], value: (game: PlayedGame, seat: number) => number) {
   const gains = baseline.map((game, g) => botRuns.reduce((sum, games, i) => sum + value(games[g], i + 1) - value(game, i + 1), 0) / botRuns.length);
   const gain = summarize(gains);
   // Win credits of 1/2, 1/3 and 1/6 can cancel to a rounding error rather than exactly 0.
   const better = gains.filter((g) => g > 1e-9).length;
   const worse = gains.filter((g) => g < -1e-9).length;
-  // The normal interval alone is too narrow when few seeds differ, and has no width at all on one seed.
+  // The sign test is needed because the normal interval alone is too narrow when few seeds differ, and has no width on one seed.
   return { gain, better, worse, stronger: gain.low > 0 && chanceOfAtLeast(better, better + worse) <= 0.025 };
 }
 
-/**
- * Play the bot in each seat in turn against `against` in every other seat, and every seat as
- * `against`, on the same seeds, so a seat's own advantage counts the same for both.
- */
 export async function runBotStrength(rules: LoadedSimulation, options: RunBotStrengthOptions): Promise<BotStrengthResult> {
   const gameOptions = resolveSimulationGameOptions(declaredGameOptionsOf(rules.gameDefinition), []);
   const play = async (players: number, policyFlags: string[]) => {
@@ -156,7 +129,6 @@ export async function runBotStrength(rules: LoadedSimulation, options: RunBotStr
 }
 
 const percent = (value: number) => `${(value * 100).toFixed(0)}%`;
-/** `value` with its sign, none when it rounds to 0. */
 function signed(value: number, format: (value: number) => string): string {
   const magnitude = format(Math.abs(value));
   return `${format(0) === magnitude ? '' : value < 0 ? '-' : '+'}${magnitude}`;
@@ -182,7 +154,6 @@ function printCounts(counts: StrengthAtCount[]): void {
   }
 }
 
-/** The verdict, and whether the run passed. */
 function printVerdict(run: RunBotStrengthOptions, counts: StrengthAtCount[]): boolean {
   const weak = counts.filter((c) => !c.stronger);
   if (weak.length === 0) {

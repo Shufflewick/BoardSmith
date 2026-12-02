@@ -4,16 +4,7 @@ import ts from 'typescript';
 import { withCommandBuildDir } from './command-build-dir.js';
 import { runToolCapturingStdout } from './run-tool.js';
 
-/**
- * Runs `vue-tsc --noEmit <args>` over the workspace's tsconfig.json with vue-tsc's
- * `checkUnknownProps` turned on, so a prop a component does not declare is a type error rather
- * than a stray DOM attribute (#1862), in a game as much as in BoardSmith (#1863).
- *
- * vue-tsc compiles a generated tsconfig that extends tsconfig.json. It lives in the run's own
- * directory under `.boardsmith/` rather than a system temp directory because TypeScript resolves
- * `types` from the tsconfig's own directory upward. What vue-tsc says about that file is reported
- * as said about tsconfig.json, the only file the author can change.
- */
+// The generated tsconfig lives under .boardsmith, not a temp dir, because TypeScript resolves types upward from its own directory.
 export async function runVueTsc(cwd: string, args: string[]): Promise<{ code: number; stdout: string }> {
   refuseUnknownPropsOff(cwd);
   return withCommandBuildDir(cwd, 'typecheck', async (dir) => {
@@ -24,9 +15,8 @@ export async function runVueTsc(cwd: string, args: string[]): Promise<{ code: nu
   });
 }
 
-/** Throws when tsconfig.json turns `checkUnknownProps` off, a setting the type check would otherwise ignore silently. */
+// The generated config forces checkUnknownProps on, so a false here would be ignored silently; refuse it instead.
 function refuseUnknownPropsOff(cwd: string): void {
-  // An unreadable tsconfig.json is left for vue-tsc to report in its own words.
   const { config } = ts.readConfigFile(join(cwd, 'tsconfig.json'), ts.sys.readFile);
   if ((config as { vueCompilerOptions?: { checkUnknownProps?: unknown } } | undefined)?.vueCompilerOptions?.checkUnknownProps === false) {
     throw new Error(

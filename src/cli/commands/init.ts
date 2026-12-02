@@ -35,97 +35,20 @@ import { gitOutput } from '../lib/git-output.js';
 import { boardsmithInstallKind, boardsmithPackageRoot } from '../lib/boardsmith-version.js';
 
 export interface InitOptions {
-  /**
-   * Path to a source rulebook. When given, `init` archives it into the new project and writes
-   * `rulebook/INDEX.md`'s provenance header before returning.
-   *
-   * WHY THIS IS A FLAG ON `init` RATHER THAN A SEPARATE STEP
-   *
-   * Eleven mechanisms were tried to get an ingest session to archive the source. Ten lived in
-   * skill text at various points in the flow and none ever executed across ten measured live
-   * runs. The eleventh added it as item 4 of the Step 1 verification sequence, whose items 1-3
-   * (`init`, the compile gate, serve-check + kill) execute correctly in every run — and the
-   * session performed items 1-3 and skipped the newly added item 4, from a file it had just
-   * read. The model's prior for "the scaffold sequence is three steps" overrode the file.
-   *
-   * What no run ever skips is `boardsmith init <name>` itself, because it needs the command to
-   * create the directory. So the archive rides on the command already being invoked instead of
-   * asking the session to invoke another one.
-   */
+  // A flag on init, not a separate step: sessions always run init but skipped every separate archive step tried.
   rulebook?: string;
-  /** Edition string as stated in the rulebook, passed through to the provenance header. */
   edition?: string;
-  /**
-   * Further documents the rules incorporate (`--additional-source`, repeatable), archived beside
-   * the rulebook and recorded with their own hashes. Passed straight to `ingest-archive`; needs
-   * `rulebook`, since an additional source is additional to a primary one.
-   */
   additionalSource?: string[];
-  /**
-   * Explicit "there is no rulebook" acknowledgement. Required when `rulebook` is absent, so a
-   * missing archive is always a deliberate choice rather than an omission nobody noticed.
-   */
   withoutRulebook?: boolean;
-  /**
-   * Scaffold a PERSISTENT WORLD rather than a table game.
-   *
-   * A FLAG AND NOT A PROMPT, for the same reason `--rulebook` is one: almost
-   * nothing that runs `boardsmith init` is a person at a terminal. The bs-
-   * skills invoke it from a subagent, CI invokes it with no TTY, and a prompt
-   * in either place either hangs or needs a silent default -- which is a
-   * fallback, and a fallback here decides the shape of somebody's whole game.
-   * A flag is also the only form of the decision that survives: it is in the
-   * shell history and in the README the scaffold writes, where a prompt's
-   * answer is gone the moment the terminal scrolls.
-   *
-   * It is not the same kind of decision as `--rulebook`, which is REQUIRED
-   * because omitting it was silently wrong -- the archive was simply missing
-   * and nobody found out until a later verify pass. Omitting `--world` is
-   * loudly wrong instead: you get a card game, and you can see that you did.
-   * So it takes a default, and the default is the game most people are making.
-   *
-   * A world is what a game IS, so the flag writes the `world` block into
-   * `boardsmith.json` and is never needed again -- the block is the single
-   * declaration every later command reads.
-   */
+  // A flag, not a prompt: init mostly runs from subagents and CI with no TTY, where a prompt hangs or needs a silent default.
   world?: boolean;
-  /**
-   * Scaffold into the git repository `init` is run from instead of creating `<name>/`.
-   *
-   * A game often starts as a repository of design research, with history and a remote, before
-   * anyone runs BoardSmith (#304). Copying a scaffold in by hand drops what `init` does to
-   * `.git`, most importantly the ingest `pre-commit` hook. So this mode writes the same files,
-   * archive and hook a fresh `init` does, and never touches the designer's own work: it refuses
-   * to run anywhere but the top folder of a git repository, refuses to overwrite any file
-   * (naming every one), and leaves `git init` and the scaffold commit out, because the
-   * repository and its history already exist.
-   */
   intoExisting?: boolean;
-  /**
-   * Scaffold a table game with no UI yet: the same project without index.html, src/main.ts,
-   * src/ui/, the a11y example and the smoke spec, so the rules can be balanced with
-   * `boardsmith simulate` first. `boardsmith add-ui` writes the UI later; the dependencies are the
-   * table's, so that needs no `npm install`. A world has no simulator, so it refuses `world`.
-   */
   sim?: boolean;
 }
 
-/**
- * THE TWO KINDS OF PROJECT `boardsmith init` CAN CREATE.
- *
- * A table game and a persistent world differ in three places and nowhere else:
- * the manifest they declare, the sources they write, and the first command an
- * author is honestly sent to. Threading a `world` boolean through `initCommand`
- * put those three decisions in three different paragraphs of one function, so
- * "what is a world project" could only be answered by reading the whole thing —
- * and a fourth difference would have been a fourth place to remember.
- */
 interface ProjectScaffold {
-  /** The `boardsmith.json` this kind of project declares. */
   config(name: string): ProjectConfig;
-  /** The rules, tests and UI that make it that kind of project. */
   sources(config: ProjectConfig): GeneratedFile[];
-  /** What to run next, which is not the same command for both. `firstSteps` opens the list. */
   printNextSteps(firstSteps: string[]): void;
 }
 
@@ -140,8 +63,6 @@ const TABLE_SCAFFOLD: ProjectScaffold = {
     tags: ['card-game'],
   }),
 
-  // The rules the scaffold writes register these two actions (generateActionsTs), which the smoke
-  // spec lists. `boardsmith add-ui` reads them from the rules instead, which may have grown by then.
   sources: (config) => [...tableRulesFiles(config), ...tableUiFiles(config, ['draw', 'play'])],
 
   printNextSteps: (firstSteps) => {
@@ -165,7 +86,6 @@ ${styleText('cyan', 'Everything else runs through the same CLI:')}
   },
 };
 
-/** The table's rules, its tests and the simulator's sample files: everything but its UI. */
 function tableRulesFiles(config: ProjectConfig): GeneratedFile[] {
   const pascal = toPascalCase(config.name);
   return [
@@ -181,7 +101,6 @@ function tableRulesFiles(config: ProjectConfig): GeneratedFile[] {
   ];
 }
 
-/** A table with no UI yet (`--sim`): balanced with `boardsmith simulate` until `boardsmith add-ui`. */
 const SIM_SCAFFOLD: ProjectScaffold = {
   config: TABLE_SCAFFOLD.config,
   sources: tableRulesFiles,
@@ -210,15 +129,12 @@ const WORLD_SCAFFOLD: ProjectScaffold = {
     backend: 'world',
     displayName: toDisplayName(name),
     description: 'A persistent world: a place that keeps going while nobody is looking.',
-    // NO `playerCount`: a world has no table roster. Its seats are a lifetime
-    // count declared in the compiled rules (#171 / ShufflewickPub #354).
+    // No playerCount: a world has no table roster; its seats are a lifetime count in its compiled rules (#171).
     audience: 'casual',
     tags: ['persistent-world'],
   }),
 
   sources: (config) => {
-    // A world has no actions and no flow: its verbs are a command table and
-    // its clock is a schedule, so there is nothing for either file to hold.
     const pascal = toPascalCase(config.name);
     return [
       { path: join('src', 'rules', 'game.ts'), content: generateWorldGameTs(pascal) },
@@ -228,10 +144,6 @@ const WORLD_SCAFFOLD: ProjectScaffold = {
       { path: join('tests', 'world.test.ts'), content: generateWorldTestTs() },
       { path: join('tests', 'a11y.example.test.ts'), content: generateWorldA11yTestTs() },
       { path: SMOKE_SPEC_PATH, content: generateSmokeSpecTs(['tend']) },
-      // The world entry is the SAME pair `boardsmith build` and `boardsmith dev`
-      // write for a world project that has none (#170), from the same generator:
-      // one definition of what a world's entry is, so a scaffolded project and a
-      // rescued one are the same project.
       ...worldEntryFiles(String(config.displayName || config.name)),
       { path: join('src', 'ui', 'uis.ts'), content: generateWorldUisTs() },
       { path: join('src', 'ui', 'components', 'WorldBoard.vue'), content: generateWorldBoardVue() },
@@ -239,11 +151,6 @@ const WORLD_SCAFFOLD: ProjectScaffold = {
     ];
   },
 
-  // THE FIRST COMMAND IS THE ONE THAT OPENS THE WORLD. Until #167 it could not
-  // be: `boardsmith dev` served the table half and a world project has none, so
-  // an author was sent to `boardsmith test` instead. The status below lists
-  // both, and the README the scaffold wrote keeps listing them after this
-  // scrolls away.
   printNextSteps: (firstSteps) => {
     console.log(`
 ${styleText('cyan', 'Next steps:')}
@@ -260,26 +167,10 @@ ${worldScaffoldStatus()
   },
 };
 
-/**
- * Give a new project directory a git repo and an initial commit.
- *
- * The `/bs-build-chunk` skill's Git Protocol commits at every step
- * (chunk-<slug>/step-<name>) — without a repo here, the very first commit that
- * protocol calls for fails outright (Phase 149 dry-run Finding 1). Every
- * failure is non-fatal and reported: scaffolding must not fail because git
- * setup did (no git on PATH, or the project dir is nested in a repo the user
- * manages themselves).
- *
- * Init/staging is split from the commit so the skip message names the actual
- * failure point (WR-03). If `git init`/`git add` fail, the remedy is "run git
- * init manually". If only the commit fails (the common "no git identity
- * configured" case), the repo already exists and staging succeeded — telling
- * the user to run `git init` again would be misleading.
- */
 async function initVersionControl(projectPath: string): Promise<void> {
   try {
     await gitOutput(projectPath, ['init']);
-    // `main` whatever git's default is, which `agent-policy merge` lands on; `--initial-branch` needs git 2.28.
+    // Forces main whatever git's default is; --initial-branch would need git 2.28.
     await gitOutput(projectPath, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
     await gitOutput(projectPath, ['add', '-A']);
   } catch {
@@ -298,26 +189,14 @@ async function initVersionControl(projectPath: string): Promise<void> {
   }
 }
 
-/**
- * Install the ingest synthesis `pre-commit` hook, for a fresh project and an existing
- * repository alike, and say where it went or why it was not installed.
- *
- * It runs on every commit after this one, including the ones the bs- build protocol makes during
- * chunk work, and is what sweeps `## Open Rules Gaps` once transcription has produced slices.
- */
 async function installHookAndReport(projectPath: string): Promise<void> {
   const hook = await installIngestHook(projectPath);
   if (hook.result === 'installed') console.log(styleText('dim', `  (installed the ingest pre-commit hook at ${hook.path})`));
   else console.log(styleText('yellow', `  ${ingestHookAdvice(hook.hook)}`));
 }
 
-/**
- * `--into-existing` scaffolds into the repository it is run from, so that folder must BE the top
- * of a git repository: the hook is installed where git runs it from, and the hook reads
- * `design/rulebook/` relative to the folder git runs it from, which is the top folder.
- */
 function assertGitTopFolder(projectPath: string): void {
-  // A linked worktree's or submodule's .git is a file naming its git folder (#1321).
+  // A linked worktree's or submodule's .git is a file, not a folder (#1321).
   if (existsSync(join(projectPath, '.git'))) return;
   throw new Error(
     '--into-existing scaffolds into the git repository you run it from, and this folder is ' +
@@ -326,10 +205,6 @@ function assertGitTopFolder(projectPath: string): void {
   );
 }
 
-/**
- * Refuse, before anything is written, when any file the scaffold would write already exists.
- * Every conflict is named at once, so one pass of moving files is enough.
- */
 function refuseConflicts(projectPath: string, name: string, paths: string[]): void {
   const conflicts = paths.filter((path) => existsSync(path)).map((path) => relative(projectPath, path));
   if (conflicts.length === 0) return;
@@ -340,7 +215,6 @@ function refuseConflicts(projectPath: string, name: string, paths: string[]): vo
   );
 }
 
-/** The kind of project `--world` and `--sim` ask for, refusing the two together. */
 function chooseScaffold(options: InitOptions): ProjectScaffold {
   if (options.sim && options.world) {
     throw new Error(
@@ -353,11 +227,7 @@ function chooseScaffold(options: InitOptions): ProjectScaffold {
 }
 
 export async function initCommand(name: string, options: InitOptions = {}): Promise<void> {
-  // BEFORE ANYTHING IS CREATED, and before `name` is interpolated into the
-  // messages below. `<name>` is this project's directory AND its package name
-  // AND its identifier in boardsmith.json AND the prefix of every generated
-  // class, and `assertGameName` is the one place that decides what can be all
-  // four (#240).
+  // Before anything is created or interpolated: name is the directory, package, identifier and class prefix at once (#240).
   assertGameName(name);
 
   // The game links to the BoardSmith running init (#849), and npm clears its _npx cache (#1007).
@@ -369,20 +239,7 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
     );
   }
 
-  // REQUIRE an explicit rulebook decision. This is the twelfth mechanism tried for the ingest
-  // archive and the first that does not depend on the session reading anything.
-  //
-  // The eleventh added `--rulebook` to the `init` line in scaffold.md. A live session read that
-  // file (it needs `<name>` from it) and ran `npx boardsmith init seven` — the flag absent. The
-  // model reproduces these mechanics from its prior at every granularity: steps, subagent
-  // prompts, and command lines. Documentation cannot win that.
-  //
-  // What it does reliably is fix failing commands — the traces show it iterating on `tsc`
-  // errors until clean. So an omitted decision is now a hard failure with an actionable
-  // message, not a silently missing archive discovered at a later verify pass.
-  // Note: the flag is `--without-rulebook`, not `--no-rulebook`. Commander treats `--no-X` as a
-  // negation of `--X`, so `--no-rulebook` would set `rulebook: false` and collide with
-  // `--rulebook <path>` rather than producing its own field.
+  // --without-rulebook, not --no-rulebook: Commander reads --no-X as negating --rulebook instead of its own field.
   if (!options.rulebook && !options.withoutRulebook) {
     throw new Error(
       'init requires an explicit rulebook decision.\n' +
@@ -416,14 +273,10 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
     );
   }
 
-  // EVERYTHING THIS RUN WILL WRITE, decided before anything is. That is what lets
-  // `--into-existing` refuse a conflict with nothing changed, rather than discovering it
-  // halfway through someone's repository.
   const config = scaffold.config(name);
   const files = [
     ...generateScaffoldFiles(config, projectPath),
     ...scaffold.sources(config),
-    // The merge the bs skills land every piece of work with (#1675); an existing repository keeps its own.
     ...(options.intoExisting ? [] : [{ path: '.agent-policy.json', content: '{ "preset": "boardsmith-game" }\n' }]),
   ];
   const archive = options.rulebook
@@ -441,11 +294,7 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
 
   const spinner = ora(`Creating ${name}...`).start();
 
-  // Every path this run created, which is exactly what the cleanup below may remove (#242). A
-  // directory counts only when this run's `mkdir` created it, and a file only once it was checked
-  // absent: the directory a fresh init is refused on, and every file `--into-existing` found
-  // there, stay the user's. `mkdir` reports the topmost directory it created, the same
-  // distinction `packAll` draws (#239).
+  // Only paths this run created, so the cleanup below never removes the user's own directory or files (#242).
   const created: string[] = [];
   const makeDir = async (dir: string): Promise<void> => {
     const first = await mkdir(dir, { recursive: true });
@@ -458,8 +307,6 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
       await makeDir(join(projectPath, dir));
     }
 
-    // The manifest down, then the files that are the whole difference between the two kinds of
-    // project.
     for (const file of files) {
       const path = join(projectPath, file.path);
       await makeDir(dirname(path));
@@ -469,20 +316,10 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
 
     console.log(styleText('dim', `  boardsmith: ${boardsmithDependencySpec(projectPath)}`));
 
-    // An existing repository already has its history, so it gets no `git init` and no scaffold
-    // commit: the designer reviews the scaffold beside their own work and commits it.
     if (!options.intoExisting) await initVersionControl(projectPath);
 
     if (archive) {
-      // Archive inside init so it cannot be a step the session skips. A failure here is loud:
-      // a scaffolded project whose provenance header describes an archive that does not exist
-      // is worse than a failed init, because the gap only surfaces at a later verify pass.
-      //
-      // The spinner stops first because the archive prints a report of its own,
-      // and it is not succeeded until AFTER the archive: the success line used
-      // to be printed here and was immediately followed by `Failed to create
-      // project` on an unreadable rulebook (#242). A command that says both is
-      // worse than one that says neither.
+      // The spinner stops for the archive's own report and succeeds only after it, so a failed archive never prints success first (#242).
       spinner.stop();
       await makeDir(dirname(archive.archivePaths[0]));
       created.push(...archive.archivePaths, archive.indexPath);
@@ -504,20 +341,10 @@ export async function initCommand(name: string, options: InitOptions = {}): Prom
     }
     scaffold.printNextSteps(options.intoExisting ? ['npm install'] : [`cd ${name}`, 'npm install']);
   } catch (error) {
-    // THROWN, NOT PRINTED (#240). `console.error(error)` here printed the whole
-    // Error object -- stack frames, `src/cli/commands/init.ts:290:5`, the
-    // absolute path of the CLI's own installation -- which CLAUDE.md forbids
-    // outright, and then exited before `cli.ts`'s top-level handler could
-    // render it as the one clean line every other command's failures get.
+    // Rethrown, not printed: printing the Error leaks stack frames and install paths; cli.ts renders it as one clean line (#240).
     spinner.fail(styleText('red', 'Failed to create project'));
 
-    // A half-scaffolded project is worse than no project (#242). The archive is
-    // the last step, so an unreadable `--rulebook` left a complete tree whose
-    // `rulebook/INDEX.md` provenance describes an archive that does not exist,
-    // and that gap only surfaces at a later verify pass. It is also exactly the
-    // shape the `existsSync` refusal above rejects, so the retry the user
-    // reaches for failed on a second, different error. Only what this run
-    // created is removed.
+    // A half-scaffolded tree also trips the existence check on retry, so everything this run created is removed (#242).
     for (const path of created.reverse()) rmSync(path, { recursive: true, force: true });
 
     throw new Error(
@@ -785,7 +612,6 @@ describe('${pascal}Game', () => {
 `;
 }
 
-/** The card data: each rank and the points it scores, read by game.ts with parseCsv. */
 export function generateCardsCsv(): string {
   return ['rank,points', 'A,1', ...['2', '3', '4', '5', '6', '7', '8', '9', '10'].map((n) => `${n},${n}`), 'J,10', 'Q,10', 'K,10', ''].join('\n');
 }

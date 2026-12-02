@@ -53,9 +53,9 @@ It answers a different, per-chunk question — whether any chunk in the project 
 succeeds; only a later, separate `chunk-check` invocation changes it. Checking it here produces a
 false STOP on every successful Case-2 adoption, since ordinary `/bs-verify-game` usage never runs
 `chunk-check`. `173-PROOF.md`'s wave-1 "Hedge Refutation" section documents this distinction in
-full; `computeVerificationScope()`'s own doc comment in `chunk-provenance.ts` is the code-level
-source of truth this file mirrors — `Source hash:` presence-and-match is exactly the disk-state
-test that function performs.
+full; `computeVerificationScope()` in `chunk-provenance.ts` is the code-level source of truth
+this file mirrors, and `Source hash:` presence-and-match is exactly the disk-state test it
+performs.
 
 ## Case 3 — Multiple candidates at root: STOP AND ASK, never guess
 

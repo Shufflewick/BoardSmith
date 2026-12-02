@@ -1,11 +1,5 @@
-/**
- * What makes a CHUNK.md ambiguous to an edit that changes the first match of a heading or a
- * checklist line (#1784): a section written twice, or a heading or checklist line inside an HTML
- * comment, where every reader skips it. Either way the edit can land on a copy no reader sees.
- */
 import { lineOf, markdownCitable, markdownComments } from '../lib/ledger-entries.js';
 
-/** The level-2 headings of a CHUNK.md, in order: CHUNK.template.md ships exactly these. */
 export const CHUNK_HEADINGS = [
   '## ui:',
   '## Ceremony',
@@ -29,7 +23,6 @@ export const CHUNK_HEADINGS = [
 
 const HEADING_OR_CHECKBOX = /^[ \t]*(?:<!--)?[ \t]*(?:#{2,6}[ \t]|[-*+][ \t]+\[[ xX]\])/;
 
-/** One sentence per problem, each naming the line it is on. Empty when the file is unambiguous. */
 export function chunkStructureProblems(chunkText: string): string[] {
   const problems: string[] = [];
 

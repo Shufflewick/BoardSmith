@@ -1,19 +1,6 @@
 import { onUnmounted, watch, type Ref } from 'vue';
 
-/**
- * SEND THE GAME FRAME ITS SAFE AREAS, AS A PRODUCTION HOST DOES (#1611).
- *
- * A frame cannot read its own: inside an iframe `env(safe-area-inset-*)` is 0
- * in Chrome and the parent's values in Safari. This page reads its own from a
- * probe padded by them, takes how far each reaches over the frame, and posts
- * `safe_area` when the frame says it is listening and again whenever the
- * frame's box changes them: a rotation, or the page's chrome moving the frame.
- * The message is `src/ui/safe-area.ts`'s.
- *
- * @param frame the game frame
- * @param post  sends a message to the frame, stamped by the caller's protocol
- * @returns what to call when the frame says it is ready; it always sends
- */
+// A frame cannot read its own safe areas: env(safe-area-inset-*) in an iframe is 0 in Chrome and the parent's in Safari.
 export function useFrameSafeArea(
   frame: Ref<HTMLIFrameElement | null>,
   post: (message: Record<string, unknown>) => void,

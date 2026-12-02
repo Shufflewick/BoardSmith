@@ -49,34 +49,19 @@ interface DevOptions {
   port: string;
   host?: string;
   lan?: boolean;
-  /** Unset when `--players` is not passed (D14: defaults to the game's minPlayers, resolved once it's known). */
   players?: string;
   bot?: string[];
   botLevel?: string;
   lockTeaching?: boolean;
-  /** #481: `--debug` keeps debugging on however many people are seated. */
   debug?: boolean;
-  /** Commander's negatable `--no-open` sets this to `false`; unset/true auto-opens. */
   open?: boolean;
-  /** Commander's negatable `--no-watch` sets this to `false`; unset/true watches the project's files. */
   watch?: boolean;
-  /** D13/DEVHOST-01: repeatable `--game-option key=value`. */
   gameOption?: string[];
-  /** D13/DEVHOST-01: `--preset name` applies a declared preset's whole bundle. */
   preset?: string;
-  /** FEAT-01/168-02: path to a recorded GameStateSnapshot JSON file to seed the initial state from. */
   seed?: string;
-  /** #166: delete this project's local persistent world before starting. */
   reset?: boolean;
 }
 
-/**
- * Refuse `--reset` on a project that has no world to reset.
- *
- * A flag that silently did nothing on three quarters of projects is a flag an
- * author uses in the wrong place and believes worked. `backend` is the whole
- * declaration, so anything but `"world"` is a complete answer.
- */
 export function assertWorldProjectForReset(worldMode: boolean): void {
   if (worldMode) return;
   throw new Error(
@@ -85,15 +70,6 @@ export function assertWorldProjectForReset(worldMode: boolean): void {
   );
 }
 
-/**
- * Fail-fast `--seed <file>` parser (FEAT-01/168-02). Reads and parses a
- * recorded `GameStateSnapshot` JSON file so `--seed` can thread it into the
- * host's `start` op instead of a fresh start. Fails LOUD — naming the exact
- * path and reason — on a missing file or invalid JSON; there is deliberately
- * NO silent fallback to a fresh start (CLAUDE.md hard rule: no fallbacks that
- * mask real problems). Pure (no process.exit) so it is directly unit-testable,
- * mirroring `parseBotSeats`.
- */
 export function parseSeedFile(path: string): GameStateSnapshot {
   const refuse = (problem: string): Error => new Error(`--seed takes a recorded game state JSON file, got "${path}", which ${problem}.`);
   if (!existsSync(path)) throw refuse('does not exist');
@@ -110,11 +86,6 @@ export function parseSeedFile(path: string): GameStateSnapshot {
   }
 }
 
-/**
- * Fail-fast `--bot-level` validator. The level names a difficulty preset or an
- * explicit iteration count; anything else is a typo, and a session that quietly
- * downgrades to medium hides it for every move of every game.
- */
 export function validateBotLevel(level: string): void {
   try {
     parseBotLevel(level);
@@ -124,20 +95,11 @@ export function validateBotLevel(level: string): void {
   }
 }
 
-/**
- * Fail-fast `--bot` seat parser (CLIX-06). Player positions are 1-indexed and
- * comma-separated per flag occurrence (`--bot 1,2` or repeated `--bot 1 --bot 2`).
- * An entry that is not a positive whole number throws instead of being dropped.
- */
 export function parseBotSeats(raw: string[] | undefined): number[] {
   if (!raw) return [];
   return raw.flatMap((group) => group.split(',').map((part) => parsePositiveWholeNumber('--bot', part.trim())));
 }
 
-/**
- * CLIX-06 / F34: `--players` outside the game's [minPlayers, maxPlayers]
- * range now ERRORS (naming the bound) instead of silently clamping.
- */
 export function resolveEffectivePlayerCount(playerCount: number, minPlayers: number, maxPlayers: number): number {
   if (playerCount < minPlayers || playerCount > maxPlayers) {
     throw new Error(`--players takes a whole number from ${minPlayers} to ${maxPlayers} for this game, got "${playerCount}".`);
@@ -145,24 +107,11 @@ export function resolveEffectivePlayerCount(playerCount: number, minPlayers: num
   return playerCount;
 }
 
-/**
- * D14/DEVHOST-02: `--players` defaults to the game's `minPlayers` (not a
- * hardcoded '2') so a bare `boardsmith dev` on a solo game (minPlayers=1,
- * maxPlayers=1) starts instead of erroring (default 2 > max 1). An EXPLICIT
- * `--players` is unaffected: it still runs through `parsePositiveWholeNumber` +
- * `resolveEffectivePlayerCount`, which still throws on an out-of-range value
- * naming the bound — this only changes what happens when the flag is unset.
- */
 export function resolvePlayerCount(rawPlayers: string | undefined, minPlayers: number, maxPlayers: number): number {
   if (rawPlayers === undefined) return minPlayers;
   return resolveEffectivePlayerCount(parsePositiveWholeNumber('--players', rawPlayers), minPlayers, maxPlayers);
 }
 
-/**
- * CLIX-06 / F34 (Pitfall 3): `--bot` seats must be validated against the
- * EFFECTIVE (post-resolution) player count, not the raw pre-clamp CLI value —
- * call this only after `resolveEffectivePlayerCount` has run.
- */
 export function validateBotSeats(botPlayers: number[], effectivePlayerCount: number): void {
   const invalidBotPlayers = botPlayers.filter(p => p < 1 || p > effectivePlayerCount);
   if (invalidBotPlayers.length > 0) {
@@ -170,34 +119,11 @@ export function validateBotSeats(botPlayers: number[], effectivePlayerCount: num
   }
 }
 
-/**
- * 138: whether `devCommand` should auto-launch a real browser tab at the dev
- * host URL. Defaults to true (the normal interactive workflow) but `--no-open`
- * (commander's negatable-option convention sets `options.open = false`) opts
- * out — required for scripted/headless drivers of `boardsmith dev` (e.g.
- * Playwright smokes), where the auto-opened REAL system browser would
- * otherwise connect over WS as an uncontrolled extra player and win the
- * "first arrival auto-seats seat 1" race in MultiplayerHost.hello() before the
- * scripted client ever connects — starving the scripted client of its own
- * seat's turn (or, in a simultaneousActionStep, letting the bot auto-play the
- * seat the scripted client meant to occupy during the brief bot-seat window
- * before it joins).
- */
+// Scripted drivers need --no-open: an auto-opened browser would join first and take seat 1 before the scripted client connects.
 export function shouldOpenBrowser(options: { open?: boolean }): boolean {
   return options.open !== false;
 }
 
-/**
- * CLIX-04 / F32: `boardsmith dev` defaults to 127.0.0.1 (local-only).
- * `--lan` is shorthand for `--host 0.0.0.0`. This REVERSES the previous
- * LAN-by-default (0.0.0.0) — 135-RESEARCH.md's State-of-the-Art table
- * incorrectly stated the default stayed 0.0.0.0; the F32 verdict in
- * 135-FINDINGS-VERIFICATION.md corrects that and governs here.
- *
- * WR-04: combining `--lan` with an explicit `--host` ERRORS instead of
- * silently dropping one — silently ignoring a security-relevant flag is the
- * same class of defect this phase removed from `--bot`/`--players`.
- */
 export function resolveHost(options: { host?: string; lan?: boolean }): { host: string; isNonLocal: boolean } {
   if (options.lan && options.host !== undefined) {
     throw new Error(
@@ -209,23 +135,12 @@ export function resolveHost(options: { host?: string; lan?: boolean }): { host: 
   return { host, isNonLocal };
 }
 
-/**
- * Host-aware multiplayer banner line. Under the local-only default
- * (127.0.0.1) no other computer can connect — telling the user to "open the
- * page on another computer" would send them down a path that fails silently.
- * Point them at --lan instead; only a non-local bind gets the join message.
- */
 export function multiplayerBannerLine(isNonLocal: boolean): string {
   return isNonLocal
     ? 'Multiplayer: each browser is a player; open the page on another computer to join.'
     : 'Multiplayer: each browser tab is a player. To let other computers join, restart with --lan.';
 }
 
-/**
- * CLIX-02 / F22: loud (non-exiting) startup warning for unknown top-level
- * `boardsmith.json` keys. `dev` WARNS (does not exit) — `boardsmith validate`
- * and `boardsmith build` refuse them, in the same words.
- */
 export function formatUnknownKeyWarnings(config: Record<string, unknown>): string[] {
   return unknownKeyMessages(config).map((message) => `Warning: ${message}`);
 }
@@ -233,45 +148,20 @@ export function formatUnknownKeyWarnings(config: Record<string, unknown>): strin
 interface BoardSmithConfig {
   name: string;
   displayName?: string;
-  // CLIX-01: no minPlayers/maxPlayers/playerCount fields — gameDefinition
-  // (compiled rules) is the sole source of truth for player count.
   rulesPackage?: string;
   paths?: {
     rules?: string;
     ui?: string;
   };
-  /** The one declaration of the game's options (#701), attached to the loaded gameDefinition. */
   gameOptions?: unknown;
-  /** Per-player options (array format for JSON config) */
   playerOptions?: ConfigOptionDefinition[];
-  /** The seats' colours, as `{ id, hex, label }` entries; `paletteChoices` checks the shape. */
   colorPalette?: unknown;
-  /**
-   * WHICH BACKEND RUNS THIS GAME (#171). `"world"` is what makes this project a
-   * persistent world; anything else is a table. What this CLI does with it --
-   * and, just as importantly, what it does not -- lives in
-   * `../lib/world-project.ts`.
-   */
   backend?: string;
-  /**
-   * What the host submits for every seat still due when a timed step's window
-   * elapses (#302). `boardsmith validate` checks its shape and refuses a timed
-   * game without one; the dev host closes timed steps with it, as the platform
-   * does.
-   */
   idleAction?: { name: string; args?: Record<string, unknown> };
-  /** How long the dev host gives a timed step (#1830); `timePerTurnProblem` checks it at startup. */
   defaultTimePerTurn?: TimePerTurn;
-  /** The most watch time the dev host adds to a timed step (#1831); `maxWatchSecondsProblem` checks it at startup. */
   maxWatchSeconds?: number;
 }
 
-/**
- * D13/DEVHOST-01: parse repeatable `--game-option key=value` flags into a flat
- * record, splitting each entry on the FIRST "=" (a value may itself contain
- * "="). Fail-loud (T-161-03) on an entry missing "=" instead of silently
- * dropping it — matches the `parseBotSeats` idiom.
- */
 export function parseGameOptionFlags(raw: string[] | undefined): Record<string, string> {
   if (!raw) return {};
   const result: Record<string, string> = {};
@@ -285,10 +175,6 @@ export function parseGameOptionFlags(raw: string[] | undefined): Record<string, 
   return result;
 }
 
-/**
- * D13/DEVHOST-01: look up a preset by name (`--preset name`). Throws an Error
- * naming the unknown preset and the declared names.
- */
 export function resolvePreset(presets: readonly GamePreset[] | undefined, name: string): GamePreset {
   const preset = (presets ?? []).find((p) => p.name === name);
   if (!preset) {
@@ -298,11 +184,6 @@ export function resolvePreset(presets: readonly GamePreset[] | undefined, name: 
   return preset;
 }
 
-/**
- * The seats `--preset` sets up, with `--bot` and `--bot-level` over them, as a
- * flag beats a preset (#1544). Throws when `--players` asks for another number
- * of seats, since the preset's seats could not all be set up.
- */
 export function seatsUnderFlags(
   preset: string,
   seats: SeatSetup[],
@@ -321,17 +202,13 @@ export function seatsUnderFlags(
   }));
 }
 
-/** Flatten object-keyed option definitions to the dev host's id-carrying list. */
 function optionRecordToList(record: Record<string, unknown> | undefined): DevOptionDef[] {
   if (!record) return [];
   return Object.entries(record).map(([id, def]) => ({ id, ...(def as object) } as DevOptionDef));
 }
 
-// Where this file sits, so `resolveDevHostDir` can find the dev-host source
-// whether the CLI runs from source (tsx) or from the bundled `dist/cli.js`.
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-// Ports blocked by browsers for security (Chrome's restricted port list)
 const UNSAFE_PORTS = new Set([
   1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79,
   87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137,
@@ -341,35 +218,11 @@ const UNSAFE_PORTS = new Set([
   10080,
 ]);
 
-/**
- * The URL the host iframe loads to render the game UI (GameShell).
- *
- * ONE path segment, deliberately. A game references its art the way the built
- * dist resolves it — relatively, `cards/x.png` — and a relative reference is
- * resolved against the DIRECTORY of the document that makes it. At
- * `/__boardsmith/play` that directory is `/__boardsmith/`, so every asset
- * resolved to `/__boardsmith/cards/x.png` and missed (issue 134). At a
- * top-level path the directory is `/`, which is where Vite serves `public/`
- * and where the platform serves the bundle's assets from.
- */
+// One path segment: the game's art resolves relative to this document's directory, so a nested path 404s every asset (issue 134).
 export const GAME_IFRAME_PATH = '/__boardsmith-play';
 
-/**
- * The dev-host Vite plugin: it serves the HOST page in the main window, serves
- * the game UI document at the board iframe route, and exposes the dev config
- * as a virtual module. This is what makes
- * `boardsmith dev` drive the game through the production iframe/postMessage path.
- *
- * It routes both HTML documents itself and sets `appType: 'custom'`, so Vite
- * installs no SPA fallback. That fallback answered EVERY unmatched request —
- * a missing card image included — with index.html at HTTP 200 `text/html`, so
- * a game whose art did not resolve fell back to placeholders with no error
- * anywhere (issue 134). Anything that is not one of these two documents and
- * not a real file must 404.
- */
 export function boardsmithDevHostPlugin(args: {
   devHostDir: string;
-  /** Vite root — the game project directory whose `index.html` is the board document. */
   uiPath: string;
   devConfig: DevHostConfig;
 }): VitePlugin {
@@ -384,8 +237,7 @@ export function boardsmithDevHostPlugin(args: {
     name: 'boardsmith-dev-host',
     enforce: 'pre',
     config() {
-      // See this plugin's doc comment: no SPA fallback, so a missing asset is
-      // a 404 rather than a 200 of HTML that silently becomes a placeholder.
+      // No SPA fallback, so a missing asset is a 404 rather than a 200 of HTML that silently becomes a placeholder (issue 134).
       return { appType: 'custom' as const };
     },
     resolveId(source) {
@@ -399,14 +251,10 @@ export function boardsmithDevHostPlugin(args: {
       return null;
     },
     configureServer(server) {
-      // The dev host serves exactly two HTML documents: the Dev chrome in the
-      // main window, and the game UI in the board iframe (GAME_IFRAME_PATH).
       answerAlive(server);
       serveDevDocuments(server, (url) => {
         const isHostPage = url === '/' || url === '/index.html';
         if (!isHostPage && url !== GAME_IFRAME_PATH) return null;
-        // Only the host page carries the placeholder; the game's own
-        // index.html is served as the author wrote it.
         return isHostPage
           ? readFileSync(hostHtmlPath, 'utf-8').replace(
               '__HOST_MAIN_SRC__',
@@ -427,7 +275,6 @@ export function boardsmithDevHostPlugin(args: {
   };
 }
 
-/** Build the dev-host config the browser consumes from the resolved game definition. */
 function buildDevConfig(args: {
   gameDefinition: TableDefinition;
   gameOptions: Record<string, GameOptionDefinition> | undefined;
@@ -451,8 +298,6 @@ function buildDevConfig(args: {
     botLevel: args.botLevel,
     gameOptions: optionRecordToList(args.gameOptions),
     playerOptions: optionRecordToList(gd.playerOptions),
-    // D13/DEVHOST-01: gameDefinition.presets, surfaced for the first time so a
-    // browser selector (Plan 03) can render them and apply one via `configure`.
     presets: gd.presets ?? [],
     colorPalette: args.colorPalette,
     gameUrl: GAME_IFRAME_PATH,
@@ -460,15 +305,6 @@ function buildDevConfig(args: {
   };
 }
 
-/**
- * The cross-session store for this run, or `null` for a game that declares no
- * persistence (#41 item 2).
- *
- * A game that does not opt in is affected in no way: nothing is read, nothing
- * is injected into the start op, nothing is committed, and no file is written.
- * That is the platform's own opt-in rule, kept here so a local run and a
- * published one differ in nothing.
- */
 async function openDevStore(
   gameDefinition: Pick<GameDefinition, 'persistence'>,
   storeFile: string,
@@ -480,41 +316,22 @@ async function openDevStore(
 }
 
 export async function devCommand(options: DevOptions): Promise<void> {
-  // ONE ORDERLY STOP, FROM THE FIRST LINE (#366, #386): everything this run
-  // acquires is held here as it is acquired, so a Ctrl+C while the rules are
-  // still bundling or Vite is still starting releases exactly what exists by
-  // then, and one after "Ready!" releases all of it.
   const holdings = hostHoldings();
   onShutdown(holdings, { say: (line) => console.log(styleText('dim', line)) });
   try {
     await startDev(options, holdings);
   } catch (error) {
-    // A START THAT FAILS RELEASES WHAT IT HELD, TOO (#543): the build directory
-    // this run made, and anything opened after it. Without this every failed
-    // start left one more `dev-tmp-*` directory behind.
     await holdings.run().catch((stopError: Error) => console.error(styleText('red', stopError.message)));
-    // `cli.ts` prints the refusal as one line and exits non-zero.
     throw error;
   }
 }
 
-// a 460-line entrypoint over every threshold before #41 added the dev store;
-// the wiring it gained lives in `openDevStore` rather than inline. Splitting
-// the command itself is its own change.
 // fallow-ignore-next-line complexity
 async function startDev(options: DevOptions, holdings: HostHoldings): Promise<void> {
-
-  // Fail-fast on non-numeric --port/--players/--bot (CLIX-06): actionable errors before any server work.
   const port = parsePositiveWholeNumber('--port', options.port);
   if (port > 65535) throw new Error(`--port takes a port number from 1 to 65535, got "${options.port}".`);
   const botPlayers = parseBotSeats(options.bot);
-  // NOTE: --players is resolved AFTER gameDefinition loads (D14) — its default
-  // is the game's minPlayers, not a literal, so it cannot be parsed this early.
 
-  // CLIX-04: default 127.0.0.1 (local-only); --lan / --host 0.0.0.0 opts into
-  // LAN exposure. This REVERSES the previous LAN-by-default (0.0.0.0) per the
-  // F32 verdict in 135-FINDINGS-VERIFICATION.md. Combining --lan with an
-  // explicit --host errors (WR-04).
   const { host, isNonLocal } = resolveHost({ host: options.host, lan: options.lan });
   const openBrowser = shouldOpenBrowser(options);
   const cwd = process.cwd();
@@ -526,42 +343,22 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     );
   }
 
-  // A TAKEN PORT IS REFUSED BEFORE ANYTHING IS OPENED (#345): before `--reset`
-  // deletes a world, before the rules are bundled, and before either road opens
-  // a store another run of this project may be holding.
+  // A taken port is refused before anything opens: before --reset deletes a world or a store is opened (#345).
   await requireFreePort(port, host);
 
   const botLevel = options.botLevel ?? DEV_BOT_LEVEL;
   validateBotLevel(botLevel);
-  // Single source of truth for the teaching lockout — passed into both the server
-  // (MultiplayerHost → createDevSession adapters) and the client (buildDevConfig →
-  // DevHost.vue init postMessage → GameShell).
   const teachingDisabled = options.lockTeaching === true;
 
-  // FEAT-01/168-02: --seed reads + parses the file up front (fail loud before
-  // any server work, mirroring the other flag validators above) and threads
-  // the resulting GameStateSnapshot into MultiplayerHost below.
   const seedSnapshot = options.seed !== undefined
     ? parseSeedFile(resolveUserPath(process.cwd(), options.seed as string))
     : undefined;
-
-  // #41 item 3. Parsed with the other flag validators so a typo fails before
-  // any server work, and NOT defaulted from the game's own declarations: an
-  // ordinary sitting is what `boardsmith dev` has always been, and a world game
-  // must still be openable as one.
-
-  // NOTE: --bot seat validation is intentionally NOT done here (Pitfall 3 /
-  // F34) — it must run against the EFFECTIVE post-resolution player count,
-  // which is only known once gameDefinition's minPlayers/maxPlayers are
-  // loaded below. See the `validateBotSeats` call after `resolveEffectivePlayerCount`.
 
   const configPath = requireGameProject(cwd);
   const config: BoardSmithConfig = JSON.parse(readFileSync(configPath, 'utf-8'));
   requireTableUi(cwd, config);
   console.log(styleText('cyan', `\nStarting development server for ${config.displayName || config.name}...`));
 
-  // CLIX-02: loud (non-exiting) warning on unknown top-level boardsmith.json
-  // keys — dev warns, `boardsmith validate` is the hard gate.
   for (const warning of formatUnknownKeyWarnings(config as unknown as Record<string, unknown>)) {
     console.warn(styleText('yellow', `  ${warning}`));
   }
@@ -570,28 +367,13 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   const maxWatch = maxWatchSecondsProblem(config.maxWatchSeconds);
   if (maxWatch !== undefined) throw new Error(maxWatch);
 
-  // #158: the manifest's `world` block is the whole declaration -- no flag.
   const worldMode = resolveWorldMode(config);
 
-  // #166: the local world store is deleted ONLY here, by somebody asking. A
-  // persistent world that erased itself on shutdown would be a session, and
-  // closing the laptop is the one thing an author has to be able to do.
-  //
-  // BEFORE the game is loaded and bundled, because deleting a world must not
-  // depend on the project building: the state an author most wants to throw
-  // away is the one their half-written rules left behind.
-  //
-  // The store is not CONSTRUCTED yet -- #167 is what makes `boardsmith dev` run
-  // a world's genesis, commands, schedule and views -- but the deletion is
-  // whole and belongs with the store rather than with the host that will use
-  // it, so it lands here in one piece.
   if (options.reset === true) {
     assertWorldProjectForReset(worldMode);
     console.log(styleText('dim', `  ${worldResetNotice(resetWorldStore(cwd), worldStoreDir(cwd))}`));
   }
 
-  // CLIX-04 (T-135-12): loud, unmissable banner whenever the effective bind
-  // host is non-localhost — exposure to the LAN must never be silent.
   if (isNonLocal) {
     console.log(styleText('yellow', `  ⚠ Serving to your whole network (binding ${host}) — anyone on your LAN can join and browse project source.`));
     console.log(styleText('yellow', `    Pass --host 127.0.0.1 for local-only.`));
@@ -609,42 +391,23 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
 
   requireRulesIndex(rulesPath);
 
-  // The Node-side rules bundle is built into this run's own directory, and the stop
-  // removes that directory alone: the rest of `.boardsmith/` holds scratch and
-  // chunk worktrees that dev did not make (#391).
+  // The stop removes only this run's directory; the rest of .boardsmith/ holds scratch and worktrees dev did not make (#391).
   const tempDir = makeCommandBuildDir(cwd, 'dev');
   holdings.hold([{ name: `the build directory (${tempDir})`, close: () => rmSync(tempDir, { recursive: true, force: true }) }]);
 
   console.log(styleText('dim', `  Loading game rules from ${rulesPath}...`));
 
-  // THROWN, NOT PRINTED (#240). Handing the error object to `console.error`
-  // printed Node's own formatting of it -- every stack frame, and the absolute
-  // path of both this CLI and the game being loaded -- and exited before
-  // `cli.ts`'s handler could render it as one clean line. The one stack it
-  // carries is one the rules threw (#885), which names the author's own line.
+  // Thrown, not printed, so cli.ts renders one line with no stack or absolute paths (#240); only a stack the rules threw is kept (#885).
   const rulesFailed = (error: unknown): Error =>
     new Error(
       `Failed to load this game's rules: ${error instanceof Error ? error.message : String(error)}` +
         (error instanceof RulesError ? `\n${error.stack}` : ''),
     );
 
-  // A WORLD IS A DIFFERENT RUN, AND THIS IS WHERE THE ROADS PART (#167).
-  //
-  // AS EARLY AS THE RULES ALLOW. Everything below this branch is the TABLE dev
-  // host: a seat range, game options, presets, bots, a lobby and a snapshot
-  // session. A world has none of them -- it is already running before anybody
-  // opens a browser -- so it gets its own server rather than a mode of this
-  // one, and running a table's setup for it first is not merely wasted work: a
-  // world declares no minPlayers/maxPlayers as of #171, so `--players`
-  // resolution below has no range to resolve against. `dev-world.ts` says why
-  // at length.
-  //
-  // It loads its OWN runtime, before the table's: the world host is bundled
-  // with the rules so the two share one engine (#283).
+  // Worlds part here, before any table setup: a world declares no seat range for --players to resolve against (#171).
   if (worldMode) {
     let runtime: WorldRuntime;
     try {
-      // The world's run stops the worker it runs in; this stops it if the run never opens.
       runtime = await holdings.acquire(
         () => loadWorldRuntime(rulesPath, tempDir),
         (loaded) => [{ name: 'the rules worker', close: () => loaded.worker.close() }],
@@ -664,14 +427,11 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       holdings,
       openBrowser,
       watch: options.watch !== false,
-      // HOW THE WORLD HOST GETS THE RULES AGAIN (#201). `loadWorldRuntime`
-      // bundles the author's edited source into a new worker (#885).
       reloadRules: () => loadWorldRuntime(rulesPath, tempDir),
     });
     return;
   }
 
-  // Load the game runtime (Node side): gameDefinition + the rules that run it, one engine.
   let runtime: TableRuntime;
   let gameDefinition: TableDefinition;
   let minPlayers: number;
@@ -689,16 +449,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   }
 
   try {
-    // CLIX-01: gameDefinition (code) is the SOLE source of truth for player
-    // count — the boardsmith.json config.playerCount/minPlayers fallbacks are
-    // removed (they are provably dead: the scaffold always writes
-    // gameDefinition.minPlayers/maxPlayers, per the F9 verdict).
-    //
-    // A TABLE'S RANGE, and only a table's. `minPlayers`/`maxPlayers` are
-    // optional as of #171 because a world has no roster, so a table project
-    // that omits them is refused BY NAME here rather than compared against
-    // `undefined` — every bound check below reads false against it, which would
-    // let `--players 99` through and fail somewhere deep in game code.
+    // Optional since worlds have no roster (#171); undefined would pass every bound check below and let --players 99 through.
     if (gameDefinition.minPlayers === undefined || gameDefinition.maxPlayers === undefined) {
       throw new Error(
         `Game "${gameDefinition.gameType}" declares "backend": "table" and no minPlayers/` +
@@ -709,17 +460,12 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     minPlayers = gameDefinition.minPlayers;
     maxPlayers = gameDefinition.maxPlayers;
 
-    // boardsmith.json's gameOptions, the one declaration (#701), which the
-    // rules bundle carries on the definition.
     gameOptions = gameDefinition.declaredGameOptions;
     const presets: readonly GamePreset[] = gameDefinition.presets ?? [];
-    // A preset is a shortcut a player picks, so one naming a designer-only or
-    // undeclared option is refused here, at load, rather than when picked.
     assertPresetsSelectable(gameOptions, presets);
 
     const playerOptions = resolveDevPlayerOptions(gameDefinition, config);
     colorPalette = playerOptions.color.choices;
-    // Its seats too, so a preset the platform's lobby would refuse is refused here, at load (#1544).
     for (const preset of presets) presetSeatSetup(preset, playerOptions, colorPalette.map((c) => c.value));
 
     gameDefinition = {
@@ -737,9 +483,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     );
   }
 
-  // D13/DEVHOST-01: --game-option/--preset resolve into the SELECTED gameOptions
-  // (flag beats preset beats default). A preset that sets up seats gives the
-  // player count, and --players may only repeat it (#1544).
   const gameOptionFlags = parseGameOptionFlags(options.gameOption);
   const preset =
     options.preset !== undefined
@@ -752,11 +495,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   });
   const rawPlayers = options.players ?? (presetSeats ? String(presetSeats.length) : undefined);
 
-  // CLIX-06 / F34 (Pitfall 3): out-of-range --players now ERRORS (naming the
-  // bound) instead of silently clamping, and --bot seats are validated against
-  // this EFFECTIVE count, not the raw pre-clamp CLI value — both checks must
-  // run here, after minPlayers/maxPlayers are known. D14: an UNSET --players
-  // defaults to minPlayers instead of a hardcoded '2'.
   const effectivePlayerCount = resolvePlayerCount(rawPlayers, minPlayers, maxPlayers);
   validateBotSeats(botPlayers, effectivePlayerCount);
   const seatSetup =
@@ -784,7 +522,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   const devHostDir = resolveDevHostDir(__dirname, 'host-main.ts');
   const boardsmithRoot = resolve(devHostDir, '..', '..', '..');
 
-  // Clear Vite cache to prevent stale file references when switching games
   const viteCacheDir = join(uiPath, 'node_modules', '.vite');
   if (existsSync(viteCacheDir)) {
     console.log(styleText('dim', '  Clearing Vite cache...'));
@@ -799,17 +536,10 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     boardsmithDevHostPlugin({ devHostDir, uiPath, devConfig }),
   ];
 
-  // Always exclude all boardsmith subpaths - Vite requires exact matches for deep imports
+  // Every subpath is listed because Vite matches optimizeDeps.exclude exactly, not by prefix.
   const optimizeDepsExclude = ['boardsmith', 'boardsmith/ui', 'boardsmith/client', 'boardsmith/session'];
 
   try {
-    // ── Always-on multiplayer host ────────────────────────────────────────
-    // The engine is inherently multiplayer, so dev is too: the CLI process owns
-    // the authoritative SnapshotSessionHost (the local stand-in for the
-    // ShufflewickPub game DO) and every browser is a WebSocket client. A solo
-    // dev is just one client; others on the LAN join the same game.
-    // D13/DEVHOST-01: --game-option flags over the resolved --preset bundle
-    // over the declared defaults, which the selection fills (#701).
     const baseGameOptions = selectedGameOptions;
     const clients = new Map<string, WebSocket>();
 
@@ -826,8 +556,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       colorPalette,
       playerOptions: gameDefinition.playerOptions,
       baseGameOptions,
-      // D13/DEVHOST-01: lets a host `configure` wire message (Plan 03's
-      // selector) validate and apply a selection after startup.
       declaredGameOptions: gameOptions,
       presets: devConfig.presets,
       teachingDisabled,
@@ -840,22 +568,14 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
         ? {
             persistence: {
               store: devStore.store,
-              // The run's id: each game started in the run is handed its own
-              // session key from it, `<runKey>-<n>`, which a game uses to name
-              // an APPEND without colliding with another game's row (#883).
               runKey: `dev-${Date.now()}`,
-              // Never a plausible-looking version number. A game migrating on
-              // `gameVersion` must be able to tell a row a local run wrote from
-              // one a published build did.
+              // Never a plausible version, so a game migrating on gameVersion can tell a local run's rows from a published build's.
               gameVersion: 'dev',
               onChange: devStore.save,
             },
           }
         : {}),
       executeOp: runtime.rules.executeOp,
-      // A step deadline, a demo move or a bot's next move that comes due while
-      // an edited rules file rebuilds waits in the reload queue below with the
-      // pages' messages (#387, #388).
       hostWork: gateOf(() => rulesReload),
       send: (clientId, message) => {
         const sock = clients.get(clientId);
@@ -863,11 +583,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       },
     });
 
-    // A SAVED RULES EDIT REACHES THE HOST TOO (#343), the same way it reaches a
-    // world (#201): the browser gets it through Vite, and the host through the
-    // watcher below. From the save until the table runs the new rules, every
-    // page's messages wait in this queue, so a move sent while the edit is
-    // still building runs on it (#379).
     const rulesReload = tableRulesReloadQueue({
       host: mpHost,
       running: runtime,
@@ -875,16 +590,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     });
     holdings.hold([{ name: "the table's rules worker", close: () => rulesReload.closeRules() }]);
 
-    // The `noServer` upgrade routing that leaves Vite's HMR socket alone lives
-    // in `dev-server.ts`, shared with the world run: two copies of it is how
-    // one road quietly reacquires the collision the other fixed. `serveVite`
-    // attaches it to the HTTP server the host owns, which outlives every
-    // `vite.config.ts` restart (#214).
-    // The table socket's path and per-connection handling (hello routing +
-    // DEF-C stale-close guard) come from one function, which the dev-host
-    // integration test serves too, so it drives exactly what runs here (#422).
-    // A rejected message handler must never crash the dev process — log and
-    // continue.
     const hostSocket = claimDevHostSocket({
       mpHost,
       clients,
@@ -892,20 +597,11 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       onError: logMessageFailure,
     });
 
-    // A refused listen closes Vite and this host's socket before the error
-    // reaches the catch below, which is what lets a refused run exit (#345).
-    // What it serves is held with the socket and the pages in front of it,
-    // which close first.
     const served = await holdings.acquire(() => serveVite({
       config: {
         root: uiPath,
-        // `appType` is NOT set here: boardsmithDevHostPlugin sets 'custom' from
-        // its own `config` hook, so no call site can reintroduce the SPA
-        // fallback that turned a missing asset into a 200 of HTML (issue 134).
         server: {
           fs: {
-            // Allow serving the dev-host source + boardsmith source (via /@fs/) and
-            // the game project (rules/ui) outside the Vite root.
             allow: [uiPath, cwd, boardsmithRoot],
           },
         },
@@ -955,9 +651,6 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
       console.log(styleText('cyan', `  Seeded start (--seed ${options.seed}): initial state loaded from the recorded snapshot instead of a fresh start.`));
     }
 
-    // #41 item 2. The cross-session store is live before any client connects,
-    // so a game that declares `persistence: true` is exercised against a real
-    // store from the first move rather than only after it is published.
     if (devStore !== null) {
       console.log(styleText('cyan', `  Cross-session store: ${storeFile}.`));
     }

@@ -4,7 +4,6 @@ import { createColorOption, paletteChoices, type ColorChoice, type ColorOptionDe
 import { numberBoundsProblem } from '../../session/game-option-selection.js';
 import { parseBotLevel } from '../../bot/index.js';
 
-/** A player option in boardsmith.json's list form, where its key is a field. */
 export interface ConfigOptionDefinition {
   id?: string;
   name?: string;
@@ -44,7 +43,6 @@ function numberProblems(name: string, { default: initial, min, max, step }: Opti
   return [];
 }
 
-/** What each type the platform's manifest accepts needs (ShufflewickPub games/src/manifest-schema.ts). */
 const TYPE_CHECKS: Record<string, (name: string, option: Option) => string[]> = {
   number: numberProblems,
   select: choiceProblems,
@@ -52,7 +50,6 @@ const TYPE_CHECKS: Record<string, (name: string, option: Option) => string[]> = 
   boolean: (name, option) => (typeof option.default === 'boolean' ? [] : [`${name} needs a true or false "default".`]),
 };
 
-/** Why the platform's manifest could not carry this player option; empty when it can. */
 function publishProblems(key: string, option: Option): string[] {
   const name = `Player option "${key}"`;
   const check = TYPE_CHECKS[option.type as string];
@@ -63,16 +60,6 @@ function publishProblems(key: string, option: Option): string[] {
   return [...label, ...check(name, option)];
 }
 
-/**
- * A game's player options: the ones its gameDefinition declares and the ones
- * boardsmith.json declares, by key (#992). `boardsmith dev` and the published
- * manifest both read this, so the dev lobby and the live one offer the same
- * list. A key the two declare differently is refused, since either answer
- * would silently drop the other, and so is an option the platform's manifest
- * cannot carry, since dev would offer what the live lobby cannot. Colour is
- * left out of code and refused in boardsmith.json: the lobby builds it from
- * `colorPalette` (#814).
- */
 export function mergePlayerOptions(
   code: Record<string, PlayerOptionDefinition> | undefined,
   config: unknown,
@@ -125,30 +112,17 @@ export function mergePlayerOptions(
 type Exclusive = Extract<PlayerOptionDefinition, { type: 'exclusive' }>;
 type SeatOption = Exclude<PlayerOptionDefinition, { type: 'color' }>;
 
-/** The options a seat sets, by key: every declared one but colour, which is chosen with the seat. */
 function seatOptionEntries(options: Record<string, PlayerOptionDefinition>): Array<[string, SeatOption]> {
   return Object.entries(options).filter((entry): entry is [string, SeatOption] => entry[1].type !== 'color');
 }
 
-/**
- * The seat (1-indexed) an exclusive option's default names, read as the
- * platform's lobby reads it (ShufflewickPub `resolveExclusiveDefaultSeat`):
- * "last" is the last seat, a whole number is that seat kept in range, and
- * anything else is the first seat.
- */
+// Reads the default as the platform's lobby does (ShufflewickPub resolveExclusiveDefaultSeat), so dev and live pick the same seat.
 function defaultHolder(option: Exclusive, playerCount: number): number {
   if (option.default === 'last') return playerCount;
   const seat = option.default === '' ? NaN : Number(option.default);
   return Number.isInteger(seat) ? Math.min(Math.max(seat, 1), playerCount) : 1;
 }
 
-/**
- * What each seat starts with for the player options `options` declares
- * (#1304, #1325): each select, number and boolean option's default, and each
- * exclusive option's first choice on the one seat its default names, as the
- * platform's lobby starts a table. Colour is chosen per seat from its palette,
- * so it is not here.
- */
 export function defaultSeatOptions(
   options: Record<string, PlayerOptionDefinition>,
   playerCount: number,
@@ -162,7 +136,6 @@ export function defaultSeatOptions(
   return seats;
 }
 
-/** Which seat holds each exclusive option: the start op's `exclusiveSeats`, as the platform sends it. */
 export function exclusiveSeats(
   options: Record<string, PlayerOptionDefinition>,
   seats: Array<Record<string, unknown>>,
@@ -180,7 +153,6 @@ function numberRefusal(option: Extract<SeatOption, { type: 'number' }>, value: u
   return problem === undefined ? undefined : `${option.label} must be ${problem}, not ${value}.`;
 }
 
-/** Why `value` cannot be `option`'s value, or undefined when it can. */
 function valueRefusal(option: SeatOption, value: unknown): string | undefined {
   if (option.type === 'number') return numberRefusal(option, value);
   if (option.type === 'boolean') {
@@ -192,7 +164,6 @@ function valueRefusal(option: SeatOption, value: unknown): string | undefined {
     : `${option.label} is ${JSON.stringify(value)}, which is none of its choices (${values.join(', ')}).`;
 }
 
-/** Why `seat`'s options cannot be set, or undefined when they can. */
 function seatRefusal(options: Record<string, PlayerOptionDefinition>, values: unknown, seat: number): string | undefined {
   if (typeof values !== 'object' || values === null || Array.isArray(values)) {
     return `Seat ${seat}'s player options must be a set of option values, such as { "ready": true }.`;
@@ -212,13 +183,6 @@ function seatRefusal(options: Record<string, PlayerOptionDefinition>, values: un
   return undefined;
 }
 
-/**
- * Why `table` cannot be the seats' player options, or undefined when it can
- * (#1323). It is one set of values per seat, in seat order: each a declared
- * option's value of its type, refused as the platform's lobby refuses one,
- * with each exclusive option on exactly one seat, since the platform will not
- * start a table where one is unassigned or given twice.
- */
 export function seatOptionsRefusal(
   options: Record<string, PlayerOptionDefinition>,
   table: unknown,
@@ -240,21 +204,13 @@ export function seatOptionsRefusal(
   return undefined;
 }
 
-/** The level `boardsmith dev` plays a seat at when neither `--bot-level` nor a preset gives one. */
 export const DEV_BOT_LEVEL = 'medium';
 
-/** One seat as the start op carries it. */
 export interface StartSeat extends SeatSetup {
   name: string;
 }
 
-/**
- * The start op's seat fields, as the platform's start sends them (#1565): each
- * seat's player options with its colour, which seat holds each exclusive
- * option, which seats are bots, and the per-seat `playerConfigs`. `colors`
- * goes to the engine only when every seat has one, since a partial list would
- * misalign seats. The dev host and `presetStartOptions` both build it here.
- */
+// colors goes to the engine only when every seat has one, since a partial list would misalign seats.
 export function seatStartOptions(
   options: Record<string, PlayerOptionDefinition>,
   seats: StartSeat[],
@@ -273,7 +229,6 @@ export function seatStartOptions(
   };
 }
 
-/** One seat as a preset sets it up, with every player option it did not set at its default (#1544). */
 export interface SeatSetup {
   playerOptions: Record<string, unknown>;
   color?: string;
@@ -283,7 +238,6 @@ export interface SeatSetup {
 
 const PRESET_SEAT_FIELDS = ['color', 'isBot', 'botLevel', 'playerOptions'];
 
-/** Why a preset's seat cannot be set up as written, apart from its player options, or undefined when it can. */
 function presetSeatRefusal(seat: Record<string, unknown>, n: number, palette: readonly string[]): string | undefined {
   const field = Object.keys(seat).find((key) => !PRESET_SEAT_FIELDS.includes(key));
   if (field !== undefined) {
@@ -306,15 +260,6 @@ function presetSeatRefusal(seat: Record<string, unknown>, n: number, palette: re
   return undefined;
 }
 
-/**
- * Each seat as `preset` sets it up, or undefined when it sets up no seats
- * (#1544). A player option a seat does not set takes its default, and an
- * exclusive option no seat sets goes to the seat its default names, as the
- * platform's lobby opens a table. Throws, naming the preset, on a seat the
- * platform's lobby would refuse: a field a seat does not take, a colour
- * outside `palette`, a bot level that is not one, or player options
- * {@link seatOptionsRefusal} refuses.
- */
 export function presetSeatSetup(
   preset: GamePreset,
   options: Record<string, PlayerOptionDefinition>,
@@ -349,14 +294,6 @@ export function presetSeatSetup(
   }));
 }
 
-/**
- * D16/DEVHOST-04: the dev `color` player option, always offered, resolved as
- * production does: the published manifest carries only `boardsmith.json`'s
- * `colorPalette`, else players are seated in the engine palette (#814). A palette a
- * game declares in code is never published, so one that differs is refused
- * here rather than shown in dev and missing live. Its choices also seed each
- * seat's colour in MultiplayerHost, so the option and the seats always agree.
- */
 export function resolveColorOption(
   gameDefinition: Pick<GameDefinition, 'playerOptions' | 'colorPalette'>,
   config: { colorPalette?: unknown },
@@ -376,11 +313,6 @@ export function resolveColorOption(
   return option;
 }
 
-/**
- * The player options dev offers: the game's merged code and boardsmith.json
- * options, which the published manifest carries too (#992), and the colour
- * option, which the live lobby builds from the same `colorPalette`.
- */
 export function resolveDevPlayerOptions(
   gameDefinition: Pick<GameDefinition, 'playerOptions' | 'colorPalette'>,
   config: { playerOptions?: unknown; colorPalette?: unknown },
@@ -391,10 +323,8 @@ export function resolveDevPlayerOptions(
   };
 }
 
-/** The colour lists a game declares in code, by where it declares them. */
 function codeColorPalettes(gameDefinition: Pick<GameDefinition, 'playerOptions' | 'colorPalette'>) {
   const declared = gameDefinition.playerOptions?.color;
-  // A `color` option that is not a colour list (or has no choices) can never match, so it is refused too.
   const choices = declared?.type === 'color' ? declared.choices : undefined;
   return { 'playerOptions.color': declared && (choices ?? []), colorPalette: gameDefinition.colorPalette?.map(({ hex, label }) => ({ value: hex, label })) };
 }

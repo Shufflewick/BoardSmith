@@ -23,31 +23,6 @@ import { collectOutput } from '../lib/child-output.js';
 import { SIM_FILE } from '../../vite-config/test-files.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * `boardsmith constraint-check [slug]`: does the project hold its own hard constraints (#288)?
- *
- * WHY THIS IS CODE AND NOT SKILL TEXT
- *
- * In the sotf build run four chunks closed with state that grew without limit against a 512 KiB
- * partition budget, and one swallowed an undeclared-partition refusal. The audit's lenses checked
- * rules fidelity, visibility and undo; nothing checked the project's own hard constraints, and a
- * harness that does not follow prose exactly would skip a prose-only check anyway. So:
- *
- *   - `design/CONSTRAINTS.md` lists every hard constraint (each quoting the project's CLAUDE.md,
- *     so none can be dropped silently) and every piece of persistent state that grows with
- *     players or time.
- *   - A growing structure with no cap is refused unless a RULINGS.md ruling allows it. A cap must
- *     appear in the file said to enforce it, and its measurement test must use it, so the budget
- *     is measured at the cap the code enforces rather than at a number someone picked.
- *   - A measured constraint names a test, and this command runs those tests. With no slug it
- *     checks the whole tree, which is what a merge re-runs on the combined result.
- *   - With a slug it also checks that chunk's `## Constraints Review`: a verdict with a citation
- *     for every constraint, none of them `violated`. `chunk-signoff` refuses while it does not.
- *
- * The rules are the same whether the project came from a rulebook or from existing code: they
- * read CLAUDE.md, the ledger and the code, never the rulebook.
- */
-
 const TEMPLATE_HINT =
   'Copy the bs- skills\' templates/CONSTRAINTS.template.md to design/CONSTRAINTS.md and fill it ' +
   'from the constraints lens (build/audit.md).';
@@ -75,43 +50,27 @@ interface GrowingStructure {
   ruling: string;
 }
 
-/**
- * What a test run reports back: whether it passed, its output for the refusal, and the test files
- * that actually ran (project-relative, `/`-separated), or, when the tests could not be run as asked,
- * the sentence that says why. `ran` matters because vitest skips a named file its config excludes
- * and still exits 0 (#479): only `ran` shows a file was left out. A runner that cannot tell leaves
- * it out, and a check that must know refuses.
- */
+// `ran` matters because vitest skips a named file its config excludes and still exits 0 (#479).
 type TestRunResult = { ok: boolean; output: string; ran?: string[] } | { refused: string };
 
-/** Runs the named test files (relative to the project) and reports whether they all passed. */
 export type TestRunner = (projectDir: string, files: readonly string[]) => Promise<TestRunResult>;
 
 interface ConstraintCheckOptions {
-  /** Also check this chunk's `## Constraints Review`. */
   slug?: string;
-  /** Run the measured tests with this. Omitted, no tests run (the sign-off gate's static check). */
   runTests?: TestRunner;
 }
 
 interface ConstraintCheckResult {
   constraints: HardConstraint[];
   structures: GrowingStructure[];
-  /** The test files a full check runs. */
   tests: string[];
   refusals: string[];
 }
 
-// ---------------------------------------------------------------------------------------------
-// Reading the ledger
-// ---------------------------------------------------------------------------------------------
-
-/** Whitespace collapsed and emphasis markup dropped, so a quote survives re-wrapping. */
 function normalize(text: string): string {
   return text.replace(/[*`]/g, '').replace(/\s+/g, ' ').trim();
 }
 
-/** Splits a section into its `### <id>` entries and reads each entry's `- Field: value` lines. */
 function readEntries(section: string | undefined, prefix: 'C' | 'G'): Array<Record<string, string>> {
   const body = stripHtmlComments(section ?? '');
   const starts = [...body.matchAll(entryHeadingPattern(prefix, '', ENTRY_NUMBER))];
@@ -146,11 +105,6 @@ function parseLedger(text: string): { constraints: HardConstraint[]; structures:
   return { constraints, structures };
 }
 
-/**
- * The bullets of CLAUDE.md's hard-constraints section, one string per top-level bullet with its
- * continuation lines joined. Empty when the file or the section is absent: a project with no
- * stated hard constraints still has its growing structures checked.
- */
 function hardConstraintBullets(claudeMd: string | undefined): string[] {
   if (claudeMd === undefined) return [];
   const heading = /^#{1,3} Hard (constraints|rules)\b.*$/im.exec(claudeMd);
@@ -166,11 +120,6 @@ function hardConstraintBullets(claudeMd: string | undefined): string[] {
   return bullets.map(normalize);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The checks
-// ---------------------------------------------------------------------------------------------
-
-/** True when `identifier` appears in the file as a whole word. */
 async function fileMentions(projectDir: string, file: string, identifier: string): Promise<boolean | undefined> {
   const text = await readIfExists(join(projectDir, file), (path) => fs.readFile(path, 'utf-8'));
   if (text === undefined) return undefined;
@@ -188,7 +137,7 @@ function quoteRefusal(c: HardConstraint, source: string | undefined): string | u
   return `${c.id}'s quote "${c.quote}" is not in ${c.source}. Copy the constraint's exact words from ${c.source}.`;
 }
 
-/** A sim runs only on request (#1494), so a measurement named as one would never run in a gate (#1501). */
+// A sim runs only on request (#1494), so a measurement named as one would never run in a gate (#1501).
 function simMeasurementRefusal(name: string, file: string): string | undefined {
   if (!SIM_FILE.test(file)) return undefined;
   return (
@@ -222,7 +171,6 @@ async function constraintRefusals(projectDir: string, constraints: HardConstrain
   return refusals.filter((r): r is string => r !== undefined);
 }
 
-/** Every hard-constraint bullet in CLAUDE.md must be quoted whole by some ledger entry. */
 function coverageRefusals(claudeMd: string | undefined, constraints: HardConstraint[]): string[] {
   const quotes = constraints
     .filter((c) => c.source === 'CLAUDE.md' && c.quote)
@@ -236,8 +184,6 @@ function coverageRefusals(claudeMd: string | undefined, constraints: HardConstra
     );
 }
 
-/** Every ruling id a structure may cite: real numbers, and a parallel branch's provisional ids (#294). */
-/** One refusal per id used by more than one entry: a citation of it would mean two things. */
 function duplicateIdRefusals(entries: ReadonlyArray<{ id: string }>): string[] {
   const counts = new Map<string, number>();
   for (const { id } of entries) counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -306,7 +252,6 @@ function uncappedRefusal(g: GrowingStructure, name: string): string[] {
   ];
 }
 
-/** A structure is bounded by exactly one of: a cap the code enforces, or a designer ruling. */
 async function boundRefusals(projectDir: string, g: GrowingStructure, name: string, rulings: Set<string>): Promise<string[]> {
   if (g.cap && g.ruling) return [`${name} names both a cap and a ruling. Keep the one that holds.`];
   if (g.cap) return capRefusals(projectDir, g, name);
@@ -332,7 +277,6 @@ interface ReviewVerdict {
   citation: string;
 }
 
-/** `- C1: held. <citation>` lines, by constraint id. */
 function parseVerdicts(section: string): Map<string, ReviewVerdict> {
   const verdicts = new Map<string, ReviewVerdict>();
   for (const line of stripHtmlComments(section).split('\n')) {
@@ -356,7 +300,6 @@ function verdictRefusal(rel: string, c: HardConstraint, v: ReviewVerdict | undef
   return `design/${rel}'s verdict for ${c.id} has no citation. Name the file and line, or the test, that shows it.`;
 }
 
-/** The chunk's `## Constraints Review`: one verdict with a citation per ledger constraint. */
 async function reviewRefusals(projectDir: string, slug: string, constraints: HardConstraint[]): Promise<string[]> {
   const rel = relChunkMdPath(slug);
   const text = await readChunkMdIfExists(projectDir, slug);
@@ -371,27 +314,19 @@ async function reviewRefusals(projectDir: string, slug: string, constraints: Har
     .filter((r): r is string => r !== undefined);
 }
 
-/**
- * Runs the project's own vitest over the named files, or its whole suite when none are named.
- *
- * Refuses a project whose config is not built with `defineGameViteConfig`, which is what leaves the
- * chunk worktrees under `.boardsmith/worktrees/` out of the run (`test-run-scope.ts`).
- */
+// Refuses a config not built with defineGameViteConfig, since that is what keeps chunk worktrees out of the run.
 export const runVitest: TestRunner = async (projectDir, files) => {
   const problem = await testRunScopeProblem(projectDir);
   if (problem !== undefined) return { refused: problem };
   const reportDir = await fs.mkdtemp(join(tmpdir(), 'boardsmith-constraint-run-'));
   const reportPath = join(reportDir, 'report.json');
   try {
-    // Not `runVitestRecorded` (lib/vitest-run.ts), which prints the run to the terminal: this run's
-    // output, stdout and stderr together, is handed back to the caller to report, and the JSON
-    // report says which files ran.
+    // Not runVitestRecorded, which prints to the terminal: this output goes back to the caller, and the JSON report says which files ran.
     const args = ['run', '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`, ...files];
     let vitest: { command: string; commandArgs: string[] };
     try {
       vitest = toolCommand('vitest', args, projectDir);
     } catch (error) {
-      // No vitest of the project's own: a refusal, so a merge running this puts everything back.
       return { refused: (error as Error).message };
     }
     const { ok, output } = await new Promise<{ ok: boolean; output: string }>((done) => {
@@ -407,11 +342,6 @@ export const runVitest: TestRunner = async (projectDir, files) => {
   }
 };
 
-/**
- * The test files vitest's JSON report says it ran, relative to `root`, or `undefined` when there is
- * no report or it is not one vitest wrote whole (a run cut short can leave it truncated). Undefined
- * says nothing about which files ran, so a caller that needs to know refuses on it.
- */
 export function testFilesInReport(text: string | undefined, root: string): string[] | undefined {
   if (text === undefined) return undefined;
   let parsed: unknown;
@@ -425,11 +355,6 @@ export function testFilesInReport(text: string | undefined, root: string): strin
   return results.map((r: { name: string }) => relative(root, r.name).split(sep).join(posix.sep));
 }
 
-/**
- * Why a passing run does not show every file in `tests` ran, as `[verdict, detail]`, or `undefined`
- * when it does. vitest skips a named file its config excludes and still exits 0 (#479, #821), so
- * only `ran` shows a file was left out, and a run that cannot say which files ran proves nothing.
- */
 export function unranTestsProblem(ran: string[] | undefined, tests: readonly string[]): [string, string] | undefined {
   if (ran === undefined) {
     return [
@@ -449,16 +374,10 @@ export function unranTestsProblem(ran: string[] | undefined, tests: readonly str
   ];
 }
 
-/** The last lines of a test run, which is where vitest says what failed. */
 function tail(output: string, lines = 25): string {
   return output.trimEnd().split('\n').slice(-lines).join('\n');
 }
 
-/**
- * The check. Returns every reason the project does not hold its constraints, as sentences a
- * designer or agent can act on; no refusals means it holds. Tests run only when `runTests` is
- * given and the ledger itself passed, so a broken ledger is reported before anything slow runs.
- */
 export async function checkConstraints(
   projectDir: string,
   options: ConstraintCheckOptions = {},
@@ -528,11 +447,6 @@ function report(result: ConstraintCheckResult, slug: string | undefined, json: b
   );
 }
 
-/**
- * The CLI entry. Exits non-zero on any refusal. Always runs the measured tests: with no slug this
- * is the whole-tree check a merge re-runs on the combined result, and with a slug it is what the
- * audit step runs after the constraints lens has written the chunk's review.
- */
 export async function constraintCheckCommand(
   slug: string | undefined,
   options: { project?: string; json?: boolean; runTests?: TestRunner } = {},

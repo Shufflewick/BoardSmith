@@ -1,32 +1,13 @@
-/**
- * `boardsmith agent <role> [--escalate] [--project <dir>]` (#454).
- *
- * The bs- skills name roles, never models (`lib/agent-roles.ts`). Before every dispatch they ask
- * this command which agent type to dispatch the role as, and it prints `<role>: <agent type>`: the
- * type the project's boardsmith.json `agents` block maps the role to, else BoardSmith's own
- * `bs-<role>` agent, which must then be installed (`boardsmith claude`), in the project or in the
- * home directory.
- *
- * With `--escalate` it answers the other question the skills ask, after a step fails for the second
- * time at `<role>` (its verify failed, a check refused its work, or its reviewer asked for changes;
- * the first failure is retried once at the same role): which role takes the step next. That is
- * always the next role up. There is nothing above judgement, so there the command refuses and says
- * to ask the designer.
- *
- * Throws, with what to do, on anything it cannot answer; cli.ts prints the message and exits 1.
- */
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { ESCALATION_LADDER, type Role, type WorkRole, agentTypeFor, defaultAgentType, nextRole, parseRole, readProjectConfig } from '../lib/agent-roles.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/** Where Claude Code finds an agent a project can dispatch: the project's own, then the user's. */
 function isInstalled(projectDir: string, agentType: string): boolean {
   return [projectDir, homedir()].some((dir) => existsSync(join(dir, '.claude', 'agents', `${agentType}.md`)));
 }
 
-/** The agent type to dispatch `role` as in the project, checked to exist when it is a bs- default. */
 function dispatchableAgent(projectDir: string, config: Record<string, unknown>, role: Role): string {
   const agentType = agentTypeFor(config, role);
   if (agentType === defaultAgentType(role) && !isInstalled(projectDir, agentType)) {
@@ -39,7 +20,6 @@ function dispatchableAgent(projectDir: string, config: Record<string, unknown>, 
   return agentType;
 }
 
-/** The role a step that failed at `role` goes to, or an error saying why there is none. */
 function escalatedRole(role: Role): Role {
   if (!(ESCALATION_LADDER as readonly string[]).includes(role)) {
     throw new Error(

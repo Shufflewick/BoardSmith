@@ -1,16 +1,5 @@
 <script setup lang="ts">
 /// <reference types="vite/client" />
-/**
- * DevHost — the `boardsmith dev` main-window page. It is a WebSocket CLIENT of
- * the Node-side host (the local stand-in for ShufflewickPub's game Durable
- * Object), which owns the authoritative SnapshotSessionHost in the CLI process.
- *
- * Every browser that opens this page is a real player: it connects over WS,
- * claims a seat in the seat-picker lobby, then renders its seat via the embedded
- * GameShell <iframe> (the EXACT code production runs). This page
- * just bridges the WS transport to the iframe's postMessage protocol — so dev is
- * inherently multiplayer (open another browser / another computer to join).
- */
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useFrameSafeArea } from './use-frame-safe-area.js';
 import type { DevHostConfig, DevOptionDef } from './config-types.js';
@@ -29,73 +18,40 @@ import { getDisplayFromValue } from '../../ui/composables/actionControllerHelper
 const props = defineProps<{ config: DevHostConfig }>();
 const cfg = props.config;
 
-// The dev chrome is a single always-visible thin bar (no collapse) — everything
-// fits on the one "Dev" line; overflow goes to the … menu on narrow screens.
-
-// ── Persistent client identity (so a reload reclaims the same seat) ──────────
-// Shared with the world dev host, which needs the identical guarantee under its
-// own key; `dev-client-id.ts` says why the keys are separate.
 const clientId = loadDevClientId(TABLE_CLIENT_KEY, 'c');
-// This page load, named in every hello: the game numbers its requests from
-// req-0 on each load, so the host answers only the load that asked (#1041).
+// The game numbers its requests from req-0 on each load, so the host answers only the load that asked (#1041).
 const loadId = `l-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
 
-// ── Lobby / game state (driven by the host over WS) ──────────────────────────
-/** One seat as the host shows it to this page (`LobbySeat` in multiplayer-host.ts). */
 interface SeatInfo {
   seat: number;
-  /** Someone holds the seat; the host never says who (#481). */
   held: boolean;
-  /** This page holds the seat. */
   mine: boolean;
   name: string;
   color?: string;
   connected: boolean;
-  /** A bot plays the seat now. */
   bot: boolean;
-  /** The seat's player options, colour aside, as the host will start it (#1323). */
   playerOptions: Record<string, unknown>;
 }
-// The game is always live on the host: this client is in the game once it holds a
-// seat (mySeat). The first client to connect is auto-seated by the host and lands
-// straight in the game; later clients arrive unseated and see the seat-picker.
 const connected = ref(false);
 const seats = ref<SeatInfo[]>([]);
 const mySeat = ref<number | null>(null);
 const errorMsg = ref<string | null>(null);
-/** True from a saved rules edit until the host runs it (#379): moves wait for it meanwhile. */
 const rulesReloading = ref(false);
 const followActive = ref(false);
-// Dev-only UI switcher: the list of UIs the game offers (sent by GameShell) and
-// the currently-selected one. Handled inside GameShell; no effect in production.
 const uiOptions = ref<string[]>([]);
 const selectedUi = ref('');
 
 const nameInput = ref('');
 const colorInput = ref<string | undefined>(undefined);
 
-// ── Lobby gameOption/preset selector (D13/DEVHOST-01) ─────────────────────────
-// The host owns which options are applied (`--game-option`/`--preset` at
-// startup, then each accepted `configure`) and says so in every lobby message
-// (#541). The fields start from the declared defaults until that arrives; a
-// chosen preset overlays its `options` bundle on top (mirrors the colorInput
-// precedent). Apply sends the resolved selection to the host as a `configure`
-// message — the host (Plan 02, T-161-02) is the authoritative validator, this
-// is advisory only.
 const declaredOptionDefaults = Object.fromEntries(cfg.gameOptions.map((o) => [o.id, o.default]));
 const appliedOptions = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
 const optionSelection = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
-/** The game options Table setup deals the next game with (#1684): the applied ones until one is changed. */
 const dealOptionsInput = ref<Record<string, unknown>>({ ...declaredOptionDefaults });
 const presetSelection = ref('');
 let appliedOptionsKey = '';
 
-/**
- * Take the host's applied selection from a lobby message. The fields are reset
- * to it, and the preset picker cleared, only when it changed, so a rebroadcast
- * (someone joining) does not throw away an edit the player has not applied yet,
- * and a preset picked before the change is not sent again by the next Apply.
- */
+// Reset only when the host's selection changed, so a rebroadcast does not wipe an edit the player has not applied.
 function onAppliedOptions(applied: Record<string, unknown>): void {
   const key = JSON.stringify(applied);
   if (key === appliedOptionsKey) return;
@@ -114,13 +70,7 @@ function onPresetSelect(): void {
 
 function applyLobbyOptions(): void {
   errorMsg.value = null;
-  // WR-01: only send keys the user actually set (or that have a declared
-  // `.default`, so untouched-but-defaulted options still apply) — an option
-  // with NO default seeds `optionSelection` as `undefined`; sending that
-  // unconditionally either fails validation outright (a `select` option:
-  // "Invalid value undefined") or silently propagates `undefined` into the
-  // start op (a non-`select` option) the very first time Apply is clicked,
-  // even for a field the user never touched.
+  // Send only set or defaulted keys: an option with no default seeds undefined, which fails validation or reaches the start op.
   const gameOptions = Object.fromEntries(
     Object.entries(optionSelection.value).filter(([, value]) => value !== undefined),
   );
@@ -131,14 +81,10 @@ function applyLobbyOptions(): void {
   presetSelection.value = '';
 }
 
-// ── Each seat's player options (#1323) ─────────────────────────────────────────
-// Colour is chosen with the seat, so Table setup sets every other option.
 const seatOptionDefs = cfg.playerOptions.filter((o) => o.type !== 'color');
-/** Table setup's fields: each seat's options, an exclusive one only on the seat holding it. */
 const seatOptionEdits = ref<Array<Record<string, unknown>>>([]);
 let seatOptionsKey = '';
 
-/** Take each seat's options from a lobby message, only when they changed, as `onAppliedOptions` does. */
 function onSeatOptions(lobbySeats: SeatInfo[]): void {
   const held = lobbySeats.map((s) => s.playerOptions);
   const key = JSON.stringify(held);
@@ -147,7 +93,6 @@ function onSeatOptions(lobbySeats: SeatInfo[]): void {
   seatOptionEdits.value = held.map((values) => ({ ...values }));
 }
 
-/** Give an exclusive option to `seat` alone, as the platform's lobby assigns one. */
 function giveExclusive(opt: (typeof seatOptionDefs)[number], seat: number): void {
   seatOptionEdits.value.forEach((values, index) => {
     if (index === seat - 1) values[opt.id] = opt.choices?.[0]?.value;
@@ -160,54 +105,32 @@ function applySeatOptions(): void {
   wsSend({ type: 'setPlayerOptions', playerOptions: seatOptionEdits.value });
 }
 
-// ── Destructive restart confirm (DEV-07) ──────────────────────────────────────
 const toast = useToast();
-/** True while the "Confirm restart?" prompt is showing (first click armed it). */
 const restartConfirming = ref(false);
 let restartConfirmTimer: ReturnType<typeof setTimeout> | null = null;
-/** Set to true by restartGame() before sending restart; cleared when game_state arrives. */
 const pendingRestart = ref(false);
 
-// ── Dealing from a seed (#460) ────────────────────────────────────────────────
-/** The seed the game on screen was dealt from, from the last `game_state` relayed to it. */
 const dealtFrom = ref<string | null>(null);
-/** The seed typed into Table setup to deal the next game from. */
 const dealSeedInput = ref('');
-/** How many players Table setup deals the next game at (#1602): the seats the table has until one is typed. */
 const dealPlayersInput = ref(cfg.playerCount);
 watch(() => seats.value.length, (count) => {
   dealPlayersInput.value = count;
 });
 
-/**
- * Starts a new game dealt from the seed, at the player count and with the game options set in Table
- * setup; the host refuses a blank seed, a count the game does not seat or an option it does not admit.
- */
 function dealFromSeed(): void {
   errorMsg.value = null;
   const deal = { seed: dealSeedInput.value, playerCount: dealPlayersInput.value };
   if (cfg.gameOptions.length === 0) return restartGame(deal);
-  // An option with no default and no value set is no choice, as Apply in the lobby sends it.
   const gameOptions = Object.fromEntries(Object.entries(dealOptionsInput.value).filter(([, value]) => value !== undefined));
   restartGame({ ...deal, gameOptions });
 }
 
-/**
- * Asks the host for a new game, dealt as `deal` says when one is given. No seed is shown until the
- * new game's state arrives, so a page waiting for a seed never reads the game before it.
- */
 function restartGame(deal?: { seed: string; playerCount: number; gameOptions?: Record<string, unknown> }): void {
   pendingRestart.value = true;
   dealtFrom.value = null;
   wsSend({ type: 'restart', ...deal });
 }
 
-/**
- * Two-click guard for the destructive "New game" action (CLAUDE.md:
- * always_confirm_destructive). First click arms a 5-second confirm window;
- * second click within the window executes the restart. The window auto-cancels
- * after 5 s so an accidental first click does no harm.
- */
 function handleNewGameClick(): void {
   if (!restartConfirming.value) {
     restartConfirming.value = true;
@@ -218,49 +141,31 @@ function handleNewGameClick(): void {
   }
 }
 
-/** Disarms New game's confirm, so the next click only arms it again. */
 function cancelRestartConfirm(): void {
   if (restartConfirmTimer !== null) clearTimeout(restartConfirmTimer);
   restartConfirmTimer = null;
   restartConfirming.value = false;
 }
 
-/** Seats this client may take: open, or held by an away (disconnected) player. */
 function canTake(seat: SeatInfo): boolean {
   return !(seat.held && seat.connected);
 }
 const takenColors = computed(
   () => new Set(seats.value.filter((s) => s.color && !s.mine).map((s) => s.color as string)),
 );
-/** Seats keep different colours while the palette has one for each; past that they share (#1569). */
 const colorsShared = computed(() => cfg.colorPalette.length < seats.value.length);
 
-// ── WebSocket transport to the Node host ─────────────────────────────────────
 let ws: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let closedByUs = false;
-/**
- * The dev-server run this page joined, from the host's `welcome` (#416). Named
- * in every later `hello`, so after a server restart the new run can tell this
- * tab apart from a page opened for it.
- *
- * Vite reloads every open page when the dev server comes back, so a tab left
- * open across a restart arrives as a new page load. When the socket drops, the
- * run is written to this tab's sessionStorage under `DROPPED_RUN_KEY`, and the
- * next page load takes it (once) as the run it joined. Any other page load
- * names no run, so a reload by the designer joins whatever run is serving.
- */
+// A tab left open across a server restart reloads as a new page, so the dropped run is kept in sessionStorage for one load (#416).
 const DROPPED_RUN_KEY = 'boardsmith:dev-run-left';
 let joinedRunId: string | null = sessionStorage.getItem(DROPPED_RUN_KEY);
 sessionStorage.removeItem(DROPPED_RUN_KEY);
-/** Set when the host says this page joined an earlier run: it holds no seat now. */
 const serverRestarted = ref(false);
-// Cache the latest init/state so a (re)mounted iframe can be re-fed on @load.
 let lastInitSeat: number | null = null;
 let lastGameState: Record<string, unknown> | null = null;
-/** True while the host reports a deadline on the open step; shows "End step". */
 const stepDeadlineOpen = ref(false);
-/** When the host's step clock next offers a greyed action, before the deadline; shows "Skip wait" (#1547). */
 const reofferAt = ref<number | null>(null);
 
 function wsUrl(): string {
@@ -282,7 +187,7 @@ function connect(): void {
     try {
       msg = JSON.parse(ev.data as string);
     } catch {
-      return; // ignore malformed frames
+      return;
     }
     onHostMessage(msg);
   });
@@ -326,9 +231,6 @@ function onHostMessage(msg: Record<string, unknown>): void {
       errorMsg.value = msg.message as string;
       break;
     case 'init':
-      // Being seated into a game is a fresh start for this page: an error about
-      // the game before it (one a rules reload could not carry across, say) no
-      // longer describes anything on screen.
       errorMsg.value = null;
       // The cached view belongs to the old seat; a replay must never pair it with the new one (#1151).
       if (msg.seat !== lastInitSeat) lastGameState = null;
@@ -337,10 +239,8 @@ function onHostMessage(msg: Record<string, unknown>): void {
       postToGame({ type: 'init', seat: msg.seat, teachingDisabled: cfg.teachingDisabled === true });
       break;
     case 'game_state': {
-      // After the first frame the host pushes a patch against the view this page holds (#1616); the game is handed the patch too (#1629), and every replay the whole view.
       const view = msg.patch === undefined ? msg.view : applyViewPatch(lastGameState?.view, msg.patch as ViewPatch);
       if (view === undefined && msg.patch !== undefined) {
-        // This page does not hold the view the patch was made against: ask for the whole one.
         wsSend({ type: 'getState' });
         break;
       }
@@ -349,15 +249,9 @@ function onHostMessage(msg: Record<string, unknown>): void {
         view,
         isComplete: msg.isComplete,
         winners: msg.winners,
-        // isDraw is the D10 draw-vs-unknown signal — it MUST be relayed to the
-        // iframe or every genuine draw renders as "Game Over" in the dev host.
-        // lastGameState is also replayed on request-state + iframe reload
-        // (below), so this one line covers all three relay paths.
+        // isDraw must be relayed, or every real draw renders as Game Over.
         isDraw: msg.isDraw,
-        // The step deadline (#301/#302). This page is the parent page of the
-        // platform contract: it stamps `receivedAt` as the frame comes off the
-        // socket, and every replay forwards the same stamp, because a stamp
-        // taken at re-post time would add the frame's age back on.
+        // Stamped as the frame comes off the socket and replays forward the same stamp; a stamp at re-post would add the frame's age back on.
         deadlineAt: msg.deadlineAt,
         watchEndsAt: msg.watchEndsAt,
         serverNow: msg.serverNow,
@@ -367,8 +261,7 @@ function onHostMessage(msg: Record<string, unknown>): void {
       reofferAt.value = (msg.reofferAt as number | null | undefined) ?? null;
       const { view: _whole, ...fields } = lastGameState;
       postToGame(msg.patch === undefined ? lastGameState : { ...fields, patch: msg.patch });
-      // Shown only once the frame carrying it is on its way to the game, so a
-      // page that reads the seed reads the game dealt from it.
+      // Shown only once the frame carrying it is on its way to the game, so a page that reads the seed reads the game dealt from it.
       dealtFrom.value = (msg.seed as string | null | undefined) ?? null;
       if (pendingRestart.value) {
         pendingRestart.value = false;
@@ -390,30 +283,23 @@ function onHostMessage(msg: Record<string, unknown>): void {
       onUiSelect();
       break;
     case 'rules_reload':
-      // A SAVED RULES EDIT IS BUILDING (#379). The host holds this page's moves
-      // until it runs the new rules, and a failed rebuild says why.
       rulesReloading.value = msg.state === 'reloading';
       if (msg.state === 'failed') errorMsg.value = msg.message as string;
       break;
   }
 }
 
-// ── Iframe bridge (WS ↔ postMessage), identical contract to production ────────
 const iframeRef = ref<HTMLIFrameElement | null>(null);
 
 function postToGame(message: Record<string, unknown>): void {
   const win = iframeRef.value?.contentWindow;
   if (!win) return;
-  // JSON round-trip reproduces exactly what prod delivers over the wire (plain
-  // data, no class instances) — structured clone would throw on live elements.
+  // JSON round-trip delivers plain data as prod does; structured clone would throw on live elements.
   const payload = JSON.parse(JSON.stringify({ source: 'shufflewick', ...message }));
   win.postMessage(payload, '*');
 }
 
-// Dev heartbeat: production hosts send a periodic {source,type:'heartbeat'} so the
-// game's connection-health dot reads 'connected' (and hides). The dev host must do
-// the same, otherwise the dot is stuck on 'connecting' forever and reads as a mystery
-// speck over the board. Interval (3s) stays well under the game's 10s stale timeout.
+// Production hosts send a heartbeat; without one the connection dot sticks on connecting. 3s stays under the game's 10s stale timeout.
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
 const sendSafeArea = useFrameSafeArea(iframeRef, postToGame);
@@ -426,8 +312,6 @@ function onIframeLoad(): void {
   if (lastInitSeat != null) postToGame({ type: 'init', seat: lastInitSeat, teachingDisabled: cfg.teachingDisabled === true });
   if (lastGameState) postToGame(lastGameState);
   postToGame({ type: 'dev-debug-available', available: debugAvailable.value });
-  // Re-request the UI list and re-assert the selection so a (re)mounted game
-  // iframe rebuilds the dropdown and keeps the chosen view.
   postToGame({ type: 'dev-ui-list-request' });
   if (selectedUi.value) postToGame({ type: 'dev-ui-select', name: selectedUi.value });
 }
@@ -443,17 +327,11 @@ function onWindowMessage(event: MessageEvent): void {
     sendSafeArea();
     return;
   }
-  // D11 (ENDGAME-02): 'debug:restart' is a host-chrome op, not a game-server op
-  // — bridge.ts's comment says it's "handled in DevHost, not here". Route it to
-  // the SAME working restart the "New game" button uses, BEFORE the generic
-  // server_request forward below (which would otherwise ship it to the host as
-  // an unhandled op and silently drop it — the original D11 dead end).
+  // debug:restart is a host-chrome op; caught before the server_request forward, which would send it to the host to be dropped.
   if (data.type === 'server_request' && data.op === 'debug:restart') {
     restartGame();
     return;
   }
-  // The Debug panel's seat buttons: also a host-chrome op, the same switch the
-  // header's seat switcher makes (#525).
   if (data.type === 'server_request' && data.op === 'debug:switch-seat') {
     switchSeat(Number(data.payload?.seat));
     return;
@@ -467,26 +345,18 @@ function onWindowMessage(event: MessageEvent): void {
     });
     return;
   }
-  // Retry: the auto-UI's Retry button asks the host to re-send the
-  // last cached state so the iframe can recover without a full reload.
   if (data.type === 'request-state') {
     if (lastInitSeat != null) postToGame({ type: 'init', seat: lastInitSeat, teachingDisabled: cfg.teachingDisabled === true });
     if (lastGameState) postToGame(lastGameState);
     postToGame({ type: 'dev-debug-available', available: debugAvailable.value });
     return;
   }
-  // The game's DebugPanel reports its open state (toggled here, via its ✕, or
-  // Ctrl/Cmd+D inside the iframe) so the header Debug button stays in sync.
   if (data.type === 'dev-debug-state') {
     debugOpen.value = !!data.open;
     return;
   }
-  // The game advertises its available UIs; populate the switcher dropdown.
   if (data.type === 'dev-ui-list' && Array.isArray(data.uis)) {
     uiOptions.value = data.uis as string[];
-    // Keep the current selection if still offered; otherwise default to the first
-    // and tell the game, so the host dropdown and GameShell's internal selection
-    // can't silently diverge (host shows A while the game still renders B).
     if (!uiOptions.value.includes(selectedUi.value)) {
       selectedUi.value = uiOptions.value[0] ?? '';
       postToGame({ type: 'dev-ui-select', name: selectedUi.value });
@@ -494,7 +364,6 @@ function onWindowMessage(event: MessageEvent): void {
   }
 }
 
-// ── Lobby actions ────────────────────────────────────────────────────────────
 function takeSeat(seat: number): void {
   errorMsg.value = null;
   wsSend({ type: 'join', seat, name: nameInput.value.trim() || undefined, color: colorInput.value });
@@ -503,11 +372,9 @@ function leaveSeat(): void {
   wsSend({ type: 'leave' });
   mySeat.value = null;
 }
-/** Close the open timed step now, as its window elapsing would (#302). */
 function fireDeadline(): void {
   wsSend({ type: 'fireDeadline' });
 }
-/** Move the host's time on to when an action the step clock greyed opens (#1547). */
 function skipWait(): void {
   wsSend({ type: 'skipWait' });
 }
@@ -523,31 +390,18 @@ function seatLabel(seat: SeatInfo): string {
   return seat.name + (seat.connected ? '' : ' (away)');
 }
 
-// ── Seat switcher ─────────────────────────────────────────────────────────────
 const seatSwitcherOpen = ref(false);
 const seatSwitcherRef = ref<HTMLElement | null>(null);
 const seatSwitcherTrigger = ref<HTMLElement | null>(null);
 
-// ── … menu: the phone-width home of the secondary controls ─────────────────────
 const overflowOpen = ref(false);
 const overflowRef = ref<HTMLElement | null>(null);
 const overflowTrigger = ref<HTMLElement | null>(null);
 
-// ── Table setup panel (DEV-04): the table's config and each seat's player options ──
 const tableSetupOpen = ref(false);
-/** The panel's first control, where opening it from the … menu puts focus (#668). */
 const dealSeedField = ref<HTMLElement | null>(null);
 
-// ── Debug panel toggle: the DebugPanel lives inside the game iframe, but its
-// trigger belongs in the Dev header so all dev controls are together. We post a
-// toggle to the iframe and mirror the panel's reported open state for the button.
 const debugOpen = ref(false);
-/**
- * Whether the host has debugging on (#481): only while one person holds every
- * human seat, or under `--debug`. Every lobby message says, so it follows
- * people taking and leaving seats. Off hides the Debug buttons and tells the
- * game page to close and hide its panel; the host refuses debug ops anyway.
- */
 const debugAvailable = ref(false);
 function setDebugAvailable(available: boolean): void {
   if (available === debugAvailable.value) return;
@@ -560,17 +414,13 @@ function toggleDebug(): void {
   postToGame({ type: 'dev-debug-toggle' });
 }
 
-// ── Dismissal: the seat switcher (#610) and the … menu (#664) close like any
-// dev-bar menu; Escape also closes the table setup panel. A choice closes its
-// menu through `seatChosen`/`overflowChosen`, which also place focus (#668).
 const seatChosen = useMenuDismiss(seatSwitcherOpen, seatSwitcherRef, seatSwitcherTrigger);
 const overflowChosen = useMenuDismiss(overflowOpen, overflowRef, overflowTrigger);
 function toggleTableSetupFromMenu(): void {
   tableSetupOpen.value = !tableSetupOpen.value;
   overflowChosen(tableSetupOpen.value ? dealSeedField : undefined);
 }
-// New game armed in the … menu disarms when the menu closes, however it closes,
-// so reopening it never restarts on one click (#667).
+// New game armed in the menu disarms when the menu closes, however it closes, so reopening it never restarts on one click (#667).
 watch(overflowOpen, (open) => {
   if (!open) cancelRestartConfirm();
 });
@@ -578,29 +428,16 @@ function handleChromeKeydown(e: KeyboardEvent) {
   if (tableSetupOpen.value) handleEscape(e, () => { tableSetupOpen.value = false; });
 }
 
-/** The label of the choice an option's value is, or the value as the Action Panel shows it. */
 function optionValueLabel(opt: DevOptionDef, value: unknown): string {
   if (value === undefined || value === null) return '—';
   return opt.choices?.find((c) => c.value === value)?.label ?? getDisplayFromValue(value);
 }
 
-/**
- * Switch to a different seat: send follow-disable if follow is active, then
- * leave the current seat and take the target. The host (multiplayer-host.ts)
- * is authoritative — it will reject taking a seat held by a connected client,
- * so canTake() here is a courtesy guard only.
- *
- * Follow auto-disable on manual switch: if the dev is following the active
- * seat and manually picks a new seat, following no longer makes sense (they
- * have a specific seat they want to be in). We disable it automatically so the
- * dev is not surprised by immediate seat jumping after the switch.
- */
 function switchSeat(target: number): void {
   if (target === mySeat.value) return;
   const targetInfo = seats.value.find((s) => s.seat === target);
   if (targetInfo && !canTake(targetInfo)) return;
 
-  // Auto-disable follow when manually switching seats
   if (followActive.value) {
     wsSend({ type: 'follow', enabled: false });
   }
@@ -610,20 +447,13 @@ function switchSeat(target: number): void {
 }
 
 onMounted(() => {
-  // Install the Slate --bsg-* token stylesheet on THIS (dev-host) document.
-  // The game runs in a hosted iframe that calls applyTheme itself, but the
-  // outer dev page needs the tokens too — otherwise every var(--bsg-*) resolves to
-  // nothing and the dev chrome falls back to an unstyled white page.
   applyTheme();
   window.addEventListener('message', onWindowMessage);
   document.addEventListener('keydown', handleChromeKeydown);
   connect();
 
-  // DEV-02: Expose synchronous read-only devtools global for agents and tooling.
-  // Gated by import.meta.env.DEV — Vite dead-code-eliminates this block in
-  // production builds so the global is never assigned outside the dev host.
+  // Gated by import.meta.env.DEV so Vite strips the global from production builds.
   if (import.meta.env.DEV) {
-    // Each read asks the game iframe for its current state (#960).
     const snapshot = () => readDevtoolsSnapshot(iframeRef.value?.contentWindow);
     window.__BOARDSMITH_DEVTOOLS = {
       getState: (_seat?: number) => snapshot()?.state ?? null,
@@ -649,27 +479,20 @@ onUnmounted(() => {
 
 <template>
   <div class="dev-host">
-    <!-- Toast notifications (Teleports to body; must live here since DevHost is the outer page) -->
     <Toast />
 
-    <!-- Decorative Slate material layers: fixed, pointer-events:none, behind all content -->
-    <!-- DEV-08: low-opacity SVG fractalNoise grain replaces bare flat background -->
     <div class="dev-grain" aria-hidden="true"></div>
-    <!-- DEV-08: radial vignette darkens edges so the board iframe remains the hero -->
     <div class="dev-vignette" aria-hidden="true"></div>
 
-    <!-- This tab joined an earlier run of the dev server (#416): it holds no seat in this one. -->
     <div v-if="serverRestarted" class="dev-host__center" role="status" data-testid="server-restarted">
       <p>The dev server restarted. Reload to join the new game.</p>
       <button type="button" class="btn" @click="reloadPage">Reload</button>
     </div>
 
-    <!-- Connecting -->
     <div v-else-if="!connected" class="dev-host__center">
       <p>Connecting to the dev host…</p>
     </div>
 
-    <!-- Seat-picker — only additional players see this; the dev is auto-seated. -->
     <div v-else-if="mySeat === null" class="dev-host__center">
       <div class="lobby">
         <header class="lobby__head">
@@ -781,15 +604,11 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- In game -->
     <template v-else>
       <header class="dev-chrome">
-        <!-- Single thin bar: everything lives on the one "Dev" line; controls that
-             don't fit on narrow screens collapse into the … overflow menu. -->
         <div class="dev-chrome__bar">
           <span class="dev-chrome__brand">Dev</span>
           <div class="dev-chrome__toggle">
-            <!-- Seat switcher: click to open a menu listing all seats -->
             <div class="dev-chrome__seat-switcher" ref="seatSwitcherRef">
               <button
                 type="button"
@@ -805,7 +624,6 @@ onUnmounted(() => {
                 {{ followActive ? 'Following' : `Seat ${mySeat}` }} ▾
               </button>
               <div v-if="seatSwitcherOpen" id="dev-seat-menu" class="seat-switcher-menu">
-                <!-- Follow active seat: first option in the seat selector -->
                 <button
                   type="button"
                   class="seat-switcher-menu__item"
@@ -837,13 +655,7 @@ onUnmounted(() => {
                   <span v-if="seat.seat === mySeat" class="seat-switcher-menu__current-label"> (you)</span>
                 </button>
                 <div class="seat-switcher-menu__sep"></div>
-                <!-- Back to lobby: the host auto-seats the first browser, so a
-                     solo dev never reaches the lobby preset/gameOption picker
-                     without an explicit way to un-seat. Reuses leaveSeat() (sets
-                     mySeat=null), which returns the view to the lobby where the
-                     picker (data-testid="lobby-preset-picker") renders. The seat
-                     button goes with the game view, so focus stays on the page
-                     rather than waiting to return to it (#668). -->
+                <!-- The host auto-seats the first browser, so without this a solo dev could never reach the lobby picker. -->
                 <button
                   type="button"
                   class="seat-switcher-menu__item"
@@ -857,11 +669,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Player list + turn live in the game's own players panel; the seat
-               selector (with per-seat connection dots) covers dev presence, so no
-               separate presence strip here. -->
           <div class="dev-chrome__bar-actions">
-            <!-- Primary controls (always visible in bar) -->
             <label
               v-if="uiOptions.length > 1"
               class="dev-chrome__ui-switch"
@@ -872,7 +680,6 @@ onUnmounted(() => {
                 <option v-for="name in uiOptions" :key="name" :value="name">{{ name }}</option>
               </select>
             </label>
-            <!-- Secondary controls — always visible on wide screens; overflow to … on narrow -->
             <div class="dev-chrome__overflow" ref="overflowRef">
               <button
                 type="button"
@@ -884,8 +691,6 @@ onUnmounted(() => {
                 :aria-expanded="overflowOpen"
                 @click="overflowOpen = !overflowOpen"
               >…</button>
-              <!-- New game's first click only arms its confirm, so the menu stays
-                   open for the second; every other choice closes it (#664). -->
               <div v-if="overflowOpen" id="dev-overflow-menu" class="dev-chrome__overflow-menu">
                 <button
                   type="button"
@@ -945,7 +750,6 @@ onUnmounted(() => {
                 </button>
               </div>
             </div>
-            <!-- Wide-screen inline controls (hidden at narrow via CSS) -->
             <div class="dev-chrome__bar-wide">
               <button
                 type="button"
@@ -999,7 +803,6 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-        <!-- Table setup panel: the table's config (DEV-04), each seat's player options (#1323), and a deal from a seed -->
         <div v-if="tableSetupOpen" class="table-setup">
           <dl class="table-setup__dl">
             <div class="table-setup__row">
@@ -1144,31 +947,19 @@ onUnmounted(() => {
   font-family: system-ui, -apple-system, sans-serif;
 }
 
-/* ── Slate material layer (DEV-08) ── */
-/*
- * Both layers are position:fixed so they cover the viewport regardless of
- * content height and do NOT scroll with page content. pointer-events:none
- * ensures they never intercept clicks. z-index 0/1 keeps them behind the
- * flex children (which get z-index:2 via position:relative on their wrappers).
- *
- * No background-attachment:fixed (causes compositing jank on mobile).
- * No rgba/hex literals — color-mix with --bsg-bg for theme-awareness.
- */
+/* No background-attachment: fixed; it causes compositing jank on mobile. */
 
-/* Low-opacity SVG fractalNoise grain — neutral/graphite, not warm-tinted */
 .dev-grain {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   opacity: 0.07;
-  /* URL-encoded SVG feTurbulence fractalNoise (# → %23, < → %3C, > → %3E) */
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
   background-repeat: repeat;
   background-size: 200px 200px;
 }
 
-/* Radial vignette: transparent center → token-mixed edge (no raw hex) */
 .dev-vignette {
   position: fixed;
   inset: 0;
@@ -1181,9 +972,6 @@ onUnmounted(() => {
   );
 }
 
-/* ── Content stacking above decorative layers ── */
-/* All direct-content wrappers get position:relative + z-index:2 to sit above
-   the fixed grain/vignette layers (z-index 0 and 1). */
 .dev-host__center {
   flex: 1 1 auto;
   display: flex;
@@ -1194,7 +982,6 @@ onUnmounted(() => {
   z-index: 2;
 }
 
-/* ── Lobby ── */
 .lobby {
   width: 100%;
   max-width: 520px;
@@ -1319,7 +1106,6 @@ onUnmounted(() => {
   cursor: not-allowed;
 }
 
-/* ── Buttons ── */
 .btn {
   padding: 6px 14px;
   border-radius: 6px;
@@ -1329,7 +1115,6 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
-/* Thin buttons inside the single-line dev chrome bar (keep the whole bar slim). */
 .dev-chrome__bar .btn {
   padding: 3px 10px;
   font-size: 0.78rem;
@@ -1352,7 +1137,6 @@ onUnmounted(() => {
   cursor: default;
 }
 
-/* Confirm state: subtle danger tint — no accent CTA fill (CLAUDE.md: always_confirm_destructive) */
 .btn--start.btn--confirming {
   border-color: color-mix(in srgb, var(--bsg-danger) 60%, transparent);
   color: var(--bsg-danger);
@@ -1368,14 +1152,12 @@ onUnmounted(() => {
   color: var(--bsg-accent-2);
 }
 
-/* ── Focus ring (outer page — does not inherit GameShell's non-scoped rule) ── */
 :focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--bsg-bg), 0 0 0 4px var(--bsg-accent);
   border-radius: var(--bsg-r-sm, 4px);
 }
 
-/* ── In-game chrome ── */
 .dev-chrome {
   flex: 0 0 auto;
   display: flex;
@@ -1383,12 +1165,10 @@ onUnmounted(() => {
   background: var(--bsg-surface);
   border-bottom: 1px solid var(--bsg-line);
   position: relative;
-  /* Above .dev-host__stage (z-index 2) so the chrome's dropdowns (seat switcher,
-     overflow menu) paint OVER the game iframe instead of being clipped behind it. */
+  /* Above .dev-host__stage so the chrome's dropdowns paint over the game iframe instead of being clipped. */
   z-index: 30;
 }
 
-/* "Dev" wordmark at the start of the bar (replaces the old pull-tab). */
 .dev-chrome__brand {
   flex: none;
   font-size: 0.72rem;
@@ -1398,10 +1178,9 @@ onUnmounted(() => {
   color: var(--bsg-ink-3);
 }
 
-/* ── Overflow menu (… button + dropdown for secondary controls) ── */
 .dev-chrome__overflow {
   position: relative;
-  display: none; /* hidden on wide screens — wide controls used instead */
+  display: none;
 }
 
 .dev-chrome__overflow-menu {
@@ -1426,8 +1205,6 @@ onUnmounted(() => {
   gap: 10px;
 }
 
-/* One thin line: brand + seat on the left, actions pushed to the right. No wrap —
-   anything that doesn't fit collapses into the … overflow on narrow screens. */
 .dev-chrome__bar {
   display: flex;
   align-items: center;
@@ -1526,7 +1303,6 @@ onUnmounted(() => {
   display: block;
 }
 
-/* ── Seat switcher ── */
 .dev-chrome__seat-switcher {
   position: relative;
 }
@@ -1628,7 +1404,6 @@ onUnmounted(() => {
   font-size: 0.8em;
 }
 
-/* ── Table setup panel: the table as it is set, and a deal from a seed ── */
 .table-setup {
   padding: 10px 16px 12px;
   border-top: 1px solid var(--bsg-line);
@@ -1750,8 +1525,7 @@ onUnmounted(() => {
   margin-left: 8px;
 }
 
-/* A finger's target, as the shell's controls have (issues 1611 and 1668): WCAG 2.5.5 and Apple's 44pt.
-   A checkbox or radio keeps its glyph's size; the label around it is its target. */
+/* A finger's target, as the shell's controls have; a checkbox or radio keeps its glyph size and its label is the target. */
 @media (pointer: coarse) {
   .dev-host button,
   .dev-host select,
@@ -1777,22 +1551,19 @@ onUnmounted(() => {
   }
 }
 
-/* ── Phone layout: icon-only controls, … overflow for secondary ── */
 @media (width < 640px) {
   .dev-chrome__bar-wide {
-    display: none; /* hide inline secondary controls */
+    display: none;
   }
 
   .dev-chrome__overflow {
-    display: block; /* show the … overflow button instead */
+    display: block;
   }
 
   .dev-chrome__btn-label {
-    /* kept visible inside the dropdown even on mobile */
   }
 
   .dev-chrome__label--icon-only {
-    /* "UI" label stays visible — it's already short */
   }
 
   .dev-chrome__bar-actions {

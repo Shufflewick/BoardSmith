@@ -10,12 +10,6 @@ import { requireGameProjectManifests, requireRulesIndex, resolveRulesDir, tableU
 import { tableUiFiles } from '../lib/project-scaffold.js';
 import { resolveWorldMode } from '../lib/world-project.js';
 
-/**
- * `boardsmith add-ui`: writes a table's UI into a project `boardsmith init --sim` started without
- * one, the same files `boardsmith init` writes for a table. The smoke spec lists the actions the
- * rules register now, read from the loaded game. Refuses, writing nothing, when any of the files
- * already exists.
- */
 export async function addUiCommand(): Promise<void> {
   const cwd = process.cwd();
   const { config } = requireGameProjectManifests(cwd);
@@ -27,7 +21,6 @@ export async function addUiCommand(): Promise<void> {
   }
   const uiConfig = { displayName: String(config.displayName || config.name) };
 
-  // Refused before the rules load: which files the UI is does not depend on the game's actions.
   const existing = tableUiState(cwd);
   if (existing.state !== 'none') {
     throw new Error(

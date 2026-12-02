@@ -4,16 +4,9 @@ import { spawn } from 'node:child_process';
 import { styleText } from 'node:util';
 import { getProjectContext } from '../lib/project-context.js';
 
-/** Harness driver script, relative to the BoardSmith repo root. */
 const HARNESS_SCRIPT = join('scripts', 'ingest-harness', 'run.mjs');
 
-/**
- * Drive the live-agent `/bs-ingest-rules` produced-artifact harness.
- *
- * Operator-invoked and non-deterministic by design — it drives a real headless
- * `claude` session — so it is deliberately outside `boardsmith test`. All flags
- * are forwarded verbatim to the harness; run with `--help` for its options.
- */
+// Deliberately outside boardsmith test: it drives a real headless claude session, so it is non-deterministic.
 export async function harnessIngestCommand(args: string[]): Promise<void> {
   const cwd = process.cwd();
 

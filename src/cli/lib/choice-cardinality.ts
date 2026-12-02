@@ -1,25 +1,3 @@
-/**
- * Choice-cardinality audit (#172).
- *
- * The Action Panel offers choices through HIERARCHY, never free text: no typed
- * coordinates, no searchable list. That makes cardinality the author's problem,
- * and it has exactly two authored answers:
- *
- *   1. Anchor the step on the board (`boardRef` / `boardRefs`). The board draws
- *      and clicks the candidates; the panel yields to it. This is Hex: fifty
- *      cells are unreadable as a button list and perfectly readable as a board.
- *   2. Narrow the step with an earlier one (`dependsOn`). Build → category →
- *      building turns one flat list of hundreds into three short ones.
- *
- * A step that does NEITHER and still offers a large set has no answer at all —
- * it renders as a wall of buttons a person cannot scan and a screen reader
- * cannot summarise. This module finds those steps from real candidate counts
- * observed during a simulated run, so the author hears about it at build time
- * rather than from a player.
- *
- * Note what is deliberately NOT flagged: a large BOARD-ANCHORED step. That is
- * the correct shape, not the bug.
- */
 import { availableActionsForSeat, type ActionDefinition, type Game, type GameOptions } from '../../engine/index.js';
 import { buildActionMetadata } from '../../engine/element/action-metadata.js';
 import type { ActionMetadata, MultiSelectBounds, OrderedListBounds } from '../../types/protocol.js';
@@ -32,56 +10,31 @@ import { WorldRefusal, type WorldActionOffer } from '../../world/index.js';
 import { SeededRandom } from '../../utils/random.js';
 import { simulateReplayCommand } from './replay-command.js';
 
-// The threshold is a fact about what one selection can present as a readable
-// sentence, so it lives beside the code that builds a pick's candidates and is
-// read here — one number, not three that can drift apart. It moved out of the
-// panel in #170, when `worldBudgets` became its third reader and
-// `boardsmith/world` (which may reach the engine and nothing else) could not
-// follow it into `src/ui`.
+// Re-exported from the engine so panel, worldBudgets and this audit share one number; boardsmith/world cannot reach src/ui (#170).
 export { MAX_FLAT_CHOICE_CANDIDATES } from '../../engine/element/action-metadata.js';
 
-/** One selection's candidate count at one moment of a simulated game. */
 export interface ChoiceStepObservation {
-  /** Name of the action the selection belongs to. */
   action: string;
-  /** Name of the selection (the pick step). */
   selection: string;
-  /** How many enabled candidates the step offered at this moment. */
   candidateCount: number;
-  /** The step declares a board ref, so the board can draw and click its candidates. */
   boardAnchored: boolean;
-  /** The step narrows on an earlier selection (`dependsOn`). */
   dependent: boolean;
 }
 
-/** A step that offers too much, with nothing shaping it. */
 export interface UnboundedChoiceStep {
   action: string;
   selection: string;
-  /** The largest candidate count observed for this step during the run. */
   maxCandidates: number;
 }
 
-/**
- * The subset of an engine `Selection` this audit reads. Kept structural so the
- * CLI does not have to import the engine's selection union just to count.
- */
 interface ObservableSelection {
   name: string;
   type: string;
-  /** Element / elements steps: maps a candidate to a board ref. */
   boardRef?: unknown;
-  /** Choice steps: maps the choice list to board refs. */
   boardRefs?: unknown;
-  /** Names the earlier selection this one narrows on. */
   dependsOn?: unknown;
 }
 
-/**
- * Classify one selection's candidate count into an observation. Reads the
- * selection's DEFINITION for the two shaping mechanisms, so the verdict does
- * not depend on which moment of the game was sampled.
- */
 export function observeChoiceStep(
   action: string,
   selection: ObservableSelection,
@@ -96,15 +49,6 @@ export function observeChoiceStep(
   };
 }
 
-/**
- * Reduce a run's observations to the steps that need the author's attention.
- *
- * Observations for the same (action, selection) collapse to the largest count
- * seen; `boardAnchored` and `dependent` latch true, because both are properties
- * of the definition and cannot change between two moments of one run.
- *
- * Findings come back largest-first so the worst offender leads the report.
- */
 export function findUnboundedChoiceSteps(
   observations: Iterable<ChoiceStepObservation>,
   threshold: number = MAX_FLAT_CHOICE_CANDIDATES,
@@ -134,29 +78,19 @@ export function findUnboundedChoiceSteps(
     );
 }
 
-/**
- * The most start buttons that are not groups one Action Panel level may show (#1639). Lacuna
- * Expanse, Survival of the Fittest and Windup Warfare all held to nine once grouped (#1622).
- */
+// Nine because Lacuna Expanse, Survival of the Fittest and Windup Warfare all fit in nine once grouped (#1622).
 export const MAX_LEVEL_BUTTONS = 9;
 
-/** One Action Panel level, and the actions drawn on it as buttons of their own. */
 export interface CrowdedLevel {
-  /** The level's group path; empty for the top level. */
   readonly path: readonly string[];
   readonly actions: readonly string[];
 }
 
-/** What one walk of a game found: choice steps with nothing shaping them, and levels with too many buttons. */
 export interface ChoiceAudit {
   readonly unbounded: UnboundedChoiceStep[];
   readonly crowded: CrowdedLevel[];
 }
 
-/**
- * Every level of the Action Panel a seat offered `actions` can reach, read the way the panel draws
- * it (`ActionPanel.vue`): disabled actions folded into one row, and a group holding one thing drawn as that thing.
- */
 export function startButtonLevels(
   actions: readonly ActionMetadata[],
   isDisabled: (name: string) => boolean,
@@ -165,7 +99,6 @@ export function startButtonLevels(
     .map((level) => ({ path: level.path, actions: level.buttons.map((action) => action.name) }));
 }
 
-/** The levels seen with more than `max` buttons, each once with the most it had, the fullest first. */
 export function findCrowdedLevels(levels: Iterable<CrowdedLevel>, max: number = MAX_LEVEL_BUTTONS): CrowdedLevel[] {
   const worst = new Map<string, CrowdedLevel>();
   for (const level of levels) {
@@ -176,7 +109,6 @@ export function findCrowdedLevels(levels: Iterable<CrowdedLevel>, max: number = 
   return [...worst.values()].sort((a, b) => b.actions.length - a.actions.length);
 }
 
-/** The author-facing sentence for one crowded level: where, how many, which, and the way out. */
 export function describeCrowdedLevel(level: CrowdedLevel): string {
   const where = level.path.length === 0 ? 'The top level' : `The level '${level.path.join(' / ')}'`;
   return (
@@ -186,10 +118,7 @@ export function describeCrowdedLevel(level: CrowdedLevel): string {
   );
 }
 
-/**
- * Every level of every seat's Action Panel in a table game as it stands. The panel's own metadata
- * runs the game's prompts, which the random policy never reads, so a throw is named as the panel's.
- */
+// The panel's metadata runs the game's prompts, which the random policy never reads, so a throw here is reported as the panel's.
 function tableLevels(game: Game): CrowdedLevel[] {
   const flowState = game.getFlowState();
   return game.players.flatMap((player) => {
@@ -207,14 +136,9 @@ function tableLevels(game: Game): CrowdedLevel[] {
   });
 }
 
-/** Which backend a finding came from, which decides the way out the author is told. */
 export type ChoiceCardinalityBackend = 'table' | 'world';
 
-/**
- * The author-facing sentence for one finding: what happened, and the two ways
- * out. A world is not told to use `dependsOn`, because a world action that
- * declares one is refused at construction (#323).
- */
+// A world is not told to use dependsOn because a world action that declares one is refused at construction (#323).
 export function describeUnboundedChoiceStep(
   step: UnboundedChoiceStep,
   backend: ChoiceCardinalityBackend,
@@ -231,32 +155,15 @@ export function describeUnboundedChoiceStep(
   );
 }
 
-/** How the audit drives the game to collect real candidate counts. */
 interface ChoiceCardinalityAuditOptions {
-  /** Base seed, so a reported finding is reproducible. */
   seed?: string;
-  /** How many random games to walk. */
   games?: number;
-  /** Player count to simulate. */
   players?: number;
-  /** Override the reporting threshold (defaults to {@link MAX_FLAT_CHOICE_CANDIDATES}). */
   threshold?: number;
-  /** Per-game wall-clock budget, ms. */
   timeout?: number;
-  /** Game-specific options, as `boardsmith simulate --game-option` would supply. */
   gameOptions?: Record<string, unknown>;
 }
 
-/**
- * Walk a few random games and report every choice step that presents a large
- * flat list with no board anchor and no dependent narrowing.
- *
- * The counts come from the engine's own move enumeration — the SAME enumeration
- * the panel, the board and the bots read — so a finding is a real thing a player
- * would have seen, not a guess from the source text. That is why this lives here
- * and not in the ESLint plugin: a candidate count does not exist until a game is
- * running, and the plugin has neither a game nor type information.
- */
 export async function auditChoiceCardinality<G extends Game>(
   gameClass: new (options: GameOptions) => G,
   options: ChoiceCardinalityAuditOptions = {},
@@ -271,11 +178,7 @@ export async function auditChoiceCardinality<G extends Game>(
     seed: options.seed,
     timeout: options.timeout,
     gameOptions: options.gameOptions,
-    // A game that stops because no seat has an enabled action offered every
-    // choice step it had before it stopped, and each was counted. Whether that
-    // stop is the game's unbuilt ending or a deadlock is for its own
-    // simulateRandomGames test to say (#317); here it is a finished walk.
-    // isResting is asked after every move (#383), so it names only that stop.
+    // No seat with an enabled action means every choice was already counted; whether that is a deadlock is the game's own test's call (#317).
     isResting: (game) =>
       noSeatHasEnabledAction(game)
         ? 'no seat had an enabled action left, after every choice it offered was counted'
@@ -293,8 +196,7 @@ export async function auditChoiceCardinality<G extends Game>(
     },
   });
 
-  // A game the simulator could not play offered no choice steps to count, so
-  // returning findings from it would call an unchecked game clean (#306).
+  // A game the simulator could not play counted no choices, so returning findings would call an unchecked game clean (#306).
   const unplayed = results.games.find((game) => game.crashed || game.stuck);
   if (unplayed) {
     const what = unplayed.crashed ? 'crashed' : 'got stuck';
@@ -309,62 +211,30 @@ export async function auditChoiceCardinality<G extends Game>(
   return { unbounded: findUnboundedChoiceSteps(observations, options.threshold), crowded: findCrowdedLevels(levels) };
 }
 
-/** How the world audit drives the world to collect real candidate counts. */
 interface WorldChoiceCardinalityAuditOptions {
-  /** The world's seed and the driver's, so a reported finding is reproducible. */
   seed?: string;
-  /** How many seats to drive, from seat 1. Three, or every seat of a smaller world. */
   seats?: number;
-  /** How many rounds. In each, every driven seat takes one random offer, then what is due fires. */
   rounds?: number;
-  /** Override the reporting threshold (defaults to {@link MAX_FLAT_CHOICE_CANDIDATES}). */
   threshold?: number;
 }
 
-/** One pick of one offer, as the seat answering it sees it. */
 type OfferedPick = WorldActionOffer['selections'][number];
 
-/** A drafted command a seat could send. */
 interface DraftedMove {
   name: string;
   args: Record<string, unknown>;
 }
 
-/** What one drive of a world collects, across every seat and round. */
 interface WorldDrive {
   readonly world: TestWorld;
   readonly actions: readonly ActionDefinition[];
   readonly rng: SeededRandom;
   readonly observations: ChoiceStepObservation[];
-  /** The busiest Action Panel level of every seat's offers, each round. */
   readonly levels: CrowdedLevel[];
-  /** Why an enabled offer could not be answered, once per distinct reason. */
   readonly undraftable: Set<string>;
-  /** How many enabled offers were answered, which is how much was checked. */
   drafted: number;
 }
 
-/**
- * Drive a world the way a host does and report every choice step that presents
- * a large flat list with no board anchor (#323).
- *
- * A world has no flow for the random simulator to play, so this runs it through
- * `TestWorld`, which is the host core with an in-memory store and a clock moved
- * by hand. The driven seats arrive, as a host announces a player attaching.
- * Then, each round, every driven seat's offers are enumerated, each enabled
- * offer is drafted question by question (a later question re-asked with the
- * earlier answers bound, as the panel re-asks it), one drafted offer is taken,
- * and whatever the clock has due is fired. The counts are the candidates those
- * offers and re-asked picks actually carried.
- *
- * It never reports an undriven world as clean: a world in which no seat was
- * offered anything it could take is refused, and so is a move the rules crashed
- * on (`rules-error`, which a throw out of `validate`, `choices` or a condition
- * now is too) or the
- * world itself refused (a `WorldRefusal`, such as a partition the action never
- * declared). An action that says no to a random answer is the rules working,
- * and is not.
- */
 export async function auditWorldChoiceCardinality(
   definition: TestWorldOptions['definition'],
   options: WorldChoiceCardinalityAuditOptions = {},
@@ -401,12 +271,10 @@ export async function auditWorldChoiceCardinality(
   return { unbounded: findUnboundedChoiceSteps(drive.observations, options.threshold), crowded: findCrowdedLevels(drive.levels) };
 }
 
-/** Seats 1 to `wanted`, or every seat of a world with fewer. */
 function drivenSeats(wanted: number, maxPlayers: number): number[] {
   return Array.from({ length: Math.min(wanted, maxPlayers) }, (_, i) => i + 1);
 }
 
-/** The refusal for a drive that answered no offer at all, so counted nothing. */
 function nothingDrafted(drive: WorldDrive, rounds: number, seats: readonly number[]): Error {
   const why = drive.undraftable.size === 0 ? '' : `: ${[...drive.undraftable].join('; ')}`;
   return new Error(
@@ -415,7 +283,6 @@ function nothingDrafted(drive: WorldDrive, rounds: number, seats: readonly numbe
   );
 }
 
-/** Draft every enabled offer this seat holds, then take one of them. */
 async function driveSeat(drive: WorldDrive, seat: number): Promise<void> {
   const moves: DraftedMove[] = [];
   const offers = await offersOf(drive.world, seat);
@@ -431,7 +298,6 @@ async function driveSeat(drive: WorldDrive, seat: number): Promise<void> {
   if (moves.length > 0) await takeMove(drive.world, seat, drive.rng.pick(moves));
 }
 
-/** A seat's offers, or the world's refusal to enumerate them, named for the seat it was about. */
 async function offersOf(world: TestWorld, seat: number): Promise<readonly WorldActionOffer[]> {
   try {
     return await world.offersFor(seat);
@@ -443,14 +309,7 @@ async function offersOf(world: TestWorld, seat: number): Promise<readonly WorldA
   }
 }
 
-/**
- * Answer one offer's questions at random, in order, recording each list's size.
- * The first question is answered from the offer itself; every later one is
- * re-asked with the answers so far, because that narrowed list is the one a
- * player sees and the one the command is validated against.
- *
- * Answers the drafted move, or why this offer could not be answered.
- */
+// Later questions are re-asked with earlier answers bound, since that narrowed list is what a player sees and the command is validated against.
 async function draftMove(drive: WorldDrive, seat: number, offer: WorldActionOffer): Promise<DraftedMove | string> {
   const world: TestWorld = drive.world;
   const action = actionNamed(drive.actions, offer.name);
@@ -464,7 +323,6 @@ async function draftMove(drive: WorldDrive, seat: number, offer: WorldActionOffe
   return { name: offer.name, args };
 }
 
-/** The world's own definition of an offered action, which carries boardRef/boardRefs. */
 function actionNamed(actions: readonly ActionDefinition[], name: string): ActionDefinition {
   const action = actions.find((candidate) => candidate.name === name);
   if (action === undefined) {
@@ -473,7 +331,6 @@ function actionNamed(actions: readonly ActionDefinition[], name: string): Action
   return action;
 }
 
-/** A random answer to one pick, or why there is none. A list pick's size is recorded. */
 function drawPick(
   drive: WorldDrive,
   action: ActionDefinition,
@@ -503,7 +360,6 @@ function drawPick(
     : { ok: true, answer };
 }
 
-/** The values a choice pick, or the element ids an element pick, offers enabled. */
 function enabledCandidates(pick: OfferedPick): unknown[] {
   if (pick.type === 'choice') {
     return (pick.choices ?? []).filter((choice) => choice.disabled === undefined).map((choice) => choice.value);
@@ -511,7 +367,6 @@ function enabledCandidates(pick: OfferedPick): unknown[] {
   return (pick.validElements ?? []).filter((element) => element.disabled === undefined).map((element) => element.id);
 }
 
-/** A number inside the pick's bounds, or undefined when it has no closed range. */
 function drawNumber(pick: OfferedPick, rng: SeededRandom): number | undefined {
   if (pick.min === undefined || pick.max === undefined) return undefined;
   const lo = pick.integer ? Math.ceil(pick.min) : pick.min;
@@ -520,11 +375,6 @@ function drawNumber(pick: OfferedPick, rng: SeededRandom): number | undefined {
   return pick.integer ? lo + rng.nextInt(hi - lo + 1) : lo + rng.next() * (hi - lo);
 }
 
-/**
- * A random answer the pick's own bounds allow: a sequence for an ordered list
- * (repeats allowed), a set for a multi-select, one candidate otherwise.
- * Undefined when there are too few candidates to answer it.
- */
 function drawAnswer(pick: OfferedPick, candidates: unknown[], rng: SeededRandom): unknown {
   if (pick.orderedList !== undefined) return drawSequence(pick.orderedList, candidates, rng);
   const set = pick.multiSelect ?? (pick.type === 'elements' ? { min: 1 } : undefined);
@@ -532,28 +382,19 @@ function drawAnswer(pick: OfferedPick, candidates: unknown[], rng: SeededRandom)
   return candidates.length === 0 ? undefined : rng.pick(candidates);
 }
 
-/** An ordered list: entries drawn with replacement, as many as its bounds allow. */
 function drawSequence(bounds: OrderedListBounds, candidates: unknown[], rng: SeededRandom): unknown[] | undefined {
   if (candidates.length === 0) return bounds.min <= 0 ? [] : undefined;
   const max = bounds.max ?? Math.max(bounds.min, candidates.length);
   return Array.from({ length: bounds.min + rng.nextInt(max - bounds.min + 1) }, () => rng.pick(candidates));
 }
 
-/** A multi-select: distinct candidates, as many as its bounds and the candidates allow. */
 function drawSet(bounds: MultiSelectBounds, candidates: unknown[], rng: SeededRandom): unknown[] | undefined {
   if (candidates.length < bounds.min) return undefined;
   const max = Math.min(bounds.max ?? candidates.length, candidates.length);
   return rng.shuffle(candidates).slice(0, bounds.min + rng.nextInt(max - bounds.min + 1));
 }
 
-/**
- * Send one drafted command. The rules saying no to a random answer (a plain
- * Error) leaves the world as it was and is part of driving it. Anything else --
- * the rules crashing (`rules-error`, including a throw out of `validate`,
- * `choices` or a condition) or the WORLD
- * refusing it -- is a fault in the bundle, and is reported with the move that
- * found it.
- */
+// A plain Error is the rules refusing a random answer and leaves the world unchanged; any other throw is a fault in the bundle.
 async function takeMove(world: TestWorld, seat: number, move: DraftedMove): Promise<void> {
   try {
     await world.take(seat, move.name, move.args);
@@ -565,7 +406,6 @@ async function takeMove(world: TestWorld, seat: number, move: DraftedMove): Prom
   }
 }
 
-/** What went wrong with a move, as the rest of a sentence. */
 function failureOf(error: unknown): string {
   if (!(error instanceof WorldRefusal)) {
     return error instanceof Error ? `threw ${error.name}: ${error.message}` : `threw ${String(error)}`;

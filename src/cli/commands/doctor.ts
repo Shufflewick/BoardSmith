@@ -21,77 +21,22 @@ import {
 } from '../lib/test-run-scope.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * `boardsmith doctor` — the one place that knows what a bs-built project's layout is supposed to
- * look like, and the one thing that puts a project back into it.
- *
- * WHY THIS EXISTS (issue #6)
- *
- * The bs- skills used to author every design artifact loose in the project root — `SKETCH.md`,
- * `RULINGS.md`, `chunks/`, `rulebook/` — mixed in with `src/`, `tests/` and `package.json`. Worse,
- * sessions dropped throwaway repro scripts (`_dbg.mjs`, `_cap_tmp.mjs`) beside them, and those got
- * committed. Everything the skills author now lives under `design/`, and every throwaway script
- * belongs in the gitignored `.boardsmith/scratch/`.
- *
- * A layout change with games already built against the old one needs a migration, and a migration
- * a model performs by hand is a migration that gets performed differently every time. This is a
- * CLI command instead: deterministic, unit-testable, and idempotent, so every bs- skill can open
- * by running it without thinking about whether it already ran.
- *
- * REPORT-BY-DEFAULT, MOVE-ON-`--fix`
- *
- * Bare `doctor` reports and exits non-zero when anything is out of place — a non-zero exit is the
- * signal that reliably gets acted on. `--fix` performs the moves.
- *
- * TEST RUNS COVER THIS CHECKOUT ONLY (#298, #528). Chunk worktrees live under `.boardsmith/worktrees/`,
- * inside the project, and the config a game builds with `defineGameViteConfig` leaves them out of a
- * test run. A project whose config is not built with it gets the one `init` writes, in place of its
- * vite and vitest configs, when they set nothing `defineGameViteConfig()` does not; a config with
- * settings of its own is reported with what to carry over, never edited.
- *
- * NOTHING ELSE IS EVER DELETED. Stray scratch is MOVED into `.boardsmith/scratch/`, not removed: a file
- * whose only evidence of value is that someone wrote it is not this command's to throw away. Moves
- * use `git mv` for tracked paths so history survives, and a plain rename otherwise. A move whose
- * destination already exists is reported as a conflict and skipped — `doctor` never clobbers.
- *
- * THE INGEST PRE-COMMIT HOOK (#1009). A missing hook (a fresh clone) or a stale BoardSmith one is a
- * finding `--fix` installs. A hook BoardSmith did not write, or one it cannot read, is only a note:
- * every bs- skill gates on doctor's exit code, and a designer's own hook must not block them.
- */
-
-/** What kind of thing `doctor` found out of place. */
 export type DoctorFindingKind =
-  /** A design artifact still sitting in the project root instead of `design/`. */
   | 'design-artifact-in-root'
-  /** A throwaway script left in the project root instead of `.boardsmith/scratch/`. */
   | 'scratch-in-root'
-  /** `.gitignore` does not ignore `.boardsmith/`, so scratch written there would be committed. */
   | 'scratch-dir-not-ignored'
-  /** There is no vite or vitest config; `--fix` writes the one-line `vite.config.ts`. */
   | 'test-config-missing'
-  /**
-   * The config vitest reads is not built with `defineGameViteConfig`, and nothing would be lost
-   * without it; `--fix` deletes it, and writes the one-line `vite.config.ts` when no config is built with it.
-   */
   | 'test-run-collects-worktrees'
-  /** The config is not built with `defineGameViteConfig` and has settings of its own; only a person should carry them over. */
   | 'test-config-needs-edit'
-  /** The `pre-commit` hook git runs is missing or an older BoardSmith ingest hook; `--fix` writes the current one. */
   | 'ingest-hook-not-current'
-  /** The BoardSmith ingest hook git runs has lost its execute bit, so git skips it; `--fix` writes the current one, executable. */
   | 'ingest-hook-not-executable'
-  /** Both the root and the `design/` copy exist — a human has to decide which one is real. */
   | 'move-conflict';
 
 export interface DoctorFinding {
   kind: DoctorFindingKind;
-  /** Project-relative path of the offending file or directory. */
   from: string;
-  /** Project-relative path it belongs at. */
   to: string;
-  /** True once `--fix` has actually performed the move. */
   fixed: boolean;
-  /** Set for the findings `--fix` does not resolve itself, and for the ignore and test-run rules — what is wrong. */
   detail?: string;
 }
 
@@ -99,42 +44,24 @@ export interface DoctorResult {
   projectDir: string;
   findings: DoctorFinding[];
   counts: { moved: number; pending: number; conflicts: number };
-  /** What doctor left alone and why, without failing the run. */
   notes: string[];
-  /** True when the project is already in the current layout and nothing needs doing. */
   healthy: boolean;
 }
 
-/**
- * Root-level filenames that are a session's throwaway script rather than part of the project.
- *
- * Deliberately narrow: a LEADING UNDERSCORE on a root-level script file. Every junk file issue #6
- * reported matches it (`_dbg.mjs`, `_dbg2.mjs`, `_cap_tmp.mjs`, `_drive_tmp.mjs`,
- * `_drive2_tmp.mjs`) and nothing a scaffolded project legitimately contains does. A broader
- * heuristic ("looks temporary") would eventually move someone's real file, and this command's
- * whole value is that it can be run blind.
- */
+// Deliberately narrow, a leading underscore only: a broader heuristic would one day move someone's real file.
 const SCRATCH_FILE_RE = /^_.*\.(mjs|cjs|js|ts)$/;
 
-/** Findings `--fix` leaves alone because only a person can resolve them; counted as conflicts. */
 const NEEDS_A_PERSON: ReadonlySet<DoctorFindingKind> = new Set(['move-conflict', 'test-config-needs-edit']);
 
-/** The design artifacts `design/` owns, in the order `doctor` reports them. */
 const DESIGN_ENTRIES: readonly string[] = [...DESIGN_LEDGERS, RULEBOOK_DIR, CHUNKS_DIR];
 
-/** The `.gitignore` lines git applies exactly as it does `.boardsmith/` at the project root. */
 const GITIGNORE_EQUIVALENTS: ReadonlySet<string> = new Set(['.boardsmith/', '.boardsmith', '/.boardsmith/', '/.boardsmith']);
 
-/**
- * True when `.gitignore` already keeps `.boardsmith/` out of commits. Read as text, not through
- * `git check-ignore`, because doctor also runs on projects that are not git repositories yet.
- */
 async function gitignoreCovers(projectDir: string): Promise<boolean> {
   const text = await readIfExists(join(projectDir, '.gitignore'), (p) => fs.readFile(p, 'utf-8'));
   return text !== undefined && text.split('\n').some((line) => GITIGNORE_EQUIVALENTS.has(line.trim()));
 }
 
-/** Append the ignore rule, preserving whatever the designer already put in `.gitignore`. */
 export async function appendGitignoreEntry(projectDir: string): Promise<void> {
   const path = join(projectDir, '.gitignore');
   const existing = (await readIfExists(path, (p) => fs.readFile(p, 'utf-8'))) ?? '';
@@ -145,36 +72,19 @@ export async function appendGitignoreEntry(projectDir: string): Promise<void> {
   );
 }
 
-/**
- * Whether anything stands at `path`, a link that cannot be followed included, so a move never lands on it.
- * At a source path that is deliberate too: a dangling link there is stranded and moved like any file.
- */
+// lstat, so a dangling link counts as present: a move never lands on one, and a stranded one is moved like any file.
 async function exists(path: string): Promise<boolean> {
   try {
     await fs.lstat(path);
     return true;
   } catch {
-    // A health check: a path it cannot look at all (an unsearchable folder above it) is not a finding.
     return false;
   }
 }
 
-/**
- * The `.gitignore` line that keeps `.boardsmith/` — dev-host build output and the scratch
- * directory — out of every commit. `boardsmith init` writes it; a project scaffolded before it
- * existed has to be given it, or moving scratch into `.boardsmith/scratch/` merely relocates a
- * tracked file instead of untracking it.
- */
 const GITIGNORE_ENTRY = '.boardsmith/';
 
-/**
- * `git mv` when the path is tracked, plain rename otherwise.
- *
- * Tracked design docs carry the project's whole rules-interpretation history; a rename git sees as
- * delete+add makes `git log --follow` and every `Verified Commit Hash` archaeology harder for no
- * reason. Falls back to a rename whenever git cannot do it (not a repo, path untracked, git
- * missing) — a migration must never be blocked by version control.
- */
+// git mv keeps git log --follow history for design docs; any git failure falls back to a rename so a migration is never blocked.
 async function move(projectDir: string, from: string, to: string): Promise<void> {
   const absFrom = join(projectDir, from);
   const absTo = join(projectDir, to);
@@ -186,14 +96,7 @@ async function move(projectDir: string, from: string, to: string): Promise<void>
   await fs.rename(absFrom, absTo);
 }
 
-/**
- * Stop tracking a file that has moved into a gitignored directory, WITHOUT deleting it.
- *
- * `.gitignore` has no effect on an already-tracked path, so a `git mv` of `_dbg.mjs` into
- * `.boardsmith/scratch/` would leave the junk committed — just at a tidier path. `git rm --cached`
- * is the one operation that untracks a file and leaves the bytes on disk, which is exactly issue
- * #6's "clean up after itself" without ever destroying someone's work.
- */
+// .gitignore does not untrack an already-tracked file, so moved scratch is untracked with git rm --cached, leaving its bytes on disk.
 async function untrack(projectDir: string, path: string): Promise<void> {
   if (!(await gitTracks(projectDir, path))) return;
   await projectGitSucceeds(projectDir, ['rm', '--cached', '--quiet', '--', path]);
@@ -207,7 +110,6 @@ function gitMv(projectDir: string, from: string, to: string): Promise<boolean> {
   return projectGitSucceeds(projectDir, ['mv', '--', from, to]);
 }
 
-/** Design artifacts stranded in the project root. */
 async function strandedDesignFindings(projectDir: string): Promise<DoctorFinding[]> {
   const findings: DoctorFinding[] = [];
   for (const entry of DESIGN_ENTRIES) {
@@ -232,13 +134,11 @@ async function strandedDesignFindings(projectDir: string): Promise<DoctorFinding
   return findings;
 }
 
-/** Throwaway scripts stranded in the project root. */
 async function strandedScratchFindings(projectDir: string): Promise<DoctorFinding[]> {
   let rootEntries: Array<{ name: string; isFile(): boolean }> = [];
   try {
     rootEntries = await fs.readdir(projectDir, { withFileTypes: true });
   } catch {
-    // A health check: a root it cannot list has no stranded scripts to report.
     rootEntries = [];
   }
   const findings: DoctorFinding[] = [];
@@ -259,11 +159,6 @@ async function strandedScratchFindings(projectDir: string): Promise<DoctorFindin
   return findings;
 }
 
-/**
- * `.gitignore` must actually ignore the scratch tree. Checked unconditionally, not only when
- * scratch exists: the point is that the NEXT script a session writes lands somewhere git will not
- * pick up.
- */
 async function gitignoreFindings(projectDir: string): Promise<DoctorFinding[]> {
   if (await gitignoreCovers(projectDir)) return [];
   return [
@@ -277,13 +172,11 @@ async function gitignoreFindings(projectDir: string): Promise<DoctorFinding[]> {
   ];
 }
 
-/** Test runs must cover this checkout only, not the chunk worktrees inside it (#298). */
 async function testScopeFindings(projectDir: string): Promise<DoctorFinding[]> {
   const problem = await testRunScopeProblem(projectDir);
   if (problem === undefined) return [];
   const { built, outdated } = await sortConfigs(projectDir);
   const to = built ?? GAME_VITE_CONFIG_FILE;
-  // With nothing outdated, nothing is built either: vitest would read the built one and see no problem.
   if (outdated.length === 0) return [{ kind: 'test-config-missing', from: to, to, fixed: false, detail: problem }];
   const own = await ownSettingFinding(projectDir, outdated, built, problem);
   if (own !== undefined) return [own];
@@ -294,7 +187,6 @@ async function testScopeFindings(projectDir: string): Promise<DoctorFinding[]> {
   return [{ kind: 'test-run-collects-worktrees', from: outdated[0], to, fixed: false, detail }];
 }
 
-/** A hand edit for the first outdated config that sets more than `defineGameViteConfig()`, which --fix would lose. */
 async function ownSettingFinding(
   projectDir: string,
   outdated: string[],
@@ -314,7 +206,6 @@ async function ownSettingFinding(
   return undefined;
 }
 
-/** The project's config built with `defineGameViteConfig`, if one is, and every other vite or vitest config. */
 async function sortConfigs(projectDir: string): Promise<{ built: string | undefined; outdated: string[] }> {
   let built: string | undefined;
   const outdated: string[] = [];
@@ -325,7 +216,6 @@ async function sortConfigs(projectDir: string): Promise<{ built: string | undefi
   return { built, outdated };
 }
 
-/** The ingest hook as a finding when `--fix` can bring it up to date, or as a note when it is not ours to touch. */
 async function ingestHookCheck(projectDir: string): Promise<{ findings: DoctorFinding[]; notes: string[] }> {
   const hook = await ingestHookState(projectDir);
   if (hook.state === 'no-git' || hook.state === 'current') return { findings: [], notes: [] };
@@ -343,10 +233,6 @@ const HOOK_DETAIL = {
   stale: 'the ingest pre-commit hook is an older version than this BoardSmith writes.',
 };
 
-/**
- * Resolve every finding `--fix` is allowed to resolve. `design/` and the scratch dir are created
- * lazily, so a healthy project that needs no moves does not grow empty directories.
- */
 async function fixAll(projectDir: string, findings: DoctorFinding[]): Promise<void> {
   for (const f of findings) {
     if (NEEDS_A_PERSON.has(f.kind)) continue;
@@ -355,13 +241,11 @@ async function fixAll(projectDir: string, findings: DoctorFinding[]): Promise<vo
   }
 }
 
-/** Write the current hook, and refuse loudly, with the reason, when git would not run it. */
 async function fixIngestHook(projectDir: string): Promise<void> {
   const installed = await installIngestHook(projectDir);
   if (installed.result === 'skipped') throw new Error(ingestHookAdvice(installed.hook));
 }
 
-/** Resolve one finding `--fix` is allowed to resolve. */
 async function fix(projectDir: string, f: DoctorFinding): Promise<void> {
   if (f.kind === 'ingest-hook-not-current' || f.kind === 'ingest-hook-not-executable') return fixIngestHook(projectDir);
   if (f.kind === 'test-config-missing' || f.kind === 'test-run-collects-worktrees') {
@@ -375,17 +259,9 @@ async function fix(projectDir: string, f: DoctorFinding): Promise<void> {
     return;
   }
   await move(projectDir, f.from, f.to);
-  // Scratch moved into the gitignored tree must also stop being tracked, or it stays
-  // committed at its new path. Ordered after the move so the untrack names the final path.
   if (f.kind === 'scratch-in-root') await untrack(projectDir, f.to);
 }
 
-/**
- * Inspect a project's layout, and with `fix` move everything into place.
- *
- * Idempotent by construction: it reports what is out of place RIGHT NOW, so a second run on a
- * healthy project finds nothing. That is what lets every bs- skill open with it unconditionally.
- */
 export async function doctorCommand(
   options: { project?: string; fix?: boolean; json?: boolean } = {},
 ): Promise<DoctorResult> {
@@ -413,8 +289,6 @@ export async function doctorCommand(
   const result = summarize(projectDir, findings, hook.notes);
   const { pending, conflicts } = result.counts;
 
-  // A project needing work exits non-zero so a skill or a CI step notices without parsing output.
-  // `--fix` that resolved everything is a success; unresolved conflicts are not.
   if (pending > 0 || conflicts > 0) process.exitCode = 1;
 
   if (options.json) {
@@ -425,7 +299,6 @@ export async function doctorCommand(
   return result;
 }
 
-/** The result `doctor` returns: its findings and how many were fixed, remain, or need a person. */
 function summarize(projectDir: string, findings: DoctorFinding[], notes: string[]): DoctorResult {
   const moved = findings.filter((f) => f.fixed).length;
   const conflicts = findings.filter((f) => NEEDS_A_PERSON.has(f.kind)).length;
@@ -433,14 +306,12 @@ function summarize(projectDir: string, findings: DoctorFinding[], notes: string[
   return { projectDir, findings, counts: { moved, pending, conflicts }, notes, healthy: findings.length === 0 };
 }
 
-/** A config finding as a report line: what is missing or outdated, and until fixed, what to do. */
 function configLine(f: DoctorFinding, rel: (p: string) => string): string {
   const where = `${rel(f.from)} ${styleText('dim', '->')} ${rel(f.to)} built with defineGameViteConfig`;
   if (f.fixed) return `${styleText('green', 'fixed   ')} ${where}`;
   return `${styleText('yellow', f.kind === 'test-config-missing' ? 'missing ' : 'outdated')} ${where}\n          ${f.detail}`;
 }
 
-/** The ingest hook finding as a report line: installed, made executable again, or what is wrong with it. */
 function hookLine(f: DoctorFinding): string {
   if (f.fixed && f.kind === 'ingest-hook-not-executable') {
     return `${styleText('green', 'fixed   ')} ${f.from} ${styleText('dim', '->')} the current ingest hook, now executable`;
@@ -449,7 +320,6 @@ function hookLine(f: DoctorFinding): string {
   return `${styleText('yellow', 'hook    ')} ${f.from}\n          ${f.detail}`;
 }
 
-/** The kinds whose report line has a function of its own. */
 const LINE_OF: Partial<Record<DoctorFindingKind, (f: DoctorFinding, rel: (p: string) => string) => string>> = {
   'test-config-missing': configLine,
   'test-run-collects-worktrees': configLine,
@@ -457,7 +327,6 @@ const LINE_OF: Partial<Record<DoctorFindingKind, (f: DoctorFinding, rel: (p: str
   'ingest-hook-not-executable': hookLine,
 };
 
-/** One finding as a report line; `rel` makes a project path relative to where doctor was run. */
 function reportLine(f: DoctorFinding, rel: (p: string) => string): string {
   const line = LINE_OF[f.kind];
   if (line) return line(f, rel);
@@ -493,10 +362,6 @@ function printReport(result: DoctorResult, fixed: boolean): void {
   }
 }
 
-/**
- * What to do next after a report without `--fix`. `--fix` resolves only the fixable findings, so
- * it is offered only for those; conflicts are sent to the hand-edit instructions printed above.
- */
 function closingAdvice(pending: number, conflicts: number): string {
   const fixCommand = styleText('cyan', 'boardsmith doctor --fix');
   const handEdit = '--fix cannot resolve them. Follow the instructions printed under each one above.';

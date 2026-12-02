@@ -6,81 +6,40 @@ import { gitOutput as git } from './git-output.js';
 import { readIfExists } from './read-if-exists.js';
 import { atomicWriteFile } from './atomic-write-file.js';
 
-/**
- * The result `boardsmith verify` writes, and the one question every done claim asks of it (#452).
- *
- * A result is tied to ONE commit and to whether the working tree was clean when it was made. It
- * lives at `.boardsmith/verify/<commit>.json` in the project, which a game's `.gitignore` keeps out
- * of git, so writing it never dirties the tree it describes.
- *
- * `verifiedProblem` is what `boardsmith verify --check`, `chunk-signoff`, `review-gate` and
- * `chunk-gate-transition` ask: does HEAD, on a clean tree, have a passing result? A result for
- * another commit, a result made on a dirty tree, and a dirty tree now all say no, each with what to
- * run next.
- *
- * A chunk's gates (`chunk-signoff <slug>`, `review-gate <slug>`, `verify --check --chunk <slug>`)
- * take only that chunk's fast checks: a result `verify --chunk <slug>` made, holding the chunk's
- * tests and typecheck. Every other question (`verify --check`, `chunk-gate-transition`, publish)
- * takes only the full verify, so a chunk's fast checks never stand in for it (#985).
- *
- * ADDING A CHECK (the verbs check, #1486, was added this way): add its name to
- * `VERIFY_CHECK_NAMES` and its runner to `VERIFY_CHECKS` in `commands/verify.ts`, which the compiler
- * then requires. Every check result has the same shape (`VerifyCheckResult`), with optional counts,
- * so nothing here changes. A result written before the check existed
- * lacks it, and `resultProblem` refuses it, so the new check cannot be skipped by an old result.
- */
+// Results live under .boardsmith/verify, which .gitignore keeps out of git, so writing one never dirties the tree it describes.
 
-/** The version of the file's shape. A result in any other format is made again. 3: build records its bundle, and no mutation check (#1495). */
 export const VERIFY_RESULT_FORMAT = 3;
 
-/** Every full check, in reporting order; they run side by side. A chunk's result holds `CHUNK_VERIFY_CHECK_NAMES`. */
 export const VERIFY_CHECK_NAMES = ['test', 'typecheck', 'build', 'validate', 'verbs'] as const;
-/** `verify --chunk`: the chunk's own tests and typecheck. The full checks run at publish (#985). */
 export const CHUNK_VERIFY_CHECK_NAMES = ['test', 'typecheck'] as const;
 
 export type VerifyCheckName = (typeof VERIFY_CHECK_NAMES)[number];
 
-/**
- * One check's outcome, without its name. `summary` says what happened; `next`, on a failure, says
- * what to run. A check either ran, passing or failing, or was skipped, which never fails.
- */
 export type VerifyCheckOutcome = {
   summary: string;
   next?: string;
-  /** What the check counted: tests run, passed and failed. */
   counts?: Record<string, number>;
-  /** The build check's `bundleDigest` of the dist/ it built, which publish uploads only while dist/ still matches (#1495). */
   bundle?: string;
 } & (
   | { passed: boolean; skipped?: never }
-  /**
-   * The check did not run, and `summary` says why: `build` in a project with no UI yet.
-   * Every report of the result names it.
-   */
   | { passed: true; skipped: true }
 );
 
-/** One check's outcome, with the check's name. */
 export type VerifyCheckResult = VerifyCheckOutcome & { name: VerifyCheckName };
 
 export interface VerifyResult {
   format: typeof VERIFY_RESULT_FORMAT;
-  /** The commit the checks ran on. */
   commit: string;
-  /** Whether the working tree had no uncommitted or untracked changes, before and after the run. */
   cleanTree: boolean;
-  /** Where the verified change started: the full verify's base, or the chunk's verify base. */
   base: { ref: string; commit: string };
-  /** The chunk `--chunk` named, whose verify base is `base`; null when the run was not for a chunk. */
   chunk: string | null;
-  /** The BoardSmith that ran the checks. `commit` is null for an installed copy, which has no git. */
   boardsmith: { version: string; engineRevision: number; commit: string | null };
   finishedAt: string;
   passed: boolean;
   checks: VerifyCheckResult[];
 }
 
-/** The commit of the BoardSmith checkout this CLI runs from, or null when it is an installed copy. */
+// An installed copy sits inside the game's own repository, so a toplevel other than the package root means no BoardSmith checkout.
 async function boardsmithCommit(): Promise<string | null> {
   const root = boardsmithPackageRoot();
   try {
@@ -95,7 +54,6 @@ async function boardsmithCommit(): Promise<string | null> {
 
 let cachedBoardsmithCommit: Promise<string | null> | undefined;
 
-/** A result for `commit` from its checks: it passes only when every check passed. */
 export function buildVerifyResult(input: {
   commit: string;
   cleanTree: boolean;
@@ -121,18 +79,15 @@ export function buildVerifyResult(input: {
   };
 }
 
-/** The BoardSmith commit to stamp into a result, read once per process. */
 export function currentBoardsmithCommit(): Promise<string | null> {
   cachedBoardsmithCommit ??= boardsmithCommit();
   return cachedBoardsmithCommit;
 }
 
-/** The folder a project's verify results live in, one `<commit>.json` per commit verified. */
 export function verifyResultsDir(projectDir: string): string {
   return join(projectDir, '.boardsmith', 'verify');
 }
 
-/** Where the result for `commit` lives in a project. */
 export function verifyResultPath(projectDir: string, commit: string): string {
   return join(verifyResultsDir(projectDir), `${commit}.json`);
 }
@@ -144,7 +99,6 @@ export async function writeVerifyResult(projectDir: string, result: VerifyResult
   return path;
 }
 
-/** The result for `commit`, undefined when there is none, or 'unreadable' when the file is not JSON. */
 export async function readVerifyResult(projectDir: string, commit: string): Promise<VerifyResult | 'unreadable' | undefined> {
   const text = await readIfExists(verifyResultPath(projectDir, commit), (p) => fs.readFile(p, 'utf-8'));
   if (text === undefined) return undefined;
@@ -159,7 +113,6 @@ const short = (commit: string) => commit.slice(0, 12);
 
 const RUN_AGAIN = 'Commit your work, then run `boardsmith verify`.';
 
-/** Why `result` does not vouch for `head`, or undefined when it does. */
 export function resultProblem(result: VerifyResult, head: string): string | undefined {
   if (result.format !== VERIFY_RESULT_FORMAT || !Array.isArray(result.checks)) {
     return `The \`boardsmith verify\` result for ${short(head)} was written by a different version of BoardSmith. Run \`boardsmith verify\` again.`;
@@ -193,7 +146,6 @@ export function resultProblem(result: VerifyResult, head: string): string | unde
   return undefined;
 }
 
-/** The commit checked out in `projectDir` and whether its tree is clean, or why that cannot be said. */
 export async function checkoutState(projectDir: string): Promise<{ commit: string; clean: boolean } | { problem: string }> {
   let commit: string;
   try {
@@ -214,10 +166,6 @@ export async function checkoutState(projectDir: string): Promise<{ commit: strin
   return { commit, clean: status.trim() === '' };
 }
 
-/**
- * Why `result` is the wrong kind for the question: a chunk's gates take only that chunk's fast
- * checks (`verify --chunk <slug>`), and every other question the full verify (#985).
- */
 function kindProblem(result: VerifyResult, chunk: string | undefined): string | undefined {
   if (chunk === undefined && result.chunk !== null) {
     return (
@@ -231,11 +179,6 @@ function kindProblem(result: VerifyResult, chunk: string | undefined): string | 
   return undefined;
 }
 
-/**
- * Why HEAD in `projectDir` is not verified, or undefined when it is: the tree is clean and a
- * passing `boardsmith verify` result for HEAD, made on a clean tree, is on file. With `chunk`, it
- * must be that chunk's fast checks; without, the full verify (`kindProblem`).
- */
 export async function verifiedProblem(projectDir: string, chunk?: string): Promise<string | undefined> {
   const state = await checkoutState(projectDir);
   if ('problem' in state) return state.problem;
@@ -255,7 +198,6 @@ export async function verifiedProblem(projectDir: string, chunk?: string): Promi
   return resultVouchProblem(result, state.commit, chunk);
 }
 
-/** Why `result`, read for `commit`, is not a passing verify of the kind `chunk` asks for (`kindProblem`), or undefined when it is. */
 export function resultVouchProblem(result: VerifyResult, commit: string, chunk?: string): string | undefined {
   return kindProblem(result, chunk) ?? resultProblem(result, commit);
 }

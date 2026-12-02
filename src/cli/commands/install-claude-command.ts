@@ -1,16 +1,3 @@
-/**
- * Install BoardSmith Agent Skills for Claude Code
- *
- * This installs the bs- skill family (bs-create-game, bs-ingest-rules, bs-build-game,
- * bs-build-chunk, bs-check-status, bs-insert-chunk, bs-build-bot, bs-verify-game) globally so
- * users can design and build BoardSmith games directly within Claude Code conversations.
- *
- * It also installs one Claude Code agent per role the skills dispatch work to (#454):
- * bs-mechanical, bs-bounded, bs-judgement, bs-review and bs-second-opinion, into the `agents/` directory beside
- * `skills/`. Their default model and effort live in each agent file's frontmatter
- * (`src/cli/slash-command/agents/`); a project maps a role to another agent in boardsmith.json.
- */
-
 import { promises as fs, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { homedir } from 'node:os';
@@ -24,15 +11,10 @@ import { readIfExists } from '../lib/read-if-exists.js';
 
 interface InstallOptions {
   force?: boolean;
-  local?: boolean; // Install to ./.claude/skills instead of global
-  /**
-   * Skip the global `npm link` step — used by tests to avoid a global side-effect.
-   * Default unset/false, so a source checkout still links (an installed copy never does, #942).
-   */
+  local?: boolean;
   skipLink?: boolean;
 }
 
-/** The bs- skill entry points, mapped from their source file to their installed skill name. */
 const SKILL_ENTRY_POINTS: Array<{ source: string; skillName: string }> = [
   { source: join('bs', 'create-game.md'), skillName: 'bs-create-game' },
   { source: join('bs', 'ingest-rules.md'), skillName: 'bs-ingest-rules' },
@@ -44,61 +26,22 @@ const SKILL_ENTRY_POINTS: Array<{ source: string; skillName: string }> = [
   { source: join('bs', 'verify-game.md'), skillName: 'bs-verify-game' },
 ];
 
-/**
- * Skill directories this installer USED to own and no longer ships. They are deleted on every
- * install and uninstall, exactly like an owned path.
- *
- * Without this, a machine that installed an earlier version keeps the retired directory forever:
- * `fs.cp` only merges, and the pre-copy clean only removes paths in `SKILL_ENTRY_POINTS`. The
- * designer would then see BOTH `/bs-generate-bot` and `/bs-build-bot` offered — one of them a stale
- * copy whose prose predates the rename — and picking the wrong one is the easy path, not the hard
- * one. Every entry here must be `bs-`-prefixed, for the same collision-safety reason `ownedPaths`
- * is (never a generic top-level name a user's unrelated skill could share).
- */
+// fs.cp only merges, so a retired skill dir would stay offered beside its replacement unless install deletes it.
 const RETIRED_SKILL_NAMES = ['bs-generate-bot'];
 
-/**
- * The single source of truth for "what skills does this installer ship" — derived from
- * `SKILL_ENTRY_POINTS`, never hand-duplicated. Exported so `install-claude-command.test.ts`
- * has exactly one place to import the installed skill-name set from; a self-reading meta-test
- * in that file guards against any future hardcoded literal drifting from this list.
- */
 export const SKILL_NAMES: string[] = SKILL_ENTRY_POINTS.map(({ skillName }) => skillName);
 
-/**
- * Single namespaced root the installer owns for the shared reference tree. Everything the
- * skills read in common (build/, ingest/, orchestrate/, templates/, aspects/, state-machine.md,
- * reporting.md) lives UNDER this one `bs-`-prefixed dir —
- * `~/.claude/skills/bs-shared/{build,ingest,orchestrate,templates,aspects,state-machine.md,
- * reporting.md}` — so the installer never owns a generic top-level name.
- * This makes the pre-copy clean and the uninstaller collision-proof: a user's unrelated skill
- * named exactly `templates`/`build`/`ingest`/`aspects` at the skills root is never touched.
- */
+// Everything shared lives under one bs- prefixed root, so clean and uninstall never touch a user's skill named templates or build.
 const SHARED_ROOT = 'bs-shared';
 
-/** Shared reference directories copied under the `bs-shared/` namespace root. */
 const SHARED_DIRS = ['build', 'ingest', 'orchestrate', 'templates', 'aspects', 'verify'];
 
-/**
- * Shared single files copied to the ROOT of the `bs-shared/` namespace (not inside any
- * SHARED_DIRS subdirectory). These are the cross-skill authorities every entry point cites:
- * `state-machine.md` (what the pipeline does), `reporting.md` (how it talks to the designer) and
- * `routing.md` (which role each piece of work is dispatched to, and when review may start).
- */
 const SHARED_FILES = ['state-machine.md', 'reporting.md', 'routing.md'];
 
-/**
- * The content hash of the skill sources this install was copied from, written last so a partial
- * copy carries none. Not the package version: a checkout keeps one version across every pull.
- */
+// Written last so a partial copy carries none; not the package version, which a checkout keeps across pulls.
 const SOURCE_STAMP = join(SHARED_ROOT, 'SOURCE-HASH');
 
-/**
- * A known leaf file inside each shared dir (relative to `targetDir`). A COMPLETE install
- * contains every one of these; probing them — rather than bare-directory existence — is what
- * distinguishes a finished install from an interrupted mid-copy that left an empty/partial
- * shared dir behind (`fs.cp` creates the destination dir before populating it).
- */
+// Probes leaf files, not dirs: fs.cp creates the destination dir before filling it, so an interrupted copy leaves an empty one.
 const SHARED_LEAF_PROBES = [
   ...SHARED_FILES.map((file) => join(SHARED_ROOT, file)),
   join(SHARED_ROOT, 'build', 'spec.md'),
@@ -125,29 +68,16 @@ const SHARED_LEAF_PROBES = [
   join(SHARED_ROOT, 'verify', 'translate-example.md'),
 ];
 
-/**
- * The role agents, one per role, each installed as `<claude dir>/agents/<name>.md` from
- * `src/cli/slash-command/agents/<name>.md`. Every name is `bs-`-prefixed, so installing and
- * uninstalling them can never touch an agent of the user's own.
- */
 const AGENT_FILES = ROLES.map((role) => `${defaultAgentType(role)}.md`);
 
-/** The `agents/` directory beside a `skills/` directory: both live in the same `.claude/`. */
 function agentsDirFor(skillsDir: string): string {
   return join(dirname(skillsDir), 'agents');
 }
 
-/** Filter applied to every recursive tree copy: never ship test files. */
 function excludeTestFiles(src: string): boolean {
   return !src.endsWith('.test.ts');
 }
 
-/**
- * Every filesystem path this installer owns under `targetDir`: the `SKILL_ENTRY_POINTS.length`
- * `bs-<name>/` skill dirs plus the single `bs-shared/` namespace root. Every entry is
- * `bs-`-prefixed, so the pre-copy clean and the uninstaller can never recursively delete an
- * unrelated user skill.
- */
 function ownedPaths(targetDir: string): string[] {
   return [
     ...SKILL_ENTRY_POINTS.map(({ skillName }) => join(targetDir, skillName)),
@@ -157,12 +87,6 @@ function ownedPaths(targetDir: string): string[] {
   ];
 }
 
-/**
- * The full set of paths a complete install must contain. Used to distinguish a complete
- * install (short-circuit as "already installed") from a partial/interrupted one (proceed).
- * The shared tree is probed by known LEAF files, not bare dir existence, so a half-copied
- * shared dir is correctly detected as partial.
- */
 function expectedInstallPaths(targetDir: string): string[] {
   return [
     ...SKILL_ENTRY_POINTS.map(({ skillName }) => join(targetDir, skillName, 'SKILL.md')),
@@ -171,39 +95,31 @@ function expectedInstallPaths(targetDir: string): string[] {
   ];
 }
 
-/**
- * True only when EVERY expected install path is present, the stamp matches `sourceHash`, AND no retired skill directory survives (a complete, current, non-partial install). A tree that still carries a retired directory is
- * NOT complete: it must fall through to the pre-copy clean that removes it, or a designer who
- * installed an earlier version would keep the stale skill until they thought to pass `--force`.
- */
 async function isFullyInstalled(targetDir: string, sourceHash: string): Promise<boolean> {
-  // In these two checks any failure means "install again", which rewrites the piece or fails naming it.
   for (const path of expectedInstallPaths(targetDir)) {
     try {
       await fs.access(path);
     } catch {
-      return false; // Missing piece → partial/absent install
+      return false;
     }
   }
   try {
     const stamped = await fs.readFile(join(targetDir, SOURCE_STAMP), 'utf-8');
-    if (stamped.trim() !== sourceHash) return false; // Copied from other skill sources
+    if (stamped.trim() !== sourceHash) return false;
   } catch {
-    return false; // No stamp → an unstamped or partial install
+    return false;
   }
   for (const skillName of RETIRED_SKILL_NAMES) {
-    // A retired skill still on disk, even one that cannot be followed, is not a current install.
+    // A retired skill still on disk, even a broken link, must fall through to the pre-copy clean that removes it.
     if ((await readIfExists(join(targetDir, skillName), fs.lstat)) !== undefined) return false;
   }
   return true;
 }
 
-/** Where shared dir `dirName` is copied from: `aspects/` sits beside `bs/`, the rest inside it. */
 function sharedDirSource(slashCommandDir: string, dirName: string): string {
   return dirName === 'aspects' ? join(slashCommandDir, 'aspects') : join(slashCommandDir, 'bs', dirName);
 }
 
-/** Every file and directory under `slashCommandDir` the copy reads. */
 function skillSources(slashCommandDir: string): string[] {
   const bsDir = join(slashCommandDir, 'bs');
   return [
@@ -214,14 +130,12 @@ function skillSources(slashCommandDir: string): string[] {
   ];
 }
 
-/** Every file the copy reads, relative to `slashCommandDir`. */
 export function skillSourceFiles(slashCommandDir: string): string[] {
   return skillSources(slashCommandDir).flatMap((path) =>
     statSync(path).isDirectory() ? listFiles(path, { sourceTree: false }).filter(excludeTestFiles) : [path],
   ).map((file) => relative(slashCommandDir, file));
 }
 
-/** Throws, naming the first missing one, unless every skill source exists. */
 async function assertSkillSourcesExist(slashCommandDir: string): Promise<void> {
   for (const path of skillSources(slashCommandDir)) {
     try {
@@ -235,12 +149,6 @@ async function assertSkillSourcesExist(slashCommandDir: string): Promise<void> {
   }
 }
 
-/**
- * Copy the Agent Skills tree (`SKILL_ENTRY_POINTS.length` SKILL.md entry points + shared
- * reference tree) into targetDir.
- *
- * Returns true if anything was installed, false if it already existed and force was not set.
- */
 async function copySkillTree(
   boardsmithRoot: string,
   targetDir: string,
@@ -249,26 +157,17 @@ async function copySkillTree(
   const slashCommandDir = join(boardsmithRoot, 'src', 'cli', 'slash-command');
   const bsDir = join(slashCommandDir, 'bs');
 
-  // "Already installed" must mean the FULL expected set is present, not a single sentinel.
-  // A partial/interrupted install (e.g. first SKILL.md written but shared tree never copied)
-  // must NOT short-circuit as complete — it falls through to a clean re-copy that finishes it.
-  // The pre-clean below deletes the current install, so first prove there is something to replace it with.
   await assertSkillSourcesExist(slashCommandDir);
   const sourceHash = filesContentHash(slashCommandDir, skillSourceFiles(slashCommandDir));
   if (!force && (await isFullyInstalled(targetDir, sourceHash))) {
-    return false; // Fully installed, not overwriting
+    return false;
   }
 
-  // Pre-clean every installer-owned path before copying so the result is authoritative:
-  // fs.cp merges into an existing tree and never deletes orphans (renamed/removed upstream
-  // files), so a --force reinstall (or completing a partial install) must delete first to
-  // produce a tree identical to a fresh install. Only paths this installer owns are removed —
-  // never the user's wider ~/.claude/skills tree. fs.rm with force:true is a no-op if absent.
+  // fs.cp merges and never deletes orphans, so owned paths are removed first to match a fresh install.
   for (const path of ownedPaths(targetDir)) {
     await fs.rm(path, { recursive: true, force: true });
   }
 
-  // Entry points: read each source .md verbatim, write to <targetDir>/<skillName>/SKILL.md
   for (const { source, skillName } of SKILL_ENTRY_POINTS) {
     const sourcePath = join(slashCommandDir, source);
     const skillDir = join(targetDir, skillName);
@@ -277,19 +176,16 @@ async function copySkillTree(
     await fs.writeFile(join(skillDir, 'SKILL.md'), content);
   }
 
-  // Shared reference dirs: copy recursively, excluding *.test.ts, UNDER the bs-shared/ root.
   for (const dirName of SHARED_DIRS) {
     const destDir = join(targetDir, SHARED_ROOT, dirName);
     await fs.cp(sharedDirSource(slashCommandDir, dirName), destDir, { recursive: true, filter: excludeTestFiles });
   }
 
-  // Shared root-level authorities: single file copies into bs-shared/.
   await fs.mkdir(join(targetDir, SHARED_ROOT), { recursive: true });
   for (const file of SHARED_FILES) {
     await fs.copyFile(join(bsDir, file), join(targetDir, SHARED_ROOT, file));
   }
 
-  // Role agents: one file each, into the agents/ directory beside skills/.
   const agentsDir = agentsDirFor(targetDir);
   await fs.mkdir(agentsDir, { recursive: true });
   for (const file of AGENT_FILES) {
@@ -300,7 +196,6 @@ async function copySkillTree(
   return true;
 }
 
-/** Link BoardSmith globally so `npx boardsmith` works anywhere, but only from a source checkout. */
 function linkGlobally(boardsmithRoot: string): void {
   if (boardsmithInstallKind(boardsmithRoot) !== 'checkout') {
     // Linking an installed copy would point the global command into one game's node_modules (#942).
@@ -313,18 +208,12 @@ function linkGlobally(boardsmithRoot: string): void {
     execSync('npm link --force', { cwd: boardsmithRoot, stdio: 'pipe' });
     console.log(styleText('green', '✓ BoardSmith linked globally'));
   } catch (err) {
-    // Check if it's ALREADY linked globally without touching the network. A bare
-    // `npx boardsmith --version` would DOWNLOAD and execute a registry package named
-    // "boardsmith" when none is linked locally — an unrequested network side-effect,
-    // a supply-chain surface if a squatter owns that name, and a hang/prompt in CI.
-    // `npm ls -g` only inspects already-installed global packages and never fetches.
+    // npm ls -g never fetches; npx boardsmith --version would download and run whatever registry package has that name.
     try {
       execSync('npm ls -g --depth=0 boardsmith', { stdio: 'pipe' });
       console.log(styleText('green', '✓ BoardSmith already linked globally'));
     } catch {
-      // `npm ls -g` also exits non-zero for UNRELATED global-tree problems (extraneous or
-      // invalid deps elsewhere), so a failure here does not prove boardsmith is unlinked —
-      // it only means we could not confirm the link. Soften the wording accordingly.
+      // npm ls -g also fails on unrelated global-tree problems, so a failure only means the link is unconfirmed.
       console.error(styleText('yellow', 'Warning: Could not confirm BoardSmith is linked globally.'));
       console.error(styleText('gray', 'If `npx boardsmith` is not found, run with sudo or fix npm permissions.'));
       console.error(styleText('gray', `Manual fix: cd ${boardsmithRoot} && npm link`));
@@ -335,12 +224,10 @@ function linkGlobally(boardsmithRoot: string): void {
 export async function installClaudeCommand(options: InstallOptions = {}): Promise<void> {
   const boardsmithRoot = boardsmithPackageRoot();
 
-  // Determine target directory
   const targetDir = options.local
     ? join(process.cwd(), '.claude', 'skills')
     : join(homedir(), '.claude', 'skills');
 
-  // Create skills directory if it doesn't exist
   await fs.mkdir(targetDir, { recursive: true });
 
   const force = options.force ?? false;
@@ -408,11 +295,8 @@ export async function uninstallClaudeCommand(options: { local?: boolean } = {}):
 
   let removedAny = false;
 
-  // Only ever remove installer-owned `bs-`-prefixed paths (`ownedPaths`: the skill dirs, the single
-  // bs-shared/ namespace and the role agents). Never a generic top-level name like
-  // `templates`/`build`, so uninstall cannot wipe an unrelated user skill or agent that shares it.
   for (const itemPath of ownedPaths(targetDir)) {
-    if ((await readIfExists(itemPath, fs.lstat)) === undefined) continue; // Doesn't exist, skip
+    if ((await readIfExists(itemPath, fs.lstat)) === undefined) continue;
     await fs.rm(itemPath, { recursive: true, force: true });
     console.log(styleText('gray', `  Removed: ${itemPath}`));
     removedAny = true;
