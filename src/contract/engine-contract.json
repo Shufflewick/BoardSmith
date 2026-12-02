@@ -1,5 +1,5 @@
 {
-  "revision": 617,
+  "revision": 618,
   "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4879,6 +4879,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "The action help \"?\" in the stock Action Panel now sits inside its action's button outline instead of beside it."
+    },
+    {
+      "revision": 618,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "Author-chosen names such as toString, constructor or __proto__ (maps, actions, selections, options, flow variables) are read and written as own keys, so they never reach or overwrite Object.prototype built-ins."
     }
   ]
 }
