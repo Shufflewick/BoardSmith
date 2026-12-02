@@ -699,7 +699,7 @@ describe('enumerate-facts.md / reconcile-facts.md — CHECK-04\'s replacement ju
     }
   });
 
-  describe('installer leaf probes — real install proves both contracts ship (177-15)', () => {
+  describe('installer leaf probes — a real install repairs a missing contract (177-15)', () => {
     const skills = installedSkillsTree('bs-install-enumerate-');
 
     it('deleting one installed contract file flips the installer to report a partial (not complete) install', async () => {

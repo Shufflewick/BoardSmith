@@ -621,31 +621,25 @@ describe('replaceDeriveCheckVerdicts / recordDeriveCheckVerdicts / readDeriveChe
     expect(deriveCheckLedgerPath(dir)).not.toMatch(/run-?[Ii]d/i);
   });
 
-  it('a whole-project byte hash before vs. after recording differs ONLY under rulebook/.derive-check/', async () => {
+  it('recording changes no file outside rulebook/.derive-check/', async () => {
     await fs.mkdir(join(dir, DESIGN_DIR, 'rulebook', 'source'), { recursive: true });
     await fs.writeFile(join(dir, DESIGN_DIR, 'rulebook', '01-x.md'), 'p.1, X:\n"112 cards total."');
     await fs.writeFile(join(dir, DESIGN_DIR, 'rulebook', 'source', 'rules.pdf'), 'not a real pdf, but bytes');
-    const beforeSourceHash = await hashProject(join(dir, DESIGN_DIR, 'rulebook', 'source'));
-
-    await recordDeriveCheckVerdicts(dir, [sampleUncorroboratedRecord()]);
-
-    const walk = async (current: string, acc: string[]): Promise<string[]> => {
-      const entries = await fs.readdir(current, { withFileTypes: true });
-      for (const entry of entries) {
+    const snapshot = async (current: string, acc = new Map<string, string>()): Promise<Map<string, string>> => {
+      for (const entry of await fs.readdir(current, { withFileTypes: true })) {
         const full = join(current, entry.name);
-        if (entry.isDirectory()) await walk(full, acc);
-        else acc.push(full);
+        if (entry.isDirectory()) await snapshot(full, acc);
+        else acc.set(full, await fs.readFile(full, 'utf-8'));
       }
       return acc;
     };
-    const allFiles = await walk(dir, []);
-    const outsideLedgerDir = allFiles.filter((f) => !f.includes(join('rulebook', '.derive-check')));
-    expect(outsideLedgerDir.sort()).toEqual(
-      [join(dir, DESIGN_DIR, 'rulebook', '01-x.md'), join(dir, DESIGN_DIR, 'rulebook', 'source', 'rules.pdf')].sort(),
-    );
+    const before = await snapshot(dir);
 
-    const afterSourceHash = await hashProject(join(dir, DESIGN_DIR, 'rulebook', 'source'));
-    expect(afterSourceHash).toBe(beforeSourceHash);
+    await recordDeriveCheckVerdicts(dir, [sampleUncorroboratedRecord()]);
+
+    const after = await snapshot(dir);
+    const ledgerDir = join(dir, DESIGN_DIR, 'rulebook', '.derive-check');
+    expect(new Map([...after].filter(([f]) => !f.startsWith(ledgerDir)))).toEqual(before);
 
     // No .tmp/partial file survives anywhere in the ledger directory.
     const ledgerDirFiles = await fs.readdir(join(dir, DESIGN_DIR, 'rulebook', '.derive-check'));
