@@ -79,7 +79,7 @@ import { isRecord } from '../../utils/is-record.js';
  *     replaces it with `agrees` (the test passed) or `disagrees` (it failed). Those two are
  *     only ever observed, never taken from the translator's `verdictHint`.
  */
-export const EXAMPLE_REPLAY_VERDICTS = Object.freeze([
+const EXAMPLE_REPLAY_VERDICTS = Object.freeze([
   'agrees',
   'disagrees',
   'example-inconsistent',

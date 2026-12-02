@@ -6,7 +6,6 @@ import { createHash } from 'node:crypto';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  EXAMPLE_REPLAY_VERDICTS,
   EXAMPLE_REPLAY_LEDGER_END,
   createExampleReplayRecord,
   exampleReplayLedgerPath,

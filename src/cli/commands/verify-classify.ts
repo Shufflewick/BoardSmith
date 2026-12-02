@@ -72,7 +72,7 @@ import { projectDirOption } from '../lib/user-path.js';
  * into `source-changed` or `source-unchanged`: reporting a verdict the tool cannot support is the
  * exact failure mode this milestone keeps catching (172 decision 10 / PROV-03's own `unknown`).
  */
-export const PROVENANCE_KINDS = Object.freeze([
+const PROVENANCE_KINDS = Object.freeze([
   'source-changed',
   'source-unchanged',
   'unknown',
