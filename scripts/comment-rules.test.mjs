@@ -106,11 +106,11 @@ function styleComments(css, offset = 0) {
   return comments;
 }
 
-function commentFindings(path, text, publicStarts = new Set()) {
-  const comments = path.endsWith('.vue') ? vueComments(path, text) : path.endsWith('.css') ? styleComments(text) : scriptComments(path, text);
+// The 1-based line of an offset, and whether only whitespace comes before it on that line.
+function lineLocator(text) {
   const lineStarts = [0];
   for (let i = 0; i < text.length; i++) if (text[i] === '\n') lineStarts.push(i + 1);
-  const lineOf = (pos) => {
+  return (pos) => {
     let low = 0;
     let high = lineStarts.length - 1;
     while (low < high) {
@@ -118,35 +118,42 @@ function commentFindings(path, text, publicStarts = new Set()) {
       if (lineStarts[middle] <= pos) low = middle;
       else high = middle - 1;
     }
-    return low + 1;
+    return { line: low + 1, startsLine: text.slice(lineStarts[low], pos).trim() === '' };
   };
+}
+
+const isJsDoc = (comment) => comment.script && comment.text.startsWith('/**') && !comment.text.startsWith('/**/');
+
+function ruleBroken(comment, publicStarts) {
+  if (isJsDoc(comment)) {
+    const allowed = publicStarts.has(comment.pos) || VISIBILITY_TAGS_ONLY.test(comment.text) || (comment.javaScript && JS_TYPE_TAG.test(comment.text));
+    return allowed ? undefined : NOT_PUBLIC;
+  }
+  if (comment.text.includes('\n')) return TOO_LONG;
+  return DIVIDER_LINE.test(comment.text) ? DIVIDER : undefined;
+}
+
+// A run is one-line comments on lines in a row, which read as one comment over several lines.
+function continueRun(run, line, findings) {
+  if (run?.end !== line - 1) return { start: line, end: line, reported: false };
+  if (!run.reported) findings.push({ line: run.start, reason: TOO_LONG });
+  return { start: run.start, end: line, reported: true };
+}
+
+function commentFindings(path, text, publicStarts = new Set()) {
+  const comments = path.endsWith('.vue') ? vueComments(path, text) : path.endsWith('.css') ? styleComments(text) : scriptComments(path, text);
+  const locate = lineLocator(text);
   const isTest = /\.test(?:-helper)?\./.test(path);
   const findings = [];
-  let previous;
+  let run;
   for (const comment of comments) {
-    const line = lineOf(comment.pos);
-    const startsLine = text.slice(lineStarts[line - 1], comment.pos).trim() === '';
-    const oneLine = !comment.text.includes('\n');
     if (TOOL_READS.some((pattern) => pattern.test(comment.text)) || (isTest && citesAnything(comment.text))) continue;
-    const jsDoc = comment.script && comment.text.startsWith('/**') && !comment.text.startsWith('/**/');
-    if (jsDoc) {
-      const allowed = publicStarts.has(comment.pos)
-        || (oneLine && VISIBILITY_TAGS_ONLY.test(comment.text))
-        || (comment.javaScript && JS_TYPE_TAG.test(comment.text));
-      if (!allowed) findings.push({ line, reason: NOT_PUBLIC });
-      previous = undefined;
-      continue;
-    }
-    if (!oneLine) findings.push({ line, reason: TOO_LONG });
-    else if (DIVIDER_LINE.test(comment.text)) findings.push({ line, reason: DIVIDER });
-    else if (startsLine && previous?.line === line - 1) {
-      if (!previous.reported) findings.push({ line: previous.start, reason: TOO_LONG });
-      previous = { line, start: previous.start, reported: true };
-      continue;
-    }
-    previous = startsLine && oneLine ? { line, start: line, reported: false } : undefined;
+    const { line, startsLine } = locate(comment.pos);
+    const reason = ruleBroken(comment, publicStarts);
+    if (reason) findings.push({ line, reason });
+    run = startsLine && !reason && !isJsDoc(comment) ? continueRun(run, line, findings) : undefined;
   }
-  return findings;
+  return findings.sort((a, b) => a.line - b.line);
 }
 
 describe('commentFindings', () => {

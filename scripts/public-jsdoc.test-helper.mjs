@@ -99,13 +99,9 @@ export function publicJsDocBlocks() {
   // An alias that imports a Vue file's default export makes that component public.
   const noteVueDefault = (alias) => {
     for (const declaration of alias.declarations ?? []) {
-      const clause = ts.isImportClause(declaration) ? declaration : undefined;
-      const specifier = ts.isImportSpecifier(declaration) || ts.isExportSpecifier(declaration) ? declaration : undefined;
-      const module = clause?.parent.moduleSpecifier ?? (ts.isExportSpecifier(declaration) ? declaration.parent.parent.moduleSpecifier : specifier?.parent.parent.parent.moduleSpecifier);
-      const imported = clause ? 'default' : (specifier?.propertyName ?? specifier?.name)?.text;
-      if (module && ts.isStringLiteral(module) && module.text.startsWith('.') && module.text.endsWith('.vue') && imported === 'default') {
-        addVueComponent(resolve(dirname(declaration.getSourceFile().fileName), module.text));
-      }
+      const module = ts.findAncestor(declaration, (node) => ts.isImportDeclaration(node) || ts.isExportDeclaration(node))?.moduleSpecifier;
+      const imported = ts.isImportClause(declaration) ? 'default' : (declaration.propertyName ?? declaration.name)?.text;
+      if (imported === 'default' && /^\..*\.vue$/.test(module?.text)) addVueComponent(resolve(dirname(declaration.getSourceFile().fileName), module.text));
     }
   };
 
@@ -120,19 +116,19 @@ export function publicJsDocBlocks() {
     if (target && !(target.flags & ts.SymbolFlags.Alias)) target.declarations?.forEach(addNode);
   }
 
+  const typeArguments = (type) => (type.objectFlags & ts.ObjectFlags.Reference ? checker.getTypeArguments(type) : []);
+
   function addType(type) {
     if (!type || seenTypes.has(type)) return;
     seenTypes.add(type);
-    if (type.aliasSymbol) addSymbol(type.aliasSymbol);
-    type.aliasTypeArguments?.forEach(addType);
-    if (type.isUnionOrIntersection()) type.types.forEach(addType);
+    addSymbol(type.aliasSymbol);
+    [...(type.aliasTypeArguments ?? []), ...(type.isUnionOrIntersection() ? type.types : []), ...typeArguments(type)].forEach(addType);
     const symbol = type.getSymbol();
     if (symbol && symbol.flags & (ts.SymbolFlags.TypeLiteral | ts.SymbolFlags.ObjectLiteral)) {
-      for (const property of checker.getPropertiesOfType(type)) property.declarations?.forEach(addNode);
-    } else if (symbol) {
+      checker.getPropertiesOfType(type).forEach((property) => property.declarations?.forEach(addNode));
+    } else {
       addSymbol(symbol);
     }
-    if (type.flags & ts.TypeFlags.Object && type.objectFlags & ts.ObjectFlags.Reference) checker.getTypeArguments(type).forEach(addType);
   }
 
   function addTypeNode(node) {
@@ -152,58 +148,45 @@ export function publicJsDocBlocks() {
     node.typeParameters?.forEach(addTypeNode);
     node.parameters.filter((parameter) => !isPrivate(parameter)).forEach(addNode);
     addTypeNode(node.type);
-    if (!node.type && node.body) {
-      const signature = checker.getSignatureFromDeclaration(node);
-      if (signature) addType(checker.getReturnTypeOfSignature(signature));
-    }
+    const signature = !node.type && node.body ? checker.getSignatureFromDeclaration(node) : undefined;
+    if (signature) addType(checker.getReturnTypeOfSignature(signature));
   }
 
   function addValue(initializer) {
     const value = unwrapExpression(initializer);
-    if (!value) return;
-    if (ts.isObjectLiteralExpression(value)) value.properties.forEach(addNode);
-    else if (ts.isFunctionLike(value)) addSignature(value);
+    if (value && ts.isObjectLiteralExpression(value)) value.properties.forEach(addNode);
+    else if (value && ts.isFunctionLike(value)) addSignature(value);
   }
 
   const isPrivate = (member) =>
     (member.name && ts.isPrivateIdentifier(member.name)) || ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Private;
 
-  function expand(node) {
-    if (ts.isClassLike(node) || ts.isInterfaceDeclaration(node)) {
+  const expanders = [
+    [(node) => ts.isClassLike(node) || ts.isInterfaceDeclaration(node), (node) => {
       node.typeParameters?.forEach(addTypeNode);
       node.heritageClauses?.forEach((clause) => clause.types.forEach(addTypeNode));
       node.members.filter((member) => !isPrivate(member)).forEach(addNode);
-    } else if (ts.isTypeLiteralNode(node)) {
-      node.members.forEach(addNode);
-    } else if (ts.isTypeAliasDeclaration(node)) {
+    }],
+    [(node) => ts.isTypeLiteralNode(node) || ts.isEnumDeclaration(node), (node) => node.members.forEach(addNode)],
+    [ts.isTypeAliasDeclaration, (node) => {
       node.typeParameters?.forEach(addTypeNode);
       addTypeNode(node.type);
-    } else if (ts.isEnumDeclaration(node)) {
-      node.members.forEach(addNode);
-    } else if (ts.isModuleDeclaration(node)) {
-      if (node.body && ts.isModuleBlock(node.body)) {
-        for (const statement of node.body.statements) {
-          if (ts.isVariableStatement(statement)) statement.declarationList.declarations.forEach(addNode);
-          else addNode(statement);
-        }
-      }
-    } else if (ts.isFunctionLike(node)) {
-      const name = 'name' in node && node.name ? checker.getSymbolAtLocation(node.name) : undefined;
-      name?.declarations?.filter((overload) => overload.kind === node.kind).forEach(addNode);
+    }],
+    [ts.isFunctionLike, (node) => {
+      const overloads = node.name ? checker.getSymbolAtLocation(node.name)?.declarations : undefined;
+      overloads?.filter((overload) => overload.kind === node.kind).forEach(addNode);
       addSignature(node);
-    } else if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node) || ts.isParameter(node) || ts.isPropertyAssignment(node)) {
+    }],
+    [(node) => ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node) || ts.isParameter(node) || ts.isPropertyAssignment(node), (node) => {
       addTypeNode(node.type);
       addValue(node.initializer);
-    } else if (ts.isIndexSignatureDeclaration(node)) {
-      addTypeNode(node.type);
-    } else if (ts.isExportAssignment(node)) {
+    }],
+    [ts.isExportAssignment, (node) => {
       addValue(node.expression);
       if (ts.isIdentifier(node.expression)) addSymbol(checker.getSymbolAtLocation(node.expression));
-    } else if (ts.isTypeParameterDeclaration(node)) {
-      addTypeNode(node.constraint);
-      addTypeNode(node.default);
-    }
-  }
+    }],
+  ];
+  const expand = (node) => expanders.find(([matches]) => matches(node))?.[1](node);
 
   for (const entrypoint of entrypoints) {
     const module = checker.getSymbolAtLocation(program.getSourceFile(entrypoint));
