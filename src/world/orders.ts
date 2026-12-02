@@ -116,7 +116,7 @@ export function receiptFloor(now: number, budgets: WorldBudgets, previousFloor: 
 }
 
 /**
- * THE INSTANT A RECEIPT IS SWEPT BY, on the host's wall clock `now` (#793).
+ * THE INSTANT A RECEIPT IS SWEPT BY, on the host's wall clock `now`.
  *
  * The order's own `at`, because that is what `resolveOrder` judges a repeat
  * by: a receipt swept by any other instant can vanish while its order still

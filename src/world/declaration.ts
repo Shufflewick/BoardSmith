@@ -14,18 +14,12 @@ const WORLD_DECLARATION_ROUNDS = 4;
 // Only a view needs this fixpoint; an action's declaration is an ordered walk bounded by its selections (#169).
 
 /**
- * Ask a declaration until it settles, loading what each round names.
+ * Ask a read-path declaration (a view, a pick, a quote) until it settles, loading what each round
+ * names.
  *
- * Written once and driven for both halves of the protocol: `world-session.ts`
- * runs it over the child's `declare` operation for a command and over
- * `view-declare` for a view. Two copies of a loop whose termination rule is
- * the whole safety argument is how the two would come to disagree about when a
- * world stops loading.
- *
- * `declare` is handed the previous round's partitions and answers what is STILL
- * missing; `read` must either produce a partition or throw its own refusal
- * naming it, because the two callers word that refusal differently -- a command
- * names the command, a view names the bundle's `world.view`.
+ * `declare` is handed the previous round's partitions and answers what is still missing; `read`
+ * must either produce a partition or throw its own refusal naming it. Throws
+ * `declaration-unsettled` if it is still naming partitions after 4 rounds.
  */
 export async function settleDeclaration(
   declare: (supplied: Record<string, StoredPartition>) => Promise<readonly string[]>,
@@ -57,33 +51,12 @@ export async function settleDeclaration(
 }
 
 /**
- * Drive a WRITE's declaration to the end of its walk, loading what each round
- * names (#169).
+ * Drive a write's declaration to the end of its walk, loading the partitions, chairs and notice
+ * boxes each round names.
  *
- * The counterpart to `settleDeclaration`, and the difference between them is
- * the whole of what Actions changed. This one has NO CEILING and no
- * `declaration-unsettled` refusal, and that is not an omission: a world action
- * answers the NEXT UNMET ROUND of a walk with one round per selection step, so
- * every round this loop is given names a partition that was not resident, and
- * every round it supplies makes those resident. The loop can therefore run at
- * most as many times as the action has steps, which is a number in the game's
- * own source rather than a budget a host has to pick.
- *
- * Two of them and not one, deliberately. A single loop covering both would have
- * to carry the view's ceiling, which for an action would refuse a perfectly
- * ordinary five-selection verb on its fifth honest round -- a limit read off
- * the wrong question.
- *
- * IT ALSO ANSWERS CHAIRS NOW (ShufflewickPub #423), and it RETURNS what it
- * collected rather than leaving the host to keep its own copy. That is the one
- * thing that makes the two halves impossible to get out of step: a host that
- * drove the walk and then handed `apply` a list it assembled separately could
- * hand over a chair the walk never asked about, or forget one it did, and the
- * refusal would land on the bundle. What this returns IS what `apply` takes.
- *
- * AND NOTICE BOXES (ShufflewickPub #521), the third kind of answer, on exactly
- * the terms a chair is answered: one point read per seat a `.noticeBox()`
- * round named, accumulated here and handed back whole every round.
+ * No round ceiling: each round answers the next unmet step of the action's walk, so the loop runs
+ * at most once per step. Returns the accumulated answers, which is exactly what `apply` takes, so a
+ * host never hands `apply` a list it assembled separately.
  */
 export async function walkDeclaration(
   declare: (

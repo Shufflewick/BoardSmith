@@ -11,20 +11,11 @@ export interface ScheduledEvent {
   /** The player whose budget this event is charged to, if any. */
   owner?: string;
   /**
-   * HOW OFTEN THIS EVENT REPEATS, in milliseconds. Absent for a one-shot.
+   * How often this event repeats, in milliseconds. Absent for a one-shot.
    *
-   * RECURRENCE IS A SCHEDULE SHAPE AND NOT A HANDLER PATTERN (#127). The
-   * documented tick used to be "one event whose handler re-schedules itself",
-   * and the parent therefore held one due time and nothing else -- so it could
-   * not tell a tick that fell three days behind from 73 unrelated events, and
-   * `catchUpPlan` below had no input to compute a plan from. It ran every
-   * missed iteration, one handler call and one round of notifications each.
-   *
-   * The interval lives in the stored event instead, which is what lets the
-   * drain integrate. The parent re-arms the recurrence itself, in the same
-   * write that settles the occurrence it just ran, so a handler never has to
-   * re-arm and can never forget to. A handler that does upsert or cancel its
-   * own key is obeyed instead of re-armed over (#583, `DueOccurrenceRan`).
+   * The parent re-arms the recurrence itself, in the same write that settles the
+   * occurrence it just ran, so a handler never has to re-arm it. A handler that
+   * upserts or cancels its own key is obeyed instead (see `DueOccurrenceRan`).
    */
   everyMs?: number;
 }
@@ -32,17 +23,13 @@ export interface ScheduledEvent {
 /**
  * The next batch to run, and whether the queue is still behind afterwards.
  *
- * ORDER IS `(due, seq)` AND NOT `due` ALONE. Two events scheduled in the same
- * millisecond are ordered by insertion, so a world's behaviour does not depend
- * on how a storage engine happens to return ties -- which is the kind of
- * difference that shows up as one world diverging from another months later.
+ * Ordered by `(due, seq)`, not `due` alone, so events scheduled in the same
+ * millisecond run in insertion order however storage returns ties.
  *
- * `behind` is what the caller re-arms on: #35 says "if more remain due, re-arm
- * to now -- overload degrades to latency, never refusal". It is returned
- * rather than re-derived so the caller cannot forget to ask.
+ * `behind` is true when more events are due than the batch holds; the caller
+ * re-arms to now on it.
  *
- * An event exactly AT `now` is due. A due time is the moment it becomes true,
- * not the moment after.
+ * An event exactly at `now` is due.
  */
 export function nextDueBatch<E extends ScheduledEvent>(
   events: readonly E[],
@@ -58,36 +45,15 @@ export function nextDueBatch<E extends ScheduledEvent>(
 /**
  * When the next alarm should fire, given what is queued.
  *
- * `events` is what the caller can cheaply know about the queue: its earliest
- * event, and the earliest event due after `now` when the first is already
- * past. Handing the whole queue is equivalent and is not a point read.
+ * `events` may be just the earliest event, plus the earliest event due after
+ * `now` when the first is already past; the whole queue gives the same answer.
  *
- *   NOTHING QUEUED -> null. There is nothing to arm FOR, and #35's wake-abuse
- *     guard depends on this: an unoccupied world "deletes its Cloudflare alarm
- *     entirely" so there is nothing armed to fire.
- *   A TIMER STILL TO COME -> its own due, however soon that is (#344). This is
- *     the whole of the timer contract: `ctx.schedule({ delayMs: 30_000 })`
- *     lands at thirty seconds. There used to be a forty second floor on every
- *     arm, quoted from #35 section 7's minimum re-arm, and it bound this first
- *     arm exactly as hard as a re-arm after a busy drain -- so the platform's
- *     own reference game promised a thirty second march to the player and
- *     delivered it at forty-four. The floor is gone rather than documented.
- *   OVERDUE WORK -> now, or `retryAt` if the drain named one. Due work that a
- *     drain stopped short of on its budget is armed for now: "overload
- *     degrades to latency, never refusal". Due work that a drain TRIED and
- *     could not run -- a quarantined event staying queued with its attempt
- *     count raised, or one the bundle store did not answer for (#278) -- stays
- *     at its own due, already past, and arming now for it would attempt it as
- *     fast as the runtime delivers alarms. The drain says when it may next be
- *     tried, and only the overdue work waits for that: a fresh timer beside a
- *     retry is armed at its own due, because the wait is the failing event's
- *     and nobody else's.
+ *   Nothing queued: null, so nothing is armed.
+ *   A timer still to come: its own due, however soon that is.
+ *   Overdue work: `now`, or `retryAt` if the drain named one. A fresh timer
+ *     beside a retry is still armed at its own due.
  *
  * `retryAt` is never before `now`: a wait the clock has already passed is now.
- *
- * A RECURRENCE THAT FELL BEHIND DOES NOT GRIND THROUGH RETRIES ONE OCCURRENCE
- * AT A TIME (#135): `catchUpPlan` is wired into the drain, so a behind
- * recurrence is spent in ONE wake.
  */
 export function rearmAt(
   events: readonly ScheduledEvent[],
@@ -103,34 +69,19 @@ export function rearmAt(
 }
 
 /**
- * How a RECURRING event that fell behind should be run: some real iterations,
+ * How a recurring event that fell behind should be run: some real iterations,
  * then one coalesced call carrying how many were folded into it.
  *
- * DRIFT-FREE BY CONSTRUCTION. Each iteration's `due` is computed from the
- * FIRST scheduled due plus a whole number of intervals, never from `now` --
- * which is #35's stated reason a tick needs no special machinery: it re-arms
- * from its scheduled `due` rather than from `now`.
+ * Drift-free: each iteration's `due` is the first scheduled due plus a whole
+ * number of intervals, never computed from `now`.
  *
- * A host's drain is the caller, through `occurrencesDue` below.
+ * `missedCount` is how many occurrences got no call of their own, and the
+ * coalesced call is not one of them. So a handler integrates with
+ * `1 + timing.missedCount`, and `maxReal` real iterations, plus the coalesced
+ * one, plus its `missedCount`, is every occurrence that was due.
  *
- * The coalesced call carries `missedCount` so the game can integrate rather
- * than replay -- a resource that accrues per hour multiplies, where replaying
- * would run the handler 72 times for three missed days.
- *
- * `missedCount` IS HOW MANY OCCURRENCES GOT NO CALL OF THEIR OWN, and the
- * coalesced call is NOT one of them -- it is an occurrence that ran, carrying
- * the ones that did not. So a handler integrates with `1 + timing.missedCount`
- * and the arithmetic closes: `maxReal` real iterations, plus the coalesced one,
- * plus its `missedCount`, is every occurrence that was due.
- *
- * That reading is the field's own name, and it is why the count is not simply
- * "everything past the real iterations": a handler written as `1 + missedCount`
- * against that would have charged one hour twice.
- *
- * `missedCount` is 0 on every real iteration, so a handler that ignores the
- * field entirely still behaves correctly for the common case of nothing having
- * been missed -- and for a world that came back only one occurrence late, which
- * is folded into nothing because there is nothing to fold.
+ * `missedCount` is 0 on every real iteration, so a handler that ignores it is
+ * correct whenever nothing was missed.
  */
 export function catchUpPlan(
   firstDue: number,
@@ -157,38 +108,18 @@ export function catchUpPlan(
 }
 
 /**
- * THE DUE A RETRY MUST CARRY so the fold is not lost (#155, #178).
+ * The due a retry must carry so the fold is not lost: the inverse of
+ * `catchUpPlan`'s fold.
  *
- * The INVERSE of `catchUpPlan`'s fold. That function turns a stored due into
- * occurrences; this turns one of those occurrences back into the due a host
- * must stamp its retry row with, when the occurrence failed and the host means
- * to try it again.
+ * A coalesced call's `missedCount` exists only in the plan that produced it,
+ * and a retry recomputes its plan from the stored row. Stamped at the coalesced
+ * call's own due, a retry would owe one occurrence and lose the rest; stamped at
+ * the first occurrence it stood for, recomputation regenerates exactly what is
+ * still owed.
  *
- * ## Why the answer is not simply the occurrence's own due
- *
- * A coalesced call's `missedCount` exists nowhere but in the in-memory plan
- * that produced it, and a retry recomputes its plan from the stored row. So a
- * retry stamped at the coalesced call's own due -- the LAST occurrence it
- * stands for -- recomputes to one occurrence carrying nothing, and one
- * transient failure durably erases everything the call was carrying, with no
- * error anywhere.
- *
- * Stamped at the FIRST occurrence it stood for, recomputation regenerates
- * exactly what is still owed: the real occurrences before it ran atomically and
- * stand, and every folded one is at or after the recovered instant.
- *
- * ## It lives here rather than in a host
- *
- * Both hosts retry, and recurrence arithmetic in two places is precisely the
- * drift that made a world's local behaviour a poor guide to its published
- * behaviour. This is the one rule on the retry path that is a fact about the
- * SCHEDULE rather than about a host's lifecycle policy, and it has to agree
- * with `catchUpPlan` -- so it is compiled against it rather than held beside it
- * by a comment.
- *
- * `intervalMs` is the event's own `everyMs`, absent for a one-shot. A one-shot
- * cannot fold, so its answer is its own due and needs no interval; a fold
- * WITHOUT an interval is a contradiction and throws rather than guessing one.
+ * `intervalMs` is the event's own `everyMs`, absent for a one-shot. An
+ * occurrence with nothing folded answers its own due; a fold without an
+ * interval throws.
  */
 export function resumeDueOf(
   occurrence: { readonly due: number; readonly missedCount: number },
@@ -207,23 +138,15 @@ export function resumeDueOf(
 }
 
 /**
- * HOW ONE DUE EVENT SHOULD ACTUALLY BE RUN, and where its recurrence goes next.
+ * How one due event should be run, and where its recurrence goes next.
  *
- * The drain's whole view of the difference between a one-shot and a recurrence
- * (#127). A one-shot is one call at its own `due` and then it is gone; a
- * recurrence is `catchUpPlan`'s schedule, and a `nextDue` for the parent to
- * re-arm in the same write that settles what it just ran.
+ * A one-shot is one call at its own `due`, with `nextDue` null. A recurrence is
+ * `catchUpPlan`'s schedule, and `nextDue` is the occurrence after the last one
+ * this plan runs, including those the coalesced call stood for, for the parent
+ * to re-arm in the same write that settles what it ran.
  *
- * `nextDue` is the occurrence AFTER the last one this plan runs -- including
- * the ones the coalesced call stood for -- so a world 73 hours behind comes out
- * of one wake armed for hour 74 and not for hour 5. That is the difference
- * between a wake and 69 of them.
- *
- * A recurrence whose `due` is still in the future is answered as ONE call at
- * that due, which the drain cannot reach (it only ever runs what `nextDueBatch`
- * returned) but which keeps this total: a function that answered an empty plan
- * for an event the caller is holding would make "run every occurrence this
- * returns" silently wrong at the one input nobody tests.
+ * A recurrence whose `due` is still in the future is answered as one call at
+ * that due, so the plan is never empty.
  */
 export function occurrencesDue(
   event: ScheduledEvent,
@@ -243,19 +166,16 @@ export function occurrencesDue(
 }
 
 /**
- * HOW ONE OCCURRENCE OF A DUE EVENT WENT, as a host's `call` answers it.
+ * How one occurrence of a due event went, as a host's `call` answers it.
  *
- * `ended` is true when that occurrence ended the world (#395): the occurrences
- * after it belong to a world that no longer runs anything.
+ * `ended` is true when that occurrence ended the world: the occurrences after it
+ * do not run.
  *
- * `displaced` is true when that occurrence's own schedule plan displaced the
- * event it ran (#583): the handler upserted or cancelled the event's own key,
- * so the plan's `replaced` holds the event's id. THE HANDLER'S REQUEST WINS.
- * The host does not re-arm the event at `owedDue`, the plan's own events are
- * the whole of what is queued under that key, and the occurrences the old
- * recurrence still owed are not run. This is how a recurrence stops itself or
- * changes its interval, and it is the only answer a host whose index holds one
- * row per (owner, key) can store.
+ * `displaced` is true when that occurrence's own schedule plan upserted or
+ * cancelled the event's own key, so the plan's `replaced` holds the event's id.
+ * The handler's request wins: the host does not re-arm the event at `owedDue`,
+ * the plan's own events are the whole of what is queued under that key, and the
+ * occurrences the old recurrence still owed are not run.
  */
 export interface DueOccurrenceRan {
   readonly ended: boolean;
@@ -263,22 +183,20 @@ export interface DueOccurrenceRan {
 }
 
 /**
- * WHAT ONE DUE EVENT CAME TO, once every occurrence that could run has.
+ * What one due event came to, once every occurrence that could run has.
  *
- * `ran` -- every occurrence ran, or one ended the world or displaced its own
+ * `ran`: every occurrence ran, or one ended the world or displaced its own
  * event. `nextDue` is where the recurrence goes next (`occurrencesDue`'s
  * answer), or null for a one-shot, for a world that ended, and for an event
- * whose handler upserted or cancelled its own key (#583).
+ * whose handler upserted or cancelled its own key.
  *
- * `refused` -- the occurrence at index `ran` threw `error`, and nothing after
- * it was tried. `resumeDue` is where the event must stand for a retry to owe
+ * `refused`: the occurrence at index `ran` threw `error`, and nothing after it
+ * was tried. `resumeDue` is where the event must stand for a retry to owe
  * exactly what is left: its own `due` when the first occurrence refused, and
  * otherwise `resumeDueOf` of the one that refused, so a refused coalesced call
- * keeps its fold (#155) and the occurrences before it are not run twice (#538).
+ * keeps its fold and the occurrences before it are not run twice.
  *
- * DUES, NOT ROWS. How a host turns a due back into a queued row -- the same
- * sequence number, or a freshly reserved one -- is the host's, so this answers
- * the instant and the host builds the row.
+ * Dues, not rows: how a host turns a due back into a queued row is the host's.
  */
 export type DueOccurrencesOutcome =
   | {
@@ -295,28 +213,21 @@ export type DueOccurrencesOutcome =
     };
 
 /**
- * RUN ONE DUE EVENT: EVERY OCCURRENCE OF IT THAT IS DUE AT `now`, IN ORDER
- * (#539).
+ * Run one due event: every occurrence of it that is due at `now`, in order.
  *
- * The one occurrence loop, so every host agrees about what a refused catch-up
- * does. It is pure apart from `call`, which is the host's dispatch of one
- * occurrence: `occurrencesDue` decides the occurrences, each is handed to
- * `call` in order, and the first that throws stops the loop and is answered as
- * `refused` rather than rethrown, so the host decides what its failure means.
+ * Pure apart from `call`, the host's dispatch of one occurrence. The first
+ * occurrence that throws stops the loop and is answered as `refused` rather than
+ * rethrown, so the host decides what its failure means.
  *
- * `call` is also told `owedDue`: where the queue stands once THAT occurrence is
- * durable -- the next occurrence still owed, through `resumeDueOf` so a
- * coalesced call that has not run yet still owes everything it stands for, or
- * `nextDue` on the last. A host that checkpoints per occurrence commits the
- * event re-armed there in the same write (#538), so a later refusal finds the
- * event already past what ran; a host that checkpoints per batch can ignore it
- * and use the outcome. Either way the two answers agree: a refusal at index
- * k > 0 resumes at the `owedDue` occurrence k - 1 was handed.
+ * `call` is also told `owedDue`: where the queue stands once that occurrence is
+ * durable (the next occurrence still owed, through `resumeDueOf`, or `nextDue`
+ * on the last). A host that checkpoints per occurrence commits the event
+ * re-armed there in the same write; a host that checkpoints per batch can ignore
+ * it and use the outcome. Either way a refusal at index k > 0 resumes at the
+ * `owedDue` occurrence k - 1 was handed.
  *
- * AN OCCURRENCE THAT DISPLACED ITS OWN EVENT IS THE LAST ONE (#583). Its
- * `owedDue` is not written -- the host checks its plan before it does -- and
- * the outcome's `nextDue` is null, because what the event does next is what
- * the handler planned.
+ * An occurrence that displaced its own event is the last one: the host does not
+ * write its `owedDue`, and the outcome's `nextDue` is null.
  */
 export async function runDueOccurrences(
   event: ScheduledEvent,

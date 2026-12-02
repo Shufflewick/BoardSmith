@@ -40,6 +40,8 @@ const citesAnything = (text) => {
   return claims.length + rulings.length > 0;
 };
 const DIVIDER_LINE = /([-=*#~_─━═])\1{3,}/;
+// A quote or backtick before the number makes it a colour such as '#333'.
+const TICKET = /(?<!['"`&])#\d+\b/;
 
 // Scanning only between the syntax tree's nodes means text in a string, template or regex is never a comment.
 function scriptComments(path, text) {
@@ -288,6 +290,15 @@ describe('public JSDoc (#1889)', () => {
 
   it('leaves out a private member', () => {
     expect(publicText('src/runtime/runner.ts', 'checking it for the open step')).toEqual([]);
+  });
+
+  it('cites no ticket, which means nothing in a game author’s editor', () => {
+    const notTrimmed = /^src\/(?:engine|ui|session|runtime|testing|bot|bot-trainer|cli|client|contract|eslint-plugin|persistence|sim|types|utils|vite-config)\//;
+    const citations = [...publicBlocks].filter(([path]) => !notTrimmed.test(path)).flatMap(([path, blocks]) => {
+      const text = readFileSync(join(ROOT, path), 'utf-8');
+      return blocks.filter(({ pos, end }) => TICKET.test(text.slice(pos, end))).map(({ pos }) => `${path}:${text.slice(0, pos).split('\n').length}`);
+    });
+    expect(citations, 'Say the rule the ticket decided, not its number.').toEqual([]);
   });
 });
 

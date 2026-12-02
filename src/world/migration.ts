@@ -10,52 +10,31 @@ export interface MigratableEvent {
 }
 
 /**
- * THE BOUNDED FOLD A CROSS-ROOT MIGRATION DERIVES ITS FACTS WITH
- * (ShufflewickPub #449).
+ * The bounded fold a cross-root migration derives its facts with.
  *
- * `finalize` reads across roots by having every root RESIDENT at once, and a
- * host's call ceiling is a measured memory ceiling rather than a preference --
- * a 662-root, 4.5 MB world does not fit in one call and never will. So the one
- * migration shape #379 was opened for was the one shape a real world could not
- * run.
- *
- * The facts a cross-root migration needs are not the roots. They are what the
- * roots ADD UP TO: a total, a directory, a maximum coordinate, a reconciliation
- * of who paid for what. A survey says so. It folds the whole world into ONE
- * BOUNDED VALUE, a page at a time, BEFORE anything is written -- and then every
- * write is a pure function of (that root, the completed digest). Iteration
- * order cannot matter, because the fold finished before the first write, and
- * residency never exceeds one page.
- *
- * The digest is the author's own shape and the author's own ceiling. It crosses
- * calls as JSON, because a host persists it between wakes.
+ * It folds the whole world into one bounded value, a page at a time, before
+ * anything is written; every write is then a function of that root and the
+ * completed digest. So iteration order cannot matter, and residency never exceeds
+ * one page. The digest is the author's own shape and ceiling, and crosses calls as
+ * JSON because a host persists it between wakes.
  */
 export interface WorldMigrationSurvey<TDigest> {
   /** The digest before any root is folded in. Must be JSON-serializable. */
   initial(): TDigest;
   /**
-   * FOLD ONE EXISTING ROOT INTO THE DIGEST.
+   * Fold one existing root into the digest.
    *
-   * Called once per root, in pages, before any transform hook runs. The
-   * element is READ-ONLY -- writing through it is a refusal, not a silent
-   * no-op, because a survey that could write would be a half-migrated world
-   * held across a host's wakes.
-   *
-   * Must be ORDER-INDEPENDENT: a host folds roots in whatever order it reads
-   * them, across however many calls it takes, and the digest that comes out
-   * has to be the same one either way.
+   * Called once per root, in pages, before any transform hook runs. The element is
+   * read-only: writing through it is refused, not ignored. Must be order-independent:
+   * a host folds roots in whatever order it reads them, across however many calls,
+   * and the digest must come out the same.
    */
   root(digest: TDigest, element: GameElement, name: string): TDigest;
   /**
-   * THE AUTHOR'S OWN CEILING ON THE SERIALIZED DIGEST, IN BYTES.
+   * The author's own ceiling on the serialized digest, in bytes. Required.
    *
-   * Required. An accumulator with no stated bound is `finalize` wearing a
-   * pageable migration's clothes: it grows with the world, and the migration
-   * that was supposed to fit stops fitting on the world it was written for.
-   * Say what "bounded" means for this digest and the host holds you to it.
-   *
-   * The HOST enforces its own ceiling as well, and a refusal says which of the
-   * two it was.
+   * The host enforces its own ceiling as well, and a refusal says which of the two
+   * it was.
    */
   readonly maxBytes: number;
 }
@@ -96,134 +75,74 @@ export interface WorldMigration<TDigest = unknown> {
    */
   event?(event: MigratableEvent): Record<string, unknown>;
   /**
-   * ONE SOURCE ROOT, SPLIT INTO ITSELF PLUS THE ROOTS IT FANS OUT INTO (#246).
+   * One source root, split into itself plus the roots it fans out into.
    *
-   * `create` is the world's door for new roots: it runs ONCE, it is told the
-   * names the world holds and nothing else, and on a paged migration it runs on
-   * the final transform page -- by which time every earlier source root has
-   * been serialized and let go of. So the upgrade a grown world actually needs,
-   * "each of these five hundred owners becomes a HEADER plus the inventory
-   * pages its payload moves into", had nowhere to be written: the payload that
-   * has to move is only readable while its own source root is resident, and the
-   * only hook resident with it could not answer a root.
+   * Handed the same live element `partition` is, on the page that holds it, and
+   * answers `name -> element` as `create` does. Those roots land in the same host
+   * transaction as the page that derived them.
    *
-   * This is that door, per source root and on the page that holds it. It is
-   * handed the SAME live element `partition` is -- rewriting the source into a
-   * header that references its new pages is half the split, and a hook that
-   * could only answer would have to leave the other half to a second hook that
-   * no longer knew the names -- and it answers `name -> element`, exactly as
-   * `create` does. Those roots land in the SAME answer, and therefore in the
-   * same host transaction, as the page that derived them.
+   * It runs before `partition`, on the root exactly as stored, so it can carry the
+   * stored payload into the new roots. A migration that declares both writes its
+   * fan-out here and its remaining in-place work in `partition`.
    *
-   * IT RUNS BEFORE `partition`, on the root exactly as stored. The payload it
-   * must carry into the new roots is the STORED payload, and a hook that ran
-   * after `partition` would be handed whatever `partition` had already rewritten
-   * away -- which is precisely the bytes the split exists to move. A migration
-   * that declares both writes its fan-out here and its remaining in-place work
-   * there; one that declares only this needs no `partition` at all.
-   *
-   * `ctx.existing` is every name the world holds, plus every name derived so far
-   * on this page, so a collision is refused by name rather than overwriting a
-   * live partition -- and a host that re-sends a page it already committed is
-   * refused for the same reason, which is what makes the forward-only resume
-   * safe. Derive the new names from the source root's own name and no two source
-   * roots can collide on any page order.
-   *
-   * Bounded by construction: it sees one root and answers roots derived from
-   * that one root. Nothing is carried between pages, and the survey digest is
-   * untouched -- a global fact still belongs in `survey`.
+   * `ctx.existing` is every name the world holds plus every name derived so far on
+   * this page, so a collision is refused by name rather than overwriting a live
+   * partition, and a host that re-sends a page it already committed is refused too.
+   * Derive new names from the source root's own name and no two source roots can
+   * collide. Nothing is carried between pages; a global fact belongs in `survey`.
    */
   derive?(element: GameElement, ctx: WorldMigrationDeriveContext<TDigest>): Record<string, GameElement>;
   /**
-   * DURABLE PARTITION ROOTS THIS VERSION ADDS (#218).
+   * Durable partition roots this version adds.
    *
-   * Genesis runs once, so a world that needs a root it did not start with has
-   * only this. Build the elements on the game exactly as `world.genesis` does
-   * and answer them as `name -> element`; the host records each as a new
-   * partition, in the SAME write that lands the transformed ones.
-   *
-   * `ctx.existing` is every name the world already holds, so being idempotent
-   * is a filter rather than a convention -- and a name that is already taken is
-   * refused by name rather than silently overwriting a live partition.
-   *
-   * It may not REMOVE a root. A migration that could drop partitions would be
-   * deleting a season's stored bytes on a hook whose failure mode is a typo,
-   * and nothing gives them back.
+   * Build the elements on the game as `world.genesis` does and answer them as
+   * `name -> element`; the host records each as a new partition in the same write
+   * that lands the transformed ones. `ctx.existing` is every name the world already
+   * holds, so idempotence is a filter, and a name already taken is refused by name.
+   * It may not remove a root.
    */
   create?(game: Game, ctx: WorldMigrationCreateContext<TDigest>): Record<string, GameElement>;
   /**
-   * THE WHOLE WORLD, ONCE EVERY ROOT IS IN FRONT OF IT (ShufflewickPub #379).
+   * The whole world, once every root is in front of it.
    *
-   * `partition` sees one root and `create` may only answer NEW names, so an
-   * upgrade whose shape is "this existing root's new value comes from THAT
-   * existing root" had nowhere to live. Writing it in `partition` meant hoping
-   * the other root had already been transformed, which is a bet on whatever
-   * order the store happened to list its keys in -- not a contract anybody can
-   * write against.
-   *
-   * So this runs LAST, with every root resident and none of them serialized
-   * yet: the ones the world already held, transformed by `partition`, and the
-   * ones `create` has just built. Read any of them by name, write to any of
-   * them, and the whole result lands in the one transaction the migration
-   * already was. Order-independent by construction, because there is no order
-   * left to depend on.
-   *
-   * It may not ADD roots -- that is `create`, and having one door for it is
-   * what makes "a name that is already taken" refusable -- and it may not
-   * remove one, for the reason `create` may not.
+   * Runs last, with every root resident and none serialized: the existing ones,
+   * transformed by `partition`, and the ones `create` just built. Read or write any
+   * of them by name; the result lands in the migration's one transaction, so order
+   * cannot matter. It may not add roots (that is `create`) or remove one.
    */
   finalize?(game: Game, ctx: WorldMigrationFinalizeContext): void;
   /**
-   * THE WHOLE WORLD, FOLDED INTO ONE BOUNDED VALUE FIRST (#449).
+   * The whole world, folded into one bounded value first: the bounded form of
+   * `finalize`.
    *
-   * The bounded half of `finalize`. Declaring it makes this migration PAGEABLE
-   * in two passes -- survey every root, then transform every root against the
-   * completed digest -- so a world far past any host's call ceiling can still
-   * derive one root's value from another.
-   *
-   * MUTUALLY EXCLUSIVE WITH `finalize`, refused where it is declared: the two
-   * are the same intent at different costs, and a migration that declares both
-   * says nothing about which one a host should run.
+   * Declaring it makes this migration pageable in two passes (survey every root, then
+   * transform every root against the completed digest), so a world past any host's
+   * call ceiling can still derive one root's value from another. Mutually exclusive
+   * with `finalize`, refused where it is declared.
    */
   readonly survey?: WorldMigrationSurvey<TDigest>;
   /**
-   * THE ORIGINAL ROOTS ONE ROOT'S TRANSFORM READS (#275).
+   * The original roots one root's transform reads, for an exact join that a bounded
+   * digest cannot hold.
    *
-   * A survey answers what the world ADDS UP TO, and that is the right shape for
-   * a total, a directory or a maximum. It is the wrong shape for an EXACT JOIN:
-   * "this existing root's new value is these particular records, held by those
-   * other roots". Folding those records into the digest is folding the corpus
-   * into a bounded value, which is the one thing a digest may not be -- the
-   * reproduction on #275 measured a complete exact join at 524,401 bytes
-   * against a host ceiling of 262,144, and no author's `maxBytes` changes that.
+   * A root's transform declares which other roots it reads, from its own name and
+   * the completed digest, never its own contents, and the host sends those roots'
+   * bytes with the page. `ctx.source(name)` answers each one as it was stored when
+   * the migration began, whether or not an earlier page has transformed it, so the
+   * answer does not depend on page order. A host must meet the contract in
+   * `docs/persistent-worlds.md` before it may run a migration that declares this.
    *
-   * So the join travels as ROOTS rather than as digest bytes. A root's
-   * transform DECLARES which other roots it reads, from its own name and the
-   * completed digest -- never from its own contents, which are not resident
-   * when a host is deciding what to send -- and the host sends those roots'
-   * bytes with the page. `ctx.source(name)` then answers each one.
-   *
-   * WHAT IT ANSWERS IS THE ORIGINAL, always: the root exactly as it was stored
-   * when the migration began, whether or not some earlier page has already
-   * transformed it. That is what makes the answer independent of the order a
-   * host pages its roots in, and it is the one thing this hook asks of a host
-   * that the others do not -- see `docs/persistent-worlds.md` for the host
-   * contract, which a host must meet before it may run a migration that
-   * declares this.
-   *
-   * MUTUALLY EXCLUSIVE WITH `finalize`, refused where it is declared. That hook
-   * is already handed every root in one call, and a join would put a SECOND
-   * copy of the world into the one call a large world already cannot make.
+   * Mutually exclusive with `finalize`, refused where it is declared.
    */
   readonly join?: WorldMigrationJoin<TDigest>;
 }
 
 /**
- * THE BOUNDED ORIGINAL-SOURCE JOIN A TRANSFORM DECLARES (#275).
+ * The bounded original-source join a transform declares.
  *
- * Declared per root and answered before that root is resident, because the
- * whole point is that the host can READ what it must send before it sends it.
- * Two roots may name the same source; the host sends it once.
+ * Declared per root and answered before that root is resident, so the host can
+ * read what it must send before it sends it. Two roots may name the same source;
+ * the host sends it once.
  */
 export interface WorldMigrationJoin<TDigest> {
   /**
@@ -243,57 +162,30 @@ export interface WorldMigrationJoin<TDigest> {
    */
   sources(name: string, digest: TDigest): readonly string[];
   /**
-   * THE AUTHOR'S OWN CEILING ON HOW MANY ORIGINALS ONE ROOT MAY NAME.
+   * The author's own ceiling on how many originals one root may name. Required.
    *
-   * Required, for `survey.maxBytes`'s reason: a join whose width grows with the
-   * world is the unbounded read this design refuses, and it stops fitting on
-   * the very world it was written for. A page must carry the root being
-   * transformed AND every original it names, so this number times a root's size
-   * is what a host has to fit in one call.
-   *
-   * A COUNT, AND THE ONLY ONE (ShufflewickPub #487). A host states no count
-   * ceiling of its own: what binds a host is the BYTES one call carries, and
-   * `maxSourceBytes` below is the number it admits a version against. This one
-   * is checkable with nothing loaded, which is why it is here as well -- a
-   * `sources` answer that grows with the world is refused before a host has
-   * read a single row.
+   * Checkable with nothing loaded, so a `sources` answer that grows with the world is
+   * refused before a host has read a row. A host states no count ceiling of its own;
+   * what binds it is `maxSourceBytes`.
    */
   readonly maxSources: number;
   /**
-   * THE MOST BYTES THE ORIGINALS ONE ROOT NAMES MAY WEIGH (ShufflewickPub
-   * #487).
+   * The most bytes the originals one root names may weigh, in aggregate. Required.
    *
-   * Required, and it is the number a host actually admits a joining migration
-   * against: a page carries the root being transformed AND every original it
-   * names inside one call, so what decides whether that call can ever be made
-   * is those originals' SIZE, not how many of them there are. #476's host
-   * derived a count ceiling instead, by pricing every original as a maximal
-   * root -- and refused a thirty-six-source join measuring 625,119 bytes
-   * against a 1,835,008-byte page, for a width that was never what bound it.
-   *
-   * Stated as an aggregate rather than per source, because that is the figure
-   * one call is measured against. A host compares it to what it can carry
-   * beside one root and refuses the version outright if it cannot, before a
-   * marker exists; then, while paging, it holds the migration to it and stops
-   * before writing anything if the real bytes are past what was declared.
-   *
-   * THE LIBRARY DOES NOT CHECK IT. A root's stored size is the host's fact, and
-   * a second measurement here would be a second answer waiting to disagree with
-   * the one that decides.
+   * The number a host admits a joining migration against: it refuses the version
+   * outright if it cannot carry this beside one root, and while paging it stops
+   * before writing anything if the real bytes exceed it. The library does not check
+   * it.
    */
   readonly maxSourceBytes: number;
 }
 
 /**
- * A MIGRATION, WITH ITS DIGEST TYPE INFERRED (ShufflewickPub #449).
+ * A migration, with its digest type inferred.
  *
- * `world.migration` is declared beside every other world field, and a bundle's
- * definition cannot be generic without every reader of it becoming generic too
- * -- so the slot holds `WorldMigration<unknown>` and an object literal written
- * straight into it would hand every hook an `unknown` digest to cast.
- *
- * Write it through here instead and the digest type flows from `survey.initial`
- * into `partition` and `create` with nothing to annotate and nothing to cast:
+ * `world.migration` holds `WorldMigration<unknown>`, so an object literal written
+ * straight into it hands every hook an `unknown` digest. Write it through here and
+ * the digest type flows from `survey.initial` into `partition` and `create`:
  *
  *   migration: worldMigration({
  *     from: 1,
@@ -307,7 +199,7 @@ export function worldMigration<TDigest>(
   return migration;
 }
 
-/** What the `finalize` hook is given: the whole world, by name (#379). */
+/** What the `finalize` hook is given: the whole world, by name. */
 export interface WorldMigrationFinalizeContext {
   /**
    * One root, live and mutable, by the name it is stored under.
@@ -330,12 +222,8 @@ export interface WorldMigrationCreateContext<TDigest = unknown> {
   /** Every partition name this world already holds, so idempotence is a filter. */
   readonly existing: readonly string[];
   /**
-   * THE COMPLETED DIGEST (#449), when this migration declares a `survey`.
-   *
-   * Complete: every root the world holds was folded in before this ran, so a
-   * root derived here is derived from the whole world rather than from
-   * whatever happened to be resident. `undefined` for a migration that
-   * declares no survey.
+   * The completed digest, when this migration declares a `survey`; `undefined`
+   * otherwise. Every root the world holds was folded in before this ran.
    */
   readonly digest: TDigest;
   /** The version being left, and the one being arrived at. */
@@ -344,12 +232,10 @@ export interface WorldMigrationCreateContext<TDigest = unknown> {
 }
 
 /**
- * What the `derive` hook is told about the source root it is splitting (#246).
+ * What the `derive` hook is told about the source root it is splitting.
  *
- * `WorldMigrationContext` plus `existing`, for the one reason `create` is told
- * it: this hook ANSWERS roots, so it needs to know which names are taken. It is
- * every name the world holds and every name already derived on this page, which
- * is what makes idempotence a filter rather than a convention.
+ * `WorldMigrationContext` plus `existing`: every name the world holds and every
+ * name already derived on this page, so idempotence is a filter.
  */
 export interface WorldMigrationDeriveContext<TDigest = unknown>
   extends WorldMigrationContext<TDigest> {
@@ -361,27 +247,21 @@ export interface WorldMigrationContext<TDigest = unknown> {
   /** The partition's name, so one function can serve a world of many kinds. */
   readonly name: string;
   /**
-   * THE COMPLETED DIGEST (#449), when this migration declares a `survey`.
+   * The completed digest, when this migration declares a `survey`; `undefined`
+   * otherwise.
    *
-   * Every root was folded in before this root was transformed, so this root's
-   * new value may be a function of any other root's persisted value and the
-   * answer does not depend on which root a host reached first. `undefined` for
-   * a migration that declares no survey.
+   * Every root was folded in before this root was transformed, so this root's new
+   * value may depend on any other root's persisted value whatever order a host pages
+   * in.
    */
   readonly digest: TDigest;
   /**
-   * ONE ORIGINAL ROOT THIS ROOT'S TRANSFORM DECLARED (#275).
+   * One original root this root's transform declared in `join.sources`.
    *
-   * Answers the root as it was STORED when the migration began -- read-only,
-   * through the same projection a survey's fold reads through, and never the
-   * live element some other page may already have transformed. A name this root
-   * did not name in `join.sources` is a refusal rather than an answer: the
-   * declaration is what the host loaded the page against, so a read outside it
-   * is a read of bytes that are not there.
-   *
-   * Present on every migration, and a migration that declares no `join` refuses
-   * by name here -- an author who reaches for a source without declaring one is
-   * told which sentence is missing rather than handed `undefined`.
+   * Answers the root as stored when the migration began, read-only, never the live
+   * element another page may already have transformed. A name not declared in
+   * `join.sources` is refused, and a migration that declares no `join` is refused by
+   * name here.
    */
   readonly source: (name: string) => GameElement;
   /** The version being left, and the one being arrived at. */
@@ -688,11 +568,8 @@ export function declaredSources(
 }
 
 /**
- * ONE QUEUED EVENT'S ARGUMENTS UNDER THE NEW RULES.
- *
- * Written here rather than at each host's call site so that "a migration that
- * declares no `event` leaves every queued event alone" is one fact rather than
- * two implementations of it.
+ * One queued event's arguments under the new rules. A migration that declares no
+ * `event` leaves every queued event alone.
  */
 export function migratedArgs(
   migration: WorldMigration,

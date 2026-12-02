@@ -5,7 +5,10 @@ import { worldRefusal, type WorldRefusal } from "./refusals.js";
 // Reserved: assertStorablePartitionName refuses a partition by this name, so this scope only carries notices.
 export const NOTICE_SCOPE = "notice";
 
-/** What a full box means for one notice. No default: see this file's header. */
+/**
+ * What a full box means for one notice. Required on every send; there is no
+ * default.
+ */
 export type NoticeWhenFull = "refuse" | "dropOldest";
 
 /** One notice as a game writes it. */
@@ -67,11 +70,11 @@ export type WorldNoticeWrite =
   | { readonly kind: "take"; readonly seat: number };
 
 /**
- * WHAT A DISPATCH DID TO NOTICE BOXES, as it rides home on the result.
+ * What a dispatch did to notice boxes, as it rides home on the result.
  *
  * `perSeat` travels with the writes so a host needs nothing but the result to
- * apply them. Everything here comes from the untrusted child, so
- * `applyNoticeWrites` re-checks it against the host's own budgets (#789).
+ * apply them. It comes from untrusted game code, so `applyNoticeWrites` re-checks
+ * it against the host's own budgets.
  */
 export interface WorldNoticeWrites {
   readonly perSeat: number;
@@ -107,21 +110,18 @@ export function applyNoticeWrite(
 }
 
 /**
- * WHAT EVERY BOX A DISPATCH TOUCHED HOLDS AFTER IT, for a host to write in the
+ * What every box a dispatch touched holds after it, for a host to write in the
  * same transaction as the dispatch's checkpoint.
  *
- * Each touched seat's box is read ONCE, through `read` -- the host's own point
- * read, which must answer from anything this host has applied but not yet
- * written -- and the writes are applied in the order the handler made them.
- * Answers one entry per touched seat, in the order the seats were first
- * touched.
+ * Each touched seat's box is read once, through `read` (the host's own point read,
+ * which must answer from anything this host has applied but not yet written), and
+ * the writes are applied in the order the handler made them. Answers one entry per
+ * touched seat, in the order the seats were first touched.
  *
- * THE CHILD IS NOT BELIEVED ABOUT A QUOTA (#789). `notices` comes back from
- * game code, so `perSeat`, the number of sends, each notice's size and every
- * seat are re-checked against `host` before any box is read, as
- * `planSchedules` re-checks timers: a forged result is refused, never stored.
- * Nor about which boxes it touched (#975): a take or a `refuse` send to a box
- * outside `host.declaredNotices`, the walk's own answers, is refused too.
+ * The result is not trusted: `perSeat`, the number of sends, each notice's size
+ * and every seat are re-checked against `host` before any box is read, and a forged
+ * result is refused, never stored. A take or a `refuse` send to a box outside
+ * `host.declaredNotices` is refused too.
  */
 export async function applyNoticeWrites(
   notices: WorldNoticeWrites,

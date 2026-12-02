@@ -14,9 +14,8 @@ export type WorldRefusalOwner = "caller" | "game" | "platform" | "infrastructure
 /**
  * Every refusal a world can issue, and who owns it.
  *
- * A frozen table rather than scattered string literals, so "what can go wrong
- * in a world?" is answerable by reading one screen -- and so a new refusal has
- * to be classified before it can be thrown at all.
+ * One table rather than scattered string literals, so every refusal is listed in
+ * one place and has to be classified before it can be thrown.
  */
 export const WORLD_REFUSALS = {
   "unknown-command": {
@@ -526,10 +525,8 @@ export type WorldRefusalCode = keyof typeof WORLD_REFUSALS;
 /**
  * A refusal that says who owns it.
  *
- * An `Error` subclass rather than a returned result, because every site that
- * raises one is deep inside a command the caller cannot usefully continue --
- * and because the alternative, threading a result type through the engine, is
- * the change `src/world/contract.ts` deliberately did not make.
+ * Thrown rather than returned, because every site that raises one is deep
+ * inside a command the caller cannot usefully continue.
  */
 export class WorldRefusal extends Error {
   readonly code: WorldRefusalCode;
@@ -568,16 +565,10 @@ export function unknownWorldFixture(name: string, declared: readonly string[]): 
 /**
  * Raise `world-state-unreadable` about a named piece of durable state.
  *
- * A dedicated raiser rather than a `worldRefusal` call, because the one thing
- * this refusal must never do is carry what the state CONTAINED. A host reaches
- * it holding the value it just failed to read, and a free-form message is an
- * invitation to interpolate it -- player conversation, holdings, whatever the
- * key happens to hold -- into a sentence that ends up in an operator's log. The
- * parameters are the key and the two versions, so there is nothing else to
- * pass.
+ * Takes only the key and the two versions, so the message can never carry what
+ * the state contained: players' own data must not end up in an operator's log.
  *
- * `storedVersion` is `null` when the stored state carries no stamp at all,
- * which is what state written before the platform versioned it looks like.
+ * `storedVersion` is `null` when the stored state carries no version stamp.
  */
 export function worldStateUnreadable(found: {
   readonly key: string;
@@ -603,13 +594,9 @@ export function worldStateUnreadable(found: {
  * Raise `world-storage-unavailable` about one call to the host's own durable
  * storage.
  *
- * A dedicated raiser rather than a `worldRefusal` call, for the same reason as
- * `worldStateUnreadable`: a host reaches it holding the storage error it just
- * caught, and a free-form message is an invitation to pass that error's text
- * through -- internal key names, hostnames, sometimes the value being written
- * -- into a sentence a player can see. The one parameter is which kind of call
- * failed, so there is nothing else to pass. A host that wants the underlying
- * error in its own logs logs it where it caught it.
+ * Takes only which kind of call failed, so the storage error's text (key names,
+ * hostnames, values being written) never reaches a sentence a player can see. A
+ * host that wants the underlying error logs it where it caught it.
  */
 export function worldStorageUnavailable(failed: {
   readonly operation: "read" | "write" | "delete" | "list";
@@ -626,23 +613,14 @@ export function worldStorageUnavailable(failed: {
 /**
  * Who owns this failure, for a caller that has caught something.
  *
- * An UNCLASSIFIED throw is `"game"`, and that default is the safe one rather
- * than the tidy one: an unexpected error from inside a command is most likely
- * the bundle's, and treating it as a platform refusal would let a game bug park
- * a live world after two occurrences. The cost of being wrong the other way is
- * one dead-lettered event, which quarantine already bounds.
+ * An unclassified throw is `"game"`: an unexpected error from inside a command
+ * is most likely the bundle's, and treating it as a platform refusal would let a
+ * game bug park a live world.
  *
- * THE DEFAULT IS ONLY SAFE WHERE A COMMAND ACTUALLY RAN, which is what #278
- * cost the platform to learn. `#loadRulesJs` throws from OUTSIDE any command --
- * before the bundle has been fetched, let alone entered -- so its uncoded R2
- * failure arrived here and was called the game's, and a timer nobody's code had
- * touched spent its whole attempt budget on an outage. That site classifies its
- * own throw now (`bundle-store-unavailable`), which is the general remedy: a
- * failure raised where no bundle code is on the stack must name itself, because
- * this default cannot tell. The host's own durable storage is the other case
- * (#580): a storage throw can arrive inside a command, after the bundle ran, and
- * still be nobody's code -- so a host wraps its storage and raises
- * `world-storage-unavailable` rather than letting the throw reach this default.
+ * That default is only safe where a command actually ran. A failure raised
+ * where no bundle code is on the stack, such as loading the bundle or a call to
+ * the host's own storage, must carry its own code (`bundle-store-unavailable`,
+ * `world-storage-unavailable`), because this default cannot tell.
  */
 export function ownerOf(error: unknown): WorldRefusalOwner {
   return error instanceof WorldRefusal ? error.owner : "game";
