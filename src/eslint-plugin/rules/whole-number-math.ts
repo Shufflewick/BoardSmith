@@ -4,6 +4,7 @@ import { staticName } from './element-types.js';
 
 const WHOLE_NUMBER_MATH = new Set(['abs', 'ceil', 'floor', 'max', 'min', 'round', 'sign', 'trunc', 'imul', 'clz32']);
 const ROUNDING = new Set(['ceil', 'floor', 'round', 'trunc']);
+const FRACTION_NUMBER_MEMBERS = new Set(['EPSILON', 'MIN_VALUE']);
 
 /**
  * Real-time game rules use whole numbers only (integers, or fixed point such as 150 units
@@ -30,6 +31,10 @@ const rule: Rule.RuleModule = {
       mathMember:
         'Math.{{name}} can give a fraction or differ between browsers. Real-time game rules may use only ' +
         'Math.abs, ceil, floor, max, min, round, sign, trunc, imul and clz32; use a lookup table for trigonometry and roots.',
+      mathAlias:
+        'Real-time game rules may use Math only as Math.<name> or a named destructure, so this rule can check ' +
+        'that each member keeps to whole numbers. Write Math.floor(...) and the like directly.',
+      numberMember: 'Number.{{name}} is a fraction, and real-time game rules use whole numbers only.',
       parseFloat: 'parseFloat gives fractions, and real-time game rules use whole numbers only. Use parseInt(text, 10).',
     },
     schema: [],
@@ -40,9 +45,11 @@ const rule: Rule.RuleModule = {
 
     return {
       Literal(node) {
-        if (typeof node.value === 'number' && !Number.isInteger(node.value)) {
-          context.report({ node, messageId: 'fraction' });
-        }
+        if (typeof node.value !== 'number' || Number.isInteger(node.value)) return;
+        const outer = node.parent.type === 'UnaryExpression' ? node.parent.parent : node.parent;
+        // A literal type such as `type Half = 0.5` never runs.
+        if ((outer?.type as string) === 'TSLiteralType') return;
+        context.report({ node, messageId: 'fraction' });
       },
       BinaryExpression(node) {
         if (node.operator === '/') divisions.push(node);
@@ -60,21 +67,23 @@ const rule: Rule.RuleModule = {
             return;
           }
           const parent = node.parent;
+          // undefined marks a read the rule cannot name: an alias, a computed key or a rest element.
           const members =
             parent.type === 'MemberExpression' && parent.object === node
               ? [{ member: staticName(parent.property, parent.computed), at: parent }]
               : parent.type === 'VariableDeclarator' && parent.init === node && parent.id.type === 'ObjectPattern'
-                ? parent.id.properties.flatMap((p) => (p.type === 'Property' ? [{ member: staticName(p.key, p.computed), at: p }] : []))
-                : [];
+                ? parent.id.properties.map((p) => ({ member: p.type === 'Property' ? staticName(p.key, p.computed) : undefined, at: p }))
+                : [{ member: undefined, at: node }];
           for (const { member, at } of members) {
-            if (member === undefined) continue;
             if (name === 'Number') {
               if (member === 'parseFloat') context.report({ node: at, messageId: 'parseFloat' });
-              continue;
-            }
-            // Math.random is no-nondeterministic's to report.
-            if (member === 'random') continue;
-            if (!WHOLE_NUMBER_MATH.has(member)) {
+              if (member !== undefined && FRACTION_NUMBER_MEMBERS.has(member)) {
+                context.report({ node: at, messageId: 'numberMember', data: { name: member } });
+              }
+            } else if (member === undefined) {
+              context.report({ node: at, messageId: 'mathAlias' });
+            } else if (!WHOLE_NUMBER_MATH.has(member) && member !== 'random') {
+              // Math.random is no-nondeterministic's to report.
               context.report({ node: at, messageId: 'mathMember', data: { name: member } });
             }
           }

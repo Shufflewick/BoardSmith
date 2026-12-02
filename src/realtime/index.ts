@@ -2,7 +2,8 @@ import { SeededRandom } from '../utils/random.js';
 
 /**
  * A value that survives JSON unchanged, which an input must, since it travels to every
- * browser through the relay.
+ * browser through the relay. It comes from players' browsers, so the game's step checks it
+ * (a whole number in range, a known command) before acting on it.
  */
 export type InputValue = null | boolean | number | string | readonly InputValue[] | { readonly [key: string]: InputValue };
 
@@ -66,7 +67,10 @@ function wholeRandom(key: readonly unknown[]): WholeRandom {
 }
 
 function stepInputs<Input extends InputValue>(record: StepRecord<Input>, index: number, seats: number): Map<number, Input> {
-  if (typeof record.inputs !== 'object' || record.inputs === null) {
+  if (typeof record !== 'object' || record === null) {
+    throw new Error(`Cannot play this input log: step ${index} must be an object with inputs and reveal.`);
+  }
+  if (typeof record.inputs !== 'object' || record.inputs === null || Array.isArray(record.inputs)) {
     throw new Error(`Cannot play this input log: step ${index}'s inputs must be an object keyed by seat number.`);
   }
   if (!Number.isInteger(record.reveal) || record.reveal < 0 || record.reveal >= REVEAL_LIMIT) {
@@ -95,6 +99,9 @@ export function playRealtime<State, Input extends InputValue>(game: RealtimeGame
   }
   if (!Number.isInteger(seats) || seats < 1) {
     throw new Error(`Cannot play this input log: seats must be a whole number of at least 1, got ${seats}.`);
+  }
+  if (!Array.isArray(steps)) {
+    throw new Error('Cannot play this input log: its steps must be a list of steps, each with inputs and reveal.');
   }
   let state = game.setup({ seats, publicRandom: wholeRandom(['setup', seed]) });
   steps.forEach((record, index) => {

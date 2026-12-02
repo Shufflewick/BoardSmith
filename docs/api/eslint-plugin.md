@@ -168,8 +168,10 @@ engine fields it can check, with the same message.
 
 Real-time games (`boardsmith/realtime`) only, through `configs.realtime`.
 Disallows fractions: fractional literals, `/` whose result is not rounded
-straight away, `**`, `parseFloat`, and every `Math` member except `abs`,
-`ceil`, `floor`, `max`, `min`, `round`, `sign`, `trunc`, `imul` and `clz32`.
+straight away, `**`, `parseFloat`, `Number.EPSILON`, `Number.MIN_VALUE`,
+and every `Math` member except `abs`, `ceil`, `floor`, `max`, `min`, `round`,
+`sign`, `trunc`, `imul` and `clz32`. `Math` may be used only as `Math.<name>`
+or a named destructure, so an alias cannot hide a member.
 
 **Why:** Every browser runs the same steps and must reach exactly the same
 state. Browsers do not agree on `Math.sin`, `Math.pow` and the like, so a

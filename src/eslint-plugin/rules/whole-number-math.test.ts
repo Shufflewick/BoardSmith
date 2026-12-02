@@ -23,6 +23,8 @@ ruleTester.run('whole-number-math', rule, {
     { code: `const n = parseInt(text, 10);` },
     { code: `const bits = 1n << 40n;` },
     { code: `type Angle = ReturnType<typeof Math.sin>;` },
+    { code: `type Half = 0.5; let speed: 1.5 | 2;` },
+    { code: `const max = Number.MAX_SAFE_INTEGER; const ok = Number.isInteger(x);` },
   ],
   invalid: [
     { code: `const speed = 1.5;`, errors: [{ messageId: 'fraction' }] },
@@ -40,6 +42,11 @@ ruleTester.run('whole-number-math', rule, {
     { code: `const turn = Math.PI;`, errors: [{ messageId: 'mathMember', data: { name: 'PI' } }] },
     { code: `const { cos } = Math;`, errors: [{ messageId: 'mathMember', data: { name: 'cos' } }] },
     { code: `const y = globalThis.Math.atan2(dy, dx);`, errors: [{ messageId: 'mathMember', data: { name: 'atan2' } }] },
+    { code: `const tiny = Number.EPSILON;`, errors: [{ messageId: 'numberMember', data: { name: 'EPSILON' } }] },
+    { code: `const { MIN_VALUE } = Number;`, errors: [{ messageId: 'numberMember', data: { name: 'MIN_VALUE' } }] },
+    { code: `const M = Math; M.sqrt(x);`, errors: [{ messageId: 'mathAlias' }] },
+    { code: `const d = Math[name](x);`, errors: [{ messageId: 'mathAlias' }] },
+    { code: `const { ...m } = Math;`, errors: [{ messageId: 'mathAlias' }] },
     { code: `const v = parseFloat(text);`, errors: [{ messageId: 'parseFloat' }] },
     { code: `const v = Number.parseFloat(text);`, errors: [{ messageId: 'parseFloat' }] },
     {
