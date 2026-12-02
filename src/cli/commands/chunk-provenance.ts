@@ -23,7 +23,7 @@ import {
 } from './rulebook-sources.js';
 import { ENGINE_REVISION } from '../../contract/index.js';
 import { hashSkillsTree } from '../lib/skills-tree-hash.js';
-import { findHeadingIndex } from './build-manifest.js';
+import { fencedSectionBody, findHeadingIndex } from './build-manifest.js';
 import { chunkStructureProblems } from './chunk-structure.js';
 import { type SharedEdit, assessSignoffs, checkSignoff, readStatus } from './chunk-signoff.js';
 import { projectDirOption } from '../lib/user-path.js';
@@ -716,7 +716,8 @@ async function planVerifiedAgainst(
   let updated: string;
   let previousBody: string | undefined;
 
-  if (headingIdx === -1) {
+  const fenced = fencedSectionBody(chunkText, VERIFIED_AGAINST_HEADING, VERIFIED_AGAINST_BEGIN, VERIFIED_AGAINST_END);
+  if (fenced === 'absent') {
     const separator = chunkText.endsWith('\n\n') ? '' : chunkText.endsWith('\n') ? '\n' : '\n\n';
     updated = chunkText + separator + renderVerifiedAgainstSection(record);
   } else {
@@ -725,9 +726,7 @@ async function planVerifiedAgainst(
     // hand-authored section, since whatever the caller wrote just gets overwritten and nothing
     // ever reports it happened. Bounding to the fences means their absence is a hard, nameable
     // error instead of a silent guess.
-    const begin = chunkText.indexOf(VERIFIED_AGAINST_BEGIN, headingIdx);
-    const end = chunkText.indexOf(VERIFIED_AGAINST_END, headingIdx);
-    if (begin === -1 || end === -1 || end < begin) {
+    if (fenced === 'unfenced') {
       throw new Error(
         `${relChunkPath}'s "${VERIFIED_AGAINST_HEADING}" section is missing its machine-owned fences.\n` +
           `Expected ${VERIFIED_AGAINST_BEGIN} ... ${VERIFIED_AGAINST_END}.\n` +
@@ -736,9 +735,8 @@ async function planVerifiedAgainst(
           `then re-run \`boardsmith chunk-check ${slug}\`.`,
       );
     }
-    previousBody = chunkText.slice(begin + VERIFIED_AGAINST_BEGIN.length, end);
-    updated =
-      chunkText.slice(0, begin + VERIFIED_AGAINST_BEGIN.length) + newBody + chunkText.slice(end);
+    previousBody = chunkText.slice(fenced.start, fenced.end);
+    updated = chunkText.slice(0, fenced.start) + newBody + chunkText.slice(fenced.end);
   }
 
   const { changed, skillsTreeChanged, engineRecorded, compared } = compareToRecorded(previousBody, record, newBody);
@@ -992,14 +990,11 @@ function unparsed(blockMalformed: boolean): ParsedVerifiedAgainst {
  * state conflation: "older" reporting as "damaged").
  */
 export function parseVerifiedAgainst(chunkText: string): ParsedVerifiedAgainst {
-  const headingIdx = findHeadingIndex(chunkText, VERIFIED_AGAINST_HEADING);
-  if (headingIdx === -1) return unparsed(false); // never verified under this phase's contract
+  const fenced = fencedSectionBody(chunkText, VERIFIED_AGAINST_HEADING, VERIFIED_AGAINST_BEGIN, VERIFIED_AGAINST_END);
+  if (fenced === 'absent') return unparsed(false); // never verified under this phase's contract
+  if (fenced === 'unfenced') return unparsed(true); // structurally damaged
 
-  const beginIdx = chunkText.indexOf(VERIFIED_AGAINST_BEGIN, headingIdx);
-  const endIdx = chunkText.indexOf(VERIFIED_AGAINST_END, headingIdx);
-  if (beginIdx === -1 || endIdx === -1 || endIdx < beginIdx) return unparsed(true); // structurally damaged
-
-  const body = chunkText.slice(beginIdx + VERIFIED_AGAINST_BEGIN.length, endIdx).trim();
+  const body = chunkText.slice(fenced.start, fenced.end).trim();
   if (body === VERIFIED_AGAINST_EMPTY) return unparsed(false); // freshly scaffolded, never run
 
   const readLabel = (label: string): string | undefined => {

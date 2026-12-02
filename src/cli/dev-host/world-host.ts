@@ -187,11 +187,6 @@ export class LocalWorldHost {
     return this.#world.seatCount;
   }
 
-  /** Which partitions are resident right now. The wake control's evidence. */
-  residency(): readonly { readonly name: string; readonly lastUsed: number }[] {
-    return this.#world.residency();
-  }
-
   /**
    * Which seat each page is looking through. A rules reload (#379) seats the
    * same pages in the host that replaces this one, so a move a page sent while

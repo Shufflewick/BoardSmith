@@ -1495,7 +1495,7 @@ describe('#167: wake from parked really drops residency', () => {
   it('rehydrates the world from the store and answers the same view', async () => {
     const { host, sent } = await attached({ dir });
     await host.handleMessage('c1', { type: 'action', order: nextOrder(), requestId: 'r1', action: 'chop', args: {} });
-    expect(host.residency().length).toBeGreaterThan(0);
+    expect((last(sent, 'c1', 'world_status')?.resident as string[]).length).toBeGreaterThan(0);
 
     await host.handleMessage('c1', { type: 'wake' });
 

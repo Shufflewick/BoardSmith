@@ -37,6 +37,21 @@ export function gitSucceeds(dir: string, args: string[]): Promise<boolean> {
   );
 }
 
+/** Whether `dir` is inside a git repository; false too when git is not installed. */
+export function isGitRepo(dir: string): Promise<boolean> {
+  return gitSucceeds(dir, ['rev-parse', '--show-toplevel']);
+}
+
+/**
+ * Throws unless `dir` is inside a git repository, naming `dir` and following with `needs`, the
+ * caller's own sentence saying what it needs git history for and how to run it.
+ */
+export async function requireGitRepo(dir: string, needs: string): Promise<void> {
+  if (!(await isGitRepo(dir))) {
+    throw new Error(`${dir} is not a git repository (or git is not installed).\n${needs}`);
+  }
+}
+
 /**
  * Runs git in the project's own repository at `dir`: without the variables git clears when it enters
  * another one, such as an inherited GIT_DIR or a core.hooksPath passed down in GIT_CONFIG_PARAMETERS

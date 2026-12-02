@@ -61,6 +61,25 @@ export function findHeadingIndex(text: string, heading: string): number {
   return headingIndexIn(markdownCitable(text).text, heading);
 }
 
+/**
+ * Where the machine-owned body of the section under `heading` lies: from just past its `begin`
+ * fence to its `end` fence. 'absent' when there is no such heading; 'unfenced' when a fence after
+ * it is missing or the two are the wrong way round.
+ */
+export function fencedSectionBody(
+  text: string,
+  heading: string,
+  begin: string,
+  end: string,
+): { start: number; end: number } | 'absent' | 'unfenced' {
+  const headingIdx = findHeadingIndex(text, heading);
+  if (headingIdx === -1) return 'absent';
+  const beginIdx = text.indexOf(begin, headingIdx);
+  const endIdx = text.indexOf(end, headingIdx);
+  if (beginIdx === -1 || endIdx < beginIdx) return 'unfenced';
+  return { start: beginIdx + begin.length, end: endIdx };
+}
+
 function headingIndexIn(visible: string, heading: string): number {
   const match = new RegExp(`^${escapeRegExp(heading)}[ \\t]*$`, 'm').exec(visible);
   return match ? match.index : -1;
