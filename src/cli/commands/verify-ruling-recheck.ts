@@ -10,7 +10,12 @@ import { styleText } from 'node:util';
 import { parseRulings } from './build-manifest.js';
 import { allocatedNumber } from '../lib/ledger-entries.js';
 import { listFiles } from '../lib/source-files.js';
-import { readFencedJsonLedger } from '../lib/fenced-json-ledger.js';
+import {
+  fieldWithFenceMarker,
+  readFencedJsonLedger,
+  writeFencedJsonLedger,
+  type FencedJsonLedgerFile,
+} from '../lib/fenced-json-ledger.js';
 import { withLedgerLock } from '../lib/ledger-lock.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
 import {
@@ -22,7 +27,6 @@ import {
   rulingVerdictsLedgerPath,
   stagingSlicesDir,
 } from './verify-run.js';
-import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { projectDirOption } from '../lib/user-path.js';
 
 /**
@@ -119,14 +123,16 @@ export function createRulingVerdictRecord(input: {
   // A reasoning string carrying the ledger's own end fence would terminate the fenced body early
   // and silently orphan every record after it. Reject at construction, where the message can name
   // the offending field, rather than discovering a truncated ledger at read time.
-  for (const marker of [RULING_VERDICTS_LEDGER_BEGIN, RULING_VERDICTS_LEDGER_END]) {
-    if (input.reasoning.includes(marker)) {
-      throw new Error(
-        `Ruling ${input.number}'s reasoning contains the ledger's own fence marker ` +
-          `("${marker}").\n` +
-          `Remove it from the reasoning text — it would corrupt the RULING-VERDICTS ledger.`,
-      );
-    }
+  const fenced = fieldWithFenceMarker(
+    [['reasoning', input.reasoning]],
+    [RULING_VERDICTS_LEDGER_BEGIN, RULING_VERDICTS_LEDGER_END],
+  );
+  if (fenced) {
+    throw new Error(
+      `Ruling ${input.number}'s reasoning contains the ledger's own fence marker ` +
+        `("${fenced.marker}").\n` +
+        `Remove it from the reasoning text — it would corrupt the RULING-VERDICTS ledger.`,
+    );
   }
   return {
     number: input.number,
@@ -454,17 +460,19 @@ async function replaceRulingVerdicts(
   runId: string,
   records: RulingVerdictRecord[],
 ): Promise<{ ledgerPath: string }> {
-  const ledgerPath = rulingVerdictsLedgerPath(projectDir, runId);
-  const lines = records.map((r) => JSON.stringify(r));
-  const content =
-    `# Ruling Verdicts — run ${runId}\n\n` +
-    `${RULING_VERDICTS_LEDGER_BEGIN}\n` +
-    lines.join('\n') +
-    (lines.length > 0 ? '\n' : '') +
-    `${RULING_VERDICTS_LEDGER_END}\n`;
-  await fs.mkdir(dirname(ledgerPath), { recursive: true });
-  await atomicWriteFile(ledgerPath, content);
-  return { ledgerPath: relative(projectDir, ledgerPath) };
+  return writeFencedJsonLedger(rulingVerdictsLedgerFile(projectDir, runId), records);
+}
+
+function rulingVerdictsLedgerFile(projectDir: string, runId: string): FencedJsonLedgerFile {
+  return {
+    projectDir,
+    path: rulingVerdictsLedgerPath(projectDir, runId),
+    begin: RULING_VERDICTS_LEDGER_BEGIN,
+    end: RULING_VERDICTS_LEDGER_END,
+    name: 'ruling-verdicts',
+    remedy: "Delete the file to re-record this run's CHECK-01 verdicts from scratch.",
+    heading: `# Ruling Verdicts — run ${runId}`,
+  };
 }
 
 /**
@@ -503,15 +511,7 @@ export async function readRulingVerdicts(
   projectDir: string,
   runId: string,
 ): Promise<RulingVerdictRecord[]> {
-  const file = {
-    projectDir,
-    path: rulingVerdictsLedgerPath(projectDir, runId),
-    begin: RULING_VERDICTS_LEDGER_BEGIN,
-    end: RULING_VERDICTS_LEDGER_END,
-    name: 'ruling-verdicts',
-    remedy: "Delete the file to re-record this run's CHECK-01 verdicts from scratch.",
-  };
-  return readFencedJsonLedger(file, (r) =>
+  return readFencedJsonLedger(rulingVerdictsLedgerFile(projectDir, runId), (r) =>
     createRulingVerdictRecord({
       number: Number(r.number),
       verdict: String(r.verdict ?? ''),
