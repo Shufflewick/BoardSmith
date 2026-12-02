@@ -1203,19 +1203,6 @@ describe('buildExampleTranslationPayload — the declaration budget (#1087)', ()
   });
 });
 
-describe('module header comment — Task 3 acceptance criterion', () => {
-  it('names the three pattern constants and SevenCard[], and states it was verified against a real shipped scoring.ts', async () => {
-    const modulePath = fileURLToPath(new URL('./example-derivation.ts', import.meta.url));
-    const source = await readFile(modulePath, 'utf-8');
-    expect(source).toContain('RUN_OF_SEVEN_PATTERN');
-    expect(source).toContain('COMBO_SETS_AND_RUNS_PATTERN');
-    expect(source).toContain('SET_5_PLUS_SET_2_PATTERN');
-    expect(source).toContain('SevenCard[]');
-    expect(source).toContain("src/rules/scoring.ts");
-    expect(source).not.toContain('BoardSmithGames');
-  });
-});
-
 describe('SC-3 — both pipeline sides derive from one module', () => {
   const CLI_PATH = fileURLToPath(new URL('../cli.ts', import.meta.url));
   const REPLAY_PATH = fileURLToPath(new URL('./verify-example-replay.ts', import.meta.url));

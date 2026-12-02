@@ -239,7 +239,7 @@ function parseManifest(ledgerText: string): ManifestRange[] {
         ranges.push({ rangeId: obj.rangeId, source: obj.source, pages: obj.pages });
       }
     } catch {
-      // Malformed manifest line — skip it. See doc comment above.
+      // Skipped, not thrown: the manifest only advises resume's dispatch and is not needed for crash safety.
     }
   }
   return ranges;
