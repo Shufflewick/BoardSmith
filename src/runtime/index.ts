@@ -14,15 +14,15 @@ export {
   createAllPlayerViews,
   type GameStateSnapshot,
   type PlayerStateView,
+  type CheckpointPolicy,
+  type UndoPolicy,
 } from '../engine/utils/snapshot.js';
 
 // Game runner (runtime-specific)
 export {
   GameRunner,
   type GameRunnerOptions,
-  type CheckpointPolicy,
   type RunnerCheckpointPolicy,
-  type UndoPolicy,
   type ActionExecutionResult,
 } from './runner.js';
 
