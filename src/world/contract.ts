@@ -1,243 +1,10 @@
-/**
- * Issue #35 item 2: WHAT THE PLATFORM REQUIRES OF A WORLD ENGINE.
- *
- * The specification puts this work in this repo's tracker -- "BoardSmith is an
- * editable dependency of this repo, so this work belongs here" -- and it has
- * two halves that belong in different places. The IMPLEMENTATION is engine
- * work and lives in BoardSmith. The CONTRACT is the platform's requirement of
- * it, and it belongs at the boundary, which is here.
- *
- * Writing it down first is not ceremony. `WorldSession` is the only caller
- * this interface will ever have, and it exists already; an engine mode built
- * against a contract nobody wrote is an engine mode discovered to be the wrong
- * shape at integration time.
- *
- * ## The shape, and what each part is REPLACING
- *
- * #35 section 2 states the cost problem exactly: "Every action ships the ENTIRE
- * world into the stateless executor and back -- 1.86 MB in, 1.86 MB out, plus
- * a full re-serialisation. Cost scales with world size rather than with what
- * the action touched." Every member below exists to break that scaling:
- *
- *   `applyCommand` returns EVENTS AND A DIRTY SET, not a snapshot. That is the
- *     whole difference: an action ships ~100 bytes of command in and
- *     room-scoped events out, and the platform learns which subtrees changed
- *     instead of re-reading the world to find out.
- *   `viewsFor` is PER PLAYER and computed from live objects, so a fan-out costs
- *     what a player can see rather than what the world contains.
- *   `serializePartitions` takes the dirty set, so a checkpoint writes what
- *     moved. A full re-serialisation per action is the 678ms this replaces.
- *
- * ## Two things it must NOT do, stated as part of the contract
- *
- * `no per-action snapshot` and `no actionHistory accumulation` are #35's words,
- * and both are load-bearing rather than tidiness. The snapshot model is what
- * makes cost O(world); `actionHistory` is issue #32's unbounded growth, which
- * the current engine only has bounded because the executor trims it on the way
- * out. A resident engine must not create the problem in the first place.
- *
- * The EXISTING snapshot model stays untouched for board games -- this is a
- * second mode beside it, never a replacement.
- *
- * ## WHAT BOARDSMITH ALREADY HAS, AND WHAT IT DOES NOT
- *
- * Surveyed 2026-08-25 against `~/BoardSmith/src/engine/utils/`, because "the
- * engine mode is weeks of work" is not a useful thing to hand somebody. Two of
- * the four members below are nearly free and two are the actual work:
- *
- *   `viewsFor` -> the per-player fog of war EXISTS (`toJSONForPlayer`, and
- *     the batched `toJSONForPlayers` a resident `viewsFor` is built on).
- *     The survey first said `createPlayerView(game, player)` was close to a
- *     direct call, and #126 is why it is not: the fog of war is reusable and
- *     the rest of that projection is not.
- *     A table's view reports a TURN -- whose it is, which actions are open,
- *     why one is greyed -- and deciding that means evaluating every registered
- *     action against the whole tree, which a world does not have. See
- *     `viewsFor` below.
- *   `onEvent` -> composes from the same action machinery `applyCommand` uses,
- *     so it costs whatever that costs and nothing extra.
- *
- *   `applyCommand`'s DIRTY SET has no primitive. `createSnapshot(game)` is
- *     whole-game by construction -- it is the O(world) cost this contract
- *     exists to replace -- and nothing today records WHICH subtrees a mutation
- *     touched. Producing one means instrumenting the element tree's mutation
- *     path, which is the engine's hot core.
- *   `serializePartitions` has no primitive either, for the same reason: there
- *     is no notion of a subtree boundary to serialize independently.
- *
- * So the shape of the remaining work is NOT a wrapper over existing calls. It
- * is dirty-tracking in the mutation path plus subtree serialisation, in the
- * code every published game executes -- which is why it wants a session that
- * begins by reading that element tree rather than one that ends by guessing at
- * it. The conformance suite (`games/test/world-engine-conformance.ts`) is what
- * says when the result is right, and it fails for the two implementations that
- * would satisfy these types while defeating the purpose.
- *
- * ## WHERE THE DIRTY SET COMES FROM -- DECIDED 2026-08-25
- *
- * ABSENT-UNTIL-LOADED HYDRATION. The platform loads the partitions a command
- * names before dispatching it; an unloaded partition is simply NOT IN THE TREE.
- * `dirty` is then "the partitions hydrated or move-touched since the last
- * checkpoint", which the platform already knows, plus two lines in the engine's
- * one reparent method.
- *
- * `serializePartitions` needs no new primitive at all: `GameElement.toJSON()`
- * already recurses over exactly one subtree, so a partition IS an element and
- * serialising the named ones is `toJSON()` on those roots.
- *
- * ### The write barrier is RETIRED, not deferred -- it is INCORRECT
- *
- * An earlier revision of this header recommended hydrate-on-touch first and
- * called a `defineProperty`/`Proxy` write barrier "correct and precise", to be
- * bought later as an optimisation. That was WRONG, and the error mattered:
- *
- * A barrier fires on `player.status = 'dormant'`. It NEVER fires on mutation
- * INSIDE an attribute value, and that is the dominant write style in the games
- * closest to world-shaped. In `sotf` -- the survival world being ported --
- * `upkeep.ts:487` writes `player.at[HEALTH] = health`, `:689` writes
- * `player.at[HUNGER] = ... - meal.hunger`, and `:493` writes
- * `game.deaths.push(...)`. Every one of those reads the attribute and mutates
- * THROUGH it; a setter on `at` or on `deaths` sees nothing.
- *
- * Catching them needs a DEEP proxy over every attribute value, and this engine
- * has an explicit principle against exactly that. `volatile-state.ts`: "We
- * never rewrite a designer-declared property into a Proxy at runtime -- doing
- * so would make a property's runtime identity (Array vs Proxy) and a
- * snapshot's shape depend on NODE_ENV".
- *
- * So the barrier is not an expensive precise option. It is a CHEAP IMPRECISE
- * one that silently drops a health change -- data loss wearing an
- * optimisation's name. Do not reach for it.
- *
- * AND #295 DID NOT REACH FOR IT EITHER, which is worth saying because the
- * problem it solved is the one a barrier is always proposed for. Deriving the
- * dirty set from the serialized form is complete, and it was also a pass over
- * the WHOLE RESIDENT SET on every command -- 11.5 ms of a 12.8 ms command at
- * 256 resident rooms of ~10 KB, against a 5 ms per-event budget. The fix is
- * not to see the write; it is to SCOPE THE COMPARISON to the partitions the
- * command could have written, which the engine knows because it owns every
- * door an element comes out of (`Game#takeTouchedPartitions`'s docblock lists
- * them). A deep mutation is still caught by the same comparison as before,
- * because the comparison is unchanged -- only the set it runs over is smaller.
- *
- * ### Why there is no hidden primitive to use instead
- *
- * Checked. The engine has no command log or per-write record (the command
- * undo system was deleted in BoardSmith #499): element methods splice the tree
- * directly, and the games mutate by direct assignment throughout.
- *
- * Undo is not one either. `snapshot.ts`: "Each checkpoint is a full copy of the
- * element tree." An `ActionCheckpoint` carries a whole tree, the flow position,
- * the RNG state and a message watermark. Nothing anywhere records a per-write
- * delta.
- *
- * Diffing the world with `session/utils.ts:computeElementDiff` is the O(world)
- * re-read this contract exists to remove -- the 678 ms with a different name
- * on it. Recorded so it is not re-proposed.
- *
- * ### Why ABSENT and not STUBBED, which is the part that decides the design
- *
- * The obvious lazy tree -- children present but unhydrated, faulting in on
- * access -- does not work here, and the reason is measurable rather than
- * aesthetic. `GameElement.atId` was a full-tree DFS with NO ID INDEX when
- * this was decided, and every command path resolves ids through it; the
- * finders recurse `_t.children` eagerly too. So the FIRST `getElementById` of
- * any command would fault in the entire world, and laziness would buy nothing.
- * (`atId` now looks resident elements up in an id index, #632, and falls back
- * to the same walk for anything else; the finders still recurse.)
- *
- * With absence instead, `atId`, `all()` and `toJSON` all cost O(loaded) with
- * ZERO changes to traversal. That is the whole trick: the expensive property of
- * the tree is left alone rather than fought.
- *
- * The price is a real semantic one and must be documented for authors: a global
- * query in world mode sees only RESIDENT elements. It is small in practice --
- * across `sotf` and `lanternfall` there are three `game.all(...)` calls in
- * rules code -- and world mode is new code written against the rule. Published
- * board games run the untouched snapshot mode and feel none of it.
- *
- * ### The two lines that are still engine work
- *
- * `moveToInternal` (`game-element.ts:488-498`) is "the one shared
- * implementation of physically re-parenting an element", used by
- * `Piece.putInto`/`remove`, `Space.reparent`/`remove` and the command
- * executor's MOVE/REMOVE. Both endpoints of a move must mark their partition
- * there, because a cross-partition move dirties a destination this command's
- * reads never hydrated -- the room a thrown object lands in.
- *
- * ### The overcount, and the optimisation that answers it
- *
- * A partition merely READ is reported dirty, unless the action loaded it with
- * `.reads()` (#1334). The overcount is bounded by what
- * the command touched, so it is still O(room), and a resident DO amortises it:
- * an already-hydrated partition stays hydrated. If it ever matters, the fix is
- * PLATFORM-SIDE -- hash the serialized output and skip the storage write when
- * it is unchanged. That is the "later optimisation" slot the write barrier used
- * to occupy, and unlike the barrier it cannot be wrong.
- *
- * ### ELEMENT REFERENCES ARE POSITIONAL, AND ABSENCE BREAKS THEM
- *
- * Found while surveying the restore path, and it decides part of the design
- * rather than merely complicating it. An element attribute holding another
- * element does NOT serialize as that element's id. `encodeValue` emits
- * `{ __elementRef: value.branch() }` (`game-element.ts:1034`), and `branch()`
- * (`:275-287`) is a `/`-joined chain of `parent._t.children.indexOf(current)`
- * walked from the ROOT. `atBranch` (`:292-305`) indexes straight back down it.
- *
- * Every index in that path is a position among SIBLINGS THAT ARE PRESENT. Under
- * absent-until-loaded, an unloaded partition is not in the tree, so its former
- * siblings close ranks and every index after it shifts. A branch path recorded
- * against the full world therefore resolves, against a partial one, to a
- * DIFFERENT element -- or to `undefined` when it runs off the end. The failure
- * is silent in the first case, which is the dangerous one: a reference that
- * still points at something is not obviously broken.
- *
- * The engine already has the position-independent form and it is a one-word
- * difference: `{ __elementId: n }` (`game-element.ts:1156`), resolved through
- * `getElementById`. An id survives absence because it never described where the
- * element sat. World mode must serialize refs that way.
- *
- * This is not a reason to abandon absent-until-loaded. It is the price stated
- * plainly, next to the other one (a global query sees only resident elements),
- * so that `adoptSubtree` is written knowing it. Note the cost is real: id
- * resolution goes through `atId`'s un-indexed DFS, which is O(loaded) rather
- * than the branch path's O(depth). O(loaded) is the budget this whole mode is
- * written to, so it is affordable here and would not have been in a whole-world
- * tree -- which is the same reason absence works at all.
- *
- * ### ADOPTED IDS MUST ADVANCE THE SEQUENCE COUNTER
- *
- * `_ctx.sequence` is a bare counter, not a registry: `GameElement`'s
- * constructor takes `this._ctx.sequence++` (`:210-229`), and `fromJSON` then
- * OVERWRITES that with `json.id`. So grafting a subtree installs ids the
- * counter has never issued and does not know about. A later `create()` in the
- * same world mints an id that collides with an adopted element, and `atId`
- * returns whichever it reaches first.
- *
- * `adoptSubtree` must therefore raise `_ctx.sequence` to
- * `max(sequence, maxAdoptedId + 1)`. Whole-game restore never needed this
- * because it replaced the tree and the counter together.
- *
- * ### First implementation step
- *
- * In BoardSmith: `Game.adoptSubtree(json)` and
- * `Game.evictSubtree(id)`, grafting and removing one serialized subtree through
- * the existing element-restore path, plus the `moveToInternal` marking. Then a
- * `BoardSmithWorldEngine` here whose `applyCommand` is: ensure the named
- * partitions are loaded, run the action, answer `dirty` as loaded-or-touched.
- * The conformance suite's "a command that touches ONE thing does not dirty
- * everything" is the case that proves the model.
-  */
+// Partitions are absent until loaded, never stubbed: the finders recurse eagerly, so a lazy stub would fault in the whole world.
 
 import type { Game, GameElement } from "../engine/index.js";
 import type { ScheduleAllowance, ScheduleRequest } from "./schedule-api.js";
 import type { DeclaredNoticeBox, WorldNoticeWrites } from "./notices.js";
-// TYPE ONLY. A world's offer IS the table's action metadata (#169) -- one
-// shape, so the shared action panel and board bridge read a world's answer
-// with no translation -- and a type import keeps `boardsmith/world` free of a
-// runtime dependency on the session layer.
+// Type only, so boardsmith/world takes no runtime dependency on the session layer.
 import type { ActionMetadata, PickMetadata } from "../session/types.js";
-
 
 /**
  * WHAT ONE SEAT MAY DO HERE, ONE ACTION AT A TIME (#169).
@@ -373,21 +140,10 @@ export interface SeatActivity extends SeatActivityStamp {
  * nothing could check, and the game already knows which empires it built.
  */
 export type SeatTenancy =
-  /** Somebody holds this chair now, and the watermark is theirs. */
   | "held"
-  /** Nobody holds it. Either it was never handed out, or it was vacated and its
-   *  watermark went with it (#399), which is why `at` is null here. */
+  // Nobody holds it; a vacated chair's watermark went with it, so `at` is null (#399).
   | "empty"
-  /**
-   * Its holder's account was ERASED (#410), so the chair is still held and
-   * there is nobody to come back to it.
-   *
-   * A different answer from `empty`, because the chair was NOT released: the
-   * seat is still allocated, the watermark is still the last thing that
-   * happened in it, and the holder is addressable only by the enrolment row id.
-   * A teardown that treated this as an empty chair would leave the world's own
-   * roster claiming a seat nothing can ever act from.
-   */
+  // Still held, not empty (#410): treating it as empty leaves the roster claiming a seat nobody can act from.
   | "erased";
 
 /**
@@ -485,15 +241,8 @@ export interface WorldWalkAnswers {
  * second number that could disagree with it.
  */
 export type WorldDispatchWhen =
-  /** A seat's command, at the instant the platform stamped its arrival. */
   | { readonly kind: "arrival"; readonly now: number }
-  /**
-   * The clock's own, at the occurrence that came due.
-   *
-   * `missedCount` is how many occurrences of a recurrence got no call of their
-   * own and were folded into this one; this call is not one of them, so a
-   * declaration and a handler both integrate with `1 + missedCount`.
-   */
+  // missedCount excludes this call, so a declaration and a handler both integrate with 1 + missedCount.
   | {
       readonly kind: "scheduled";
       readonly timing: { readonly due: number; readonly missedCount: number };
@@ -536,15 +285,6 @@ export interface WorldCommand {
  * THIS IS WHAT A HANDLER EMITS. What the ENGINE answers is a `RoutedEvent`
  * below, which is the same event with its audience resolved -- see #58.
  */
-// Not exported because nothing outside this file needs the name: an engine
-// produces one and the platform's router consumes it, and both reach it
-// through `WorldCommandResult`. THAT IS ALL THE NON-EXPORT DOES. It used to
-// claim it stopped a third party constructing an event the engine never
-// emitted, which it never did: `RoutedEvent` extends this and IS exported, and
-// TypeScript is structural, so an object literal of the right shape is a
-// `WorldEvent` whether or not the name is reachable. What actually keeps an
-// invented event out of a world is that the router only ever reads the ones a
-// dispatch returned.
 interface WorldEvent {
   readonly scope: string;
   readonly payload: unknown;
@@ -967,7 +707,6 @@ export interface WorldEngine {
    * free one, so a chair cannot be handed on before the game's hook has run.
    */
   seat(player: string, seat: number): void;
-
 
   /**
    * Which partitions are resident, and when each was last NAMED by a command.

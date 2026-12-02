@@ -1,64 +1,4 @@
-/**
- * MOVING A LIVE WORLD ONTO RULES THAT READ ITS STATE DIFFERENTLY (#200).
- *
- * `stateVersion` (#194) is the author's veto: bump it and a host refuses to
- * move a running world onto the new bundle, and that world plays its season out
- * on the rules it started under. That is the right answer for a change nobody
- * can reconcile -- but it was the ONLY answer, so an author whose new rules
- * could perfectly well read the old world's state had no way to say so, and a
- * season anybody was in was a season that could never gain a feature.
- *
- * A migration is that missing sentence. It is the author's, because only the
- * author knows what their stored bytes mean:
- *
- *   world: {
- *     stateVersion: 2,
- *     migration: {
- *       from: 1,
- *       partition: (element) => { element.plots ??= []; },
- *       event: (event) => ({ ...event.args, tier: event.args.tier ?? 1 }),
- *     },
- *   }
- *
- * ## What a migration is allowed to be
- *
- * ONE STEP, from one declared version to this bundle's. Not a chain: a world
- * two versions behind is refused by name rather than walked through migrations
- * that were each written against a world the author has not seen. An author who
- * wants the chain publishes the intermediate version and upgrades twice, which
- * is a thing they can see the result of.
- *
- * PER PARTITION AND PER QUEUED EVENT, because those are the only two things a
- * world durably holds that outlive its rules. `partition` is handed the element
- * a partition deserialized to and mutates it in place; `event` is handed a
- * queued event and answers its new arguments. Nothing else in a world survives
- * a bundle swap, so nothing else is offered.
- *
- * AND `create`, WHICH IS THE OTHER DIRECTION (#218). `partition` transforms a
- * root that exists; it cannot answer more roots than it was handed, and it has
- * nowhere to say what a new root hangs from. So a world that outgrew its
- * genesis -- twelve empires becoming five hundred, one shared timeline becoming
- * a region apiece -- had no expressible upgrade at all, because genesis runs
- * once and never again. `create` is that missing half: it is handed the game
- * and the names the world ALREADY holds, and answers the roots to add.
- *
- * ## What it is NOT allowed to be
- *
- * It is not a command. It runs with no player, no clock and no schedule: a
- * migration that could schedule would be arming timers against a world whose
- * own timers are mid-transformation, and one that could act would be a command
- * no seat sent. What it may do is read and rewrite the bytes it was handed.
- *
- * ## Atomicity, and where it actually lives
- *
- * A migration either lands whole or does not land at all -- the world stays on
- * its old rules, playable, and the failure is reported. THIS FILE cannot
- * enforce that: the write is the host's, and a laptop's SQLite transaction and
- * a Durable Object's chunked write are different machines. What lives here is
- * the CONTRACT and the DECISION -- what a migration may declare, and whether a
- * given world may cross a given version gap -- so that both hosts refuse and
- * accept the same worlds for the same stated reasons.
- */
+// One step, never a chain, with no player, clock or schedule: a migration only rewrites the bytes it is handed.
 import type { Game, GameElement } from "../engine/index.js";
 import { migrationUnavailable, worldRefusal, type WorldRefusal } from "./refusals.js";
 
@@ -451,11 +391,8 @@ export interface WorldMigrationContext<TDigest = unknown> {
 
 /** What a host should do with a world whose stored version and bundle differ. */
 export type MigrationPlan =
-  /** Nothing to do: the world already reads as this bundle reads. */
   | { readonly kind: "current" }
-  /** Run this migration, then record the new version. */
   | { readonly kind: "migrate"; readonly migration: WorldMigration; readonly from: number; readonly to: number }
-  /** The gap cannot be crossed, and the world stays exactly as it is. */
   | { readonly kind: "refuse"; readonly refusal: WorldRefusal };
 
 /**
@@ -511,13 +448,7 @@ export function planMigration(args: {
   return { kind: "migrate", migration, from: stored, to: declared };
 }
 
-/**
- * REFUSE A MIGRATION DECLARATION THAT IS NOT ONE, when the bundle is read.
- *
- * At the door rather than at the moment a world needs it: an author finds out
- * that their migration is unusable while they are writing it, not when somebody
- * else's season fails to move.
- */
+// Refused when the bundle is read, so an author learns while writing it, not when a season fails to move.
 export function assertWorldMigration(migration: unknown, stateVersion: number): void {
   const candidate = migration as Partial<WorldMigration>;
   assertMigrationFrom(candidate, stateVersion);
@@ -528,12 +459,6 @@ export function assertWorldMigration(migration: unknown, stateVersion: number): 
   assertHookIsFunction(candidate, "event");
 }
 
-/**
- * REFUSE A `from` THAT IS NOT A VERSION THIS MIGRATION COULD READ.
- *
- * It is the state version the migration reads, so it is a whole number, and it
- * is older than the one the rules declare -- a migration moves a world forward.
- */
 function assertMigrationFrom(candidate: Partial<WorldMigration>, stateVersion: number): void {
   if (!Number.isInteger(candidate.from) || (candidate.from as number) < 0) {
     throw worldRefusal(
@@ -554,8 +479,6 @@ function assertMigrationFrom(candidate: Partial<WorldMigration>, stateVersion: n
   }
 }
 
-/** The hooks an author writes as functions, and what each one is for -- said in
- *  the refusal an author who wrote something else reads. */
 const HOOK_IS_NOT_A_FUNCTION: Record<
   "partition" | "derive" | "create" | "finalize" | "event",
   string
@@ -583,7 +506,6 @@ const HOOK_IS_NOT_A_FUNCTION: Record<
     "event's arguments as they are.",
 };
 
-/** A declared hook that is not callable is refused where it was written. */
 function assertHookIsFunction(
   candidate: Partial<WorldMigration>,
   hook: keyof typeof HOOK_IS_NOT_A_FUNCTION,
@@ -594,13 +516,6 @@ function assertHookIsFunction(
   }
 }
 
-/**
- * REFUSE THE TWO BOUNDED BLOCKS AGAINST `finalize`, AND EACH AGAINST ITSELF.
- *
- * `survey` (#449) and `join` (#275) are both the bounded way to read across
- * roots, and `finalize` is the whole-world way -- declaring one of them and
- * `finalize` together leaves a host with no way to know which it is running.
- */
 function assertWholeWorldBlocks(candidate: Partial<WorldMigration>): void {
   if (candidate.survey !== undefined && candidate.finalize !== undefined) throw surveyAndFinalize();
   assertSurvey(candidate.survey);
@@ -608,12 +523,6 @@ function assertWholeWorldBlocks(candidate: Partial<WorldMigration>): void {
   assertJoin(candidate.join);
 }
 
-/**
- * REFUSE A `survey` BLOCK THAT IS NOT ONE (ShufflewickPub #449).
- *
- * At the door with every other declaration check, because every one of these
- * is a sentence the author can only get wrong while they are writing it.
- */
 function surveyAndFinalize(): WorldRefusal {
   return worldRefusal(
     "bundle-not-a-world",
@@ -671,8 +580,6 @@ function assertSurvey(survey: unknown): void {
   }
 }
 
-/** A migration that declares BOTH the bounded join and the unbounded whole
- *  world, refused where it is written (#275). */
 function joinAndFinalize(): WorldRefusal {
   return worldRefusal(
     "bundle-not-a-world",
@@ -685,12 +592,6 @@ function joinAndFinalize(): WorldRefusal {
   );
 }
 
-/**
- * REFUSE A `join` BLOCK THAT IS NOT ONE (#275).
- *
- * At the door with every other declaration check, because every one of these is
- * a sentence the author can only get wrong while they are writing it.
- */
 function assertJoin(join: unknown): void {
   if (join === undefined) return;
   if (typeof join !== "object" || join === null || Array.isArray(join)) {
@@ -738,17 +639,7 @@ function assertJoin(join: unknown): void {
   }
 }
 
-/**
- * WHAT ONE ROOT DECLARED IT READS, CHECKED BEFORE A HOST LOADS ANYTHING (#275).
- *
- * Answered here rather than at each host's call site so that the names a host
- * is told to send and the names a hook is then allowed to read are the SAME
- * list, computed once -- a second normalization is how a page comes to be
- * loaded against one answer and read against another.
- *
- * Sorted and deduplicated, because a host sends bytes per NAME and two roots
- * naming the same original is one row.
- */
+// Computed once, so the names a host is told to send and the names a hook may read are the same list.
 export function declaredSources(
   root: string,
   answered: unknown,
@@ -820,14 +711,7 @@ export function migratedArgs(
   return answered;
 }
 
-/**
- * WHAT THE `create` HOOK ANSWERED, OR A REFUSAL NAMING WHY IT IS NOT USABLE.
- *
- * Checked here rather than at each host's call site so that every host refuses
- * the same declarations for the same stated reasons -- and checked BEFORE
- * anything is written, so a migration that trips one of these leaves the world
- * exactly as it was, on its old rules, playable.
- */
+// Checked before anything is written, so a tripped migration leaves the world on its old rules, playable.
 export function assertCreatedRoots(
   built: unknown,
   existing: readonly string[],
@@ -867,23 +751,7 @@ export function assertCreatedRoots(
   }
 }
 
-/**
- * AN ALLOCATION A MIGRATION HOOK MADE AND NEVER ANSWERED (#246).
- *
- * A hook holds the live game, so `game.create(...)` inside one builds a real
- * element hanging from the game root -- and until this, an element that was
- * never ANSWERED as a partition root was simply dropped: it was no root, so
- * nothing serialized it, and the host wrote a rewritten header that referenced
- * bytes which never existed. The migration reported success. The world lost the
- * payload.
- *
- * Silence was the whole bug, so this is the refusal. It names what would have
- * been discarded and which hook discarded it, because "your migration allocated
- * something" is not an instruction and the author's next move is either to
- * answer the allocation or to put it inside the root they were handed.
- *
- * The world is not changed: this runs before a single byte leaves the engine.
- */
+// An allocation no hook answered used to be dropped silently while the migration reported success (#246).
 export function assertAnsweredAllocations(
   hook: "partition" | "derive" | "create" | "finalize",
   discarded: readonly string[],

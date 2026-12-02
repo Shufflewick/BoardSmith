@@ -1,49 +1,4 @@
-/**
- * Issue #37 item 3: `ctx.schedule()` -- THE BUNDLE-FACING SCHEDULING API.
- *
- * Section 7 is precise about where this runs and why: in the PARENT Durable
- * Object, which "stamps the owner from the acting player, stamps arrival,
- * enforces caps and inserts, so the abusive path cannot reach the queue rather
- * than failing a check". `world-schedule.ts` already holds every decision --
- * the cap, the refusal and its wording. What did not exist was the surface a
- * bundle calls and the parent-side application of it. This is that.
- *
- * ## Why a handler REQUESTS rather than schedules
- *
- * A command runs in the child isolate (`world-runner.ts`), which has no
- * bindings and cannot reach the queue -- the queue is a key in the parent's
- * storage. So `ctx.schedule()` inside a handler records a REQUEST, the request
- * rides back with the command's result, and the parent applies it.
- *
- * That is not a workaround for the boundary; it is what section 7 asked for.
- * "The abusive path cannot reach the queue rather than failing a check" is a
- * statement that the parent is the only writer, and a child that can only ask
- * is exactly that property rather than a check it might forget to run.
- *
- * ## The owner is STAMPED, never claimed
- *
- * A request carries no owner. `planSchedules` stamps the acting player, so a
- * bundle cannot charge its events to somebody else's budget -- the whole cap
- * would be decorative if it could. A scheduled event that came due has no
- * acting player, so those are charged to the world itself under a reserved
- * owner, which closes the hole a self-re-arming unkeyed event would otherwise
- * open: it is the one path that can grow a queue with nobody to bill.
- *
- * ## Keyed upserts, and the cap they DO obey (#105)
- *
- * A keyed schedule REPLACES the pending event with the same owner and key, so
- * the count under one key never grows. That was read as "a keyed schedule can
- * never hit the cap" and written into this file as an early return for every
- * request carrying a key -- which left the number of DISTINCT keys an owner
- * may hold bounded by nothing, in a queue whose keys are chosen by game code.
- *
- * So there are four caps now, and the shape of them is one budget rather than
- * four conditions in a loop: how many unkeyed events an owner holds, how many
- * distinct keys an owner holds, how many events this world holds, and how many
- * one command may ask for. The upsert exemption survives exactly where it is
- * true -- a request under a key the owner ALREADY holds grows nothing, so it is
- * admitted at every one of those caps.
- */
+// A handler only requests schedules: the parent stamps the owner and is the only writer to the queue.
 import {
   keyedScheduleRefusal,
   scheduleBatchRefusal,
@@ -255,7 +210,6 @@ export interface ScheduleCancel {
  */
 export type ScheduleRequest = ScheduleArm | ScheduleCancel;
 
-/** Whether this request forgets a timer rather than arming one. */
 function isCancel(request: ScheduleRequest): request is ScheduleCancel {
   return "cancel" in request;
 }
@@ -296,10 +250,6 @@ export interface PlannedEvent extends ScheduledEvent {
  * added beside its predecessor instead of replacing it would make "its count
  * never grows" -- the exemption the whole cap rests on -- a lie.
  */
-// Reachable without being exported: a caller gets one back from
-// `planSchedules` and TypeScript checks it structurally, the same way
-// `world-engine-boardsmith.ts` keeps its handler types unexported. A name
-// nothing imports is a public surface larger than its callers.
 type SchedulePlan =
   | {
       readonly ok: true;
@@ -353,20 +303,13 @@ export function planSchedules(
     readonly replaces: (key: string) => string | undefined;
   },
 ): SchedulePlan {
-  // A player's events are charged to them; a due event's own schedules are
-  // charged to the world. Never to whoever happened to act last.
+  // A due event's own schedules are charged to the world, never to whoever acted last.
   const owner = context.owner ?? WORLD_OWNER;
 
-  // A HOLE FOR AN EVENT THIS BATCH TOOK BACK. `plannedByKey` indexes into this
-  // list, so a cancel blanks its entry rather than splicing it out and sliding
-  // every later key's index one to the left.
+  // A cancel blanks its slot instead of splicing, because plannedByKey holds indexes into this list.
   const planned: Array<PlannedEvent | null> = [];
-  // The durable rows this batch displaces, as a SET: an arm and a later cancel
-  // under one key both name the same row, and asking the host twice to delete
-  // one key is asking it to delete a key it has already deleted.
+  // A set: an arm and a later cancel under one key name the same displaced row.
   const replaced = new Set<string>();
-  // Which planned event this batch has already made for a key, so two requests
-  // under one key upsert against each other rather than both landing.
   const plannedByKey = new Map<string, number>();
   let seq = context.nextSeq;
   const budget = scheduleBudget(owner, context.allowance, context.budgets);
@@ -385,8 +328,6 @@ export function planSchedules(
     replaced: [...replaced],
   };
 
-  /** Mint one event and put it where a later request under its key can find
-   *  it. */
   function arm(request: ScheduleArm, index: number): void {
     const armed: PlannedEvent = {
       id: context.mintId(index),
@@ -397,9 +338,7 @@ export function planSchedules(
       args: request.args ?? {},
       owner,
       ...(request.key === undefined ? {} : { key: request.key }),
-      // THE INTERVAL TRAVELS WITH THE EVENT (#127). It is what the drain reads
-      // to tell a recurrence that fell behind from a pile of unrelated
-      // one-shots, and the only thing `catchUpPlan` cannot be computed without.
+      // The interval travels with the event: the drain needs it to tell a lagging recurrence from one-shots (#127).
       ...(request.everyMs === undefined ? {} : { everyMs: request.everyMs }),
     };
 
@@ -408,9 +347,6 @@ export function planSchedules(
       return;
     }
 
-    // A KEYED schedule UPSERTS. Against this batch it replaces in place;
-    // against the queue it names the storage key the caller must delete. Two
-    // events with one key is what "its count never grows" forbids.
     const already = plannedByKey.get(request.key);
     if (already !== undefined) {
       planned[already] = armed;
@@ -422,14 +358,7 @@ export function planSchedules(
     planned.push(armed);
   }
 
-  /**
-   * Take back what this batch armed under `key`, and name what the queue holds
-   * under it.
-   *
-   * BOTH, because a command may have armed under this key a line ago: the
-   * planned event has to go, and so does the durable row that arming already
-   * displaced.
-   */
+  // Both: the command may have armed under this key a line ago, which already displaced a durable row.
   function forget(key: string): void {
     const mine = plannedByKey.get(key);
     if (mine !== undefined) {
@@ -479,10 +408,6 @@ export interface ScheduleAllowance {
  * themselves, in the same way, forever. One of them forgetting is exactly the
  * bug #105 is.
  */
-// Reachable without being exported: a caller gets one back from
-// `scheduleBudget` and TypeScript checks it structurally, the same way
-// `SchedulePlan` above is reached. A name nothing imports is a public surface
-// larger than its callers.
 interface ScheduleBudget {
   /** Whether one more request may be admitted, or the refusal explaining it.
    *  An admitted request is charged to the budget before this returns. */
@@ -514,9 +439,6 @@ export function scheduleBudget(
   budgets: WorldBudgets,
   unschedulableAction?: (action: string) => WorldRefusal | null,
 ): ScheduleBudget {
-  // The owner's pending keys, plus the ones this command has minted so far. A
-  // set, because the only question asked of it is membership -- does this
-  // request REPLACE something, or add to the queue?
   const keys = new Set(allowance.keys);
   let unkeyed = allowance.unkeyed;
   let worldPending = allowance.worldPending;
@@ -528,18 +450,11 @@ export function scheduleBudget(
       if (refusal !== null) return refusal;
 
       requested += 1;
-      // A CANCEL RELEASES, WHICH IS WHAT MAKES THE CAPS' ADVICE TRUE. Both cap
-      // refusals tell an author to cancel a timer they no longer need; a cancel
-      // that did not give the key back would leave them refused again in the
-      // same breath, having done exactly as they were told.
+      // A cancel gives the key back, so the caps' advice to cancel an unneeded timer actually works.
       if (isCancel(request)) {
         if (keys.delete(request.cancel)) worldPending -= 1;
         return null;
       }
-      // AN UPSERT COSTS NOTHING. A request under a key the owner already holds
-      // replaces the pending event, so neither the owner's count nor the
-      // world's depth moves -- which is the exemption keys are worth having
-      // for, kept exactly where it is true.
       if (request.key === undefined) {
         unkeyed += 1;
         worldPending += 1;
@@ -555,44 +470,26 @@ export function scheduleBudget(
     const malformed = shapeRefusal(request);
     if (malformed !== null) return malformed;
 
-    // A CANCEL PASSES EVERY DEPTH CAP, because it only ever makes the queue
-    // shallower. It still reaches the batch cap: that one bounds the ASKING,
-    // and a handler looping a million times over one cancel writes no row and
-    // still hands the host a million requests to carry and walk.
+    // A cancel skips the depth caps but not the batch cap, which bounds the asking rather than the queue.
     if (isCancel(request)) return batchRefusal();
 
     const unschedulable = unschedulableAction?.(request.action) ?? null;
     if (unschedulable !== null) return unschedulable;
 
-    // AN UPSERT IS ADMITTED BY EVERY DEPTH CAP. It replaces a pending event
-    // rather than adding one, so nothing those caps measure moves -- and a cap
-    // that refused it would strand a full world with no way to re-arm the
-    // timers it already holds.
+    // An upsert passes the depth caps, or a full world could never re-arm the timers it already holds.
     const upsert = request.key !== undefined && keys.has(request.key);
     const deep = upsert ? null : depthRefusal(request);
     if (deep !== null) return deep;
 
-    // THE BATCH CAP LAST, AND IT BINDS UPSERTS TOO -- it is the only one that
-    // does, because it bounds the ASKING rather than the queue: a handler
-    // looping a million times over one key writes a single row and still hands
-    // the parent a million requests to carry and walk.
-    //
-    // Last, because it is the least specific thing that can be wrong. A command
-    // asking for 33 one-shots is over the batch cap AND over the player's
-    // unkeyed cap at the same request, and "you already hold 32 unkeyed events,
-    // use a key" is the sentence that tells its author what to change -- #35's
-    // single refusal has to stay reachable from one command.
+    // Batch cap last: it binds upserts too, and the more specific unkeyed-cap refusal must win when both apply (#35).
     return batchRefusal();
   }
 
-  /** The one cap every request reaches, arm or cancel. */
   function batchRefusal(): WorldRefusal | null {
     const batched = scheduleBatchRefusal(requested, budgets.maxSchedulesPerCommand);
     return batched === null ? null : worldRefusal("schedule-batch-cap", batched);
   }
 
-  /** The three caps that are about how deep a queue is, asked only of a request
-   *  that would actually make it deeper. */
   function depthRefusal(request: ScheduleArm): WorldRefusal | null {
     const full = worldQueueRefusal(worldPending, budgets.maxPendingEvents);
     if (full !== null) return worldRefusal("schedule-world-cap", full);
@@ -606,13 +503,7 @@ export function scheduleBudget(
   }
 }
 
-/**
- * What is wrong with the REQUEST ITSELF, before any cap is consulted.
- *
- * Refused here rather than discovered on the drain, so the handler unwinds and
- * the world is unchanged -- the same place and the same moment a cap is
- * refused, for the same reason.
- */
+// Refused here, not on the drain, so the handler unwinds and the world is unchanged.
 function shapeRefusal(request: ScheduleRequest): WorldRefusal | null {
   if (isCancel(request)) return cancelShapeRefusal(request) ?? keyRefusal(request.cancel);
   return (
@@ -625,8 +516,7 @@ function shapeRefusal(request: ScheduleRequest): WorldRefusal | null {
   );
 }
 
-/** A WAKE THAT RUNS NOTHING IS THE ONE THING A SCHEDULE MUST NOT BUY (#89), and
- *  a name too long for its row is refused with it (#603). */
+// A schedule must not buy a wake that runs nothing (#89).
 function actionRefusal(request: ScheduleArm): WorldRefusal | null {
   if (typeof request.action === "string" && request.action.length > 0) {
     return actionSizeRefusal(request.action);
@@ -640,7 +530,6 @@ function actionRefusal(request: ScheduleArm): WorldRefusal | null {
   );
 }
 
-/** ARGUMENTS THAT SURVIVE A HIBERNATION, AND NOTHING ELSE (#169). */
 function argumentRefusal(request: ScheduleArm): WorldRefusal | null {
   const unstorable = unstorableArg(request.args);
   if (unstorable === null) return null;
@@ -653,10 +542,9 @@ function argumentRefusal(request: ScheduleArm): WorldRefusal | null {
   );
 }
 
-/** One encoder for the module: storage measures keys and rows in UTF-8. */
+// Storage measures keys and rows in UTF-8.
 const encoder = new TextEncoder();
 
-/** AN ACTION NAME TOO LONG FOR ANY ROW TO CARRY (#603). */
 function actionSizeRefusal(action: string): WorldRefusal | null {
   const bytes = encoder.encode(action).length;
   if (bytes <= WORLD_SCHEDULE_ACTION_MAX_BYTES) return null;
@@ -668,12 +556,11 @@ function actionSizeRefusal(action: string): WorldRefusal | null {
   );
 }
 
-/** A key a host can both encode (#604) and store (#602). */
 function keyRefusal(key: string): WorldRefusal | null {
   return keyEmptyRefusal(key) ?? keyFormRefusal(key) ?? keySizeRefusal(key);
 }
 
-/** A cancel refuses an empty key, so a timer armed under one could never be taken back (#790). */
+// A cancel refuses an empty key, so a timer armed under one could never be taken back (#790).
 function keyEmptyRefusal(key: string): WorldRefusal | null {
   if (key !== "") return null;
   return worldRefusal(
@@ -684,23 +571,12 @@ function keyEmptyRefusal(key: string): WorldRefusal | null {
   );
 }
 
-/**
- * A KEY THAT IS NOT WELL-FORMED UNICODE IS REFUSED HERE, NOT AT THE CHECKPOINT
- * (#604).
- *
- * A lone UTF-16 surrogate passes the byte count (UTF-8 writes it as the three
- * bytes of U+FFFD), but a host that percent-encodes the key into a storage key
- * throws `URIError` on it. `\p{Surrogate}` under the `u` flag matches only an
- * unpaired surrogate, because a correct pair is read as the one code point it
- * encodes; this is `String.prototype.isWellFormed`, which ES2022's typings do
- * not declare.
- */
+// This is isWellFormed, missing from ES2022 typings: a lone surrogate makes a percent-encoding host throw URIError (#604).
 function keyFormRefusal(key: string): WorldRefusal | null {
   if (!/\p{Surrogate}/u.test(key)) return null;
   return worldRefusal(
     "schedule-key-malformed",
-    // JSON.stringify escapes the lone surrogate, so the sentence itself is
-    // well-formed and survives whatever the host does with it.
+    // JSON.stringify escapes the lone surrogate, so the message itself stays well-formed.
     `The schedule key ${JSON.stringify(key.slice(0, 32))} is not well-formed Unicode: it holds ` +
       "half of a surrogate pair, which no host can encode into a storage key. This usually means " +
       "a string was cut in the middle of an emoji or other character outside the Basic " +
@@ -708,7 +584,6 @@ function keyFormRefusal(key: string): WorldRefusal | null {
   );
 }
 
-/** A KEY NO HOST CAN STORE IS REFUSED HERE, NOT AT THE CHECKPOINT (#602). */
 function keySizeRefusal(key: string): WorldRefusal | null {
   const bytes = encoder.encode(key).length;
   if (bytes <= WORLD_SCHEDULE_KEY_MAX_BYTES) return null;
@@ -721,7 +596,6 @@ function keySizeRefusal(key: string): WorldRefusal | null {
   );
 }
 
-/** ARGS NO HOST CAN STORE ARE REFUSED HERE, NOT AT THE CHECKPOINT (#602). */
 function argumentSizeRefusal(request: ScheduleArm): WorldRefusal | null {
   if (request.args === undefined) return null;
   const bytes = encoder.encode(JSON.stringify(request.args)).length;
@@ -734,13 +608,7 @@ function argumentSizeRefusal(request: ScheduleArm): WorldRefusal | null {
   );
 }
 
-/**
- * A RECURRENCE WITH NO GAP IS A WAKE THAT RE-ARMS INSTANTLY, FOREVER (#127).
- *
- * Refused here so it lands in the handler like every other schedule refusal,
- * rather than as a throw out of `catchUpPlan` on some later drain -- which is a
- * platform-owned failure, and would climb the park ladder for a bundle's typo.
- */
+// Refused here, not as a catchUpPlan throw on a later drain, which would park the world for a bundle's typo.
 function intervalRefusal(request: ScheduleArm): WorldRefusal | null {
   if (request.everyMs === undefined) return null;
   if (Number.isFinite(request.everyMs) && request.everyMs > 0) return null;
@@ -754,7 +622,6 @@ function intervalRefusal(request: ScheduleArm): WorldRefusal | null {
   );
 }
 
-/** A delay the clock cannot reach forwards. */
 function delayRefusal(request: ScheduleArm): WorldRefusal | null {
   if (Number.isFinite(request.delayMs) && request.delayMs >= 0) return null;
   return worldRefusal(
@@ -765,14 +632,7 @@ function delayRefusal(request: ScheduleArm): WorldRefusal | null {
   );
 }
 
-/**
- * What is wrong with a CANCEL, which addresses exactly one thing: a key.
- *
- * There is nothing else on it to be wrong. A cancel of a key nothing holds is
- * NOT refused here -- that is a no-op, deliberately, because the queue is the
- * host's and a handler cannot read it to know whether its timer has already
- * fired.
- */
+// A cancel of an unheld key is a no-op: the handler cannot read the queue to know its timer already fired.
 function cancelShapeRefusal(request: ScheduleCancel): WorldRefusal | null {
   if (typeof request.cancel === "string" && request.cancel.length > 0) return null;
   return worldRefusal(
@@ -785,16 +645,7 @@ function cancelShapeRefusal(request: ScheduleCancel): WorldRefusal | null {
   );
 }
 
-/**
- * The name of the first argument a schedule row could not survive, or null.
- *
- * Scalars and null are storable; everything else -- an element, an array, a
- * nested object, a function, a `Date` -- either loses its identity through
- * `JSON.stringify` or names something whose residency is a fact about a
- * different moment. Nested containers are refused rather than walked, because
- * an argument list a person has to reason about recursively is one they will
- * eventually get wrong.
- */
+// Only scalars survive a row; nested containers are refused rather than walked, to keep args easy to reason about.
 function unstorableArg(args: Readonly<Record<string, unknown>> | undefined): string | null {
   if (args === undefined) return null;
   for (const [name, value] of Object.entries(args)) {

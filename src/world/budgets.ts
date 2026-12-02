@@ -1,32 +1,4 @@
-/**
- * THE BUDGETS A WORLD IS RUN AGAINST, OWNED HERE AND CONFIGURED BY THE HOST.
- *
- * Every number below used to be a constant inside ShufflewickPub -- the seat
- * ceiling in a 966-line manifest schema, the partition byte cap in a file about
- * Durable Object storage walls, the schedule caps in the queue module. That was
- * survivable while the platform was the only host. It is not survivable now:
- * `boardsmith dev` runs the same world on a laptop, and a laptop that ran
- * DIFFERENT budgets from production would make the phase-1 gate -- the same
- * spec green against both -- a statement about two different games.
- *
- * So the library owns the numbers and the host chooses them. `worldBudgets()`
- * with no argument is what both hosts get unless they say otherwise, and every
- * function that enforces a budget takes it as an argument rather than reading a
- * module constant. A budget that could be read without being passed is a budget
- * a second host can silently disagree about.
- *
- * ## Two of them are DERIVED, and the derivation is re-run on every override
- *
- * `maxSchedulesPerCommand` is the sum of the two per-owner holding caps, and
- * `maxPendingEvents` is the seat ceiling times the unkeyed cap. Both
- * derivations are arguments rather than conveniences (see each field), and both
- * are recomputed from whatever overrides arrive -- so a host that raises
- * `maxPlayers` gets a world queue sized for it, and one that raises a holding
- * cap gets a batch cap that still admits everything one owner may hold. Naming
- * either derived field explicitly overrides the derivation, which is the one
- * way to get the two out of step and therefore the one way that has to be
- * deliberate.
- */
+// Every enforcer takes budgets as an argument, so a second host cannot silently disagree about a module constant.
 
 import { MAX_FLAT_CHOICE_CANDIDATES } from "../engine/element/action-metadata.js";
 
@@ -204,13 +176,7 @@ export interface WorldBudgets {
   readonly maxNoticesPerCommand: number;
 }
 
-/**
- * The budgets a host gets unless it says otherwise.
- *
- * Not exported as an object anybody can reach past `worldBudgets` -- reading a
- * default is exactly the habit that made these numbers a platform's private
- * business in the first place. Use `worldBudgets()`.
- */
+// Not exported: callers use worldBudgets(), so nobody reads a default directly.
 const BASE = {
   maxPlayers: 500,
   partitionMaxBytes: 512 * 1024,
@@ -218,21 +184,16 @@ const BASE = {
   maxKeyedPendingPerPlayer: 64,
   catchUpMaxRealIterations: 4,
   drainBatch: 200,
-  // Far above the working set of any world one Durable Object holds today; the platform's figure.
+  // Far above any one Durable Object's working set today; the platform's figure.
   maxResidentPartitions: 256,
-  // Eight batches of `drainBatch` is a long catch-up for one command to sit
-  // behind and a short one for a world that has been asleep for a week, which
-  // is the pair this number has to sit between.
+  // Between a long catch-up for one command to sit behind and a short one for a world asleep for a week.
   catchUpRounds: 8,
-  // Wide enough that no hand-written world reaches it by describing a real
-  // place -- a room with 200 exits is not a room -- and narrow enough that a
-  // selection over "everything in the world" is refused rather than paid for.
+  // Above any real place (a room with 200 exits is not a room), below a selection over everything in the world.
   maxCandidatesPerSelection: 200,
   receiptRetentionMs: 14 * 24 * 60 * 60 * 1000,
-  // A box holds a screenful of "while you were away" lines; past that, an
-  // alert box drops its oldest and a letter box refuses the sender.
+  // A screenful of "while you were away" lines.
   maxNoticesPerSeat: 64,
-  // A sentence and a small payload. 64 of them is a 64 KiB row per seat.
+  // A sentence and a small payload; 64 of them is a 64 KiB row per seat.
   noticeMaxBytes: 1024,
   // A large clan's worth of recipients in one command.
   maxNoticesPerCommand: 100,
@@ -257,9 +218,7 @@ export function worldBudgets(overrides: WorldBudgetOverrides = {}): WorldBudgets
   }
   return {
     ...base,
-    // DERIVED FROM WHAT ARRIVED, not from the defaults: a host that raised a
-    // holding cap and got the default batch cap would be refused batches its
-    // own queue would have admitted whole.
+    // Derived from the overrides, or a host that raised a holding cap would be refused batches its queue admits.
     maxSchedulesPerCommand: positive(
       overrides.maxSchedulesPerCommand ??
         base.maxUnkeyedPendingPerPlayer + base.maxKeyedPendingPerPlayer,
@@ -273,24 +232,7 @@ export function worldBudgets(overrides: WorldBudgetOverrides = {}): WorldBudgets
   };
 }
 
-/**
- * THE TWO CANDIDATE NUMBERS, RECONCILED IN ONE PLACE (#170 R2).
- *
- * `MAX_FLAT_CHOICE_CANDIDATES` is the Action Panel's READING threshold: past it
- * a wrapping row of pills stops being a sentence and becomes an unlabelled grid,
- * so the panel renders the prompt and one control that hands focus to the board
- * (`shouldDeferElementPickToBoard`, `shouldDeferChoicePickToBoard`). `maxCandidatesPerSelection` is the host's
- * SAFETY NET: past it the offer's size is a function of the resident tree rather
- * than of the declaration, which is the O(world) read the partitioned model
- * exists to delete, so the world is refused when it is built.
- *
- * They describe one phenomenon and were set by two tickets (#172 and #169), so
- * the relationship is stated once, here, and enforced: the safety net is
- * STRICTLY ABOVE the reading threshold. A host that set it lower would make the
- * panel's board handoff unreachable for worlds -- every set the engine admitted
- * would already fit in the panel -- and #172's keyboard rule would have nothing
- * to land on, silently, with no test able to catch it.
- */
+// The host's safety net must sit strictly above the panel's reading threshold, or worlds never reach the board handoff (#172).
 function aboveReadingThreshold(value: number): number {
   if (value > MAX_FLAT_CHOICE_CANDIDATES) return value;
   throw new Error(

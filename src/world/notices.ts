@@ -1,63 +1,8 @@
-/**
- * A SEAT'S NOTICE BOX: a lasting line left for a seat without loading that
- * seat's partition (ShufflewickPub #521, BoardSmith #420).
- *
- * ## Why the platform keeps it, and not the game
- *
- * A command can reach another seat's state only by declaring that seat's
- * partition, and a partition is loaded and written back WHOLE -- up to
- * `partitionMaxBytes` -- to add one line to it. A clan alert to forty members
- * declared forty partitions. sotf worked around it with a queue on one shared
- * partition and a clock sweep that copied lines out sixty-four seats a wake, so
- * a notice took about eighty minutes to arrive and the queue grew with the
- * population. Every world with mail, alerts or "while you were away" lines would
- * have rebuilt that.
- *
- * So the host keeps one small, bounded box per seat BESIDE the partitions:
- *
- *   `ctx.world.notify(seat, ...)` appends to it. Nothing is declared or loaded;
- *     the send rides home on the result and the host applies it in the same
- *     write as the command's checkpoint.
- *   `.noticeBox(...)` declares a read of ONE seat's box on the declaration walk,
- *     and the host answers that box and nothing else. `ctx.world.takeNotices`
- *     then hands the entries to the game and empties the box, which is how the
- *     game moves them into its own state.
- *
- * ## A full box is the sender's choice, every time
- *
- * `whenFull` has no default, because both answers are right for somebody. A
- * clan alert must never be refused because one member has not logged in for a
- * month -- `dropOldest` evicts the oldest entry and counts it in `dropped`, so
- * the reader can say how many were lost. A letter must never vanish -- `refuse`
- * refuses the whole command, by name, at the line.
- *
- * `refuse` needs the recipient's box DECLARED, and that is forced rather than
- * chosen: the engine refuses at the line only if it knows how full the box is,
- * and the only way it can know is for the host to have answered that box before
- * the handler ran. A refusal discovered later, at the host's write, would take
- * every command sharing that write down with it.
- *
- * ## What a box costs
- *
- * One storage row per seat that has anything waiting, bounded by
- * `perSeat x noticeMaxBytes` -- `perSeat` is the world's own declaration and
- * `maxNoticesPerSeat` the host's ceiling on it. A send is one point read and one
- * write of the recipient's row, and a command may send at most
- * `maxNoticesPerCommand`.
- *
- * PURE, like the rest of `boardsmith/world`: the host supplies the read.
- */
+// Kept beside partitions so a send loads nothing; whenFull has no default because alerts must not refuse and letters must not vanish.
 import type { WorldBudgets } from "./budgets.js";
 import { worldRefusal, type WorldRefusal } from "./refusals.js";
 
-/**
- * THE SCOPE A NOTICE IS DELIVERED LIVE ON.
- *
- * A notice to a seat that is connected reaches it at once, as a narrated event
- * addressed to that seat alone. This is that event's scope, and it is reserved:
- * `assertStorablePartitionName` refuses a partition by this name, so an event on
- * this scope can only ever be a notice.
- */
+// Reserved: assertStorablePartitionName refuses a partition by this name, so this scope only carries notices.
 export const NOTICE_SCOPE = "notice";
 
 /** What a full box means for one notice. No default: see this file's header. */
@@ -197,8 +142,6 @@ export async function applyNoticeWrites(
   return [...boxes].map(([seat, box]) => ({ seat, box }));
 }
 
-/** Refuse a dispatch result's notice writes that this host's budgets do not
- *  admit, with the codes the child raises for the same lines. */
 function assertNoticeWrites(notices: WorldNoticeWrites, seatCount: number, budgets: WorldBudgets): void {
   const refuse = (why: string) =>
     worldRefusal("invalid-notice", `This dispatch's result carries a notice write that ${why}`);
@@ -206,8 +149,6 @@ function assertNoticeWrites(notices: WorldNoticeWrites, seatCount: number, budge
   for (const write of notices.writes) assertNoticeWriteShape(refuse, write, seatCount, budgets);
 }
 
-/** Refuse a take or a `refuse` send to a box the command's walk did not
- *  declare, as the child refuses it at the line. */
 function assertDeclaredBoxes(writes: readonly WorldNoticeWrite[], declared: readonly DeclaredNoticeBox[]): void {
   for (const write of writes) {
     if (write.kind === "send" && write.whenFull !== "refuse") continue;
@@ -222,8 +163,6 @@ function assertDeclaredBoxes(writes: readonly WorldNoticeWrite[], declared: read
   }
 }
 
-/** The batch as a whole: a box size this host keeps, a list of objects, and no
- *  more sends than one command may make. */
 function assertNoticeBatch(refuse: NoticeRefusal, notices: WorldNoticeWrites, budgets: WorldBudgets): void {
   const { perSeat, writes } = notices;
   if (!Number.isInteger(perSeat) || perSeat < 1 || perSeat > budgets.maxNoticesPerSeat) {
@@ -246,7 +185,6 @@ function assertNoticeBatch(refuse: NoticeRefusal, notices: WorldNoticeWrites, bu
   }
 }
 
-/** One write: a seat inside this world, and for a send a valid notice. */
 function assertNoticeWriteShape(
   refuse: NoticeRefusal,
   write: WorldNoticeWrite,
@@ -263,13 +201,6 @@ function assertNoticeWriteShape(
   assertNoticeFits(refuse, write.notice, budgets);
 }
 
-/**
- * THE NOTICE A GAME WROTE, CHECKED AND STAMPED, or the refusal saying why not.
- *
- * Every check is about the notice itself, so it is the same on every host:
- * which seat, what a full box means, and whether it fits in `noticeMaxBytes`
- * measured as storage measures it.
- */
 export function stampNotice(
   action: string,
   seat: unknown,
@@ -293,10 +224,8 @@ export function stampNotice(
   return { seat: addressed, notice, whenFull: noticeWhenFull(refuse, whenFull) };
 }
 
-/** Builds the refusal for one bad notice; the child's names the action. */
 type NoticeRefusal = (why: string) => WorldRefusal;
 
-/** The seat a notice is for: a whole number inside this world, or a refusal. */
 function noticeSeat(refuse: NoticeRefusal, seat: unknown, seatCount: number): number {
   if (typeof seat === "number" && Number.isInteger(seat) && seat >= 1 && seat <= seatCount) {
     return seat;
@@ -306,7 +235,6 @@ function noticeSeat(refuse: NoticeRefusal, seat: unknown, seatCount: number): nu
   );
 }
 
-/** What a full box means for this notice. Required: there is no default. */
 function noticeWhenFull(refuse: NoticeRefusal, whenFull: unknown): NoticeWhenFull {
   if (whenFull === "refuse" || whenFull === "dropOldest") return whenFull;
   throw refuse(
@@ -316,7 +244,6 @@ function noticeWhenFull(refuse: NoticeRefusal, whenFull: unknown): NoticeWhenFul
   );
 }
 
-/** The notice's sentence in `{ text, type? }` form, or a refusal: absent is silence. */
 function noticeLine(action: string, line: unknown): { text: string; type?: string } | undefined {
   if (line === undefined) return undefined;
   if (typeof line === "string") return { text: line };
@@ -330,10 +257,7 @@ function noticeLine(action: string, line: unknown): { text: string; type?: strin
   );
 }
 
-/**
- * Is `value` made only of what JSON stores as itself? `JSON.stringify` turns a
- * Map into `{}`, NaN into `null` and drops a function, so it cannot be the test.
- */
+// JSON.stringify turns a Map into {} and NaN into null and drops functions, so it cannot be the test.
 function isPlainJson(value: unknown, ancestors: ReadonlySet<object> = new Set()): boolean {
   if (typeof value !== "object" || value === null) return isPlainScalar(value);
   if (ancestors.has(value)) return false;
@@ -350,7 +274,6 @@ function isPlainScalar(value: unknown): boolean {
   return value === null || typeof value === "string" || typeof value === "boolean";
 }
 
-/** Refuse a notice JSON cannot carry, or one past `noticeMaxBytes`. */
 function assertNoticeFits(refuse: NoticeRefusal, notice: WorldNotice, budgets: WorldBudgets): void {
   if (!isPlainJson(notice?.payload)) {
     throw refuse(
@@ -360,7 +283,6 @@ function assertNoticeFits(refuse: NoticeRefusal, notice: WorldNotice, budgets: W
     );
   }
   const json = JSON.stringify(notice);
-  // MEASURED AS STORAGE MEASURES IT, in UTF-8 bytes.
   const bytes = encoder.encode(json).length;
   if (bytes > budgets.noticeMaxBytes) {
     throw refuse(
@@ -371,15 +293,13 @@ function assertNoticeFits(refuse: NoticeRefusal, notice: WorldNotice, budgets: W
   }
 }
 
-/** One encoder for the module, as `partition-store.ts` keeps one. Not imported
- *  from there: that module reserves `NOTICE_SCOPE` from this one. */
+// Not imported from partition-store.ts: that module imports NOTICE_SCOPE from this one.
 const encoder = new TextEncoder();
 
 function invalidNotice(action: string, why: string) {
   return worldRefusal("invalid-notice", `Action "${action}" sent a notice that ${why}`);
 }
 
-/** The refusal a `refuse` notice meets at a full box, on every host. */
 function boxFull(seat: number, perSeat: number) {
   return worldRefusal(
     "notice-box-full",

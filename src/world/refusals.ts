@@ -1,64 +1,4 @@
-/**
- * EVERY WAY A WORLD CAN REFUSE, IN ONE TABLE.
- *
- * ONE VOCABULARY FOR EVERY HOST. A world runs on a laptop under
- * `boardsmith dev` and on a hosting platform's own infrastructure, and the two
- * keep different lifecycle policy -- one parks worlds and ends seasons, the
- * other closes when the terminal does. What they must not keep differently is
- * WHAT WENT WRONG AND WHOSE IT IS: a refusal whose meaning depended on which
- * host produced it would make a game's local behaviour a poor guide to its
- * published behaviour, which is the whole thing #164 exists to fix.
- *
- * ## Why a taxonomy, and why it is not decoration
- *
- * A host decides the CONSEQUENCE of a failure from its owner, and the split it
- * turns on is emphatic:
- *
- *   a GAME-CODE failure dead-letters the event and NEVER parks, because "one
- *     poison respawn timer must not kill a 500-player world";
- *   a PLATFORM refusal parks after two, because a deterministic refusal is
- *     issued identically next time and retrying spends a wake an hour forever.
- *
- * Nothing supplied that `owner`. Every refusal in the world modules was a bare
- * `new Error(...)` with a well-written sentence and no machine-readable
- * anything, so the one decision the split exists to drive could not be made
- * without parsing prose. That is what this file fixes: a refusal carries its
- * code and its owner, and the park ladder reads the owner rather than guessing.
- *
- * MISCLASSIFYING IS EXPENSIVE IN BOTH DIRECTIONS, which is why each entry
- * below states its reason rather than just its owner. Calling a game bug a
- * platform refusal lets one bad bundle park a live world; calling a platform
- * quota a game bug leaves the world burning a wake an hour against a refusal
- * that will never stop being issued.
- *
- * ## Four owners, and a host's ladder sees only two of them
- *
- * A park ladder only ever sees the two owners that can reach a checkpoint --
- * `game` and `platform`. This table has two more:
- *
- *   CALLER -- a refusal of one request that says NOTHING about the world's
- *     health. A client naming a command that does not exist, or a player who is
- *     not seated. It is answered to whoever asked and never reaches the ladder,
- *     so giving it "game" would be a lie that happens to behave correctly, and
- *     the next person to add a park rule would inherit the lie.
- *
- *   INFRASTRUCTURE -- a service the platform DEPENDS ON did not answer (#278).
- *     Not the game's, because the bundle's code never ran; not the platform's
- *     either, in the sense this table means by "platform", because that word
- *     names a DETERMINISTIC refusal the world's own state produces and this is
- *     the opposite -- an outage nobody's state caused and time alone repairs.
- *     Charging it as either is what #278 was: an R2 blip burnt a player's
- *     timer through its four attempts and dead-lettered it, and calling it
- *     "platform" instead would have ended a 500-player season after two wakes.
- *     It needs a ladder of its own, measured in TIME rather than in
- *     occurrences, because how often a world happens to wake says nothing about
- *     how long its bundle store has been unreachable. That ladder is the
- *     host's; the owner that tells it apart is here.
- *
- * A host whose ladder lives in a database it cannot import this file from
- * restates the two owners it needs and holds them equal with a test. There is
- * still one table, and it is this one.
- */
+// A refusal carries its owner because a host decides the consequence from it: game failures dead-letter, platform ones park.
 
 /**
  * Who is responsible for a refusal, which is what decides its consequence.
@@ -69,9 +9,6 @@
  * it costs NOTHING while it lasts, and only the world once it has lasted long
  * enough to stop being an outage.
  */
-// Exported because a HOST's consequence policy is written over it: a park
-// ladder, a dead-letter rule, a log filter. The vocabulary is the library's and
-// the consequence is the host's.
 export type WorldRefusalOwner = "caller" | "game" | "platform" | "infrastructure";
 
 /**
@@ -82,7 +19,6 @@ export type WorldRefusalOwner = "caller" | "game" | "platform" | "infrastructure
  * to be classified before it can be thrown at all.
  */
 export const WORLD_REFUSALS = {
-  // ---- CALLER: one request refused; the world is fine ----
   "unknown-command": {
     owner: "caller",
     why: "a client named a command this world does not have; the world is unaffected",
@@ -201,7 +137,6 @@ export const WORLD_REFUSALS = {
     why: "#1328, #1338: a seat's command, or its declaration walk, left out (or sent null for) a pick the action requires, or a pick re-asked with earlier answers bound left out a required pick before it. A round declared after a selection reads that selection, so the request is refused before any declaration round sees its args, rather than reaching game code with the pick unbound and coming back as a crash in the rules. A quote is not checked: it prices a draft. One request refused; the world is unaffected",
   },
 
-  // ---- GAME: the bundle's own doing; dead-letters, never parks ----
   "rules-error": {
     owner: "game",
     why: "#847, #1045, #1015: an action's `execute`, or a seated action's condition, `validate` or `choices`, threw something that is not a `PlayerFacingError`, so the engine marked its result `rulesError` and the command was rolled back. Coded so a caller can tell a crash in the rules from the rules saying no, which still travels as a plain Error carrying the game's own sentence. GAME-owned, which is what an uncoded throw already was: the same bundle crashes the same way next time",
@@ -401,7 +336,6 @@ export const WORLD_REFUSALS = {
     why: "#134: a bundle named a partition this world's store does not have. Every one of its three raise sites addresses the game author -- \"Check the name, or create the partition before a command names it\" -- because the reachable producer is a `partitions()` or `world.view` declaration with a typo in it, the same species of bundle bug as `invalid-partition-name` and `undeclared-partition`. It was PLATFORM-owned until #134, so two consecutive occurrences climbed the park ladder and ended a 500-player world's season over one misspelt room name. The platform's own bookkeeping breaking has its own codes -- `partition-not-resident`, `partition-vanished`, `checkpoint-unknown-partition` -- and those still park",
   },
 
-  // ---- PLATFORM: a host's own bookkeeping broke; deterministic, so a host with a park ladder parks ----
   "activity-answered-wrong": {
     owner: "platform",
     why:
@@ -552,7 +486,6 @@ export const WORLD_REFUSALS = {
     why: "a checkpoint named a partition the store never read or created, so it does not know where the subtree hangs and would graft it wrongly on the next wake",
   },
 
-  // ---- INFRASTRUCTURE: costs nothing while it lasts; the host's own ladder decides when it has lasted too long ----
   "bundle-store-unavailable": {
     owner: "infrastructure",
     why:
@@ -616,12 +549,10 @@ export function worldRefusal(code: WorldRefusalCode, message: string): WorldRefu
   return new WorldRefusal(code, message);
 }
 
-/** Raise `world-migration-unavailable`: this world's migration cannot run as it was asked. */
 export function migrationUnavailable(message: string): WorldRefusal {
   return new WorldRefusal("world-migration-unavailable", message);
 }
 
-/** Raise `unknown-fixture` (#1825), naming what the bundle does declare. */
 export function unknownWorldFixture(name: string, declared: readonly string[]): WorldRefusal {
   const offered =
     declared.length === 0
@@ -717,18 +648,4 @@ export function ownerOf(error: unknown): WorldRefusalOwner {
   return error instanceof WorldRefusal ? error.owner : "game";
 }
 
-/**
- * WHAT THIS FILE DELIBERATELY DOES NOT CARRY: the park ladder.
- *
- * `failureParks`, `outageParks` and the two ceilings they read stayed with the
- * hosting platform (#165), and the split is the same one the owners above
- * describe. This table says WHO owns a refusal, which is a fact about the
- * refusal and the same on every host. What a host DOES about it -- park the
- * world, end the season, count it against a game's health -- is that host's
- * lifecycle policy: a laptop running `boardsmith dev` parks nothing, has no
- * hourly sweep to measure an outage against, and has no season to end.
- *
- * A host that wants a ladder reads `ownerOf` and decides. Two hosts that keep
- * different ladders over one vocabulary is the arrangement; two vocabularies
- * is what this file exists to prevent.
- */
+// The park ladder stays with each host: who owns a refusal is the same everywhere, what a host does about it is not (#165).

@@ -1,20 +1,4 @@
-/**
- * THE ONE DISPATCH ORDER EVERY WORLD HOST RUNS (#539).
- *
- * A command or a due event reaches a world through the same four steps, in
- * this order, on every host: walk the action's declaration until it names
- * nothing more, read the owner's schedule allowance ONCE, apply the command
- * with it, and plan what the command asked to schedule against that same
- * allowance. Two hosts that each wrote this order out drifted -- one read the
- * allowance twice (#539) -- so it lives here, and a host supplies only its
- * readers and its runner.
- *
- * WHAT STAYS WITH THE HOST is everything after the plan: when the effects are
- * made durable (per command on `boardsmith dev`, per batch on a hosting
- * platform), the dirty set, receipts, activity watermarks, notice boxes and
- * what a vacated chair means. Those differ between hosts for real reasons; the
- * order above does not.
- */
+// One dispatch order for every host: walk the declaration, read the allowance once, apply, plan. Two copies drifted (#539).
 import { walkDeclaration } from "./declaration.js";
 import { planSchedules, WORLD_OWNER } from "./schedule-api.js";
 import type { PlannedEvent, ScheduleAllowance, ScheduleRequest } from "./schedule-api.js";
@@ -111,9 +95,7 @@ export async function dispatchStep<R extends { readonly schedules?: readonly Sch
   budgets: WorldBudgets,
 ): Promise<WorldDispatchStepResult<R>> {
   const { player, timing, arrivedAt } = request;
-  // THE SAME INSTANT THE APPLY IS STAMPED WITH (#375), and the whole
-  // occurrence on the clock's road (#271), so the declaration and the handler
-  // it precedes agree about what time it is and how much was folded.
+  // Stamped with the apply's instant, so the declaration and its handler agree on the time and what was folded (#375).
   const when: WorldDispatchWhen =
     timing === null ? { kind: "arrival", now: arrivedAt } : { kind: "scheduled", timing };
   const answers = await walkDeclaration(
@@ -124,15 +106,11 @@ export async function dispatchStep<R extends { readonly schedules?: readonly Sch
   );
 
   const owner = player ?? WORLD_OWNER;
-  // ONE ALLOWANCE, read once and used by both the apply and the plan. Two
-  // reads either side of a command that scheduled something would let the
-  // plan judge against numbers the handler never saw.
+  // One allowance for both apply and plan, so the plan never judges against numbers the handler did not see.
   const allowance = await host.allowance(owner);
   const result = await host.apply({ allowance, answers });
 
-  // THE PARENT IS THE ONLY WRITER. `ctx.world.schedule()` refused inside the
-  // handler at the offending line, where the rollback unwinds it; this is the
-  // authority that actually mints the events.
+  // The parent mints the events; ctx.world.schedule() inside the handler only records requests and refuses.
   const requests = result.schedules ?? [];
   const planning = await host.planning(owner, requests);
   const plan = planSchedules(requests, {

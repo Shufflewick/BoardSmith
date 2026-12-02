@@ -1,75 +1,4 @@
-/**
- * A WORLD'S VERBS ARE ACTIONS (#169).
- *
- * Until this file a world's verbs were a flat command table: a name, a prompt,
- * and typed arguments of kind `choice`, `number` or `text`. That is a second
- * vocabulary for something the engine already had, and it is why a world had no
- * board clicks, no accessible action panel, no enumeration and no bots -- every
- * one of those is built over the Action system, and a command was not one.
- *
- * So a world action IS an `ActionDefinition`, registered in the same `_actions`
- * registry a table's action is registered in, reached through the same
- * `game.getAction`, enumerated by the same `getAvailableActions`. What a world
- * adds is ONE optional block on the definition -- `world: { needs, seatless }`
- * -- and this module is what an author writes to produce it.
- *
- * ## The declaration is an ordered walk, not a fixpoint
- *
- * A world is absent until something names it, so a verb has always had to
- * declare which partitions it needs BEFORE it can read any of them. The flat
- * table answered that with one `partitions(args, seat, world)` function asked
- * repeatedly until it stopped naming anything new -- a fixpoint, with a round
- * ceiling and a `declaration-unsettled` refusal for an author who wrote a
- * traversal instead of a declaration.
- *
- * An action does not need the fixpoint, because an action is ALREADY ordered.
- * Its selections are a sequence the engine resolves one step at a time, so the
- * declaration is one `needs` step per selection step, in the author's own
- * order, hydrated between steps:
- *
- * ```ts
- * worldAction<VillageGame>('tend')
- *   // Round one: what I need before I can name anything else. A pure
- *   // function of the seat -- nothing is resident yet.
- *   .needs(({ player }) => [holdingPartition(player.seat)])
- *   .chooseElement('neighbour', {
- *     // This selection's round, evaluated with round one resident.
- *     needs: ({ player }) => neighbourSeats(player.seat).map(holdingPartition),
- *     // Evaluated with this selection's round resident. Every element must
- *     // lie inside a partition the line above named, and the engine checks.
- *     elements: ({ game, player }) =>
- *       neighbourSeats(player.seat).map((s) => holdingRoot(game, s)),
- *   })
- *   .execute(({ neighbour }, ctx) => { ... });
- * ```
- *
- * `.needs()` before any selection is round one. A `needs` on a selection is
- * that selection's round. A `.needs()` after the last selection is the EXECUTE
- * round -- for a partition `execute` writes but no candidate list ever
- * mentioned, which is the case sotf's navigate roll makes real: a declaration
- * may not roll, so a move that can miss must declare every sector it could
- * land in even though the player only ever aimed at one.
- * An action with no selections has no last selection, so its execute round is
- * the `.needs()` written after `.condition()`, which an offer never walks.
- *
- * The walk cannot fail the way the fixpoint could. Its length is the number of
- * `needs` steps the author wrote, which is bounded by the selection count,
- * which is bounded by the action's own source. There is no ceiling to tune and
- * no unsettled refusal to explain.
- *
- * ## Why a builder of its own rather than `Action.create` and a cast
- *
- * `ActionContext` is `{game, player, args}` and must stay that: the table
- * backend has no clock and no partitions, and widening the shared context so a
- * world can reach its own facilities would put `now` on a surface where it
- * means nothing. So the world's facilities ride on ONE added property,
- * `ctx.world`, and `worldAction()` is what types it -- it wraps the core
- * builder, re-types every callback's context as {@link WorldActionContext}, and
- * returns an ordinary `ActionDefinition` that the ordinary `registerAction`
- * accepts. That is what keeps the table and the world one registry and one
- * enumeration, which is in turn what lets an MCTS bot reach a world action
- * through `getAction` with no world-only path to teach it.
- */
+// A world action is an ordinary ActionDefinition plus a `world` block, so table and world share one registry and enumeration.
 import { Action } from "../engine/index.js";
 import type {
   ActionContext,
@@ -90,8 +19,7 @@ import { finishedActionMessage, type AddArg } from "../engine/action/action-buil
 import type { WorldBudgets } from "./budgets.js";
 import type { ScheduleArm } from "./schedule-api.js";
 import type { DeclaredSeatActivity, SeatActivity, WorldNarrationLine } from "./contract.js";
-// TYPE-ONLY, so the import is erased and the cycle with `engine.ts` is not one
-// at runtime. `WorldResidency` is declared beside the engine that answers it.
+// Type only, so the cycle with engine.ts does not exist at runtime.
 import type { WorldDeclarationFacilities } from "./engine.js";
 import { PlayerFacingError } from "../engine/errors.js";
 import { worldRefusal } from "./refusals.js";
@@ -729,49 +657,18 @@ export type WorldQuote = (
   context: ActionContext<Game>,
 ) => readonly string[] | null;
 
-/**
- * WHOSE WORLD THIS GAME IS RUNNING IN, while it is running in one.
- *
- * Held ON THE GAME, under a key from the GLOBAL symbol registry, and both
- * halves of that are a measured fix rather than a preference.
- *
- * ON THE GAME, because a world is not a property of the engine: the same `Game`
- * class runs on a table, where none of this exists. Bound by the world engine
- * for the length of one offer or one dispatch and released afterwards, so an
- * action that squirrelled its context away cannot reach a tree the host has
- * since evicted.
- *
- * UNDER `Symbol.for`, because THE GAME AND THE HOST ARE NOT THE SAME COPY OF
- * THIS MODULE. A published bundle compiles the library INTO itself -- the local
- * host loads `.boardsmith/dev-tmp-<run>/world-runtime-bundle.mjs`, and a Cloudflare child isolate
- * loads a bundle built the same way -- while the engine driving it is the
- * host's own import. Two module instances, two module-scope variables: a
- * `WeakMap` declared here was written by the engine's copy and read by the
- * bundle's, so every world action refused with "this only exists while a
- * persistent world is running it" at the first offer. A symbol from the global
- * registry is the same symbol in both copies, and the game object is the one
- * thing they demonstrably share.
- */
+// Symbol.for, not a WeakMap: the game's bundle and the host load separate copies of this module and share only the game.
 const FACILITIES_KEY = Symbol.for("boardsmith.world.facilities");
 
 type FacilitiesHolder = { [FACILITIES_KEY]?: WorldClockFacilities };
 
-/** Bind (or, with `null`, release) the facilities this game's actions reach.
- *  The world engine is the only caller. */
 export function bindWorldFacilities(game: Game, facilities: WorldClockFacilities | null): void {
   const holder = game as unknown as FacilitiesHolder;
   if (facilities === null) delete holder[FACILITIES_KEY];
   else holder[FACILITIES_KEY] = facilities;
 }
 
-/**
- * The facilities in force, or a refusal naming why there are none.
- *
- * The refusal is the one an author meets when they register a world action on a
- * table game, which is a real mistake with an unhelpful failure otherwise: the
- * callback would read `undefined.partition` and report a TypeError from inside
- * library code.
- */
+// Refused here so a world action on a table game names the mistake instead of a TypeError inside library code.
 function worldFacilitiesOf(game: Game): WorldClockFacilities {
   const facilities = (game as unknown as FacilitiesHolder)[FACILITIES_KEY];
   if (facilities === undefined) {
@@ -786,8 +683,7 @@ function worldFacilitiesOf(game: Game): WorldClockFacilities {
   return facilities;
 }
 
-/** Erase the author's game type at the storage boundary. Sound because the
- *  runtime always passes the game this chain was written for. */
+// Sound because the runtime always passes the game this chain was written for.
 type AnyContext = ActionContext<Game>;
 
 function withWorld<G extends Game>(context: AnyContext): WorldActionContext<G> {
@@ -811,15 +707,7 @@ function forwardPrompt<G extends Game>(
   return (context: AnyContext) => prompt(withWorld<G>(context));
 }
 
-/**
- * The forwarding `chooseElement` and `chooseElements` share (#376).
- *
- * The two differ only in how many elements come back, so every option except
- * `validate` -- whose value is a `T` on one and a `T[]` on the other -- is
- * re-typed identically. Written once, because the copy that existed for one
- * release was already drifting: `chooseElements` is where `multiSelect` had to
- * be remembered and `chooseElement` is where it must not appear.
- */
+// Shared by chooseElement and chooseElements so they cannot drift; multiSelect belongs only on chooseElements.
 function forwardElementOptions<G extends Game, T extends GameElement, P, O>(
   options: WorldElementOptions<G, T, P, O>,
 ) {
@@ -849,11 +737,7 @@ function forwardElementOptions<G extends Game, T extends GameElement, P, O>(
   };
 }
 
-/**
- * A world's subject binding, handed the WORLD context like every other callback
- * here, and allowed a thing it cannot name: an offer hydrates only what its
- * action needs, so a thing's name may not be resident (#1640).
- */
+// An offer hydrates only what its action needs, so a thing's name may not be resident (#1640).
 function forwardSubject<G extends Game, V>(
   subject: SubjectBinding<V, WorldActionContext<G>> | undefined,
 ): SubjectBinding<V, AnyContext> | undefined {
@@ -861,7 +745,6 @@ function forwardSubject<G extends Game, V>(
   return { types: subject.types, describe: (value, context) => subject.describe(value, withWorld<G>(context), true) };
 }
 
-/** A world's `unavailable` sentence, handed the WORLD context like every other callback here (#393). */
 function forwardUnavailable<G extends Game>(
   unavailable: ((value: unknown, context: WorldActionContext<G>) => string) | undefined,
 ): ((value: unknown, context: AnyContext) => string) | undefined {
@@ -869,7 +752,6 @@ function forwardUnavailable<G extends Game>(
   return (value, context) => unavailable(value, withWorld<G>(context));
 }
 
-/** A selection's `validate`, handed the WORLD context like every other callback here. */
 function forwardValidate<G extends Game, V>(
   validate: ((value: V, args: Record<string, unknown>, context: WorldActionContext<G>) => boolean | string) | undefined,
 ): ((value: V, args: Record<string, unknown>, context: AnyContext) => boolean | string) | undefined {
@@ -877,15 +759,6 @@ function forwardValidate<G extends Game, V>(
   return (value, args, context) => validate(value, args, withWorld<G>(context));
 }
 
-/**
- * A world's COUNT CONFIG, re-typed onto the engine's -- `multiSelect` and
- * `orderedList` alike (#376, #249).
- *
- * One function for both, because they differ in what they mean and not at all in
- * how they are forwarded: each is a plain value or a function, and the function
- * form gets the WORLD context like every other callback on this facade. Two
- * copies of that is how the second one would come to drop `withWorld`.
- */
 function forwardCount<G extends Game, C>(
   config: C | ((context: WorldActionContext<G>) => C) | undefined,
 ): C | ((context: AnyContext) => C) | undefined {
@@ -918,7 +791,6 @@ function forwardCount<G extends Game, C>(
  */
 export class WorldAction<G extends Game = Game, A extends Record<string, unknown> = NoArgs> {
   private readonly definition: ActionDefinition;
-  /** How many rounds were declared before `.condition()`, or all of them without one. */
   private roundsBeforeCondition = Infinity;
   private finished = false;
 
@@ -953,11 +825,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
    * so the order in the source is the order the engine walks.
    */
   needs(declare: (context: WorldNeedsContext<G>) => readonly string[]): this {
-    // BEFORE THE FIRST SELECTION it is round one; AFTER THE LAST it is the
-    // execute round. Called twice in the same place it is two rounds, and the
-    // second may read what the first loaded -- which is how a declaration whose
-    // subject is itself state gets written without branching on whether the
-    // partition happens to be there yet.
+    // Called twice it is two rounds, and the second may read what the first loaded.
     this.declareAt("needs", this.definition.selections.length, declare as unknown as WorldNeeds, false);
     return this;
   }
@@ -973,7 +841,6 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
     return this;
   }
 
-  /** Refuse a builder call made after `.execute()` returned the definition (#1810). */
   private refuseIfFinished(method: string): void {
     if (this.finished) throw worldRefusal("invalid-world-action", finishedActionMessage(this.definition.name, method));
   }
@@ -1072,11 +939,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
     return this;
   }
 
-  /**
-   * Move the rounds written after the last selection to `"execute"`, or with no
-   * selections, those written after `.condition()`. Only `.execute()` knows no
-   * selection follows.
-   */
+  // Only .execute() knows no selection follows, so only it can place the trailing rounds.
   private placeExecuteRounds(): void {
     const rounds = this.definition.world!.needs as WorldNeedsRound[];
     const selections = this.definition.selections.length;
@@ -1187,10 +1050,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
    * enumeration must be bounded by what the declaration named, and the
    * declaration is authored, finite and readable.
    */
-  // TWO OVERLOADS, because `multiSelect` is what decides whether the argument
-  // is a value or an array, and a handler should not have to be told which. Each
-  // signature is a "member" to the dead-code pass and each is reached only by
-  // games.
+  // Two overloads because multiSelect decides whether the argument is a value or an array.
   chooseFrom<K extends string, T, P = undefined, O extends boolean | string = false>(
     name: K,
     options: WorldChoiceOptions<G, T, P, O, ChoiceValue<T>[]> & {
@@ -1199,9 +1059,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
       group?: never;
     },
   ): WorldAction<G, AddArg<A, K, ChoiceValue<T>[], O>>;
-  // A LIST IS A THIRD SIGNATURE AND NOT A FLAG (#249). `orderedList?: never` on
-  // the other two is what makes "both" a compile error at the call site rather
-  // than a refusal the author meets at the first submission that repeats.
+  // `orderedList?: never` on the other overloads makes both a compile error, not a refusal at first submission (#249).
   chooseFrom<K extends string, T, P = undefined, O extends boolean | string = false>(
     name: K,
     options: WorldChoiceOptions<G, T, P, O, ChoiceValue<T>[]> & {
@@ -1243,11 +1101,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
       world.tooMany = { ...world.tooMany, [name]: options.tooMany };
     }
     this.inner.chooseFrom<K, T, P, O>(name, {
-      // AN ORDINARY `ChoiceSelection` FIELD the facade had stopped passing on
-      // (#376).
       multiSelect: forwardCount<G, number | MultiSelectConfig>(options.multiSelect),
-      // ITS REPEATABLE SIBLING (#249). The engine's own builder refuses a
-      // selection that carries both.
       orderedList: forwardCount<G, number | OrderedListConfig>(options.orderedList),
       prompt: forwardPrompt<G>(options.prompt),
       choices:
@@ -1426,16 +1280,13 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
     return this as unknown as WorldAction<G, AddArg<A, K, number, O>>;
   }
 
-  /** Record the declaration belonging to the selection about to be added. */
   private declareSelection(
     method: string,
     declare: ((context: WorldNeedsContext<G>) => readonly string[]) | undefined,
   ): void {
     this.refuseIfFinished(method);
     if (declare === undefined) return;
-    // Called just BEFORE the selection is pushed, so `selections.length` is
-    // this selection's own index -- which is exactly the step this round comes
-    // before.
+    // Called before the push, so selections.length is this selection's own index.
     this.declareAt(method, this.definition.selections.length, declare as unknown as WorldNeeds, false);
   }
 
@@ -1495,8 +1346,6 @@ export class WorldClockAction<G extends Game = Game> {
 
   needs(declare: (context: WorldClockNeedsContext<G>) => readonly string[]): this {
     // A seatless action has no selections, so every round comes before execute.
-    // Called more than once they are consecutive rounds, and the second reads
-    // what the first loaded.
     this.action.declareAt("needs", 0, declare as unknown as WorldNeeds, false);
     return this;
   }
@@ -1562,16 +1411,11 @@ export class WorldClockAction<G extends Game = Game> {
   }
 }
 
-/** The numbered places of an action's walk: one per selection, and 0 when it has none. */
 function numberedPositions(definition: ActionDefinition): readonly number[] {
   return [...Array(Math.max(1, definition.selections.length)).keys()];
 }
 
-/**
- * The places a walk visits, in order, through selection `through`; a `through`
- * of `selections.length` reaches `"execute"` as well, so a quote and a command
- * walk it and an offer or a re-asked pick does not.
- */
+// A `through` of selections.length includes execute, so quotes and commands walk it and offers do not.
 export function positionsThrough(definition: ActionDefinition, through: number): readonly WorldRoundPosition[] {
   const numbered = numberedPositions(definition).filter((position) => position <= through);
   return through >= definition.selections.length ? [...numbered, "execute"] : numbered;
@@ -1640,11 +1484,7 @@ export function assertWorldAction(definition: ActionDefinition): void {
     );
   }
 
-  // A QUOTE IS SHOWN TO SOMEBODY, AND NOBODY IS WATCHING THE CLOCK (#248).
-  // The clock's builder offers no `.quote()`, and that is the signpost rather
-  // than the enforcement: `ActionDefinition` is structural, so a bundle can put
-  // one on the block by hand. What it would price is a draft no player is
-  // holding, on a path with no panel to render it.
+  // ActionDefinition is structural, so a bundle can put a quote on a seatless block by hand; nobody would hold it (#248).
   if (block.quote !== undefined && block.seatless === true) {
     throw worldRefusal(
       "invalid-world-action",
@@ -1656,13 +1496,7 @@ export function assertWorldAction(definition: ActionDefinition): void {
   }
 
   for (const round of block.needs) {
-    // THE ACTIVITY ROUND IS THE CLOCK'S, AND THIS IS THE SECOND OF ITS TWO
-    // SITES (ShufflewickPub #423). The seated builder offers no `.about()`, and
-    // that is a signpost rather than the enforcement: `ActionDefinition` is
-    // structural, so a bundle can push a round onto the block by hand. A
-    // player's command that could read another seat's watermark would be a
-    // client asking the host a question about somebody else, which is the one
-    // thing this whole road exists to keep unreachable.
+    // A seated command that reads another seat's watermark would let a client ask about somebody else (ShufflewickPub #423).
     if (round.kind === "activity" && block.seatless !== true) {
       throw worldRefusal(
         "invalid-world-action",
@@ -1687,7 +1521,6 @@ export function assertWorldAction(definition: ActionDefinition): void {
   }
 }
 
-/** What a selection carries that a world action may not use. */
 type WorldSelectionShape = Selection & {
   from?: unknown;
   filter?: unknown;
@@ -1697,25 +1530,14 @@ type WorldSelectionShape = Selection & {
   filterBy?: unknown;
 };
 
-/** The per-selection half of the rule above: two rules, named separately
- *  because they refuse for two different reasons. */
 function assertWorldSelection(action: string, selection: Selection): void {
   assertNamedCandidates(action, selection as WorldSelectionShape);
   assertIndependentSelection(action, selection as WorldSelectionShape);
 }
 
-/** (a) and its refusal. */
 function assertNamedCandidates(action: string, shape: WorldSelectionShape): void {
   const selection = shape;
-  // (a) THE UNBOUNDED ELEMENT FORM IS REFUSED.
-  //
-  // `getChoices`'s element branch, with `elements` absent, resolves `from`
-  // (defaulting to the whole game) and walks `all()`, then filters over every
-  // result. On a table that is a walk of the board. In a world it is a walk of
-  // the RESIDENT tree, whose size is a function of what every other player
-  // recently touched -- so an action written this way is not merely slow, it is
-  // slow NON-DETERMINISTICALLY, and it is the exact shape measured at 260 KB
-  // per view for a 500-seat village.
+  // Walking the resident tree costs what other players recently touched: slow and nondeterministic (260 KB per view at 500 seats).
   if (selection.type === "element" || selection.type === "elements") {
     if (shape.from !== undefined || shape.filter !== undefined || shape.elementClass !== undefined) {
       throw worldRefusal(
@@ -1739,17 +1561,9 @@ function assertNamedCandidates(action: string, shape: WorldSelectionShape): void
 
 }
 
-/** (d) and its refusal. */
 function assertIndependentSelection(action: string, shape: WorldSelectionShape): void {
   const selection = shape;
-  // (d) NO SELECTION MAY DEPEND ON ANOTHER.
-  //
-  // `dependsOn` asks the engine to compute a selection's candidates for EVERY
-  // value of the selection it depends on, which in a world is a per-candidate
-  // declaration and a per-candidate hydration inside one enumeration. A later
-  // pick that reads an earlier one's argument is re-asked one pick at a time
-  // instead (`BoardSmithWorldEngine.resolvePick` says why); the fix is one
-  // action per shape, which is also what makes each one's declaration honest.
+  // dependsOn computes candidates per value of another pick, which in a world is a declaration and hydration per candidate.
   if (shape.dependsOn !== undefined || shape.filterBy !== undefined) {
     throw worldRefusal(
       "invalid-world-action",
@@ -1761,15 +1575,7 @@ function assertIndependentSelection(action: string, shape: WorldSelectionShape):
   }
 }
 
-/**
- * REFUSE A SELECTION THAT OFFERS MORE THAN THIS HOST ALLOWS.
- *
- * The third guard, and the one the other two cannot supply: a 500-seat roster
- * is ONE partition and one honest declaration, and enumerating it yields 500
- * candidates. Checked where the candidates are actually produced -- at
- * enumeration -- because it is a fact about this world's state rather than
- * about the bundle's source.
- */
+// Checked at enumeration: a 500-seat roster is one honest declaration yet yields 500 candidates.
 export function assertCandidateBudget(
   action: string,
   selection: string,
