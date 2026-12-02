@@ -10,188 +10,107 @@ import { worldRefusal, type WorldRefusal } from "./refusals.js";
 import type { WorldBudgets } from "./budgets.js";
 
 /**
- * The owner charged for an event nobody asked for: one that a DUE event's own
- * handler scheduled.
+ * The owner charged for an event a due event's own handler scheduled.
  *
- * Reserved rather than absent, so the cap has something to count against. An
- * unowned event would be uncapped, and a recurring handler that re-armed
- * itself without a key is precisely the shape that would then grow a queue
- * forever with no player to refuse.
- *
- * The colon is what makes it unforgeable: a platform user id never contains
- * one, so no player can be charged for the world's events and the world can
- * never be charged for theirs.
+ * Reserved rather than absent, so the caps count it: an unowned event would be
+ * uncapped. The colon makes it unforgeable, because a platform user id never
+ * contains one.
  */
 export const WORLD_OWNER = "world:self";
 
 /**
  * What a handler asks for when it calls `ctx.schedule()`.
  *
- * ## THE ENVELOPE IS NAMED, AND THERE IS NO `payload` (#89)
- *
- * This carried an opaque `payload` until 2026-08-28, documented as "the game's
- * own payload -- the platform never parses inside it", while
- * `world-session.ts:runEvent` read `payload.command` and `payload.args` out of
- * it on every drain. So the platform had two required fields inside a blob it
- * claimed not to look at, and a request that did not carry them --
- * `schedule({ delayMs: 8 * HOUR, payload: { raid: raid.name } })`, which is
- * exactly what "the game's own payload" invites -- bought a wake and did
- * nothing at all. No refusal, no log, and the queue advanced.
- *
- * The fields are named here instead, because the platform is the side that
- * decides them. A world's drain runs a COMMAND, the same dispatch a player's
- * frame reaches, and the only thing that was ever opaque is `args`.
+ * When it comes due the world runs the named `action`, the same dispatch a
+ * player's command reaches. Only `args` is opaque to the platform.
  */
 export interface ScheduleArm {
   /**
    * How far in the future, in milliseconds. Measured from the command's
-   * ARRIVAL rather than from wall clock at application time, so a world that
+   * arrival rather than from wall clock at application time, so a world that
    * drained late schedules the same instant a punctual one would.
    *
-   * IT IS THE DELAY THE EVENT FIRES AT (#344). On a world somebody is
-   * watching, the alarm is armed at this instant, however soon it is:
-   * `delayMs: 30_000` lands at thirty seconds. There used to be a forty second
-   * floor on every arm, and a thirty second raid landed at forty-four.
-   *
-   * `planSchedules` turns away a negative or non-finite delay and nothing
-   * else.
+   * The event fires at this delay, however soon: `delayMs: 30_000` lands at
+   * thirty seconds. A negative or non-finite delay is refused.
    */
   readonly delayMs: number;
   /** Present for a keyed (upserting) schedule; absent for a one-shot. */
   readonly key?: string;
   /**
-   * WHAT THE WORLD RUNS WHEN THIS COMES DUE: a name in the game's ONE registry
-   * of things this world can be told to do.
+   * The action the world runs when this comes due: a name in the game's action
+   * registry, the same one a player's command reaches.
    *
-   * The same registry a player's frame reaches, and that is the whole design --
-   * a scheduled event is the clock issuing one of the world's verbs, not a
-   * second kind of thing a world can be told. Since #169 that registry is the
-   * game's own action registry, which is why the field is `action` and no
-   * longer `command`: a rename and not a concept, because what must not change
-   * is that the clock and a player reach the same place.
-   *
-   * The action it names must be SEATLESS. A scheduled event has nobody acting,
-   * and the drain refuses a name that belongs to a seat's verb rather than
-   * inventing a player for it.
+   * It must be seatless. A scheduled event has nobody acting, so an action that
+   * belongs to a seat is refused rather than given an invented player.
    */
   readonly action: string;
   /**
    * The action's own arguments, opaque to the platform. Absent means none.
    *
-   * JSON SCALARS ONLY, AND NEVER AN ELEMENT REFERENCE (#169). A schedule row
-   * outlives eviction and rehydration: a stored element id names an element
-   * that may not be resident when the event comes due, or in the worst case one
-   * that has been re-minted since. Pass the PARTITION NAME and let the action
-   * look inside it, which is what every clock verb in the catalogue already
-   * does -- so this codifies existing practice rather than constraining
-   * anybody. Refused in `planSchedules`, beside the other shape refusals, so it
-   * lands in the action and unwinds it.
+   * JSON scalars only, never an element reference: a schedule row outlives
+   * eviction, so a stored element id may name an element that is not resident
+   * when the event comes due, or one re-minted since. Pass the partition name and
+   * let the action look inside it. Refused when scheduled, so the scheduling
+   * action unwinds.
    */
   readonly args?: Readonly<Record<string, unknown>>;
   /**
-   * HOW OFTEN TO REPEAT, in milliseconds. Absent asks for a one-shot.
+   * How often to repeat, in milliseconds. Absent asks for a one-shot.
    *
-   * `delayMs` is when the FIRST occurrence is due; `everyMs` is the gap between
-   * every occurrence after it. The platform re-arms the recurrence itself, in
-   * the same write that settles the occurrence it just ran, so a handler never
-   * writes the re-arm and can never forget it -- which is the difference #127
-   * is about. A handler that re-armed itself gave the parent one due time and
-   * no interval, so a tick that fell three days behind could only be REPLAYED,
-   * 72 handler calls and 72 rounds of notifications.
+   * `delayMs` is when the first occurrence is due; `everyMs` is the gap between
+   * every occurrence after it. The platform re-arms the recurrence itself, in the
+   * same write that settles the occurrence it just ran, so a handler never
+   * re-arms it. A recurrence is one queued row against every cap.
    *
-   * IT COSTS ONE ROW, FOREVER, not one per occurrence: the drain replaces the
-   * recurrence's own event rather than adding beside it, so a recurrence is
-   * exactly one thing against every one of the four caps.
+   * A world that was away longer than the interval catches up in one wake:
+   * `catchUpPlan` folds every occurrence that came due.
    *
-   * EACH OCCURRENCE FIRES ON ITS OWN BEAT, because the re-arm that settles one
-   * goes through the same `rearmAt` a fresh `delayMs` does and is armed at the
-   * next occurrence's due. A world that was away for longer than the interval
-   * is caught up in one wake -- `catchUpPlan` folds every occurrence that came
-   * due, each still carrying its own `due`.
-   *
-   * ITS OWN HANDLER HAS THE LAST WORD (#583). An occurrence that schedules or
-   * cancels the recurrence's own key replaces the automatic re-arm: a schedule
-   * under the key is the recurrence's new timing (a new interval, or a
-   * one-shot), a cancel stops it, and no occurrence the old one still owed is
-   * run. Scheduling any OTHER key leaves the re-arm alone. Only a WORLD-OWNED
+   * Its own handler has the last word. An occurrence that schedules under the
+   * recurrence's own key sets its new timing (a new interval, or a one-shot), one
+   * that cancels the key stops it, and no occurrence the old one still owed is
+   * run. Scheduling any other key leaves the re-arm alone. Only a world-owned
    * recurrence is its handler's own key: a due handler runs as the clock, so a
-   * recurrence a seat armed keeps re-arming (docs/persistent-worlds.md,
-   * "Writing an occupied world's lifecycle with it").
+   * recurrence a seat armed keeps re-arming (docs/persistent-worlds.md, "Writing
+   * an occupied world's lifecycle with it").
    */
   readonly everyMs?: number;
 }
 
 /**
- * THE LONGEST SCHEDULE KEY, IN UTF-8 BYTES, ANY HOST MUST BE ABLE TO STORE (#602).
+ * The longest schedule key, in UTF-8 bytes, any host must be able to store.
  *
- * A host stores each pending event under a storage key built from the schedule
- * key. ShufflewickPub percent-encodes it into a Durable Object key, and workerd
- * caps a key at 2048 bytes. Percent-encoding turns each UTF-8 byte into at most
- * three (`%E2`), so a 512-byte key is at most 1536 bytes encoded, which leaves
- * 2048 - 1536 = 512 bytes for the host's own prefix and the encoded owner.
- *
- * The same bound applies to a cancel's key: no arm can hold a longer one, so a
- * cancel naming one is a mistake rather than a no-op.
+ * Sized so the key percent-encoded, plus a host's own prefix, fits a 2048-byte
+ * storage key. A cancel naming a longer key is refused, since no arm can hold
+ * one.
  */
 export const WORLD_SCHEDULE_KEY_MAX_BYTES = 512;
 
 /**
- * THE LARGEST SCHEDULE ARGS, AS UTF-8 BYTES OF THEIR JSON (#602).
+ * The largest schedule args, as UTF-8 bytes of their JSON.
  *
- * A host stores an event's args inside the event's row, and a Durable Object
- * row holds 2 MB with its key. Args are JSON scalars that NAME things (a
- * partition, a seat, a short label), so 4 KiB is room for a paragraph of text
- * and four times what a whole notice may be. Sized against the drain rather
- * than the row: a 200-event drain batch at the bound reads 800 KiB of args,
- * and a row stays under a five-hundredth of the wall.
+ * Args should name things (a partition, a seat, a short label), not carry them.
  */
 export const WORLD_SCHEDULE_ARGS_MAX_BYTES = 4096;
 
 /**
- * THE LONGEST ACTION NAME A SCHEDULE MAY CARRY, IN UTF-8 BYTES (#603).
+ * The longest action name a schedule may carry, in UTF-8 bytes.
  *
- * The name rides in the event's row beside its key and args. The engine also
- * refuses a name that is not one of the world's registered actions, but only
- * the engine holds that list: the parent re-plans every request without the
- * bundle's actions, and registering an action does not bound its name. So the
- * shape both sides share bounds the length. An action name is an identifier
- * like `"resolveRaid"`, and 128 bytes is room for a long one.
+ * The engine also refuses a name that is not a registered action, but only the
+ * engine holds that list, so the shape both sides check bounds the length.
  */
 export const WORLD_SCHEDULE_ACTION_MAX_BYTES = 128;
 
 /**
- * TAKE BACK A KEYED TIMER THIS OWNER HOLDS (#177).
+ * Take back a keyed timer this owner holds.
  *
- * ## Why this exists at all
+ * A pending event is addressed by `(owner, key)`, and the owner is stamped from
+ * the acting seat exactly as for an arm, so a bundle can neither charge its
+ * events to somebody else nor cancel somebody else's timer. An unkeyed event
+ * has no name to address it by, so it cannot be cancelled.
  *
- * `keyedScheduleRefusal` and `unkeyedScheduleRefusal` have told an author to
- * "cancel a pending timer you no longer need" since the caps existed, and no
- * such verb was on this type. A refusal naming a remedy the API does not offer
- * is the trap this repo's own rule forbids, and it is the whole reason a
- * catalogue game hand-rolled a scheduler: a request could arm and re-arm and
- * never forget.
- *
- * ## KEYED THE WAY ARMING IS KEYED, and that is the anti-abuse property
- *
- * A pending event is addressed by `(owner, key)`, and the owner is STAMPED from
- * the acting seat rather than named by the request -- exactly as it is for an
- * arm. Read forwards that sentence says a bundle cannot charge its events to
- * somebody else's budget; read backwards it says a bundle cannot forget
- * somebody else's timer either, because it has no way to write one down.
- *
- * An UNKEYED event therefore cannot be cancelled, and that is not an omission:
- * it has no name, so there is nothing to address it by. It is also why the
- * unkeyed cap's first suggestion has always been to use a key -- a keyed timer
- * is the one you can take back.
- *
- * ## IDEMPOTENT, and it must be
- *
- * Cancelling a key nothing holds is a no-op rather than a refusal. The pattern
- * a keyed deadline exists for is "whoever arrives first clears the obligation;
- * the loser finds it cleared and returns", and the loser is precisely the
- * caller whose timer has already fired. A handler cannot read the queue -- the
- * queue is the host's -- so refusing here would unwind a seat's perfectly good
- * answer over a race it can neither observe nor avoid.
+ * Idempotent: cancelling a key nothing holds is a no-op, not a refusal. When
+ * whoever arrives first clears a keyed deadline, the loser, whose timer may
+ * already have fired, must not be refused over a race it cannot observe.
  */
 export interface ScheduleCancel {
   /** The key the timer was armed under. This owner's; there is no other. */
@@ -202,11 +121,8 @@ export interface ScheduleCancel {
  * What one handler asked the host to do to the queue: arm something, or forget
  * something.
  *
- * ONE ORDERED LIST AND NOT TWO, because the order is load-bearing within a
- * single command: cancel-then-arm under one key leaves a timer, and
- * arm-then-cancel leaves none. Two lists would make that depend on which the
- * host walked first, which is the kind of difference that shows up as one world
- * diverging from another months later.
+ * One ordered list, because order matters within a command: cancel-then-arm
+ * under one key leaves a timer, and arm-then-cancel leaves none.
  */
 export type ScheduleRequest = ScheduleArm | ScheduleCancel;
 
@@ -215,7 +131,7 @@ function isCancel(request: ScheduleRequest): request is ScheduleCancel {
 }
 
 /**
- * One queued event, as `world-session.ts` stores it.
+ * One queued event, as a host stores it.
  *
  * `args` is always present and never `undefined`, so a drain never has to tell
  * "no arguments" from "arguments I could not see".
@@ -226,13 +142,12 @@ export interface PlannedEvent extends ScheduledEvent {
   action: string;
   args: Readonly<Record<string, unknown>>;
   /**
-   * WHOSE BUDGET THIS EVENT IS CHARGED TO, and it is never absent.
+   * Whose budget this event is charged to, and it is never absent.
    *
+   * The acting player, or `WORLD_OWNER` for the clock's own work.
    * `ScheduledEvent` leaves it optional because the pure policy is asked about
-   * events that have not been planned yet. A PLANNED one always has an owner:
-   * the acting player, or `WORLD_OWNER` for the clock's own work. An unowned
-   * event is an event no cap counts, and this narrowing is what makes that
-   * unrepresentable rather than merely avoided (#142).
+   * events not yet planned; this narrowing makes an event no cap counts
+   * unrepresentable.
    */
   owner: string;
 }
@@ -240,15 +155,12 @@ export interface PlannedEvent extends ScheduledEvent {
 /**
  * What the parent should do with a command's schedule requests.
  *
- * A refusal REPLACES the whole batch rather than applying some of it. A
- * command whose third schedule was refused must not leave the first two
- * behind: the handler ran to completion believing all three were taken, and a
- * world holding two of them is a state the bundle never anticipated.
+ * A refusal replaces the whole batch rather than applying some of it: the
+ * handler ran to completion believing every request was taken.
  *
- * `replaced` are the STORAGE KEYS a keyed upsert displaced. They are answered
- * rather than left for the caller to work out, because a keyed schedule that
- * added beside its predecessor instead of replacing it would make "its count
- * never grows" -- the exemption the whole cap rests on -- a lie.
+ * `replaced` are the storage keys a keyed upsert or a cancel displaced, so the
+ * caller removes them rather than letting a keyed schedule add beside its
+ * predecessor.
  */
 type SchedulePlan =
   | {
@@ -261,31 +173,17 @@ type SchedulePlan =
 /**
  * Apply one command's schedule requests to the queue.
  *
- * Pure, and every input is explicit -- `arrivedAt`, `nextSeq`, the id minter,
- * the allowance and the keyed lookup are all passed rather than read, because a
- * scheduling decision that depended on the wall clock, a random id or a storage
- * read could not be tested for the property that matters: that the same command
- * against the same queue plans the same events.
+ * Pure: `arrivedAt`, `nextSeq`, the id minter, the allowance and the keyed
+ * lookup are all passed in, so the same command against the same queue plans
+ * the same events.
  *
- * ## It is told ABOUT the queue rather than handed it (#74)
+ * It is told about the queue rather than handed it: the caller supplies the
+ * `ScheduleAllowance` and where the pending event for a given key lives, each a
+ * bounded list or a point read, never a read of the whole queue.
  *
- * The queue is one storage key per event, so there is no whole-queue value to
- * pass and reading one would be O(queue) per scheduling command -- in a world
- * whose players each hold dozens of pending events, that is thousands of rows
- * to insert one. So the caller supplies the facts a plan actually needs: the
- * `ScheduleAllowance` below, and where the pending event for a given key
- * lives. Every one of them is a bounded list or a point read on the caller's
- * side -- including the world's own depth, which is a counter for the one
- * reason the per-owner counts are not: at the world's ceiling, counting rows
- * would be the O(queue) read this layout exists to remove.
- *
- * ## `arrivedAt` and not `Date.now()`
- *
- * The same reason a drained event's handler receives its scheduled `due`: a
- * world that woke late must not schedule everything late in turn, or a parked
- * world drifts a little further from its own clock at every wake. It is the
- * same instant the bundle read as `ctx.now` (#57), so both halves of a timer
- * are measured from one clock.
+ * Dues are measured from `arrivedAt`, not `Date.now()`, so a world that woke
+ * late does not schedule everything late in turn. It is the same instant the
+ * bundle read as `ctx.now`.
  */
 export function planSchedules(
   requests: readonly ScheduleRequest[],
@@ -371,21 +269,17 @@ export function planSchedules(
 }
 
 /**
- * WHAT THE QUEUE ALREADY HOLDS, as the caps need to see it (#56, #105).
+ * What the queue already holds, as the caps need to see it.
  *
- * DATA AND NOT A QUERY, because this crosses the isolate boundary: the parent
- * reads it out of the queue's two index prefixes and its own depth counter,
- * and sends it down with the command so `ctx.schedule()` can refuse AT THE
- * OFFENDING LINE, where #68's rollback then leaves the world unchanged. The
- * parent re-plans everything the child returns before it writes a single event
- * -- the child is game code and is not believed about a quota, it is merely
- * told the numbers so it can fail early and honestly.
+ * Data, not a query, because it crosses the isolate boundary: the parent sends
+ * it with the command so `ctx.schedule()` can refuse at the offending line and
+ * the rollback leaves the world unchanged. The parent re-plans everything the
+ * child returns before it writes a single event, so the child is told the
+ * numbers only to fail early.
  *
- * `keys` is a LIST rather than a count because the caps turn on a question a
- * count cannot answer: whether a request under this key REPLACES something the
- * owner already holds, which is admitted at the cap, or adds a new one, which
- * is not. It is bounded by the keyed cap plus one, which is what the parent
- * lists.
+ * `keys` is a list rather than a count because a request that replaces a key
+ * the owner already holds is admitted at the cap. The parent lists at most the
+ * keyed cap plus one.
  */
 export interface ScheduleAllowance {
   /** How many UNKEYED events this owner already has pending. */
@@ -400,13 +294,8 @@ export interface ScheduleAllowance {
  * One command's schedule budget: what it may still ask for, given what the
  * queue already holds.
  *
- * ADMITTING RECORDS THE TAKE, which is the whole reason this is an object and
- * not four comparisons. Requests are not durable until the parent writes them,
- * so a command that asked for the cap's worth twice in one breath would land
- * the lot if each request were judged against the same starting numbers -- and
- * both sides of the isolate boundary would have to remember to count for
- * themselves, in the same way, forever. One of them forgetting is exactly the
- * bug #105 is.
+ * Admitting records the take, so several requests in one command are judged
+ * against the running totals, not the same starting numbers.
  */
 interface ScheduleBudget {
   /** Whether one more request may be admitted, or the refusal explaining it.
@@ -417,21 +306,16 @@ interface ScheduleBudget {
 /**
  * Open a budget for one command, over what this owner and this world hold.
  *
- * Used by BOTH sides of the isolate boundary, and for different reasons.
- * `planSchedules` in the PARENT is the authority -- the parent is the only
- * writer, which is section 7's "the abusive path cannot reach the queue rather
- * than failing a check". `ctx.schedule()` in the CHILD opens one per command so
- * the refusal is raised inside the handler, where the rollback unwinds it: the
- * player is told no and the world is unchanged. Refusing only in the parent
- * would leave a command that ran, changed the world, and had its timers
- * dropped.
+ * Used by both sides of the isolate boundary. `planSchedules` in the parent is
+ * the authority, as the only writer. `ctx.schedule()` in the child opens one per
+ * command so a refusal is raised inside the handler, where the rollback unwinds
+ * it: the player is told no and the world is unchanged.
  *
- * `unschedulableAction` is the CHILD's: only the engine holds the bundle's
- * actions, so only it can say an action name is not registered (#603) or is a
- * seated one the clock cannot run (#608). It is asked after the shape checks
- * both sides share and before the caps, so a misspelled or seated action in a
- * full world is refused for what it names rather than as a full queue. The
- * parent passes none and bounds the name's length instead.
+ * `unschedulableAction` is the child's: only the engine holds the bundle's
+ * actions, so only it can say an action name is not registered or is a seated
+ * one the clock cannot run. It is asked after the shape checks both sides share
+ * and before the caps, so a misspelled or seated action in a full world is
+ * refused for what it names rather than as a full queue. The parent passes none.
  */
 export function scheduleBudget(
   owner: string,

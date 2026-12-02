@@ -17,315 +17,158 @@ import { worldBudgets, type WorldBudgets } from "./budgets.js";
 // Called once when a host creates a world; the host stores the key and passes it on every wake (#482).
 export { mintWorldElementIdKey } from "../engine/element/element-ids.js";
 
-/**
- * WHAT A WORLD BUNDLE EXPORTS ALONGSIDE ITS GAME CLASS.
- *
- * One declaration both sides import, which is the whole point of
- * `boardsmith/world`: every world bundle used to hand-copy this shape because
- * it had no way to reach it, and the four copies drifted.
- */
+/** What a world bundle exports alongside its game class. */
 export interface WorldDefinition {
   /**
-   * HOW MANY SEATS THIS WORLD HAS AT ONCE.
+   * How many seats this world has at once.
    *
-   * THE ONE SEAT COUNT A WORLD HAS, AT ANY ONE MOMENT. A world does not start,
-   * so there is no minimum to reach. A seat is handed on only after this
-   * world's own `vacate` verb has given the departed player's ground back and
-   * the engine has cleared the seat. So this is not
-   * a table's roster and it does not live where a table's roster lives: a world
-   * game that declared `gameDefinition.minPlayers/maxPlayers` shipped a
-   * vestigial table half beside its world, and a person opened one and started
-   * the table (ShufflewickPub #354).
+   * A world's only seat count: a world does not start, so there is no minimum. A seat is handed on
+   * only after this world's `vacate` verb has given the departed player's ground back and the
+   * engine has cleared the seat. A world game does not declare
+   * `gameDefinition.minPlayers/maxPlayers`.
    *
-   * `boardsmith build` DERIVES the manifest's `world.maxPlayers` from this
-   * number, so the compiled rules and the published manifest cannot disagree
-   * about a world's capacity -- which they previously could, and only the
-   * manifest's copy was ever checked at publish.
-   *
-   * Bounded at run time by the HOST's `budgets.maxPlayers`: this is how large a
-   * world the GAME is built for, that is how large a world the host is prepared
-   * to keep resident, and both doors are needed.
+   * `boardsmith build` derives the manifest's `world.maxPlayers` from this number. A host refuses a
+   * world above its own `budgets.maxPlayers`.
    */
   readonly maxPlayers: number;
   /**
-   * WHAT THIS WORLD'S STORED STATE MEANS, AS A WHOLE NUMBER (#194).
+   * What this world's stored state means, as a whole number. Absent means 0.
    *
-   * A live world is never rewritten when its bundle is replaced: its partition
-   * bytes and its queued schedule rows were written by the old rules and are
-   * read by the new ones. A host can compare what it can SEE -- element
-   * classes, clock actions, seat count -- and refuse a version that dropped
-   * one. What no host can see is a version that keeps every one of them and
-   * reads an existing attribute, or an existing schedule row's frozen
-   * arguments, to MEAN something new.
-   *
-   * Only the author knows that, so only the author can say it: bump this
-   * number and the platform refuses to upgrade a running world onto the new
-   * version, and its season plays out on the rules it started under. Leave it
-   * alone and an upgrade is judged on what the platform can check.
-   *
-   * ABSENT MEANS 0, and `boardsmith build` writes the 0 down: an absent
-   * declaration and an explicit `stateVersion: 0` produce the same manifest, so
-   * the default is a fact of the bytes rather than a convention every reader
-   * re-implements.
-   *
-   * DECLARED HERE, beside the seat count, because this is a statement about the
-   * state the RULES define -- and because a second copy in `boardsmith.json`
-   * is exactly the split #171 closed for capacity.
+   * Bump it when new rules read existing stored state (an attribute, a queued schedule row's
+   * arguments) to mean something new. The platform then refuses to upgrade a running world onto
+   * this version unless a `migration` says how, and its season plays out on the rules it started
+   * under. Leave it alone and an upgrade is judged on what the platform can check: element classes,
+   * clock actions and seat count.
    */
   readonly stateVersion?: number;
   /**
-   * HOW A WORLD WRITTEN UNDER AN OLDER `stateVersion` BECOMES THIS ONE (#200).
+   * How a world written under an older `stateVersion` becomes this one.
    *
-   * `stateVersion` alone is a veto: bump it and a host refuses to move a
-   * running world onto these rules, and that season plays out on the ones it
-   * started under. Declare a migration and the answer changes from "never" to
-   * "here is how" -- the author's sentence about their own bytes, which is the
-   * only place it can come from.
-   *
-   * See `migration.ts` for what one may be, what it may not, and why it is one
-   * step rather than a chain.
+   * Without it a `stateVersion` bump is a veto: a host refuses to move a running world onto these
+   * rules. See `migration.ts` for what a migration may do, and why it is one step rather than a
+   * chain.
    */
   readonly migration?: WorldMigration;
   /**
-   * THIS WORLD'S VERBS, built with `worldAction()` (#169).
+   * This world's verbs, built with `worldAction()`.
    *
-   * A LIST OF `ActionDefinition`s and not a table keyed by name, because that
-   * is what they are: the same class a table registers, registered into the
-   * same `_actions` map, enumerated by the same `getAvailableActions`. A world
-   * that had its own verb type would need its own action panel, its own board
-   * bridge and its own bot, which is exactly the position worlds were in.
-   *
-   * NAMED HERE RATHER THAN READ OFF THE GAME, because a game class may register
-   * a TABLE's actions in its own constructor and those are not this world's
-   * verbs. What this list holds is what a seat may be offered.
+   * The same `ActionDefinition`s a table registers, enumerated by the same `getAvailableActions`.
+   * Named here rather than read off the game, because a game class may register a table's actions
+   * in its constructor and those are not this world's verbs.
    */
   readonly actions: readonly ActionDefinition[];
   /**
-   * WHAT A LOOK IS ABOUT, DECLARED OR THE WORLD DOES NOT RUN.
+   * What a look is about. Required.
    *
-   * Required, and the reason is a bug: partitions are absent until something
-   * names them, and looking named nothing -- so a woken world answered its
-   * first visitor with the root and none of the places the world is made of,
-   * for as long as they refrained from acting. A default of "nothing" would be
-   * that bug wearing a library decision's clothes, and a default of
-   * "everything" would be the O(world) read this whole mode deletes. Only the
-   * game can say, so the game must.
-   *
-   * A world whose view needs no partition writes `view: () => []`, for the same
-   * reason a command that asks for nothing writes `args: []`: "asks for
-   * nothing" and "never got round to declaring" must not look the same.
+   * Answers the partitions a seat's view needs loaded. Partitions are absent until something names
+   * them, so there is no default. A world whose view needs no partition writes `view: () => []`.
    */
   readonly view: WorldViewDeclaration;
   /**
-   * THE PARTITIONS A BRAND-NEW WORLD STARTS WITH.
+   * The partitions a brand-new world starts with. Optional.
    *
-   * The bundle is the authority, and it has to be: only the game knows what a
-   * world contains before anybody has played it. Returns the ELEMENTS it
-   * created, by partition name; the host records where each one hangs, because
-   * `parentId` is outside the subtree and so is not in the serialized bytes.
-   *
-   * Optional. A world whose first command creates everything is a world, and
-   * refusing it would be the library having an opinion about game design.
+   * Returns the elements it created, by partition name. The host records where each one hangs,
+   * because `parentId` is not in the serialized bytes.
    */
   readonly genesis?: (game: Game) => Record<string, GameElement>;
   /**
-   * NAMED STARTING STATES A HOST MAY START A NEW WORLD FROM INSTEAD OF GENESIS
-   * (#1825), so a check that needs an established world (two empires already
-   * allied) does not have to play into it on the world's clock.
+   * Named starting states a host may start a new world from instead of `genesis`, so a check that
+   * needs an established world (two empires already allied) does not have to play into it on the
+   * world's clock.
    *
-   * Each has `genesis`'s shape and runs on the same game, registration and id
-   * allocation: build the state with your own rules and return its roots. A
-   * host starts one through `WorldRunnerHandle.fixture(name)`, a test through
-   * `createTestWorld({ fixture })`, and `boardsmith validate` refuses a fixture
-   * no test starts a world from. Their names are in the manifest's
-   * `world.fixtures`. Which worlds a host lets start from one is its own policy.
+   * Each has `genesis`'s shape and runs on the same game, registration and id allocation: build the
+   * state with your own rules and return its roots. A host starts one through
+   * `WorldRunnerHandle.fixture(name)`, a test through `createTestWorld({ fixture })`, and
+   * `boardsmith validate` refuses a fixture no test starts a world from. Their names are in the
+   * manifest's `world.fixtures`. Which worlds a host lets start from one is its own policy.
    */
   readonly fixtures?: Readonly<Record<string, (game: Game) => Record<string, GameElement>>>;
   /**
-   * A PARTITION ROOT BUILT THE FIRST TIME SOMEBODY REACHES FOR IT (#218).
+   * A partition root built the first time somebody reaches for it. Optional.
    *
-   * `genesis` runs once, at the world's first instant and never again, so
-   * without this every root a world would ever need had to exist from the
-   * start: a 500-seat world paid for 500 empires on the day it opened, and a
-   * world whose rooms are discovered rather than laid out could not be written.
-   *
-   * A host that looks for a declared partition and finds no stored row asks
-   * this before refusing. Answer the ELEMENT for a name this world creates on
-   * demand -- built on the game exactly as `genesis` builds one -- and
-   * `undefined` for anything else, which keeps a mistyped partition name the
-   * loud refusal it has always been.
-   *
-   * IDEMPOTENT WITHOUT EFFORT: it is reached only when the store holds nothing
-   * for that name, and once built the root is resident and then stored, so the
-   * second reach finds the first one's work.
-   *
-   * Optional, and absent for most worlds.
+   * A host that finds no stored row for a declared partition asks this before refusing. Answer the
+   * element for a name this world creates on demand, built on the game as `genesis` builds one, and
+   * `undefined` for anything else, which keeps a mistyped name a loud refusal. It is reached only
+   * when the store holds nothing for that name, so a second reach finds the first one's work.
    */
   readonly createPartition?: (game: Game, name: string) => GameElement | undefined;
   /**
-   * WHETHER A PLAYER'S COMMAND MAY OVERTAKE AN OVERDUE EVENT
-   * (ShufflewickPub #380).
+   * Whether a player's command may overtake an overdue event.
    *
-   * `"arrival"` -- the default, and what every world did before this existed.
-   * A host drains what it can on the way in, spends a BUDGET doing it, and
-   * applies the command whether or not the queue emptied. Blocking every
-   * command on an arbitrarily long catch-up, with the world lock held and every
-   * other socket queued behind it, is the failure that budget exists to
-   * prevent, and most worlds do not care what order two unrelated things
-   * happened in.
+   * `"arrival"` (the default): a host drains what it can within a budget on the way in, then
+   * applies the command whether or not the queue emptied.
    *
-   * `"chronological"` -- a world whose clock is part of its rules. Before a
-   * player's command runs, every event already due at that player's arrival
-   * instant is drained in nominal order, in bounded batches, and only then does
-   * the command apply. It is the answer for a chain that cannot be predeclared:
-   * an event that chooses an offer, creates its contract and schedules the next
-   * decision cannot say which partitions that next decision needs until the
-   * earlier one has committed, so a player who overtakes it produces a state no
-   * punctual world reaches.
+   * `"chronological"`: for a world whose clock is part of its rules. Before a player's command
+   * runs, every event already due at that player's arrival instant is drained in nominal order, in
+   * bounded batches. If the catch-up runs out of the host's budget or meets an event that refuses,
+   * the command is not applied: it is refused `world-catching-up` and the world is left as it was.
+   * Sending it again is safe, since an order carries a durable identity and receipt and the host
+   * has already re-armed the catch-up.
    *
-   * IT COSTS LATENCY, AND WHEN IT RUNS OUT OF LATENCY IT COSTS THE COMMAND --
-   * never the ordering (ShufflewickPub #395).
-   *
-   * A catch-up that runs out of the host's budget, or meets an event that
-   * refuses, stops. The command is then NOT APPLIED: it is refused
-   * `world-catching-up`, which is caller-owned, and the world is left exactly
-   * as it was. This is the one place the guarantee could have been quietly
-   * dropped and was: applying anyway made the declaration a larger budget
-   * rather than an ordering, and it held only while a world was less than one
-   * budget behind -- past that a player overtook 38,000 due events with nothing
-   * anywhere saying so.
-   *
-   * The old reasoning against refusing was that it "would make the player press
-   * the button again, which loses the ordering this exists to keep". Pressing
-   * again is now exactly the right thing to do and loses nothing: an order
-   * carries a durable identity and receipt (#368), so a repeat that arrives
-   * after the catch-up has finished runs once and in order, and a host re-arms
-   * before it answers, so the catch-up is already continuing while the player
-   * reads the refusal.
-   *
-   * The player's own arrival instant, order identity and receipt are untouched
-   * either way -- what a catch-up changes is what has happened before their
-   * handler runs, not when they arrived.
+   * The player's own arrival instant, order identity and receipt are untouched either way.
    */
   readonly ordering?: WorldOrdering;
   /**
-   * WHAT HAPPENS WHEN A SEAT ARRIVES OR LEAVES.
+   * What happens when a seat arrives or leaves.
    *
-   * Each hook names a SEATLESS action from this world's own list, so a
-   * transition is the clock acting and a world still has exactly one way to
-   * change. A player who could send "seat 3 departed" would forge it;
-   * `seatless` is what makes that structural.
-   *
-   * The library types the declaration. What a host DOES with it -- how long a
-   * departure's grace is, whether a dropped socket is a departure at all,
-   * whether presence is observable in the first place -- is that host's
-   * lifecycle policy, and a laptop host with one browser tab answers it
-   * differently from a platform holding 500 sockets.
+   * Each hook names a seatless action from this world's own list, so a player cannot forge a
+   * transition. What a host does with it (a departure's grace, whether a dropped socket is a
+   * departure, whether presence is observable at all) is that host's policy.
    */
   readonly presence?: WorldPresenceDeclaration;
   /**
-   * WHICH VERB HANDS A DEPARTED SEAT'S GROUND BACK (ShufflewickPub #399, #813).
+   * Which verb hands a departed seat's ground back. Required.
    *
-   * REQUIRED. The name of one of this world's own SEATED actions. A host
-   * dispatches it as the player who is leaving or was ejected (an idle player
-   * keeps their seat), and only the game can write it: what a departed
-   * empire's planets, fields or fleets become (wiped, handed to a neutral
-   * seat, left as ruins) is a rules decision, and a host that guessed would be
-   * inventing game design in the wrong place.
+   * The name of one of this world's own seated actions that asks no questions. A host dispatches it
+   * as the player who is leaving or was ejected (an idle player keeps their seat), and it decides
+   * what becomes of that seat's holdings.
    *
-   * DISPATCHING IT IS THE DEPARTURE. When it succeeds, the engine resets the
-   * seat's Player element to what this world built it as, frees the chair and
-   * reports `vacated` on the result, all in that one dispatch, so a host can
-   * neither free a chair the hook has not run for nor hand a newcomer what the
-   * last player left on the Player. When it refuses, the seat stays held and
-   * the host is told why. A reference to the seat inside a partition (an
-   * element's `player`) points at the CHAIR, so it is the next holder's unless
-   * this verb clears it.
+   * When it succeeds, the engine resets the seat's Player element, frees the chair and reports
+   * `vacated`, all in that one dispatch. When it refuses, the seat stays held. A reference to the
+   * seat inside a partition (an element's `player`) points at the chair, so it becomes the next
+   * holder's unless this verb clears it.
    *
-   * VALIDATED HERE, unlike `presence`'s hooks, and the difference is what each
-   * question needs. Whether a hook's grace is within bounds is the HOST's
-   * answer and no library can give it. Whether this names one of this world's
-   * own seated, question-free verbs is answerable from the declaration alone,
-   * is the same for every host, and is a bundle that is broken in the ENGINE's
-   * terms if it is wrong -- so `readWorldDefinition` refuses it, and a world
-   * that names none, on the world's first wake, rather than leaving every host
-   * to discover it as chairs that silently never come back. Which departures
-   * reach the verb and who is told is still that host's policy, and
-   * `createWorld` reports the name as `seatCount` is reported, because a host
-   * needs it before it can decide anything.
+   * `readWorldDefinition` refuses a world that names none or names an unusable verb. Which
+   * departures reach it is the host's policy.
    */
   readonly vacate: string;
   /**
-   * WHICH OF THE CLOCK'S OWN VERBS MAY FINALIZE A VACANCY, or nothing
-   * (ShufflewickPub #475).
+   * Which of the clock's own verbs may finalize a vacancy, or nothing.
    *
-   * `vacate`'s counterpart for the one departure nobody ever sends. A seat that
-   * leaves sends `vacate`; a seat that never comes back sends nothing, and its
-   * estate is taken down by the world's OWN clock -- a ladder of scheduled
-   * occurrences, each its own committed checkpoint, because a five-hundred
-   * holding empire is not one dispatch. At the end of that ladder the ground is
-   * back and there is nobody left to say so: a scheduled dispatch runs only a
-   * seatless action, and a seatless action has no `ctx.player` to vacate.
+   * For a seat that never comes back: its estate is taken down by the world's own scheduled events,
+   * and the last one calls `ctx.world.vacate(seat)` to free the chair. That seat must be one an
+   * `.about()` round declared and the host answered on this dispatch's own walk.
    *
-   * So this names the verb that says it, and `ctx.world.vacate(seat)` is the
-   * saying. The chair it may name is not the bundle's to choose freely: it must
-   * be one an `.about()` round declared and the HOST answered a point read
-   * about, on this dispatch's own walk. That is why the third rule below exists
-   * and why it is checked here rather than discovered at a dispatch -- a verb
-   * with no activity round could never name a chair at all, so declaring one is
-   * declaring a door that does not open.
-   *
-   * THREE RULES, and `assertWorldVacateByClock` raises each by name: it must
-   * answer to one of this world's verbs, that verb must be SEATLESS (built with
-   * `worldClockAction()`, since the clock is who runs it), and it must declare
-   * at least one chair with `.about()`.
-   *
-   * ABSENT IS AN ANSWER: a world that never says how the clock finishes a
-   * teardown has no clock road to a chair, and `ctx.world.vacate()` is refused
-   * by name everywhere in it. When the call succeeds, the engine clears and
-   * frees the chair exactly as it does after `vacate`.
+   * The world is refused when it is read unless this names one of this world's verbs, that verb is
+   * seatless (built with `worldClockAction()`), and it declares at least one chair with `.about()`.
+   * Absent means `ctx.world.vacate()` is refused everywhere. On success the engine clears and frees
+   * the chair as it does after `vacate`.
    */
   readonly vacateByClock?: string;
   /**
-   * A NOTICE BOX PER SEAT, and how many notices it keeps (ShufflewickPub #521).
+   * A notice box per seat, and how many notices it keeps.
    *
-   * Declaring it is what lets `ctx.world.notify(seat, ...)` leave a lasting
-   * notice for a seat without loading that seat's partition, and what lets a
-   * `.noticeBox()` round read one. `perSeat` is a whole number from 1 to the
-   * host's `maxNoticesPerSeat`; a world declaring more is refused when it is
-   * built, as `maxPlayers` is. Absent means this world keeps no notice boxes,
-   * and `notify` is refused by name.
+   * Declaring it is what lets `ctx.world.notify(seat, ...)` leave a lasting notice for a seat
+   * without loading that seat's partition, and what lets a `.noticeBox()` round read one. `perSeat`
+   * is a whole number from 1 to the host's `maxNoticesPerSeat`; a world declaring more is refused
+   * when it is built, as `maxPlayers` is. Absent means this world keeps no notice boxes, and
+   * `notify` is refused by name.
    *
-   * A full box is not decided here. Every `notify` says what a full box means
-   * for that notice, because an alert and a letter want opposite answers.
+   * A full box is not decided here. Every `notify` says what a full box means for that notice,
+   * because an alert and a letter want opposite answers.
    */
   readonly notices?: { readonly perSeat: number };
   /**
-   * WHICH VERBS A REFERRAL IS ATTRIBUTED THROUGH (ShufflewickPub #473).
+   * Which verbs a referral is attributed through.
    *
-   * `founding` is the verb a player FOUNDS with -- the first thing an invited
-   * newcomer does that makes them a real inhabitant rather than a name on a
-   * chair. Its commit is what a host reports as the founding moment. `onGrant`
-   * is the verb a reward is delivered AS, so a granted reward arrives as one of
-   * this world's own moves and not as a host reaching into its state.
-   * `onJoin`, if declared, is the verb a seat ASSIGNMENT is delivered as, with
-   * the trusted inviter seat, so a game can place a referred player before the
-   * player sees the world (#1583).
+   * `founding` is the seated verb a player founds with; its commit is what a host reports as the
+   * founding moment. `onGrant` is the seatless verb a reward is delivered as, so a reward arrives
+   * as one of this world's own moves. `onJoin`, if declared, is the seatless verb a seat assignment
+   * is delivered as, with the trusted inviter seat, so a game can place a referred player before
+   * they see the world.
    *
-   * NOT VALIDATED HERE, and that is `presence`'s rule rather than `vacate`'s.
-   * Whether a founding is worth a reward at all, what the reward is, and which
-   * verbs a host is willing to issue on its own behalf are that HOST's policy:
-   * a platform paying out credits answers it differently from a laptop with one
-   * browser tab, and no library can hold both answers. The library types the
-   * SHAPE, which is the part a host cannot recover once a bundle is compiled.
-   *
-   * The host is the one that checks it. ShufflewickPub does this in
-   * `games/src/world-referral-policy.ts`, refusing a non-seated `founding` or a
-   * non-seatless `onGrant` or `onJoin` at the world's first wake with a
-   * sentence the author can read.
-   *
-   * NOTHING IN THIS ENGINE READS THE BLOCK. It is carried, and interpreted
-   * elsewhere.
+   * Not validated here and not read by this engine: whether a founding earns a reward and which
+   * verbs a host will issue is that host's policy, so the host checks it.
    */
   readonly referral?: WorldReferralDeclaration;
 }
@@ -334,12 +177,14 @@ export interface WorldDefinition {
 export interface WorldPresenceDeclaration {
   readonly onArrive?: string;
   readonly onDepart?: string;
-  /** How long a seat's last socket may be gone before `onDepart` runs.
-   *  Defaulted and bounded by `presenceDepartGraceMs` (#338). */
+  /**
+   * How long a seat's last socket may be gone before `onDepart` runs.
+   * Defaulted and bounded by `presenceDepartGraceMs`.
+   */
   readonly departGraceMs?: number;
 }
 
-/** The verbs a referral is attributed through (ShufflewickPub #473, BoardSmith #1583). */
+/** The verbs a referral is attributed through. */
 export interface WorldReferralDeclaration {
   /** A SEATED action's name -- the verb a player founds with. Its COMMIT is what the host reports. */
   readonly founding: string;
@@ -355,21 +200,11 @@ export interface WorldReferralDeclaration {
 }
 
 /**
- * The world half of a bundle's definition, or a refusal naming what is missing.
+ * Read and validate the world half of a bundle's definition.
  *
- * `presence` is returned as the bundle wrote it. Validating its hooks needs the
- * host's own answer to what a departure is, so the host checks it; what cannot
- * be left to the host is the SHAPE, which is why the field is typed here, and
- * the grace's default and bounds, which every host reads through
- * `presenceDepartGraceMs` (#338).
- *
- * `referral` is returned the same way and for the same reason: whether a
- * founding is worth a reward, and which verbs a host may issue, is that host's
- * policy and not the engine's -- see the field.
- *
- * `vacate` IS validated here, and required, because what makes it usable is
- * answerable from the declaration alone and is the same for every host -- see
- * the field.
+ * Throws a refusal naming what is wrong or missing. `presence` and `referral` are returned as the
+ * bundle wrote them: checking their hooks is the host's policy. `vacate` is required and validated
+ * here.
  */
 export function readWorldDefinition(definition: {
   world?: WorldDefinition;
@@ -543,18 +378,11 @@ function assertWorldVacateByClock(world: WorldDefinition): void {
 }
 
 /**
- * HOW MANY SEATS THIS WORLD HAS, from the bundle that declared it.
+ * How many seats this world has, from the bundle that declared it.
  *
- * THE BUNDLE'S NUMBER, BOUNDED BY THE HOST'S. `maxPlayers` is what the game
- * says its world holds; `budgets.maxPlayers` is how large a world this host is
- * prepared to keep resident. Both doors are needed and neither is the other:
- * the number read here comes from the COMPILED definition, and the manifest's
- * own `world.maxPlayers` is DERIVED from it at build -- so the two agree by
- * construction, and this door is what holds the HOST's ceiling. A
- * hand-built bundle with a spotless manifest and `maxPlayers: 10_000_000` was
- * handed straight to `new GameClass({ playerCount })` beside a ten-million-entry
- * colour palette, so the door that was supposed to hold the ceiling held only
- * the floor.
+ * Throws `bundle-not-a-world` unless `maxPlayers` is a whole number from 1 to the host's
+ * `budgets.maxPlayers`. This is the check that holds the host's ceiling; the manifest's
+ * `world.maxPlayers` is derived from the same compiled number.
  */
 export function worldSeatCount(
   declaration: { maxPlayers?: unknown },
@@ -606,13 +434,11 @@ function worldNoticesPerSeat(
 }
 
 /**
- * REFUSE A SEAT THIS WORLD DOES NOT HAVE.
+ * Refuse (`world-full`) a seat this world does not have.
  *
- * The engine is constructed with exactly `seatCount` Game players, so a seat
- * past that number is a chair that does not exist -- every later view or
- * command for its holder fails deep inside game code, and nothing can give the
- * chair back because there was never one there. A host must call this BEFORE
- * it writes a seating durably, so a refusal burns nothing.
+ * The engine is built with exactly `seatCount` players, so a seat outside 1 to `seatCount` is a
+ * chair that does not exist. Call this before writing a seating durably, so a refusal burns
+ * nothing.
  */
 export function assertSeatWithinWorld(player: string, seat: number, seatCount: number): void {
   if (Number.isInteger(seat) && seat >= 1 && seat <= seatCount) return;
@@ -631,30 +457,12 @@ export function assertSeatWithinWorld(player: string, seat: number, seatCount: n
 }
 
 /**
- * A DISTINCT COLOUR PER SEAT, for a world with more seats than any table has.
+ * A distinct colour per seat, for a world with more seats than the default palette holds;
+ * `undefined` otherwise, so a small world gets the real palette.
  *
- * THIS IS THE ENGINE'S OWN ESCAPE HATCH, taken deliberately and with its cost
- * stated. `Game` refuses to construct more players than its colour palette
- * holds, and the default palette holds 16 -- "the maximum any BoardSmith host
- * supports", says the refusal, which then names the way out: "pass a longer
- * gameOptions.colors array if you are running this game outside a host."
- *
- * A resident world IS outside that host. A table's palette is a UI affordance
- * -- sixteen colours a person can tell apart at a glance -- and a 500-player
- * world renders no such legend; what it needs from a colour is only that no two
- * seats share one. So the hues are spread evenly around the wheel and the
- * result is DETERMINISTIC: the same seat gets the same colour on every wake,
- * which matters because the colour is written into the player element and
- * therefore into every checkpoint.
- *
- * "NO TWO SEATS SHARE ONE" IS BOUNDED. Hues are rounded to whole degrees and
- * alternate over two lightnesses, so this yields 720 distinct colours and
- * duplicates above that. `worldSeatCount` refusing a bundle above
- * `budgets.maxPlayers` is what makes the promise true, which is why a host
- * raising that budget past 720 gives two seats the same colour.
- *
- * Supplied ONLY when the world is bigger than the default palette. A world of
- * eight players gets the real palette, with the names people recognise.
+ * Hues are spread evenly around the wheel over two alternating lightnesses, deterministically, so
+ * the same seat gets the same colour on every wake (the colour is written into every checkpoint).
+ * Hues round to whole degrees, so above 720 seats two seats share a colour.
  */
 export function worldColorPalette(seatCount: number): string[] | undefined {
   if (seatCount <= DEFAULT_COLOR_PALETTE.length) return undefined;
@@ -751,18 +559,13 @@ function registerGenesis(
 }
 
 /**
- * THE ALLOCATION STAMP A WORLD'S STORED BYTES CALL FOR (ShufflewickPub #377).
+ * The allocation stamp a world's stored bytes call for: one above the highest
+ * counter value any stored element id decodes to under the world's `elementIdKey`.
  *
- * Read every partition the world holds, read each element id back to the
- * counter value it was minted from with the world's `elementIdKey` (#482), and
- * the stamp is one above the highest. O(stored), so it is a CHECK -- a test or
- * an audit asking whether a host kept its stamp at or above what its bytes
- * need -- and never a step a host runs on a live world. A stale stamp is a host
- * defect that stops the world (`allocation-stale`, #540), not something to
- * rewrite.
- *
- * It reads BYTES, not a live tree: a host can answer this from storage without
- * hydrating anything into a game.
+ * O(stored), so it is a check for a test or an audit, never a step a host runs
+ * on a live world. A stale stamp is a host defect that stops the world
+ * (`allocation-stale`), not something to rewrite. It reads bytes, so a host can
+ * answer it from storage without hydrating anything.
  */
 export function worldIdAllocationOf(
   stored: Iterable<StoredPartition>,
@@ -789,13 +592,7 @@ function highestElementCursor(json: ElementJSON, ids: WorldElementIds): number {
   return highest;
 }
 
-/**
- * When a player's command runs relative to the events already due (#380).
- *
- * A closed pair rather than a boolean, because "chronological" and "arrival"
- * are both real answers a world can want and neither reads as the negation of
- * the other.
- */
+/** When a player's command runs relative to the events already due. */
 export type WorldOrdering = "arrival" | "chronological";
 
 const WORLD_ORDERINGS: readonly WorldOrdering[] = ["arrival", "chronological"];
@@ -821,21 +618,16 @@ export interface WorldRunnerOptions {
    *  is a different world each time it is rebuilt. */
   readonly seed: string;
   /**
-   * THE WORLD'S DURABLE ELEMENT ID KEY (#482): 24 lowercase hex digits.
+   * The world's durable element id key: 24 lowercase hex digits.
    *
-   * A world's element ids are the keyed cipher of its creation counter, so a
-   * seat cannot count the elements created where it cannot see them from the
-   * gaps in the ids it can. Mint it ONCE, when the world is created, with
-   * {@link mintWorldElementIdKey}; store it with the world, beside the
-   * allocation stamp; and pass the same key on every wake, exactly as the seed
-   * is. The engine never mints one for a world: every stored id is read back
-   * with this key, so a key minted on a wake would leave all of them
-   * unreadable.
+   * Mint it once, when the world is created, with {@link mintWorldElementIdKey},
+   * store it with the world beside the allocation stamp, and pass the same key on
+   * every wake, as with the seed. The engine never mints one: every stored id is
+   * read back with this key, so a different key leaves them all unreadable.
    *
-   * It is as secret as the world's stored partitions. Never send it to a
-   * client, and never accept one from a client: whoever holds it can read every
-   * id a seat sees back into the count of elements created anywhere in the
-   * world.
+   * It is as secret as the world's stored partitions. Never send it to a client or
+   * accept one from a client: whoever holds it can turn the ids a seat sees into a
+   * count of the elements created anywhere in the world.
    */
   readonly elementIdKey: string;
   /** Who sits where, as the world is built. A world's roster is not fixed at
@@ -845,23 +637,14 @@ export interface WorldRunnerOptions {
   /** The ceilings this host runs. Omitted, the library's defaults. */
   readonly budgets?: WorldBudgets;
   /**
-   * THE WORLD'S DURABLE ID ALLOCATION STAMP (ShufflewickPub #377).
+   * The world's durable id allocation stamp: the `nextElementId` this world last
+   * reported (from `genesis()`, `createPartition()` or `migrateAll()`), as the host
+   * persisted it.
    *
-   * The `nextElementId` this world last reported -- from `genesis()`, from
-   * `createPartition()`, or from `migrateAll()` -- as the host persisted it.
-   * Element ids outlive the process that minted them and only a fraction of the
-   * partitions holding them is ever resident, so a host that omits this builds
-   * a world whose counter speaks only for what it happens to have loaded.
-   *
-   * Omitted, the world may still be read, written and played; what it may NOT
-   * do is create a partition on demand, because minting from the construction
-   * floor is exactly how a cold host came to build a new root on an unloaded
-   * one's identity. The instance that runs `genesis()` needs no stamp -- it
-   * mints every id there is.
-   *
-   * It is a COUNTER value, never an id (#482). A stamp proved stale by the
-   * `allocation-stale` refusal is rederived with {@link worldIdAllocationOf}
-   * over the stored partitions and the world's key.
+   * Omitted, the world may still be read, written and played, but may not create a
+   * partition on demand. The instance that runs `genesis()` needs none. It is a
+   * counter value, never an id. A stamp refused as `allocation-stale` is rederived
+   * with {@link worldIdAllocationOf} over the stored partitions and the world's key.
    */
   readonly nextElementId?: number;
 }
@@ -874,28 +657,20 @@ export interface WorldRunner {
    *  needs it to refuse a seating before it writes one. */
   readonly seatCount: number;
   /**
-   * WHICH VERB GIVES A DEPARTED SEAT'S GROUND BACK (ShufflewickPub #399,
-   * #813).
+   * Which verb gives a departed seat's ground back: the bundle's `world.vacate`.
    *
-   * Reported for `seatCount`'s reason: it is a fact about the bundle that a
-   * host has to know BEFORE it can decide anything -- what to dispatch when a
-   * player is leaving. Dispatching it is the departure: on success the result
-   * carries `vacated` and the chair is already free and clean in the engine.
-   * Answered by the engine rather than read off the declaration by each host,
-   * so that the rules that make it usable are checked once, in
-   * `worldVacateAction`, and no host can hold a name this world would refuse
-   * to dispatch.
+   * A host needs it before it can decide what to dispatch when a player leaves.
+   * Dispatching it is the departure: on success the result carries `vacated` and
+   * the chair is already free and clean in the engine. The name is checked when the
+   * world is read, so no host can hold a name this world would refuse to dispatch.
    */
   readonly vacate: string;
   /**
-   * WHICH CLOCK VERB MAY FINALIZE A VACANCY, or null (ShufflewickPub #475).
+   * Which clock verb may finalize a vacancy, or null for a world that declares none.
    *
-   * `vacate`'s counterpart, reported for the same reason: a host has to know,
-   * before anything is dispatched, whether this world has a clock road to a
-   * chair at all -- and the three rules that make the name usable are checked
-   * once, in `assertWorldVacateByClock`, rather than by each host. Null for a
-   * world that declares none, which is an ANSWER: no verb in that world may
-   * free a chair from the clock, and the call that would is refused by name.
+   * Null is an answer: no verb in that world may free a chair from the clock, and a
+   * call that tries is refused by name. The name's rules are checked when the world
+   * is read.
    */
   readonly vacateByClock: string | null;
 }
@@ -937,19 +712,11 @@ function assertRulesShareThisEngine(gameClass: unknown): void {
 }
 
 /**
- * BUILD A WORLD FROM A BUNDLE'S DEFINITION.
+ * Build a world from a bundle's definition.
  *
- * The one function every host calls, and the reason it exists: the platform's
- * Durable Object, `boardsmith dev` and a test harness must construct the same
- * world from the same declaration, or a game's local behaviour stops predicting
- * its published behaviour.
- *
- * WORLD MODE IS DECLARED AT CONSTRUCTION and is not switchable afterwards. In
- * snapshot mode an element reference serializes as a positional branch path,
- * which resolves to the WRONG element once a partition is not resident -- the
- * engine refuses to be constructed without it. It has to be a construction
- * option rather than a later call, because a game's subclass constructor builds
- * its furniture before any switch could run.
+ * Every host (the platform, `boardsmith dev`, a test harness) builds its world
+ * here, so a game's local behaviour predicts its published behaviour. The game is
+ * constructed in world mode, which cannot be switched afterwards.
  */
 export function createWorld(options: WorldRunnerOptions): WorldRunner {
   const budgets = options.budgets ?? worldBudgets();

@@ -28,16 +28,12 @@ import { withDevDetail } from "../engine/action/rules-error.js";
 export type WorldTiming = { readonly due: number; readonly missedCount: number } | null;
 
 /**
- * A WORLD'S DURABLE ID ALLOCATION, reported with the bytes it was minted for
- * (ShufflewickPub #377).
+ * A world's durable id allocation, reported with the bytes it was minted for.
  *
- * Element ids outlive the process that minted them and only a fraction of the
- * partitions holding them is ever resident, so the counter cannot be rebuilt
- * from residency: a host that hydrated one room out of five would restart the
- * counter beneath the other four. Every operation that MINTS therefore reports
- * the next id the world may use, and a host writes that number in the same
- * transaction as the partitions -- so "stored a new root, lost the stamp" is
- * not a state that can exist.
+ * Element ids outlive the process that minted them and only some partitions are
+ * ever resident, so the counter cannot be rebuilt from residency. Every
+ * operation that mints reports the next id the world may use, and a host writes
+ * that number in the same transaction as the partitions.
  *
  * It comes back in as `WorldRunnerOptions.nextElementId` on the next wake.
  */
@@ -51,7 +47,7 @@ export interface WorldGenesis extends WorldAllocation {
   readonly partitions: Record<string, StoredPartition>;
 }
 
-/** One on-demand root, and the stamp that must be written beside it (#377). */
+/** One on-demand root, and the stamp that must be written beside it. */
 export interface WorldCreatedPartition extends WorldAllocation {
   readonly partition: StoredPartition;
 }
@@ -421,21 +417,16 @@ function assertSurveyPassNaming(paged: boolean, ctx: WorldMigrateContext): void 
 }
 
 /**
- * WHAT ONE `migrateAll` CALL IS (ShufflewickPub #402).
+ * What one `migrateAll` call is.
  *
  * `from`/`to` are the version gap, and are all a whole-world migration needs.
  *
- * A PAGE adds the other two. `allNames` is every root the WORLD holds, not the
- * page: `create` must know which names are taken, and a refusal has to be about
- * the world. `runCreate` says whether this is the call that adds the version's
- * new roots -- exactly one page may, or a migration that adds a root would add
- * it once per page.
+ * A page adds the other two. `allNames` is every root the world holds, not the
+ * page: `create` must know which names are taken. `runCreate` says whether this
+ * call adds the version's new roots; exactly one page may.
  *
- * Paging is refused outright when the migration declares `finalize`, which is
- * handed the whole world once every root is resident (#379). That hook is the
- * reason a migration cannot always page, and the presence of it is the whole
- * declaration -- an author who does not derive one root's value from another
- * writes no `finalize`, and their migration pages without saying anything.
+ * Paging is refused when the migration declares `finalize`, which is handed the
+ * whole world once every root is resident.
  */
 export interface WorldMigrateContext {
   readonly from: number;
@@ -443,59 +434,52 @@ export interface WorldMigrateContext {
   readonly allNames?: readonly string[];
   readonly runCreate?: boolean;
   /**
-   * WHICH OF A BOUNDED MIGRATION'S TWO PASSES THIS CALL IS (#449).
+   * Which of a survey migration's two passes this call is.
    *
-   * Required on every PAGED call of a migration that declares `survey`, and
-   * meaningless on any other: `"survey"` folds the roots in this page into the
-   * digest and writes nothing, `"transform"` transforms them against the
-   * COMPLETED digest. A paged survey migration with no pass named is refused
-   * rather than run, because transforming against a half-folded world is the
-   * exact bug the fold exists to remove.
+   * Required on every paged call of a migration that declares `survey`:
+   * `"survey"` folds the roots in this page into the digest and writes nothing,
+   * `"transform"` transforms them against the completed digest. A paged survey
+   * call with no pass named is refused, and so is a pass on a migration that
+   * declares no `survey`.
    *
-   * An UNPAGED call needs none: the whole world is in front of it, so the fold
-   * and the transform are one call.
+   * An unpaged call needs none: the fold and the transform are one call.
    */
   readonly pass?: WorldMigratePass;
   /**
-   * THE DIGEST SO FAR, AS THE HOST PERSISTED IT (#449).
+   * The digest so far, as JSON, as the host persisted it.
    *
-   * JSON, because it crosses a host's wakes and an isolate boundary and a
-   * ceiling is stated in bytes. Absent on the FIRST survey page, where the
-   * migration's own `survey.initial()` is the starting value; required on
-   * every `"transform"` call, where it is the finished fold.
+   * Absent on the first survey page, where the migration's own `survey.initial()`
+   * is the starting value; required on every `"transform"` call, where it is the
+   * finished fold.
    */
   readonly digest?: string;
   /**
-   * THE HOST'S OWN CEILING ON THE SERIALIZED DIGEST, IN BYTES (#449).
+   * The host's own ceiling on the serialized digest, in bytes.
    *
-   * The author states one in `survey.maxBytes` and the host may state a lower
-   * one here; whichever is smaller is enforced, and the refusal says which of
-   * the two it was so nobody tunes the wrong number.
+   * Whichever of this and the migration's `survey.maxBytes` is smaller is
+   * enforced, and the refusal says which of the two it was.
    */
   readonly maxDigestBytes?: number;
   /**
-   * THE ORIGINAL BYTES THIS PAGE'S ROOTS DECLARED THEY READ (#275).
+   * The original bytes this page's roots declared they read.
    *
    * Exactly what `migrationSources()` answered for this page, by name, as the
-   * roots were stored WHEN THE MIGRATION BEGAN -- not as some earlier page has
-   * since rewritten them. A transform page of a migration that declares `join`
-   * is refused without this, and refused when what it carries is not that
-   * answer, because a page loaded against one list and read against another is
-   * a page whose result depends on which host ran it.
+   * roots were stored when the migration began, not as an earlier page has since
+   * rewritten them. A transform page of a migration that declares `join` is
+   * refused without this, and refused when it is not that answer. An unpaged call
+   * may omit it: its originals are taken from the roots the call was handed.
    *
-   * Meaningless on a survey pass, which reads every root anyway, and on a
-   * migration that declares no `join`. An unpaged call may omit it: its
-   * originals are taken from the roots the call was handed (#787).
+   * Refused on a survey pass and on a migration that declares no `join`.
    */
   readonly sources?: Readonly<Record<string, StoredPartition>>;
 }
 
 /**
- * WHAT `migrationSources()` IS ASKED (#275).
+ * What `migrationSources()` is asked.
  *
- * The page's names and the completed digest, which is the whole of what a join
- * may be declared from -- deliberately not the bytes, because this is the call
- * a host makes to find out WHICH bytes to read.
+ * The page's names and the completed digest, which is all a join may be
+ * declared from; not the bytes, because this call is how a host finds out which
+ * bytes to read.
  */
 export interface WorldMigrationSourcesContext {
   /** The finished fold, as the host persisted it, for a migration that
@@ -503,14 +487,11 @@ export interface WorldMigrationSourcesContext {
   readonly digest?: string;
 }
 
-/** Which pass of a bounded cross-root migration a call is (#449). */
+/** Which pass of a survey migration a call is. */
 export type WorldMigratePass = "survey" | "transform";
 
 /**
- * WHAT SHAPE A MIGRATION IS, so a host knows how to run it (#449).
- *
- * This used to be `migrationNeedsEveryRoot(): boolean`, which could only tell
- * two of the three apart -- and the third is the one a large world needs:
+ * What shape a migration is, so a host knows how to run it.
  *
  *   "independent"  -- every root transforms from itself alone. Page it in any
  *                     order, one pass, nothing carried between calls.
@@ -532,27 +513,20 @@ export type WorldMigrationShape =
   | { readonly kind: "whole-world" };
 
 /**
- * THAT THIS MIGRATION READS ORIGINAL ROOTS, and how wide a read may be (#275).
+ * That this migration reads original roots, and how wide a read may be.
  *
- * Orthogonal to the pass structure above rather than a fourth kind of it: a
- * join changes what ONE transform page must carry, not how many passes there
- * are, so either pageable shape may declare one. `whole-world` never does --
+ * Either pageable shape may declare one; `whole-world` never does, because
  * `finalize` and `join` are mutually exclusive at declaration.
  *
- * A host that sees this must do two things it otherwise need not, and a host
- * that cannot do both may not run the migration at all: ask
- * `migrationSources()` which originals each transform page needs, and serve
- * those originals AS THEY WERE WHEN THE MIGRATION BEGAN, however many roots it
- * has already rewritten.
+ * A host that sees this must ask `migrationSources()` which originals each
+ * transform page needs, and serve them as they were when the migration began,
+ * however many roots it has already rewritten. A host that cannot do both may
+ * not run the migration.
  *
- * BOTH NUMBERS ARE THE AUTHOR'S, and only one of them is a host's business
- * (ShufflewickPub #487). `maxSources` bounds the WIDTH, and a host needs no
- * opinion on it -- it is already enforced here, with nothing loaded.
- * `maxSourceBytes` is the stated COST: the most the originals one root names
- * may weigh together, which is what a host admits the migration against before
- * it writes a marker and holds it to while it pages. A host that derives a
- * count ceiling of its own is pricing every original as a maximal root, and
- * #487 is the join that fit and was refused for it.
+ * `maxSources` bounds how many originals one root may name, and is already
+ * enforced here. `maxSourceBytes` is the most the originals one root names may
+ * weigh together: a host admits the migration against it before it writes a
+ * marker, and holds it to that while it pages.
  */
 export interface WorldMigrationJoins {
   readonly maxSources: number;
@@ -560,40 +534,34 @@ export interface WorldMigrationJoins {
 }
 
 /**
- * ONE CHECKPOINT'S BYTES, AND THE STAMP THAT PRODUCED THEM (#224).
+ * One checkpoint's bytes, and the allocation stamp that produced them.
  *
- * #377 named three roads that mint -- genesis, on-demand creation, migration --
- * and left out the one every game takes: `room.create(...)` inside an action
- * advances the same counter. A host that wrote a grown partition and kept its
- * older stamp handed the next fresh runner a number below ids the store already
- * held, and `adoptSubtree` refused the bytes that host had itself just written.
- *
- * So a checkpoint cannot answer bytes without its stamp. The two land in the
- * same transaction for the same reason genesis's do.
+ * An action that creates an element advances the id counter, so a host writes
+ * the bytes and the stamp in the same transaction, as it does for genesis.
  */
 export interface WorldSerialized extends WorldAllocation {
   readonly partitions: Record<string, string>;
 }
 
 /**
- * EVERYTHING ONE MIGRATION PRODUCED, for the host's single transaction (#379).
+ * Everything one migration produced, for the host's single transaction.
  *
  * `partitions` is every root the world already held, serialized after every
- * hook has run; `created` is the NEW roots this call produced -- the ones this
- * version adds through `create`, and the ones this page's own source roots split
- * into through `derive` (#246) -- with the parent each hangs from; `nextElementId` is the allocation stamp those new roots were
- * minted from (#377). All three land together or none of them does.
+ * hook has run; `created` is the new roots this call produced (the ones this
+ * version adds through `create`, and the ones this page's source roots split
+ * into through `derive`) with the parent each hangs from; `nextElementId` is the
+ * allocation stamp those new roots were minted from. All three land together or
+ * none of them does.
  */
 export interface WorldMigrated extends WorldAllocation {
   readonly partitions: Record<string, string>;
   readonly created: Record<string, StoredPartition>;
   /**
-   * THE DIGEST THIS SURVEY PASS ACCUMULATED, as JSON (#449).
+   * The digest this survey pass accumulated, as JSON.
    *
    * Present only on a `"survey"` pass, which writes nothing: `partitions` and
-   * `created` are both empty there, and this is the whole of its answer. The
-   * host persists it and hands it back as `WorldMigrateContext.digest` on the
-   * next page, and on every transform call.
+   * `created` are both empty there. The host persists it and hands it back as
+   * `WorldMigrateContext.digest` on the next page, and on every transform call.
    */
   readonly digest?: string;
 }
@@ -616,20 +584,19 @@ export type WorldMigrationHooks = Readonly<
 >;
 
 /**
- * ONE COMMAND, AS THE PARENT HANDS IT ACROSS THE BOUNDARY.
+ * One command, as the parent hands it across the boundary.
  *
- * An object rather than five positional arguments, because everything on it is
- * a fact the child cannot derive and the list grows with each one the platform
- * takes ownership of -- `arrivedAt` and `allowance` are the two most recent,
- * and a caller that transposed a pair of numbers would arm a timer at the wrong
- * instant with no type error anywhere.
+ * An object rather than positional arguments, so a caller cannot transpose two
+ * numbers and arm a timer at the wrong instant with no type error.
  */
 export interface WorldApplyRequest extends WorldEventStamp {
   readonly player: string | null;
   readonly command: WorldCommand;
   readonly timing: WorldTiming;
-  /** The platform's stamped instant for this command (#57). A scheduled
-   *  event's clock is its own `due` and comes from `timing` instead. */
+  /**
+   * The platform's stamped instant for this command. A scheduled event's clock
+   * is its own `due` and comes from `timing` instead.
+   */
   readonly arrivedAt: number;
 }
 
@@ -645,17 +612,10 @@ export interface WorldDeclaration {
 }
 
 /**
- * WHY ONE PLAYER GOT NO VIEW, IN THE FORM THE ENVELOPE ALREADY CARRIES (#310).
+ * Why one player got no view.
  *
- * The same two fields `world-runner-entry.ts` puts on a refused answer, and
- * deliberately so: the CODE is what crosses the boundary, an absent code is an
- * unclassified throw and therefore the game's, and the parent has one mapping
- * from code to `reason` rather than two that can drift.
- *
- * It exists because the read path answers an AUDIENCE. A view is one seat's, so
- * a failure computing one is one seat's too -- and until #310 it was thrown out
- * of the whole batch's work, which refused every other watcher in the window and
- * told each of them whatever the failing seat's error said about that player.
+ * An absent `code` is an unclassified throw and therefore the game's. A view is
+ * one seat's, so a failure computing one refuses only that seat.
  */
 export interface WorldViewRefusal {
   readonly code?: string;
@@ -666,10 +626,8 @@ export interface WorldViewRefusal {
  * What `declareViews` answers: the union the parent must load, and the players
  * whose declaration would not run.
  *
- * THE UNION IS STILL ONE CALL. A player whose `world.view` throws is recorded
- * and skipped rather than aborting the loop, so the declaration costs exactly
- * the round trip it always did -- splitting it per player is what would put
- * back the O(watchers) child calls #114 removed.
+ * A player whose `world.view` throws is recorded and skipped rather than
+ * aborting the loop, so the declaration stays one call for the whole audience.
  */
 export interface WorldViewNeeds extends WorldDeclaration {
   readonly refused: Readonly<Record<string, WorldViewRefusal>>;
@@ -680,20 +638,14 @@ export interface WorldViewNeeds extends WorldDeclaration {
  *  answers that happen to share a round trip. */
 export interface WorldViews {
   /**
-   * EACH DISTINCT VIEW, ONCE (ShufflewickPub #408).
-   *
-   * This used to be `views: Record<player, unknown>`, which said the same
-   * answer as many times as there were seats reading it -- 18.5 MB for a
-   * 500-seat announcement in a public room, stringified here and parsed again
-   * in the parent, for 500 copies of one body. Nothing about the viewer is in a
-   * view any more, so the copies are copies; `of` says whose is whose, and the
+   * Each distinct view, once. `of` says which body each player holds, so the
    * parent encodes one frame per distinct body instead of one per watcher.
    */
   readonly bodies: readonly unknown[];
   /**
    * Which body each answered player holds, as an index into `bodies`, and that
-   * player's own ids for the placeholders in it, which no shared body carries
-   * (#1207). `seatView(bodies[at], placeholders)` is the player's view.
+   * player's own ids for the placeholders in it, which no shared body carries.
+   * `seatView(bodies[at], placeholders)` is the player's view.
    */
   readonly of: Record<string, { readonly at: number; readonly placeholders: readonly number[] }>;
   readonly refused: Record<string, WorldViewRefusal>;
@@ -772,14 +724,11 @@ export interface InlinedPartitionStore extends WorldPartitionSource {
    *  `declare` subtracts so the parent never re-sends a resident partition. */
   holds(name: string): boolean;
   /**
-   * Forget that `name` was ever adopted (#43).
+   * Forget that `name` was ever adopted. Eviction's other half, and required.
    *
-   * EVICTION'S OTHER HALF, and it is not optional. `holds` is what `declare`
-   * subtracts, so a store that still claimed an evicted partition would make
-   * the parent send nothing for it -- and the engine, asked to adopt from a
-   * store whose bytes were dropped at adoption time, has nothing to adopt. The
-   * partition is then neither resident nor obtainable, which is a world that
-   * has silently lost a room.
+   * `holds` is what `declare` subtracts, so a store that still claimed an evicted
+   * partition would make the parent send nothing for it, and the partition would
+   * be neither resident nor obtainable.
    */
   forget(name: string): void;
 }
@@ -1149,54 +1098,41 @@ function stopsOnStaleStamp(handle: WorldRunnerHandle): WorldRunnerHandle {
 /** The parent's side of the boundary, as the little of it the driver needs. */
 export interface WorldRunnerHandle {
   /**
-   * The partitions a brand-new world starts with (#37 item 1).
-   *
-   * THE BUNDLE IS THE AUTHORITY, and it has to be: only the game knows what a
-   * world contains before anybody has played it. The platform's alternative was
-   * to invent a shape and make every game conform, which is the opposite of
-   * what `WorldCommandTable` is for.
-   *
-   * Answers `name -> { parentId, json }`, which is exactly what
-   * `DurableObjectPartitionStore.create` takes -- the parent writes them and
-   * never looks inside.
+   * The partitions a brand-new world starts with, built by the bundle, and the
+   * world's first id allocation stamp. The parent writes them and never looks
+   * inside.
    */
   genesis(): Promise<WorldGenesis>;
   /**
    * A brand-new world's partitions, built by the bundle's `world.fixtures[name]`
-   * instead of its `genesis` (#1825), and answered in the shape `genesis()`
-   * answers, stamp included. Call one or the other, once, on a world that has
-   * never launched. A name the bundle does not declare is refused
-   * `unknown-fixture` before anything is built.
+   * instead of its `genesis`, and answered in the shape `genesis()` answers, stamp
+   * included. Call one or the other, once, on a world that has never launched. A
+   * name the bundle does not declare is refused `unknown-fixture` before anything
+   * is built.
    */
   fixture(name: string): Promise<WorldGenesis>;
   /**
-   * Serialize exactly the partitions the parent says are dirty (#37 item 4).
+   * Serialize exactly the partitions the parent says are dirty, with the
+   * allocation stamp those bytes were minted under.
    *
-   * The dirty set is the ENGINE's own answer, accumulated by the PARENT across
-   * however many commands one checkpoint covers -- `WorldCommandResult.dirty`
-   * is per command, and `BoardSmithWorldEngine` says outright that unioning
-   * them is the caller's job. Nothing here decides what changed; the parent
-   * hands back what it accumulated and gets bytes -- and the allocation stamp
-   * those bytes were minted under (#224), which the host writes in the same
-   * transaction.
+   * `WorldCommandResult.dirty` is per command; the parent unions it across the
+   * commands one checkpoint covers and passes that. The host writes the bytes and
+   * the stamp in the same transaction.
    */
   serialize(dirty: readonly string[]): Promise<WorldSerialized>;
 
   /**
-   * A MIGRATION, WHOLE (ShufflewickPub #379).
+   * Run a migration, whole.
    *
-   * One call, replacing the per-root `migratePartition` and the trailing
-   * `migrateCreate`, and the shape is the point: every stored root is adopted
-   * BEFORE any hook runs, and nothing is serialized until every hook has
-   * finished. So `migration.finalize` can derive one existing root's value from
-   * another existing root's, in either direction, and the answer does not
-   * depend on the order the host happened to list its keys in.
+   * Every root in `stored` is adopted before any hook runs, and nothing is
+   * serialized until every hook has finished, so `migration.finalize` can derive
+   * one existing root's value from another's, in either direction, whatever order
+   * the host listed its keys in.
    *
-   * `stored` is every partition the world holds, by name, read by the caller --
-   * only the host has the store's whole key set. Nothing is written here: the
+   * `stored` is the roots this call migrates, by name, read by the caller: every
+   * partition the world holds, or one page of them. Nothing is written here: the
    * caller lands `partitions`, `created` and `nextElementId` in ONE transaction
-   * with the queued events and the new state version, because a migration that
-   * landed halfway is a world whose rooms disagree about which rules wrote them.
+   * with the queued events and the new state version.
    */
   migrateAll(
     stored: Readonly<Record<string, StoredPartition>>,
@@ -1204,32 +1140,21 @@ export interface WorldRunnerHandle {
   ): Promise<WorldMigrated>;
 
   /**
-   * WHAT SHAPE IS THIS MIGRATION (ShufflewickPub #402, #449)?
-   *
-   * Asked BEFORE the host decides how to run the migration, and it answers all
-   * three of the ways one can be run rather than the two a boolean could tell
-   * apart: `"independent"` pages in one pass with nothing carried between
-   * calls, `"survey"` pages in two (fold every root, then transform every root
-   * against the completed digest, with the digest carried as bytes), and
-   * `"whole-world"` needs every root resident in ONE call -- which is a limit
-   * the host must state rather than discover at a deadline.
+   * What shape this migration is (see `WorldMigrationShape`). Ask before deciding
+   * how to run it.
    */
   migrationShape(): WorldMigrationShape;
 
   /**
-   * WHICH ORIGINAL ROOTS A TRANSFORM PAGE MUST CARRY (#275).
+   * Which original roots a transform page must carry.
    *
-   * Asked for the names a page is ABOUT to transform, before their bytes are
-   * read, and answered from each root's name and the completed digest alone --
-   * so the whole cost of a page is knowable before any of it is loaded. Empty
-   * for a migration that declares no `join`, which is every migration written
-   * before this one.
+   * Asked for the names a page is about to transform, before their bytes are
+   * read, and answered from each root's name and the completed digest alone. Empty
+   * for a migration that declares no `join`.
    *
-   * What comes back is exactly what `migrateAll` will check `ctx.sources`
-   * against, and every name in it must be sent AS IT WAS WHEN THE MIGRATION
-   * BEGAN -- a host that has already transformed one of these roots must still
-   * answer with the bytes it started from, or the same page transforms
-   * differently depending on when it ran.
+   * `migrateAll` checks `ctx.sources` against exactly this answer, and every name
+   * in it must be sent as it was when the migration began, even if the host has
+   * already transformed that root.
    */
   migrationSources(
     page: readonly string[],
@@ -1237,14 +1162,12 @@ export interface WorldRunnerHandle {
   ): readonly string[];
 
   /**
-   * WHAT RE-ASKING ONE PICK STILL NEEDS RESIDENT (ShufflewickPub #378).
+   * What re-asking one pick still needs resident.
    *
-   * `declare` for a single selection. A world's offer is enumerated with nothing
-   * bound; a selection whose `multiSelect` or `choices` reads an earlier
-   * selection's value cannot be answered that way, and the panel re-asks with
-   * the args it has. Its rounds are declared with those args, so a round may
-   * name a partition the empty-args offer could not, and the parent supplies it
-   * the way it supplies every other declared read.
+   * `declare` for a single selection. A selection whose `multiSelect` or
+   * `choices` reads an earlier selection's value is re-asked with the args bound
+   * so far, so a round may name a partition the empty-args offer could not. The
+   * parent supplies it like every other declared read.
    */
   declarePick(
     player: string,
@@ -1256,11 +1179,10 @@ export interface WorldRunnerHandle {
   ): Promise<WorldDeclaration>;
 
   /**
-   * THAT PICK, RE-EVALUATED against the args bound so far (#378).
+   * That pick, re-evaluated against the args bound so far.
    *
-   * Everything `declarePick` named is resident by the time this is called. It
-   * is a READ: the same read-only facilities an offer runs under, no clock to
-   * arm and nothing to checkpoint.
+   * Everything `declarePick` named is resident by the time this is called. It is
+   * a read: no clock to arm and nothing to checkpoint.
    */
   resolvePick(
     player: string,
@@ -1271,12 +1193,10 @@ export interface WorldRunnerHandle {
   ): Promise<WorldActionOffer["selections"][number]>;
 
   /**
-   * WHAT QUOTING A DRAFT STILL NEEDS RESIDENT (#248).
+   * What quoting a draft still needs resident.
    *
    * `declarePick` for the whole walk rather than one selection: a quote reads
-   * what execute reads, so the round after the last selection counts too. The
-   * parent supplies what it names, exactly as it supplies every other declared
-   * read.
+   * what execute reads, so the round after the last selection counts too.
    */
   declareQuote(
     player: string,
@@ -1287,11 +1207,11 @@ export interface WorldRunnerHandle {
   ): Promise<WorldDeclaration>;
 
   /**
-   * THAT DRAFT'S PRICE, from the game (#248).
+   * That draft's price, from the game.
    *
    * Everything `declareQuote` named is resident by the time this is called. It is
-   * a READ -- the same read-only facilities an offer runs under -- and it is
-   * advisory: the order that follows is validated against the world it finds.
+   * a read, and advisory: the order that follows is validated against the world
+   * it finds.
    */
   resolveQuote(
     player: string,
@@ -1301,82 +1221,61 @@ export interface WorldRunnerHandle {
   ): Promise<readonly string[] | null>;
 
   /**
-   * A PARTITION ROOT THE STORE HAS NEVER HELD, built on demand (#218).
+   * A partition root the store has never held, built on demand.
    *
-   * The host looks for a declared partition, finds no row, and asks here before
+   * The host asks here when a declared partition has no stored row, before
    * refusing: the bundle answers an element for a name it creates on first use,
-   * and nothing for a name that is simply wrong. Idempotent -- a name already
-   * resident is answered from residency rather than rebuilt -- so the host may
-   * ask on every miss.
-   *
-   * The host owns the write, as it owns every other write.
+   * and nothing for a name that is simply wrong. Idempotent (a resident name is
+   * answered from residency), so the host may ask on every miss. The host owns
+   * the write.
    */
   createPartition(name: string): Promise<WorldCreatedPartition | undefined>;
 
   /**
-   * Admit a player to a world that is already running (#37 item 2).
+   * Admit a player to a world that is already running.
    *
-   * Separate from every other operation because it is the only one that
-   * changes WHO the world is for rather than what it contains. A persistent
-   * world's roster outlives no season boundary in particular: players join one
-   * that is already running, and the engine cannot be rebuilt to admit them
-   * without evicting everything resident in it.
+   * Separate from every other operation because it changes who the world is for
+   * rather than what it contains.
    */
   seat(player: string, seat: number): void;
   /**
-   * Which partitions are resident and how recently each was named (#43).
+   * Which partitions are resident and how recently each was named.
    *
-   * The parent cannot answer this: residency is a property of the live tree in
-   * the child, and the parent deliberately never parses a partition. So it asks
-   * -- and then decides, because only the parent knows what is dirty.
+   * Residency is a property of the live tree in the child, so the parent asks,
+   * then decides what to evict, because only the parent knows what is dirty.
    */
   residency(): readonly { readonly name: string; readonly lastUsed: number }[];
   /**
-   * WHAT THESE PLAYERS' VIEWS ARE ABOUT, before any of them is computed (#95).
+   * What these players' views read, before any of them is computed.
    *
-   * Declare-then-read, which is `declare`/`apply` on the other half of the
-   * protocol and for the same reason: the child cannot reach the parent's
-   * storage, so it says what it needs and is told.
-   *
-   * A PLAYER WHOSE DECLARATION THROWS IS NAMED, NOT RAISED (#310). One asker's
-   * failure may not decide the batch's, and the union the other players need is
-   * unaffected by it.
+   * Declare-then-read, like `declare`/`apply`: the child cannot reach the
+   * parent's storage, so it says what it needs and is told. A player whose
+   * declaration throws is named in `refused`, not raised, so the union the other
+   * players need is unaffected.
    */
   declareViews(
     players: readonly string[],
     supplied: Readonly<Record<string, StoredPartition>>,
   ): Promise<WorldViewNeeds>;
   /**
-   * THESE PLAYERS' VIEWS OF THE WORLD (#44, #114).
+   * These players' views of the world, computed on demand.
    *
-   * Computed on demand and per player, which is the whole read-cost argument:
-   * a view costs what that player can see rather than what the world contains.
-   * It is what replaces the round architecture's per-round fan-out of
-   * pre-computed views.
-   *
-   * A LIST RATHER THAN ONE PLAYER, because the read path's real unit is an
-   * audience: one world-visible change makes every watcher ask at the same
-   * instant, and answering them one call at a time serializes the whole
-   * audience under the parent's world lock (#114). The partitions arrived
-   * during `declareViews`, exactly as a command's arrive during `declare`.
-   *
-   * AND A LIST OF ANSWERS, NOT ONE ANSWER (#310). Each player gets a view or a
-   * refusal of their own; a throw computing one seat's view is that seat's, and
-   * raising it would refuse the whole audience for one unviewable watcher.
+   * A view costs what that player can see rather than what the world contains.
+   * One call answers the whole audience; the partitions arrived during
+   * `declareViews`. Each player gets a view or a refusal of their own, so one
+   * unviewable seat does not refuse the rest.
    */
   viewsFor(players: readonly string[]): Promise<WorldViews>;
   /** Release these partitions. Safe only immediately after a checkpoint. */
   evict(names: readonly string[]): void;
   /**
-   * What this SEAT may do here, enumerated (#85, #91, #169).
+   * What this seat may do here, enumerated.
    *
-   * Applies nothing. It LOADS what each action's round-one declaration names,
-   * which for every catalogue game is a subset of what that seat's view already
-   * names -- so an offer over a seat that has just looked reads no storage.
+   * Applies nothing. It loads what each action's round-one declaration names.
    */
   offersFor(player: string, stamp: WorldOfferStamp): Promise<readonly WorldActionOffer[]>;
   /**
-   * Which partitions an offer for this seat still needs (#169).
+   * Which partitions an offer for this seat still needs.
    *
    * `supplied` is what the last round asked for. Drive it with
    * `walkDeclaration`, exactly as a command's declaration is driven.
@@ -1387,24 +1286,17 @@ export interface WorldRunnerHandle {
     now: number,
   ): Promise<WorldDeclaration>;
   /**
-   * What this dispatch needs, and who is asking for it (#121, ShufflewickPub
-   * #423).
+   * What this dispatch needs, and who is asking for it.
    *
    * `player` is null for a scheduled event. It is here because the bundle's
-   * declaration may name the ACTING SEAT's own partition, and the seat is a
-   * fact only the engine's roster holds.
+   * declaration may name the acting seat's own partition.
    *
-   * `supplied` is WHAT THE LAST ROUND ASKED FOR (#122). The child adopts it
-   * before answering, so a declaration that could only be made by reading the
-   * world is made on the round after the one that loaded it. Empty on the
-   * first round, which is every declaration a world without location state ever
-   * makes.
+   * `supplied` is what the last round asked for. The child adopts it before
+   * answering, so a declaration that needs to read the world is made on the round
+   * after the one that loaded it. Empty on the first round.
    *
-   * `answered` is the other half of the same idea, for the other kinds of
-   * round: every chair and every notice box the parent has answered a point
-   * read for so far, in the order each was asked. The child never remembers
-   * one between calls, because the store the answers come out of is the
-   * parent's.
+   * `answered` is every chair and notice box the parent has answered a point read
+   * for so far, in the order each was asked. The child keeps none between calls.
    */
   declare(
     command: WorldCommand,

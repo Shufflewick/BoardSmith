@@ -19,15 +19,13 @@ export interface WorldBudgets {
    */
   readonly maxPlayers: number;
   /**
-   * HOW MANY SERIALIZED BYTES ONE PARTITION MAY HOLD.
+   * How many serialized bytes one partition may hold.
    *
-   * A partition is written as one storage value on every host that exists, so
-   * this is a real wall rather than a preference -- but where the wall sits is
-   * the host's fact. The default is half of the smallest value a partition
-   * store this library has been run against will take.
+   * A partition is written as one storage value, so this is a real wall, but where it sits is the
+   * host's fact. The default is half of the smallest value a partition store this library has been
+   * run against will take.
    *
-   * Enforced at genesis AND at checkpoint, so a world cannot be born over
-   * budget and discover it on the first write.
+   * Enforced at genesis and at checkpoint, so a world cannot be born over budget.
    */
   readonly partitionMaxBytes: number;
   /** How many UNKEYED events one owner may hold pending. Bounds the one way a
@@ -71,28 +69,12 @@ export interface WorldBudgets {
    */
   readonly catchUpMaxRealIterations: number;
   /**
-   * HOW MANY CANDIDATES ONE SELECTION MAY OFFER A PLAYER.
+   * How many candidates one selection may offer a player.
    *
-   * The third budget, beside the seat ceiling and the partition byte cap, and
-   * it is here now because #169 is what makes it reachable: a world's verbs
-   * become Actions, and an Action's selection is ENUMERATED -- the shell asks
-   * "which of these can this seat choose?" and the engine answers by evaluating
-   * every candidate.
-   *
-   * A TABLE CAN AFFORD THAT AND A WORLD CANNOT. A table's whole tree is
-   * resident, so enumerating a choice costs what the board holds; a world holds
-   * only the partitions its declaration named, and a selection over "every room
-   * in the world" is the O(world) read the entire partitioned model exists to
-   * delete. An unbounded enumeration would reintroduce it through the one door
-   * left open, and it would do so on the READ path, where it is paid by every
-   * watcher rather than by whoever acted.
-   *
-   * So a selection that would offer more than this is refused, and the refusal
-   * is the author's signal to narrow it -- offer the exits of the room the
-   * player is in, not the rooms of the world. It is a budget rather than a
-   * constant for the same reason the other two are: a host that keeps its
-   * worlds small may allow a wider choice, and one running 500-seat worlds may
-   * not, and neither may discover that silently.
+   * A world holds only the partitions its declaration named, so a selection over everything in the
+   * world would be an O(world) read, paid on the read path by every watcher. A selection that would
+   * offer more than this is refused; narrow it, for example to the exits of the room the player is
+   * in rather than the rooms of the world.
    */
   readonly maxCandidatesPerSelection: number;
   /**
@@ -104,57 +86,40 @@ export interface WorldBudgets {
    */
   readonly drainBatch: number;
   /**
-   * HOW MANY PARTITIONS ONE WORLD MAY KEEP RESIDENT (#747).
+   * How many partitions one world may keep resident.
    *
-   * A count, not a byte budget: pricing a live partition in bytes means
-   * serializing it, the O(world) cost residency exists to avoid. A backstop
-   * against unbounded growth, enforced by `planEviction` after each checkpoint.
+   * A count, not a byte budget: pricing a live partition in bytes means serializing it, the
+   * O(world) cost residency exists to avoid. A backstop against unbounded growth, enforced by
+   * `planEviction` after each checkpoint.
    */
   readonly maxResidentPartitions: number;
   /**
-   * HOW MANY DRAIN BATCHES ONE PLAYER'S COMMAND MAY WAIT BEHIND
-   * (ShufflewickPub #380).
+   * How many drain batches one player's command may wait behind.
    *
-   * Only a `world.ordering: 'chronological'` world reaches this. Its commands
-   * are gated behind the events already due at the player's arrival instant,
-   * and the queue is drained in `drainBatch`-sized batches with a yield between
-   * them -- so the host stays responsive and a defective handler that re-arms
-   * itself at zero delay makes a slow world rather than a wedged one.
+   * Only a `world.ordering: 'chronological'` world reaches this. Its commands wait behind the
+   * events already due at the player's arrival instant, drained in `drainBatch`-sized batches with
+   * a yield between them.
    *
-   * WHEN THE CEILING IS REACHED WITH EVENTS STILL DUE, THE COMMAND IS REFUSED
-   * `world-catching-up` and nothing is applied over the remainder
-   * (ShufflewickPub #395). That is what makes the declaration an ORDERING
-   * rather than a bigger budget: applying anyway held the guarantee only while
-   * a world was less than one budget behind, and past that a player overtook
-   * the rest with nothing anywhere saying so. Sending the same order again is
-   * safe and is the intended response -- an order's durable identity (#195)
-   * makes the repeat run exactly once -- and a host re-arms before it answers,
-   * so the catch-up is already continuing while the player reads the refusal.
+   * When the ceiling is reached with events still due, the command is refused with
+   * `world-catching-up` and nothing is applied. Sending the same order again is safe and is the
+   * intended response: an order's durable identity makes the repeat run exactly once, and the host
+   * re-arms before it answers, so the catch-up is already continuing.
    */
   readonly catchUpRounds: number;
   /**
-   * HOW LONG A COMMITTED ORDER'S RECEIPT IS KEPT (#195).
+   * How long a committed order's receipt is kept.
    *
-   * Every player command carries an order id, and a host records a receipt for
-   * every order it commits so a repeat is answered from the receipt instead of
-   * being run a second time. A world runs for months and its ledger cannot, so
-   * receipts are swept once they are this old.
-   *
-   * The default is a fortnight: comfortably longer than any interruption a page
-   * recovers from by itself -- a closed laptop, a holiday, a phone that lost
-   * its network in a tunnel -- and short enough that the ledger stays a
-   * recovery window rather than a second copy of the world's history. Past it a
-   * repeat is refused by name (`order-outcome-unknown`) rather than risking the
-   * second spend.
+   * A host records a receipt for every order it commits, so a repeat is answered from the receipt
+   * instead of run again; receipts older than this are swept. The default is a fortnight, longer
+   * than any interruption a page recovers from by itself. Past it a repeat is refused with
+   * `order-outcome-unknown` rather than risking a second spend.
    */
   readonly receiptRetentionMs: number;
   /**
-   * THE MOST NOTICES ONE SEAT'S BOX MAY HOLD (ShufflewickPub #521).
+   * The most notices one seat's box may hold.
    *
-   * A ceiling on the bundle's own `world.notices.perSeat`, the way
-   * `maxPlayers` is a ceiling on its seat count: the game says how many
-   * notices its seats keep, and this says how many the host is prepared to
-   * store per seat. A bundle declaring more is refused when the world is built.
+   * A ceiling on the bundle's own `world.notices.perSeat`, as `maxPlayers` is on its seat count. A
+   * bundle declaring more is refused when the world is built.
    */
   readonly maxNoticesPerSeat: number;
   /**
@@ -199,8 +164,10 @@ const BASE = {
   maxNoticesPerCommand: 100,
 } as const satisfies Omit<WorldBudgets, "maxSchedulesPerCommand" | "maxPendingEvents">;
 
-/** What a host may say about its budgets. Everything is optional; the two
- *  derived fields are recomputed from whatever is not named. */
+/**
+ * What a host may say about its budgets. Everything is optional; a derived field that is not named
+ * is computed from the other fields.
+ */
 export type WorldBudgetOverrides = Partial<WorldBudgets>;
 
 /**

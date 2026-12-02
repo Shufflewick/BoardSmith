@@ -1,5 +1,5 @@
 {
-  "revision": 611,
+  "revision": 612,
   "surfaceHash": "a59ae1433b68ca2c",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4831,6 +4831,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Comments cut from bot, bot-trainer, sim, persistence, contract, eslint-plugin, vite-config and utils; no behaviour change (#1896)."
+    },
+    {
+      "revision": 612,
+      "date": "2026-12-02",
+      "surfaceHash": "a59ae1433b68ca2c",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "World module public JSDoc trimmed; comments only, no behaviour change (#1897)"
     }
   ]
 }

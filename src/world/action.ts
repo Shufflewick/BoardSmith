@@ -26,20 +26,16 @@ import { worldRefusal } from "./refusals.js";
 import type { WorldNoticeBox, WorldNoticeRequest } from "./notices.js";
 
 /**
- * WHAT A WORLD GIVES AN ACTION THAT A TABLE CANNOT.
- *
- * Everything `WorldCommandContext` used to carry, on one property of the
- * ordinary action context rather than in place of it.
+ * What a world gives an action that a table cannot, on the `world` property of the ordinary action
+ * context.
  */
 export interface WorldFacilities {
   /**
-   * WHEN THIS IS HAPPENING, according to the host.
+   * When this is happening, according to the host.
    *
-   * The stamped ARRIVAL instant for a player's action and a scheduled event's
-   * own `due` for one the clock issued, so a world drained a week late computes
-   * exactly what a punctual one would. It is the ONLY clock an action may
-   * trust: `Date.now()` inside the isolate is the execution instant rather than
-   * the arrival one, and the two diverge exactly when the world is busy.
+   * A player's action gets its stamped arrival instant and a scheduled event its own `due`, so a
+   * world drained late computes exactly what a punctual one would. Use this rather than
+   * `Date.now()`, which is the execution instant and diverges from arrival when the world is busy.
    */
   readonly now: number;
   /**
@@ -51,200 +47,131 @@ export interface WorldFacilities {
    */
   readonly timing: { readonly due: number; readonly missedCount: number } | null;
   /**
-   * Which seats hold an open connection right now.
-   *
-   * The host's stamp, exactly as `now` is: socket state lives outside the
-   * world, so this is handed down rather than read. Per seat, derived at this
-   * instant and never stored.
+   * Which seats hold an open connection right now, as stamped by the host. Derived at this instant
+   * and never stored.
    */
   readonly presence: ReadonlySet<number>;
   /**
-   * HOW LONG THE SEAT THIS DISPATCH BELONGS TO HAS BEEN SILENT (#383).
+   * How long the seat this dispatch belongs to has been silent.
    *
-   * The host's durable per-seat watermark, handed down the way `now` and
-   * `presence` are and for the same reason. Write a deadline against
-   * `world.now - world.activity.inactiveSince`; see `SeatActivity` for what
-   * counts as activity, why the value predates the command carrying it, and
-   * why `inactiveSince` rather than `at` is the field to subtract.
+   * The host's durable per-seat watermark. Write a deadline against `world.now -
+   * world.activity.inactiveSince`; see `SeatActivity` for what counts as activity and why
+   * `inactiveSince` rather than `at` is the field to subtract.
    *
-   * NULL WHEN THERE IS NO SEAT TO BE ABOUT -- the world's own clock events.
-   * A handler that needs one says so by refusing on null rather than by
-   * defaulting, because a default here is somebody's empire.
+   * Null when there is no seat, as on the world's own clock events. A handler that needs one should
+   * refuse on null rather than default.
    */
   readonly activity: SeatActivity | null;
   /** The resident root of a partition this step's declaration named. */
   partition(name: string): GameElement;
   /**
-   * READ-ONLY WORK SHARED ACROSS ONE OFFER PASS (#1584).
+   * Read-only work shared across one offer pass.
    *
-   * Answers `compute(world.partition(name))`. On an offer, pick or quote read, every
-   * action's `condition`, `disabled` and first-pick `choices`/`elements` in one
-   * pass get the answer the first call computed for the same `name` and `key`,
-   * and the next pass computes afresh. Inside a dispatch it computes on every
-   * call, because `execute` changes the live root in place. `name` is refused
-   * unless this step declared it, as `partition()` is. `compute` should read
-   * only the root it is handed: an answer that read another partition would
-   * reach an action that never declared it.
+   * Answers `compute(world.partition(name))`. On an offer, pick or quote read, every action's
+   * `condition`, `disabled` and first-pick `choices`/`elements` in one pass get the answer the
+   * first call computed for the same `name` and `key`, and the next pass computes afresh. Inside a
+   * dispatch it computes on every call, because `execute` changes the live root in place. `name` is
+   * refused unless this step declared it, as `partition()` is. `compute` should read only the root
+   * it is handed: an answer that read another partition would reach an action that never declared
+   * it.
    */
   passMemo<T>(name: string, key: string, compute: (root: GameElement) => T): T;
   /**
-   * SAY WHAT JUST HAPPENED, AND WHERE.
+   * Say what just happened, and where.
    *
-   * A world's narration is its routed events. `scope` is either the reserved
-   * `"world"` -- everybody in this world -- or the NAME OF A PARTITION this
-   * action declared in `needs()`, whose audience is the seats that can see it.
-   * That narrowing is what makes a broadcast cost what the room costs rather
-   * than what the world contains, and it is why a world action emits rather
-   * than calling `game.message()`: the message log lives outside every
-   * partition, so nothing ever checkpoints it and nobody who was not connected
-   * would see it. Any other scope is refused with `undeclared-partition`,
-   * loaded or not (#933).
+   * `scope` is either the reserved `"world"` (everybody in this world) or the name of a partition
+   * this action declared, whose audience is the seats that can see it. Any other scope is refused
+   * with `undeclared-partition`, loaded or not. Use this rather than `game.message()`: the message
+   * log lives outside every partition, so nothing checkpoints it and nobody who was not connected
+   * would see it.
    *
-   * Who can see a scope is the ENGINE's answer and not the game's: an action
-   * says where something happened, and the world is what decides who was there.
+   * Who can see a scope is the engine's answer, not the game's.
    *
-   * Refused outside a real dispatch, for the reason `schedule` is: an offer is
-   * a question, and answering it must not narrate anything.
+   * Refused outside a real dispatch, for the reason `schedule` is.
    *
-   * AND `narration` IS THE SENTENCE, IF THERE IS ONE (#186). `payload` is the
-   * board's and stays uninterpretable by every layer between the rules and the
-   * game's own UI -- so a shell that had to render the log out of it would be
-   * printing JSON, which is the debug console #170 removed. The line is
-   * therefore its own argument: the game writes what it wants SAID, in the
-   * shape `GameHistory` already takes, and the shell says exactly that.
-   *
-   * OMITTED MEANS SILENCE, and it is the common case: an event with no
-   * narration puts no line in the log rather than an invented one.
+   * `narration` is the log line, in the shape `GameHistory` takes; `payload` is read only by the
+   * game's own UI. Omitted means no line in the log, which is the common case.
    */
   emit(scope: string, payload: unknown, narration?: WorldNarrationLine): void;
   /**
-   * LEAVE A LASTING NOTICE FOR ONE SEAT, WITHOUT LOADING ITS PARTITION
-   * (ShufflewickPub #521).
+   * Leave a lasting notice for one seat, without loading its partition.
    *
-   * Appends to the seat's notice box, which the host keeps beside the
-   * partitions: nothing is declared and nothing is loaded, so a clan alert to
-   * forty members costs forty small box writes rather than forty partitions.
-   * The box is emptied by the game, with `takeNotices`, when that seat next
-   * does something the game chooses -- the presence `onArrive` hook is the
-   * usual place.
+   * Appends to the seat's notice box, which the host keeps beside the partitions. The game empties
+   * it with `takeNotices` when that seat next does something the game chooses; the presence
+   * `onArrive` hook is the usual place.
    *
-   * `whenFull` IS REQUIRED. `"dropOldest"` evicts the oldest waiting notice and
-   * counts it in the box's `dropped`; `"refuse"` refuses this whole command by
-   * name (`notice-box-full`), and needs the box declared with `.noticeBox()` so
-   * the engine knows how full it is.
+   * `whenFull` is required. `"dropOldest"` evicts the oldest waiting notice and counts it in the
+   * box's `dropped`; `"refuse"` refuses this whole command with `notice-box-full`, and needs the
+   * box declared with `.noticeBox()` so the engine knows how full it is.
    *
-   * A seat that is connected ALSO receives the line at once, as an event on
-   * the reserved `"notice"` scope addressed to that seat alone.
+   * A connected seat also receives the line at once, as an event on the reserved `"notice"` scope
+   * addressed to that seat alone.
    *
    * Refused outside a real dispatch, for the reason `schedule` is.
    */
   notify(seat: number, notice: WorldNoticeRequest): void;
   /**
-   * WHAT IS WAITING IN A SEAT'S NOTICE BOX, without taking it
-   * (ShufflewickPub #521). Refused for a box no `.noticeBox()` round declared.
-   * Includes what this dispatch has already sent to it.
+   * What is waiting in a seat's notice box, without taking it. Includes what this dispatch has
+   * already sent to it. Refused for a box no `.noticeBox()` round declared.
    */
   notices(seat: number): WorldNoticeBox;
   /**
-   * TAKE EVERYTHING WAITING IN A SEAT'S NOTICE BOX, and empty it
-   * (ShufflewickPub #521).
+   * Take everything waiting in a seat's notice box, and empty it.
    *
-   * How a game moves its notices into its own state. The box empties in the
-   * same write as this command's checkpoint, so a command that is refused takes
-   * nothing. Refused for a box no `.noticeBox()` round declared.
+   * The box empties in the same write as this command's checkpoint, so a command that is refused
+   * takes nothing. Refused for a box no `.noticeBox()` round declared.
    */
   takeNotices(seat: number): WorldNoticeBox;
   /**
-   * ASK THE HOST TO WAKE THIS WORLD LATER.
+   * Ask the host to wake this world later.
    *
-   * A request rather than an insertion: the queue belongs to the host, so the
-   * request rides home on this action's result and the host stamps the owner,
-   * enforces the cap and inserts. It THROWS when the request cannot be taken,
-   * at the offending line, so the whole action unwinds and the world is left
-   * unchanged.
+   * The request rides home on this action's result, and the host stamps the owner, enforces the cap
+   * and inserts it. It throws when the request cannot be taken, so the whole action unwinds and the
+   * world is left unchanged.
    *
-   * REFUSED OUTSIDE A REAL DISPATCH. Enumeration and any simulated dispatch --
-   * a bot's search, which rolls the tree back many times inside one real
-   * command -- reach the same facilities object, and a schedule escapes the
-   * tree and cannot be rolled back with it.
+   * Refused outside a real dispatch, such as on an offer, because a schedule escapes the tree and
+   * cannot be rolled back with it.
    */
   schedule(request: ScheduleArm): void;
   /**
-   * ASK THE HOST TO FORGET A TIMER THIS SEAT ARMED (#177).
+   * Ask the host to forget a timer this seat armed.
    *
-   * The inverse of `schedule`, and a request in exactly the same way: it rides
-   * home on this action's result and the host is the only writer.
+   * The inverse of `schedule`, and a request in the same way. A pending event is addressed by
+   * `(owner, key)` and the owner is stamped from the acting seat, so a seat cannot cancel another's
+   * timer. An unkeyed event cannot be cancelled at all.
    *
-   * KEYED, because a key is the only handle a cancel has -- a pending event is
-   * addressed by `(owner, key)` and the owner is stamped from the acting seat,
-   * so a bundle can no more forget somebody else's timer than charge one to
-   * them. An unkeyed event cannot be cancelled at all, which is one more reason
-   * a keyed schedule is the shape to write.
-   *
-   * IDEMPOTENT. Cancelling a key nothing holds does nothing, because the
-   * pattern this exists for is a deadline a seat can beat: whoever arrives
-   * first clears the obligation and the loser finds it cleared. The loser is
-   * the caller whose timer already fired, and a handler cannot read the queue
-   * to know which it is.
+   * Idempotent: cancelling a key nothing holds does nothing, so for a deadline a seat can beat,
+   * whoever arrives first clears it and the other finds it cleared.
    *
    * Refused outside a real dispatch, for the reason `schedule` is.
    */
   cancel(key: string): void;
-  /**
-   * DECLARE THIS SEASON OVER. Takes no argument so it cannot name any other
-   * ending. Refused outside a real dispatch, for the reason `schedule` is.
-   */
+  /** Declare this season over. Refused outside a real dispatch, for the reason `schedule` is. */
   complete(): void;
   /**
-   * TURN PLATFORM CREDITS INTO THIS GAME'S OWN CURRENCY (ShufflewickPub #382).
+   * Turn platform credits into this game's own currency.
    *
-   * NOT IMPLEMENTED. It refuses, every time, with
-   * `credit-conversion-unavailable`, and it is here anyway.
-   *
-   * ## Why a surface that only refuses is the right thing to ship
-   *
-   * A game that wants to sell its own currency needs a BOUNDARY from the
-   * platform, not a helper. Four promises live on the platform's side of it and
-   * cannot live anywhere else: the game must not run checkout, must not see
-   * payment credentials, must not believe a browser about a debit, and must not
-   * be able to grant a paid reward twice. A game with nothing to call builds
-   * its own -- and a game that builds its own has broken all four.
-   *
-   * So the hole is DECLARED. An author reaching for this finds a named boundary
-   * and a sentence saying the platform is not ready, which is a day's delay; an
-   * author finding nothing writes a payment system into a board game, which is
-   * not recoverable by the time anybody notices.
-   *
-   * ShufflewickPub has no currency at all yet, and the exchange rate, the
-   * bounds, the quantum and the reversal policy are all undecided. None of them
-   * is guessed here: this signature commits to nothing except that credits are
-   * WHOLE NUMBERS and that conversion is ONE-WAY. A game never converts its own
-   * currency back into credits, and there is deliberately no method that could.
+   * Not implemented: it refuses every time with `credit-conversion-unavailable`. It is declared so
+   * a game that wants to sell its own currency calls the platform's boundary rather than building
+   * payments itself. Credits are whole numbers and conversion is one-way: nothing converts game
+   * currency back into credits.
    */
   convertCredits(request: CreditConversion): never;
   /**
-   * WHETHER `convertCredits` CAN ANSWER, read before calling it (#1585).
+   * Whether `convertCredits` can answer; read it before calling.
    *
-   * The same value on the offer path and in a dispatch, so a `condition` on it
-   * hides a credit-only action rather than offering a button that always
-   * refuses. False on every engine revision so far, and read from the engine
-   * the platform runs rather than frozen into the bundle.
+   * The same value on the offer path and in a dispatch, so a `condition` on it hides a credit-only
+   * action rather than offering a button that always refuses. Currently false, and read from the
+   * engine the platform runs rather than frozen into the bundle.
    */
   readonly creditConversionAvailable: boolean;
 }
 
 /**
- * WHAT A GAME WOULD ASK FOR, IF THIS WORKED (ShufflewickPub #382).
+ * What a game asks for when converting credits.
  *
- * One field, because one field is all that can be committed to before the
- * platform decides what a credit is worth. `credits` is a WHOLE NUMBER of
- * platform credits to spend -- integral by contract, so that no game ships
- * arithmetic that assumes fractions and no rounding rule has to be invented
- * later to rescue it.
- *
- * The AMOUNT of game currency is deliberately absent. It is the platform's
- * answer, from a configured rate, and a game that named it would be a game
- * setting its own exchange rate from inside the isolate that benefits.
+ * `credits` is a whole number of platform credits to spend. The amount of game currency is
+ * deliberately absent: the platform sets the rate, not the game.
  */
 export interface CreditConversion {
   /** Whole platform credits to spend. One-way: this buys game currency, and
@@ -262,19 +189,12 @@ export interface WorldActionContext<G extends Game = Game> extends ActionContext
 }
 
 /**
- * The context a SEATLESS action's `execute` receives.
+ * The context a seatless action's `execute` receives.
  *
- * NO `player`, and no synthetic clock seat to stand in for one. A clock action
- * genuinely has nobody acting, and inventing a player would be the kind of
- * fallback that masks the real problem later -- the flat table's `requireSeat`
- * and `ownHolding` helpers exist precisely because the old model let a null
- * seat reach a handler that assumed one. Here the type says it.
- *
- * ITS OCCURRENCE IS ON `world.timing` (#271): the `due` this call is for, and
- * how many occurrences of the recurrence were folded into it. This call is not
- * one of them, so a handler that produces at a rate integrates with
- * `1 + timing.missedCount` -- and its declaration reads the same field, which
- * is what lets it name the partitions all of them will be written into.
+ * There is no `player`, since nobody is acting. The occurrence is on `world.timing`: the `due` this
+ * call is for, and how many occurrences of the recurrence were folded into it. This call is not one
+ * of them, so a handler that produces at a rate integrates with `1 + timing.missedCount`; its
+ * declaration reads the same field.
  */
 export interface WorldClockContext<G extends Game = Game> {
   readonly game: G;
@@ -283,68 +203,47 @@ export interface WorldClockContext<G extends Game = Game> {
 }
 
 /**
- * WHAT THE WORLD'S OWN CLOCK CAN DO THAT A SEAT CANNOT (ShufflewickPub #423).
+ * What the world's own clock can do that a seat cannot.
  *
- * Everything a seated action reaches, plus the one reach that only makes sense
- * without an acting seat: the watermark of a chair this phase NAMED. A seated
- * action's facilities do not carry it, so an author writing a player's verb
- * never finds a door to somebody else's idleness and is never told at runtime
- * that the door is locked.
+ * Everything a seated action reaches, plus the watermark of a chair this phase named. A seated
+ * action's facilities do not carry it.
  */
 export interface WorldClockFacilities extends WorldFacilities {
   /**
-   * THE WATERMARK FOR A CHAIR THIS PHASE DECLARED.
+   * The watermark for a chair this phase declared.
    *
-   * Refused, by name, for a seat no `.about()` round asked about -- exactly as
-   * `partition()` is refused for a room the walk did not name. What a handler
-   * may read is what its declaration named, so a dispatch's cost is knowable
-   * from the source rather than from what the handler decided once it was
-   * already running.
+   * Refused for a seat no `.about()` round asked about, as `partition()` is for an undeclared
+   * partition.
    *
-   * `tenancy` is the field to branch on before anything irreversible: an empty
-   * chair's watermark was deleted with the chair (#399), so on the numbers
-   * alone it looks exactly like an empire that has been quiet since the
-   * upgrade.
+   * Branch on `tenancy` before anything irreversible: an empty chair's watermark was deleted with
+   * the chair, so on the numbers alone it looks like a seat that has been quiet since recording
+   * began.
    */
   activityOf(seat: number): DeclaredSeatActivity;
   /**
-   * FINISH THIS CHAIR'S VACANCY, so the host may hand the seat on
-   * (ShufflewickPub #475).
+   * Finish this chair's vacancy, so the host may hand the seat on.
    *
-   * The last rung of a world-owned teardown, and the ONLY way a chair comes
-   * back without its holder sending anything. Reachable only from the verb this
-   * world declared as `world.vacateByClock`; every other action -- a seat's,
-   * and the clock's other phases -- is refused by name, so the one line that
-   * frees a chair is findable in the bundle rather than anywhere in it.
+   * The last step of a world-owned teardown, and the only way a chair comes back without its holder
+   * sending anything. Only the verb this world declared as `world.vacateByClock` may call it; any
+   * other action is refused.
    *
-   * THE CHAIR MUST BE ONE THIS PHASE DECLARED WITH `.about()` AND THE HOST
-   * ANSWERED, which is `activityOf`'s admission and deliberately the same one:
-   * the host's own point read is what makes the release a fact it vouched for
-   * rather than a number the bundle chose. A bundle never names a PLAYER at
-   * all -- the engine resolves the roster key itself and reports it -- so there
-   * is nothing here to impersonate anybody with.
+   * The chair must be one this phase declared with `.about()` and the host answered, as for
+   * `activityOf`. The engine resolves the holder itself, so a bundle names only a seat.
    *
-   * IDEMPOTENT AGAINST A RETRY. A host whose own answer says the chair is
-   * already `empty` has already released it, and this is then a no-op rather
-   * than a second release -- which is what makes a completion retried after a
-   * cold wake release exactly once.
+   * Idempotent against a retry: if the host already answers the chair as `empty`, this does
+   * nothing.
    *
-   * ONE CHAIR PER DISPATCH. Naming the same chair twice is the same release;
-   * naming a second, different one is refused, because a release is one chair's
-   * own committed step.
+   * One chair per dispatch. Naming the same chair twice is the same release; naming a second,
+   * different one is refused.
    */
   vacate(seat: number): void;
 }
 
 /**
- * HOW MANY OF A THING A WORLD'S CHOICE TAKES (#376).
+ * How many of a thing a world's choice takes.
  *
- * A `multiSelect` ALWAYS resolves to an array, as the engine's own form does
- * (#509): the function returns a count and never `undefined`, so the
- * argument's type is knowable from the call rather than from whatever the
- * function decided at render time. An author who wants exactly one writes
- * `{ min: 1, max: 1 }` and receives an array of one, which is a shape a handler
- * can write once instead of branching on.
+ * A `multiSelect` always resolves to an array, never `undefined`, so the argument's type is known
+ * from the call. For exactly one, write `{ min: 1, max: 1 }` and receive an array of one.
  */
 export type WorldMultiSelect<G extends Game = Game> =
   | number
@@ -352,13 +251,11 @@ export type WorldMultiSelect<G extends Game = Game> =
   | ((context: WorldActionContext<G>) => number | MultiSelectConfig);
 
 /**
- * HOW MANY ENTRIES A WORLD'S ORDERED LIST TAKES (#249).
+ * How many entries a world's ordered list takes.
  *
- * The repeatable sibling of `WorldMultiSelect`, narrowed the same way: it always
- * resolves to bounds, so the argument is always an array and its type is
- * knowable from the call. The bounds count ENTRIES, and the same identity may
- * fill more than one of them -- which is the whole difference from
- * `multiSelect`, where a repeat is refused.
+ * Like `WorldMultiSelect`, it always resolves to bounds, so the argument is always an array. The
+ * bounds count entries, and the same identity may fill more than one of them, unlike `multiSelect`,
+ * where a repeat is refused.
  */
 export type WorldOrderedList<G extends Game = Game> =
   | number
@@ -366,23 +263,28 @@ export type WorldOrderedList<G extends Game = Game> =
   | ((context: WorldActionContext<G>) => number | OrderedListConfig);
 
 /**
- * Everything a world's `chooseFrom` takes apart from `multiSelect` and
- * `orderedList`, which are split out because they are what decide whether the
- * argument is a value or an array and therefore have to live in the overloads.
+ * Everything a world's `chooseFrom` takes apart from `multiSelect` and `orderedList`, which live in
+ * the overloads because they decide whether the argument is a value or an array.
  *
- * `T` is one entry of `choices`, a value or `{ value, label }`; every callback
- * receives `ChoiceValue<T>`, the value the engine delivers (#509), except
- * `validate`, which judges the whole pick and so receives `V`: the array, for a
- * `multiSelect` or `orderedList` (#627). `O` is the declared `optional`.
+ * `T` is one entry of `choices`, a value or `{ value, label }`; every callback receives
+ * `ChoiceValue<T>`, the value the engine delivers, except `validate`, which judges the whole pick
+ * and so receives `V`: the array, for a `multiSelect` or `orderedList`. `O` is the declared
+ * `optional`.
  */
 export interface WorldChoiceOptions<G extends Game, T, P = undefined, O = boolean | string, V = ChoiceValue<T>> {
   prompt?: WorldPrompt<G>;
   needs?: (context: WorldNeedsContext<G>) => readonly string[];
   choices: T[] | ((context: WorldActionContext<G>) => T[]);
   display?: (choice: ChoiceValue<T>) => string;
-  /** The Action Panel category a choice sits under; see the engine's `chooseFrom` (#1439). Not on a `multiSelect` or `orderedList`. */
+  /**
+   * The Action Panel category a choice sits under; see the engine's `chooseFrom`. Not on a
+   * `multiSelect` or `orderedList`.
+   */
   group?: (choice: ChoiceValue<T>) => readonly string[];
-  /** The subject type a choice is a thing of; see the engine's `chooseFrom` (#1640). Not on a `multiSelect` or `orderedList`. */
+  /**
+   * The subject type a choice is a thing of; see the engine's `chooseFrom`. Not on a `multiSelect`
+   * or `orderedList`.
+   */
   subject?: SubjectBinding<ChoiceValue<T>, WorldActionContext<G>>;
   optional?: O;
   validate?: (
@@ -391,22 +293,20 @@ export interface WorldChoiceOptions<G extends Game, T, P = undefined, O = boolea
     context: WorldActionContext<G>,
   ) => boolean | string;
   boardRefs?: (choice: ChoiceValue<T>, context: WorldActionContext<G>) => ChoiceBoardRefs;
-  /** Work every `disabled` call of one evaluation shares; see the engine's `chooseFrom` (#334). */
+  /** Work every `disabled` call of one evaluation shares; see the engine's `chooseFrom`. */
   prepare?: (context: WorldActionContext<G>) => P;
   disabled?: (choice: ChoiceValue<T>, context: WorldActionContext<G>, prepared: P) => string | false;
   /**
-   * The player-facing refusal for a submitted value that is no longer listed:
-   * another seat took the offer, a second tab acted first (#393). `value` is
-   * what was submitted; see the engine's `unavailable`. Without it the player
-   * reads a plain default.
+   * The player-facing refusal for a submitted value that is no longer listed, such as when another
+   * seat took the offer or a second tab acted first. `value` is what was submitted; see the
+   * engine's `unavailable`. Without it the player reads a plain default.
    */
   unavailable?: (value: unknown, context: WorldActionContext<G>) => string;
   /**
-   * The player-facing refusal for a list past this host's
-   * `maxCandidatesPerSelection` when the panel asks for it, such as "Too many
-   * players match that name. Type more of it." (#1542). A submitted command is
-   * still checked against the whole list, so it may name any one valid choice.
-   * Without it the panel reads the host's own sentence.
+   * The player-facing refusal for a list past this host's `maxCandidatesPerSelection` when the
+   * panel asks for it, such as "Too many players match that name. Type more of it." A submitted
+   * command is still checked against the whole list, so it may name any one valid choice. Without
+   * it the panel reads the host's own sentence.
    */
   tooMany?: string;
 }
@@ -424,14 +324,13 @@ export interface WorldElementOptions<G extends Game, T extends GameElement, P = 
   optional?: O;
   display?: (element: T, context: WorldActionContext<G>, all: T[]) => string;
   boardRef?: (element: T, context: WorldActionContext<G>) => ElementRef;
-  /** Work every `disabled` call of one evaluation shares; see the engine's `chooseFrom` (#334). */
+  /** Work every `disabled` call of one evaluation shares; see the engine's `chooseFrom`. */
   prepare?: (context: WorldActionContext<G>) => P;
   disabled?: (element: T, context: WorldActionContext<G>, prepared: P) => string | false;
   /**
-   * The player-facing refusal for a submitted value that is no longer listed:
-   * another seat took the offer, a second tab acted first (#393). `value` is
-   * what was submitted; see the engine's `unavailable`. Without it the player
-   * reads a plain default.
+   * The player-facing refusal for a submitted value that is no longer listed, such as when another
+   * seat took the offer or a second tab acted first. `value` is what was submitted; see the
+   * engine's `unavailable`. Without it the player reads a plain default.
    */
   unavailable?: (value: unknown, context: WorldActionContext<G>) => string;
 }
@@ -443,20 +342,14 @@ export interface WorldNeedsContext<G extends Game = Game> {
   readonly player: PlayerOf<G>;
   readonly args: Record<string, unknown>;
   /**
-   * WHAT AN EARLIER ROUND MADE RESIDENT, BY NAME (#374).
+   * What an earlier round made resident, by name.
    *
-   * The same accessor `execute` and a bundle's `view(seat, world)` already
-   * receive, and for the same reason: a name is the thing a declaration has,
-   * and the engine indexes it. Reaching the same root through `game` instead
-   * means a walk of the resident tree -- every seat's roster, through the
-   * read-only projection -- to rediscover an id the engine is already holding.
-   * At 500 seats that walk was the whole of #374's measured cost.
+   * The same accessor `execute` and a bundle's `view(seat, world)` receive. Reaching the same root
+   * through `game` instead walks the resident tree.
    *
-   * Read-only, exactly as `game` is: a declaration runs before the platform has
-   * decided what this command may change, so a write here could not be
-   * checkpointed. See `readonly.ts`.
-   *
-   * It also carries `now`, the instant this dispatch is happening at (#375).
+   * Read-only, as `game` is: a declaration runs before the platform has decided what this command
+   * may change, so a write here could not be checkpointed. It also carries `now`, the instant this
+   * dispatch is happening at.
    */
   readonly world: WorldDeclarationFacilities;
 }
@@ -468,58 +361,47 @@ export interface WorldClockNeedsContext<G extends Game = Game> {
   readonly seat: null;
   readonly args: Record<string, unknown>;
   /**
-   * As `WorldNeedsContext.world` (#374, #375). A clock's declaration reads the
-   * same resident state a seat's does, and its `now` is the event's own
-   * `due` -- the instant the clock is acting at.
-   *
-   * AND ITS `timing` IS THE WHOLE OCCURRENCE (#271), which this road is the
-   * reason for: a catch-up names one partition per folded occurrence, and what
-   * a handler may WRITE is what its declaration NAMED. A declaration that could
-   * not see the fold had to name a fixed maximum, and every occurrence past it
-   * was work the world silently never did.
+   * As `WorldNeedsContext.world`. A clock's `now` is the event's own `due`, and its `timing` is the
+   * whole occurrence, so a catch-up can name one partition per folded occurrence: a handler may
+   * write only what its declaration named.
    */
   readonly world: WorldDeclarationFacilities;
 }
 
 /**
- * ONE ROUND OF THE WALK, and the step it comes before.
+ * One round of the walk, and the step it comes before.
  *
- * TWO KINDS SINCE ShufflewickPub #423, discriminated by `kind` rather than by
- * which callback happens to be present: a round asks for PARTITIONS or it asks
- * about ONE CHAIR, and the engine runs both in the single order the author
- * wrote them. Interleaving is the point -- an audit reads its cursor out of a
- * partition, names the chair the cursor points at, and then names that seat's
- * own partition, which nothing could have named before the cursor was read.
+ * Discriminated by `kind`: a round names partitions, one chair's activity, or one seat's notice
+ * box, and the engine runs them all in the order the author wrote them. Interleaving is the point:
+ * an audit reads its cursor out of a partition, names the chair the cursor points at, then names
+ * that seat's own partition.
  */
 export type WorldNeedsRound = WorldPartitionsRound | WorldActivityRound | WorldNoticeBoxRound;
 
 /**
- * WHERE A ROUND IS ASKED: before the selection at this index, or before
- * `execute`. An action with no selections has one numbered place, 0, which is
- * what its offer reads; its `execute` place is never walked by an offer (#1798).
+ * Where a round is asked: before the selection at this index, or before `execute`. An action with
+ * no selections has one numbered place, 0, which is what its offer reads; its `execute` place is
+ * never walked by an offer.
  */
 export type WorldRoundPosition = number | "execute";
 
-/** A round that names partitions. The original shape, and the common one. */
+/** A round that names partitions. */
 export interface WorldPartitionsRound {
   readonly kind: "partitions";
   readonly before: WorldRoundPosition;
   readonly declare: WorldNeeds;
-  /** Named by `.reads()`: loaded but never saved, and a write to it refuses
-   *  the command (#1334). A name some writable round also gives stays writable. */
+  /**
+   * Named by `.reads()`: loaded but never saved, and a write to it refuses the command. A name some
+   * writable round also gives stays writable.
+   */
   readonly readOnly: boolean;
 }
 
 /**
- * A round that names ONE CHAIR whose watermark this phase will read
- * (ShufflewickPub #423).
+ * A round that names one chair whose watermark this phase will read.
  *
- * ONLY ON A SEATLESS ACTION, refused at engine construction for any other --
- * the same two-site enforcement `seatless` itself gets, because a rule the
- * builder merely declines to offer is a rule a hand-built definition steps
- * around. A player's command has no road to another seat's watermark, which is
- * what makes this the world's own authority rather than something a client can
- * ask for on somebody else's behalf.
+ * Only on a seatless action; any other is refused at engine construction, so a player's command has
+ * no way to read another seat's watermark.
  */
 export interface WorldActivityRound {
   readonly kind: "activity";
@@ -531,15 +413,11 @@ export interface WorldActivityRound {
 }
 
 /**
- * A round that names ONE SEAT whose notice box this dispatch will read, take,
- * or send a `refuse` notice to (ShufflewickPub #521).
+ * A round that names one seat whose notice box this dispatch will read, take, or send a `refuse`
+ * notice to.
  *
- * On a seated action AND on the clock's: a box holds what a game chose to tell
- * a seat, so reading one is the game's own business on either road -- a seat
- * taking its own notices, a letter checking the recipient has room, the
- * presence hook moving an arriving seat's notices into its state. What keeps it
- * O(one box) is the same thing that keeps `.about()` so: one seat per round,
- * so the total is the action's own source.
+ * Allowed on a seated action and on the clock's. One seat per round, so the number of boxes a
+ * dispatch reads is set by the action's own source.
  */
 export interface WorldNoticeBoxRound {
   readonly kind: "notices";
@@ -571,77 +449,47 @@ export type WorldSeatNeeds = (context: ErasedNeedsContext & { readonly seat: nul
 export type WorldNeeds = (context: EitherRoadNeedsContext) => readonly string[];
 
 /**
- * THE ONE WORLD-OWNED BLOCK ON AN `ActionDefinition`.
- *
- * `ActionDefinition` is the engine's and stays the engine's; this is the single
- * optional slot a world adds to it, typed here in `boardsmith/world` and
- * imported into the engine's types as a type-only reference -- the same
- * reversal `GameDefinition.world` already makes.
+ * The one world-owned block on an `ActionDefinition`: the single optional slot a world adds to it,
+ * typed in `boardsmith/world`.
  */
 export interface WorldActionBlock {
   /**
-   * NOBODY ACTS THIS: it is the world's own clock.
+   * Nobody acts this: it is the world's own clock.
    *
-   * A scheduled event runs an action out of the SAME registry a player's action
-   * comes from -- a world has one way to change rather than two -- so this is
-   * what keeps a completion handler nobody should ever press off the panel.
-   *
-   * EXACTLY TWO SITES READ IT, AND IT MUST STAY TWO: the filter that builds a
-   * seat's offer, and the refusal on the submit path. Filtering alone leaves
-   * the rule enforceable only by the client, which is not a place a rule can
-   * live; refusing alone leaves the dead button on the panel.
+   * A scheduled event runs an action from the same registry a player's actions come from, so this
+   * keeps such a handler off the panel. It is enforced both where a seat's offer is built and on
+   * the submit path.
    */
   readonly seatless?: boolean;
   /**
-   * THE ORDERED WALK, in the order the author wrote it.
+   * The ordered walk, in the order the author wrote it.
    *
-   * A ROUND is one declaration: a function answered read-only, whose names are
-   * made resident before the next thing happens. `before` says which selection
-   * this round must precede, or `"execute"`.
+   * A round is one declaration: a function answered read-only, whose names are made resident before
+   * the next thing happens. `before` says which selection this round must precede, or `"execute"`.
    *
-   * The array is in source order and `before` never decreases, so the walk is
-   * simply: run the rounds in order, and run selection `i` once every round
-   * whose `before` is `i` has been hydrated, then the `"execute"` rounds.
+   * The array is in source order and `before` never decreases, so the walk runs the rounds in
+   * order, runs selection `i` once every round whose `before` is `i` has been hydrated, then the
+   * `"execute"` rounds.
    *
-   * SEVERAL ROUNDS MAY SHARE A `before`, and that is the shape a chain needs.
-   * `.needs(a).needs(b)` on an action with no selections is two rounds: `a` is
-   * answered with nothing resident, `b` is answered with what `a` loaded. That
-   * is a MUD's `look` -- name the wanderer index, read it, name the room the
-   * index points at -- and an earlier design that allowed one declaration per
-   * position could not express it, so `look` had to branch on whether its own
-   * partition happened to be there yet. That branch is the thing #122 exists to
-   * delete, and it comes back the moment a position may only be declared once.
+   * Several rounds may share a `before`, which is the shape a chain needs: `.needs(a).needs(b)` on
+   * an action with no selections is two rounds, `a` answered with nothing resident and `b` with
+   * what `a` loaded.
    */
   readonly needs: readonly WorldNeedsRound[];
   /**
-   * WHAT THE DRAFT IN FRONT OF THE PLAYER WILL COST, ANSWERED BY THE GAME (#248).
+   * What the draft in front of the player will cost, answered by the game.
    *
-   * A world action that charges for a number had no way to say so before the
-   * charge. Its offer is enumerated with nothing bound, so the price of two
-   * weeks is not in it; `validate` runs at submit, which is after the money; and
-   * a receipt is a sentence about a purchase that already happened. So a player
-   * typed a 2 into the standard panel's number field and pressed a button whose
-   * price they had never been told.
+   * One function of the args drafted so far, run on the read path under the same read-only
+   * facilities and projection an offer runs under, and re-run every time the draft moves.
    *
-   * This is that answer: ONE function of the args drafted so far, run on the
-   * READ path -- the same read-only facilities and the same projection an offer
-   * runs under -- and re-run every time the draft moves.
+   * Its args are partial: every selection is `undefined` until the player binds it, and an omitted
+   * optional number reaches both this and `execute` as `undefined`.
    *
-   * ITS ARGS ARE PARTIAL, and that is the contract rather than a caveat. A
-   * quote is asked while the player is still answering, so every selection is
-   * `undefined` until they bind it -- and an OMITTED optional number reaches
-   * both this and `execute` as `undefined`, which is how "skip for one week"
-   * and "zero weeks" stay two different answers all the way down.
-   *
-   * DECLARING IT TAKES THE AUTO-COMMIT AWAY. The panel executes as soon as the
-   * last selection is filled, so a quote computed for a final draft nobody had
-   * seen yet would be a price rendered in the same tick as the purchase. An
-   * action that quotes is therefore confirmed rather than auto-committed --
-   * see `ActionMetadata.quote`, which is how the panel and a custom UI both
-   * learn to ask.
+   * Declaring it takes the auto-commit away: an action that quotes is confirmed rather than
+   * auto-committed. See `ActionMetadata.quote`.
    */
   readonly quote?: WorldQuote;
-  /** Each pick's `tooMany` sentence, by selection name (#1542). */
+  /** Each pick's `tooMany` sentence, by selection name. */
   readonly tooMany?: Readonly<Record<string, string>>;
 }
 
@@ -768,17 +616,13 @@ function forwardCount<G extends Game, C>(
 }
 
 /**
- * ONE WORLD ACTION, UNDER CONSTRUCTION.
+ * One world action, under construction.
  *
- * Every method forwards to the core `Action` builder with the callback's
- * context re-typed, so what an author writes is the engine's own builder with
- * `ctx.world` in scope and one method -- `.needs()` -- added. It deliberately
- * does NOT expose the core builder's `from`/`filter`/`elementClass` element
- * form, `dependsOn` or `filterBy`: each of those makes an
- * enumeration whose size is a function of the RESIDENT tree rather than of the
- * declaration, and the resident tree is a function of what every other player
- * recently touched. `assertWorldAction` refuses them on a definition built by
- * any other route, so the omission here is a signpost and not the enforcement.
+ * Every method forwards to the core `Action` builder with the callback's context re-typed, so an
+ * author writes the engine's own builder with `ctx.world` in scope and `.needs()` added. It does
+ * not expose the core builder's `from`/`filter`/`elementClass` element form, `dependsOn` or
+ * `filterBy`: each makes an enumeration whose size depends on the resident tree rather than the
+ * declaration. `assertWorldAction` refuses them on a definition built any other way.
  */
 /*
  * The methods below are the AUTHORING SURFACE, and its callers are world
@@ -811,18 +655,15 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   }
 
   /**
-   * WHAT THIS STEP NEEDS RESIDENT, evaluated before the step runs.
+   * What this step needs resident, evaluated before the step runs.
    *
-   * Called before any selection it is round one, answered with nothing loaded.
-   * Called after the last selection it is the execute round. With no
-   * selections, a call after `.condition()` is the execute round, which an
-   * offer never walks (#1798), so declare what the condition, `disabled` and
-   * the prompt read before it. A command missing
-   * a required pick is refused before any round runs (#1328), and so is a
-   * re-asked pick missing a required pick before it (#1338), but a quote's walk
-   * runs on the draft, where any pick may be absent. Between them, put
-   * the declaration ON the selection it belongs to (`needs:` in its options),
-   * so the order in the source is the order the engine walks.
+   * Called before any selection it is round one, answered with nothing loaded. Called after the
+   * last selection it is the execute round. With no selections, a call after `.condition()` is the
+   * execute round, which an offer never walks, so declare what the condition, `disabled` and the
+   * prompt read before it. A command missing a required pick is refused before any round runs, and
+   * so is a re-asked pick missing a required pick before it, but a quote's walk runs on the draft,
+   * where any pick may be absent. Between them, put the declaration on the selection it belongs to
+   * (`needs:` in its options), so the order in the source is the order the engine walks.
    */
   needs(declare: (context: WorldNeedsContext<G>) => readonly string[]): this {
     // Called twice it is two rounds, and the second may read what the first loaded.
@@ -831,10 +672,9 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   }
 
   /**
-   * WHAT THIS STEP ONLY LOOKS AT (#1334): a round like `.needs()`, at the same
-   * position, whose partitions are loaded but never saved. A write to one
-   * refuses the command with `read-only-write` and keeps nothing it changed.
-   * A partition another round names with `.needs()` stays writable.
+   * What this step only looks at: a round like `.needs()`, at the same position, whose partitions
+   * are loaded but never saved. A write to one refuses the command with `read-only-write` and keeps
+   * nothing it changed. A partition another round names with `.needs()` stays writable.
    */
   reads(declare: (context: WorldNeedsContext<G>) => readonly string[]): this {
     this.declareAt("reads", this.definition.selections.length, declare as unknown as WorldNeeds, true);
@@ -845,8 +685,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
     if (this.finished) throw worldRefusal("invalid-world-action", finishedActionMessage(this.definition.name, method));
   }
 
-  /** Append one round of the walk. `worldClockAction`'s facade reaches it for
-   *  a seatless action's rounds, which is why it is not private. */
+  /** Append one partitions round of the walk. */
   declareAt(method: string, before: number, declare: WorldNeeds, readOnly: boolean): void {
     this.refuseIfFinished(method);
     (this.definition.world!.needs as WorldNeedsRound[]).push({
@@ -858,12 +697,8 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   }
 
   /**
-   * Append one ACTIVITY round of the walk (ShufflewickPub #423).
-   *
-   * Reached only through `worldClockAction`'s `.about()`. There is deliberately
-   * no seated door to it: this class's own builder does not expose one, and
-   * `assertWorldAction` refuses the round on a seated definition however it
-   * got there.
+   * Append one activity round of the walk. Reached through `worldClockAction`'s `.about()`;
+   * `assertWorldAction` refuses the round on a seated definition.
    */
   askAbout(method: string, before: number, about: WorldSeatNeeds): void {
     this.refuseIfFinished(method);
@@ -875,16 +710,15 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   }
 
   /**
-   * NAME ONE SEAT WHOSE NOTICE BOX THIS ACTION READS (ShufflewickPub #521).
+   * Name one seat whose notice box this action reads.
    *
-   * A round of the same walk `.needs()` appends to, at the same position, and
-   * the host answers it with a point read of that seat's box -- never its
-   * partition. Inside `execute`, `ctx.world.notices(seat)` and
-   * `ctx.world.takeNotices(seat)` then answer for this seat and refuse any
-   * other, and a `whenFull: "refuse"` notice to it can be refused at the line.
+   * A round of the same walk `.needs()` appends to, at the same position, answered by the host with
+   * a point read of that seat's box, never its partition. Inside `execute`,
+   * `ctx.world.notices(seat)` and `ctx.world.takeNotices(seat)` then answer for this seat, and a
+   * `whenFull: "refuse"` notice to it can be refused at the line.
    *
-   * ONE SEAT, or `null` for nobody: the number of boxes a dispatch reads is the
-   * number of `.noticeBox()` calls in its source.
+   * One seat, or `null` for nobody: the number of boxes a dispatch reads is the number of
+   * `.noticeBox()` calls in its source.
    *
    * ```ts
    * worldAction<G>('read')
@@ -901,8 +735,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
     return this;
   }
 
-  /** Append one NOTICE-BOX round of the walk (ShufflewickPub #521).
-   *  `worldClockAction`'s `.noticeBox()` reaches it too. */
+  /** Append one notice-box round of the walk. */
   askNoticeBox(method: string, before: number, box: WorldNoticeSeatNeeds): void {
     this.refuseIfFinished(method);
     (this.definition.world!.needs as WorldNeedsRound[]).push({ kind: "notices", before, box });
@@ -959,12 +792,11 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   }
 
   /**
-   * WHAT THE DRAFT WILL COST, BEFORE THE PLAYER PAYS IT (#248).
+   * What the draft will cost, before the player pays it.
    *
-   * The lines the standard panel shows beside the pick it is asking for, and the
-   * lines a custom UI reads off the same controller state -- recomputed by THIS
-   * function, inside the bundle, every time the draft moves. One per fact worth
-   * a line: the price, and what the player gets for it.
+   * The lines the standard panel shows beside the pick it is asking for, and that a custom UI reads
+   * off the same controller state, recomputed by this function every time the draft moves. One line
+   * per fact: the price, and what the player gets for it.
    *
    * ```ts
    * worldAction<Empire>("boost")
@@ -979,22 +811,12 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
    *   .execute(({ weeks, resource }, ctx) => { ... });  // the same arithmetic
    * ```
    *
-   * THREE THINGS IT IS NOT:
+   * It is not a gate: it decides nothing, `validate` is still the rule, and the price may change
+   * between the quote and the submit. It is not a write: it runs on the read path, so a quote that
+   * assigns to the world is refused. It is not a receipt: `world.emit` covers what happened.
    *
-   *   NOT A GATE. It decides nothing. `validate` is still the rule and the
-   *     transaction still checks the world it finds at submit -- a quote is what
-   *     the player is told, and between being told and pressing the button the
-   *     price of something else may have changed.
-   *   NOT A WRITE. It runs on the read path, under the projection every offer
-   *     callback runs under, so a quote that assigns to the world is refused
-   *     rather than reverted at the next hibernation.
-   *   NOT A RECEIPT. `world.emit` already covers what happened. This covers what
-   *     WOULD happen, which is the one thing a player cannot be told afterwards.
-   *
-   * AND IT CHANGES THE FLOW: an action that quotes is confirmed, never
-   * auto-committed. Filling the last selection puts the quote in front of the
-   * player and waits, because a price shown in the same tick as the charge is
-   * the defect this method exists for.
+   * An action that quotes is confirmed, never auto-committed: filling the last selection shows the
+   * quote and waits.
    */
   quote(fn: (args: Partial<A>, context: WorldActionContext<G>) => readonly string[] | null): this {
     this.refuseIfFinished("quote");
@@ -1011,9 +833,9 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   }
 
   /**
-   * This verb permanently ends something, so the action panel draws it apart
-   * (#268) -- a different plate, an inset ring, a marker glyph and a
-   * screen-reader label. Presentation only; it confirms nothing on its own.
+   * This verb permanently ends something, so the Action Panel draws it apart: a different plate, an
+   * inset ring, a marker glyph and a screen-reader label. Presentation only; it confirms nothing on
+   * its own.
    */
   destructive(): this {
     this.refuseIfFinished("destructive");
@@ -1022,13 +844,8 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   }
 
   /**
-   * Put this action's start button inside a named action panel menu group
-   * (#228), one label per level, outermost first.
-   *
-   * A world offers every verb that is relevant here at once, so this is where
-   * the hierarchy earns its keep: a resident empire with seventeen available
-   * actions is the case the feature was asked for. Navigation only -- opening a
-   * group sends no command and dirties no partition.
+   * Put this action's start button inside a named Action Panel menu group, one label per level,
+   * outermost first. Navigation only: opening a group sends no command and dirties no partition.
    */
   group(...path: string[]): this {
     this.refuseIfFinished("group");
@@ -1036,7 +853,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
     return this;
   }
 
-  /** Place its button within its menu level; lower sorts earlier (#228). */
+  /** Place its button within its menu level; lower sorts earlier. */
   order(order: number): this {
     this.refuseIfFinished("order");
     this.inner.order(order);
@@ -1130,11 +947,8 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   /**
    * One element off the board, from a list this step's declaration named.
    *
-   * The whole point of the element form for a world: a `Holding` IS a
-   * `GameElement`, so the board bridge wires the click straight through with no
-   * `boardRefs` mapping to write, and the wire carries the two to four
-   * candidates the declaration named rather than the five hundred a static
-   * choice list would.
+   * A `Holding` is a `GameElement`, so the board bridge wires the click straight through with no
+   * `boardRefs` mapping to write, and the wire carries only the candidates the declaration named.
    */
   chooseElement<K extends string, T extends GameElement, P = undefined, O extends boolean | string = false>(
     name: K,
@@ -1144,9 +958,9 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
         args: Record<string, unknown>,
         context: WorldActionContext<G>,
       ) => boolean | string;
-      /** The Action Panel category an element sits under; see the engine's `chooseElement` (#1439). */
+      /** The Action Panel category an element sits under; see the engine's `chooseElement`. */
       group?: (element: T, context: WorldActionContext<G>) => readonly string[];
-      /** The subject type an element is a thing of; see the engine's `chooseElement` (#1640). */
+      /** The subject type an element is a thing of; see the engine's `chooseElement`. */
       subject?: SubjectBinding<T, WorldActionContext<G>>;
     },
   ): WorldAction<G, AddArg<A, K, T, O>> {
@@ -1162,16 +976,12 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   }
 
   /**
-   * A GROUP of elements off the board, from a list this step's declaration
-   * named (#376).
+   * A group of elements off the board, from a list this step's declaration named. The plural of
+   * `chooseElement`.
    *
-   * The plural of `chooseElement`. Without it the only way to pick a crew was
-   * to pick one member.
-   *
-   * `elements:` is required for the reason it is on the singular form: a world
-   * holds what its declaration named plus whatever anybody left resident, so a
-   * board SEARCH finds a set whose size is a fact about other players. The
-   * candidates are authored; the count is `multiSelect`.
+   * `elements:` is required, as on the singular form: a board search would find a set whose size
+   * depends on what other players left resident. The candidates are authored; the count is
+   * `multiSelect`.
    */
   chooseElements<K extends string, T extends GameElement, P = undefined, O extends boolean | string = false>(
     name: K,
@@ -1194,15 +1004,12 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   }
 
   /**
-   * Free text, bounded by the engine's own `maxLength`, and by `maxBytes` when
-   * the text is sized against a partition's byte budget (#394). A world's text
-   * lives in a partition for months, and a partition is refused on its bytes.
+   * Free text, bounded by the engine's own `maxLength`, and by `maxBytes` when the text is sized
+   * against a partition's byte budget. A world's text lives in a partition for months, and a
+   * partition is refused on its bytes.
    *
-   * `multiline:` asks for a resizable box rather than a single line (#229) --
-   * presentation only, and forwarded rather than reinterpreted, because a
-   * world's text pick and a table's are the same pick. A world is where the long
-   * fields live (an empire's description outlives any one session), so this is
-   * the facade the option was asked for on.
+   * `multiline:` asks for a resizable box rather than a single line. Presentation only, and
+   * forwarded to the engine's `enterText`.
    */
   enterText<K extends string, O extends boolean | string = false>(
     name: K,
@@ -1214,7 +1021,7 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
       maxBytes?: number;
       multiline?: boolean;
       pattern?: TextPattern;
-      /** The text names a thing of this type that no list may show; see the engine's `enterText` (#1640). */
+      /** The text names a thing of this type that no list may show; see the engine's `enterText`. */
       subject?: SubjectType<string, WorldActionContext<G>>;
       optional?: O;
       validate?: (
@@ -1242,11 +1049,9 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
   /**
    * A number, bounded where the game knows the bound.
    *
-   * `initial:` is the value the field OPENS ON and `display:` says what the
-   * value the player is on MEANS (#258) -- both forwarded to the engine's own
-   * `enterNumber`, which is where they are checked and where the labels are
-   * built. A world offer is enumerated in one frame, so the labels travel with
-   * the pick like every other static fact about it.
+   * `initial:` is the value the field opens on and `display:` says what the value the player is on
+   * means. Both are forwarded to the engine's own `enterNumber`, which checks them and builds the
+   * labels.
    */
   enterNumber<K extends string, O extends boolean | string = false>(
     name: K,
@@ -1322,15 +1127,12 @@ export class WorldAction<G extends Game = Game, A extends Record<string, unknown
 }
 
 /**
- * A SEATLESS world action: the clock's own, and no player may issue it.
+ * A seatless world action: the clock's own, and no player may issue it.
  *
- * Two rules, both refused at engine construction rather than at the moment a
- * scheduled event comes due:
+ * Two rules, both refused at engine construction rather than when a scheduled event comes due:
  *
- *   IT DECLARES NO SELECTIONS. A selection is a question, and there is nobody
- *     to ask. Every clock verb in the catalogue already takes its arguments
- *     from the schedule row and never from a person.
- *   ITS DECLARATION READS `args` AND `seat: null`, and there is no `player`.
+ *   It declares no selections, since there is nobody to ask. Take arguments from the schedule row.
+ *   Its declaration reads `args` and `seat: null`, and there is no `player`.
  */
 export class WorldClockAction<G extends Game = Game> {
   private readonly action: WorldAction<G, NoArgs>;
@@ -1350,33 +1152,24 @@ export class WorldClockAction<G extends Game = Game> {
     return this;
   }
 
-  /** As `WorldAction.reads()`: a round whose partitions are loaded but never saved (#1334). */
+  /** As `WorldAction.reads()`: a round whose partitions are loaded but never saved. */
   reads(declare: (context: WorldClockNeedsContext<G>) => readonly string[]): this {
     this.action.declareAt("reads", 0, declare as unknown as WorldNeeds, true);
     return this;
   }
 
   /**
-   * SAY WHICH CHAIR THIS PHASE IS ABOUT (ShufflewickPub #423).
+   * Say which chair this phase is about.
    *
-   * One round of the same walk `.needs()` appends to, in the same order, and
-   * what it names is answered by the host as a point read: `ctx.world.activityOf(seat)`
-   * inside `execute` then reads the watermark for that chair and refuses for
-   * any other.
+   * One round of the same walk `.needs()` appends to, in the same order, answered by the host as a
+   * point read: `ctx.world.activityOf(seat)` inside `execute` then reads that chair's watermark and
+   * refuses any other.
    *
-   * ONE SEAT, or `null` for a phase with nobody to ask about. It is not a list,
-   * and that is the cost model rather than a simplification: an occupied world's
-   * lifecycle sweeps ONE empire per occurrence, so the number of chairs a
-   * dispatch reads is the number of `.about()` calls in this action's source.
-   * A game that wanted the whole roster would have to write the whole roster
-   * out, one call at a time, where a reviewer can see it.
+   * One seat, or `null` for a phase with nobody to ask about. It is not a list: the number of
+   * chairs a dispatch reads is the number of `.about()` calls in this action's source.
    *
-   * A LATER ROUND MAY NAME A CHAIR AN EARLIER ONE COULD NOT. Put `.needs()`
-   * first and the cursor, the alliance roll, or whatever else decides who this
-   * occurrence is about is resident by the time this runs -- which is the whole
-   * reason this is a round of the walk rather than an argument on the schedule
-   * row: a schedule row is a memory, and the thing being rechecked is whether
-   * the memory is still true.
+   * A later round may name a chair an earlier one could not. Put `.needs()` first and whatever
+   * decides who this occurrence is about is resident by the time this runs.
    */
   about(declare: (context: WorldClockNeedsContext<G>) => number | null): this {
     this.action.askAbout("about", 0, declare as unknown as WorldSeatNeeds);
@@ -1384,11 +1177,10 @@ export class WorldClockAction<G extends Game = Game> {
   }
 
   /**
-   * NAME ONE SEAT WHOSE NOTICE BOX THIS PHASE READS (ShufflewickPub #521).
+   * Name one seat whose notice box this phase reads.
    *
-   * `WorldAction.noticeBox` on the clock's road, and the road it is usually
-   * written on: the presence `onArrive` hook names the arriving seat and moves
-   * what was waiting for it into its own state.
+   * `WorldAction.noticeBox` on the clock's road, where it is usually written: the presence
+   * `onArrive` hook names the arriving seat and moves what was waiting for it into its own state.
    *
    * ```ts
    * worldClockAction<G>('arrive')
@@ -1447,20 +1239,12 @@ export function worldClockAction<G extends Game = Game>(name: string): WorldCloc
 }
 
 /**
- * REFUSE A WORLD ACTION THAT CANNOT BE OFFERED, OR CANNOT BE BOUNDED.
+ * Refuse a world action that cannot be offered, or cannot be bounded.
  *
- * Checked where `checkDeclaredArgs` checked a command table -- at engine
- * construction, before the world is built -- and for the reason stated there: a
- * bundle whose declaration is wrong is wrong for every player who will ever
- * attach, so it is refused once rather than on whichever player first asked
- * what they could do here.
- *
- * Three of the four rules are the O(view) guarantee. `viewsFor` argues at length
- * that a world may never call `createPlayerView`, because that evaluates every
- * registered action's selections against a tree whose size is a function of
- * what every OTHER player recently touched. #169 deliberately reintroduces
- * enumeration; these are the contract that makes it affordable, and that
- * comment is the constraint they have to satisfy rather than an obsolete note.
+ * Checked at engine construction, before the world is built, so a bundle whose declaration is wrong
+ * is refused once rather than on whichever player first asked what they could do. Most of the rules
+ * keep an offer's cost bounded by the declaration rather than by the resident tree, whose size
+ * depends on what every other player recently touched.
  */
 export function assertWorldAction(definition: ActionDefinition): void {
   const block = definition.world;

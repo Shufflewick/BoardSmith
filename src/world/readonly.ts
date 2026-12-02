@@ -355,11 +355,9 @@ function project<T>(value: T, table: Table): T {
 }
 
 /**
- * A DETACHED PLAIN COPY OF DATA A CALLBACK READ (#1347).
+ * A detached plain copy of data a callback read.
  *
- * Serializing through a projection pays a trap per property and mints a proxy
- * per nested object, measured at 12-36x a plain `JSON.stringify`. This walks
- * the real data instead and answers a fresh copy, so nothing it hands back
+ * Walks the real data and answers a fresh copy, so nothing it hands back
  * reaches the world. Only plain data is copied: a class instance, a built-in
  * object, a function and an accessor are refused unrun, since running one
  * against the live object is the write this module exists to prevent.

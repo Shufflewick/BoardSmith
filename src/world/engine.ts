@@ -143,25 +143,16 @@ function idsIn(json: ElementJSON, into: number[] = []): number[] {
 }
 
 /**
- * WHAT A DECLARATION CAN SEE OF THE WORLD SO FAR (#122).
+ * What a declaration can read of the world so far: `world` in a `needs` round's
+ * context, and the second argument to `world.view`.
  *
- * The third argument to `partitions` and the second to `world.view`, and the
- * whole of #122's authoring surface. It answers the resident root of a
- * partition, or `undefined` while that partition is still absent -- which on
- * the FIRST round is every partition, because nothing has been loaded yet.
+ * It answers the resident root of a partition, or `undefined` while that partition
+ * is absent, which on the first round is every partition. So a declaration whose
+ * subject is decided by state names the index while it is absent, and the room it
+ * points at once it is resident; the platform asks again with each round resident.
  *
- * So a declaration in a world whose player location is state is written in two
- * steps: name the index while it is absent, and name the room it points at once
- * it is there. The platform asks again with the first round resident, which is
- * what makes the second step reachable at all.
- *
- * DELIBERATELY NOT the whole game. A declaration that could walk the tree could
- * ask a question no partition answers, and the honest answer to it would be
- * loading the world. What is reachable here is exactly what an earlier round of
- * this same declaration asked for.
- *
- * Reachable without being exported: a bundle's declaration receives one and
- * TypeScript checks it structurally, exactly as a command handler is.
+ * It is not the whole game: what is reachable is exactly what an earlier round of
+ * the same declaration asked for.
  */
 export interface WorldResidency {
   /** The resident root of `name`, or `undefined` while it is still absent. */
@@ -169,63 +160,36 @@ export interface WorldResidency {
 }
 
 /**
- * WHAT A DECLARATION MAY READ: the resident tree, and the clock (#375).
+ * What a declaration may read: the resident tree, and the dispatch's clock.
  *
- * `execute` has had the authoritative instant since #57, and a declaration had
- * none -- so a world whose partitions are TIMED could not name the due ones.
- * Its only correct move was to declare every active one, which is O(world) in
- * the one mode whose argument is that a command costs O(room).
- *
- * NO `presence`, deliberately, though `execute` has that too. What a
- * declaration names decides what is RESIDENT, and residency that depended on
- * who happened to be connected would differ between two watchers of one world
- * and between a command and its own replay. The clock is a fact about the
- * dispatch; presence is a fact about the moment, and only the second is
- * unstable.
+ * It has no `presence`, though `execute` does: what a declaration names decides
+ * what is resident, and that must not depend on who happens to be connected.
  */
 export interface WorldDeclarationFacilities extends WorldResidency {
   /**
-   * THE INSTANT THIS DISPATCH IS HAPPENING AT, stamped by the platform.
+   * The instant this dispatch is happening at, stamped by the platform.
    *
-   * A command's stamped arrival, and a scheduled event's own `due` -- the same
-   * instant `execute` is about to be given, so a declaration and the handler it
-   * precedes cannot disagree about what time it is. On the offer path it is the
-   * instant the offer is being made at.
+   * A command's stamped arrival, or a scheduled event's own `due`: the same instant
+   * `execute` is given. On the offer path, the instant the offer is being made at.
    */
   readonly now: number;
   /**
-   * WHICH OCCURRENCE OF A RECURRENCE THIS IS, or null for a seat's own command
-   * and for an offer (#271).
+   * Which occurrence of a recurrence this is, or null for a seat's own command and
+   * for an offer.
    *
-   * The same field, with the same meaning, that `execute` reads as
-   * `world.timing` -- and it is here because a declaration is where a
-   * catch-up's SIZE has to be known. `missedCount` is how many occurrences got
-   * no call of their own and were folded into this one; this call is not one of
-   * them, so a walk that names a partition per occurrence names
-   * `1 + missedCount` of them. Without it the only declaration available was a
-   * fixed ceiling, and every occurrence past the ceiling was work the world
-   * silently never did.
+   * The same value `execute` reads as `world.timing`. `missedCount` is how many
+   * occurrences were folded into this one without a call of their own, so a walk
+   * that names a partition per occurrence names `1 + missedCount` of them.
    */
   readonly timing: { readonly due: number; readonly missedCount: number } | null;
 }
 
 /**
- * WHICH PARTITIONS ONE SEAT'S VIEW IS ABOUT (#95).
+ * Which partitions one seat's view is about. Required of a world bundle; `() => []`
+ * declares a view that needs nothing loaded.
  *
- * The read path's counterpart to a world action's own `needs` walk, and it is
- * required of a world bundle: a game that never declared one and a game that
- * declared nothing must not look the same from outside. `() => []` is the whole
- * of the second.
- *
- * A VIEW KEEPS THE FIXPOINT an action's declaration gave up (#169). An action
- * is a sequence, so its declaration is an ordered walk whose length is its own
- * selection count; a view has no steps, so "what is this seat looking at?" can
- * only be answered by asking, loading, and asking again until it stops changing
- * its mind. That is why `settleDeclaration` is still here and why it still has
- * a ceiling.
- *
- * Reachable without being exported: a bundle writes one into its `world` block
- * and TypeScript checks it structurally.
+ * It is asked again with what it named resident until its answer stops changing,
+ * up to a ceiling.
  */
 export type WorldViewDeclaration = (
   seat: number,
@@ -249,119 +213,71 @@ export interface BoardSmithWorldEngineOptions {
   /** Where partitions are read from, and told when this engine lets one go. */
   readonly store: WorldPartitionSource;
   /**
-   * THE WORLD'S VERBS, as `worldAction()` built them (#169).
+   * The world's verbs, as `worldAction()` built them.
    *
-   * Registered on the game by this engine, so they land in the SAME `_actions`
-   * registry a table's actions land in and are reached through the same
-   * `game.getAction`. That is what lets one enumeration serve both backends --
-   * and it is the single property that keeps a world bot possible, since MCTS
-   * finds its moves through `getAction` and `enumerateActionMoves` (from
-   * `movesFor` -> `listSeatMoves`) with no world-only path to teach it.
-   *
-   * Taken as a list rather than read off the game, because a game class may
-   * register a table's actions in its own constructor and those are not this
-   * world's verbs. What is named here is what a seat may be offered.
+   * Registered on the game, so they are reached through `game.getAction` exactly as
+   * a table's actions are. Taken as a list rather than read off the game, because a
+   * game class may register a table's actions in its own constructor and those are
+   * not this world's verbs. What is named here is what a seat may be offered.
    */
   readonly actions: readonly ActionDefinition[];
   /**
-   * THE SEATED VERB THAT IS A SEAT'S OWN DEPARTURE (ShufflewickPub #813).
+   * The seated verb that is a seat's own departure: the bundle's `world.vacate`.
    *
-   * The bundle's `world.vacate`, which `readWorldDefinition` requires and
-   * `createWorld` always passes. When a dispatch of it succeeds, the engine
-   * clears the seat and frees the chair in that same dispatch. An engine built
-   * without one has no seated road to a free chair.
+   * When a dispatch of it succeeds, the engine clears the seat and frees the chair
+   * in that same dispatch. An engine built without one has no seated road to a free
+   * chair.
    */
   readonly vacate?: string;
   /**
-   * WHICH VERB MAY FINALIZE A VACANCY FROM THE CLOCK (ShufflewickPub #475), or
-   * nothing for a world that declares no such road.
-   *
-   * The bundle's `world.vacateByClock`, already held to its three rules by
-   * `readWorldDefinition`. It is here because the rule it carries is about a
-   * call made from INSIDE a running dispatch, and the engine is the only thing
-   * standing there: a host can see that a chair came back, and cannot see which
-   * line asked for it.
+   * Which verb may finalize a vacancy from the clock, or nothing for a world that
+   * declares no such road. The bundle's `world.vacateByClock`, already checked by
+   * `readWorldDefinition`.
    */
   readonly vacateByClock?: string;
   /**
-   * HOW MANY NOTICES ONE SEAT'S BOX KEEPS (ShufflewickPub #521), or nothing for
-   * a world that declares no notice box -- where `ctx.world.notify` is refused
-   * by name. The bundle's `world.notices.perSeat`, already held under the
-   * host's `maxNoticesPerSeat` by `createWorld`.
+   * How many notices one seat's box keeps, or nothing for a world that declares no
+   * notice box, where `ctx.world.notify` is refused by name. The bundle's
+   * `world.notices.perSeat`, already held under the host's `maxNoticesPerSeat` by
+   * `createWorld`.
    */
   readonly noticesPerSeat?: number;
-  /**
-   * WHAT ONE SEAT'S VIEW IS ABOUT (#95).
-   *
-   * The bundle's own declaration, taken by SEAT because that is what the world
-   * holds a player as -- a seat is where a player's holdings are. It is
-   * answered before anything is loaded, so it may read the seat and nothing
-   * else; a declaration that had to consult the world would be a declaration
-   * that could not be made in the state it exists to fix.
-   */
+  /** What one seat's view is about: the bundle's own `world.view`, asked by seat. */
   readonly view: WorldViewDeclaration;
   /**
-   * THE CEILINGS THIS HOST RUNS THE WORLD AGAINST.
+   * The ceilings this host runs the world against. Left out, the library's defaults.
    *
-   * `ctx.schedule()` refuses against these INSIDE the handler, where the
-   * command then unwinds and the world is left unchanged -- so a host whose own
-   * queue enforced different numbers would let a command run to completion
-   * believing timers it will not get. Both sides count with the same object,
-   * which is what makes that impossible rather than merely unlikely.
-   *
-   * Left out, a world runs the library's defaults.
+   * `ctx.schedule()` refuses against these inside the handler, so a host whose own
+   * queue counted with different numbers would let a command complete believing in
+   * timers it will not get. Count with the same object on both sides.
    */
   readonly budgets?: WorldBudgets;
   /**
-   * BUILD A PARTITION ROOT THE STORE DOES NOT HAVE YET (#218).
+   * Build a partition root the store does not have yet: the bundle's
+   * `world.createPartition`.
    *
-   * The bundle's `world.createPartition`. A declaration that names a partition
-   * the store has never held is refused -- that is what catches a typo -- and
-   * until this there was no way to say "this one is supposed to be absent until
-   * somebody arrives". Genesis runs once, so every root a world would ever need
-   * had to exist from its first instant: a 500-seat world paid for 500 empires
-   * on the day it opened, and a world whose rooms are discovered could not be
-   * written at all.
-   *
-   * Answer `undefined` for a name this world does not create, and the command
-   * meets the same refusal it does today.
-   *
-   * Left out, no partition is ever created on first use.
+   * Answer `undefined` for a name this world does not create, and the command meets
+   * the usual missing-partition refusal. Left out, no partition is ever created on
+   * first use.
    */
   readonly createPartition?: (game: Game, name: string) => GameElement | undefined;
   /**
-   * THE WORLD'S DURABLE ID ALLOCATION STAMP, as the host last persisted it
-   * (ShufflewickPub #377).
+   * The world's durable id allocation stamp, as the host last persisted it from
+   * `nextElementId()`.
    *
-   * A world's element ids outlive the process that minted them, and only a
-   * fraction of the partitions holding them is ever resident -- so the counter
-   * cannot be rebuilt from residency. The host persists the `nextElementId`
-   * this engine reports and hands it back here on the next wake.
-   *
-   * Left out, this engine may not CREATE a partition on demand: it has no way
-   * to know which ids the store already owns, and minting from the floor is
-   * exactly the collision #377 records.
+   * Left out, this engine may not create a partition on demand: it has no way to know
+   * which ids the store already owns.
    */
   readonly nextElementId?: number;
   /**
-   * A SECOND, EMPTY GAME TO HYDRATE A MIGRATION'S ORIGINAL SOURCES INTO (#275).
+   * A second, empty game to hydrate a migration's original sources into.
    *
-   * `join` hands a transform the ORIGINAL bytes of another root, and those
-   * bytes cannot be adopted into the live tree: the root they belong to may be
-   * resident and being transformed on this very page, and `adoptSubtree`
-   * refuses a repeated element id exactly because two copies of one identity is
-   * corruption. A stored reference inside them would resolve to whichever copy
-   * a walk reached first.
+   * A join's originals cannot be adopted into the live tree, because one element id
+   * may not be in a tree twice. Each is hydrated into this game, read through the
+   * read-only projection, and dropped with it when the call ends. A reference
+   * pointing out of the source subtree stays the `{ __elementId }` it was stored as.
    *
-   * So an original is hydrated into a game of its own -- same class, same
-   * registry, its own id space -- read through the read-only projection, and
-   * thrown away with that game when the call ends. A reference pointing out of
-   * the source subtree stays the `{ __elementId }` it was stored as, which is
-   * what keeps a read-only join from reaching a live element at all.
-   *
-   * Left out, a migration that declares `join` is refused rather than run: only
-   * `createWorld` holds the game class, and a join with nowhere to hydrate is a
-   * platform fault rather than an author's.
+   * Left out, a migration that reads a `join` source is refused.
    */
   readonly sourceGame?: () => Game;
 }
@@ -499,30 +415,12 @@ export class BoardSmithWorldEngine implements WorldEngine {
   }
 
   /**
-   * Record a partition this engine did NOT adopt from the store.
+   * Record a partition this engine built in the live game (at genesis, or when a
+   * partition is created) rather than adopted from the store, and declare its root
+   * to the game.
    *
-   * GENESIS is the only caller, and the case is real rather than theoretical:
-   * the bundle's `genesis` hook CREATES its partitions in the live game, so
-   * they are already in the tree when the world's first command runs. Without
-   * this the engine would try to adopt them from the store and the engine
-   * refuses -- "a partition may only be adopted once" -- which is exactly the
-   * failure the end-to-end test found.
-   *
-   * Deliberately NOT part of `ensureResident`: adoption and creation are
-   * different events, and a single path that silently accepted either would
-   * make "was this partition loaded, or invented?" unanswerable at the moment
-   * a checkpoint needs to know where its parent is.
-   *
-   * IT DECLARES THE PARTITION ROOT TO THE GAME (#294). `adoptSubtree` does that
-   * for a partition read out of the store; a partition the genesis hook BUILT
-   * reaches the tree by `game.create`, which the game has no reason to think is
-   * special. The touch set reads the declared roots, so on a world's
-   * first instance -- the one that ran genesis, and every hour it lives before
-   * anything evicts it -- the engine's half of the dirty set was structurally
-   * EMPTY: a token moved out of a declared room into an undeclared one reported
-   * only the source dirty, the source checkpointed without the token, the
-   * destination never checkpointed at all, and the token was gone at the next
-   * wake with nothing raised anywhere.
+   * Adoption and creation are deliberately separate paths, so a checkpoint can tell
+   * a loaded partition from an invented one.
    */
   registerResident(name: string, root: GameElement): void {
     const taken = this.residentNames.get(root.id);
@@ -566,16 +464,8 @@ export class BoardSmithWorldEngine implements WorldEngine {
   }
 
   /**
-   * TRANSFORM ONE RESIDENT PARTITION IN PLACE (#200).
-   *
-   * The migration hook's one reach into a world: the partition's own element,
-   * live and mutable, exactly as a command handler sees it. Nothing else is
-   * offered -- no clock, no schedule, no seat -- because a migration is not a
-   * command and must not be able to act like one.
-   *
-   * The partition must already be resident; the caller hydrates. Serializing
-   * it afterwards is the caller's too, so one write can carry every partition
-   * the migration touched.
+   * See `WorldEngine.migratePartition`. The partition must already be resident, and
+   * the caller serializes it afterwards.
    */
   migratePartition(name: string, transform: (element: GameElement) => void): void {
     this.answeringAllocations("partition", () => transform(this.rootOf(name)));
@@ -591,42 +481,15 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return answer;
   }
 
-  /**
-   * READ ONE RESIDENT PARTITION AND WRITE NOTHING (ShufflewickPub #449).
-   *
-   * The survey's one reach into a world. `migratePartition` hands over the LIVE
-   * element because transforming is its whole job; a fold has the opposite job,
-   * and handing it the same live element would make "the element is read-only"
-   * a sentence in a docblock rather than a fact about the object -- which is
-   * the #152 failure class exactly: the wrong way as easy as the right way, and
-   * silently reverted, since a survey's writes are never serialized.
-   *
-   * So the fold is handed `readonly.ts`'s projection, the same one a
-   * declaration reads through, and a write is the refusal it already raises.
-   */
+  /** See `WorldEngine.surveyPartition`. */
   surveyPartition<TDigest>(name: string, fold: (element: GameElement) => TDigest): TDigest {
     return fold(readOnlyScope()(this.rootOf(name)));
   }
 
   /**
-   * THE ORIGINAL BYTES OF OTHER ROOTS, READABLE FOR EXACTLY ONE CALL (#275).
-   *
-   * A join reads a root's stored records while transforming a DIFFERENT root,
-   * and the two cannot share a tree: the source's identity may already be
-   * resident -- it may be on this very page -- and `adoptSubtree` refuses a
-   * repeated element id because two copies of one identity is corruption, not a
-   * convenience. So the originals are hydrated into a game of their own, which
-   * exists for the duration of this call and is dropped with it.
-   *
-   * SCOPED RATHER THAN OPENED AND CLOSED, because "a hook kept the accessor" is
-   * the failure that would follow: the reader is only reachable inside `run`,
-   * and the second game -- with every original in it -- is unreachable the
-   * moment `run` returns, whether it returned or threw.
-   *
-   * Hydrated ON DEMAND: a root that declares a source and never reads it costs
-   * the transfer the host already paid for and no parse. Each source is adopted
-   * at most once per call, so two roots joining against the same original read
-   * the same element rather than two copies of it.
+   * See `WorldEngine.migrateSources`. Each source is hydrated when first read and at
+   * most once per call, so two roots joining against one original read the same
+   * element.
    */
   migrateSources<T>(
     supplied: Readonly<Record<string, StoredPartition>>,
@@ -666,63 +529,29 @@ export class BoardSmithWorldEngine implements WorldEngine {
   }
 
   /**
-   * THE WHOLE MIGRATION'S LAST PHASE, with every root in front of it (#379).
-   *
-   * `migratePartition` sees one root and `createMigratedPartitions` may only
-   * ANSWER roots, so an upgrade whose shape is "this existing root's new value
-   * comes from that existing root" had nowhere to live -- writing it in the
-   * per-root hook was a bet on whatever order the host listed its keys in.
-   *
-   * By the time this runs every root is resident and none is serialized, so
-   * `partition` answers the live element for any of them, transformed and newly
-   * created alike, and the caller serializes afterwards. A name this engine does
-   * not hold is the `partition-not-resident` refusal `rootOf` already raises,
-   * which is the right sentence: during a migration, every root IS resident.
+   * See `WorldEngine.migrateFinalize`. A name this engine does not hold is refused as
+   * `partition-not-resident`.
    */
   migrateFinalize(run: (game: Game, partition: (name: string) => GameElement) => void): void {
     this.answeringAllocations("finalize", () => run(this.game, (name) => this.rootOf(name)));
   }
 
-  /**
-   * THE MIGRATION'S BYTES ARE NOW THE HOST'S (ShufflewickPub #407).
-   *
-   * Every other write path re-baselines as it reports: a command's changes
-   * leave through `takeTouchedPartitions`, which reports and re-baselines in
-   * one pass. A migration runs outside any dispatch and nothing takes its
-   * marks, so the roots it transformed stayed "changed since storage" forever
-   * -- and `evictSubtree` keeps the mark of a change it believes was never
-   * checkpointed. The next command then found a touched root id this engine no
-   * longer holds a name for and refused, permanently.
-   *
-   * The caller says it once, over exactly the names it has just serialized into
-   * the answer the host writes. `rootOf` is what makes a name it cannot answer
-   * for a refusal rather than a silent skip: re-baselining a root whose bytes
-   * are not in that write would lose the change instead.
-   */
+  /** See `WorldEngine.migrateBaseline`. A name this engine does not hold is refused. */
   migrateBaseline(names: readonly string[]): void {
     this.game.rebaselinePartitions(names.map((name) => this.rootOf(name).id));
   }
 
-  /**
-   * THE COUNTER VALUE THIS WORLD MINTS FROM NEXT, for the host to persist
-   * (#377). Never an id: an id is this value run through the world's keyed
-   * cipher (#482).
-   *
-   * Read after genesis and after every created partition, and written in the
-   * SAME transaction as the bytes it was minted for -- so a world that stored a
-   * new root and lost its stamp is not a state that can exist.
-   */
+  /** See `WorldEngine.nextElementId`. */
   nextElementId(): number {
     return this.game.worldIdAllocation();
   }
 
   /**
-   * TAKE UP THE HOST'S PERSISTED ALLOCATION STAMP (#377).
+   * Take up an allocation stamp: the counter value this engine mints from next.
    *
-   * Called at construction with what the host wrote down, and by genesis with
-   * the counter genesis itself left behind. Either way what it establishes is
-   * the same thing: this engine's counter speaks for every partition the world
-   * has, not only for the ones in front of it.
+   * Called at construction with what the host persisted, and by genesis with the
+   * counter genesis left behind. Until it is called, this engine may not create a
+   * partition on demand.
    */
   adoptAllocation(nextElementId: number): void {
     this.game.adoptWorldIdAllocation(nextElementId);
@@ -730,24 +559,8 @@ export class BoardSmithWorldEngine implements WorldEngine {
   }
 
   /**
-   * BUILD A PARTITION ROOT THE STORE HAS NEVER HELD (#218).
-   *
-   * Genesis runs once. Every root a world would ever need therefore had to
-   * exist from its first instant, which is why a 500-seat world paid for 500
-   * empires on the day it opened and a world whose rooms are discovered could
-   * not be written at all. This is the other door: a host that looks for a
-   * declared partition and finds no row asks here, and the bundle answers
-   * either an element -- which becomes that partition -- or nothing, in which
-   * case the name is the typo the refusal has always said it was.
-   *
-   * IDEMPOTENT BY CONSTRUCTION. It is reached only when the store holds no row
-   * for the name, and a name already resident is answered from residency
-   * without building anything, so a second reach finds the first one's work
-   * rather than replacing it.
-   *
-   * The host owns the WRITE, as it owns every other write: this answers the
-   * bytes and the parent, and a partition that was built and not yet stored is
-   * simply a partition the next checkpoint writes.
+   * See `WorldEngine.createPartition`. Refused as `allocation-undeclared` when no
+   * allocation stamp was adopted.
    */
   createPartition(name: string): StoredPartition | undefined {
     if (!this.allocationDeclared) {
@@ -793,19 +606,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     };
   }
 
-  /**
-   * DURABLE PARTITION ROOTS AN UPGRADE ADDS (#218).
-   *
-   * The migration hook's other reach, beside `migratePartition`: that one
-   * transforms a root that exists and has nowhere to answer more, so a world
-   * that outgrew its genesis had no expressible upgrade at all.
-   *
-   * `existing` is every name the world already holds -- the host's knowledge,
-   * because only the host has read the store's whole key set -- and it is both
-   * what the hook filters against and what a duplicate is refused by. Nothing
-   * is written here: the caller collects these and lands them in the SAME write
-   * as the transformed partitions, so a migration is still all or nothing.
-   */
+  /** See `WorldEngine.createMigratedPartitions`. */
   createMigratedPartitions(
     build: (game: Game) => Record<string, GameElement>,
     existing: readonly string[],
@@ -813,21 +614,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return this.answeringAllocations("create", () => this.registerBuilt(build, existing));
   }
 
-  /**
-   * ONE SOURCE ROOT, SPLIT INTO ITSELF PLUS THE ROOTS IT ANSWERS (#246).
-   *
-   * `migratePartition` hands over the live element and can answer nothing;
-   * `createMigratedPartitions` answers roots and is handed no element. A world
-   * whose upgrade is "this root becomes a header and the pages its payload moves
-   * into" needs both at once, on the page where that root's bytes are resident,
-   * and this is the one call that is both: the live element goes in, the new
-   * roots come out, and they are registered through the same `assertCreatedRoots`
-   * door every created root goes through -- so a name the world already holds is
-   * the same refusal it has always been.
-   *
-   * Nothing is written here, as nothing is written by either half: the caller
-   * serializes afterwards and lands the page and its derived roots in one write.
-   */
+  /** See `WorldEngine.migrateDerive`. */
   migrateDerive(
     name: string,
     split: (element: GameElement) => Record<string, GameElement>,
@@ -888,47 +675,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return definition.world?.seatless !== true && definition.name !== this.vacate;
   }
 
-  /**
-   * WHAT THIS SEAT CAN DO HERE, ENUMERATED (#169).
-   *
-   * The flat command table's `commandOffers()` answered from the bundle's own
-   * static declaration and loaded nothing: it could say `tend` exists and that
-   * it wants a holding, and the only holdings it could name were all five
-   * hundred, because the bundle can state what it holds and not what is legal
-   * this instant. That is the JSON box wearing a form's clothes.
-   *
-   * This answers the seat's ACTIONS, in the table's own `ActionMetadata` shape,
-   * with its first selection's candidates already resolved -- so `tend` offers the
-   * two to four neighbouring holdings that exist right now, as element IDs the
-   * board bridge wires straight to a click.
-   *
-   * ## Why this does not resurrect what `viewsFor` refuses to do
-   *
-   * `viewsFor` argues at length that a world may never call `createPlayerView`,
-   * because that reaches `getAvailableActions` and evaluates every registered
-   * action's selections against a tree the world deliberately does not hold.
-   * That argument is the CONSTRAINT this method satisfies, not an obsolete
-   * note. What makes the difference is that a world action declares what each
-   * of its steps needs, and three rules hold the declaration to it:
-   *
-   *   the unbounded `from`/`filter` element form is refused at construction;
-   *   every candidate must lie inside a partition this step declared, checked
-   *     with the SAME `assertDeclared` the dispatch path uses; and
-   *   a selection may not offer more than `maxCandidatesPerSelection`.
-   *
-   * So an action that reaches an undeclared partition is refused BY NAME at the
-   * enumeration boundary, which is the difference between a bug that looks like
-   * a wake bug and a message that names the action.
-   *
-   * ## What it costs
-   *
-   * `O(actions) x (condition + the first selection's candidates)`. There is no
-   * term that scales with the world: it scales with what the declaration named,
-   * and the declaration is authored, finite and readable. The hydration is the
-   * union of the actions' round-one declarations, which for every game in the
-   * catalogue is a subset of what `world.view` already names -- so in practice
-   * an offer over a seat's own view loads nothing at all.
-   */
+  /** See `WorldEngine.offersFor`. */
   async offersFor(player: string, stamp: WorldOfferStamp): Promise<readonly WorldActionOffer[]> {
     const seat = this.seatFor(player);
     const project = readOnlyScope();
@@ -945,24 +692,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return offers.sort((left, right) => left.name.localeCompare(right.name));
   }
 
-  /**
-   * WHAT AN OFFER FOR THIS SEAT STILL NEEDS RESIDENT, one round at a time.
-   *
-   * The read path's `commandPartitions`, and it exists for the same reason: a
-   * host reads storage and the engine does not, so the engine names and the
-   * host supplies. It walks every action the seat could be offered -- the rounds
-   * before its first selection, which is all an offer reads (#1355) -- and
-   * answers the first unmet round of each, unioned, because the actions are
-   * independent of one another and batching them keeps an offer to one storage
-   * round trip per LEVEL rather than one per action.
-   *
-   * Conditions run only in the stamped offer context. Declaration has no clock
-   * or presence snapshot, so it cannot decide availability. It declares the
-   * bounded read rounds; offerOf evaluates conditions after those reads arrive.
-   *
-   * The EXECUTE round is deliberately not walked: it names what `execute`
-   * writes, and an offer executes nothing.
-   */
+  /** See `WorldEngine.offerPartitions`. */
   offerPartitions(player: string, now: number): readonly string[] {
     const seat = this.seatFor(player);
     // One scope for the pass (#1516), so every action sees one projection of a root and can memoize on it.
@@ -1054,25 +784,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     );
   }
 
-  /**
-   * ONE PICK, RE-ASKED WITH THE ARGUMENTS BOUND SO FAR (ShufflewickPub #378).
-   *
-   * A world's offer is enumerated in ONE frame with `args: {}`, and that is the
-   * whole cost model rather than an oversight. It resolves only the first
-   * selection: any later one -- its round, its candidates, its `multiSelect`
-   * bounds -- may read an argument an earlier selection binds, so the offer
-   * carries its shape only (#1345, #1350, #1355).
-   *
-   * So the panel asks for it, the same way a table's does: `fetchPickChoices`
-   * hands over the args bound so far, none when only skipped optional picks
-   * precede it, and gets this selection back. It is a READ --
-   * the same read-only facilities an offer runs under -- and it is paid only
-   * while somebody is actually mid-action.
-   *
-   * It is NOT `dependsOn`, which stays refused for world actions: that makes one
-   * selection's candidates a function of another's inside the enumeration, which
-   * is the recursion the single-frame offer exists to avoid.
-   */
+  /** See `WorldEngine.resolvePick`. */
   async resolvePick(
     player: string,
     action: string,
@@ -1121,25 +833,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     }
   }
 
-  /**
-   * WHAT THE DRAFT IN FRONT OF A PLAYER WOULD COST (#248).
-   *
-   * The pick pair above re-asks a QUESTION; this answers the one thing a
-   * question cannot carry -- what the answers add up to. It runs the action's own
-   * `.quote()` over the args the player has drafted so far, which includes a
-   * number they have typed into the panel's field and not yet submitted.
-   *
-   * EVERY ROUND, INCLUDING THE EXECUTE ROUND. A price is read from the same
-   * state the purchase writes to -- the payer's own balance, the expiry it is
-   * extending -- and that partition is often named by the round AFTER the last
-   * selection, because nothing before execute had a reason to read it. So the
-   * whole walk is hydrated here, with the draft bound.
-   *
-   * AND IT IS A READ, on exactly the terms an offer is: the projection refuses a
-   * write, `readingOnly` refuses a reach-mark, and nothing is checkpointed. A
-   * player drafting a purchase has not bought anything, so nothing about the
-   * world may move while they type.
-   */
+  /** See `WorldEngine.resolveQuote`. */
   async resolveQuote(
     player: string,
     action: string,
@@ -1207,14 +901,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     );
   }
 
-  /**
-   * WHAT ANSWERING THAT QUOTE STILL NEEDS RESIDENT (#248).
-   *
-   * `pickPartitions` for the whole walk rather than one selection, because a
-   * quote reads what execute reads. Answers the FIRST unmet round, for the
-   * reason every other declare verb does: a later round may read what an earlier
-   * one loaded and has nothing to say until the host has supplied it.
-   */
+  /** See `WorldEngine.quotePartitions`. */
   quotePartitions(
     player: string,
     action: string,
@@ -1240,14 +927,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return quote;
   }
 
-  /**
-   * WHAT RE-ASKING THAT PICK STILL NEEDS RESIDENT (#378).
-   *
-   * `offerPartitions` for one selection, and it exists for the same reason: the
-   * child cannot reach the parent's storage, so it names and is told. Answers
-   * the FIRST unmet round, because a later round may read what an earlier one
-   * loaded and has nothing to say until the host has supplied it.
-   */
+  /** See `WorldEngine.pickPartitions`. */
   pickPartitions(
     player: string,
     action: string,
@@ -1389,31 +1069,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return "(no partition)";
   }
 
-  /**
-   * WHAT THIS ACTION STILL NEEDS RESIDENT, one round at a time (#169).
-   *
-   * The write path's counterpart to `viewPartitions(player)`, and it is on the
-   * engine for the same reason that one is: the ROSTER is the engine's, so the
-   * seat an action acts from can only be resolved here.
-   *
-   * IT ANSWERS THE NEXT UNMET ROUND, not the whole declaration. An action's
-   * declaration is an ORDERED WALK -- round one, then each selection's own
-   * round, then the execute round -- and a later round is allowed to read what
-   * an earlier one loaded, so it cannot be answered until that one is resident.
-   * The host supplies what this names and asks again; the loop ends when this
-   * answers nothing, and it terminates because the walk has one round per step
-   * and every round it returns becomes resident before it is asked again. That
-   * is what replaces the fixpoint's ceiling and its `declaration-unsettled`
-   * refusal for the write path: there is no number to tune, because the length
-   * is the action's own source.
-   *
-   * IT LOADS NOTHING. Everything named here is answered while the partitions
-   * are still absent -- that is the whole of declare-then-apply.
-   *
-   * `player` is null for a scheduled event, which reaches a seatless action's
-   * declaration as a null seat and no player at all -- and whose `when` is the
-   * occurrence that came due rather than an arrival (#271).
-   */
+  /** See `WorldEngine.commandNeeds`. */
   commandNeeds(
     player: string | null,
     command: WorldCommand,
@@ -1691,80 +1347,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return declaredOnce(this.game.readingOnly(() => this.view(seat, this.residentWorld(readOnlyScope()))));
   }
 
-  /**
-   * A WHOLE AUDIENCE, OVER ONE SERIALIZATION (ShufflewickPub #408).
-   *
-   * A world-scoped change is described to everybody who can see it, and asking
-   * seat by seat made that one FULL serialization of the resident tree per
-   * watcher. Only the redaction on top of it is ever about the seat:
-   * `toJSONForPlayer` writes the tree in full fidelity first, with no viewer
-   * anywhere in it, and filters that. Measured on a 500-seat plaza of 200
-   * public stalls (37 KB a view), the fan-out cost 213 ms, 181 ms of it in
-   * `toJSONForPlayer` and 148 ms of THAT in the repeated shared pass.
-   *
-   * `Game#toJSONForPlayers` runs the shared pass once, so a batch spends it
-   * once. WHAT IT DOES NOT SHARE is anything a seat decides: the declaration,
-   * the residency that declaration pulls in, the redaction, the partition prune
-   * and the roster prune are all still per seat. So this is a saving for every
-   * world rather than only for one with no secrets, and it changes no view.
-   *
-   * THE DECLARATIONS ALL SETTLE FIRST. One serialization can only answer the
-   * audience if the tree it writes already holds everything the audience named,
-   * so every seat's `view` runs and every partition it names is adopted before
-   * the pass -- which is also the last await before the last redaction, and
-   * therefore the whole of the claim that nothing moved in between.
-   *
-   * AND ONE BODY FOR EVERY SEAT THAT SEES THE SAME WORLD. Sharing the pass
-   * still left each seat holding its own BODY, so a 500-seat announcement in a
-   * public room remained 500 encodings and 18.5 MB across the host's own
-   * boundary. Two things stopped the bodies being equal and neither was about
-   * the world: the seat number in the envelope, and the viewer's own player
-   * element the roster prune kept. Both are gone -- a view is what the WORLD
-   * looks like through a declaration, and who is looking is a fact about the
-   * attachment, answered on the frame that seats you.
-   *
-   * So this answers DISTINCT BODIES plus, per seat, which one is theirs. Two
-   * seats share a body when the tree gives them the same projection signature
-   * (`Game#projectionSignaturesFor`) and their declarations named the same
-   * partitions -- the second half because a view is pruned to what its own
-   * declaration named (#183), so the prune makes the body a function of the
-   * declaration.
-   *
-   * THE AUDIENCE IS PART OF THE QUESTION (ShufflewickPub #411), which is why
-   * the seats being asked are handed to the engine rather than the world's
-   * whole roster. A room scoped with `addVisibleTo`/`addZoneVisibleTo` to
-   * everybody standing in it projects alike for all of them and differently for
-   * anybody outside. Measured on a plaza of 200 stalls at 500 seats: a plainly
-   * public plaza is ONE body, and the same plaza scoped to every seat was 500
-   * bodies and is now ONE -- 324 ms of encode-and-parse and 70 MB across the
-   * host's boundary, down to one body of 136 KB.
-   *
-   * AND AN AUDIENCE THAT DOES NOT AGREE IS THE GROUPS IT REALLY HAS (#413).
-   * #411 answered one boolean for a whole audience, so a room granted to only
-   * PART of one fell all the way back to a body per seat: the same plaza
-   * granted to half of its 500 seats is TWO answers, and was 500 encodings and
-   * 53 MB of them. A signature per seat groups them into the two. A world with
-   * genuine per-seat secrets still pays exactly what it paid before, and so
-   * does one whose rooms are owner-only, which is decided against a reader's
-   * ownership rather than by anything in the visibility state.
-   *
-   * AND A COUNT-ONLY PILE NO LONGER SPLITS A GROUP (#1207). Each seat knows a
-   * card it cannot see by a placeholder id of its own (#715), so a seat shown
-   * one was a body of its own: 500 watchers of a plaza with a face-down deck
-   * were 500 bodies and 6.9 MB. A group's body now has each placeholder's id
-   * taken out (`sharePlaceholders`), and each seat is answered its own ids for
-   * them beside it, in `placeholders`; `seatView` puts them back. That plaza
-   * is one body of 13 KB and 500 lists of 52 ids, 0.45 MB in all, and no body
-   * holds any seat's id.
-   *
-   * ONE SEAT'S PROJECTION IS STILL ONE SEAT'S FATE (#310). A view can throw for
-   * one player while every other view in the batch is perfectly computable, the
-   * observed case being a declaration reaching a deliberately absent partition
-   * after a wake. That seat is returned as `refused` carrying what it threw,
-   * and the rest of the audience is answered. The THROWN VALUE travels rather
-   * than a refusal, because turning a throw into a platform refusal is the
-   * runner's job and doing it here would do it twice.
-   */
+  /** See `WorldEngine.viewsFor`. */
   async viewsFor(players: readonly string[]): Promise<WorldAudienceViews> {
     const seats: WorldAudienceSeat[] = [];
     const asking: WorldSeatProjection[] = [];
@@ -2503,24 +2086,7 @@ export class BoardSmithWorldEngine implements WorldEngine {
     return root;
   }
 
-  /**
-   * SEAT A PLAYER IN A WORLD THAT IS ALREADY RUNNING (#37 item 2).
-   *
-   * The one thing a persistent world needs that a table does not. A table's
-   * roster is settled before the first move; a world's roster changes for as
-   * long as the world lasts, and a player who joins in week three attaches to
-   * an engine that has been resident since week one. Rebuilding the engine to
-   * admit them would evict every partition in it, which is the exact cost this
-   * whole mode exists to avoid.
-   *
-   * IDEMPOTENT for the same seat, and a REFUSAL for a different one. Re-seating
-   * is what a reconnect looks like from here and must be free; moving a seated
-   * player to another seat is not a reconnect, and silently accepting it would
-   * hand one person another person's holdings. A player who has genuinely left
-   * departs through `world.vacate` (or the clock's `vacateByClock`) first, and
-   * may then be seated anywhere. A seat another player holds is refused the
-   * same way, until that holder departs.
-   */
+  /** See `WorldEngine.seat`. */
   seat(player: string, seat: number): void {
     const held = this.seats.get(player);
     if (held !== undefined && held !== seat) {

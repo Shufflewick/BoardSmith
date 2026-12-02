@@ -73,8 +73,7 @@ export interface WorldDispatchHost<R extends { readonly schedules?: readonly Sch
 /** What the command did, and the queue writes its schedules come to. */
 export interface WorldDispatchStepResult<R> {
   readonly result: R;
-  /** What the walk answered, which the host checks the result's notice writes
-   *  against (#975). */
+  /** What the walk answered, which the host checks the result's notice writes against. */
   readonly answers: WorldWalkAnswers;
   /** Events to insert and pending event ids they displace. A refused plan is
    *  thrown, never returned. */
