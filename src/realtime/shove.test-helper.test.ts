@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { Linter } from 'eslint';
 import tseslintParser from '@typescript-eslint/parser';
 import plugin from '../eslint-plugin/index.js';
+import { enabledRules } from '../eslint-plugin/enabled-rules.test-helper.js';
 import { SeededRandom } from '../utils/random.js';
 import { playRealtime, type StepRecord } from './index.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
@@ -40,13 +41,21 @@ describe('shove, the real-time test game', () => {
     expect(at(end, 2)).toEqual({ x: 2, y: 0 });
   });
 
-  it('shoves the other pawn one cell with a push, and that pawn ignores its input for the next 3 steps', () => {
+  it('shoves the other pawn one cell with a push, and that pawn loses its next 3 inputs', () => {
     const shoved = [step({ 1: { move: 'right' } }), step({ 1: { move: 'right', push: true }, 2: { move: 'down' } })];
     const after = (steps: number) => play(2, [...shoved, ...repeat(steps, { 2: { move: 'down' } })]);
     expect(at(after(0), 1)).toEqual({ x: 2, y: 0 });
     expect(at(after(0), 2)).toEqual({ x: 3, y: 0 });
-    expect(at(after(3), 2)).toEqual({ x: 3, y: 0 });
-    expect(at(after(4), 2)).toEqual({ x: 3, y: 1 });
+    expect(at(after(2), 2)).toEqual({ x: 3, y: 0 });
+    expect(at(after(3), 2)).toEqual({ x: 3, y: 1 });
+  });
+
+  it('stuns a shoved pawn for as many inputs when a later seat shoves it after it has acted', () => {
+    const shoved = [step({ 3: { move: 'left' } }), step({ 3: { move: 'left', push: true } })];
+    const after = (steps: number) => play(3, [...shoved, ...repeat(steps, { 2: { move: 'down' } })]);
+    expect(at(after(0), 2)).toEqual({ x: 1, y: 0 });
+    expect(at(after(3), 2)).toEqual({ x: 1, y: 0 });
+    expect(at(after(4), 2)).toEqual({ x: 1, y: 1 });
   });
 
   it('moves nobody when the shoved pawn has a wall or another pawn behind it', () => {
@@ -101,7 +110,8 @@ describe('shove, the real-time test game', () => {
     }
   });
 
-  it('is written in whole-number math, so it lints clean under configs.realtime', () => {
+  it('is written in whole-number math, so it lints clean under configs.realtime', async () => {
+    expect(await enabledRules(plugin.configs.realtime, 'src/rules/shove.ts')).toContain('boardsmith/whole-number-math');
     const messages = new Linter().verify(
       fixtureSource,
       [

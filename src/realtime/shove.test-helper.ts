@@ -47,8 +47,8 @@ function moveSeat(pawns: Pawn[], index: number, input: ShoveInput | undefined): 
   if (blocker !== -1) {
     const behind = offset(target, held.direction);
     if (!held.push || !onBoard(behind) || pawns.some((other) => sameCell(other, behind))) return;
-    // One more than STUN_STEPS so the step it is shoved in does not count toward them.
-    pawns[blocker] = { ...pawns[blocker], ...behind, stun: STUN_STEPS + 1 };
+    // A seat that has already acted this step loses its next STUN_STEPS inputs; one yet to act loses this step's among them.
+    pawns[blocker] = { ...pawns[blocker], ...behind, stun: blocker < index ? STUN_STEPS + 1 : STUN_STEPS };
   }
   pawns[index] = { ...pawn, ...target };
 }
@@ -61,8 +61,9 @@ function revealGem(pawns: readonly Pawn[], revealRandom: WholeRandom): Cell {
 
 /**
  * A small real-time game for BoardSmith's own tests. Pawns walk an 8x8 board one cell a step;
- * pushing into another pawn shoves it one cell and stuns it. A gem, revealed from the relay's
- * per-step number, scores for the pawn that reaches it. Seats act in seat order within a step.
+ * pushing into another pawn shoves it one cell and stuns it for its next 3 inputs. A gem, revealed
+ * from the relay's per-step number, scores for whichever pawn ends a step on it, shoved there or not.
+ * Seats act in seat order within a step.
  */
 export const shove: RealtimeGame<ShoveState, ShoveInput> = {
   setup: ({ seats }) => {
