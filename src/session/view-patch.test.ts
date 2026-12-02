@@ -53,6 +53,14 @@ describe('diffView and patchView', () => {
     expect(Object.getPrototypeOf(next.names)).toBe(Object.prototype);
   });
 
+  it.each(['toString', 'constructor', '__proto__'])('treats a key named %s as present only when the view holds it (#1900)', (name) => {
+    const held = JSON.parse(`{"names":{"a":1,${JSON.stringify(name)}:2}}`);
+    const next = roundTrip(held, { names: { a: 1 } }) as { names: Record<string, number> };
+    expect(Object.keys(next.names)).toEqual(['a']);
+    expect(() => patchView({ names: {} }, [['set', ['names', name, 'x'], 1]])).toThrow(`reaches through "${name}"`);
+    expect(Object.getPrototypeOf({})).toBe(Object.prototype);
+  });
+
   it('says nothing about a view that did not change', () => {
     expect(diffView({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] })).toEqual([]);
   });

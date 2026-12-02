@@ -17,7 +17,7 @@ export const RETIRED_OPTIONS = {
 
 export function refuseRetiredOptions(builder: keyof typeof RETIRED_OPTIONS, config: { name?: string }): void {
   const retired: Readonly<Record<string, string>> = RETIRED_OPTIONS[builder];
-  const key = Object.keys(retired).find((option) => option in config);
+  const key = Object.keys(retired).find((option) => Object.hasOwn(config, option));
   if (key === undefined) return;
   const label = config.name ? `${builder} "${config.name}"` : builder;
   throw new Error(`${label} sets ${key}, which BoardSmith no longer reads. ${retired[key]}`);

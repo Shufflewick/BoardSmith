@@ -298,7 +298,7 @@ export class PickHandler<G extends Game = Game> {
     // A client-only earlier pick is checked as offered first, so no callback is handed a card the seat was never offered (#1293).
     const askedAt = action.selections.indexOf(asked);
     const checked = (selection: Selection) => action.selections.indexOf(selection) < askedAt
-      && selection.name in currentArgs && !(selection.name in heldPicks) && !(selection.name in followUp);
+      && Object.hasOwn(currentArgs, selection.name) && !Object.hasOwn(heldPicks, selection.name) && !Object.hasOwn(followUp, selection.name);
     try {
       const args = executor.resolveArgs(action, bound, player, undefined, (selection, value, before) => {
         if (!checked(selection)) return;

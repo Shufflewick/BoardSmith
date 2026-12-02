@@ -485,7 +485,7 @@ const HOST_STATE_FIELDS = [
 ] as const satisfies readonly (keyof PlayerGameState)[];
 
 function withoutHostState(state: Record<string, unknown>): Record<string, unknown> {
-  if (!HOST_STATE_FIELDS.some((field) => field in state)) return state;
+  if (!HOST_STATE_FIELDS.some((field) => Object.hasOwn(state, field))) return state;
   const stripped = { ...state };
   for (const field of HOST_STATE_FIELDS) delete stripped[field];
   return stripped;

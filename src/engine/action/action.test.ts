@@ -1463,6 +1463,33 @@ describe('Dependent Selection Filtering (filterBy)', () => {
     expect(destsForPiece2[0]).toEqual({ value: { pieceId: 2, dest: 'C' }, disabled: false });
   });
 
+  it('reads the filter key through a getter on a pick that is a class instance (#1900 review F1)', () => {
+    class Piece1 { get pieceId(): number { return 1; } }
+    const action = Action.create('move')
+      .chooseFrom('piece', { choices: [{ pieceId: 1 }] })
+      .chooseFrom('destination', {
+        choices: [{ pieceId: 1, dest: 'A' }, { pieceId: 2, dest: 'B' }],
+        filterBy: { key: 'pieceId', selectionName: 'piece' },
+      })
+      .execute(() => {});
+
+    const dests = executor.getChoices(action.selections[1], game.getPlayer(1)!, { piece: new Piece1() });
+    expect(dests).toEqual([{ value: { pieceId: 1, dest: 'A' }, disabled: false }]);
+  });
+
+  it('filters by a key named like an inherited property only when the record holds it (#1900)', () => {
+    const action = Action.create('move')
+      .chooseFrom('piece', { choices: [{ id: 7 }] })
+      .chooseFrom('destination', {
+        choices: [{ constructor: 7, dest: 'A' }, { constructor: 8, dest: 'B' }],
+        filterBy: { key: 'constructor', selectionName: 'piece' },
+      })
+      .execute(() => {});
+
+    const dests = executor.getChoices(action.selections[1], game.getPlayer(1)!, { piece: { id: 7 } });
+    expect(dests).toEqual([{ value: { constructor: 7, dest: 'A' }, disabled: false }]);
+  });
+
   it('should handle primitive filter values', () => {
     const action = Action.create('select')
       .chooseFrom('category', { choices: ['A', 'B'] })

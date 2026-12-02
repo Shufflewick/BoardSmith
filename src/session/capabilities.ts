@@ -5,6 +5,7 @@ import { declaredGameOptionsOf, selectGameOptions } from './game-option-selectio
 import { timedStepNames } from '../engine/flow/timed-step.js';
 import { constructGame } from '../engine/element/game.js';
 import { paletteGameOptions } from './colors.js';
+import { ownValue, setOwnValue } from '../utils/own-key.js';
 
 /** The backends one engine runs. */
 export const GAME_BACKENDS = ['table', 'world'] as const;
@@ -192,7 +193,7 @@ function findTimedBuild(
     cached = { colorPalette, searches: {} };
     timedBuildSearches.set(definition, cached);
   }
-  return (cached.searches[want] ??= searchTimedBuild(definition, colorPalette, want));
+  return ownValue(cached.searches, want) ?? setOwnValue(cached.searches, want, searchTimedBuild(definition, colorPalette, want));
 }
 
 type TimedBuildSearch = { timed?: TimedBuild; watching?: TimedBuild; refusal?: string };

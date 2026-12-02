@@ -25,6 +25,11 @@ export function isHolder(value: unknown): value is Holder {
   return typeof value === 'object' && value !== null;
 }
 
+// A view's keys are its own: "constructor" or "__proto__" never reaches a built-in (#1900).
+function own(holder: Holder, key: string | number): unknown {
+  return Object.hasOwn(holder, key) ? holder[key] : undefined;
+}
+
 // Not cryptographic, since no one chooses these views to collide; synchronous and import-free as it also runs in a Worker.
 function lanes(text: string): [number, number, number, number] {
   let h1 = 1779033703;
@@ -68,7 +73,7 @@ export const EVENT_PATHS: readonly ViewPath[] = [
 
 /** The value at `path` in `view`, or `undefined`. */
 export function at(view: unknown, path: ViewPath): unknown {
-  return path.reduce<unknown>((value, key) => (isHolder(value) ? value[key] : undefined), view);
+  return path.reduce<unknown>((value, key) => (isHolder(value) ? own(value, key) : undefined), view);
 }
 
 function withoutEvents(view: unknown): unknown {
@@ -100,7 +105,7 @@ function same(a: unknown, b: unknown): boolean {
     return a.length === other.length && a.every((item, i) => same(item, other[i]));
   }
   const keys = keysOf(a);
-  return keys.length === keysOf(b).length && keys.every((key) => same(a[key], b[key]));
+  return keys.length === keysOf(b).length && keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key]));
 }
 
 /** The ops that turn `from` into `to`, both JSON values. Empty when they are the same. */
@@ -122,10 +127,10 @@ function diffInto(ops: ViewPatchOp[], path: Array<string | number>, from: unknow
 
 function diffObject(ops: ViewPatchOp[], path: Array<string | number>, from: Holder, to: Holder): void {
   for (const key of keysOf(from)) {
-    if (to[key] === undefined) ops.push(['del', [...path, key]]);
+    if (own(to, key) === undefined) ops.push(['del', [...path, key]]);
   }
   for (const key of keysOf(to)) {
-    if (from[key] === undefined) ops.push(['set', [...path, key], to[key]]);
+    if (own(from, key) === undefined) ops.push(['set', [...path, key], to[key]]);
     else diffInto(ops, [...path, key], from[key], to[key]);
   }
 }
@@ -202,7 +207,7 @@ export function patchView(held: unknown, ops: readonly ViewPatchOp[]): unknown {
 }
 
 function writable(container: Holder, key: string | number, fresh: Set<object>): Holder {
-  const child = container[key];
+  const child = own(container, key);
   if (!isHolder(child)) {
     throw new Error(`A view patch reaches through "${String(key)}", which the view does not hold as an object or array.`);
   }

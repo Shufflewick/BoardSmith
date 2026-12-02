@@ -2,6 +2,7 @@ import type { Game } from '../element/game.js';
 import type { Player } from '../player/player.js';
 import type { ActionContext } from './types.js';
 import { stateChanged } from '../element/state-version.js';
+import { ownValue, setOwnValue } from '../../utils/own-key.js';
 
 /**
  * Return type for actionTempState helper.
@@ -106,20 +107,22 @@ export function actionTempState(
 
   return {
     set(key: string, value: unknown): void {
-      const seats = (game.settings[ACTION_TEMP_KEY] ??= {}) as ActionTempStore;
-      const actions = (seats[playerPosition] ??= {});
-      (actions[actionName] ??= {})[key] = value;
+      const seats = (ownValue(game.settings, ACTION_TEMP_KEY) ?? setOwnValue(game.settings, ACTION_TEMP_KEY, {})) as ActionTempStore;
+      const actions = ownValue(seats, playerPosition) ?? setOwnValue(seats, playerPosition, {});
+      setOwnValue(ownValue(actions, actionName) ?? setOwnValue(actions, actionName, {}), key, value);
       stateChanged(game._ctx);
     },
 
     get<T>(key: string): T | undefined {
-      const seats = game.settings[ACTION_TEMP_KEY] as ActionTempStore | undefined;
-      return seats?.[playerPosition]?.[actionName]?.[key] as T | undefined;
+      const seats = ownValue(game.settings, ACTION_TEMP_KEY) as ActionTempStore | undefined;
+      const actions = seats && ownValue(seats, playerPosition);
+      const values = actions && ownValue(actions, actionName);
+      return (values && ownValue(values, key)) as T | undefined;
     },
 
     clear(): void {
-      const seats = game.settings[ACTION_TEMP_KEY] as ActionTempStore | undefined;
-      const actions = seats?.[playerPosition];
+      const seats = ownValue(game.settings, ACTION_TEMP_KEY) as ActionTempStore | undefined;
+      const actions = seats && ownValue(seats, playerPosition);
       if (actions) {
         delete actions[actionName];
         // Prune empty levels so an emptied store stops marking views seat-scoped.

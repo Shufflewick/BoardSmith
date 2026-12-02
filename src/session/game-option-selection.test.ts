@@ -89,6 +89,16 @@ describe('selectGameOptions reads client JSON by its own keys only', () => {
   });
 });
 
+describe('an option named like an inherited property gets its default (#1900)', () => {
+  it.each(['toString', 'constructor', '__proto__'])('%s', (name) => {
+    const odd = { ...declared } as Record<string, GameOptionDefinition>;
+    Object.defineProperty(odd, name, { value: { type: 'number', label: 'Odd', default: 4 }, enumerable: true });
+    const selection = selectGameOptions(odd, {});
+    expect(Object.hasOwn(selection, name)).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(selection, name)?.value).toBe(4);
+  });
+});
+
 describe('selectGameOptions refuses a value of the wrong type whatever its shape', () => {
   it.each([[[1, 2]], [true], [{ n: 1 }], [null], [NaN], [Infinity], [''], ['  ']])('number: %j is refused', (value) => {
     expect(() => selectGameOptions(declared, { rounds: value })).toThrow(GameOptionSelectionError);
