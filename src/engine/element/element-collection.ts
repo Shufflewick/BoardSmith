@@ -188,10 +188,6 @@ export class ElementCollection<T extends GameElement = GameElement> extends Arra
     return Array.from(seen);
   }
 
-  // ============================================
-  // Element Comparison Helpers
-  // ============================================
-
   /**
    * Override includes() to warn about element comparison issues.
    * Use contains() instead for correct element comparison by ID.
@@ -292,10 +288,8 @@ export class ElementCollection<T extends GameElement = GameElement> extends Arra
       firstSeenUnder: null,
       duplicates: [],
     };
-    // DEV: detect tree corruption. One childless root cannot be visited twice.
     if ((roots.length > 1 || roots[0]._t.children.length > 0) && isDevMode()) {
-      // A query a finder runs inside this one would restamp what it walks and
-      // hide a duplicate from this one, so only the outermost query stamps.
+      // A nested finder query would restamp what it walks and hide a duplicate, so only the outermost query stamps.
       if (stamping) query.firstSeenUnder = new Map();
       else query.stamp = ++lastStamp;
     }
@@ -309,18 +303,14 @@ export class ElementCollection<T extends GameElement = GameElement> extends Arra
         stamping = false;
       }
     }
-    // A duplicate visit is a proven invariant violation, not a diagnostic:
-    // this result set feeds snapshots and player views, so returning it ships
-    // the corruption onward and poisons every later restore (#45).
+    // Throw, not warn: this result feeds snapshots and player views, so returning it poisons every later restore (#45).
     if (query.duplicates.length > 0) throw treeCorruption(query.duplicates);
 
-    // A walk from the end met the matches last-first.
     if (fromEnd) result.reverse();
     return result;
   }
 }
 
-/** Is `value` an element class (a GameElement subclass constructor), rather than a finder? */
 export function isElementClass<F extends GameElement>(value: unknown): value is ElementClass<F> {
   return (
     typeof value === 'function' &&
@@ -331,36 +321,29 @@ export function isElementClass<F extends GameElement>(value: unknown): value is 
 
 type Predicate = (el: GameElement) => boolean;
 
-/** Dev mode: the last stamp an outermost query took, and whether that query is walking now. */
 let lastStamp = 0;
 let stamping = false;
 
 const NO_PREDICATES: readonly Predicate[] = [];
 
-/** One query's walk state, so the recursive walk needs no closure per call. */
 type Query = {
   className: ElementClass<GameElement> | undefined;
   predicates: readonly Predicate[];
   limit: number;
   fromEnd: boolean;
   result: GameElement[];
-  /** Dev mode, outermost query: the stamp it marks each element it visits with (0: it marks none). */
   stamp: number;
-  /** Dev mode, a query inside another or an element a stamp cannot be written on: the container each visited element was first seen under (undefined: the roots). */
   firstSeenUnder: Map<GameElement, GameElement | undefined> | null;
   duplicates: Array<{ id: number; name: string; depth: number; firstUnder: GameElement | undefined; under: GameElement | undefined }>;
 };
 
-/** Visit `elements` (children of `under`, or the roots) and their subtrees, collecting matches. */
 function walk(elements: readonly GameElement[], query: Query, depth: number, under: GameElement | undefined): void {
   const { limit, fromEnd, result, stamp, firstSeenUnder } = query;
   const count = elements.length;
   for (let i = 0; i < count; i++) {
     if (result.length >= limit) return;
     const el = elements[fromEnd ? count - 1 - i : i];
-    // DEV: an element visited twice is tree corruption; skip it so a cycle cannot loop.
     if ((stamp !== 0 || firstSeenUnder) && isRepeatVisit(query, el, depth, under)) continue;
-    // Backwards, document order reversed meets an element after its children.
     if (fromEnd) {
       walkChildren(el, query, depth);
       collect(query, el);
@@ -379,13 +362,7 @@ function collect(query: Query, el: GameElement): void {
   if (query.result.length < query.limit && matches(query, el)) query.result.push(el);
 }
 
-/**
- * The class first, and the predicates only for an element of it (#283).
- * A predicate is typed for the class it was written against, and on a
- * world's offer road every call wraps the element it is handed in a
- * read-only projection -- so asking it about the whole tree cost a
- * projection per element walked to find one character.
- */
+// Class first: on a world's offer road each predicate call wraps the element in a read-only projection (#283).
 function matches({ className, predicates }: Query, el: GameElement): boolean {
   if (className && !(el instanceof className)) return false;
   for (let p = 0; p < predicates.length; p++) {
@@ -394,7 +371,6 @@ function matches({ className, predicates }: Query, el: GameElement): boolean {
   return true;
 }
 
-/** Whether `el` was visited before in this query, recording the duplicate if so and the visit if not. */
 function isRepeatVisit(query: Query, el: GameElement, depth: number, under: GameElement | undefined): boolean {
   const { stamp } = query;
   let firstUnder: GameElement | undefined;
@@ -418,7 +394,6 @@ function isRepeatVisit(query: Query, el: GameElement, depth: number, under: Game
   return true;
 }
 
-/** The error for a walk that visited elements twice, naming the first few and both places each was reached from. */
 function treeCorruption(duplicates: Query['duplicates']): Error {
   const shown = duplicates.slice(0, 5);
   const more = duplicates.length > 5 ? ` (and ${duplicates.length - 5} more)` : '';
@@ -430,26 +405,19 @@ function treeCorruption(duplicates: Query['duplicates']): Error {
   );
 }
 
-/** How a corruption report names the container an element was reached under. */
 function containerLabel(under: GameElement | undefined): string {
   return under ? `${knownName(under) ?? under.constructor.name}#${under.id}` : '<root>';
 }
 
-/** An element's name, or undefined when this copy was not told it (#1782). */
 export function knownName(el: GameElement): string | undefined {
   return el.isAttributeRedacted('name') ? undefined : el.name;
 }
 
-/** Does `el` hold `value` at `key`? A name this copy was not told matches none. */
 function attributeMatches(el: GameElement, key: string, value: unknown): boolean {
   if (key === 'name' && el.isAttributeRedacted('name')) return false;
   return (el as unknown as Record<string, unknown>)[key] === value;
 }
 
-/**
- * A finder as a predicate. An object finder's entries are read once per query,
- * when it first tests an element, not once per element tested.
- */
 function toPredicate<F extends GameElement>(finder: ElementFinder<F>): (el: F) => boolean {
   if (typeof finder === 'string') {
     return (el) => attributeMatches(el, 'name', finder);

@@ -19,30 +19,24 @@
  * surfaced as `player.colorLabel`.
  */
 export const DEFAULT_COLOR_PALETTE: readonly string[] = [
-  '#e74c3c',  // Red
-  '#3498db',  // Blue
-  '#27ae60',  // Green
-  '#f39c12',  // Yellow
-  '#9b59b6',  // Purple
-  '#1abc9c',  // Teal
-  '#e67e22',  // Orange
-  '#2c3e50',  // Black (dark navy)
-  '#e84393',  // Pink
-  '#8bc34a',  // Lime
-  '#4834d4',  // Indigo
-  '#a0522d',  // Brown
-  '#7f8c8d',  // Slate
-  '#0e6655',  // Pine (dark teal)
-  '#f1948a',  // Salmon
-  '#85c1e9',  // Sky
+  '#e74c3c',
+  '#3498db',
+  '#27ae60',
+  '#f39c12',
+  '#9b59b6',
+  '#1abc9c',
+  '#e67e22',
+  '#2c3e50',
+  '#e84393',
+  '#8bc34a',
+  '#4834d4',
+  '#a0522d',
+  '#7f8c8d',
+  '#0e6655',
+  '#f1948a',
+  '#85c1e9',
 ] as const;
 
-/**
- * Human-readable names for the default palette hexes.
- * Lets `player.colorLabel` resolve to a word (e.g. "Red") for player-facing
- * text — logs, narration — even when a game doesn't define a labeled palette.
- * Games with a custom labeled palette pass their own map via `GameOptions.colorLabels`.
- */
 export const DEFAULT_COLOR_LABELS: Readonly<Record<string, string>> = {
   '#e74c3c': 'Red',
   '#3498db': 'Blue',
@@ -62,11 +56,6 @@ export const DEFAULT_COLOR_LABELS: Readonly<Record<string, string>> = {
   '#85c1e9': 'Sky',
 };
 
-/**
- * The name a seat shows wherever the library names it: its player's name, or
- * `Player <seat>` when it has none. Seats start at 1, and an empty name counts
- * as none (`playerNames: ['', 'Bob']` is allowed).
- */
 export function seatDisplayName(seat: number, name?: string | null): string {
   return name || `Player ${seat}`;
 }

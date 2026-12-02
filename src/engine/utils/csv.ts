@@ -1,13 +1,3 @@
-/**
- * Card data from a spreadsheet: `parseCsv` turns the text of a CSV file into
- * typed rows. Import the file with `?raw` so it is bundled with the rules:
- *
- *   import cardsCsv from './data/cards.csv?raw';
- *   const cards = parseCsv(cardsCsv, { name: 'string', cost: 'number' }, { source: 'data/cards.csv' });
- *
- * Row numbers in errors are spreadsheet rows: the header is row 1.
- */
-
 /** How a column's text is read. A `list` cell is split on `;`, each item trimmed; an empty cell is `[]`. */
 export type CsvColumnType = 'string' | 'number' | 'boolean' | 'list';
 
@@ -28,7 +18,6 @@ const BOOLEANS = new Map([['true', true], ['false', false], ['yes', true], ['no'
 
 interface CsvRecord {
   fields: string[];
-  /** One unquoted field of only whitespace: a blank line. */
   blank: boolean;
 }
 
@@ -114,15 +103,9 @@ function readValue(cell: string, type: CsvColumnType, at: string): unknown {
   }
 }
 
-/**
- * One field and what ends it: quoted (group 1 holds its inside) or unquoted
- * (group 2), then a comma, a line end or the end of the text (group 3). No
- * match means a malformed quote.
- */
+// Group 1 is a quoted field's inside, group 2 an unquoted field, group 3 its end; no match means a malformed quote.
 const FIELD = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r\n|\r|\n|$)/y;
-/** Spaces then a quote: a quoted field written with a space after the comma. */
 const SPACED_QUOTE = /[ \t]+"/y;
-/** A closed quoted field. */
 const QUOTED = /"(?:[^"]|"")*"(?!")/y;
 
 function readNumber(cell: string, at: string): number {
@@ -133,7 +116,6 @@ function readNumber(cell: string, at: string): number {
   return value;
 }
 
-/** Splits CSV text into records, refusing a malformed quote at the row and column it is in. */
 function readRecords(text: string, source: string): CsvRecord[] {
   const records: CsvRecord[] = [];
   let fields: string[] = [];
@@ -151,7 +133,6 @@ function readRecords(text: string, source: string): CsvRecord[] {
   }
 }
 
-/** The error for the malformed field at `start`, naming its row and column. */
 function quoteError(text: string, start: number, source: string, records: CsvRecord[], fields: string[]): Error {
   const name = records[0]?.fields[fields.length];
   const at = `${source} row ${records.length + 1}, column ${name === undefined ? fields.length + 1 : `"${name}"`}`;

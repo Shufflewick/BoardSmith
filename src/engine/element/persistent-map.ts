@@ -1,7 +1,6 @@
 import type { Game } from './game.js';
 import { ACTION_TEMP_KEY } from '../action/helpers.js';
 
-/** Every key the engine itself keeps in `game.settings`; a map of that name would overwrite it (#753). */
 export const ENGINE_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   'playerCount',
   'playerNames',
@@ -38,7 +37,6 @@ export class PersistentMap<K extends string, V> implements Map<K, V> {
         `persistentMap("${key}") is refused: "${key}" is a setting the engine keeps for itself. Pick another name for this map.`,
       );
     }
-    // Initialize settings entry if not exists
     if (!(key in game.settings)) {
       game.settings[key] = {};
     }
@@ -54,12 +52,7 @@ export class PersistentMap<K extends string, V> implements Map<K, V> {
 
   #toMap(): Map<K, V> {
     const data = this.#getData();
-    // LOAD-BEARING. `Object.entries` widens every key to `string`; `K` may be a
-    // narrower literal union (`'north' | 'south'`), and nothing at runtime can
-    // prove the stored keys are still inside it — a previous session, or a
-    // hand-edited snapshot, could have written any string. The cast is a single
-    // assertion within `string`, not the `as unknown as` that used to hide a
-    // number key coming back as a string.
+    // Object.entries widens keys to string, and nothing at runtime proves the stored keys still fit K.
     return new Map(Object.entries(data).map(([k, v]) => [k as K, v as V]));
   }
 
@@ -74,7 +67,6 @@ export class PersistentMap<K extends string, V> implements Map<K, V> {
 
   set(key: K, value: V): this {
     const data = this.#getData();
-    // `data['__proto__'] = v` sets the prototype instead of a key, so that name is defined as an own property.
     if (key === '__proto__') {
       Object.defineProperty(data, key, { value, writable: true, enumerable: true, configurable: true });
     } else {
@@ -103,7 +95,6 @@ export class PersistentMap<K extends string, V> implements Map<K, V> {
   forEach(callbackfn: (value: V, key: K, map: Map<K, V>) => void, thisArg?: unknown): void {
     const data = this.#getData();
     for (const [k, v] of Object.entries(data)) {
-      // See `#toMap` for why the key needs an assertion back into `K`.
       callbackfn.call(thisArg, v as V, k as K, this);
     }
   }

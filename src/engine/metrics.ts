@@ -1,34 +1,3 @@
-/**
- * Author metrics (#556): what a game measures for the balance simulator.
- *
- * A game declares its metrics once and wires them as `gameDefinition.metrics`:
- *
- * ```typescript
- * export const metrics = defineMetrics(({ count, ratio, category, sample, segment, finalScore }) => ({
- *   held: count({ by: 'element' }),
- *   built: count({ by: 'element' }),
- *   buildRate: ratio('built', 'held'),
- *   draftChoice: category(['neither', 'one', 'both']),
- *   buildsPerRound: sample(),
- *   startingTool: segment((game: MyGame, player) => player.tool.name),
- *   score: finalScore((game: MyGame, player) => player.score),
- * }));
- * ```
- *
- * and records from game code that builds or changes the game (its
- * constructor, an action's `execute`, a flow step): `metrics.built.add(game, card)`,
- * `metrics.draftChoice.record(game, 'both')`, `metrics.buildsPerRound.add(game, 2)`.
- *
- * Recording does nothing in real play. Only the simulator attaches a sink, to
- * the one game it is playing (through `GameOptions.metricSink`, so the
- * constructor's records count too), and keeps an action's records only when
- * the action commits. In a simulation a record made anywhere else (a `choices`
- * callback, a condition, a policy) is refused. `sample({ atEnd })`, `segment`
- * and `finalScore` are not recorded: the simulator reads them once per player
- * when the game ends.
- *
- * @module
- */
 import type { Game, PlayerOf } from './element/game.js';
 import type { GameElement } from './element/game-element.js';
 
@@ -138,7 +107,6 @@ export interface MetricKinds {
   finalScore<G extends Game>(read: (game: G, player: PlayerOf<G>) => number): FinalScoreMetric<G>;
 }
 
-/** Why the simulator refuses this record, or undefined when it keeps it. */
 function refusalOf(game: Game, sink: MetricSink, metric: Metric, value: number, problem?: string): string | undefined {
   if (sink.declared[metric.name] !== metric) {
     return 'it is not in gameDefinition.metrics. Declare it in the defineMetrics that gameDefinition.metrics holds.';
@@ -151,7 +119,6 @@ function refusalOf(game: Game, sink: MetricSink, metric: Metric, value: number, 
   return problem ?? (Number.isFinite(value) ? undefined : `it was given ${value}, which is not a finite number.`);
 }
 
-/** Hand a record to the game's sink, or refuse it; without a sink (real play) do nothing. */
 function record(game: Game, metric: Metric, key: string, value: number, problem?: string): void {
   const sink = game._ctx._metricSink;
   if (sink === undefined) return;
@@ -220,7 +187,6 @@ export function defineMetrics<T extends Record<string, Metric>>(define: (metricK
   return Object.freeze(metrics);
 }
 
-/** Refuse a ratio that does not name two counts of `metrics` declared with the same `by`. */
 function checkRatio(metrics: Record<string, Metric>, ratio: RatioMetric): void {
   const [top, bottom] = [metrics[ratio.numerator], metrics[ratio.denominator]];
   if (top?.kind === 'count' && bottom?.kind === 'count' && top.by === bottom.by) return;
@@ -232,7 +198,6 @@ function checkRatio(metrics: Record<string, Metric>, ratio: RatioMetric): void {
 
 type EndRead = (game: Game, player: PlayerOf<Game>) => MetricRecord;
 
-/** How a metric read when the game ends makes one player's record; undefined for a metric that is recorded. */
 function endRead(metric: Metric): EndRead | undefined {
   const finite = (value: number, seat: number) => {
     if (Number.isFinite(value)) return value;
@@ -254,12 +219,6 @@ function endRead(metric: Metric): EndRead | undefined {
   return undefined;
 }
 
-/**
- * The records a finished game gives: each `sample({ atEnd })` value, `segment`
- * label (keyed by the label, valued by the seat) and `finalScore` (keyed by the
- * seat), once per player in seat order. Throws, naming the metric, on a label
- * that is not a non-empty string or a number that is not finite.
- */
 export function endOfGameRecords(metrics: GameMetrics, game: Game): MetricRecord[] {
   const reads = Object.values(metrics).map(endRead).filter((read) => read !== undefined);
   return reads.flatMap((read) => game.players.map((player) => read(game, player)));

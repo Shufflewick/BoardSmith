@@ -6,7 +6,7 @@
     "src/cli/commands/verify-enumerate.ts:1295-1302|src/cli/commands/verify-enumerate.ts:1418-1425",
     "src/session/testing/fixtures/collect-fixture.ts:65-82|src/session/testing/fixtures/collect-turns-fixture.ts:68-81",
     "src/session/testing/fixtures/simultaneous-fixture.ts:56-71|src/session/testing/fixtures/simultaneous-fixture.ts:83-93",
-    "src/engine/element/game-element.ts:1141-1147|src/engine/element/game-element.ts:1202-1208",
+    "src/engine/element/game-element.ts:874-880|src/engine/element/game-element.ts:935-941",
     "src/cli/commands/verify-classify.ts:1496-1503|src/cli/commands/verify-classify.ts:728-735"
   ],
   "clone_fingerprints": [

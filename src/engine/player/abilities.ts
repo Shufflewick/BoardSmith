@@ -1,22 +1,4 @@
-/**
- * Player abilities (earned powers) as plain data.
- *
- * A Player holds its abilities as a plain `Ability<T>[]` field and these
- * functions act on it, so the list survives every snapshot, undo and bot clone
- * as ordinary data.
- *
- * @example
- * ```typescript
- * type GameAbility = 'reroll' | 'bonus';
- *
- * class MyPlayer extends Player {
- *   abilities: Ability<GameAbility>[] = [];
- * }
- *
- * addAbility(player.abilities, 'reroll');
- * if (hasUnusedAbility(player.abilities, 'reroll')) spendAbility(player.abilities, 'reroll');
- * ```
- */
+// Plain data, so abilities survive every snapshot, undo and bot clone.
 
 /**
  * A single ability instance

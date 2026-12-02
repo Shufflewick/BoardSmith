@@ -52,10 +52,6 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
    */
   $type: string = 'space';
 
-  // ============================================
-  // Layout Properties (for AutoUI rendering)
-  // ============================================
-
   /**
    * Layout direction for children
    * @default 'horizontal'
@@ -91,10 +87,6 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
    */
   $align?: LayoutAlignment = undefined;
 
-  // ============================================
-  // Sealing (SPACE-01/D22)
-  // ============================================
-
   /**
    * Append-only guard: when `true`, elements may still be ADDED to this
    * Space, but attempting to remove/relocate an existing child (via the
@@ -115,10 +107,6 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
   seal(): void {
     this.sealed = true;
   }
-
-  // ============================================
-  // Re-parent / remove (SPACE-02/D23)
-  // ============================================
 
   /**
    * Re-parent this Space under a new destination, reusing the shared
@@ -148,16 +136,7 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
     }
   }
 
-  // ============================================
-  // Internal State
-  // ============================================
-
-  /** Visibility mode for contents (not the space itself) */
   private _zoneVisibility?: VisibilityState = undefined;
-
-  // ============================================
-  // Serialization (SEC-01/F1/F7)
-  // ============================================
 
   /**
    * Serialize this Space, including zone visibility for its contents.
@@ -172,8 +151,6 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
   override toJSON(): ElementJSON {
     const json = super.toJSON();
     if (this._zoneVisibility?.explicit) {
-      // Emit a COPY so no in-place change, here or by a snapshot's reader, can
-      // reach both the live Space and a checkpoint (CR-02).
       json.zoneVisibility = copyVisibilityState(this._zoneVisibility);
     }
     return json;
@@ -187,15 +164,9 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
    * it without widening Space's public surface.
    */
   _restoreZoneVisibility(state: VisibilityState): void {
-    // Adopt a COPY so the restored Space never shares mutable state with the
-    // snapshot it was restored from (CR-02) — a retained checkpoint may be
-    // restored again, so in-place mutations must never reach it.
+    // A copy: a retained checkpoint may be restored again, so in-place changes must never reach it.
     this._zoneVisibility = copyVisibilityState(state);
   }
-
-  // ============================================
-  // Zone Visibility Configuration
-  // ============================================
 
   /**
    * Set the visibility mode for this zone's contents (not the zone itself)
@@ -258,10 +229,6 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
     this._zoneVisibility = hideSeats(this._zoneVisibility ?? { mode: 'all', explicit: true }, positions);
   }
 
-  // ============================================
-  // Shuffle
-  // ============================================
-
   /**
    * Randomly reorder the children of this space.
    *
@@ -308,7 +275,6 @@ export class Space<G extends Game = any, P extends Player = any> extends GameEle
       );
     }
 
-    // Fisher-Yates shuffle
     for (let i = this._t.children.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [this._t.children[i], this._t.children[j]] = [

@@ -42,73 +42,34 @@ import { actingFor } from '../element/state-version.js';
 import { reusedCandidates } from './choice-cache.js';
 import { resolveMultiSelect, resolveOrderedList } from '../utils/resolve-multiselect.js';
 
-// Re-export Action class from action-builder
 export { Action };
 
-/**
- * What a player reads when the value they submitted is no longer among a
- * selection's choices and the game wrote no `unavailable` sentence (#393).
- */
 const NO_LONGER_AVAILABLE =
   'That choice is no longer available. Things changed while you were choosing, so please choose again.';
 
-/**
- * Turn a throw out of `execute()`, the game code that changes the game, into a failure result: the shared
- * crash handling of {@link gameCodeThrew}, marked `partiallyApplied`, so the
- * runner knows the action may have applied part of its changes before it
- * stopped and rolls the game back (#44, #1142). A clean refusal carries no such
- * mark, because it mutated nothing. `where` names the hook in the log.
- */
+// Marked partiallyApplied: execute may have changed part of the game before it threw, so the runner rolls back.
 export function failedExecute(actionName: string, error: unknown, where = `Action '${actionName}' execution`): ActionResult {
   return { ...gameCodeThrew(actionName, where, error), partiallyApplied: true };
 }
 
-/**
- * Turn a throw out of game code an action runs (`execute`, #1120)
- * into a failure result. The full error,
- * stack and all, is logged where the game runs and NOT put on the wire (#47). A
- * raw `TypeError: Cannot read properties of undefined (reading 'suit')`
- * reaching a player leaks implementation detail and tells them nothing they
- * can act on. A `PlayerFacingError` is a refusal, not a crash, and is not logged:
- * move listing tries every value through these hooks, so a log per refusal
- * floods it (#31, #1120). `where` names the hook in the log.
- */
 export function gameCodeThrew(actionName: string, where: string, error: unknown): ActionResult {
-  // #31: a game saying "I cannot resolve this from the information state I
-  // have" is an expected answer inside a bot's redacted sandbox, not a crash.
-  // Logging it printed a stack per rollout — measured at 198 MB in 15 seconds
-  // on one game — for a search that was working as designed.
+  // Expected inside a bot's redacted sandbox; logging it printed a stack per rollout, 198 MB in 15 seconds (#31).
   if (error instanceof NotSimulableError) {
     return { success: false, error: error.message, notSimulable: true };
   }
   if (error instanceof PlayerFacingError) return { success: false, error: error.message };
   console.error(`[BoardSmith] ${where} failed:`, error);
-  // WHERE THE SENTENCE WENT, said once and only where it is news (#191).
-  //
-  // A throw out of `execute` is one of two things and the log cannot tell them
-  // apart, so it names the fork rather than guessing: an accidental `TypeError`
-  // is a bug and its text must not reach a player, while "the hearth holds 3
-  // logs and you offered 14" is a refusal the player can only discover by
-  // trying, and a generic sentence is least useful for exactly that class.
   console.error(
     `[BoardSmith] The player is told a generic sentence instead of the one above. ` +
       `If that throw was a REFUSAL you wrote for them to read, throw a PlayerFacingError ` +
       `(or a subclass) -- its message travels verbatim. Anything else is replaced, so an ` +
       `accidental error cannot leak implementation detail to a player.`,
   );
-  // The thrown text travels only in a positively-labelled dev/test environment,
-  // where the reader is the author who needs it and there is no player to leak
-  // to. In production it goes no further than the log above.
   return { success: false, error: withDevDetail(rulesErrorSentence(actionName), error), rulesError: true };
 }
 
 const ENGINE_ONLY_FLAGS = ['rulesError', 'partiallyApplied', 'notSimulable'] as const;
 
-/**
- * Drop the flags only the engine may set from what `execute()` returned (#1016).
- * The type already forbids them; this catches plain JS and casts, so a game
- * cannot code its own refusal as a crash and change what a host decides.
- */
 function withoutEngineFlags(actionName: string, returned: ExecuteResult): ActionResult {
   const smuggled = ENGINE_ONLY_FLAGS.filter((flag) => returned[flag] !== undefined);
   if (smuggled.length === 0) return returned;
@@ -122,30 +83,7 @@ function withoutEngineFlags(actionName: string, returned: ExecuteResult): Action
   return result;
 }
 
-/**
- * Take what an action's `execute()` returned and make it mean what it says.
- *
- * `ActionResult` has two adjacent, equally plausible string fields, and only
- * one of them decides anything: `error` is the refusal, read by
- * `FlowEngine.resume` and by `GameRunner.performAction`, and `message` is a log
- * line. An action that refused with `message` therefore reported a SUCCESS that
- * happened to carry a sentence -- the flow advanced, the turn was consumed, and
- * the thing the rules refused to do was not done. Silently, and only in
- * production-shaped states (#90).
- *
- * So a `{ success: false }` with nothing readable in `error` is refused HERE,
- * where the author's return value crosses into the engine: the seated road
- * (`runExecute`) and the world's seatless one both call this. The
- * action still fails, which is what its author meant; what changes is that the
- * failure now carries the field everything downstream reads, and the author is
- * told at the log which field they wanted.
- *
- * An EMPTY `error` counts as none: `if (flowState.actionError)` is the test
- * downstream, and `''` fails it exactly as `undefined` does.
- *
- * Not `partiallyApplied`. The author believed they were refusing cleanly, and a clean
- * refusal mutated nothing, so there is nothing for the runner to roll back.
- */
+// A refusal in `message` instead of `error` reads downstream as success, so it is refused here where game code enters (#90).
 export function acceptExecuteResult(actionName: string, returned: ExecuteResult): ActionResult {
   const result = withoutEngineFlags(actionName, returned);
   if (result.success) return result;
@@ -160,9 +98,6 @@ export function acceptExecuteResult(actionName: string, returned: ExecuteResult)
         : 'It carried no sentence at all.'),
   );
 
-  // The player is told the truth -- the rules said no -- without being handed
-  // the author's mistake to read. In dev the author IS the reader, so the fix
-  // travels with it. Same split as `failedExecute` above (#47).
   const refusal = `The "${actionName}" action was refused by the game's rules, and they did not say why.`;
   return {
     success: false,
@@ -172,11 +107,6 @@ export function acceptExecuteResult(actionName: string, returned: ExecuteResult)
   };
 }
 
-/**
- * A labeled predicate threw./**
- * A labeled predicate threw. Distinct from "the predicate returned false",
- * which is a normal game state — this is a bug in the predicate itself.
- */
 export class ConditionEvaluationError extends Error {
   constructor(
     readonly label: string,
@@ -195,34 +125,14 @@ export class ConditionEvaluationError extends Error {
   }
 }
 
-/**
- * Evaluate a labeled-predicate condition record, returning result and trace details.
- * All predicates are evaluated (AND semantics) and their results captured.
- *
- * A predicate that THROWS is not treated as a failed condition (#46). It is a
- * bug in game code, and reporting it as "condition false" makes the action
- * disappear from every player's list — the game may then deadlock or auto-skip
- * with nothing logged on the availability path at all. It throws
- * {@link ConditionEvaluationError} instead.
- *
- * Context-generic so it can be shared across action conditions, tutorial gates,
- * and advanceWhen predicates without duplicating the evaluation logic.
- *
- * @typeParam Ctx - The context object passed to each predicate (e.g. ActionContext, TutorialGateContext).
- * @param owner - What the condition belongs to, for the error message (e.g. `action 'draw'`).
- */
-/** How many condition predicates are running, nested (#1532). */
 let conditionDepth = 0;
 
-/** Whether a `condition` predicate is running right now, which `game.stepOpenFor()` refuses (#1532). */
 export function readingCondition(): boolean {
   return conditionDepth > 0;
 }
 
-/** The innermost action rule running: an `execute`, or one that works out an offer, which an execute may nest (#1550). */
 let runningRule: 'execute' | 'offer' | undefined;
 
-/** Run an action rule as `rule`, the innermost until it returns. */
 function asRule<T>(rule: 'execute' | 'offer', run: () => T): T {
   const outer = runningRule;
   runningRule = rule;
@@ -233,17 +143,14 @@ function asRule<T>(rule: 'execute' | 'offer', run: () => T): T {
   }
 }
 
-/** Whether the innermost action rule running is an `execute`, the one place `game.stepOpenMs()` may be read (#1550). */
 export function runningExecute(): boolean {
   return runningRule === 'execute' && !readingCondition();
 }
 
-/** Run an action's `execute`, where `game.stepOpenMs()` may be read (#1550). */
 export function executing<T>(run: () => T): T {
   return asRule('execute', run);
 }
 
-/** Run rules that work out what a seat is offered (`disabled`, `validate`, candidates), where `game.stepOpenMs()` is refused (#1550). */
 export function offering<T>(run: () => T): T {
   return asRule('offer', run);
 }
@@ -262,19 +169,12 @@ export function evaluateConditionWithTrace<Ctx>(
     try {
       value = predicate(context);
     } catch (error) {
-      // #19/#31: "I cannot answer this from the information state I have" is
-      // not a crashing predicate — it is the honest answer inside a bot's
-      // redacted search sandbox, where a withheld attribute has no value at
-      // all. Blaming the author's predicate for it would send them looking for
-      // a bug that is not there. It travels as itself, and enumeration drops
-      // the action.
+      // NotSimulableError is the honest answer in a bot's redacted sandbox, not a predicate bug, so it passes through.
       if (error instanceof NotSimulableError) throw error;
       throw new ConditionEvaluationError(label, owner, error);
     } finally {
       conditionDepth--;
     }
-    // The trace keeps the RAW return value, not the coerced boolean, so a
-    // designer reading it sees what was actually measured (a count, a name).
     const passed = Boolean(value);
     details.push({ label, value, passed });
     if (!passed) allPassed = false;
@@ -297,26 +197,7 @@ export function evaluateCondition(
   return evaluateConditionWithTrace(condition, context, owner).passed;
 }
 
-/**
- * Turn a `validate` callback's return value into "no error" or an error string.
- *
- * Both validate hooks — the per-selection one and the action-level one — share
- * ONE contract: `true` passes, `false` fails generically, a string fails with
- * that message. Nothing else is legal, and the reason is the trap this function
- * exists to kill: an object like `{ valid: true }` is truthy but not `true`, so
- * a bare `result !== true` test rejects the very case the author meant to
- * allow — the passing case fails, quietly, blaming the player's choice.
- *
- * So an unrecognized return is treated as a programming error and SAID so: the
- * action is still refused (never silently allowed), and the message states the
- * real contract instead of blaming the player's input.
- *
- * @param result - Whatever the callback returned
- * @param what - Human-readable identification of the callback, for the message
- * @param genericFailure - Message to use for a bare `false`
- * @param handedHidden - The callback was handed a card the player cannot see, so its message is not shown (#1293)
- * @returns The error string, or `null` when the value passes
- */
+// Strict because an object like { valid: true } is truthy but not true; anything else is an author error, not a pass.
 function interpretValidateResult(
   result: unknown,
   what: string,
@@ -334,7 +215,6 @@ function interpretValidateResult(
   );
 }
 
-/** Compact, safe rendering of an unexpected validate return for the message. */
 function describeValidateReturn(result: unknown): string {
   if (result === null) return 'null';
   if (result === undefined) return 'undefined (no return value?)';
@@ -345,28 +225,16 @@ function describeValidateReturn(result: unknown): string {
   return `a ${typeof result}`;
 }
 
-/** One candidate of a selection: the value it delivers, and the label a `{ value, label }` choice brought. */
 interface Candidate {
   value: unknown;
   label?: string;
 }
 
-/**
- * One `chooseFrom` choice as the candidate it offers (#509).
- *
- * A choice is a value, or the labelled shape `{ value, label? }`: a plain
- * object whose only keys are `value` and an optional string `label`. Only that
- * shape is read; any other object, such as `{ value: 'go', cost: 3 }`, is a
- * value in its own right and is offered whole. `ChoiceValue` in types.ts is the
- * same rule for the compiler, so what an author is told a callback receives is
- * what it receives.
- */
 function asCandidate(choice: unknown): Candidate {
   if (!isLabelledChoice(choice)) return { value: choice };
   return choice.label === undefined ? { value: choice.value } : { value: choice.value, label: choice.label };
 }
 
-/** A plain object (not an array, element or other class instance) whose only keys are `value` and a string `label`. */
 function isLabelledChoice(choice: unknown): choice is LabelledChoice<unknown> {
   if (choice === null || typeof choice !== 'object') return false;
   const proto = Object.getPrototypeOf(choice);
@@ -377,14 +245,6 @@ function isLabelledChoice(choice: unknown): choice is LabelledChoice<unknown> {
     && (obj.label === undefined || typeof obj.label === 'string');
 }
 
-/**
- * How a choice submission's COUNT is out of bounds, or nothing when it is not.
- *
- * One function because a `multiSelect` set and an `orderedList` sequence (#249)
- * bound their count identically and differ only in what they count: distinct
- * identities for one, entries for the other. Two copies of the sentence is how
- * the player would end up reading two different ones for the same mistake.
- */
 function countErrors(
   noun: 'choice' | 'element',
   name: string,
@@ -402,24 +262,6 @@ function countErrors(
   return errors;
 }
 
-/**
- * Handles validation, argument resolution, and execution of player actions.
- *
- * ActionExecutor is an internal class used by the game session to process
- * incoming action requests. It resolves serialized arguments (element IDs,
- * player indices) to actual game objects before calling action handlers.
- *
- * Most game developers won't interact with ActionExecutor directly - instead
- * use the {@link Action} builder to define actions and the game session's
- * `sendAction` to execute them.
- *
- * Key responsibilities:
- * - Resolving element IDs to GameElement objects
- * - Validating selections against available choices
- * - Checking action availability (conditions and selection paths)
- * - Executing action handlers with resolved arguments
- * - Supporting pending action state
- */
 /** How an action is being taken, when it is not an ordinary offered action. */
 export interface PerformOptions {
   /**
@@ -440,18 +282,12 @@ export interface PerformOptions {
 /** Receives a submission's args once the action's checks accept them. */
 export type AcceptedArgs = (args: Record<string, unknown>) => void;
 
-/**
- * One submitted `chooseFrom` item resolved against its candidates. A candidate
- * the player cannot see is named only by its id, never by its name, which the
- * player was never sent (#715).
- */
 function choiceItemResolver(
   candidates: readonly Candidate[],
   player: Player,
   game: Game,
 ): (item: unknown) => unknown {
   const named = nameableBy(candidates, player);
-  // A value holding elements was sent with each as `{ id, className }`, in the seat's ids (#1793).
   const holding = candidates.flatMap((c) => {
     const refs = isElement(c.value) ? c.value : asElementRefs(c.value, (element) => seatIdOf(element, player.seat));
     return refs === c.value ? [] : [{ refs, value: c.value }];
@@ -460,7 +296,6 @@ function choiceItemResolver(
     const held = holding.find((c) => valuesEqual(c.refs, item));
     if (held) return held.value;
     if (isSerializedElement(item)) {
-      // A plain data choice may carry `id` and `className` too: one equal to it is that choice, not an element (#774).
       const data = named.find((c) => !isElement(c.value) && valuesEqual(c.value, item));
       return data ? data.value : game.getElementById((item as { id: number }).id) ?? item;
     }
@@ -469,16 +304,10 @@ function choiceItemResolver(
   };
 }
 
-/** The candidates a player may name by shorthand: all but those that are or hold one it cannot see (#715, #1793). */
 function nameableBy<C extends { value: unknown }>(candidates: readonly C[], player: Player): C[] {
   return candidates.filter((c) => !hidesFrom(player.seat, c.value));
 }
 
-/**
- * The offered `chooseFrom` choice a resolved value names. A hidden candidate
- * arrives only as the value its refs resolved to, so it matches that value
- * and never a name or partial object (#715, #1793).
- */
 function offeredChoice<C extends { value: unknown }>(value: unknown, choices: readonly C[], player: Player): C | undefined {
   return findMatchingChoice(value, hidesFrom(player.seat, value) ? choices : nameableBy(choices, player));
 }
@@ -518,14 +347,8 @@ export class ActionExecutor {
     const game = reading ?? this.game;
     const nonPicks = this.resolveNonPickArgs(action, args, game);
     const resolved = { ...args, ...nonPicks };
-    // What a check sees: the picks before, resolved, never a later one as sent.
     const before: Record<string, unknown> = { ...nonPicks };
 
-    // Each selection's value, with the selections before it already resolved
-    // in view, so a `choices` callback that reads an earlier pick sees what it
-    // named. A skipped optional pick is ABSENT (#627): a whole submission may
-    // send it as `null`, but every callback and `execute` see it the way a
-    // player's skipped step leaves it, with no key at all.
     for (const selection of action.selections) {
       const value = args[selection.name];
       if (value === null) delete resolved[selection.name];
@@ -539,28 +362,16 @@ export class ActionExecutor {
     return resolved;
   }
 
-  /** `args`' keys that name no pick, each serialized element among them resolved to its element. */
   private resolveNonPickArgs(action: ActionDefinition, args: Record<string, unknown>, game: Game): Record<string, unknown> {
     const resolved: Record<string, unknown> = {};
     const selectionNames = new Set(action.selections.map(s => s.name));
-    // Resolve non-selection args that unambiguously represent element
-    // references. This handles followUp args like { roomId: { id: 145, className: 'Room' } }.
-    // Bare numbers are NEVER coerced here -- a non-selection arg was never declared
-    // element-typed by the developer, so a plain number that happens to collide with a
-    // live element's id must survive as a number (ENG-05: ambiguous, corruption-prone
-    // auto-coercion). Only genuine {id, className}-shaped serialized-element objects
-    // (isSerializedElement) are resolved.
+    // Bare numbers are never coerced: an undeclared arg that collides with an element id must stay a number.
     for (const [key, value] of Object.entries(args)) {
       if (selectionNames.has(key)) continue;
       resolved[key] = value;
       if (!isSerializedElement(value)) continue;
 
-      // className is part of the contract, not just a shape discriminator: if
-      // the id points at an element of a different class than the caller
-      // claimed, resolving by id alone would hand the handler a wrong-class
-      // element (the corruption class ENG-05 removed, one step removed). On
-      // mismatch, leave the arg unresolved so it fails loudly downstream. A
-      // flow marker that does not resolve throws on restore instead (relinkFlowValue, flow/engine.ts).
+      // The class must match too, or a wrong-class element reaches the handler; left unresolved, it fails loudly downstream.
       const serialized = value as { id: number; className: string };
       const element = game.getElementById(serialized.id);
       if (element && element.constructor.name === serialized.className) {
@@ -577,24 +388,6 @@ export class ActionExecutor {
     return resolved;
   }
 
-  /**
-   * What one submitted value of a selection names, as the game's callbacks
-   * receive it: an element id or `{ id }` becomes the element, and a
-   * `chooseFrom` value sent as an element id, a display string or a label
-   * becomes the choice value it names -- item by item for a multiSelect or an
-   * orderedList, and judged against the choices `args` (the picks before it)
-   * produce. A value that names nothing is returned as sent, for
-   * `matchOffered` to refuse.
-   *
-   * The one resolver: a whole submission (`resolveArgs`) and a selection step
-   * both call it, so a pick means the same thing on every path
-   * (#507). Raw ids and display text must never reach `execute`.
-   *
-   * Smart choice resolution needs the player the choices are built for, so
-   * without one a choice value is left as sent. A caller that already holds
-   * this pick's candidates passes them as `candidates`, so the `choices`
-   * callback is not run a second time for the same pick.
-   */
   private resolveOne(
     selection: Selection,
     value: unknown,
@@ -605,7 +398,6 @@ export class ActionExecutor {
   ): unknown {
     switch (selection.type) {
       case 'element':
-        // An array is left as sent, for validateSelection to refuse.
         if (Array.isArray(value)) return value;
         return this.resolveElementItem(value, game);
       case 'elements':
@@ -619,7 +411,6 @@ export class ActionExecutor {
     }
   }
 
-  /** A `chooseFrom` value resolved as {@link resolveOne} describes. */
   private resolveChoiceValue(
     selection: ChoiceSelection,
     value: unknown,
@@ -630,19 +421,10 @@ export class ActionExecutor {
   ): unknown {
     if (!player) return isSerializedElement(value) ? game.getElementById((value as { id: number }).id) ?? value : value;
     const resolveItem = choiceItemResolver(known ?? this.candidatesOf(selection, { game, player, args }), player, game);
-    // Only a multiSelect or an orderedList is resolved per item, so a single
-    // choice whose VALUE is itself an array is never taken apart.
     const perItem = Array.isArray(value) && (selection.multiSelect !== undefined || selection.orderedList !== undefined);
     return perItem ? value.map(resolveItem) : resolveItem(value);
   }
 
-  /**
-   * An element reference (an id, or an object with a numeric `id`) resolved to
-   * its element. A seat's placeholder ids were read into real ids where the
-   * seat's submission entered (`picksFromSeat`, #715). A reference that names
-   * nothing is KEPT as its id, not dropped, so the pick is refused with an
-   * actionable error instead of vanishing, and `unavailable` is handed the id.
-   */
   private resolveElementItem(item: unknown, game: Game): unknown {
     if (typeof item === 'number') return game.getElementById(item) ?? item;
     if (this.looksLikeSerializedElement(item)) {
@@ -652,11 +434,6 @@ export class ActionExecutor {
     return item;
   }
 
-  /**
-   * Check if a value looks like a serialized element (has numeric id property).
-   * This is a looser check than isSerializedElement - used for followUp args
-   * which may not have className but still represent elements.
-   */
   private looksLikeSerializedElement(value: unknown): boolean {
     if (typeof value !== 'object' || value === null) return false;
     const obj = value as Record<string, unknown>;
@@ -699,17 +476,11 @@ export class ActionExecutor {
       args,
     };
 
-    // Resolve the active tutorial step once per getChoices call (O(1) map lookup).
-    // Only done when actionName is provided so internal / non-gated callers
-    // (resolveArgs, traceActionAvailability) pay zero cost.
     const tutorialStep = actionName !== undefined
       ? getActiveStep(this.game, player.seat)
       : null;
 
-    // Each candidate annotated with why it is not selectable, or `false`.
-    // `prepare` runs once for this evaluation, never per candidate and never
-    // kept past it (#334), so every `disabled` call shares its result and a
-    // later evaluation sees the game as it is then.
+    // prepare runs once per evaluation and is never kept past it, so a later evaluation sees the game as it is (#334).
     const candidates = this.candidatesOf(selection, context);
     const rule: DisabledRule<unknown> =
       selection.type === 'choice' || selection.type === 'element' || selection.type === 'elements'
@@ -727,7 +498,6 @@ export class ActionExecutor {
         argsHidden || hidesFrom(player.seat, candidate.value),
         `disabled for selection '${selection.name}'` + (actionName ? ` of action '${actionName}'` : ''),
       );
-      // OR-in gate reason: only when no game-defined reason already applies.
       if (tutorialStep && gameDisabled === false) {
         const gateReason = getGateReasonForValue(tutorialStep, actionName!, candidate.value, selection.name);
         if (gateReason) return { ...candidate, disabled: gateReason };
@@ -736,17 +506,6 @@ export class ActionExecutor {
     });
   }
 
-  /**
-   * A selection's candidates, UNJUDGED: the values `choices` (after `filterBy`)
-   * or the element options produce, with no `disabled` rule, `prepare` or
-   * tutorial gate run. What `getChoices` annotates, and all that mapping a
-   * submitted value onto a choice needs (#364): resolving an id or a display
-   * string must not pay for a verdict on every candidate.
-   *
-   * A `{ value, label }` choice is read HERE and nowhere else (#509): its
-   * candidate is its value, carrying its label. Every later reader -- the
-   * `disabled` rule, the wire, validation, `execute` -- sees the value.
-   */
   private candidatesOf(selection: Selection, context: ActionContext): Candidate[] {
     return offering(() => {
       if (selection.type === 'choice') return this.choiceItemsOf(selection as ChoiceSelection, context).map(asCandidate);
@@ -754,31 +513,25 @@ export class ActionExecutor {
     });
   }
 
-  /** A choice selection's `choices`, after `filterBy`, as the game wrote them. */
   private choiceItemsOf(choiceSel: ChoiceSelection, context: ActionContext): unknown[] {
     const { choices: listed } = choiceSel;
     let choices = typeof listed === 'function'
       ? this.reused(choiceSel, context, listed)
       : [...listed];
 
-    // Apply filterBy if present and the dependent selection has a value
     if (choiceSel.filterBy) {
       const { key, selectionName } = choiceSel.filterBy;
       const previousValue = context.args[selectionName];
 
       if (previousValue !== undefined) {
-        // Extract the filter value from the previous selection
-        // For elements, use .id as fallback if the key doesn't exist
         let filterValue: unknown;
         if (typeof previousValue === 'object' && previousValue !== null) {
           const prevObj = previousValue as Record<string, unknown>;
-          // Try the key first, then fall back to 'id' (for element selections)
           filterValue = prevObj[key] !== undefined ? prevObj[key] : prevObj['id'];
         } else {
           filterValue = previousValue;
         }
 
-        // Filter choices where choice[key] matches the filter value
         choices = choices.filter((choice) => {
           if (typeof choice === 'object' && choice !== null) {
             return (choice as Record<string, unknown>)[key] === filterValue;
@@ -791,7 +544,6 @@ export class ActionExecutor {
     return choices;
   }
 
-  /** An element selection's candidates, or none for a selection without a list (text, number). */
   private elementCandidatesOf(selection: Selection, context: ActionContext): GameElement[] {
     if (selection.type === 'elements') {
       const { elements } = selection as ElementsSelection;
@@ -799,7 +551,6 @@ export class ActionExecutor {
     }
     if (selection.type !== 'element') return [];
     const elementSel = selection as ElementSelection;
-    // Precomputed candidates (chooseElement's `elements`)
     const { elements } = elementSel;
     if (elements) {
       return typeof elements === 'function' ? this.reused(selection, context, elements) : [...elements];
@@ -807,23 +558,16 @@ export class ActionExecutor {
     return this.reused(selection, context, (reading) => this.boardElementsOf(elementSel, reading));
   }
 
-  /**
-   * A candidate callback's answer, reused while the game's state stands still
-   * (#631, `choice-cache.ts`). Only the live game's answers are kept: a
-   * world's read-only projection is asked afresh.
-   */
   private reused<T>(selection: Selection, context: ActionContext, workOut: (context: ActionContext) => T[]): T[] {
     return context.game === this.game ? reusedCandidates(selection, context, workOut) : workOut(context);
   }
 
-  /** A chooseElement's candidates from its `from`/`elementClass`/`filter` search of the board. */
   private boardElementsOf(elementSel: ElementSelection, context: ActionContext): GameElement[] {
     const from =
       typeof elementSel.from === 'function'
         ? elementSel.from(context)
         : elementSel.from ?? context.game;
 
-    // DEV: Check if 'from' is an ElementCollection (likely a bug in action definition)
     if (isDevMode() && Array.isArray(from) && from.length > 0 && 'all' in from) {
       console.warn(
         `[BoardSmith] ⚠️ Selection "${elementSel.name}" 'from' returned an ElementCollection!\n` +
@@ -839,18 +583,6 @@ export class ActionExecutor {
     return elements.filter((e) => filter(e, context));
   }
 
-  /**
-   * Detect duplicate items in a multiSelect elements submission (WR-04). A
-   * client must not be able to satisfy "choose N" by repeating one element.
-   *
-   * Items are keyed by element id — so a raw ID and its resolved element
-   * count as the same item — which is sound here because GameElement ids are
-   * globally unique. Non-element values fall back to JSON keying, matching
-   * valuesEqual's object-equality semantics. Choice submissions use
-   * hasDuplicateChoiceItems instead: choice values may legitimately repeat
-   * in the choices list, and plain objects sharing an `id` field are not
-   * elements (WR-07).
-   */
   private hasDuplicateElementItems(items: unknown[]): boolean {
     const seen = new Set<string>();
     for (const item of items) {
@@ -868,23 +600,7 @@ export class ActionExecutor {
     return false;
   }
 
-  /**
-   * Detect duplicate items in a multiSelect chooseFrom submission,
-   * multiplicity-aware against the choices list (WR-04, WR-07).
-   *
-   * Values ARE the identity in the wire protocol — there is no per-instance
-   * id for scalar choices — so when the choices list legitimately offers the
-   * same value more than once (e.g. a hand holding two coppers), submitting
-   * that many copies is the only possible encoding of "select both copies"
-   * and must be accepted. Each submitted item is therefore assigned to a
-   * distinct choice slot: an item is a duplicate only when every choice it
-   * identifies (by valuesEqual, or by smart resolution for raw IDs / display
-   * strings) has already been claimed by an earlier item.
-   *
-   * Items matching no choice at all, or only disabled ones, are ignored
-   * here — the per-item validation loop already rejects them. A disabled
-   * copy is a slot no item may claim (#1561).
-   */
+  // Choices may offer one value twice (two coppers), so each item claims a distinct slot instead of deduping by value.
   private hasDuplicateChoiceItems(items: unknown[], choices: AnnotatedChoice<unknown>[]): boolean {
     const claimed = new Array<boolean>(choices.length).fill(false);
     for (const item of items) {
@@ -893,27 +609,22 @@ export class ActionExecutor {
         if (valuesEqual(choices[i].value, item)) matching.push(i);
       }
       if (matching.length === 0) {
-        // Raw element ID / display string: resolve to the canonical choice
-        // value first, then claim by that identity.
         const smartMatch = trySmartResolveChoice(item, choices);
-        if (!smartMatch) continue; // invalid item — per-item validation rejects it
+        if (!smartMatch) continue;
         matching = [];
         for (let i = 0; i < choices.length; i++) {
           if (valuesEqual(choices[i].value, smartMatch.value)) matching.push(i);
         }
       }
       matching = matching.filter(i => choices[i].disabled === false);
-      if (matching.length === 0) continue; // every copy disabled — per-item validation rejects it
+      if (matching.length === 0) continue;
       const free = matching.find(i => !claimed[i]);
-      if (free === undefined) return true; // more copies than the choices offer
+      if (free === undefined) return true;
       claimed[free] = true;
     }
     return false;
   }
 
-  /**
-   * Format valid choices for error messages
-   */
   private formatValidChoices(choices: AnnotatedChoice<unknown>[]): string {
     const maxShow = 5;
     const formatted = choices.slice(0, maxShow).map(choice => {
@@ -922,7 +633,6 @@ export class ActionExecutor {
       if (isElement(actual)) return knownName(actual) ?? `(id: ${actual.id})`;
       if (actual && typeof actual === 'object') {
         const obj = actual as Record<string, unknown>;
-        // Try to get a readable representation
         if (obj.name) return String(obj.name);
         if (obj.label) return String(obj.label);
         if ('id' in obj) return `(id: ${obj.id})`;
@@ -959,27 +669,19 @@ export class ActionExecutor {
       args,
     };
 
-    // Check if value is in valid choices (for choice/element)
     if (selection.type === 'choice' || selection.type === 'element') {
       const choices = this.getChoices(selection, player, args, actionName);
 
-      // A single `element` selection is never multiSelect, so an array is
-      // never a valid submission shape for it (WR-08): it would otherwise reach
-      // execute() untouched.
       const elementRefusal = selection.type === 'element'
         ? oneElementListRefusal(selection.name, value)
         : undefined;
       if (elementRefusal) return { valid: false, errors: [elementRefusal] };
-      // A multiSelect or ordered list is checked item by item. Any other
-      // chooseFrom takes one choice, which may itself be an array (#660); the
-      // action controller applies the same rule through the same helper (#661).
       const takesItems = selection.type === 'choice'
         && (selection.multiSelect !== undefined || selection.orderedList !== undefined);
       const listRefusal = selection.type === 'choice' && !takesItems
         ? oneChoiceListRefusal(selection.name, value, choices)
         : undefined;
       if (listRefusal) return { valid: false, errors: [listRefusal] };
-      // A list's length is judged before its entries, so an over-long one costs no matching (#776).
       const orderedList = selection.type === 'choice' ? resolveOrderedList(selection, context) : undefined;
       const multiSelectConfig = selection.type === 'choice' && orderedList === undefined
         ? resolveMultiSelect(selection, context)
@@ -994,17 +696,8 @@ export class ActionExecutor {
         if ('refusal' in offered) errors.push(offered.refusal);
       }
 
-      // A list selection takes an array (ENG-04/F6): unlike the elements
-      // branch, a bare choice is not a shorthand for a multiSelect or list.
       if (selection.type === 'choice') {
-        // AN ORDERED LIST IS DEDUPED NOT AT ALL (#249). Its bounds (checked
-        // above) count ENTRIES, so a repeat satisfies `min` and fills a slot
-        // under `max`; every occurrence was already checked against `choices` by
-        // the per-item loop above, which is the guarantee that makes repetition
-        // safe to allow. The two configs are mutually exclusive (the builder
-        // refuses both), so the set rules below are skipped when this one
-        // applies -- while everything AFTER this block (the selection's own
-        // `validate`, the type-specific rules) still runs for both.
+        // An ordered list is not deduped: its bounds count entries, and each entry was already checked against choices (#249).
         if (orderedList !== undefined && !Array.isArray(value)) {
           errors.push(
             `Selection "${selection.name}" is an ordered list and expected an array, got a single ${typeof value}. Send an array.`
@@ -1015,10 +708,6 @@ export class ActionExecutor {
           if (!Array.isArray(value)) {
             errors.push(`Selection "${selection.name}" is multi-select and expected an array, got a single ${typeof value}. Send an array.`);
           } else {
-            // Reject duplicates (WR-04), so repeated items cannot
-            // satisfy the min bound. Multiplicity-aware
-            // (WR-07): a value duplicated in the choices list may be
-            // submitted that many times.
             if (this.hasDuplicateChoiceItems(value, choices)) {
               errors.push(`Selection "${selection.name}" contains duplicate choices`);
             }
@@ -1027,8 +716,6 @@ export class ActionExecutor {
       }
     }
 
-    // Validate elements selection (new "pit of success" type)
-    // After resolveArgs, values are GameElement objects (not raw IDs)
     if (selection.type === 'elements') {
       const annotatedElements = this.getChoices(selection, player, args, actionName);
 
@@ -1041,29 +728,21 @@ export class ActionExecutor {
       };
 
       if (Array.isArray(value)) {
-        // Multi-select: array of elements or IDs
         for (const v of value) {
           const error = validateElement(v);
           if (error) errors.push(error);
         }
       } else {
-        // Single selection
         const error = validateElement(value);
         if (error) errors.push(error);
       }
 
-      // Enforce multiSelect min/max bounds on the submitted count.
-      // multiSelect can be a number (max, with implicit min 1), a { min, max }
-      // config, or a function returning either. Mirror pick-handler.ts resolution.
       const multiSelectConfig = resolveMultiSelect(selection, context);
       if (multiSelectConfig !== undefined) {
         if (!Array.isArray(value)) {
-          // Never print the value: it is already a resolved element, and its attributes may be hidden from this player.
+          // Never print the value: it is a resolved element whose attributes may be hidden from this player.
           errors.push(`Selection "${selection.name}" takes a list of elements; got a single element. Send an array, such as [id].`);
         } else {
-          // Reject duplicates before the count check (WR-04): repeated
-          // elements (or repeated IDs of the same element) must not satisfy
-          // the min bound.
           if (this.hasDuplicateElementItems(value)) {
             errors.push(`Selection "${selection.name}" contains duplicate elements`);
           }
@@ -1072,25 +751,19 @@ export class ActionExecutor {
       }
     }
 
-    // Type-specific validation
     switch (selection.type) {
       case 'text': {
-        // The bounds live in `text-rules.ts` because the Action Panel and a
-        // custom UI's `fill` apply the same ones before submitting (#229, #1057).
         errors.push(...textRuleErrors(selection.name, value, selection as TextSelection));
         break;
       }
 
       case 'number': {
-        // The bounds live in `number-rules.ts` for the same reason (#237, #1057).
         errors.push(...numberRuleErrors(selection.name, value, selection as NumberSelection));
         break;
       }
     }
 
-    // Custom validation
     if (selection.validate && errors.length === 0) {
-      // Cast value since we've already validated the type above
       const result = (selection.validate as (v: unknown, a: Record<string, unknown>, c: ActionContext) => boolean | string)(value, args, context);
       const error = interpretValidateResult(
         result,
@@ -1102,8 +775,6 @@ export class ActionExecutor {
       if (error) errors.push(error);
     }
 
-    // One sentence per refusal: a multiSelect with three stale values is one
-    // stale pick to the player, not the same sentence three times.
     const refusals = [...new Set(errors)];
     return {
       valid: refusals.length === 0,
@@ -1111,20 +782,7 @@ export class ActionExecutor {
     };
   }
 
-  /**
-   * The offered choice a submitted value names, or the sentence the player is
-   * told when they cannot have it: the selection's `unavailable` sentence (or
-   * the standard one) when nothing on offer matches, and the `disabled` or
-   * tutorial-gate reason when the match is not selectable.
-   *
-   * A choice is matched exactly first, then by shorthand (an element id, a
-   * display string, a label); an element by its id. `choices` is the
-   * selection's `getChoices` for this pick, with the action's name so the
-   * tutorial gate is in them.
-   *
-   * The one membership rule: `validateSelection` (every selection of a whole
-   * submission, and each selection step) asks it, so no path can accept what another refuses (#507).
-   */
+  // The one membership rule for whole submissions and selection steps, so no path accepts what another refuses (#507).
   private matchOffered(
     selection: ChoiceSelection | ElementSelection | ElementsSelection,
     value: unknown,
@@ -1143,7 +801,6 @@ export class ActionExecutor {
     return { match };
   }
 
-  /** The element choice a submitted element, id or `{ id }` names. */
   private offeredElement(value: unknown, choices: AnnotatedChoice<unknown>[]): AnnotatedChoice<unknown> | undefined {
     const id = typeof value === 'number'
       ? value
@@ -1152,7 +809,6 @@ export class ActionExecutor {
     return choices.find((c) => isElement(c.value) && c.value.id === id);
   }
 
-  /** Why a value matched nothing on offer, for the dev log. */
   private notOfferedDetail(
     selection: Selection,
     value: unknown,
@@ -1161,25 +817,12 @@ export class ActionExecutor {
     if (selection.type === 'choice') {
       return `Invalid selection for "${selection.name}": ${JSON.stringify(value)}. Valid choices: ${this.formatValidChoices(choices)}`;
     }
-    // An id that names no element at all is "not found"; one that names an
-    // element not on offer is "not valid". The player is told the same thing.
     if (typeof value === 'number' && !this.game.getElementById(value)) {
       return `Element ID ${value} not found for "${selection.name}".`;
     }
     return `Invalid selection for "${selection.name}": ${this.describeSubmittedElement(value)}. Valid elements: ${this.formatValidChoices(choices)}`;
   }
 
-  /**
-   * What the player is told when a value they submitted is no longer among the
-   * selection's choices (#393).
-   *
-   * In a world this is routine -- another seat took the offer, a second tab
-   * acted first -- so it is not the engine's text, which names raw values and
-   * lists the valid ones. It is the selection's own `unavailable` sentence when
-   * the game wrote one, and a plain one that says what to do otherwise. The
-   * engine's `detail` goes to the dev log, where the author reads it, except
-   * on the bot's search copy, whose picks are speculative (#1809).
-   */
   private unavailableRefusal(
     selection: Pick<Selection, 'name'> & UnavailableRule,
     value: unknown,
@@ -1196,15 +839,12 @@ export class ActionExecutor {
     return message;
   }
 
-  /** The game's own `unavailable` sentence, refused loudly when it is not one. */
   private gameUnavailableSentence(
     selection: Pick<Selection, 'name'> & UnavailableRule,
     value: unknown,
     context: ActionContext,
     actionName: string | undefined,
   ): string {
-    // A card the seat cannot see is handed as the id the seat knows it by, so the sentence cannot name it (#1205);
-    // an id the seat may no longer make, as nothing (#1293).
     const shown = isElement(value) && !value.isVisibleTo(context.player)
       ? seatIdOf(value, context.player.seat)
       : namesNothing(value) ? undefined : value;
@@ -1221,23 +861,12 @@ export class ActionExecutor {
     );
   }
 
-  /** An element submission, for the dev log: its name and id, or what was sent. */
   private describeSubmittedElement(value: unknown): string {
     if (isElement(value)) return `${knownName(value) ?? value.constructor.name} (id: ${value.id})`;
     return JSON.stringify(value);
   }
 
-  /**
-   * Run the action-level `validate` gate, if the action declares one.
-   *
-   * Shared by BOTH paths into `execute` — the one-shot `executeAction` (via
-   * `validateAction`) and the incremental `executePendingAction` the interactive
-   * UI drives. A gate that holds on only one of them is worse than no gate: it
-   * would pass every test written against `performAction` and let the same
-   * submission through the moment a player clicked their way to it instead.
-   *
-   * @returns The refusal message, or `null` when the action may proceed
-   */
+  // Both paths into execute call this; a gate on only one lets a clicked submission through.
   private checkActionValidate(action: ActionDefinition, context: ActionContext): string | null {
     if (!action.validate) return null;
     const validate = action.validate;
@@ -1262,22 +891,13 @@ export class ActionExecutor {
     return 'error' in checked ? { valid: false, errors: [checked.error] } : { valid: true, errors: [] };
   }
 
-  /**
-   * A whole submission resolved and checked one pick at a time, stopping at
-   * the first refusal, as a player's own steps are (#772): a pick's callbacks
-   * see only earlier picks that were resolved and offered, never one as sent.
-   * Returns the resolved args `execute` receives, or why the submission was refused.
-   */
   private checkSubmission(
     action: ActionDefinition,
     player: Player,
     args: Record<string, unknown>,
     options?: PerformOptions,
   ): { args: Record<string, unknown> } | { error: string } {
-    // A held follow-up's args over the client's.
     args = { ...args, ...options?.followUp?.args };
-    // A follow-up is offered by the chain, not its condition. The condition
-    // sees no picks, as availability and each pick-by-pick step see it.
     const resolved = this.resolveNonPickArgs(action, args, this.game);
     if (!options?.followUp && action.condition && !evaluateCondition(action.condition, { game: this.game, player, args: { ...resolved } }, `action '${action.name}'`)) {
       return { error: 'Action is not available' };
@@ -1285,8 +905,6 @@ export class ActionExecutor {
 
     for (const selection of action.selections) {
       const value = args[selection.name];
-      // null = explicitly skipped (from direct API/bot calls); a skipped pick is
-      // absent from what callbacks see (#627).
       if (value === undefined || value === null) {
         if (!selection.optional) return { error: `Missing required selection: ${selection.name}` };
         continue;
@@ -1296,17 +914,10 @@ export class ActionExecutor {
       resolved[selection.name] = pick.value;
     }
 
-    // Whole-action gate, LAST: every selection is present and individually
-    // valid by now, so a cross-selection rule can be stated once, in one place.
     const error = this.checkActionValidate(action, { game: this.game, player, args: resolved });
     return error ? { error } : { args: resolved };
   }
 
-  /**
-   * One submitted pick resolved with the picks before it in view and checked
-   * against what is offered: the check a selection step and a whole
-   * submission share (#507, #772).
-   */
   private checkPick(
     action: ActionDefinition,
     selection: Selection,
@@ -1345,7 +956,6 @@ export class ActionExecutor {
     return this.runExecute(action, resolvedArgs, context);
   }
 
-  /** Run an action's `execute`, the one place it is called, as game code that changes the game (#631). */
   private runExecute(action: ActionDefinition, args: Record<string, unknown>, context: ActionContext): ActionResult {
     try {
       const result = executing(() => actingFor(this.game._ctx, context.player.seat, () => action.execute(args, context)));
@@ -1416,12 +1026,6 @@ export class ActionExecutor {
     return Object.fromEntries(Object.entries(args).filter(([key]) => action.selections.some(s => s.name === key)));
   }
 
-  /**
-   * Pass over the current pick when a held follow-up answered it (bound into
-   * `collectedArgs` before any client pick, see `GameRunner.bindFollowUpArgs`).
-   * Its value is the engine's: a client's value for it is not taken, so no
-   * later pick sees one (#662). Returns whether it passed one.
-   */
   private passBoundPick(action: ActionDefinition, pendingState: PendingActionState): boolean {
     const selection = action.selections[pendingState.currentSelectionIndex];
     if (!selection || !Object.hasOwn(pendingState.collectedArgs, selection.name)) return false;
@@ -1429,11 +1033,6 @@ export class ActionExecutor {
     return true;
   }
 
-  /**
-   * Check if an action is available for a player.
-   * For actions with dependent selections (filterBy), this checks if at least
-   * one valid path through all selections exists.
-   */
   /**
    * Whether a seat holding `action` as a follow-up pre-filled with `args` has
    * at least one valid way to complete it. The condition is not checked: a
@@ -1453,12 +1052,9 @@ export class ActionExecutor {
   isActionAvailable(action: ActionDefinition, player: Player): boolean {
     if (!this.conditionHolds(action, player)) return false;
 
-    // Its own `.disabled()` reason keeps it offered, greyed, even with no enabled pick, so the reason reaches the player (#1090).
+    // A .disabled() reason keeps the action offered, greyed, so the reason reaches the player (#1090).
     if (this.game.getActionDisabledReason(action, player) !== null) return true;
 
-    // Check if there's at least one valid path through all selections.
-    // Pass action.name so tutorial gate disabled reasons are included when
-    // filtering enabled choices — hasValidSelectionPath checks disabled===false.
     return this.hasValidSelectionPath(action.selections, player, {}, 0, action.name);
   }
 
@@ -1479,7 +1075,6 @@ export class ActionExecutor {
       args: {},
     };
 
-    // Check condition with automatic tracing
     if (action.condition) {
       try {
         const { passed, details } = evaluateConditionWithTrace(action.condition, context, `action '${action.name}'`);
@@ -1489,7 +1084,6 @@ export class ActionExecutor {
         }
 
         if (!trace.conditionResult) {
-          // Condition failed - action not available
           return trace;
         }
       } catch (error) {
@@ -1497,13 +1091,9 @@ export class ActionExecutor {
         return trace;
       }
     } else {
-      // No condition - always passes
       trace.conditionResult = true;
     }
 
-    // ONE SOURCE OF TRUTH FOR "AVAILABLE" (#270, #1690). The trace records the
-    // steps the availability walk itself evaluates, so it can only name a reason
-    // the offer acts on; every step the walk never reaches is `notYetAskable`.
     const reached: PickTrace[] = [];
     this.hasValidSelectionPath(action.selections, player, {}, 0, action.name, reached);
     trace.selections = action.selections.map((s, i) => reached[i] ?? { ...this.describePick(s), notYetAskable: true });
@@ -1511,7 +1101,6 @@ export class ActionExecutor {
     return trace;
   }
 
-  /** Record a step the availability walk evaluated, keeping its best count across the earlier answers it was asked under. */
   private recordPick(reached: PickTrace[] | undefined, index: number, selection: Selection, choiceCount: number, emptyAllowed = false): void {
     if (!reached) return;
     const prev = reached[index];
@@ -1521,13 +1110,6 @@ export class ActionExecutor {
     reached[index] = pick;
   }
 
-  /**
-   * One step's trace, minus anything that takes evaluating it to know.
-   *
-   * Written once because an evaluated step and an unevaluated one differ in
-   * exactly that, and two copies of "what a step is called and what it depends
-   * on" is how the two came to describe the same selection differently.
-   */
   private describePick(selection: Selection): PickTrace {
     const selTrace: PickTrace = {
       name: selection.name,
@@ -1546,7 +1128,6 @@ export class ActionExecutor {
     return selTrace;
   }
 
-  /** The earlier picks a step declared it reads (`dependsOn` / `filterBy`). */
   private declaredInputs(selection: Selection): string[] {
     const inputs: string[] = [];
     if ('dependsOn' in selection && selection.dependsOn) inputs.push(selection.dependsOn);
@@ -1555,55 +1136,12 @@ export class ActionExecutor {
     return inputs;
   }
 
-  /** The later steps that declared a dependency (`dependsOn` / `filterBy`) on the step at `index`. */
   private dependentsOf(selections: Selection[], index: number): Selection[] {
     const name = selections[index].name;
     return selections.slice(index + 1).filter(s => this.declaredInputs(s).includes(name));
   }
 
-  /**
-   * OFFERED ON ITS FIRST UNSATISFIED STEP, NEVER PRUNED BY A LATER ONE (#270).
-   *
-   * Availability runs with `args: {}`, so every step past the first is being
-   * asked a question it cannot answer: a dependent `choices` callback has
-   * nothing to narrow by until the answer it narrows by exists, and the natural
-   * `if (args.slot === undefined) return []` is the correct thing for an author
-   * to write. Reading that as "impossible" took the whole verb off the seat's
-   * panel with no diagnostic anywhere, and the only way out was to over-offer
-   * the union of every first answer's rows -- showing the player items they
-   * would not be allowed to pick, once per multi-step verb in the game.
-   *
-   * So the walk STOPS at the first step the player would actually be asked. A
-   * later step is "not yet askable", never "empty, therefore impossible".
-   *
-   * Two things still prune, because in both the engine has a real answer:
-   *
-   *   THE FIRST STEP ITSELF. Its candidates are evaluated with exactly the
-   *     arguments the player will have when they are asked -- none -- so an
-   *     empty list there is a pick that opens on nothing.
-   *
-   *   A DECLARED DEPENDENCY (`dependsOn` / `filterBy`). The walk enumerates the
-   *     earlier step's enabled choices and re-asks the dependent step with each
-   *     one BOUND, which is the same question the player's own answer will ask.
-   *     Exhausting them all means no answer leads anywhere. Once the walk has
-   *     bound an answer, it judges only the later steps whose declared inputs
-   *     are all bound and passes over the rest, so a step between a dependent
-   *     and its input neither hides the dependent nor prunes it (#1709).
-   *
-   * Both say so out loud through `devWarn` rather than vanishing.
-   *
-   * An OPTIONAL step, a `text` and a `number` can never be the reason an action
-   * is impossible -- and their answers are equally unknown here, so a step that
-   * reads one of them is no more askable than a step after a choice.
-   *
-   * @param actionName - Propagated from `isActionAvailable` so tutorial gate
-   *   disabled reasons are included when filtering enabled choices, and so a
-   *   pruning diagnostic can name the verb that disappeared.
-   * @param reached - When given, each step the walk evaluates is recorded at its
-   *   index, which is how the availability trace describes this same walk.
-   * @param walkBound - The walk has bound an answer itself, so only declared
-   *   dependents of bound answers are judged, and none of them warns.
-   */
+  // Availability has no args, so a later step is not yet askable, not empty; only the first step and dependents prune (#270).
   private hasValidSelectionPath(
     selections: Selection[],
     player: Player,
@@ -1613,40 +1151,30 @@ export class ActionExecutor {
     reached?: PickTrace[],
     walkBound = false,
   ): boolean {
-    // Base case: every step has been walked (or bound by the enumeration above).
     if (index >= selections.length) {
       return true;
     }
 
     const selection = selections[index];
 
-    // Already answered by the dependent enumeration below: keep walking, this
-    // step is not the one the player is waiting on.
     if (Object.prototype.hasOwnProperty.call(args, selection.name)) {
       return this.hasValidSelectionPath(selections, player, args, index + 1, actionName, reached, walkBound);
     }
 
-    // Past the first unsatisfied step, only a declared dependent of bound answers can be judged.
     const inputs = this.declaredInputs(selection);
     const askable = inputs.length > 0 && inputs.every(name => Object.prototype.hasOwnProperty.call(args, name));
     const rest = () => this.hasValidSelectionPath(selections, player, args, index + 1, actionName, reached, true);
     if (walkBound && !askable) return rest();
 
-    // Optional steps and free input always have an answer, and what that answer
-    // will be is unknown, so no step that reads it can be judged either.
     if (selection.optional || selection.type === 'text' || selection.type === 'number') {
-      // -1 marks free input, which has no choices to count.
       this.recordPick(reached, index, selection, selection.type === 'text' || selection.type === 'number' ? -1 : 0);
       return rest();
     }
 
     const enabledChoices = this.getChoices(selection, player, args, actionName)
       .filter(c => c.disabled === false);
-    // A pick that takes several values answers with an array, so bind one as the player's would be.
     const takesArray = answersWithList(selection);
     const answers = enabledChoices.map(c => takesArray ? [c.value] : c.value);
-    // Nothing later declared a dependency on this step, so only dependents of
-    // answers already bound are left to judge.
     const dependents = this.dependentsOf(selections, index);
     const hasDependent = dependents.length > 0;
     if (answers.length > 0 && !hasDependent) {
@@ -1654,20 +1182,13 @@ export class ActionExecutor {
       return rest();
     }
 
-    // A list pick whose min is 0 can always be answered with nothing ticked (#1558).
     const listContext = { game: this.game, player, args };
     const emptyAllowed = (resolveOrderedList(selection, listContext) ?? resolveMultiSelect(selection, listContext))?.min === 0;
     if (emptyAllowed) answers.push([]);
     this.recordPick(reached, index, selection, enabledChoices.length, emptyAllowed);
 
     if (answers.length === 0) {
-      // ONLY WHERE IT COULD SURPRISE ANYONE. A one-question verb is dropped
-      // exactly when that question has no answer -- no deck, so no draw -- which
-      // is ordinary play and is the whole of what its absence means. #270's
-      // confusion needs a LATER step to have been blamed, so it cannot arise
-      // there, and a warning that fires for every such verb on every seat trains
-      // its reader to ignore the one that means something.
-      // A dependent the walk asked is not the player's first question; the step it depends on warns.
+      // Only multi-step verbs warn: a one-question verb with no answer is ordinary play, and noisy warnings get ignored.
       if (selections.length > 1 && !walkBound) devWarn(
         `offer-pruned:${actionName}:${selection.name}`,
         `Action '${actionName}' was dropped from this player's offers: its first question ` +
@@ -1684,8 +1205,6 @@ export class ActionExecutor {
 
     if (!hasDependent) return rest();
 
-    // A DECLARED dependency: re-ask the dependent step with each answer
-    // bound, exactly as the player's own answer will.
     for (const answer of answers) {
       const newArgs = { ...args, [selection.name]: answer };
       if (this.hasValidSelectionPath(selections, player, newArgs, index + 1, actionName, reached, true)) {
@@ -1693,7 +1212,6 @@ export class ActionExecutor {
       }
     }
 
-    // Another value of an outer step may still succeed, so only the outermost step says the verb was dropped.
     if (!walkBound) devWarn(
       `offer-pruned-dependent:${actionName}:${selection.name}`,
       `Action '${actionName}' was dropped from this player's offers: no value of ` +
@@ -1733,7 +1251,6 @@ export class ActionExecutor {
       return { success: false, error: `Selection ${selectionName} not found` };
     }
 
-    // Ensure we're at the right selection index
     if (selectionIndex !== pendingState.currentSelectionIndex) {
       return { success: false, error: `Expected selection at index ${pendingState.currentSelectionIndex}, got ${selectionName} at index ${selectionIndex}` };
     }
@@ -1741,11 +1258,6 @@ export class ActionExecutor {
 
     const selection = action.selections[selectionIndex];
 
-    // Skipping an optional selection: a null/undefined value means "no choice".
-    // Mirror the bulk validateAction path (which treats null/undefined on an
-    // optional selection as a valid skip) instead of running validateSelection,
-    // which would reject null as an invalid element. The arg is intentionally
-    // omitted from collectedArgs so the action's execute sees it as absent.
     if (value === null || value === undefined) {
       if (!selection.optional) {
         return { success: false, error: `Missing required selection: ${selectionName}` };
@@ -1754,11 +1266,8 @@ export class ActionExecutor {
       return { success: true };
     }
 
-    // Resolve and check the pick exactly as a whole submission does (#507):
-    // with the picks before it resolved in view, then against what is offered.
     const pick = this.checkPick(action, selection, value, player, this.resolveArgs(action, pendingState.collectedArgs, player));
     if ('error' in pick) return { success: false, error: pick.error };
-    // Resolved, so downstream dependsOn filters see GameElements, not raw IDs.
     pendingState.collectedArgs[selectionName] = pick.value;
     pendingState.currentSelectionIndex++;
 
@@ -1807,7 +1316,6 @@ export class ActionExecutor {
       return { success: false, error: 'Action is not complete' };
     }
 
-    // Resolve serialized args
     const resolvedArgs = this.resolveArgs(action, pendingState.collectedArgs, player);
 
     const context: ActionContext = {
@@ -1823,10 +1331,6 @@ export class ActionExecutor {
     return this.runExecute(action, resolvedArgs, context);
   }
 
-  /**
-   * Why a pick another action took (`pendingState.stalePicks`, #767) is no
-   * longer on offer, or `null` when each still is.
-   */
   private stalePickRefusal(
     action: ActionDefinition,
     player: Player,

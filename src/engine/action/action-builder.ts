@@ -87,11 +87,6 @@ type DisabledOptions<G extends Game, A extends Record<string, unknown>, T, P> = 
   unavailable?: (value: unknown, context: PickContext<G, A>) => string;
 };
 
-/**
- * A `prepare` feeds `disabled` and nothing else, so one declared alone is a
- * mistake (most likely a misspelt or forgotten `disabled`). Refused where the
- * action is declared, rather than silently computing work nobody reads.
- */
 function assertPrepareHasDisabled(method: string, name: string, options: { prepare?: unknown; disabled?: unknown }): void {
   if (options.prepare !== undefined && options.disabled === undefined) {
     throw new Error(
@@ -102,12 +97,7 @@ function assertPrepareHasDisabled(method: string, name: string, options: { prepa
   }
 }
 
-/**
- * Picks are asked in declared order, optional ones included (#392), so a pick
- * may only read an EARLIER pick through `dependsOn` or `filterBy`. One naming a
- * later pick would be asked while its source is unanswered and draw an empty
- * list. Refused where the action is declared.
- */
+// Picks are asked in declared order, so one reading a later pick would draw an empty list (#392).
 function assertReadsEarlierPick(
   method: string,
   name: string,
@@ -124,18 +114,12 @@ function assertReadsEarlierPick(
   );
 }
 
-/** Whether a pick answers with an array: a chooseElements, or a multiSelect or orderedList chooseFrom. */
 export function answersWithList(selection: Selection): boolean {
   if (selection.type === 'text' || selection.type === 'number') return false;
   return selection.type === 'elements'
     || (selection.type === 'choice' && (selection.multiSelect !== undefined || selection.orderedList !== undefined));
 }
 
-/**
- * `filterBy` matches ONE earlier value against each choice's `key` (#1173), so
- * a source that answers with a list has no meaning there. Refused where the
- * action is declared; `dependsOn` is how a pick reads a list.
- */
 function assertFiltersByOneValue(action: string, name: string, declared: readonly Selection[], filterBy: PickFilter | undefined): void {
   if (filterBy === undefined) return;
   const source = declared.find((selection) => selection.name === filterBy.selectionName);
@@ -149,7 +133,6 @@ function assertFiltersByOneValue(action: string, name: string, declared: readonl
   );
 }
 
-/** A subject names one thing, and the panel lists one thing at a time, so a pick that takes several values binds none (#1640). */
 function assertBindsOneValue(
   method: string,
   name: string,
@@ -317,8 +300,6 @@ export class Action<
       name,
       selections: [],
       execute: () => {},
-      // No real handler supplied yet; cleared by .execute(fn) below. Only
-      // relevant if the chain terminates via .build() instead of .execute().
       handlerless: true,
     };
   }
@@ -368,11 +349,9 @@ export class Action<
    * ```
    */
   followUpArgs<F extends Record<string, unknown>>(
-    // Only an action with no args yet: a `this: Action<G, NoArgs>` alone would
-    // not refuse one with picks, because method parameters compare bivariantly.
+    // A `this: Action<G, NoArgs>` alone would not refuse picks, because method parameters compare bivariantly.
     this: [keyof A] extends [never] ? Action<G, A> : 'followUpArgs() goes before any pick, once',
   ): Action<G, A & F> {
-    // The same load-bearing re-type as the selection methods (see AddArg).
     const action = this as Action<G, A & F>;
     action.refuseIfFinished('followUpArgs');
     return action;
@@ -423,7 +402,6 @@ export class Action<
    */
   condition(config: ConditionConfig<G, Partial<A>>): this {
     this.refuseIfFinished('condition');
-    // Stored as the base ConditionConfig; G extends Game so this is sound.
     this.definition.condition = config as ConditionConfig;
     return this;
   }
@@ -461,8 +439,6 @@ export class Action<
    */
   disabled(fn: (context: PickContext<G, A>) => string | false): this {
     this.refuseIfFinished('disabled');
-    // Same erasure as `.execute()`/`.validate()`: ActionDefinition is non-generic,
-    // and the runtime always passes the game this chain declared.
     this.definition.disabled = fn as ActionDefinition['disabled'];
     return this;
   }
@@ -505,8 +481,6 @@ export class Action<
    */
   validate(fn: (args: A, context: ActionContext<G, A>) => boolean | string): this {
     this.refuseIfFinished('validate');
-    // Same erasure as `.execute()`: ActionDefinition is non-generic, and the
-    // runtime always passes the args/game this chain declared.
     this.definition.validate = fn as ActionDefinition['validate'];
     return this;
   }
@@ -771,9 +745,6 @@ export class Action<
     name: K,
     options: ChooseFromOptions<G, A, T, O> & DisabledOptions<G, A, ChoiceValue<T>, P> & OneOptions
   ): Action<G, AddArg<A, K, ChoiceValue<T>, O>>;
-  // Whether it asks for one value or many is known only at run time (a caller
-  // forwarding an optional count, as the world builder does), so the arg is
-  // typed as either.
   chooseFrom<K extends string, T, P = undefined, O extends boolean | string = false>(
     name: K,
     options: ChooseFromOptions<G, A, T, O, ChoiceValue<T> | ChoiceValue<T>[]> & DisabledOptions<G, A, ChoiceValue<T>, P>
@@ -787,10 +758,6 @@ export class Action<
     assertReadsEarlierPick('chooseFrom', name, this.definition.selections, options.dependsOn, 'depends on');
     assertReadsEarlierPick('chooseFrom', name, this.definition.selections, options.filterBy?.selectionName, 'filters by');
     assertFiltersByOneValue(this.definition.name, name, this.definition.selections, options.filterBy);
-    // A SET AND A SEQUENCE ARE DIFFERENT QUESTIONS (#249), and a selection that
-    // asked both would have to pick one silently: the set refuses the repeat the
-    // list exists to allow. Refused at declaration time, where the author is
-    // standing, rather than at the first submission that happens to repeat.
     if (options.multiSelect !== undefined && options.orderedList !== undefined) {
       throw new Error(
         `chooseFrom('${name}') declares both multiSelect and orderedList. They ask opposite `
@@ -1000,7 +967,6 @@ export class Action<
       name,
       prompt: options.prompt,
       elements: options.elements,
-      // Default to "one or more" so chooseElements always yields an array.
       multiSelect: options.multiSelect ?? { min: 1 },
       display: options.display,
       optional: options.optional,
@@ -1195,11 +1161,6 @@ export class Action<
     } = {}
   ): Action<G, AddArg<A, K, number, O>> {
     this.refuseIfFinished('enterNumber');
-    // REFUSED WHEN THE ACTION IS WRITTEN, not when a player opens the panel
-    // (#258). Both of these are about the declaration alone, so there is no
-    // state to wait for -- and a field that opens on a refused value, or a
-    // display that could never be answered, is exactly the kind of thing that
-    // otherwise surfaces as a blank field in front of a player.
     const range = { min: options.min, max: options.max, integer: options.integer };
     if (options.initial !== undefined) assertUsableInitial(name, options.initial, range);
     if (options.display !== undefined) assertLabellableRange(name, range);
@@ -1247,9 +1208,6 @@ export class Action<
   ): ActionDefinition {
     this.refuseIfFinished('execute');
     this.finished = true;
-    // The accumulated args type A and game type G are erased at the storage
-    // boundary (ActionDefinition is non-generic); both are sound because the
-    // runtime always passes the args/game this chain declared.
     this.definition.execute = fn as ActionDefinition['execute'];
     delete this.definition.handlerless;
     return this.definition;
@@ -1269,7 +1227,6 @@ export class Action<
   }
 }
 
-/** Why a builder call after `.execute()` is refused; the world builder says the same (#1810, #1814). */
 export function finishedActionMessage(action: string, method: string): string {
   const finished = `The "${action}" action was already finished with .execute()`;
   return method === 'execute'
@@ -1277,5 +1234,4 @@ export function finishedActionMessage(action: string, method: string): string {
     : `${finished}, so .${method}() cannot add to it. Move the .${method}() call before .execute().`;
 }
 
-// Re-export ElementClass type for use in chooseElement
 import type { ElementClass } from '../element/types.js';

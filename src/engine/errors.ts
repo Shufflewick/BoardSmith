@@ -86,7 +86,6 @@ export class NotSimulableError extends Error {
  */
 export type RedactionReason = 'attribute-whitelist' | 'hidden-element' | 'game-root';
 
-/** The clause naming what withheld the attribute, per {@link RedactionReason}. */
 const REDACTION_CAUSE: Record<RedactionReason, (className: string) => string> = {
   'attribute-whitelist': (className) =>
     `${className}.visibleAttributes withheld it when this game state was serialized for another seat`,
@@ -145,11 +144,6 @@ export class RedactedAttributeError extends NotSimulableError {
   }
 }
 
-/**
- * Says, once per action and seat, that the action gives the seat no move
- * because a rule it runs read what this copy of the game was not told: move
- * listing and a step's offer both answer that way (#19, #1431).
- */
 export function warnNoMoveFromWhatThisCopyKnows(actionName: string, seat: number, error: NotSimulableError): void {
   devWarn(
     `redacted-enumeration-skip:${actionName}:${seat}`,
@@ -161,11 +155,6 @@ export function warnNoMoveFromWhatThisCopyKnows(actionName: string, seat: number
   );
 }
 
-/**
- * `check`'s answer for `actionName`, or `noMove`'s when a rule it runs read an
- * attribute this copy withholds, which only a bot's search copy does: a step's
- * offer and a seat's disabled reasons both answer that way (#1431, #1432).
- */
 export function orNoMoveWhenWithheld<T>(
   actionName: string,
   seat: number,
@@ -197,10 +186,7 @@ export class MoveListTooLargeError extends Error {
   }
 }
 
-/**
- * A stored partition proves the world's id allocation stamp stale (#224). Its
- * own class so the world engine recognises it by type, not by its sentence (#793).
- */
+// Its own class so the world engine recognises it by type, not by its message (#793).
 export class StaleAllocationStampError extends Error {
   constructor(message: string) {
     super(message);

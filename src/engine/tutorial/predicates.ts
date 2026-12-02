@@ -1,29 +1,3 @@
-/**
- * Named predicate helpers for tutorial `advanceWhen` conditions.
- *
- * Each helper returns a single-label `TutorialAdvanceCondition` (a
- * `Record<string, (ctx: TutorialGateContext) => boolean>`) that can be
- * spread directly into `advanceWhen` on a `TutorialStep`:
- *
- * @example
- * ```typescript
- * // Advance when a capture becomes the only legal move:
- * { id: 'capture-hint', gate: { action: 'move' }, advanceWhen: { ...whenForced('capture') } }
- * ```
- *
- * **Design principle — pure predicate factories, no event bus:**
- * These helpers compile to plain labeled predicates that the shared
- * `evaluateConditionWithTrace` evaluator runs post-action. There are no
- * subscriptions, event emitters, or timers — just read-only game inspection.
- *
- * **Composition:** A helper spreads into one `advanceWhen` object alongside
- * other labeled predicates. All predicates must pass simultaneously (AND semantics, mirroring action
- * `ObjectCondition`):
- * ```typescript
- * advanceWhen: { ...whenForced('capture'), 'it is round 2': (ctx) => (ctx.game as MyGame).round === 2 }
- * ```
- */
-
 import type { TutorialAdvanceCondition, TutorialGateContext } from './types.js';
 
 /**

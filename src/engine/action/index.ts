@@ -26,17 +26,14 @@ export type {
   RefWithRole,
   ChoiceBoardRefs,
   PickFilter,
-  // Debug tracing types
   ConditionDetail,
   PickTrace,
   ActionTrace,
-  // Human-readable debug types
   PickDebugInfo,
   ActionDebugInfo,
   PendingActionState,
 } from './types.js';
 
-// Action temp state helper (for choices → execute state persistence)
 export {
   actionTempState,
   type ActionTempState,

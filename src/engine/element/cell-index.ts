@@ -1,52 +1,19 @@
-/**
- * The cell index of `Grid` and `HexGrid` (#632): the cell at a coordinate, by
- * lookup rather than by searching the grid.
- *
- * `grid.first(CellClass, { <row>: r, <column>: c })`, with exactly the grid's
- * two coordinate attributes (`$rowCoord`/`$colCoord`, or a hex grid's
- * `$qCoord`/`$rCoord`), is answered from a map of the grid's own cells by
- * their coordinates. Any other query searches the grid as before.
- *
- * THE RULE: a cell's coordinates do not change while it is in its grid. The
- * index is derived from the tree and dropped whenever the grid's children
- * change (see {@link childrenChanged}), but an attribute write has no
- * chokepoint to notice it by, so a cell re-addressed in place would be found
- * at its old coordinates. To move a cell, take it out of the grid, change its
- * coordinates, and put it back. Development mode checks every indexed answer
- * against a search of the grid and throws on a mismatch; production trusts
- * the rule.
- */
+// A cell re-addressed in place is found at its old coordinates: take it out, change it, put it back.
 import { isDevMode } from '../../utils/dev.js';
 import { GameElement, reachPartition } from './game-element.js';
 import { stateChanged } from './state-version.js';
 import type { ElementClass, ElementFinder } from './types.js';
 
-/** First coordinate, then second, to the grid's child cells at them, in the grid's order (layered cells share one). */
 type CellMap = Map<unknown, Map<unknown, GameElement[]>>;
 
 const cellMaps = new WeakMap<GameElement, CellMap>();
 
-/**
- * `parent`'s children changed: drop its cell index, if it has one, and mark
- * the game changed (#631). Called wherever children are added, removed or
- * reordered.
- */
 export function childrenChanged(parent: GameElement | undefined): void {
   if (!parent) return;
   cellMaps.delete(parent);
   stateChanged(parent._ctx);
 }
 
-/**
- * `grid.first(classNameOrFinder, ...finders)`, from the index when the query
- * is a cell class at the grid's two coordinates, and from `search` otherwise.
- *
- * @param cellClass - The grid's cell class (`GridCell` or `HexCell`); only its
- *   instances are indexed, and only a query for one of its subclasses uses it.
- * @param coordinates - The grid's two coordinate attribute names, or
- *   undefined when it has not declared them.
- * @param search - The grid's own `first`, which searches it.
- */
 export function firstCell<F extends GameElement>(
   grid: GameElement,
   cellClass: ElementClass,
@@ -56,12 +23,10 @@ export function firstCell<F extends GameElement>(
   search: () => F | undefined,
 ): F | undefined {
   const coordinate = coordinates && cellQuery(cellClass, coordinates, classNameOrFinder, finders);
-  // While PIT-02 records the classes the game queries, the search records them.
   if (!coordinate || grid._ctx._pit02RecordingActive) return search();
 
   const className = classNameOrFinder as ElementClass<F>;
   const layers = cellsOf(grid, cellClass, coordinates).get(coordinate[0])?.get(coordinate[1]);
-  // The first of the requested class in the grid's order, as a search finds it.
   const cell = layers?.find((layer): layer is F => layer instanceof className);
   if (isDevMode()) {
     const searched = search();
@@ -70,7 +35,6 @@ export function firstCell<F extends GameElement>(
   return reachPartition(cell);
 }
 
-/** The two coordinate values a query asks for, when it is a cell class at exactly the grid's two coordinates. */
 function cellQuery(
   cellClass: ElementClass,
   [first, second]: readonly [string, string],

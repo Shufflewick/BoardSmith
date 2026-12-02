@@ -1,19 +1,4 @@
-/**
- * Canonical "who can act right now?" predicates over a flow state.
- *
- * A {@link FlowState} carries two representations of who may act:
- *   - `awaitingPlayers[]` for simultaneous-action steps, and
- *   - `currentPlayer` for ordinary sequential steps.
- *
- * These helpers are the single source of truth for collapsing those two
- * representations into a straight answer. Every consumer (the engine, the
- * session host, the bot controller, the MCTS bot, debug tooling) routes through
- * here instead of re-deriving the `awaitingPlayers ?? currentPlayer` branch, so
- * the simultaneous-vs-sequential invariant lives in exactly one place.
- *
- * The input is intentionally structural (not the concrete `FlowState`) so the
- * same predicates work on serialized flow states received over the wire.
- */
+// Structural input, so these work on serialized flow states received over the wire.
 
 import type { PublishedFollowUp } from './types.js';
 
@@ -70,8 +55,6 @@ export function turnSequence(flowState: SeatActivityState | undefined | null): n
   const frameData = flowState?.position?.frameData;
   if (!frameData) return [];
 
-  // Frames are keyed `__frame_<depth>`; deeper frames have higher indices, so
-  // the highest-numbered frame carrying an order is the innermost active one.
   let deepest = -1;
   let sequence: number[] = [];
   for (const [key, data] of Object.entries(frameData)) {
@@ -177,23 +160,14 @@ export function followUpForSeat(
   return flowState.followUps?.find((f) => f.seat === seat);
 }
 
-/** What one due seat is offered, split into what it may take and what is refused. */
 export interface DueSeatOffer {
   seat: number;
-  /** Offered actions no `.disabled()` rule or tutorial gate refuses. */
   enabled: string[];
-  /** Offered actions and a held follow-up that are refused, each with its reason. */
   refused: Record<string, string>;
-  /** Whether the seat has a move: an enabled action or a held follow-up that is not refused. */
   canMove: boolean;
 }
 
-/**
- * Every due seat with what it is offered. The one rule for "which due seats
- * can move": a seat offered only greyed-out actions is due but has nothing it
- * may do (#1133). The simulator, the bot pump and the benchmark all read it,
- * so they agree on whether a game is stuck.
- */
+// The one rule for which due seats can move, so the simulator, bot pump and benchmark agree a game is stuck (#1133).
 export function dueSeatOffers(
   flowState: SeatActivityState | undefined | null,
   game: { getDisabledActions(seat: number): Record<string, string> },
@@ -206,7 +180,6 @@ export function dueSeatOffers(
   });
 }
 
-/** Each refused action in `offers`, as `player 1's 'pick' (reason)`. */
 export function describeRefused(offers: DueSeatOffer[]): string[] {
   return offers.flatMap(({ seat, refused }) =>
     Object.entries(refused).map(([name, reason]) => `player ${seat}'s '${name}' (${reason.replace(/\.$/, '')})`),

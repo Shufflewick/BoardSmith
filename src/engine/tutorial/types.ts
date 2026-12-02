@@ -1,36 +1,7 @@
-/**
- * Tutorial system types.
- *
- * These are the load-bearing contracts for Phases 104–110. Downstream plans
- * implement against these types; fields marked RESERVED are typed `unknown`
- * now and populated by later phases so the type does not churn mid-milestone.
- *
- * Placement rationale:
- *   - `TutorialGate` / `TutorialStep` / `TutorialDefinition` live here (engine)
- *     because gate evaluation runs in `getChoices()` / `getAvailableActions()`,
- *     which have access only to the engine layer.
- *   - `TutorialProgress` (serialized durable state) lives here so it can be used
- *     as the `Map` value type in `Game.tutorialProgress`.
- *   - `TutorialStepView` (projected read-only client shape) is the named contract
- *     for `PlayerGameState.tutorial` so that the producer (Plan 104-04) and all
- *     consumers (Plan 104-03 `suppressAutoFill`, UI) bind to one definition.
- */
-
 import type { Game } from '../element/game.js';
 import type { ElementRef } from '../../types/protocol.js';
 
-// ============================================
-// Annotation content model (Phase 105)
-// ============================================
-
-// The element reference used for annotation targeting is the protocol's, not a
-// copy of it (#263). The engine must not import upward from the UI layer, and it
-// does not have to: `types/protocol.ts` is a standalone wire-format module that
-// imports nothing, which the engine already depends on elsewhere. Re-exported
-// here so `boardsmith` hands a game the same `ElementRef` as `boardsmith/ui`.
-//
-// Match precedence (parity contract, mirrors `matchesRef` in useBoardInteraction):
-//   id wins, else notation, else name.
+// Match precedence mirrors matchesRef in useBoardInteraction: id wins, else notation, else name.
 export type { ElementRef };
 
 /**
@@ -75,10 +46,6 @@ export interface Annotation {
   /** Bubble placement hint. Defaults to `'auto'`. */
   placement?: AnnotationPlacement;
 }
-
-// ============================================
-// Gate types
-// ============================================
 
 /**
  * Context passed to a predicate-style TutorialGate.
@@ -179,10 +146,6 @@ export type TutorialGate = TutorialGateAllowList | TutorialGateCondition;
  */
 export type TutorialAdvanceCondition = Record<string, (ctx: TutorialGateContext) => boolean>;
 
-// ============================================
-// Step types
-// ============================================
-
 /**
  * A single step in a tutorial sequence.
  *
@@ -272,10 +235,6 @@ export interface TutorialStep {
   suppressAutoFillFor?: string;
 }
 
-// ============================================
-// Definition type
-// ============================================
-
 /**
  * A tutorial definition attached to a `GameDefinition`.
  *
@@ -330,10 +289,6 @@ export interface TutorialDefinition {
   setup?: (game: Game) => void;
 }
 
-// ============================================
-// Progress types (serialized, durable)
-// ============================================
-
 /**
  * Per-seat tutorial progress stored in the serialized game state.
  *
@@ -361,10 +316,6 @@ export interface TutorialProgress {
    */
   status: 'running' | 'completed' | 'exited';
 }
-
-// ============================================
-// Client projection type (read-only, NOT durable)
-// ============================================
 
 /**
  * The tutorial field projected into `PlayerGameState` for the client.

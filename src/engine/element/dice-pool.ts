@@ -32,10 +32,9 @@ export class DicePool<G extends Game = any, P extends Player = any> extends Spac
 
   constructor(ctx: Partial<ElementContext>) {
     super(ctx);
-    // Explicitly set as instance property for serialization
+    // Set as an instance property so it serializes.
     this.$type = 'dice-pool';
 
-    // Default layout: horizontal row with gap
     this.$direction = 'horizontal';
     this.$gap = '12px';
     this.$align = 'center';

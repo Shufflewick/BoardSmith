@@ -3,10 +3,6 @@ import type { Player } from '../player/player.js';
 import type { ActionContext } from './types.js';
 import { stateChanged } from '../element/state-version.js';
 
-// ============================================
-// Action Temp State (carried from one step to a later one)
-// ============================================
-
 /**
  * Return type for actionTempState helper.
  * Provides methods to get, set, and clear temporary action state.
@@ -32,18 +28,12 @@ export interface ActionTempState {
 
 export const ACTION_TEMP_KEY = '_actionTemp';
 
-/** `game.settings._actionTemp`: seat, then action name, then key (#725). */
 type ActionTempStore = Record<string, Record<string, Record<string, unknown>>>;
 
-/** Whether `settings` holds any `actionTempState` value, which only its own seat may see. */
 export function hasActionTemp(settings: Record<string, unknown>): boolean {
   return settings[ACTION_TEMP_KEY] !== undefined;
 }
 
-/**
- * `settings` as a seat's view carries it (#716): every key, except that
- * `actionTempState` values are kept only for the seat that wrote them.
- */
 export function settingsForSeat(settings: Record<string, unknown>, seat: number | null): Record<string, unknown> {
   const { [ACTION_TEMP_KEY]: store, ...rest } = settings;
   const own = seat === null ? undefined : (store as ActionTempStore | undefined)?.[seat];
@@ -106,13 +96,11 @@ export function actionTempState(
   let actionName: string;
 
   if (typeof actionNameOrPlayer === 'string') {
-    // Called with (ctx, actionName)
     const ctx = ctxOrGame as ActionContext;
     game = ctx.game;
     playerPosition = ctx.player.seat;
     actionName = actionNameOrPlayer;
   } else {
-    // Called with (game, player, actionName)
     game = ctxOrGame as Game;
     playerPosition = actionNameOrPlayer.seat;
     actionName = maybeActionName!;
