@@ -166,7 +166,7 @@ function pairChildren(
  *
  * @example
  * ```typescript
- * // Preferred — atomic capture, immune to the WR-02 footgun:
+ * // Preferred: both views are captured back-to-back, so no state change falls between them.
  * const result = diffPlayerViews(testGame, 1, 2);
  * console.log(result.describe());
  * expect(result.onlyInA).not.toContain('opponent-hand-card'); // opponent's card never leaks
