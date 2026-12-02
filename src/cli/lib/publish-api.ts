@@ -25,13 +25,6 @@ export interface PublishError {
   statusCode?: number;
 }
 
-/**
- * Extract a human-readable message from an error response body.
- * Platform app endpoints (initiate/complete/check-version) return h3-style
- * { statusMessage, message }; the games worker (upload) returns { error }.
- * `message` carries the actionable detail; h3's `statusMessage` is often just
- * the generic HTTP reason phrase ("Server Error"), so it is the last resort.
- */
 function errorMessageFrom(body: Record<string, unknown>, fallback: string): string {
   for (const field of ['message', 'error', 'statusMessage']) {
     const value = body[field];
@@ -40,11 +33,6 @@ function errorMessageFrom(body: Record<string, unknown>, fallback: string): stri
   return fallback;
 }
 
-/**
- * `fetch`, with a transport failure turned into a NETWORK PublishError whose
- * message `describe` renders. Every call in this module needs this, and each
- * one phrases its own failure ("Upload failed: …", "Complete failed: …").
- */
 async function fetchOrNetworkError(
   url: string,
   init: RequestInit | undefined,
@@ -58,19 +46,8 @@ async function fetchOrNetworkError(
   }
 }
 
-/**
- * Coded refusals an endpoint can return, keyed `"<status>:<data.code>"`.
- * Anything not listed degrades to a generic SERVER error, so an endpoint that
- * grows a new code stays safe (it reports the server's own message) until the
- * code is named here.
- */
 type CodedRefusals = Record<string, PublishError['kind']>;
 
-/**
- * Turn a non-ok Response into the right PublishError and throw it. Reads the
- * body exactly once — `res.json()` may only be consumed once — so this is the
- * single place allowed to inspect a failed response.
- */
 async function throwResponseError(
   res: Response,
   fallbackMessage: string,
@@ -84,49 +61,12 @@ async function throwResponseError(
   throw { kind: kind ?? 'SERVER', message, statusCode: res.status } satisfies PublishError;
 }
 
-/**
- * THE ALLOW-LIST: everything the platform is told about a game at publish time.
- *
- * This is a projection of `dist/manifest.json`, NOT the manifest itself — a key
- * it does not carry never reaches the platform, however well it is declared in
- * `boardsmith.json` and however faithfully `deriveManifest` writes it into
- * `dist/manifest.json`. It is dropped silently, with nothing raised anywhere.
- * `asyncPlay` was lost that way once and `roundDeadline` a second time, the
- * second time under a comment in this very function telling the reader to add
- * the key here. So the list is no longer written here at all:
- *
- *   **`CONVEX_SINK_KEYS` is derived from `boardsmith.schema.json`, where every
- *   top-level property carries a required `x-convex-sink` boolean.** Marking a
- *   property `true` forwards it, by construction; a property that declares
- *   neither fails `validate.test.ts`. There is nothing left to remember.
- *
- * Four keys stay explicit, and none is an authorable schema key. `playerCount`,
- * `capabilities` and `world` are DERIVED by `deriveManifest` from the compiled
- * game definition, and `displayName` needs its fallback chain. They are applied
- * AFTER the spread so the derivation can never shadow them.
- *
- * `capabilities` (#171) is the one the platform reads for every feature
- * decision -- whether the game has a table, whether a seat may be a bot,
- * whether a move may be taken back. It REPLACES the per-flag keys `persistence` and `bot`, which the
- * platform used to parse one at a time with a separate function each; neither
- * exists in a manifest any more.
- * `backend` travels beside it as an authorable schema key, for diagnostics and
- * for the one question a capability set cannot answer (which host runs this),
- * never as the thing a feature is decided from.
- *
- * The body this produces becomes ShufflewickPub's `gameVersions.manifestJson`
- * row verbatim (`convex/publish.ts` stringifies whatever it receives), so this
- * function is the whole of what Convex-side readers can ever see. The separate
- * R2 copy the games worker's Durable Object reads travels in the bundle zip
- * through a different allowlist and is unaffected by this one.
- */
+// Only these keys reach the platform: mark a key x-convex-sink in boardsmith.schema.json to forward it; derived keys go after the spread.
 function buildInitiateManifest(
   manifest: Record<string, unknown>,
   gameSlug: string,
 ): Record<string, unknown> {
-  // `!== undefined`, not truthiness: an author's declared `false` is an answer,
-  // and forwarding it as an absent key would let the platform read its own
-  // default instead. An undeclared key is `undefined` and stays absent.
+  // !== undefined, not truthiness: a declared false must reach the platform instead of the platform's own default.
   const forwarded: Record<string, unknown> = {};
   for (const key of CONVEX_SINK_KEYS) {
     if (manifest[key] !== undefined) forwarded[key] = manifest[key];
@@ -134,10 +74,7 @@ function buildInitiateManifest(
 
   return {
     ...forwarded,
-    // ABSENT stays absent: a world-only bundle has no `playerCount` and no
-    // `world` block is present on a table, and forwarding either as an explicit
-    // `undefined` would make "this game has no table" indistinguishable from
-    // "nobody derived one".
+    // Absent stays absent: an explicit undefined would make a game with no table look like one nobody derived.
     ...(manifest.playerCount === undefined ? {} : { playerCount: manifest.playerCount }),
     ...(manifest.world === undefined ? {} : { world: manifest.world }),
     capabilities: manifest.capabilities,
@@ -177,9 +114,6 @@ export async function initiatePublish(
   );
 
   if (!res.ok) {
-    // 401 is answered without consulting the body: an unauthenticated response
-    // carries no useful detail, and "Invalid or revoked API key." is the
-    // actionable phrasing.
     if (res.status === 401) {
       throw { kind: 'SERVER', message: 'Invalid or revoked API key.', statusCode: 401 } satisfies PublishError;
     }
@@ -258,8 +192,6 @@ export async function checkVersionAvailable(
     (detail) => detail,
   );
 
-  // Anything other than VERSION_EXISTS degrades to SERVER, which the caller
-  // treats as non-fatal for a preflight.
   if (!res.ok) await throwResponseError(res, res.statusText, { '409:VERSION_EXISTS': 'VERSION_EXISTS' });
 }
 
@@ -270,11 +202,6 @@ export interface TaxonomyAudience {
   litmus: string;
 }
 
-/**
- * Fetch the platform's canonical audience list (public, no auth). The platform
- * is the sole authority on audience VALUES — the CLI only shape-checks — so
- * publish preflights against this before uploading anything.
- */
 export async function fetchTaxonomy(platformUrl: string): Promise<{ audiences: TaxonomyAudience[] }> {
   const url = `${platformUrl}/api/taxonomy`;
   const res = await fetchOrNetworkError(
@@ -300,11 +227,6 @@ export function isPublishError(err: unknown): err is PublishError {
   return typeof err === 'object' && err !== null && 'kind' in err && 'message' in err;
 }
 
-/**
- * Best-effort abort of an in-flight publish after a failed upload/finalize,
- * so the platform never keeps a zombie "uploading" version. Failures here
- * are swallowed by the caller — the original error is what the user needs.
- */
 export async function abortPublish(
   platformUrl: string,
   apiKey: string,

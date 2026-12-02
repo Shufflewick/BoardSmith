@@ -1,34 +1,3 @@
-/**
- * `drift-check.ts` — CHECK-05: the code-drift check.
- *
- * For each chunk, diffs its `## Build Manifest` file list against the commit recorded in its
- * `## Verified Commit Hash`, and reports every chunk whose code moved since a human approved it
- * (172-CONTEXT.md decision 9). Works retroactively on every existing chunk — there is no
- * close-time write this check depends on.
- *
- * THIS IS THE FIRST COMMAND IN THE CODEBASE TO SHELL OUT TO GIT AS A SUBPROCESS. It sets the
- * convention Phase 173 will copy:
- *   - git runs through `gitOutput` (`lib/git-output.ts`), which spawns it with an argv array
- *     (`execFile`), never `exec`/`execSync` with a shell string. `init.ts` uses
- *     `execSync` for a FIXED, hard-coded command (`git init`); this module's hash comes from a
- *     hand-editable `CHUNK.md`, so that pattern is deliberately NOT copied here.
- *   - `cwd` is mandatory and explicit on every invocation, and is always the resolved GAME
- *     project directory — never BoardSmith's own repo. The wrong `cwd` silently diffs the wrong
- *     repository (T-172-03).
- *   - A hash pulled from a `CHUNK.md` is untrusted input flowing into a git argv. `execFile`
- *     already prevents shell interpretation, but an argv element beginning with `-` is still read
- *     by git as a FLAG (e.g. `--upload-pack=touch /tmp/pwned`) — the `/^[0-9a-f]{7,40}$/` hash
- *     regex below is what closes that hole, and it runs BEFORE git is ever invoked (T-172-01).
- *
- * Zero rulebook or source access anywhere in this module (source-free by construction, same as
- * `trace-check.ts`) — the only external process this file spawns is `git`.
- *
- * READ-ONLY. No mutating `fs` call and no mutating git subcommand (only `diff`, `rev-parse`,
- * `merge-base`) appears anywhere in this file's body. Pinned directly by a before/after
- * whole-project byte-hash test, the same T-171-19 class `chunk-provenance.ts:706-714` and
- * `trace-check.ts` pin.
- */
-
 import { join, relative, sep } from 'node:path';
 import {
   type Finding,
@@ -41,31 +10,11 @@ import { gitNames, gitOutput as git, gitSucceeds, requireGitRepo } from '../lib/
 import { pathExists } from '../lib/read-if-exists.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * Closes T-172-01: a hand-edited `## Verified Commit Hash` is untrusted input reaching a git
- * argv. This is checked BEFORE any git invocation — an argv element beginning with `-` (e.g.
- * `--upload-pack=touch /tmp/pwned`) is still read by git as a flag even though `execFile`'s argv
- * form prevents shell interpretation. Only lower-case hex, 7–40 characters, ever reaches git.
- */
+// Checked before git runs: a hash from a hand-edited CHUNK.md that starts with - would be read by git as a flag (T-172-01).
 const HASH_SHAPE = /^[0-9a-f]{7,40}$/;
 
-/** Sentinel returned instead of throwing when a hash cannot be resolved into a diff. */
 export const UNRESOLVABLE = 'unresolvable' as const;
 
-// -------------------------------------------------------------------------------------------
-// Git plumbing (Task 1)
-// -------------------------------------------------------------------------------------------
-
-/**
- * `git diff --name-only --relative <hash> HEAD`, run with an explicit `cwd` and a validated hash.
- * `--relative` names files relative to `projectDir` and leaves out the rest of the repository, so
- * a game in a subdirectory of its repo is compared on its own paths (#822).
- *
- * Returns the `UNRESOLVABLE` sentinel — never throws — when the hash is not hash-shaped, or when
- * git cannot resolve it (unknown commit, shallow clone missing history, etc.). The caller
- * (`driftCheckCommand`) is responsible for treating `UNRESOLVABLE` as `drift-unknown`, not as a
- * tool failure: a bad hash in one chunk must never abort the whole run.
- */
 export async function diffedFilesSince(
   projectDir: string,
   hash: string,
@@ -79,11 +28,6 @@ export async function diffedFilesSince(
   }
 }
 
-/**
- * `git merge-base --is-ancestor <hash> HEAD` (exit 0 = yes, non-zero = no or unresolvable).
- * Distinguishes "hash exists but is not an ancestor of HEAD" from "hash unresolvable" — both map
- * to `drift-unknown` in the caller, but with a different `detail`. Never hand-parses `git log`.
- */
 function isAncestorOfHead(projectDir: string, hash: string): Promise<boolean> {
   return gitSucceeds(projectDir, ['merge-base', '--is-ancestor', hash, 'HEAD']);
 }
@@ -92,17 +36,11 @@ async function resolveHead(projectDir: string): Promise<string> {
   return (await git(projectDir, ['rev-parse', 'HEAD'])).trim();
 }
 
-// -------------------------------------------------------------------------------------------
-// driftCheckCommand (Task 2)
-// -------------------------------------------------------------------------------------------
-
 export interface ChunkDrift {
   chunk: string;
   hash?: string;
   state: 'clean' | 'drifted' | 'unknown';
-  /** Manifest files that changed between `hash` and HEAD. */
   changedFiles: string[];
-  /** Manifest files no longer present on disk (decision 12 — the strongest drift signal). */
   missingFiles: string[];
   manifestFileCount: number;
 }
@@ -114,21 +52,6 @@ export interface DriftCheckResult {
   head: string;
 }
 
-/**
- * `boardsmith drift-check [--json]` — enumerates `chunks/*␣/CHUNK.md`, for each one diffs its
- * `## Build Manifest` files against the commit recorded in `## Verified Commit Hash`, and reports
- * the three-state classification (decision 10): `clean`, `drifted`, or `unknown` — never
- * collapsed in either direction.
- *
- * Tool failure (no `chunks/` directory, not a git repo) throws a one-line actionable `Error`;
- * `cli.ts`'s top-level catch prints only `err.message`, never a stack trace or internal path
- * (CLAUDE.md, T-172-05). A FINDING never sets `process.exitCode` — findings exit 0
- * (172-CONTEXT.md decision 6).
- *
- * `--json`: `console.log(JSON.stringify(result, null, 2))` as the last thing computed, then
- * returns the result — the exact convention `trace-check.ts`/`chunk-provenance.ts` establish.
- * Otherwise: a grouped, count-first human report (`printHumanReport` below).
- */
 export async function driftCheckCommand(
   options: { project?: string; json?: boolean; quiet?: boolean } = {},
 ): Promise<DriftCheckResult> {
@@ -147,8 +70,6 @@ export async function driftCheckCommand(
   const chunks: ChunkDrift[] = [];
   const counts = { clean: 0, drifted: 0, unknown: 0 };
 
-  // One diff / ancestor check per DISTINCT hash — several chunks can record the same commit, and
-  // a per-chunk subprocess spawn on a 17-chunk game is wasteful.
   const diffCache = new Map<string, string[] | typeof UNRESOLVABLE>();
   const ancestorCache = new Map<string, boolean>();
 
@@ -177,7 +98,7 @@ export async function driftCheckCommand(
 
   for (const slug of slugs) {
     const chunkText = await readChunkMdIfExists(projectDir, slug);
-    if (chunkText === undefined) continue; // a chunks/<slug> dir with no CHUNK.md is not this command's problem to report
+    if (chunkText === undefined) continue;
 
     const manifest = parseBuildManifest(chunkText);
     for (const rowIndex of manifest.pathlessRowIndexes) {
@@ -196,8 +117,6 @@ export async function driftCheckCommand(
         subject: 'Build Manifest',
         detail: 'manifest is not table-shaped',
       });
-      // A non-table-shaped manifest gives no computable file list — unknown, never clean
-      // (reporting clean here would claim knowledge the tool does not have).
       markUnknown(slug, extractVerifiedCommitHash(chunkText), 0, 'manifest is not table-shaped; no computable diff base');
       continue;
     }
@@ -242,8 +161,6 @@ export async function driftCheckCommand(
         continue;
       }
 
-      // Decision 12: a manifest file absent from disk IS drift — the strongest signal, checked
-      // regardless of whether the diff also names it.
       if (!(await pathExists(resolved))) {
         missingFiles.push(path);
         continue;
@@ -278,11 +195,7 @@ export async function driftCheckCommand(
 
   const result: DriftCheckResult = { chunks, findings, counts, head };
 
-  // `quiet` (176-06-discovered bug fix, mirroring ingest-archive.ts's established precedent):
-  // an internal caller composing this command needs its RESULT without either print branch
-  // firing — `json: false` alone still runs the human-report branch below, which is exactly
-  // what silently contaminated `verify-repair --json`'s stdout (found live: the composed
-  // `verifyImpactStatusCommand` call always printed a full human report ahead of the real JSON).
+  // quiet returns the result with no output; json: false alone still prints the human report into a composing caller's stdout.
   if (options.quiet) return result;
 
   if (options.json) {
@@ -293,12 +206,6 @@ export async function driftCheckCommand(
   printHumanReport(result);
   return result;
 }
-
-// -------------------------------------------------------------------------------------------
-// Human report — count-first, grouped and truncated per chunk (172-CONTEXT.md's "report text
-// formatting" item: measured expectation is 10/12 one-two-punch chunks drift, one with 19 changed
-// files, so per-chunk truncation is what keeps the report readable).
-// -------------------------------------------------------------------------------------------
 
 const MAX_FILES_PER_CHUNK = 10;
 const MAX_FINDINGS_SHOWN = 10;

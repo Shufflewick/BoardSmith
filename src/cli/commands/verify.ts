@@ -1,45 +1,4 @@
-/**
- * `boardsmith verify [--base <git-ref> | --chunk <slug>]` and `boardsmith verify --check [--chunk <slug>]` (#452).
- *
- * The mechanical checks a game needs before anyone may say "done" used to be five separate
- * commands, asked for in prose, and nothing checked that a report of "all green" was backed by a
- * run. Builder agents reported green after running two related test files; one broke 43 tests in
- * 27 files that way. So this command runs every check, side by side (#1495), WITHOUT stopping at the
- * first failure, and records the outcome for the commit it ran on, reporting the checks in this order:
- *
- *   1. test       the full suite, exactly as `boardsmith test` with no pattern runs it
- *   2. typecheck  vue-tsc over the project's tsconfig.json, as `boardsmith typecheck` runs it
- *   3. build      `boardsmith build`, in a child process, since Vite changes the environment the
- *                 other checks start their processes with (#532); it records the bundle it built in
- *                 dist/, which `boardsmith publish` uploads as it is (#1495)
- *   4. validate   `boardsmith validate`, in this process once build is done, since it measures the
- *                 bundle, reporting the typecheck's own run rather than compiling the project a
- *                 second time (#532)
- *   5. verbs      every verb the game defines is dispatched through the engine by some test file
- *                 (`undispatchedVerbs`, #1486): the chunk check's verb rule, asked of the whole game
- *
- * The in-browser playthrough (`boardsmith smoke`) is not one of them: it plays seeded games for
- * hundreds of steps, a sim that can take most of an hour, so it runs only on request (#1790).
- *
- * The base is the merge base of HEAD with `--base`, or with the main branch (`main`, else `master`).
- * A failing test is named as in a file the change touched or one it did not.
- *
- * `--chunk <slug>` runs only the fast checks a chunk's gates need (#985): the test files the chunk
- * added or changed since its verify base, the commit before its first `chunk-<slug>/` commit
- * (`lib/chunk-commits.ts`), and typecheck. It records the chunk in the result. The full checks
- * above run once, before publish (#984), not per chunk.
- *
- * A tree with uncommitted changes is refused before any check runs: a result is tied to a commit.
- * The result goes to `.boardsmith/verify/<commit>.json` (`lib/verify-result.ts`), with whether the
- * tree stayed clean while the checks ran. The exit code is non-zero when any check failed, and also
- * when the tree changed during the run; such a run never replaces a clean passing result on file.
- * When what the tests run with (BoardSmith, the installed or linked packages) changed during the run,
- * nothing is recorded: the run stops with an error naming what changed (#932).
- *
- * `--check` runs nothing. It exits 0 only when HEAD, on a clean tree, has a passing full result.
- * With `--chunk <slug>` it asks instead for that chunk's passing fast checks, the question
- * `chunk-signoff <slug>` and `review-gate <slug>` ask too (`verifiedProblem`).
- */
+// The in-browser smoke playthrough is left out: it can run for most of an hour, so it runs only on request (#1790).
 import { execFile } from 'node:child_process';
 import { existsSync, promises as fs, readFileSync } from 'node:fs';
 import { join, relative, resolve as pathResolve } from 'node:path';
@@ -77,15 +36,7 @@ import { projectDirOption } from '../lib/user-path.js';
 
 const short = (commit: string) => commit.slice(0, 12);
 
-// -------------------------------------------------------------------------------------------
-// What changed since the base
-// -------------------------------------------------------------------------------------------
-
-/**
- * The commit changes are measured from: the merge base of HEAD with `ref`, or with the main branch
- * when no ref is given. The merge base, not the ref itself, so commits the main branch gained after
- * this work started are not counted as this work's.
- */
+// The merge base, not the ref, so commits main gained after this work started are not counted as this work's.
 export async function resolveBase(projectDir: string, ref: string | undefined): Promise<{ ref: string; commit: string }> {
   let name = ref;
   if (name === undefined) {
@@ -114,7 +65,6 @@ export async function resolveBase(projectDir: string, ref: string | undefined): 
   }
 }
 
-/** The base a run measures from: `--chunk`'s verify base, else `resolveBase`. */
 async function runBase(projectDir: string, options: { base?: string; chunk?: string }): Promise<{ ref: string; commit: string }> {
   if (options.chunk === undefined) return resolveBase(projectDir, options.base);
   if (options.base !== undefined) {
@@ -126,13 +76,11 @@ async function runBase(projectDir: string, options: { base?: string; chunk?: str
   return { ref: `base of chunk-${options.chunk}`, commit: await chunkVerifyBase(projectDir, options.chunk) };
 }
 
-/** Every file changed since the base, and the changed lines of each code file under `src/`. */
 interface ChangedSince {
   files: string[];
   code: Map<string, Set<number>>;
 }
 
-/** The new-side lines a `@@ -a,b +c,d @@` hunk header covers, or undefined for any other line. */
 function hunkLines(line: string): number[] | undefined {
   const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
   if (!hunk) return undefined;
@@ -141,23 +89,15 @@ function hunkLines(line: string): number[] | undefined {
   return Array.from({ length: count }, (_, i) => start + i);
 }
 
-/** The new-side line numbers of the hunks in one file's zero-context diff. A deleted file has none. */
 function addedLines(diff: string): Set<number> {
   return new Set(diff.split('\n').flatMap((line) => hunkLines(line) ?? []));
 }
 
-/**
- * What the working tree changes relative to `baseCommit`: committed since, staged, unstaged and
- * untracked. `code` holds only the files `isChunkCode` accepts, the ones `boardsmith mutate` breaks.
- * Every path is relative to the project, and only the project's files count, so a game in a
- * subfolder of its repository is measured the same as one at the top.
- */
 export async function changedSince(projectDir: string, baseCommit: string): Promise<ChangedSince> {
   // NUL-separated names are never quoted, so a name with a space, quote or backslash survives (#834).
   const status = (await git(projectDir, ['diff', '--relative', '--name-status', '-z', baseCommit, '--'])).split('\0').filter(Boolean);
   const untracked = await gitNames(projectDir, ['ls-files', '--others', '--exclude-standard']);
 
-  // Each entry is a status then its path, or, for a rename or copy, the old path and the new one.
   const sources = new Map<string, string[]>();
   for (let i = 0; i < status.length; ) {
     const width = /^[RC]/.test(status[i]) ? 2 : 1;
@@ -184,22 +124,12 @@ export async function changedSince(projectDir: string, baseCommit: string): Prom
   return { files, code };
 }
 
-// -------------------------------------------------------------------------------------------
-// The checks
-// -------------------------------------------------------------------------------------------
-
-/** What a check is handed: the project, the base, and what changed since it. */
 interface VerifyContext {
   projectDir: string;
   base: { ref: string; commit: string };
-  /** The chunk `--chunk` named, whose fast checks run instead of the full ones (#985). */
   chunk?: string;
   changed: ChangedSince;
   log: (line: string) => void;
-  /**
-   * The project's type check, run the first time a check asks and shared after that: the
-   * `typecheck` check and `validate`'s TypeScript step report the same vue-tsc run (#532).
-   */
   typeCheck: () => Promise<TypeCheckRun>;
 }
 
@@ -216,7 +146,6 @@ interface VitestJsonReport {
   testResults: Array<{ name: string; status: string }>;
 }
 
-/** Where the failing test files are, relative to the files this change touched. */
 function whereTestsFailed(failing: string[], changed: ReadonlySet<string>): string {
   const outside = failing.filter((f) => !changed.has(f));
   const inside = failing.filter((f) => changed.has(f));
@@ -226,7 +155,6 @@ function whereTestsFailed(failing: string[], changed: ReadonlySet<string>): stri
   return `${files(outside)}; and in ${files(inside)}`;
 }
 
-/** Why the suite cannot run at all, as a failed check, or undefined when it can. */
 async function suiteCannotRun(dir: string): Promise<VerifyCheckOutcome | undefined> {
   const problem = await gameTestRunProblem(dir);
   return problem === undefined ? undefined : { passed: false, summary: problem, next: 'Then run `boardsmith verify` again.' };
@@ -251,7 +179,6 @@ function suiteCounts(report: VitestJsonReport): Record<string, number> {
   };
 }
 
-/** A failed run whose report names the failing files, said relative to what the change touched. */
 function failedSuite(report: VitestJsonReport, failing: string[], changed: ReadonlySet<string>, suite: string): VerifyCheckOutcome {
   const tests = report.numFailedTests;
   const what = tests > 0 ? `${plural(tests, 'test')} failed` : `${plural(failing.length, 'test file')} could not run`;
@@ -264,7 +191,6 @@ function failedSuite(report: VitestJsonReport, failing: string[], changed: Reado
   };
 }
 
-/** The suite as `boardsmith test` runs it, or only `files` when given, plus a JSON report for the counts. */
 function runSuite(dir: string, files: string[]) {
   return withCommandBuildDir(dir, 'verify', async (workDir) => {
     const reportPath = join(workDir, 'test-report.json');
@@ -274,7 +200,6 @@ function runSuite(dir: string, files: string[]) {
   });
 }
 
-/** A suite that did not pass: by failing file when the report names them, else by vitest's verdict. */
 async function unpassedSuite(
   dir: string,
   verdict: string | undefined,
@@ -293,10 +218,6 @@ async function unpassedSuite(
   };
 }
 
-/**
- * A step before spec that changed a file outside `design/`, as a failed check, or undefined when none
- * did (#1201). `rerun` is the command to run again once those commits are rewritten.
- */
 export async function preSpecRefusal(projectDir: string, chunk: string, rerun: string): Promise<VerifyCheckOutcome | undefined> {
   const early = await preSpecCodeChanges(projectDir, chunk);
   if (early.length === 0) return undefined;
@@ -312,22 +233,12 @@ export async function preSpecRefusal(projectDir: string, chunk: string, rerun: s
   };
 }
 
-/**
- * The tests a chunk's fast checks run (#985): the test files among `changed` (project-relative,
- * since the chunk's base `base`) that exist. With none, the outcome `noChunkTests` gives instead.
- * `--chunk` runs them on the chunk's commit, and chunk-merge on the combined tree (#987).
- */
 export async function chunkTests(projectDir: string, chunk: string, base: string, changed: readonly string[]): Promise<string[] | VerifyCheckOutcome> {
   const files = changed.filter((path) => isTestFile(path) && existsSync(join(projectDir, path)));
   const sims = changed.filter((path) => isSimFile(path) && existsSync(join(projectDir, path)));
   return files.length > 0 ? files : noChunkTests(projectDir, chunk, base, sims);
 }
 
-/**
- * A chunk that added or changed no test file: it passes on typecheck alone while it has only reached
- * the steps before spec (#995), or when its Spec Manifest marks it exempt (`build/spec.md`
- * "Exemptions"); any other chunk must add or change a test. A sim it changed (`sims`) is not one.
- */
 async function noChunkTests(projectDir: string, chunk: string, base: string, sims: readonly string[]): Promise<VerifyCheckOutcome> {
   if (await chunkBeforeSpec(projectDir, chunk)) {
     return {
@@ -355,13 +266,11 @@ async function noChunkTests(projectDir: string, chunk: string, base: string, sim
   };
 }
 
-/** Why no test can run: a chunk's step before spec that wrote game code (#1201), or a suite that cannot run. */
 async function testsCannotRun(ctx: VerifyContext): Promise<VerifyCheckOutcome | undefined> {
   const early = ctx.chunk === undefined ? undefined : await preSpecRefusal(ctx.projectDir, ctx.chunk, `\`boardsmith verify --chunk ${ctx.chunk}\``);
   return early ?? suiteCannotRun(ctx.projectDir);
 }
 
-/** 1. The full suite, run the way `boardsmith test` runs it; with `--chunk`, the chunk's own test files. */
 async function testCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   const cannot = await testsCannotRun(ctx);
   if (cannot) return cannot;
@@ -378,7 +287,6 @@ async function testCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   return { passed: true, summary: `${plural(counts.passed, 'test')} passed in ${where}.`, counts };
 }
 
-/** 2. vue-tsc over the project's tsconfig.json, the run `validate` reports too. */
 async function typecheckCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   const { result, compilerReport } = await ctx.typeCheck();
   if (result.passed) return { passed: true, summary: 'No type errors.' };
@@ -386,7 +294,7 @@ async function typecheckCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   return { passed: false, summary: `${result.message}.`, next: 'Fix the errors above, then run `boardsmith verify` again.' };
 }
 
-/** 3. `boardsmith build`, in a child process so Vite's changes to the environment stay there, recording the bundle it built. */
+// 3. boardsmith build, in a child process so Vite's changes to the environment stay there (#532).
 async function buildCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   const noUi = noUiOutcome(ctx.projectDir);
   if (noUi) return noUi;
@@ -403,7 +311,6 @@ async function buildCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   return { passed: true, summary: '`boardsmith build` passed.', bundle: bundleDigest(readDistDir(join(ctx.projectDir, 'dist'))) };
 }
 
-/** 4. `boardsmith validate`, run in this process on the type check the run already has. */
 async function validateCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   try {
     await validateProject(ctx.projectDir, 'boardsmith verify', { typeCheck: await ctx.typeCheck() });
@@ -414,7 +321,6 @@ async function validateCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   }
 }
 
-/** 5. Every verb the game defines is dispatched through the engine by some test (`undispatchedVerbs`, #1486). */
 async function verbsCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   const { defined, undispatched } = await undispatchedVerbs(ctx.projectDir);
   if (undispatched.length === 0) {
@@ -431,11 +337,6 @@ async function verbsCheck(ctx: VerifyContext): Promise<VerifyCheckOutcome> {
   };
 }
 
-/**
- * `build` needs a UI, so in a project with none yet (`boardsmith init --sim`) it is skipped rather
- * than failed, and the result says so. A table that lost `index.html` but kept its other UI files
- * fails it. Undefined when the project has a UI.
- */
 function noUiOutcome(projectDir: string): VerifyCheckOutcome | undefined {
   const config = JSON.parse(readFileSync(join(projectDir, 'boardsmith.json'), 'utf-8')) as { backend?: unknown };
   const ui = projectUiProblem(projectDir, config);
@@ -448,13 +349,11 @@ function noUiOutcome(projectDir: string): VerifyCheckOutcome | undefined {
   };
 }
 
-/** The checks a result skipped, as a clause for a closing line, or '' when none was. */
 function skippedClause(result: VerifyResult): string {
   const skipped = result.checks.filter((c) => c.skipped).map((c) => c.name);
   return skipped.length === 0 ? '' : `, except ${skipped.join(' and ')}, skipped because this project has no UI yet`;
 }
 
-/** Every check, by name. Adding a name to `VERIFY_CHECK_NAMES` requires its runner here. */
 export const VERIFY_CHECKS: Readonly<Record<VerifyCheckName, CheckRunner>> = Object.freeze({
   test: testCheck,
   typecheck: typecheckCheck,
@@ -463,17 +362,9 @@ export const VERIFY_CHECKS: Readonly<Record<VerifyCheckName, CheckRunner>> = Obj
   verbs: verbsCheck,
 });
 
-/** A check that must wait for another to finish: validate measures the bundle build writes. */
+// validate waits for build because it measures the bundle build writes.
 const WAITS_FOR: Partial<Record<VerifyCheckName, VerifyCheckName>> = { validate: 'build' };
 
-// -------------------------------------------------------------------------------------------
-// Running them
-// -------------------------------------------------------------------------------------------
-
-/**
- * The result lives under `.boardsmith/`, which a game's `.gitignore` leaves out of git. Where it does
- * not, writing the result would itself make the tree dirty, and no result could ever count.
- */
 async function requireResultIgnored(projectDir: string): Promise<void> {
   const ignored = await gitSucceeds(projectDir, ['check-ignore', '-q', '--no-index', '.boardsmith/verify/result.json']);
   if (!ignored) {
@@ -485,10 +376,6 @@ async function requireResultIgnored(projectDir: string): Promise<void> {
   }
 }
 
-/**
- * The commit checked out in `projectDir`, when it can be verified as it stands. A result is tied to
- * a commit, so uncommitted or untracked changes are refused here, before any check runs.
- */
 async function verifiableCommit(projectDir: string): Promise<string> {
   const state = await checkoutState(projectDir);
   if ('problem' in state) throw new Error(state.problem);
@@ -501,13 +388,6 @@ async function verifiableCommit(projectDir: string): Promise<string> {
   return state.commit;
 }
 
-/**
- * Writes `result`, so the latest clean run of a commit is the one on file, failing or passing. The
- * one run kept out is one whose tree did not stay clean, when a clean, passing result for the same
- * commit is already on file: that run says nothing about the commit as committed. It is still
- * printed and still exits non-zero. Returns where the result was written, or undefined when it was
- * kept out.
- */
 async function recordResult(projectDir: string, result: VerifyResult): Promise<string | undefined> {
   if (!result.cleanTree) {
     const onFile = await readVerifyResult(projectDir, result.commit);
@@ -516,10 +396,6 @@ async function recordResult(projectDir: string, result: VerifyResult): Promise<s
   return writeVerifyResult(projectDir, result);
 }
 
-/**
- * Runs every check side by side (`WAITS_FOR` holds back the one that needs another's output), each
- * whether or not another failed, and returns them in `names` order. A check that throws failed.
- */
 async function runChecks(
   checks: Readonly<Record<VerifyCheckName, CheckRunner>>,
   ctx: VerifyContext,
@@ -547,10 +423,6 @@ async function runChecks(
   return Promise.all(names.map((name) => running.get(name)!));
 }
 
-/**
- * Runs every check and records the result for the commit checked out. A dirty tree is refused
- * before anything runs. `checks` is for tests that stand in for a check a fixture cannot run.
- */
 export async function runVerify(options: {
   projectDir: string;
   base?: string;
@@ -564,7 +436,6 @@ export async function runVerify(options: {
   await requireResultIgnored(projectDir);
   const base = await runBase(projectDir, options);
   const log = options.log ?? ((line: string) => console.error(styleText('dim', line)));
-  // One capture for the whole run, checked again at the end.
   const context = await captureExecutionContext(projectDir);
   const boardsmithCommit = await currentBoardsmithCommit();
   let typeCheck: Promise<TypeCheckRun> | undefined;
@@ -597,12 +468,10 @@ export async function runVerify(options: {
   return { result, path: await recordResult(projectDir, result) };
 }
 
-/** Whether the checkout is clean and still at `head`, the commit the run verifies. */
 function cleanAt(state: Awaited<ReturnType<typeof checkoutState>>, head: string): boolean {
   return !('problem' in state) && state.clean && state.commit === head;
 }
 
-/** The closing line: whether the run counts, and if not, what to do. */
 function printVerdict(result: VerifyResult): void {
   if (!result.cleanTree) {
     console.error(
@@ -645,7 +514,6 @@ function printResult(result: VerifyResult, path: string | undefined, projectDir:
   printVerdict(result);
 }
 
-/** `--check`: says whether HEAD has a passing result, naming any check it skipped. */
 async function checkVerified(projectDir: string, chunk: string | undefined): Promise<void> {
   const problem = await verifiedProblem(projectDir, chunk);
   if (problem !== undefined) {
@@ -661,11 +529,6 @@ async function checkVerified(projectDir: string, chunk: string | undefined): Pro
   console.log(styleText('green', `${head} passed ${ran} on a clean tree${skipped}.`));
 }
 
-/**
- * `boardsmith verify [--base <ref> | --chunk <slug>] [--check] [--project <dir>]`. Throws (a clean
- * one-line message through cli.ts) when it cannot run at all; sets a non-zero exit code when a
- * check fails, when the tree was not clean, or, with `--check`, when HEAD is not verified.
- */
 export async function verifyCommand(
   options: { base?: string; chunk?: string; check?: boolean; project?: string },
   checks: Readonly<Record<VerifyCheckName, CheckRunner>> = VERIFY_CHECKS,

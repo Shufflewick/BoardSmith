@@ -11,164 +11,46 @@ import { styleText } from 'node:util';
 import { parseSliceSource, readRecordedSourcePaths, sliceDocuments } from './rulebook-sources.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * `verify-run.ts` — the mechanical half of VERIFY-02 and VERIFY-08: a non-destructive staging
- * tree allocator plus an append-only, machine-owned `RUN.md` resume ledger.
- *
- * WHY THIS IS CODE AND NOT SKILL TEXT
- *
- * 173-CONTEXT.md decision 11 applies Phase 170's central finding directly: a resume ledger is
- * pure mechanics (allocate a path, append a record, read records back), and instruction-shaped
- * mechanics get skipped by a live session working from recall. Skill text's only job is to
- * invoke these commands; it never reasons about where staging lives, what "recorded" means, or
- * how the page-range dispatch plan is decomposed.
- *
- * LEDGER FORMAT (resolves 173-RESEARCH.md Open Question 1)
- *
- * `RUN.md` carries TWO machine-owned fenced sections, each with its own fence pair — the same
- * shape `GAPS_BEGIN`/`GAPS_END` (ingest-archive.ts) and `VERIFIED_AGAINST_BEGIN`/`END`
- * (chunk-provenance.ts) already use, so a second section gets its own constants rather than a
- * second fencing convention (173-PATTERNS.md):
- *
- *  - `RUN_MANIFEST_BEGIN`/`END` — the page-range dispatch-plan manifest, written ONCE by
- *    `verify-run-init` and never rewritten by any later command (173-08 Task 2 / PROOF.md §4
- *    Finding 1). Persisting it here, at init time, is what makes the range decomposition a
- *    durable fact for the whole run rather than something re-derived every resume.
- *  - `RUN_LEDGER_BEGIN`/`END` — the append-only unit/range-marker ledger described below.
- *
- * Each line in either section is a SELF-DELIMITING single-line JSON object — no second fence
- * pair per record. A crash can therefore damage AT MOST the bytes it was writing at the instant
- * it landed, and CRASH SAFETY FOR THE LEDGER ITSELF is provided by writing the WHOLE FILE
- * atomically (temp file in the same directory, `fsync`, then `rename()` over the target — 173-08
- * Task 1 / CR-01) rather than by any property of `fs.writeFile`'s default flag, which truncates
- * on open and is NOT append-safe on its own. POSIX `rename()` within one filesystem is atomic, so
- * a crash at any point in a `verify-run-record` call leaves `RUN.md` either byte-identical to its
- * pre-call state (every previously-recorded unit and range marker intact) or containing the fully
- * new line — never a torn mix of the two, and never a file with earlier records lost.
- *
- * A line that does not parse as a well-formed record (the one shape a torn write CAN still
- * produce, if a process is killed while the temp file itself was being written — that torn temp
- * file is simply an orphan, per T-173-08-04 below, never the live `RUN.md`) is read as NOT
- * recorded rather than as an error or as complete — this is what makes resume safe (T-173-13).
- * The one case this does NOT cover: a crash that destroys the ledger's OWN fences (not just a
- * record line) is unreachable under the atomic-write scheme, because `RUN.md` is never partially
- * rewritten in place — the file readers see is always either the last fully-committed version or
- * (impossible in practice, since the temp file is never renamed until it is complete) never
- * observed mid-write at all.
- *
- * RANGE-LEVEL RESUME DETERMINISM (173-08 Task 2 / PROOF.md §4 Finding 1)
- *
- * `verify-run-status`'s `recorded[]`/`count` answer "which UNITS are recorded" — unchanged from
- * 173-07. Resume dispatch decisions, though, are made at RANGE granularity against `rangesPending`
- * (this run's persisted manifest ranges minus `rangesRecorded`), not by inspecting individual
- * units: a range is either fully covered (marked `range-complete`, after which none of its units
- * are ever re-dispatched) or it is pending. A range interrupted mid-dispatch (some units recorded,
- * no `range-complete` marker) is NOT resumed by re-dispatching alongside its stale partial output
- * — the stale units are first superseded with a `range-reset` marker (an APPENDED tombstone, never
- * a rewrite or deletion of the stale lines — the append-only discipline holds for markers too),
- * which excludes them from `recorded[]` from that point forward, and then the whole range is
- * dispatched fresh. This is what keeps a resumed pass's unit set from re-fragmenting into
- * additional, overlapping content alongside the original partial attempt (the observed 9-vs-4 gap
- * in `173-PROOF.md` §4).
- *
- * SCOPE FENCE: this module classifies nothing and compares nothing. It allocates paths and
- * records completion. Phase 174 owns classification.
- */
-
 export interface VerifyRunOptions {
-  /** Project directory to operate in. Defaults to cwd. */
   project?: string;
-  /** Emit machine-readable JSON instead of human output. */
   json?: boolean;
-  /**
-   * Suppress ALL of this command's own console output (neither the `--json` print branch nor
-   * the human-report branch fires) — for an internal caller that composes this command's
-   * RETURN VALUE only. `json: false` alone is not enough: it still runs the human-report
-   * branch, which is exactly what silently contaminated a composing caller's own `--json`
-   * stdout (176-06-discovered bug in `verify-impact-status`'s composition of this command).
-   */
+  // json: false alone is not enough: it still prints the human report into a composing caller's --json output.
   quiet?: boolean;
 }
 
-/**
- * The exact run-id shape (T-173-11's mitigation): UTC, fixed-width, `date -u
- * +%Y-%m-%dT%H:%M:%SZ` with `:` replaced by `-` because the value becomes a directory name.
- * Fixed-width and lexicographically sortable is what makes `verify-run-status`'s "most recent
- * run" lookup (L6) a plain string sort rather than a parse-and-compare.
- */
+// Fixed-width UTC, so the latest run is a plain string sort; colons are replaced because the id becomes a folder name.
 export const RUN_ID_RE = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$/;
 
-/**
- * A page-range id's shape (T-173-08-03): letters, digits, `.`/`_`/`-`/`:` only — never a path
- * separator, `.`/`..` segment, or anything else that could be composed into a filesystem path.
- * The manifest is persisted, untrusted input on every read after the first write, so this is
- * enforced both when a fresh manifest is written and every time an existing one is parsed back.
- */
+// Checked on every read too: the persisted manifest is untrusted, and a range id must never compose into a path.
 const RANGE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
-/**
- * One range of the dispatch-plan manifest: a page range OF ONE archived document (#311). A verify
- * pass re-transcribes every document the rules come from, so the manifest carries each document's
- * ranges, and a staged slice recorded under a range must name that range's document.
- */
 interface ManifestRange {
-  /**
-   * `pages` in a project with one document; `<document file name>:<pages>` in a project with
-   * several, since each has its own page 1.
-   */
   rangeId: string;
-  /** The archived document, as `INDEX.md` records it (`rulebook/source/<file>`). */
   source: string;
-  /** The page range within `source`, e.g. `1-8`. */
   pages: string;
 }
 
-/**
- * Fences delimiting the machine-owned body of `RUN.md`. Minted fresh for this section — never
- * shared with `GAPS_BEGIN`/`GAPS_END` or `VERIFIED_AGAINST_BEGIN`/`END`.
- */
 export const RUN_LEDGER_BEGIN = '<!-- boardsmith:verify-run:begin -->';
 export const RUN_LEDGER_END = '<!-- boardsmith:verify-run:end -->';
 
-/**
- * Fences delimiting the machine-owned dispatch-plan manifest — a distinct section, its own fence
- * pair (never shared with `RUN_LEDGER_BEGIN`/`END`), written once at `verify-run-init` time.
- */
 const RUN_MANIFEST_BEGIN = '<!-- boardsmith:verify-run:manifest:begin -->';
 const RUN_MANIFEST_END = '<!-- boardsmith:verify-run:manifest:end -->';
 
-/** One recorded slice-unit. Each ledger line is exactly one `JSON.stringify(LedgerRecord)`. */
 export interface LedgerRecord {
-  /** Absent on every record written before 173-08 — treated identically to `'unit'`. */
   kind?: 'unit';
   unitId: string;
-  /** Path to the slice, relative to the run's staging dir (`stagingSlicesDir()`'s return value). */
   slicePath: string;
   sha256: string;
   recordedAt: string;
-  /** The manifest range this unit was transcribed under, if the caller supplied one. */
   rangeId?: string;
 }
 
-/**
- * A range-level marker line — `range-complete` (this range's dispatch is fully covered; never
- * re-dispatched again) or `range-reset` (this range's PRIOR unit records, up to and including the
- * point of this marker, are superseded and must read as NOT recorded — written immediately before
- * re-dispatching a range that was interrupted mid-coverage, per PROOF.md §4 Finding 1).
- */
 export interface RangeMarkerRecord {
   kind: 'range-complete' | 'range-reset';
   rangeId: string;
   recordedAt: string;
 }
 
-/**
- * One recorded classification verdict for a live↔staged slice-pair GROUP (174-CONTEXT.md decision
- * 4/6, amended). `units`, `liveSlices`, and `stagedSlices` are all ARRAYS — the pairing is m:n, and
- * `units` mirrors `SlicePair.stagedUnits[]` (plan 174-03) field-for-field, with no collapsing step.
- * `stale` is DERIVED from `ruleDelta` alone (decision 3) — never accepted as a caller-supplied
- * field by the record command that will populate this (plan 174-04).
- */
 export interface ClassificationRecord {
   kind: 'classification';
   pairId: string;
@@ -180,25 +62,10 @@ export interface ClassificationRecord {
   stale: boolean;
   evidence: string;
   recordedAt: string;
-  /**
-   * 174-CONTEXT.md decision 9's verbatim quotes, retained on the record itself — added by plan
-   * 174-04 after decision 18 made this retention LOAD-BEARING rather than merely informative:
-   * chunk-level staleness is attributed to only the live slice(s) whose own text contains
-   * `quotedPass1`, never to every live slice in the pair's group. Absent for `cosmetic` verdicts
-   * (no quote required) and for an `unclassified` verdict demoted for a missing quote.
-   */
   quotedPass1?: string;
   quotedPass2?: string;
 }
 
-/**
- * One recorded per-chunk impact verdict (175-CONTEXT.md decision 17). `slug` identifies the
- * chunk; `attributions` mirrors `ChunkVerdict.attributions[]` (verify-classify.ts) field-for-field
- * with NO collapsing step, so a Phase 176 consumer never has to re-derive what changed from the
- * boolean `stale` flag alone (decision 16). `ruleDelta` is typed as `string` here for the SAME
- * reason `ClassificationRecord.ruleDelta` is: enum membership is the producing command's
- * normalization job, not this parser's — see the `classification` branch below.
- */
 export interface ImpactRecord {
   kind: 'impact';
   slug: string;
@@ -217,13 +84,6 @@ export interface ImpactRecord {
   recordedAt: string;
 }
 
-/**
- * One recorded adjudication outcome for a `contradictory` finding (175-CONTEXT.md decisions 6-9).
- * `outcome: 'UNADJUDICATED'` is decision 8's honest terminal state for a deferred or aborted
- * adjudication — the same never-report-clean-where-blind principle as 174's `unclassified` and
- * 172's `drift-unknown`. It is a first-class recorded outcome, never silence, and `rulingNumber`
- * is absent for it by construction (there is no `RULINGS.md` entry to point at).
- */
 export interface AdjudicationRecord {
   kind: 'adjudication';
   pairId: string;
@@ -234,7 +94,6 @@ export interface AdjudicationRecord {
   recordedAt: string;
 }
 
-/** `date -u +%Y-%m-%dT%H:%M:%SZ`-shaped, with `:` replaced by `-`. Minted BY THIS COMMAND. */
 function mintRunId(now: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return (
@@ -254,7 +113,6 @@ function assertValidRunId(runId: string): void {
   }
 }
 
-/** T-173-08-03: validated both when a fresh manifest is written and every time one is read back. */
 function assertValidRangeId(rangeId: string): void {
   if (!RANGE_ID_RE.test(rangeId)) {
     throw new Error(
@@ -265,17 +123,6 @@ function assertValidRangeId(rangeId: string): void {
   }
 }
 
-/**
- * The single path-computation authority for a run's own root directory (173-CONTEXT.md
- * decision 5): `<projectDir>/rulebook/.verify/<run-id>/`. Every run-scoped artifact — the staged
- * slices below, `RUN.md`, and CHECK-01's `RULING-VERDICTS.md` ledger — is rooted here, so no
- * caller has to reach for a `join(stagingSlicesDir(...), '..')` escape hatch to name a sibling of
- * `slices/`.
- *
- * Validates `runId` against `RUN_ID_RE` and then `resolve()`s the built path and asserts it is a
- * child of `<projectDir>/rulebook/.verify/` before returning (T-173-11) — belt-and-suspenders
- * over the regex, since a fixed-shape id cannot itself contain a path separator.
- */
 function runRootDir(projectDir: string, runId: string): string {
   assertValidRunId(runId);
   const verifyRoot = join(designRulebookDir(projectDir), '.verify');
@@ -289,7 +136,6 @@ function runRootDir(projectDir: string, runId: string): string {
   return dir;
 }
 
-/** Every folder under `<projectDir>/rulebook/.verify/` named like a run id, oldest first, run or not. */
 async function runIdFolders(projectDir: string): Promise<string[]> {
   const entries = await readIfExists(join(designRulebookDir(projectDir), '.verify'), (p) => fs.readdir(p, { withFileTypes: true }));
   return (entries ?? [])
@@ -298,11 +144,6 @@ async function runIdFolders(projectDir: string): Promise<string[]> {
     .sort();
 }
 
-/**
- * Every verify run's id under `<projectDir>/rulebook/.verify/`, oldest first: run-ids sort
- * lexicographically because the format is fixed-width UTC. A folder counts only if it holds a
- * RUN.md (#1003). Empty when there are none.
- */
 export async function listRunIds(projectDir: string): Promise<string[]> {
   const runs: string[] = [];
   for (const id of await runIdFolders(projectDir)) {
@@ -311,10 +152,6 @@ export async function listRunIds(projectDir: string): Promise<string[]> {
   return runs;
 }
 
-/**
- * The most recent run's id, the default for a command given no `--run-id`; `undefined` when there
- * is none. Names each run-id folder that is not a run on stderr, so it can be removed (#1003).
- */
 export async function latestRunId(projectDir: string): Promise<string | undefined> {
   const runs = await listRunIds(projectDir);
   for (const id of await runIdFolders(projectDir)) {
@@ -323,38 +160,18 @@ export async function latestRunId(projectDir: string): Promise<string | undefine
   return runs.at(-1);
 }
 
-/**
- * A run's staging tree: `<projectDir>/rulebook/.verify/<run-id>/slices/`. Dot-prefixed so no
- * walker mistakes a staged slice for a live one; run-scoped so two passes cannot collide. Derived
- * from `runRootDir`, which owns the validation and the containment assertion.
- */
 export function stagingSlicesDir(projectDir: string, runId: string): string {
   return resolve(runRootDir(projectDir, runId), 'slices');
 }
 
-/**
- * This run's own ledger path — `rulebook/.verify/<runId>/RULING-VERDICTS.md`. Run-scoped, unlike
- * CHECK-04's and CHECK-06's project-level ledgers: a ruling's verdict is a judgment against ONE
- * run's fresh transcription, so it cannot outlive the run that produced it.
- */
 export function rulingVerdictsLedgerPath(projectDir: string, runId: string): string {
   return join(runRootDir(projectDir, runId), 'RULING-VERDICTS.md');
 }
 
-/**
- * The single path-computation authority for a run's ledger file. Exported (174-02) so
- * `verify-classify.ts` — the second caller sharing this ledger — can locate the SAME `RUN.md`
- * `verify-run.ts` reads and writes, rather than re-deriving the path.
- */
 export function ledgerFilePath(projectDir: string, runId: string): string {
   return join(runRootDir(projectDir, runId), 'RUN.md');
 }
 
-/**
- * The freshly-minted RUN.md contents: a title, explanatory machine-owned comments, the manifest
- * fence pair (populated with `ranges` — empty body when the caller supplies none), and an empty
- * ledger fence pair. Both sections are written together, in the one atomic init write.
- */
 function renderEmptyRunMd(runId: string, ranges: ManifestRange[]): string {
   const manifestBody = ranges.map((r) => JSON.stringify(r)).join('\n');
   return (
@@ -373,11 +190,6 @@ function renderEmptyRunMd(runId: string, ranges: ManifestRange[]): string {
   );
 }
 
-/**
- * Locates the ledger fence pair, or throws the actionable "missing its machine-owned fences" error
- * (L9). Exported (174-02) so `verify-classify.ts` can share this fence-location logic rather than
- * re-deriving it.
- */
 export function locateFences(
   ledgerText: string,
   relLedgerPath: string,
@@ -401,13 +213,6 @@ export function locateFences(
   return { beginIdx, endIdx };
 }
 
-/**
- * Locates the manifest fence pair. Unlike `locateFences`, absence is not an error — a ledger
- * written before 173-08, or one initialized with no `--ranges`, has no manifest section at all,
- * and that is a valid, supported shape (this project makes no backward-compatibility promise
- * about the ON-DISK format, but there is no reason to force a migration for something read-only
- * and purely advisory to resume's dispatch decision).
- */
 function locateManifestFences(ledgerText: string): { beginIdx: number; endIdx: number } | undefined {
   const beginIdx = ledgerText.indexOf(RUN_MANIFEST_BEGIN);
   const endIdx = ledgerText.indexOf(RUN_MANIFEST_END);
@@ -415,13 +220,6 @@ function locateManifestFences(ledgerText: string): { beginIdx: number; endIdx: n
   return { beginIdx, endIdx };
 }
 
-/**
- * Reads the persisted manifest back. T-173-08-03: a persisted file is untrusted input on every
- * later read, so every `rangeId` is re-validated against `RANGE_ID_RE` here — a line that fails
- * validation, or is not well-formed JSON with string `rangeId`/`source`/`pages`, is silently
- * skipped rather than thrown, since the manifest is advisory to dispatch decisions, not
- * load-bearing for crash safety.
- */
 function parseManifest(ledgerText: string): ManifestRange[] {
   const fences = locateManifestFences(ledgerText);
   if (!fences) return [];
@@ -447,12 +245,6 @@ function parseManifest(ledgerText: string): ManifestRange[] {
   return ranges;
 }
 
-/**
- * Builds a fresh manifest from `--ranges`: page ranges keyed by the archived document they belong
- * to. Refuses a document `INDEX.md` does not record, and a manifest that leaves out a document it
- * does — a verify pass that re-transcribes only the rulebook never compares a companion's slices
- * against anything (#311).
- */
 async function buildManifest(projectDir: string, requested: Record<string, string[]>): Promise<ManifestRange[]> {
   const recorded = await readRecordedSourcePaths(projectDir);
   const listed = recorded.length > 0 ? recorded.join(', ') : '(none — archive the rulebook first)';
@@ -483,17 +275,6 @@ async function buildManifest(projectDir: string, requested: Record<string, strin
   return ranges;
 }
 
-/**
- * Appends one line before the END fence, preserving everything else byte-for-byte. Never rewrites
- * or "cleans up" any existing line — including a torn one, or a superseded unit/range marker —
- * because that is a read-time concern (`resolveLedgerState`/`verifyRunStatusCommand`), not a
- * write-time repair this append-only command performs. The returned text is written to disk by
- * the caller via `atomicWriteFile`, never `fs.writeFile` directly (CR-01).
- *
- * Exported (174-02) — `verify-classify.ts` shares this append helper (and `atomicWriteFile`)
- * so a classification record lands through the exact same crash-safe path a unit/marker record
- * does, never a second append implementation.
- */
 export function appendLedgerLine(ledgerText: string, relLedgerPath: string, newLine: string): string {
   const { beginIdx, endIdx } = locateFences(ledgerText, relLedgerPath);
   const bodyStart = beginIdx + RUN_LEDGER_BEGIN.length;
@@ -503,37 +284,31 @@ export function appendLedgerLine(ledgerText: string, relLedgerPath: string, newL
   return ledgerText.slice(0, bodyStart) + body + ledgerText.slice(endIdx);
 }
 
-/** Exported (174-02) — `verify-classify.ts` extends this discriminated union, never a second parser. */
 export interface ParsedUnitLine {
   type: 'unit';
   index: number;
   record: LedgerRecord;
 }
-/** Exported (174-02) — see `ParsedUnitLine`. */
 export interface ParsedMarkerLine {
   type: 'marker';
   index: number;
   record: RangeMarkerRecord;
 }
-/** Exported (174-02) — a fourth ledger-line kind, `classification`, in the SAME fence pair. */
 export interface ParsedClassificationLine {
   type: 'classification';
   index: number;
   record: ClassificationRecord;
 }
-/** Exported (175-02) — a fifth ledger-line kind, `impact`, in the SAME fence pair. */
 export interface ParsedImpactLine {
   type: 'impact';
   index: number;
   record: ImpactRecord;
 }
-/** Exported (175-02) — a sixth ledger-line kind, `adjudication`, in the SAME fence pair. */
 export interface ParsedAdjudicationLine {
   type: 'adjudication';
   index: number;
   record: AdjudicationRecord;
 }
-/** Exported (174-02) — see `ParsedUnitLine`. Widened to include `ParsedClassificationLine`. */
 export type ParsedLine =
   | ParsedUnitLine
   | ParsedMarkerLine
@@ -541,21 +316,7 @@ export type ParsedLine =
   | ParsedImpactLine
   | ParsedAdjudicationLine;
 
-/**
- * Parses every in-fence line as either a `LedgerRecord` (unit) or a `RangeMarkerRecord`
- * (range-complete/range-reset), preserving file order via `index` — order matters because a
- * `range-reset` marker only supersedes unit records that appear BEFORE it in the file; units
- * recorded by a subsequent, fresh dispatch (appended after the reset) are unaffected.
- *
- * A line that does not parse as JSON, or that parses but matches neither shape, is dropped into
- * `malformedLines` rather than thrown — per T-173-13, an unparseable line (most likely a torn
- * temp-file write from a crash BEFORE the atomic rename ever ran — see CR-01's fix, which makes
- * a torn LIVE ledger unreachable) must read as NOT recorded so resume re-dispatches that unit,
- * never as an error that halts status.
- *
- * Exported (174-02) — `verify-classify.ts` is the second caller of this parser, sharing the SAME
- * discriminated union and malformed-line discipline rather than re-implementing a parallel parse.
- */
+// File order matters: a range-reset supersedes only earlier units; an unparseable line reads as not recorded so resume re-dispatches it.
 export function parseLedgerBody(
   ledgerText: string,
   relLedgerPath: string,
@@ -590,11 +351,7 @@ export function parseLedgerBody(
         return;
       }
       if (rec.kind === 'classification') {
-        // T-174-04/LEDGER-2: every field type-validated; a torn or malformed classification line
-        // lands in malformedLines and is never thrown, exactly the T-173-13 discipline the unit
-        // and marker branches above already follow. Enum-membership of provenance/ruleDelta is NOT
-        // validated here (that is the record command's normalization job, decision 8) — only that
-        // both are strings.
+        // A malformed line goes to malformedLines, never thrown; enum membership is the record command's job, not this parser's.
         const isStringArray = (v: unknown): v is string[] =>
           Array.isArray(v) && v.every((x) => typeof x === 'string');
         if (
@@ -634,11 +391,6 @@ export function parseLedgerBody(
         return;
       }
       if (rec.kind === 'impact') {
-        // T-175-06: every field type-validated; a torn or malformed impact line lands in
-        // malformedLines and is never thrown — the T-173-13 discipline the classification branch
-        // above already follows. `driftState` is validated as a string only, consistent with the
-        // classification branch's stated non-validation of enum membership (that is the
-        // producing command's normalization job, not the parser's).
         const isAttributionArray = (
           v: unknown,
         ): v is ImpactRecord['attributions'] =>
@@ -684,9 +436,6 @@ export function parseLedgerBody(
         return;
       }
       if (rec.kind === 'adjudication') {
-        // T-175-06: same malformed-line discipline. `outcome` is validated as a string only —
-        // enum membership is the record command's job, not the parser's (matching the
-        // classification/impact branches' stated policy).
         if (
           typeof rec.pairId === 'string' &&
           typeof rec.outcome === 'string' &&
@@ -742,36 +491,10 @@ export function parseLedgerBody(
   return { lines, malformedLines };
 }
 
-/**
- * Resolves the ledger's file-ordered lines into the two facts every caller needs: which unit
- * records are still active (not superseded by a later `range-reset` of their `rangeId`), and
- * which ranges are complete (a `range-complete` marker exists AFTER that range's last
- * `range-reset`, if any). This is the one place reset/complete semantics are computed — both
- * `verifyRunRecordCommand` (idempotency + refusing to reset a complete range) and
- * `verifyRunStatusCommand` (the reported `recorded[]`/`rangesRecorded[]`) call this rather than
- * re-deriving it.
- *
- * Exported (174-02) — `verify-classify.ts` shares this resolution logic (widened in Task 2 below
- * to also resolve classification records) rather than re-deriving reset/complete semantics.
- *
- * `classifications` (174-02 Task 2) resolves to one `ClassificationRecord` per `pairId`,
- * last-write-wins — a later record for the same `pairId` supersedes an earlier one (the
- * append-only ledger's re-classification path). Classification lines are a DISTINCT kind from
- * unit lines: they are never counted in `recorded[]`, and a `range-reset` marker — which is
- * unit-scoped only — never supersedes one, matching decision 4/6's kind-isolation requirement.
- *
- * `impacts` (175-02) resolves to one `ImpactRecord` per `slug`, and `adjudications` (175-02)
- * resolves to one `AdjudicationRecord` per `pairId` — both last-write-wins in file-`index` order
- * (the ledger's own append order), copying the classification resolution's comment above about
- * why file order is the append order. Neither new kind is counted in `recorded[]`, and
- * `range-reset` (unit-scoped only) never supersedes either — the same kind-isolation requirement
- * `classifications` already satisfies.
- */
 export function resolveLedgerState(lines: ParsedLine[]): {
   recorded: LedgerRecord[];
   completeRanges: Set<string>;
   classifications: ClassificationRecord[];
-  /** Pairs whose classification predates a later record of one of its units (#837). */
   recordedSinceClassified: Set<string>;
   impacts: ImpactRecord[];
   adjudications: AdjudicationRecord[];
@@ -793,7 +516,7 @@ export function resolveLedgerState(lines: ParsedLine[]): {
     const { rangeId } = line.record;
     if (rangeId) {
       const resetAt = lastResetIndex.get(rangeId);
-      if (resetAt !== undefined && line.index < resetAt) continue; // superseded
+      if (resetAt !== undefined && line.index < resetAt) continue;
     }
     recorded.push(line.record);
   }
@@ -804,9 +527,6 @@ export function resolveLedgerState(lines: ParsedLine[]): {
     if (completeIdx > resetIdx) completeRanges.add(rangeId);
   }
 
-  // Last-write-wins per pairId — a later classification line for the same pair supersedes an
-  // earlier one. File order (`index`) is the ledger's own append order, so the later `Map.set`
-  // for a repeated `pairId` always wins.
   const classificationsByPairId = new Map<string, ParsedClassificationLine>();
   for (const line of lines) {
     if (line.type !== 'classification') continue;
@@ -823,14 +543,12 @@ export function resolveLedgerState(lines: ParsedLine[]): {
     if (record.units.some((u) => (lastUnitIndex.get(u) ?? -1) > index)) recordedSinceClassified.add(record.pairId);
   }
 
-  // Last-write-wins per slug — same file-order rationale as classifications above.
   const impactsBySlug = new Map<string, ImpactRecord>();
   for (const line of lines) {
     if (line.type !== 'impact') continue;
     impactsBySlug.set(line.record.slug, line.record);
   }
 
-  // Last-write-wins per pairId — same file-order rationale as classifications above.
   const adjudicationsByPairId = new Map<string, AdjudicationRecord>();
   for (const line of lines) {
     if (line.type !== 'adjudication') continue;
@@ -847,7 +565,6 @@ export function resolveLedgerState(lines: ParsedLine[]): {
   };
 }
 
-/** Reads a run's ledger and resolves its current state — the read every ledger consumer starts with. */
 export async function readRunLedgerState(
   projectDir: string,
   runId: string,
@@ -857,7 +574,6 @@ export async function readRunLedgerState(
   return resolveLedgerState(parseLedgerBody(ledgerText, relative(projectDir, ledgerFile)).lines);
 }
 
-/** The advice for an edited slice: reset its range, unless that range is complete or absent. */
 function sliceMismatchWarning(record: LedgerRecord, completeRanges: Set<string>): string {
   const mismatch = `unit "${record.unitId}"'s recorded sha256 no longer matches ${record.slicePath} on disk (hand-edit or tamper detected)`;
   if (record.rangeId && !completeRanges.has(record.rangeId)) {
@@ -875,12 +591,6 @@ function sliceMismatchWarning(record: LedgerRecord, completeRanges: Set<string>)
   );
 }
 
-/**
- * Re-hashes each recorded slice against the file on disk (L8/T-173-12) — the one check every
- * reader of recorded units shares (#837). A slice whose path escapes the staging dir or whose
- * sha256 no longer matches is left out with a warning naming the unit. A slice missing from disk
- * is returned in `missing`, for the caller to report in its own terms.
- */
 export async function checkRecordedSlices(
   stagingDir: string,
   records: LedgerRecord[],
@@ -912,34 +622,14 @@ export async function checkRecordedSlices(
   return { intact, missing, warnings };
 }
 
-// -------------------------------------------------------------------------------------------
-// verifyRunInitCommand
-// -------------------------------------------------------------------------------------------
-
 export interface VerifyRunInitResult {
   runId: string;
   stagingDir: string;
   ledgerPath: string;
   created: boolean;
-  /**
-   * The run's persisted page-range dispatch-plan manifest (173-08 Task 2). On a fresh run this
-   * echoes back whatever `ranges` was passed (or `[]` if omitted). On a RESUMED run this is
-   * always the manifest as it was originally persisted — any `ranges` passed to this resuming
-   * call is ignored, because the decomposition is decided once, at first init, and is never
-   * re-derived.
-   */
   ranges: ManifestRange[];
 }
 
-/**
- * `boardsmith verify-run-init` — allocate (or resume) a run's staging tree, RUN.md ledger, and
- * (on first init only) its page-range dispatch-plan manifest.
- *
- * Idempotent on a supplied `--run-id`: re-running with the SAME id never truncates RUN.md and
- * never deletes staged slices (S3) — this is the resume entry point. `--run-id` exists ONLY to
- * target an existing run; a fresh run-id is always minted by this command when omitted
- * (173-CONTEXT.md decision 11 / specifics — removes the instruction-shaped `date -u` step).
- */
 export async function verifyRunInitCommand(
   options: VerifyRunOptions & { runId?: string; ranges?: Record<string, string[]> } = {},
 ): Promise<VerifyRunInitResult> {
@@ -959,7 +649,6 @@ export async function verifyRunInitCommand(
   const stagingDir = stagingSlicesDir(projectDir, runId);
   const ledgerFile = ledgerFilePath(projectDir, runId);
 
-  // Non-destructive: mkdir recursive never truncates an existing tree.
   await fs.mkdir(stagingDir, { recursive: true });
 
   let created: boolean;
@@ -967,8 +656,7 @@ export async function verifyRunInitCommand(
   const existingText = await readIfExists(ledgerFile, (p) => fs.readFile(p, 'utf-8'));
   if (existingText !== undefined) {
     created = false;
-    // Resume: the manifest was decided at first init and is never re-derived — whatever
-    // `options.ranges` this resuming call carries is ignored, matching Task 2's guarantee.
+    // The manifest was decided at first init and is never re-derived, so a resuming call's ranges are ignored.
     ranges = parseManifest(existingText);
   } else {
     ranges = options.ranges ? await buildManifest(projectDir, options.ranges) : [];
@@ -999,10 +687,6 @@ export async function verifyRunInitCommand(
   return result;
 }
 
-// -------------------------------------------------------------------------------------------
-// verifyRunRecordCommand
-// -------------------------------------------------------------------------------------------
-
 export interface VerifyRunRecordResult {
   runId: string;
   unitId: string;
@@ -1019,7 +703,6 @@ export interface VerifyRunRangeActionResult {
   alreadyRecorded: boolean;
 }
 
-/** Whether anything stands at `path`, counting what cannot be looked at (no permission, a link loop) as there. */
 async function present(path: string): Promise<boolean> {
   try {
     return (await readIfExists(path, fs.lstat)) !== undefined;
@@ -1028,10 +711,7 @@ async function present(path: string): Promise<boolean> {
   }
 }
 
-/**
- * Why `runId` names no usable run, and what to do about it: the one message every `--run-id`
- * command gives. Never suggests init with this id: a mistyped id would become a real, latest run (#833).
- */
+// Never suggests init with this id: a mistyped id would become a real, latest run (#833).
 export async function missingRunMessage(projectDir: string, runId: string): Promise<string> {
   // Throws, naming RUN.md, when something stands there that cannot be read: the message readLedgerOrThrow gives.
   await pathExists(ledgerFilePath(projectDir, runId));
@@ -1058,7 +738,6 @@ export async function missingRunMessage(projectDir: string, runId: string): Prom
   );
 }
 
-/** Reads the run's RUN.md, or throws `missingRunMessage` when the run does not exist. */
 export async function readLedgerOrThrow(
   ledgerFile: string,
   runId: string,
@@ -1069,10 +748,6 @@ export async function readLedgerOrThrow(
   return text;
 }
 
-/**
- * The manifest entry for `rangeId`, or `undefined` for a run initialized without a manifest.
- * Throws when the run HAS a manifest and it does not list `rangeId`.
- */
 function manifestRangeFor(manifest: ManifestRange[], rangeId: string, runId: string): ManifestRange | undefined {
   if (manifest.length === 0) return undefined;
   const range = manifest.find((r) => r.rangeId === rangeId);
@@ -1085,11 +760,6 @@ function manifestRangeFor(manifest: ManifestRange[], rangeId: string, runId: str
   return range;
 }
 
-/**
- * A staged slice recorded under `range` must have been transcribed from `range`'s document (#311):
- * it names that document on its `Source:` line, or names none in a project with only that one.
- * Otherwise its pages would be compared against the wrong document's live slices.
- */
 async function assertSliceNamesRangeDocument(
   projectDir: string,
   sliceText: string,
@@ -1109,7 +779,6 @@ async function assertSliceNamesRangeDocument(
   );
 }
 
-/** Shared by the range-complete and range-reset actions below. */
 async function recordRangeMarker(
   kind: 'range-complete' | 'range-reset',
   options: { project?: string; runId: string; rangeId: string; json?: boolean },
@@ -1126,7 +795,7 @@ async function recordRangeMarker(
   manifestRangeFor(parseManifest(ledgerText), rangeId, runId);
 
   const { lines, malformedLines } = parseLedgerBody(ledgerText, relLedgerPath);
-  void malformedLines; // a marker action never depends on unrelated malformed lines
+  void malformedLines;
   const { completeRanges } = resolveLedgerState(lines);
 
   if (kind === 'range-complete') {
@@ -1137,9 +806,7 @@ async function recordRangeMarker(
       return result;
     }
   } else {
-    // range-reset: refuse to reset a range that is already fully recorded — that would discard
-    // already-verified work and enable exactly the wasteful re-dispatch this mechanism exists to
-    // prevent. Resetting is only ever for a range interrupted mid-coverage.
+    // Never reset a complete range: that would discard verified work; resetting is only for a range interrupted mid-coverage.
     if (completeRanges.has(rangeId)) {
       throw new Error(
         `Range "${rangeId}" is already fully recorded for run "${runId}".\n` +
@@ -1165,27 +832,7 @@ async function recordRangeMarker(
   return result;
 }
 
-/**
- * `boardsmith verify-run-record --run-id <id> --unit <unit-id> --slice <path>` — append one
- * ledger record for a completed slice-unit, strictly between the fences. Optionally tags the
- * record with `--range <rangeId>` (the manifest range this unit belongs to).
- *
- * `--complete-range <rangeId>` and `--reset-range <rangeId>` are the two range-level actions
- * described in this module's doc comment; exactly one of `--unit`, `--complete-range`, or
- * `--reset-range` must be supplied per call.
- *
- * Write ordering (T-173-13 / 173-RESEARCH.md assumption A1): the slice file is confirmed on disk
- * — exists, non-empty, resolves inside the run's staging dir — BEFORE anything is appended. A
- * record must never outrun the write it describes; that is exactly the bug that would make resume
- * skip real, uncompleted work.
- *
- * Idempotent (L4): recording the same unit twice is a no-op that returns `alreadyRecorded: true`
- * — resume must never double-append. (A unit superseded by a `range-reset` is, by definition, no
- * longer "recorded" — re-recording the same unitId after a reset is a fresh record, not a no-op.)
- *
- * Every write in this function goes through `atomicWriteFile` (CR-01) — never `fs.writeFile`
- * directly against the ledger.
- */
+// The slice is confirmed on disk before anything is appended, so a record never outruns the write it describes.
 export async function verifyRunRecordCommand(
   options: VerifyRunRecordOptions = {},
 ): Promise<VerifyRunRecordResult | VerifyRunRangeActionResult> {
@@ -1208,7 +855,6 @@ interface VerifyRunRecordOptions extends VerifyRunOptions {
   resetRange?: string;
 }
 
-/** `verifyRunRecordCommand`'s work, run while it holds the ledger's lock (#831). */
 async function recordInRun(
   options: VerifyRunRecordOptions,
   runId: string,
@@ -1282,8 +928,7 @@ async function recordInRun(
     return result;
   }
 
-  // T-173-14: --slice must resolve inside this run's staging dir. Validated BEFORE any read, so
-  // a path pointing outside the run is refused rather than hashed.
+  // --slice must resolve inside this run's staging dir, checked before any read so an outside path is never hashed.
   const sliceAbs = resolve(stagingDir, slice);
   const relToStaging = relative(stagingDir, sliceAbs);
   if (relToStaging === '' || relToStaging.startsWith('..') || isAbsolute(relToStaging)) {
@@ -1341,39 +986,16 @@ async function recordInRun(
   return result;
 }
 
-// -------------------------------------------------------------------------------------------
-// verifyRunStatusCommand
-// -------------------------------------------------------------------------------------------
-
 export interface VerifyRunStatusResult {
   runId: string;
   stagingDir: string;
   recorded: string[];
   count: number;
-  /** The run's persisted dispatch-plan manifest (`[]` if none was supplied at init). */
   ranges: ManifestRange[];
-  /** Manifest ranges with a `range-complete` marker not superseded by a later reset. */
   rangesRecorded: string[];
-  /** Manifest ranges NOT in `rangesRecorded` — what resume should dispatch, in manifest order. */
   rangesPending: string[];
 }
 
-/**
- * `boardsmith verify-run-status` — the single CLI call that answers "which units are already
- * recorded" and "which manifest ranges are still pending", as machine-readable JSON, per the
- * must-have truth that this is never a prose read.
- *
- * Re-hashes every recorded slice against the file on disk (L8/T-173-12): a unit whose stored
- * sha256 no longer matches is demoted to NOT recorded, with a warning naming the unit — tamper or
- * hand-edit detection, never a silent trust of the ledger's own claim. A malformed/unparseable
- * ledger line (L7/T-173-13) is likewise reported NOT recorded, with a warning — never a throw,
- * never a ledger rewrite. A unit superseded by a `range-reset` (173-08 Task 2) is excluded from
- * `recorded[]` the same way, silently — it was never a crash/tamper case, so it does not warrant
- * a warning of its own.
- *
- * With no `--run-id`, reports the most recent run — run-ids sort lexicographically because the
- * format is fixed-width UTC (L6).
- */
 export async function verifyRunStatusCommand(
   options: VerifyRunOptions & { runId?: string } = {},
 ): Promise<VerifyRunStatusResult> {

@@ -35,97 +35,27 @@ import { readIfExists } from '../lib/read-if-exists.js';
 import { bodyField } from '../lib/ledger-entries.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * `boardsmith chunk-signoff` / `boardsmith chunk-waiver` / `checkSignoff()`: who may say a chunk
- * is done (#291).
- *
- * WHY THIS IS CODE AND NOT SKILL TEXT
- *
- * The sotf build run (2026-09-18 to 2026-09-23) was driven by a harness that read the bs- skills
- * but did not follow their prose exactly. It marked four chunks `verified` with playtest items
- * nobody observed, and it took a designer decision scoped to one chunk ("machine playtest" for
- * world-shell) and applied it to every chunk after it. Every rule it broke was already written in
- * Markdown. So the rules now live here:
- *
- *   - `Status: verified` is DERIVED from a recorded sign-off. `recordSignoff` is the only writer
- *     of it, and `checkSignoff` (run by `chunk-check` at close, and read by
- *     `chunk-provenance-status`) refuses a verified status no sign-off backs.
- *   - A designer sign-off records who, when, and which Verified Checklist items were observed,
- *     and it must cover every item.
- *   - A waiver lives in `design/WAIVERS.md`, names its chunks one by one, and expires. It is good
- *     for exactly the chunks it names; citing it from any other chunk is refused.
- *   - A sign-off is bound to the chunk as it was signed (#295): it records a content hash of each
- *     source file the chunk's Build Manifest names. `boardsmith chunk-reopen` voids it outright,
- *     so a reopened chunk whose Status is typed back to verified is refused even when no code
- *     moved.
- *   - An edit to one of those files after the sign-off must be accounted for (#396). Chunks share
- *     files (one rules module, one test support file), so a later chunk editing its own part of a
- *     shared file is the normal course of a build, not a change to the signed chunk. An edit is
- *     accounted for when a LATER sign-off of another chunk recorded the file exactly as it is now,
- *     or when another chunk that names the file is being built (Status approved or built), whose
- *     own sign-off will have to cover it, or when `boardsmith chunk-merge` vouched for the file as
- *     it is now after two chunks built at the same time both edited it (#403,
- *     `design/MERGE-SIGNOFFS.md`), or because it is a test-runner config and the signed chunks' own
- *     checks still passed with it (#479). Accounted edits are reported as `sharedEdits`, which is
- *     information, not a refusal. An edit nothing accounts for (a signed chunk reworked without a
- *     reopen, or an edit left behind by nobody's chunk) voids every sign-off naming that file, and
- *     when a `chunk-<slug>/` commit made it, the refusal asks that chunk to name the file and sign
- *     off again before asking the voided chunk's designer to re-sign (#1785). `chunk-signoff`
- *     refuses a chunk whose own commits made such an edit to a file its Build Manifest omits.
- *   - A sign-off is a done claim, so it is refused unless the commit checked out, on a clean
- *     tree, passed the chunk's fast checks (#452, #985, `verifiedProblem`): the result
- *     `boardsmith verify --chunk <slug>` made, its tests and typecheck. Commit the chunk's work,
- *     run `boardsmith verify --chunk <slug>`, then sign off.
- *   - A chunk verified before this gate existed gets through it once, by `boardsmith
- *     chunk-gate-transition` (#397): the designer records it in `design/GATE-TRANSITION.md`, and
- *     the chunk's block reads `Basis: transition`. That basis counts only for a chunk the ledger
- *     names, so it cannot be typed into a chunk verified since.
- *
- * HONEST LIMITATION: code cannot prove a human typed the name. What it does is make the failure
- * modes the audit found impossible to reach by accident: a run cannot sign as itself, cannot skip
- * an item, cannot stretch a waiver, and cannot type `verified` into a Status line and have it hold.
- */
+// Status: verified is derived from a recorded sign-off, and recordSignoff is its only writer, so a hand-typed status is refused (#291).
 
-/** The CHUNK.md section this module owns. A sibling of `## Verified Checklist`. */
 export const SIGNOFF_HEADING = '## Sign-off';
 export const SIGNOFF_BEGIN = '<!-- boardsmith:signoff:begin -->';
 export const SIGNOFF_END = '<!-- boardsmith:signoff:end -->';
-/** The body a freshly scaffolded CHUNK.md carries before anyone signs it off. */
 const SIGNOFF_EMPTY = '_Not yet signed off._';
 
 export const VERIFIED = 'verified';
 const VERIFIED_WAIVED = 'verified (user-waived)';
 
-/**
- * The ways a chunk can be done, and nothing else.
- *
- * - `designer`: the designer played the script and confirmed every checklist item.
- * - `waiver`: the designer granted a waiver that names this chunk and has not expired.
- * - `automated`: the chunk has no designer playtest (not a milestone, or no visible UI), so the
- *   automated test and sim pass stands in; the evidence names that pass.
- * - `transition`: the chunk was verified before this gate existed, and the designer recorded it
- *   in the project's one-time gate transition; `status` is the verified Status it kept.
- */
 type SignoffBasis =
   | { basis: 'designer'; by: string; when: string; observed: number[] }
   | { basis: 'waiver'; waiver: string; by: string; when: string }
   | { basis: 'automated'; when: string; evidence: string }
   | { basis: 'transition'; by: string; when: string; status: string };
 
-/**
- * Each source file the Build Manifest names, mapped to its content at sign-off: a SHA-256, or
- * `missing`, or `outside-project` for a path that leaves the project (`chunkCodeFiles`).
- */
 type CodeFiles = Record<string, string>;
 
-/** Every basis also records `code`: the chunk's source files as they were at sign-off. */
 export type SignoffRecord = SignoffBasis & { code: CodeFiles };
 
 interface ParsedSignoff {
-  /**
-   * `absent`: no section. `empty`: scaffolded, never signed. `reopened`: signed once, then voided
-   * by `boardsmith chunk-reopen`. `malformed`: present but unreadable.
-   */
   state: 'absent' | 'empty' | 'reopened' | 'malformed' | 'recorded';
   record?: SignoffRecord;
   reopened?: { when: string; reason: string };
@@ -136,19 +66,10 @@ interface Waiver {
   grantedBy: string;
   granted: string;
   chunks: string[];
-  /** `YYYY-MM-DD`. The waiver holds through the end of that day, UTC. */
   expires: string;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Who counts as the designer
-// ---------------------------------------------------------------------------------------------
-
-/**
- * Words that name the run rather than a person. `--by orchestrator`, `--by Claude`, `--by "the
- * run"` are how a run signs its own gate; each is refused. Matched as whole words, so a person
- * whose name merely contains one (`Botham`) is not.
- */
+// Matched as whole words, so a person whose name merely contains one (Botham) is not refused.
 const RUN_IDENTITIES = new Set([
   'orchestrator',
   'run',
@@ -179,22 +100,16 @@ export function designerNameProblem(by: string, flag: string): string | undefine
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Reading a chunk and its sketch entry
-// ---------------------------------------------------------------------------------------------
-
 export function readStatus(chunkText: string): string | undefined {
   return /^Status:[ \t]*(.*)$/m.exec(chunkText)?.[1].trim();
 }
 
-/** The number of real items in `## Verified Checklist` (template placeholders excluded). */
 function countChecklistItems(chunkText: string): number {
   const body = stripHtmlComments(extractSection(chunkText, '## Verified Checklist') ?? '');
   return body.split('\n').filter((line) => /^- \[[ xX]\]\s*\S/.test(line.trim())).length;
 }
 
 const UI_VALUES = ['none', 'touches', 'major'];
-/** SKETCH.md's `- Milestone:` values. Every one but `none` is a designer playtest when the chunk has UI. */
 const MILESTONE_VALUES = ['none', 'core-loop', 'mid-build', 'scoring', 'animation', 'final-acceptance'] as const;
 export type Milestone = (typeof MILESTONE_VALUES)[number];
 
@@ -240,31 +155,17 @@ function readMilestone(sketch: string, slug: string): string {
   );
 }
 
-/**
- * Whether this chunk's playtest belongs to the designer: its SKETCH.md `Milestone:` is not `none`
- * AND its CHUNK.md `## ui:` is `touches` or `major` (`build/playtest.md` "Milestone/UI Gate").
- * Throws, with the fix, when either fact cannot be read: guessing here is how a UI chunk gets an
- * automated sign-off.
- */
+// Throws rather than guess: a guess here is how a UI chunk gets an automated sign-off.
 async function needsDesignerPlaytest(projectDir: string, slug: string, chunkText: string): Promise<boolean> {
   const ui = readUi(chunkText, slug);
   const milestone = readMilestone(await readSketch(projectDir), slug);
   return milestone !== 'none' && ui !== 'none';
 }
 
-// ---------------------------------------------------------------------------------------------
-// What a sign-off is bound to
-// ---------------------------------------------------------------------------------------------
-
 const MISSING = 'missing';
 const OUTSIDE_PROJECT = 'outside-project';
 
-/**
- * The chunk's code as a sign-off sees it: every source file its `## Build Manifest` names, each
- * with its own content hash. Anything under `design/` is left out however the manifest writes it
- * (`DECISIONS.md` or `design/DECISIONS.md`, a rulebook slice, a chunk's evidence): close writes
- * the ledgers after the sign-off, and none of it is the code the designer played.
- */
+// design/ is left out: close writes the ledgers after the sign-off, and none of it is the code the designer played.
 export async function chunkCodeFiles(projectDir: string, chunkText: string): Promise<CodeFiles> {
   const design = designDir(projectDir);
   const files: CodeFiles = {};
@@ -282,11 +183,6 @@ export async function chunkCodeFiles(projectDir: string, chunkText: string): Pro
   return files;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The sign-off block
-// ---------------------------------------------------------------------------------------------
-
-/** The fields each basis records, in the order they are written. `Code:` lines follow them. */
 const BASIS_FIELDS = {
   designer: ['By', 'When', 'Observed'],
   waiver: ['Waiver', 'By', 'When'],
@@ -307,7 +203,6 @@ function fieldValues(record: SignoffBasis): Record<string, string> {
   }
 }
 
-/** One `Code: <path> <content>` line per file, or `Code: none` for a manifest with no source. */
 function renderCode(code: CodeFiles): string[] {
   const paths = Object.keys(code).sort();
   return paths.length ? paths.map((p) => `Code: ${p} ${code[p]}`) : ['Code: none'];
@@ -323,7 +218,6 @@ export function renderSignoff(record: SignoffRecord): string {
   return `\n${lines.join('\n')}\n`;
 }
 
-/** The body `boardsmith chunk-reopen` leaves: the old sign-off is gone, and why is on record. */
 function renderReopened(when: string, reason: string): string {
   return `\nReopened: ${when}\nReason: ${reason}\n`;
 }
@@ -352,7 +246,6 @@ function buildBasis(basis: keyof typeof BASIS_FIELDS, f: Record<string, string>)
   return observed ? { basis, by: f.By, when: f.When, observed } : undefined;
 }
 
-/** The block's `Code:` lines: `none` or `<path> <content>` lines; anything else is unreadable (`undefined`). */
 function readCode(body: string): CodeFiles | undefined {
   const values = [...body.matchAll(/^Code:[ \t]*(.*)$/gm)].map((m) => m[1].trim());
   if (values.length === 1 && values[0] === 'none') return {};
@@ -392,7 +285,6 @@ function readRecordedSignoff(body: string, fields: Record<string, string>): Pars
   return { state: 'recorded', record: { ...basis, code } };
 }
 
-/** Pure. Strict: a block missing any field its basis needs is `malformed`, never half-read. */
 export function parseSignoff(chunkText: string): ParsedSignoff {
   const at = signoffBody(chunkText);
   if (at === 'absent') return { state: 'absent' };
@@ -406,15 +298,10 @@ export function parseSignoff(chunkText: string): ParsedSignoff {
   return readRecordedSignoff(body, fields);
 }
 
-/** The Status a sign-off derives. Never typed by a session. */
 function derivedStatus(record: SignoffBasis): string {
   if (record.basis === 'transition') return record.status;
   return record.basis === 'waiver' ? VERIFIED_WAIVED : VERIFIED;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The waiver ledger
-// ---------------------------------------------------------------------------------------------
 
 const WAIVERS_HEADER = `# Waivers
 
@@ -460,14 +347,9 @@ function expiryEnd(expires: string): Date | undefined {
   return Number.isNaN(end.getTime()) ? undefined : end;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Validation: one function, used before writing and when checking
-// ---------------------------------------------------------------------------------------------
-
 interface SignoffContext {
   slug: string;
   checklistItems: number;
-  /** An Error when the gate could not be read; its message becomes the problem. */
   needsDesigner: boolean | Error;
   waivers: Waiver[];
   transition: GateTransition | undefined;
@@ -608,11 +490,6 @@ async function loadContext(projectDir: string, slug: string, chunkText: string):
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The check
-// ---------------------------------------------------------------------------------------------
-
-/** One chunk as the check reads it. `code` is its source files as they are now. */
 interface ChunkState {
   slug: string;
   text: string;
@@ -621,25 +498,17 @@ interface ChunkState {
   code: CodeFiles;
 }
 
-/** A later edit to a file this chunk's sign-off names, and what accounts for it (#396). */
 export interface SharedEdit {
   path: string;
-  /**
-   * The chunk whose later sign-off saw the file as it is now, or which is building it; for a
-   * merge, the chunks whose own checks it re-ran on the combined file, comma-separated.
-   */
   coveredBy: string;
   how: 'signed-off' | 'being-built' | 'merged';
 }
 
 interface SignoffAssessment {
-  /** Every reason this chunk's Status is not backed by a valid sign-off. Empty means it is. */
   problems: string[];
-  /** Accounted-for edits to files this chunk shares. Information, never a refusal. */
   sharedEdits: SharedEdit[];
 }
 
-/** Statuses of a chunk whose build is under way, so its own sign-off is still to come. */
 const BEING_BUILT = new Set(['approved', 'built']);
 
 async function readProjectState(dir: string): Promise<ProjectState> {
@@ -662,13 +531,11 @@ async function readChunkStates(dir: string): Promise<ChunkState[]> {
   return states;
 }
 
-/** The project as the sign-off check reads it: every chunk, and every file a merge vouched for. */
 interface ProjectState {
   chunks: ChunkState[];
   merges: MergeSignoff[];
 }
 
-/** What accounts for `path` reading `now` in a chunk other than `self`, if anything does. */
 function coverFor(path: string, now: string, self: ChunkState, signedAt: number, project: ProjectState): SharedEdit | undefined {
   const others = project.chunks.filter((c) => c.slug !== self.slug);
   const signed = others.find((c) => {
@@ -688,7 +555,6 @@ function listFiles(paths: string[]): string {
   return paths.join(', ');
 }
 
-/** Each file the sign-off names that changed since, split into the edits accounted for and the rest. */
 function signedFileEdits(
   self: ChunkState,
   record: SignoffRecord,
@@ -705,17 +571,11 @@ function signedFileEdits(
   return { sharedEdits, unaccounted };
 }
 
-/** A file a sign-off names whose edit since nothing accounts for, and its content hash at sign-off. */
 interface UnaccountedEdit {
   path: string;
   signed: string;
 }
 
-/**
- * For each verified chunk with a recorded sign-off, the files it names whose edit since nothing
- * accounts for (#396): the files that void it. `chunk-merge` reads this to find a test-runner config
- * it can vouch for (#479). Read-only.
- */
 export async function unaccountedEdits(projectDir: string): Promise<Map<string, UnaccountedEdit[]>> {
   const project = await readProjectState(resolve(projectDir));
   const result = new Map<string, UnaccountedEdit[]>();
@@ -728,10 +588,6 @@ export async function unaccountedEdits(projectDir: string): Promise<Map<string, 
   return result;
 }
 
-/**
- * The chunk whose `chunk-<slug>/` commit last changed `path`, when the file is committed as that
- * commit left it (#1785); undefined when git names no chunk.
- */
 async function lastChunkEdit(dir: string, path: string): Promise<{ slug: string; commit: ChunkCommit } | undefined> {
   if (resolveManifestPath(dir, path) === 'escapes' || !(await gitSucceeds(dir, ['rev-parse', '--verify', 'HEAD^{commit}']))) {
     return undefined;
@@ -742,17 +598,14 @@ async function lastChunkEdit(dir: string, path: string): Promise<{ slug: string;
   return slug ? { slug, commit: { hash, label } } : undefined;
 }
 
-/** The chunk other than `self` whose commit made `path` as it is now (`lastChunkEdit`). */
 async function editingChunk(dir: string, path: string, self: ChunkState, project: ProjectState): Promise<{ chunk: ChunkState; commit: ChunkCommit } | undefined> {
   const edit = await lastChunkEdit(dir, path);
   const chunk = project.chunks.find((c) => c.slug === edit?.slug && c.slug !== self.slug);
   return chunk && edit ? { chunk, commit: edit.commit } : undefined;
 }
 
-/** The Build Manifest row that names `path`. */
 const manifestRow = (path: string) => `| \`${path}\` | written |`;
 
-/** The remedy for an edit another chunk's commit made: that chunk names the file and signs off again. */
 function editorRemedy(path: string, editor: { chunk: ChunkState; commit: ChunkCommit }): string {
   const { slug, status, code } = editor.chunk;
   const name =
@@ -766,7 +619,7 @@ function editorRemedy(path: string, editor: { chunk: ChunkState; commit: ChunkCo
   );
 }
 
-/** Compares the sign-off's files with the chunk's files now, applying the rule in the header. */
+// An edit to a signed file is accounted for by a later sign-off that saw it, a chunk still building it, or a merge that vouched for it (#396).
 async function codeAssessment(dir: string, self: ChunkState, record: SignoffRecord, project: ProjectState, resign: string): Promise<SignoffAssessment> {
   const rel = relChunkMdPath(self.slug);
   const problems: string[] = [];
@@ -807,7 +660,6 @@ async function codeAssessment(dir: string, self: ChunkState, record: SignoffReco
   return { problems, sharedEdits };
 }
 
-/** The refusal's pointer to the one-time transition, while the project has not recorded it. */
 function transitionHint(transitioned: boolean): string {
   if (transitioned) return '';
   return (
@@ -816,7 +668,6 @@ function transitionHint(transitioned: boolean): string {
   );
 }
 
-/** Everything wrong with one chunk's sign-off, given every chunk in the project. */
 async function assessChunk(dir: string, self: ChunkState, project: ProjectState): Promise<SignoffAssessment> {
   const none: SignoffAssessment = { problems: [], sharedEdits: [] };
   const { slug, status, parsed } = self;
@@ -839,8 +690,6 @@ async function assessChunk(dir: string, self: ChunkState, project: ProjectState)
   }
   if (!parsed.record) {
     const damaged = parsed.state === 'malformed' ? ' (its "## Sign-off" block is damaged)' : '';
-    // A CHUNK.md with no "## Sign-off" section at all was made before #291 scaffolded one; a
-    // chunk made since carries the section from its template, so it gets no transition hint.
     const hint = parsed.state === 'absent' ? transitionHint(transitioned) : '';
     return {
       ...none,
@@ -864,11 +713,6 @@ async function assessChunk(dir: string, self: ChunkState, project: ProjectState)
   return { problems, sharedEdits: code.sharedEdits };
 }
 
-/**
- * Every chunk's sign-off, checked against every other chunk's (a later sign-off or a chunk being
- * built can account for an edit to a shared file). Read-only. `chunk-merge` and
- * `chunk-provenance-status` read the whole project this way.
- */
 export async function assessSignoffs(projectDir: string): Promise<Map<string, SignoffAssessment>> {
   const dir = resolve(projectDir);
   const project = await readProjectState(dir);
@@ -877,11 +721,6 @@ export async function assessSignoffs(projectDir: string): Promise<Map<string, Si
   return result;
 }
 
-/**
- * The check for one chunk. Returns every reason its Status is not backed by a valid sign-off, as
- * sentences a designer can act on; `[]` means it is backed, or that the chunk is not verified.
- * Read-only. `chunk-check` fails on a non-empty result.
- */
 export async function checkSignoff(projectDir: string, slug: string): Promise<string[]> {
   const dir = resolve(projectDir);
   const project = await readProjectState(dir);
@@ -892,21 +731,12 @@ export async function checkSignoff(projectDir: string, slug: string): Promise<st
   return (await assessChunk(dir, self, project)).problems;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The writers
-// ---------------------------------------------------------------------------------------------
-
 interface SignoffOptions {
   project?: string;
-  /** Designer basis: the designer's name. Requires `observed`. */
   by?: string;
-  /** Designer basis: the checklist item numbers observed, e.g. `1,2,3`. */
   observed?: string;
-  /** Waiver basis: the waiver id from design/WAIVERS.md, e.g. `W2`. */
   waiver?: string;
-  /** Automated basis: the test and sim pass that stands in for a playtest. */
   automated?: string;
-  /** Tests only. */
   now?: Date;
 }
 
@@ -942,7 +772,6 @@ function automatedRecord(evidence: string, ctx: SignoffContext, when: string): S
   return { basis: 'automated', when, evidence: evidence.trim() };
 }
 
-/** Turns the command's flags into the one record they describe, or refuses. */
 function recordFromOptions(options: SignoffOptions, ctx: SignoffContext, when: string): SignoffBasis {
   const designerGiven = options.by !== undefined || options.observed !== undefined;
   const given = [designerGiven, options.waiver !== undefined, options.automated !== undefined];
@@ -953,7 +782,6 @@ function recordFromOptions(options: SignoffOptions, ctx: SignoffContext, when: s
   return { basis: 'waiver', waiver: options.waiver!, by: waiver?.grantedBy ?? '', when };
 }
 
-/** A chunk's CHUNK.md, or a refusal naming the slug fix when there is none. */
 async function readChunkText(dir: string, slug: string): Promise<string> {
   const text = await readIfExists(chunkMdPath(dir, slug), (p) => fs.readFile(p, 'utf-8'));
   if (text === undefined) throw new Error(`No chunk found at ${relChunkMdPath(slug)} in ${dir}.\n${SLUG_REMEDY}`);
@@ -973,7 +801,6 @@ async function readBuiltChunk(dir: string, slug: string): Promise<string> {
   return chunkText;
 }
 
-/** SKETCH.md with this chunk's derived Status pointer rewritten, or a refusal naming the fix. */
 function sketchWithStatus(sketch: string, slug: string, status: string): string {
   const range = sketchEntryRange(sketch, slug);
   const pointer = new RegExp(
@@ -995,11 +822,6 @@ function sketchWithStatus(sketch: string, slug: string, status: string): string 
   );
 }
 
-/**
- * Records a chunk's sign-off and derives its Status from it: the block and the Status line land
- * in one CHUNK.md write, then SKETCH.md's derived pointer follows (`state-machine.md` "Write
- * Order"). Refuses, touching nothing, when the sign-off would not pass `checkSignoff`.
- */
 export async function recordSignoff(slug: string, options: SignoffOptions): Promise<SignoffRecord> {
   assertBareName('<slug>', slug, SLUG_REMEDY);
   const dir = projectDirOption(options.project);
@@ -1010,12 +832,8 @@ export async function recordSignoff(slug: string, options: SignoffOptions): Prom
     code: await chunkCodeFiles(dir, chunkText),
   };
 
-  // #288: a chunk is not done while the project's hard constraints do not hold for it, whoever
-  // signs. Only the ledger and the chunk's review are read here; the measurement tests ran at
-  // audit (`boardsmith constraint-check <slug>`) and run again in the accumulated suite.
+  // Only the ledger and the chunk's review are read here; the measurement tests ran at audit and run again in the full suite (#288).
   const constraints = await checkConstraints(dir, { slug });
-  // #452: nobody says a chunk is done on a word. HEAD, on a clean tree, must have passed the
-  // chunk's fast checks, `boardsmith verify --chunk <slug>`: its tests and typecheck (#985).
   const unverified = await verifiedProblem(dir, slug);
   const problems = [
     ...signoffProblems(record, ctx),
@@ -1039,11 +857,6 @@ export async function recordSignoff(slug: string, options: SignoffOptions): Prom
   return record;
 }
 
-/**
- * Each file a verified chunk's sign-off names whose edit nothing accounts for, where this chunk's
- * commit made the edit (#1785): this chunk's Build Manifest must name it, so its sign-off covers
- * the edit instead of voiding the earlier chunk's.
- */
 async function unnamedSharedEdits(dir: string, slug: string): Promise<string[]> {
   const signedBy = new Map<string, string[]>();
   for (const [other, edits] of await unaccountedEdits(dir)) {
@@ -1063,7 +876,6 @@ async function unnamedSharedEdits(dir: string, slug: string): Promise<string[]> 
   return problems;
 }
 
-/** A chunk made before this section existed gets it inserted ahead of `## Verified Commit Hash`. */
 function insertSignoffSection(chunkText: string, body: string): string {
   const anchor = findHeadingIndex(chunkText, '## Verified Commit Hash');
   const at = anchor === -1 ? chunkText.length : anchor;
@@ -1087,17 +899,10 @@ export function writeSignoffBlock(chunkText: string, body: string, rel: string):
 
 interface ReopenOptions {
   project?: string;
-  /** Why the chunk goes back for rework. Recorded in the voided sign-off block. */
   reason: string;
-  /** Tests only. */
   now?: Date;
 }
 
-/**
- * Sends a verified chunk back to built for rework: voids its sign-off (the block keeps only when
- * and why it was reopened), sets Status to built, then mirrors SKETCH.md's pointer. From then on
- * `checkSignoff` refuses a verified Status until `chunk-signoff` records a fresh sign-off.
- */
 export async function recordReopen(slug: string, options: ReopenOptions): Promise<void> {
   assertBareName('<slug>', slug, SLUG_REMEDY);
   const dir = projectDirOption(options.project);
@@ -1122,17 +927,13 @@ export async function recordReopen(slug: string, options: ReopenOptions): Promis
 
 interface WaiverOptions {
   project?: string;
-  /** Comma-separated chunk slugs, each one a `### <slug>` entry in SKETCH.md. */
   chunks: string;
   by: string;
-  /** `YYYY-MM-DD`. */
   expires: string;
   reason: string;
-  /** Tests only. */
   now?: Date;
 }
 
-/** Refuses a waiver whose grantor, expiry or reason is not a real, bounded designer decision. */
 function assertWaiverTerms(options: WaiverOptions, now: Date): void {
   const nameProblem = designerNameProblem(options.by ?? '', '--by');
   if (nameProblem) throw new Error(nameProblem);
@@ -1148,7 +949,6 @@ function assertWaiverTerms(options: WaiverOptions, now: Date): void {
   }
 }
 
-/** The named chunks, each checked to be a real SKETCH.md entry: never "all", never a wildcard. */
 function waiverChunks(raw: string, sketch: string): string[] {
   const chunks = splitList(raw ?? '');
   if (!chunks.length) throw new Error('--chunks is empty. Name each chunk the waiver covers.');
@@ -1163,7 +963,6 @@ function waiverChunks(raw: string, sketch: string): string[] {
   return chunks;
 }
 
-/** Appends a designer waiver to design/WAIVERS.md and returns its id. */
 export async function recordWaiver(options: WaiverOptions): Promise<string> {
   const dir = projectDirOption(options.project);
   const now = options.now ?? new Date();
@@ -1189,11 +988,6 @@ export async function recordWaiver(options: WaiverOptions): Promise<string> {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// CLI wrappers
-// ---------------------------------------------------------------------------------------------
-
-/** `boardsmith chunk-signoff <slug>`. Throws (clean one-line message via cli.ts) on refusal. */
 export async function chunkSignoffCommand(
   slug: string,
   options: Omit<SignoffOptions, 'now'>,
@@ -1202,13 +996,11 @@ export async function chunkSignoffCommand(
   console.log(styleText('green', `✓ ${slug} signed off (${record.basis}); Status: ${derivedStatus(record)}`));
 }
 
-/** `boardsmith chunk-reopen <slug>`. Throws (clean one-line message via cli.ts) on refusal. */
 export async function chunkReopenCommand(slug: string, options: Omit<ReopenOptions, 'now'>): Promise<void> {
   await recordReopen(slug, options);
   console.log(styleText('green', `✓ ${slug} reopened; its sign-off is void and Status: built`));
 }
 
-/** `boardsmith chunk-waiver`. Prints the new waiver's id. */
 export async function chunkWaiverCommand(options: Omit<WaiverOptions, 'now'>): Promise<void> {
   const id = await recordWaiver(options);
   console.log(styleText('green', `✓ Waiver ${id} recorded for ${options.chunks}, until ${options.expires}`));

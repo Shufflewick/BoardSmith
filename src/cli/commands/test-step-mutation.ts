@@ -1,39 +1,4 @@
-/**
- * `test-step-mutation.ts` — the mutation half of `boardsmith test-step-check` (#290), and
- * `boardsmith mutate` (#1496, `runDiffMutationCheck` at the end of this file).
- *
- * A test that cannot fail proves nothing. The only way to know a test can fail is to break the
- * code it tests and watch. So this module makes small, single changes ("mutants") to the lines the
- * chunk added — flip a comparison, negate a condition, drop a statement, return `undefined` — and
- * runs the chunk's own test files against each one. Both checks try a sample of the changed lines'
- * mutants, picked by the HEAD commit (`sampleMutants`, #1486): at most 30 for the chunk check, 3 for
- * `boardsmith mutate`. The chunk check judges a test that no
- * mutant failed only by the sampled mutants in code it runs, by V8 coverage of the unmutated run
- * (`judgeTests`, #1783): one that runs changed code but none the sample holds is not judged. A test that fails
- * under at least one mutant has been shown able to catch a regression; a test that no mutant disturbs is asserting nothing
- * the chunk's code controls (the sotf#29 tautology), and a claim none of whose tests ever fail is
- * a claim with no real test.
- *
- * Mutants never touch the source on disk. Each run uses a generated vitest config that extends
- * the project's own and serves the mutated text for one file through a Vite `load` hook, so an
- * interrupted run leaves the project exactly as it was. The generated files live in the project's
- * scratch directory and are removed when the check ends.
- *
- * Credit is strict: a mutant only "kills" a test that vitest reports as a failed test. A mutant
- * that breaks the whole file on import fails no individual test and credits nobody, because a
- * tautology in that file would otherwise be credited too. Each run reports through a reporter of
- * our own (`wrapperConfig`), which records for every test how it ended and, when it failed, whether
- * an assertion of its own failed or only the code it ran threw (`isAssertionFailure`).
- *
- * One kind of test file is mutated differently: the `none (regression)` row of an exempt chunk
- * (#485), marked `ChunkTestFile.pin`. Such a chunk adds no game behaviour, so its own lines give no
- * mutant that could reach what the row pins, an earlier chunk's behaviour. Its mutants are made
- * instead from the game code the test runs, found by running it once with V8 coverage
- * (`test-step-coverage.ts`): at most `PIN_MUTANT_CAP` per such file, shared between its tests
- * (`killPinTests`). Those mutants run only against that file, and credit a test only when it fails
- * on an assertion of its own: a pin runs all of the game's setup, so a mutant that makes setup throw
- * fails any test in the file, which shows the code ran, not that the test checks what it does.
- */
+// A mutant that breaks a file on import credits no test, or a tautology in that file would be credited too.
 import { spawn } from 'node:child_process';
 import { existsSync, promises as fs, realpathSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -58,19 +23,12 @@ import { VITEST_CONFIG_NAMES } from '../lib/test-run-scope.js';
 import { toolCommand } from '../lib/run-tool.js';
 import { SeededRandom } from '../../utils/random.js';
 
-// -------------------------------------------------------------------------------------------
-// generateMutants
-// -------------------------------------------------------------------------------------------
-
 interface Mutant {
-  /** Project-relative path of the mutated file. */
   file: string;
   line: number;
-  /** The 0-based column of the start of the code it changes (on `line`). */
   column: number;
   description: string;
   change: { offset: number; before: string; after: string };
-  /** The whole file's text with this one change applied. */
   source: string;
 }
 
@@ -92,7 +50,6 @@ const OPERATOR_SWAPS: Readonly<Record<string, string>> = Object.freeze({
   '||': '&&',
 });
 
-/** Node types that put a literal inside a type, where changing it changes no behavior. */
 const TYPE_CONTEXTS = new Set([
   'TSLiteralType',
   'TSTypeAnnotation',
@@ -103,10 +60,8 @@ const TYPE_CONTEXTS = new Set([
 
 const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 
-/** One change: replace `source[from, to)` with `replacement`. */
 type Edit = [from: number, to: number, replacement: string];
 
-/** What a mutator sees of the node it is asked about. */
 interface MutationSite {
   node: AstNode;
   ancestors: AstNode[];
@@ -114,12 +69,10 @@ interface MutationSite {
   tokens: ParsedSource['tokens'];
 }
 
-/** A mutator returns the one change it makes to a node, or nothing when that node has none. */
 type Mutator = (site: MutationSite) => { description: string; edit: Edit } | undefined;
 
 const nodeText = ({ node, source }: MutationSite, target: AstNode = node) => source.slice(target.range[0], target.range[1]);
 
-/** Flips a comparison, arithmetic or logical operator. */
 const swapOperator: Mutator = ({ node, tokens }) => {
   const operator = node.operator as string;
   const swap = OPERATOR_SWAPS[operator];
@@ -129,7 +82,6 @@ const swapOperator: Mutator = ({ node, tokens }) => {
   return token ? { description: `${operator} -> ${swap}`, edit: [token.range[0], token.range[1], swap] } : undefined;
 };
 
-/** Flips a boolean, or adds one to a number, outside types and object keys. */
 const changeLiteral: Mutator = (site) => {
   const { node, ancestors } = site;
   const parent = ancestors[ancestors.length - 1];
@@ -159,7 +111,7 @@ const replaceReturn: Mutator = ({ node }) => {
   return { description: 'return value replaced with undefined', edit: [argument.range[0], argument.range[1], 'undefined'] };
 };
 
-/** Removes a statement inside a function; a module's top-level statements run on import. */
+// Only inside a function: a module's top-level statements run on import.
 const removeStatement: Mutator = ({ node, ancestors }) => {
   if (typeof node.directive === 'string') return undefined;
   const expression = node.expression as AstNode;
@@ -179,19 +131,13 @@ const MUTATORS: Readonly<Record<string, Mutator>> = Object.freeze({
   ExpressionStatement: removeStatement,
 });
 
-/** One mutant before its text is built: where it is, what it changes, and the change. */
 interface MutantSite {
   line: number;
-  /** The 0-based column of the start of the code it changes (on `line`). */
   column: number;
   description: string;
   edit: Edit;
 }
 
-/**
- * Every change a mutant can make to `source` that starts on one of `lines`, in source order. A Vue
- * component's script blocks and template expressions are mutated; the rest of it is markup (#425).
- */
 function mutationSites(file: string, source: string, lines: ReadonlySet<number>): MutantSite[] {
   const found: Array<Omit<MutantSite, 'column'> & { start: number; order: number }> = [];
   for (const region of codeRegions(file, source)) {
@@ -217,7 +163,6 @@ function mutationSites(file: string, source: string, lines: ReadonlySet<number>)
     .map(({ line, start, description, edit }) => ({ line, column: start - source.lastIndexOf('\n', start - 1) - 1, description, edit }));
 }
 
-/** The mutant a site makes: the whole file's text with that one change applied. */
 const mutantAt = (file: string, source: string, { line, column, description, edit: [from, to, replacement] }: MutantSite): Mutant => ({
   file,
   line,
@@ -227,24 +172,15 @@ const mutantAt = (file: string, source: string, { line, column, description, edi
   change: { offset: from, before: source.slice(from, to), after: replacement },
 });
 
-/** Every mutant of `source` whose change starts on one of `addedLines`, in source order (`mutationSites`). */
 export function generateMutants(file: string, source: string, addedLines: ReadonlySet<number>): Mutant[] {
   return mutationSites(file, source, addedLines).map((site) => mutantAt(file, source, site));
 }
 
-/**
- * The most mutants of the changed lines a check tries (#1486, #1496). Each exists to show the tests
- * can fail, which a sample shows; trying every mutant made a first publish of a real game take hours.
- * `boardsmith mutate` runs at every merge, which must stay fast, so it tries 3.
- */
+// A sample shows the tests can fail; trying every mutant took hours on a real game's first publish, and mutate runs at every merge.
 const CHUNK_SAMPLE_SIZE = 30;
 const MUTATE_SAMPLE_SIZE = 3;
 
-/**
- * At most `size` of `mutants`, in their order, picked by `seed`: the same seed picks the same ones.
- * Files take turns, one mutant each per round, so every changed file is tried (up to `size` of them)
- * and a file no test loads is still found.
- */
+// Files take turns, so every changed file is tried and a file no test loads is still found.
 export function sampleMutants<T extends { file: string }>(mutants: readonly T[], seed: string, size: number): T[] {
   if (mutants.length <= size) return [...mutants];
   const random = new SeededRandom(seed);
@@ -258,47 +194,26 @@ export function sampleMutants<T extends { file: string }>(mutants: readonly T[],
   return mutants.filter((_, i) => picked.has(i));
 }
 
-// -------------------------------------------------------------------------------------------
-// orderPinSites: the order a test pinning earlier behaviour is tried in
-// -------------------------------------------------------------------------------------------
-
-/**
- * The most mutants a `none (regression)` row of an exempt chunk is run against. A whole game can give
- * thousands; each mutant is one vitest run of the row's file, so this bounds the check to a hundred
- * runs of that file, each under the same time limit as any other mutant. The check stops once every
- * test in the file has failed, so a file whose tests pin something real usually needs far fewer.
- */
+// A whole game can give thousands of mutants, each one vitest run of the file; the check stops once every test has failed.
 const PIN_MUTANT_CAP = 100;
 
-/** The coverage setup file's name in the run's scratch directory (`test-step-coverage.ts`). */
 const COVERAGE_SETUP_NAME = 'coverage-setup.mjs';
 
-/** The setup file's name in the run's scratch directory that records which test files load which files (`test-step-reach.ts`). */
 const REACH_SETUP_NAME = 'reach-setup.mjs';
 
-/** The generated modules that carry the mutant into every project of the run (`overlayModule`, `workspaceModule`). */
 const OVERLAY_NAME = 'overlay.mjs';
 const WORKSPACE_NAME = 'workspace.mjs';
 
-/** The workspace files Vitest 3 looks for beside the root config, in its order (Vitest 4 reads none). */
 const VITEST_WORKSPACE_NAMES = ['vitest.workspace', 'vitest.projects'].flatMap((base) =>
   ['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.json'].map((ext) => base + ext),
 );
 
-/** A game module a pinning test runs, with the places of one rank in it, in source order. */
 interface PinModule<T> {
   path: string;
-  /** Lower ranks come first (`pinSites` says what a rank is). */
   rank: number;
   mutants: T[];
 }
 
-/**
- * Every module's mutants in the order a pin tries them, the same every time: ranks in order, lowest
- * first, all of one before any of the next. Within a rank, one mutant per module per round (modules
- * by path), and each module's mutants in an order that spreads any first few across its whole length
- * (`spreadOrder`) rather than taking them from its top.
- */
 export function orderPinSites<T>(modules: ReadonlyArray<PinModule<T>>): T[] {
   const ordered: T[] = [];
   for (const rank of [...new Set(modules.map((m) => m.rank))].sort((a, b) => a - b)) {
@@ -313,7 +228,6 @@ export function orderPinSites<T>(modules: ReadonlyArray<PinModule<T>>): T[] {
   return ordered;
 }
 
-/** `0..count-1` in an order whose every prefix is spread across the range: halves, then quarters, and so on. */
 export function spreadOrder(count: number): number[] {
   const order: number[] = [];
   const queue: Array<[number, number]> = [[0, count]];
@@ -327,20 +241,9 @@ export function spreadOrder(count: number): number[] {
   return order;
 }
 
-// -------------------------------------------------------------------------------------------
-// Running vitest with one mutant in place
-// -------------------------------------------------------------------------------------------
-
-/** The report the generated reporter writes, in the run's scratch directory (`wrapperConfig`). */
 const REPORT_NAME = 'report.json';
 
-/**
- * What every Vite server of the run is extended with: the mutant loader, test locations, and the
- * coverage setup file (`COVERAGE_SETUP`) on a run that records which game code each test runs. Vitest
- * gives each workspace project its own Vite server from its own config, which inherits nothing from
- * the root config (#937), so the root config and each inline project (`hookProjects`) are extended
- * alike. A project named by a path is left as it is, for the reporter to refuse.
- */
+// Vitest gives each workspace project its own Vite server that inherits nothing from the root config (#937), so all are extended alike.
 function overlayModule(workDir: string): string {
   return `// Generated by boardsmith test-step-check or boardsmith verify; removed when the check ends.
 import { readFileSync } from 'node:fs';
@@ -382,10 +285,6 @@ export const hookProjects = (entries, base) => {
 `;
 }
 
-/**
- * The game's workspace file (`BOARDSMITH_WORKSPACE`, set by `wrapperConfig`) with `hookProjects`
- * applied. Its `extends` and `root` are relative to the game's workspace file, not this one.
- */
 function workspaceModule(): string {
   return `// Generated by boardsmith test-step-check or boardsmith verify; removed when the check ends.
 import { dirname } from 'node:path';
@@ -398,20 +297,11 @@ export default hookProjects(entries, dirname(path));
 `;
 }
 
-/**
- * The project's own vitest config, extended with `overlayModule`, its inline projects with
- * `hookProjects`, its workspace file replaced by `workspaceModule`, and the reporter that writes
- * `REPORT_NAME` (replacing the project's reporters, whose output goes nowhere here). The reporter
- * refuses a run with a project whose Vite server lacks the mutant loader, since its tests would run
- * the original code, and on a run that records what each test file loads, marks one with a global
- * setup (`GLOBAL_SETUP_MARK`). It records each test's name the way vitest's JSON reporter does (its describe
- * titles and its own, joined by spaces), since `testKeyOf` matches that name to the coverage run's.
- */
+// The reporter refuses a project whose Vite server lacks the mutant loader, since its tests would run the original code.
 function wrapperConfig(workDir: string, projectDir: string, projectConfig: string | undefined, vitestMajor: number): string {
   const importBase = projectConfig
     ? `import base from ${JSON.stringify(relative(workDir, projectConfig).split(sep).join('/'))};`
     : 'const base = {};';
-  // Vitest looks for a workspace file beside the root config, which here is in `workDir`.
   const gameWorkspace = VITEST_WORKSPACE_NAMES.map((n) => join(projectDir, n)).find((p) => existsSync(p));
   return `// Generated by boardsmith test-step-check or boardsmith verify; removed when the check ends.
 import { writeFileSync } from 'node:fs';
@@ -525,54 +415,31 @@ export default defineConfig(async (env) => {
 `;
 }
 
-/** What the generated reporter records of one error a failed test reported. */
 interface ReportedError {
-  /** The error's name (`Error`, `AssertionError`, a game's own class); none for a thrown non-error. */
   name: string | undefined;
-  /** The first line of its message; none for a thrown value with no message. */
   message: string | undefined;
-  /** Whether vitest printed an expected/actual diff for it: the error carried both values. */
   diff: boolean;
 }
 
-/**
- * Whether an error a test failed with is an assertion failure, raised by the test's own check, rather
- * than one thrown by the code it ran. It is when vitest's `expect` or `assert` raised it (every
- * matcher, `toThrow` and `rejects` included, and `expect.fail`), when Node's `assert` did (both are
- * named `AssertionError`), or when it carried an expected and an actual value, which a snapshot
- * mismatch (`toMatchSnapshot`, `toMatchInlineSnapshot`) reports as a plain error. An error thrown by
- * game code carries neither: it shows the code ran, not that the test checks what it does. Nor does
- * a count of assertions (`expect.assertions`, `expect.hasAssertions`), which is not a check on an
- * outcome. Game code must never throw an `AssertionError` of its own; the engine does not.
- */
+// Only the test's own check counts: an error game code throws shows only that it ran. Game code must never throw an AssertionError.
 export const isAssertionFailure = ({ name, diff }: Pick<ReportedError, 'name' | 'diff'>): boolean => name === 'AssertionError' || diff;
 
-/**
- * The first line of a vitest test or hook time-out, or of a worker's message to vitest that timed
- * out, as an error's message or an unhandled error (`name: message`) reads. A busy machine gives
- * these to a run whose tests would otherwise pass, so a failure on one shows nothing caught.
- */
+// A busy machine gives these to a run whose tests would otherwise pass, so a failure on one shows nothing caught.
 const VITEST_TIME_OUT = /^(?:\w*Error: )?(?:(?:Test|Hook) timed out in \d+ms|\[(?:vitest-[\w-]+|birpc)\]:? [Tt]imeout (?:on )?calling ")/;
 
-/** One test file's entry in the report (`wrapperConfig`), with the project's absolute path of the file. */
 interface ReportedFile {
   path: string;
-  /** The file failed as a whole or holds a failed test. */
   failed: boolean;
-  /** The first line of each error vitest reported for the file as a whole. */
   errors: string[];
   tests: Array<{ fullName: string; line?: number; status: Outcome['status']; errors: ReportedError[] }>;
 }
 
 interface Outcome {
-  /** Manifest path of the test file. */
   path: string;
   fullName: string;
   line: number | undefined;
   status: 'passed' | 'failed' | 'skipped';
-  /** Of a failed test: whether it failed on an assertion of its own (`isAssertionFailure`), not only on an error the code it ran threw. */
   failedOnAssertion: boolean;
-  /** Of a failed test: the first line of its first error. */
   reason?: string;
 }
 
@@ -581,42 +448,25 @@ type RunResult =
       kind: 'ran';
       outcomes: Outcome[];
       filesRun: Set<string>;
-      /** Test files that failed as a whole, such as one that could not be imported. */
       failedFiles: FailedFile[];
-      /** The first line of each error vitest reported outside any test file, such as an unhandled rejection. */
       unhandled: string[];
-      /** The run failed, and every error it reported, in a test, a file or outside them, is a time-out (`VITEST_TIME_OUT`). */
       onlyTimeOuts: boolean;
       exitCode: number | null;
       ms: number;
     }
   | { kind: 'timed-out' };
 
-/** A test file that failed as a whole, with the first error vitest gave, project paths made relative. */
 interface FailedFile {
   path: string;
   reason: string | undefined;
 }
 
-/**
- * Which tests a run runs: the named test files, or the test files the project's config collects that
- * import one of the `related` project files, directly or through other files (`vitest related`).
- */
 type RunScope = ReadonlyArray<Pick<ChunkTestFile, 'absPath'>> | { related: string[] };
 
 interface Runner {
-  /** The run's own directory (`withCommandBuildDir`), which holds its generated files. */
   workDir: string;
-  /** Waits for the active process group to stop and disappear; refuses any later run. */
   stop(): Promise<void>;
-  /**
-   * With `bail`, a mutant's run stops after a confirmed test failure, including running workers, but
-   * goes on past a test that failed only on a time-out (`VITEST_TIME_OUT`). With
-   * `coverage`, each test file writes which game code it ran into that directory (`readCoverage`);
-   * with `reach`, which project files its worker loaded (`readReach`). With `workers`, vitest runs at
-   * most that many test workers, and the reporter refuses a config that would run more (#955). With a null
-   * `timeoutMs`, the run has no kill timer, as `boardsmith test` has none, so it always runs to its end (#1512).
-   */
+  // A null timeoutMs sets no kill timer, as boardsmith test has none, so the run always reaches its end (#1512).
   run(scope: RunScope, mutant: null, timeoutMs: null, options?: RunOptions): Promise<RunResult & { kind: 'ran' }>;
   run(scope: RunScope, mutant: MutantSource | null, timeoutMs: number, options?: RunOptions): Promise<RunResult>;
 }
@@ -624,13 +474,7 @@ interface Runner {
 type MutantSource = { absPath: string; source: string };
 type RunOptions = { bail?: boolean; coverage?: string; reach?: string; workers?: number };
 
-/**
- * Runs vitest to its end, or kills it and every worker it started once a given `timeoutMs` passes (a
- * mutant can turn a loop infinite). Resolves with its exit code, or false when it was killed. Not
- * `runVitestRecorded` (lib/vitest-run.ts): a mutant run needs that timeout and the kill of the
- * whole process group, and prints nothing. A mutant run with `bail` also stops on the reporter's
- * confirmed failure, after its partial report is written, and waits for its process group to disappear.
- */
+// Not runVitestRecorded: a mutant can loop forever, so this needs a timeout and a kill of the whole process group.
 function runVitest(
   bin: string,
   args: string[],
@@ -695,7 +539,6 @@ function runVitest(
   };
 }
 
-/** The run's report as the reporter wrote it; throws when vitest left none, or one cut short. */
 async function reportOnFile(reportPath: string): Promise<{ files: ReportedFile[]; errors: string[] } | { refused: string }> {
   const text = await readIfExists(reportPath, (p) => fs.readFile(p, 'utf-8'));
   try {
@@ -709,9 +552,7 @@ async function reportOnFile(reportPath: string): Promise<{ files: ReportedFile[]
   );
 }
 
-/** Whether a run failed and every error its report holds, in a test, a file or outside them, is a time-out (`VITEST_TIME_OUT`). */
 function failedOnlyOnTimeOuts(report: { files: ReportedFile[]; errors: string[] }): boolean {
-  // Undefined stands for a failure that gave no error to read.
   const errors = [...report.errors, ...report.files.filter((file) => file.failed).flatMap((file) => {
     const failedTests = file.tests.filter((t) => t.status === 'failed');
     const testErrors = failedTests.flatMap((t) => (t.errors.length > 0 ? t.errors.map((e) => e.message) : [undefined]));
@@ -720,11 +561,6 @@ function failedOnlyOnTimeOuts(report: { files: ReportedFile[]; errors: string[] 
   return errors.length > 0 && errors.every((error) => error !== undefined && VITEST_TIME_OUT.test(error));
 }
 
-/**
- * The outcomes in the run's report, for the test files `pathOf` names (it returns undefined for a
- * file the run is not about). A file that failed with no failing test, such as one that could not
- * be imported, is in `failedFiles`.
- */
 async function readReport(
   reportPath: string,
   projectDir: string,
@@ -740,7 +576,6 @@ async function readReport(
     if (path === undefined) continue;
     filesRun.add(path);
     if (file.failed && !file.tests.some((t) => t.status === 'failed')) {
-      // The reason is quoted mid-sentence, so its own closing period would double the one after it.
       failedFiles.push({ path, reason: file.errors[0]?.replaceAll(projectDir + sep, '').replace(/\.$/, '') });
     }
     for (const test of file.tests) {
@@ -750,7 +585,6 @@ async function readReport(
         line: test.line,
         status: test.status,
         failedOnAssertion: test.status === 'failed' && test.errors.some(isAssertionFailure),
-        // The reason is quoted mid-sentence, so its own closing period would double the one after it.
         reason: test.errors[0]?.message?.replaceAll(projectDir + sep, '').replace(/\.$/, ''),
       });
     }
@@ -764,7 +598,6 @@ async function readReport(
   };
 }
 
-/** Writes the generated vitest config of a run and the modules it loads; returns the config's path. */
 export async function writeRunConfig(projectDir: string, workDir: string, vitestMajor: number): Promise<string> {
   const configPath = join(workDir, 'vitest.config.mts');
   const projectConfig = VITEST_CONFIG_NAMES.map((n) => join(projectDir, n)).find((p) => existsSync(p));
@@ -774,11 +607,7 @@ export async function writeRunConfig(projectDir: string, workDir: string, vitest
   return configPath;
 }
 
-/**
- * The major version of the vitest that `node_modules/.bin/vitest` runs. npm, pnpm and yarn all link
- * a project's bin to the package at `node_modules/<name>`, and pnpm's bin is a script, not a link.
- * Refuses Vitest 2, which BoardSmith no longer supports (#1435).
- */
+// Read from node_modules/vitest, where npm, pnpm and yarn all link the bin; pnpm's bin is a script, not a link.
 async function installedVitestMajor(projectDir: string): Promise<number> {
   const manifest = join('node_modules', 'vitest', 'package.json');
   let version: unknown;
@@ -803,32 +632,22 @@ async function installedVitestMajor(projectDir: string): Promise<number> {
   return Number(major);
 }
 
-/**
- * The vitest flags that hold a run to `workers` test workers, with `env` telling the reporter to
- * refuse a config that would run more (#955). Vitest 4 removed `--minWorkers` and rejects it.
- */
+// Vitest 4 removed --minWorkers and rejects it.
 export function limitWorkers(workers: number | undefined, vitestMajor: number, env: NodeJS.ProcessEnv): string[] {
   if (!workers) return [];
   env.BOARDSMITH_WORKERS = String(workers);
   return vitestMajor >= 4 ? [`--maxWorkers=${workers}`] : [`--maxWorkers=${workers}`, '--minWorkers=1'];
 }
 
-/** The real paths of the test files a run asked for; undefined for a `related` run, which picks its own. */
 function realPaths(scope: RunScope): string[] | undefined {
   return 'related' in scope ? undefined : scope.map((f) => realpathSync(f.absPath));
 }
 
-/** A reported file's manifest path, else its project path when the run asked for it; undefined for a file the run is not about. */
 function pathInRun(projectDir: string, byRealPath: ReadonlyMap<string, string>, scopePaths: string[] | undefined): (realPath: string) => string | undefined {
   const inScope = scopePaths && new Set(scopePaths);
   return (realPath) => byRealPath.get(realPath) ?? (inScope?.has(realPath) === false ? undefined : relative(projectDir, realPath).split(sep).join('/'));
 }
 
-/**
- * `testFiles` names the chunk's test files by their manifest paths; a file outside them is named by
- * its path in the project. `workDir` is the directory this run of the check made for its generated
- * files (`withCommandBuildDir`), so two checks in one project never share one, and it removes it.
- */
 async function createRunner(projectDir: string, testFiles: ChunkTestFile[], workDir: string): Promise<Runner> {
   // Resolved once, before any file is written: a project with no vitest of its own is refused here.
   const { command: vitestBin } = toolCommand('vitest', [], projectDir);
@@ -895,15 +714,9 @@ async function createRunner(projectDir: string, testFiles: ChunkTestFile[], work
   };
 }
 
-// -------------------------------------------------------------------------------------------
-// runMutationCheck
-// -------------------------------------------------------------------------------------------
-
 export interface MutationSummary {
-  /** Files that were mutated: the code the chunk changed, and the game code a pin runs. */
   files: number;
   mutants: number;
-  /** Mutants that made at least one chunk test fail; for a pin, fail on an assertion of its own (`killPinTests`). */
   killed: number;
   survived: number;
   timedOut: number;
@@ -912,24 +725,19 @@ export interface MutationSummary {
 interface MutationCheckInput {
   projectDir: string;
   testFiles: ChunkTestFile[];
-  /** Implementation files the chunk changed, with the lines it added (`addedImplementationLines`). */
   added: ReadonlyMap<string, ReadonlySet<number>>;
-  /** The chunk's live Interpretation claims. */
   claims: number[];
-  /** Picks the sample of mutants tried (`sampleMutants`): the HEAD commit, so a re-run of it tries the same ones. */
   seed: string;
   log: (line: string) => void;
 }
 
 const testKey = (o: { path: string; fullName: string }) => `${o.path} > ${o.fullName}`;
 
-/** The test block a reported location belongs to. */
 function blockAt(blocks: TestBlock[], line: number | undefined): TestBlock | undefined {
   if (line === undefined) return undefined;
   return blocks.find((b) => b.line <= line && line <= b.endLine);
 }
 
-/** The unmutated run must reach every chunk test file and pass every test in it. */
 function baselineFindings(testFiles: ChunkTestFile[], baseline: RunResult & { kind: 'ran' }): TestStepFinding[] {
   const notRun = testFiles
     .filter((f) => !baseline.filesRun.has(f.path))
@@ -953,7 +761,6 @@ function baselineFindings(testFiles: ChunkTestFile[], baseline: RunResult & { ki
       'Something outside a test failed: a beforeAll or afterAll hook, an import, or a file with no test in it. ' +
       'Run `boardsmith test` to see the full error, fix it, and run this check again.',
   }));
-  // With every file run and none failed, redParts holds only why vitest still failed the run.
   const unexplained = notRun.length + red.length + failedFiles.length === 0 ? redParts(baseline) : [];
   const errored = unexplained.map((reason) => ({
     kind: 'suite-not-green' as const,
@@ -965,16 +772,12 @@ function baselineFindings(testFiles: ChunkTestFile[], baseline: RunResult & { ki
 
 type LocatedMutant = Mutant & { absPath: string };
 
-/** A mutant of the chunk check, and the manifest paths of the test files it runs against. */
 type TargetedMutant = LocatedMutant & { targets: ReadonlySet<string> };
 
-/** Whether a test file pins earlier behaviour, so its mutants come from the game code it runs. */
 const isPin = (file: ChunkTestFile) => file.pin === true;
 
-/** Every line number of `source`. */
 const allLines = (source: string) => new Set(source.split('\n').map((_, i) => i + 1));
 
-/** Every mutant of `added`'s lines, in file order. */
 export async function collectMutants(projectDir: string, added: ReadonlyMap<string, ReadonlySet<number>>): Promise<LocatedMutant[]> {
   const mutants: LocatedMutant[] = [];
   for (const [file, lines] of added) {
@@ -984,12 +787,6 @@ export async function collectMutants(projectDir: string, added: ReadonlyMap<stri
   return mutants;
 }
 
-/**
- * The chunk check's sample of mutants of the lines the chunk added (`sampleMutants`), each with the test files it runs against:
- * every file that is not a pin (a pin is tried on the game code it runs, `killPinTests`). A mutant
- * two files share runs once, against both. `all` is every mutant the sample was taken from, and
- * `sampled` those of them in the sample.
- */
 async function chunkMutants(
   projectDir: string,
   input: MutationCheckInput,
@@ -1003,13 +800,8 @@ async function chunkMutants(
   return { mutants: sampled.map((mutant) => ({ ...mutant, targets: unpinned })), all, sampled: new Set(sampled) };
 }
 
-/**
- * What the sample shows of a chunk test no mutant failed (#1783): `sampled` mutants were in code it
- * runs, or none were though it runs the code of others (so it is not judged), or it runs no mutant's code.
- */
 type Judgement = { kind: 'judged'; sampled: number } | { kind: 'not-judged' } | { kind: 'runs-none' };
 
-/** The index of the test `o` in its file's coverage (`FileCoverage.tests`); throws when the coverage run has no record of it. */
 function coveredTest(coverage: FileCoverage, o: Outcome): number {
   const index = coverage.tests.indexOf(testKeyOf(o.fullName, o.line));
   if (index < 0) {
@@ -1021,12 +813,6 @@ function coveredTest(coverage: FileCoverage, o: Outcome): number {
   return index;
 }
 
-/**
- * Each of `tests`' judgement, by `testKey`, from the code it ran unmutated (`readCoverage`): a
- * mutant whose place runs while the file loads counts as run by every test in it. A test file
- * whose loads could not be told apart from another's (`readReach`'s `unrecorded`) is judged against
- * the whole sample.
- */
 async function judgeTests(
   dirs: { reach: string; coverage: string },
   projectDir: string,
@@ -1052,11 +838,9 @@ async function judgeTests(
   }));
 }
 
-/** A module under `src/` a mutant can change: a script or component that is not a test. */
 const isGameModule = (path: string) =>
   path.startsWith('src/') && /\.(ts|mts|cts|js|mjs|vue)$/.test(path) && !/\.(test|spec|d)\.[a-z]+$/.test(path);
 
-/** A place a pin runs that a mutant can change, and the tests that run it (`PositionRuns`). */
 interface PinSite {
   path: string;
   text: string;
@@ -1065,27 +849,12 @@ interface PinSite {
   tests: number[];
 }
 
-/** What a pin was tried against, for the finding when one of its tests survives. */
 interface PinPlan {
-  /** By test key (`testKeyOf`): how many places it runs that a mutant can change, and how many were broken. */
   perTest: Map<string, { runnable: number; tried: number }>;
-  /** Game modules it runs that the check could not read, with why. */
   unreadable: Array<{ path: string; reason: string }>;
 }
 
-/**
- * Every place in the game code a pin runs (`coverage`) that a mutant can change, in the order it is
- * tried (`orderPinSites`), leaving out any module the check cannot read (named instead of stopping
- * the check). What the file mocks needs no rule of its own: coverage holds only what ran, so an
- * automocked module's functions are never here, and what a spy or partial mock lets run is. Ranks,
- * lowest first:
- *
- *   - 0: places on a line this chunk changed, which is what a pin in a refactor exists to hold;
- *   - n: places n of the file's tests run, so code a test runs on its own comes before setup every
- *     test shares;
- *   - last: places that run only while the file loads or between tests (module-level data and
- *     set-up hooks), which any test may read.
- */
+// Mocks need no rule: coverage holds only what ran, so an automocked module's functions never appear here.
 async function pinSites(
   projectDir: string,
   coverage: FileCoverage,
@@ -1109,7 +878,6 @@ async function pinSites(
   return { sites: orderPinSites(modules), unreadable };
 }
 
-/** The sites of the module `path` a pin runs, by rank (`pinSites` says what a rank is). */
 function rankPinSites(
   path: string,
   text: string,
@@ -1129,10 +897,6 @@ function rankPinSites(
   return byRank;
 }
 
-/**
- * For each of `pin`'s tests, by `testKey`, the sites it runs, in `pinSites` order; a site that runs
- * while the file loads counts as run by every test.
- */
 function pinQueues(
   pin: ChunkTestFile,
   tracked: Outcome[],
@@ -1149,11 +913,6 @@ function pinQueues(
   );
 }
 
-/**
- * Runs one mutant against `scope`, counts it in `summary` (timed out, killed or survived), and
- * returns the outcomes `credit` counts as catching it: none when the run timed out. A `scope` of
- * fewer than all the chunk's test files must pass unmutated on its own (`redApart`, #1340).
- */
 async function runCounted(
   run: ApartRunner,
   scope: ChunkTestFile[],
@@ -1180,15 +939,7 @@ async function runCounted(
   return credited;
 }
 
-/**
- * Tries a pin's tests on the game code they run: in turn, each test no mutant has yet been credited
- * to gets the next place it runs, in `pinSites` order (a place that runs only while the file loads
- * counts as run by every test), until every test is credited or `PIN_MUTANT_CAP` mutants have run.
- * Each mutant runs against the whole file, and any test it makes fail on an assertion of its own is
- * credited (`isAssertionFailure`); a test it fails only by making the game throw is not, since every
- * pin runs setup. Taking turns gives every test still standing its own share of the cap, most
- * specific to it first.
- */
+// A test failed only by the game throwing is not credited, since every pin runs setup.
 async function killPinTests(
   run: ApartRunner,
   input: MutationCheckInput,
@@ -1228,10 +979,6 @@ async function killPinTests(
   return { killed, plan };
 }
 
-/**
- * Runs each mutant against the test files it targets that still hold a test no mutant has failed,
- * and returns the keys of every test some mutant made fail. Stops once every test has failed.
- */
 async function killTests(
   run: ApartRunner,
   input: MutationCheckInput,
@@ -1252,10 +999,6 @@ async function killTests(
   return killed;
 }
 
-/**
- * Every claim none of whose tests ever failed, then every test that never failed, but for tests the
- * sample did not judge (`judgeTests`) and claims only such tests cite.
- */
 function survivorFindings(
   input: MutationCheckInput,
   tracked: Outcome[],
@@ -1299,7 +1042,6 @@ function survivorFindings(
   return [...claimFindings, ...testFindings];
 }
 
-/** What a surviving test of a `none (regression)` row was tried against, and what to do. */
 function pinSurvivorDetail(file: ChunkTestFile, plan: PinPlan, key: string): string {
   const fix = 'assert the outcome the pinned behaviour produces, reached by running the game, not a value the test set up itself, a mock or a constant.';
   const skipped = plan.unreadable.map(({ path, reason }) => `${path} (${reason})`);
@@ -1324,7 +1066,6 @@ function pinSurvivorDetail(file: ChunkTestFile, plan: PinPlan, key: string): str
     `It pins earlier behaviour: ${fix}`;
 }
 
-/** What a surviving chunk test was judged against (`judgeTests`), and what to do. */
 function chunkSurvivorDetail(judgement: Exclude<Judgement, { kind: 'not-judged' }>): string {
   const what =
     judgement.kind === 'runs-none'
@@ -1337,11 +1078,6 @@ function chunkSurvivorDetail(judgement: Exclude<Judgement, { kind: 'not-judged' 
     'out of the Spec Manifest (build/test.md "The A11y Floor").';
 }
 
-/**
- * Runs the chunk's tests once unmutated (they must all pass), then once per mutant, and reports
- * every claim and every test that no mutant made fail. A pin's mutants come from the game code it
- * runs (see the file comment).
- */
 export async function runMutationCheck(
   input: MutationCheckInput,
 ): Promise<{ findings: TestStepFinding[]; summary: MutationSummary }> {
@@ -1361,7 +1097,6 @@ export async function runMutationCheck(
     const tracked = baseline.outcomes.filter((o) => o.status === 'passed');
     const run: ApartRunner = {
       runner,
-      // Unresolved, as the test files' absPaths are, so a message names them by their project paths.
       projectDir: input.projectDir,
       timeoutMs: Math.max(30_000, baseline.ms * 10),
       suiteSize: input.testFiles.length,
@@ -1388,38 +1123,23 @@ export async function runMutationCheck(
   }, () => runner?.stop());
 }
 
-// -------------------------------------------------------------------------------------------
-// runDiffMutationCheck: `boardsmith mutate` (#452, #1496)
-// -------------------------------------------------------------------------------------------
-
-/** A mutant every test that loads its file passed under, or one in a file no test loads. */
 interface SurvivingMutant {
   file: string;
   line: number;
   description: string;
 }
 
-/** A mutant left out of the sample because a mark above its line says no test can tell it from the code (#1781). */
 interface EquivalentMutant extends SurvivingMutant {
-  /** The 0-based column of the start of the code it changes, which tells apart mutants a line has the same description for. */
   column: number;
-  /** The mutant as the mark names it: its description, with `#n` when the line has more than one such mutant. */
   name: string;
   markLine: number;
   reason: string;
 }
 
-/** The text of a `//` comment that marks a mutant equivalent: ` <mutant> -- <reason>` follows it. */
 const EQUIVALENT_MARK = /^\s*boardsmith-mutate-equivalent:(.*)$/;
 const MARK_FORM = '`// boardsmith-mutate-equivalent: <mutant> -- <why no test can tell it from the code>`';
 
-/**
- * The mutants of `source` its equivalent marks name. A mark is a `//` comment naming one mutant of
- * the code line below it and any marks stacked under it, as `boardsmith mutate` prints it, plus
- * `#n` for the nth of several such mutants on the line, left to right. Throws on a mark with no
- * reason, one that names no mutant of its line, and one that could name more than one, so a mark
- * cannot outlive its code or leave out more than it says.
- */
+// Throws on a mark that names no mutant or could name several, so a mark cannot outlive its code or hide more than it says.
 function equivalentMarks(file: string, source: string): Array<Omit<EquivalentMutant, 'file'>> {
   const marks = codeRegions(file, source).flatMap((region) =>
     parseSource(region.text, file).comments.flatMap((comment) => {
@@ -1459,31 +1179,24 @@ function equivalentMarks(file: string, source: string): Array<Omit<EquivalentMut
 
 interface DiffMutationInput {
   projectDir: string;
-  /** Code files changed since the base, with the lines that changed (`changedSince` in verify.ts). */
   added: ReadonlyMap<string, ReadonlySet<number>>;
   log: (line: string) => void;
-  /** How many mutants run at once and the test workers they share (boardsmith.json "mutation", #955); every sampled mutant at once without it. */
   budget?: MutationBudget;
 }
 
 interface DiffMutationResult {
   summary: MutationSummary & { unreached: number };
   survivors: SurvivingMutant[];
-  /** Mutants in a file no test loads, so no test could catch them: neither killed nor survived. */
   unreached: SurvivingMutant[];
-  /** Mutants whose run went past its time limit, or failed only on a vitest time-out: not shown caught, since a busy machine looks the same. */
   timedOut: SurvivingMutant[];
-  /** Mutants of the changed lines a mark left out of the sample (`equivalentMarks`). */
   equivalent: EquivalentMutant[];
   notGreen?: string[];
 }
 
-/** Whether a finished run shows the suite noticed the change: a test or a file failed, vitest exited non-zero, or it reported an unhandled error. */
 function suiteNoticed(result: RunResult & { kind: 'ran' }): boolean {
   return result.exitCode !== 0 || result.unhandled.length > 0 || result.failedFiles.length > 0 || result.outcomes.some((o) => o.status === 'failed');
 }
 
-/** The tests and files of an unmutated run that failed, as `file > test: reason` and `file: reason`, or why vitest failed the run without one. */
 function redParts(result: RunResult & { kind: 'ran' }): string[] {
   const named = (name: string, reason: string | undefined) => (reason ? `${name}: ${reason}` : name);
   const red = [...result.outcomes.filter((o) => o.status === 'failed').map((o) => named(testKey(o), o.reason)), ...result.failedFiles.map((f) => named(f.path, f.reason))];
@@ -1497,7 +1210,6 @@ function redParts(result: RunResult & { kind: 'ran' }): string[] {
 
 type DiffOutcome = 'killed' | 'survived' | 'timed-out' | 'unreached';
 
-/** The summary count each outcome adds to. */
 const COUNTED: Readonly<Record<DiffOutcome, 'killed' | 'survived' | 'timedOut' | 'unreached'>> = Object.freeze({
   killed: 'killed',
   survived: 'survived',
@@ -1505,34 +1217,23 @@ const COUNTED: Readonly<Record<DiffOutcome, 'killed' | 'survived' | 'timedOut' |
   unreached: 'unreached',
 });
 
-/** A runner whose unmutated run of a whole set of test files passed, and what `redApart` needs to run part of it. */
 interface ApartRunner {
   runner: Runner;
   projectDir: string;
   timeoutMs: number;
-  /** How many test files the unmutated run ran. */
   suiteSize: number;
-  /** What fails in an unmutated run of a set of test files without the rest of the suite (`redApart`), by their sorted paths. */
   apart: Map<string, Promise<string[]>>;
 }
 
-/** A runner whose unmutated run of `scope` passed, and the time limit and test workers a mutant's run of it gets. */
 interface GreenRunner {
   runner: Runner;
   scope: RunScope;
   timeoutMs: number;
   workers?: number;
-  /** The absolute paths of the test files that load the project file `file` (`readReach`). */
   testsLoading(file: string): string[];
 }
 
-/**
- * Runs the test files that import a file of `mutants` once unmutated, recording which project files
- * each loads (`test-step-reach.ts`). Only those test files: they are the ones a mutant can change,
- * and the whole suite was most of the time a few mutants took. Returns the runner, with its share of
- * the workers for each of `trials` mutants run at once, when they passed; otherwise names what
- * failed, since a mutant proves nothing on a red run.
- */
+// Only these test files: the whole suite was most of the time a few mutants took, and a mutant proves nothing on a red run.
 async function greenRunner(runner: Runner, projectDir: string, mutants: LocatedMutant[], trials: number, log: (line: string) => void, budget?: MutationBudget): Promise<GreenRunner | { notGreen: string[] }> {
   const reachDir = join(runner.workDir, 'reach');
   await fs.mkdir(reachDir);
@@ -1543,16 +1244,10 @@ async function greenRunner(runner: Runner, projectDir: string, mutants: LocatedM
   if (unrecorded.length > 0) {
     log(`${unrecorded.length} of ${baseline.filesRun.size} test files count as loading every file, since what they load could not be told apart: ${unrecorded.join(', ')}`);
   }
-  // A trial has 1/trials of the workers the baseline had.
   const workers = budget && Math.floor(budget.workers / trials);
   return { runner, scope, timeoutMs: Math.max(30_000, baseline.ms * 10 * trials), workers, testsLoading };
 }
 
-/**
- * Runs `mutant` against the test files the unmutated run passed, stopping at the first failure;
- * `unreached` when none of them loads its file. The same files, so a failure is the mutant's, not
- * that of a test missing what a test file left out of the run would have set up.
- */
 async function runMutant(run: GreenRunner, mutant: LocatedMutant): Promise<DiffOutcome> {
   if (run.testsLoading(mutant.file).length === 0) return 'unreached';
   const result = await run.runner.run(run.scope, mutant, run.timeoutMs, { bail: true, workers: run.workers });
@@ -1560,11 +1255,7 @@ async function runMutant(run: GreenRunner, mutant: LocatedMutant): Promise<DiffO
   return suiteNoticed(result) ? 'killed' : 'survived';
 }
 
-/**
- * What fails when `tests` run unmutated without the rest of the chunk's test files, as `redParts`
- * names it: none for all of them, whose unmutated run passed. Each set of files runs once per check,
- * so a failure under a mutant there is trusted only when the files pass on their own (#1329, #1340).
- */
+// A subset's failure under a mutant is trusted only when those files pass unmutated on their own (#1329, #1340).
 function redApart(run: ApartRunner, tests: string[]): Promise<string[]> {
   if (tests.length === run.suiteSize) return Promise.resolve([]);
   const key = [...tests].sort().join('\0');
@@ -1581,7 +1272,6 @@ function redApart(run: ApartRunner, tests: string[]): Promise<string[]> {
   return red;
 }
 
-/** Refuses a mutation check whose test files fail unmutated apart (`redApart`): `what` names them, `red` what failed. */
 function apartError(what: string, red: string[], rerun: string): Error {
   return new Error(
     `${what}: ${red.join('; ')}. ` +
@@ -1591,22 +1281,7 @@ function apartError(what: string, red: string[], rerun: string): Error {
   );
 }
 
-/**
- * Mutates a sample of `MUTATE_SAMPLE_SIZE` of the changed lines' mutants, one change at a time, and
- * runs against each the test files the project's config collects that import a sampled mutant's
- * file (`vitest related`), stopping a run at its first failure. A sim is never one of them: the
- * game's config leaves sims out of every run but `--sims` (#1494). Any of those tests may catch a
- * mutant, and a mutant none catches is reported by file and line. A mutant in a file none of them
- * loads (`test-step-reach.ts`, #981) is reported as unreached, since no test could catch it; that
- * includes a file a test reaches only by a path built at run time or through a setup file, which
- * `vitest related` cannot follow (it walks only each test file's own imports, #1499). A mutant that
- * makes its run go past its time limit (an infinite loop, or a busy machine), or whose run fails
- * only on vitest time-outs (`VITEST_TIME_OUT`), is counted as timed out, neither survivor nor
- * caught: `timedOut` names it, for the caller to judge.
- *
- * Those test files first run once unmutated and must pass: `notGreen` then names what failed, and
- * no mutant is tried. The mutants then run side by side, as many at once as `budget` allows, or all of them.
- */
+// Unreached includes a file a test reaches only by a runtime path or a setup file, which vitest related cannot follow (#1499).
 export async function runDiffMutationCheck(
   input: DiffMutationInput,
 ): Promise<DiffMutationResult> {
@@ -1632,7 +1307,6 @@ export async function runDiffMutationCheck(
 
   const runners: Runner[] = [];
   return withCommandBuildDir(projectDir, 'mutate', async (workDir) => {
-    // Each trial owns a runner, so its mutant input, report and process group are its own; all are made before any runs, for the stop below.
     runners.push(await createRunner(projectDir, [], workDir));
     const trials = Math.min(input.budget?.trials ?? mutants.length, mutants.length);
     for (let trial = 2; trial <= trials; trial++) {
@@ -1648,7 +1322,6 @@ export async function runDiffMutationCheck(
   }, () => stopAll(runners));
 }
 
-/** Counts each mutant's outcome into `summary`, in the order the mutants were made, and names the survivors, the mutants no test loads and those that timed out. */
 function tallyMutants(mutants: LocatedMutant[], outcomes: DiffOutcome[], summary: DiffMutationResult['summary']): Omit<DiffMutationResult, 'equivalent'> {
   const result: Omit<DiffMutationResult, 'equivalent'> = { summary, survivors: [], unreached: [], timedOut: [] };
   for (const [i, mutant] of mutants.entries()) {
@@ -1666,12 +1339,7 @@ async function stopAll(runners: Runner[]): Promise<void> {
   await Promise.all(runners.map((runner) => runner.stop()));
 }
 
-/**
- * Each mutant's outcome, in the order the mutants were made. Each of `runs` takes the next mutant as
- * it finishes one, so as many run at once as there are runs. The first failure starts no more, stops
- * every run still going, waits for every run to end, and is thrown; a failure to stop is logged, not
- * thrown in its place.
- */
+// The first failure stops every run and is thrown; a failure to stop is only logged, so it never hides the first.
 async function outcomesOf(input: DiffMutationInput, mutants: LocatedMutant[], runs: GreenRunner[]): Promise<DiffOutcome[]> {
   const outcomes: DiffOutcome[] = [];
   let next = 0;

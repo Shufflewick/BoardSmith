@@ -1,12 +1,4 @@
-/**
- * A port nobody else is on: for the smoke check, which serves the game with `boardsmith dev`
- * (#453), and for the tests and browser regressions that serve a dev host.
- *
- * Its own module, with nothing but Node imports, because the browser regressions load
- * `fixture-world.test-helper.ts` outside Vitest, and a module that imports `vitest` throws there.
- * A port found free can be taken by another process before it is used; a caller that starts a
- * server on it handles that refusal.
- */
+// Only Node imports: the browser regressions load this outside Vitest, where a module importing vitest throws.
 import { createServer, type AddressInfo } from 'node:net';
 
 export function freePort(): Promise<number> {

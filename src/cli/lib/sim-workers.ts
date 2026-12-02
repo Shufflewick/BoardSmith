@@ -1,19 +1,9 @@
-/**
- * Where `boardsmith simulate` plays its games (#556): always on worker threads, each importing
- * the run's rules bundle (game, policies and runner) and playing its share of the games.
- *
- * A worker's `NODE_ENV` is set through its own `env`, so this process's environment is never
- * changed. A run plays in production mode, as the published table worker does, whatever the
- * worker count, so `--jobs 1` and `--jobs 8` play every game the same way and print the same
- * bytes. Production mode hides a rules error's own text, so the CLI plays each failing game again
- * in development mode to report the real message.
- */
+// Workers play in production mode whatever --jobs is, so every job count prints the same bytes; NODE_ENV is set per worker only.
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import type { SingleGameResult } from '../../sim/play-game.js';
 import type { ShardRequest } from './sim-shard.js';
 
-/** A worker's whole program: import the bundle, play its games, post the results. */
 const WORKER_SOURCE = `
 const { workerData, parentPort } = require('node:worker_threads');
 import(workerData.bundleUrl)
@@ -21,7 +11,6 @@ import(workerData.bundleUrl)
   .then((games) => parentPort.postMessage(games));
 `;
 
-/** One worker's results, or why it stopped without them. */
 function resultsOf(worker: Worker): Promise<SingleGameResult[]> {
   return new Promise((resolve, reject) => {
     worker.once('message', resolve);
@@ -30,15 +19,6 @@ function resultsOf(worker: Worker): Promise<SingleGameResult[]> {
   });
 }
 
-/**
- * Play `request.games` on `jobs` worker threads (fewer when there are fewer games) in `mode`,
- * importing the bundle at `bundlePath`, and return the results in game order. Games are dealt
- * round-robin, game `i` to worker `i % workers`, so a run over several player counts gives every
- * worker some of each.
- *
- * Every worker is terminated before this returns or throws. The workers are threads of this
- * process, so a signal that ends the process (Ctrl-C) ends them too.
- */
 export async function playOnWorkers(
   bundlePath: string,
   request: ShardRequest,

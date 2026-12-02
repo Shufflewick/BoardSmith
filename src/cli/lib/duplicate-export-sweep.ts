@@ -3,86 +3,29 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fallowCommandLine, runToolCapturingStdout } from './run-tool.js';
 
-/**
- * THE WHOLE-REPOSITORY SWEEP FOR DUPLICATE EXPORTS (#265).
- *
- * `boardsmith audit` scopes itself to the files a branch changed, and fallow
- * only reports a duplicate export when more than one of the files declaring
- * the name is in that scope. So a duplicate whose two halves live in files
- * that never change together is invisible for as long as that holds. The
- * `ElementRef` triplicate of #263 had been in the tree for as long as its
- * three declarations existed; it surfaced because two unrelated tickets
- * happened to touch two of the three files inside one merge window.
- *
- * ## Why this is not `--backlog`, and not a wider `--since`
- *
- * `boardsmith audit --backlog` already reports the whole repository, but it
- * sets the baselines ASIDE, so it answers "how much accepted debt is there"
- * (hundreds of findings, `docs/fallow-gate.md`) rather than "what is here that
- * nothing has accepted". A latent duplicate is one line in that flood.
- *
- * `boardsmith audit --since <first commit>` does put the whole tree in scope
- * WITH the baselines applied, and it passes today. But it is a GATE: it exits
- * non-zero on findings and it drags the jscpd duplication sweep and the
- * health-baseline drift check along with it, both of which report this repo's
- * accepted backlog over a whole-repository scope. Run on a schedule it would
- * be red forever, which is the failure mode that teaches people to stop
- * reading a gate.
- *
- * So the missing thing is neither a new analysis nor a new scope rule. It is a
- * run that asks fallow the one question whose answer can go latent, applies
- * the baseline the repo already keeps, and FILES rather than blocks.
- *
- * ## Why duplicate exports specifically
- *
- * Every other dead-code category is a property of a single file: an unused
- * export is unused in the file that declares it, so the changed-files audit
- * sees it the moment that file is touched. A duplicate export is the one
- * finding whose identity is a SET of files -- which is also why its baseline
- * key is the name followed by every exporting file, and why a scoped run that
- * sees only some of them produces a subset key that matches nothing
- * (`docs/fallow-gate.md`, "A `duplicate_exports` key can fail while already
- * being baselined").
- *
- * ## Why it never gates
- *
- * Making the whole-repository view blocking would drop the repo's accepted
- * backlog onto whoever merges next, which is exactly what the baselines exist
- * to prevent. A latent duplicate deserves a ticket, not a red board. The one
- * thing that does exit non-zero here is a scan that produced nothing readable,
- * because a broken tool must not be reported as a clean sweep.
- */
+// Fallow reports a duplicate export only when two of its files are in scope, so this sweeps the whole repo and files issues instead of gating (#265).
 
-/** One duplicate export, as `fallow dead-code --duplicate-exports` reports it. */
 export interface DuplicateExportFinding {
   name: string;
   locations: { path: string; line: number }[];
 }
 
-/** An issue that already exists for a finding. */
 export interface FiledIssue {
   number: number;
   state: string;
 }
 
-/** The issue tracker the sweep files into. Injected so the logic is testable. */
 export interface IssueTracker {
-  /** The issue carrying this fingerprint, open or closed, if there is one. */
   find: (fingerprint: string) => Promise<FiledIssue | undefined>;
-  /** Open an issue and answer with its number. */
   create: (title: string, body: string) => Promise<number>;
 }
 
-/** One whole-repository, baseline-aware duplicate-export scan. Injected in tests. */
 type ScanDuplicateExports = (cwd: string) => Promise<{ code: number; stdout: string }>;
 
-/** The dead-code baseline `.fallowrc.json` names, which this sweep subtracts. */
 const DEAD_CODE_BASELINE_FILE = '.fallow-dead-code-baseline.json';
 
-/** Marks a fingerprint in an issue body, as one lowercase alphanumeric token. */
 export const SWEEP_FINGERPRINT_PREFIX = 'bsdupexport';
 
-/** The repo label on every issue the sweep files, which is how it finds them again (#1184). */
 export const SWEEP_LABEL = 'duplicate-export-sweep';
 
 const scanWithFallow: ScanDuplicateExports = (cwd) =>
@@ -100,31 +43,15 @@ const scanWithFallow: ScanDuplicateExports = (cwd) =>
     { cwd },
   );
 
-/**
- * The key `.fallow-dead-code-baseline.json` records this finding under: the
- * exported name followed by every file that exports it, sorted.
- *
- * Reported verbatim so the thing a human needs in order to ACCEPT a finding is
- * the thing the sweep already printed. A second vocabulary for the same debt
- * would mean translating by hand, every time.
- */
 export function baselineKey(finding: DuplicateExportFinding): string {
   const files = [...new Set(finding.locations.map((location) => location.path))].sort();
   return [finding.name, ...files].join('|');
 }
 
-/**
- * A stable identity for one finding, written into the issue it files.
- *
- * Hashed from the baseline key, so it follows the debt rather than the lines
- * it sits on: code moving above a declaration does not change it, and a third
- * file starting to export the name does.
- */
 export function fingerprintOf(key: string): string {
   return SWEEP_FINGERPRINT_PREFIX + sha256Hex(key).slice(0, 16);
 }
 
-/** `path:line` for every declaration, in the order fallow reported them. */
 const describeLocations = (finding: DuplicateExportFinding): string[] =>
   finding.locations.map((location) => `${location.path}:${location.line}`);
 
@@ -153,13 +80,11 @@ function parseFindings(stdout: string): DuplicateExportFinding[] | undefined {
   return findings;
 }
 
-/** The title of the issue one finding gets. */
 export function issueTitle(finding: DuplicateExportFinding): string {
   const files = [...new Set(finding.locations.map((location) => location.path))];
   return `${finding.name} is exported from ${files.length} files, so an importer cannot tell which one it got`;
 }
 
-/** The body of the issue one finding gets: what, where, why, and both ways out. */
 export function issueBody(finding: DuplicateExportFinding): string {
   const key = baselineKey(finding);
   return [
@@ -195,7 +120,6 @@ export function issueBody(finding: DuplicateExportFinding): string {
   ].join('\n');
 }
 
-/** What the sweep decided about one finding. */
 async function fileFinding(
   finding: DuplicateExportFinding,
   tracker: IssueTracker | undefined,
@@ -224,10 +148,6 @@ async function fileFinding(
   return `${detail}\n    filed as #${number}`;
 }
 
-/**
- * Sweep the whole repository for duplicate exports the dead-code baseline does
- * not already accept, and report (or file) what is left.
- */
 export async function sweepDuplicateExports(
   cwd: string,
   options: { scan?: ScanDuplicateExports; tracker?: IssueTracker } = {},
@@ -272,14 +192,9 @@ export async function sweepDuplicateExports(
 
 const execFileAsync = promisify(execFile);
 
-/** Runs `gh` with these arguments and answers its stdout. Injected in tests. */
 type RunGh = (args: string[]) => Promise<string>;
 
-/**
- * `gh` itself, spawned directly rather than through `runTool`, which runs only
- * the tools boardsmith pins or a workspace's own `node_modules/.bin`: `gh` is
- * a system binary, found on PATH.
- */
+// Not runTool, which runs only pinned tools or node_modules/.bin; gh is a system binary found on PATH.
 const ghIn = (cwd: string): RunGh => async (args) => {
   try {
     const { stdout } = await execFileAsync('gh', args, { cwd, maxBuffer: 16 * 1024 * 1024 });
@@ -293,21 +208,9 @@ const ghIn = (cwd: string): RunGh => async (args) => {
   }
 };
 
-/** How many sweep issues `find` reads; a listing that fills it stops the sweep rather than re-filing. */
 const ISSUE_LIST_LIMIT = 1000;
 
-/**
- * The GitHub issue tracker, through the `gh` CLI.
- *
- * `find` lists the issues carrying {@link SWEEP_LABEL} and matches the
- * fingerprint in their bodies, rather than searching: GitHub's search index
- * lags, so two close runs could each miss the other's issue and file it twice
- * (#1184), while a label listing is current at once.
- *
- * It lists BOTH open and closed issues. A closed issue is a human's ruling on
- * this exact finding, and re-filing it every run is the auto-filer that spams;
- * the sweep still reports the finding, it just does not open a second ticket.
- */
+// Lists by label, not search, because GitHub's search index lags and close runs would file twice (#1184); closed issues count as rulings.
 export function githubIssueTracker(cwd: string, gh: RunGh = ghIn(cwd)): IssueTracker {
   let labelChecked: Promise<void> | undefined;
   // Without the label every listing is empty, so every run would re-file every finding.

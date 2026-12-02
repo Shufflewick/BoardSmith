@@ -4,28 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { listFiles } from './source-files.js';
 
-/**
- * Read a boardsmith build dist/ directory and produce a zip-ready file map.
- *
- * Layout remapping:
- *   manifest.json   -> boardsmith.json
- *   rules/rules.js  -> rules.js
- *   rules/**        -> (keep relative to rules/)
- *   ui/**           -> (strip ui/ prefix)
- *   (root dirs)     -> public assets at dist root (equipment/, etc.)
- */
-
-/**
- * WHICH ENTRY AND WHICH SEAT COUNT ARE THE BACKEND'S TO SAY (#188).
- *
- * `readDistDir` was written when every game had a table, so it demanded
- * `ui/index.html` and a `playerCount` of everything. `boardsmith build` emits
- * `ui/world.html` for a world and deliberately omits `playerCount`, which is
- * how a manifest says "this game has no table" -- so the whole world half of
- * the catalogue built and validated cleanly and then died in packaging.
- * `validate.ts` was already backend-aware; this was the one place left that
- * was not.
- */
+// A world ships ui/world.html and no playerCount, so the entry and seat count checked depend on the backend (#188).
 function assertBackendIsPackageable(distDir: string, manifest: Record<string, unknown>): void {
   const backend = manifest.backend;
   if (backend !== 'table' && backend !== 'world') {
@@ -43,11 +22,6 @@ function assertBackendIsPackageable(distDir: string, manifest: Record<string, un
   assertSeatCount(backend, manifest);
 }
 
-/**
- * A table declares a RANGE it must fill to start; a world declares the one
- * ceiling it never exceeds. A world does not start, so it has no minimum to
- * reach, which is why `world.maxPlayers` is the only number it carries.
- */
 function assertSeatCount(backend: 'table' | 'world', manifest: Record<string, unknown>): void {
   if (backend === 'table') {
     const seats = manifest.playerCount as { min?: number; max?: number } | undefined;
@@ -88,20 +62,14 @@ export function readDistDir(distDir: string): Map<string, Uint8Array> {
 
   const fileMap = new Map<string, Uint8Array>();
 
-  // manifest.json -> boardsmith.json
   fileMap.set('boardsmith.json', readFileSync(manifestPath));
 
-  // rules/rules.js -> rules.js (at zip root)
   fileMap.set('rules.js', readFileSync(rulesPath));
 
-  // Other files under rules/ (e.g., static assets)
   collectFiles(join(distDir, 'rules'), fileMap, 'rules.js');
 
-  // All files under ui/ -> strip ui/ prefix
   collectFiles(join(distDir, 'ui'), fileMap);
 
-  // Public assets at dist root (equipment/, sheriffs/, etc.), keeping their paths;
-  // the known build subdirectories and manifest.json were taken above
   for (const absPath of listFiles(distDir, { sourceTree: false })) {
     const relPath = relative(distDir, absPath);
     if (relPath === 'manifest.json' || ['rules', 'ui'].includes(relPath.split(sep)[0]!)) continue;
@@ -111,7 +79,6 @@ export function readDistDir(distDir: string): Map<string, Uint8Array> {
   return fileMap;
 }
 
-/** A sha256 of the files `readDistDir` read, by path, so the bundle verify built can be told from any other (#1495). */
 export function bundleDigest(files: Map<string, Uint8Array>): string {
   const hash = createHash('sha256');
   for (const path of [...files.keys()].sort()) hash.update(`${path}\0${files.get(path)!.length}\0`).update(files.get(path)!);
@@ -132,9 +99,6 @@ function collectFiles(
   }
 }
 
-// -- Minimal zip builder (binary-safe) --
-
-/** General purpose flag bit 11: entry names are UTF-8, as TextEncoder writes them. */
 const UTF8_NAME = 0x0800;
 
 export function createZip(files: Map<string, Uint8Array>): Uint8Array {
@@ -156,13 +120,12 @@ export function createZip(files: Map<string, Uint8Array>): Uint8Array {
     const compressed = deflateRawSync(content);
     const crc = crc32(content);
 
-    // Local file header (30 bytes + name + compressed data)
     const header = new ArrayBuffer(30);
     const hv = new DataView(header);
     hv.setUint32(0, 0x04034b50, true);
     hv.setUint16(4, 20, true);
     hv.setUint16(6, UTF8_NAME, true);
-    hv.setUint16(8, 8, true); // deflate
+    hv.setUint16(8, 8, true);
     hv.setUint16(10, 0, true);
     hv.setUint16(12, 0, true);
     hv.setUint32(14, crc, true);
@@ -178,7 +141,6 @@ export function createZip(files: Map<string, Uint8Array>): Uint8Array {
     offset += headerBytes.length + nameBytes.length + compressed.length;
   }
 
-  // Central directory
   const centralStart = offset;
   for (const entry of entries) {
     const cdh = new ArrayBuffer(46);
@@ -207,7 +169,6 @@ export function createZip(files: Map<string, Uint8Array>): Uint8Array {
 
   const centralSize = offset - centralStart;
 
-  // End of central directory
   const eocd = new ArrayBuffer(22);
   const ev = new DataView(eocd);
   ev.setUint32(0, 0x06054b50, true);
@@ -230,7 +191,6 @@ export function createZip(files: Map<string, Uint8Array>): Uint8Array {
   return result;
 }
 
-/** A byte count as people read it: `512 B`, `3.4 KB`, `1.2 MB`. */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

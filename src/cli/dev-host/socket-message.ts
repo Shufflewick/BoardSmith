@@ -1,13 +1,8 @@
 import type { RawData } from 'ws';
 
-/** A frame that parsed to an object with a string `type`. */
 type SocketMessage = { type: string; [key: string]: unknown };
 
-/**
- * A page's frame as a message, or null when it is not one. The dev server does
- * not check a socket's origin (#719), so a frame can be anything; both dev
- * hosts drop what this rejects, silently, rather than crash on it (#879).
- */
+// The dev server does not check a socket's origin (#719), so a frame can be anything and both hosts drop what this rejects (#879).
 export function parseSocketMessage(raw: RawData): SocketMessage | null {
   let parsed: unknown;
   try {
@@ -20,16 +15,9 @@ export function parseSocketMessage(raw: RawData): SocketMessage | null {
     : null;
 }
 
-/** Longest page-influenced text a log line shows: a message type, or the error message printed after it. */
 const PAGE_TEXT_MAX = 200;
 
-/**
- * Text a page chose or can influence, fit for the developer's terminal: every
- * C0, DEL and C1 character and every bidi override and isolate (#1132) shown as
- * a `\uXXXX` escape (the 8-bit CSI U+009B included, which `JSON.stringify`
- * passes through), and anything past `PAGE_TEXT_MAX` characters cut with a
- * note saying how much (#1089).
- */
+// Escapes C1 characters too, since JSON.stringify passes the 8-bit CSI U+009B through to the terminal.
 export function pageText(text: string): string {
   const shown = text
     .slice(0, PAGE_TEXT_MAX)

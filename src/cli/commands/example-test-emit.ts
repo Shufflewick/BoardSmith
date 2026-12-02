@@ -18,40 +18,7 @@ import {
 } from './verify-example-replay.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/**
- * `example-test-emit.ts` — TEST-01's build-side write surface (178-CONTEXT.md decision 8): one
- * generated test file per chunk, written idempotently and atomically into the generated game
- * project's own `tests/examples/` directory.
- *
- * This is the FIRST check in the milestone that writes AND then executes generated code inside a
- * real project (178-RESEARCH Pitfall 6) — every prior CHECK-0x only ever reported. The
- * translator's test code reaches the ledger through `verify-example-record`, which stores it on
- * the example's record (`ExampleReplayRecord.translation`); this module is where that code first
- * touches a test file, and only after it survives `scanGeneratedTestCode`.
- *
- * This command reads the CHECK-06 ledger (`readExampleReplayVerdicts`) and nothing else — it
- * never re-judges `unexecutable`/`example-inconsistent` (178-CONTEXT.md decision 7: those are
- * first-class, never a failing test, never silently dropped) and never writes the ledger.
- * `verify-example-record` and `verify-example-run` write the ledger; this module writes ONLY
- * under `tests/examples/` — the write surfaces never overlap, enforced by test.
- */
-
-// -------------------------------------------------------------------------------------------
-// GENERATED_TEST_SANDBOX_RULES — the measured subset (Task 1)
-// -------------------------------------------------------------------------------------------
-
-/**
- * The sandbox rules a generated example test must obey, MEASURED (not assumed) against the three
- * reference games' real, legitimate, hand-written test suites —
- * `.planning/phases/178-worked-example-tests/178-06-MEASUREMENT/RESULTS.md`. `boardsmith/no-
- * filesystem` (37 hits: ordinary fixture-loading `fs`/`path` imports) and `boardsmith/no-
- * nondeterministic` (1 hit: a randomized-property test's own `Math.random()`) both fire on real
- * legitimate test code and are excluded per 178-CONTEXT.md decision 14 — a gate no correct
- * implementation could ever pass is a defect in the gate, not a defect in the code it scans. Test
- * files run under `vitest`, never inside the executor sandbox `src/rules` code is held to, so
- * filesystem access and non-determinism inside a TEST are not the hazard those two rules exist to
- * guard against.
- */
+// no-filesystem and no-nondeterministic are left out: they fire on legitimate tests, which run under vitest, not the executor sandbox.
 export const GENERATED_TEST_SANDBOX_RULES = Object.freeze([
   'boardsmith/no-network',
   'boardsmith/no-timers',
@@ -60,42 +27,18 @@ export const GENERATED_TEST_SANDBOX_RULES = Object.freeze([
   'boardsmith/no-element-array-state',
 ] as const);
 
-/**
- * Scans one translated test-code snippet against exactly `GENERATED_TEST_SANDBOX_RULES` — never
- * the full seven-rule set `scanSandboxViolations`/`scanSourceForSandboxViolations` (unrestricted)
- * report, and never a re-declared config or rule list of its own.
- */
 export function scanGeneratedTestCode(code: string, relPath: string): SandboxViolation[] {
   return scanSourceForSandboxViolations(code, relPath, GENERATED_TEST_SANDBOX_RULES);
 }
 
-// -------------------------------------------------------------------------------------------
-// The one legal shape of a translated snippet: a self-contained `it(...)`/`test(...)` block
-// -------------------------------------------------------------------------------------------
-
-/**
- * B19: `renderExampleTestFile` renders a translated snippet VERBATIM inside a `describe()`
- * block named for its example. Bare statements there execute at collect time and register no
- * test, so vitest reports `Error: No test found in suite` for a file whose assertions all
- * "passed" — a run that is simultaneously green and empty. The emitter never adds a test of its
- * own around the translator's bytes, which makes the self-contained `it(...)`/`test(...)` block
- * the ONE shape that can work. This check is what makes that the
- * contract instead of a hope: anything else is rejected before a byte is written, exactly like a
- * malformed hoisted import (`collectHoistedImports`).
- */
+// Only a self-contained it/test block works: bare statements in describe() register no test, so vitest reports green and empty (B19).
 type TestBlockCheck = { ok: true; count: number } | { ok: false; problem: string };
 
-/** Minimal structural view of the parser's AST — this module reads shape, never types. */
 type TSESTreeNode = {
   type: string;
   [key: string]: unknown;
 };
 
-/**
- * The root identifier a (possibly chained/curried) call expression is ultimately calling:
- * `it(...)` → `it`, `it.each([...])(...)` → `it`, `foo.bar()` → `foo`. Returns null for anything
- * whose callee is not rooted in a plain identifier.
- */
 function rootCalleeName(expression: TSESTreeNode): string | null {
   let node: TSESTreeNode = expression;
   while (node.type === 'CallExpression') node = node.callee as TSESTreeNode;
@@ -103,11 +46,6 @@ function rootCalleeName(expression: TSESTreeNode): string | null {
   return node.type === 'Identifier' && typeof node.name === 'string' ? node.name : null;
 }
 
-/**
- * Counts the top-level `it(...)`/`test(...)` blocks in ONE translated snippet, or names why it
- * has none. Parses with the same TypeScript parser the sandbox scan uses, so a snippet that does
- * not parse is caught here rather than becoming an unrunnable generated file.
- */
 function checkTopLevelTestBlock(code: string): TestBlockCheck {
   let ast: { body: TSESTreeNode[] };
   try {
@@ -133,16 +71,6 @@ function checkTopLevelTestBlock(code: string): TestBlockCheck {
   return { ok: true, count };
 }
 
-// -------------------------------------------------------------------------------------------
-// generatedTestFilePath — the one-file-per-chunk write target
-// -------------------------------------------------------------------------------------------
-
-/**
- * Resolves the ONE generated test file a chunk's worked examples live in:
- * `<projectDir>/tests/examples/<chunkSlug>.examples.test.ts`. Rejects a slug containing a path
- * separator or `..` BEFORE any path is composed — `--chunk` is caller-supplied and this is the
- * only place that string reaches a filesystem write target (T-178-13).
- */
 export function generatedTestFilePath(projectDir: string, chunkSlug: string): string {
   if (!chunkSlug || /[\\/]/.test(chunkSlug) || chunkSlug === '..' || chunkSlug === '.') {
     throw new Error(
@@ -153,40 +81,20 @@ export function generatedTestFilePath(projectDir: string, chunkSlug: string): st
   return join(resolve(projectDir), 'tests', 'examples', `${chunkSlug}.examples.test.ts`);
 }
 
-// -------------------------------------------------------------------------------------------
-// verifyExampleEmitCommand
-// -------------------------------------------------------------------------------------------
-
 export interface VerifyExampleEmitOptions {
   project?: string;
   chunk?: string;
   json?: boolean;
 }
 
-/**
- * A single-line `import ... ;` statement — the only shape a hoisted import may take. Rejects
- * anything else (multi-statement smuggling via `;` mid-line, non-import content disguised as an
- * "import") BEFORE it ever reaches the top of the generated file, where it would execute with
- * top-level, unindented, unscanned authority. This is a narrower shape check than
- * `scanGeneratedTestCode` performs — that scan still runs on every import line too (see below);
- * this regex exists to fail loudly on garbage before the linter even sees it.
- */
 const SINGLE_IMPORT_STATEMENT_RE = /^import\s[^\n;]+;\s*$/;
 
-/** A record the emitter turns into a test: one whose translator wrote one. */
 type TranslatedRecord = ExampleReplayRecord & { translation: ExampleTranslation };
 
 function isTranslatedRecord(record: ExampleReplayRecord): record is TranslatedRecord {
   return record.translation !== undefined;
 }
 
-/**
- * Validates and deduplicates the hoisted import statements for ONE chunk's generated file.
- * Every string must be a single well-formed `import ... ;` statement (`SINGLE_IMPORT_STATEMENT_RE`)
- * — a violation REJECTS THE WHOLE EMISSION, naming the offending entry, before anything is
- * written (the same validate-everything-then-write discipline this module holds everywhere
- * else). Deduplicated and sorted for a deterministic, byte-identical re-emission.
- */
 function collectHoistedImports(records: readonly TranslatedRecord[]): string[] {
   const seen = new Set<string>();
   for (const record of records) {
@@ -210,40 +118,17 @@ export interface VerifyExampleEmitResult {
   chunk: string;
   testFilePath: string;
   relTestFilePath: string;
-  /** Records carrying a translated test — emitted as real, runnable tests. */
   emittedCount: number;
-  /**
-   * How many `it(...)`/`test(...)` blocks the emitted FILE actually declares — i.e. what vitest
-   * will collect when it runs it. `emittedCount` counts ledger records, which is a different
-   * question (B19: an emission once reported "1 test(s)" for a file vitest collected zero tests
-   * from). This is the number the success message prints, so the number a reader sees is a claim
-   * about the file, not about the ledger.
-   */
   testBlockCount: number;
-  /** Records with verdict `unexecutable`/`example-inconsistent` — a named-reason comment, never a
-   * test. */
   exemptCount: number;
-  /** True when the chunk's cited slices carry zero recorded worked examples at all. */
   chunkExempt: boolean;
 }
 
-/**
- * CR-02/WR-03 (178-REVIEW.md) fix: makes a piece of model/caller-controlled text safe to
- * interpolate onto ONE `//`-prefixed comment line — a newline in the source value would otherwise
- * close the comment and let everything after it land as live, unscanned TypeScript source in the
- * generated file. Every field interpolated into a single-line `//` comment below MUST be routed
- * through this function first.
- */
+// A newline in model-supplied text would close the // comment and land the rest as live code, so every comment field goes through here.
 function commentSafeLine(text: string): string {
   return text.replace(/\r?\n/g, ' ');
 }
 
-/**
- * CR-02 (178-REVIEW.md) fix: makes a piece of model/caller-controlled text safe to interpolate
- * inside a single-quoted JS string literal (e.g. a `describe('...')` title) — escapes backslashes
- * and single quotes so the value cannot break out of the string literal, and strips newlines so it
- * cannot otherwise smuggle live code onto a new line.
- */
 function stringLiteralSafe(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
 }
@@ -267,7 +152,6 @@ function renderCitationComment(record: TranslatedRecord): string[] {
   return lines;
 }
 
-/** The title of the chunk-level `describe(...)` every emitted file opens with. */
 export function chunkDescribeTitle(chunkSlug: string): string {
   return `${chunkSlug} — worked examples`;
 }
@@ -277,9 +161,6 @@ function renderExampleTestFile(input: {
   citedSlicePaths: string[];
   exempt: ExampleReplayRecord[];
   executable: TranslatedRecord[];
-  /** Deduplicated, sorted `import ... ;` statements every executable example's `testCode` may
-   * use — hoisted to file scope (`collectHoistedImports`). Never rendered per-example: an
-   * `import` statement inside a `describe()` body is a syntax error. */
   hoistedImports: string[];
 }): string {
   const { chunkSlug, citedSlicePaths, exempt, executable, hoistedImports } = input;
@@ -327,10 +208,7 @@ function renderExampleTestFile(input: {
     lines.push('');
   }
 
-  // B19: an exempt-only chunk would otherwise emit a describe() body of nothing but comments —
-  // zero tests, so vitest fails the file with `No test found in suite`, the exact failure this
-  // whole gate exists to prevent. The exemption is ASSERTED here, not merely commented, and its
-  // test name carries the record dispositions so a CI log alone tells the real state.
+  // An exempt-only chunk still needs one asserted test, or vitest fails the file with No test found in suite (B19).
   if (executable.length === 0) {
     const unexecutable = exempt.filter((r) => r.verdict === 'unexecutable').length;
     const inconsistent = exempt.filter((r) => r.verdict === 'example-inconsistent').length;
@@ -347,9 +225,7 @@ function renderExampleTestFile(input: {
     return lines.join('\n');
   }
 
-  // Each example's test sits in a describe() titled with its exampleId, so a test result names
-  // the example it belongs to (`verify-example-run` reads the verdict back that way). A test that
-  // asserts nothing fails `hasAssertions`, so it can never pass as agreeing (#826).
+  // Titled with exampleId so verify-example-run can read verdicts back; hasAssertions stops an empty test passing as agreement (#826).
   for (const record of executable) {
     lines.push(...renderCitationComment(record));
     lines.push(`  describe('${stringLiteralSafe(record.exampleId)}', () => {`);
@@ -366,33 +242,16 @@ function renderExampleTestFile(input: {
   return lines.join('\n');
 }
 
-/** What a chunk's generated example-test file is, computed from the ledger without writing it. */
 export interface ChunkExampleTests {
   testFilePath: string;
   relTestFilePath: string;
   fileText: string;
-  /** Records carrying a translated test, in file order. */
   executable: TranslatedRecord[];
   exempt: ExampleReplayRecord[];
   testBlockCount: number;
-  /** True when the chunk's cited slices carry zero recorded worked examples at all. */
   chunkExempt: boolean;
 }
 
-/**
- * Computes `--chunk`'s generated example-test file from the CHECK-06 ledger — the ONE rendering
- * both `verify-example-emit` (which writes it) and `verify-example-run` (which checks the file on
- * disk is still this before running it) use.
- *
- * 1. Resolves `--chunk` to the rulebook slices its `CHUNK.md` cites (`resolveCitedSlices`).
- * 2. Reads every recorded `ExampleReplayRecord` for those slices, and throws when one no longer
- *    sits on the slice line whose text it recorded (#350): its test would name the wrong line.
- * 3. Splits them into EXEMPT (`unexecutable`/`example-inconsistent` — a named-reason comment,
- *    never a test, decision 7) and EXECUTABLE (every record carrying a translated test).
- * 4. Scans every translated snippet via `scanGeneratedTestCode`, and requires it to declare a
- *    top-level `it(...)`/`test(...)` (`checkTopLevelTestBlock` — B19). Any violation throws,
- *    naming the example.
- */
 export async function renderChunkExampleTests(
   projectDir: string,
   chunkSlug: string,
@@ -410,8 +269,6 @@ export async function renderChunkExampleTests(
   const executable = records.filter(isTranslatedRecord);
   const exempt = records.filter((r) => !isTranslatedRecord(r));
 
-  // Hoisted imports (collectHoistedImports validates shape and rejects the whole emission on a
-  // malformed entry — before any scan or write) — computed once, over every executable record.
   const hoistedImports = collectHoistedImports(executable);
 
   const testFilePath = generatedTestFilePath(projectDir, chunkSlug);
@@ -432,17 +289,11 @@ export async function renderChunkExampleTests(
     fileText,
     executable,
     exempt,
-    // An exemption file — no executable records, whether or not any exempt ones exist — is the
-    // one file whose single test the renderer writes itself (the named-exemption `it(...)`).
     testBlockCount: executable.length === 0 ? 1 : snippetTestCount,
     chunkExempt: records.length === 0,
   };
 }
 
-/**
- * Throws, naming each example and the fix, when a record's slice line no longer holds the text
- * it was recorded against — so a test is never emitted or run under a stale line reference.
- */
 function assertExamplesAnchored(
   chunkSlug: string,
   records: readonly ExampleReplayRecord[],
@@ -459,13 +310,10 @@ function assertExamplesAnchored(
   );
 }
 
-/** The rulebook slices `--chunk`'s CHUNK.md cites, after checking the slug stays in chunks/. */
 async function readChunkCitedSlices(
   projectDir: string,
   chunkSlug: string,
 ): Promise<{ path: string; text: string }[]> {
-  // Path containment guard for `--chunk` reads — mirrors `verifyExampleReplayCommand`'s own
-  // `--chunk` guard verbatim in shape and message.
   const chunksDir = designChunksDir(projectDir);
   const chunkAbs = resolve(chunksDir, chunkSlug);
   const chunkRel = relative(chunksDir, chunkAbs);
@@ -494,11 +342,6 @@ async function readChunkCitedSlices(
   return liveSlices.filter((s) => cited.has(s.path));
 }
 
-/**
- * Scans every translated snippet (imports and test code) against `GENERATED_TEST_SANDBOX_RULES`
- * and requires it to declare a top-level `it(...)`/`test(...)` (B19), throwing on the first that
- * fails, naming its example. Returns how many tests the snippets declare between them.
- */
 function countTranslatedTests(executable: readonly TranslatedRecord[], relTestFilePath: string): number {
   let testBlockCount = 0;
   for (const record of executable) {
@@ -514,8 +357,6 @@ function countTranslatedTests(executable: readonly TranslatedRecord[], relTestFi
       );
     }
 
-    // B19: a snippet that declares no test of its own produces a suite vitest refuses to collect
-    // ("No test found in suite") while every assertion in it still runs and "passes".
     const shape = checkTopLevelTestBlock(testCode);
     if (!shape.ok) {
       throw new Error(
@@ -533,15 +374,6 @@ function countTranslatedTests(executable: readonly TranslatedRecord[], relTestFi
   return testBlockCount;
 }
 
-/**
- * `boardsmith verify-example-emit` — writes the ONE generated example-test file for `--chunk`,
- * exactly as `renderChunkExampleTests` computes it from the ledger, via `atomicWriteFile` — the
- * ONLY write this command performs. It never dispatches a subagent and never writes the ledger.
- * Re-running for the same chunk with the same ledger reproduces byte-identical output;
- * re-running for a DIFFERENT chunk never touches this chunk's file. A chunk with no executable
- * examples still gets a file, and that file still declares one test: the exemption is named
- * explicitly and ASSERTED.
- */
 export async function verifyExampleEmitCommand(
   options: VerifyExampleEmitOptions = {},
 ): Promise<VerifyExampleEmitResult> {

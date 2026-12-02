@@ -1,33 +1,4 @@
-/**
- * `boardsmith review-gate <slug> [--project <dir>]` (#454).
- *
- * Model reviewers used to spend most of their tokens re-running checks that need no model: the
- * suite, typecheck, build, validate, and breaking code to see whether a test notices. So no model
- * review of a chunk's work starts until `boardsmith verify --chunk <slug>` (the chunk's tests and
- * typecheck, #985) has passed for the commit under review, and the reviewer is told what it found,
- * from the result on file, and that the full checks run at publish, by no reviewer.
- *
- * The command is that gate. Every review step in the bs- skills (red team, the audit lenses,
- * fidelity, final acceptance, the cross-chunk lens) runs it before dispatching a reviewer:
- *
- *   - It refuses, exit 1, unless HEAD, on a clean tree, has the chunk's passing fast checks
- *     (`verifiedProblem`, the question `verify --check --chunk` asks). The refusal says to run
- *     `boardsmith verify --chunk <slug>`.
- *   - Open, it prints the review level and then the brief every review prompt carries verbatim:
- *     that only the fast checks ran, each one's outcome, where the result file is, the change
- *     under review, that the full checks run at publish, and not to run any check.
- *
- * WHAT IS UNDER REVIEW comes from the chunk's run log, `design/run-log/<slug>.md`, never from the
- * caller (#829): the change since the commit the latest review round reviewed (the chunk's verify
- * base before any round), and the role of every dispatch logged since that round. That commit must
- * be before the one under review and have a passing `verify --chunk <slug>` result on file here, the
- * one this gate opened for (#1001); chunk-merge copies a chunk's results out of its worktree.
- *
- * THE SIZE RULE (`reviewLevel`). Only a small change made by the mechanical role may skip review or
- * have a light one; everything else is reviewed in full. A change is mechanical only when every
- * dispatch since the last round was, and is measured in lines added plus lines removed, leaving the
- * run logs out (#1000); a changed binary file counts as too large to lighten.
- */
+// What is under review comes from the run log, never the caller (#829), and no model review starts before verify --chunk passes (#454).
 import { promises as fs } from 'node:fs';
 import { relative } from 'node:path';
 import { styleText } from 'node:util';
@@ -45,15 +16,12 @@ import {
 } from '../lib/verify-result.js';
 import { projectDirOption } from '../lib/user-path.js';
 
-/** A mechanical change of at most this many lines changed needs no model review. */
 export const SMALL_CHANGE_LINES = 20;
 
-/** A mechanical change of at most this many lines changed gets a light review; beyond it, a full one. */
 export const LIGHT_REVIEW_LINES = 200;
 
 type ReviewLevel = 'none' | 'light' | 'full';
 
-/** How much review a change needs, from the roles of the dispatches that made it and its size in changed lines. */
 export function reviewLevel(roles: string[], changedLines: number): { level: ReviewLevel; reason: string } {
   if (roles.length === 0) {
     return { level: 'full', reason: 'the run log records no dispatch since the last review round, so who did the work is unknown' };
@@ -74,7 +42,6 @@ export function reviewLevel(roles: string[], changedLines: number): { level: Rev
 
 const short = (commit: string) => commit.slice(0, 12);
 
-/** Lines added plus removed between two commits, outside the run logs; Infinity when a binary file changed. */
 async function changedLinesBetween(projectDir: string, from: string, to: string): Promise<number> {
   // The run logs are the workflow's own bookkeeping between rounds, not the change under review (#1000).
   const runLogs = relative(projectDir, designPath(projectDir, RUN_LOG_DIR));
@@ -88,7 +55,6 @@ async function changedLinesBetween(projectDir: string, from: string, to: string)
   return total;
 }
 
-/** The commit a run log's review round reviewed, checked to be `head` or a commit before it. */
 async function sinceCommit(projectDir: string, slug: string, since: { round: string; commit: string }, head: string): Promise<string> {
   const refusal = new Error(
     `design/${RUN_LOG_DIR}/${slug}.md: ${since.round} says it reviewed ${since.commit}, which is not a commit before the one ` +
@@ -115,7 +81,6 @@ async function sinceCommit(projectDir: string, slug: string, since: { round: str
   return commit;
 }
 
-/** Why `commit` has no passing verify result of chunk `slug` on file here (#1001), or undefined when it has one. */
 async function roundVerifyProblem(projectDir: string, slug: string, commit: string): Promise<string | undefined> {
   const result = await readVerifyResult(projectDir, commit);
   if (result === undefined) return `No result is on file at ${relative(projectDir, verifyResultPath(projectDir, commit))}.`;
@@ -123,7 +88,6 @@ async function roundVerifyProblem(projectDir: string, slug: string, commit: stri
   return resultVouchProblem(result, commit, slug);
 }
 
-/** The chunk's run log, or empty when it has none yet. */
 async function readRunLog(projectDir: string, slug: string): Promise<string> {
   try {
     return await fs.readFile(designPath(projectDir, `${RUN_LOG_DIR}/${slug}.md`), 'utf-8');
@@ -133,7 +97,6 @@ async function readRunLog(projectDir: string, slug: string): Promise<string> {
   }
 }
 
-/** The text every review prompt carries: which checks ran, what they found, and which run at publish (#985). */
 function reviewBrief(projectDir: string, slug: string, result: VerifyResult, from: string): string {
   return [
     `Fast checks: done. \`boardsmith verify --chunk ${slug}\` passed for commit ${short(result.commit)} on a clean tree ` +
@@ -152,10 +115,6 @@ type ReviewGate =
   | { open: false; refusal: string }
   | { open: true; level: ReviewLevel; reason: string; changedLines: number; brief: string };
 
-/**
- * Whether a model review of chunk `slug`'s work may start, and if so how much review it needs and
- * the brief its prompts carry. Throws on arguments it cannot use.
- */
 export async function reviewGate(options: { projectDir: string; slug: string }): Promise<ReviewGate> {
   assertBareName('<slug>', options.slug, "Pass the chunk's slug, as SKETCH.md's Ordered Chunk List names it.");
   const problem = await verifiedProblem(options.projectDir, options.slug);

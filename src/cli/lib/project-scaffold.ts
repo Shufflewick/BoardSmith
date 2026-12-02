@@ -1,10 +1,3 @@
-/**
- * Project Scaffold
- *
- * Shared library for generating BoardSmith project structure.
- * Used by `init` and `add-ui`.
- */
-
 import { DESIGN_DIR, SCRATCH_DIR } from './project-paths.js';
 import { GAME_VITE_CONFIG, GAME_VITE_CONFIG_FILE } from './test-run-scope.js';
 import { TABLE_UI_ENTRY, TABLE_UI_PATHS } from './game-project.js';
@@ -14,15 +7,6 @@ import { relative, resolve } from 'node:path';
 
 import type { GameBackend } from '../../session/index.js';
 
-/**
- * Project configuration.
- *
- * A DISCRIMINATED UNION on `backend` (#171), so the two shapes cannot be
- * confused: a table has a seat range and a world has a lifetime seat count, and
- * neither has the other's. That is what makes `generateRulesIndexTs` able to
- * read `config.playerCount` without a fallback, and it is the same rule the
- * built manifest keeps -- a world-only bundle carries no `playerCount` at all.
- */
 interface ProjectConfigBase {
   name: string;
   displayName: string;
@@ -31,65 +15,32 @@ interface ProjectConfigBase {
   tags?: string[];
 }
 
-/**
- * WHICH BACKEND RUNS THIS PROJECT (#171), and the only place it is said.
- * `boardsmith init --world` is what writes `'world'`, once, into a project that
- * does not exist yet; every command after it reads the declaration and nothing
- * asks again. It decides the manifest and which rules, tests and entry point
- * the scaffold writes.
- */
 interface TableProjectConfig extends ProjectConfigBase {
   backend: Extract<GameBackend, 'table'>;
-  /** The table's seat range. */
   playerCount: { min: number; max: number };
 }
 
-/** No seat count: a world's lifetime seat count lives in the COMPILED rules
- *  (`gameDefinition.world.maxPlayers`), which is the number the runtime
- *  enforces, and the manifest's copy is derived from it at build. */
 interface WorldProjectConfig extends ProjectConfigBase {
   backend: Extract<GameBackend, 'world'>;
 }
 
 export type ProjectConfig = TableProjectConfig | WorldProjectConfig;
 
-/**
- * Generated file with path and content
- */
 export interface GeneratedFile {
   path: string;
   content: string;
 }
 
-/**
- * The `boardsmith` dependency spec for a project being scaffolded at
- * `projectPath`: a `file:` link to the BoardSmith package that is running
- * init, a checkout or an installed copy alike, so the project symlinks to it
- * the way the example games link to the checkout. Never a registry spec: the
- * npm name `boardsmith` is not ours (#849).
- *
- * The link is RELATIVE to `projectPath`. An absolute `file:` path bakes
- * the scaffolding developer's home directory into the new game's
- * package.json, so `npm install` fails on every other machine and in CI — the
- * defect issue 142 was filed for, after it reached five games.
- */
+// A relative file: link, never a registry spec (npm's boardsmith is not ours, #849); an absolute path breaks npm install on other machines.
 export function boardsmithDependencySpec(projectPath: string): string {
-  // `resolve` first so a caller's relative projectPath still produces a link that resolves correctly.
   const link = relative(resolve(projectPath), boardsmithPackageRoot());
   return `file:${toPosixPath(link)}`;
 }
 
-/**
- * package.json is a cross-platform file: a `file:` link must use forward
- * slashes even when the scaffold runs on Windows.
- */
 function toPosixPath(path: string): string {
   return path.split('\\').join('/');
 }
 
-/**
- * Convert name to PascalCase
- */
 export function toPascalCase(str: string): string {
   return str
     .split(/[-_]/)
@@ -97,9 +48,6 @@ export function toPascalCase(str: string): string {
     .join('');
 }
 
-/**
- * Convert name to display name
- */
 export function toDisplayName(str: string): string {
   return str
     .split(/[-_]/)
@@ -107,19 +55,9 @@ export function toDisplayName(str: string): string {
     .join(' ');
 }
 
-/**
- * Generate boardsmith.json
- */
 export function generateBoardsmithJson(config: ProjectConfig): string {
   const json = {
     name: config.name,
-    // WHICH BACKEND RUNS THIS GAME (#171), and the only place it is declared.
-    // Everything that follows from it -- whether the game has a table, whether
-    // a move can be taken back, whether a seat may be a bot -- is resolved by
-    // `boardsmith build` into the manifest's `capabilities` object, which is
-    // what the shell and the platform read. There is no world BLOCK here: a
-    // world's capacity lives in the compiled rules, which is the number the
-    // runtime enforces.
     backend: config.backend,
     displayName: config.displayName,
     description: config.description,
@@ -128,31 +66,13 @@ export function generateBoardsmithJson(config: ProjectConfig): string {
     playtime: { min: 15, max: 30 },
     cooperative: false,
     complexity: 2,
-    // No `thumbnail` key, deliberately. The scaffold creates no thumbnail
-    // image, and `deriveManifest` stamps whatever this file declares straight
-    // into dist/manifest.json — so scaffolding the key meant every new game
-    // shipped a manifest naming a file the bundle did not carry (issue 142).
-    // Add it once there is art behind it; `boardsmith validate` now fails on a
-    // declared asset path that resolves to nothing.
-    // No `ui` field, deliberately. A game's UIs are declared in src/ui/uis.ts
-    // (defineGameUIs) — the one place. The manifest used to carry a `"ui"` key
-    // that nothing read after scaffolding, so it rotted: most games dropped it,
-    // one pointed at App.vue itself, and a game comment asserted it was the
-    // source of truth while nothing consumed it. Don't reintroduce it.
+    // No thumbnail key (the scaffold ships no image to name) and no ui key: a game's UIs are declared in src/ui/uis.ts.
   };
   return JSON.stringify(json, null, 2);
 }
 
-/**
- * Generate package.json
- */
 export function generatePackageJson(config: ProjectConfig, projectPath: string): string {
-  // No `scripts` block, deliberately. The BoardSmith CLI is the one way to
-  // build, test, lint, and validate a game — `npx boardsmith test`, not
-  // `npm test`. Script aliases would fork that into two commands that drift
-  // apart (a game pinning `vitest` while the CLI moves on, or a stale
-  // `npm run dev` that skips CLI setup), and would make every game's tooling
-  // subtly different from every other game's.
+  // No scripts block: the boardsmith CLI is the one way to build and test, and npm script aliases would drift from it.
   const pkg = {
     name: config.name,
     version: '0.0.1',
@@ -163,29 +83,15 @@ export function generatePackageJson(config: ProjectConfig, projectPath: string):
     },
     devDependencies: {
       '@vitejs/plugin-vue': '^5.0.0',
-      // Explicit (not just transitively hoisted via @vitejs/plugin-vue) so
-      // `types: ["vite/client"]` in the generated tsconfig always resolves
-      // regardless of package-manager hoisting behavior (Phase 149 Defect 1).
       vite: '^5.4.0',
       typescript: '^5.7.0',
-      // `boardsmith validate` type-checks with vue-tsc, not plain tsc: tsc
-      // cannot read .vue files, and the ambient `declare module '*.vue'` shim
-      // that used to paper over that erased every component's prop types AND
-      // bound them to BoardSmith's copy of vue. vue-tsc compiles SFCs for real
-      // and resolves vue per-file, so this project can upgrade vue whenever it
-      // likes.
       'vue-tsc': '^2.2.12',
       vitest: '^3.2.7',
-      // Vitest does not bundle jsdom; the a11y example opens with
       // `// @vitest-environment jsdom` and needs the package installed.
       jsdom: '^29.1.1',
       'axe-core': '^4.12.1',
       '@vue/test-utils': '^2.4.11',
-      // Tests are type-checked (tsconfig `include` names `tests/**`) and a test
-      // that reads a file imports `node:fs`. Without this those imports fail
-      // TS2307 under `boardsmith validate` while the same file runs green under
-      // `boardsmith test`, because vitest never type-checks (ShufflewickPub
-      // #241). Not paired with a `types` entry: see the note there.
+      // Tests are type-checked and import node:fs; without this they fail TS2307 under validate while passing under test.
       '@types/node': '^22.0.0',
     },
   };
@@ -193,9 +99,6 @@ export function generatePackageJson(config: ProjectConfig, projectPath: string):
   return JSON.stringify(pkg, null, 2);
 }
 
-/**
- * Generate tsconfig.json
- */
 export function generateTsConfig(): string {
   const config = {
     compilerOptions: {
@@ -203,38 +106,9 @@ export function generateTsConfig(): string {
       module: 'ESNext',
       moduleResolution: 'bundler',
       lib: ['ES2022', 'DOM', 'DOM.Iterable'],
-      // `src/ui/index.ts` re-exports types from `boardsmith/ui`, and the
-      // scaffold's `GameTable.vue` imports `UseActionControllerReturn` from
-      // `boardsmith/ui` directly. In local-monorepo dev mode `boardsmith`'s
-      // `./ui` export resolves to raw source, so tsc must fully type-check
-      // that module graph — which reaches `useActionController.ts`'s
-      // `import.meta.env.DEV` (a Vite-ambient global). Without this, a
-      // freshly-scaffolded, unmodified project fails `vue-tsc --noEmit` out of
-      // the box with TS2339 on `ImportMeta.env` (Phase 149 dry-run Defect 1).
-      //
-      // COUPLING (WR-04): listing `types` at all switches tsc from
-      // "auto-include every @types/* in node_modules" to "include ONLY these".
-      // Any future scaffold/game file that relies on ambient globals — vitest
-      // globals via `globals: true`, extra `@types/web` — will silently fail to
-      // type-check until its package is appended here explicitly (and added as
-      // a devDependency). Keep this array in sync when introducing such a
-      // dependency.
-      //
-      // `node` is deliberately NOT listed. This array governs AMBIENT types; an
-      // explicit `import ... from 'node:fs'` in a test resolves through ordinary
-      // module resolution as long as @types/node is installed, which is why that
-      // package is a scaffold devDependency and this line is unchanged.
+      // vite/client types import.meta.env; listing types stops auto-including @types/*, so add any new ambient-globals package here.
       types: ['vite/client'],
-      // Resolve `vue` (and its @vue/* internals) from THIS project, whatever
-      // version is installed. NOT a version pin — it names a LOCATION, never a
-      // version, so vue can be upgraded freely; this is what MAKES that safe.
-      //
-      // `boardsmith` installs as a symlink to a checkout carrying its own vue,
-      // so without this BoardSmith's copy leaks into the compilation and its
-      // `Ref`/`DefineComponent` are nominally distinct types from yours —
-      // passing a template ref into a BoardSmith composable then fails on
-      // `[RefSymbol]`. `@vue/*` matters as much as `vue`: `Ref` comes from
-      // @vue/reactivity.
+      // Resolve vue from this project, not BoardSmith's symlinked copy, whose Ref and DefineComponent would be nominally different types.
       paths: {
         vue: ['./node_modules/vue'],
         '@vue/*': ['./node_modules/@vue/*'],
@@ -250,23 +124,13 @@ export function generateTsConfig(): string {
       sourceMap: true,
       outDir: './dist',
     },
-    // `tests/**` IS PART OF THE PROJECT, not an afterthought. `boardsmith
-    // validate` type-checks whatever this `include` names, and `boardsmith
-    // test` runs `tests/**` with vitest; naming only `src/**` makes those two
-    // commands look at different projects, so every test file is executed
-    // without ever being type-checked and a real error survives in whichever
-    // gate nobody runs (ShufflewickPub #241).
-    //
-    // This is also why there is no `rootDir`: an include reaching outside it is
-    // a TS6059 CONFIG error, which stops tsc before it checks a single file
-    // while still exiting 0. See docs/typecheck.md.
+    // Tests are included so validate type-checks what test runs; no rootDir, since an include outside it is a TS6059 error.
     include: ['src/**/*', 'tests/**/*'],
     exclude: ['node_modules', 'dist'],
   };
   return JSON.stringify(config, null, 2);
 }
 
-/** `text` escaped for HTML text or a quoted attribute: a display name is the author's free text. */
 export function escapeHtml(text: string): string {
   return text
     .replaceAll('&', '&amp;')
@@ -276,9 +140,6 @@ export function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;');
 }
 
-/**
- * Generate index.html
- */
 export function generateIndexHtml(config: TableUiConfig): string {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -299,9 +160,6 @@ export function generateIndexHtml(config: TableUiConfig): string {
 `;
 }
 
-/**
- * Generate src/main.ts
- */
 function generateMainTs(): string {
   return `import { createApp } from 'vue';
 import { App } from './ui/index.js';
@@ -311,9 +169,6 @@ app.mount('#app');
 `;
 }
 
-/**
- * Generate src/rules/index.ts
- */
 export function generateRulesIndexTs(config: TableProjectConfig): string {
   const pascal = toPascalCase(config.name);
   return `export { ${pascal}Game, ${pascal}Player } from './game.js';
@@ -336,9 +191,6 @@ export const gameDefinition = {
 `;
 }
 
-/**
- * Generate src/ui/index.ts
- */
 export function generateUiIndexTs(): string {
   return `export type { UseActionControllerReturn } from 'boardsmith/ui';
 
@@ -347,14 +199,6 @@ export { App };
 `;
 }
 
-/**
- * Generate src/ui/uis.ts — the game's UI registry.
- *
- * This is the ONE place a game says which boards it has and which one ships.
- * Auto-UI games start with the auto-UI as their default and a custom board
- * stub kept dev-only; when the author is ready they swap which one is wrapped
- * in `defaultUI()`. That swap is the whole migration.
- */
 export function generateUisTs(): string {
   return `import { defineGameUIs, defaultUI, devUI } from 'boardsmith/ui';
 import AutoUI from 'boardsmith/ui/auto-ui';
@@ -376,9 +220,6 @@ export default defineGameUIs({
 `;
 }
 
-/**
- * Generate src/ui/App.vue, which mounts GameShell over the UI registry (src/ui/uis.ts).
- */
 export function generateAppVue(): string {
   return `<script setup lang="ts">
 import { GameShell } from 'boardsmith/ui';
@@ -414,13 +255,6 @@ import uis from './uis.js';
 `;
 }
 
-/**
- * Generate src/ui/components/GameTable.vue
- *
- * Optional custom-UI stub — start here when you want a bespoke interface.
- * The auto-UI ships and handles everything until you're ready to fill this in.
- * To activate: move defaultUI() onto it in src/ui/uis.ts.
- */
 export function generateGameTableVue(): string {
   return `<script setup lang="ts">
 /**
@@ -524,13 +358,6 @@ function handleAction() {
 `;
 }
 
-/**
- * Generate tests/a11y.example.test.ts
- *
- * Example accessibility test demonstrating the axe-core scan pattern every UI
- * chunk's a11y floor (UIQ-03) copies. Scans the scaffold's own GameTable.vue
- * stub — replace with your own component(s) as you build UI chunks.
- */
 export function generateA11yExampleTestTs(): string {
   return `// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
@@ -579,9 +406,6 @@ describe('GameTable — a11y floor (axe-core scan)', () => {
 `;
 }
 
-/**
- * Generate .gitignore
- */
 export function generateGitignore(): string {
   return `node_modules/
 dist/
@@ -605,10 +429,6 @@ dist/
 `;
 }
 
-/**
- * The game's in-browser smoke test (#453), which `boardsmith smoke` runs in Chromium against
- * `boardsmith dev` on request, listing the actions a player of the scaffolded game can take.
- */
 export function generateSmokeSpecTs(actions: readonly string[]): string {
   return `import { defineSmokeTest } from 'boardsmith/testing/browser';
 
@@ -667,11 +487,6 @@ defineSmokeTest({
 `;
 }
 
-/**
- * The files every project gets: the manifests and configs, and a table's rules entry point. A
- * table's UI is {@link tableUiFiles}, which `boardsmith init --sim` leaves out and
- * `boardsmith add-ui` writes later.
- */
 export function generateScaffoldFiles(config: ProjectConfig, projectPath: string): GeneratedFile[] {
   const shared: GeneratedFile[] = [
     { path: 'boardsmith.json', content: generateBoardsmithJson(config) },
@@ -681,24 +496,13 @@ export function generateScaffoldFiles(config: ProjectConfig, projectPath: string
     { path: '.gitignore', content: generateGitignore() },
   ];
 
-  // A WORLD PROJECT GETS NO TABLE HALF. The table's rules entry point describes
-  // a game with a turn order, a flow position and an action table, and a world
-  // has none of the three. Scaffolding it anyway would hand every new world the
-  // vestigial table half the existing world games are being stripped of
-  // (BoardSmith #174), and would teach the wrong model on the first day.
   if (config.backend === 'world') return shared;
 
   return [...shared, { path: 'src/rules/index.ts', content: generateRulesIndexTs(config) }];
 }
 
-/** What a table's UI files read from the project: its display name. */
 type TableUiConfig = Pick<ProjectConfigBase, 'displayName'>;
 
-/**
- * A table's UI, one file for each of {@link TABLE_UI_PATHS}: the page and its entry point, the game
- * shell and the board registry, the a11y example and the in-browser smoke test, which lists
- * `actions`, every action the game's rules register.
- */
 export function tableUiFiles(config: TableUiConfig, actions: readonly string[]): GeneratedFile[] {
   const content: Record<(typeof TABLE_UI_PATHS)[number], string> = {
     [TABLE_UI_ENTRY]: generateIndexHtml(config),
@@ -713,16 +517,12 @@ export function tableUiFiles(config: TableUiConfig, actions: readonly string[]):
   return TABLE_UI_PATHS.map((path) => ({ path, content: content[path] }));
 }
 
-/**
- * Get required directory structure
- */
 export function getRequiredDirectories(): string[] {
   return [
     'src',
     'src/rules',
     'tests',
     'public',
-    // The bs- skills' design artifacts (SKETCH.md, chunks/, rulebook/, …) all live here.
     DESIGN_DIR,
   ];
 }

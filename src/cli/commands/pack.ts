@@ -15,15 +15,7 @@ import { npmPackedFiles } from '../lib/npm-packed-files.js';
 
 interface PackOptions {
   outDir?: string;
-  /**
-   * Repeatable. Every target is integrated from ONE pack, so each receives the
-   * same tarball file.
-   *
-   * ShufflewickPub vendors into both `games/` and `executor/` — one validates
-   * uploads, the other runs them — and a split between those two lets the
-   * platform accept a bundle it cannot run. One pack rules the split out even
-   * if the tree changes between two separate runs.
-   */
+  // Every target gets one pack: a split between games/ and executor/ lets the platform accept a bundle it cannot run.
   target?: string[];
 }
 
@@ -31,18 +23,15 @@ interface PackageInfo {
   name: string;
   path: string;
   version: string;
-  /** The engine contract revision the packed tree records. */
   revision: number;
 }
 
 interface PackResult {
   name: string;
   tarball: string;
-  /** The version written into the packed `package.json`; see `packVersion`. */
   packVersion: string;
 }
 
-/** The boardsmith package at the repository root. */
 function readPackage(root: string): PackageInfo {
   const pkgJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8'));
   return {
@@ -53,12 +42,7 @@ function readPackage(root: string): PackageInfo {
   };
 }
 
-/**
- * The engine contract revision recorded in the tree at `root`.
- *
- * Read from the file on disk, not from the `ENGINE_REVISION` this CLI was
- * built with: the running CLI can be older than the tree it is packing.
- */
+// Read from disk, not ENGINE_REVISION: the running CLI can be older than the tree it packs.
 export function readContractRevision(root: string): number {
   const contractPath = join(root, 'src', 'contract', 'engine-contract.json');
   if (!existsSync(contractPath)) {
@@ -76,41 +60,20 @@ export function readContractRevision(root: string): number {
   return revision;
 }
 
-/** The sha256 of every file `npm pack` would put in the tarball, first 12 hex characters. */
 function packedContentHash(pkgPath: string): string {
   return filesContentHash(pkgPath, npmPackedFiles(pkgPath)).slice(0, 12);
 }
 
-/**
- * The version a pack writes into `package.json`:
- * `<version>-r<contract revision>-<content hash>`, e.g. `0.0.1-r115-3fa9c2d41b7e`.
- *
- * Derived from the tree and nothing else, so packing the same tree twice gives
- * the same tarball name and, because `npm pack` fixes mtimes and ownership,
- * the same bytes. A consumer that re-vendors unchanged sources sees no change
- * (#434). The revision and hash are one prerelease identifier, joined by `-`
- * rather than `.`: a hash that happened to be all digits with a leading zero
- * would be an invalid semver identifier on its own.
- */
+// Tree-derived so repacking is byte-identical (#434); joined by - since an all-digit hash with a leading zero is invalid semver alone.
 function packVersion(pkg: PackageInfo): string {
   return `${pkg.version}-r${pkg.revision}-${packedContentHash(pkg.path)}`;
 }
 
-/** The `.tgz` filenames currently sitting in a directory. */
 function tarballsIn(dir: string): string[] {
   return readdirSync(dir).filter((f) => f.endsWith('.tgz'));
 }
 
-/**
- * Pack a single package with its pack version.
- * Returns the tarball filename.
- *
- * `npm pack` writes into the package directory, so this owns getting the
- * tarball back out of the source tree on every path including the failing one:
- * `*.tgz` is not gitignored, and a stray one is a dirty checkout that stops
- * ShufflewickPub's `vendor:boardsmith` cold (#239). The same goes for the
- * rewritten `package.json`, on a SIGINT or SIGTERM too (#744).
- */
+// npm pack writes into the package dir, and a stray .tgz or rewritten package.json stops vendor:boardsmith, so every path cleans up (#239, #744).
 async function packPackage(
   pkgPath: string,
   outputDir: string,
@@ -119,8 +82,6 @@ async function packPackage(
   const pkgJsonPath = join(pkgPath, 'package.json');
   const originalContent = readFileSync(pkgJsonPath, 'utf-8');
   const pkgJson = JSON.parse(originalContent);
-  // Tarballs that were already here are the caller's, not ours to move or
-  // remove. Only what this pack produced is in scope either way.
   const preexisting = new Set(tarballsIn(pkgPath));
   let npm: ChildProcess | undefined;
 
@@ -149,16 +110,13 @@ async function packPackage(
     const [code, signal] = await once(npm, 'close');
     if (code !== 0) throw new Error(`npm pack exited with ${code ?? signal}: ${stderr.trim()}`);
 
-    // Find the generated tarball (npm pack creates it in the package dir)
     const tarballName = `${pkgJson.name.replace('@', '').replace('/', '-')}-${version}.tgz`;
     const generatedTarball = join(pkgPath, tarballName);
 
-    // Move tarball to output directory
     const destTarball = join(outputDir, tarballName);
     if (existsSync(generatedTarball)) {
       renameSync(generatedTarball, destTarball);
     } else {
-      // npm pack might use a different naming scheme, find the .tgz file
       const files = tarballsIn(pkgPath).filter((f) => !preexisting.has(f));
       if (files.length === 1) {
         renameSync(join(pkgPath, files[0]), destTarball);
@@ -171,10 +129,7 @@ async function packPackage(
   }, stopNpm);
 }
 
-/**
- * The lock file, in the checkout's own git directory, that keeps a second pack
- * from reading the first one's rewritten `package.json` as the original (#744).
- */
+// In the git dir, so a second pack never reads the first one's rewritten package.json as the original (#744).
 async function packLockFile(pkgPath: string): Promise<string> {
   try {
     const gitDir = await gitOutput(pkgPath, ['rev-parse', '--absolute-git-dir']);
@@ -184,18 +139,7 @@ async function packLockFile(pkgPath: string): Promise<string> {
   }
 }
 
-/**
- * Pack the package into `outputPath`, leaving nothing behind if it fails.
- *
- * The output directory is created here rather than by the caller because
- * creating it is part of what has to be undone: a pack that fails must not
- * leave a half-filled directory tree that only exists because it was tried.
- * Only the part of the tree this call had to create is ever removed -- a
- * directory the user already had is theirs.
- */
 export async function packInto(pkg: PackageInfo, outputPath: string): Promise<PackResult> {
-  // `recursive` returns the topmost directory it had to create, or undefined
-  // when the whole path already existed.
   const createdRoot = mkdirSync(outputPath, { recursive: true });
 
   try {
@@ -220,22 +164,10 @@ export async function packInto(pkg: PackageInfo, outputPath: string): Promise<Pa
   }
 }
 
-/**
- * Remove tarballs from a previous vendoring of the same package.
- *
- * Without this, `vendor/` accumulates every engine ever vendored — each one a
- * couple of megabytes of committed binary — and the directory listing stops
- * telling you which tarball is live.
- *
- * Scoped deliberately: only files matching the package we are packing right now,
- * and never the one we just wrote.
- */
 export function pruneStaleTarballs(vendorDir: string, keep: string, packageName: string): string[] {
   if (!existsSync(vendorDir)) return [];
 
-  // Match `<name>-<version>.tgz` and require the version to start with a
-  // digit. A bare `startsWith('boardsmith-')` would also match
-  // `boardsmith-extras-1.0.0.tgz` — a DIFFERENT package — and delete it.
+  // The version must start with a digit: a bare startsWith would also delete boardsmith-extras-1.0.0.tgz.
   const tarballName = packageName.replace('@', '').replace('/', '-');
   const escaped = tarballName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(`^${escaped}-\\d[^/]*\\.tgz$`);
@@ -251,14 +183,6 @@ export function pruneStaleTarballs(vendorDir: string, keep: string, packageName:
   return removed;
 }
 
-/**
- * Integrate the tarball into a target consumer project.
- * - Copies the tarball to target's vendor/ directory
- * - Removes tarballs left by a previous vendoring
- * - Updates target's package.json with a file: dependency
- * - Adds an npm override so nested deps resolve from vendor/
- * - Runs npm install in target
- */
 async function integrateWithTarget(
   targetPath: string,
   sourceDir: string,
@@ -267,7 +191,6 @@ async function integrateWithTarget(
   const absoluteTarget = resolveUserPath(process.cwd(), targetPath);
   const targetPkgJsonPath = join(absoluteTarget, 'package.json');
 
-  // Validate target has package.json
   if (!existsSync(targetPkgJsonPath)) {
     console.error(styleText('red', `Error: No package.json found at ${absoluteTarget}`));
     console.error(styleText('dim', 'Make sure the target path is a valid npm project'));
@@ -276,7 +199,6 @@ async function integrateWithTarget(
 
   console.log(styleText('cyan', '\nIntegrating with target project...\n'));
 
-  // Create vendor directory if missing
   const vendorDir = join(absoluteTarget, 'vendor');
   if (!existsSync(vendorDir)) {
     mkdirSync(vendorDir, { recursive: true });
@@ -308,15 +230,12 @@ async function integrateWithTarget(
     return;
   }
 
-  // The override makes a nested dependency on the package resolve from vendor/ too.
   targetPkgJson.overrides = { ...targetPkgJson.overrides, [result.name]: spec };
   console.log(styleText('dim', 'Added an override for nested dependency resolution'));
 
-  // Write updated package.json
   writeFileSync(targetPkgJsonPath, JSON.stringify(targetPkgJson, null, 2) + '\n');
   console.log(styleText('dim', `Updated ${updatedDeps.length} dependencies in package.json`));
 
-  // Run npm install in target
   const installSpinner = ora('Running npm install in target...').start();
   try {
     execSync('npm install', {
@@ -331,7 +250,6 @@ async function integrateWithTarget(
     process.exit(1);
   }
 
-  // Print summary
   console.log(styleText('green', '\nTarget integration complete!\n'));
   console.log(styleText('dim', 'Updated dependencies:'));
   for (const dep of updatedDeps) {
@@ -340,10 +258,6 @@ async function integrateWithTarget(
   console.log('');
 }
 
-/**
- * Validate that we're running from the BoardSmith repository root.
- * src/engine/ is the indicator.
- */
 function validateRepoRoot(cwd: string): void {
   const rootPkgJson = join(cwd, 'package.json');
 
@@ -353,7 +267,6 @@ function validateRepoRoot(cwd: string): void {
     process.exit(1);
   }
 
-  // Check for src/engine/ which indicates BoardSmith repo
   const srcEngine = join(cwd, 'src', 'engine');
   if (!existsSync(srcEngine)) {
     console.error(styleText('red', 'Error: This command must be run from the BoardSmith repository root'));
@@ -362,29 +275,16 @@ function validateRepoRoot(cwd: string): void {
   }
 }
 
-/** Where tarballs go when `--out-dir` is not given. */
 const DEFAULT_OUT_DIR = '.boardsmith/tarballs';
 
-/**
- * Where `--out-dir` points, absolute.
- *
- * ONE value, used for the tarballs and for every path printed in the summary,
- * so the "Output:" and "Next steps" lines can never name a directory the file
- * is not in (#239).
- */
 export function packOutputDir(cwd: string, outDir: string | undefined): string {
   return resolveUserPath(cwd, outDir ?? DEFAULT_OUT_DIR);
 }
 
-/**
- * Main pack command: pack the package with a content-derived version into the
- * output directory, and vendor it into each target.
- */
 export async function packCommand(options: PackOptions): Promise<void> {
   const cwd = process.cwd();
   const outputPath = packOutputDir(cwd, options.outDir);
 
-  // Check context - pack is only for the BoardSmith library, not game projects
   if (getProjectContext(cwd) === 'standalone') {
     console.error(styleText('red', 'Error: boardsmith pack is for packaging the BoardSmith library itself'));
     console.error(styleText('dim', 'You are in a standalone game project.'));
@@ -396,9 +296,7 @@ export async function packCommand(options: PackOptions): Promise<void> {
 
   console.log(styleText('cyan', '\nBoardSmith Pack\n'));
 
-  // The tarball ships `dist/` — an installed BoardSmith runs the bundled CLI,
-  // never the TypeScript sources. Rebuild it here, explicitly, so a tarball can
-  // never carry a `dist/cli.js` older than the source it was packed from.
+  // An installed BoardSmith runs dist/, so it is rebuilt here and a tarball never carries a CLI older than its sources.
   const cliSpinner = ora('Building CLI bundle...').start();
   try {
     await buildCli(cwd);
@@ -416,8 +314,7 @@ export async function packCommand(options: PackOptions): Promise<void> {
     result = await packInto(pkg, outputPath);
   } catch (error) {
     packSpinner.fail('Pack failed');
-    // Rethrown rather than exited: cli.ts reports a thrown Error as one clean
-    // line, and packInto has already put everything it touched back.
+    // Rethrown rather than exited: cli.ts reports a thrown Error as one clean line, and packInto has already restored what it touched.
     throw error;
   }
   packSpinner.succeed(`Packed ${pkg.name}`);
@@ -426,7 +323,6 @@ export async function packCommand(options: PackOptions): Promise<void> {
   console.log(styleText('dim', `Output: ${outputPath}/`));
   console.log(styleText('dim', `Tarball: ${result.tarball}`));
 
-  // If targets specified, integrate the SAME tarball with each of them.
   const targets = options.target ?? [];
   if (targets.length > 0) {
     for (const target of targets) {

@@ -12,56 +12,6 @@ import { isSameOrInside } from '../lib/path-inside.js';
 import { isFile } from '../lib/read-if-exists.js';
 import { fieldWithFenceMarker } from '../lib/fenced-json-ledger.js';
 
-/**
- * `example-derivation.ts` — the ONE shared module both the build side (TEST-01, `build/test.md`)
- * and the verify side (CHECK-06, a new `verify-game.md` step) call to turn a worked example into
- * a runnable test. This IS ROADMAP success criterion 3 ("both mechanisms share the same
- * example-to-test derivation logic rather than duplicating it") — no consuming module may
- * re-implement any symbol exported here (plan 178-11's SC-3 proof asserts exactly one export
- * site per symbol under `src/`).
- *
- * Three things this module owns, and why they are here rather than split across build/verify:
- *
- * 1. `WorkedExampleSpec` — a structured record of one worked example, never test code itself
- *    (178-CONTEXT.md decision 5). `createWorkedExampleSpec` is the ONE construction/validation
- *    choke point, mirroring `createDeriveCheckRecord`'s shape in `verify-derive-check.ts`
- *    (fence-marker rejection reused verbatim from that module rather than re-spelled here).
- *
- * 2. Caller-assigned identity (`workedExampleId`) and a fail-closed collision path
- *    (`collectWorkedExampleSpecs`). Phase 177.1's code review (CR-01/CR-02) found three criticals
- *    sharing one root: lookups keyed by MODEL-SUPPLIED free text instead of stable identity, so
- *    two model outputs phrasing themselves identically silently collapsed onto one entry. This
- *    module never keys anything by `sourceText`/`setup`/`expected` — only by `slicePath` +
- *    `lineNumber`, which the CALLER (never the model) supplies. A collision throws; it never
- *    overwrites.
- *
- * 3. TWO dispatch payload builders (178-CONTEXT.md decision 6 — extract, then translate, never
- *    one combined pass): `buildExampleExtractionPayload` turns a rulebook slice into the
- *    extractor's dispatch payload, and `buildExampleTranslationPayload` turns a validated spec
- *    plus a generated project's real API surface (`collectGameApiSurface`) into the translator's
- *    dispatch payload. `buildExampleExtractionPayload` is deliberately NOT `quoteLinesOnly`
- *    (`verify-derive-check.ts`) reused or inverted — WR-07 was resolved as Option B (178-01,
- *    `178-WR07-DECISION.md`): `quoteLinesOnly` keeps excluding `Example (p.N):` lines for its own
- *    CHECK-04 consumers, and this module builds its own separate, positively-defined allow-list
- *    that INCLUDES them, plus the `Visual (p.N):` lines a Derived-only view would miss entirely.
- *    `seven`'s Run-example contradiction (printed "5, 6, 7" vs. card art 1, 2, 3) is recorded
- *    ONLY in a `Visual (p.1):` line — stripping Visual lines would make the `example-inconsistent`
- *    path (178-CONTEXT.md decision 4) structurally undetectable.
- *
- * `collectGameApiSurface` verified (2026-07-31, plan 178-02 Task 3) against a real shipped
- * project's `src/rules/scoring.ts`: that game does NOT export free `isSet`/`isRun`
- * functions. It exposes `ScoringPattern.check` members on three exported pattern constants —
- * `RUN_OF_SEVEN_PATTERN`, `COMBO_SETS_AND_RUNS_PATTERN`, `SET_5_PLUS_SET_2_PATTERN` — plus
- * `legalScoringPatterns(scoredCards)` and `numberCardsOf(cards)`, both of which take `SevenCard[]`
- * element objects rather than raw numbers. A `predicate` example therefore translates to
- * constructing real `SevenCard` elements and calling `.check(...)`, never a bare numeric-array
- * predicate call — the translation contract (plan 178-07) must say so.
- */
-
-// -------------------------------------------------------------------------------------------
-// Task 1 — WorkedExample spec, caller-assigned identity, fail-closed collision
-// -------------------------------------------------------------------------------------------
-
 export const WORKED_EXAMPLE_KINDS = Object.freeze(['transition', 'predicate'] as const);
 
 export type WorkedExampleKind = (typeof WORKED_EXAMPLE_KINDS)[number];
@@ -71,62 +21,28 @@ function isWorkedExampleKind(value: string): value is WorkedExampleKind {
 }
 
 export interface WorkedExampleSpec {
-  /** Caller-assigned (`workedExampleId`) — NEVER a model-returned field. */
   readonly id: string;
   readonly slicePath: string;
-  /** 1-based, matching the slice file's own line numbering. */
   readonly lineNumber: number;
   readonly pageCitation: string;
   readonly kind: WorkedExampleKind;
-  /** Verbatim substring of the slice text the example was drawn from. */
   readonly sourceText: string;
   readonly setup: string;
-  /** `transition` only — a `predicate` spec never carries this field. */
   readonly action?: string;
   readonly expected: string;
-  /**
-   * The verbatim slice lines the extractor cited in support — plan 178-04's provenance gate
-   * consumes these against the archived source (178-CONTEXT.md decision 12).
-   */
   readonly supportingQuoteLines: readonly string[];
 }
 
-/**
- * Composes a stable, deterministic id from ONLY caller-known inputs (`slicePath` + `lineNumber`)
- * — it never reads any model-returned field. This is the identity `collectWorkedExampleSpecs`
- * keys its collision check on, and the direct fix for CR-01/CR-02's hazard class: two model
- * outputs that phrase an example identically must never collapse onto one entry just because
- * their TEXT happens to match, and two model outputs describing the SAME slice line must never
- * silently coexist as if they were different examples.
- */
+// Built only from caller-known inputs, never model text, so identically phrased outputs cannot collapse into one entry.
 export function workedExampleId(input: { slicePath: string; lineNumber: number }): string {
   return `${input.slicePath}:${input.lineNumber}`;
 }
 
-/** A short, non-identifying preview of a colliding example's source text for an error message. */
 function sourcePreview(text: string, maxLen = 80): string {
   const trimmed = text.trim();
   return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen)}…` : trimmed;
 }
 
-/**
- * The ONE construction/validation choke point for a `WorkedExampleSpec` — mirrors
- * `createDeriveCheckRecord`'s shape (`verify-derive-check.ts`) rather than inventing a second
- * validator design. `id` is CALLER-assigned (typically `workedExampleId(returned)`); `returned`
- * is the model's raw, untrusted object. Throws when:
- *
- *   - `returned.kind` is outside `WORKED_EXAMPLE_KINDS`
- *   - any free-prose field (`pageCitation`, `sourceText`, `setup`, `expected`) is empty or
- *     whitespace-only
- *   - any free-prose field (including `action`, when present) contains the ledger's own
- *     begin/end fence marker (reusing `DERIVE_CHECK_LEDGER_BEGIN`/`DERIVE_CHECK_LEDGER_END` from
- *     `verify-derive-check.ts` rather than re-spelling them — this module writes no ledger of its
- *     own yet, but any future one this module feeds must never be corruptible by an unrejected
- *     fence reaching it through a spec built here)
- *   - `returned.sourceText` is not a verbatim substring of `sliceText`
- *   - `returned.kind === 'transition'` and no non-empty `action` is supplied
- *   - `returned.kind === 'predicate'` and a non-empty `action` IS supplied
- */
 export function createWorkedExampleSpec(input: {
   id: string;
   sliceText: string;
@@ -222,13 +138,6 @@ export function createWorkedExampleSpec(input: {
   return Object.freeze(spec);
 }
 
-/**
- * Builds a `Map<id, WorkedExampleSpec>` and THROWS on a duplicate id rather than overwriting —
- * the direct inheritance of CR-01/CR-02's fix (177.1's code review). Two specs whose
- * model-authored text is byte-identical but whose caller-assigned ids differ (different
- * `slicePath`/`lineNumber`) are both retained; two specs that resolve to the SAME id are a
- * collision, and last-write-wins is precisely the defect class this milestone just removed.
- */
 export function collectWorkedExampleSpecs(
   specs: readonly WorkedExampleSpec[],
 ): Map<string, WorkedExampleSpec> {
@@ -250,52 +159,17 @@ export function collectWorkedExampleSpecs(
   return map;
 }
 
-// -------------------------------------------------------------------------------------------
-// Task 2 — buildExampleExtractionPayload: CHECK-06's own inclusion logic (WR-07 Option B)
-// -------------------------------------------------------------------------------------------
-
-/** Handshake token proving a dispatch prompt was copied, not composed from memory. */
 export const EXAMPLE_EXTRACTION_TOKEN = 'BS-EXAMPLE-EXTRACT-V1';
 
-/**
- * A directly-quoted sentence, after `annotationBody`'s decoration strip — the printed rulebook
- * prose itself (`"example: 5, 6, 7"`, `"If you are punched..."`).
- */
 const QUOTED_PROSE_LINE_RE = /^"/;
 
-/**
- * A bare `p.N, <label>:` (or `p.N (panel -N-), <label>:`) citation header — carries no rule
- * content of its own, but an extractor needs it to know which page/panel a quote comes from.
- * Matches the real forms measured in `<corpus_reality>`: `p.1, Definitions:`,
- * `p.2, Punch Examples (italic):`, `p.1 (panel -7-), DESTROYING A MACHINE PART:`,
- * `p.2 (panel -8-), EXAMPLE:`.
- */
 const CITATION_HEADER_RE = /^p\.\d+(?:\s*\([^)]*\))?,\s+[^\n]*:$/;
 
-/**
- * `doom-machine/rulebook/01-destroying-a-machine-part.md:13` —
- * `Worked example content (p.1, panel -7-, verbatim from card art):`. Named as a constant with
- * the real slice path in this comment so a future reader can find the fixture it came from.
- */
 const WORKED_EXAMPLE_CONTENT_HEADER_RE = /^Worked example content \(/i;
 
-/**
- * `doom-machine/rulebook/02-machine-phase.md:15` —
- * `Diagram description (p.2, panel -8-, the EXAMPLE image):`. The SOUL HARVESTER example is
- * present in this slice ONLY as this header form (no `Example (p.N):` marker, no `Worked example
- * content (` header), so excluding it would make that fixture unextractable. Named as a constant
- * with the real slice path in this comment so a future reader can find the fixture it came from.
- */
 const DIAGRAM_DESCRIPTION_HEADER_RE = /^Diagram description \(/i;
 
-/**
- * The extraction payload's inclusion test — a POSITIVE allow-list (the deliberate INVERSE of
- * `quoteLinesOnly`'s deny-list, per WR-07 Option B): quoted prose lines, `p.N, <label>:` citation
- * headers, `Example (p.N):` lines, `Visual (p.N):` lines, and the two doom-machine header forms.
- * Everything else — including every `Derived (p.N):` line — is excluded. Routes every prefix
- * test through `annotationBody` (`verify-derive-check.ts`), never a second decoration-
- * normalization implementation.
- */
+// An allow-list, not quoteLinesOnly's deny-list: it keeps Example and Visual lines, where seven's Run-example contradiction lives.
 function isExtractionLine(line: string): boolean {
   const body = annotationBody(line);
   return (
@@ -309,9 +183,7 @@ function isExtractionLine(line: string): boolean {
 }
 
 export interface ExampleExtractionLine {
-  /** 1-based, matching the input text's own line numbering. */
   lineNumber: number;
-  /** The line's own verbatim, trimmed text. */
   text: string;
 }
 
@@ -321,48 +193,12 @@ export interface ExampleExtractionPayload {
   payload: string;
 }
 
-/**
- * `DERIVED_LINE_RE` with its `^` anchor stripped — used ONLY by the construction-site backstop
- * below, which deliberately scans for a `Derived (p.N):` reference ANYWHERE inside a retained
- * line's text, not only at that line's own start. A line-start-only check can only ever catch
- * what the inclusion allow-list's own line-start tests already rule out by construction (every
- * allow-list predicate above requires a DIFFERENT literal prefix than `Derived (p.`, so a
- * line-start Derived match can never coexist with any of them — that would make a line-start-only
- * backstop permanently unreachable, the same "backstop that can only catch what the filter's
- * author already anticipated" failure `verify-enumerate.ts`'s own header comment warns against).
- * An UNANCHORED scan instead catches a `Derived (p.N):` reference embedded mid-line — inside a
- * quoted sentence, a citation header's trailing prose, or a Visual/Worked-example-content/Diagram
- * description line's own free text — which the allow-list's line-start tests are structurally
- * blind to.
- */
+// Unanchored on purpose: every allow-list test needs another prefix, so only a mid-line Derived reference can slip through.
 const DERIVED_REFERENCE_ANYWHERE_RE = new RegExp(
   DERIVED_LINE_RE.source.replace(/^\^/, ''),
   DERIVED_LINE_RE.flags,
 );
 
-/**
- * Builds the extraction dispatch payload for ONE slice: every line the allow-list above retains,
- * each carrying its own 1-based line number so the CALLER (never the model) can assign
- * `workedExampleId`s from `{ slicePath, lineNumber }` without the model ever supplying identity.
- *
- * Throws (a construction-site backstop, the same shape `buildEnumeratorPayload`'s in
- * `verify-enumerate.ts` uses) if ANY retained line's text still carries a `Derived (p.N):`
- * reference ANYWHERE within it — independent of which inclusion rule let the line through, and
- * independent of where in the line the reference sits. A `Derived` reference is an ingest-time
- * INFERENCE, never directly-quoted content; letting an extractor read one lets it launder an
- * inference into a "worked example."
- *
- * Does NOT throw, and returns `lines: []` unmodified (178-12 decision, explicit and recorded
- * here), when a slice retains zero lines at all. That is a common, legitimate, non-error slice
- * shape — most rulebook slices simply carry no quoted prose, citation header, or marker line —
- * not a contract violation the way a leaked `Derived` reference is. Failing closed HERE, at
- * construction, would force every caller (there is currently exactly one,
- * `verifyExampleReplayCommand`) to catch a thrown error just to represent an expected, frequent
- * outcome — the same shape the Derived-reference throw above deliberately reserves for a genuine
- * defect. The right layer to refuse DISPATCH of a content-free payload is the CALLER that decides
- * whether to hand `payload` to a model, not this construction site; see
- * `VerifyExampleReplaySlice.notDispatchable`'s own doc comment for that guard.
- */
 export function buildExampleExtractionPayload(slice: {
   path: string;
   text: string;
@@ -399,21 +235,7 @@ export function buildExampleExtractionPayload(slice: {
   return { slicePath: slice.path, lines: retained, payload };
 }
 
-/**
- * Fails closed if any raw entry's `lineNumber` is NOT one `buildExampleExtractionPayload`
- * actually retained for `slice` — the direct fix for CR-03 (178-REVIEW.md): `workedExampleId`'s
- * `lineNumber` half was documented as "caller-assigned, never a model-supplied field" while every
- * call site actually passed the model's own raw `lineNumber` through unchecked, reopening 177.1's
- * identity-collision hazard one field over. This function is the cross-validation that makes the
- * documented guarantee true: it recomputes the SAME retained-line set the extractor was shown
- * (`buildExampleExtractionPayload(slice).lines`) and rejects any entry whose `lineNumber` is not
- * in that set, naming the slice and the offending value, BEFORE the caller ever builds a
- * `workedExampleId` from it or reaches the ledger. A fabricated or off-by-one `lineNumber` must
- * never silently collide with — or masquerade as — a different, genuine example's identity.
- *
- * `flagLabel` names the CLI flag the offending raw array came from (e.g. `--extraction`) for the
- * thrown error's message only.
- */
+// Model-supplied lineNumbers are checked against the lines it was shown, so a fabricated one cannot take another example's id (CR-03).
 export function assertValidExampleLineNumbers(
   slice: { path: string; text: string },
   rawEntries: readonly { lineNumber: number }[],
@@ -436,33 +258,21 @@ export function assertValidExampleLineNumbers(
   }
 }
 
-// -------------------------------------------------------------------------------------------
-// Task 3 — buildExampleTranslationPayload + collectGameApiSurface
-// -------------------------------------------------------------------------------------------
-
-/** Handshake token proving a dispatch prompt was copied, not composed from memory. */
 export const EXAMPLE_TRANSLATION_TOKEN = 'BS-EXAMPLE-TRANSLATE-V1';
 
-/**
- * A symbol's declaration as the TypeScript compiler writes it in a `.d.ts` file (signatures and
- * types, never implementations), or why there is none.
- */
 export type ApiDeclaration = { text: string } | { unavailable: string };
 
 export interface GameApiSymbol {
   name: string;
   kind: 'function' | 'const' | 'class';
-  /** Path relative to `projectDir`, forward-slash separated, always under `src/`. */
   module: string;
   declaration: ApiDeclaration;
 }
 
-/** A type declared under `src/` that a listed declaration mentions, directly or through another such type. */
 export interface GameApiType {
   name: string;
   kind: 'class' | 'interface' | 'type' | 'enum';
   module: string;
-  /** False for a type its module does not export under this name: it is constructed by shape, never imported. */
   exported: boolean;
   declaration: ApiDeclaration;
 }
@@ -471,44 +281,29 @@ export interface GameApiSurface {
   projectDir: string;
   testDir: string;
   exportedSymbols: GameApiSymbol[];
-  /** Nearest first: the types the listed declarations mention, then the types those mention. */
   referencedTypes: GameApiType[];
 }
 
-/** A name to list, before its declaration is printed. `declared` is absent for a module or default binding. */
 type ListedName = Omit<GameApiSymbol, 'declaration'> & { declared?: ts.Symbol };
 
-/**
- * One game's rules as its own compiler sees them: the game's compiler options, a `Program`
- * rooted at `src/rules/index.ts` that holds no project file outside `src/` and `node_modules/`,
- * and that program's checker.
- * `srcDir` ends in `/` and, like every path here, is absolute and in the compiler's forward-slash
- * form, which is the form the compiler reports file names in. It is deliberately not made a real
- * path: the compiler reports the game's own modules under the path it was given, so a real path
- * would put them outside `srcDir` wherever the project path runs through a symlink.
- */
+// srcDir is deliberately not a real path: the compiler reports modules under the path given, so a symlinked project would fall outside it.
 interface RulesProgram {
   projectDir: string;
   srcDir: string;
-  /** The project directory as given and as its real path. */
   projectRoots: string[];
   options: ts.CompilerOptions;
   program: ts.Program;
   checker: ts.TypeChecker;
-  /** Modules whose `export ... from` declarations have already been checked. */
   checkedModules: Set<string>;
-  /** Each module's declaration output, written once. */
   declarations: Map<string, ModuleDeclarations>;
 }
 
-/** Where a module specifier leads: a module of the game's own rules, or a package. */
 type SpecifierTarget = { kind: 'rules'; file: ts.SourceFile } | { kind: 'package' };
 
 function toProjectRelativeModule(rules: RulesProgram, fileName: string): string {
   return relative(rules.projectDir, fileName).split(sep).join('/');
 }
 
-/** The game's own compiler options, read from its `tsconfig.json` as `tsc` reads them. */
 async function readGameCompilerOptions(projectDir: string): Promise<ts.CompilerOptions> {
   const configPath = join(projectDir, 'tsconfig.json');
   if (!(await isFile(configPath))) {
@@ -535,13 +330,6 @@ async function readGameCompilerOptions(projectDir: string): Promise<ts.CompilerO
   return parsed.options;
 }
 
-/**
- * Builds the program over the game's rules, set to write declarations. Inside the project the
- * compiler host hands the program only files under `src/` and `node_modules/`, so it never reads
- * the test directory: `buildExampleTranslationPayload` promises never to carry test text. Packages
- * and the standard library are read, because a declaration printed without them would name `any`
- * wherever the game names a package's type.
- */
 async function createRulesProgram(projectDir: string): Promise<RulesProgram> {
   const options: ts.CompilerOptions = {
     ...(await readGameCompilerOptions(projectDir)),
@@ -585,13 +373,6 @@ async function createRulesProgram(projectDir: string): Promise<RulesProgram> {
   };
 }
 
-/**
- * Resolves the specifier of an import or re-export in `importer` with the game's own compiler
- * options. A package, or a bare specifier nothing resolves (a package that is not installed), is
- * never the game's own rules. A relative specifier that resolves to no file, or anything that
- * resolves to a project file outside `src/`, throws: the first will not compile, and the second
- * would put a non-rules module, such as a test helper, in the surface.
- */
 function resolveSpecifier(
   rules: RulesProgram,
   importer: ts.SourceFile,
@@ -635,11 +416,7 @@ function resolveSpecifier(
   return { kind: 'rules', file };
 }
 
-/**
- * Resolves every `export ... from` of `module`, and of each module those reach, so a broken or
- * escaping re-export fails loudly even when no listed symbol passes through it. An `export *`
- * hop is otherwise invisible: the checker folds the target's names into the re-exporting module.
- */
+// Checks every export ... from, because an export * hop is otherwise invisible: the checker folds its names into the re-exporter.
 function checkReexports(rules: RulesProgram, module: ts.SourceFile): void {
   if (rules.checkedModules.has(module.fileName)) return;
   rules.checkedModules.add(module.fileName);
@@ -655,7 +432,6 @@ function checkReexports(rules: RulesProgram, module: ts.SourceFile): void {
   }
 }
 
-/** The specifier of the import or `export ... from` an alias declaration belongs to, if any. */
 function aliasModuleSpecifier(declaration: ts.Declaration): ts.StringLiteralLike | undefined {
   let specifier: ts.Expression | undefined;
   if (ts.isExportSpecifier(declaration)) specifier = declaration.parent.parent.moduleSpecifier;
@@ -666,11 +442,6 @@ function aliasModuleSpecifier(declaration: ts.Declaration): ts.StringLiteralLike
   return specifier && ts.isStringLiteralLike(specifier) ? specifier : undefined;
 }
 
-/**
- * True when an alias binds a whole module (`import * as ns`, `export * as ns`) or a module's
- * default export (`import d`, `import { default as d }`, `export { default as d } from`). Such a
- * name can be imported by name only where it is exported, so it is listed there.
- */
 function bindsModuleOrDefault(declaration: ts.Declaration): boolean {
   if (ts.isImportClause(declaration) || ts.isNamespaceImport(declaration) || ts.isNamespaceExport(declaration)) {
     return true;
@@ -681,7 +452,6 @@ function bindsModuleOrDefault(declaration: ts.Declaration): boolean {
   return false;
 }
 
-/** The surface entry for a value declared in the game's rules, or none for a type or a package's value. */
 function declaredSymbol(rules: RulesProgram, symbol: ts.Symbol): ListedName | undefined {
   if (!(symbol.flags & ts.SymbolFlags.Value)) return undefined;
   const declaration = symbol.valueDeclaration ?? symbol.declarations![0];
@@ -696,11 +466,6 @@ function declaredSymbol(rules: RulesProgram, symbol: ts.Symbol): ListedName | un
   };
 }
 
-/**
- * Follows one exported name, alias by alias, to the module that declares it. The walk stops early,
- * and lists nothing, at a type-only import or export or at a package. It stops at a whole-module
- * or default binding and lists the name where it is exported, as `const`.
- */
 function surfaceEntry(rules: RulesProgram, exported: ts.Symbol): ListedName | undefined {
   let current = exported;
   let exportedAs = exported;
@@ -740,18 +505,15 @@ function surfaceEntry(rules: RulesProgram, exported: ts.Symbol): ListedName | un
   return declaredSymbol(rules, current);
 }
 
-/** A printed declaration, and the symbols of the names it mentions. */
 interface PrintedDeclaration {
   text: string;
   references: ts.Symbol[];
 }
 
-/** One module's declaration output: its printed statements by declared name, or why there is none. */
 type ModuleDeclarations = { byName: Map<string, PrintedDeclaration[]> } | { unavailable: string };
 
 const DECLARATION_PRINTER = ts.createPrinter({ removeComments: true });
 
-/** The names a top-level statement declares, in a source file or a declaration file. */
 function declaredNames(statement: ts.Statement): string[] {
   if (ts.isVariableStatement(statement)) {
     return statement.declarationList.declarations.flatMap((d) => (ts.isIdentifier(d.name) ? [d.name.text] : []));
@@ -768,7 +530,6 @@ function isPrivateOrProtected(declaration: ts.Declaration): boolean {
   );
 }
 
-/** A declaration-file statement as a translator sees it: a class keeps its constructor and public members. */
 function forTranslator(statement: ts.Statement): ts.Statement {
   if (!ts.isClassDeclaration(statement)) return statement;
   return ts.factory.updateClassDeclaration(
@@ -781,7 +542,6 @@ function forTranslator(statement: ts.Statement): ts.Statement {
   );
 }
 
-/** `A`, `A.B` or `a.B` as its parts. */
 function nameParts(node: ts.Node): string[] | undefined {
   if (ts.isIdentifier(node)) return [node.text];
   const [left, right] = ts.isQualifiedName(node)
@@ -793,13 +553,11 @@ function nameParts(node: ts.Node): string[] | undefined {
   return leftParts && right && ts.isIdentifier(right) ? [...leftParts, right.text] : undefined;
 }
 
-/** A name a declaration file mentions in a type, `typeof` or `extends` position, and the module an `import("…")` type names it from. */
 interface NameReference {
   parts: string[];
   from?: string;
 }
 
-/** The name a declaration-file node refers to, when it is a type, `typeof`, `extends` or `import("…")` reference. */
 function referenceTarget(node: ts.Node): ts.Node | undefined {
   if (ts.isTypeReferenceNode(node)) return node.typeName;
   if (ts.isExpressionWithTypeArguments(node)) return node.expression;
@@ -830,17 +588,12 @@ function exportNamed(rules: RulesProgram, module: ts.Symbol | undefined, name: s
   return module && rules.checker.getExportsOfModule(module).find((s) => s.name === name);
 }
 
-/** The module symbol `specifier` resolves to from `importer`, as the game's compiler resolves it. */
 function moduleSymbolOf(rules: RulesProgram, importer: ts.SourceFile, specifier: string): ts.Symbol | undefined {
   const resolved = ts.resolveModuleName(specifier, importer.fileName, rules.options, ts.sys).resolvedModule;
   const target = resolved && rules.program.getSourceFile(resolved.resolvedFileName);
   return target && rules.checker.getSymbolAtLocation(target);
 }
 
-/**
- * The symbol a name in `file`'s declaration output means, resolved by the checker in `file`'s own
- * scope, which is the scope the compiler wrote those names for. Global names resolve to nothing.
- */
 function resolveNameReference(rules: RulesProgram, file: ts.SourceFile, reference: NameReference): ts.Symbol | undefined {
   const [first, ...rest] = reference.parts;
   let symbol =
@@ -849,14 +602,12 @@ function resolveNameReference(rules: RulesProgram, file: ts.SourceFile, referenc
       : exportNamed(rules, moduleSymbolOf(rules, file, reference.from), first);
   for (const part of rest) {
     symbol = symbol && aliasTarget(rules, symbol);
-    // `Enum.Member` and the like mean the enclosing declaration; only a namespace is looked into.
     if (!symbol || !(symbol.flags & ts.SymbolFlags.Module)) break;
     symbol = exportNamed(rules, symbol, part);
   }
   return symbol && aliasTarget(rules, symbol);
 }
 
-/** A compiler message with each quoted absolute path (POSIX or drive-letter) made machine-independent: project-relative, from `node_modules/`, or neither. */
 export function portableMessage(projectRoots: readonly string[], message: string): string {
   return message.replace(/(["'])((?:[A-Za-z]:)?\/[^"']*)\1/g, (_quoted, quote: string, path: string) => {
     const root = projectRoots.find((r) => path.startsWith(`${r}/`));
@@ -870,11 +621,6 @@ export function portableMessage(projectRoots: readonly string[], message: string
   });
 }
 
-/**
- * Has the compiler write `file`'s declaration file, in memory (a hand-written `.d.ts` is its own). When it cannot (a declaration whose
- * type the module cannot name), it writes none for the whole module, so every name there is
- * unavailable, with the compiler's own reasons.
- */
 function moduleDeclarations(rules: RulesProgram, file: ts.SourceFile): ModuleDeclarations {
   const cached = rules.declarations.get(file.fileName);
   if (cached) return cached;
@@ -900,7 +646,6 @@ function moduleDeclarations(rules: RulesProgram, file: ts.SourceFile): ModuleDec
   return result;
 }
 
-/** A declaration diagnostic, led by the names of the statement it is about. */
 function diagnosticReason(rules: RulesProgram, file: ts.SourceFile, diagnostic: ts.Diagnostic): string {
   const start = diagnostic.start;
   const statement = start === undefined ? undefined : file.statements.find((s) => s.pos <= start && start < s.end);
@@ -908,7 +653,6 @@ function diagnosticReason(rules: RulesProgram, file: ts.SourceFile, diagnostic: 
   return `${names ? `${names}: ` : ''}${portableMessage(rules.projectRoots, ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '))}`;
 }
 
-/** `file`'s declaration text, printed statement by statement under the names each declares. */
 function printedByName(rules: RulesProgram, file: ts.SourceFile, text: string): Map<string, PrintedDeclaration[]> {
   const dts = ts.createSourceFile('declarations.d.ts', text, ts.ScriptTarget.Latest, true);
   const byName = new Map<string, PrintedDeclaration[]>();
@@ -930,7 +674,6 @@ function printedByName(rules: RulesProgram, file: ts.SourceFile, text: string): 
   return byName;
 }
 
-/** `symbol`'s declaration, and the symbols its text mentions. */
 function declarationOf(rules: RulesProgram, symbol: ts.Symbol): { declaration: ApiDeclaration; references: ts.Symbol[] } {
   const file = (symbol.valueDeclaration ?? symbol.declarations![0]).getSourceFile();
   const module = moduleDeclarations(rules, file);
@@ -946,7 +689,6 @@ function declarationOf(rules: RulesProgram, symbol: ts.Symbol): { declaration: A
   };
 }
 
-/** The entry for a type declared under `src/`, or none for a value, or a package's or the standard library's type. */
 function typeEntry(rules: RulesProgram, symbol: ts.Symbol): Omit<GameApiType, 'declaration'> | undefined {
   const declaration = symbol.declarations?.[0];
   if (!declaration?.getSourceFile().fileName.startsWith(rules.srcDir)) return undefined;
@@ -974,11 +716,6 @@ const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
 const byModuleThenName = (a: { module: string; name: string }, b: { module: string; name: string }): number =>
   byCodeUnits(a.module, b.module) || byCodeUnits(a.name, b.name);
 
-/**
- * The types the printed declarations mention, then the types those mention, until none is new:
- * each printed once, level by level, each level sorted. Every one is a type declared under `src/`,
- * so the walk ends within the game's own declarations.
- */
 function collectReferencedTypes(rules: RulesProgram, listedReferences: ts.Symbol[], listed: ListedName[]): GameApiType[] {
   const printed = new Set(listed.map((s) => `${s.module}\0${s.name}`));
   const referenced: GameApiType[] = [];
@@ -1003,44 +740,6 @@ function collectReferencedTypes(rules: RulesProgram, listedReferences: ts.Symbol
   return referenced;
 }
 
-/**
- * Produces a generated game project's exported rules API surface MECHANICALLY — a listing, not
- * an inference — by compiling `src/rules/index.ts` with the TypeScript compiler, under the game's
- * own `tsconfig.json`, and following each name it exports to the module that DECLARES it, under
- * the name it is declared with there, because that is the pair a translated example imports
- * (#359, #368, #372). Every export form TypeScript has is followed: declarations, `export *`,
- * `export { a as b } from`, and local lists such as `import { a } from './a.js'; export { a as b };`.
- * Comments and string literals are never read as code. A name bound by a default or namespace
- * import, or by `export * as ns`, is listed as `const` at the module that exports it, which is
- * where it can be imported by name.
- *
- * Each listed name carries its declaration as the compiler writes it in the module's `.d.ts`
- * (#1087): signatures and types, no bodies, no comments, and only a class's public members and
- * constructor. `referencedTypes` adds the declarations of the `src/` types those declarations
- * name, resolved by the checker in the declaring module's scope, then the types those name, until
- * none is new. Each is printed once, so the whole is at most the game's own declaration output. A
- * module the compiler cannot write declarations for, and a module or default binding, carry
- * `{ unavailable }` with the reason instead.
- *
- * Documented limits, so a caller never over-trusts this surface:
- *
- *   - Only runtime values are listed. Interfaces, type aliases and anything exported or imported
- *     with `type` are not, and neither is a name from a package or `index.ts`'s default export.
- *     A type appears only in `referencedTypes`, when a printed declaration names it.
- *   - It does NOT know whether a symbol is pure, side-effecting, or even callable with the shape
- *     a translator might assume. `kind` is `class` for a class, `function` for a function
- *     declaration, and `const` for every other value (a variable of any kind, an enum, a
- *     namespace), not a semantic guarantee.
- *
- * A project with no `tsconfig.json`, a relative re-export that resolves to no file, one that
- * resolves outside `src/`, and a re-export of a name its target does not export all throw, naming
- * the module and specifier, so a broken chain is never reported as a smaller surface.
- *
- * Inside the project it reads only `src/`, `node_modules/` and `tsconfig.json` — never `testDir`:
- * the compiler host refuses every other source file there. `buildExampleTranslationPayload`'s "never
- * contains the project's existing test files" guarantee (178-CONTEXT.md decision 6) holds because
- * this function is the ONLY source of project-derived text in that payload.
- */
 export async function collectGameApiSurface(projectDir: string): Promise<GameApiSurface> {
   const testDir = join(projectDir, 'tests');
   const indexPath = join(projectDir, 'src', 'rules', 'index.ts');
@@ -1082,37 +781,14 @@ export async function collectGameApiSurface(projectDir: string): Promise<GameApi
   return { projectDir, testDir, exportedSymbols, referencedTypes };
 }
 
-/**
- * The most declaration text one translation payload carries (about 15k tokens). Every example's
- * payload carries the game's whole printed API, so this bounds a very large game's payloads; the
- * listing itself is never cut. The largest game measured when this was set prints 42k.
- */
 export const TRANSLATION_DECLARATION_BUDGET = 60_000;
 
-/**
- * Builds the translation dispatch payload for ONE validated `WorkedExampleSpec`: names the
- * project's real exported API surface (`api.exportedSymbols`, produced mechanically by
- * `collectGameApiSurface` — never a second, independently-derived listing), states the
- * kind-appropriate translation target, and NEVER contains any text read from `api.testDir` — a
- * translator that can see an existing test writes agreement with it, not a test of the example
- * (178-CONTEXT.md decision 6). This holds structurally: every string in this payload is either a
- * literal here, a field of `spec` (validated by `createWorkedExampleSpec`, sourced from the
- * rulebook slice), or `api.exportedSymbols`/`api.referencedTypes` (sourced only from
- * `collectGameApiSurface`, which never reads under `testDir`) — there is no code path in this
- * function that could read `api.testDir`. Declarations are printed until
- * `TRANSLATION_DECLARATION_BUDGET` characters of them are spent; every later entry is still listed,
- * marked omitted.
- *
- * `unexecutable` is never decided HERE — a payload is built and dispatched even when the supplied
- * surface has no obviously matching symbol; deciding `unexecutable` (with a named reason) is the
- * model's verdict, not a payload-builder shortcut (178-CONTEXT.md decision 7).
- */
+// Never carries test text: a translator that sees an existing test writes agreement with it, not a test of the example.
 export function buildExampleTranslationPayload(
   spec: WorkedExampleSpec,
   api: GameApiSurface,
 ): string {
   let budget = TRANSLATION_DECLARATION_BUDGET;
-  /** Each unavailable reason printed so far, with the entry it was printed under. */
   const reasonsPrinted = new Map<string, string>();
   const entryLines = (entry: GameApiSymbol | GameApiType): string[] => {
     const header = `- ${entry.name} (${entry.kind}, ${entry.module}${'exported' in entry && !entry.exported ? ', not exported' : ''})`;

@@ -7,159 +7,16 @@ import { readRecordedSourcePaths, readSliceSources, sliceDocuments } from './rul
 import { quoteLinesOnly } from './verify-derive-check.js';
 import { ANNOTATION_CITATION_RE, ANNOTATION_VOCABULARY_RE } from './derived-line-pattern.js';
 
-/**
- * `verify-enumerate.ts` — CHECK-04's REPLACEMENT mechanical core (177-EXPERIMENTS/README.md
- * "Direction"). Per-line blind re-derivation asked an unanswerable question: you cannot say
- * "re-derive THIS fact" without naming the fact, which is the one thing that must stay hidden.
- * The measured replacement has no targeting problem because nobody aims at a target: two models
- * independently enumerate every fact a passage supports, a reconciler matches the two lists, and
- * facts found by both are well-supported.
- *
- * THIS MODULE IS PURE COMPUTATION, NO DISPATCH, NO CLI. It builds the enumerator payload and
- * validates a reconciler's output; it never calls a model and is never registered on the CLI
- * (that is later work, tracked outside this plan). Every exported function here is either a pure
- * function or an `async` read of already-on-disk provenance state — there is no network call, no
- * timer, and no `process.env` read anywhere in this file.
- *
- * THREE MEASURED FAILURE MODES DROVE THIS MODULE'S SHAPE, each closed by a specific mechanism:
- *
- *   1. THE RECONCILER FABRICATES (measured twice — credited "5 cards each" to both enumerators
- *      when one never stated it; invented arithmetic operand grounding on an unrelated pairing).
- *      Closed by `validateGrounding`: a genuine "found by both" claim must carry a verbatim quote
- *      the reconciler attributes to EACH enumerator's list, and this module mechanically checks
- *      each quote is actually traceable to that list — a string check, never a judgment call
- *      delegated back to a model.
- *
- *   2. ARITHMETIC MUST HAPPEN IN CODE, NEVER IN A MODEL. `composeArithmeticClaim` is the ONLY
- *      place a numeric composition happens in this module, and it never GENERATES a composition —
- *      it only CHECKS one that the `Derived` line under test already states, conservatively
- *      (177-EXPERIMENTS/README.md's measured failure: a model freely composed "7 players x 10
- *      cards = 70 cards distributed", a quantity the rules never treat as meaningful). It also
- *      refuses outright when any operand is stated as approximate — the measured "about 7
- *      minutes" x 7 = "49 minutes" false-precision fabrication.
- *
- *   3. AN INFERENCE CANNOT BE JUDGED AGAINST UNVERIFIED QUOTES (the CORRECTION in
- *      177-EXPERIMENTS/README.md: `seven:11`'s `Derived` line was CORRECT, but the quote line
- *      above it was truncated, and the design confidently reported the correct inference as
- *      contradicted). Closed by `QuoteVerifiedProvenance`, a class with a PRIVATE constructor —
- *      the only way to obtain an instance is `QuoteVerifiedProvenance.obtain(projectDir)`, which
- *      composes `chunk-provenance.ts`'s EXISTING `computeVerificationScope` (the rulebook
- *      source-hash comparison — not a second provenance notion). `classifyDerivedLines` requires
- *      this value (or its explicit absence, `null`) as a parameter for every "suspect"
- *      (uncorroborated/contradicted) finding; a caller that never verified the source cannot
- *      construct a suspect finding at all — it is downgraded to `quote-unverified` mechanically,
- *      not by a convention a caller could forget to follow.
- *
- *      177-19 CLOSED A NARROWER VERSION OF THE SAME GAP: quotes come from per-SOURCE documents,
- *      not per-project, and `QuoteVerifiedProvenance` used to vouch for a project's ENTIRE
- *      rulebook once any one source was archived. A doom-machine measurement (177-18) found this
- *      is exactly wrong for a multi-source project: `rules.pdf` archived, `cards.pdf` not, and
- *      `CARDS.md`'s `cards.pdf`-sourced findings were silently treated as quote-verified anyway.
- *      `QuoteVerifiedProvenance.covers(slicePath)` closes this. Since #311 it reads which document
- *      a slice came from off the slice's own `Source:` line rather than guessing from its file
- *      name, and a slice that names none is not covered while an unarchived document is present.
- *
- * HONESTY NOTE ON WHAT IS STRUCTURAL VERSUS PROBABILISTIC (per this plan's honesty-discipline
- * requirement): the annotation-line backstop in `buildEnumeratorPayload`, the fact-grounding
- * check in `validateGrounding`, and the private-constructor provenance guard's null-gating are all
- * STRUCTURAL — they cannot be satisfied by accident or bypassed by a forgetful caller, and so is
- * `QuoteVerifiedProvenance.covers()`, which reads each slice's recorded document (#311). The
- * text-similarity matcher underlying grounding (`isTolerantMatch`) is DELIBERATELY
- * PROBABILISTIC — it tolerates whitespace/punctuation/case/minor-wording restatement so a genuine
- * paraphrase is not rejected as
- * fabrication, and the threshold that draws that line is a documented judgment call (see
- * `MIN_MATCH_LENGTH` below), not a measured constant. Treat it as a heuristic, not a guarantee.
- *
- * TWO STRUCTURAL GAPS CLOSED IN 177-17 (both left open, and named, by 177-15/177-16's live
- * measurement — see `177-EXPERIMENTS/README.md`'s "Its real weakness" section and the task brief
- * that drove this plan):
- *
- *   4. MULTI-STEP ARITHMETIC (`composeArithmeticClaim` performs exactly one operation per call, so
- *      a genuine COMPOUND relationship — `seven` L36's "draw2/discard1 nets +1/round; 10-3=7 span;
- *      7 span / 1 net = 7 rounds" — never reached composition at all). `composeArithmeticChain`
- *      extends the same conservative posture (CHECK a stated relationship, never GENERATE one) to a
- *      bounded sequence of steps, where a later step may consume an earlier step's own computed
- *      result as one of its operands. Every leaf operand still traces to a `GroundedBothFact`; every
- *      intermediate result must itself be a value the `Derived` line literally states (an
- *      intermediate is not a free variable); the chain depth is bounded at
- *      `MAX_ARITHMETIC_CHAIN_DEPTH`, stated and justified where that constant is declared.
- *
- *   5. ABSENCE CLAIMS ("No edition or printing number is stated...", "This section marks no rules
- *      as variants...") assert that something is NOT present. Two enumerators listing facts a
- *      passage SUPPORTS structurally cannot produce "X is absent" — dual enumeration has no
- *      mechanism to corroborate a negative, ever, by construction. Bucketing these as
- *      `uncorroborated` (the old behavior) is misleading: it looks identical to "the enumerators
- *      tried and failed to agree," when in fact this design cannot ask the question at all. The
- *      classifier now recognizes an explicit `'absence'` proposal (the RECONCILER's judgment call —
- *      never a keyword list baked into this module, per 177-01's deliberate precedent of shipping
- *      no absence-detection keyword list) and, ONLY when the reconciler names literal, searchable
- *      target term(s), mechanically scans the passage's own quote lines (never the `Derived` line's
- *      own text, which would trivially self-contradict) for those terms — a string check, same
- *      posture as `validateGrounding`. When no safe target was named, the claim is honestly
- *      reported as `absence-unverifiable`, its own explicit bucket, never silently downgraded to
- *      `uncorroborated`.
- */
-
-// -------------------------------------------------------------------------------------------
-// buildEnumeratorPayload — quote-lines-only, backstopped (177-EXPERIMENTS/README.md Finding 3)
-// -------------------------------------------------------------------------------------------
-
-/** Handshake token proving a dispatch prompt was copied, not composed from memory. */
 export const ENUMERATE_TOKEN = 'BS-ENUMERATE-V1';
 
-/**
- * TWO DELIBERATELY DIFFERENT BACKSTOPS, drawn from ONE shared family list
- * (`derived-line-pattern.ts`'s `ANNOTATION_FAMILIES`), not one check run twice.
- *
- * `ANNOTATION_CITATION_RE` (imported) is keyed to the `(p.N)` citation form — the same form
- * `quoteLinesOnly`'s filter recognizes — and catches a decoration variant it might still miss
- * (`> Derived (p.1):`, fixed by 177-08).
- *
- * `ANNOTATION_VOCABULARY_RE` (imported) is keyed to the annotation VOCABULARY at line start —
- * the words themselves, with any leading decoration, requiring no citation at all. It exists
- * because a citation-keyed check, however carefully written, is blind BY CONSTRUCTION to a
- * marker-form variant that carries no `(p.N)`. That blindness was not hypothetical: the
- * doom-machine measurement (plan 177-18) found `rulebook/CARDS.md` writing bare `Derived:` lines
- * under its own locally-declared convention. They passed `quoteLinesOnly` untouched AND passed a
- * citation-keyed backstop silently, landing the transcriber's own inference in the blind
- * enumerator payload — precisely the "confirmation, not independence" failure the retired
- * per-line design died of, reintroduced through a marker shape nobody had enumerated.
- *
- * A "backstop" built from the same vocabulary as the filter it guards is the same check run
- * twice; it can only ever catch what the filter's author already anticipated. Two STRUCTURALLY
- * different checks — one citation-keyed, one vocabulary-keyed — catch two different failure
- * classes. Collapsing this back down to a single check, even a broad one, is explicitly
- * forbidden: it silently narrows coverage back to whichever failure class the single check
- * happens to key on.
- */
+// Two structurally different backstops on purpose: a citation-keyed check alone let bare `Derived:` lines into a dispatch; do not merge them.
 
-/**
- * Builds the dual-enumerator dispatch payload for ONE slice: quote lines only, via
- * `quoteLinesOnly` (`verify-derive-check.ts`) — the SAME decoration-tolerant, backstop-proofed
- * filter this module's own line-scanning uses, reused rather than re-derived so the two functions
- * can never diverge on what counts as a quote line. Unlike the retired blind-derivation design,
- * this payload names NO target and hides NOTHING beyond the three annotation families — the whole
- * point of dual enumeration is that nobody aims at a withheld fact, so there is nothing else to
- * strip.
- *
- * Throws (a construction-site backstop, the same shape the retired design's payload builder used)
- * if the assembled payload still matches an annotation family after `quoteLinesOnly` — a
- * decoration form neither filter anticipated must fail loudly, never leak silently into a
- * dispatch prompt.
- */
 export function buildEnumeratorPayload(slice: { path: string; text: string }): string {
   const quotes = quoteLinesOnly(slice.text);
-  // Drop any surviving annotation line by VOCABULARY before assembly, so a marker form the
-  // citation-keyed filter never anticipated (bare `Derived:`, per doom-machine's CARDS.md) is
-  // removed rather than merely detected. Detection alone would make such a slice unprocessable.
   const cleaned = quotes.filter((line) => !ANNOTATION_VOCABULARY_RE.test(line));
   const lines = [ENUMERATE_TOKEN, `Slice: ${slice.path}`, '', ...cleaned];
   const payload = lines.join('\n');
 
-  // Two independent backstops. ANNOTATION_CITATION_RE shares the filter's citation vocabulary and
-  // catches decoration variants; ANNOTATION_VOCABULARY_RE deliberately does not, and catches
-  // marker-form variants. A single check keyed to the filter's own vocabulary is not a backstop —
-  // that assumption is what let bare `Derived:` lines reach a live dispatch (plan 177-18).
   if (ANNOTATION_CITATION_RE.test(payload) || ANNOTATION_VOCABULARY_RE.test(payload)) {
     throw new Error(
       `buildEnumeratorPayload assembled a payload for ${slice.path} that still names an ` +
@@ -175,31 +32,17 @@ export function buildEnumeratorPayload(slice: { path: string; text: string }): s
   return payload;
 }
 
-// -------------------------------------------------------------------------------------------
-// EnumeratedFact — the structured fact record
-// -------------------------------------------------------------------------------------------
-
-/**
- * A structured numeric value. `approximate` is load-bearing (177-EXPERIMENTS/README.md's
- * measured "about 7 minutes" x 7 = "49 minutes" false-precision fabrication): code must refuse to
- * compose an approximate value into a precise conclusion, and `composeArithmeticClaim` is the one
- * place that refusal is enforced.
- */
 export interface NumericValue {
   magnitude: number;
   unit: string;
-  /** True when the source text stated this value with a hedge word ("about", "roughly", "~"). */
   approximate: boolean;
 }
 
 export interface EnumeratedFact {
-  /** Stable, deterministic — derived from `statement` + `sourceSentence`, never random. */
   id: string;
   statement: string;
-  /** The source sentence this fact was drawn from, verbatim (or as close as the enumerator gets). */
   sourceSentence: string;
   numericValue?: NumericValue;
-  /** Which slice this fact was enumerated from, for traceability. Optional — not every caller needs it. */
   slicePath?: string;
 }
 
@@ -219,18 +62,6 @@ function validateNumericValue(value: NumericValue, context: string): void {
   }
 }
 
-/**
- * Validates and constructs an `EnumeratedFact`. This is the ONE construction site for a fact
- * record — every fact this module accepts elsewhere (`validateGrounding`, `composeArithmeticClaim`,
- * `classifyDerivedLines`) is expected to have passed through this constructor first, so a
- * malformed numeric value can never reach an arithmetic composition unvalidated.
- *
- * The id is DETERMINISTIC (sha256 of `${statement}\n${sourceSentence}`, truncated), never random —
- * two independently-constructed facts describing the same statement/sentence pair collide on id
- * by design, which is a useful (not accidental) property for de-duplication callers may want, but
- * is NOT what `validateGrounding` relies on for matching (that uses tolerant text matching,
- * because two independent enumerators will not phrase identical facts byte-for-byte).
- */
 export function createEnumeratedFact(input: {
   statement: string;
   sourceSentence: string;
@@ -258,17 +89,7 @@ export function createEnumeratedFact(input: {
   };
 }
 
-// -------------------------------------------------------------------------------------------
-// Tolerant-but-not-loose text matching — the shared primitive behind grounding
-// -------------------------------------------------------------------------------------------
-
-/**
- * Lowercases, collapses whitespace, and strips punctuation that carries no semantic content
- * (commas, periods, quotes, brackets). Digits and words are preserved verbatim — a numeric
- * fabrication ("5 cards" vs "7 cards") must NEVER normalize away into the same string, because
- * that is exactly the class of fabrication this module exists to catch (177-EXPERIMENTS/README.md's
- * measured "5 cards each" credited to both enumerators when one never stated it).
- */
+// Digits are kept, so a numeric fabrication like 5 cards versus 7 cards never normalizes to the same string.
 function normalizeForMatch(text: string): string {
   return text
     .toLowerCase()
@@ -277,27 +98,10 @@ function normalizeForMatch(text: string): string {
     .trim();
 }
 
-/**
- * Below this normalized length, a containment match is refused outright. A short substring like
- * "guard" would spuriously "match" any fact that merely mentions guards at all — loose enough to
- * rubber-stamp a fabrication, which is the one failure mode this module cannot tolerate. This is a
- * documented judgment call, not a measured constant: raising it makes benign short-restatement
- * matches fail (too strict, the design becomes unusable per this plan's own instructions);
- * lowering it reopens the fabrication hole. 12 characters was chosen because it exceeds any single
- * common short-noun match ("guard card" is 10) while still permitting a short but specific
- * restatement ("seven bonus cards" is 18) to match.
- */
+// A judgment call: above a short noun match like 'guard card' (10) yet below a specific restatement like 'seven bonus cards' (18).
 const MIN_MATCH_LENGTH = 12;
 
-/**
- * True when `quote` and `candidate` are the same fact, tolerating benign restatement (whitespace,
- * punctuation, case, minor wording) but refusing anything shorter than `MIN_MATCH_LENGTH`
- * normalized characters and anything that is not an exact match or a containment match. This is
- * deliberately NOT a fuzzy/edit-distance matcher — edit distance would tolerate a single-digit
- * numeric substitution ("5 cards" vs "7 cards" is edit-distance 1), which is precisely the
- * fabrication class this module must catch. Containment-of-normalized-strings is stricter: every
- * word of the shorter string must appear, in order, inside the longer one.
- */
+// Deliberately not edit distance, which would accept 5 cards for 7 cards; containment is stricter.
 function isTolerantMatch(quote: string, candidate: string): boolean {
   const nq = normalizeForMatch(quote);
   const nc = normalizeForMatch(candidate);
@@ -307,26 +111,10 @@ function isTolerantMatch(quote: string, candidate: string): boolean {
   return nq.includes(nc) || nc.includes(nq);
 }
 
-/**
- * Normalized, de-duplicated word-token set — the shared primitive behind `findMatch`'s tie-break
- * (CR-03). Splitting on whitespace after `normalizeForMatch` preserves digits as their own tokens,
- * so "3 cards" and "10 cards" score differently even though both contain "cards" — the same
- * digit-sensitivity `normalizeForMatch` itself is built to preserve.
- */
 function normalizedTokenSet(text: string): Set<string> {
   return new Set(normalizeForMatch(text).split(' ').filter((t) => t.length > 0));
 }
 
-/**
- * Counts tokens shared between `a` and `b`'s normalized word sets — a coarse but effective
- * specificity score for disambiguating which of several equally-ranked facts a claim's own
- * `statement` field is actually describing. Independently-authored prose (a reconciler's
- * synthesized claim statement vs. an enumerator's own fact statement) routinely does not share a
- * contiguous substring at all — `isTolerantMatch`'s containment check is too strict for this —
- * but genuinely-the-same fact still shares most of its content words (including any digits, which
- * is exactly the specificity that matters here: "starts... with 3 cards" scores higher against a
- * "...holding 3 cards" fact than a "...holding 10 cards" one).
- */
 function tokenOverlapScore(a: string, b: string): number {
   const ta = normalizedTokenSet(a);
   const tb = normalizedTokenSet(b);
@@ -335,26 +123,12 @@ function tokenOverlapScore(a: string, b: string): number {
   return score;
 }
 
-// -------------------------------------------------------------------------------------------
-// validateGrounding — the mechanical core (177-EXPERIMENTS/README.md Finding 3's fix)
-// -------------------------------------------------------------------------------------------
-
-/**
- * A reconciler's claim that ONE fact was found by both enumerators. `quotedFromA`/`quotedFromB`
- * are the reconciler's own attribution of what each enumerator's list actually said — REQUIRED,
- * not optional, because requiring the reconciler to commit to a specific quote from each side is
- * what makes fabrication mechanically checkable at all. A reconciler that free-associates a
- * "corroborated" statement with no quote to check against cannot be validated; this module
- * therefore has no code path that accepts an unquoted "both" claim.
- */
 export interface ReconcilerBothClaim {
-  /** The reconciler's own synthesized description of the corroborated fact. */
   statement: string;
   quotedFromA: string;
   quotedFromB: string;
 }
 
-/** A "both" claim that passed grounding: both quotes are genuinely traceable to their source list. */
 export interface GroundedBothFact {
   id: string;
   statement: string;
@@ -374,11 +148,6 @@ export interface GroundingResult {
   rejected: GroundingRejection[];
 }
 
-/**
- * Match strength, lowest = strongest. A quote may legitimately match several facts — most commonly
- * because SEVERAL facts share one `sourceSentence`, which is normal: a single rulebook sentence
- * routinely supports multiple facts.
- */
 function matchRank(quote: string, fact: EnumeratedFact): number {
   const nq = normalizeForMatch(quote);
   if (nq.length > 0 && nq === normalizeForMatch(fact.statement)) return 0;
@@ -388,38 +157,12 @@ function matchRank(quote: string, fact: EnumeratedFact): number {
   return Number.POSITIVE_INFINITY;
 }
 
-/** Discriminated outcome of {@link findMatch} — see that function's own comment. */
 type FindMatchOutcome =
   | { kind: 'match'; fact: EnumeratedFact }
   | { kind: 'none' }
   | { kind: 'ambiguous'; candidates: EnumeratedFact[] };
 
-/**
- * Resolves a reconciler's quote to the fact it grounds in, DETERMINISTICALLY.
- *
- * This previously used `list.find(...)` — first match wins, so the answer depended on the order the
- * enumerator happened to emit its facts. The 177-20 consolidated run caught the consequence: `seven`
- * L21 classified differently between two runs on unchanged input, because several of that slice's
- * facts share one `sourceSentence` and a different one won each time. Non-determinism is exactly
- * what invalidated the RETIRED design's numbers — a metric that moves on its own cannot be tuned
- * against, and it took thirteen plans there to notice. It is not acceptable here.
- *
- * Selection is total and order-independent: strongest match rank wins. Determinism alone is not
- * enough, though — CR-03 (177.1 code review) found that when SEVERAL facts genuinely tie at the
- * winning rank (the normal, expected case documented above `matchRank`: several facts sharing one
- * `sourceSentence`, and the quote is that whole sentence), a deterministic tie-break on content-id
- * still SILENTLY GROUNDS every such claim to the same one fact — wrong for any claim that actually
- * intended a different tied candidate. `id`-order determinism made that failure reproducible, not
- * correct.
- *
- * Ties are now disambiguated by `claimStatement` — the reconciler's OWN synthesized description for
- * THIS specific claim (`ReconcilerBothClaim.statement`), which `validateGrounding` previously ignored
- * for match resolution entirely. Exactly one tied candidate whose own `statement` tolerantly matches
- * `claimStatement` breaks the tie in that candidate's favor. When zero or more than one tied
- * candidate matches (the claim's own statement doesn't disambiguate, or disambiguates to more than
- * one), this function refuses to guess — `{ kind: 'ambiguous' }` — rather than silently picking one;
- * `validateGrounding` reports this as a rejection, never as a grounded fact.
- */
+// Ties are broken by the claim's own statement and otherwise refused; first match or id order grounds claims to the wrong fact.
 function findMatch(quote: string, list: EnumeratedFact[], claimStatement: string): FindMatchOutcome {
   let candidates: EnumeratedFact[] = [];
   let bestRank = Number.POSITIVE_INFINITY;
@@ -436,9 +179,6 @@ function findMatch(quote: string, list: EnumeratedFact[], claimStatement: string
   if (candidates.length === 0) return { kind: 'none' };
   if (candidates.length === 1) return { kind: 'match', fact: candidates[0] };
 
-  // Disambiguate by SPECIFICITY against the claim's own statement, not mere containment — an
-  // independently-authored reconciler statement and an enumerator's fact statement routinely
-  // describe the same fact in different words with no exact substring relationship at all.
   let bestScore = -1;
   let bestCandidates: EnumeratedFact[] = [];
   for (const candidate of candidates) {
@@ -454,19 +194,6 @@ function findMatch(quote: string, list: EnumeratedFact[], claimStatement: string
   return { kind: 'ambiguous', candidates };
 }
 
-/**
- * The mechanical core of this module. Given enumerator A's list, enumerator B's list, and a
- * reconciler's claimed "both" bucket, verifies MECHANICALLY that every claim is genuinely
- * traceable to text present in BOTH lists — a string check, never a judgment call. A claim whose
- * `quotedFromA` matches nothing in `listA`, or whose `quotedFromB` matches nothing in `listB`, is
- * REJECTED AND REPORTED (never silently dropped) — a fabricating reconciler is a signal worth
- * surfacing, per this plan's requirements.
- *
- * Rejection is reported per-claim with a specific, actionable reason naming which side's quote
- * failed to ground — this is the direct fix for the measured "5 cards each" fabrication: had the
- * reconciler been forced to name a `quotedFromB` for that claim, and had that quote been checked
- * against B's actual list, it would have been rejected here instead of silently accepted.
- */
 export function validateGrounding(
   listA: EnumeratedFact[],
   listB: EnumeratedFact[],
@@ -487,11 +214,6 @@ export function validateGrounding(
       continue;
     }
     if (outcomeA.kind === 'ambiguous') {
-      // CR-03: several distinct A facts (commonly, several sharing one sourceSentence — the
-      // normal case documented above matchRank) tie at the winning rank, and this claim's own
-      // `statement` field doesn't disambiguate among them. Silently picking one would risk
-      // grounding this claim to a DIFFERENT fact than the one it actually intended (the exact
-      // "wrong operand substituted" failure mode CHECK-04 exists to catch) — refuse instead.
       rejected.push({
         claim,
         reason:
@@ -540,38 +262,16 @@ export function validateGrounding(
   return { grounded, rejected };
 }
 
-// -------------------------------------------------------------------------------------------
-// composeArithmeticClaim — arithmetic composed in code only (177-EXPERIMENTS/README.md Finding 3)
-// -------------------------------------------------------------------------------------------
-
 export type ArithmeticOp = 'add' | 'subtract' | 'multiply' | 'divide';
 
-/**
- * A composed numeric fact — deliberately a DISTINCT shape from `GroundedBothFact`, never merged
- * into the same bucket, per this plan's requirement that composed vs directly-corroborated facts
- * must never share a bucket. `operandIds` names exactly which `GroundedBothFact`s were composed,
- * so a consumer can always trace a composed result back to its corroborated inputs.
- */
 export interface ComposedFact {
   id: string;
   statement: string;
   value: NumericValue;
   operation: ArithmeticOp;
   operandIds: string[];
-  /** The `Derived` line's verbatim text this composition was checked against — never generated from. */
   claimText: string;
-  /**
-   * Present when the two enumerators labelled an operand's unit differently but compatibly (e.g.
-   * `"4 copies of each card"` / `"4 copies"`). The composition was accepted on magnitude agreement
-   * plus token compatibility; this records the wording gap so a reader can weigh it rather than
-   * having it silently absorbed. Absent when every operand's units matched after normalization.
-   */
   unitVariance?: string[];
-  /**
-   * Present ONLY for a multi-step composition (`composeArithmeticChain`) — one entry per chain
-   * step, in order, recording that step's own magnitudes/operation/result for traceability. Absent
-   * for a single-step `composeArithmeticClaim` result.
-   */
   chainSteps?: string[];
 }
 
@@ -590,40 +290,9 @@ function reduceOperation(op: ArithmeticOp, magnitudes: number[]): number {
   }
 }
 
-/** Tolerance for the claimed-vs-computed comparison — accommodates float division only. */
 const ARITHMETIC_EPSILON = 1e-9;
 
-/**
- * Composes numeric facts that are ALL corroborated (in `both` and grounded — enforced by the
- * `GroundedBothFact` type, which only `validateGrounding` can produce) into a derived quantity,
- * and verifies the result against a CLAIMED result. This function CHECKS a proposed composition;
- * it never GENERATES one — `operation` and `claimedResult` are always supplied by the caller,
- * sourced from the `Derived` line under test, never invented here. That is the conservative
- * answer to 177-EXPERIMENTS/README.md's measured failure (a model freely composing "7 players x
- * 10 cards = 70 cards distributed", a quantity the rules never treat as meaningful): verifying a
- * STATED claim is well-posed; generating meaningful ones is not, so this module does not attempt
- * the latter.
- *
- * Refuses (returns `{ ok: false, reason }`, never throws — a failed composition is an expected
- * outcome, not a bug) when:
- *   - fewer than two operands are supplied;
- *   - any operand's matched facts (A and B) disagree on numeric value — an inconsistent operand
- *     cannot be trusted as an input;
- *   - any operand carries no numeric value on either matched fact;
- *   - any operand is stated as approximate — refuses composing an approximate value into a
- *     precise conclusion (the measured "about 7 minutes" x 7 = "49 minutes" fabrication);
- *   - the Derived line under test does not literally mention an operand's magnitude — the
- *     mechanical stand-in for "the source material states this relationship" (conservative: a
- *     real relationship not literally restated as digits in the Derived line is reported
- *     unverifiable rather than composed);
- *   - the computed result does not match the claimed result (within float tolerance).
- */
-/**
- * The single construction site for "what numeric value does this operand contribute, and is it
- * even eligible to compose at all." Shared, unmodified, between `composeArithmeticClaim` (one
- * step) and `composeArithmeticChain` (a bounded sequence of steps) — the two functions must never
- * diverge on what counts as a trustworthy operand, so the check lives here exactly once.
- */
+// Checks a composition the Derived line states and never generates one; refuses approximate operands.
 type ExtractedOperand =
   | { ok: true; value: NumericValue; unitVariance?: string }
   | { ok: false; reason: string };
@@ -633,8 +302,6 @@ function extractOperandValue(op: GroundedBothFact): ExtractedOperand {
   const valueB = op.matchedFactB.numericValue;
   let unitVariance: string | undefined;
   if (valueA && valueB) {
-    // Magnitude and approximate must agree EXACTLY — both are semantically load-bearing, and a
-    // disagreement on either means the two enumerators are not describing the same quantity.
     const disagree =
       valueA.magnitude !== valueB.magnitude || valueA.approximate !== valueB.approximate;
     if (disagree) {
@@ -646,22 +313,7 @@ function extractOperandValue(op: GroundedBothFact): ExtractedOperand {
           `refusing to compose from an inconsistent operand.`,
       };
     }
-    // Unit wording is NOT compared by string equality. The two enumerators are dispatched
-    // independently and never coordinate on vocabulary, so they routinely label the same
-    // magnitude differently — real observed pairs from the 177-15 measurement:
-    // "highest card number"/"card numbers" and "4 copies of each card"/"4 copies". An exact
-    // string check refused every real composition on this corpus (0/2 verified) while every
-    // magnitude matched exactly. That was brittleness, not a correctness signal.
-    //
-    // Units still cannot be ignored outright, or "7 players" would compose with "10 minutes".
-    // The rule is token compatibility: one label's tokens must be a subset of the other's, so
-    // a narrower phrasing may stand in for a broader one but genuinely different kinds refuse.
-    //
-    // HONESTY: this is a heuristic, not a guarantee. It admits "cards" against "bonus cards"
-    // when magnitudes coincide. Two things bound that risk — magnitude equality is already
-    // required, and this function only ever CHECKS a composition the Derived line itself
-    // states, never generates one. A surviving variance is reported on the result rather than
-    // silently accepted, so a reader can weigh it.
+    // Units match by token subset, not string equality: enumerators word units differently, but 7 players must not compose with 10 minutes.
     if (!unitsCompatible(valueA.unit, valueB.unit)) {
       return {
         ok: false,
@@ -693,7 +345,6 @@ function extractOperandValue(op: GroundedBothFact): ExtractedOperand {
   return { ok: true, value, ...(unitVariance !== undefined ? { unitVariance } : {}) };
 }
 
-/** Whether `text` states `n` as a number of its own, so `1` is not found in `(p.1)`, `10` or `1.5`, but is in `x1`. */
 function mentionsNumber(text: string, n: number): boolean {
   const digits = String(n).replace('.', '\\.');
   return new RegExp(`(?<![\\d.])${digits}(?!\\.?\\d)`).test(text);
@@ -761,35 +412,11 @@ export function composeArithmeticClaim(input: {
   return { ok: true, composed };
 }
 
-// -------------------------------------------------------------------------------------------
-// composeArithmeticChain — bounded multi-step composition (177-17, closes the measured
-// "seven L36" gap: composeArithmeticClaim performs exactly one operation per call, so a genuine
-// COMPOUND relationship never reached composition at all)
-// -------------------------------------------------------------------------------------------
-
-/**
- * How deep a chain may go. `seven` L36 — the only real multi-step compound measured in this
- * corpus ("draw 2 / discard 1 nets +1 card per round; starting at 3 cards and ending at 10 cards
- * means 7 rounds") — needs exactly 3: (1) net = draw(2) − discard(1); (2) span = end(10) −
- * start(3); (3) rounds = span ÷ net. Bounded at exactly that depth, not padded with headroom —
- * this function CHECKS a stated relationship, never explores one, and a generous bound is an
- * invitation to search for compositions the `Derived` line never actually makes (the same
- * fabrication risk `composeArithmeticClaim`'s single-step design was built to refuse). Extending
- * this bound should require measuring another real multi-step failure, not raising it
- * speculatively "to be safe."
- */
+// Exactly the depth of the one measured multi-step case; raise it only after measuring another real one.
 export const MAX_ARITHMETIC_CHAIN_DEPTH = 3;
 
-/** One operand reference inside a chain step: either a leaf grounded fact, or an earlier step's own computed result. */
 export type ChainOperandRef = { kind: 'fact'; index: number } | { kind: 'stepResult'; index: number };
 
-/**
- * One step of a bounded arithmetic chain. `operandRefs` may mix leaf facts (`kind: 'fact'`,
- * indexing into the flat `operands` array passed to `composeArithmeticChain`) with references to
- * an EARLIER step's own result (`kind: 'stepResult'`, indexing into `steps` by position, strictly
- * less than the step's own index — a chain is a strict sequence, never a DAG, and never permits a
- * step to reference itself or a step that has not run yet).
- */
 export interface ArithmeticChainStep {
   operation: ArithmeticOp;
   operandRefs: ChainOperandRef[];
@@ -797,34 +424,7 @@ export interface ArithmeticChainStep {
 
 export type ComposeChainOutcome = { ok: true; composed: ComposedFact } | { ok: false; reason: string };
 
-/**
- * Composes a BOUNDED SEQUENCE of arithmetic steps, where a later step may consume an earlier
- * step's own computed result as one of its operands — the shape `composeArithmeticClaim` cannot
- * express (it performs exactly one operation). Every constraint that function enforces on a single
- * step is preserved here, per step:
- *
- *   - every LEAF operand must trace to a `GroundedBothFact` (via `extractOperandValue` — the exact
- *     same magnitude-agreement / unit-compatibility / approximate-refusal checks, never relaxed
- *     for the chain case);
- *   - an INTERMEDIATE result is NOT a free variable: it must itself be a value the `Derived` line
- *     under test literally states (the same "does the line mention this digit" check
- *     `composeArithmeticClaim` applies to every leaf operand), or the chain is refused. This is
- *     what keeps a chain from drifting into inventing an unstated intermediate quantity to bridge
- *     two otherwise-unrelated numbers.
- *   - the chain is bounded at `MAX_ARITHMETIC_CHAIN_DEPTH` steps — see that constant's comment;
- *   - the FINAL step's result must match `claimedResult` (within float tolerance), exactly like
- *     `composeArithmeticClaim`;
- *   - this function CHECKS a chain of operations the caller supplies (sourced from the `Derived`
- *     line under test); it never invents which operations to try or in what order — the same
- *     conservative posture as the single-step function, extended, not loosened, to more than one
- *     step.
- *
- * Refuses (returns `{ ok: false, reason }`, never throws) on any of the same per-operand failures
- * `composeArithmeticClaim` refuses on, plus: fewer than one step; more than `MAX_ARITHMETIC_CHAIN_DEPTH`
- * steps; a step with fewer than two operand references; a `stepResult` reference to a step that
- * has not yet run (self- or forward-reference); an intermediate result the `Derived` line never
- * mentions; a final result that does not match `claimedResult`.
- */
+// An intermediate result must be a value the Derived line states, so a chain cannot invent a quantity to bridge two numbers.
 export function composeArithmeticChain(input: {
   derivedLineText: string;
   steps: ArithmeticChainStep[];
@@ -944,11 +544,6 @@ export function composeArithmeticChain(input: {
   return { ok: true, composed };
 }
 
-/**
- * Lowercase alphanumeric tokens of a unit label, with a trailing `s` stripped so trivial plurals
- * collapse (`copies`/`copy` do not, and are not expected to — the subset rule below tolerates that
- * by matching on the tokens that DO agree).
- */
 function normalizeUnitTokens(unit: string): string[] {
   return unit
     .toLowerCase()
@@ -958,13 +553,6 @@ function normalizeUnitTokens(unit: string): string[] {
     .sort();
 }
 
-/**
- * True when two unit labels plausibly name the same kind of quantity: identical token sets, or one
- * a subset of the other (a narrower phrasing standing in for a broader one). Unrelated kinds —
- * `cards` vs `minutes` — share no tokens and are refused.
- *
- * Deliberately a heuristic; see the caller's comment for what it does and does not guarantee.
- */
 function unitsCompatible(unitA: string, unitB: string): boolean {
   const a = new Set(normalizeUnitTokens(unitA));
   const b = new Set(normalizeUnitTokens(unitB));
@@ -976,57 +564,9 @@ function unitsCompatible(unitA: string, unitB: string): boolean {
   return true;
 }
 
-// -------------------------------------------------------------------------------------------
-// QuoteVerifiedProvenance — the structurally-unbypassable quote-provenance guard
-// (177-EXPERIMENTS/README.md CORRECTION section)
-// -------------------------------------------------------------------------------------------
-
-/**
- * A proof that a project's rulebook has been checked against its archived sources: at least one
- * document `INDEX.md` records exists AND its SHA-256 matches the recorded hash, and `covers()`
- * says which slices that proof reaches (the slices transcribed from a verified document). The ONLY way to obtain an
- * instance is the static `obtain()` method; the constructor is PRIVATE, so no caller anywhere in
- * this codebase can construct a value of this type by asserting a plain object shape (`as
- * QuoteVerifiedProvenance`) past a boolean check it forgot to make — the compiler rejects a `new
- * QuoteVerifiedProvenance(...)` call outside this class. This is the same "make it impossible to
- * construct a suspect finding without passing provenance state" posture 177-02 established for a
- * different guard in this codebase.
- *
- * WHY `computeVerificationScope`, NOT `parseVerifiedAgainst`: `parseVerifiedAgainst`
- * (`chunk-provenance.ts`) answers a different question — whether a CODE chunk's `CHUNK.md` was
- * checked against the rulebook. This guard needs to know whether the RULEBOOK's own quote lines
- * were checked against the ARCHIVED SOURCE PDF/text — that is exactly what
- * `computeVerificationScope`'s source-hash comparison computes, reused here rather than
- * reinvented (this plan's explicit instruction: compose the existing machinery, do not invent a
- * second provenance notion).
- */
-/**
- * Rulebook-source file extensions `boardsmith ingest-archive` is documented to accept ("PDF,
- * images, or text" — `ingest-archive.ts`'s own CLI error message). Used ONLY to detect candidate
- * source documents sitting at the PROJECT ROOT (sibling to `rulebook/`, never inside it — slice
- * files themselves are `.md` and live in `rulebook/`, so scanning the root avoids ever mistaking
- * a slice for a source). This is a closed, documented list, not an attempt to recognize every
- * conceivable source format — a project whose second source uses an extension outside this list
- * is invisible to `detectRootSourceCandidates` below, which is exactly the kind of false-negative
- * risk 177-EXPERIMENTS/README.md's CORRECTION warns against; see that function's own comment.
- */
+// The private constructor means no cast can forge provenance; only obtain() produces one.
 const CANDIDATE_SOURCE_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.txt'];
 
-/**
- * Scans the PROJECT ROOT (not `rulebook/`) for files that look like rulebook source documents —
- * every real reference game (`seven`, `one-two-punch`, `doom-machine`) keeps its original
- * source PDF(s) at the project root, and `ingest-archive` copies (never moves) from there into
- * `rulebook/source/`. Returns basenames only (e.g. `"cards.pdf"`), case preserved.
- *
- * MECHANICAL, NOT A GUESS: this is a directory listing filtered by extension — it does not read
- * file contents, does not infer anything about a file's relationship to any slice, and cannot be
- * fooled by a file that merely LOOKS unrelated. What it CANNOT do: prove a listed file is
- * actually a rulebook source (a stray `notes.txt` at project root would also match) or prove that
- * NO further source exists (an extension outside `CANDIDATE_SOURCE_EXTENSIONS`, or a source kept
- * outside the project root entirely, is invisible to it). It matters only for a slice that does not
- * name its own document: `QuoteVerifiedProvenance.coverage()` refuses to vouch for such a slice
- * while any candidate is present.
- */
 async function detectRootSourceCandidates(projectDir: string): Promise<string[]> {
   const entries = await readIfExists(resolve(projectDir), (p) => fs.readdir(p, { withFileTypes: true }));
   return (entries ?? [])
@@ -1043,25 +583,12 @@ export class QuoteVerifiedProvenance {
   private constructor(
     readonly sourceHash: string | undefined,
     readonly edition: string | undefined,
-    /**
-     * Basenames of project-root files that LOOK like rulebook source documents but are not a
-     * document `INDEX.md` records (neither the primary nor an `## Additional Sources` row). Empty
-     * for the ordinary case. Public so a report can say "this project has an unarchived source"
-     * rather than that fact being swallowed inside a per-slice `covers()` decision: a slice that
-     * does not name its document may have come from one of these.
-     */
     readonly unarchivedSources: readonly string[],
     private readonly scope: VerificationScope,
     private readonly recorded: readonly string[],
-    /** Each live slice's `Source:` document, keyed by file name (`rulebook-sources.ts`). */
     private readonly sliceSources: ReadonlyMap<string, string | undefined>,
   ) {}
 
-  /**
-   * An instance when at least one recorded document is archived and hash-verified; `null` when
-   * none is (no rulebook, no provenance, or every document missing or changed), since then no
-   * slice can be covered.
-   */
   static async obtain(projectDir: string): Promise<QuoteVerifiedProvenance | null> {
     const scope = await computeVerificationScope(projectDir);
     const recorded = await readRecordedSourcePaths(projectDir);
@@ -1082,18 +609,7 @@ export class QuoteVerifiedProvenance {
     );
   }
 
-  /**
-   * Whether this project's archived, hash-verified documents cover `slicePath` (e.g.
-   * `"rulebook/CARDS.md"`), or why not. Read from the slice's own record, never guessed (#311):
-   *
-   *  - A slice that names its document (`Source: rulebook/source/<file>`) is covered exactly when
-   *    that document is archived and matches its recorded hash.
-   *  - A slice that names none may have come from any recorded document, so every one of them
-   *    must be verified — and from any unarchived document at the project root too, so it is not
-   *    covered while one is present. That is the doom-machine shape (`rules.pdf` archived,
-   *    `cards.pdf` not) this guard exists for: `CARDS.md`'s quotes were never checked against
-   *    anything.
-   */
+  // A slice naming no document is not covered while an unarchived source sits at the project root.
   coverage(slicePath: string): { covered: true } | { covered: false; why: string } {
     const name = basename(slicePath);
     const named = this.sliceSources.get(name);
@@ -1117,25 +633,6 @@ export class QuoteVerifiedProvenance {
   }
 }
 
-// -------------------------------------------------------------------------------------------
-// classifyDerivedLines — cross-reference against existing Derived lines
-// -------------------------------------------------------------------------------------------
-
-/**
- * The classification outcomes. `quote-unverified` is a DOWNGRADE state, never a verdict a
- * reconciler asserts directly — it is the mechanical result of a `contradicted`/`uncorroborated`
- * proposal reaching this module with no `QuoteVerifiedProvenance` to back it (see
- * `classifyDerivedLines` below).
- *
- * `absence-corroborated`/`absence-contradicted`/`absence-unverifiable` (177-17) exist because dual
- * enumeration STRUCTURALLY cannot corroborate a claim that something is absent — no enumerator
- * ever lists a fact that is not there, by construction. Bucketing an absence claim as plain
- * `uncorroborated` would misleadingly look identical to "both enumerators tried and failed to
- * agree," when the true situation is "this design cannot ask this question at all." See the
- * `'absence'` branch in `classifyDerivedLines` for the mechanical (never keyword-guessed) check
- * that produces `absence-corroborated`/`absence-contradicted`, and for exactly when a claim falls
- * back to the honest `absence-unverifiable` bucket instead.
- */
 export type DerivedLineClassification =
   | 'corroborated'
   | 'corroborated-by-composition'
@@ -1146,13 +643,6 @@ export type DerivedLineClassification =
   | 'absence-contradicted'
   | 'absence-unverifiable';
 
-/**
- * The reconciler's proposed classification for one `Derived` line, citing the grounded facts (or
- * composed fact) it believes support the proposal. This module VALIDATES the citation — it never
- * trusts `proposedClassification` at face value. A `contradicted`/`uncorroborated` proposal is a
- * "suspect" finding and is downgraded to `quote-unverified` unless `provenance` is supplied to
- * `classifyDerivedLines` (see there).
- */
 export interface ReconcilerDerivedLineClaim {
   slicePath: string;
   lineNumber: number;
@@ -1163,21 +653,8 @@ export interface ReconcilerDerivedLineClaim {
     | 'uncorroborated'
     | 'contradicted'
     | 'absence';
-  /** Grounded-both-bucket fact ids cited as support (corroborated) or conflict (contradicted). */
   citedFactIds: string[];
-  /** For corroborated-by-composition only: the composed-fact id being cited. */
   composedFactId?: string;
-  /**
-   * For `'absence'` only. Literal, verbatim search term(s) the RECONCILER names as exactly what
-   * the `Derived` line claims is absent (e.g. `["edition", "printing"]` for "No edition or
-   * printing number is stated..."). NEVER synthesized by this module — recognizing that a
-   * `Derived` line is an absence claim, and naming a safe literal target for it, is a judgment
-   * call this codebase deliberately leaves to the model (177-01's precedent: no absence-detection
-   * keyword list ships in this module). Omit or leave empty when no safe, unambiguous literal
-   * target exists (e.g. a claim spanning several synonymous concepts, like "no variants, optional
-   * modules, or advanced/expert rules") — that claim is reported `absence-unverifiable` rather
-   * than checked with a guessed keyword that would produce false confidence.
-   */
   absenceTargets?: string[];
 }
 
@@ -1190,7 +667,6 @@ export interface DerivedLineClassificationResult {
   reason: string;
 }
 
-/** A fact found by both enumerators (grounding-validated) that NO Derived line's claim covers. */
 export interface MissedFact {
   fact: GroundedBothFact;
 }
@@ -1200,54 +676,7 @@ export interface ClassifyDerivedLinesResult {
   missed: MissedFact[];
 }
 
-/**
- * Cross-references a reconciler's proposed per-line classifications against the grounding-
- * validated evidence, and computes the `missed` set (facts found by both enumerators that no
- * `Derived` line's claim covers at all).
- *
- * VALIDATION, NOT TRUST: every `corroborated`/`corroborated-by-composition` proposal is checked
- * against `groundedBoth`/`composed` — a citation to a fact id absent from those (grounding-
- * validated) collections is downgraded to `uncorroborated`, reported with the specific reason,
- * never silently accepted. This closes the same fabrication class `validateGrounding` closes, one
- * layer up: a reconciler could otherwise cite a fake fact id here even after a genuine grounding
- * pass, and this is the check that catches that.
- *
- * THE QUOTE-PROVENANCE GUARD IS STRUCTURAL AND NOW PER-SLICE: `provenance` is
- * `QuoteVerifiedProvenance | null`, a type only `QuoteVerifiedProvenance.obtain()` can produce.
- * Any `uncorroborated`/`contradicted` proposal reaching this function with `provenance === null`
- * is downgraded to `quote-unverified` unconditionally — there is no code path in this function
- * that can report a "suspect" finding without that value present. This is the fix for
- * 177-EXPERIMENTS/README.md's CORRECTION: a broken quote line upstream of both enumerators must
- * never be allowed to manufacture a confident false accusation against a `Derived` line that was
- * actually correct.
- *
- * 177-19 CLOSED A SECOND, NARROWER GAP IN THE SAME GUARD: `provenance` used to be treated as a
- * project-wide "yes, verified" flag once non-null. But quotes come from per-SOURCE documents, not
- * per-project — a project with two source PDFs and only one archived (doom-machine: `rules.pdf`
- * archived, `cards.pdf` not) had `CARDS.md`'s `cards.pdf`-sourced findings ALSO silently treated
- * as quote-verified, because `provenance` was non-null for the project as a whole. Every
- * "suspect" branch below now ALSO calls `provenance.covers(claim.slicePath)` — a claim is only
- * exempted from `quote-unverified` when BOTH the project has a verified archived source AND that
- * source can honestly be said to cover this specific slice (see `QuoteVerifiedProvenance.covers()`
- * for exactly how, and how reliably). The SAME two-part guard applies to `'absence'` proposals
- * that resolve to `absence-corroborated`/`absence-contradicted` — that check also reads the
- * passage's quote lines, which carry the identical upstream-transcription risk.
- */
-/**
- * The single construction site for a "quote-unverified" downgrade's reason text — shared by the
- * `uncorroborated`/`contradicted` branch and the `'absence'` branch below, which face the
- * identical two cases:
- *
- *  - `provenance` is `null` — this project's rulebook was never verified against ANY archived
- *    source at all (`computeVerificationScope() !== "full"`).
- *  - `provenance` is present but `.covers(slicePath)` is `false` — the project DOES have a
- *    verified archived source, but that source cannot honestly be said to cover THIS slice,
- *    because a second, unarchived source document is present (see `QuoteVerifiedProvenance.
- *    covers()` for exactly how that determination is made and how reliable it is). Naming this
- *    case distinctly, rather than reusing the "never verified at all" message, is the fix for
- *    this plan's brief: silently reusing project-wide vouching for a slice with no evidence
- *    behind it is exactly the gap being closed.
- */
+// A suspect finding without provenance covering its slice is downgraded to quote-unverified, so a broken quote cannot accuse a correct line.
 function quoteUnverifiedReason(provenance: QuoteVerifiedProvenance | null, slicePath: string): string {
   if (!provenance) {
     return (
@@ -1271,13 +700,6 @@ export function classifyDerivedLines(input: {
   groundedBoth: GroundedBothFact[];
   composed: ComposedFact[];
   provenance: QuoteVerifiedProvenance | null;
-  /**
-   * Raw slice markdown text, keyed by `slicePath`, needed ONLY to check `'absence'` proposals.
-   * `quoteLinesOnly()` is applied internally before scanning — matching exactly what the real
-   * enumerators saw, and deliberately excluding the `Derived` line's OWN text, which always
-   * literally contains its own claimed-absent term(s) and would otherwise trivially self-
-   * contradict every absence claim. Omit when this batch has no `'absence'` proposals to check.
-   */
   passages?: Record<string, string>;
 }): ClassifyDerivedLinesResult {
   const { claims, groundedBoth, composed, provenance, passages } = input;
@@ -1364,10 +786,6 @@ export function classifyDerivedLines(input: {
         };
       }
 
-      // Same provenance guard as uncorroborated/contradicted below, and for the identical reason:
-      // the scan below reads this passage's own quote lines, which carry the same upstream-
-      // transcription risk (177-EXPERIMENTS/README.md CORRECTION, seven:11) whether the finding is
-      // "no grounded fact corroborates this" or "the target term does/doesn't appear in the text."
       if (!provenance || !provenance.covers(claim.slicePath)) {
         return {
           ...base,
@@ -1377,10 +795,7 @@ export function classifyDerivedLines(input: {
         };
       }
 
-      // Scan the REAL quote lines an enumerator actually saw (quoteLinesOnly), never the raw slice
-      // text — the Derived line's own annotation text always literally contains its claimed-absent
-      // term(s) ("No edition..." contains "edition"), so scanning anything wider than the quote
-      // lines would make every absence claim trivially self-contradict.
+      // Only the quote lines: the Derived line itself contains its claimed-absent term and would contradict every absence claim.
       const quoteText = quoteLinesOnly(passage).join('\n').toLowerCase();
       const found = claim.absenceTargets.filter((t) => quoteText.includes(t.toLowerCase()));
 
@@ -1404,8 +819,6 @@ export function classifyDerivedLines(input: {
       };
     }
 
-    // uncorroborated / contradicted — both are "suspect" findings, gated on provenance AND on
-    // whether that provenance actually covers THIS slice (see QuoteVerifiedProvenance.covers()).
     if (!provenance || !provenance.covers(claim.slicePath)) {
       return {
         ...base,

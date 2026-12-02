@@ -1,23 +1,4 @@
-/**
- * References between chunks built at the same time (#294), and the ledger the audit rules on.
- *
- * A chunk built on its own branch never saw what the main line gained while it was away. In
- * sotf, auctions and quests referenced venues that world evolution could destroy, and the three
- * were built at once. No check can decide whether two such pieces of code conflict, but code can
- * list every place they meet, so a reviewer looks at each one instead of hoping to notice it:
- *
- *   - every source file both sides changed;
- *   - every name both sides' changed lines touch, when one side defines it (a declaration, a
- *     property or key) or quotes it as an id (a string literal). Names nobody defines, like
- *     keywords, parameters and property reads, are left out: they are noise, not references.
- *
- * Changed lines include removed ones, since destroying something is how a reference breaks.
- * Tests and design documents are left out; they describe the code rather than being it.
- *
- * `boardsmith chunk-merge` writes each merge's list to `design/CROSS-CHUNK.md` with
- * `- Verdict: pending`, and `boardsmith ledger-check` fails while any verdict is pending, so the
- * next close and the next merge both stop until the audit's cross-chunk lens has ruled.
- */
+// Removed lines count as changed, since deleting something is how a reference between chunks breaks (#294).
 
 import { gitOutput } from '../lib/git-output.js';
 
@@ -39,12 +20,9 @@ const DECLARATION = /\b(?:const|let|var|function|class|interface|type|enum)\s+([
 const KEY = /^\s*(?:(?:public|private|protected|readonly|static)\s+)*["']?([A-Za-z_$][\w$-]*)["']?\s*[?!]?\s*[:=](?!=)/;
 const LITERAL = /(['"`])([A-Za-z][\w-]{2,})\1/g;
 
-/** What one side of a merge changed in source: files, and every name its changed lines touch. */
 interface ChangedSide {
   files: Set<string>;
-  /** Each name its changed lines mention, with the files it was mentioned in. */
   names: Map<string, Set<string>>;
-  /** Names its changed lines define or quote as an id. */
   defined: Set<string>;
 }
 
@@ -65,10 +43,8 @@ function recordLine(side: ChangedSide, file: string, line: string): void {
   if (key) side.defined.add(key);
 }
 
-/** git's C-style escapes in a quoted path, by the character after the backslash. */
 const C_ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
 
-/** A path as git wrote it between quotes, with its escapes undone; `\ooo` octal escapes are bytes. */
 function unquoteGitPath(body: string): string {
   const bytes = Buffer.from(body, 'utf8');
   const out: number[] = [];
@@ -88,24 +64,21 @@ function unquoteGitPath(body: string): string {
   return Buffer.from(out).toString('utf8');
 }
 
-/** `diff --git a/<path> b/<path>` with both halves equal, as `--no-renames` writes it; git quotes a path holding a quote, backslash or control character. */
+// The backreference needs both paths equal, which holds only because changedSideBetween passes --no-renames.
 const DIFF_HEADER = /^diff --git (?:"a\/((?:[^"\\]|\\.)*)" "b\/\1"|a\/(.+) b\/\2)$/;
 
-/** The file a `diff --git` header line names, quoted by git or not. */
 function headerFile(line: string): string {
   const header = DIFF_HEADER.exec(line);
   if (!header) throw new Error(`Could not read the file name in this git diff header, which changedSideBetween should have written: ${line}`);
   return header[1] !== undefined ? unquoteGitPath(header[1]) : header[2];
 }
 
-/** The lines a file's diff section adds or removes: those after its first `@@`, where a leading `---`/`+++` is content, not a header. */
 function changedLines(body: string[]): string[] {
   const firstHunk = body.findIndex((line) => line.startsWith('@@'));
   if (firstHunk === -1) return [];
   return body.slice(firstHunk).filter((line) => line.startsWith('+') || line.startsWith('-')).map((line) => line.slice(1));
 }
 
-/** Reads `git diff --unified=0 --no-renames` output, with git's own a/ and b/ prefixes, into what it changed in source files. */
 export function changedSide(diff: string): ChangedSide {
   const side: ChangedSide = { files: new Set(), names: new Map(), defined: new Set() };
   for (const section of diff.split(/^(?=diff --git )/m)) {
@@ -119,11 +92,7 @@ export function changedSide(diff: string): ChangedSide {
   return side;
 }
 
-/**
- * What changed in source between two commits. The diff is pinned to the form changedSide reads,
- * whatever the user's diff config: renames as a delete and an add so both paths count, a/ and b/
- * prefixes, and no color, external diff or textconv.
- */
+// The flags pin the diff to the form changedSide parses, whatever the user's git diff config says.
 export async function changedSideBetween(dir: string, from: string, to: string): Promise<ChangedSide> {
   return changedSide(
     await gitOutput(dir, ['diff', '--unified=0', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', from, to]),
@@ -141,7 +110,6 @@ interface CrossReferences {
   sharedNames: SharedName[];
 }
 
-/** Where the branch's changes and the main line's changes since the branch started meet. */
 export function crossReferences(branch: ChangedSide, main: ChangedSide): CrossReferences {
   const sharedFiles = [...branch.files].filter((f) => main.files.has(f)).sort();
   const sharedNames = [...branch.names.keys()]
@@ -154,10 +122,6 @@ export function crossReferences(branch: ChangedSide, main: ChangedSide): CrossRe
     }));
   return { sharedFiles, sharedNames };
 }
-
-// ---------------------------------------------------------------------------------------------
-// design/CROSS-CHUNK.md
-// ---------------------------------------------------------------------------------------------
 
 const HEADER = `# Cross-Chunk References
 
@@ -183,7 +147,6 @@ function renderRefs(refs: CrossReferences): string[] {
   return ['- Shared files:', ...files, '- Shared names:', ...names];
 }
 
-/** `text` (or a new ledger) with one more `### Merge N` entry for `chunk`, pending review. */
 export function appendCrossChunkEntry(
   text: string | undefined,
   entry: { chunk: string; alongside: string[]; refs: CrossReferences },
@@ -219,7 +182,6 @@ function verdictProblem(n: string, verdict: string | undefined, chunks: readonly
   return undefined;
 }
 
-/** Every entry whose verdict is pending or is not a ruling. `chunks` is every chunk slug. */
 export function checkCrossChunkLedger(
   text: string,
   chunks: readonly string[],

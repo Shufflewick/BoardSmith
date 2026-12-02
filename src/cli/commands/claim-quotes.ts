@@ -1,52 +1,4 @@
-/**
- * `boardsmith claim-quote-check <slug>` (issue #289): every rule claim in a chunk's
- * `## Interpretation` must carry the exact source passage it rests on and where that passage
- * lives, and the passage must actually be there.
- *
- * WHY THIS IS CODE AND NOT SKILL TEXT
- *
- * The sotf build run showed a claim's paraphrase drifting from its source and then being reviewed
- * against itself: red team and the fidelity audit passed misreadings because nothing made them
- * re-open the source, and a gap the source did not fill was filled by invention. A rule that
- * lives only in a skill file is followed by some models and not others, so the two mechanical
- * halves of the fix live here: a claim with no quote is refused, and a quote that is not at its
- * cited location is refused. Whether the quote SUPPORTS the claim is judgment, and stays with the
- * red team and the fidelity lens, which this command hands the quotes to (`--json`).
- *
- * THE FORMAT (also stated in `templates/CHUNK.template.md` and `build/investigate.md`). What counts
- * as a claim is `build-manifest.ts`'s rule, WHAT A CLAIM IS: any `N. ` line, bold or not (#402).
- *
- *   1. **Claim text.** Any further prose.
- *      > the exact source text, copied character for character
- *      Source: rulebook/08-combat.md §"The exchange"
- *
- *   Q1. **An open question for the designer.** Why the source does not settle it.
- *      Searched: rulebook/08-combat.md §"Armour"
- *
- * A claim may carry several quote + `Source:` pairs. A `Source:` path is read by the one rule for a
- * path in a design record (`designRecordPath`, project-paths.ts, #409): a design record such as
- * `rulebook/...` or `RULINGS.md` from `design/`, code reached with `../` from `design/` too, and
- * anything else from the project root; never outside the project. BoardSmith's own source or docs
- * are cited from the installed package, `../node_modules/boardsmith/<path>`, and read there, in the
- * version the project uses (#432); `BoardSmith:<path>` is refused with that path. `@<commit>` before a
- * location (`../src/rules/damage.ts@611dc8e:42`) reads the file as it was in that commit, which must
- * be in the chunk's history, its base commit or one of its own `chunk-<slug>/` commits
- * (chunk-commits.ts), so a claim can quote code the chunk itself went on to replace (#426). A quote
- * not at its unpinned location is refused with the pinned location that has it, when there is one. A Markdown source is cited by
- * heading (`§"..."`) or by line range; any other file is cited by line range (`path:N` or
- * `path:N-M`, the one grammar for a line location, `splitLineLocation` in line-location.ts, which
- * ledger-check reads cited evidence by too, #414). A quote matches when it appears inside the cited section or lines, with runs of
- * whitespace (line wrapping) treated as one space. A claim a later claim supersedes
- * (build-manifest.ts, WHICH CLAIMS ARE SUPERSEDED, #410) is not checked: it is kept only as the
- * record of what was corrected.
- *
- * A CHUNK VERIFIED BEFORE THIS CHECK EXISTED (#397) has claims with no quotes. The one-time
- * `boardsmith chunk-gate-transition` records each of them, by number, with a hash of its text, in
- * `design/GATE-TRANSITION.md`. Such a claim is accepted (reported `preGate`) while its text is
- * unchanged; once its text changes, or for any claim added since, the quote is owed like any other.
- *
- * READ-ONLY: never writes a file.
- */
+// Only a missing quote or one not at its location is refused here; whether a quote supports its claim is judgment left to the red team.
 
 import { sha256Hex } from '../lib/hash.js';
 import { promises as fs } from 'node:fs';
@@ -78,10 +30,8 @@ interface QuotedPassage {
 
 interface ParsedClaim {
   number: number;
-  /** The claim's own lines, from its number to the next item. */
   lines: string[];
   quotes: QuotedPassage[];
-  /** 1-based lines of the chunk file its quotes are written on. */
   quoteLines: number[];
   problems: string[];
 }
@@ -104,7 +54,6 @@ interface CheckedQuote extends QuotedPassage {
 interface CheckedClaim {
   number: number;
   superseded: boolean;
-  /** Recorded without a quote by the gate transition (#397), and unchanged since. */
   preGate: boolean;
   quotes: CheckedQuote[];
 }
@@ -112,7 +61,6 @@ interface CheckedClaim {
 interface ClaimQuoteCheckResult {
   claims: CheckedClaim[];
   questions: { id: string; searched: string[] }[];
-  /** One human-readable, actionable sentence per problem. Empty means the chunk passes. */
   refusals: string[];
 }
 
@@ -128,7 +76,6 @@ const FORMAT_HINT =
 
 type Item = { kind: 'claim'; claim: ParsedClaim } | { kind: 'question'; question: ParsedQuestion };
 
-/** Parser state for one pass over the `## Interpretation` body. */
 interface ParseState {
   result: ParsedInterpretation;
   current: Item | undefined;
@@ -143,7 +90,6 @@ function problemsOf(item: Item): string[] {
   return item.kind === 'claim' ? item.claim.problems : item.question.problems;
 }
 
-/** A quote that reaches anything other than its `Source:` line is a quote with no location. */
 function closePendingQuote(state: ParseState): void {
   if (state.current && state.pendingQuote.length > 0) {
     problemsOf(state.current).push(
@@ -153,10 +99,6 @@ function closePendingQuote(state: ParseState): void {
   state.pendingQuote = [];
 }
 
-/**
- * Handles a line that starts a claim, starts an open question, or ends the current item. What a
- * claim is, is `build-manifest.ts`'s rule (WHAT A CLAIM IS), shared with `parseInterpretationClaims`.
- */
 function startItem(state: ParseState, line: InterpretationLine): boolean {
   const boundary = itemBoundary(line);
   if (boundary === undefined) return false;
@@ -176,10 +118,6 @@ function startItem(state: ParseState, line: InterpretationLine): boolean {
 
 type ItemBoundary = { kind: 'claim'; number: number } | { kind: 'question'; id: string } | { kind: 'end' };
 
-/**
- * Whether a line starts a claim, starts an open question, or only ends the item above it (the
- * template's placeholder, a sub-heading). `undefined` for a line inside an item.
- */
 function itemBoundary(line: InterpretationLine): ItemBoundary | undefined {
   if (line.claim !== undefined) return { kind: 'claim', number: line.claim };
   const questionMatch = QUESTION_START.exec(line.text);
@@ -188,13 +126,6 @@ function itemBoundary(line: InterpretationLine): ItemBoundary | undefined {
   return undefined;
 }
 
-/**
- * The `## Interpretation` text, HTML comments removed, less every claim a later claim supersedes
- * (build-manifest.ts, WHICH CLAIMS ARE SUPERSEDED): what the chunk's claims in force and open
- * questions cite. `boardsmith parallel-check` reads a chunk's citations from it (#415), so a
- * citation a correction retired does not keep two chunks apart. `undefined` when the section is
- * absent.
- */
 export function interpretationTextInForce(chunkText: string): string | undefined {
   const lines = interpretationLines(chunkText);
   if (lines === undefined) return undefined;
@@ -220,7 +151,6 @@ function takeSource(state: ParseState, item: Item, source: string): void {
   state.pendingQuote = [];
 }
 
-/** Handles a line inside the current claim or open question. */
 function continueItem(state: ParseState, item: Item, interpretationLine: InterpretationLine): void {
   const line = interpretationLine.text;
   if (item.kind === 'claim') item.claim.lines.push(line);
@@ -239,10 +169,6 @@ function continueItem(state: ParseState, item: Item, interpretationLine: Interpr
   if (item.kind === 'question' && searchedMatch) item.question.searched.push(searchedMatch[1]);
 }
 
-/**
- * Parses `## Interpretation` into claims and open questions. Returns `undefined` when the section
- * is absent. HTML comments are not read, so the template's own example text is never a claim.
- */
 export function parseInterpretationQuotes(chunkText: string): ParsedInterpretation | undefined {
   const lines = interpretationLines(chunkText);
   if (lines === undefined) return undefined;
@@ -260,15 +186,10 @@ function normalize(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-/** What a claim's text is recorded as: line wrapping and blank lines do not change it. */
 function claimTextHash(claim: ParsedClaim): string {
   return sha256Hex(normalize(claim.lines.join('\n')));
 }
 
-/**
- * Every claim in force that carries no quote, by number, with the hash of its text. This is what
- * `boardsmith chunk-gate-transition` records for a chunk verified before this check existed.
- */
 export function unquotedClaims(chunkText: string): Record<number, string> {
   const parsed = parseInterpretationQuotes(chunkText);
   if (!parsed) return {};
@@ -289,9 +210,7 @@ interface SourceSpec {
   path: string;
   heading?: string;
   range?: LineRange;
-  /** A `:LINE:COLUMN` location's column, which a claim location does not take. */
   column?: number;
-  /** Written `path@<commit>`: the file as it was in that commit of the chunk's history (#426). */
   commit?: string;
 }
 
@@ -302,31 +221,17 @@ function parseSpec(spec: string): SourceSpec | undefined {
   return { spec, path, heading: parsed[2], range: lines, column, commit };
 }
 
-/**
- * How a location's path is read: the one rule for a path in a design record (`designRecordPath`,
- * project-paths.ts), which `ledger-check` reads evidence citations by too (#409).
- */
 const PATH_RULE =
   `A path is read from ${DESIGN_DIR}/ when it names a design record (rulebook/08-combat.md, ` +
   `chunks/<slug>/CHUNK.md, RULINGS.md) or climbs out of ${DESIGN_DIR}/ (../src/rules/game.ts), and ` +
   `from the project root otherwise (src/rules/game.ts), so a file of your own in ${DESIGN_DIR}/ is ` +
   `written ${DESIGN_DIR}/<name>.`;
 
-/**
- * `BoardSmith:<path>`, the form for a file in another repository, written for BoardSmith itself
- * (#432). BoardSmith's source is cited from the installed package instead (`installedBoardSmithPath`,
- * project-paths.ts), so the refusal names that path.
- */
 const BOARDSMITH_REPOSITORY = /^boardsmith:/i;
 const BOARDSMITH_QUALIFIER = /boardsmith:/i;
 
-/** A cited file's text, and its project-relative path for messages. */
 type SourceFile = { ok: true; text: string; shown: string } | { ok: false; problem: string };
 
-/**
- * The chunk whose claims are checked: where its files are, and the commits of its history a
- * `path@<commit>` location may be read in (`chunkPins`, chunk-commits.ts, #426).
- */
 interface ChunkSources {
   projectDir: string;
   slug: string;
@@ -337,7 +242,6 @@ function chunkSources(projectDir: string, slug: string): ChunkSources {
   return { projectDir, slug, pin: chunkPins(projectDir, slug) };
 }
 
-/** Reads the cited file as it was in the commit of the chunk's history it is pinned to (#426). */
 async function readAtCommit(chunk: ChunkSources, source: SourceSpec, ref: string, shown: string): Promise<SourceFile> {
   if (installedBoardSmithPath(shown) !== undefined) {
     return {
@@ -359,7 +263,6 @@ async function readAtCommit(chunk: ChunkSources, source: SourceSpec, ref: string
   return { ok: true, text, shown: `${shown}@${ref}` };
 }
 
-/** Reads the cited file, refusing a path that leaves the project or names no file. */
 async function readSourceFile(chunk: ChunkSources, source: SourceSpec): Promise<SourceFile> {
   const { projectDir } = chunk;
   const { path } = source;
@@ -387,7 +290,6 @@ function linesInRange(lines: string[], source: SourceSpec, range: LineRange, sho
   return { ok: true, text: lines.slice(from - 1, to).join('\n') };
 }
 
-/** Picks the text a parsed location names out of its file's lines. */
 function locateWithin(lines: string[], source: SourceSpec, shown: string): Located {
   if (source.column !== undefined) {
     return { ok: false, problem: `"${source.spec}" gives a column. A claim cites whole lines: ${LINE_LOCATION_HINT}` };
@@ -411,10 +313,6 @@ function locateWithin(lines: string[], source: SourceSpec, shown: string): Locat
   return sectionUnder(lines, source.heading, shown);
 }
 
-/**
- * Resolves a `Source:`/`Searched:` location to the text it names: a Markdown heading's section
- * (the heading line down to the next heading of the same or higher level) or a line range.
- */
 async function locate(chunk: ChunkSources, spec: string): Promise<Located> {
   if (spec.trim() === '') return { ok: false, problem: `a location line is empty. ${FORMAT_HINT}` };
   const source = parseSpec(spec);
@@ -461,16 +359,10 @@ function shownChunkPath(slug: string): string {
   return `${DESIGN_DIR}/${relChunkMdPath(slug)}`.split(sep).join('/');
 }
 
-/** What a quote of code the chunk itself replaced is cited as (#426). */
 const REPLACED_BY_CHUNK =
   ' If this chunk replaced the quoted text, pin the location to the commit of the chunk that still ' +
   'has it, its base commit or one of its own (../src/rules/game.ts@<commit>:120-135).';
 
-/**
- * Where a quote that is not at its unpinned line range still is: the newest commit of the chunk's
- * history with the quote at those same lines, written as the pinned location to cite (#426).
- * `undefined` when there is none, or the chunk has no commit yet.
- */
 async function pinnedLocationOf(chunk: ChunkSources, passage: QuotedPassage): Promise<string | undefined> {
   const source = parseSpec(passage.source);
   if (!source?.range || source.commit !== undefined) return undefined;
@@ -482,7 +374,6 @@ async function pinnedLocationOf(chunk: ChunkSources, passage: QuotedPassage): Pr
   return `${source.path}@${commit.hash.slice(0, 10)}:${from === to ? from : `${from}-${to}`} (${commit.label})`;
 }
 
-/** The newest commit of the chunk's history whose copy of `shown` has `quote` at `range`. */
 async function commitWithQuote(
   chunk: ChunkSources,
   shown: string,
@@ -507,7 +398,6 @@ function replacedHint(pinned: string | undefined, source: string): string {
   return parseSpec(source)?.commit === undefined ? REPLACED_BY_CHUNK : '';
 }
 
-/** Checks one quoted passage at its cited location, adding a refusal when it is not there. */
 async function checkPassage(
   chunk: ChunkSources,
   claimNumber: number,
@@ -539,11 +429,6 @@ async function checkPassage(
   return { ...passage, found };
 }
 
-/**
- * What the gate transition means for this chunk's unquoted claims: `recorded` holds the claims it
- * recorded (by number, text hash), and `offer` says a verified chunk may still take the
- * transition, so a refusal names it.
- */
 interface PreGateClaims {
   recorded: Record<number, string>;
   offer: boolean;
@@ -606,7 +491,6 @@ async function checkQuestion(chunk: ChunkSources, question: ParsedQuestion, refu
   }
 }
 
-/** A section with nothing checkable in it is refused rather than passed. */
 function emptyInterpretationRefusal(slug: string, parsed: ParsedInterpretation | undefined): string | undefined {
   const shownChunk = shownChunkPath(slug);
   if (parsed === undefined) {
@@ -621,7 +505,6 @@ function emptyInterpretationRefusal(slug: string, parsed: ParsedInterpretation |
   return undefined;
 }
 
-/** Checks one chunk's claims and open questions against the files they cite. */
 export async function checkClaimQuotes(projectDir: string, slug: string): Promise<ClaimQuoteCheckResult> {
   const chunkText = await fs.readFile(chunkMdPath(projectDir, slug), 'utf8');
   const parsed = parseInterpretationQuotes(chunkText);
@@ -664,11 +547,7 @@ function passLine(shownChunk: string, result: ClaimQuoteCheckResult): string {
   );
 }
 
-/**
- * The CLI entry. Exits non-zero when any claim or open question is refused. `--json` prints the
- * checked quotes and their sources WITHOUT the claims' own text, which is what the fidelity audit
- * lens is given so it re-opens the source rather than reading the interpretation.
- */
+// --json leaves out the claims' own text on purpose, so the fidelity lens re-reads the source rather than the interpretation.
 export async function claimQuoteCheckCommand(
   slug: string,
   options: { project?: string; json?: boolean } = {},
@@ -713,12 +592,7 @@ export async function claimQuoteCheckCommand(
   }
 }
 
-/**
- * The chunk text with the quote lines of every claim in force blanked, line numbers kept. Those
- * lines are the source's own text, which this check holds to its source, so `ledger-check` does not
- * read a path in them as cited evidence (#1687); a `Source:` line, or a quote this check does not
- * read, is still a citation.
- */
+// Quote lines are the source's own text, so they are blanked to keep ledger-check from reading a path in them as cited evidence (#1687).
 export function withoutQuotedPassages(chunkText: string): string {
   const superseded = new Set(parseSupersededClaims(chunkText));
   const quoted = new Set(

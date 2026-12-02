@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { PlatformTarget } from './publish-api.js';
 
-/** Resolved per call rather than at module load, so the config a process reads
- * is always the one belonging to the home directory it is running under. */
+// Resolved per call, not at module load, so the config read always belongs to the home directory the process runs under.
 function configDir(): string {
   return join(homedir(), '.boardsmith');
 }
@@ -14,9 +13,7 @@ function configFile(): string {
 }
 
 interface GlobalConfig {
-  /** API keys are per platform target — dev/test/prod are separate deployments
-   * with separate key stores, so one saved key must never be sent to another
-   * target. */
+  // Keyed by target because dev, test and prod have separate key stores, so a saved key must never be sent to another target.
   apiKeys?: Partial<Record<PlatformTarget, string>>;
 }
 
@@ -34,7 +31,6 @@ function readGlobalConfig(): GlobalConfig {
 }
 
 function writeGlobalConfig(config: GlobalConfig): void {
-  // Owner-only: the file holds publish API keys.
   mkdirSync(configDir(), { recursive: true, mode: 0o700 });
   const file = configFile();
   // `mode` applies only on create; tighten an older file before the key goes in.

@@ -1,26 +1,12 @@
-/**
- * Sandbox scanner — the single source of truth for determinism/network/timer/
- * filesystem/eval enforcement in BoardSmith games.
- *
- * It runs the AST-based `boardsmith` ESLint plugin rules over ALL game source
- * under `src/` (not just `src/rules`), so a `Math.random()` in a UI helper or a
- * `fetch()` in a shared module is caught just like one in the rules layer.
- *
- * Both `boardsmith validate` and `boardsmith lint` delegate here, so there is
- * exactly one implementation of these guardrails — no duplicated regex scanners.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { Linter } from 'eslint';
-// Namespace import: @typescript-eslint/parser has no default export under
-// native ESM, so `import parser from ...` resolves to undefined.
+// Namespace import: @typescript-eslint/parser has no default export under native ESM.
 import * as tsParser from '@typescript-eslint/parser';
 import plugin from '../../eslint-plugin/index.js';
 import { SOURCE_EXTENSIONS, collectSourceFiles } from './source-files.js';
 
 export interface SandboxViolation {
-  /** Path relative to the project root. */
   file: string;
   line: number;
   column: number;
@@ -28,19 +14,11 @@ export interface SandboxViolation {
   message: string;
 }
 
-/**
- * What `boardsmith validate` and `boardsmith lint` enforce: the plugin's own `configs.recommended`
- * (its rule groups, with determinism off for `src/ui/**`), over every script and SFC under `src/`.
- * The rule list lives once, in the plugin (#534), so the scan cannot enable a different set from
- * the one a game's own ESLint config gets.
- */
 export const SANDBOX_LINT_CONFIG: Linter.Config[] = [
   {
     files: SOURCE_EXTENSIONS.map((ext) => `**/*.${ext}`),
     languageOptions: {
-      // The parser object is passed directly, so ESLint never has to load the
-      // TypeScript plugin from disk — it works whether the CLI runs from source
-      // (tsx) or from the bundled dist build.
+      // Passing the parser object means ESLint never loads it from disk, so this works from source and from the dist build.
       parser: tsParser as unknown as Linter.Parser,
       parserOptions: {
         ecmaVersion: 'latest',
@@ -51,11 +29,6 @@ export const SANDBOX_LINT_CONFIG: Linter.Config[] = [
   ...plugin.configs.recommended,
 ];
 
-/**
- * Extract the `<script>` block(s) of a `.vue` SFC into a TypeScript-shaped
- * string, preserving original line numbers so reported locations point at the
- * real source line. Non-script lines are blanked out.
- */
 function extractVueScript(content: string): string {
   const lines = content.split('\n');
   const out: string[] = new Array(lines.length).fill('');
@@ -74,26 +47,7 @@ function extractVueScript(content: string): string {
   return out.join('\n');
 }
 
-/**
- * Scan ONE source string's worth of already-extracted code (a whole file's contents, or a
- * `.vue` SFC's already-extracted `<script>` body) against `SANDBOX_LINT_CONFIG`.
- *
- * This is the per-file body `scanSandboxViolations` used to run inline, factored out so a
- * caller with a single in-memory source string — not yet written to disk, or never destined to
- * live under `<cwd>/src` at all (e.g. a model-generated test file) — can run the SAME lint
- * implementation `boardsmith lint`/`boardsmith validate` use, without forking the config or
- * re-declaring the rule list.
- *
- * `relPath` must be project-root-relative (flat-config `files` globs, including the
- * `src/ui/**` determinism-rule relaxation above, match relative to the project root and never
- * match an absolute path) — pass the path this code would live at if it were written.
- *
- * `ruleIds`, when supplied, further restricts the REPORTED violation set to exactly those rule
- * ids — the underlying lint pass still runs the full `SANDBOX_LINT_CONFIG` (so the `src/ui/**`
- * determinism relaxation still applies correctly), and violations for rules outside `ruleIds`
- * are simply not included in the return. Omit it to get every violation `scanSandboxViolations`
- * would report for this one file.
- */
+// relPath must be project-relative: flat-config files globs, including the src/ui/** relaxation, never match an absolute path.
 export function scanSourceForSandboxViolations(
   code: string,
   relPath: string,
@@ -104,10 +58,7 @@ export function scanSourceForSandboxViolations(
 
   const messages = linter.verify(code, SANDBOX_LINT_CONFIG, relPath);
   for (const m of messages) {
-    // Only report violations of our own sandbox rules. ESLint also emits
-    // messages for parser errors and for unknown rules referenced in inline
     // `eslint-disable` comments (e.g. `@typescript-eslint/no-unused-vars`);
-    // neither is a sandbox violation. TypeScript is validated separately.
     if (!m.ruleId?.startsWith('boardsmith/')) continue;
     if (ruleIds && !ruleIds.includes(m.ruleId)) continue;
     violations.push({
@@ -122,10 +73,6 @@ export function scanSourceForSandboxViolations(
   return violations;
 }
 
-/**
- * Scan every game source file under `<cwd>/src` for forbidden APIs.
- * Returns one violation per offending location.
- */
 export function scanSandboxViolations(cwd: string): SandboxViolation[] {
   const srcDir = join(cwd, 'src');
   if (!existsSync(srcDir)) return [];
@@ -137,8 +84,6 @@ export function scanSandboxViolations(cwd: string): SandboxViolation[] {
     const code = filePath.endsWith('.vue') ? extractVueScript(raw) : raw;
     if (code.trim() === '') continue;
 
-    // Pass the cwd-relative path: flat-config `files` globs are matched relative
-    // to the project root and do not match absolute paths.
     const relPath = relative(cwd, filePath);
     violations.push(...scanSourceForSandboxViolations(code, relPath));
   }

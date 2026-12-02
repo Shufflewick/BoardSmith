@@ -1,14 +1,3 @@
-/**
- * `boardsmith mutate --base <ref>` (#1496): shows the tests of a change can fail, at merge time.
- *
- * It breaks a sample of 3 of the code lines under `src/` changed since the merge base of HEAD with
- * `<ref>` (committed, staged, unstaged and untracked), one small change at a time, picked by what
- * the mutants change, so the same change tries the same ones whichever commit holds it (#1500), and
- * runs the unit tests that import the changed files against each (`runDiffMutationCheck`). A mutant no test notices, and one in a file no
- * test loads, fails the run, naming its file and line, and so does a sample whose mutants only timed
- * out, since none was shown caught (#1499). A mutant marked equivalent above its line is left out of the
- * sample and named with the mark's reason (#1781). Sims never run here (#1494).
- */
 import { styleText } from 'node:util';
 import { gitOutput as git } from '../lib/git-output.js';
 import { readProjectConfig } from '../lib/agent-roles.js';
@@ -25,17 +14,14 @@ interface MutateVerdict {
   summary: string;
   next?: string;
   findings: Array<{ file: string; line: number; detail: string }>;
-  /** The mutants a mark left out of the sample, as `file:line mutant: marked at line n: reason`. */
   equivalent?: string[];
 }
 
 type DiffMutationRun = Awaited<ReturnType<typeof runDiffMutationCheck>>;
 
-/** Why a run tried no mutant: the changed lines have none, or marks left out every one. */
 const noneTried = (since: string, marked: number) =>
   marked > 0 ? `Every mutant of the lines changed since ${since} is marked equivalent, so none was tried.` : `No line changed since ${since} holds code a mutant can change.`;
 
-/** What a finished run says: a red run before any mutant, survivors, mutants no test loads, only timeouts, or every mutant caught. */
 function verdict(since: string, run: DiffMutationRun): MutateVerdict {
   const { summary, survivors, unreached, timedOut, notGreen } = run;
   if (notGreen) {
@@ -96,7 +82,6 @@ function verdict(since: string, run: DiffMutationRun): MutateVerdict {
   };
 }
 
-/** Runs the sample against the change since the merge base of HEAD with `base`. */
 async function runMutate(options: { projectDir: string; base: string; log?: (line: string) => void }): Promise<MutateVerdict> {
   const { projectDir } = options;
   const budget = mutationBudget(await readProjectConfig(projectDir, { command: 'boardsmith mutate', purpose: 'find its "mutation" budget' }));

@@ -1,33 +1,13 @@
-/**
- * A lock the kernel releases when its holder exits, however it exits (#441), for `chunk-merge` and
- * `boardsmith pack` (#744).
- *
- * `chunk-merge` used to lock with `mkdir` and remove the directory in a `finally`, so a run that was
- * killed (a timeout, a stopped background task) left the lock behind for good, and the refusal
- * could not say who held it. This takes the same kind of lock the repo's merge gate takes (#333): an
- * exclusive `flock` on a file, which the kernel drops when the process holding it exits. Node has
- * no `flock`, so a small `perl` helper holds it on this process's behalf and reads its stdin until
- * end-of-file. That pipe closes when this process exits by any means, a SIGKILL included, so the
- * helper exits and the lock goes with it. Nothing has to judge whether a lock is stale.
- *
- * Beside the lock, `<file>.holder` records who holds it: what it is doing, its pid and since when.
- * The kernel decides who holds the lock; the note only says whom to ask. A killed holder leaves its
- * note behind for the next holder to overwrite.
- *
- * Use: `const lock = await takeOsLock(file, 'chunk-merge', 'chunk-merge of trading (branch chunk/trading)')`. A
- * string is the refusal, ready to show; otherwise do the work and `await lock.release()`.
- */
 import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { once } from 'node:events';
 import { readIfExists } from './read-if-exists.js';
 
 export interface OsLock {
-  /** Drops the lock and its holder note. */
   release(): Promise<void>;
 }
 
-// Prints `locked` or `held`, then, holding the lock, waits for end-of-file on stdin.
+// Node has no flock: perl holds it until stdin closes, which happens however this process exits, SIGKILL included (#441).
 const HELPER =
   '$| = 1; open(my $f, ">>", $ARGV[0]) or die "cannot open $ARGV[0]: $!\\n"; ' +
   'if (!flock($f, 2 | 4)) { print "held\\n"; exit 0; } print "locked\\n"; 1 while <STDIN>;';
@@ -41,7 +21,6 @@ function isRunning(pid: number): boolean {
   }
 }
 
-/** Who holds the lock at `file`, as its holder recorded itself, and how to check on it. */
 async function describeHolder(file: string, command: string): Promise<string> {
   const wait = `Only one ${command} runs at a time. Wait for it to finish, then run ${command} again.`;
   const note = await readIfExists(`${file}.holder`, (path) => fs.readFile(path, 'utf-8'));
@@ -58,7 +37,6 @@ async function describeHolder(file: string, command: string): Promise<string> {
   );
 }
 
-/** Takes the lock at `file` for `holder`, a run of `command`, or returns why not: who holds it and what to do. */
 export async function takeOsLock(file: string, command: string, holder: string): Promise<OsLock | string> {
   const helper = spawn('perl', ['-e', HELPER, file], { stdio: ['pipe', 'pipe', 'pipe'] });
   let stderr = '';

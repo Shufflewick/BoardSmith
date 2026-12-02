@@ -1,13 +1,3 @@
-/**
- * `boardsmith next-chunk` (#1660): which chunks may a `/bs-build-game` run build now?
- *
- * A chunk whose rules question waits on the designer is parked, not a reason to stop: the run
- * keeps building every chunk that does not build on it, and stops only when every remaining chunk
- * waits on the designer, directly or through what it depends on. The parked chunks are the ones
- * RUN.md's `Open Gate:` line names. A chunk may be built when it is not verified, is not parked,
- * and everything it depends on (`dependencyClosure`, so a chunk with no `Depends on:` line depends
- * on every chunk before it) is verified. The first such chunk, in list order, is the one to build.
- */
 import { promises as fs } from 'node:fs';
 import { resolve } from 'node:path';
 import { styleText } from 'node:util';
@@ -18,18 +8,11 @@ import { dependencyClosure } from './sketch-chunks.js';
 import { projectDirOption } from '../lib/user-path.js';
 
 export interface NextChunks {
-  /** The chunks that may be built now, in list order: the first is the one to build next. */
   buildable: string[];
-  /** The chunks RUN.md's `Open Gate:` names, waiting on the designer. */
   waiting: string[];
-  /** How many chunks are not verified yet. */
   remaining: number;
 }
 
-/**
- * The chunk slugs RUN.md's `Open Gate:` names: `none`, or `<slug> — <what>` entries split by "; ".
- * A slug is a bare name, so it ends at the first space or dash of any kind; quotes are dropped.
- */
 async function waitingChunks(projectDir: string): Promise<string[]> {
   const run = await readIfExists(designPath(projectDir, RUN_MD), (p) => fs.readFile(p, 'utf-8'));
   if (run === undefined) return [];
@@ -56,10 +39,6 @@ export async function nextChunks(projectDir: string): Promise<NextChunks> {
   return { buildable, waiting, remaining: remaining.length };
 }
 
-/**
- * The CLI entry. Exits non-zero when chunks remain but none may be built, so the run cannot miss
- * that it must stop and put its open gates to the designer.
- */
 export async function nextChunkCommand(options: { project?: string; json?: boolean } = {}): Promise<void> {
   const next = await nextChunks(projectDirOption(options.project));
   const blocked = next.remaining > 0 && next.buildable.length === 0;

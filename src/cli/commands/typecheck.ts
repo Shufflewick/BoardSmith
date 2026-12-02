@@ -2,15 +2,7 @@ import { styleText } from 'node:util';
 import { requireBoardsmithWorkspace } from '../lib/project-context.js';
 import { runVueTsc } from '../lib/vue-tsc.js';
 
-/**
- * Type-check the workspace's tsconfig.json with `vue-tsc --noEmit` (#312), with
- * the checks `runVueTsc` adds, and return its exit code.
- *
- * `vue-tsc` rather than `tsc` because plain `tsc` cannot read a `.vue` file, so
- * it checks neither an SFC's script nor its template. In the BoardSmith
- * repository `boardsmith test` calls this first; docs/typecheck.md says what
- * the repository's tsconfig.json covers.
- */
+// vue-tsc, not tsc, because plain tsc cannot read a .vue file and so checks neither an SFC's script nor its template.
 export async function runTypecheck(cwd: string): Promise<number> {
   console.log(styleText('cyan', '\nType-checking with vue-tsc...\n'));
   // Captured output is plain unless asked for, so a terminal still gets vue-tsc's colours and code frames.
