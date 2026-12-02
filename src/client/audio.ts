@@ -63,8 +63,8 @@ class AudioService {
    */
   init(options: AudioServiceOptions): void {
     if (options.turnSoundUrl === this.turnSoundUrl && this.audioElement) return;
-    this.turnSoundUrl = options.turnSoundUrl;
-    if (this.turnSoundUrl) this.setTurnSoundUrl(this.turnSoundUrl);
+    if (options.turnSoundUrl) this.setTurnSoundUrl(options.turnSoundUrl);
+    else this.turnSoundUrl = options.turnSoundUrl;
   }
 
   /**

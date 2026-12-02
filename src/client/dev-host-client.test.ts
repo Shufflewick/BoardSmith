@@ -102,3 +102,17 @@ describe('createDevHostClient game_state patches', () => {
     expect(views).toEqual([v1, v3]);
   });
 });
+
+// A supported Node started with --no-experimental-websocket has no global WebSocket.
+describe('createDevHostClient without a global WebSocket', () => {
+  it('fails at once, saying to pass wsImplementation', () => {
+    vi.stubGlobal('WebSocket', undefined);
+    try {
+      expect(() => createDevHostClient('ws://test')).toThrow(
+        'createDevHostClient found no global WebSocket in this runtime. Pass `wsImplementation` (for example the `ws` package) in its options.',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
