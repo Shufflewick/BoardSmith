@@ -581,23 +581,6 @@ describe('shouldOpenBrowser (138: --no-open opts out of auto-launching a real br
   });
 });
 
-
-/**
- * #167: A WORLD PROJECT WITH NO TABLE HALF IS THE NORMAL SHAPE NOW.
- *
- * `worldWithoutTableRefusal` used to stop this command opening a browser on a
- * blank page for a project scaffolded by `boardsmith init --world`: the dev
- * host served `src/main.ts` and a world-only project has none, so the one
- * script on the page was a 404 and the screen looked exactly like a world with
- * nothing in it.
- *
- * The refusal is gone because the premise is: `devCommand` branches to
- * `startWorldDevServer` for any project whose manifest declares a `world`
- * block, and that server serves the world's own surface. It never reads
- * `src/main.ts` at all, so there is nothing left to refuse. What replaces the
- * assertions is `dev-world.test.ts`, on the server that took the road.
- */
-
 /**
  * #343: THE TABLE ROAD RELOADS ITS RULES ON A SAVE, through the watcher the
  * world road uses (#201). `multiplayer-host.rules-reload.test.ts` drives the
