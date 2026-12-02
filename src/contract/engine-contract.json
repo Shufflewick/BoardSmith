@@ -1,5 +1,5 @@
 {
-  "revision": 622,
+  "revision": 623,
   "surfaceHash": "5176558da7be8f50",
   "payloadHash": "4e9b32f3f46db205",
   "formatHash": "e7644203601ae348",
@@ -4919,6 +4919,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "Adds per-step state checksums and desync tools to boardsmith/realtime (stateChecksum, firstDifference, checksum and capture messages) and desync reports in the real-time dev host."
+    },
+    {
+      "revision": 623,
+      "date": "2026-12-02",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "4e9b32f3f46db205",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith lint and validate apply the whole-number lint rules to a real-time game without the game opting in."
     }
   ]
 }
