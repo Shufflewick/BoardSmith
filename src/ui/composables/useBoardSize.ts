@@ -3,15 +3,27 @@ import { ref, computed, watch, onBeforeUnmount, type Ref } from 'vue';
 import { injectBoardZoom, regionWidth, cqwOverhang } from './boardRegionPin.js';
 
 export function useBoardSize(boardEl: Ref<HTMLElement | null>) {
+  /** The zoom GameShell's magnifier applies to the board, 1 outside a shell.
+   *  The region is not zoomed and the board is, so a board fitting itself to
+   *  the region divides region pixels by this. Watch it to re-fit: a zoom
+   *  change resizes nothing a ResizeObserver sees. */
   const zoom = injectBoardZoom();
 
+  /** Width available to the board, in CSS pixels: the region's content box
+   *  with its vertical scrollbar showing, whether or not it shows (#1343), or
+   *  the parent's client box less padding outside a region. 0 until measured. */
   const availWidth = ref(0);
 
   const inRegion = ref(false);
 
   const overhang = ref(0);
 
-  // Capped at 100cqw: the pin is re-measured only after layout, so an old pin would overflow a narrowed region for a frame (#1336).
+  /** Bind to the board root. Empty until measured, so the board keeps its
+   *  natural size for the first paint rather than flashing at width 0. In a
+   *  region the pin is capped at `100cqw`, the region's content box at layout
+   *  time: the pin is re-measured only after layout, and a pin from before the
+   *  region narrowed would otherwise overflow it sideways for a frame (#1336).
+   *  Less the scrollbar `100cqw` leaves out where the region has no gutter (#1353). */
   const boardStyle = computed(() => {
     if (!availWidth.value) return {};
     const pin = `${availWidth.value}px`;

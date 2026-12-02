@@ -173,6 +173,14 @@ export function useSelectableGrid<T>(
     cellEls[currentIdx.value]?.focus();
   }
 
+  /**
+   * Indices of the cells the current choice will actually accept.
+   *
+   * #172: when the panel yields to the board for a large choice, the board is
+   * the ONLY path into it. A cursor parked on cell 0 of a 121-cell board leaves
+   * a keyboard player arrowing blind through squares that cannot be chosen, so
+   * the cursor has to know which cells are real.
+   */
   const candidateIndices = computed<number[]>(() => {
     if (!isCandidate) return [];
     const out: number[] = [];

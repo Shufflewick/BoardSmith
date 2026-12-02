@@ -159,6 +159,7 @@ export function publicJsDocBlocks() {
     const value = unwrapExpression(initializer);
     if (value && ts.isObjectLiteralExpression(value)) value.properties.forEach(addNode);
     else if (value && ts.isFunctionLike(value)) addSignature(value);
+    else if (value && ts.isIdentifier(value)) addSymbol(checker.getSymbolAtLocation(value));
   }
 
   const isPrivate = (member) =>
@@ -183,12 +184,12 @@ export function publicJsDocBlocks() {
     [(node) => ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node) || ts.isParameter(node) || ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node), (node) => {
       addTypeNode(node.type);
       addValue(node.initializer);
+      if (ts.isShorthandPropertyAssignment(node)) addSymbol(checker.getShorthandAssignmentValueSymbol(node));
       if (!node.type) addType(checker.getTypeAtLocation(node.name));
     }],
     [ts.isExportAssignment, (node) => {
       addValue(node.expression);
       addType(checker.getTypeAtLocation(node.expression));
-      if (ts.isIdentifier(node.expression)) addSymbol(checker.getSymbolAtLocation(node.expression));
     }],
   ];
   const expand = (node) => expanders.find(([matches]) => matches(node))?.[1](node);
