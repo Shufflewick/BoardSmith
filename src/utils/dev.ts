@@ -40,9 +40,6 @@ const shownWarnings = new Set<string>();
  * Show a warning once per unique key (development mode only).
  * Prevents spam when warnings would otherwise fire repeatedly.
  *
- * @param key - Unique key to deduplicate warnings
- * @param message - Warning message to display
- *
  * @example
  * ```typescript
  * // This will only log once, no matter how many times it's called

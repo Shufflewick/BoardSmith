@@ -2,56 +2,23 @@ import type { Rule } from 'eslint';
 import { annotatedTypeName, ENGINE_ELEMENT_CLASS_NAMES, collectSubclassNames, isCollectionCall, walk } from './element-types.js';
 
 /**
- * Disallows `===`/`!==` identity comparison between GameElement instances,
- * and `GameElement[].includes(element)`, in favor of comparing `.id`.
+ * Disallows `===`/`!==` between GameElement instances, and
+ * `GameElement[].includes(element)`, in favor of comparing `.id`.
  *
- * Rationale: GameElement instances may be wrapped in reactive proxies or
- * re-created via clone/restore (snapshots, undo, bot simulation). Two
- * references to "the same" game element are not guaranteed to be `===`
- * across those boundaries, but `.id` is stable. Comparing elements
- * directly with `===`/`!==` (or via `Array.prototype.includes`, which uses
- * `===` internally) is therefore an unreliable footgun; comparing `.id` is
- * the correct, reliable pattern.
+ * Elements may be wrapped in reactive proxies or re-created by
+ * clone/restore (snapshots, undo, bot simulation), so two references to the
+ * same element are not guaranteed to be `===`; `.id` is stable.
  *
- * SYNTACTIC-ONLY HEURISTIC (no type information: SANDBOX_LINT_CONFIG in
- * cli/lib/sandbox-scan.ts parses without a TypeScript project). An operand is
- * considered "GameElement-looking" using same-file evidence only:
+ * Syntactic only, with no type information. An operand counts as an element
+ * when its binding (resolved through scope, not by name) has a type
+ * annotation naming an engine element class or a same-file class that
+ * extends one, or, for `.includes()`, an initializer that is a collection
+ * call (`.all()`, `.first()`, `.firstN()`, `.last()`, `.lastN()`). Elements
+ * with no same-file evidence are missed, and a same-file type that only
+ * shares a GameElement subclass's name may be flagged.
  *
- *   (a) A variable/parameter whose declared TS type annotation names
- *       an engine element class (`GameElement`, `Piece`, `Card`, ... --
- *       ENGINE_ELEMENT_CLASS_NAMES in ./element-types.ts) directly, or a
- *       class known (from evidence (b)) to extend one (transitively).
- *   (b) A `class X extends Y` declaration in the same file, where `Y` is
- *       an engine element class or another known subclass -- used only to resolve
- *       type names for (a), not as a comparison target itself.
- *   (c) A variable whose initializer is a known collection-returning call
- *       (`.all(...)`, `.first(...)`, `.firstN(...)`, `.last(...)`,
- *       `.lastN(...)`) is treated as GameElement[]-looking for the
- *       `.includes()` check, regardless of type annotation.
- *
- * SCOPE RESOLUTION: a used Identifier is matched against the
- * evidence in (a)/(c) by resolving it to its actual binding via the ESLint
- * scope manager (`sourceCode.getScope(node)` + the resolved `Reference`),
- * not by bare variable name. This means two unrelated same-named variables
- * declared in different functions/scopes in one file (e.g. a `Card`-typed
- * `card` in one function and a `string`-typed `card` in another) are never
- * conflated -- only the actual GameElement-typed binding is flagged.
- *
- * ACCEPTED BOUNDS (documented, not bugs):
- *   - False negatives: untyped operands with no same-file type/class/
- *     collection-call evidence (e.g. plain function params with no type
- *     annotation, or elements typed/declared in another file) are NOT
- *     flagged. This is a deliberate scope limit of a syntactic-only rule;
- *     catching those would require full type information.
- *   - False positives: a same-file class/type happening to be named after
- *     a GameElement subclass without actually extending GameElement (or a
- *     shadowing local type of the same name) could be flagged incorrectly.
- *     Considered acceptable risk for an authoring lint.
- *
- * Auto-fix: `===`/`!==` is only flagged between two identifiers, so it is
- * always rewritten to compare `.id` on each side. `.includes()` matches are
- * never auto-fixed (the correct rewrite, `.some(el => el.id === x.id)`,
- * changes the surrounding expression shape rather than a single operand).
+ * Auto-fix: `===`/`!==` is flagged only between two identifiers and is
+ * rewritten to compare `.id` on each side. `.includes()` is never auto-fixed.
  */
 
 const rule: Rule.RuleModule = {

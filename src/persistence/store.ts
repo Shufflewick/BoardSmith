@@ -25,16 +25,19 @@ export interface PersistenceStoreState {
   rows: StoredRow[];
 }
 
-/** Why a commit was refused, in the game author's terms. `refused` carries the
- *  message the platform would have shown; there is deliberately no "partly
- *  applied" outcome, because the platform's commit is all-or-nothing. */
+/**
+ * A commit's outcome: how many rows it wrote, or why it was refused. `reason`
+ * is the message the platform would have shown. There is no partly applied
+ * outcome, because the platform's commit is all-or-nothing.
+ */
 export type CommitOutcome = { ok: true; written: number } | { ok: false; reason: string };
 
 export interface CommitRequest {
-  /** The seats this session acts for, in `PersistPlayer` shape. This is the
-   *  WHOLE of the session's sealed-write entitlement -- see the seal note in
-   *  this file's header. A session acting for nobody may write nobody's
-   *  sealed rows. */
+  /**
+   * The seats this session acts for, in `PersistPlayer` shape. A commit may
+   * write a sealed row (`player:<playerId>/<key>`) only for a `playerId` listed
+   * here, so a session acting for nobody may write nobody's sealed rows.
+   */
   players: PersistPlayer[];
   /** What the finishing op returned as its `persistCommit`: both channels. */
   commit: PersistCommit;
@@ -51,9 +54,11 @@ function actingTokens(players: PersistPlayer[]): Set<string> {
   );
 }
 
-/** The token a sealed key belongs to, or `null` when the key is not sealed.
- *  A key of exactly `player:` with no token and no `/` is NOT sealed to
- *  anybody, and is refused as malformed rather than read as public. */
+/**
+ * The token a sealed key belongs to, `null` when the key is not sealed, or
+ * `''` when it starts with `player:` but names no token before a `/`, which
+ * a commit refuses as malformed rather than treating as public.
+ */
 export function sealedKeyOwner(key: string): string | null {
   if (!key.startsWith(PLAYER_KEY_PREFIX)) return null;
   const rest = key.slice(PLAYER_KEY_PREFIX.length);

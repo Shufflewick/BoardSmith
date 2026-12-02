@@ -2,65 +2,23 @@ import type { Rule } from 'eslint';
 import { ENGINE_ELEMENT_CLASS_NAMES, annotatedTypeName, collectSubclassNames, isCollectionCall } from './element-types.js';
 
 /**
- * Disallows storing arrays of GameElement instances as persistent class
- * state outside the element tree, and disallows persisting the result of
- * a collection-returning query (`.all()`, `.first()`, etc.) onto a class
- * property.
+ * Disallows storing arrays of GameElement instances as class state, and
+ * persisting the result of a collection query (`.all()`, `.first()`,
+ * `.firstN()`, `.last()`, `.lastN()`) onto a class property.
  *
- * Rationale: Element arrays stored as plain state go stale the moment an
- * element moves elsewhere in the element tree (a card changes hands, a
- * piece is captured, etc.) -- the stored array does not automatically
- * reflect the new tree shape. The correct pattern is either to query the
- * element tree at point of use (`game.all(...)`, `space.contents()`, ...)
- * or to persist stable element `.id`s and resolve them via the tree when
- * needed. This rule is NOT auto-fixable: the correct rewrite depends on
- * why the array was being stored (id-list vs. re-query), which requires a
- * human decision.
+ * A stored element array goes stale the moment an element moves in the
+ * element tree. Query the tree at point of use, or store element `.id`s and
+ * resolve them when needed. An element class keeps elements as children in
+ * the tree instead (docs/common-pitfalls.md §9).
  *
- * SYNTACTIC-ONLY HEURISTIC (no type information: SANDBOX_LINT_CONFIG in
- * cli/lib/sandbox-scan.ts parses without a TypeScript project), like
- * no-element-identity-comparison.ts:
+ * Syntactic only, with no type information: it flags a class field typed as
+ * an array of an element class known in the same file (one that extends an
+ * engine element class, directly or through another known subclass), and an
+ * assignment of a collection call to `this.<prop>`, never to a local. An
+ * element array with no same-file evidence is missed, and a same-file type
+ * that only shares a GameElement subclass's name may be flagged.
  *
- *   (a) A `class X extends Y` declaration in the same file, where `Y` is
- *       an engine element class (ENGINE_ELEMENT_CLASS_NAMES in
- *       ./element-types.ts) or another known subclass (resolved transitively) --
- *       used to determine which type names are elements.
- *   (b) A `PropertyDefinition` (class field) whose type annotation is an
- *       array of a same-file-known GameElement/subclass type, in any class,
- *       element classes included: an array never owns its elements, so a
- *       Space or Piece subclass keeps them as children in the element tree
- *       instead (docs/common-pitfalls.md §9, #1035) -- flagged as
- *       `elementArrayField`.
- *   (c) An assignment `this.<prop> = <recv>.<method>(...)` (as a plain
- *       `AssignmentExpression`, or as a `PropertyDefinition` initializer)
- *       where `<method>` is a known collection-returning call name
- *       (`all`, `first`, `firstN`, `last`, `lastN`) -- flagged as
- *       `elementArrayAssignment`. This does NOT require type information;
- *       it fires on the shape of the call regardless of the receiver's
- *       declared type, but ONLY when the result is persisted onto `this.*`
- *       (a class property), never for locals, in any class, element
- *       classes included.
- *
- * SCOPE HYGIENE: unlike no-element-identity-comparison.ts,
- * this rule never aggregates matched variables/fields into a file-wide
- * bare-name set -- (b) checks each `PropertyDefinition`'s own type
- * annotation directly, and (c) checks each assignment's own call shape
- * directly. Both are therefore scoped per-declaration/per-site, not
- * per-name, so a same-named variable in a different scope is not flagged.
- *
- * ACCEPTED BOUNDS (documented, not bugs):
- *   - False negatives: a persisted element array with no same-file type
- *     evidence and no recognizable collection-call shape (e.g. an
- *     untyped field assigned from an opaquely-named helper) is NOT
- *     flagged. This is a deliberate scope limit of a syntactic-only rule;
- *     catching those would require full type information.
- *   - False positives: a same-file class/type happening to be named after
- *     a GameElement subclass without actually extending GameElement (or a
- *     shadowing local type of the same name) could be flagged incorrectly.
- *     Considered acceptable risk for an authoring lint.
- *
- * Not auto-fixable: whether the fix is "query at point of use" or "store
- * IDs instead" depends on intent, so this rule reports only.
+ * Not auto-fixable: whether to re-query or store ids depends on intent.
  */
 
 const rule: Rule.RuleModule = {

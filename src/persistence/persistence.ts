@@ -8,58 +8,30 @@ import { isRecord } from "../utils/is-record.js";
 export const PERSIST_KEY = "persist";
 
 /**
- * The PRIVATE half of the same channel (#3): the reserved Game-root attribute
+ * The private half of the same channel: the reserved Game-root attribute
  * a game sets to commit something no one but the host may see. The engine
  * keeps it out of every view and hands it to the host as
- * `persistCommit.private` (#527).
+ * `persistCommit.private`.
  */
 // @platform-limit PERSIST_PRIVATE_KEY
 export const PERSIST_PRIVATE_KEY = "persistPrivate";
 
 /**
- * The key prefix that makes a campaign-store entry SEALED to one player
- * (epic #24): `player:<playerKey>/<key>`, where `<playerKey>` is the opaque
- * per-game player key the host chose (see {@link PersistPlayer}). Convex owns
- * the rule's substance -- which sessions such a row reaches, and which commits may write one
- * (`convex/persistenceQuotas.ts:PLAYER_KEY_PREFIX` is the authoritative
- * declaration). This copy exists for the single clause only this worker can
- * enforce: a sealed key arriving on the PUBLIC `persist` attribute is a
- * contradiction -- the public channel is for records anyone may see -- and the
- * channel an entry rode is unknowable once the two are merged for the wire.
- *
- * Declared in both units because `games/` and `convex/` cannot import from
- * each other; `scripts/platform-limits.test.mjs` holds the two spellings
- * equal mechanically.
+ * The key prefix that seals a campaign-store entry to one player:
+ * `player:<playerKey>/<key>`, where `<playerKey>` is the opaque per-game
+ * player key the host chose (see {@link PersistPlayer}). A sealed key on the
+ * public `persist` attribute is refused: the public channel is for records
+ * anyone may see, so write sealed rows on `persistPrivate`.
  */
 // @platform-limit PLAYER_KEY_PREFIX
 export const PLAYER_KEY_PREFIX = "player:";
 
 /**
- * Wire ceiling on one serialized commit, measured in the Durable Object
- * BEFORE the request leaves the worker -- the same discipline
- * `END_STATE_BYTE_CAP` applies to `plays.endState`, and for the same reason:
- * an oversized payload should never be put on the wire at all.
- *
- * The real quotas -- per entry, per game, per commit, and the key rules --
- * live in `convex/persistenceQuotas.ts` and are enforced authoritatively by
- * `convex/gamePersistence.ts:stageCommit`. This one earns its keep by bounding
- * the request itself, which Convex cannot do from the far end. It is not a
- * copy of a Convex number: it is the wire's own ceiling.
- *
- * 2MiB is `convex/persistenceQuotas.ts:PERSIST_MAX_TOTAL_BYTES_PER_CAMPAIGN`,
- * the most a whole store may hold: anything past it is malformed or runaway
- * rather than merely large. ShufflewickPub's
- * `scripts/persistence-conformance.test.mjs` holds it at or under that total.
- * A legal commit is far smaller -- Convex stages at most
- * `PERSIST_MAX_ENTRIES_PER_COMMIT` entries of at most 8KB each -- so this
- * ceiling is never what refuses a well-formed game.
- *
- * It measures `JSON.stringify(entries)`, and each entry's `value` is ALREADY a
- * JSON string, so every quote inside a persisted record is escaped a second
- * time on the way out.
- *
- * Still far under Convex's 16MiB per-mutation argument ceiling, which is the
- * wall behind this one.
+ * Ceiling on one serialized commit: the UTF-8 size of `JSON.stringify(entries)`
+ * across both channels, checked before the commit is sent. Each entry's
+ * `value` is already a JSON string, so every quote inside a record is escaped
+ * a second time. A legal commit is far smaller, so this never refuses a
+ * well-formed game.
  */
 export const PERSIST_MAX_COMMIT_BYTES = 2 * 1024 * 1024;
 
@@ -71,17 +43,11 @@ const PERSIST_MAX_KEY_LENGTH = 128;
 const PERSIST_KEY_PATTERN = /^[A-Za-z0-9._:@/-]+$/;
 
 /**
- * One entry as it goes to Convex: `value` already serialized, or `null` to
- * delete the key.
+ * One entry as it goes to the platform: `value` already serialized, or `null`
+ * to delete the key, in every scope and for every session kind.
  *
- * `schemaTag` is the GAME's own metadata. The platform stores it, hands it
- * back verbatim on the way in, and COMPARES IT TO NOTHING -- see
- * `PersistedEntry` below and this file's `## Schema drift` section.
- *
- * A `null` value is a deletion of a persisted key -- in every scope and for
- * every session kind. There is no commit shape that refuses one: the round
- * era's order packages, the one case that did, went with the round
- * architecture (ShufflewickPub #47).
+ * `schemaTag` is the game's own metadata: the platform stores it, hands it
+ * back verbatim and compares it to nothing. See `PersistedEntry`.
  */
 export interface PersistCommitEntry {
   key: string;
@@ -92,29 +58,13 @@ export interface PersistCommitEntry {
 /**
  * One entry as the bundle receives it: `value` parsed back into plain JSON.
  *
- * ## Schema drift is the GAME's read-time concern -- `schemaTag` is a
- * ## DOCUMENTED NON-GATE
- *
- * The platform round-trips `schemaTag` byte-for-byte and never compares it to
- * anything: there is no migration hook, no compatibility check and no version
- * gate on it, anywhere. That is deliberate. The platform has no authoritative
- * notion of a game's "current" schema tag without parsing game semantics out
- * of a manifest -- exactly what value opacity forbids -- and it could not
- * migrate an opaque string if it wanted to. A platform-side equality gate
- * would refuse every pre-bump entry on the first tag change and present to
- * this bundle as an EMPTY STORE, which is precisely the wipe-vs-miss
- * confusion `toStartPayload`'s null contract exists to prevent.
- *
- * A game therefore migrates at read time, with two facts: the `schemaTag` it
- * wrote itself, and `gameVersion` -- the version of the game that wrote the
- * entry, stamped by the platform from the session and never by the game. Both
- * are per-entry, so old and new records legitimately coexist during a
- * game-authored migration.
- *
- * What bounds drift over a months-long campaign is the campaign's VERSION PIN
- * (`campaigns.gameVersion`), which every session of the campaign runs against
- * and which only a deliberate publisher re-pin moves -- not a tag the platform
- * checks.
+ * Schema drift is the game's concern at read time. The platform round-trips
+ * `schemaTag` byte-for-byte and never compares it: there is no migration hook,
+ * compatibility check or version gate. A game migrates when it reads, using
+ * the `schemaTag` it wrote and `gameVersion`, the version of the game that
+ * wrote the entry, stamped by the platform and never by the game. Both are per
+ * entry, so old and new records can coexist. What bounds drift over a campaign
+ * is its version pin, which only a publisher re-pin moves.
  */
 export interface PersistedEntry {
   key: string;
@@ -125,22 +75,14 @@ export interface PersistedEntry {
 }
 
 /**
- * What `gameOptions.persist` carries into a session.
+ * What `gameOptions.persist` carries into a session: the store it may see
+ * (the shared rows plus its own players' sealed ones), the session's own id
+ * and its seats.
  *
- * `sessionKey` is the session's own id, and it is here for one specific
- * reason: without it a game has no collision-free way to name an APPEND. Every
- * write is a keyed upsert, so two sessions that both want to add a row have to
- * agree on distinct keys without being able to talk to each other. The session
- * id is the one value that is unique per play and known to the platform, so
- * handing it over turns "append a row" into a correct operation
- * (`key: \`death:${sessionKey}\``) instead of a race. It is not a secret: the
- * player already has it in their URL.
- *
- * There is deliberately nothing here beyond the store, the session's own id
- * and its seats. A resident world's SHARED state is the world object's own
- * partitions and never rides this payload; what a session is handed is the
- * store it may see, which is the shared rows plus its own players' sealed
- * ones.
+ * `sessionKey` lets a game name an append without collisions. Every write is
+ * a keyed upsert, and the session id is unique per play, so
+ * `key: \`death:${sessionKey}\`` cannot race another session. It is not a
+ * secret: the player already has it in their URL.
  */
 export interface PersistStartPayload {
   entries: PersistedEntry[];
@@ -149,27 +91,19 @@ export interface PersistStartPayload {
 }
 
 /**
- * ONE SEAT, AND THE TOKEN ITS SEALED ROWS ARE NAMED AFTER.
+ * One seat, and the token its sealed rows are named after.
  *
- * WHY THIS IS HERE AT ALL. A sealed row is `player:<playerKey>/<key>`, readable
- * only by a session that player is seated at. Without this array a mission
- * could not spell one: the store is the only other thing it is handed, so the
- * only way to name a sealed key would be to already hold a sealed key. A
- * campaign's FIRST mission holds none, so the capability
- * ShufflewickPub's campaigns guide leads with was unreachable in the mode it was written
- * for. Issue #40's campaign example is what surfaced that -- prose could not.
+ * A sealed row is `player:<playerKey>/<key>`, readable only by a session that
+ * player is seated at. This array is how a game spells one without already
+ * holding a sealed key.
  *
- * `playerId` is the same opaque token every other per-player handle carries:
- * one vocabulary across every mode, so a bundle that learns a token in one
- * place may use it in another. It is an opaque, stable, per-game player key
- * chosen by the host. A game must not assume it is an account id, and must not
- * parse it.
+ * `playerId` is an opaque, stable, per-game player key chosen by the host, the
+ * same token every other per-player handle carries. A game must not assume it
+ * is an account id, and must not parse it.
  *
- * IT IS NULL FOR A SEAT WITH NO ACCOUNT BEHIND IT -- a bot, or a guest. Null
- * rather than an absent entry, so a game indexing seats gets an honest "this
- * seat cannot own a sealed row" instead of the next player's token. A guest is
- * null deliberately and not as an oversight: their rows would be sealed to an
- * identity that ceases to exist, so nobody could ever read or delete them.
+ * It is null for a seat with no account behind it, a bot or a guest, so that
+ * seat cannot own a sealed row. Null rather than absent, so indexing seats
+ * never yields the next player's token.
  */
 export interface PersistPlayer {
   seat: number;
@@ -191,12 +125,9 @@ export interface PersistCommit {
 /**
  * The outcome of reading a game's commit.
  *
- * `absent` and `invalid` are separate on purpose. A game that opts into
- * persistence but ends a particular play with nothing to record is normal and
- * must be silent. A game that emits a MALFORMED `persist` attribute has a bug
- * its publisher needs told about, and quietly treating it as "nothing to
- * write" is how a hall of fame stays empty for a month while everyone assumes
- * it works.
+ * `absent` and `invalid` are separate on purpose. A play that ends with
+ * nothing to record is normal and silent. A malformed `persist` attribute is
+ * a bug the publisher must be told about.
  */
 export type PersistCommitResult =
   | { kind: "absent" }
@@ -204,26 +135,12 @@ export type PersistCommitResult =
   | { kind: "invalid"; reason: string };
 
 /**
- * Read and serialize the commit a finished game is asking the platform to
- * store, across BOTH channels.
+ * Validate and serialize the commit a finished game asks the platform to
+ * store, across both the public and private channels, as one all-or-nothing
+ * commit.
  *
- * Deliberately ONE function taking BOTH sources rather than two callable
- * halves: a caller that read the public channel and forgot the private one
- * would drop a campaign's sealed state silently, and a caller that sent them
- * as two commits would give up the transactional all-or-nothing that
- * the stage/settle pair provides. There is one store and one commit; two
- * ways in.
- *
- * `commit` is the op result's `persistCommit`: both attribute values, read
- * off the game root by the engine, so this file never looks inside a view.
- *
- * Serialization happens HERE, not in the game and not in Convex. `value` is
- * stored as a JSON STRING for the identical reason `plays.endState` is one:
- * Convex reserves `$`-prefixed field names inside documents and every
- * BoardSmith element carries a `$type` discriminator, so a structurally-sent
- * value fails argument validation for exactly the games most likely to put a
- * game element in a record. Doing it here means the bundle deals in plain
- * JSON in both directions and never learns that the constraint exists.
+ * `commit` is the op result's `persistCommit`. Each `value` is serialized to a
+ * JSON string here, so the bundle deals in plain JSON in both directions.
  */
 export function readPersistCommit(commit: PersistCommit): PersistCommitResult {
   const publicRaw = channelEntries(commit.public, PERSIST_KEY);
@@ -411,21 +328,16 @@ function serialize(value: unknown): string | null {
 }
 
 /**
- * Turn `gamePersistence:readForSession`'s answer into the payload injected
- * into gameOptions, parsing each stored value back into plain JSON.
+ * Turn the platform's `readForSession` answer into the payload injected into
+ * gameOptions, parsing each stored value back into plain JSON.
  *
- * `null` in, `null` out: Convex answering `null` means "no such session",
- * which is NOT the same as a game with an empty store, and collapsing the two
- * would make a transient miss look to the bundle exactly like its hall of fame
- * having been wiped. The caller decides what to do with an absent answer; this
- * function refuses to decide for it. An entry whose stored value will not
- * parse is dropped individually, with the caller told which one -- one corrupt
- * row must not cost a game its entire history.
+ * Returns `null` when the answer is not `{ entries: [...] }`, such as the
+ * `null` that means no such session. That is not an empty store, and the
+ * caller decides what to do with it. An entry whose stored value will not
+ * parse is dropped and named in `dropped`, so one corrupt row does not cost a
+ * game its history.
  *
- * `players` is the CALLER'S, not Convex's, and that is deliberate: the seat
- * roster is the Durable Object's own authoritative state, and re-deriving it
- * from a stored answer would make the tokens a game seals rows to depend on a
- * read that is allowed to fail.
+ * `players` is the caller's own seat roster, never read from the answer.
  */
 export function toStartPayload(
   value: unknown,

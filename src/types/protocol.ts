@@ -31,16 +31,22 @@ export enum ErrorCode {
 
   ACTION_NOT_FOUND = 'ACTION_NOT_FOUND',
   ACTION_NOT_AVAILABLE = 'ACTION_NOT_AVAILABLE',
-  /** The host has no handler for this op at all (#1046): a table without
-   *  teaching support, say. Clients recognise it by this code, never the text. */
+  /**
+   * The host has no handler for this op at all: a table without
+   * teaching support, say. Clients recognise it by this code, never the text.
+   */
   UNKNOWN_OP = 'UNKNOWN_OP',
-  /** The host did not send the request on, because it is not connected to the table (#1646). The shell
-   *  holds back its toast while the connection dot shows stale, since the dot already says so. */
+  /**
+   * The host did not send the request on, because it is not connected to the table. The shell
+   * holds back its toast while the connection dot shows stale, since the dot already says so.
+   */
   NOT_CONNECTED = 'NOT_CONNECTED',
   INVALID_PICK = 'INVALID_PICK',
   PICK_NOT_FOUND = 'PICK_NOT_FOUND',
-  /** The step was reached and has nothing to pick (#270): a dead end, said to
-   *  the player rather than drawn as an empty list. */
+  /**
+   * The step was reached and has nothing to pick: a dead end, said to
+   * the player rather than drawn as an empty list.
+   */
   PICK_HAS_NO_CANDIDATES = 'PICK_HAS_NO_CANDIDATES',
 
   NOT_AWAITING_INPUT = 'NOT_AWAITING_INPUT',
@@ -48,15 +54,23 @@ export enum ErrorCode {
   NO_ACTIONS_TO_UNDO = 'NO_ACTIONS_TO_UNDO',
   CANNOT_REWIND_FORWARD = 'CANNOT_REWIND_FORWARD',
   UNDO_NOT_ALLOWED = 'UNDO_NOT_ALLOWED',
-  /** A submission named a round that has since closed (#535). Normal, not a
-   *  fault: the round resolved without it, and the seat can act in the current
-   *  one. Hosts tell it apart from every other refusal by this code, never by
-   *  the message. */
+  /**
+   * A submission named a round that has since closed. Normal, not a
+   * fault: the round resolved without it, and the seat can act in the current
+   * one. Hosts tell it apart from every other refusal by this code, never by
+   * the message.
+   */
   STALE_SUBMISSION = 'STALE_SUBMISSION',
 
-  /** A pick's `choices()` threw a PlayerFacingError: the rules saying no. A crash there is ENGINE_ERROR (#1156). */
+  /**
+   * A pick's `choices()` threw a PlayerFacingError: the rules saying no. A crash there is
+   * ENGINE_ERROR.
+   */
   CHOICES_EVALUATION_ERROR = 'CHOICES_EVALUATION_ERROR',
-  /** A pick's `elements()` threw a PlayerFacingError: the rules saying no. A crash there is ENGINE_ERROR (#1156). */
+  /**
+   * A pick's `elements()` threw a PlayerFacingError: the rules saying no. A crash there is
+   * ENGINE_ERROR.
+   */
   ELEMENTS_EVALUATION_ERROR = 'ELEMENTS_EVALUATION_ERROR',
 
   ENGINE_ERROR = 'ENGINE_ERROR',
@@ -66,7 +80,7 @@ export enum ErrorCode {
 /**
  * What every game option may declare. A game declares its options in one
  * place, the `gameOptions` list of `boardsmith.json`, each entry one of these
- * with an `id` (#701). Every option has a `default`, which every selection and
+ * with an `id`. Every option has a `default`, which every selection and
  * every `start` fills in when nobody chose the option, so a game reads
  * `options.x` and never repeats the default in code.
  *
@@ -92,7 +106,7 @@ export interface NumberOption extends GameOptionBase {
   step?: number;
 }
 
-/** Select option definition. Values are strings, the only ones the platform's lobby carries (#1816). */
+/** Select option definition. Values are strings, the only ones the platform's lobby carries. */
 export interface SelectOption extends GameOptionBase {
   type: 'select';
   default: string;
@@ -123,10 +137,6 @@ export interface PlayerConfig {
  * Reference to a board element for highlighting and identification.
  * Used in action selections and UI highlighting.
  *
- * THIS IS THE ONLY DECLARATION (#263). The UI layer and the engine's tutorial
- * types re-export it rather than restating it, so `boardsmith` and
- * `boardsmith/ui` hand a game the same type under the same name.
- *
  * Matching is precedence-based wherever a ref is resolved (`matchesRef` in
  * useBoardInteraction, and the tutorial overlay): id wins, else notation, else
  * name. At least one field must be set to form a meaningful ref.
@@ -140,22 +150,19 @@ export interface ElementRef {
   notation?: string;
 }
 
-/**
- * A board element reference with a role indicating its highlight purpose.
- * The one declaration: the engine's action API imports it from here (#376).
- */
+/** A board element reference with a role indicating its highlight purpose. */
 export interface RefWithRole {
   ref: ElementRef;
   role: 'source' | 'target' | 'highlight';
 }
 
-/** Which thing of a declared subject type (#1640): the type's name and the key its one key function gave. */
+/** Which thing of a declared subject type: the type's name and the key its one key function gave. */
 export interface SubjectRef {
   type: string;
   key: string;
 }
 
-/** The thing a candidate row is, as its subject type describes it (#1640). */
+/** The thing a candidate row is, as its subject type describes it. */
 export interface PickSubject extends SubjectRef {
   /** The thing's own name, not a verb's wording for it. Absent only in a world offer that did not hydrate what names it. */
   label?: string;
@@ -169,7 +176,7 @@ export interface PickSubject extends SubjectRef {
   within?: SubjectRef;
 }
 
-/** A subject type a pick binds (#1640). */
+/** A subject type a pick binds. */
 export interface PickSubjectType {
   name: string;
   /** Every thing of the type is a piece the player already has on the board. */
@@ -185,7 +192,7 @@ export interface MultiSelectBounds {
   min: number;
   /** Maximum selections allowed (undefined = unlimited) */
   max?: number;
-  /** A fixed count waits for Done instead of sending on the last tick (#1789). */
+  /** A fixed count waits for Done instead of sending on the last tick. */
   confirm?: true;
 }
 
@@ -195,9 +202,9 @@ interface PickCandidate {
   refs?: RefWithRole[];
   /** Disabled reason string, present only when the candidate is disabled */
   disabled?: string;
-  /** The Action Panel category path, outermost first; absent at the top level (#1439). */
+  /** The Action Panel category path, outermost first; absent at the top level. */
   group?: readonly string[];
-  /** The thing this candidate is, when the pick binds a subject type (#1640). */
+  /** The thing this candidate is, when the pick binds a subject type. */
   subject?: PickSubject;
 }
 
@@ -229,11 +236,9 @@ export interface PickFilter {
 }
 
 /**
- * A structured, inspectable warning surfaced when a game-authored callback
- * (e.g. `boardRefs()`, `display()`, `boardRef()`) throws but the pick/op
- * result still succeeds via a graceful fallback. Never carries `error.stack`
- * or other implementation details — `message` is a sanitized, human-readable
- * summary only.
+ * A structured warning raised when a game callback (e.g. `boardRefs()`, `display()`, `boardRef()`)
+ * throws but the pick or op still succeeds with a fallback. `message` is a sanitized,
+ * human-readable summary; it never carries `error.stack` or other implementation details.
  */
 export interface WarningEntry {
   /** Stable machine-readable code (e.g. 'BOARD_REFS_ERROR', 'DISPLAY_ERROR'). */
@@ -246,19 +251,10 @@ export interface WarningEntry {
 
 /**
  * Pick metadata for auto-UI generation.
- * A "pick" represents a choice the player must make during action resolution.
+ * A pick is a choice the player makes while resolving an action.
  *
- * THIS IS THE ONLY DECLARATION OF THE PICK SHAPE (#251). The session surface
- * re-exports it and the UI parameterises it; neither restates a field. It used
- * to exist here, in `session/types.ts` and in
- * `ui/composables/useActionControllerTypes.ts`, so every new pick field was
- * three edits with nothing forcing the third — and #249's `orderedList` landed
- * as a 79-line unaccepted clone group on whoever touched a pick field next.
- *
- * `TElement` is the one thing a layer legitimately varies: the UI enriches each
- * candidate element with its `gameView` data (see `ValidElement` in
- * `useActionControllerTypes.ts`), so it binds this to its enriched element type
- * rather than copying the pick shape to change two field types.
+ * `TElement` lets the UI bind each candidate to its enriched element type
+ * (see `ValidElement` in `useActionControllerTypes.ts`).
  */
 export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   name: string;
@@ -266,9 +262,9 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   prompt?: string;
   /** If true, shows "Skip" button. If a string, shows that text instead. */
   optional?: boolean | string;
-  /** `false`: a lone enabled choice is left for the player to take, never filled for them (#1721). */
+  /** `false`: a lone enabled choice is left for the player to take, never filled for them. */
   autoFill?: false;
-  /** The subject types this pick's values are things of (#1640). */
+  /** The subject types this pick's values are things of. */
   subjectTypes?: readonly PickSubjectType[];
   /** For choice picks: available choices */
   choices?: ChoiceWithRefs[];
@@ -279,14 +275,11 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   /** For multi-select choice picks: min/max selection configuration */
   multiSelect?: MultiSelectBounds;
   /**
-   * For ORDERED, REPEATABLE choice picks: how many ENTRIES the list may carry
-   * (#249).
+   * For ordered, repeatable choice picks: how many entries the list may carry.
    *
-   * Present INSTEAD of `multiSelect`, never alongside it, and that is how a host
-   * knows which control to draw: a set of checkboxes, or a list built up one
-   * entry at a time with repeats allowed and order preserved. An absent `max`
-   * means no upper bound -- said by omission because these bounds travel as
-   * JSON, where `Infinity` becomes `null`.
+   * Present instead of `multiSelect`, never alongside it, which tells a host to draw a list
+   * built one entry at a time with repeats allowed and order kept. An absent `max` means no
+   * upper bound, because `Infinity` becomes `null` in JSON.
    */
   orderedList?: OrderedListBounds;
   /** For element picks: CSS class name of selectable elements */
@@ -300,123 +293,91 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   /** For number inputs: integer only */
   integer?: boolean;
   /**
-   * For number picks: the value the field OPENS ON (#258).
+   * For number picks: the value the field opens on.
    *
    * Absent unless the action declared one. It is a starting value, not a default
    * for an omitted answer: a player may change or clear it, and an optional pick
-   * they skip is still absent. It always satisfies `min`/`max`/`integer` -- the
+   * they skip is still absent. It always satisfies `min`/`max`/`integer`; the
    * builder refuses a declaration where it would not.
    */
   initial?: number;
   /**
-   * For number picks: what each value in the range MEANS (#258), keyed by the
-   * value as a string.
+   * For number picks: what each value in the range means, keyed by the value as a string.
    *
-   * The numeric twin of a choice's `display`, and the only shape it can take on
-   * the wire: the label belongs to a value the player is still typing, so the
-   * callback is evaluated once per value when the pick is built rather than per
-   * keystroke over the network. Present only when the action declared a
-   * `display`, and then only over an enumerable range -- so a reader may assume
-   * every value between `min` and `max` has a key.
+   * The numeric twin of a choice's `display`. The action's `display` callback is evaluated
+   * once per value when the pick is built. Present only when the action declared a
+   * `display`, and then only over an enumerable integer range, so every integer between
+   * `min` and `max` has a key.
    */
   valueLabels?: Record<string, string>;
   /**
    * For text inputs: the regex the text must match, as its source and flags,
-   * and the sentence a player is shown when it does not (#394). One field, so a
-   * client never holds a pattern without the words for refusing it. Compile it
-   * as `new RegExp(source, flags)`: without its flags a `u` or `i` pattern
-   * refuses text the server accepts (#890).
+   * and the sentence a player is shown when it does not. Compile it as
+   * `new RegExp(source, flags)`: without its flags a `u` or `i` pattern
+   * refuses text the server accepts.
    */
   pattern?: { source: string; flags: string; message: string };
   /** For text inputs: minimum length */
   minLength?: number;
   /** For text inputs: maximum length */
   maxLength?: number;
-  /** For text inputs: the most UTF-8 bytes the text may take when stored (#394). Absent when unset. */
+  /** For text inputs: the most UTF-8 bytes the text may take when stored. Absent when unset. */
   maxBytes?: number;
   /**
-   * For text picks: draw a resizable box instead of a single line (#229).
+   * For text picks: draw a resizable box instead of a single line.
    *
    * Presentation only, and absent unless the action asked for it. The value is
-   * the same string and `minLength`/`maxLength`/`pattern` bind it the same way,
-   * which is why this is a field on the `text` pick rather than a sixth pick
-   * type: a new `type` would make every host that switches on it draw nothing
-   * at all for a selection whose rules it already knows.
+   * the same string and `minLength`/`maxLength`/`pattern` bind it the same way.
    */
   multiline?: boolean;
 }
 
-/**
- * Action metadata for auto-UI generation.
- *
- * The only declaration of the shape (#251), for the same reason as
- * {@link PickMetadata}: it carries the pick array, so a copy of it is a copy of
- * the pick shape one level up.
- */
+/** Action metadata for auto-UI generation. */
 export interface ActionMetadata<TElement extends ValidElement = ValidElement> {
   name: string;
   prompt?: string;
   /** Help text shown to players on hover/tap. Display-only; never a predicate. */
   help?: string;
   /**
-   * When true, a sole no-selection action is auto-started but never auto-executed —
-   * see ActionBuilder.manual().
+   * When true, the shell never plays this action for the player: a sole no-selection
+   * action is not auto-executed, and one with selections is auto-started but no choice
+   * is auto-filled. See `ActionBuilder.manual()`.
    */
   manual?: boolean;
   /**
-   * THIS VERB PERMANENTLY ENDS SOMETHING (#268). Set via
-   * `ActionBuilder.destructive()`, emitted by the engine
-   * (`engine/element/action-metadata.ts`) and carried on a world's offer.
+   * This verb permanently ends something. Set via `ActionBuilder.destructive()`.
    *
-   * The Action Panel paints it from the dedicated destructive token pair and
-   * adds a ring, a marker glyph and a screen-reader label, so the warning does
-   * not depend on a player being able to separate two hues. Presentation only:
-   * it is NOT a confirmation, NOT a permission, and changes nothing about
-   * availability or validation.
-   *
-   * A custom board reads it from this same record, which is what keeps the two
-   * surfaces from disagreeing about which verb is the dangerous one.
+   * The Action Panel paints it from the destructive token pair and adds a ring, a
+   * marker glyph and a screen-reader label. Presentation only: it is not a
+   * confirmation or a permission, and changes nothing about availability or
+   * validation. A custom board should read it from this same record.
    */
   destructive?: boolean;
   /**
-   * The Action Panel menu path this action's START BUTTON sits at, outermost
-   * first (#228); absent means the top level. Set via `ActionBuilder.group()`.
-   * Arrangement only -- it changes neither availability nor executability, and
-   * a game that declares nothing keeps the flat panel.
+   * The Action Panel menu path this action's start button sits at, outermost
+   * first; absent means the top level. Set via `ActionBuilder.group()`.
+   * Arrangement only: it changes neither availability nor executability.
    */
   group?: readonly string[];
-  /** Things the action is about without picking them, declared with `.about()` (#1640). */
+  /** Things the action is about without picking them, declared with `.about()`. */
   about?: readonly PickSubject[];
-  /** Sort key within the action's menu level (#228); absent sorts as `0`. */
+  /** Sort key within the action's menu level; absent sorts as `0`. */
   order?: number;
   /**
-   * THIS ACTION PRICES ITS OWN DRAFT, so ask before submitting it (#248).
+   * This action prices its own draft, so ask before submitting it. Set by a world
+   * action's `.quote()`.
    *
-   * Set by a world action's `.quote()` and carried on the offer. It changes two
-   * things for every surface, and both come off this one flag so the panel and a
-   * custom UI cannot diverge about them:
-   *
-   *   THE DRAFT IS QUOTED as it moves -- a number typed into the editor and not
-   *     yet submitted included -- through the controller's `fetchActionQuote`.
-   *   THE LAST PICK IS NOT THE PURCHASE. Auto-execute is off; the player sees the
-   *     price and confirms. An action without this flag keeps the auto-execute it
-   *     always had.
-   *
-   * The lines themselves are never here: they are a function of a draft that does
-   * not exist when metadata is computed.
+   * The draft is quoted as it changes, including a number typed but not yet
+   * submitted, through the controller's `fetchActionQuote`. Auto-execute is off:
+   * the player sees the price and confirms. The quote lines are not carried here.
    */
   quote?: boolean;
   selections: PickMetadata<TElement>[];
 }
 
 /**
- * Response from getPickChoices endpoint.
- * Used when fetching choices on-demand for any pick type.
- * A "pick" represents a choice the player must make during action resolution.
- *
- * Declared once, beside the pick shape (#251): its `multiSelect`/`orderedList`
- * bounds are the same bounds, evaluated at request time, so a second copy is a
- * second place every new bound has to be added.
+ * Response from the getPickChoices endpoint, used to fetch any pick's choices on demand.
+ * Its `multiSelect`/`orderedList` bounds are the pick's bounds evaluated at request time.
  */
 export interface PickChoicesResponse {
   success: boolean;
@@ -430,15 +391,14 @@ export interface PickChoicesResponse {
   /** Multi-select configuration (evaluated at request time for function-based configs) */
   multiSelect?: MultiSelectBounds;
   /**
-   * Ordered-list ENTRY bounds (#249), evaluated at request time for the same
-   * reason multiSelect's are: a bound that reads an earlier pick's value is only
-   * knowable once that value is bound.
+   * Ordered-list entry bounds, evaluated at request time like `multiSelect`'s, since a
+   * bound that reads an earlier pick's value is known only once that value is bound.
    */
   orderedList?: OrderedListBounds;
   /**
-   * Structured warnings from soft-fail sites (boardRefs()/display()/boardRef()
-   * throwing) — the choice/element is still returned with a graceful fallback,
-   * success stays true. Absent (not an empty array) when there are none.
+   * Warnings from callbacks that threw (`boardRefs()`, `display()`, `boardRef()`); the
+   * choice or element is still returned with a fallback and `success` stays true.
+   * Absent, not an empty array, when there are none.
    */
   warnings?: WarningEntry[];
 }

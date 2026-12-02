@@ -40,7 +40,7 @@ export interface PolicyMove {
 /**
  * A policy's answer: a move, why its seat has none it can play, or the host
  * instant, epoch ms, its seat waits for (a bot whose strategy waits on the step
- * clock, #1541), undefined to wait until the game changes (#1719). The seat is
+ * clock), undefined to wait until the game changes. The seat is
  * not asked again until another seat moves; once every seat that can move
  * waits, the simulator moves the game's clock to the earliest instant and asks
  * again, and stops the game when none waits for an instant.
@@ -56,7 +56,7 @@ export interface PolicyTurn {
   /** The seat's enabled actions. A held follow-up is not among them: it is {@link PolicyTurn.followUp}. */
   actions: string[];
   /**
-   * The follow-up this seat holds, if any (#1078): its `action` taken with its
+   * The follow-up this seat holds, if any: its `action` taken with its
    * bound `args` plus the picks those args leave open. It may be the seat's
    * only move, with `actions` empty.
    */
@@ -81,9 +81,7 @@ export interface Policy {
  * policy builds a move.
  *
  * A choice step's candidate count only exists while a game is running, so this
- * is the one place a build-time tool can learn it without re-implementing move
- * enumeration. `boardsmith validate` uses it for the choice-cardinality audit
- * (#172).
+ * is how a build-time tool learns it without re-implementing move enumeration.
  */
 export interface SelectionChoicesObservation {
   /** Name of the action being enumerated. */
@@ -96,10 +94,10 @@ export interface SelectionChoicesObservation {
 
 /**
  * Builds one random, valid move from each enabled action, step by step from
- * the engine's own choices, and from the seat's held follow-up (#911), and
+ * the engine's own choices, and from the seat's held follow-up, and
  * plays one of them. A move refused for its numbers or sets is replaced by
  * one move enumeration lists, or drawn again, three draws in all, when it
- * cannot list them (#1543, #1559, #1567). `onSelectionChoices` sees
+ * cannot list them. `onSelectionChoices` sees
  * every choice, element and elements step it builds for an action; it cannot
  * change the game. A follow-up's move comes from move enumeration instead, so
  * its open number input needs `integer: true` as well as min and max to be
@@ -173,10 +171,10 @@ function randomFollowUpMove(
  * Scores every legal move of the seat (`enumerateLegalMoves`) and plays the
  * highest, breaking a tie with the seat's own generator. `score` must return a
  * finite number and only read the game. A number input is listed only when it
- * declares min, max and `integer: true` within enumeration's cap (#689), so
+ * declares min, max and `integer: true` within enumeration's cap, so
  * greedy refuses a seat offered any other, as an action or as a held follow-up
  * whose args do not already answer it. It refuses a seat with an action whose
- * moves enumeration will not list for being too many (#691), too: scoring a
+ * moves enumeration will not list for being too many, too: scoring a
  * sample would not be greedy.
  */
 export function greedy<G extends Game>(score: (game: G, move: PolicyMove, seat: number) => number): Policy {

@@ -111,7 +111,8 @@ function unscannedParts(relPath: string, { unterminated, parseErrors = [] }: Str
 
 /**
  * Scan `<cwd>/src/ui` for bare `<img` tags.
- * Returns one violation per offending line; an empty array is a PASS.
+ * Returns one violation per offending line, plus one for each part of a file
+ * it could not scan, such as an unclosed comment; an empty array is a PASS.
  */
 export function scanAssetReachability(cwd: string): AssetViolation[] {
   const uiDir = join(cwd, 'src', 'ui');

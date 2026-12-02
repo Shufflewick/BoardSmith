@@ -1,28 +1,22 @@
 import type { Game, FlowState, ElementRef } from '../engine/index.js';
 
 /**
- * Sample one concrete world out of a seat's information set (#73).
+ * Sample one concrete world out of a seat's information set.
  *
- * Called once per MCTS iteration against the seat's REDACTED search sandbox —
- * never the authoritative game — so a sampler physically cannot read the truth
- * it is guessing. Write the attributes `element.isAttributeRedacted(key)`
- * reports true for; assigning one clears the redaction and makes it an ordinary
- * readable attribute for the rest of that iteration.
+ * Called once per MCTS iteration against the seat's redacted search sandbox,
+ * never the real game, so a sampler cannot read the truth it is guessing.
+ * Write the attributes `element.isAttributeRedacted(key)` reports true for;
+ * assigning one clears its redaction for the rest of that iteration.
  *
- * The contract, enforced on every sample:
+ * Write only what this sandbox was never told. Anything the seat knows must
+ * survive the sample byte-identical, and removing an element the seat can see
+ * is the same violation. A sampler that breaks this throws
+ * `DeterminizationError` and stops the search.
  *
- *   Write ONLY what this sandbox was never told.
+ * Leaving an attribute redacted is fine: that part of the state stays
+ * unsearchable.
  *
- * Anything the seat legitimately knows must survive the sample byte-identical,
- * and removing an element the seat can see is the same violation. A sampler
- * that breaks it throws `DeterminizationError` and stops the search, because a
- * world contradicting the seat's own view scores moves that do not exist.
- *
- * A sampler that leaves an attribute redacted is fine and costs nothing: that
- * part of the state stays unsearchable exactly as it was before this hook
- * existed.
- *
- * @param sandbox - The seat's redacted view, restored as a live game
+ * @param sandbox - The seat's redacted view, restored as a live game; never the real one
  * @param seat - 1-indexed seat the search belongs to
  * @param rng - Seeded [0, 1) source; use it, not `Math.random`, so a seeded
  *   search stays reproducible
@@ -158,15 +152,15 @@ export interface BotStrategy {
 
   /**
    * Set true when every seat shares the bot's objective score, as in a
-   * cooperative game where the seats win or lose together (#1838). A playout
+   * cooperative game where the seats win or lose together. A playout
    * cut off before the end then scores every seat with the bot's objectives.
    * Left unset, any other seat scores the opposite, as an opponent would.
    */
   sharedObjectives?: boolean;
 
   /**
-   * Optional function to identify threat response moves.
-   * When opponent has immediate threats, returns moves that address the threat.
+   * Optional function to identify threat response moves when the opponent has
+   * an immediate threat.
    *
    * Returns { moves, urgent }:
    * - moves: Array of moves that block/address the threat
@@ -175,25 +169,20 @@ export interface BotStrategy {
    * When urgent=false, moves are prioritized for exploration but MCTS still evaluates all options.
    * When urgent=true, MCTS only considers these moves (forces defensive play).
    *
-   * @param game - Current game state
-   * @param playerIndex - Which player the bot is (1-indexed position)
-   * @param availableMoves - All legal moves at this position
-   * @returns ThreatResponse with moves and urgency flag
+   * @param playerIndex - The bot's seat (1-indexed)
    */
   threatResponseMoves?: (game: Game, playerIndex: number, availableMoves: BotMove[]) => ThreatResponse;
 
   /**
-   * Optional function for smart move selection during MCTS playouts.
-   * Instead of random move selection, use game-specific heuristics.
+   * Optional function for smart move selection during MCTS playouts, in place
+   * of random selection.
    *
    * For connection games like Hex, this enables path-based strategy:
    * - Prefer moves that shorten own winning path
    * - Prefer moves that lengthen opponent's path
    * - Build coherent connected structures
    *
-   * @param game - Current game state
-   * @param playerIndex - Which player is moving (1-indexed position)
-   * @param availableMoves - Legal moves to choose from
+   * @param playerIndex - The seat that is moving (1-indexed)
    * @param rng - Random number generator (0-1) for weighted selection
    * @returns Selected move (should use weighted-random, not deterministic)
    */
@@ -211,10 +200,7 @@ export interface BotStrategy {
    * - Moves adjacent to own stones (connectivity)
    * - Moves in central regions (early game)
    *
-   * @param game - Current game state
-   * @param playerIndex - Which player the bot is (1-indexed position)
-   * @param moves - Available moves to order
-   * @returns Moves sorted by priority (explore first → last)
+   * @param playerIndex - The bot's seat (1-indexed)
    */
   moveOrdering?: (game: Game, playerIndex: number, moves: BotMove[]) => BotMove[];
 
@@ -222,7 +208,7 @@ export interface BotStrategy {
    * Optional function that decides which moves the search considers for a
    * seat, everywhere it lists them: the root, every tree node (including the
    * per-world refresh under a `determinize` sampler) and every playout. The
-   * other hooks see only what this returns (#1387).
+   * other hooks see only what this returns.
    *
    * Narrow the listing (`listMoves().filter(...)`) to leave a move out of the
    * search entirely, or return the game's own short list of sensible moves
@@ -235,7 +221,7 @@ export interface BotStrategy {
    * `{ id, className }`. Return only legal moves: the bot can choose any move it
    * is given, so an illegal one can reach the engine as the bot's move.
    *
-   * Return no moves to say the seat waits (#1537): at the root the bot makes
+   * Return no moves to say the seat waits: at the root the bot makes
    * no move and is asked again when the game changes, or when a
    * `game.stepOpenFor()` read made while listing says the seat's moves have,
    * so a bot can hold out for an action the step clock still refuses. Below
@@ -244,7 +230,6 @@ export interface BotStrategy {
    * @param game - The search's copy of the game at this position
    * @param seat - The seat whose moves are listed, which is not always the bot's
    * @param listMoves - Lists every move the search would otherwise consider, on first call
-   * @returns The moves to search for `seat`
    */
   candidateMoves?: (game: Game, seat: number, listMoves: () => BotMove[]) => BotMove[];
 
@@ -264,7 +249,7 @@ export interface BotStrategy {
 
   /**
    * Optional function for dynamic UCT exploration constant based on game state.
-   * Called once per move selection (not per tree node) for performance.
+   * Called once per move selection, not per tree node.
    *
    * Default: Math.sqrt(2) ≈ 1.41, theoretically optimal for minimax.
    * Higher values (e.g., 1.8-2.0) favor exploration - better for early game.
@@ -275,27 +260,23 @@ export interface BotStrategy {
    * - Mid game (30-70% filled): C=sqrt(2) (balanced)
    * - Late game (70%+ filled): C=1.0 (focus on winning lines)
    *
-   * @param game - Current game state
-   * @param playerIndex - Which player the bot is (1-indexed position)
+   * @param playerIndex - The bot's seat (1-indexed)
    * @returns UCT exploration constant (typical range: 0.5 to 2.0)
    */
   uctConstant?: (game: Game, playerIndex: number) => number;
 
   /**
-   * Sample a world consistent with the searching seat's information set (#73).
+   * Sample a world consistent with the searching seat's information set.
    *
    * Declaring this turns the search into information-set MCTS: a fresh world is
    * sampled once per iteration, the tree is keyed by the seat's move history
    * (not by concrete state) so it survives every re-sample, and a move's
-   * statistics end up averaged over the worlds the seat might be in.
+   * statistics end up averaged over the worlds the seat might be in. The root
+   * then searches the union of the moves every sampled world offers rather than
+   * a capped sample of one world's.
    *
    * Without it the bot searches only the moves it can resolve from what it can
-   * see, and drops the rest (`NotSimulableError`). That stays the default, and
-   * a game with no hidden state pays nothing for this hook existing.
-   *
-   * One cost comes with declaring it, and it is inherent rather than
-   * incidental: the root searches the UNION of the moves every sampled world
-   * offers rather than a capped sample of one world's.
+   * see, and drops the rest (`NotSimulableError`).
    *
    * @see DeterminizeSampler for the contract every sampler must keep.
    */
