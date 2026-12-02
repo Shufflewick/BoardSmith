@@ -59,7 +59,7 @@ describe('usePlatformTransport', () => {
 
   it('stamps the boundary key from the state the shell rendered', () => {
     const { transport, posted } = makeTransport({
-      boundaryState: () => ({ position: { path: [0], iterations: {}, variables: {} } } as never),
+      boundaryState: () => ({ position: { path: [0], variables: {} } } as never),
     });
 
     void transport.request('action', { actionName: 'play', args: {} });

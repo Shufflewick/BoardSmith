@@ -217,7 +217,6 @@ describe('flowBoundaryKey', () => {
       ...structuredClone(flowState),
       position: {
         path: [...(flowState.position?.path ?? [])],
-        iterations: { __iter_0: 7 },
         frameData: { __frame_0: { anything: 'changed' } },
         variables: { anything: 'changed' },
         moveCount: 99,

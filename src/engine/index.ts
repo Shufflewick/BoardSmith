@@ -245,7 +245,7 @@ export type {
 } from './utils/index.js';
 
 // Tutorial predicate helpers (TUT-03)
-export { afterTurns, whenForced } from './tutorial/predicates.js';
+export { whenForced } from './tutorial/predicates.js';
 
 export type {
   SelectionMatcher,

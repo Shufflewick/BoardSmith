@@ -1677,7 +1677,6 @@ export class FlowEngine<G extends Game = Game> {
 
   private getPosition(): FlowPosition {
     const path: number[] = [];
-    const iterations: Record<string, number> = {};
     const frameData: Record<string, Record<string, unknown>> = {};
 
     for (let i = 0; i < this.stack.length; i++) {
@@ -1697,15 +1696,11 @@ export class FlowEngine<G extends Game = Game> {
         // spread: that is the asymmetry this replaced.
         const serializedData = encodeFlowValue({ ...frame.data }) as Record<string, unknown>;
         frameData[`__frame_${i}`] = serializedData;
-        if (serializedData.iteration !== undefined) {
-          iterations[`__iter_${i}`] = serializedData.iteration as number;
-        }
       }
     }
 
     return {
       path,
-      iterations,
       frameData: Object.keys(frameData).length > 0 ? frameData : undefined,
       playerIndex: this.currentPlayer?.seat,
       // Serialize element-valued flow variables (e.g. a forEach item)

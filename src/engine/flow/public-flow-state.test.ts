@@ -8,7 +8,6 @@ import type { FlowState } from './types.js';
 const server: FlowState = {
   position: {
     path: [1, 0, 2],
-    iterations: { __loop_0: 7 },
     frameData: {
       __frame_1: { eligibleSeats: [2, 1], nextIndex: 1 },
       __frame_2: { moveCount: 5 },
@@ -59,7 +58,7 @@ describe('toPublicFlowState (#449)', () => {
 // is sent only its own.
 describe("toPublicFlowState sends no seat another seat's actions (#778)", () => {
   const simultaneous: FlowState = {
-    position: { path: [0], iterations: {}, variables: {} },
+    position: { path: [0], variables: {} },
     complete: false,
     awaitingInput: true,
     awaitingPlayers: [
@@ -68,7 +67,7 @@ describe("toPublicFlowState sends no seat another seat's actions (#778)", () => 
     ],
   };
   const sequential: FlowState = {
-    position: { path: [1], iterations: {}, variables: {} },
+    position: { path: [1], variables: {} },
     complete: false,
     awaitingInput: true,
     currentPlayer: 1,

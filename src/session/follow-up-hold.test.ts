@@ -552,8 +552,7 @@ describe('a host deadline that passed for a seat', () => {
       expect(replayed.game.scouted).toEqual([1, 2]);
       expect(replayed.game.looted).toEqual([]);
       // The same seats owed, held and done, and the same counts. `position` is
-      // left out: its `iterations` entries record how a position was reached,
-      // not where it is (see boundary-key.ts), and its variables hold element ids.
+      // compared by `path` alone, as boundary-key.ts reads it.
       const live = GameRunner.fromSnapshot(after.snapshot as GameStateSnapshot, raidClass(shape, false, timed));
       const { position: _replayedPosition, ...replayedState } = replayed.getFlowState()!;
       const { position: _livePosition, ...liveState } = live.getFlowState()!;

@@ -9,7 +9,7 @@ function actionStepNode(actions: string[], name?: string): FlowNode {
 }
 
 function position(path: number[]): FlowPosition {
-  return { path, iterations: {}, variables: {} };
+  return { path, variables: {} };
 }
 
 function flowState(overrides: Partial<FlowState> = {}): FlowState {

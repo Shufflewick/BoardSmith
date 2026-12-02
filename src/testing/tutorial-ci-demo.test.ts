@@ -1,8 +1,8 @@
 /**
  * Criterion #3 proof: CI-verifiable tutorial authoring
  *
- * This file demonstrates that a tutorial authored with the named predicate
- * helpers (`afterTurns`, `whenForced`) is:
+ * This file demonstrates that a tutorial authored with the `whenForced`
+ * predicate helper is:
  *
  *   GREEN when game rules are intact — `simulateTutorial` completes and
  *   `assertTutorialCompletes` passes.
@@ -16,8 +16,8 @@
  *       that step.
  *
  * The game is a minimal in-test `Game` subclass with no external package
- * dependency. It models the single mechanic needed to exercise both named
- * helpers: a player who normally `move`s, but after two moves becomes forced
+ * dependency. It models the single mechanic needed to exercise `whenForced`:
+ * a player who normally `move`s, but after two moves becomes forced
  * to `capture` (the opponent's piece enters an attack position).
  *
  * Phase 109 will author the real checkers tutorial in the cross-repo package;
@@ -39,8 +39,8 @@ import {
 import { TestGame } from './test-game.js';
 import { simulateTutorial, type TutorialScenarioMove } from './simulate-tutorial.js';
 import { assertTutorialCompletes } from './tutorial-assertions.js';
-import { afterTurns, whenForced } from '../engine/tutorial/predicates.js';
-import type { TutorialDefinition } from '../engine/tutorial/types.js';
+import { whenForced } from '../engine/tutorial/predicates.js';
+import type { TutorialAdvanceCondition, TutorialDefinition } from '../engine/tutorial/types.js';
 
 // ============================================================
 // Demo game: move-then-capture mechanic
@@ -54,9 +54,8 @@ import type { TutorialDefinition } from '../engine/tutorial/types.js';
  * available action (the forced-capture rule). Performing `capture` resets
  * the count, returning the player to the free-move phase.
  *
- * This mechanic is sufficient to:
- *   - Exercise the `afterTurns` named helper (advance after N moves).
- *   - Exercise the `whenForced` named helper (advance when capture is forced).
+ * This mechanic is sufficient to exercise the `whenForced` named helper
+ * (advance when capture is forced).
  */
 class DemoGame extends Game<DemoGame, Player> {
   /**
@@ -155,11 +154,16 @@ class DemoGameNoCaptureRule extends Game<DemoGameNoCaptureRule, Player> {
 // Tutorial definition
 // ============================================================
 
+/** Fires while the learner is offered nothing: in this demo, once its turn has passed to the opponent. */
+const learnerWaiting: TutorialAdvanceCondition = {
+  'the learner is offered nothing': (ctx) => ctx.game.getActionSpace(ctx.seat).actions.length === 0,
+};
+
 /**
- * Three-step tutorial authored with named predicate helpers.
+ * Three-step tutorial.
  *
  * Step 1 — `intro`:
- *   Gate allows `move`. `advanceWhen: afterTurns(1)` — advances off the
+ *   Gate allows `move`. `advanceWhen: learnerWaiting` — advances off the
  *   intro step after the learner completes their first move.
  *
  * Step 2 — `capture-tip`:
@@ -171,8 +175,8 @@ class DemoGameNoCaptureRule extends Game<DemoGameNoCaptureRule, Player> {
  *
  * Step 3 — `done`:
  *   Gate allows `capture` (the learner must execute the forced capture).
- *   `advanceWhen: afterTurns(3)` — completes the tutorial after the learner's
- *   third turn (the `capture` action counts as a turn).
+ *   `advanceWhen: learnerWaiting` — completes the tutorial once the learner
+ *   has captured and the turn has passed.
  */
 const DEMO_TUTORIAL: TutorialDefinition = {
   learnerSeat: 1,
@@ -180,7 +184,7 @@ const DEMO_TUTORIAL: TutorialDefinition = {
     {
       id: 'intro',
       gate: { action: 'move' },
-      advanceWhen: { ...afterTurns(1) },
+      advanceWhen: learnerWaiting,
     },
     {
       id: 'capture-tip',
@@ -190,7 +194,7 @@ const DEMO_TUTORIAL: TutorialDefinition = {
     {
       id: 'done',
       gate: { action: 'capture' },
-      advanceWhen: { ...afterTurns(3) },
+      advanceWhen: learnerWaiting,
     },
   ],
 };
@@ -202,13 +206,13 @@ const DEMO_TUTORIAL: TutorialDefinition = {
 /**
  * Five-move walkthrough that drives the tutorial to completion.
  *
- * Turn 1 (seat 1, move):  `afterTurns(1)` fires → advances intro → capture-tip.
+ * Turn 1 (seat 1, move):  `learnerWaiting` fires → advances intro → capture-tip.
  * Turn 1 (seat 2, move):  required to advance the flow to round 2.
  * Turn 2 (seat 1, move):  move count reaches 2, but it is seat 2's turn, so
  *                         seat 1 is offered nothing and `whenForced` waits.
  * Turn 2 (seat 2, move):  the turn returns to seat 1 with only `capture`
  *                         offered → `whenForced('capture')` fires → done.
- * Turn 3 (seat 1, capture): `afterTurns(3)` fires → tutorial completes.
+ * Turn 3 (seat 1, capture): `learnerWaiting` fires → tutorial completes.
  */
 const WALKTHROUGH: TutorialScenarioMove[] = [
   // Seat 1, turn 1: first move; advance off intro to capture-tip.
@@ -220,7 +224,7 @@ const WALKTHROUGH: TutorialScenarioMove[] = [
   { action: 'move', expectStep: 'capture-tip' },
   // Seat 2's move hands the turn back to seat 1 with only `capture` offered.
   { seat: 2, action: 'move' },
-  // Seat 1, turn 3: perform the forced capture; afterTurns(3) fires, completes.
+  // Seat 1, turn 3: perform the forced capture; learnerWaiting fires, completes.
   { action: 'capture', expectStep: 'done' },
 ];
 
@@ -279,7 +283,7 @@ describe('Tutorial CI Demo — criterion #3 proof', () => {
         {
           id: 'intro',
           gate: { action: 'capture' }, // <-- taught action (`move`) is gated out
-          advanceWhen: { ...afterTurns(1) },
+          advanceWhen: learnerWaiting,
         },
         {
           id: 'capture-tip',
@@ -289,7 +293,7 @@ describe('Tutorial CI Demo — criterion #3 proof', () => {
         {
           id: 'done',
           gate: { action: 'capture' },
-          advanceWhen: { ...afterTurns(3) },
+          advanceWhen: learnerWaiting,
         },
       ],
     };

@@ -24,8 +24,6 @@ export type FlowNodeType =
 export interface FlowPosition {
   /** Stack of node indices (path through nested flows) */
   path: number[];
-  /** Current iteration counts for loops */
-  iterations: Record<string, number>;
   /** Per-frame execution metadata needed for accurate restore */
   frameData?: Record<string, Record<string, unknown>>;
   /** Current player index for eachPlayer */
