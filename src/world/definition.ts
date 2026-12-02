@@ -139,7 +139,7 @@ export interface WorldDefinition {
    * and the last one calls `ctx.world.vacate(seat)` to free the chair. That seat must be one an
    * `.about()` round declared and the host answered on this dispatch's own walk.
    *
-   * `assertWorldVacateByClock` refuses it unless it names one of this world's verbs, that verb is
+   * The world is refused when it is read unless this names one of this world's verbs, that verb is
    * seatless (built with `worldClockAction()`), and it declares at least one chair with `.about()`.
    * Absent means `ctx.world.vacate()` is refused everywhere. On success the engine clears and frees
    * the chair as it does after `vacate`.

@@ -41,7 +41,8 @@ export interface WorldActionOffer extends ActionMetadata {
  *
  *   - Only this seat's own commands.
  *   - Only this world.
- *   - Only accepted commands. It moves in the checkpoint transaction, with the effects, so a refusal cannot postpone a deadline.
+ *   - Only accepted commands. It moves in the checkpoint transaction, with the effects, so a
+ *     refusal cannot postpone a deadline.
  *   - A scheduled event is not activity, even one this seat armed.
  *   - An open socket is not activity; that is `presence`.
  */
