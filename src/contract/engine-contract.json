@@ -1,7 +1,7 @@
 {
-  "revision": 624,
+  "revision": 625,
   "surfaceHash": "5176558da7be8f50",
-  "payloadHash": "67769f6255ec5778",
+  "payloadHash": "702f7be1b82b91f2",
   "formatHash": "e7644203601ae348",
   "history": [
     {
@@ -4935,6 +4935,14 @@
       "payloadHash": "67769f6255ec5778",
       "formatHash": "e7644203601ae348",
       "summary": "Adds the real-time message format (boardsmith/realtime/protocol, version 1) with snapshots, reconnect, relay recovery and speed controls, and real-time games can now be built and published with backend \"realtime\"."
+    },
+    {
+      "revision": 625,
+      "date": "2026-12-03",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "702f7be1b82b91f2",
+      "formatHash": "e7644203601ae348",
+      "summary": "Real-time protocol version 2: a capture carries its base and the steps through the step it asks about, so a page keeps no step once played and plays a long capture in batches (CAPTURE_BATCH_STEPS); adds baseStep and CAPTURE_BATCH_STEPS."
     }
   ]
 }

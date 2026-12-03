@@ -175,7 +175,7 @@ const REALTIME_WIRE_FIXTURE = {
       status: { paused: false, stepsPerSecond: STEPS_PER_SECOND },
     },
     { type: 'step', index: 10, step: { inputs: {}, reveal: 3 } },
-    { type: 'capture', step: 10 },
+    { type: 'capture', step: 10, base: { from: 'state', step: 9, checksum: 7, state: { pawns: [{ x: 1 }] } }, steps: [{ inputs: {}, reveal: 3 }] },
     { type: 'status', status: { paused: true, stepsPerSecond: MAX_STEPS_PER_SECOND } },
     { type: 'refused', reason: 'This match is full.' },
   ] satisfies RelayMessage<InputValue>[],

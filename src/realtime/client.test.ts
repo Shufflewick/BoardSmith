@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  CAPTURE_BATCH_STEPS,
   playRealtime,
   RECONNECT_DELAYS_MS,
   startRealtime,
@@ -191,34 +192,66 @@ describe('startRealtime, the client runtime', () => {
     ]);
   });
 
-  it('answers the relay\'s request for its state after a step by playing again the steps it holds', () => {
+  it('answers a capture by playing the steps the capture carries from setup, not steps of its own', () => {
     const { socket, frame } = page();
     joined(socket(), null, [right, still, right]);
     frame(10);
     socket().sent.length = 0;
-    socket().receive({ type: 'capture', step: 1 });
-    expect(socket().sent).toEqual([{ type: 'state', step: 1, state: after([right, still]) }]);
+    socket().receive({ type: 'capture', step: 1, base: { from: 'setup' }, steps: [still, still] });
+    expect(socket().sent).toEqual([{ type: 'state', step: 1, state: after([still, still]) }]);
   });
 
-  it('answers a capture from the snapshot state it installed, not from setup', () => {
-    const { socket, frame } = page();
-    joined(socket(), null, [still], { from: 'state', step: 1, checksum: checksumAfter([right, right]), state: after([right, right]) });
+  it('answers a capture from the state the capture carries, checking it first', () => {
+    const { socket, frame, stops } = page();
+    joined(socket(), null, [still, still, still]);
     frame(10);
     socket().sent.length = 0;
-    socket().receive({ type: 'capture', step: 1 });
-    socket().receive({ type: 'capture', step: 2 });
-    expect(socket().sent).toEqual([
-      { type: 'state', step: 1, state: after([right, right]) },
-      { type: 'state', step: 2, state: after([right, right, still]) },
-    ]);
+    const base = { from: 'state', step: 1, checksum: checksumAfter([right, right]), state: after([right, right]) };
+    socket().receive({ type: 'capture', step: 2, base, steps: [still] });
+    expect(socket().sent).toEqual([{ type: 'state', step: 2, state: after([right, right, still]) }]);
+    socket().receive({ type: 'capture', step: 2, base: { ...base, checksum: 5 }, steps: [still] });
+    expect(stops).toEqual([`The relay sent a capture this page cannot play from: its state after step 1 has checksum ${checksumAfter([right, right])}, not the 5 it claims.`]);
   });
 
-  it('stops when the relay asks for its state after a step it does not hold', () => {
+  it('answers a capture of the state it holds with that state, and stops when it holds another', () => {
     const { socket, frame, stops } = page();
     joined(socket(), 1, [right]);
     frame(10);
-    socket().receive({ type: 'capture', step: 1 });
-    expect(stops).toEqual(['The relay asked for this page\'s state after step 1, but this page holds only its states after steps 0 to 0.']);
+    socket().sent.length = 0;
+    socket().receive({ type: 'capture', step: 0, base: { from: 'held', step: 0, checksum: checksumAfter([right]) }, steps: [] });
+    expect(socket().sent).toEqual([{ type: 'state', step: 0, state: after([right]) }]);
+    socket().receive({ type: 'capture', step: 1, base: { from: 'held', step: 1, checksum: 5 }, steps: [] });
+    expect(stops).toEqual(['The relay asked this page for its state after step 1 of match m-1, but it holds its state after step 0.']);
+  });
+
+  it(`plays a long capture ${CAPTURE_BATCH_STEPS} steps at a time, letting the browser run between batches`, () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const counted: RealtimeGame<ShoveState, ShoveInput> = { ...shove, step: (state, step) => ((calls += 1), shove.step(state, step)) };
+    const { socket } = page(null, counted);
+    joined(socket(), null);
+    const steps = Array.from({ length: CAPTURE_BATCH_STEPS * 2 + 3 }, (_, index) => (index % 2 === 0 ? right : still));
+    socket().receive({ type: 'capture', step: steps.length - 1, base: { from: 'setup' }, steps });
+    const batches = [calls];
+    for (let timer = 0; timer < 2; timer += 1) {
+      vi.advanceTimersToNextTimer();
+      batches.push(calls);
+    }
+    expect(batches).toEqual([CAPTURE_BATCH_STEPS, CAPTURE_BATCH_STEPS * 2, CAPTURE_BATCH_STEPS * 2 + 3]);
+    expect(socket().sent).toEqual([{ type: 'state', step: steps.length - 1, state: after(steps) }]);
+  });
+
+  it('sends no state from a capture it was still playing when its connection closed', () => {
+    vi.useFakeTimers();
+    const { socket } = page();
+    joined(socket(), null);
+    const asked = socket();
+    asked.receive({ type: 'capture', step: CAPTURE_BATCH_STEPS, base: { from: 'setup' }, steps: Array.from({ length: CAPTURE_BATCH_STEPS + 1 }, () => still) });
+    asked.close();
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+    socket().open();
+    expect(asked.sent).toEqual([]);
+    expect(socket().sent.map((message) => (message as { type: string }).type)).toEqual(['hello']);
   });
 
   it('stops, saying where, when a step leaves a state it cannot check against the other pages', () => {

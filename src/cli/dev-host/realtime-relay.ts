@@ -32,10 +32,12 @@ interface RelayPage {
   playing: boolean;
   // Snapshots sent on this connection, which the page counts in its checksums.
   snapshots: number;
-  // This page's checksum after each step it has run since its snapshot, by step.
-  readonly checksums: Map<number, number>;
-  // The step its next checksum is for.
-  next: number;
+  // The first step this page has sent a checksum for since its snapshot.
+  first: number;
+  // Its checksums for the steps before this one matched the agreed ones.
+  checked: number;
+  // Its checksums from step `checked` on, which arrived while a desync was pending and wait to be compared.
+  unchecked: number[];
 }
 
 export interface RelayConnection {
@@ -64,9 +66,12 @@ type Phase =
 
 interface Desync {
   readonly step: number;
-  readonly asked: Set<RelayPage>;
+  // Each page asked for its state, with its checksum for the step.
+  readonly asked: Map<RelayPage, number>;
   readonly captures: Map<RelayPage, Capture>;
 }
+
+const nextChecksum = (page: RelayPage) => page.checked + page.unchecked.length;
 
 // A state that cannot be checked is what a desync can look like, so it goes in the report rather than being refused.
 function captureOf(state: unknown): Capture {
@@ -107,6 +112,8 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
   const played: StepRecord<InputValue>[] = [];
   // Inputs by step, then by seat, for steps not played yet.
   const waiting = new Map<number, Map<number, InputValue>>();
+  // The checksum pages agree the state after each step has: one a step, kept so a late or lagging page can be compared on any step.
+  const agreed = new Map<number, number>();
   let joined = 0;
   let desync: Desync | null = null;
   // Off after a desync no page's state could repair, since the pages' states then stay apart.
@@ -134,8 +141,16 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
   };
 
   // The checksum pages agree the state after `step` has, as far as the relay knows: undefined when no page has sent one.
-  const knownChecksum = (step: number): number | undefined =>
-    step === base?.step ? base.checksum : inMatch().find((page) => page.checksums.has(step))?.checksums.get(step);
+  const knownChecksum = (step: number): number | undefined => (step === base?.step ? base.checksum : agreed.get(step));
+
+  // A page's checksum for `step`, or undefined when it sent none since its snapshot.
+  const checksumOf = (page: RelayPage, step: number): number | undefined => {
+    if (step < page.first || step >= nextChecksum(page)) return undefined;
+    return step < page.checked ? agreed.get(step) : page.unchecked[step - page.checked];
+  };
+
+  const relayBase = (): SnapshotBase =>
+    base === null ? { from: 'setup' } : { from: 'state', step: base.step, checksum: base.checksum, state: base.state };
 
   const keeps = (held: HeldState | null): held is HeldState =>
     held !== null && held.step >= baseStep() && held.step < nextStep() && (knownChecksum(held.step) ?? held.checksum) === held.checksum;
@@ -143,9 +158,10 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
   const snapshot = (page: RelayPage, from: SnapshotBase, step: number) => {
     page.playing = true;
     page.snapshots += 1;
-    page.next = step + 1;
-    // The page holds no state from before its new base, so the relay can ask it about none.
-    for (const kept of [...page.checksums.keys()]) if (kept !== step) page.checksums.delete(kept);
+    // The page's checksums from before its new base came from a state it no longer plays on.
+    page.first = step + 1;
+    page.checked = step + 1;
+    page.unchecked = [];
     page.send({ type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: page.seat, base: from, steps: stepsAfter(step), status: status() });
   };
 
@@ -164,8 +180,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
   const welcome = (page: RelayPage) => {
     const { match: holds, held } = page.hello!;
     if (holds?.id === match.id && keeps(held)) snapshot(page, { from: 'held', ...held }, held.step);
-    else if (base === null) snapshot(page, { from: 'setup' }, -1);
-    else snapshot(page, { from: 'state', step: base.step, checksum: base.checksum, state: base.state }, base.step);
+    else snapshot(page, relayBase(), baseStep());
   };
 
   const admit = (page: RelayPage) => {
@@ -196,7 +211,8 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
       return;
     }
     phase.asked = recoveryVote(voters);
-    phase.asked.send({ type: 'capture', step: phase.asked.hello!.held!.step });
+    const held = phase.asked.hello!.held!;
+    phase.asked.send({ type: 'capture', step: held.step, base: { from: 'held', ...held }, steps: [] });
   };
 
   const recoverFrom = (page: RelayPage, state: unknown) => {
@@ -216,7 +232,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
 
   const report = (current: Desync): DesyncPage[] => {
     const { step, asked, captures } = current;
-    const pagesAsked = [...asked].map((page) => ({ page: page.page, seat: page.seat, checksum: page.checksums.get(step)!, ...captures.get(page)! }));
+    const pagesAsked = [...asked].map(([page, checksum]) => ({ page: page.page, seat: page.seat, checksum, ...captures.get(page)! }));
     options.desynced({
       seed: match.seed,
       seats: match.seats,
@@ -228,44 +244,79 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     return pagesAsked;
   };
 
+  const stopComparing = () => {
+    comparing = false;
+    agreed.clear();
+    for (const page of pages) {
+      page.checked = nextChecksum(page);
+      page.unchecked = [];
+    }
+  };
+
   // Every page asked that is not among the agreeing pages takes the agreed state, then plays on from it.
   const repair = (current: Desync, reported: readonly DesyncPage[]) => {
     const { checksum, agreeing } = majorityOf(reported);
-    const agreed = agreeing.at(0);
-    if (agreed === undefined) {
-      comparing = false;
+    const winner = agreeing.at(0);
+    if (winner === undefined) {
+      stopComparing();
       return;
     }
-    for (const page of current.asked) {
+    const { step } = current;
+    const repaired = new Set<RelayPage>();
+    for (const page of current.asked.keys()) {
       const sent = reported.find((entry) => entry.page === page.page)!;
       if (!pages.has(page) || (sent.checksum === checksum && replayed(sent))) continue;
-      page.checksums.set(current.step, checksum);
-      snapshot(page, { from: 'state', step: current.step, checksum, state: agreed.state }, current.step);
+      repaired.add(page);
+      snapshot(page, { from: 'state', step, checksum, state: winner.state }, step);
     }
+    agreed.set(step, checksum);
+    // A later checksum only repaired pages matched came from the states they no longer play on.
+    const vouched = (later: number) => inMatch().some((page) => !repaired.has(page) && page.first <= later && later < page.checked);
+    for (const later of [...agreed.keys()]) if (later > step && !vouched(later)) agreed.delete(later);
   };
 
   const settleOnceAnswered = () => {
     const current = desync;
-    if (current === null || [...current.asked].some((page) => !current.captures.has(page))) return;
+    if (current === null || [...current.asked.keys()].some((page) => !current.captures.has(page))) return;
     const reported = report(current);
     changingStatus(() => {
       desync = null;
       repair(current, reported);
     });
-    // Checksums that came in while the relay waited for the states were stored but not compared.
-    for (const page of inMatch()) compare(page, current.step + 1);
+    // Checksums that came in while the relay waited for the states were kept but not compared.
+    for (const page of inMatch()) compare(page);
   };
 
-  const compare = (sender: RelayPage, from: number) => {
-    for (let step = from; step < sender.next && desync === null && comparing; step += 1) {
-      const checksum = sender.checksums.get(step);
-      if (checksum === undefined || !inMatch().some((other) => other.checksums.has(step) && other.checksums.get(step) !== checksum)) continue;
-      const asked = new Set(inMatch().filter((page) => page.checksums.has(step)));
-      changingStatus(() => {
-        desync = { step, asked, captures: new Map() };
-      });
-      for (const page of asked) page.send({ type: 'capture', step });
+  // Each page that sent a checksum for the step plays it again from the relay's base, through steps the relay carries.
+  const disagree = (step: number) => {
+    const asked = new Map<RelayPage, number>();
+    for (const page of inMatch()) {
+      const checksum = checksumOf(page, step);
+      if (checksum !== undefined) asked.set(page, checksum);
     }
+    changingStatus(() => {
+      desync = { step, asked, captures: new Map() };
+    });
+    const capture: RelayMessage<InputValue> = { type: 'capture', step, base: relayBase(), steps: played.slice(0, step - baseStep()) };
+    for (const page of asked.keys()) page.send(capture);
+  };
+
+  const compare = (page: RelayPage) => {
+    if (desync !== null || !comparing) return;
+    let count = 0;
+    let split: number | null = null;
+    for (; count < page.unchecked.length; count += 1) {
+      const step = page.checked + count;
+      const known = agreed.get(step);
+      if (known !== undefined && known !== page.unchecked[count]) {
+        split = step;
+        break;
+      }
+      agreed.set(step, page.unchecked[count]);
+    }
+    page.unchecked.splice(0, count);
+    page.checked += count;
+    if (split !== null) disagree(split);
   };
 
   const takeInput = (page: RelayPage, step: number, input: InputValue) => {
@@ -293,16 +344,19 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     if (after > page.snapshots) {
       throw new Error(`This page sent checksums after snapshot ${after}, but the relay has sent it ${page.snapshots} on this connection.`);
     }
-    if (from !== page.next) {
-      throw new Error(`This page sent checksums from step ${from}, but its next checksum is for step ${page.next}.`);
+    if (from !== nextChecksum(page)) {
+      throw new Error(`This page sent checksums from step ${from}, but its next checksum is for step ${nextChecksum(page)}.`);
     }
     const last = from + checksums.length - 1;
     if (last >= nextStep()) {
       throw new Error(`This page sent a checksum for step ${last}, but the relay has played only up to step ${nextStep() - 1}.`);
     }
-    checksums.forEach((checksum, offset) => page.checksums.set(from + offset, checksum));
-    page.next = last + 1;
-    compare(page, from);
+    if (!comparing) {
+      page.checked = last + 1;
+      return;
+    }
+    page.unchecked = page.unchecked.concat(checksums);
+    compare(page);
   };
 
   const takeState = (page: RelayPage, step: number, state: unknown) => {
@@ -377,9 +431,13 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     get stepMs(): number | null {
       return stepMs();
     },
+    /** The checksums the relay holds: one a step, plus any waiting to be compared once a pending desync settles. */
+    get checksumsHeld(): number {
+      return agreed.size + [...pages].reduce((count, page) => count + page.unchecked.length, 0);
+    },
     join(send: RelayPage['send']): RelayConnection {
       joined += 1;
-      const page: RelayPage = { page: joined, send, hello: null, seat: null, playing: false, snapshots: 0, checksums: new Map(), next: 0 };
+      const page: RelayPage = { page: joined, send, hello: null, seat: null, playing: false, snapshots: 0, first: 0, checked: 0, unchecked: [] };
       pages.add(page);
       return { receive: (data) => receive(page, data), leave: () => leave(page) };
     },

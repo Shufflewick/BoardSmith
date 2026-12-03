@@ -30,7 +30,9 @@ const relayMessages: RelayMessage<InputValue>[] = [
   { type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: null, base: { from: 'state', step: 9, checksum: 5, state: { x: 1 } }, steps: [], status },
   { type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: 2, base: { from: 'held', step: 9, checksum: 5 }, steps: [step, step], status: { paused: true, stepsPerSecond: 1 } },
   { type: 'step', index: 0, step },
-  { type: 'capture', step: 12 },
+  { type: 'capture', step: 1, base: { from: 'setup' }, steps: [step, step] },
+  { type: 'capture', step: 10, base: { from: 'state', step: 9, checksum: 5, state: { x: 1 } }, steps: [step] },
+  { type: 'capture', step: 9, base: { from: 'held', step: 9, checksum: 5 }, steps: [] },
   { type: 'status', status },
   { type: 'refused', reason: 'This match is full.' },
 ];
@@ -57,8 +59,8 @@ describe('the real-time message format', () => {
   });
 
   it('refuses a message from another protocol version for its version, before reading the rest of it', () => {
-    expect(() => parsePageMessage(json({ type: 'hello', version: 2, whatever: true }))).toThrow(
-      `The relay takes real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "hello" message for version 2. ` +
+    expect(() => parsePageMessage(json({ type: 'hello', version: REALTIME_PROTOCOL_VERSION + 1, whatever: true }))).toThrow(
+      `The relay takes real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "hello" message for version ${REALTIME_PROTOCOL_VERSION + 1}. ` +
         'The game page and its relay come from different BoardSmith versions: reload the page, and if this stays, publish the game again.',
     );
     expect(() => parseRelayMessage(json({ ...relayMessages[0], version: undefined }))).toThrow('got a "snapshot" message for version undefined.');
@@ -73,6 +75,9 @@ describe('the real-time message format', () => {
       { ...relayMessages[1], base: { from: 'state', step: 9, checksum: 5 } },
       { ...relayMessages[2], base: { from: 'held', step: 1.5, checksum: 5 } },
       { type: 'status', status: { paused: false, stepsPerSecond: 61 } },
+      { type: 'capture', step: 12 },
+      { type: 'capture', step: 2, base: { from: 'setup' }, steps: [step, step] },
+      { type: 'capture', step: 10, base: { from: 'held', step: 9, checksum: 5 }, steps: [] },
       { type: 'refused' },
     ];
     for (const message of refusedByPage) expect(() => parseRelayMessage(json(message)), json(message)).toThrow(/^A real-time page takes \{ "type"/);

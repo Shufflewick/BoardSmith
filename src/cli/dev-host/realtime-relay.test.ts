@@ -47,6 +47,14 @@ function enter(relay: Relay, greeting: string | null = hello()) {
 }
 
 const snapshotOf = (heard: Message[]) => of(heard, 'snapshot').at(-1)!;
+// The capture of the state after `step`, played from setup through steps that carried no input and relay numbers from 101.
+const captureFromSetup = (step: number) => ({
+  type: 'capture',
+  step,
+  base: { from: 'setup' },
+  steps: Array.from({ length: step + 1 }, (_, index) => ({ inputs: {}, reveal: 101 + index })),
+});
+const heldCapture = (held: HeldState) => ({ type: 'capture', step: held.step, base: { from: 'held', ...held }, steps: [] });
 
 describe('the dev relay', () => {
   it('seats each page in the lowest free seat, lets a page past the last seat watch, and sends each the match from setup', () => {
@@ -188,7 +196,7 @@ describe('the dev relay', () => {
     expect(() => silent.receive(send({ type: 'input', step: 0, input: {} }))).toThrow('A page\'s first message to the relay is its hello, got {"type":"input","step":0,"input":{}}.');
     expect(silent.heard).toEqual([{ type: 'refused', reason: 'A page\'s first message to the relay is its hello, got {"type":"input","step":0,"input":{}}.' }]);
     const older = enter(relay, null);
-    expect(() => older.receive(send({ type: 'hello', version: 0 }))).toThrow('The relay takes real-time protocol version 1, got a "hello" message for version 0.');
+    expect(() => older.receive(send({ type: 'hello', version: 0 }))).toThrow(`The relay takes real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "hello" message for version 0.`);
     expect(of(older.heard, 'refused')).toEqual([{ type: 'refused', reason: expect.stringContaining('come from different BoardSmith versions') }]);
   });
 
@@ -270,7 +278,7 @@ describe('the dev relay checking that pages agree', () => {
 
   it('pauses and asks each page that played the first step pages disagree on for its state after it', () => {
     const { relay, one, two, watcher } = disagreeing();
-    expect([one, two, watcher].map((page) => of(page.heard, 'capture'))).toEqual([[{ type: 'capture', step: 1 }], [{ type: 'capture', step: 1 }], []]);
+    expect([one, two, watcher].map((page) => of(page.heard, 'capture'))).toEqual([[captureFromSetup(1)], [captureFromSetup(1)], []]);
     expect(of(watcher.heard, 'status')).toEqual([{ type: 'status', status: { paused: true, stepsPerSecond: 20 } }]);
     expect(relay.stepMs).toBeNull();
   });
@@ -311,7 +319,7 @@ describe('the dev relay checking that pages agree', () => {
     one.receive(checksums(2, [sum(honest[2])]));
     expect(reports).toHaveLength(1);
     watcher.receive(checksums(1, [sum(honest[1]), sum(drifted)]));
-    expect(of(watcher.heard, 'capture')).toEqual([{ type: 'capture', step: 2 }]);
+    expect(of(watcher.heard, 'capture')).toEqual([captureFromSetup(2)]);
   });
 
   it('reports a page that leaves before answering as sending no state, and repairs from the pages that did', () => {
@@ -346,15 +354,34 @@ describe('the dev relay checking that pages agree', () => {
     expect(of(watcher.heard, 'capture')).toEqual([]);
   });
 
+  it('holds one checksum per step however many pages send it, and none once it compares no more', () => {
+    const { relay, one, two, watcher } = disagreeing();
+    one.leave();
+    two.receive(stateMessage(1, { x: 3 }));
+    expect(relay.checksumsHeld).toBe(0);
+    relay.tick();
+    watcher.receive(checksums(1, [1, 2]));
+    expect(relay.checksumsHeld).toBe(0);
+  });
+
+  it('keeps one checksum per step for a match its pages agree on, not one for each page', () => {
+    const relay = relayOf(2);
+    const pages = [enter(relay), enter(relay), enter(relay)];
+    for (let step = 0; step < 50; step += 1) relay.tick();
+    const agreed = Array.from({ length: 50 }, (_, step) => step);
+    for (const page of pages) page.receive(checksums(0, agreed));
+    expect(relay.checksumsHeld).toBe(50);
+  });
+
   it('asks a repaired page for no state from before the state it was repaired with, which it no longer holds', () => {
     const { relay, one, two } = disagreeing();
     one.receive(stateMessage(1, honest[1]));
     two.receive(stateMessage(1, drifted));
     const late = enter(relay);
     late.receive(checksums(0, [sum(drifted)]));
-    expect(of(late.heard, 'capture')).toEqual([{ type: 'capture', step: 0 }]);
-    expect(of(one.heard, 'capture').at(-1)).toEqual({ type: 'capture', step: 0 });
-    expect(of(two.heard, 'capture')).toEqual([{ type: 'capture', step: 1 }]);
+    expect(of(late.heard, 'capture')).toEqual([captureFromSetup(0)]);
+    expect(of(one.heard, 'capture').at(-1)).toEqual(captureFromSetup(0));
+    expect(of(two.heard, 'capture')).toEqual([captureFromSetup(1)]);
   });
 
   it('compares, once the repair is done, the checksums pages sent while it was paused', () => {
@@ -369,8 +396,8 @@ describe('the dev relay checking that pages agree', () => {
     expect(of(watcher.heard, 'capture')).toEqual([]);
     one.receive(stateMessage(1, honest[1]));
     two.receive(stateMessage(1, drifted));
-    expect(of(one.heard, 'capture').at(-1)).toEqual({ type: 'capture', step: 2 });
-    expect(of(watcher.heard, 'capture')).toEqual([{ type: 'capture', step: 2 }]);
+    expect(of(one.heard, 'capture').at(-1)).toEqual(captureFromSetup(2));
+    expect(of(watcher.heard, 'capture')).toEqual([captureFromSetup(2)]);
   });
 
   it('compares a page that came back during the repair only on the steps it sent checksums for', () => {
@@ -386,7 +413,7 @@ describe('the dev relay checking that pages agree', () => {
     const back = enter(relay, hello(devMatch(2), null, { step: 2, checksum: sum(honest[2]) }));
     one.receive(stateMessage(1, honest[1]));
     two.receive(stateMessage(1, drifted));
-    expect([...of(one.heard, 'capture'), ...of(back.heard, 'capture')]).toEqual([{ type: 'capture', step: 1 }]);
+    expect([...of(one.heard, 'capture'), ...of(back.heard, 'capture')]).toEqual([captureFromSetup(1)]);
   });
 
   it('refuses checksums and states it cannot place, saying why', () => {
@@ -410,7 +437,7 @@ describe('a restarted dev relay', () => {
     pages[2].receive(hello(returning, 3, at(9, { x: 2 })));
     expect(pages.flatMap((page) => page.heard)).toEqual([]);
     pages[3].receive(hello());
-    expect(pages.map((page) => page.heard)).toEqual([[], [{ type: 'capture', step: 9 }], [], []]);
+    expect(pages.map((page) => page.heard)).toEqual([[], [heldCapture(at(9, { x: 2 }))], [], []]);
     expect(relay.stepMs).toBeNull();
   });
 
@@ -419,7 +446,7 @@ describe('a restarted dev relay', () => {
     const [first, second] = [enter(relay, null), enter(relay, null)];
     second.receive(hello(returning, 2, at(9, { x: 2 })));
     first.receive(hello(returning, 1, at(7, { x: 1 })));
-    expect(first.heard).toEqual([{ type: 'capture', step: 7 }]);
+    expect(first.heard).toEqual([heldCapture(at(7, { x: 1 }))]);
   });
 
   it('plays the returning match on from that state: pages holding it keep theirs, the rest take it, and steps go on after it', () => {
@@ -441,6 +468,9 @@ describe('a restarted dev relay', () => {
     expect(pages[2].heard.at(-1)).toEqual({ type: 'step', index: 10, step: { inputs: {}, reveal: 101 } });
     pages[0].receive(checksums(10, [1]));
     pages[1].receive(checksums(10, [2]));
+    expect(of(pages[1].heard, 'capture')).toEqual([
+      { type: 'capture', step: 10, base: { from: 'state', ...at(9, { x: 2 }), state: { x: 2 } }, steps: [{ inputs: {}, reveal: 101 }] },
+    ]);
     pages[0].receive(stateMessage(10, { x: 3 }));
     pages[1].receive(stateMessage(10, { x: 4 }));
     expect(reports[0]).toMatchObject({ seed: 'old-seed', seats: 3, base: { step: 9, state: { x: 2 } }, steps: [{ inputs: {}, reveal: 101 }], step: 10 });
@@ -454,7 +484,7 @@ describe('a restarted dev relay', () => {
     expect(() => first.receive(stateMessage(7, { x: 'not it' }))).toThrow(
       `Page 1 came back holding a state the relay cannot recover the match from: its state after step 7 has checksum ${stateChecksum({ x: 'not it' })}, not the ${stateChecksum({ x: 1 })} it claims.`,
     );
-    expect(second.heard).toEqual([{ type: 'capture', step: 5 }]);
+    expect(second.heard).toEqual([heldCapture(at(5, { x: 0 }))]);
   });
 
   it('seats the pages that held a seat before pages that come fresh, whatever order they joined in', () => {
@@ -548,6 +578,15 @@ describe('pages on the dev relay', () => {
     return { socket, deliver, leave: connection.leave };
   }
 
+  // Wrongly scores a point for pawn 2 on the step pawn 1 reaches row 3.
+  const drifting: RealtimeGame<ShoveState, ShoveInput> = {
+    ...shove,
+    step: (state, step) => {
+      const next = shove.step(state, step);
+      return next.pawns[0].y !== 3 || state.pawns[0].y === 3 ? next : { ...next, pawns: [next.pawns[0], { ...next.pawns[1], score: next.pawns[1].score + 1 }] };
+    },
+  };
+
   function pageOf(browser: ReturnType<typeof fakeBrowser>, relay: Relay, game: RealtimeGame<ShoveState, ShoveInput>, input: ShoveInput) {
     const views: RealtimeView<ShoveState>[] = [];
     startRealtime({ game, readInput: () => input, draw: (view) => views.push(view), stopped: (error) => { throw error; } });
@@ -574,14 +613,6 @@ describe('pages on the dev relay', () => {
     const browser = fakeBrowser();
     const reports: DesyncReport[] = [];
     const relay = relayOf(2, (report) => reports.push(report));
-    // The second page's game wrongly scores a point for pawn 2 on the step pawn 1 reaches row 3.
-    const drifting: RealtimeGame<ShoveState, ShoveInput> = {
-      ...shove,
-      step: (state, step) => {
-        const next = shove.step(state, step);
-        return next.pawns[0].y !== 3 || state.pawns[0].y === 3 ? next : { ...next, pawns: [next.pawns[0], { ...next.pawns[1], score: next.pawns[1].score + 1 }] };
-      },
-    };
     const pages = [pageOf(browser, relay, shove, { move: 'down' }), pageOf(browser, relay, drifting, { move: 'down' })];
     const watcher = enter(relay);
     const exchange = (now: number) => {
@@ -606,6 +637,62 @@ describe('pages on the dev relay', () => {
     const expected = playRealtime(shove, { seed: 'dev-seed', seats: 2, steps: steps(watcher.heard) as StepRecord<ShoveInput>[] });
     expect(pages.map((page) => page.views.at(-1)!.current)).toEqual([expected, expected]);
     expect(reports).toHaveLength(1);
+  });
+
+  // The step pawn 1 first reaches row 3 on, where `drifting` first scores the wrong point.
+  const driftStep = (played: StepRecord<ShoveInput>[]) =>
+    played.findIndex((_, index) => playRealtime(shove, { seed: 'dev-seed', seats: 2, steps: played.slice(0, index + 1) }).pawns[0].y === 3);
+
+  // What the report says each page played to: the honest state for an honest page, the drifted one for the drifting page.
+  function expectReported(report: DesyncReport, drifted: number) {
+    const states = report.pages.map((page) => ('state' in page ? page.state : page.missing));
+    const expected = report.pages.map((page) => playRealtime(page.page === drifted ? drifting : shove, report));
+    expect(states).toEqual(expected);
+    expect(report.pages.map((page) => page.checksum)).toEqual(expected.map((state) => stateChecksum(state)));
+    expect(new Set(expected.map((state) => stateChecksum(state))).size).toBe(2);
+  }
+
+  it('find an old step a late joiner disagrees on, though no page keeps the steps, and report it', () => {
+    const browser = fakeBrowser();
+    const reports: DesyncReport[] = [];
+    const relay = relayOf(2, (report) => reports.push(report));
+    const pages = [pageOf(browser, relay, shove, { move: 'down' }), pageOf(browser, relay, shove, { move: 'right' })];
+    const watcher = enter(relay);
+    for (let step = 0; step < 12; step += 1) {
+      relay.tick();
+      browser.frame(step * 50);
+      pages.forEach((page) => page.deliver());
+    }
+    const late = pageOf(browser, relay, drifting, {});
+    browser.frame(1000);
+    late.deliver();
+    expect(reports).toEqual([]);
+    [...pages, late].forEach((page) => page.deliver());
+    expect(reports).toHaveLength(1);
+    const played = steps(watcher.heard) as StepRecord<ShoveInput>[];
+    expect(reports[0].step).toBe(driftStep(played));
+    expect(reports[0].steps).toEqual(played.slice(0, reports[0].step + 1));
+    expectReported(reports[0], 4);
+  });
+
+  it('find an old step a page that lags far behind disagrees on, and report it', () => {
+    const browser = fakeBrowser();
+    const reports: DesyncReport[] = [];
+    const relay = relayOf(2, (report) => reports.push(report));
+    const pages = [pageOf(browser, relay, shove, { move: 'down' }), pageOf(browser, relay, shove, { move: 'right' })];
+    const lagging = pageOf(browser, relay, drifting, {});
+    const watcher = enter(relay);
+    for (let step = 0; step < 12; step += 1) {
+      relay.tick();
+      browser.frame(step * 50);
+      pages.forEach((page) => page.deliver());
+    }
+    expect(reports).toEqual([]);
+    lagging.deliver();
+    [...pages, lagging].forEach((page) => page.deliver());
+    expect(reports).toHaveLength(1);
+    expect(reports[0].step).toBe(driftStep(steps(watcher.heard) as StepRecord<ShoveInput>[]));
+    expectReported(reports[0], 3);
   });
 
   it('carry on the same match through a relay restart, from the state they hold', () => {
