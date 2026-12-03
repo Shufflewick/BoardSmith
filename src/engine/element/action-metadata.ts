@@ -147,6 +147,17 @@ function watchingAnswers(ctx: ActionContext): { ctx: ActionContext; readAnswers:
   return { ctx: { ...ctx, args }, readAnswers: () => read };
 }
 
+function describeListBounds(base: PickMetadata, selection: Selection, ctx: ActionContext): void {
+  const bounds = watchingAnswers(ctx);
+  // Same helper enumeration uses, so the action panel and MCTS never disagree.
+  const multiSelect = resolveMultiSelect(selection, bounds.ctx);
+  if (multiSelect !== undefined) base.multiSelect = multiSelect;
+  // `max` stays absent when unbounded: JSON turns Infinity into null, which the panel reads as no cap.
+  const orderedList = resolveOrderedList(selection, bounds.ctx);
+  if (orderedList !== undefined) base.orderedList = orderedList;
+  if (bounds.readAnswers()) base.boundsFollowAnswers = true;
+}
+
 export function buildPickMetadata(
   game: Game,
   player: Player,
@@ -182,19 +193,7 @@ export function buildPickMetadata(
         base.filterBy = choiceSel.filterBy;
       }
 
-      const bounds = watchingAnswers(ctx);
-      // Same helper enumeration uses, so the action panel and MCTS never disagree.
-      const resolvedChoiceMultiSelect = resolveMultiSelect(selection, bounds.ctx);
-      if (resolvedChoiceMultiSelect !== undefined) {
-        base.multiSelect = resolvedChoiceMultiSelect;
-      }
-
-      // `max` stays absent when unbounded: JSON turns Infinity into null, which the panel reads as no cap.
-      const resolvedOrderedList = resolveOrderedList(selection, bounds.ctx);
-      if (resolvedOrderedList !== undefined) {
-        base.orderedList = resolvedOrderedList;
-      }
-      if (bounds.readAnswers()) base.boundsFollowAnswers = true;
+      describeListBounds(base, selection, ctx);
       break;
     }
 
@@ -218,12 +217,7 @@ export function buildPickMetadata(
         base.dependsOn = elementsSel.dependsOn;
       }
 
-      const bounds = watchingAnswers(ctx);
-      const resolvedElementsMultiSelect = resolveMultiSelect(selection, bounds.ctx);
-      if (resolvedElementsMultiSelect !== undefined) {
-        base.multiSelect = resolvedElementsMultiSelect;
-      }
-      if (bounds.readAnswers()) base.boundsFollowAnswers = true;
+      describeListBounds(base, selection, ctx);
       break;
     }
 
