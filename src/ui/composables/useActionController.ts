@@ -640,19 +640,15 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     // A manual action never picks for the player: an auto-fill would make it ready, and auto-execute would play it silently.
     if (action?.manual) return true;
     if (selection.optional) return true;
-    if (selection.autoFill === false && !fetchedOnlyEmptyList(selection, run)) return true;
+    if (selection.autoFill === false && !takesOnlyEmptyList(selection, run?.pickSnapshots.get(selection.name))) return true;
 
     return isTutorialSuppressingAutoFill(selection.name);
   }
 
+  // Bounds that follow earlier answers say max 0 only once fetched against them.
   function takesOnlyEmptyList(selection: EnrichedPickMetadata, pickSnapshot: PickSnapshot | undefined): boolean {
+    if (!pickSnapshot && selection.boundsFollowAnswers) return false;
     return (resolveEffectiveOrderedList(selection, pickSnapshot) ?? resolveEffectiveMultiSelect(selection, pickSnapshot))?.max === 0;
-  }
-
-  // Only bounds fetched against the earlier answers can show that autoFill: false leaves the player nothing to choose.
-  function fetchedOnlyEmptyList(selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean {
-    const fetched = run?.pickSnapshots.get(selection.name);
-    return fetched !== undefined && takesOnlyEmptyList(selection, fetched);
   }
 
   async function fetchAndAutoFill(selection: EnrichedPickMetadata): Promise<void> {

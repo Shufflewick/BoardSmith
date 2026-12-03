@@ -89,6 +89,10 @@ const held: Record<string, EnrichedActionMetadata> = {
     name: 'keepNone', prompt: 'Keep none',
     selections: [{ name: 'none', type: 'choice', prompt: 'Which?', choices: ONE, multiSelect: { min: 0, max: 0 }, autoFill: false }],
   },
+  keepNoneYet: {
+    name: 'keepNoneYet', prompt: 'Keep none yet',
+    selections: [{ name: 'none', type: 'choice', prompt: 'Which?', choices: ONE, multiSelect: { min: 0, max: 0 }, boundsFollowAnswers: true, autoFill: false }],
+  },
   draw: {
     name: 'draw', prompt: 'Draw', manual: true,
     selections: [{ name: 'source', type: 'choice', prompt: 'Which?', choices: ONE }],
@@ -126,7 +130,11 @@ describe('execute() fills a missing pick by the same rules as a started action (
   });
 
   it('leaves a pick declared autoFill: false unsent when only the metadata says its max is 0, since earlier picks may raise it (#1919)', async () => {
-    expect(await executedWithNoArgs('keepNone', held)).toBeUndefined();
+    expect(await executedWithNoArgs('keepNoneYet', held)).toBeUndefined();
+  });
+
+  it('sends a pick declared autoFill: false as [] when its fixed bounds say max 0 (#1921)', async () => {
+    expect(await executedWithNoArgs('keepNone', held)).toEqual({ none: [] });
   });
 
   it('does not let a same-named pick of another open action release a pick declared autoFill: false (#1919)', async () => {
@@ -164,7 +172,7 @@ describe('execute() fills a missing pick by the same rules as a started action (
         name: 'playCard', prompt: 'Play',
         selections: [
           { name: 'card', type: 'choice', prompt: 'Card?', choices: [{ value: 'none', display: 'None' }, { value: 'one', display: 'One' }] },
-          { name: 'targets', type: 'choice', prompt: 'Targets?', choices: [], multiSelect: { min: 0, max: 0 }, autoFill: false },
+          { name: 'targets', type: 'choice', prompt: 'Targets?', choices: [], multiSelect: { min: 0, max: 0 }, boundsFollowAnswers: true, autoFill: false },
         ],
       },
     };

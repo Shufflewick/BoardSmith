@@ -274,6 +274,8 @@ export interface PickMetadata<TElement extends ValidElement = ValidElement> {
   dependsOn?: string;
   /** For multi-select choice picks: min/max selection configuration */
   multiSelect?: MultiSelectBounds;
+  /** The list bounds read earlier answers, so these, resolved before any, hold only until the pick is fetched. */
+  boundsFollowAnswers?: true;
   /**
    * For ordered, repeatable choice picks: how many entries the list may carry.
    *

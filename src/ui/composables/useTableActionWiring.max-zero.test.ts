@@ -6,6 +6,9 @@ import { Game, Player, Action, actionStep, type GameOptions } from '../../engine
 import type { PlayerGameState } from '../../session/types.js';
 import { createBoardInteraction } from './useBoardInteraction.js';
 import { mountTableWiring, settle, startTable } from './table-wiring.test-helper.js';
+import { buildSingleActionMetadata } from '../../session/utils.js';
+import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
+import { createMockSendAction } from './useActionController.test-helper.js';
 
 class AllocateGame extends Game<AllocateGame, Player> {
   allocated: string[][] = [];
@@ -114,5 +117,87 @@ describe('a required list pick held back by autoFill: false whose max is 0 (#191
     expect(session.readGame().played).toEqual([]);
     expect(wiring.controller.currentPick.value?.name).toBe('targets');
     expect(wiring.controller.lastError.value).toBeNull();
+  });
+});
+
+class TargetGame extends Game<TargetGame, Player> {
+  played: Array<Record<string, unknown>> = [];
+
+  constructor(options: GameOptions) {
+    super(options);
+    this.registerActions(
+      Action.create('aim')
+        .chooseFrom('weapon', { choices: ['Bow', 'Shield'] })
+        .chooseFrom('targets', {
+          choices: ['North', 'South'],
+          multiSelect: ({ args }) => (args.weapon === 'Bow' ? { min: 0, max: 2 } : { min: 0, max: 0 }),
+        })
+        .execute((args, ctx) => {
+          (ctx.game as TargetGame).played.push(args);
+          return { success: true };
+        }),
+      Action.create('rest')
+        .chooseFrom('targets', { choices: ['North', 'South'], multiSelect: () => ({ min: 0, max: 0 }) })
+        .execute((args, ctx) => {
+          (ctx.game as TargetGame).played.push(args);
+          return { success: true };
+        }),
+    );
+    this.setFlow({
+      root: actionStep({ actions: ['aim', 'rest'], player: (ctx) => ctx.game.getPlayer(1)! }),
+    });
+  }
+}
+
+describe('execute() of a list pick with no open run, whose max is 0 before any answer (#1921)', () => {
+  async function table() {
+    const session = await startTable(TargetGame, 'bs1921');
+    const seatState = ref(session.playerState(1)) as Ref<PlayerGameState>;
+    const { wiring, wrapper } = mountTableWiring({
+      session: () => session,
+      seat: 1,
+      seatState,
+      boardInteraction: createBoardInteraction(),
+      autoEndTurn: true,
+      afterPerform: () => { seatState.value = session.playerState(1); },
+    });
+    mounted.push(wrapper);
+    await settle();
+    return { session, wiring };
+  }
+
+  it('reports the missing pick when its bounds follow an earlier answer, instead of playing it empty', async () => {
+    const { session, wiring } = await table();
+
+    const result = await wiring.controller.execute('aim', { weapon: 'Bow' });
+
+    expect(result).toEqual({ success: false, error: 'Missing required selection: "targets"' });
+    expect(session.readGame().played).toEqual([]);
+  });
+
+  it('answers it with the empty list when its bounds read no answer', async () => {
+    const { session, wiring } = await table();
+
+    await wiring.controller.execute('rest', {});
+    await settle();
+
+    expect(session.readGame().played).toEqual([{ targets: [] }]);
+  });
+
+  it('answers it with the empty list from follow-up metadata built for the answers it reads', async () => {
+    const game = new TargetGame({ playerCount: 1, seed: 'bs1921' });
+    const followUp = buildSingleActionMetadata(game, game.getPlayer(1)!, 'aim', { weapon: 'Shield' }) as EnrichedActionMetadata;
+    const sendAction = createMockSendAction();
+    const controller = useActionController({
+      sendAction,
+      availableActions: ref(['aim']),
+      actionMetadata: ref({ aim: followUp }),
+      isMyTurn: ref(true),
+      autoFill: true,
+    });
+
+    await controller.execute('aim', { weapon: 'Shield' });
+
+    expect(sendAction.mock.calls[0]?.[1]).toEqual({ weapon: 'Shield', targets: [] });
   });
 });
