@@ -1,0 +1,125 @@
+# Real-time games
+
+A real-time game declares `"backend": "realtime"` in `boardsmith.json`. It has no
+server rules: every player's browser runs the same step function, and a relay
+keeps them in step. The relay plays 20 steps a second by default. Each step, it
+sends every page the inputs the seats sent for that step and a fresh random
+number. The relay never reads an input or a state. It only carries them,
+compares the pages' checksums, and checks the states it hands on.
+
+## The project
+
+- **Rules.** The rules entry (`src/rules/index.ts`, or `paths.rules`) exports
+  the game as `realtimeGame`: `{ seats: { min, max }, setup, step }` from
+  `boardsmith/realtime`. `step` takes the state and that step's inputs and
+  returns the next state, using whole numbers only.
+  `boardsmith lint` and `boardsmith validate` enforce this with the
+  whole-number rules (`configs.realtime` in `boardsmith/eslint-plugin`).
+- **Seats.** `seats` is the range a host seats the game at. `boardsmith build`
+  publishes it as the manifest's `playerCount`. `boardsmith dev` seats
+  `seats.min` unless `--players` names a count within the range.
+- **Page.** `index.html`, in `paths.ui` or the project root. Its script imports
+  the same `realtimeGame` export and starts it with `startRealtime`. Build
+  bundles the page and the simulation together.
+
+`boardsmith validate` checks the metadata, types, lint, bundle size and
+required files (`package.json`, the rules entry and the page). It loads the
+game headless, checks its seat range, and plays it twice from one seed with no
+input at both ends of the range. It fails if the checksums of the state after
+setup and after every step differ. This is a smoke check. Empty inputs reach no
+input-dependent code, so the lint is the reliable guard against `Math.random`
+and fractions.
+
+## What a real-time upload contains
+
+`boardsmith build` writes `dist/ui/` (the page and its assets), the `public/`
+files and cover art, and `dist/manifest.json`. It writes no `rules/`.
+`boardsmith publish` uploads these files:
+
+| Path in the upload | From |
+|---|---|
+| `boardsmith.json` | `dist/manifest.json`: `backend: "realtime"`, `playerCount` from `realtimeGame.seats`, `engineRevision`, and capabilities with every member false except `spectators` |
+| `index.html` and its assets | `dist/ui/`, at the root |
+| everything else | the rest of `dist/` (public files, cover art), where build wrote it |
+
+There is no `rules.js`. A table or world upload has one at the root.
+`readDistDir` in `src/cli/lib/zip.ts` is the one place this layout is built,
+and `boardsmith verify` hashes exactly these files.
+
+## The message format
+
+`boardsmith/realtime/protocol` (also exported from `boardsmith/realtime`)
+defines the messages the client runtime and every relay exchange. It has no
+browser code, so a platform relay can import it. `REALTIME_PROTOCOL_VERSION`
+names the format. A page sends it in its `hello`, a relay in its `snapshot`,
+and each side refuses a version it does not speak. The engine contract
+fingerprints this module in `payloadHash` (see
+[engine-contract.md](./engine-contract.md)).
+
+`parsePageMessage` and `parseRelayMessage` read a message and check its
+envelope and counters. They check whole step numbers, checksums and relay
+numbers in range, and seats within the match. The game checks its own input.
+The receiving relay checks what a page may do (its seat, its message rate) and
+whether a step or state fits the match.
+
+What a page sends:
+
+- `hello`: the first message on every connection. It holds the page's match,
+  seat and the state it holds (`{ step, checksum }`), or nulls for a page that
+  holds none.
+- `input`: a seated page's input for a step. An input for a step the relay has
+  already played applies at its next step.
+- `checksums`: the checksum of the page's state after each step it ran. Its
+  `snapshot` counts the snapshots the page has installed on this connection,
+  so the relay drops checksums sent from a state it has since replaced.
+- `state`: the page's state after a step, answering a `capture`.
+- `control`: `pause`, `resume`, or `speed` with `stepsPerSecond` from 1 to
+  `MAX_STEPS_PER_SECOND`.
+
+What the relay sends:
+
+- `snapshot`: the one way a page takes a state. The relay sends one on joining,
+  late joining, reconnecting and desync repair. It carries the match identity
+  (id, seed, seat count), the page's seat, a `base` and the steps after it, and
+  the relay's status. The base is one of three:
+  - `{ from: "setup" }`: the match's setup.
+  - `{ from: "state", step, checksum, state }`: a state the relay checked with
+    `snapshotStateProblem` before sending it. The page checks it again before
+    installing it.
+  - `{ from: "held", step, checksum }`: the page keeps the state it named in
+    its hello.
+
+  After a snapshot, the page plays the steps from the one after the base. Its
+  next checksum is for that step, and its inputs are for steps after the ones
+  it was given.
+- `step`: the next step, with each seat's input and the relay's number.
+- `capture`: asks for the page's state after a step.
+- `status`: `{ paused, stepsPerSecond }`. While paused, a page stops smoothing
+  between steps.
+- `refused`: the relay will not play with this page. The page shows the reason
+  and does not reconnect.
+
+### How a relay uses it
+
+The dev host's relay (`src/cli/dev-host/realtime-relay.ts`) follows this
+format, and a platform relay must too:
+
+- **Desync.** When two pages send different checksums for a step, the relay
+  pauses and captures each page's state after it. The state most pages agree
+  on wins, and the host breaks a tie (the dev relay counts the page that joined
+  first as the host). It must be a state whose own checksum matches. Each other
+  page gets a `snapshot` from that state, and play resumes. When no page's
+  state checks out, the relay resumes and stops comparing.
+- **Reconnect.** `startRealtime` takes `connect`, a function that opens a
+  freshly authorised socket for each try. Without it, the page opens
+  `REALTIME_RELAY_PATH` on its own host. After losing the relay, the page keeps
+  its state, reconnects with growing delays (`RECONNECT_DELAYS_MS`) and says
+  hello with the state it holds. A relay that agrees with that state answers
+  with a `held` snapshot. Otherwise it answers with the match from its own
+  base.
+- **Relay restart.** A relay that has not started playing, whose first pages
+  come back holding a match, recovers that match from them. It waits for every
+  connected page's hello, then picks the held state most pages share, with the
+  host breaking ties. It captures that state from one page and checks it,
+  passing over a page whose state does not match its checksum. Then it plays
+  on from it.

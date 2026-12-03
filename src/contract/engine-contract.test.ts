@@ -131,6 +131,7 @@ describe('engine contract', () => {
       'boardsmith/session',
       'boardsmith/persistence',
       'boardsmith/world',
+      'boardsmith/realtime/protocol',
     ]);
   });
 

@@ -9,6 +9,7 @@ import {
   type RelayMessage,
   type InputValue,
 } from './index.js';
+import guide from '../../docs/realtime-games.md';
 
 const match = { id: 'm-1', seed: 's', seats: 2 };
 const status = { paused: false, stepsPerSecond: 20 };
@@ -100,5 +101,11 @@ describe('snapshotStateProblem', () => {
     expect(snapshotStateProblem({ step: 3, checksum: stateChecksum(state) }, state)).toBeNull();
     expect(snapshotStateProblem({ step: 3, checksum: 7 }, state)).toBe(`its state after step 3 has checksum ${stateChecksum(state)}, not the 7 it claims`);
     expect(snapshotStateProblem({ step: 3, checksum: 7 }, { x: 0.5 })).toMatch(/^its state after step 3 cannot be checked: .* but state\.x is 0\.5\.$/);
+  });
+});
+
+describe('docs/realtime-games.md', () => {
+  it('describes every message kind of the format, for a platform relay to follow', () => {
+    for (const { type } of [...pageMessages, ...relayMessages]) expect(guide).toContain(`- \`${type}\`:`);
   });
 });

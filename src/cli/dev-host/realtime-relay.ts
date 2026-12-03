@@ -272,11 +272,11 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     waiting.set(at, (waiting.get(at) ?? new Map()).set(page.seat, input));
   };
 
-  const takeChecksums = (page: RelayPage, { snapshot, from, checksums }: Extract<PageMessage<InputValue>, { type: 'checksums' }>) => {
+  const takeChecksums = (page: RelayPage, { snapshot: after, from, checksums }: Extract<PageMessage<InputValue>, { type: 'checksums' }>) => {
     // Sent before the page installed the relay's latest snapshot, so from a state the relay has since replaced.
-    if (snapshot < page.snapshots) return;
-    if (snapshot > page.snapshots) {
-      throw new Error(`This page sent checksums after snapshot ${snapshot}, but the relay has sent it ${page.snapshots} on this connection.`);
+    if (after < page.snapshots) return;
+    if (after > page.snapshots) {
+      throw new Error(`This page sent checksums after snapshot ${after}, but the relay has sent it ${page.snapshots} on this connection.`);
     }
     if (from !== page.next) {
       throw new Error(`This page sent checksums from step ${from}, but its next checksum is for step ${page.next}.`);

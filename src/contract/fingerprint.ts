@@ -8,6 +8,18 @@ import type { WorldHostMessage, WorldUiMessage } from '../ui/world/worldProtocol
 import { WORLD_ENGINE_METHODS } from '../world/contract.js';
 import { WORLD_REFUSALS } from '../world/refusals.js';
 import { RETIRED_OPTIONS } from '../engine/flow/retired-options.js';
+import {
+  INPUT_DELAY_STEPS,
+  MAX_STEPS_PER_SECOND,
+  parsePageMessage,
+  parseRelayMessage,
+  REALTIME_PROTOCOL_VERSION,
+  REALTIME_RELAY_PATH,
+  STEPS_PER_SECOND,
+  type PageMessage,
+  type RelayMessage,
+} from '../realtime/protocol.js';
+import type { InputValue } from '../realtime/game.js';
 import type { WorldEngine } from '../world/contract.js';
 import type {
   WorldCreatedPartition,
@@ -114,8 +126,8 @@ export const WORLD_VERBS_THE_FIXTURE_DRIVES: readonly (keyof WorldEngine)[] = WO
 
 const SRC = dirname(dirname(fileURLToPath(import.meta.url)));
 
-// Only what the platform loads at runtime; boardsmith/view-patch is left out because listing it would re-route live worlds by surfaceHash (#1865).
-export const PLATFORM_ENTRYPOINTS = [
+// What surfaceHash covers. Only what the platform loads at runtime; boardsmith/view-patch is left out because listing it would re-route live worlds by surfaceHash (#1865).
+const SURFACE_ENTRYPOINTS = [
   {
     specifier: 'boardsmith',
     source: join(SRC, 'engine/index.ts'),
@@ -138,6 +150,55 @@ export const PLATFORM_ENTRYPOINTS = [
     module: () => import('../world/index.js'),
   },
 ] as const satisfies readonly SurfaceEntrypoint[];
+
+// The platform's real-time relay imports these; they are hashed into payloadHash, since a world runner never loads them and surfaceHash routes worlds (#1914).
+const PROTOCOL_ENTRYPOINTS = [
+  {
+    specifier: 'boardsmith/realtime/protocol',
+    source: join(SRC, 'realtime/protocol.ts'),
+    module: () => import('../realtime/protocol.js'),
+  },
+] as const satisfies readonly SurfaceEntrypoint[];
+
+/** Every entrypoint the platform imports at runtime, each fingerprinted by surfaceHash or payloadHash. */
+export const PLATFORM_ENTRYPOINTS = [...SURFACE_ENTRYPOINTS, ...PROTOCOL_ENTRYPOINTS] as const;
+
+// satisfies makes a new message kind refuse to compile until it is added here; each is read back through the parser that receives it.
+const REALTIME_WIRE_FIXTURE = {
+  relay: [
+    {
+      type: 'snapshot',
+      version: REALTIME_PROTOCOL_VERSION,
+      match: { id: 'match-1', seed: 'seed-1', seats: 2 },
+      seat: 1,
+      base: { from: 'state', step: 9, checksum: 7, state: { pawns: [{ x: 1 }] } },
+      steps: [{ inputs: { 1: { move: 'left' } }, reveal: 12 }],
+      status: { paused: false, stepsPerSecond: STEPS_PER_SECOND },
+    },
+    { type: 'step', index: 10, step: { inputs: {}, reveal: 3 } },
+    { type: 'capture', step: 10 },
+    { type: 'status', status: { paused: true, stepsPerSecond: MAX_STEPS_PER_SECOND } },
+    { type: 'refused', reason: 'This match is full.' },
+  ] satisfies RelayMessage<InputValue>[],
+  page: [
+    { type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: { id: 'match-1', seed: 'seed-1', seats: 2 }, seat: 2, held: { step: 9, checksum: 7 } },
+    { type: 'input', step: 12, input: { move: 'down' } },
+    { type: 'checksums', snapshot: 1, from: 10, checksums: [1, 2] },
+    { type: 'state', step: 10, state: { pawns: [] } },
+    { type: 'control', command: 'speed', stepsPerSecond: 40 },
+  ] satisfies PageMessage<InputValue>[],
+};
+
+// The format, its limits and what each parser reads back, so a relay and a bundle built on different revisions can tell they differ.
+async function computeRealtimeProtocol(): Promise<unknown> {
+  return {
+    version: REALTIME_PROTOCOL_VERSION,
+    limits: { stepsPerSecond: STEPS_PER_SECOND, maxStepsPerSecond: MAX_STEPS_PER_SECOND, inputDelaySteps: INPUT_DELAY_STEPS, relayPath: REALTIME_RELAY_PATH },
+    relay: REALTIME_WIRE_FIXTURE.relay.map((message) => parseRelayMessage(JSON.stringify(message))),
+    page: REALTIME_WIRE_FIXTURE.page.map((message) => parsePageMessage(JSON.stringify(message))),
+    surface: await describeSurface(PROTOCOL_ENTRYPOINTS),
+  };
+}
 
 // satisfies makes a new required field refuse to compile until it is added here; an optional field must be added by hand or no hash sees it.
 const WORLD_WIRE_FIXTURE = {
@@ -504,7 +565,7 @@ export async function computeSurfaceHash(): Promise<string> {
     .sort();
   lines.push(`retired-options: ${retired.join(',')}`);
 
-  lines.push(...(await describeSurface(PLATFORM_ENTRYPOINTS)));
+  lines.push(...(await describeSurface(SURFACE_ENTRYPOINTS)));
 
   return sha256(lines.join('\n'));
 }
@@ -1272,6 +1333,7 @@ export async function computePayloadHash(): Promise<string> {
       worldRounds,
       worldOffer,
       worldDeclaration,
+      realtimeProtocol: await computeRealtimeProtocol(),
     }),
   );
 }
