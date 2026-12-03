@@ -28,7 +28,7 @@ export const GENERATED_TEST_SANDBOX_RULES = Object.freeze([
 ] as const);
 
 export function scanGeneratedTestCode(code: string, relPath: string): SandboxViolation[] {
-  return scanSourceForSandboxViolations(code, relPath, GENERATED_TEST_SANDBOX_RULES);
+  return scanSourceForSandboxViolations(code, relPath, false, GENERATED_TEST_SANDBOX_RULES);
 }
 
 // Only a self-contained it/test block works: bare statements in describe() register no test, so vitest reports green and empty (B19).

@@ -5,9 +5,11 @@ import { styleText } from 'node:util';
 import { ESLint } from 'eslint';
 import { scanSandboxViolations } from '../lib/sandbox-scan.js';
 import { SOURCE_EXTENSIONS, collectSourceFiles } from '../lib/source-files.js';
+import { readProjectConfig } from '../lib/agent-roles.js';
 import { requireBoardsmithWorkspace } from '../lib/project-context.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { runTool } from '../lib/run-tool.js';
+import { resolveRealtimeMode } from '../lib/world-project.js';
 
 export interface LintOptions {
   fix?: boolean;
@@ -212,14 +214,10 @@ function checkUnusedActions(filePath: string, content: string, allFiles: Map<str
 }
 
 async function runPitfallLint(cwd: string): Promise<number> {
+  const config = await readProjectConfig(cwd, { command: 'boardsmith lint', purpose: 'tell a real-time game from a table game' });
   console.log(styleText('cyan', '\nChecking for BoardSmith pitfalls...\n'));
 
   const files = collectSourceFiles(join(cwd, 'src'), SOURCE_EXTENSIONS.filter((ext) => ext !== 'vue'));
-
-  if (files.length === 0) {
-    console.log(styleText('yellow', 'No game source files found in src/'));
-    return 0;
-  }
 
   const fileContents = new Map<string, string>();
   for (const file of files) {
@@ -246,7 +244,7 @@ async function runPitfallLint(cwd: string): Promise<number> {
   }
 
   // Sandbox rules come from the AST ESLint plugin shared with validate, and are errors because they break MCTS cloning and multiplayer sync.
-  for (const v of scanSandboxViolations(cwd)) {
+  for (const v of scanSandboxViolations(cwd, resolveRealtimeMode(config))) {
     result.issues.push({
       file: join(cwd, v.file),
       line: v.line,

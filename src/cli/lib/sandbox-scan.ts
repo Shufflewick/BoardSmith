@@ -14,20 +14,25 @@ export interface SandboxViolation {
   message: string;
 }
 
-export const SANDBOX_LINT_CONFIG: Linter.Config[] = [
-  {
-    files: SOURCE_EXTENSIONS.map((ext) => `**/*.${ext}`),
-    languageOptions: {
-      // Passing the parser object means ESLint never loads it from disk, so this works from source and from the dist build.
-      parser: tsParser as unknown as Linter.Parser,
-      parserOptions: {
-        ecmaVersion: 'latest',
-        sourceType: 'module',
-      },
+const PARSER_CONFIG: Linter.Config = {
+  files: SOURCE_EXTENSIONS.map((ext) => `**/*.${ext}`),
+  languageOptions: {
+    // Passing the parser object means ESLint never loads it from disk, so this works from source and from the dist build.
+    parser: tsParser as unknown as Linter.Parser,
+    parserOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
     },
   },
-  ...plugin.configs.recommended,
-];
+};
+
+const TABLE_LINT_CONFIG: Linter.Config[] = [PARSER_CONFIG, ...plugin.configs.recommended];
+const REALTIME_LINT_CONFIG: Linter.Config[] = [PARSER_CONFIG, ...plugin.configs.realtime];
+
+// A real-time game's rules get the whole-number rules too, whatever ESLint config the game has (#1911).
+export function sandboxLintConfig(realtime: boolean): Linter.Config[] {
+  return realtime ? REALTIME_LINT_CONFIG : TABLE_LINT_CONFIG;
+}
 
 function extractVueScript(content: string): string {
   const lines = content.split('\n');
@@ -51,12 +56,13 @@ function extractVueScript(content: string): string {
 export function scanSourceForSandboxViolations(
   code: string,
   relPath: string,
+  realtime: boolean,
   ruleIds?: readonly string[],
 ): SandboxViolation[] {
   const linter = new Linter();
   const violations: SandboxViolation[] = [];
 
-  const messages = linter.verify(code, SANDBOX_LINT_CONFIG, relPath);
+  const messages = linter.verify(code, sandboxLintConfig(realtime), relPath);
   for (const m of messages) {
     // `eslint-disable` comments (e.g. `@typescript-eslint/no-unused-vars`);
     if (!m.ruleId?.startsWith('boardsmith/')) continue;
@@ -73,7 +79,7 @@ export function scanSourceForSandboxViolations(
   return violations;
 }
 
-export function scanSandboxViolations(cwd: string): SandboxViolation[] {
+export function scanSandboxViolations(cwd: string, realtime: boolean): SandboxViolation[] {
   const srcDir = join(cwd, 'src');
   if (!existsSync(srcDir)) return [];
 
@@ -85,7 +91,7 @@ export function scanSandboxViolations(cwd: string): SandboxViolation[] {
     if (code.trim() === '') continue;
 
     const relPath = relative(cwd, filePath);
-    violations.push(...scanSourceForSandboxViolations(code, relPath));
+    violations.push(...scanSourceForSandboxViolations(code, relPath, realtime));
   }
 
   return violations;

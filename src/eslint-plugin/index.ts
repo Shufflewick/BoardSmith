@@ -34,8 +34,9 @@ type RuleName = keyof typeof base.rules;
 
 /**
  * Which rule guards what. `configs.recommended` is built from every group but
- * `wholeNumber`, and `boardsmith validate` and `boardsmith lint` run `configs.recommended`,
- * so a rule added here is enforced everywhere at once. `configs.realtime` adds `wholeNumber`.
+ * `wholeNumber`, and `boardsmith validate` and `boardsmith lint` run it, so a rule added here
+ * is enforced everywhere at once. `configs.realtime` adds `wholeNumber`, and they run it instead
+ * for a real-time game.
  * Every rule is in exactly one group.
  */
 export const ruleGroups = {

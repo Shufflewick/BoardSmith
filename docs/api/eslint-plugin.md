@@ -7,6 +7,7 @@
 These rules are the single source of truth for the BoardSmith sandbox guardrails (no network, no filesystem, no timers, no non-determinism, no eval). They are run automatically by the CLI:
 
 - `boardsmith lint` and `boardsmith validate` execute this plugin's AST rules across **all** of `src/` (rules, UI `.vue` components, and shared helpers) — not just `src/rules`. `validate` also runs as part of `boardsmith publish`, so a `Math.random()` or `fetch()` anywhere reachable from game state fails the build.
+- For a game whose `boardsmith.json` says `"backend": "realtime"`, they run `configs.realtime`, so `whole-number-math` applies without the game opting in. Every other game gets `configs.recommended`. Keep a real-time game's step code under `src/` outside `src/ui/`; `src/ui/**` is exempt from `whole-number-math`.
 - Scaffolded games get a `lint` script (`npx boardsmith lint`) wired in by default, so no per-game ESLint config is required.
 
 Import from `boardsmith/eslint-plugin` directly only if you want the same rules inside your editor's ESLint integration or your own `eslint.config.js`.
@@ -24,7 +25,7 @@ export default [
 ];
 ```
 
-This is the same configuration `boardsmith lint` and `boardsmith validate` run, so your editor reports exactly what they do.
+This is the same configuration `boardsmith lint` and `boardsmith validate` run for a table game, so your editor reports exactly what they do. A real-time game spreads `configs.realtime` instead, the configuration they run for it.
 
 ## Exports
 
@@ -34,7 +35,7 @@ This is the same configuration `boardsmith lint` and `boardsmith validate` run, 
 
 ### Named Exports
 
-- `ruleGroups` - Every rule, grouped by what it guards (`security`, `determinism`, `identity`, `silence`, `ownership`, `wholeNumber`). `configs.recommended` and `boardsmith validate` are built from every group but `wholeNumber`, which only `configs.realtime` adds
+- `ruleGroups` - Every rule, grouped by what it guards (`security`, `determinism`, `identity`, `silence`, `ownership`, `wholeNumber`). `configs.recommended` is built from every group but `wholeNumber`, which `configs.realtime` adds
 
 ## Rules
 
@@ -166,7 +167,9 @@ engine fields it can check, with the same message.
 
 ### whole-number-math
 
-Real-time games (`boardsmith/realtime`) only, through `configs.realtime`.
+Real-time games (`boardsmith/realtime`) only, through `configs.realtime`, which
+`boardsmith lint` and `boardsmith validate` run for a game whose `boardsmith.json`
+says `"backend": "realtime"`, whatever ESLint config the game has.
 Disallows fractions: fractional literals, `/` whose result is not rounded
 straight away, `**`, `parseFloat`, `Number.EPSILON`, `Number.MIN_VALUE`,
 and every `Math` member except `abs`, `ceil`, `floor`, `max`, `min`, `round`,
