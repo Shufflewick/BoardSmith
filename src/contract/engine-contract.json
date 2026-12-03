@@ -1,5 +1,5 @@
 {
-  "revision": 634,
+  "revision": 635,
   "surfaceHash": "5176558da7be8f50",
   "payloadHash": "a76c3568db6ca001",
   "formatHash": "e7644203601ae348",
@@ -5015,6 +5015,14 @@
       "payloadHash": "a76c3568db6ca001",
       "formatHash": "e7644203601ae348",
       "summary": "createTestGame takes the game's metrics and TestGame.metricRecords() returns the records kept from successful actions; 'metrics' is now a host-owned game option name and a simulator gameOptions key it refuses (#1917)"
+    },
+    {
+      "revision": 635,
+      "date": "2026-12-03",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "a76c3568db6ca001",
+      "formatHash": "e7644203601ae348",
+      "summary": "A required list pick declared autoFill: false is answered with [] when its fetched bounds allow only the empty list."
     }
   ]
 }
