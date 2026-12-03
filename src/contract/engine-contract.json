@@ -1,5 +1,5 @@
 {
-  "revision": 627,
+  "revision": 628,
   "surfaceHash": "5176558da7be8f50",
   "payloadHash": "a76c3568db6ca001",
   "formatHash": "e7644203601ae348",
@@ -4959,6 +4959,14 @@
       "payloadHash": "a76c3568db6ca001",
       "formatHash": "e7644203601ae348",
       "summary": "Real-time protocol version 3: a real-time page whose address has boardsmith-host asks the window that frames it for a freshly authorised relay address on every try (relay-request, relay-address, relay-refused, read with parseRelayAddressRequest and parseRelayAddressAnswer), and boardsmith/realtime/protocol also exports stateChecksum, InputValue and StepRecord."
+    },
+    {
+      "revision": 628,
+      "date": "2026-12-03",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "a76c3568db6ca001",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith/client gains createTouchDpad, a four-direction touch D-pad for games to place over their view, and handedness, a player setting saved for every BoardSmith game; no wire, payload or stored format changes (#1901)."
     }
   ]
 }
