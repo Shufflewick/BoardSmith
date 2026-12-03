@@ -19,32 +19,18 @@ export interface RealtimeBoardProps<State> {
   readonly held: readonly string[];
   /**
    * Hold a control from one of the board's own controls, such as a touch D-pad: `holder` names that control, and a
-   * null `control` lets go. Names starting `key:` and `panel:` are the shell's own. Keys, the Action Panel and the board all hold through this one input state.
+   * null `control` lets go. Names starting `key:` and `panel:` are the shell's own. Keys, the Action Panel and the
+   * board all hold through this one input state.
    */
   hold(holder: string, control: string | null): void;
 }
 
-/**
- * The one input state a real-time page resolves its controls into. Keys, the Action Panel's buttons and a game's
- * touch controls each hold controls through it, so what the panel shows held, what the board shows held and the
- * input the page sends all come from here.
- */
+// The one input state keys, panel buttons and touch controls all hold through, so the panel, board and input agree.
 export interface RealtimeControls {
-  /** The controls held now, the most recently pressed first. */
   readonly held: Readonly<Ref<readonly string[]>>;
-  /**
-   * What `holder` (a key, a panel button, a touch control) holds now: a control's name, or null to let go. A control
-   * is held while any holder holds it, so two ways of pressing it never fight.
-   */
   hold(holder: string, control: string | null): void;
-  /** Let go of everything `holder` holds, or of everything, taps not yet read included, when none is named. */
   releaseAll(holder?: string): void;
-  /** The control a key holds, by its `KeyboardEvent.code`, if any. */
   keyControl(code: string): string | undefined;
-  /**
-   * Read once for each step: the controls held now and those pressed and let go since the last read, the most
-   * recently pressed first, so a tap shorter than a step still counts once.
-   */
   read(): readonly string[];
 }
 

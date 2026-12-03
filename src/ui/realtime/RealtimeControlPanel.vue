@@ -4,7 +4,6 @@ import type { RealtimeControl } from './controls.js';
 
 const props = defineProps<{
   controls: readonly RealtimeControl[];
-  /** The controls held now, from the page's one input state. */
   held: readonly string[];
   hold(holder: string, control: string | null): void;
 }>();
@@ -30,8 +29,7 @@ function pointerDown(event: PointerEvent, control: string): void {
 function pointerUp(event: PointerEvent): void {
   hold(`pointer:${event.pointerId}`, null);
 }
-// A mouse press takes no focus (mousedown is prevented), so Space and Enter after it still reach the game's keys.
-// Default prevented on both, so the browser makes no click of it and the page's own key handler leaves it alone.
+// Prevented both ways, so the browser makes no click of it and the shell's key handler leaves it alone.
 function keyDown(event: KeyboardEvent, control: string): void {
   if (!ACTIVATES.has(event.code)) return;
   event.preventDefault();

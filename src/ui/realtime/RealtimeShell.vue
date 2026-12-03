@@ -79,8 +79,7 @@ const toast = useToast();
 
 const INTERACTIVE = 'button, a[href], input, select, textarea, [contenteditable]';
 const ACTIVATES = new Set(['Space', 'Enter', 'NumpadEnter']);
-// The control a pointer last pressed, while it keeps the focus that press gave it. Chrome's :focus-visible cannot
-// tell this apart, since it turns true on the keydown being handled.
+// The control a pointer focused: Chrome's :focus-visible turns true on the very keydown being handled, so cannot tell.
 let pointerFocused: Element | null = null;
 const pointerDown = (event: PointerEvent) => {
   pointerFocused = event.target instanceof Element ? event.target.closest(INTERACTIVE) : null;
@@ -88,8 +87,7 @@ const pointerDown = (event: PointerEvent) => {
 const focusOut = (event: FocusEvent) => {
   if (event.target === pointerFocused) pointerFocused = null;
 };
-// The control a key holds, unless the key is not the game's: a watcher's or paused page's, one a panel button took,
-// or Space or Enter on a control focused from the keyboard, which activates that control only.
+// Space or Enter on a control the keyboard focused activates that control only, never the game's control too.
 function gameControl(event: KeyboardEvent): string | undefined {
   const control = state.value.keyControl(event.code);
   if (control === undefined || event.defaultPrevented || !mayAct.value) return undefined;
