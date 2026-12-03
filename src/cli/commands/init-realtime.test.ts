@@ -41,8 +41,8 @@ describe('boardsmith init --realtime (#1922)', () => {
   });
 
   it.each([
-    [{ world: true }, /--realtime .*--world/],
-    [{ sim: true }, /--realtime .*--sim/],
+    [{ world: true }, /^--world and --realtime cannot be combined: --world starts a persistent world, --realtime starts a real-time game/],
+    [{ sim: true }, /^--sim and --realtime cannot be combined/],
   ] as const)('refuses --realtime with %o, creating nothing', async (other, message) => {
     const { error, created } = await refusal({ realtime: true, ...other });
     expect((error as Error).message).toMatch(message);

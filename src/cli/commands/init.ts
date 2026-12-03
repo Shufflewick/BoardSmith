@@ -248,22 +248,22 @@ function refuseConflicts(projectPath: string, name: string, paths: string[]): vo
   );
 }
 
+const KIND_FLAGS = [
+  ['sim', '--sim', 'a table game as a simulator'],
+  ['world', '--world', 'a persistent world'],
+  ['realtime', '--realtime', 'a real-time game'],
+] as const;
+
 function chooseScaffold(options: InitOptions): ProjectScaffold {
-  if (options.realtime && (options.world || options.sim)) {
+  const chosen = KIND_FLAGS.filter(([key]) => options[key]);
+  if (chosen.length > 1) {
     throw new Error(
-      `--realtime cannot be combined with ${options.world ? '--world' : '--sim'}: --realtime starts a real-time game, ` +
-        'which has its own page and no table, world or simulator. Pass one of them.',
+      `${chosen.map(([, flag]) => flag).join(' and ')} cannot be combined: ` +
+        `${chosen.map(([, flag, starts]) => `${flag} starts ${starts}`).join(', ')}. Pass one of them.`,
     );
   }
-  if (options.realtime) return REALTIME_SCAFFOLD;
-  if (options.sim && options.world) {
-    throw new Error(
-      '--sim cannot be combined with --world: --sim starts a table game as a simulator, and a ' +
-        'persistent world has no simulator. Pass one of them.',
-    );
-  }
-  if (options.world) return WORLD_SCAFFOLD;
-  return options.sim ? SIM_SCAFFOLD : TABLE_SCAFFOLD;
+  const scaffolds = { sim: SIM_SCAFFOLD, world: WORLD_SCAFFOLD, realtime: REALTIME_SCAFFOLD };
+  return chosen.length === 0 ? TABLE_SCAFFOLD : scaffolds[chosen[0][0]];
 }
 
 export async function initCommand(name: string, options: InitOptions = {}): Promise<void> {
