@@ -364,6 +364,23 @@ describe('the dev relay checking that pages agree', () => {
     expect(relay.checksumsHeld).toBe(0);
   });
 
+  it('compares no page against a checksum only a page that has left sent, so the pages that stayed are not blamed', () => {
+    const reports: DesyncReport[] = [];
+    const relay = relayOf(2, (report) => reports.push(report));
+    const [leaving, staying] = [enter(relay), enter(relay)];
+    relay.tick();
+    relay.tick();
+    leaving.receive(checksums(0, [1, 2]));
+    leaving.leave();
+    staying.receive(checksums(0, [1, 3]));
+    expect(of(staying.heard, 'capture')).toEqual([]);
+    expect(relay.stepMs).toBe(50);
+    const late = enter(relay);
+    late.receive(checksums(0, [1, 2]));
+    expect(of(late.heard, 'capture')).toEqual([captureFromSetup(1)]);
+    expect(reports).toEqual([]);
+  });
+
   it('keeps one checksum per step for a match its pages agree on, not one for each page', () => {
     const relay = relayOf(2);
     const pages = [enter(relay), enter(relay), enter(relay)];

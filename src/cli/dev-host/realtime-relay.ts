@@ -149,6 +149,9 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     return step < page.checked ? agreed.get(step) : page.unchecked[step - page.checked];
   };
 
+  // True when one of these pages matched the agreed checksum for `step`, so a page that differs from it is a desync.
+  const vouched = (step: number, by: readonly RelayPage[]) => by.some((page) => page.first <= step && step < page.checked);
+
   const relayBase = (): SnapshotBase =>
     base === null ? { from: 'setup' } : { from: 'state', step: base.step, checksum: base.checksum, state: base.state };
 
@@ -271,8 +274,8 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     }
     agreed.set(step, checksum);
     // A later checksum only repaired pages matched came from the states they no longer play on.
-    const vouched = (later: number) => inMatch().some((page) => !repaired.has(page) && page.first <= later && later < page.checked);
-    for (const later of [...agreed.keys()]) if (later > step && !vouched(later)) agreed.delete(later);
+    const kept = inMatch().filter((page) => !repaired.has(page));
+    for (const later of [...agreed.keys()]) if (later > step && !vouched(later, kept)) agreed.delete(later);
   };
 
   const settleOnceAnswered = () => {
@@ -308,7 +311,8 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     for (; count < page.unchecked.length; count += 1) {
       const step = page.checked + count;
       const known = agreed.get(step);
-      if (known !== undefined && known !== page.unchecked[count]) {
+      // A checksum only pages that have left matched is replaced, since no page in the match can be asked about it.
+      if (known !== undefined && known !== page.unchecked[count] && vouched(step, inMatch())) {
         split = step;
         break;
       }
