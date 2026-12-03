@@ -52,57 +52,78 @@ function sourceInvocations(source: string): Invocation[] {
   return spans.map(([, span]) => ({ text: span.replace(/\$\{[^}]*\}/g, '<value>'), whole: false }));
 }
 
-function problem(program: Command, { text, whole }: Invocation): string | undefined {
+function wordsAfterBoardsmith(text: string): string[] {
   const words: string[] = [];
   for (const [word] of text.matchAll(WORD)) {
     if (SHELL_END.has(word)) break;
     words.push(word);
   }
-  words.splice(0, words.indexOf('boardsmith') + 1);
+  return words.slice(words.indexOf('boardsmith') + 1);
+}
 
+function subcommand(program: Command, words: string[]): Command {
   let command = program;
-  for (;;) {
-    const sub = command.commands.find((c) => c.name() === words[0]);
-    if (!sub) break;
+  for (let sub = command.commands.find((c) => c.name() === words[0]); sub; sub = command.commands.find((c) => c.name() === words[0])) {
     command = sub;
     words.shift();
   }
-  if (words[0] === '--help' || words[0] === '-h' || (command === program && words[0] === '--version')) return undefined;
-  if (command === program) return words.length ? `boardsmith has no "${words[0]}" command` : undefined;
-  if (!words.length) return undefined;
+  return command;
+}
 
-  const declared = command.registeredArguments;
-  const positionals: string[] = [];
-  const given = new Set<string>();
+const isHelp = (word: string | undefined) => word === '--help' || word === '-h';
+const takesValue = (words: string[]) => words.length > 0 && !words[0].startsWith('-');
+
+interface Parsed {
+  positionals: string[];
+  given: Set<string>;
+}
+
+// Consumes `words` as commander would; returns a problem, or the words it read when there is none.
+function parse(command: Command, words: string[], whole: boolean): string | Parsed | undefined {
+  const parsed: Parsed = { positionals: [], given: new Set() };
   while (words.length) {
     const word = words.shift()!;
     if (!word.startsWith('-')) {
-      positionals.push(word);
+      parsed.positionals.push(word);
       continue;
     }
     const [flag, inlineValue] = word.split('=', 2);
-    if (flag.includes('<') || flag === '--help' || flag === '-h') return undefined;
+    if (flag.includes('<') || isHelp(flag)) return undefined;
     const option = command.options.find((o) => o.long === flag || o.short === flag);
     if (!option) return `"${command.name()}" has no ${flag} option`;
-    given.add(option.attributeName());
+    parsed.given.add(option.attributeName());
     if (inlineValue !== undefined || !(option.required || option.optional)) continue;
     if (option.required && !words.length && !whole) return undefined;
-    if (option.required && (!words.length || words[0].startsWith('-'))) return `${flag} needs a value`;
-    if (option.variadic) {
-      while (words.length && !words[0].startsWith('-')) words.shift();
-    } else if (words.length && !words[0].startsWith('-')) {
-      words.shift();
-    }
+    if (option.required && !takesValue(words)) return `${flag} needs a value`;
+    if (takesValue(words)) words.shift();
+    while (option.variadic && takesValue(words)) words.shift();
   }
-  if (!declared.some((a) => a.variadic) && positionals.length > declared.length) {
-    return `"${command.name()}" takes ${declared.length} word(s) before its options, not ${positionals.length}: ${positionals.join(' ')}`;
-  }
-  if (!whole) return undefined;
-  const missingArgument = declared.slice(positionals.length).find((a) => a.required);
+  return parsed;
+}
+
+function excess(command: Command, { positionals }: Parsed): string | undefined {
+  const declared = command.registeredArguments;
+  if (declared.some((a) => a.variadic) || positionals.length <= declared.length) return undefined;
+  return `"${command.name()}" takes ${declared.length} word(s) before its options, not ${positionals.length}: ${positionals.join(' ')}`;
+}
+
+function missing(command: Command, { positionals, given }: Parsed): string | undefined {
+  const missingArgument = command.registeredArguments.slice(positionals.length).find((a) => a.required);
   if (missingArgument) return `"${command.name()}" needs <${missingArgument.name()}>`;
   const missingOption = command.options.find((o) => o.mandatory && !given.has(o.attributeName()));
-  if (missingOption) return `"${command.name()}" needs ${missingOption.long}`;
-  return undefined;
+  return missingOption && `"${command.name()}" needs ${missingOption.long}`;
+}
+
+function problem(program: Command, { text, whole }: Invocation): string | undefined {
+  const words = wordsAfterBoardsmith(text);
+  const command = subcommand(program, words);
+  if (isHelp(words[0]) || (command === program && words[0] === '--version')) return undefined;
+  if (command === program) return words.length ? `boardsmith has no "${words[0]}" command` : undefined;
+  if (!words.length) return undefined;
+  const parsed = parse(command, words, whole);
+  if (typeof parsed !== 'object') return parsed;
+  // A code span may leave out what a command needs; a command line may not.
+  return excess(command, parsed) ?? (whole ? missing(command, parsed) : undefined);
 }
 
 function broken(invocations: Invocation[]): Array<{ invocation: string; problem: string }> {
