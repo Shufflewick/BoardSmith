@@ -240,28 +240,35 @@ function installed<State, Input extends InputValue>(game: RealtimeGame<State, In
   return { ...match, seat, status, queue: [...steps], played: step + 1, previous: state, current: state, checksum: base.from === 'setup' ? null : base.checksum, steppedAt: null };
 }
 
+const BASE_WORDING = {
+  snapshot: { held: 'told this page to keep', state: 'a snapshot this page cannot install' },
+  capture: { held: 'asked this page for', state: 'a capture this page cannot play from' },
+} as const;
+
 // The state a snapshot or capture starts from, checked against what the page holds or the checksum the relay sent.
 function baseState<State, Input extends InputValue>(
   game: RealtimeGame<State, Input>,
   held: Match<State, Input> | null,
   match: MatchIdentity,
   base: SnapshotBase,
-  from: 'snapshot' | 'capture',
+  from: keyof typeof BASE_WORDING,
 ): State {
   if (base.from === 'setup') return startState(game, match);
-  if (base.from === 'held') {
-    const holds = held === null || held.id !== match.id ? null : heldOf(held);
-    if (holds === null || holds.step !== base.step || holds.checksum !== base.checksum) {
-      throw new Error(
-        `The relay ${from === 'snapshot' ? 'told this page to keep' : 'asked this page for'} its state after step ${base.step} of match ${match.id}, ` +
-          `but it holds ${holds === null ? 'no state of that match' : `its state after step ${holds.step}`}.`,
-      );
-    }
-    return held!.current;
-  }
+  if (base.from === 'held') return heldState(held, match, base, BASE_WORDING[from].held);
   const problem = snapshotStateProblem(base, base.state);
-  if (problem !== null) throw new Error(`The relay sent ${from === 'snapshot' ? 'a snapshot this page cannot install' : 'a capture this page cannot play from'}: ${problem}.`);
+  if (problem !== null) throw new Error(`The relay sent ${BASE_WORDING[from].state}: ${problem}.`);
   return base.state as State;
+}
+
+function heldState<State>(held: Match<State, InputValue> | null, match: MatchIdentity, base: HeldState, told: string): State {
+  const holds = held === null || held.id !== match.id ? null : heldOf(held);
+  if (holds === null || holds.step !== base.step || holds.checksum !== base.checksum) {
+    throw new Error(
+      `The relay ${told} its state after step ${base.step} of match ${match.id}, ` +
+        `but it holds ${holds === null ? 'no state of that match' : `its state after step ${holds.step}`}.`,
+    );
+  }
+  return held!.current;
 }
 
 function catchUp<State, Input extends InputValue>(
