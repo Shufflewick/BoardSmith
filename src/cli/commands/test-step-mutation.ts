@@ -1182,6 +1182,8 @@ interface DiffMutationInput {
   added: ReadonlyMap<string, ReadonlySet<number>>;
   log: (line: string) => void;
   budget?: MutationBudget;
+  // Every mutant instead of the merge-time sample, for code whose every line must be tested, such as a scaffold.
+  every?: true;
 }
 
 interface DiffMutationResult {
@@ -1301,7 +1303,7 @@ export async function runDiffMutationCheck(
   }
   // Seeded by what the mutants change, not where or in which commit, so the branch tip and the merge commit that lands it try the same ones (#1500).
   const seed = all.map((m) => [m.file, m.description, m.change.before, m.change.after].join('\0')).join('\n');
-  const mutants = sampleMutants(all, seed, MUTATE_SAMPLE_SIZE);
+  const mutants = input.every ? all : sampleMutants(all, seed, MUTATE_SAMPLE_SIZE);
   summary.files = new Set(mutants.map((m) => m.file)).size;
   if (mutants.length === 0) return { summary, survivors: [], unreached: [], timedOut: [], equivalent };
 

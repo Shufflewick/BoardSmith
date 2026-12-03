@@ -62,7 +62,7 @@ function scaffoldSurfaces(): Surface[] {
     { where: 'init --world: src/rules/elements.ts', text: generateWorldElementsTs() },
     { where: 'init --world: src/rules/world.ts', text: generateWorldTs('GateWorld') },
     { where: 'init --world: src/rules/index.ts', text: generateWorldRulesIndexTs(worldConfig) },
-    { where: 'init --world: tests/world.test.ts', text: generateWorldTestTs() },
+    { where: 'init --world: tests/world.test.ts', text: generateWorldTestTs('Demo') },
     { where: 'init --world: tests/a11y.example.test.ts', text: generateWorldA11yTestTs() },
     { where: 'init --world: src/ui/uis.ts', text: generateWorldUisTs() },
     {

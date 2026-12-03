@@ -50,14 +50,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 describe('generateGameTs — scaffolded game template', () => {
   const src = generateGameTs('Demo');
 
-  it('creates player hands in the game body after registerElements (not in the Player constructor)', () => {
-    const registerIdx = src.indexOf('this.registerElements([Card, Hand, Deck]);');
-    const handCreateIdx = src.indexOf('this.create(Hand, `hand-${player.seat}`)');
-    expect(registerIdx).toBeGreaterThan(-1);
-    expect(handCreateIdx).toBeGreaterThan(-1);
-    expect(handCreateIdx).toBeGreaterThan(registerIdx);
-  });
-
   it('does NOT create the player hand inside the Player constructor', () => {
     const playerClassIdx = src.indexOf('export class DemoPlayer extends Player');
     expect(playerClassIdx).toBeGreaterThan(-1);

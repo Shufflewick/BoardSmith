@@ -41,8 +41,8 @@ export function generateWorldElementsTs(): string {
  * so a world of five hundred plots costs one plot to tend.
  */
 export class Plot extends Space {
-  /** The seat this plot belongs to. */
-  seat: number = 0;
+  /** The seat this plot belongs to, set as genesis creates it. */
+  seat!: number;
 }
 
 /**
@@ -167,10 +167,10 @@ export function plotPartition(seat: number): string {
 
 /** A seat off a scheduled event's arguments, or a refusal saying so. */
 function requireSeat(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isInteger(value)) {
+  if (!Number.isInteger(value)) {
     throw new Error(\`Expected a seat number, got \${JSON.stringify(value)}.\`);
   }
-  return value;
+  return value as number;
 }
 
 /**
@@ -188,9 +188,9 @@ export const worldGenesis: NonNullable<WorldDefinition['genesis']> = (game) => {
       plot.create(Row, row);
     }
     // WHO CAN SEE A PARTITION IS WHO HEARS ABOUT IT. An event an action
-    // addresses to a partition reaches exactly the seats that can see it, so
-    // this one line is what makes a plot private: its owner's business, told to
-    // its owner. A world where everything is public simply leaves it out.
+    // addresses to a partition reaches only the seats that can see it and whose
+    // view names it, so this line keeps a plot its owner's business even once a
+    // view names other plots. A world where everything is public leaves it out.
     plot.showOnlyTo(player);
     partitions[plotPartition(player.seat)] = plot;
   }
@@ -267,8 +267,8 @@ const ripen = worldClockAction<${pascal}Game>('ripen')
     const plot = ctx.world.partition(plotPartition(seat)) as Plot;
     // \`missedCount\` is how many occurrences got no call of their own, so a
     // world that was parked for a week catches up in one wake instead of being
-    // replayed a thousand times.
-    const grown = 1 + (ctx.world.timing?.missedCount ?? 0);
+    // replayed a thousand times. Only the clock runs this, so it always has timing.
+    const grown = 1 + ctx.world.timing!.missedCount;
     for (const row of plot.all(Row)) {
       row.growth = Math.min(MAX_GROWTH, row.growth + grown);
     }
@@ -327,7 +327,7 @@ export const gameDefinition: GameDefinition = {
 `;
 }
 
-export function generateWorldTestTs(): string {
+export function generateWorldTestTs(pascal: string): string {
   return `import { describe, expect, it } from 'vitest';
 import {
   createWorld,
@@ -337,9 +337,10 @@ import {
   settleDeclaration,
   walkDeclaration,
 } from 'boardsmith/world';
-import { createTestWorld } from 'boardsmith/testing';
+import { createTestWorld, isElementVisible } from 'boardsmith/testing';
 import { gameDefinition } from '../src/rules/index.js';
-import { PLOT_ROWS, RIPEN_MS, plotPartition } from '../src/rules/world.js';
+import { ${pascal}Game } from '../src/rules/game.js';
+import { PLOT_ROWS, RIPEN_MS, plotPartition, worldGenesis } from '../src/rules/world.js';
 
 /**
  * THE WORLD, DRIVEN THROUGH THE LIBRARY THAT RUNS IT.
@@ -506,6 +507,7 @@ describe('the world', () => {
   it('gives every seat a plot at genesis, once in the world\\'s lifetime', async () => {
     const { runner, seatCount } = launch();
     const genesis = await runner.genesis();
+    expect(seatCount).toBe(${WORLD_SCAFFOLD_SEATS});
     expect(Object.keys(genesis.partitions)).toHaveLength(seatCount);
     expect(genesis.partitions[plotPartition(1)]).toBeDefined();
     // The id counter genesis left off at, which a host stores beside the bytes.
@@ -540,7 +542,8 @@ describe('the world', () => {
     // checkpoint writes one partition however many players the world holds.
     expect(result.dirty).toEqual([plotPartition(1)]);
     expect(result.schedules).toEqual([
-      { delayMs: RIPEN_MS, key: 'ripen:1', action: 'ripen', args: { seat: 1 } },
+      // A tended row ripens ten minutes later.
+      { delayMs: 10 * 60 * 1000, key: 'ripen:1', action: 'ripen', args: { seat: 1 } },
     ]);
     // Addressed to the one seat who can see the plot, which is who the platform
     // delivers it to.
@@ -586,6 +589,21 @@ describe('the world', () => {
     }
   });
 
+  it('greys a row once five tendings grow it fully, and ripens no row past that', async () => {
+    const world = await createTestWorld({ definition: gameDefinition });
+    try {
+      const rows = async () => (await world.offersFor(1))[0]!.selections[0]!.validElements!;
+      const [first] = await rows();
+      for (let tending = 0; tending < 5; tending++) await world.take(1, 'tend', { row: first!.id });
+      expect((await rows()).map((row) => row.disabled)).toEqual(['This row is fully grown', undefined]);
+      await world.advanceClock(RIPEN_MS);
+      const grown = (await world.unredactedElements()).filter((element) => Number(element.attributes?.growth) > 0);
+      expect(grown.map((element) => [element.name, element.attributes?.growth])).toEqual([[PLOT_ROWS[0], 5], [PLOT_ROWS[1], 1]]);
+    } finally {
+      await world.close();
+    }
+  });
+
   it('REFUSES a player who reaches for the clock\\'s own action', async () => {
     const { runner } = launch();
     await runner.genesis();
@@ -619,6 +637,12 @@ describe('the world', () => {
     expect(result.events).toEqual([
       { scope: plotPartition(1), payload: { ripened: 1, grown: 3 }, seats: [1] },
     ]);
+  });
+
+  it('makes each plot visible to its own seat alone', () => {
+    const plot = worldGenesis(new ${pascal}Game({ playerCount: 2, seed: 'test-world' }))[plotPartition(1)]!;
+    expect(isElementVisible(plot, 1)).toBe(true);
+    expect(isElementVisible(plot, 2)).toBe(false);
   });
 
   it('shows one seat their own plot and nobody else\\'s', async () => {

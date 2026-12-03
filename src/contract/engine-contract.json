@@ -1,5 +1,5 @@
 {
-  "revision": 625,
+  "revision": 626,
   "surfaceHash": "5176558da7be8f50",
   "payloadHash": "702f7be1b82b91f2",
   "formatHash": "e7644203601ae348",
@@ -4943,6 +4943,14 @@
       "payloadHash": "702f7be1b82b91f2",
       "formatHash": "e7644203601ae348",
       "summary": "Real-time protocol version 2: a capture carries its base and the steps through the step it asks about, so a page keeps no step once played and plays a long capture in batches (CAPTURE_BATCH_STEPS); adds baseStep and CAPTURE_BATCH_STEPS."
+    },
+    {
+      "revision": 626,
+      "date": "2026-12-03",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "702f7be1b82b91f2",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith init's table, simulator and world scaffolds have a fast test for every mutant of their code, so a scaffold committed on a first branch passes boardsmith mutate; the table scaffold's ties now share the win and its actions record no count metrics."
     }
   ]
 }
