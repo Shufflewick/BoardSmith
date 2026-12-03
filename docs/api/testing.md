@@ -44,6 +44,7 @@ There is one way to run an action and one way to assert it fails:
 - `testGame.doAction()` - Run an action; throws `ActionExecutionError` with the availability trace, flow position and seed if it fails
 - `testGame.tryAction()` - Run an action and return the `ActionExecutionResult` without throwing, for a test that branches on the outcome
 - `testGame.action()` - Build a multi-step action selection by selection (see `ActionBuilder` below)
+- `testGame.metricRecords()` - The metric records the game kept, for a game made with `createTestGame(GameClass, { playerCount, metrics: gameDefinition.metrics })`: its constructor's, its start's and each successful action's, never a failed action's, as the balance simulator keeps them. End-of-game metrics (`finalScore`, `segment`, `sample({ atEnd })`) are read from the game instead
 - `assertActionFails()` - Run an action and throw if it *succeeds*; optionally match the error message
 - `ActionBuilder` - Fluent builder for multi-step / dependent-selection actions (returned by `TestGame.action()`)
 
@@ -71,7 +72,7 @@ There is one way to run an action and one way to assert it fails:
 
 ### Types
 
-- `TestGameOptions` - Test game creation options (`playerCount`, `playerNames`, `seed`, `autoStart`, `checkpoints`, plus any game-specific constructor options). Every game option the project's `boardsmith.json` declares that is left out is passed at its `default`, as every host starts the game (the nearest `boardsmith.json` at or above the directory the tests run in; outside any game project, and outside BoardSmith's own checkout, `createTestGame` refuses to start rather than leave the options out), so a test plays the configuration players get unless it says otherwise. `checkpoints` is the per-action checkpoint retention policy, applied to the runner rather than passed to the game constructor — without it a test always runs under the unbounded default and cannot exercise the policy the game ships (see `docs/state-size.md`). `seed` defaults to a fixed literal (`'test-seed'`) — never `Date.now()`/`Math.random` — so two seedless `createTestGame()` calls are deterministic and reproduce identical shuffles/command history. The resolved seed (fixed default or caller-supplied) is exposed via `testGame.seed` and included in `doAction`/`assertActionAvailable` failure messages so a failing run is one copy-paste from a deterministic repro.
+- `TestGameOptions` - Test game creation options (`playerCount`, `playerNames`, `seed`, `autoStart`, `checkpoints`, `now`, `metrics`, plus any game-specific constructor options). Every game option the project's `boardsmith.json` declares that is left out is passed at its `default`, as every host starts the game (the nearest `boardsmith.json` at or above the directory the tests run in; outside any game project, and outside BoardSmith's own checkout, `createTestGame` refuses to start rather than leave the options out), so a test plays the configuration players get unless it says otherwise. `checkpoints` is the per-action checkpoint retention policy, applied to the runner rather than passed to the game constructor — without it a test always runs under the unbounded default and cannot exercise the policy the game ships (see `docs/state-size.md`). `seed` defaults to a fixed literal (`'test-seed'`) — never `Date.now()`/`Math.random` — so two seedless `createTestGame()` calls are deterministic and reproduce identical shuffles/command history. The resolved seed (fixed default or caller-supplied) is exposed via `testGame.seed` and included in `doAction`/`assertActionAvailable` failure messages so a failing run is one copy-paste from a deterministic repro.
 - `SimulateRandomGamesOptions`, `ReplayRandomGameOptions`, `SingleGameResult`, `SimulationResults`, `IsResting` - Random simulation types
 - `DebugStringOptions`, `ActionTraceResult`, `ActionTraceDetail` - Debug utility types
 - `TutorialScenarioMove`, `SimulateTutorialOptions`, `SimulateTutorialResult` - Tutorial DSL types
@@ -284,7 +285,7 @@ const hard = await simulateRandomGames(MyGame, {
 });
 ```
 
-The harness supplies `playerCount`, `playerNames`, `seed` and `autoStart`
+The harness supplies `playerCount`, `playerNames`, `seed`, `autoStart`, `now` and `metrics`
 itself, so naming one of those in `gameOptions` is an error rather than a
 silent override. `replayRandomGame` takes the same `gameOptions` — a seed alone
 does not reproduce an option-gated game. From the command line the same thing
