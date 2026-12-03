@@ -241,8 +241,8 @@ interface Reader {
 // `shown` gives the message as an error quotes it, built only for an error.
 function read(message: unknown, shown: () => string, { kinds, takes, peer }: Reader): Fields {
   const fields = isFields(message) ? message : {};
-  const kind = typeof fields.type === 'string' && Object.hasOwn(kinds, fields.type) ? kinds[fields.type] : null;
-  if (kind === null) throw new Error(`${takes} ${listed(Object.keys(kinds))} messages, got ${shown()}.`);
+  const kind = typeof fields.type === 'string' && Object.hasOwn(kinds, fields.type) ? kinds[fields.type] : undefined;
+  if (kind === undefined) throw new Error(`${takes} ${listed(Object.keys(kinds))} messages, got ${shown()}.`);
   if (kind.versioned && fields.version !== REALTIME_PROTOCOL_VERSION) {
     throw new Error(
       `${takes} real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "${fields.type}" message for version ${JSON.stringify(fields.version)}. ` +

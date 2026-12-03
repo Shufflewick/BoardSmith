@@ -186,4 +186,5 @@ the page cannot read stops it with what it takes.
 `boardsmith/realtime/protocol` also exports `stateChecksum` and the
 `InputValue` and `StepRecord` types, and has no browser code, so a relay on a
 runtime without the DOM, such as a Cloudflare worker, imports everything it
-needs from it.
+needs from it. It typechecks under a consumer's `strict` and
+`noUncheckedIndexedAccess`, so a Nuxt play page can import it too (#1918).

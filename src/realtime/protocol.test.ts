@@ -20,7 +20,7 @@ import {
 } from './protocol.js';
 import guide from '../../docs/realtime-games.md';
 
-// Built once, at the top of the file, where no test timeout applies: a Workers runtime has crypto but no DOM and no Node.
+// Built once, at the top of the file, where no test timeout applies: a Workers runtime has crypto but no DOM and no Node, and a Nuxt app compiles this source under its strict flags (#1918).
 const PROTOCOL = join(dirname(fileURLToPath(import.meta.url)), 'protocol.ts');
 const WORKER_GLOBALS = join(dirname(PROTOCOL), 'worker-globals.d.ts');
 const workerOptions: ts.CompilerOptions = {
@@ -30,6 +30,9 @@ const workerOptions: ts.CompilerOptions = {
   lib: ['lib.es2022.d.ts'],
   types: [],
   strict: true,
+  noUncheckedIndexedAccess: true,
+  noImplicitOverride: true,
+  verbatimModuleSyntax: true,
   skipLibCheck: true,
   noEmit: true,
 };
@@ -189,7 +192,7 @@ describe('the host bridge messages', () => {
 });
 
 describe('boardsmith/realtime/protocol', () => {
-  it('compiles for a platform relay on a runtime with no DOM, with the checksum and step types it needs', () => {
+  it('compiles for a platform relay on a runtime with no DOM, and under a consumer\'s noUncheckedIndexedAccess, with the checksum and step types it needs (#1918)', () => {
     const step: StepRecord<InputValue> = { inputs: { 1: 'left' }, reveal: 3 };
     expect(Number.isInteger(stateChecksum(step))).toBe(true);
     expect(workerProblems).toEqual([]);

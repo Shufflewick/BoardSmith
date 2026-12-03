@@ -9,9 +9,9 @@ const rotl = (word: number, by: number): number => (word << by) | (word >>> (32 
 
 // The sixteen words stay in locals for the whole block: a typed-array working copy made each draw roughly seven times slower.
 export function chacha20Block(key: Uint32Array, input: Uint32Array, out: Uint32Array): void {
-  const k0 = key[0] | 0, k1 = key[1] | 0, k2 = key[2] | 0, k3 = key[3] | 0;
-  const k4 = key[4] | 0, k5 = key[5] | 0, k6 = key[6] | 0, k7 = key[7] | 0;
-  const n0 = input[0] | 0, n1 = input[1] | 0, n2 = input[2] | 0, n3 = input[3] | 0;
+  const k0 = key[0]! | 0, k1 = key[1]! | 0, k2 = key[2]! | 0, k3 = key[3]! | 0;
+  const k4 = key[4]! | 0, k5 = key[5]! | 0, k6 = key[6]! | 0, k7 = key[7]! | 0;
+  const n0 = input[0]! | 0, n1 = input[1]! | 0, n2 = input[2]! | 0, n3 = input[3]! | 0;
 
   let x0 = SIGMA0, x1 = SIGMA1, x2 = SIGMA2, x3 = SIGMA3;
   let x4 = k0, x5 = k1, x6 = k2, x7 = k3, x8 = k4, x9 = k5, x10 = k6, x11 = k7;
