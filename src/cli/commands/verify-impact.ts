@@ -614,15 +614,15 @@ export async function verifyImpactAdjudicateCommand(options: {
     if (classifyStatus.outOfDatePairs.includes(pairId)) {
       throw new Error(
         `Pair "${pairId}"'s classification in run ${runId} is out of date: its staged slices changed after ` +
-          `it was classified.\nClassify it again with \`boardsmith verify-classify-record --run-id ${runId} ` +
-          `--pair-id ${pairId}\`, then adjudicate it.`,
+          `it was classified.\nClassify it again with \`boardsmith verify-classify-record --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
+          `--pair-id ${shellArg(pairId)}\`, then adjudicate it.`,
       );
     }
     const classification = classifyStatus.classified.find((c) => c.pairId === pairId);
     if (!classification || classification.ruleDelta !== 'contradictory') {
       throw new Error(
         `Pair "${pairId}" has no recorded "contradictory" classification in run ${runId}.\n` +
-          `Run \`boardsmith verify-impact-gate --run-id ${runId}\` to list pending contradictions.`,
+          `Run \`boardsmith verify-impact-gate --project ${shellArg(projectDir)} --run-id ${shellArg(runId)}\` to list pending contradictions.`,
       );
     }
 
@@ -916,13 +916,13 @@ export interface VerifyImpactApplyResult {
 }
 
 function refuseApply(
+  projectDir: string,
   runId: string,
   pendingPairs: string[],
   warnings: string[],
   json: boolean | undefined,
   reason: string,
-  flag: string,
-  command: string,
+  remedy: { command: string; flag: string; note: string },
 ): VerifyImpactApplyResult {
   const result: VerifyImpactApplyResult = {
     runId,
@@ -940,8 +940,13 @@ function refuseApply(
     styleText('yellow',
       `⚠ ${pendingPairs.length} ${reason}.\n` +
         pendingPairs
-          .map((p) => `    boardsmith ${command} --run-id ${runId} --pair-id ${p} ${flag}`)
-          .join('\n'),
+          .map(
+            (p) =>
+              `    boardsmith ${remedy.command} --project ${shellArg(projectDir)} --run-id ${shellArg(runId)} ` +
+              `--pair-id ${shellArg(p)} ${remedy.flag}\n`,
+          )
+          .join('') +
+        remedy.note,
     ),
   );
   return result;
@@ -960,27 +965,35 @@ export async function verifyImpactApplyCommand(
 
   if (classifyStatus.pendingPairs.length > 0) {
     return refuseApply(
+      projectDir,
       runId,
       classifyStatus.pendingPairs,
       classifyStatus.warnings,
       options.json,
       'pair(s) not yet classified — writes nothing until every pair has a verdict. Classify ' +
         'each, then run verify-impact-apply again',
-      '--label <cosmetic|sharper|contradictory>',
-      'verify-classify-record',
+      {
+        command: 'verify-classify-record',
+        flag: '--label <cosmetic|sharper|contradictory>',
+        note: 'A sharper or contradictory label also needs --quoted-pass1 <text> --quoted-pass2 <text>.',
+      },
     );
   }
 
   if (pendingContradictions.length > 0) {
     return refuseApply(
+      projectDir,
       runId,
       pendingContradictions.map((c) => c.pairId),
       classifyStatus.warnings,
       options.json,
       'contradictory finding(s) still pending adjudication — writes nothing until every one is ' +
         'resolved',
-      '--outcome <resolved|UNADJUDICATED>',
-      'verify-impact-adjudicate',
+      {
+        command: 'verify-impact-adjudicate',
+        flag: '--outcome <resolved|UNADJUDICATED>',
+        note: 'An outcome of resolved also needs --decision <text> --citation <text> --rationale <text>.',
+      },
     );
   }
 

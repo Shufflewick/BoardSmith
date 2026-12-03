@@ -1681,7 +1681,10 @@ describe('contradictory / marker — verifyImpactApplyCommand', () => {
     await verifyImpactApplyCommand({ project, runId });
     const printed = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     logSpy.mockRestore();
-    expect(printed).toContain(`boardsmith verify-classify-record --run-id ${runId} --pair-id ${pairId}`);
+    expect(printed).toContain(
+      `boardsmith verify-classify-record --project ${project} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
+    );
+    expect(printed).toContain('A sharper or contradictory label also needs --quoted-pass1 <text> --quoted-pass2 <text>.');
   });
 
   it('unclassified: resuming an interrupted classification as cosmetic leaves no stale marker (#830)', async () => {

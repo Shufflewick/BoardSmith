@@ -2,12 +2,13 @@ import { describe, it, expect } from 'vitest';
 import type { Command } from 'commander';
 import { createProgram } from './cli.js';
 
-// Imported, not read from disk, so `vitest run --changed` links this test to every file it checks (#1370).
+// Imported, not read from disk, so `vitest run --changed` links this test to the Markdown it checks (#1370).
 // The migration guide names removed commands on purpose.
 const MARKDOWN = import.meta.glob<string>(
   ['/src/cli/slash-command/**/*.md', '/docs/**/*.md', '!/docs/migration-guide.md', '/README.md'],
   { eager: true, import: 'default' },
 );
+// `--changed` drops `?raw` imports, so it reruns this test only for the CLI sources createProgram imports.
 const SOURCES = import.meta.glob<string>(['/src/cli/**/*.ts', '!**/*.test.ts', '!**/*.test-helper.ts'], {
   eager: true,
   query: '?raw',
@@ -28,7 +29,7 @@ const FENCED_COMMAND = /(?:^|&&)\s*(?:\$\s+)?((?:npx\s+)?boardsmith\s.*)$/;
 
 function markdownInvocations(markdown: string): Invocation[] {
   const found: Invocation[] = [];
-  const prose = markdown.replace(/^ *(`{3,})[^\n]*\n([\s\S]*?)^ *\1/gm, (_, _fence, body: string) => {
+  const prose = markdown.replace(/^ *(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^ *\1/gm, (_, _fence, body: string) => {
     for (const line of body.replace(/\\\n\s*/g, ' ').split('\n')) {
       const command = FENCED_COMMAND.exec(line)?.[1];
       if (command) found.push({ text: command, whole: true });
@@ -66,6 +67,7 @@ function problem(program: Command, { text, whole }: Invocation): string | undefi
     command = sub;
     words.shift();
   }
+  if (words[0] === '--help' || words[0] === '-h' || (command === program && words[0] === '--version')) return undefined;
   if (command === program) return words.length ? `boardsmith has no "${words[0]}" command` : undefined;
   if (!words.length) return undefined;
 
@@ -79,7 +81,7 @@ function problem(program: Command, { text, whole }: Invocation): string | undefi
       continue;
     }
     const [flag, inlineValue] = word.split('=', 2);
-    if (flag.includes('<')) return undefined;
+    if (flag.includes('<') || flag === '--help' || flag === '-h') return undefined;
     const option = command.options.find((o) => o.long === flag || o.short === flag);
     if (!option) return `"${command.name()}" has no ${flag} option`;
     given.add(option.attributeName());
