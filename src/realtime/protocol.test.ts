@@ -172,6 +172,14 @@ describe('the host bridge messages', () => {
     );
   });
 
+  it('reads a message that cannot be written as JSON, since postMessage carries any value a structured clone can', () => {
+    const extra = { ...addressAnswers[0], sentAt: 1n };
+    expect(parseRelayAddressAnswer(extra)).toEqual(extra);
+    const looped: Record<string, unknown> = { source, type: 'relay-address', requestId: 'relay-0' };
+    looped.self = looped;
+    expect(() => parseRelayAddressAnswer(looped)).toThrow(/^A real-time page takes \{ "source".*, got a message that cannot be shown as JSON\.$/);
+  });
+
   it('refuses a request from a page of another protocol version, saying what to do', () => {
     expect(() => parseRelayAddressRequest({ ...addressRequest, version: REALTIME_PROTOCOL_VERSION - 1 })).toThrow(
       `A real-time page's host takes real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "relay-request" message for version ${REALTIME_PROTOCOL_VERSION - 1}. ` +

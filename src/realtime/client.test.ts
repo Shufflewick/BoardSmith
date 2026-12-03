@@ -436,9 +436,9 @@ describe('a real-time page its host frames', () => {
   function hosted(href = HOSTED, framed = true) {
     const browser = fakeBrowser(href, framed);
     const stops: string[] = [];
-    startRealtime({ game: shove, readInput: () => null, draw: () => {}, stopped: (error) => stops.push(error.message) });
+    const client = startRealtime({ game: shove, readInput: () => null, draw: () => {}, stopped: (error) => stops.push(error.message) });
     const lastId = () => (browser.posted.at(-1) as { requestId: string }).requestId;
-    return { ...browser, stops, lastId };
+    return { ...browser, stops, lastId, client };
   }
 
   it('asks the window that frames it for the relay address on every try, and opens the address each answer gives', async () => {
@@ -482,6 +482,16 @@ describe('a real-time page its host frames', () => {
     expect(stops).toEqual(['You are no longer seated at this table.']);
     expect(posted).toHaveLength(1);
     expect(FakeSocket.opened).toEqual([]);
+  });
+
+  it('opens no socket from an address that arrives after the page stopped, so the one-time address stays unused', async () => {
+    vi.useFakeTimers();
+    const { message, lastId, client, stops } = hosted();
+    client.stop();
+    message(address(lastId(), 'wss://relay.example/t-1?code=a'));
+    await vi.advanceTimersByTimeAsync(RELAY_ADDRESS_TIMEOUT_MS + RECONNECT_DELAYS_MS[0]);
+    expect(FakeSocket.opened).toEqual([]);
+    expect(stops).toEqual([]);
   });
 
   it('stops, saying what it takes, when the host answers with a message it cannot read', async () => {

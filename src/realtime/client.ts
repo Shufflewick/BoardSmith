@@ -82,8 +82,8 @@ function sameOriginRelay(): WebSocket {
 
 let relayRequests = 0;
 
-// Resolves null when the host does not answer in time, which counts as a failed try.
-function hostRelay(): Promise<WebSocket | null> {
+// Resolves null when the host does not answer in time, which counts as a failed try, or answers once the page has stopped.
+function hostRelay(running: () => boolean): Promise<WebSocket | null> {
   const host = window.parent;
   if (host === window) {
     throw new Error(
@@ -104,7 +104,8 @@ function hostRelay(): Promise<WebSocket | null> {
       try {
         const answer = parseRelayAddressAnswer(event.data);
         if (answer?.requestId !== requestId) return;
-        settle(() => (answer.type === 'relay-address' ? resolve(new WebSocket(answer.url)) : reject(new Error(answer.reason))));
+        if (!running()) settle(() => resolve(null));
+        else settle(() => (answer.type === 'relay-address' ? resolve(new WebSocket(answer.url)) : reject(new Error(answer.reason))));
       } catch (error) {
         settle(() => reject(error));
       }
@@ -125,7 +126,7 @@ const heldOf = (match: Match<unknown, InputValue>): HeldState | null =>
  */
 export function startRealtime<State, Input extends InputValue>(options: RealtimeClientOptions<State, Input>): RealtimeClient {
   const hosted = new URL(location.href).searchParams.has(REALTIME_HOST_PARAM);
-  const connect: () => WebSocket | Promise<WebSocket | null> = options.connect ?? (hosted ? hostRelay : sameOriginRelay);
+  const connect: () => WebSocket | Promise<WebSocket | null> = options.connect ?? (hosted ? () => hostRelay(() => running) : sameOriginRelay);
   let socket: WebSocket | null = null;
   // Snapshots installed on this connection: none until the first, and 0 again once it closes.
   let snapshots = 0;

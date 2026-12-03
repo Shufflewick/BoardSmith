@@ -240,18 +240,18 @@ interface Reader {
   readonly peer: string;
 }
 
-// `shown` is the message as the error quotes it.
-function read(message: unknown, shown: string, { kinds, takes, peer }: Reader): Fields {
+// `shown` gives the message as an error quotes it, built only for an error.
+function read(message: unknown, shown: () => string, { kinds, takes, peer }: Reader): Fields {
   const fields = isFields(message) ? message : {};
   const kind = typeof fields.type === 'string' && Object.hasOwn(kinds, fields.type) ? kinds[fields.type] : null;
-  if (kind === null) throw new Error(`${takes} ${listed(Object.keys(kinds))} messages, got ${shown}.`);
+  if (kind === null) throw new Error(`${takes} ${listed(Object.keys(kinds))} messages, got ${shown()}.`);
   if (kind.versioned && fields.version !== REALTIME_PROTOCOL_VERSION) {
     throw new Error(
       `${takes} real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "${fields.type}" message for version ${JSON.stringify(fields.version)}. ` +
         `The game page and ${peer} come from different BoardSmith versions: reload the page, and if this stays, publish the game again.`,
     );
   }
-  if (!kind.valid(fields)) throw new Error(`${takes} ${kind.shape}, got ${shown}.`);
+  if (!kind.valid(fields)) throw new Error(`${takes} ${kind.shape}, got ${shown()}.`);
   return fields;
 }
 
@@ -262,12 +262,21 @@ function parsed(data: string, reader: Reader): Fields {
   } catch {
     throw new Error(`${reader.takes} JSON messages, got ${JSON.stringify(data)}.`);
   }
-  return read(message, data, reader);
+  return read(message, () => data, reader);
 }
 
 // A window hears messages from every sender, so one that is not part of the bridge is passed over, not refused.
 const bridged = (message: unknown, reader: Reader): Fields | null =>
-  isFields(message) && message.source === REALTIME_BRIDGE_SOURCE ? read(message, JSON.stringify(message), reader) : null;
+  isFields(message) && message.source === REALTIME_BRIDGE_SOURCE ? read(message, () => asJson(message), reader) : null;
+
+// A structured clone may hold a cycle or a BigInt, which JSON cannot write.
+function asJson(message: unknown): string {
+  try {
+    return JSON.stringify(message);
+  } catch {
+    return 'a message that cannot be shown as JSON';
+  }
+}
 
 /**
  * Read a page's message, as a relay receives it. Checks the envelope and its counters only: the game checks its own
