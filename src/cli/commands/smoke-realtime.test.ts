@@ -1,0 +1,40 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { smokeProject } from './smoke-project.test-helper.js';
+import { smokeIn } from './smoke-walk.test-helper.js';
+import { spawnCli } from '../spawn-cli.test-helper.js';
+import { realtimeScaffoldFiles } from '../lib/realtime-scaffold.js';
+
+vi.setConfig({ testTimeout: 300_000 });
+
+// The walk loads these in Chromium by path; this links the smoke tests to them, loading nothing.
+import.meta.glob(['../../testing/browser-realtime-smoke.ts', '../../testing/realtime-smoke-log.ts']);
+
+function scaffoldWith(path: string, from: string, to: string): Promise<string> {
+  const before = realtimeScaffoldFiles('Dev Game').find((file) => file.path === path)!.content;
+  if (!before.includes(from)) throw new Error(`smoke-realtime.test could not edit ${path}: the scaffold no longer has ${from}.`);
+  return smokeProject(false, { [path]: before.replace(from, to) }, { realtime: true });
+}
+
+describe('boardsmith smoke on a real-time game (#1922)', () => {
+  it('fails naming a touch control whose press the page never reads', async () => {
+    const dir = await scaffoldWith('src/ui/main.ts', '?? touchMove ', '');
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.summary).toContain('the phone page to send an input while the touch control .bs-touch-dpad was held');
+  });
+
+  it('fails naming a control that changes nothing where it is pressed', async () => {
+    const dir = await scaffoldWith('tests/browser/smoke.spec.ts', "{ touch: '.bs-touch-action-button' },", "{ touch: '.bs-touch-action-button' },\n    { key: 'Space' },");
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.summary).toMatch(/Pressing the Space key on the phone page sent seat 1's input, but the state after step \d+ is the same as without it/);
+  });
+
+  it('refuses the table deal flags', async () => {
+    const dir = await smokeProject(false, {}, { realtime: true });
+    const refused = await spawnCli(['smoke', '--seed', 'x'], dir);
+    expect(refused.stderr).toContain('this is a real-time game, which `boardsmith dev` seeds itself');
+    expect(refused.code).not.toBe(0);
+  });
+});

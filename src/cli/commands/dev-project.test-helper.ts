@@ -10,7 +10,7 @@ import { REPO_ROOT } from '../spawn-cli.test-helper.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 
-export async function devProject(world: boolean, init: Pick<InitOptions, 'sim'> = {}): Promise<string> {
+export async function devProject(world: boolean, init: Pick<InitOptions, 'sim' | 'realtime'> = {}): Promise<string> {
   const parent = tempTree('bs-dev-project-');
   const cwd = process.cwd();
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});

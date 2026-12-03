@@ -78,6 +78,7 @@ import {
 } from './browser-smoke-verdict.js';
 
 export type { SmokeInput, SmokeInputs, SmokeInputView } from './browser-smoke-verdict.js';
+export { defineRealtimeSmokeTest, type RealtimeSmokeControl, type RealtimeSmokeTestOptions } from './browser-realtime-smoke.js';
 
 export interface SmokeTestOptions {
   /**

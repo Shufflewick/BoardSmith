@@ -9,7 +9,7 @@ import type { InitOptions } from './init.js';
 export async function smokeProject(
   world: boolean,
   files: Record<string, string> = {},
-  { bot, ...init }: Pick<InitOptions, 'sim'> & { bot?: true } = {},
+  { bot, ...init }: Pick<InitOptions, 'sim' | 'realtime'> & { bot?: true } = {},
 ): Promise<string> {
   const dir = await devProject(world, init);
   if (bot) {
