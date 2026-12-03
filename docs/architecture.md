@@ -366,7 +366,7 @@ they load it once and exit, so nothing builds up.
 | `engine` | Game rules framework | `Game`, `Action`, `Flow`, elements |
 | `runtime` | Game execution | `GameRunner` |
 | `session` | Session management | `SnapshotSessionHost`, `executeOp` |
-| `client` | Dev-host driver, audio, state types | `createDevHostClient`, `audioService`, `GameState` |
+| `client` | Dev-host driver, audio, touch controls, state types | `createDevHostClient`, `audioService`, `createTouchDpad`, `GameState` |
 | `ui` | Vue components | `GameShell`, composables |
 | `bot` | MCTS bot | `createBot`, `MCTSBot` |
 | `bot-trainer` | Bot weight evolution, behind `boardsmith evolve-bot-weights` | None: it is not a public subpath |

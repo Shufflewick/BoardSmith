@@ -1,6 +1,6 @@
 # boardsmith/client
 
-> The dev-host driver, the shell's audio service, and the state types a host sends.
+> The dev-host driver, the shell's audio service, touch controls, and the state types a host sends.
 
 ## When to Use
 
@@ -12,7 +12,8 @@ sentence saying how to run the game.
 Import from `boardsmith/client` when you want to:
 
 - drive a running `boardsmith dev` host from a script (`createDevHostClient`),
-- control the shell's sounds (`audioService`), or
+- control the shell's sounds (`audioService`),
+- put a touch D-pad over the game's view and place it by the player's handedness (`createTouchDpad`, `handedness`), or
 - type the state a board receives (`GameState`, `PublicFlowState`; the seat's own state is `PlayerGameState` from `boardsmith/session`).
 
 ## Exports
@@ -26,6 +27,11 @@ Import from `boardsmith/client` when you want to:
 
 - `audioService` - The shell's notification sounds (the "your turn" chime).
 
+### Touch controls
+
+- `createTouchDpad(options?)` - A four-direction touch D-pad, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, destroy }`.
+- `handedness` - The player's handedness, `'right'` or `'left'`, a setting saved in this browser for every BoardSmith game: `get()`, `set(value)` and `onChange(listener)`.
+
 ### Types
 
 - `DevHostClient`, `DevHostClientOptions`, `DevHostLobbyReply`, `DevHostStateReply`, `DevHostInboundMessage` - The dev-host client and its replies
@@ -33,6 +39,7 @@ Import from `boardsmith/client` when you want to:
 - `GameState` - What a host sends one seat: `{ flowState, state, playerSeat, isSpectator }`, where `state` is the seat's own `PlayerGameState` from `boardsmith/session` (`players`, `view`, `isMyTurn`, `actionMetadata`, `messages`, ...)
 - `PublicFlowState` - What a seat is told of the flow
 - `AudioServiceOptions` - Audio service options
+- `DpadDirection`, `TouchDpad`, `TouchDpadOptions`, `Handedness` - The touch controls' types
 
 ## Examples
 
@@ -75,6 +82,47 @@ another origin gives its iframe `allow="autoplay"`, so the player's clicks on
 the host page count too. Without it, sound waits for the first click inside the
 game frame. `boardsmith dev` serves its frame from the same origin as its host page, so
 it needs no `allow`.
+
+### Touch D-pad
+
+`createTouchDpad` makes the control and the game places it: append `element`
+over its view and position and size it with its style (it starts 144px
+square). The pad follows the one touch that starts on it, so the player can
+hold a direction with one thumb and press another control with the other.
+Sliding across the pad changes direction, and the touch keeps steering after it
+slides off the pad. Its gestures never scroll or zoom the page or open a menu.
+The held direction clears when the touch lifts or is cancelled, when the page
+goes into the background, and when the control is destroyed or taken off the
+page.
+
+`onChange` hears each change of direction, and `held` is the direction held
+now. Read input with `read()`, once per sample: it answers the held direction
+or, when none is held, a direction tapped since the last read, so a tap shorter
+than one game step still moves. Restyle the arms with the CSS variables
+`--bs-dpad-fill`, `--bs-dpad-held` and `--bs-dpad-stroke`.
+
+`handedness` is a BoardSmith setting, so a player chooses it once for every
+game. A right-handed player gets movement under the left thumb. The game shows
+the choice and calls `handedness.set`, and the choice is kept across reloads.
+
+<!-- typecheck: game src/ui/dpad.ts -->
+```typescript
+import { createTouchDpad, handedness } from 'boardsmith/client';
+
+const dpad = createTouchDpad();
+document.body.append(dpad.element);
+Object.assign(dpad.element.style, { position: 'fixed', bottom: '16px' });
+
+function place(): void {
+  const left = handedness.get() === 'right';
+  dpad.element.style.left = left ? '16px' : '';
+  dpad.element.style.right = left ? '' : '16px';
+}
+place();
+handedness.onChange(place);
+
+// In startRealtime's options: readInput: () => dpad.read()
+```
 
 ## See Also
 
