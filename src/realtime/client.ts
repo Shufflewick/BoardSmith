@@ -240,7 +240,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     try {
       const opened = connect();
       if (opened instanceof WebSocket) adopt(opened);
-      else opened.then((socket) => (socket !== null ? adopt(socket) : running && lost()), fail);
+      else opened.then((answered) => (answered !== null ? adopt(answered) : running && lost()), fail);
     } catch (error) {
       fail(error);
     }
