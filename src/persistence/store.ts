@@ -54,11 +54,7 @@ function actingTokens(players: PersistPlayer[]): Set<string> {
   );
 }
 
-/**
- * The token a sealed key belongs to, `null` when the key is not sealed, or
- * `''` when it starts with `player:` but names no token before a `/`, which
- * a commit refuses as malformed rather than treating as public.
- */
+// '' marks a `player:` key that names no token, which a commit refuses as malformed rather than treating as public.
 function sealedKeyOwner(key: string): string | null {
   if (!key.startsWith(PLAYER_KEY_PREFIX)) return null;
   const rest = key.slice(PLAYER_KEY_PREFIX.length);
