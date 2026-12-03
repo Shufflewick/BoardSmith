@@ -604,7 +604,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   function tryAutoFillSelection(selection: EnrichedPickMetadata): boolean {
     if (autoFillHeldBack(selection)) return false;
 
-    const answer = loneAnswer(selection, getChoices(selection));
+    const answer = loneAnswer(selection, getChoices(selection), actionSnapshot.value);
     if (!answer) return false;
     currentArgs.value[selection.name] = answer.value;
 
@@ -618,8 +618,9 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   function loneAnswer(
     selection: EnrichedPickMetadata,
     choices: Array<{ value: unknown; display: string; disabled?: string }>,
+    run: ActionStateSnapshot | null,
   ): { value: unknown; display: string } | undefined {
-    if ((resolveOrderedListConfig(selection) ?? resolveMultiSelectConfig(selection))?.max === 0) return { value: [], display: '' };
+    if (takesOnlyEmptyList(selection, run?.pickSnapshots.get(selection.name))) return { value: [], display: '' };
 
     const enabledChoices = choices.filter(c => !c.disabled);
     if (enabledChoices.length !== 1) return undefined;
@@ -632,15 +633,26 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     if (!getAutoFill() || isExecuting.value || isViewingHistoryValue()) return true;
     if (actionSnapshot.value?.prefills.has(selection.name)) return true;
 
-    return pickHeldBack(currentActionMeta.value, selection);
+    return pickHeldBack(currentActionMeta.value, selection, actionSnapshot.value);
   }
 
-  function pickHeldBack(action: EnrichedActionMetadata | undefined, selection: EnrichedPickMetadata): boolean {
+  function pickHeldBack(action: EnrichedActionMetadata | undefined, selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean {
     // A manual action never picks for the player: an auto-fill would make it ready, and auto-execute would play it silently.
     if (action?.manual) return true;
-    if (selection.optional || selection.autoFill === false) return true;
+    if (selection.optional) return true;
+    if (selection.autoFill === false && !fetchedOnlyEmptyList(selection, run)) return true;
 
     return isTutorialSuppressingAutoFill(selection.name);
+  }
+
+  function takesOnlyEmptyList(selection: EnrichedPickMetadata, pickSnapshot: PickSnapshot | undefined): boolean {
+    return (resolveEffectiveOrderedList(selection, pickSnapshot) ?? resolveEffectiveMultiSelect(selection, pickSnapshot))?.max === 0;
+  }
+
+  // Only bounds fetched against the earlier answers can show that autoFill: false leaves the player nothing to choose.
+  function fetchedOnlyEmptyList(selection: EnrichedPickMetadata, run: ActionStateSnapshot | null): boolean {
+    const fetched = run?.pickSnapshots.get(selection.name);
+    return fetched !== undefined && takesOnlyEmptyList(selection, fetched);
   }
 
   async function fetchAndAutoFill(selection: EnrichedPickMetadata): Promise<void> {
@@ -1298,7 +1310,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
 
     for (const selection of meta.selections) {
       if (finalArgs[selection.name] === undefined) {
-        const answer = getAutoFill() && !pickHeldBack(meta, selection) ? loneAnswer(selection, choicesIn(run, finalArgs, selection)) : undefined;
+        const fetchedFor = run && runAnswered(run, finalArgs) ? run : null;
+        const answer = getAutoFill() && !pickHeldBack(meta, selection, fetchedFor) ? loneAnswer(selection, choicesIn(fetchedFor, finalArgs, selection), fetchedFor) : undefined;
         if (answer) {
           finalArgs[selection.name] = answer.value;
           continue;
@@ -1324,6 +1337,11 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     }
 
     return sendAndResolve(actionName, finalArgs, seq);
+  }
+
+  // A run's pick snapshots were fetched for its own answers, so they describe a call only when its answers agree.
+  function runAnswered(run: ActionStateSnapshot, args: Record<string, unknown>): boolean {
+    return [...run.collectedPicks].every(([name, pick]) => ownValue(args, name) === undefined || valuesEqual(ownValue(args, name), pick.value));
   }
 
   function openAction(

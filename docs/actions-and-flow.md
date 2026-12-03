@@ -1104,7 +1104,8 @@ The rules, in full:
   `autoFill: false`.
 - A list pick (`multiSelect` or ordered list) is filled with its one choice
   only when a list of one fits its bounds. One whose `max` is 0 takes only the
-  empty list, so it is answered with `[]` whatever it offers.
+  empty list, so it is answered with `[]` whatever it offers, even when it is
+  declared `autoFill: false`, since it leaves the player nothing to choose.
 - When the server refuses the sole action auto-start opened, it is not opened
   again until the next state arrives, so a refusal is never resent without the
   player.
