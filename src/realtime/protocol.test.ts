@@ -20,8 +20,7 @@ import {
 } from './protocol.js';
 import guide from '../../docs/realtime-games.md';
 
-// Built once, at the top of the file, where no test timeout applies: a Workers runtime has crypto but no DOM and no Node,
-// and a consumer such as a Nuxt app compiles this source under its own strict flags (#1918).
+// Built once, at the top of the file, where no test timeout applies: a Workers runtime has crypto but no DOM and no Node, and a Nuxt app compiles this source under its strict flags (#1918).
 const PROTOCOL = join(dirname(fileURLToPath(import.meta.url)), 'protocol.ts');
 const WORKER_GLOBALS = join(dirname(PROTOCOL), 'worker-globals.d.ts');
 const workerOptions: ts.CompilerOptions = {
