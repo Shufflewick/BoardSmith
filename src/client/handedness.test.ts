@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 beforeEach(() => {
   localStorage.clear();
   vi.resetModules();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 // Dynamic import: each test loads the module afresh, as a page reload does, after vi.resetModules().
@@ -35,12 +39,11 @@ describe('handedness (#1901)', () => {
   });
 
   it('still changes for this visit when the browser blocks storage', async () => {
-    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
     });
     const handedness = await load();
     handedness.set('left');
     expect(handedness.get()).toBe('left');
-    setItem.mockRestore();
   });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createTouchDpad, type DpadDirection, type TouchDpad } from './touch-dpad.js';
 
 const mounted: TouchDpad[] = [];
@@ -21,6 +21,11 @@ function finger(type: string, target: EventTarget, id: number, x: number, y: num
   target.dispatchEvent(event);
   return event;
 }
+
+// jsdom has no pointer capture; a browser's lost capture is dispatched by hand where a test needs it.
+beforeAll(() => {
+  HTMLElement.prototype.setPointerCapture = () => {};
+});
 
 afterEach(() => {
   mounted.splice(0).forEach((pad) => pad.destroy());
@@ -88,8 +93,11 @@ describe('createTouchDpad (#1901)', () => {
     const { pad, changes } = mount();
     finger('pointerdown', pad.element, 1, 50, 10);
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-    document.dispatchEvent(new Event('visibilitychange'));
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+    } finally {
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    }
     expect(pad.read()).toBeNull();
     expect(changes).toEqual(['up', null]);
   });
@@ -104,12 +112,35 @@ describe('createTouchDpad (#1901)', () => {
     expect(changes).toEqual(['up', null]);
   });
 
-  it('lets go when it is taken off the page some other way', () => {
+  it('lets go when it is taken off the page some other way, at the next read', () => {
     const { pad, changes } = mount();
     finger('pointerdown', pad.element, 1, 50, 10);
     pad.element.remove();
     expect(pad.read()).toBeNull();
     expect(changes).toEqual(['up', null]);
+  });
+
+  it('lets go when it is taken off the page some other way, at the next move or look at what is held', () => {
+    const moved = mount();
+    finger('pointerdown', moved.pad.element, 1, 50, 10);
+    moved.pad.element.remove();
+    finger('pointermove', window, 1, 10, 50);
+    expect(moved.changes).toEqual(['up', null]);
+
+    const looked = mount();
+    finger('pointerdown', looked.pad.element, 2, 50, 10);
+    looked.pad.element.remove();
+    expect(looked.pad.held).toBeNull();
+    expect(looked.changes).toEqual(['up', null]);
+  });
+
+  it('lets go, and takes the next touch, when it loses the touch it captured', () => {
+    const { pad } = mount();
+    finger('pointerdown', pad.element, 1, 50, 10);
+    finger('lostpointercapture', pad.element, 1, 50, 10);
+    expect(pad.read()).toBeNull();
+    finger('pointerdown', pad.element, 2, 90, 50);
+    expect(pad.held).toBe('right');
   });
 
   it('keeps its gestures from scrolling, zooming or opening a menu', () => {

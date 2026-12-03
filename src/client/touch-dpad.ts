@@ -63,8 +63,8 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
   for (const [direction, d] of Object.entries(ARMS) as [DpadDirection, string][]) {
     const arm = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     arm.setAttribute('d', d);
-    arm.setAttribute('stroke', 'var(--bs-dpad-stroke, rgba(0, 0, 0, 0.45))');
-    arm.setAttribute('stroke-width', '2');
+    arm.style.stroke = 'var(--bs-dpad-stroke, rgba(0, 0, 0, 0.45))';
+    arm.style.strokeWidth = '2';
     arm.dataset.direction = direction;
     arms.set(direction, arm);
     svg.append(arm);
@@ -77,9 +77,9 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
 
   function paint(): void {
     for (const [direction, arm] of arms) {
-      arm.setAttribute('fill', direction === held
+      arm.style.fill = direction === held
         ? 'var(--bs-dpad-held, rgba(255, 255, 255, 0.85))'
-        : 'var(--bs-dpad-fill, rgba(255, 255, 255, 0.35))');
+        : 'var(--bs-dpad-fill, rgba(255, 255, 255, 0.35))';
     }
   }
 
@@ -92,7 +92,7 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
   }
 
   function follow(event: PointerEvent): void {
-    if (event.pointerId === pointer) hold(directionAt(element.getBoundingClientRect(), event.clientX, event.clientY));
+    if (event.pointerId === pointer && onPage()) hold(directionAt(element.getBoundingClientRect(), event.clientX, event.clientY));
   }
   function lift(event: PointerEvent): void {
     if (event.pointerId === pointer) stop();
@@ -109,6 +109,7 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
     window.removeEventListener('pointermove', follow);
     window.removeEventListener('pointerup', lift);
     window.removeEventListener('pointercancel', cancel);
+    window.removeEventListener('lostpointercapture', cancel);
     document.removeEventListener('visibilitychange', hidden);
     hold(null);
   }
@@ -119,13 +120,21 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
     tapped = null;
   }
 
+  // A browser sends no event when the control leaves the page, so each look at it checks.
+  function onPage(): boolean {
+    if (!element.isConnected) release();
+    return element.isConnected;
+  }
+
   element.addEventListener('pointerdown', (event) => {
     if (pointer !== null || event.button !== 0) return;
     event.preventDefault();
     pointer = event.pointerId;
+    element.setPointerCapture(event.pointerId);
     window.addEventListener('pointermove', follow);
     window.addEventListener('pointerup', lift);
     window.addEventListener('pointercancel', cancel);
+    window.addEventListener('lostpointercapture', cancel);
     document.addEventListener('visibilitychange', hidden);
     follow(event);
   });
@@ -135,10 +144,11 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
   return {
     element,
     get held() {
+      onPage();
       return held;
     },
     read() {
-      if (!element.isConnected) release();
+      onPage();
       const direction = held ?? tapped;
       tapped = null;
       return direction;
