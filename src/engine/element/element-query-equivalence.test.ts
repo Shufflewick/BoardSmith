@@ -98,11 +98,7 @@ function oracleFinderToPredicate<F extends GameElement>(finder: ElementFinder<F>
   }
   return (el) => {
     for (const [key, value] of Object.entries(finder)) {
-      if (key === 'empty') {
-        if (value !== el.isEmpty()) return false;
-      } else {
-        if ((el as Record<string, unknown>)[key] !== value) return false;
-      }
+      if ((el as Record<string, unknown>)[key] !== value) return false;
     }
     return true;
   };
@@ -112,11 +108,13 @@ class QueryGame extends Game<QueryGame, Player> {}
 class Zone extends Space<QueryGame> {
   color = 'red';
   rank = 0;
+  empty = false;
 }
 class Cell extends Zone {}
 class Token extends Piece<QueryGame> {
   color = 'red';
   rank = 0;
+  empty = false;
 }
 class Stone extends Token {}
 
@@ -138,6 +136,7 @@ function randomTree(rng: Rng): { game: QueryGame; elements: GameElement[] } {
       const child = parent.create(cls as ElementClass<Zone>, pick(rng, NAMES)) as Zone | Token;
       child.color = pick(rng, COLORS);
       child.rank = Math.floor(rng() * 4);
+      child.empty = rng() < 0.5;
       if (child instanceof Token && rng() < 0.5) child.player = game.getPlayer(1 + Math.floor(rng() * 2))!;
       elements.push(child);
       grow(child, depth + 1);
