@@ -13,7 +13,7 @@ Import from `boardsmith/client` when you want to:
 
 - drive a running `boardsmith dev` host from a script (`createDevHostClient`),
 - control the shell's sounds (`audioService`),
-- put a touch D-pad over the game's view and place it by the player's handedness (`createTouchDpad`, `handedness`), or
+- put a touch D-pad and action button over the game's view and place them by the player's handedness (`createTouchDpad`, `createTouchActionButton`, `handedness`), or
 - type the state a board receives (`GameState`, `PublicFlowState`; the seat's own state is `PlayerGameState` from `boardsmith/session`).
 
 ## Exports
@@ -30,6 +30,7 @@ Import from `boardsmith/client` when you want to:
 ### Touch controls
 
 - `createTouchDpad(options?)` - A four-direction touch D-pad, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, destroy }`.
+- `createTouchActionButton({ label, onChange? })` - A round touch button showing the game's label, plain DOM like the D-pad. Returns `{ element, pressed, read, destroy }`.
 - `handedness` - The player's handedness, `'right'` or `'left'`, a setting saved in this browser for every BoardSmith game: `get()`, `set(value)` and `onChange(listener)`.
 
 ### Types
@@ -39,7 +40,7 @@ Import from `boardsmith/client` when you want to:
 - `GameState` - What a host sends one seat: `{ flowState, state, playerSeat, isSpectator }`, where `state` is the seat's own `PlayerGameState` from `boardsmith/session` (`players`, `view`, `isMyTurn`, `actionMetadata`, `messages`, ...)
 - `PublicFlowState` - What a seat is told of the flow
 - `AudioServiceOptions` - Audio service options
-- `DpadDirection`, `TouchDpad`, `TouchDpadOptions`, `Handedness` - The touch controls' types
+- `DpadDirection`, `TouchDpad`, `TouchDpadOptions`, `TouchActionButton`, `TouchActionButtonOptions`, `Handedness` - The touch controls' types
 
 ## Examples
 
@@ -122,6 +123,48 @@ place();
 handedness.onChange(place);
 
 // In startRealtime's options: readInput: () => dpad.read()
+```
+
+### Touch action button
+
+`createTouchActionButton` makes a round button (88px across) showing the
+game's `label`, and the game places it like the D-pad. It follows the one touch
+that starts on it, so a player can hold a direction on the D-pad with one
+thumb and press the button with the other. The press releases when that touch
+lifts or is cancelled, when the page goes into the background, and when the
+button is destroyed or taken off the page, and its gestures never scroll or
+zoom the page or open a menu.
+
+`onChange` hears `true` on a press and `false` on its release or cancellation,
+and `pressed` says whether it is pressed now. `read()`, once per sample,
+answers `true` while the button is pressed and once for a tap that started and
+ended since the last read; a cancelled touch counts as no tap. The game decides
+what a press does, whether holding repeats it, and when it can act again.
+Restyle it with `--bs-action-fill`, `--bs-action-held`, `--bs-action-stroke`
+and `--bs-action-text`.
+
+<!-- typecheck: game src/ui/action-button.ts -->
+```typescript
+import { createTouchActionButton, createTouchDpad, handedness } from 'boardsmith/client';
+
+const dpad = createTouchDpad();
+const push = createTouchActionButton({ label: 'Push' });
+document.body.append(dpad.element, push.element);
+for (const control of [dpad, push]) {
+  Object.assign(control.element.style, { position: 'fixed', bottom: '16px' });
+}
+
+function place(): void {
+  const right = handedness.get() === 'right';
+  dpad.element.style.left = right ? '16px' : '';
+  dpad.element.style.right = right ? '' : '16px';
+  push.element.style.right = right ? '16px' : '';
+  push.element.style.left = right ? '' : '16px';
+}
+place();
+handedness.onChange(place);
+
+// In startRealtime's options: readInput: () => ({ move: dpad.read(), push: push.read() })
 ```
 
 ## See Also

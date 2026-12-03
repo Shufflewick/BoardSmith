@@ -20,9 +20,10 @@ compares the pages' checksums, and checks the states it hands on.
   `seats.min` unless `--players` names a count within the range.
 - **Page.** `index.html`, in `paths.ui` or the project root. Its script imports
   the same `realtimeGame` export and starts it with `startRealtime`. Build
-  bundles the page and the simulation together. For phones, `createTouchDpad`
-  and `handedness` from `boardsmith/client` give the page a touch D-pad whose
-  `read()` is made for `readInput` (see [boardsmith/client](./api/client.md#touch-d-pad)).
+  bundles the page and the simulation together. For phones, `createTouchDpad`,
+  `createTouchActionButton` and `handedness` from `boardsmith/client` give the
+  page a touch D-pad and action button whose `read()` is made for `readInput`
+  (see [boardsmith/client](./api/client.md#touch-d-pad)).
 
 `boardsmith validate` checks the metadata, types, lint, bundle size and
 required files (`package.json`, the rules entry and the page). It loads the
