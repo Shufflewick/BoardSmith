@@ -5,7 +5,7 @@ import { REVEAL_LIMIT, type InputValue, type StepRecord } from './game.js';
  * The version of the messages below. A page sends it in its `hello` and a relay in its `snapshot`; a side that
  * reads a version it does not speak refuses the other rather than misread it, so a published bundle and a newer relay can tell.
  */
-export const REALTIME_PROTOCOL_VERSION = 1;
+export const REALTIME_PROTOCOL_VERSION = 2;
 /** How fast a relay plays steps until a player changes the speed. */
 export const STEPS_PER_SECOND = 20;
 /** The fastest speed a page may ask a relay for. */
@@ -38,9 +38,9 @@ export interface RelayStatus {
 }
 
 /**
- * Where a snapshot's steps start from: the match's setup, a state the relay sends, or the state the page said it
- * holds in its `hello`. A page that installs one plays the snapshot's steps from the step after it, sends its next
- * checksum for that step, and sends inputs only for steps after the ones the snapshot gives it.
+ * Where a snapshot's or a capture's steps start from: the match's setup, a state the relay sends, or the state the
+ * page holds. A page that installs a snapshot plays its steps from the step after the base, sends its next checksum
+ * for that step, and sends inputs only for steps after the ones the snapshot gives it.
  */
 export type SnapshotBase =
   | { readonly from: 'setup' }
@@ -61,7 +61,16 @@ export type RelayMessage<Input extends InputValue> =
       readonly status: RelayStatus;
     }
   | { readonly type: 'step'; readonly index: number; readonly step: StepRecord<Input> }
-  | { readonly type: 'capture'; readonly step: number }
+  | {
+      /**
+       * Asks for the page's state after `step`, played again from `base` through `steps`, which end at `step`. The
+       * relay carries the steps so a page need keep none, and the replay shows a page whose game is not deterministic.
+       */
+      readonly type: 'capture';
+      readonly step: number;
+      readonly base: SnapshotBase;
+      readonly steps: readonly StepRecord<Input>[];
+    }
   | { readonly type: 'status'; readonly status: RelayStatus }
   | { readonly type: 'refused'; readonly reason: string };
 
@@ -110,6 +119,9 @@ const isStepRecord = shaped({
 const isBase: Check = (base) =>
   isFields(base) &&
   (base.from === 'setup' || (base.from === 'held' && isHeld(base)) || (base.from === 'state' && isHeld(base) && isPresent(base.state)));
+const isSteps: Check = (steps) => Array.isArray(steps) && steps.every(isStepRecord);
+/** The step a base is the state after: -1 for the match's setup. */
+export const baseStep = (base: SnapshotBase): number => (base.from === 'setup' ? -1 : base.step);
 const seatWithin = (seat: unknown, match: unknown) => seat === null || (seat as number) <= (match as MatchIdentity).seats;
 
 interface Kind {
@@ -122,6 +134,7 @@ interface Kind {
 const HELD_SHAPE = '{ "step": <whole number of at least 0>, "checksum": <checksum> }';
 const MATCH_SHAPE = '{ "id": <text>, "seed": <text>, "seats": <whole number of at least 1> }';
 const STEP_SHAPE = '{ "inputs": { <seat number>: <value>, ... }, "reveal": <whole number from 0 to 4294967295> }';
+const BASE_SHAPE = '{ "from": "setup" } or { "from": "state", "step", "checksum", "state" } or { "from": "held", "step", "checksum" }';
 const STATUS_SHAPE = `{ "paused": <true or false>, "stepsPerSecond": <whole number from 1 to ${MAX_STEPS_PER_SECOND}> }`;
 
 const RELAY_KINDS: Readonly<Record<RelayMessage<InputValue>['type'], Kind>> = {
@@ -129,16 +142,19 @@ const RELAY_KINDS: Readonly<Record<RelayMessage<InputValue>['type'], Kind>> = {
     versioned: true,
     shape:
       `{ "type": "snapshot", "version": ${REALTIME_PROTOCOL_VERSION}, "match": ${MATCH_SHAPE}, "seat": <seat number up to the match's seats, or null>, ` +
-      `"base": { "from": "setup" } or { "from": "state", "step", "checksum", "state" } or { "from": "held", "step", "checksum" }, "steps": [${STEP_SHAPE}, ...], "status": ${STATUS_SHAPE} }`,
+      `"base": ${BASE_SHAPE}, "steps": [${STEP_SHAPE}, ...], "status": ${STATUS_SHAPE} }`,
     valid: ({ match, seat, base, steps, status }) =>
-      isMatch(match) && orNull(isSeat)(seat) && seatWithin(seat, match) && isBase(base) &&
-      Array.isArray(steps) && steps.every(isStepRecord) && isStatus(status),
+      isMatch(match) && orNull(isSeat)(seat) && seatWithin(seat, match) && isBase(base) && isSteps(steps) && isStatus(status),
   },
   step: {
     shape: `{ "type": "step", "index": <whole number of at least 0>, "step": ${STEP_SHAPE} }`,
     valid: ({ index, step }) => isStep(index) && isStepRecord(step),
   },
-  capture: { shape: '{ "type": "capture", "step": <whole number of at least 0> }', valid: ({ step }) => isStep(step) },
+  capture: {
+    shape: `{ "type": "capture", "step": <the base's step plus the number of steps>, "base": ${BASE_SHAPE}, "steps": [${STEP_SHAPE}, ...] }`,
+    valid: ({ step, base, steps }) =>
+      isStep(step) && isBase(base) && isSteps(steps) && step === baseStep(base as SnapshotBase) + (steps as unknown[]).length,
+  },
   status: { shape: `{ "type": "status", "status": ${STATUS_SHAPE} }`, valid: ({ status }) => isStatus(status) },
   refused: { shape: '{ "type": "refused", "reason": <text> }', valid: ({ reason }) => isText(reason) },
 };

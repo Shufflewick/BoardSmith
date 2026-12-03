@@ -1,6 +1,7 @@
 import { stateChecksum } from './checksum.js';
 import { runStep, startState, type InputValue, type RealtimeGame, type StepRecord } from './game.js';
 import {
+  baseStep,
   INPUT_DELAY_STEPS,
   parseRelayMessage,
   REALTIME_PROTOCOL_VERSION,
@@ -12,10 +13,13 @@ import {
   type PageMessage,
   type RelayMessage,
   type RelayStatus,
+  type SnapshotBase,
 } from './protocol.js';
 
 /** How long the page waits before each try to reach the relay again after losing it; after the last it stops. */
 export const RECONNECT_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000] as const;
+/** How many steps of a capture the page plays before letting the browser draw and handle input again. */
+export const CAPTURE_BATCH_STEPS = 500;
 
 export interface RealtimeView<State> {
   /** The state before the last step ran. */
@@ -54,10 +58,8 @@ export interface RealtimeClient {
 interface Match<State, Input extends InputValue> extends MatchIdentity {
   seat: number | null;
   status: RelayStatus;
-  // The state a capture plays again from: the setup (step -1) or the last snapshot state this page installed.
-  base: { readonly step: number; readonly state: State };
-  // Every step after the base; those from `played` on run at the next frame.
-  steps: StepRecord<Input>[];
+  // Steps received but not yet played, from step `played` on. Each is dropped once played, since a capture carries its own.
+  queue: StepRecord<Input>[];
   played: number;
   previous: State;
   current: State;
@@ -118,11 +120,11 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     });
 
   const takeStep = (held: Match<State, Input>, { index, step }: Extract<RelayMessage<Input>, { type: 'step' }>) => {
-    const expected = held.base.step + 1 + held.steps.length;
+    const expected = held.played + held.queue.length;
     if (snapshots === 0 || index !== expected) {
       throw new Error(`The relay sent step ${index}, but this page expected ${snapshots > 0 ? `step ${expected}` : 'a snapshot of the match'} next.`);
     }
-    held.steps.push(step);
+    held.queue.push(step);
     const input = held.seat === null ? null : options.readInput();
     if (input !== null) send({ type: 'input', step: index + INPUT_DELAY_STEPS, input });
   };
@@ -136,16 +138,31 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
       return;
     }
     if (match === null) throw new Error(`The relay sent a ${message.type} message before a snapshot of the match.`);
-    if (message.type === 'capture') send({ type: 'state', step: message.step, state: stateAfter(options.game, match, message.step) });
+    if (message.type === 'capture') capture(match, message);
     else if (message.type === 'status') match.status = message.status;
     else takeStep(match, message);
+  };
+
+  // Played again in batches, so a capture late in a long match does not freeze the page; dropped if its connection closes.
+  const capture = (held: Match<State, Input>, { step, base, steps }: Extract<RelayMessage<Input>, { type: 'capture' }>) => {
+    const asked = socket;
+    let state = baseState(options.game, held, held, base, 'capture');
+    let played = 0;
+    const batch = guarded(() => {
+      if (!running || socket !== asked) return;
+      const until = Math.min(steps.length, played + CAPTURE_BATCH_STEPS);
+      for (; played < until; played += 1) state = runStep(options.game, held, state, steps[played], baseStep(base) + 1 + played);
+      if (played < steps.length) setTimeout(batch, 0);
+      else send({ type: 'state', step, state });
+    });
+    batch();
   };
 
   const lost = () => {
     snapshots = 0;
     socket = null;
     // Steps received but not played come again after the state this page says it holds.
-    if (match !== null) match.steps.length = match.played - match.base.step - 1;
+    if (match !== null) match.queue.length = 0;
     if (tries === RECONNECT_DELAYS_MS.length) {
       fail(new Error(`Lost the relay and could not reach it again after ${tries} tries, so this game has stopped. Reload the page to rejoin.`));
       return;
@@ -216,32 +233,42 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
 type Snapshot<Input extends InputValue> = Extract<RelayMessage<Input>, { type: 'snapshot' }>;
 
 function installed<State, Input extends InputValue>(game: RealtimeGame<State, Input>, held: Match<State, Input> | null, snapshot: Snapshot<Input>): Match<State, Input> {
-  const { match, base } = snapshot;
-  if (base.from === 'setup') return fresh(snapshot, -1, startState(game, match), null);
-  if (base.from === 'held') return kept(held, snapshot, base);
+  const { match, seat, status, base, steps } = snapshot;
+  const state = baseState(game, held, match, base, 'snapshot');
+  if (base.from === 'held') return { ...held!, seat, status, queue: [...steps] };
+  const step = baseStep(base);
+  return { ...match, seat, status, queue: [...steps], played: step + 1, previous: state, current: state, checksum: base.from === 'setup' ? null : base.checksum, steppedAt: null };
+}
+
+const BASE_WORDING = {
+  snapshot: { held: 'told this page to keep', state: 'a snapshot this page cannot install' },
+  capture: { held: 'asked this page for', state: 'a capture this page cannot play from' },
+} as const;
+
+// The state a snapshot or capture starts from, checked against what the page holds or the checksum the relay sent.
+function baseState<State, Input extends InputValue>(
+  game: RealtimeGame<State, Input>,
+  held: Match<State, Input> | null,
+  match: MatchIdentity,
+  base: SnapshotBase,
+  from: keyof typeof BASE_WORDING,
+): State {
+  if (base.from === 'setup') return startState(game, match);
+  if (base.from === 'held') return heldState(held, match, base, BASE_WORDING[from].held);
   const problem = snapshotStateProblem(base, base.state);
-  if (problem !== null) throw new Error(`The relay sent a snapshot this page cannot install: ${problem}.`);
-  return fresh(snapshot, base.step, base.state as State, base.checksum);
+  if (problem !== null) throw new Error(`The relay sent ${BASE_WORDING[from].state}: ${problem}.`);
+  return base.state as State;
 }
 
-function fresh<State, Input extends InputValue>(
-  { match, seat, status, steps }: Snapshot<Input>,
-  step: number,
-  state: State,
-  checksum: number | null,
-): Match<State, Input> {
-  return { ...match, seat, status, base: { step, state }, steps: [...steps], played: step + 1, previous: state, current: state, checksum, steppedAt: null };
-}
-
-function kept<State, Input extends InputValue>(held: Match<State, Input> | null, { match, seat, status, steps }: Snapshot<Input>, base: HeldState): Match<State, Input> {
+function heldState<State>(held: Match<State, InputValue> | null, match: MatchIdentity, base: HeldState, told: string): State {
   const holds = held === null || held.id !== match.id ? null : heldOf(held);
   if (holds === null || holds.step !== base.step || holds.checksum !== base.checksum) {
     throw new Error(
-      `The relay told this page to keep its state after step ${base.step} of match ${match.id}, ` +
+      `The relay ${told} its state after step ${base.step} of match ${match.id}, ` +
         `but it holds ${holds === null ? 'no state of that match' : `its state after step ${holds.step}`}.`,
     );
   }
-  return { ...held!, seat, status, steps: [...held!.steps, ...steps] };
+  return held!.current;
 }
 
 function catchUp<State, Input extends InputValue>(
@@ -250,26 +277,15 @@ function catchUp<State, Input extends InputValue>(
   now: number,
   ran: (checksums: number[]) => void,
 ): void {
-  const received = match.base.step + 1 + match.steps.length;
-  if (match.played === received) return;
+  if (match.queue.length === 0) return;
   const checksums: number[] = [];
-  for (; match.played < received; match.played += 1) {
+  for (const step of match.queue.splice(0)) {
     match.previous = match.current;
-    match.current = runStep(game, match, match.current, match.steps[match.played - match.base.step - 1], match.played);
+    match.current = runStep(game, match, match.current, step, match.played);
+    match.played += 1;
     match.checksum = stateChecksum(match.current);
     checksums.push(match.checksum);
   }
   match.steppedAt = now;
   ran(checksums);
-}
-
-// Played again rather than kept, so a page whose game is not deterministic shows it by reaching a different state.
-function stateAfter<State, Input extends InputValue>(game: RealtimeGame<State, Input>, match: Match<State, Input>, step: number): State {
-  if (step < match.base.step || step >= match.played) {
-    const holds = match.played === 0 ? 'has not played a step yet' : `holds only its states after steps ${Math.max(match.base.step, 0)} to ${match.played - 1}`;
-    throw new Error(`The relay asked for this page's state after step ${step}, but this page ${holds}.`);
-  }
-  let state = match.base.state;
-  for (let index = match.base.step + 1; index <= step; index += 1) state = runStep(game, match, state, match.steps[index - match.base.step - 1], index);
-  return state;
 }

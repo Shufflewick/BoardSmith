@@ -92,7 +92,12 @@ What the relay sends:
   next checksum is for that step, and its inputs are for steps after the ones
   it was given.
 - `step`: the next step, with each seat's input and the relay's number.
-- `capture`: asks for the page's state after a step.
+- `capture`: asks for the page's state after a step. It carries a `base`, as a
+  snapshot does, and every step from the one after the base through the step
+  it asks about. The page plays them again from the base, in batches of
+  `CAPTURE_BATCH_STEPS` that let the browser draw between them, and answers
+  with a `state`. A page keeps no step once it has played it, so a capture
+  is the only way it can reach an earlier state.
 - `status`: `{ paused, stepsPerSecond }`. While paused, a page stops smoothing
   between steps.
 - `refused`: the relay will not play with this page. The page shows the reason
@@ -107,11 +112,16 @@ format, and a platform relay must too:
   pauses and captures each page's state after it. The state most pages agree
   on wins, and the host breaks a tie (the dev relay counts the page that joined
   first as the host). It must be a state whose own checksum matches. Each other
-  page gets a `snapshot` from that state, and play resumes. A repaired page
-  holds no state before its new base, so the relay never asks it for one.
-  Checksums that arrived while the relay was paused are compared once play
-  resumes. When no page's state checks out, the relay resumes and stops
-  comparing.
+  page gets a `snapshot` from that state, and play resumes. The capture
+  carries the relay's own base (the match's setup, or the state it recovered
+  the match from) and the steps after it, so a page that is not deterministic
+  reaches a different state than the one it held. The relay never asks a
+  repaired page about a step before its new base, since its checksums from
+  before it came from a state it no longer plays on. The relay keeps one
+  agreed checksum a step, so a late joiner or a page that lags far behind is
+  still compared on every step. Checksums that arrived while the relay was
+  paused are compared once play resumes. When no page's state checks out, the
+  relay resumes, stops comparing and keeps no more checksums.
 - **Reconnect.** `startRealtime` takes `connect`, a function that opens a
   freshly authorised socket for each try. Without it, the page opens
   `REALTIME_RELAY_PATH` on its own host. After losing the relay, the page keeps
@@ -123,6 +133,7 @@ format, and a platform relay must too:
 - **Relay restart.** A relay that has not started playing, whose first pages
   come back holding a match, recovers that match from them. It waits for every
   connected page's hello, then picks the held state most pages share, with the
-  host breaking ties. It captures that state from one page and checks it,
+  host breaking ties. It captures that state from one page, with a `held`
+  base and no steps, and checks it,
   passing over a page whose state does not match its checksum. Then it plays
   on from it, seating the pages that held a seat before fresh ones.
