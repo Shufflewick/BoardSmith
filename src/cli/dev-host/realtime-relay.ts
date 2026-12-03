@@ -435,7 +435,6 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     get stepMs(): number | null {
       return stepMs();
     },
-    /** The checksums the relay holds: one a step, plus any waiting to be compared once a pending desync settles. */
     get checksumsHeld(): number {
       return agreed.size + [...pages].reduce((count, page) => count + page.unchecked.length, 0);
     },
