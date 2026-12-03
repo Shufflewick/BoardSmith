@@ -86,9 +86,9 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
   const touch = followTouch(element, {
     touch: (event) => hold(directionAt(element.getBoundingClientRect(), event.clientX, event.clientY)),
     end(lifted) {
-      hold(null);
-      // A touch that ended other than by lifting leaves no tap for the next read.
+      // A touch that ended other than by lifting leaves no tap, even for a read from onChange.
       if (!lifted) tapped = null;
+      hold(null);
     },
   });
   paint();

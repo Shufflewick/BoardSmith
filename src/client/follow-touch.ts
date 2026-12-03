@@ -59,8 +59,8 @@ export function followTouch(element: HTMLElement, handlers: TouchHandlers): Foll
   element.addEventListener('pointerdown', (event) => {
     if (pointer !== null || event.button !== 0) return;
     event.preventDefault();
-    pointer = event.pointerId;
     element.setPointerCapture(event.pointerId);
+    pointer = event.pointerId;
     window.addEventListener('pointermove', follow);
     window.addEventListener('pointerup', lift);
     window.addEventListener('pointercancel', cancel);

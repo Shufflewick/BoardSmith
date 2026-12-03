@@ -67,6 +67,39 @@ describe('createTouchActionButton (#1902)', () => {
     expect(changes).toEqual([true, false]);
   });
 
+  it('counts no tap for a cancelled touch, even when read from its own release', () => {
+    const reads: boolean[] = [];
+    const button = createTouchActionButton({ label: 'Push', onChange: (pressed) => pressed || reads.push(button.read()) });
+    document.body.append(button.element);
+    mounted.push(button);
+    finger('pointerdown', button.element, 1);
+    finger('pointercancel', window, 1);
+    expect(reads).toEqual([false]);
+  });
+
+  it('takes the next touch when the browser refuses to capture one', () => {
+    const { button } = mount();
+    const capture = HTMLElement.prototype.setPointerCapture;
+    HTMLElement.prototype.setPointerCapture = () => {
+      throw new DOMException('No active pointer with the given id is found.', 'NotFoundError');
+    };
+    const errors: unknown[] = [];
+    const report = (event: ErrorEvent): void => {
+      event.preventDefault();
+      errors.push(event.error);
+    };
+    window.addEventListener('error', report);
+    try {
+      finger('pointerdown', button.element, 1);
+    } finally {
+      window.removeEventListener('error', report);
+      HTMLElement.prototype.setPointerCapture = capture;
+    }
+    expect(errors).toHaveLength(1);
+    finger('pointerdown', button.element, 2);
+    expect(button.pressed).toBe(true);
+  });
+
   it('lets go, and takes the next touch, when it loses the touch it captured', () => {
     const { button } = mount();
     finger('pointerdown', button.element, 1);

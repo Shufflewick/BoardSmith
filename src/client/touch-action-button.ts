@@ -65,9 +65,9 @@ export function createTouchActionButton(options: TouchActionButtonOptions): Touc
   const touch = followTouch(element, {
     touch: () => press(true),
     end(lifted) {
-      press(false);
-      // A touch that ended other than by lifting leaves no tap for the next read.
+      // A touch that ended other than by lifting leaves no tap, even for a read from onChange.
       if (!lifted) tapped = false;
+      press(false);
     },
   });
   paint();
