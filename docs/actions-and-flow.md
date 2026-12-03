@@ -1106,6 +1106,9 @@ The rules, in full:
   only when a list of one fits its bounds. One whose `max` is 0 takes only the
   empty list, so it is answered with `[]` whatever it offers, even when it is
   declared `autoFill: false`, since it leaves the player nothing to choose.
+  When the bounds read earlier answers (`multiSelect: ({ args }) => ...`), only
+  bounds fetched for those answers count, so `execute()` with no open run
+  reports the pick missing rather than sending `[]`.
 - When the server refuses the sole action auto-start opened, it is not opened
   again until the next state arrives, so a refusal is never resent without the
   player.
