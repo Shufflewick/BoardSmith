@@ -269,7 +269,7 @@ export type ElementJSON = {
 export type ElementFinder<T extends GameElement = GameElement> =
   | string
   | ((element: T) => boolean)
-  | Partial<Record<string, unknown> & { empty?: boolean }>;
+  | Partial<Record<string, unknown>>;
 
 /**
  * Sorter for element collections
