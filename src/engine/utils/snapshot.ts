@@ -692,9 +692,6 @@ export function createPlayerView(
   };
 }
 
-/**
- * Create views for all players
- */
 export function createAllPlayerViews(game: Game): PlayerStateView[] {
   return [...game.all(Player)].map((p) => createPlayerView(game, p.seat));
 }

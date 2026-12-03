@@ -969,11 +969,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return refusalNotYourTurn(flowState, seat) ?? this.refusalNotOffered(actionName, seat, flowState, true);
   }
 
-  /**
-   * Record, after `seat` made a pick that leaves its pending action open,
-   * whether the action's condition still holds, so the next pick's
-   * `refusalToPick` can tell what took it away.
-   */
+  // Records whether the condition still holds after a pick, so the next pick's refusalToPick can tell what took it away.
   private notePickTaken(pending: PendingActionState, seat: number): void {
     pending.conditionHeld = this.failedConditionLabels(pending.actionName, seat).length === 0;
     pending.picksOnOffer = this.picksOnOffer(pending, seat);
