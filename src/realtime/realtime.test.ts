@@ -12,6 +12,7 @@ interface Race {
 
 // Each seat moves by its input; every step draws once from each random source so a test can see both.
 const race: RealtimeGame<Race, Move> = {
+  seats: { min: 1, max: 8 },
   setup: ({ seats, publicRandom }) => ({
     positions: Array.from({ length: seats }, () => publicRandom.int(10)),
     pushes: 0,
@@ -72,6 +73,12 @@ describe('playRealtime', () => {
     const plain = playRealtime(race, log({ seed: 's', steps }));
     const crafted = playRealtime(race, log({ seed: 's:0', steps }));
     expect(crafted.publicDraws[7]).not.toBe(plain.revealDraws[0]);
+  });
+
+  it('plays on from a base state, numbering its steps from the step after the base, as from setup', () => {
+    const steps = log().steps;
+    const base = { step: 0, state: playRealtime(race, log({ steps: steps.slice(0, 1) })) };
+    expect(playRealtime(race, log({ base, steps: steps.slice(1) }))).toEqual(playRealtime(race, log()));
   });
 
   describe('refuses a log it cannot play, saying what is wrong', () => {

@@ -63,11 +63,13 @@ the revision does not.
 Three fingerprints, all recomputed by `src/contract/engine-contract.test.ts` on
 every test run:
 
-- **`surfaceHash`** — the runtime API of the entrypoints the platform can
-  reach (`PLATFORM_ENTRYPOINTS`): `boardsmith` and `boardsmith/session`
+- **`surfaceHash`** — the runtime API of the entrypoints a table or world
+  runs on: `boardsmith` and `boardsmith/session`
   (supplied to game rules by the executor's `sandboxedRequire`, and imported
   by the games worker to host a session), and `boardsmith/persistence` and
-  `boardsmith/world` (imported directly by the games worker). For each export
+  `boardsmith/world` (imported directly by the games worker). These, with
+  `boardsmith/realtime/protocol` (see `payloadHash`), are
+  `PLATFORM_ENTRYPOINTS`, every entrypoint the platform imports. For each export
   it records the name and, each with its kind: for a class or function, its prototype methods and
   accessors, statics, instance fields and symbol-keyed members such as
   `[Symbol.iterator]`, inherited ones included; for a plain object or an enum,
@@ -109,6 +111,18 @@ every test run:
   shape — including an event's narration `text`/`type` — is covered by
   `WORLD_WIRE_FIXTURE`, but as a hand-written literal rather than something the
   engine produced.
+
+  On the REAL-TIME side it is the message format a platform relay shares with
+  the client runtime (`boardsmith/realtime/protocol`, see
+  [realtime-games.md](./realtime-games.md)): its exports, described as
+  `surfaceHash` describes an entrypoint, plus `REALTIME_PROTOCOL_VERSION`, its
+  speed and delay limits, and one message of each kind read back through the
+  parser that receives it. It lives here rather than in `surfaceHash` because
+  the platform routes a world to a runner by `surfaceHash`, and a world runner
+  never loads the relay's protocol (#1865, #1914). A change to the message
+  fields also needs a new `REALTIME_PROTOCOL_VERSION`, which is what a
+  published bundle and a running relay compare; the fingerprint only tells the
+  platform to re-vendor.
 - **`formatHash`** — the stored form of a **world's durable partitions**: a
   round trip over `src/contract/format-fixture.json`, a committed corpus of
   partition bytes this engine once wrote. The hash covers the corpus, what the

@@ -4,6 +4,10 @@ import { build, type Plugin as EsbuildPlugin } from 'esbuild';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 import type { GameDefinition } from '../../session/index.js';
+import type { InputValue, RealtimeGame } from '../../realtime/index.js';
+import { requireRulesIndex, resolveRulesDir } from '../lib/game-project.js';
+import { withCommandBuildDir } from '../lib/command-build-dir.js';
+import { getProjectContext } from '../lib/project-context.js';
 import { DECLARED_GAME_OPTIONS_KEY, withDeclaredGameOptions } from '../../session/game-option-selection.js';
 
 // Three levels up reaches the repo root from src/ or dist/, so this file must stay in src/cli/commands/.
@@ -139,6 +143,30 @@ export async function loadGameDefinition(
   return module.gameDefinition;
 }
 
+// The game's page imports this same export, so what dev, build and validate check is what players run.
+export async function loadRealtimeGame(
+  cwd: string,
+  config: { paths?: { rules?: string } },
+  command: 'dev' | 'build' | 'validate',
+): Promise<RealtimeGame<unknown, InputValue>> {
+  const rulesPath = resolveRulesDir(cwd, config);
+  requireRulesIndex(rulesPath);
+  return withCommandBuildDir(cwd, command, (tempDir) => importRealtimeGame(rulesPath, tempDir, getProjectContext(cwd)));
+}
+
+async function importRealtimeGame(rulesPath: string, tempDir: string, context: 'monorepo' | 'standalone'): Promise<RealtimeGame<unknown, InputValue>> {
+  const bundlePath = await buildRuntimeBundle({ rulesPath, tempDir, name: 'realtime', context, exports: ['export const realtimeGame = rules.realtimeGame;'] });
+  const { realtimeGame } = await importBundle(bundlePath);
+  const game = realtimeGame as Partial<RealtimeGame<unknown, InputValue>> | undefined;
+  if (typeof game !== 'object' || game === null || typeof game.setup !== 'function' || typeof game.step !== 'function') {
+    throw new Error(
+      `boardsmith.json declares "backend": "realtime", so ${join(rulesPath, 'index.ts')} must export the game as realtimeGame: ` +
+        '`export const realtimeGame = { seats: { min, max }, setup, step }`, the same export the game\'s page imports.',
+    );
+  }
+  return game as RealtimeGame<unknown, InputValue>;
+}
+
 const packageSrc = extname(__filename) === '.ts' ? resolve(__dirname, '..', '..') : resolve(__dirname, '..', 'src');
 
 export function packageSourceFile(pathUnderSrc: string): string {
@@ -246,16 +274,19 @@ export async function buildRuntimeBundle(args: RuntimeBundleArgs): Promise<strin
   return bundlePath;
 }
 
+async function importBundle(bundlePath: string): Promise<Record<string, unknown>> {
+  process.setSourceMapsEnabled(true);
+  // Cache-busted with load, not t: Vite strips a t= query as its HMR timestamp, so a rules reload re-ran the old rules.
+  return (await import(`${pathToFileURL(bundlePath).href}?load=${Date.now()}`)) as Record<string, unknown>;
+}
+
 export async function importRuntimeBundle(
   args: RuntimeBundleArgs & {
     gameOptions: unknown;
   },
 ): Promise<{ gameDefinition: GameDefinition; bundlePath: string } & Record<string, unknown>> {
   const bundlePath = await buildRuntimeBundle(args);
-  process.setSourceMapsEnabled(true);
-  const moduleUrl = pathToFileURL(bundlePath).href;
-  // Cache-busted with load, not t: Vite strips a t= query as its HMR timestamp, so a rules reload re-ran the old rules.
-  const module = (await import(`${moduleUrl}?load=${Date.now()}`)) as Record<string, unknown>;
+  const module = await importBundle(bundlePath);
 
   if (!module.gameDefinition) {
     throw new Error('Rules module must export a gameDefinition');

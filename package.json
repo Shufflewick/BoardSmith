@@ -94,6 +94,10 @@
       "types": "./src/realtime/index.ts",
       "import": "./src/realtime/index.ts"
     },
+    "./realtime/protocol": {
+      "types": "./src/realtime/protocol.ts",
+      "import": "./src/realtime/protocol.ts"
+    },
     "./ui/animation/drag-drop.css": "./src/ui/animation/drag-drop.css"
   },
   "scripts": {

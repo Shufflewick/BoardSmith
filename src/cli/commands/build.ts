@@ -1,17 +1,17 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { build as viteBuild } from 'vite';
 import { styleText } from 'node:util';
-import ora from 'ora';
+import ora, { type Ora } from 'ora';
 import { ENGINE_REVISION } from '../../contract/index.js';
-import { loadGameDefinition, rulesEntrySource } from './game-runtime.js';
+import { loadGameDefinition, loadRealtimeGame, rulesEntrySource } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { isSameOrInside } from '../lib/path-inside.js';
-import { requireGameProjectManifests, requireRulesIndex, requireTableUi, resolveRulesDir, tableUiState } from '../lib/game-project.js';
+import { realtimePagePath, requireGameProjectManifests, requireRulesIndex, requireProjectUi, resolveRulesDir, tableUiState } from '../lib/game-project.js';
 import { ensureWorldEntry, WORLD_ENTRY_HTML } from '../lib/world-entry.js';
 import { listFiles } from '../lib/source-files.js';
 import { coverArtPaths } from '../lib/cover-art.js';
@@ -21,6 +21,7 @@ import { parseGameOptionList } from '../../session/game-option-selection.js';
 import { mergePlayerOptions } from '../lib/player-options.js';
 import { readWorldDefinition, type WorldDefinition } from '../../world/index.js';
 import type { GameBackend, GameDefinition } from '../../session/index.js';
+import type { InputValue, RealtimeGame } from '../../realtime/index.js';
 import {
   GAME_BACKENDS,
   capabilityContradictions,
@@ -57,8 +58,8 @@ function resolveGameVersion(
   return version;
 }
 
-// No default: a default backend is one nobody chose, and the two hold state in different ways.
-function readBackend(config: Record<string, unknown>): GameBackend {
+// No default: a default backend is one nobody chose, and each holds state in its own way.
+export function readBackend(config: Record<string, unknown>): GameBackend {
   const declared = config.backend;
   if (isGameBackend(declared)) return declared;
   const named = GAME_BACKENDS.map((backend) => `"${backend}"`).join(' or ');
@@ -66,7 +67,8 @@ function readBackend(config: Record<string, unknown>): GameBackend {
     `boardsmith.json must declare a "backend": ${named}. `
     + '"table" holds the whole element tree resident, snapshots per action, and keeps history, '
     + 'undo, bots and spectators; "world" keeps only named partitions resident, checkpoints what '
-    + 'a command dirtied, and runs continuously. '
+    + 'a command dirtied, and runs continuously; "realtime" runs in every player\'s browser in step '
+    + 'with a relay, many steps a second, with no server rules. '
     + (declared === undefined
       ? 'It has no default: what a game may promise its players follows from it.'
       : `Got ${JSON.stringify(declared)}, which is not a backend this engine runs.`),
@@ -95,23 +97,30 @@ function publishedGameOptions(list: unknown): unknown[] {
   return (list as Array<{ designerOnly?: true }>).filter((option) => option.designerOnly !== true);
 }
 
+export type ManifestRules =
+  | {
+    backend: 'table' | 'world';
+    definition: Pick<GameDefinition, 'gameClass' | 'minPlayers' | 'maxPlayers' | 'bot' | 'persistence' | 'world' | 'playerOptions'>;
+  }
+  | { backend: 'realtime'; definition: Pick<RealtimeGame<unknown, InputValue>, 'seats'> };
+
+// From code only: a table's minPlayers/maxPlayers or a real-time game's seats; a world has no range, only world.maxPlayers.
+function seatRange(rules: ManifestRules): { min: number; max: number } | undefined {
+  if (rules.backend === 'realtime') return { min: rules.definition.seats.min, max: rules.definition.seats.max };
+  const { minPlayers, maxPlayers } = rules.definition;
+  return Number.isInteger(minPlayers) && Number.isInteger(maxPlayers) ? { min: minPlayers!, max: maxPlayers! } : undefined;
+}
+
 export function deriveManifest(
   config: Record<string, unknown>,
   pkg: Record<string, unknown>,
-  gameDefinition: Pick<
-    GameDefinition,
-    'gameClass' | 'minPlayers' | 'maxPlayers' | 'bot' | 'persistence' | 'world' | 'playerOptions'
-  >,
+  rules: ManifestRules,
   engineRevision: number,
   artifacts: { tableUi: boolean; worldUi: boolean },
 ): Record<string, unknown> {
-  const backend = readBackend(config);
+  const { backend } = rules;
 
-  const contradictions = capabilityContradictions({
-    backend,
-    definition: gameDefinition,
-    declared: config,
-  });
+  const contradictions = capabilityContradictions({ ...rules, declared: config });
   if (contradictions.length > 0) {
     throw new Error(contradictions.join('\n\n'));
   }
@@ -148,13 +157,12 @@ export function deriveManifest(
     );
   }
 
-  const { minPlayers, maxPlayers } = gameDefinition;
-  const hasTableRoster = Number.isInteger(minPlayers) && Number.isInteger(maxPlayers);
+  const playerCount = seatRange(rules);
 
   const {
     agents: _agents, platforms: _platforms, publisher: _publisher, gameOptions, playerOptions, ...rest
   } = config;
-  const publishedPlayerOptions = mergePlayerOptions(gameDefinition.playerOptions, playerOptions);
+  const publishedPlayerOptions = mergePlayerOptions(rules.backend === 'realtime' ? undefined : rules.definition.playerOptions, playerOptions);
 
   return {
     ...rest,
@@ -164,17 +172,127 @@ export function deriveManifest(
       ? {}
       : { playerOptions: Object.entries(publishedPlayerOptions).map(([id, option]) => ({ id, ...option })) }),
     backend,
-    capabilities: resolveCapabilities({
-      backend,
-      definition: gameDefinition,
-      declared: config,
-    }),
-    ...(backend === 'world' ? { world: deriveWorldBlock(gameDefinition.world!) } : {}),
+    capabilities: resolveCapabilities({ ...rules, declared: config }),
+    ...(rules.backend === 'world' ? { world: deriveWorldBlock(rules.definition.world!) } : {}),
     buildTime: new Date().toISOString(),
     version,
     engineRevision,
     // Last, after the config spread, so the derived seat range overwrites any stale hand-edited one; absent for a world-only bundle.
-    ...(hasTableRoster ? { playerCount: { min: minPlayers, max: maxPlayers } } : {}),
+    ...(playerCount === undefined ? {} : { playerCount }),
+  };
+}
+
+interface BuiltSurfaces {
+  readonly rules: ManifestRules;
+  readonly artifacts: { tableUi: boolean; worldUi: boolean };
+  // What the output folder holds besides manifest.json, for the summary.
+  readonly layout: readonly string[];
+}
+
+async function buildTableSurfaces(
+  project: {
+    cwd: string;
+    outDir: string;
+    config: Record<string, unknown>;
+    context: 'monorepo' | 'standalone';
+    rulesPath: string;
+    rulesIndexPath: string;
+    backend: 'table' | 'world';
+  },
+  spinner: Ora,
+): Promise<BuiltSurfaces> {
+  const { cwd, outDir, config, context, rulesPath, rulesIndexPath, backend } = project;
+  spinner.start('Building game rules...');
+  await withCommandBuildDir(cwd, 'build', async (tempDir) => {
+    const rulesEntryPath = join(tempDir, 'rules-entry.ts');
+    writeFileSync(rulesEntryPath, rulesEntrySource(rulesIndexPath, parseGameOptionList(config.gameOptions)));
+    await viteBuild({
+      root: cwd,
+      build: {
+        outDir: join(outDir, 'rules'),
+        copyPublicDir: false,
+        lib: {
+          entry: rulesEntryPath,
+          name: String(config.name),
+          fileName: () => 'rules.js',
+          formats: ['cjs'],
+        },
+        rollupOptions: {
+          external: ['boardsmith', /^boardsmith\//],
+        },
+        emptyOutDir: true,
+        // keepNames matters: the engine identifies element types by constructor.name in serialized state and player views.
+        minify: 'esbuild',
+      },
+      esbuild: {
+        keepNames: true,
+      },
+      logLevel: 'warn',
+    });
+  });
+  spinner.succeed('Game rules built');
+
+  const worldEntry = join(cwd, WORLD_ENTRY_HTML);
+  const tableUi = tableUiState(cwd).state === 'present';
+  await writeWorldEntryIfMissing(cwd, config);
+  const hasWorldUi = existsSync(worldEntry);
+  const ui = resolveUiBuild(cwd, tableUi, hasWorldUi);
+  spinner.start(`Building UI${ui.surfaces === '' ? '' : ` (${ui.surfaces})`}...`);
+  await viteBuild({
+    root: cwd,
+    base: './',
+    build: {
+      ...floorBuildOptions,
+      outDir: join(outDir, 'ui'),
+      copyPublicDir: false,
+      emptyOutDir: true,
+      ...(ui.input === undefined ? {} : { rollupOptions: { input: ui.input } }),
+    },
+    esbuild: floorEsbuildOptions,
+    plugins: [browserFloorCheck()],
+    logLevel: 'warn',
+  });
+  spinner.succeed(`UI built${ui.surfaces === '' ? '' : ` (${ui.surfaces})`}`);
+
+  // `.boardsmith` is shared with pack, scratch, chunk worktrees and other runs, so only this run's own build dir is created and deleted (#543).
+  const definition = await withCommandBuildDir(cwd, 'build', (tempDir) =>
+    loadGameDefinition(rulesPath, tempDir, context, config.gameOptions),
+  );
+  return {
+    rules: { backend, definition },
+    artifacts: { tableUi, worldUi: hasWorldUi },
+    layout: [
+      'rules/  - Game logic bundle',
+      'ui/     - User interface bundle',
+      ...(hasWorldUi && tableUi ? ['  index.html - the table surface (GameShell)'] : []),
+      ...(hasWorldUi ? ['  world.html - the resident-world surface (WorldShell)'] : []),
+    ],
+  };
+}
+
+// A real-time game runs only in its players' browsers, so its page bundles the simulation and there are no server rules to build.
+async function buildRealtimeSurfaces(cwd: string, outDir: string, config: Record<string, unknown>, spinner: Ora): Promise<BuiltSurfaces> {
+  // Loaded first so a game that fails to load leaves the output folder empty rather than unrecognisable as a build.
+  const definition = await loadRealtimeGame(cwd, config, 'build');
+  spinner.start('Building the real-time page...');
+  await viteBuild({
+    root: dirname(realtimePagePath(cwd, config)),
+    base: './',
+    build: {
+      ...floorBuildOptions,
+      outDir: join(outDir, 'ui'),
+      copyPublicDir: false,
+      emptyOutDir: true,
+    },
+    esbuild: floorEsbuildOptions,
+    plugins: [browserFloorCheck()],
+    logLevel: 'warn',
+  });
+  spinner.succeed('Real-time page built');
+  return {
+    rules: { backend: 'realtime', definition },
+    artifacts: { tableUi: false, worldUi: false },
+    layout: ['ui/     - The game page, with the game\'s simulation bundled in'],
   };
 }
 
@@ -231,6 +349,16 @@ export function buildOutputDir(cwd: string, outDir: string | undefined): string 
   return resolveUserPath(cwd, outDir ?? DEFAULT_OUT_DIR);
 }
 
+// A table or world build writes its rules first, so even one that stopped part way is recognisable; a real-time build has none.
+function looksLikeBuildOutput(dir: string): boolean {
+  if (existsSync(join(dir, 'rules', 'rules.js'))) return true;
+  try {
+    return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf-8')).backend === 'realtime';
+  } catch {
+    return false;
+  }
+}
+
 // Native realpath: on macOS the plain one keeps the typed letter case, so /USERS/me would not match /Users/me.
 export function outDirRefusal(projectDir: string, outDir: string): string | undefined {
   if (!existsSync(outDir)) return undefined;
@@ -241,8 +369,8 @@ export function outDirRefusal(projectDir: string, outDir: string): string | unde
   if (isSameOrInside(real, realpathSync.native(projectDir))) return 'it is the project folder or a folder holding it.';
   if (real === realpathSync.native(homedir())) return 'it is your home folder.';
   if (!statSync(real).isDirectory()) return 'it is a file, not a folder.';
-  if (readdirSync(real).length > 0 && !existsSync(join(real, 'rules', 'rules.js'))) {
-    return 'it is not empty and has no rules/rules.js, so it does not look like an earlier build output.';
+  if (readdirSync(real).length > 0 && !looksLikeBuildOutput(real)) {
+    return 'it is not empty and holds neither rules/rules.js nor a real-time manifest.json, so it does not look like an earlier build output.';
   }
   return undefined;
 }
@@ -288,68 +416,22 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
 
   const { config, pkg } = requireGameProjectManifests(cwd);
   resolveGameVersion(config, pkg);
+  const backend = readBackend(config);
   const rulesPath = resolveRulesDir(cwd, config);
   const rulesIndexPath = requireRulesIndex(rulesPath);
-  requireTableUi(cwd, config);
+  requireProjectUi(cwd, config);
   // Walked for its refusal: public/ is copied into the bundle as is, and publish cannot follow a linked folder there (#1114).
   listFiles(join(cwd, 'public'), { sourceTree: false });
   emptyBuildOutputDir(cwd, outDir);
 
   console.log(styleText('cyan', `\nBuilding ${config.displayName || config.name}...\n`));
 
-  const spinner = ora('Building game rules...').start();
+  const spinner = ora();
 
   try {
-    await withCommandBuildDir(cwd, 'build', async (tempDir) => {
-      const rulesEntryPath = join(tempDir, 'rules-entry.ts');
-      writeFileSync(rulesEntryPath, rulesEntrySource(rulesIndexPath, parseGameOptionList(config.gameOptions)));
-      await viteBuild({
-        root: cwd,
-        build: {
-          outDir: join(outDir, 'rules'),
-          copyPublicDir: false,
-          lib: {
-            entry: rulesEntryPath,
-            name: config.name,
-            fileName: () => 'rules.js',
-            formats: ['cjs'],
-          },
-          rollupOptions: {
-            external: ['boardsmith', /^boardsmith\//],
-          },
-          emptyOutDir: true,
-          // keepNames matters: the engine identifies element types by constructor.name in serialized state and player views.
-          minify: 'esbuild',
-        },
-        esbuild: {
-          keepNames: true,
-        },
-        logLevel: 'warn',
-      });
-    });
-    spinner.succeed('Game rules built');
-
-    const worldEntry = join(cwd, WORLD_ENTRY_HTML);
-    const tableUi = tableUiState(cwd).state === 'present';
-    await writeWorldEntryIfMissing(cwd, config);
-    const hasWorldUi = existsSync(worldEntry);
-    const ui = resolveUiBuild(cwd, tableUi, hasWorldUi);
-    spinner.start(`Building UI${ui.surfaces === '' ? '' : ` (${ui.surfaces})`}...`);
-    await viteBuild({
-      root: cwd,
-      base: './',
-      build: {
-        ...floorBuildOptions,
-        outDir: join(outDir, 'ui'),
-        copyPublicDir: false,
-        emptyOutDir: true,
-        ...(ui.input === undefined ? {} : { rollupOptions: { input: ui.input } }),
-      },
-      esbuild: floorEsbuildOptions,
-      plugins: [browserFloorCheck()],
-      logLevel: 'warn',
-    });
-    spinner.succeed(`UI built${ui.surfaces === '' ? '' : ` (${ui.surfaces})`}`);
+    const built = backend === 'realtime'
+      ? await buildRealtimeSurfaces(cwd, outDir, config, spinner)
+      : await buildTableSurfaces({ cwd, outDir, config, context, rulesPath, rulesIndexPath, backend }, spinner);
 
     const publicDir = join(cwd, 'public');
     if (existsSync(publicDir)) {
@@ -357,19 +439,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
     }
 
     spinner.start('Generating manifest...');
-
-    // `.boardsmith` is shared with pack, scratch, chunk worktrees and other runs, so only this run's own build dir is created and deleted (#543).
-    const gameDefinition = await withCommandBuildDir(cwd, 'build', (tempDir) =>
-      loadGameDefinition(rulesPath, tempDir, context, config.gameOptions),
-    );
-
-    const manifest = deriveManifest(
-      config,
-      pkg,
-      gameDefinition,
-      ENGINE_REVISION,
-      { tableUi, worldUi: hasWorldUi },
-    );
+    const manifest = deriveManifest(config, pkg, built.rules, ENGINE_REVISION, built.artifacts);
 
     for (const [key, path] of Object.entries(coverArtPaths(config))) {
       if (!existsSync(join(cwd, path)) || !statSync(join(cwd, path)).isFile()) {
@@ -387,14 +457,7 @@ async function buildProjectIn(projectDir: string, options: BuildOptions): Promis
 
     console.log(styleText('green', '\nBuild complete!\n'));
     console.log(styleText('dim', `  Output: ${outDir}/`));
-    console.log(styleText('dim', `    rules/  - Game logic bundle`));
-    console.log(styleText('dim', `    ui/     - User interface bundle`));
-    if (hasWorldUi) {
-      if (tableUi) {
-        console.log(styleText('dim', `      index.html - the table surface (GameShell)`));
-      }
-      console.log(styleText('dim', `      world.html - the resident-world surface (WorldShell)`));
-    }
+    for (const line of built.layout) console.log(styleText('dim', `    ${line}`));
     console.log(styleText('dim', `    manifest.json - Game metadata\n`));
 
     console.log(styleText('cyan', 'Next steps:'));

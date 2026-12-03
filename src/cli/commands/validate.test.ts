@@ -407,7 +407,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   ): Promise<{ passed: boolean; details: string }> {
     const cwd = tempTree('bs-bundle-size-');
     build(cwd);
-    const result = await validateBundleSize(cwd, worldMode);
+    const result = await validateBundleSize(cwd, worldMode ? 'world' : 'table');
     return { passed: result.passed, details: (result.details ?? []).join('\n') };
   }
 
@@ -463,7 +463,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
   }, 60_000);
 
   it('WARNS, never passes, when there is no build to measure (#845)', async () => {
-    const result = await validateBundleSize(tempTree('bs-bundle-size-'), false);
+    const result = await validateBundleSize(tempTree('bs-bundle-size-'), 'table');
     expect(result).toMatchObject({ passed: false, severity: 'warning' });
     expect(result.message).toMatch(/not measured/i);
   });
@@ -472,7 +472,7 @@ describe('validateBundleSize measures the real publish zip, not the raw dist (WR
     const cwd = tempTree('bs-bundle-size-');
     makeDist(cwd, 16);
     rmSync(join(cwd, 'dist', 'manifest.json'));
-    const result = await validateBundleSize(cwd, false);
+    const result = await validateBundleSize(cwd, 'table');
     expect(result).toMatchObject({ passed: false, severity: 'warning' });
     expect(result.message).toMatch(/not measured/i);
     expect((result.details ?? []).join('\n')).toMatch(/not measurable/);
@@ -488,7 +488,7 @@ describe('platform-consumed blocks', () => {
   it('accepts either backend and rejects a name this engine does not run', () => {
     expect(checkMetadataIssues({ ...validConfig(), backend: 'world' })).toEqual([]);
     const [message] = checkMetadataIssues({ ...validConfig(), backend: 'tables' });
-    expect(message).toContain('"backend" must be "table" or "world"');
+    expect(message).toContain('"backend" must be "table", "world", "realtime"');
   });
 
   it('rejects the world block, which is now the compiled rules\' to declare (#171)', () => {
@@ -1181,17 +1181,17 @@ describe('validateRequiredFiles — a world has a different entry point (#168)',
 
   it('passes a table game with the table entry point', async () => {
     writeTableUi();
-    expect((await validateRequiredFiles(dir, false, {})).passed).toBe(true);
+    expect((await validateRequiredFiles(dir, 'table', {})).passed).toBe(true);
   });
 
   it('passes a world with the world entry point and no table half', async () => {
     writeWorldUi();
-    expect((await validateRequiredFiles(dir, true, {})).passed).toBe(true);
+    expect((await validateRequiredFiles(dir, 'world', {})).passed).toBe(true);
   });
 
   it('fails a world that declares one and has no world surface', async () => {
     writeTableUi();
-    const result = await validateRequiredFiles(dir, true, {});
+    const result = await validateRequiredFiles(dir, 'world', {});
     expect(result.passed).toBe(false);
     expect(result.details).toContain('world.html');
     expect(result.details).toContain('src/rules/world.ts');
@@ -1199,36 +1199,36 @@ describe('validateRequiredFiles — a world has a different entry point (#168)',
 
   it('still fails a table game missing its UI registry', async () => {
     writeFileSync(join(dir, 'index.html'), '');
-    const result = await validateRequiredFiles(dir, false, {});
+    const result = await validateRequiredFiles(dir, 'table', {});
     expect(result.passed).toBe(false);
     expect(result.details).toEqual(['src/ui/uis.ts', 'src/ui/App.vue']);
   });
 
   it('asks a table that lost index.html but kept other UI files for its page and shell (#556)', async () => {
     writeFileSync(join(dir, 'src', 'ui', 'uis.ts'), '');
-    const result = await validateRequiredFiles(dir, false, {});
+    const result = await validateRequiredFiles(dir, 'table', {});
     expect(result.passed).toBe(false);
     expect(result.details).toEqual(['index.html', 'src/ui/App.vue']);
   });
 
   it('asks a table with no UI yet (no index.html, #556) only for its rules', async () => {
-    expect(await validateRequiredFiles(dir, false, {})).toMatchObject({ passed: true, details: [] });
+    expect(await validateRequiredFiles(dir, 'table', {})).toMatchObject({ passed: true, details: [] });
     rmSync(join(dir, 'src', 'rules', 'game.ts'));
-    expect((await validateRequiredFiles(dir, false, {})).details).toEqual(['src/rules/game.ts']);
+    expect((await validateRequiredFiles(dir, 'table', {})).details).toEqual(['src/rules/game.ts']);
   });
 
   it('reads the rules from paths.rules, as build does, and names the resolved paths when missing (#843)', async () => {
     const config = { paths: { rules: 'rules' } };
     rmSync(join(dir, 'src', 'rules'), { recursive: true });
-    expect((await validateRequiredFiles(dir, false, config)).details).toEqual(['rules/index.ts', 'rules/game.ts']);
+    expect((await validateRequiredFiles(dir, 'table', config)).details).toEqual(['rules/index.ts', 'rules/game.ts']);
     mkdirSync(join(dir, 'rules'));
     for (const file of ['index.ts', 'game.ts']) writeFileSync(join(dir, 'rules', file), '');
-    expect(await validateRequiredFiles(dir, false, config)).toMatchObject({ passed: true, details: [] });
+    expect(await validateRequiredFiles(dir, 'table', config)).toMatchObject({ passed: true, details: [] });
   });
 
   it("looks for a world's world.ts in paths.rules too (#843)", async () => {
     writeWorldUi();
-    const result = await validateRequiredFiles(dir, true, { paths: { rules: 'rules' } });
+    const result = await validateRequiredFiles(dir, 'world', { paths: { rules: 'rules' } });
     expect(result.details).toEqual(['rules/index.ts', 'rules/game.ts', 'rules/world.ts']);
   });
 });
@@ -1236,7 +1236,7 @@ describe('validateRequiredFiles — a world has a different entry point (#168)',
 describe("#196: what validation tells an author to do next", () => {
   // styleText may or may not colour, depending on where the suite runs.
   const plain = (isWorld: boolean, warnings = 0): string =>
-    successGuidance(isWorld, warnings).join('\n').replace(/\u001B\[[0-9;]*m/g, '');
+    successGuidance(isWorld ? 'world' : 'table', warnings).join('\n').replace(/\u001B\[[0-9;]*m/g, '');
 
   it('a world project is told `boardsmith dev` runs the world, not a table half', () => {
     const text = plain(true);

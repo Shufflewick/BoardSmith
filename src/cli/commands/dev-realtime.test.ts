@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { WebSocket as WsClient } from 'ws';
@@ -7,7 +7,8 @@ import { WebSocket as WsClient } from 'ws';
 import { endsWithTest, spawnDev } from './dev-project.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { REALTIME_RELAY_PATH, stateChecksum, type RelayMessage } from '../../realtime/index.js';
+import { stateChecksum } from '../../realtime/index.js';
+import { REALTIME_PROTOCOL_VERSION, REALTIME_RELAY_PATH, type RelayMessage } from '../../realtime/protocol.js';
 
 // Each run starts Vite. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });
@@ -16,6 +17,11 @@ function realtimeProject(): string {
   const cwd = tempTree('bs-dev-realtime-');
   writeFileSync(join(cwd, 'boardsmith.json'), JSON.stringify({ name: 'dash', backend: 'realtime' }));
   writeFileSync(join(cwd, 'index.html'), '<!DOCTYPE html><html><body><canvas id="board"></canvas></body></html>\n');
+  mkdirSync(join(cwd, 'src', 'rules'), { recursive: true });
+  writeFileSync(
+    join(cwd, 'src', 'rules', 'index.ts'),
+    'export const realtimeGame = { seats: { min: 1, max: 3 }, setup: () => ({ steps: 0 }), step: (state: { steps: number }) => ({ steps: state.steps + 1 }) };\n',
+  );
   return cwd;
 }
 
@@ -34,6 +40,7 @@ async function startedDev(cwd: string, flags: string[]) {
 
 function page(port: number) {
   const socket = new WsClient(`ws://127.0.0.1:${port}${REALTIME_RELAY_PATH}`);
+  socket.on('open', () => socket.send(JSON.stringify({ type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: null, seat: null, held: null })));
   const heard: RelayMessage<{ dx: number }>[] = [];
   const waiters: Array<() => void> = [];
   socket.on('message', (data) => {
@@ -55,7 +62,7 @@ describe('boardsmith dev on a real-time project', () => {
 
     const first = page(port);
     await first.until(() => first.heard.length >= 1);
-    expect(first.heard[0]).toMatchObject({ type: 'start', seats: 2, seat: 1, steps: [] });
+    expect(first.heard[0]).toMatchObject({ type: 'snapshot', match: { seats: 2 }, seat: 1, base: { from: 'setup' }, steps: [] });
     first.socket.send(JSON.stringify({ type: 'input', step: 0, input: { dx: 1 } }));
     await first.until(() => first.heard.some((message) => message.type === 'step' && Object.keys(message.step.inputs).length > 0));
     const carried = first.heard.find((message) => message.type === 'step' && Object.keys(message.step.inputs).length > 0);
@@ -63,11 +70,11 @@ describe('boardsmith dev on a real-time project', () => {
 
     const second = page(port);
     await second.until(() => second.heard.length >= 1);
-    const start = second.heard[0];
-    if (start.type !== 'start') throw new Error(`The relay's first message was ${JSON.stringify(start)}.`);
-    expect(start.seat).toBe(2);
-    expect(start.seed).toBe((first.heard[0] as typeof start).seed);
-    expect(start.steps.length).toBeGreaterThan(0);
+    const [snapshot] = second.heard;
+    if (snapshot.type !== 'snapshot') throw new Error(`The relay's first message was ${JSON.stringify(snapshot)}.`);
+    expect(snapshot.seat).toBe(2);
+    expect(snapshot.match).toEqual((first.heard[0] as typeof snapshot).match);
+    expect(snapshot.steps.length).toBeGreaterThan(0);
     first.socket.close();
     second.socket.close();
     run.child.kill('SIGINT');
@@ -80,7 +87,7 @@ describe('boardsmith dev on a real-time project', () => {
     const pages = [page(port), page(port)];
     for (const each of pages) await each.until(() => each.heard.some((message) => message.type === 'step'));
     const states = [{ pawns: [{ x: 1 }] }, { pawns: [{ x: 2 }] }];
-    pages.forEach((each, index) => each.socket.send(JSON.stringify({ type: 'checksums', from: 0, checksums: [stateChecksum(states[index])] })));
+    pages.forEach((each, index) => each.socket.send(JSON.stringify({ type: 'checksums', snapshot: 1, from: 0, checksums: [stateChecksum(states[index])] })));
     for (const [index, each] of pages.entries()) {
       await each.until(() => each.heard.some((message) => message.type === 'capture'));
       each.socket.send(JSON.stringify({ type: 'state', step: 0, state: states[index] }));
@@ -91,11 +98,26 @@ describe('boardsmith dev on a real-time project', () => {
       check();
     });
     expect(run.output()).toContain('Pages disagree after step 0.\n  Page 2 (seat 2) first differs at state.pawns[0].x: 2 there, 1 on page 1.');
-    const saved = JSON.parse(readFileSync(join(cwd, '.boardsmith', 'desyncs', `${(pages[0].heard[0] as { seed: string }).seed}-step-0.json`), 'utf-8'));
+    const [snapshot] = pages[0].heard;
+    if (snapshot.type !== 'snapshot') throw new Error(`The relay's first message was ${JSON.stringify(snapshot)}.`);
+    const saved = JSON.parse(readFileSync(join(cwd, '.boardsmith', 'desyncs', `${snapshot.match.seed}-step-0.json`), 'utf-8'));
     expect(saved).toMatchObject({ seats: 2, step: 0, steps: [{ inputs: {} }], pages: [{ page: 1, state: states[0] }, { page: 2, state: states[1] }] });
     for (const each of pages) each.socket.close();
     run.child.kill('SIGINT');
     expect((await run.ended).code).toBe(0);
+  });
+
+  it('seats the game at its fewest seats unless told otherwise, and refuses a seat count outside its range', async () => {
+    const cwd = realtimeProject();
+    const { run } = await startedDev(cwd, []);
+    expect(run.output()).toContain('1 seat(s)');
+    run.child.kill('SIGINT');
+    expect((await run.ended).code).toBe(0);
+    const refused = spawnDev(cwd, await freePort(), ['--players', '4']);
+    endsWithTest(refused.child);
+    const ended = await refused.ended;
+    expect(ended.code).not.toBe(0);
+    expect(ended.output).toContain('--players takes a whole number from 1 to 3 for this game, got "4".');
   });
 
   it('refuses table-only flags, naming them, before reading any of them', async () => {

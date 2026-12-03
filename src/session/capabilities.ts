@@ -8,7 +8,7 @@ import { paletteGameOptions } from './colors.js';
 import { ownValue, setOwnValue } from '../utils/own-key.js';
 
 /** The backends one engine runs. */
-export const GAME_BACKENDS = ['table', 'world'] as const;
+export const GAME_BACKENDS = ['table', 'world', 'realtime'] as const;
 
 export type GameBackend = (typeof GAME_BACKENDS)[number];
 
@@ -20,9 +20,12 @@ export function isGameBackend(value: unknown): value is GameBackend {
 /**
  * What a published bundle can be asked to do.
  *
- * Every member is a boolean, answered for both backends. Seat counts are not
- * members: a table's range is `playerCount` and a world's ceiling is
- * `world.maxPlayers`, each already carried by the manifest.
+ * Every member is a boolean, answered for every backend. Seat counts are not
+ * members: a table's or a real-time game's range is `playerCount` and a
+ * world's ceiling is `world.maxPlayers`, each already carried by the manifest.
+ * A real-time game runs in its players' browsers in step with a relay, so it
+ * answers false to everything but `spectators`: a page past the last seat
+ * watches the steps the relay sends.
  */
 export interface GameCapabilities {
   /**
@@ -101,8 +104,13 @@ export interface GameCapabilities {
  * freshly compiled definition, so every field arrives as whatever was written
  * there, and `resolveCapabilities` never reads truthiness.
  */
-export interface CapabilityInputs {
-  backend: GameBackend;
+export type CapabilityInputs = CompiledRules & { declared: DeclaredFields };
+
+/** A backend and the compiled rules it runs: a `gameDefinition` for a table or world, a `realtimeGame` for a real-time game. */
+export type CompiledRules = TableCompiledRules | RealtimeCompiledRules;
+
+interface TableCompiledRules {
+  backend: 'table' | 'world';
   /**
    * The compiled `gameDefinition`. Its `gameClass` is constructed to read the
    * flow a table actually runs (see `findTimedBuild`), which is where
@@ -116,16 +124,23 @@ export interface CapabilityInputs {
     persistence?: unknown;
     world?: { maxPlayers?: unknown } | null;
   };
-  /** The `boardsmith.json` fields a capability or contradiction reads. */
-  declared: {
-    /** Round policy. Table-only: a world has no rounds to put a deadline on. */
-    roundDeadline?: unknown;
-    idleAction?: unknown;
-    /** The most watch time a timed step may add to its turn. */
-    maxWatchSeconds?: unknown;
-    /** The seat colours, which each build is constructed with, as a host seats players. */
-    colorPalette?: unknown;
-  };
+}
+
+interface RealtimeCompiledRules {
+  backend: 'realtime';
+  /** The rules entry's `realtimeGame`, whose `seats` is the range a host seats it at. */
+  definition: { seats?: unknown };
+}
+
+/** The `boardsmith.json` fields a capability or contradiction reads. */
+interface DeclaredFields {
+  /** Round policy. Table-only: a world has no rounds to put a deadline on. */
+  roundDeadline?: unknown;
+  idleAction?: unknown;
+  /** The most watch time a timed step may add to its turn. */
+  maxWatchSeconds?: unknown;
+  /** The seat colours, which each build is constructed with, as a host seats players. */
+  colorPalette?: unknown;
 }
 
 // 256 covers six seats with five boolean options; ten booleans alone would need 1024.
@@ -167,7 +182,7 @@ export function constructBuild(
 }
 
 function timedStepsOf(
-  definition: CapabilityInputs['definition'],
+  definition: TableCompiledRules['definition'],
   colorPalette: unknown,
   build: TableBuild,
 ): ReturnType<typeof timedStepNames> {
@@ -184,7 +199,7 @@ function timedStepsOf(
 
 // A constructor may build a different flow per seat count or options, so every combination is built (#812).
 function findTimedBuild(
-  definition: CapabilityInputs['definition'],
+  definition: TableCompiledRules['definition'],
   colorPalette: unknown,
   want: 'timed' | 'watching' = 'timed',
 ): TimedBuildSearch {
@@ -199,12 +214,12 @@ function findTimedBuild(
 type TimedBuildSearch = { timed?: TimedBuild; watching?: TimedBuild; refusal?: string };
 
 const timedBuildSearches = new WeakMap<
-  CapabilityInputs['definition'],
+  TableCompiledRules['definition'],
   { colorPalette: unknown; searches: Partial<Record<'timed' | 'watching', TimedBuildSearch>> }
 >();
 
 function searchTimedBuild(
-  definition: CapabilityInputs['definition'],
+  definition: TableCompiledRules['definition'],
   colorPalette: unknown,
   want: 'timed' | 'watching',
 ): TimedBuildSearch {
@@ -297,6 +312,9 @@ export function shipsBot(definition: { bot?: unknown }): boolean {
  * caller never has to ask which backend it is holding.
  */
 export function resolveCapabilities(inputs: CapabilityInputs): GameCapabilities {
+  if (inputs.backend === 'realtime') {
+    return { table: false, world: false, undo: false, spectators: true, bots: false, crossSessionState: false, timedSteps: false };
+  }
   const { backend, definition, declared } = inputs;
   const isWorld = backend === 'world';
 
@@ -311,14 +329,14 @@ export function resolveCapabilities(inputs: CapabilityInputs): GameCapabilities 
   };
 }
 
-function timedStepsResolved(backend: GameBackend, definition: CapabilityInputs['definition'], colorPalette: unknown): boolean {
+function timedStepsResolved(backend: TableCompiledRules['backend'], definition: TableCompiledRules['definition'], colorPalette: unknown): boolean {
   if (backend !== 'table') return false;
   const { timed, refusal } = findTimedBuild(definition, colorPalette);
   if (timed === undefined && refusal !== undefined) throw new Error(refusal);
   return timed !== undefined;
 }
 
-function worldSeatContradictions(definition: CapabilityInputs['definition']): string[] {
+function worldSeatContradictions(definition: TableCompiledRules['definition']): string[] {
   const issues: string[] = [];
   const world = definition.world;
 
@@ -352,8 +370,8 @@ function worldSeatContradictions(definition: CapabilityInputs['definition']): st
 
 // A field that says nothing would be believed by the next reader, so each is refused rather than ignored.
 function worldFieldContradictions(
-  definition: CapabilityInputs['definition'],
-  declared: CapabilityInputs['declared'],
+  definition: TableCompiledRules['definition'],
+  declared: DeclaredFields,
 ): string[] {
   const refusals: Array<{ present: boolean; message: string }> = [
     ...(['roundDeadline', 'idleAction'] as const).map((key) => ({
@@ -382,7 +400,33 @@ function worldFieldContradictions(
   return refusals.filter((refusal) => refusal.present).map((refusal) => refusal.message);
 }
 
-function tableContradictions(definition: CapabilityInputs['definition']): string[] {
+function realtimeSeatProblem(seats: unknown): string | undefined {
+  const { min, max } = (typeof seats === 'object' && seats !== null ? seats : {}) as { min?: unknown; max?: unknown };
+  if (!Number.isInteger(min) || !Number.isInteger(max)) {
+    return (
+      'boardsmith.json declares "backend": "realtime", but the rules entry\'s realtimeGame declares no usable seat range. ' +
+      'Declare it as whole numbers, e.g. `seats: { min: 1, max: 4 }`: a host seats the game within it, and the manifest\'s playerCount comes from it.'
+    );
+  }
+  if ((min as number) < 1) return `realtimeGame.seats.min is ${min}, but a game needs at least one seat. Set it to 1 or more.`;
+  if ((min as number) > (max as number)) {
+    return `realtimeGame.seats.min (${min}) is more than seats.max (${max}), so there is no seat count to play this game at. Set min to at most max.`;
+  }
+  return undefined;
+}
+
+// A real-time game runs on its relay's clock in every browser at once, so a policy about turns or rounds governs nothing.
+function realtimeContradictions(definition: RealtimeCompiledRules['definition'], declared: DeclaredFields): string[] {
+  const seatProblem = realtimeSeatProblem(definition.seats);
+  const fields = (['roundDeadline', 'idleAction', 'maxWatchSeconds'] as const)
+    .filter((key) => declared[key] !== undefined)
+    .map((key) =>
+      `boardsmith.json declares "${key}" on a game whose backend is "realtime". That is a turn and round policy, ` +
+      `and a real-time game has neither: every seat plays every step on the relay's clock. Delete "${key}".`);
+  return [...(seatProblem === undefined ? [] : [seatProblem]), ...fields];
+}
+
+function tableContradictions(definition: TableCompiledRules['definition']): string[] {
   const issues: string[] = [];
 
   if (definition.world !== undefined && definition.world !== null) {
@@ -401,8 +445,8 @@ function tableContradictions(definition: CapabilityInputs['definition']): string
 
 // The host closes a timed step by submitting idleAction; a bot is no substitute, as the player is present, just slow.
 function timedStepContradictions(
-  definition: CapabilityInputs['definition'],
-  declared: CapabilityInputs['declared'],
+  definition: TableCompiledRules['definition'],
+  declared: DeclaredFields,
 ): string[] {
   const { timed, refusal } = findTimedBuild(definition, declared.colorPalette);
   if (timed === undefined && refusal !== undefined) return [refusal];
@@ -421,8 +465,8 @@ function timedStepContradictions(
 
 // The host adds at most maxWatchSeconds of watch time, so watch time without a cap gets none (#1831).
 function watchTimeContradictions(
-  definition: CapabilityInputs['definition'],
-  declared: CapabilityInputs['declared'],
+  definition: TableCompiledRules['definition'],
+  declared: DeclaredFields,
 ): string[] {
   const declaresCap = declared.maxWatchSeconds !== undefined;
   const first = findTimedBuild(definition, declared.colorPalette);
@@ -455,6 +499,7 @@ function watchTimeContradictions(
  * mistake, and picking a winner would ship it.
  */
 export function capabilityContradictions(inputs: CapabilityInputs): string[] {
+  if (inputs.backend === 'realtime') return realtimeContradictions(inputs.definition, inputs.declared);
   const { backend, definition, declared } = inputs;
   return backend === 'world'
     ? [...worldSeatContradictions(definition), ...worldFieldContradictions(definition, declared)]

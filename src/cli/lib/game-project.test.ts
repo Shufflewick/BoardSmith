@@ -6,7 +6,9 @@ import {
   requireGameProjectManifests,
   resolveRulesDir,
   requireRulesIndex,
-  requireTableUi,
+  projectUiProblem,
+  realtimePagePath,
+  requireProjectUi,
   tableUiState,
 } from './game-project.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
@@ -82,7 +84,7 @@ describe('game-project guards', () => {
     });
   });
 
-  describe('tableUiState and requireTableUi (#556)', () => {
+  describe('tableUiState and requireProjectUi (#556)', () => {
     const touch = (path: string) => {
       mkdirSync(join(projectDir, path, '..'), { recursive: true });
       writeFileSync(join(projectDir, path), '');
@@ -90,21 +92,21 @@ describe('game-project guards', () => {
 
     it('a table with none of the UI files has no UI yet, and is told to run add-ui', () => {
       expect(tableUiState(projectDir)).toEqual({ state: 'none' });
-      expect(() => requireTableUi(projectDir, {})).toThrow('This project has no UI yet. Run `boardsmith add-ui`.');
+      expect(() => requireProjectUi(projectDir, {})).toThrow('This project has no UI yet. Run `boardsmith add-ui`.');
     });
 
     it('a table with index.html has a UI', () => {
       touch('index.html');
       touch('src/ui/App.vue');
       expect(tableUiState(projectDir)).toEqual({ state: 'present', files: ['index.html', 'src/ui/App.vue'] });
-      expect(() => requireTableUi(projectDir, {})).not.toThrow();
+      expect(() => requireProjectUi(projectDir, {})).not.toThrow();
     });
 
     it('a table missing index.html but keeping other UI files is broken, and is told to restore it', () => {
       touch('src/ui/App.vue');
       touch('tests/browser/smoke.spec.ts');
       expect(tableUiState(projectDir)).toEqual({ state: 'broken', files: ['src/ui/App.vue', 'tests/browser/smoke.spec.ts'] });
-      expect(() => requireTableUi(projectDir, {})).toThrow(
+      expect(() => requireProjectUi(projectDir, {})).toThrow(
         'index.html is missing, but this project has UI files (src/ui/App.vue, tests/browser/smoke.spec.ts); ' +
           'restore index.html, or remove them and run `boardsmith add-ui`.',
       );
@@ -112,7 +114,17 @@ describe('game-project guards', () => {
 
     it('a world always has its UI, whatever table files it holds', () => {
       touch('src/ui/uis.ts');
-      expect(() => requireTableUi(projectDir, { backend: 'world' })).not.toThrow();
+      expect(() => requireProjectUi(projectDir, { backend: 'world' })).not.toThrow();
+    });
+
+    it('a real-time game must have its page, index.html where "paths.ui" points or in the project', () => {
+      expect(projectUiProblem(projectDir, { backend: 'realtime' })).toEqual({
+        state: 'broken',
+        problem: `A real-time game's page is ${join(projectDir, 'index.html')}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds its index.html.`,
+      });
+      touch('web/index.html');
+      expect(() => requireProjectUi(projectDir, { backend: 'realtime', paths: { ui: 'web' } })).not.toThrow();
+      expect(realtimePagePath(projectDir, { paths: { ui: 'web' } })).toBe(join(projectDir, 'web', 'index.html'));
     });
   });
 });

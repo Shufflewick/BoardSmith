@@ -27,7 +27,7 @@ describe('shove, the real-time test game', () => {
   });
 
   it('refuses a seat count it has no starting cell for', () => {
-    expect(() => play(5, [])).toThrow('Shove seats 1 to 4 players, got 5.');
+    expect(() => play(5, [])).toThrow('Cannot play this match at 5 seats: this game plays at 1 to 4.');
   });
 
   it('moves a pawn one cell a step the way its seat holds, and stops it at the edge of the board', () => {

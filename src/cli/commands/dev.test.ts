@@ -461,7 +461,7 @@ describe('dev and the live lobby offer the same player options (#992)', () => {
 
   it('offers every option the published manifest does, so the live lobby shows the same list', () => {
     const { color, ...dev } = resolveDevPlayerOptions(gameDefinition, config);
-    const manifest = deriveManifest({ backend: 'table', ...config }, { version: '1.0.0' }, gameDefinition, 7, {
+    const manifest = deriveManifest({ backend: 'table', ...config }, { version: '1.0.0' }, { backend: 'table', definition: gameDefinition }, 7, {
       tableUi: true,
       worldUi: false,
     });

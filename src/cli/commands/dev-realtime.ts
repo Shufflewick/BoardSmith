@@ -6,7 +6,8 @@ import { styleText } from 'node:util';
 import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
 
-import { REALTIME_RELAY_PATH, REVEAL_LIMIT, STEP_MS, STEPS_PER_SECOND } from '../../realtime/index.js';
+import { REVEAL_LIMIT } from '../../realtime/index.js';
+import { REALTIME_RELAY_PATH, STEPS_PER_SECOND } from '../../realtime/protocol.js';
 import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-host/realtime-relay.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import { TABLE_UI_ENTRY } from '../lib/game-project.js';
@@ -39,7 +40,7 @@ export async function startRealtimeDevServer(options: {
   readonly openBrowser: boolean;
   readonly watch: boolean;
 }): Promise<void> {
-  const seed = randomUUID();
+  const match = { id: randomUUID(), seed: randomUUID(), seats: options.seats };
   // A page's bad message, or a desync report that cannot be saved, must not stop the host for every other page.
   const reported = (run: () => void) => {
     try {
@@ -58,32 +59,31 @@ export async function startRealtimeDevServer(options: {
       styleText('red', `  Saved ${relative(options.cwd, path)}. Replay it offline: playRealtime(game, report) from boardsmith/realtime plays its steps, and firstDifference compares the result with each page's state.`),
     );
   };
-  const relay = createRealtimeRelay({ seats: options.seats, seed, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
-  let clock: NodeJS.Timeout | null = null;
-  // The clock runs only while a page is open, so a page that opens later does not replay hours of idle steps.
+  const relay = createRealtimeRelay({ match, reveal: () => randomInt(REVEAL_LIMIT), desynced: saveDesync });
+  let clock: { readonly timer: NodeJS.Timeout; readonly ms: number } | null = null;
+  // The clock runs only while a page plays and nobody has paused, so a page that opens later does not replay hours of idle steps.
   const keepTime = () => {
-    if (relay.pages > 0 && clock === null) clock = setInterval(() => relay.tick(), STEP_MS);
-    if (relay.pages === 0 && clock !== null) {
-      clearInterval(clock);
-      clock = null;
-    }
+    const ms = relay.stepMs;
+    if (clock?.ms === ms) return;
+    if (clock !== null) clearInterval(clock.timer);
+    clock = ms === null ? null : { ms, timer: setInterval(() => reported(() => relay.tick()), ms) };
+  };
+  const timed = (run: () => void) => {
+    reported(run);
+    keepTime();
   };
 
   const relaySocket = claimWebSocketPath(REALTIME_RELAY_PATH, (socket) => {
     const page = relay.join((message) => socket.send(JSON.stringify(message)));
-    keepTime();
-    socket.on('message', (data) => reported(() => page.receive(String(data))));
-    socket.on('close', () => {
-      reported(() => page.leave());
-      keepTime();
-    });
+    socket.on('message', (data) => timed(() => page.receive(String(data))));
+    socket.on('close', () => timed(() => page.leave()));
   });
 
   const pages: readonly HeldResource[] = [
     {
       name: 'the relay clock',
       close: () => {
-        if (clock !== null) clearInterval(clock);
+        if (clock !== null) clearInterval(clock.timer);
         clock = null;
       },
     },
@@ -114,9 +114,10 @@ export async function startRealtimeDevServer(options: {
     join: 'others can join',
     networkUrls: served.networkUrls,
   });
-  console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${options.seats} seat(s), seed ${seed}.`));
-  console.log(styleText('dim', `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each page takes the lowest free seat; a page past the last seat watches.`));
-  console.log(styleText('dim', '  Pages send a checksum of their state every step. If they disagree, the host says where and saves the input log and each page\'s state in .boardsmith/desyncs/.'));
+  console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${options.seats} seat(s), seed ${match.seed}.`));
+  console.log(styleText('dim', `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each new page takes the lowest free seat; a page past the last seat watches.`));
+  console.log(styleText('dim', '  Pages send a checksum of their state every step. If they disagree, the host says where, saves the input log and each page\'s state in .boardsmith/desyncs/, and puts the pages back in step.'));
+  console.log(styleText('dim', '  A page that loses the relay reconnects and keeps its seat and state. Restarting this host reloads open pages, which start a new match.'));
   if (options.openBrowser) await open(served.localUrl);
   console.log(styleText('green', '\n  Ready! Press Ctrl+C to stop.\n'));
 }

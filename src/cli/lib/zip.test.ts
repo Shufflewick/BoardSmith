@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { createZip, readDistDir } from './zip.js';
@@ -8,16 +8,19 @@ let dir: string;
 
 function dist(manifest: Record<string, unknown>, entry: 'index.html' | 'world.html' | null): string {
   dir = tempTree('bs-zip-');
-  mkdirSync(join(dir, 'rules'), { recursive: true });
   mkdirSync(join(dir, 'ui'), { recursive: true });
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
-  writeFileSync(join(dir, 'rules', 'rules.js'), 'export const gameDefinition = {};');
+  if (manifest.backend !== 'realtime') {
+    mkdirSync(join(dir, 'rules'), { recursive: true });
+    writeFileSync(join(dir, 'rules', 'rules.js'), 'export const gameDefinition = {};');
+  }
   if (entry) writeFileSync(join(dir, 'ui', entry), '<!doctype html>');
   return dir;
 }
 
 const TABLE = { backend: 'table', playerCount: { min: 2, max: 4 } };
 const WORLD = { backend: 'world', world: { maxPlayers: 40 } };
+const REALTIME = { backend: 'realtime', playerCount: { min: 1, max: 4 } };
 
 describe('readDistDir — the entry and seat count each backend actually has', () => {
   it('packages a table, whose entry is ui/index.html', () => {
@@ -47,6 +50,24 @@ describe('readDistDir — the entry and seat count each backend actually has', (
 
   it('refuses a world with no world.maxPlayers, which is a world’s one seat count', () => {
     expect(() => readDistDir(dist({ backend: 'world' }, 'world.html'))).toThrow(/world\.maxPlayers/);
+  });
+
+  it('packages a real-time game as its manifest and its page alone, with no server rules', () => {
+    const root = dist(REALTIME, 'index.html');
+    mkdirSync(join(root, 'ui', 'assets'));
+    writeFileSync(join(root, 'ui', 'assets', 'page.js'), 'startRealtime({});');
+    expect([...readDistDir(root).keys()].sort()).toEqual(['assets/page.js', 'boardsmith.json', 'index.html']);
+  });
+
+  it('refuses a real-time game with no page or no seat range', () => {
+    expect(() => readDistDir(dist(REALTIME, null))).toThrow(/ui\/index\.html/);
+    expect(() => readDistDir(dist({ backend: 'realtime' }, 'index.html'))).toThrow(/playerCount/);
+  });
+
+  it('still refuses a table with no rules, which only a real-time game goes without', () => {
+    const root = dist(TABLE, 'index.html');
+    rmSync(join(root, 'rules'), { recursive: true });
+    expect(() => readDistDir(root)).toThrow('rules/rules.js not found in dist directory. Run `boardsmith build` first.');
   });
 
   it('refuses a manifest that names no backend at all', () => {

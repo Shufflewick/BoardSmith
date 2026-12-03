@@ -4,13 +4,15 @@ import {
   capabilityContradictions,
   isGameBackend,
   resolveCapabilities,
-  type GameBackend,
+  type CapabilityInputs,
 } from './capabilities.js';
 import { Game, Player, type GameOptions } from '../engine/index.js';
 import { DeployGame, FixedDeployGame, UntimedDeployGame, WatchDeployGame } from './testing/fixtures/timed-step-fixture.js';
 import { withDeclaredGameOptions } from './game-option-selection.js';
 
 class PlainGame extends Game<PlainGame, Player> {}
+
+type TableDefinition = Extract<CapabilityInputs, { backend: 'table' | 'world' }>['definition'];
 
 const tableDefinition = { gameClass: PlainGame, minPlayers: 2, maxPlayers: 4 };
 
@@ -19,21 +21,22 @@ const worldDefinition = { gameClass: PlainGame, world: { maxPlayers: 40 } };
 const timedDefinition = { ...tableDefinition, gameClass: FixedDeployGame };
 
 function capabilities(
-  backend: GameBackend,
-  definition: Parameters<typeof resolveCapabilities>[0]['definition'],
-  declared: Parameters<typeof resolveCapabilities>[0]['declared'] = {},
+  backend: CapabilityInputs['backend'],
+  definition: CapabilityInputs['definition'],
+  declared: CapabilityInputs['declared'] = {},
 ) {
-  return resolveCapabilities({ backend, definition, declared });
+  return resolveCapabilities({ backend, definition, declared } as CapabilityInputs);
 }
 
 describe('GAME_BACKENDS', () => {
-  it('names the two backends the engine runs', () => {
-    expect([...GAME_BACKENDS]).toEqual(['table', 'world']);
+  it('names the three backends the engine runs', () => {
+    expect([...GAME_BACKENDS]).toEqual(['table', 'world', 'realtime']);
   });
 
   it('recognises only a declared backend name', () => {
     expect(isGameBackend('table')).toBe(true);
     expect(isGameBackend('world')).toBe(true);
+    expect(isGameBackend('realtime')).toBe(true);
     expect(isGameBackend('tables')).toBe(false);
     expect(isGameBackend(undefined)).toBe(false);
   });
@@ -91,11 +94,39 @@ describe('resolveCapabilities — the world backend', () => {
   });
 });
 
+describe('resolveCapabilities — the realtime backend', () => {
+  it('offers only watching: no table, world, undo, bots, lasting state or timed steps', () => {
+    expect(capabilities('realtime', { seats: { min: 1, max: 4 } })).toEqual({
+      table: false, world: false, undo: false, spectators: true, bots: false, crossSessionState: false, timedSteps: false,
+    });
+  });
+});
+
+describe('capabilityContradictions — the realtime backend', () => {
+  const realtime = (seats: unknown, declared: CapabilityInputs['declared'] = {}) => capabilityContradictions({ backend: 'realtime', definition: { seats }, declared });
+
+  it('is silent on a real-time game with a seat range', () => {
+    expect(realtime({ min: 1, max: 4 })).toEqual([]);
+  });
+
+  it('refuses a seat range that holds no seat count, saying how to declare one', () => {
+    expect(realtime(undefined)).toEqual([expect.stringContaining('declares no usable seat range. Declare it as whole numbers, e.g. `seats: { min: 1, max: 4 }`')]);
+    expect(realtime({ min: 0, max: 2 })).toEqual(['realtimeGame.seats.min is 0, but a game needs at least one seat. Set it to 1 or more.']);
+    expect(realtime({ min: 3, max: 2 })).toEqual([expect.stringContaining('realtimeGame.seats.min (3) is more than seats.max (2)')]);
+  });
+
+  it('refuses the turn and round policies a real-time game has nothing to apply to', () => {
+    expect(realtime({ min: 1, max: 2 }, { idleAction: { name: 'pass' }, roundDeadline: {}, maxWatchSeconds: 5 })).toEqual(
+      ['roundDeadline', 'idleAction', 'maxWatchSeconds'].map((key) => expect.stringContaining(`declares "${key}" on a game whose backend is "realtime"`)),
+    );
+  });
+});
+
 describe('capabilityContradictions', () => {
   const contradictions = (
-    backend: GameBackend,
-    definition: Parameters<typeof capabilityContradictions>[0]['definition'],
-    declared: Parameters<typeof capabilityContradictions>[0]['declared'] = {},
+    backend: 'table' | 'world',
+    definition: TableDefinition,
+    declared: CapabilityInputs['declared'] = {},
   ) => capabilityContradictions({ backend, definition, declared });
 
   it('is silent on a consistent table game', () => {
@@ -181,7 +212,7 @@ describe('capabilityContradictions', () => {
 describe('watch time agrees with maxWatchSeconds (#1831)', () => {
   const watching = { ...tableDefinition, gameClass: WatchDeployGame };
   const idleAction = { name: 'commit' };
-  const contradictions = (definition: Parameters<typeof capabilityContradictions>[0]['definition'], maxWatchSeconds?: number) =>
+  const contradictions = (definition: TableDefinition, maxWatchSeconds?: number) =>
     capabilityContradictions({ backend: 'table', definition, declared: { idleAction, maxWatchSeconds } });
 
   it('refuses a step that reports watch time when boardsmith.json declares no maxWatchSeconds, naming the step', () => {
@@ -298,7 +329,7 @@ describe('the game is built with the colours boardsmith.json declares (#1552)', 
 });
 
 describe('a table seat range must hold a seat count (#1303)', () => {
-  const contradictions = (backend: GameBackend, definition: Parameters<typeof capabilityContradictions>[0]['definition']) =>
+  const contradictions = (backend: 'table' | 'world', definition: TableDefinition) =>
     capabilityContradictions({ backend, definition, declared: {} });
 
   it('refuses a minPlayers above maxPlayers, and one below a single seat, naming both numbers', () => {

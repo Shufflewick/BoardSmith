@@ -40,6 +40,8 @@ export interface RealtimeStep<Input extends InputValue> {
  * (`configs.realtime` in `boardsmith/eslint-plugin` enforces it).
  */
 export interface RealtimeGame<State, Input extends InputValue> {
+  /** The seat counts this game plays at. A host seats it within this range, and `boardsmith build` publishes it as the game's player count. */
+  readonly seats: { readonly min: number; readonly max: number };
   setup(setup: RealtimeSetup): State;
   step(state: State, step: RealtimeStep<Input>): State;
 }
@@ -52,10 +54,14 @@ export interface StepRecord<Input extends InputValue> {
   readonly reveal: number;
 }
 
-/** Everything needed to play a real-time game again: its seed, its seat count and every step in order. */
+/**
+ * Everything needed to play a real-time game again: its seed, its seat count and every step in order, from setup or,
+ * when `base` is set, from the state after step `base.step`.
+ */
 export interface InputLog<Input extends InputValue> {
   readonly seed: string;
   readonly seats: number;
+  readonly base?: { readonly step: number; readonly state: unknown };
   readonly steps: readonly StepRecord<Input>[];
 }
 
@@ -107,6 +113,9 @@ export function startState<State, Input extends InputValue>(game: RealtimeGame<S
   if (!Number.isInteger(seats) || seats < 1) {
     throw new Error(`Cannot play this input log: seats must be a whole number of at least 1, got ${seats}.`);
   }
+  if (seats < game.seats.min || seats > game.seats.max) {
+    throw new Error(`Cannot play this match at ${seats} seats: this game plays at ${game.seats.min} to ${game.seats.max}.`);
+  }
   return game.setup({ seats, publicRandom: wholeRandom(['setup', seed]) });
 }
 
@@ -128,12 +137,13 @@ export function runStep<State, Input extends InputValue>(
 
 /** Play a real-time game headless from its seed and input log, and return the state after the last step. */
 export function playRealtime<State, Input extends InputValue>(game: RealtimeGame<State, Input>, log: InputLog<Input>): State {
-  let state = startState(game, log);
+  let state = log.base === undefined ? startState(game, log) : (log.base.state as State);
   if (!Array.isArray(log.steps)) {
     throw new Error('Cannot play this input log: its steps must be a list of steps, each with inputs and reveal.');
   }
-  log.steps.forEach((record, index) => {
-    state = runStep(game, log, state, record, index);
+  const first = log.base === undefined ? 0 : log.base.step + 1;
+  log.steps.forEach((record, offset) => {
+    state = runStep(game, log, state, record, first + offset);
   });
   return state;
 }

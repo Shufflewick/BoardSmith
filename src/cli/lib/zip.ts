@@ -4,26 +4,27 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { listFiles } from './source-files.js';
 
-// A world ships ui/world.html and no playerCount, so the entry and seat count checked depend on the backend (#188).
-function assertBackendIsPackageable(distDir: string, manifest: Record<string, unknown>): void {
+type PackagedBackend = 'table' | 'world' | 'realtime';
+
+// A world ships ui/world.html and no playerCount, and a real-time game ships no rules.js, so what is checked depends on the backend (#188).
+function packagedBackend(manifest: Record<string, unknown>, distDir: string): PackagedBackend {
   const backend = manifest.backend;
-  if (backend !== 'table' && backend !== 'world') {
+  if (backend !== 'table' && backend !== 'world' && backend !== 'realtime') {
     throw new Error(
-      'manifest.json must declare a backend of "table" or "world". ' +
+      'manifest.json must declare a backend of "table", "world" or "realtime". ' +
         `Got: ${JSON.stringify(backend)}. Rebuild with \`boardsmith build\`.`,
     );
   }
-
   const entry = backend === 'world' ? 'world.html' : 'index.html';
   if (!existsSync(join(distDir, 'ui', entry))) {
     throw new Error(`ui/${entry} not found in dist directory. Run \`boardsmith build\` first.`);
   }
-
   assertSeatCount(backend, manifest);
+  return backend;
 }
 
-function assertSeatCount(backend: 'table' | 'world', manifest: Record<string, unknown>): void {
-  if (backend === 'table') {
+function assertSeatCount(backend: PackagedBackend, manifest: Record<string, unknown>): void {
+  if (backend !== 'world') {
     const seats = manifest.playerCount as { min?: number; max?: number } | undefined;
     if (seats?.min && seats?.max) return;
     throw new Error(
@@ -38,6 +39,19 @@ function assertSeatCount(backend: 'table' | 'world', manifest: Record<string, un
   );
 }
 
+function rulesBundle(distDir: string): Uint8Array {
+  const rulesPath = join(distDir, 'rules', 'rules.js');
+  if (!existsSync(rulesPath)) {
+    throw new Error('rules/rules.js not found in dist directory. Run `boardsmith build` first.');
+  }
+  const rules = readFileSync(rulesPath);
+  if (rules.length === 0) {
+    throw new Error('rules/rules.js is empty. Build may have failed.');
+  }
+  return rules;
+}
+
+// The one place the upload layout is built, so the platform's upload check and verify's hash agree (docs/realtime-games.md).
 export function readDistDir(distDir: string): Map<string, Uint8Array> {
   if (!existsSync(distDir)) {
     throw new Error(`dist directory not found: ${distDir}\nRun \`boardsmith build\` first.`);
@@ -48,25 +62,17 @@ export function readDistDir(distDir: string): Map<string, Uint8Array> {
     throw new Error('manifest.json not found in dist directory. Run `boardsmith build` first.');
   }
 
-  const rulesPath = join(distDir, 'rules', 'rules.js');
-  if (!existsSync(rulesPath)) {
-    throw new Error('rules/rules.js not found in dist directory. Run `boardsmith build` first.');
-  }
-  if (readFileSync(rulesPath).length === 0) {
-    throw new Error('rules/rules.js is empty. Build may have failed.');
-  }
-
-  const manifestData = JSON.parse(readFileSync(manifestPath, 'utf-8'));
-
-  assertBackendIsPackageable(distDir, manifestData);
+  const backend = packagedBackend(JSON.parse(readFileSync(manifestPath, 'utf-8')), distDir);
+  const rules = backend === 'realtime' ? null : rulesBundle(distDir);
 
   const fileMap = new Map<string, Uint8Array>();
 
   fileMap.set('boardsmith.json', readFileSync(manifestPath));
 
-  fileMap.set('rules.js', readFileSync(rulesPath));
-
-  collectFiles(join(distDir, 'rules'), fileMap, 'rules.js');
+  if (rules !== null) {
+    fileMap.set('rules.js', rules);
+    collectFiles(join(distDir, 'rules'), fileMap, 'rules.js');
+  }
 
   collectFiles(join(distDir, 'ui'), fileMap);
 

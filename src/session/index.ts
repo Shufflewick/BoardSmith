@@ -61,7 +61,7 @@ export {
   capabilityContradictions,
   shipsBot,
 } from './capabilities.js';
-export type { GameBackend, GameCapabilities } from './capabilities.js';
+export type { CapabilityInputs, CompiledRules, GameBackend, GameCapabilities } from './capabilities.js';
 
 export {
   TIME_PER_TURN_MS,

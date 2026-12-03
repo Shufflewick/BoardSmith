@@ -27,7 +27,7 @@ import {
   encodedRulesBytes,
 } from '../lib/bundle-limits.js';
 import { readDistDir, createZip, formatBytes } from '../lib/zip.js';
-import { requireGameProject, resolveRulesDir, tableUiState, TABLE_UI_ENTRY } from '../lib/game-project.js';
+import { realtimePagePath, requireGameProject, resolveRulesDir, tableUiState, TABLE_UI_ENTRY } from '../lib/game-project.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { runToolCapturingStdout } from '../lib/run-tool.js';
 import { runVueTsc } from '../lib/vue-tsc.js';
@@ -35,6 +35,8 @@ import { resolveRealtimeMode, resolveWorldMode, WORLD_AUTHORING_DOC } from '../l
 import { GAME_BACKENDS, capabilityContradictions, isGameBackend, maxWatchSecondsProblem, shipsBot, timePerTurnProblem } from '../../session/index.js';
 import { type TableBuild, constructBuild, describeBuild, tableBuilds } from '../../session/capabilities.js';
 import type { GameDefinition } from '../../session/index.js';
+import type { InputValue, RealtimeGame } from '../../realtime/index.js';
+import { realtimeSmokeProblems, SMOKE_STEPS } from '../lib/realtime-smoke.js';
 import { parseImageInfo } from '../../ui/utils/image.js';
 import {
   auditChoiceCardinality,
@@ -80,7 +82,7 @@ type ProjectConfig = Record<string, unknown>;
 
 interface ValidationRun {
   results: ValidationResult[];
-  worldMode: boolean;
+  backend: 'table' | 'world' | 'realtime';
 }
 
 async function runValidation(
@@ -95,6 +97,8 @@ async function runValidation(
   requireGameProject(cwd);
   const config: ProjectConfig = await readProjectConfig(cwd, { command, purpose: 'validate the game' });
   const worldMode = resolveWorldMode(config);
+  const realtime = resolveRealtimeMode(config);
+  const backend = worldMode ? 'world' : realtime ? 'realtime' : 'table';
 
   results.push(validateMetadata(config));
 
@@ -103,15 +107,20 @@ async function runValidation(
 
   results.push(await validateTestTypeCoverage(cwd, typeCheck.programFiles));
 
-  results.push(await validateSecurity(cwd, resolveRealtimeMode(config)));
+  results.push(await validateSecurity(cwd, realtime));
 
   results.push(await validateAssetPaths(cwd, config));
 
   results.push(await validateCoverArt(cwd, config));
 
-  results.push(await validateBundleSize(cwd, worldMode));
+  results.push(await validateBundleSize(cwd, backend));
 
-  results.push(await validateRequiredFiles(cwd, worldMode, config));
+  results.push(await validateRequiredFiles(cwd, backend, config));
+
+  if (realtime) {
+    results.push(...await validateRealtimeRules(cwd, config));
+    return { results, backend };
+  }
 
   const rules = projectRules(cwd, config);
 
@@ -125,18 +134,50 @@ async function runValidation(
 
   if (worldMode) results.push(await validateWorldFixtures(rules));
 
-  return { results, worldMode };
+  return { results, backend };
+}
+
+// Choice cardinality, sprites, bots and world fixtures check a table or world's rules; a real-time game has none of them.
+async function validateRealtimeRules(cwd: string, config: ProjectConfig): Promise<ValidationResult[]> {
+  const spinner = ora('Loading the real-time game...').start();
+  let game: RealtimeGame<unknown, InputValue>;
+  try {
+    const { loadRealtimeGame } = await import('./game-runtime.js');
+    game = await loadRealtimeGame(cwd, config, 'validate');
+  } catch (error) {
+    spinner.fail('Real-time game could not be loaded');
+    return [{
+      name: RULES_AGREEMENT,
+      passed: false,
+      message: `Your real-time game could not be loaded, so it could not be checked: ${(error as Error).message}. Fix that error and run boardsmith validate again.`,
+    }];
+  }
+  const agreement = agreementResult(capabilityContradictions({ backend: 'realtime', definition: game, declared: config }));
+  if (!agreement.passed) {
+    spinner.fail('Rules and boardsmith.json disagree');
+    return [agreement];
+  }
+  spinner.text = `Playing ${SMOKE_STEPS} steps twice from one seed...`;
+  const problems = realtimeSmokeProblems(game);
+  if (problems.length === 0) spinner.succeed('Real-time game plays the same states twice');
+  else spinner.fail('Real-time game played different states from the same seed');
+  return [agreement, {
+    name: 'Real-time smoke check',
+    passed: problems.length === 0,
+    message: problems.length === 0 ? '' : 'Playing the same seed and steps twice did not give the same states',
+    details: problems,
+  }];
 }
 
 export async function validateProject(cwd: string, command: string, options: { typeCheck?: TypeCheckRun } = {}): Promise<void> {
   console.log(styleText('cyan', '\nValidating game...\n'));
-  const { results, worldMode } = await runValidation(cwd, command, options);
+  const { results, backend } = await runValidation(cwd, command, options);
   printResults(results);
   if (hasBlockingFailure(results)) {
     throw new Error('Validation failed. Please fix the issues above.');
   }
   const warnings = results.filter((r) => !r.passed && r.severity === 'warning').length;
-  for (const line of successGuidance(worldMode, warnings)) console.log(line);
+  for (const line of successGuidance(backend, warnings)) console.log(line);
 }
 
 export async function validateCommand(): Promise<void> {
@@ -168,7 +209,7 @@ function printResults(results: ValidationResult[]): void {
   console.log('');
 }
 
-export function successGuidance(isWorld: boolean, warnings: number): string[] {
+export function successGuidance(backend: ValidationRun['backend'], warnings: number): string[] {
   const lines = [
     warnings === 0
       ? styleText('green', 'All validation checks passed!\n')
@@ -178,7 +219,17 @@ export function successGuidance(isWorld: boolean, warnings: number): string[] {
         ),
     styleText('cyan', 'Next steps:'),
   ];
-  if (isWorld) {
+  if (backend === 'realtime') {
+    lines.push(
+      styleText('dim', '  boardsmith dev      - Play it in two browsers on a local relay'),
+      styleText('dim', '  boardsmith build    - Build for production'),
+      styleText('dim', '  boardsmith publish  - Publish to boardsmith.io\n'),
+      styleText('yellow', 'Tip:') + styleText('dim', ' Run `boardsmith dev` and open the game in two browsers.'),
+      styleText('dim', '     The host says where two pages first disagree and saves the steps to replay it.\n'),
+    );
+    return lines;
+  }
+  if (backend === 'world') {
     lines.push(
       styleText('dim', '  boardsmith dev      - Run this world: genesis, its durable store, and its seats'),
       styleText('dim', '  boardsmith build    - Build for production'),
@@ -303,9 +354,10 @@ function checkPlatformBlockShapes(config: Record<string, unknown>): string[] {
 
   if (config.backend !== undefined && !isGameBackend(config.backend)) {
     issues.push(
-      `"backend" must be ${GAME_BACKENDS.map((b) => `"${b}"`).join(' or ')} — "table" holds the `
+      `"backend" must be ${GAME_BACKENDS.map((b) => `"${b}"`).join(', ')} — "table" holds the `
       + 'whole element tree resident, snapshots per action, and keeps history, undo, bots and '
-      + 'spectators; "world" keeps only named partitions resident and runs continuously. '
+      + 'spectators; "world" keeps only named partitions resident and runs continuously; "realtime" runs '
+      + 'in every player\'s browser in step with a relay, with no server rules. '
       + `Got ${JSON.stringify(config.backend)}.`,
     );
   }
@@ -614,12 +666,12 @@ async function validateSecurity(cwd: string, realtime: boolean): Promise<Validat
 
 const NOT_MEASURED = 'Bundle size not measured; publish builds and checks it before upload';
 
-export async function validateBundleSize(cwd: string, worldMode: boolean): Promise<ValidationResult> {
+export async function validateBundleSize(cwd: string, backend: ValidationRun['backend']): Promise<ValidationResult> {
   const distDir = join(cwd, 'dist');
   const rulesJsPath = join(distDir, 'rules', 'rules.js');
 
   // Unmeasured is a warning, not a pass: publish builds and measures again (#845).
-  if (!existsSync(distDir) || !existsSync(rulesJsPath)) {
+  if (!existsSync(distDir) || !existsSync(backend === 'realtime' ? join(distDir, 'ui', TABLE_UI_ENTRY) : rulesJsPath)) {
     return {
       name: 'Bundle Size',
       passed: false,
@@ -640,26 +692,10 @@ export async function validateBundleSize(cwd: string, worldMode: boolean): Promi
   const notes: string[] = [];
   let measured = true;
 
-  const rulesSource = readFileSync(rulesJsPath, 'utf-8');
-  const rulesRawBytes = Buffer.byteLength(rulesSource, 'utf-8');
-  if (worldMode) {
-    // A world's rules are read from the bundle store, never sent in a request, so the executor's request cap does not apply (#220).
-    notes.push(
-      `rules.js: ${formatBytes(rulesRawBytes)} (a world loads rules from the bundle store, so the table executor's request limit does not apply)`,
-    );
+  if (backend === 'realtime') {
+    notes.push('A real-time game has no server rules: its simulation is in its page, measured with the rest of the bundle below.');
   } else {
-    const encoded = encodedRulesBytes(rulesSource);
-    const violation = describeTableRulesViolation(rulesRawBytes, encoded);
-    if (violation) {
-      issues.push(violation);
-    } else {
-      const warning = describeTableRulesWarning(rulesRawBytes, encoded);
-      if (warning) notes.push(`Warning: ${warning}`);
-      notes.push(
-        `rules.js: ${formatBytes(encoded)} encoded / ${formatBytes(MAX_TABLE_RULES_ENCODED_BYTES)} executor limit `
-        + `(${formatBytes(rulesRawBytes)} on disk)`,
-      );
-    }
+    notes.push(...rulesSizeNotes(readFileSync(rulesJsPath, 'utf-8'), backend, issues));
   }
 
   // The server limits the uploaded zip, so measure the zip publish would upload; the zip-bomb ceilings apply to the inflated files.
@@ -683,6 +719,26 @@ export async function validateBundleSize(cwd: string, worldMode: boolean): Promi
     return { name: 'Bundle Size', passed: false, severity: 'warning', message: NOT_MEASURED, details: notes };
   }
   return { name: 'Bundle Size', passed: true, message: '', details: notes };
+}
+
+// Pushes a table's over-limit rules.js onto `issues` and returns the notes on its size.
+function rulesSizeNotes(rulesSource: string, backend: 'table' | 'world', issues: string[]): string[] {
+  const rulesRawBytes = Buffer.byteLength(rulesSource, 'utf-8');
+  if (backend === 'world') {
+    // A world's rules are read from the bundle store, never sent in a request, so the executor's request cap does not apply (#220).
+    return [`rules.js: ${formatBytes(rulesRawBytes)} (a world loads rules from the bundle store, so the table executor's request limit does not apply)`];
+  }
+  const encoded = encodedRulesBytes(rulesSource);
+  const violation = describeTableRulesViolation(rulesRawBytes, encoded);
+  if (violation) {
+    issues.push(violation);
+    return [];
+  }
+  const warning = describeTableRulesWarning(rulesRawBytes, encoded);
+  return [
+    ...(warning ? [`Warning: ${warning}`] : []),
+    `rules.js: ${formatBytes(encoded)} encoded / ${formatBytes(MAX_TABLE_RULES_ENCODED_BYTES)} executor limit (${formatBytes(rulesRawBytes)} on disk)`,
+  ];
 }
 
 function findAbsolutePathIssues(cwd: string, files: string[], publicDirs: string[]): string[] {
@@ -837,23 +893,29 @@ function assetPathMessage(
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
-function uiFilesRequired(cwd: string, isWorld: boolean): string[] {
-  if (isWorld) return ['src/ui/uis.ts', 'world.html', 'src/world-main.ts'];
+function uiFilesRequired(cwd: string, backend: ValidationRun['backend'], config: { paths?: { ui?: string } }): string[] {
+  if (backend === 'realtime') return [relative(cwd, realtimePagePath(cwd, config))];
+  if (backend === 'world') return ['src/ui/uis.ts', 'world.html', 'src/world-main.ts'];
   return tableUiState(cwd).state === 'none' ? [] : [TABLE_UI_ENTRY, 'src/ui/uis.ts', 'src/ui/App.vue'];
 }
 
+const RULES_FILES: Readonly<Record<ValidationRun['backend'], readonly string[]>> = {
+  table: ['index.ts', 'game.ts'],
+  world: ['index.ts', 'game.ts', 'world.ts'],
+  realtime: ['index.ts'],
+};
+
 export async function validateRequiredFiles(
   cwd: string,
-  isWorld: boolean,
-  config: { paths?: { rules?: string } },
+  backend: ValidationRun['backend'],
+  config: { paths?: { rules?: string; ui?: string } },
 ): Promise<ValidationResult> {
   const rulesDir = resolveRulesDir(cwd, config);
-  const rulesFiles = ['index.ts', 'game.ts', ...(isWorld ? ['world.ts'] : [])];
   const required = [
     'boardsmith.json',
     'package.json',
-    ...rulesFiles.map((file) => relative(cwd, join(rulesDir, file))),
-    ...uiFilesRequired(cwd, isWorld),
+    ...RULES_FILES[backend].map((file) => relative(cwd, join(rulesDir, file))),
+    ...uiFilesRequired(cwd, backend, config),
   ];
 
   const missing: string[] = [];
@@ -1005,25 +1067,25 @@ export function checkRulesAgreement(
   config: Record<string, unknown>,
   gameDefinition: GameDefinition,
 ): ValidationResult {
-  const name = 'Rules agree with boardsmith.json';
   const backend = config.backend;
-  if (!isGameBackend(backend)) {
+  if (backend !== 'table' && backend !== 'world') {
     return {
-      name,
+      name: RULES_AGREEMENT,
       passed: true,
       message: 'Skipped until "backend" is fixed (see Metadata): the agreement depends on which backend the game runs.',
     };
   }
-  const contradictions = capabilityContradictions({
-    backend,
-    definition: gameDefinition,
-    declared: config,
-  });
+  return agreementResult(capabilityContradictions({ backend, definition: gameDefinition, declared: config }));
+}
+
+const RULES_AGREEMENT = 'Rules agree with boardsmith.json';
+
+function agreementResult(contradictions: string[]): ValidationResult {
   if (contradictions.length === 0) {
-    return { name, passed: true, message: 'Your rules and boardsmith.json agree.' };
+    return { name: RULES_AGREEMENT, passed: true, message: 'Your rules and boardsmith.json agree.' };
   }
   return {
-    name,
+    name: RULES_AGREEMENT,
     passed: false,
     message: `${contradictions.length} disagreement(s) between your compiled rules and boardsmith.json. boardsmith build refuses these too.`,
     details: contradictions,
