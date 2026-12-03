@@ -59,7 +59,7 @@ function actingTokens(players: PersistPlayer[]): Set<string> {
  * `''` when it starts with `player:` but names no token before a `/`, which
  * a commit refuses as malformed rather than treating as public.
  */
-export function sealedKeyOwner(key: string): string | null {
+function sealedKeyOwner(key: string): string | null {
   if (!key.startsWith(PLAYER_KEY_PREFIX)) return null;
   const rest = key.slice(PLAYER_KEY_PREFIX.length);
   const slash = rest.indexOf('/');

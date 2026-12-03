@@ -1,5 +1,9 @@
 # Migration Guide
 
+## `sealedKeyOwner` is no longer exported from `boardsmith/persistence` (#1920)
+
+- It was internal to the persistence store and has no replacement. Nothing outside BoardSmith imported it.
+
 ## Public names no game used are removed (#1908)
 
 - `serializeAction`, `deserializeAction`, `isSerializedReference`, `SerializedReference` and `createAllPlayerViews` are no longer exported from `boardsmith/runtime`. Read every seat's view with `runner.getAllPlayerViews()`, or call `createPlayerView(game, seat)` per seat on a bare `Game`.
