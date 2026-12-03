@@ -3,7 +3,10 @@ import { runStep, startState, type InputValue, type RealtimeGame, type StepRecor
 import {
   baseStep,
   INPUT_DELAY_STEPS,
+  parseRelayAddressAnswer,
   parseRelayMessage,
+  REALTIME_BRIDGE_SOURCE,
+  REALTIME_HOST_PARAM,
   REALTIME_PROTOCOL_VERSION,
   REALTIME_RELAY_PATH,
   snapshotStateProblem,
@@ -11,6 +14,7 @@ import {
   type HeldState,
   type MatchIdentity,
   type PageMessage,
+  type RelayAddressRequest,
   type RelayMessage,
   type RelayStatus,
   type SnapshotBase,
@@ -18,6 +22,8 @@ import {
 
 /** How long the page waits before each try to reach the relay again after losing it; after the last it stops. */
 export const RECONNECT_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000] as const;
+/** How long a page under a host waits for the host to answer a request for the relay's address; a request left unanswered counts as a failed try. */
+export const RELAY_ADDRESS_TIMEOUT_MS = 10_000;
 /** How many steps of a capture the page plays before letting the browser draw and handle input again. */
 export const CAPTURE_BATCH_STEPS = 500;
 
@@ -44,7 +50,8 @@ export interface RealtimeClientOptions<State, Input extends InputValue> {
   stopped(error: Error): void;
   /**
    * Opens a socket to the relay, called again for every try to reconnect so each can be authorised afresh. Throw to
-   * stop the game with that error. Without it, the page opens the relay at `REALTIME_RELAY_PATH` on its own host.
+   * stop the game with that error. Without it, a page whose address has `REALTIME_HOST_PARAM` asks the window that
+   * frames it for the relay's address, and any other page opens the relay at `REALTIME_RELAY_PATH` on its own host.
    */
   connect?(): WebSocket | Promise<WebSocket>;
 }
@@ -73,6 +80,42 @@ function sameOriginRelay(): WebSocket {
   return new WebSocket(url);
 }
 
+let relayRequests = 0;
+
+// Resolves null when the host does not answer in time, which counts as a failed try, or answers once the page has stopped.
+function hostRelay(running: () => boolean): Promise<WebSocket | null> {
+  const host = window.parent;
+  if (host === window) {
+    throw new Error(
+      `This page's address has ${REALTIME_HOST_PARAM}, so it asks the page that frames it for the relay's address, but no page frames it. ` +
+        `Open the game from its host, or without ${REALTIME_HOST_PARAM}.`,
+    );
+  }
+  const requestId = `relay-${relayRequests++}`;
+  return new Promise((resolve, reject) => {
+    const settle = (settled: () => void) => {
+      clearTimeout(timer);
+      window.removeEventListener('message', heard);
+      settled();
+    };
+    const timer = setTimeout(() => settle(() => resolve(null)), RELAY_ADDRESS_TIMEOUT_MS);
+    const heard = (event: MessageEvent) => {
+      if (event.source !== host) return;
+      try {
+        const answer = parseRelayAddressAnswer(event.data);
+        if (answer?.requestId !== requestId) return;
+        if (!running()) settle(() => resolve(null));
+        else settle(() => (answer.type === 'relay-address' ? resolve(new WebSocket(answer.url)) : reject(new Error(answer.reason))));
+      } catch (error) {
+        settle(() => reject(error));
+      }
+    };
+    window.addEventListener('message', heard);
+    const request: RelayAddressRequest = { source: REALTIME_BRIDGE_SOURCE, type: 'relay-request', version: REALTIME_PROTOCOL_VERSION, requestId };
+    host.postMessage(request, '*');
+  });
+}
+
 const heldOf = (match: Match<unknown, InputValue>): HeldState | null =>
   match.checksum === null ? null : { step: match.played - 1, checksum: match.checksum };
 
@@ -82,7 +125,8 @@ const heldOf = (match: Match<unknown, InputValue>): HeldState | null =>
  * page keeps its state and reconnects, telling the relay which state it holds.
  */
 export function startRealtime<State, Input extends InputValue>(options: RealtimeClientOptions<State, Input>): RealtimeClient {
-  const connect = options.connect ?? sameOriginRelay;
+  const hosted = new URL(location.href).searchParams.has(REALTIME_HOST_PARAM);
+  const connect: () => WebSocket | Promise<WebSocket | null> = options.connect ?? (hosted ? () => hostRelay(() => running) : sameOriginRelay);
   let socket: WebSocket | null = null;
   // Snapshots installed on this connection: none until the first, and 0 again once it closes.
   let snapshots = 0;
@@ -196,7 +240,7 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     try {
       const opened = connect();
       if (opened instanceof WebSocket) adopt(opened);
-      else opened.then(adopt, fail);
+      else opened.then((answered) => (answered !== null ? adopt(answered) : running && lost()), fail);
     } catch (error) {
       fail(error);
     }

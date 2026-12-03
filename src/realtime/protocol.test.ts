@@ -1,14 +1,46 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { stateChecksum, type InputValue } from './index.js';
 import {
   parsePageMessage,
+  parseRelayAddressAnswer,
+  parseRelayAddressRequest,
   parseRelayMessage,
+  REALTIME_BRIDGE_SOURCE,
   REALTIME_PROTOCOL_VERSION,
   snapshotStateProblem,
+  stateChecksum,
+  type InputValue,
   type PageMessage,
+  type RelayAddressAnswer,
+  type RelayAddressRequest,
   type RelayMessage,
+  type StepRecord,
 } from './protocol.js';
 import guide from '../../docs/realtime-games.md';
+
+// Built once, at the top of the file, where no test timeout applies: a Workers runtime has crypto but no DOM and no Node.
+const PROTOCOL = join(dirname(fileURLToPath(import.meta.url)), 'protocol.ts');
+const WORKER_GLOBALS = join(dirname(PROTOCOL), 'worker-globals.d.ts');
+const workerOptions: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ES2022,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  lib: ['lib.es2022.d.ts'],
+  types: [],
+  strict: true,
+  skipLibCheck: true,
+  noEmit: true,
+};
+const workerHost = ts.createCompilerHost(workerOptions);
+const readFile = workerHost.readFile;
+workerHost.readFile = (file) => (file === WORKER_GLOBALS ? 'declare const crypto: { getRandomValues<T extends Uint8Array>(array: T): T };' : readFile(file));
+const fileExists = workerHost.fileExists;
+workerHost.fileExists = (file) => file === WORKER_GLOBALS || fileExists(file);
+const workerProblems = ts
+  .getPreEmitDiagnostics(ts.createProgram([PROTOCOL, WORKER_GLOBALS], workerOptions, workerHost))
+  .map((problem) => `${problem.file?.fileName ?? ''}: ${ts.flattenDiagnosticMessageText(problem.messageText, ' ')}`);
 
 const match = { id: 'm-1', seed: 's', seats: 2 };
 const status = { paused: false, stepsPerSecond: 20 };
@@ -38,6 +70,14 @@ const relayMessages: RelayMessage<InputValue>[] = [
 ];
 
 const json = (value: unknown) => JSON.stringify(value);
+
+const source = REALTIME_BRIDGE_SOURCE;
+const addressRequest: RelayAddressRequest = { source, type: 'relay-request', version: REALTIME_PROTOCOL_VERSION, requestId: 'relay-0' };
+const addressAnswers: RelayAddressAnswer[] = [
+  { source, type: 'relay-address', requestId: 'relay-0', url: 'wss://relay.example/t-1?code=abc' },
+  { source, type: 'relay-address', requestId: 'relay-1', url: 'ws://localhost:8787/relay' },
+  { source, type: 'relay-refused', requestId: 'relay-2', reason: 'You are no longer seated at this table.' },
+];
 
 describe('the real-time message format', () => {
   it('reads back every message a page sends, as a relay receives it', () => {
@@ -99,6 +139,63 @@ describe('the real-time message format', () => {
   });
 });
 
+describe('the host bridge messages', () => {
+  it('reads back a page\'s request for the relay address, as its host receives it, and every answer, as the page receives it', () => {
+    expect(parseRelayAddressRequest(addressRequest)).toEqual(addressRequest);
+    expect(addressAnswers.map(parseRelayAddressAnswer)).toEqual(addressAnswers);
+  });
+
+  it('passes over a message that is not part of the bridge, since a window hears messages from many senders', () => {
+    for (const other of [null, 'relay-request', [source], { source: 'shufflewick-game', type: 'server_request' }, { type: 'relay-address' }]) {
+      expect(parseRelayAddressRequest(other), json(other)).toBeNull();
+      expect(parseRelayAddressAnswer(other), json(other)).toBeNull();
+    }
+  });
+
+  it('refuses a bridge message of the wrong kind or shape, naming what it takes', () => {
+    expect(() => parseRelayAddressRequest(addressAnswers[0])).toThrow(
+      `A real-time page's host takes "relay-request" messages, got ${json(addressAnswers[0])}.`,
+    );
+    expect(() => parseRelayAddressAnswer(addressRequest)).toThrow(
+      `A real-time page takes "relay-address" and "relay-refused" messages, got ${json(addressRequest)}.`,
+    );
+    const refusedByPage = [
+      { ...addressAnswers[0], url: 'https://relay.example/t-1' },
+      { ...addressAnswers[0], url: 'wss://relay.example/t-1#seat' },
+      { ...addressAnswers[0], url: '/relay' },
+      { ...addressAnswers[0], requestId: '' },
+      { source, type: 'relay-refused', requestId: 'relay-2' },
+    ];
+    for (const message of refusedByPage) expect(() => parseRelayAddressAnswer(message), json(message)).toThrow(/^A real-time page takes \{ "source"/);
+    expect(() => parseRelayAddressRequest({ ...addressRequest, requestId: 7 })).toThrow(
+      `A real-time page's host takes { "source": "${source}", "type": "relay-request", "version": ${REALTIME_PROTOCOL_VERSION}, "requestId": <text> }, got `,
+    );
+  });
+
+  it('reads a message that cannot be written as JSON, since postMessage carries any value a structured clone can', () => {
+    const extra = { ...addressAnswers[0], sentAt: 1n };
+    expect(parseRelayAddressAnswer(extra)).toEqual(extra);
+    const looped: Record<string, unknown> = { source, type: 'relay-address', requestId: 'relay-0' };
+    looped.self = looped;
+    expect(() => parseRelayAddressAnswer(looped)).toThrow(/^A real-time page takes \{ "source".*, got a message that cannot be shown as JSON\.$/);
+  });
+
+  it('refuses a request from a page of another protocol version, saying what to do', () => {
+    expect(() => parseRelayAddressRequest({ ...addressRequest, version: REALTIME_PROTOCOL_VERSION - 1 })).toThrow(
+      `A real-time page's host takes real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "relay-request" message for version ${REALTIME_PROTOCOL_VERSION - 1}. ` +
+        'The game page and its host come from different BoardSmith versions: reload the page, and if this stays, publish the game again.',
+    );
+  });
+});
+
+describe('boardsmith/realtime/protocol', () => {
+  it('compiles for a platform relay on a runtime with no DOM, with the checksum and step types it needs', () => {
+    const step: StepRecord<InputValue> = { inputs: { 1: 'left' }, reveal: 3 };
+    expect(Number.isInteger(stateChecksum(step))).toBe(true);
+    expect(workerProblems).toEqual([]);
+  });
+});
+
 describe('snapshotStateProblem', () => {
   it('adopts a state only when its own checksum is the one claimed for it', () => {
     const state = { pawns: [{ x: 1 }] };
@@ -110,6 +207,6 @@ describe('snapshotStateProblem', () => {
 
 describe('docs/realtime-games.md', () => {
   it('describes every message kind of the format, for a platform relay to follow', () => {
-    for (const { type } of [...pageMessages, ...relayMessages]) expect(guide).toContain(`- \`${type}\`:`);
+    for (const { type } of [...pageMessages, ...relayMessages, addressRequest, ...addressAnswers]) expect(guide).toContain(`- \`${type}\`:`);
   });
 });

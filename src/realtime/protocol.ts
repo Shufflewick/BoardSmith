@@ -1,11 +1,14 @@
 import { stateChecksum } from './checksum.js';
 import { REVEAL_LIMIT, type InputValue, type StepRecord } from './game.js';
 
+export { stateChecksum };
+export type { InputValue, StepRecord };
+
 /**
  * The version of the messages below. A page sends it in its `hello` and a relay in its `snapshot`; a side that
  * reads a version it does not speak refuses the other rather than misread it, so a published bundle and a newer relay can tell.
  */
-export const REALTIME_PROTOCOL_VERSION = 2;
+export const REALTIME_PROTOCOL_VERSION = 3;
 /** How fast a relay plays steps until a player changes the speed. */
 export const STEPS_PER_SECOND = 20;
 /** The fastest speed a page may ask a relay for. */
@@ -14,6 +17,10 @@ export const MAX_STEPS_PER_SECOND = 60;
 export const INPUT_DELAY_STEPS = 2;
 /** The path on the game page's own host where the client runtime finds its relay unless the platform opens the socket itself. */
 export const REALTIME_RELAY_PATH = '/__boardsmith/realtime';
+/** The query parameter a host adds to a real-time page's address, so the page asks the window that frames it for its relay's address. */
+export const REALTIME_HOST_PARAM = 'boardsmith-host';
+/** The `source` of every message between a real-time page and the window that frames it. */
+export const REALTIME_BRIDGE_SOURCE = 'boardsmith-realtime';
 /** One past the largest checksum `stateChecksum` gives. */
 export const CHECKSUM_LIMIT = 2 ** 32;
 
@@ -94,6 +101,19 @@ export type PageMessage<Input extends InputValue> =
   | { readonly type: 'state'; readonly step: number; readonly state: unknown }
   | ({ readonly type: 'control' } & ControlCommand);
 
+/** What a page under a host posts the window that frames it, once for each try to reach the relay. */
+export interface RelayAddressRequest {
+  readonly source: typeof REALTIME_BRIDGE_SOURCE;
+  readonly type: 'relay-request';
+  readonly version: typeof REALTIME_PROTOCOL_VERSION;
+  readonly requestId: string;
+}
+
+/** The host's answer to one request: a freshly authorised relay address, or why the page may not play. */
+export type RelayAddressAnswer =
+  | { readonly source: typeof REALTIME_BRIDGE_SOURCE; readonly type: 'relay-address'; readonly requestId: string; readonly url: string }
+  | { readonly source: typeof REALTIME_BRIDGE_SOURCE; readonly type: 'relay-refused'; readonly requestId: string; readonly reason: string };
+
 type Fields = Record<string, unknown>;
 type Check = (value: unknown) => boolean;
 
@@ -107,6 +127,9 @@ const isSpeed = whole(1, MAX_STEPS_PER_SECOND + 1);
 const orNull = (check: Check): Check => (value) => value === null || check(value);
 const isText = (value: unknown) => typeof value === 'string';
 const isPresent = (value: unknown) => value !== undefined;
+const isId = (value: unknown) => isText(value) && value !== '';
+// A browser refuses a WebSocket address with a fragment.
+const isRelayUrl = (value: unknown) => isText(value) && /^wss?:\/\/[^\s/?#]+[^\s#]*$/.test(value);
 const shaped = (checks: Record<string, Check>): Check => (value) => isFields(value) && Object.entries(checks).every(([key, check]) => check(value[key]));
 
 const isMatch = (value: unknown) => shaped({ id: isText, seed: isText, seats: isSeat })(value);
@@ -185,26 +208,72 @@ const PAGE_KINDS: Readonly<Record<PageMessage<InputValue>['type'], Kind>> = {
   },
 };
 
-const listed = (names: readonly string[]) => `${names.slice(0, -1).map((name) => `"${name}"`).join(', ')} and "${names.at(-1)}"`;
+const BRIDGE = `"source": "${REALTIME_BRIDGE_SOURCE}"`;
 
-function parsed(data: string, kinds: Readonly<Record<string, Kind>>, takes: string): Fields {
+const REQUEST_KINDS: Readonly<Record<RelayAddressRequest['type'], Kind>> = {
+  'relay-request': {
+    versioned: true,
+    shape: `{ ${BRIDGE}, "type": "relay-request", "version": ${REALTIME_PROTOCOL_VERSION}, "requestId": <text> }`,
+    valid: ({ requestId }) => isId(requestId),
+  },
+};
+
+const ANSWER_KINDS: Readonly<Record<RelayAddressAnswer['type'], Kind>> = {
+  'relay-address': {
+    shape: `{ ${BRIDGE}, "type": "relay-address", "requestId": <text>, "url": <ws:// or wss:// address with no #fragment> }`,
+    valid: ({ requestId, url }) => isId(requestId) && isRelayUrl(url),
+  },
+  'relay-refused': {
+    shape: `{ ${BRIDGE}, "type": "relay-refused", "requestId": <text>, "reason": <text> }`,
+    valid: ({ requestId, reason }) => isId(requestId) && isText(reason),
+  },
+};
+
+const listed = (names: readonly string[]) =>
+  names.length === 1 ? `"${names[0]}"` : `${names.slice(0, -1).map((name) => `"${name}"`).join(', ')} and "${names.at(-1)}"`;
+
+interface Reader {
+  readonly kinds: Readonly<Record<string, Kind>>;
+  readonly takes: string;
+  readonly peer: string;
+}
+
+// `shown` gives the message as an error quotes it, built only for an error.
+function read(message: unknown, shown: () => string, { kinds, takes, peer }: Reader): Fields {
+  const fields = isFields(message) ? message : {};
+  const kind = typeof fields.type === 'string' && Object.hasOwn(kinds, fields.type) ? kinds[fields.type] : null;
+  if (kind === null) throw new Error(`${takes} ${listed(Object.keys(kinds))} messages, got ${shown()}.`);
+  if (kind.versioned && fields.version !== REALTIME_PROTOCOL_VERSION) {
+    throw new Error(
+      `${takes} real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "${fields.type}" message for version ${JSON.stringify(fields.version)}. ` +
+        `The game page and ${peer} come from different BoardSmith versions: reload the page, and if this stays, publish the game again.`,
+    );
+  }
+  if (!kind.valid(fields)) throw new Error(`${takes} ${kind.shape}, got ${shown()}.`);
+  return fields;
+}
+
+function parsed(data: string, reader: Reader): Fields {
   let message: unknown;
   try {
     message = JSON.parse(data);
   } catch {
-    throw new Error(`${takes} JSON messages, got ${JSON.stringify(data)}.`);
+    throw new Error(`${reader.takes} JSON messages, got ${JSON.stringify(data)}.`);
   }
-  const fields = isFields(message) ? message : {};
-  const kind = typeof fields.type === 'string' && Object.hasOwn(kinds, fields.type) ? kinds[fields.type] : null;
-  if (kind === null) throw new Error(`${takes} ${listed(Object.keys(kinds))} messages, got ${data}.`);
-  if (kind.versioned && fields.version !== REALTIME_PROTOCOL_VERSION) {
-    throw new Error(
-      `${takes} real-time protocol version ${REALTIME_PROTOCOL_VERSION}, got a "${fields.type}" message for version ${JSON.stringify(fields.version)}. ` +
-        'The game page and its relay come from different BoardSmith versions: reload the page, and if this stays, publish the game again.',
-    );
+  return read(message, () => data, reader);
+}
+
+// A window hears messages from every sender, so one that is not part of the bridge is passed over, not refused.
+const bridged = (message: unknown, reader: Reader): Fields | null =>
+  isFields(message) && message.source === REALTIME_BRIDGE_SOURCE ? read(message, () => asJson(message), reader) : null;
+
+// A structured clone may hold a cycle or a BigInt, which JSON cannot write.
+function asJson(message: unknown): string {
+  try {
+    return JSON.stringify(message);
+  } catch {
+    return 'a message that cannot be shown as JSON';
   }
-  if (!kind.valid(fields)) throw new Error(`${takes} ${kind.shape}, got ${data}.`);
-  return fields;
 }
 
 /**
@@ -212,12 +281,26 @@ function parsed(data: string, kinds: Readonly<Record<string, Kind>>, takes: stri
  * input, and the relay checks what this page may do (its seat, its rate) and whether the step and state fit the match.
  */
 export function parsePageMessage(data: string): PageMessage<InputValue> {
-  return parsed(data, PAGE_KINDS, 'The relay takes') as unknown as PageMessage<InputValue>;
+  return parsed(data, { kinds: PAGE_KINDS, takes: 'The relay takes', peer: 'its relay' }) as unknown as PageMessage<InputValue>;
 }
 
 /** Read the relay's message, as a page receives it. Checks the envelope and its counters only, as `parsePageMessage` does. */
 export function parseRelayMessage(data: string): RelayMessage<InputValue> {
-  return parsed(data, RELAY_KINDS, 'A real-time page takes') as unknown as RelayMessage<InputValue>;
+  return parsed(data, { kinds: RELAY_KINDS, takes: 'A real-time page takes', peer: 'its relay' }) as unknown as RelayMessage<InputValue>;
+}
+
+/**
+ * Read a message a host's window receives, as the host of a real-time page does: a page's request for its relay's
+ * address, or null for a message that is not part of the bridge. The host answers each request from the page's frame
+ * with a freshly authorised address or a refusal, posted to that frame with the same `requestId`.
+ */
+export function parseRelayAddressRequest(message: unknown): RelayAddressRequest | null {
+  return bridged(message, { kinds: REQUEST_KINDS, takes: "A real-time page's host takes", peer: 'its host' }) as RelayAddressRequest | null;
+}
+
+/** Read a message a real-time page's window receives from its host: an answer to its request, or null for a message that is not part of the bridge. */
+export function parseRelayAddressAnswer(message: unknown): RelayAddressAnswer | null {
+  return bridged(message, { kinds: ANSWER_KINDS, takes: 'A real-time page takes', peer: 'its host' }) as RelayAddressAnswer | null;
 }
 
 /**

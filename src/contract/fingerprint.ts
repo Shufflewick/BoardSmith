@@ -12,11 +12,17 @@ import {
   INPUT_DELAY_STEPS,
   MAX_STEPS_PER_SECOND,
   parsePageMessage,
+  parseRelayAddressAnswer,
+  parseRelayAddressRequest,
   parseRelayMessage,
+  REALTIME_BRIDGE_SOURCE,
+  REALTIME_HOST_PARAM,
   REALTIME_PROTOCOL_VERSION,
   REALTIME_RELAY_PATH,
   STEPS_PER_SECOND,
   type PageMessage,
+  type RelayAddressAnswer,
+  type RelayAddressRequest,
   type RelayMessage,
 } from '../realtime/protocol.js';
 import type { InputValue } from '../realtime/game.js';
@@ -151,7 +157,7 @@ const SURFACE_ENTRYPOINTS = [
   },
 ] as const satisfies readonly SurfaceEntrypoint[];
 
-// The platform's real-time relay imports these; they are hashed into payloadHash, since a world runner never loads them and surfaceHash routes worlds (#1914).
+// The platform's real-time relay and the host of a real-time page import these; they are hashed into payloadHash, since a world runner never loads them and surfaceHash routes worlds (#1914).
 const PROTOCOL_ENTRYPOINTS = [
   {
     specifier: 'boardsmith/realtime/protocol',
@@ -186,6 +192,13 @@ const REALTIME_WIRE_FIXTURE = {
     { type: 'state', step: 10, state: { pawns: [] } },
     { type: 'control', command: 'speed', stepsPerSecond: 40 },
   ] satisfies PageMessage<InputValue>[],
+  hostRequest: [
+    { source: REALTIME_BRIDGE_SOURCE, type: 'relay-request', version: REALTIME_PROTOCOL_VERSION, requestId: 'relay-0' },
+  ] satisfies RelayAddressRequest[],
+  hostAnswer: [
+    { source: REALTIME_BRIDGE_SOURCE, type: 'relay-address', requestId: 'relay-0', url: 'wss://relay.example/table-1?code=one-time' },
+    { source: REALTIME_BRIDGE_SOURCE, type: 'relay-refused', requestId: 'relay-1', reason: 'You are no longer seated at this table.' },
+  ] satisfies RelayAddressAnswer[],
 };
 
 // The format, its limits and what each parser reads back, so a relay and a bundle built on different revisions can tell they differ.
@@ -193,8 +206,11 @@ async function computeRealtimeProtocol(): Promise<unknown> {
   return {
     version: REALTIME_PROTOCOL_VERSION,
     limits: { stepsPerSecond: STEPS_PER_SECOND, maxStepsPerSecond: MAX_STEPS_PER_SECOND, inputDelaySteps: INPUT_DELAY_STEPS, relayPath: REALTIME_RELAY_PATH },
+    bridge: { hostParam: REALTIME_HOST_PARAM, source: REALTIME_BRIDGE_SOURCE },
     relay: REALTIME_WIRE_FIXTURE.relay.map((message) => parseRelayMessage(JSON.stringify(message))),
     page: REALTIME_WIRE_FIXTURE.page.map((message) => parsePageMessage(JSON.stringify(message))),
+    hostRequest: REALTIME_WIRE_FIXTURE.hostRequest.map(parseRelayAddressRequest),
+    hostAnswer: REALTIME_WIRE_FIXTURE.hostAnswer.map(parseRelayAddressAnswer),
     surface: await describeSurface(PROTOCOL_ENTRYPOINTS),
   };
 }

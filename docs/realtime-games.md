@@ -123,8 +123,10 @@ format, and a platform relay must too:
   paused are compared once play resumes. When no page's state checks out, the
   relay resumes, stops comparing and keeps no more checksums.
 - **Reconnect.** `startRealtime` takes `connect`, a function that opens a
-  freshly authorised socket for each try. Without it, the page opens
-  `REALTIME_RELAY_PATH` on its own host. After losing the relay, the page keeps
+  freshly authorised socket for each try. Without it, a page under a host asks
+  its host for the relay's address on each try (see the next section), and any
+  other page opens `REALTIME_RELAY_PATH` on its own host, as `boardsmith dev`
+  serves it. After losing the relay, the page keeps
   its state, reconnects with growing delays (`RECONNECT_DELAYS_MS`) and says
   hello with the state it holds. A relay that agrees with that state answers
   with a `held` snapshot. Otherwise it answers with the match from its own
@@ -137,3 +139,48 @@ format, and a platform relay must too:
   base and no steps, and checks it,
   passing over a page whose state does not match its checksum. Then it plays
   on from it, seating the pages that held a seat before fresh ones.
+
+## Running under a host
+
+The game author's page calls `startRealtime` without `connect`, so it knows
+nothing about the platform it is published on. A platform that frames the page
+gives it each relay address through `postMessage`, the way a table game's frame
+talks to its table. The page holds no credential, and no cookie can reach the
+relay on its behalf.
+
+1. The host loads the page in a frame whose address has the query parameter
+   `REALTIME_HOST_PARAM` (`boardsmith-host`, any value). Only then does the
+   page ask its host. A page whose address has it but that no window frames
+   stops and says so.
+2. On every try to reach the relay, the page posts the window that frames it a
+   `relay-request`, and opens a socket to the address the host answers with.
+3. The page takes an answer only from the window that frames it
+   (`event.source === window.parent`) and only for its current request's
+   `requestId`. It does not check the host's origin, so a game never needs to
+   know which platform runs it.
+4. A request the host leaves unanswered for `RELAY_ADDRESS_TIMEOUT_MS` (10
+   seconds) counts as a failed try, so the reconnect delays
+   (`RECONNECT_DELAYS_MS`) apply and a page never waits forever.
+
+Every bridge message has `source: "boardsmith-realtime"`
+(`REALTIME_BRIDGE_SOURCE`). `boardsmith/realtime/protocol` defines them, and
+the engine contract fingerprints them with the relay messages.
+
+- `relay-request`: from the page, `{ version, requestId }`. A host reads it
+  with `parseRelayAddressRequest`, which returns null for a message that is
+  not part of the bridge and refuses one from another protocol version.
+- `relay-address`: from the host, `{ requestId, url }`. The `url` is a `ws:` or
+  `wss:` address with no `#fragment`, freshly authorised for this one try (on
+  a platform, a new one-time code, say). The page reads it with
+  `parseRelayAddressAnswer`.
+- `relay-refused`: from the host, `{ requestId, reason }`. The page shows the
+  reason and does not ask again.
+
+A host answers every request, posting the answer to that frame's window with
+the frame's origin as the target, since the address is a credential. An answer
+the page cannot read stops it with what it takes.
+
+`boardsmith/realtime/protocol` also exports `stateChecksum` and the
+`InputValue` and `StepRecord` types, and has no browser code, so a relay on a
+runtime without the DOM, such as a Cloudflare worker, imports everything it
+needs from it.
