@@ -94,6 +94,12 @@ describe('author metrics in a simulated game (#556)', () => {
     expect(total(result, 'takes')).toBe(result.actionCount);
   });
 
+  it('refuses gameOptions.metrics, which would take the records away from the simulator (#1917)', async () => {
+    await expect(
+      playGame(race, { playerCount: 2, seed: 'clash', gameOptions: { metrics }, policies: [smallSteps, smallSteps], maxActions: 100 }),
+    ).rejects.toThrow(/gameOptions cannot set metrics/);
+  });
+
   it('reads segment and finalScore once per player when the game ends', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     const result = await playGame(race, {

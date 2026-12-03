@@ -90,6 +90,21 @@ describe('metric records in a TestGame (#1917)', () => {
     quiet.mockRestore();
   });
 
+  it("keeps the constructor's records before the game starts", () => {
+    const testGame = createTestGame(GemGame, { playerCount: 2, metrics, autoStart: false });
+    expect(testGame.metricRecords()).toEqual([
+      { metric: 'dealt', key: '', value: 1 },
+      { metric: 'dealt', key: '', value: 1 },
+    ]);
+  });
+
+  it('refuses records made by an op the test game did not run, rather than giving them to the next action', () => {
+    const testGame = createTestGame(GemGame, { playerCount: 2, metrics });
+    testGame.runner.performAction('take', 1, { value: 1 });
+    expect(() => testGame.metricRecords()).toThrow(/Metric 'takes' was recorded by an op this test game did not run/);
+    expect(() => testGame.tryAction(2, 'take', { value: 1 })).toThrow(/Metric 'takes' was recorded by an op/);
+  });
+
   it('says how to turn capture on when the game was made without metrics', () => {
     const testGame = createTestGame(GemGame, { playerCount: 2 });
     expect(() => testGame.metricRecords()).toThrow(/createTestGame\(GameClass, \{ playerCount, metrics: gameDefinition\.metrics \}\)/);

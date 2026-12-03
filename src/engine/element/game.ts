@@ -216,7 +216,7 @@ export type GameOptions = {
   worldMode?: boolean;
   /**
    * Internal: where this game's author metrics go. Only the balance simulator
-   * sets it; never declarable by a game or a player. Kept out of the
+   * and `createTestGame({ metrics })` set it; never declarable by a game or a player. Kept out of the
    * constructor options, so no snapshot, restore or copy inherits it.
    */
   metricSink?: MetricSink;

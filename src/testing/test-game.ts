@@ -191,6 +191,7 @@ export class TestGame<G extends Game = Game> {
     this.game = runner.game;
     this.seed = seed;
     this.#metricSink = metricSink;
+    this.#settleMetricRecords(true);
   }
 
   // Lets createTestGame, the one way to make a TestGame, reach the private constructor.
@@ -200,6 +201,7 @@ export class TestGame<G extends Game = Game> {
 
   /** Start the game flow and return its initial state. */
   start(): FlowState {
+    this.#refuseStrayMetricRecords();
     const state = this.runner.start();
     this.#settleMetricRecords(true);
     return state;
@@ -214,11 +216,23 @@ export class TestGame<G extends Game = Game> {
     sink.pending = [];
   }
 
+  #refuseStrayMetricRecords(): void {
+    const [stray] = this.#metricSink?.pending ?? [];
+    if (stray === undefined) return;
+    throw new Error(
+      `Metric '${stray.metric}' was recorded by an op this test game did not run, such as one called on ` +
+        'testGame.runner directly. A test game keeps the records of its constructor, start, tryAction and doAction ' +
+        'only, so make the move through one of those.',
+    );
+  }
+
   /**
    * The metric records this game has kept so far, oldest first: those of its
    * constructor and start, and of each successful `tryAction` or `doAction`
    * with the flow steps it ran. A failed action's records are dropped, as the
-   * balance simulator drops them. Needs `metrics` passed to `createTestGame`.
+   * balance simulator drops them. Records read at the end of a game
+   * (`finalScore`, `segment`, `sample({ atEnd })`) are not here: a test reads
+   * those from the game itself. Needs `metrics` passed to `createTestGame`.
    *
    * @example
    * ```typescript
@@ -234,6 +248,7 @@ export class TestGame<G extends Game = Game> {
           'createTestGame(GameClass, { playerCount, metrics: gameDefinition.metrics }) to keep them.',
       );
     }
+    this.#refuseStrayMetricRecords();
     return Object.freeze(this.#keptMetricRecords.map((record) => Object.freeze({ ...record })));
   }
 
@@ -282,7 +297,8 @@ export class TestGame<G extends Game = Game> {
   /**
    * Perform an action as a player, returning the raw
    * {@link ActionExecutionResult} even on failure. It throws only when the
-   * action recorded a metric the game's `metrics` refuse.
+   * action recorded a metric the game's `metrics` refuse, or something other
+   * than this test game recorded one.
    *
    * For tests that deliberately exercise the failure path. For everything
    * else, prefer {@link TestGame.doAction}, which throws on failure with an
@@ -303,6 +319,7 @@ export class TestGame<G extends Game = Game> {
     actionName: string,
     args: Record<string, unknown> = {}
   ): ActionExecutionResult {
+    this.#refuseStrayMetricRecords();
     const result = this.runner.performAction(actionName, playerSeat, args);
     this.#settleMetricRecords(result.success);
     return result;

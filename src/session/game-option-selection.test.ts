@@ -149,6 +149,11 @@ describe('a game cannot declare an option named for a field the host owns', () =
     expect(() => assertDeclarableGameOptions(undefined)).not.toThrow();
   });
 
+  it('refuses an option named metrics, the name createTestGame takes the game\'s metric declaration by (#1917)', () => {
+    const metrics = { metrics: { type: 'boolean', label: 'Show metrics', default: false } } as Record<string, GameOptionDefinition>;
+    expect(() => assertDeclarableGameOptions(metrics)).toThrow(/"metrics"/);
+  });
+
   it('selectGameOptions refuses the declaration before reading any selection', () => {
     expect(() => selectGameOptions(clashing, {})).toThrow(/"seed"/);
   });

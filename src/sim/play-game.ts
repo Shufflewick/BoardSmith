@@ -113,7 +113,7 @@ export function noSeatHasEnabledAction(game: Game): boolean {
 }
 
 // Refused rather than merged: the harness sets these after gameOptions, so a caller's value would be silently overwritten.
-const HARNESS_OWNED_OPTIONS = ['playerCount', 'playerNames', 'seed', 'autoStart', 'now'] as const;
+const HARNESS_OWNED_OPTIONS = ['playerCount', 'playerNames', 'seed', 'autoStart', 'now', 'metrics'] as const;
 
 function assertGameOptionsAreGameSpecific(gameOptions: Record<string, unknown> | undefined): void {
   if (!gameOptions) return;

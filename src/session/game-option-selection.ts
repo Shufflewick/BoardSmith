@@ -9,7 +9,8 @@ import { ownValue, setOwnValue } from '../utils/own-key.js';
  * Every option name a player's selection may not use: each `GameOptions`
  * field, and the fields the session or the dev host adds to a game's
  * constructor options from the lobby (`playerConfigs`, `playerOptions`,
- * `playerIsBot`, `exclusiveSeats`) or from the persistence store.
+ * `playerIsBot`, `exclusiveSeats`) or from the persistence store, and
+ * `metrics`, which `createTestGame` takes as the game's metric declaration.
  */
 export const HOST_OWNED_GAME_OPTION_KEYS: readonly string[] = [
   ...ENGINE_OWNED_GAME_OPTION_KEYS,
@@ -18,6 +19,7 @@ export const HOST_OWNED_GAME_OPTION_KEYS: readonly string[] = [
   'playerIsBot',
   'exclusiveSeats',
   PERSIST_KEY,
+  'metrics',
 ];
 
 const hostOwned = new Set(HOST_OWNED_GAME_OPTION_KEYS);
