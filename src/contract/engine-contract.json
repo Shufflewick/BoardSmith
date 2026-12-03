@@ -1,7 +1,7 @@
 {
-  "revision": 623,
+  "revision": 624,
   "surfaceHash": "5176558da7be8f50",
-  "payloadHash": "4e9b32f3f46db205",
+  "payloadHash": "67769f6255ec5778",
   "formatHash": "e7644203601ae348",
   "history": [
     {
@@ -4927,6 +4927,14 @@
       "payloadHash": "4e9b32f3f46db205",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith lint and validate apply the whole-number lint rules to a real-time game without the game opting in."
+    },
+    {
+      "revision": 624,
+      "date": "2026-12-03",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "67769f6255ec5778",
+      "formatHash": "e7644203601ae348",
+      "summary": "Adds the real-time message format (boardsmith/realtime/protocol, version 1) with snapshots, reconnect, relay recovery and speed controls, and real-time games can now be built and published with backend \"realtime\"."
     }
   ]
 }
