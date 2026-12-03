@@ -378,8 +378,8 @@ export interface ${pascal}Options extends GameOptions {
 export class ${pascal}Player extends Player<${pascal}Game, ${pascal}Player> {
   hand!: Hand;
   score: number = 0;
-  // The player's hand is created by the game after registerElements
-  // (see ${pascal}Game constructor) and assigned to this.hand there.
+  // The player's hand is created by the game's constructor after super()
+  // (see ${pascal}Game) and assigned to this.hand there.
 }
 
 export class ${pascal}Game extends Game<${pascal}Game, ${pascal}Player> {
@@ -630,8 +630,8 @@ describe('${pascal}Game', () => {
     playToTheEnd(testGame);
     expect(game.deck.count(Card)).toBe(0);
     const scores = game.players.map((player) => player.score);
-    expect(new Set(scores).size).toBe(scores.length);
-    expect(game.getWinners().map((winner) => winner.score)).toEqual([Math.max(...scores)]);
+    const best = Math.max(...scores);
+    expect(game.getWinners().map((winner) => winner.score)).toEqual(scores.filter((score) => score === best));
   });
 
   it('lets players tied for the highest score share the win', () => {

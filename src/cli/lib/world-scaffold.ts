@@ -189,10 +189,8 @@ export const worldGenesis: NonNullable<WorldDefinition['genesis']> = (game) => {
     }
     // WHO CAN SEE A PARTITION IS WHO HEARS ABOUT IT. An event an action
     // addresses to a partition reaches only the seats that can see it and whose
-    // view names it. This world's view names only a seat's own plot; this line
-    // keeps a plot its owner's business when a view names more. A world where
-    // everything is public simply leaves it out.
-    // boardsmith-mutate-equivalent: statement removed -- no seat's view names another seat's plot, so nothing a test reads changes
+    // view names it, so this line keeps a plot its owner's business even once a
+    // view names other plots. A world where everything is public leaves it out.
     plot.showOnlyTo(player);
     partitions[plotPartition(player.seat)] = plot;
   }
@@ -339,9 +337,9 @@ import {
   settleDeclaration,
   walkDeclaration,
 } from 'boardsmith/world';
-import { createTestWorld } from 'boardsmith/testing';
+import { createTestWorld, isElementVisible } from 'boardsmith/testing';
 import { gameDefinition } from '../src/rules/index.js';
-import { PLOT_ROWS, RIPEN_MS, plotPartition } from '../src/rules/world.js';
+import { PLOT_ROWS, RIPEN_MS, plotPartition, worldGenesis } from '../src/rules/world.js';
 
 /**
  * THE WORLD, DRIVEN THROUGH THE LIBRARY THAT RUNS IT.
@@ -638,6 +636,12 @@ describe('the world', () => {
     expect(result.events).toEqual([
       { scope: plotPartition(1), payload: { ripened: 1, grown: 3 }, seats: [1] },
     ]);
+  });
+
+  it('makes each plot visible to its own seat alone', () => {
+    const plot = worldGenesis(new gameDefinition.gameClass({ playerCount: 2, seed: 'test-world' }))[plotPartition(1)]!;
+    expect(isElementVisible(plot, 1)).toBe(true);
+    expect(isElementVisible(plot, 2)).toBe(false);
   });
 
   it('shows one seat their own plot and nobody else\\'s', async () => {
