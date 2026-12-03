@@ -1,16 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  INPUT_DELAY_STEPS,
   playRealtime,
-  REALTIME_PROTOCOL_VERSION,
   RECONNECT_DELAYS_MS,
   startRealtime,
   stateChecksum,
   type RealtimeClientOptions,
   type RealtimeView,
-  type SnapshotBase,
   type StepRecord,
 } from './index.js';
+import { INPUT_DELAY_STEPS, REALTIME_PROTOCOL_VERSION, type SnapshotBase } from './protocol.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
 import type { RealtimeGame } from './index.js';
 import { fakeBrowser, FakeSocket } from './fake-browser.test-helper.js';

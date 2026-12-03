@@ -48,12 +48,11 @@ and `boardsmith verify` hashes exactly these files.
 
 ## The message format
 
-`boardsmith/realtime/protocol` (also exported from `boardsmith/realtime`)
-defines the messages the client runtime and every relay exchange. It has no
-browser code, so a platform relay can import it. `REALTIME_PROTOCOL_VERSION`
-names the format. A page sends it in its `hello`, a relay in its `snapshot`,
-and each side refuses a version it does not speak. The engine contract
-fingerprints this module in `payloadHash` (see
+`boardsmith/realtime/protocol` defines the messages the client runtime and
+every relay exchange. It has no browser code, so a platform relay can import
+it. `REALTIME_PROTOCOL_VERSION` names the format. A page sends it in its
+`hello`, a relay in its `snapshot`, and each side refuses a version it does
+not speak. The engine contract fingerprints this module in `payloadHash` (see
 [engine-contract.md](./engine-contract.md)).
 
 `parsePageMessage` and `parseRelayMessage` read a message and check its

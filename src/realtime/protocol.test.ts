@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { stateChecksum, type InputValue } from './index.js';
 import {
   parsePageMessage,
   parseRelayMessage,
   REALTIME_PROTOCOL_VERSION,
   snapshotStateProblem,
-  stateChecksum,
   type PageMessage,
   type RelayMessage,
-  type InputValue,
-} from './index.js';
+} from './protocol.js';
 import guide from '../../docs/realtime-games.md';
 
 const match = { id: 'm-1', seed: 's', seats: 2 };

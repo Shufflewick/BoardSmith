@@ -1,22 +1,24 @@
 import {
   firstDifference,
+  stateChecksum,
+  type InputLog,
+  type InputValue,
+  type StepRecord,
+} from '../../realtime/index.js';
+import {
   INPUT_DELAY_STEPS,
   parsePageMessage,
   REALTIME_PROTOCOL_VERSION,
   snapshotStateProblem,
-  stateChecksum,
   STEPS_PER_SECOND,
   type ControlCommand,
   type HeldState,
-  type InputLog,
-  type InputValue,
   type MatchIdentity,
   type PageMessage,
   type RelayMessage,
   type RelayStatus,
   type SnapshotBase,
-  type StepRecord,
-} from '../../realtime/index.js';
+} from '../../realtime/protocol.js';
 
 type Hello = Extract<PageMessage<InputValue>, { type: 'hello' }>;
 

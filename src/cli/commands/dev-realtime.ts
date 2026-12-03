@@ -6,7 +6,8 @@ import { styleText } from 'node:util';
 import open from 'open';
 import type { Plugin as VitePlugin } from 'vite';
 
-import { REALTIME_RELAY_PATH, REVEAL_LIMIT, STEPS_PER_SECOND } from '../../realtime/index.js';
+import { REVEAL_LIMIT } from '../../realtime/index.js';
+import { REALTIME_RELAY_PATH, STEPS_PER_SECOND } from '../../realtime/protocol.js';
 import { createRealtimeRelay, describeDesync, type DesyncReport } from '../dev-host/realtime-relay.js';
 import { announceHost, type HeldResource, type HostHoldings } from '../dev-host/shutdown.js';
 import { TABLE_UI_ENTRY } from '../lib/game-project.js';

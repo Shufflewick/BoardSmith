@@ -1,18 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   playRealtime,
-  REALTIME_PROTOCOL_VERSION,
   RECONNECT_DELAYS_MS,
   startRealtime,
   stateChecksum,
-  type HeldState,
   type InputValue,
-  type MatchIdentity,
   type RealtimeGame,
   type RealtimeView,
-  type RelayMessage,
   type StepRecord,
 } from '../../realtime/index.js';
+import {
+  REALTIME_PROTOCOL_VERSION,
+  type HeldState,
+  type MatchIdentity,
+  type RelayMessage,
+} from '../../realtime/protocol.js';
 import { shove, type ShoveInput, type ShoveState } from '../../realtime/shove.test-helper.js';
 import { fakeBrowser, FakeSocket } from '../../realtime/fake-browser.test-helper.js';
 import { createRealtimeRelay, describeDesync, type DesyncReport } from './realtime-relay.js';
