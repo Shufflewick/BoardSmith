@@ -6,7 +6,9 @@ import {
   type FlowState,
   type AnnotatedChoice,
   type ElementJSON,
+  type GameMetrics,
 } from '../engine/index.js';
+import type { MetricRecord, MetricSink } from '../engine/metrics.js';
 import { seatDisplayName } from '../engine/element/seat-defaults.js';
 import {
   GameRunner,
@@ -48,9 +50,14 @@ export interface TestGameOptions {
    */
   now?: number;
   /**
+   * The game's own `gameDefinition.metrics`, to keep the game's metric records
+   * for {@link TestGame.metricRecords}, as the balance simulator keeps them.
+   */
+  metrics?: GameMetrics;
+  /**
    * Extra game-specific constructor options passed through to the game class.
    *
-   * Any fields other than `playerCount`, `playerNames`, `seed`, `autoStart`, `checkpoints` and `now`
+   * Any fields other than `playerCount`, `playerNames`, `seed`, `autoStart`, `checkpoints`, `now` and `metrics`
    * are spread into `gameOptions` so game subclasses can receive custom options
    * (e.g. `{ tutorialSetup: true }` for a tutorial-mode board position). Every
    * game option the project's `boardsmith.json` declares (the nearest one at
@@ -137,7 +144,7 @@ export class ActionExecutionError extends Error {
   }
 }
 
-let newTestGame: <G extends Game>(runner: GameRunner<G>, seed: string) => TestGame<G>;
+let newTestGame: <G extends Game>(runner: GameRunner<G>, seed: string, metricSink: MetricSink | undefined) => TestGame<G>;
 
 /**
  * A test game wrapper that provides convenient testing utilities.
@@ -176,20 +183,58 @@ export class TestGame<G extends Game = Game> {
    */
   readonly seed: string;
 
-  private constructor(runner: GameRunner<G>, seed: string) {
+  readonly #metricSink: MetricSink | undefined;
+  readonly #keptMetricRecords: MetricRecord[] = [];
+
+  private constructor(runner: GameRunner<G>, seed: string, metricSink: MetricSink | undefined) {
     this.runner = runner;
     this.game = runner.game;
     this.seed = seed;
+    this.#metricSink = metricSink;
   }
 
   // Lets createTestGame, the one way to make a TestGame, reach the private constructor.
   static {
-    newTestGame = (runner, seed) => new TestGame(runner, seed);
+    newTestGame = (runner, seed, metricSink) => new TestGame(runner, seed, metricSink);
   }
 
   /** Start the game flow and return its initial state. */
   start(): FlowState {
-    return this.runner.start();
+    const state = this.runner.start();
+    this.#settleMetricRecords(true);
+    return state;
+  }
+
+  // The simulator's rule: an op's records are kept only when it succeeds, and a refused record fails the game.
+  #settleMetricRecords(succeeded: boolean): void {
+    const sink = this.#metricSink;
+    if (sink === undefined) return;
+    if (sink.refused) throw sink.refused;
+    if (succeeded) this.#keptMetricRecords.push(...sink.pending);
+    sink.pending = [];
+  }
+
+  /**
+   * The metric records this game has kept so far, oldest first: those of its
+   * constructor and start, and of each successful `tryAction` or `doAction`
+   * with the flow steps it ran. A failed action's records are dropped, as the
+   * balance simulator drops them. Needs `metrics` passed to `createTestGame`.
+   *
+   * @example
+   * ```typescript
+   * const testGame = createTestGame(MyGame, { playerCount: 2, metrics: gameDefinition.metrics });
+   * testGame.doAction(1, 'draw');
+   * expect(testGame.metricRecords()).toContainEqual({ metric: 'drawn', key: '', value: 1 });
+   * ```
+   */
+  metricRecords(): readonly Readonly<MetricRecord>[] {
+    if (this.#metricSink === undefined) {
+      throw new Error(
+        'This test game keeps no metric records. Create it with ' +
+          'createTestGame(GameClass, { playerCount, metrics: gameDefinition.metrics }) to keep them.',
+      );
+    }
+    return Object.freeze(this.#keptMetricRecords.map((record) => Object.freeze({ ...record })));
   }
 
   /** Get the current flow state, or undefined if the game has not started. */
@@ -235,8 +280,9 @@ export class TestGame<G extends Game = Game> {
   }
 
   /**
-   * Perform an action as a player, never throwing: returns the raw
-   * {@link ActionExecutionResult} even on failure.
+   * Perform an action as a player, returning the raw
+   * {@link ActionExecutionResult} even on failure. It throws only when the
+   * action recorded a metric the game's `metrics` refuse.
    *
    * For tests that deliberately exercise the failure path. For everything
    * else, prefer {@link TestGame.doAction}, which throws on failure with an
@@ -257,7 +303,9 @@ export class TestGame<G extends Game = Game> {
     actionName: string,
     args: Record<string, unknown> = {}
   ): ActionExecutionResult {
-    return this.runner.performAction(actionName, playerSeat, args);
+    const result = this.runner.performAction(actionName, playerSeat, args);
+    this.#settleMetricRecords(result.success);
+    return result;
   }
 
   /**
@@ -462,8 +510,10 @@ export function createTestGame<G extends Game>(
     autoStart: _a,
     checkpoints,
     now,
+    metrics,
     ...extraOptions
   } = options;
+  const metricSink: MetricSink | undefined = metrics === undefined ? undefined : { declared: metrics, pending: [] };
 
   const runner = new GameRunner({
     GameClass,
@@ -475,13 +525,14 @@ export function createTestGame<G extends Game>(
       playerCount,
       playerNames,
       seed,
+      ...(metricSink !== undefined && { metricSink }),
     },
     checkpoints,
     declaredGameOptions: projectGameOptions(),
   });
 
   if (now !== undefined) runner.setNow(now);
-  const testGame = newTestGame(runner, seed);
+  const testGame = newTestGame(runner, seed, metricSink);
 
   if (options.autoStart !== false) {
     testGame.start();
