@@ -154,8 +154,18 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     page.playing = true;
     page.snapshots += 1;
     page.next = step + 1;
-    for (const kept of [...page.checksums.keys()]) if (kept > step) page.checksums.delete(kept);
+    // The page holds no state from before its new base, so the relay can ask it about none.
+    for (const kept of [...page.checksums.keys()]) if (kept !== step) page.checksums.delete(kept);
     page.send({ type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: page.seat, base: from, steps: stepsAfter(step), status: status() });
+  };
+
+  // A page that comes back naming its seat takes it from the page holding it, which may be its own old connection not yet seen to close.
+  const takeOver = (seat: number) => {
+    const holder = inMatch().find((other) => other.seat === seat);
+    if (holder === undefined) return;
+    holder.seat = null;
+    leave(holder);
+    holder.send({ type: 'refused', reason: `This page's seat ${seat} was taken over by a page that came back holding it. Reload the page to join again.` });
   };
 
   const admit = (page: RelayPage) => {
@@ -165,6 +175,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
       page.send({ type: 'refused', reason: `This page holds match ${holds.id}, but the relay now plays match ${match.id}. Reload the page to join it.` });
       return;
     }
+    if (same && seat !== null) takeOver(seat);
     page.seat = seatFor(same ? seat : null);
     if (same && keeps(held)) snapshot(page, { from: 'held', ...held }, held.step);
     else if (base === null) snapshot(page, { from: 'setup' }, -1);
@@ -173,7 +184,9 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
 
   const startPlaying = () => {
     phase = { kind: 'playing' };
-    for (const page of pages) if (page.hello !== null) admit(page);
+    const holdsSeat = (page: RelayPage) => page.hello!.match?.id === match.id && page.hello!.seat !== null;
+    const greeted = [...pages].filter((page) => page.hello !== null);
+    for (const page of [...greeted.filter(holdsSeat), ...greeted.filter((page) => !holdsSeat(page))]) admit(page);
   };
 
   const considerRecovery = () => {
@@ -241,12 +254,14 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
       desync = null;
       repair(current, reported);
     });
+    // Checksums that came in while the relay waited for the states were stored but not compared.
+    for (const page of inMatch()) compare(page, current.step + 1);
   };
 
   const compare = (sender: RelayPage, from: number) => {
     for (let step = from; step < sender.next && desync === null && comparing; step += 1) {
       const checksum = sender.checksums.get(step);
-      if (!inMatch().some((other) => other.checksums.has(step) && other.checksums.get(step) !== checksum)) continue;
+      if (checksum === undefined || !inMatch().some((other) => other.checksums.has(step) && other.checksums.get(step) !== checksum)) continue;
       const asked = new Set(inMatch().filter((page) => page.checksums.has(step)));
       changingStatus(() => {
         desync = { step, asked, captures: new Map() };
@@ -333,6 +348,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
   };
 
   const receive = (page: RelayPage, data: string) => {
+    if (!pages.has(page)) throw new Error('This page\'s seat was taken over by another page, so the relay takes nothing more from it.');
     if (page.hello === null) return firstMessage(page, data);
     const message = parsePageMessage(data);
     if (message.type === 'hello') throw new Error('This page already said hello on this connection.');

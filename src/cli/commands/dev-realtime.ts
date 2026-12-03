@@ -115,9 +115,9 @@ export async function startRealtimeDevServer(options: {
     networkUrls: served.networkUrls,
   });
   console.log(styleText('dim', `  Real-time game: ${options.displayName}, ${options.seats} seat(s), seed ${match.seed}.`));
-  console.log(styleText('dim', `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each page takes the lowest free seat; a page past the last seat watches.`));
+  console.log(styleText('dim', `  A local relay plays ${STEPS_PER_SECOND} steps a second while a page is open. Each new page takes the lowest free seat; a page past the last seat watches.`));
   console.log(styleText('dim', '  Pages send a checksum of their state every step. If they disagree, the host says where, saves the input log and each page\'s state in .boardsmith/desyncs/, and puts the pages back in step.'));
-  console.log(styleText('dim', '  A page that loses the relay reconnects and keeps its state. Restarting this host reloads open pages, which start a new match.'));
+  console.log(styleText('dim', '  A page that loses the relay reconnects and keeps its seat and state. Restarting this host reloads open pages, which start a new match.'));
   if (options.openBrowser) await open(served.localUrl);
   console.log(styleText('green', '\n  Ready! Press Ctrl+C to stop.\n'));
 }

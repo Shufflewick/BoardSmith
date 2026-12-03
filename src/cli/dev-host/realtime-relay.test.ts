@@ -161,6 +161,20 @@ describe('the dev relay', () => {
     expect(snapshotOf(back.heard)).toMatchObject({ seat: 2, base: { from: 'setup' }, steps: [{ inputs: {}, reveal: 101 }] });
   });
 
+  it('gives a page that reconnects its seat back while the relay has not yet seen its old connection close, telling the old one', () => {
+    const relay = relayOf(2);
+    const stale = enter(relay);
+    enter(relay);
+    relay.tick();
+    stale.receive(checksums(0, [11]));
+    const back = enter(relay, hello(devMatch(2), 1, { step: 0, checksum: 11 }));
+    expect(snapshotOf(back.heard)).toMatchObject({ seat: 1, base: { from: 'held', step: 0, checksum: 11 } });
+    expect(stale.heard.at(-1)).toEqual({ type: 'refused', reason: 'This page\'s seat 1 was taken over by a page that came back holding it. Reload the page to join again.' });
+    expect(() => stale.receive(send({ type: 'input', step: 1, input: { move: 'down' } }))).toThrow('This page\'s seat was taken over by another page, so the relay takes nothing more from it.');
+    relay.tick();
+    expect(of(stale.heard, 'step')).toHaveLength(1);
+  });
+
   it('refuses a page that holds another match once this relay is playing its own', () => {
     const relay = relayOf(1);
     enter(relay);
@@ -332,6 +346,49 @@ describe('the dev relay checking that pages agree', () => {
     expect(of(watcher.heard, 'capture')).toEqual([]);
   });
 
+  it('asks a repaired page for no state from before the state it was repaired with, which it no longer holds', () => {
+    const { relay, one, two } = disagreeing();
+    one.receive(stateMessage(1, honest[1]));
+    two.receive(stateMessage(1, drifted));
+    const late = enter(relay);
+    late.receive(checksums(0, [sum(drifted)]));
+    expect(of(late.heard, 'capture')).toEqual([{ type: 'capture', step: 0 }]);
+    expect(of(one.heard, 'capture').at(-1)).toEqual({ type: 'capture', step: 0 });
+    expect(of(two.heard, 'capture')).toEqual([{ type: 'capture', step: 1 }]);
+  });
+
+  it('compares, once the repair is done, the checksums pages sent while it was paused', () => {
+    const relay = relayOf(2);
+    const [one, two, watcher] = [enter(relay), enter(relay), enter(relay)];
+    relay.tick();
+    relay.tick();
+    relay.tick();
+    one.receive(checksums(0, [sum(honest[0]), sum(honest[1]), sum(honest[2])]));
+    two.receive(checksums(0, [sum(honest[0]), sum(drifted)]));
+    watcher.receive(checksums(0, [sum(honest[0]), sum(honest[1]), sum(drifted)]));
+    expect(of(watcher.heard, 'capture')).toEqual([]);
+    one.receive(stateMessage(1, honest[1]));
+    two.receive(stateMessage(1, drifted));
+    expect(of(one.heard, 'capture').at(-1)).toEqual({ type: 'capture', step: 2 });
+    expect(of(watcher.heard, 'capture')).toEqual([{ type: 'capture', step: 2 }]);
+  });
+
+  it('compares a page that came back during the repair only on the steps it sent checksums for', () => {
+    const relay = relayOf(2);
+    const [one, two, watcher] = [enter(relay), enter(relay), enter(relay)];
+    relay.tick();
+    relay.tick();
+    relay.tick();
+    one.receive(checksums(0, [sum(honest[0]), sum(honest[1]), sum(honest[2])]));
+    watcher.receive(checksums(0, [sum(honest[0]), sum(honest[1]), sum(honest[2])]));
+    two.receive(checksums(0, [sum(honest[0]), sum(drifted)]));
+    watcher.leave();
+    const back = enter(relay, hello(devMatch(2), null, { step: 2, checksum: sum(honest[2]) }));
+    one.receive(stateMessage(1, honest[1]));
+    two.receive(stateMessage(1, drifted));
+    expect([...of(one.heard, 'capture'), ...of(back.heard, 'capture')]).toEqual([{ type: 'capture', step: 1 }]);
+  });
+
   it('refuses checksums and states it cannot place, saying why', () => {
     const { one, watcher } = disagreeing();
     expect(() => one.receive(checksums(1, [5]))).toThrow('This page sent checksums from step 1, but its next checksum is for step 2.');
@@ -398,6 +455,16 @@ describe('a restarted dev relay', () => {
       `Page 1 came back holding a state the relay cannot recover the match from: its state after step 7 has checksum ${stateChecksum({ x: 'not it' })}, not the ${stateChecksum({ x: 1 })} it claims.`,
     );
     expect(second.heard).toEqual([{ type: 'capture', step: 5 }]);
+  });
+
+  it('seats the pages that held a seat before pages that come fresh, whatever order they joined in', () => {
+    const relay = relayOf(2);
+    const [fresh, back] = [enter(relay, null), enter(relay, null)];
+    back.receive(hello(returning, 1, at(7, { x: 1 })));
+    fresh.receive(hello());
+    back.receive(stateMessage(7, { x: 1 }));
+    expect([snapshotOf(back.heard).seat, snapshotOf(fresh.heard).seat]).toEqual([1, 2]);
+    expect(of(fresh.heard, 'refused')).toEqual([]);
   });
 
   it('plays its own match from setup when the pages that held another all leave', () => {

@@ -107,18 +107,22 @@ format, and a platform relay must too:
   pauses and captures each page's state after it. The state most pages agree
   on wins, and the host breaks a tie (the dev relay counts the page that joined
   first as the host). It must be a state whose own checksum matches. Each other
-  page gets a `snapshot` from that state, and play resumes. When no page's
-  state checks out, the relay resumes and stops comparing.
+  page gets a `snapshot` from that state, and play resumes. A repaired page
+  holds no state before its new base, so the relay never asks it for one.
+  Checksums that arrived while the relay was paused are compared once play
+  resumes. When no page's state checks out, the relay resumes and stops
+  comparing.
 - **Reconnect.** `startRealtime` takes `connect`, a function that opens a
   freshly authorised socket for each try. Without it, the page opens
   `REALTIME_RELAY_PATH` on its own host. After losing the relay, the page keeps
   its state, reconnects with growing delays (`RECONNECT_DELAYS_MS`) and says
   hello with the state it holds. A relay that agrees with that state answers
   with a `held` snapshot. Otherwise it answers with the match from its own
-  base.
+  base. A page that comes back naming its seat gets it even when the relay
+  has not yet seen its old connection close; the old connection is refused.
 - **Relay restart.** A relay that has not started playing, whose first pages
   come back holding a match, recovers that match from them. It waits for every
   connected page's hello, then picks the held state most pages share, with the
   host breaking ties. It captures that state from one page and checks it,
   passing over a page whose state does not match its checksum. Then it plays
-  on from it.
+  on from it, seating the pages that held a seat before fresh ones.
