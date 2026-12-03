@@ -10,7 +10,7 @@ import { build } from 'esbuild';
 import { boardsmithPackageRoot } from '../lib/boardsmith-version.js';
 import { Started, startDev, tail } from '../lib/started-processes.js';
 import { gitNames } from '../lib/git-output.js';
-import { requireTableUi } from '../lib/game-project.js';
+import { requireProjectUi } from '../lib/game-project.js';
 import type { VerifyCheckOutcome } from '../lib/verify-result.js';
 import { SMOKE_ANNOTATION, SMOKE_SEEDS_ENV, SMOKE_SPEC_PATH, smokeSummary, type SmokeDeal, type SmokeRecord } from '../../testing/browser-smoke-verdict.js';
 import { parsePositiveWholeNumber } from '../../utils/positive-whole-number.js';
@@ -328,7 +328,7 @@ export async function smokeCommand(options: SmokeFlags): Promise<void> {
   if (!existsSync(configPath)) {
     throw new Error(`boardsmith smoke runs a game project, and ${projectDir} has no boardsmith.json. Run it in the game's directory, or pass --project <dir>.`);
   }
-  requireTableUi(projectDir, JSON.parse(readFileSync(configPath, 'utf-8')));
+  requireProjectUi(projectDir, JSON.parse(readFileSync(configPath, 'utf-8')));
   const seeds = chosenDeals(options);
   const { outcome } = await runSmoke({ projectDir, log: (line) => console.error(styleText('dim', line)), seeds });
   if (outcome.passed) {

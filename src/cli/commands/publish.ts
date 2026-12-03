@@ -18,7 +18,7 @@ import {
 import { topLevelIdMessage } from '../lib/config-schema.js';
 import {
   requireGameProjectManifests,
-  requireTableUi,
+  requireProjectUi,
   type GameProjectConfig,
   type PlatformIds,
 } from '../lib/game-project.js';
@@ -108,7 +108,7 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
 
   const { configPath, config, pkg } = requireGameProjectManifests(cwd);
   const saved = savedPlatformIds(config, target);
-  requireTableUi(cwd, config);
+  requireProjectUi(cwd, config);
   const verified = await publishGate(cwd);
   if ('problem' in verified) {
     console.error(styleText('red', verified.problem));

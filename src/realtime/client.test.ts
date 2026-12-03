@@ -1,14 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { INPUT_DELAY_STEPS, STEP_MS, playRealtime, startRealtime, stateChecksum, type RealtimeView, type StepRecord } from './index.js';
+import {
+  INPUT_DELAY_STEPS,
+  playRealtime,
+  REALTIME_PROTOCOL_VERSION,
+  RECONNECT_DELAYS_MS,
+  startRealtime,
+  stateChecksum,
+  type RealtimeClientOptions,
+  type RealtimeView,
+  type SnapshotBase,
+  type StepRecord,
+} from './index.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
 import type { RealtimeGame } from './index.js';
-import { fakeBrowser } from './fake-browser.test-helper.js';
+import { fakeBrowser, FakeSocket } from './fake-browser.test-helper.js';
 
 type Step = StepRecord<ShoveInput>;
 const right: Step = { inputs: { 1: { move: 'right' } }, reveal: 7 };
 const still: Step = { inputs: {}, reveal: 9 };
+const match = { id: 'm-1', seed: 's', seats: 2 };
+const playing = { paused: false, stepsPerSecond: 20 };
+const after = (steps: Step[]) => playRealtime(shove, { seed: 's', seats: 2, steps });
+const checksumAfter = (steps: Step[]) => stateChecksum(after(steps));
 
-function page(held: ShoveInput | null = null, game: RealtimeGame<ShoveState, ShoveInput> = shove, draw = (_view: RealtimeView<ShoveState>) => {}) {
+function page(
+  held: ShoveInput | null = null,
+  game: RealtimeGame<ShoveState, ShoveInput> = shove,
+  draw = (_view: RealtimeView<ShoveState>) => {},
+  connect?: RealtimeClientOptions<ShoveState, ShoveInput>['connect'],
+) {
   const browser = fakeBrowser();
   const views: RealtimeView<ShoveState>[] = [];
   const stops: string[] = [];
@@ -21,58 +41,114 @@ function page(held: ShoveInput | null = null, game: RealtimeGame<ShoveState, Sho
       views.push(view);
     },
     stopped: (error) => stops.push(error.message),
+    connect,
   });
   return { ...browser, views, stops, input, client };
 }
 
-const start = (seat: number | null, steps: Step[] = []) => ({ type: 'start', seed: 's', seats: 2, seat, steps });
+const snapshot = (seat: number | null, steps: Step[] = [], base: SnapshotBase = { from: 'setup' }, status = playing) => ({
+  type: 'snapshot',
+  version: REALTIME_PROTOCOL_VERSION,
+  match,
+  seat,
+  base,
+  steps,
+  status,
+});
+
+// Opens the page's socket and installs a snapshot on it, as the relay answers the page's hello.
+function joined(socket: FakeSocket, ...args: Parameters<typeof snapshot>) {
+  socket.open();
+  socket.receive(snapshot(...args));
+  socket.sent.length = 0;
+}
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe('startRealtime, the client runtime', () => {
-  it('connects to the relay on its own page\'s host', () => {
+  it('connects to the relay on its own page\'s host and says hello, holding no match yet, once the socket opens', () => {
     const { socket } = page();
     expect(socket().url).toBe('ws://localhost:5173/__boardsmith/realtime');
+    expect(socket().sent).toEqual([]);
+    socket().open();
+    expect(socket().sent).toEqual([{ type: 'hello', version: REALTIME_PROTOCOL_VERSION, match: null, seat: null, held: null }]);
   });
 
-  it('draws nothing until the relay says which seat this page plays, then draws every frame', () => {
+  it('draws nothing until the relay sends a snapshot of the match, then draws every frame', () => {
     const { socket, frame, views } = page();
     frame(0);
     expect(views).toHaveLength(0);
-    socket().receive(start(1));
+    joined(socket(), 1);
     frame(10);
     frame(20);
     expect(views).toHaveLength(2);
-    expect(views[0]).toMatchObject({ seat: 1, seats: 2, alpha: 1 });
-    expect(views[0].current).toEqual(playRealtime(shove, { seed: 's', seats: 2, steps: [] }));
+    expect(views[0]).toMatchObject({ seat: 1, seats: 2, alpha: 1, status: 'playing', stepsPerSecond: 20 });
+    expect(views[0].current).toEqual(after([]));
   });
 
   it('plays the steps it missed before drawing again, and draws once, as a late or throttled page must', () => {
     const { socket, frame, views } = page();
-    socket().receive(start(2, [right, right]));
+    joined(socket(), 2, [right, right]);
     socket().receive({ type: 'step', index: 2, step: still });
     socket().receive({ type: 'step', index: 3, step: right });
     frame(100);
     expect(views).toHaveLength(1);
-    expect(views[0].current).toEqual(playRealtime(shove, { seed: 's', seats: 2, steps: [right, right, still, right] }));
-    expect(views[0].previous).toEqual(playRealtime(shove, { seed: 's', seats: 2, steps: [right, right, still] }));
+    expect(views[0].current).toEqual(after([right, right, still, right]));
+    expect(views[0].previous).toEqual(after([right, right, still]));
   });
 
-  it('smooths between the last two states by how much of a step has passed since the last one ran', () => {
+  it('installs a snapshot state and plays the steps after it, numbered from the step after the state', () => {
     const { socket, frame, views } = page();
-    socket().receive(start(1));
+    joined(socket(), 1, [right], { from: 'state', step: 1, checksum: checksumAfter([right, still]), state: after([right, still]) });
+    frame(10);
+    expect(views[0].current).toEqual(after([right, still, right]));
+    expect(socket().sent).toEqual([{ type: 'checksums', snapshot: 1, from: 2, checksums: [checksumAfter([right, still, right])] }]);
+  });
+
+  it('refuses a snapshot whose state is not the one its checksum names', () => {
+    const { socket, stops } = page();
+    socket().open();
+    socket().receive(snapshot(1, [], { from: 'state', step: 1, checksum: 5, state: after([right, still]) }));
+    expect(stops).toEqual([`The relay sent a snapshot this page cannot install: its state after step 1 has checksum ${checksumAfter([right, still])}, not the 5 it claims.`]);
+  });
+
+  it('refuses a relay that speaks another protocol version, saying what to do', () => {
+    const { socket, stops } = page();
+    socket().open();
+    socket().receive({ ...snapshot(1), version: REALTIME_PROTOCOL_VERSION + 1 });
+    expect(stops).toEqual([expect.stringContaining('The game page and its relay come from different BoardSmith versions')]);
+  });
+
+  it('smooths between the last two states by how much of a step has passed, at the relay\'s speed', () => {
+    const { socket, frame, views } = page();
+    joined(socket(), 1);
     socket().receive({ type: 'step', index: 0, step: right });
     frame(1000);
-    frame(1000 + STEP_MS / 2);
-    frame(1000 + STEP_MS * 3);
-    expect(views.map((view) => view.alpha)).toEqual([0, 0.5, 1]);
+    frame(1025);
+    frame(1150);
+    socket().receive({ type: 'status', status: { paused: false, stepsPerSecond: 10 } });
+    socket().receive({ type: 'step', index: 1, step: right });
+    frame(2000);
+    frame(2025);
+    expect(views.map((view) => view.alpha)).toEqual([0, 0.5, 1, 0, 0.25]);
+    expect(views.at(-1)).toMatchObject({ status: 'playing', stepsPerSecond: 10 });
+  });
+
+  it('stops smoothing while the relay is paused, and says so', () => {
+    const { socket, frame, views } = page();
+    joined(socket(), 1);
+    socket().receive({ type: 'step', index: 0, step: right });
+    socket().receive({ type: 'status', status: { paused: true, stepsPerSecond: 20 } });
+    frame(1000);
+    expect(views[0]).toMatchObject({ alpha: 1, status: 'paused' });
   });
 
   it(`sends the held input for ${INPUT_DELAY_STEPS} steps after each step that arrives, and nothing while nothing is held`, () => {
     const { socket, input } = page({ move: 'down' });
-    socket().receive(start(1, [still]));
+    joined(socket(), 1, [still]);
     socket().receive({ type: 'step', index: 1, step: still });
     input.held = null;
     socket().receive({ type: 'step', index: 2, step: still });
@@ -86,81 +162,110 @@ describe('startRealtime, the client runtime', () => {
 
   it('sends no input from a page that watches without a seat', () => {
     const { socket } = page({ move: 'down' });
-    socket().receive(start(null));
+    joined(socket(), null);
     socket().receive({ type: 'step', index: 0, step: still });
     expect(socket().sent).toEqual([]);
   });
 
   it('sends the relay a checksum of its state after each step it runs, in one message a frame', () => {
     const { socket, frame } = page();
-    const checksumAfter = (steps: Step[]) => stateChecksum(playRealtime(shove, { seed: 's', seats: 2, steps }));
-    socket().receive(start(1, [right, right]));
+    joined(socket(), 1, [right, right]);
     socket().receive({ type: 'step', index: 2, step: still });
     frame(10);
     frame(20);
     socket().receive({ type: 'step', index: 3, step: right });
     frame(30);
     expect(socket().sent).toEqual([
-      { type: 'checksums', from: 0, checksums: [checksumAfter([right]), checksumAfter([right, right]), checksumAfter([right, right, still])] },
-      { type: 'checksums', from: 3, checksums: [checksumAfter([right, right, still, right])] },
+      { type: 'checksums', snapshot: 1, from: 0, checksums: [checksumAfter([right]), checksumAfter([right, right]), checksumAfter([right, right, still])] },
+      { type: 'checksums', snapshot: 1, from: 3, checksums: [checksumAfter([right, right, still, right])] },
+    ]);
+  });
+
+  it('asks the relay to pause, resume or change speed, and refuses to while it is not connected', () => {
+    const { socket, client } = page();
+    expect(() => client.control({ command: 'pause' })).toThrow('Cannot pause while the page is not connected to the relay.');
+    joined(socket(), 1);
+    client.control({ command: 'pause' });
+    client.control({ command: 'speed', stepsPerSecond: 40 });
+    expect(socket().sent).toEqual([
+      { type: 'control', command: 'pause' },
+      { type: 'control', command: 'speed', stepsPerSecond: 40 },
     ]);
   });
 
   it('answers the relay\'s request for its state after a step by playing again the steps it holds', () => {
     const { socket, frame } = page();
-    socket().receive(start(null, [right, still, right]));
+    joined(socket(), null, [right, still, right]);
     frame(10);
     socket().sent.length = 0;
     socket().receive({ type: 'capture', step: 1 });
-    expect(socket().sent).toEqual([{ type: 'state', step: 1, state: playRealtime(shove, { seed: 's', seats: 2, steps: [right, still] }) }]);
+    expect(socket().sent).toEqual([{ type: 'state', step: 1, state: after([right, still]) }]);
   });
 
-  it('stops when the relay asks for its state after a step it has not played', () => {
+  it('answers a capture from the snapshot state it installed, not from setup', () => {
+    const { socket, frame } = page();
+    joined(socket(), null, [still], { from: 'state', step: 1, checksum: checksumAfter([right, right]), state: after([right, right]) });
+    frame(10);
+    socket().sent.length = 0;
+    socket().receive({ type: 'capture', step: 1 });
+    socket().receive({ type: 'capture', step: 2 });
+    expect(socket().sent).toEqual([
+      { type: 'state', step: 1, state: after([right, right]) },
+      { type: 'state', step: 2, state: after([right, right, still]) },
+    ]);
+  });
+
+  it('stops when the relay asks for its state after a step it does not hold', () => {
     const { socket, frame, stops } = page();
-    socket().receive(start(1, [right]));
+    joined(socket(), 1, [right]);
     frame(10);
     socket().receive({ type: 'capture', step: 1 });
-    expect(stops).toEqual(['The relay asked for this page\'s state after step 1, but this page has not played it yet: it has played 1 so far.']);
+    expect(stops).toEqual(['The relay asked for this page\'s state after step 1, but this page holds only its states after steps 0 to 0.']);
   });
 
   it('stops, saying where, when a step leaves a state it cannot check against the other pages', () => {
     const fractional: RealtimeGame<ShoveState, ShoveInput> = {
-      setup: shove.setup,
+      ...shove,
       step: (state) => ({ ...state, pawns: state.pawns.map((pawn) => ({ ...pawn, x: pawn.x + 0.5 })) }),
     };
     const { socket, frame, stops } = page(null, fractional);
-    socket().receive(start(1, [still]));
+    joined(socket(), 1, [still]);
     frame(10);
     expect(stops).toEqual([expect.stringContaining('but state.pawns[0].x is 0.5.')]);
   });
 
-  it('stops on a step the relay sends out of order, since playing it would split this page from the others', () => {
+  it('stops on a step the relay sends out of order, or before any snapshot, since playing it would split this page from the others', () => {
     const { socket, frame, views, stops } = page();
-    socket().receive(start(1, [still]));
+    joined(socket(), 1, [still]);
     socket().receive({ type: 'step', index: 3, step: still });
     frame(10);
     expect(stops).toEqual(['The relay sent step 3, but this page expected step 1 next.']);
     expect(views).toHaveLength(0);
+    const early = page();
+    early.socket().open();
+    early.socket().receive({ type: 'step', index: 0, step: still });
+    expect(early.stops).toEqual(['The relay sent a step message before a snapshot of the match.']);
   });
 
-  it('tells the page when the relay closes the connection, and draws no more', () => {
-    const { socket, frame, views, stops } = page();
-    socket().receive(start(1));
-    socket().close();
-    frame(10);
-    expect(stops).toEqual(['The relay closed the connection, so this game has stopped. Reload the page to rejoin.']);
-    expect(views).toHaveLength(0);
+  it('stops when the relay refuses it, showing the relay\'s reason, and does not reconnect', () => {
+    vi.useFakeTimers();
+    const { socket, stops } = page();
+    socket().open();
+    socket().receive({ type: 'refused', reason: 'This match is full.' });
+    vi.runAllTimers();
+    expect(stops).toEqual(['This match is full.']);
+    expect(FakeSocket.opened).toHaveLength(1);
   });
 
   it('tells the page once and draws no more when a step throws, rather than freezing on the last frame', () => {
     const broken: RealtimeGame<ShoveState, ShoveInput> = {
-      setup: shove.setup,
+      ...shove,
       step: () => {
         throw new Error('This step cannot run.');
       },
     };
     const { socket, frame, views, stops } = page(null, broken);
-    socket().receive(start(1));
+    joined(socket(), 1);
     frame(10);
     socket().receive({ type: 'step', index: 0, step: still });
     frame(20);
@@ -173,7 +278,7 @@ describe('startRealtime, the client runtime', () => {
     const { socket, frame, stops } = page(null, shove, () => {
       throw new Error('The canvas is gone.');
     });
-    socket().receive(start(1));
+    joined(socket(), 1);
     frame(10);
     frame(20);
     expect(stops).toEqual(['The canvas is gone.']);
@@ -181,11 +286,99 @@ describe('startRealtime, the client runtime', () => {
 
   it('stops drawing and closes the socket when the page stops it, without calling that a failure', () => {
     const { socket, frame, views, stops, client } = page();
-    socket().receive(start(1));
+    joined(socket(), 1);
     client.stop();
     frame(10);
     expect(socket().closed).toBe(true);
     expect(views).toHaveLength(0);
     expect(stops).toEqual([]);
+  });
+});
+
+describe('a real-time page that loses its relay', () => {
+  it('keeps its state, reconnects, says which state it holds, and goes on from there when the relay says to keep it', () => {
+    vi.useFakeTimers();
+    const { socket, frame, views } = page({ move: 'down' });
+    joined(socket(), 2, [right]);
+    frame(10);
+    socket().receive({ type: 'step', index: 1, step: still });
+    const lost = socket();
+    lost.close();
+    frame(20);
+    expect(views.at(-1)).toMatchObject({ status: 'reconnecting', alpha: 1 });
+    expect(views.at(-1)!.current).toEqual(after([right]));
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+    expect(socket()).not.toBe(lost);
+    socket().open();
+    expect(socket().sent).toEqual([{ type: 'hello', version: REALTIME_PROTOCOL_VERSION, match, seat: 2, held: { step: 0, checksum: checksumAfter([right]) } }]);
+    socket().receive(snapshot(2, [still, right], { from: 'held', step: 0, checksum: checksumAfter([right]) }));
+    frame(30);
+    expect(views.at(-1)).toMatchObject({ status: 'playing' });
+    expect(views.at(-1)!.current).toEqual(after([right, still, right]));
+    expect(socket().sent.at(-1)).toEqual({ type: 'checksums', snapshot: 1, from: 1, checksums: [checksumAfter([right, still]), checksumAfter([right, still, right])] });
+  });
+
+  it('stops when told to keep a state it does not hold', () => {
+    vi.useFakeTimers();
+    const { socket, frame, stops } = page();
+    joined(socket(), 1, [right]);
+    frame(10);
+    socket().close();
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+    socket().open();
+    socket().receive(snapshot(1, [], { from: 'held', step: 4, checksum: 1 }));
+    expect(stops).toEqual(['The relay told this page to keep its state after step 4 of match m-1, but it holds its state after step 0.']);
+  });
+
+  it(`tries ${RECONNECT_DELAYS_MS.length} times, waiting longer each time, then stops and says to reload`, () => {
+    vi.useFakeTimers();
+    const { socket, stops } = page();
+    joined(socket(), 1);
+    for (const delay of RECONNECT_DELAYS_MS) {
+      const opened = FakeSocket.opened.length;
+      socket().close();
+      vi.advanceTimersByTime(delay - 1);
+      expect(FakeSocket.opened).toHaveLength(opened);
+      vi.advanceTimersByTime(1);
+      expect(FakeSocket.opened).toHaveLength(opened + 1);
+    }
+    socket().close();
+    expect(stops).toEqual([`Lost the relay and could not reach it again after ${RECONNECT_DELAYS_MS.length} tries, so this game has stopped. Reload the page to rejoin.`]);
+  });
+
+  it('counts its tries afresh once a snapshot arrives', () => {
+    vi.useFakeTimers();
+    const { socket, stops } = page();
+    joined(socket(), 1);
+    for (let round = 0; round < RECONNECT_DELAYS_MS.length * 2; round += 1) {
+      socket().close();
+      vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+      joined(socket(), 1);
+    }
+    expect(stops).toEqual([]);
+  });
+
+  it('opens each try through the platform\'s connect, which may authorise it first, and stops with the error connect throws', async () => {
+    vi.useFakeTimers();
+    const tries: Array<'first' | 'second' | 'third'> = [];
+    const connect = () => {
+      tries.push(tries.length === 0 ? 'first' : tries.length === 1 ? 'second' : 'third');
+      if (tries.length === 3) throw new Error('You are no longer seated at this table.');
+      return tries.length === 1 ? new WebSocket('wss://relay.example/m-1?ticket=a') : Promise.resolve(new WebSocket('wss://relay.example/m-1?ticket=b'));
+    };
+    const { stops } = page(null, shove, () => {}, connect);
+    const first = FakeSocket.opened[0];
+    expect(first.url).toBe('wss://relay.example/m-1?ticket=a');
+    joined(first, 1);
+    first.close();
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    const second = FakeSocket.opened[1];
+    expect(second.url).toBe('wss://relay.example/m-1?ticket=b');
+    second.open();
+    expect(second.sent).toEqual([expect.objectContaining({ type: 'hello', match })]);
+    second.close();
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[1]);
+    expect(tries).toEqual(['first', 'second', 'third']);
+    expect(stops).toEqual(['You are no longer seated at this table.']);
   });
 });

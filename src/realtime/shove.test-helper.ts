@@ -61,10 +61,8 @@ function revealGem(pawns: readonly Pawn[], revealRandom: WholeRandom): Cell {
 
 // Seats act in seat order within a step, so the lower seat wins when two pawns want one cell.
 export const shove: RealtimeGame<ShoveState, ShoveInput> = {
-  setup: ({ seats }) => {
-    if (seats > MAX_SEATS) throw new Error(`Shove seats 1 to ${MAX_SEATS} players, got ${seats}.`);
-    return { pawns: Array.from({ length: seats }, (_, i) => ({ x: i * 2, y: 0, stun: 0, score: 0 })), gem: null };
-  },
+  seats: { min: 1, max: MAX_SEATS },
+  setup: ({ seats }) => ({ pawns: Array.from({ length: seats }, (_, i) => ({ x: i * 2, y: 0, stun: 0, score: 0 })), gem: null }),
   step: (state, { inputs, revealRandom }) => {
     const pawns = [...state.pawns];
     pawns.forEach((_, index) => moveSeat(pawns, index, inputs.get(index + 1)));

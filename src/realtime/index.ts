@@ -10,14 +10,5 @@ export {
   type WholeRandom,
 } from './game.js';
 export { firstDifference, stateChecksum, type StateDifference } from './checksum.js';
-export {
-  INPUT_DELAY_STEPS,
-  REALTIME_RELAY_PATH,
-  STEP_MS,
-  STEPS_PER_SECOND,
-  startRealtime,
-  type PageMessage,
-  type RealtimeClientOptions,
-  type RealtimeView,
-  type RelayMessage,
-} from './client.js';
+export { RECONNECT_DELAYS_MS, startRealtime, type RealtimeClient, type RealtimeClientOptions, type RealtimeView } from './client.js';
+export * from './protocol.js';

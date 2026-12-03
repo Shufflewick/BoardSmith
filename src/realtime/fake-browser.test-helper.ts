@@ -1,9 +1,11 @@
 import { vi } from 'vitest';
 
 export class FakeSocket {
+  static readonly OPEN = 1;
   static opened: FakeSocket[] = [];
   readonly sent: unknown[] = [];
   readonly url: string;
+  readyState = 0;
   closed = false;
   private readonly listeners = new Map<string, Array<(event: { data?: string }) => void>>();
 
@@ -18,6 +20,11 @@ export class FakeSocket {
 
   send(data: string): void {
     this.sent.push(JSON.parse(data));
+  }
+
+  open(): void {
+    this.readyState = FakeSocket.OPEN;
+    this.emit('open', {});
   }
 
   close(): void {

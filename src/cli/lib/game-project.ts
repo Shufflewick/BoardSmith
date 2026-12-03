@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveUserPath } from './user-path.js';
-import { resolveWorldMode } from './world-project.js';
+import { resolveRealtimeMode, resolveWorldMode } from './world-project.js';
 import { SMOKE_SPEC_PATH } from '../../testing/browser-smoke-verdict.js';
 import type { PlatformTarget } from './publish-api.js';
 
@@ -100,11 +100,24 @@ export function tableUiState(cwd: string): TableUiState {
   return { state: files[0] === TABLE_UI_ENTRY ? 'present' : 'broken', files };
 }
 
+// dev, build and validate all read a real-time game's page from here, and its imports reach the rules entry's realtimeGame.
+export function realtimePagePath(cwd: string, config: { paths?: { ui?: string } }): string {
+  return join(config.paths?.ui ? resolveUserPath(cwd, config.paths.ui) : cwd, TABLE_UI_ENTRY);
+}
+
 export function projectUiProblem(
   cwd: string,
-  config: { backend?: unknown },
+  config: { backend?: unknown; paths?: { ui?: string } },
 ): { state: 'none' | 'broken'; problem: string } | undefined {
   if (resolveWorldMode(config)) return undefined;
+  if (resolveRealtimeMode(config)) {
+    const page = realtimePagePath(cwd, config);
+    if (existsSync(page)) return undefined;
+    return {
+      state: 'none',
+      problem: `A real-time game's page is ${page}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds its index.html.`,
+    };
+  }
   const ui = tableUiState(cwd);
   if (ui.state === 'none') return { state: 'none', problem: 'This project has no UI yet. Run `boardsmith add-ui`.' };
   if (ui.state === 'present') return undefined;
@@ -116,7 +129,7 @@ export function projectUiProblem(
   };
 }
 
-export function requireTableUi(cwd: string, config: { backend?: unknown }): void {
+export function requireProjectUi(cwd: string, config: { backend?: unknown; paths?: { ui?: string } }): void {
   const ui = projectUiProblem(cwd, config);
   if (ui !== undefined) throw new Error(ui.problem);
 }

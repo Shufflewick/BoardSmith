@@ -6,7 +6,7 @@ import { WebSocket } from 'ws';
 import { styleText } from 'node:util';
 import open from 'open';
 
-import { maxWatchSecondsProblem, timePerTurnProblem, type GameDefinition, type TimePerTurn } from '../../session/index.js';
+import { capabilityContradictions, maxWatchSecondsProblem, timePerTurnProblem, type GameDefinition, type TimePerTurn } from '../../session/index.js';
 import type { GameStateSnapshot } from '../../engine/utils/index.js';
 import { MultiplayerHost } from '../dev-host/multiplayer-host.js';
 import type { TableDefinition } from '../dev-host/table-rules-worker.js';
@@ -16,13 +16,13 @@ import { resetWorldStore, worldResetNotice, worldStoreDir } from '../dev-host/wo
 import { announceHost, hostHoldings, onShutdown, type HostHoldings } from '../dev-host/shutdown.js';
 import { requireFreePort } from '../dev-host/port.js';
 import type { PersistenceStore } from '../../persistence/index.js';
-import { toPosix } from './game-runtime.js';
+import { loadRealtimeGame, toPosix } from './game-runtime.js';
 import { loadTableRuntime, tableRulesReloadQueue, type TableRuntime } from './dev-table-runtime.js';
 import { gateOf } from '../dev-host/rules-reload-queue.js';
 import { RulesError } from '../dev-host/rules-worker.js';
 import { unknownKeyMessages } from '../lib/config-schema.js';
 import { DEV_BOT_LEVEL, presetSeatSetup, resolveDevPlayerOptions, type ConfigOptionDefinition, type SeatSetup } from '../lib/player-options.js';
-import { requireGameProject, resolveRulesDir, requireRulesIndex, requireTableUi } from '../lib/game-project.js';
+import { realtimePagePath, requireGameProject, resolveRulesDir, requireRulesIndex, requireProjectUi } from '../lib/game-project.js';
 import { resolveRealtimeMode, resolveWorldMode } from '../lib/world-project.js';
 import { resolveUserPath } from '../lib/user-path.js';
 import { makeCommandBuildDir } from '../lib/command-build-dir.js';
@@ -394,15 +394,15 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
   }
 
   if (realtimeMode) {
-    const uiPath = config.paths?.ui ? resolveUserPath(cwd, config.paths.ui) : cwd;
-    if (!existsSync(join(uiPath, 'index.html'))) {
-      throw new Error(`A real-time game's page is index.html in ${uiPath}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds it.`);
-    }
+    requireProjectUi(cwd, config);
+    const game = await loadRealtimeGame(cwd, config, 'dev');
+    const contradictions = capabilityContradictions({ backend: 'realtime', definition: game, declared: config });
+    if (contradictions.length > 0) throw new Error(contradictions.join('\n\n'));
     await startRealtimeDevServer({
       cwd,
-      uiPath,
+      uiPath: dirname(realtimePagePath(cwd, config)),
       displayName: config.displayName || config.name,
-      seats: options.players === undefined ? 1 : parsePositiveWholeNumber('--players', options.players),
+      seats: resolvePlayerCount(options.players, game.seats.min, game.seats.max),
       port,
       host,
       holdings,
@@ -412,7 +412,7 @@ async function startDev(options: DevOptions, holdings: HostHoldings): Promise<vo
     return;
   }
 
-  requireTableUi(cwd, config);
+  requireProjectUi(cwd, config);
   const timePerTurn = timePerTurnProblem(config.defaultTimePerTurn);
   if (timePerTurn !== undefined) throw new Error(timePerTurn);
   const maxWatch = maxWatchSecondsProblem(config.maxWatchSeconds);
