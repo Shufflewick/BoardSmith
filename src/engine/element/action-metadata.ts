@@ -134,13 +134,15 @@ export function evaluatePrompt(actionName: string, selection: Selection | Action
   }
 }
 
+// Bounds that read an answer the args do not hold yet can change once it is given.
 function watchingAnswers(ctx: ActionContext): { ctx: ActionContext; readAnswers: () => boolean } {
   let read = false;
+  const readUnheld = (target: object, key: string | symbol) => { if (!Reflect.has(target, key)) read = true; };
   const args = new Proxy(ctx.args, {
-    get: (target, key, receiver) => { read = true; return Reflect.get(target, key, receiver); },
-    has: (target, key) => { read = true; return Reflect.has(target, key); },
+    get: (target, key, receiver) => { readUnheld(target, key); return Reflect.get(target, key, receiver); },
+    has: (target, key) => { readUnheld(target, key); return Reflect.has(target, key); },
     ownKeys: (target) => { read = true; return Reflect.ownKeys(target); },
-    getOwnPropertyDescriptor: (target, key) => { read = true; return Reflect.getOwnPropertyDescriptor(target, key); },
+    getOwnPropertyDescriptor: (target, key) => { readUnheld(target, key); return Reflect.getOwnPropertyDescriptor(target, key); },
   });
   return { ctx: { ...ctx, args }, readAnswers: () => read };
 }

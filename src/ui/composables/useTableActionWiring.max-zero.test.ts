@@ -6,6 +6,9 @@ import { Game, Player, Action, actionStep, type GameOptions } from '../../engine
 import type { PlayerGameState } from '../../session/types.js';
 import { createBoardInteraction } from './useBoardInteraction.js';
 import { mountTableWiring, settle, startTable } from './table-wiring.test-helper.js';
+import { buildSingleActionMetadata } from '../../session/utils.js';
+import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
+import { createMockSendAction } from './useActionController.test-helper.js';
 
 class AllocateGame extends Game<AllocateGame, Player> {
   allocated: string[][] = [];
@@ -179,5 +182,22 @@ describe('execute() of a list pick with no open run, whose max is 0 before any a
     await settle();
 
     expect(session.readGame().played).toEqual([{ targets: [] }]);
+  });
+
+  it('answers it with the empty list from follow-up metadata built for the answers it reads', async () => {
+    const game = new TargetGame({ playerCount: 1, seed: 'bs1921' });
+    const followUp = buildSingleActionMetadata(game, game.getPlayer(1)!, 'aim', { weapon: 'Shield' }) as EnrichedActionMetadata;
+    const sendAction = createMockSendAction();
+    const controller = useActionController({
+      sendAction,
+      availableActions: ref(['aim']),
+      actionMetadata: ref({ aim: followUp }),
+      isMyTurn: ref(true),
+      autoFill: true,
+    });
+
+    await controller.execute('aim', { weapon: 'Shield' });
+
+    expect(sendAction.mock.calls[0]?.[1]).toEqual({ weapon: 'Shield', targets: [] });
   });
 });
