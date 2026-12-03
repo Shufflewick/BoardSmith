@@ -194,7 +194,7 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     phase = { kind: 'playing' };
     const greeted = [...pages].filter((page) => page.hello !== null);
     const holdsSeat = (page: RelayPage) => claimedSeat(page.hello!) !== null;
-    for (const page of [...greeted.filter(holdsSeat), ...greeted.filter((page) => !holdsSeat(page))]) admit(page);
+    for (const page of [...greeted.filter(holdsSeat), ...greeted.filter((fresh) => !holdsSeat(fresh))]) admit(page);
   };
 
   const considerRecovery = () => {
