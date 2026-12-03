@@ -113,5 +113,6 @@ describe('a required list pick held back by autoFill: false whose max is 0 (#191
 
     expect(session.readGame().played).toEqual([]);
     expect(wiring.controller.currentPick.value?.name).toBe('targets');
+    expect(wiring.controller.lastError.value).toBeNull();
   });
 });

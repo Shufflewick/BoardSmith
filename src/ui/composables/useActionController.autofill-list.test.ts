@@ -125,8 +125,37 @@ describe('execute() fills a missing pick by the same rules as a started action (
     expect(await executedWithNoArgs(action, metadata)).toEqual(args);
   });
 
-  it('sends [] for a pick declared autoFill: false whose max is 0, since it leaves the player no choice (#1919)', async () => {
-    expect(await executedWithNoArgs('keepNone', held)).toEqual({ none: [] });
+  it('leaves a pick declared autoFill: false unsent when only the metadata says its max is 0, since earlier picks may raise it (#1919)', async () => {
+    expect(await executedWithNoArgs('keepNone', held)).toBeUndefined();
+  });
+
+  it('does not let a same-named pick of another open action release a pick declared autoFill: false (#1919)', async () => {
+    const actions: Record<string, EnrichedActionMetadata> = {
+      open: {
+        name: 'open', prompt: 'Open',
+        selections: [{ name: 'none', type: 'choice', prompt: 'Which?', choices: ONE, multiSelect: { min: 0, max: 3 } }],
+      },
+      keep: {
+        name: 'keep', prompt: 'Keep',
+        selections: [{ name: 'none', type: 'choice', prompt: 'Which?', choices: ONE, multiSelect: { min: 0, max: 3 }, autoFill: false }],
+      },
+    };
+    const sendAction = createMockSendAction();
+    const controller = useActionController({
+      sendAction,
+      availableActions: ref(Object.keys(actions)),
+      actionMetadata: ref(actions),
+      isMyTurn: ref(true),
+      autoFill: true,
+      autoExecute: false,
+      fetchPickChoices: async () => ({ success: true, choices: [], multiSelect: { min: 0, max: 0 } }),
+    });
+    await controller.start('open');
+    await new Promise((r) => setTimeout(r, 0));
+
+    await controller.execute('keep', {});
+
+    expect(sendAction).not.toHaveBeenCalled();
   });
 
   it('leaves a pick of at least two unsent', async () => {
