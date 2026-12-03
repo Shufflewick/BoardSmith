@@ -1,7 +1,7 @@
 {
-  "revision": 626,
+  "revision": 627,
   "surfaceHash": "5176558da7be8f50",
-  "payloadHash": "702f7be1b82b91f2",
+  "payloadHash": "a76c3568db6ca001",
   "formatHash": "e7644203601ae348",
   "history": [
     {
@@ -4951,6 +4951,14 @@
       "payloadHash": "702f7be1b82b91f2",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith init's table, simulator and world scaffolds have a fast test for every mutant of their code, so a scaffold committed on a first branch passes boardsmith mutate; the table scaffold's ties now share the win and its actions record no count metrics."
+    },
+    {
+      "revision": 627,
+      "date": "2026-12-03",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "a76c3568db6ca001",
+      "formatHash": "e7644203601ae348",
+      "summary": "Real-time protocol version 3: a real-time page whose address has boardsmith-host asks the window that frames it for a freshly authorised relay address on every try (relay-request, relay-address, relay-refused, read with parseRelayAddressRequest and parseRelayAddressAnswer), and boardsmith/realtime/protocol also exports stateChecksum, InputValue and StepRecord."
     }
   ]
 }

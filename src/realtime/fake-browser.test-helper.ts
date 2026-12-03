@@ -44,17 +44,45 @@ export class FakeSocket {
   }
 }
 
+interface FakeWindow {
+  parent: FakeWindow | { postMessage(message: unknown, targetOrigin: string): void };
+  addEventListener(type: 'message', listener: (event: { source: unknown; data: unknown }) => void): void;
+  removeEventListener(type: 'message', listener: (event: { source: unknown; data: unknown }) => void): void;
+}
+
+export interface FakeBrowser {
+  socket(): FakeSocket;
+  frame(now: number): void;
+  /** What the page posted to the window that frames it. */
+  readonly posted: unknown[];
+  /** Delivers a message to the page's window, from the window that frames it unless `source` names another. */
+  message(data: unknown, source?: unknown): void;
+}
+
 // Frames run only when a test calls frame(), at the time it names, so nothing here waits on a clock.
-export function fakeBrowser(): { socket(): FakeSocket; frame(now: number): void } {
+export function fakeBrowser(href = 'http://localhost:5173/', framed = false): FakeBrowser {
   FakeSocket.opened = [];
   let pending: Array<(now: number) => void> = [];
+  const posted: unknown[] = [];
+  const listeners = new Set<(event: { source: unknown; data: unknown }) => void>();
+  const page: FakeWindow = {
+    parent: { postMessage: (message) => posted.push(message) },
+    addEventListener: (_type, listener) => listeners.add(listener),
+    removeEventListener: (_type, listener) => listeners.delete(listener),
+  };
+  if (!framed) page.parent = page;
+  vi.stubGlobal('window', page);
   vi.stubGlobal('WebSocket', FakeSocket);
-  vi.stubGlobal('location', { href: 'http://localhost:5173/' });
+  vi.stubGlobal('location', { href });
   vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => {
     pending.push(callback);
     return pending.length;
   });
   return {
+    posted,
+    message: (data, source = page.parent) => {
+      for (const listener of [...listeners]) listener({ source, data });
+    },
     socket: () => FakeSocket.opened.at(-1)!,
     frame: (now) => {
       const due = pending;
