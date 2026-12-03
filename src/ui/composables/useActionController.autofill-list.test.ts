@@ -85,6 +85,10 @@ const held: Record<string, EnrichedActionMetadata> = {
     name: 'keep', prompt: 'Keep',
     selections: [{ name: 'card', type: 'choice', prompt: 'Which?', choices: ONE, autoFill: false }],
   },
+  keepNone: {
+    name: 'keepNone', prompt: 'Keep none',
+    selections: [{ name: 'none', type: 'choice', prompt: 'Which?', choices: ONE, multiSelect: { min: 0, max: 0 }, autoFill: false }],
+  },
   draw: {
     name: 'draw', prompt: 'Draw', manual: true,
     selections: [{ name: 'source', type: 'choice', prompt: 'Which?', choices: ONE }],
@@ -119,6 +123,10 @@ describe('execute() fills a missing pick by the same rules as a started action (
     ['pickOne', { one: 'x' }],
   ])('sends %s as %j', async (action, args) => {
     expect(await executedWithNoArgs(action, metadata)).toEqual(args);
+  });
+
+  it('sends [] for a pick declared autoFill: false whose max is 0, since it leaves the player no choice (#1919)', async () => {
+    expect(await executedWithNoArgs('keepNone', held)).toEqual({ none: [] });
   });
 
   it('leaves a pick of at least two unsent', async () => {

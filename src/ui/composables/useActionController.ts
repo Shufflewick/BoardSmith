@@ -619,7 +619,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     selection: EnrichedPickMetadata,
     choices: Array<{ value: unknown; display: string; disabled?: string }>,
   ): { value: unknown; display: string } | undefined {
-    if ((resolveOrderedListConfig(selection) ?? resolveMultiSelectConfig(selection))?.max === 0) return { value: [], display: '' };
+    if (takesOnlyEmptyList(selection)) return { value: [], display: '' };
 
     const enabledChoices = choices.filter(c => !c.disabled);
     if (enabledChoices.length !== 1) return undefined;
@@ -638,9 +638,15 @@ export function useActionController(options: UseActionControllerOptions): UseAct
   function pickHeldBack(action: EnrichedActionMetadata | undefined, selection: EnrichedPickMetadata): boolean {
     // A manual action never picks for the player: an auto-fill would make it ready, and auto-execute would play it silently.
     if (action?.manual) return true;
-    if (selection.optional || selection.autoFill === false) return true;
+    if (selection.optional) return true;
+    // autoFill: false keeps a choice for the player, and a list pick whose max is 0 has none to keep.
+    if (selection.autoFill === false && !takesOnlyEmptyList(selection)) return true;
 
     return isTutorialSuppressingAutoFill(selection.name);
+  }
+
+  function takesOnlyEmptyList(selection: EnrichedPickMetadata): boolean {
+    return (resolveOrderedListConfig(selection) ?? resolveMultiSelectConfig(selection))?.max === 0;
   }
 
   async function fetchAndAutoFill(selection: EnrichedPickMetadata): Promise<void> {
