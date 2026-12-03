@@ -158,6 +158,39 @@ describe('execute() fills a missing pick by the same rules as a started action (
     expect(sendAction).not.toHaveBeenCalled();
   });
 
+  it('does not release a pick declared autoFill: false on bounds the open run fetched for other answers (#1919)', async () => {
+    const actions: Record<string, EnrichedActionMetadata> = {
+      playCard: {
+        name: 'playCard', prompt: 'Play',
+        selections: [
+          { name: 'card', type: 'choice', prompt: 'Card?', choices: [{ value: 'none', display: 'None' }, { value: 'one', display: 'One' }] },
+          { name: 'targets', type: 'choice', prompt: 'Targets?', choices: [], multiSelect: { min: 0, max: 0 }, autoFill: false },
+        ],
+      },
+    };
+    const sendAction = createMockSendAction();
+    const controller = useActionController({
+      sendAction,
+      availableActions: ref(Object.keys(actions)),
+      actionMetadata: ref(actions),
+      isMyTurn: ref(true),
+      autoFill: true,
+      autoExecute: false,
+      fetchPickChoices: async (_action, selection, _player, args) => selection === 'card'
+        ? { success: true, choices: actions.playCard.selections[0].choices }
+        : args.card === 'one'
+          ? { success: true, choices: [{ value: 'base', display: 'Base' }], multiSelect: { min: 1, max: 1 } }
+          : { success: true, choices: [], multiSelect: { min: 0, max: 0 } },
+    });
+    await controller.start('playCard');
+    await controller.fill('card', 'none');
+    await new Promise((r) => setTimeout(r, 0));
+
+    await controller.execute('playCard', { card: 'one' });
+
+    expect(sendAction).not.toHaveBeenCalled();
+  });
+
   it('leaves a pick of at least two unsent', async () => {
     expect(await executedWithNoArgs('pickTwo', metadata)).toBeUndefined();
   });

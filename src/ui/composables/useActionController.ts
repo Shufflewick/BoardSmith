@@ -1310,7 +1310,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
 
     for (const selection of meta.selections) {
       if (finalArgs[selection.name] === undefined) {
-        const answer = getAutoFill() && !pickHeldBack(meta, selection, run) ? loneAnswer(selection, choicesIn(run, finalArgs, selection), run) : undefined;
+        const fetchedFor = run && runAnswered(run, finalArgs) ? run : null;
+        const answer = getAutoFill() && !pickHeldBack(meta, selection, fetchedFor) ? loneAnswer(selection, choicesIn(fetchedFor, finalArgs, selection), fetchedFor) : undefined;
         if (answer) {
           finalArgs[selection.name] = answer.value;
           continue;
@@ -1336,6 +1337,11 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     }
 
     return sendAndResolve(actionName, finalArgs, seq);
+  }
+
+  // A run's pick snapshots were fetched for its own answers, so they describe a call only when its answers agree.
+  function runAnswered(run: ActionStateSnapshot, args: Record<string, unknown>): boolean {
+    return [...run.collectedPicks].every(([name, pick]) => ownValue(args, name) === undefined || valuesEqual(ownValue(args, name), pick.value));
   }
 
   function openAction(
