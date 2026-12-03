@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Action, Game, Piece, Player, Space, actionStep, loop, simultaneousActionStep, type GameOptions } from '../engine/index.js';
 import { createSeatSnapshot } from './index.js';
 import { GameRunner } from './runner.js';
-import { createTestGame, TestGame } from '../testing/test-game.js';
+import { createTestGame } from '../testing/test-game.js';
 
 const catalog: Record<string, string[]> = { Scuttlers: ['Drill'] };
 let trace: string[] = [];

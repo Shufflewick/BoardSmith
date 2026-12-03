@@ -14,3 +14,5 @@ export {
   type RunnerCheckpointPolicy,
   type ActionExecutionResult,
 } from './runner.js';
+
+export type { SerializedAction, SerializedSeatExpiry, HistoryEntry } from '../engine/action/types.js';

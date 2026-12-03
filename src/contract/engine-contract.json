@@ -4990,7 +4990,7 @@
       "surfaceHash": "5176558da7be8f50",
       "payloadHash": "a76c3568db6ca001",
       "formatHash": "e7644203601ae348",
-      "summary": "Public API narrowed to what games use: boardsmith/runtime no longer exports serializeAction, deserializeAction, isSerializedReference, createAllPlayerViews or the types SerializedReference, SerializedAction, SerializedSeatExpiry and HistoryEntry (use GameRunner.getAllPlayerViews()); GameRunner.notePickTaken is private; boardsmith/testing drops TestGame.create (use createTestGame), TestGame.getFlowDebugInfo (use testGame.game.getFlowDebugInfo()) and TestWorld.playerOf; boardsmith/vite-config no longer exports testClasses. No wire, payload or stored format changes and no game needs rebuilding (#1908)."
+      "summary": "Public API narrowed to what games use: boardsmith/runtime no longer exports serializeAction, deserializeAction, isSerializedReference, createAllPlayerViews or the type SerializedReference (use GameRunner.getAllPlayerViews()); GameRunner.notePickTaken is private; boardsmith/testing drops TestGame.create (use createTestGame), TestGame.getFlowDebugInfo (use testGame.game.getFlowDebugInfo()) and TestWorld.playerOf; boardsmith/vite-config no longer exports testClasses. No wire, payload or stored format changes and no game needs rebuilding (#1908)."
     }
   ]
 }

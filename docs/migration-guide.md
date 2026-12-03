@@ -1,5 +1,14 @@
 # Migration Guide
 
+## Public names no game used are removed (#1908)
+
+- `serializeAction`, `deserializeAction`, `isSerializedReference`, `SerializedReference` and `createAllPlayerViews` are no longer exported from `boardsmith/runtime`. Read every seat's view with `runner.getAllPlayerViews()`, or call `createPlayerView(game, seat)` per seat on a bare `Game`.
+- `TestGame.create(GameClass, options)` is removed: call `createTestGame(GameClass, options)`.
+- `TestGame.getFlowDebugInfo()` is removed: call `testGame.game.getFlowDebugInfo()`.
+- `TestWorld.playerOf(seat)` is removed. The player id a `TestWorld` files seat `n` under is `` `seat-${n}` ``.
+- `testClasses` is no longer exported from `boardsmith/vite-config`. `defineGameViteConfig` still adds it.
+- `GameRunner.notePickTaken` is private.
+
 ## The `boardsmith/bot-trainer` subpath is removed (#1874)
 
 - Nothing outside BoardSmith imported it. Tune a bot's weights with `boardsmith evolve-bot-weights` (see [Tuning objective weights](./bot-system.md#tuning-objective-weights)).

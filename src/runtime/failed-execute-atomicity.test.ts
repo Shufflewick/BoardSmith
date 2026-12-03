@@ -15,7 +15,7 @@ import {
 import { GameRunner } from './runner.js';
 import { PendingActionManager } from '../session/pending-action-manager.js';
 import { snapshotTree } from '../engine/utils/index.js';
-import { createTestGame, TestGame } from '../testing/test-game.js';
+import { createTestGame } from '../testing/test-game.js';
 
 const AUTHOR_REFUSAL = 'The bell has rung. Nothing was changed. Replan next round.';
 
