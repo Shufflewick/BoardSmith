@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { stateChecksum } from '../realtime/checksum.js';
-import { playRealtime, type RealtimeGame } from '../realtime/game.js';
+import { playRealtime, type RealtimeGame, type StepRecord } from '../realtime/game.js';
 import { REALTIME_PROTOCOL_VERSION } from '../realtime/protocol.js';
 import { RealtimePageLog, controlProblem } from './realtime-smoke-log.js';
 
@@ -13,7 +13,7 @@ const counter: RealtimeGame<number, number> = {
 
 const match = { id: 'm', seed: 's', seats: 2 };
 const status = { paused: false, stepsPerSecond: 20 };
-const steps = [{ inputs: {}, reveal: 0 }, { inputs: { 1: 1 }, reveal: 0 }, { inputs: {}, reveal: 0 }];
+const steps: StepRecord<number>[] = [{ inputs: {}, reveal: 0 }, { inputs: { 1: 1 }, reveal: 0 }, { inputs: {}, reveal: 0 }];
 const key = { key: 'Space' };
 
 function pageWith(name: string, seat: number, checksums: number[]): RealtimePageLog {
