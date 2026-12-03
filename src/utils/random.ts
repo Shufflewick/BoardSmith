@@ -193,12 +193,12 @@ export class SeededRandom {
     if (match === null || !(position < POSITION_LIMIT)) {
       throw new Error(describeRefusedState(state));
     }
-    const keyHex = match[1]!;
-    if (keyHex !== this.#keyHex) {
+    const stateKey = match[1]!;
+    if (stateKey !== this.#keyHex) {
       const keyBytes = new Uint8Array(32);
-      for (let i = 0; i < 32; i += 1) keyBytes[i] = parseInt(keyHex.slice(i * 2, i * 2 + 2), 16);
+      for (let i = 0; i < 32; i += 1) keyBytes[i] = parseInt(stateKey.slice(i * 2, i * 2 + 2), 16);
       this.#key = keyWords(keyBytes);
-      this.#keyHex = keyHex;
+      this.#keyHex = stateKey;
     }
     this.#nextBlock = Math.floor(position / BLOCK_WORDS);
     this.#skip = position % BLOCK_WORDS;
