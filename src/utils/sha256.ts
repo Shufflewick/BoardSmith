@@ -11,7 +11,9 @@ const ROUND_CONSTANTS = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-const INITIAL_HASH = [
+type Words8 = [number, number, number, number, number, number, number, number];
+
+const INITIAL_HASH: Readonly<Words8> = [
   0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
 
@@ -27,21 +29,21 @@ export function sha256(message: Uint8Array): Uint8Array {
   view.setUint32(padded.length - 8, Math.floor(bitLength / 2 ** 32));
   view.setUint32(padded.length - 4, bitLength >>> 0);
 
-  const hash = INITIAL_HASH.slice();
+  const hash: Words8 = [...INITIAL_HASH];
   const schedule = new Uint32Array(64);
   for (let block = 0; block < blockCount; block += 1) {
     for (let t = 0; t < 16; t += 1) schedule[t] = view.getUint32(block * 64 + t * 4);
     for (let t = 16; t < 64; t += 1) {
-      const w15 = schedule[t - 15];
-      const w2 = schedule[t - 2];
+      const w15 = schedule[t - 15]!;
+      const w2 = schedule[t - 2]!;
       const s0 = rotr(w15, 7) ^ rotr(w15, 18) ^ (w15 >>> 3);
       const s1 = rotr(w2, 17) ^ rotr(w2, 19) ^ (w2 >>> 10);
-      schedule[t] = (schedule[t - 16] + s0 + schedule[t - 7] + s1) | 0;
+      schedule[t] = (schedule[t - 16]! + s0 + schedule[t - 7]! + s1) | 0;
     }
 
     let [a, b, c, d, e, f, g, h] = hash;
     for (let t = 0; t < 64; t += 1) {
-      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + ROUND_CONSTANTS[t] + schedule[t]) | 0;
+      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + ROUND_CONSTANTS[t]! + schedule[t]!) | 0;
       const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
       h = g;
       g = f;

@@ -145,7 +145,7 @@ export class SeededRandom {
 
   #nextWord(): number {
     if (this.#index === BLOCK_WORDS) this.#refill();
-    return this.#buffer[this.#index++];
+    return this.#buffer[this.#index++]!;
   }
 
   /**
@@ -160,7 +160,7 @@ export class SeededRandom {
     const index = this.#index;
     if (index <= BLOCK_WORDS - 2) {
       this.#index = index + 2;
-      return ((this.#buffer[index] >>> 5) * 67108864 + (this.#buffer[index + 1] >>> 6)) / 9007199254740992;
+      return ((this.#buffer[index]! >>> 5) * 67108864 + (this.#buffer[index + 1]! >>> 6)) / 9007199254740992;
     }
     const high = this.#nextWord() >>> 5;
     const low = this.#nextWord() >>> 6;
@@ -189,15 +189,16 @@ export class SeededRandom {
    */
   setState(state: RandomState): void {
     const match = typeof state === 'string' ? STATE_PATTERN.exec(state) : null;
-    const position = match === null ? NaN : parseInt(match[2], 16);
+    const position = match === null ? NaN : parseInt(match[2]!, 16);
     if (match === null || !(position < POSITION_LIMIT)) {
       throw new Error(describeRefusedState(state));
     }
-    if (match[1] !== this.#keyHex) {
+    const keyHex = match[1]!;
+    if (keyHex !== this.#keyHex) {
       const keyBytes = new Uint8Array(32);
-      for (let i = 0; i < 32; i += 1) keyBytes[i] = parseInt(match[1].slice(i * 2, i * 2 + 2), 16);
+      for (let i = 0; i < 32; i += 1) keyBytes[i] = parseInt(keyHex.slice(i * 2, i * 2 + 2), 16);
       this.#key = keyWords(keyBytes);
-      this.#keyHex = match[1];
+      this.#keyHex = keyHex;
     }
     this.#nextBlock = Math.floor(position / BLOCK_WORDS);
     this.#skip = position % BLOCK_WORDS;
@@ -237,7 +238,7 @@ export class SeededRandom {
     if (array.length === 0) {
       throw new Error('Cannot pick from empty array');
     }
-    return array[this.nextInt(array.length)];
+    return array[this.nextInt(array.length)]!;
   }
 
   /**
@@ -254,7 +255,7 @@ export class SeededRandom {
     const result = [...array];
     for (let i = result.length - 1; i > 0; i--) {
       const j = this.nextInt(i + 1);
-      [result[i], result[j]] = [result[j], result[i]];
+      [result[i], result[j]] = [result[j]!, result[i]!];
     }
     return result;
   }
