@@ -445,8 +445,10 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
     const before = await fs.readFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'));
     const beforeHash = createHash('sha256').update(before).digest('hex');
 
-    await expect(writeRulesStalenessMarker(dir, fixtureRecord())).rejects.toThrow(
-      /boardsmith:rules-staleness:begin[\s\S]*boardsmith:rules-staleness:end/,
+    const rejection = writeRulesStalenessMarker(dir, fixtureRecord());
+    await expect(rejection).rejects.toThrow(/boardsmith:rules-staleness:begin[\s\S]*boardsmith:rules-staleness:end/);
+    await expect(rejection).rejects.toThrow(
+      `re-run \`boardsmith verify-impact-apply --project ${dir} --run-id ${fixtureRecord().runId}\``,
     );
 
     const after = await fs.readFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'));

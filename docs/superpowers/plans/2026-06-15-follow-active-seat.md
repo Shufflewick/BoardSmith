@@ -650,7 +650,7 @@ Start the dev server on an example game with one AI seat:
 
 ```bash
 cd ~/BoardSmithGames/checkers   # or any 2-player example
-boardsmith dev --ai 2
+boardsmith dev --bot 2
 ```
 
 Then in the browser (via the Claude-in-Chrome tools): open the dev URL, confirm

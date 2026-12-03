@@ -172,7 +172,7 @@ describe('chosenDeals: the deals `boardsmith smoke --seed` and `--players` name 
 
   it('refuses --players without --seed, and a count that is not a positive whole number', () => {
     expect(() => chosenDeals({ players: '3' })).toThrow(
-      '`boardsmith smoke --players` sets how many players sit at the deals `--seed` names, and no `--seed` was given. ' +
+      '`--players` sets how many players sit at the deals `--seed` names, and no `--seed` was given. ' +
         "Add `--seed <seeds...>`, or leave out `--players` to walk the spec's own deals.",
     );
     expect(() => chosenDeals({ seed: ['crowded'], players: 'three' })).toThrow('--players takes a positive whole number, got "three".');
@@ -188,7 +188,7 @@ describe('chosenDeals: the deals `boardsmith smoke --seed` and `--players` name 
 
   it('#1684: refuses --game-option without --seed, and one that is not key=value', () => {
     expect(() => chosenDeals({ gameOption: ['tower=tar'] })).toThrow(
-      '`boardsmith smoke --game-option` sets the game options of the deals `--seed` names, and no `--seed` was given. ' +
+      '`--game-option` sets the game options of the deals `--seed` names, and no `--seed` was given. ' +
         "Add `--seed <seeds...>`, or leave out `--game-option` to walk the spec's own deals.",
     );
     expect(() => chosenDeals({ seed: ['tarry'], gameOption: ['tower'] })).toThrow('--game-option takes "key=value", got "tower".');
@@ -198,7 +198,7 @@ describe('chosenDeals: the deals `boardsmith smoke --seed` and `--players` name 
     expect(chosenDeals({ seed: ['tar-works'], steps: '60' })).toEqual([{ seed: 'tar-works', steps: 60 }]);
     expect(chosenDeals({ seed: ['tar-works'], players: '3', steps: '60' })).toEqual([{ seed: 'tar-works', players: 3, steps: 60 }]);
     expect(() => chosenDeals({ steps: '60' })).toThrow(
-      '`boardsmith smoke --steps` sets how many steps the walk takes on the deals `--seed` names, and no `--seed` was given. ' +
+      '`--steps` sets how many steps the walk takes on the deals `--seed` names, and no `--seed` was given. ' +
         "Add `--seed <seeds...>`, or leave out `--steps` to walk the spec's own deals.",
     );
     expect(() => chosenDeals({ seed: ['tar-works'], steps: '0' })).toThrow('--steps takes a positive whole number, got "0".');

@@ -16,6 +16,7 @@ import {
 import { extractSection } from './build-manifest.js';
 import {
   type SignoffRecord,
+  SIGNOFF_BASES,
   VERIFIED,
   chunkCodeFiles,
   designerNameProblem,
@@ -121,7 +122,7 @@ async function completeTransition(dir: string, existing: GateTransition): Promis
     throw new Error(
       `The gate transition was already recorded on ${existing.recorded} by ${existing.by} ` +
         `(design/${GATE_TRANSITION_MD}); it runs once per project. A chunk verified since is ` +
-        `signed off with \`boardsmith chunk-signoff <slug> ...\`.`,
+        `signed off with \`boardsmith chunk-signoff <slug>\` and one of ${SIGNOFF_BASES}.`,
     );
   }
   return { transitioned, claims: {} };

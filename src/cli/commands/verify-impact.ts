@@ -34,6 +34,7 @@ import {
 import { atomicWriteFile } from '../lib/atomic-write-file.js';
 import { escapeRegExp } from '../../utils/regexp.js';
 import { projectDirOption } from '../lib/user-path.js';
+import { shellArg } from '../lib/replay-command.js';
 
 export const RULES_STALENESS_HEADING = '## Rules Staleness';
 
@@ -260,7 +261,7 @@ export async function writeRulesStalenessMarker(
           `Expected ${RULES_STALENESS_BEGIN} ... ${RULES_STALENESS_END}.\n` +
           `This section is written by \`boardsmith verify-impact-apply\`, never by hand. Restore it\n` +
           `by deleting the entire "${RULES_STALENESS_HEADING}" section from ${relChunkPath},\n` +
-          `then re-run \`boardsmith verify-impact-apply ${slug}\`.`,
+          `then re-run \`boardsmith verify-impact-apply --project ${shellArg(dir)} --run-id ${shellArg(record.runId)}\`.`,
       );
     }
     const previousBody = chunkText.slice(beginIdx + RULES_STALENESS_BEGIN.length, endIdx);
@@ -939,7 +940,7 @@ function refuseApply(
     styleText('yellow',
       `⚠ ${pendingPairs.length} ${reason}.\n` +
         pendingPairs
-          .map((p) => `    boardsmith ${command} --run-id ${runId} --pair-id ${p} ${flag} ...`)
+          .map((p) => `    boardsmith ${command} --run-id ${runId} --pair-id ${p} ${flag}`)
           .join('\n'),
     ),
   );
@@ -965,7 +966,7 @@ export async function verifyImpactApplyCommand(
       options.json,
       'pair(s) not yet classified — writes nothing until every pair has a verdict. Classify ' +
         'each, then run verify-impact-apply again',
-      '--label cosmetic|sharper|contradictory',
+      '--label <cosmetic|sharper|contradictory>',
       'verify-classify-record',
     );
   }
@@ -978,7 +979,7 @@ export async function verifyImpactApplyCommand(
       options.json,
       'contradictory finding(s) still pending adjudication — writes nothing until every one is ' +
         'resolved',
-      '--outcome resolved|UNADJUDICATED',
+      '--outcome <resolved|UNADJUDICATED>',
       'verify-impact-adjudicate',
     );
   }
