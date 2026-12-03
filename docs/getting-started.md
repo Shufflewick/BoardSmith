@@ -69,7 +69,7 @@ my-game/
 └── tests/
     ├── game.test.ts         # Game tests
     ├── greedy.sim.test.ts   # A sim: plays seeded games with the greedy policy
-    ├── a11y.example.test.ts # An axe-core scan of GameTable.vue
+    ├── a11y.example.test.ts # GameTable.vue: an axe-core scan, and its action button
     └── browser/smoke.spec.ts # The in-browser smoke test `boardsmith smoke` runs
 ```
 

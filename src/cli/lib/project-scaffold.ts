@@ -236,7 +236,7 @@ import uis from './uis.js';
     <template #player-stats="{ player }">
       <div class="player-stat">
         <span class="stat-label">Score:</span>
-        <span class="stat-value">{{ (player as any).score || 0 }}</span>
+        <span class="stat-value">{{ (player as any).score }}</span>
       </div>
     </template>
   </GameShell>
@@ -360,11 +360,30 @@ function handleAction() {
 
 export function generateA11yExampleTestTs(): string {
   return `// @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import axe from 'axe-core';
 import type { TableBoardProps } from 'boardsmith/ui';
 import GameTable from '../src/ui/components/GameTable.vue';
+
+function boardProps(props: Partial<TableBoardProps>): TableBoardProps {
+  return {
+    gameView: null,
+    players: [],
+    playerSeat: 0,
+    isMyTurn: true,
+    availableActions: ['draw'],
+    actionController: {} as never,
+    formFactor: 'wide',
+    orientation: 'landscape',
+    state: null,
+    isViewingHistory: false,
+    canUndo: false,
+    undo: async () => {},
+    setBoardPrompt: () => {},
+    ...props,
+  };
+}
 
 describe('GameTable — a11y floor (axe-core scan)', () => {
   it('has no axe-core violations', async () => {
@@ -377,29 +396,29 @@ describe('GameTable — a11y floor (axe-core scan)', () => {
     // template for every UI chunk's a11y floor: axe must scan a real interactive
     // control (a focusable button with a game-semantic aria-label), not an
     // empty render. Replace 'draw' with an action name from your own game.
-    const wrapper = mount(GameTable, {
-      attachTo: document.body,
-      props: {
-        gameView: null,
-        players: [],
-        playerSeat: 0,
-        isMyTurn: true,
-        availableActions: ['draw'],
-        actionController: {} as never,
-        formFactor: 'wide',
-        orientation: 'landscape',
-        state: null,
-        isViewingHistory: false,
-        canUndo: false,
-        undo: async () => {},
-        setBoardPrompt: () => {},
-      } satisfies TableBoardProps,
-    });
+    const wrapper = mount(GameTable, { attachTo: document.body, props: boardProps({}) });
     try {
       const results = await axe.run(wrapper.element);
       expect(results.violations).toEqual([]);
     } finally {
       wrapper.unmount();
+    }
+  });
+});
+
+describe('GameTable — its action button', () => {
+  it('starts the first action the player has when pressed', async () => {
+    for (const availableActions of [['draw'], ['draw', 'play']]) {
+      const start = vi.fn();
+      const wrapper = mount(GameTable, { props: boardProps({ availableActions, actionController: { start } as never }) });
+      await wrapper.get('button').trigger('click');
+      expect(start).toHaveBeenCalledWith('draw');
+    }
+  });
+
+  it("offers no button on another player's turn, or with no action to take", () => {
+    for (const props of [{ isMyTurn: false }, { availableActions: [] }]) {
+      expect(mount(GameTable, { props: boardProps(props) }).find('button').exists()).toBe(false);
     }
   });
 });

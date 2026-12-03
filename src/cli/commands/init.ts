@@ -392,25 +392,19 @@ export class ${pascal}Game extends Game<${pascal}Game, ${pascal}Player> {
   constructor(options: ${pascal}Options) {
     super(options);
 
-    // Register element classes
-    this.registerElements([Card, Hand, Deck]);
-
     // Create each player's hand. The engine pre-creates players from
     // options.playerCount during super(), so this.players is already populated.
-    // Hands must be created here (after registerElements), not in the Player
-    // constructor — a Player is constructed before the game body runs
-    // registerElements, so creating a Hand there leaves it unregistered and
-    // unfindable by getPlayerHand().
+    // Hands must be created here, not in the Player constructor: a Player is
+    // constructed during super(), before the game can create elements.
     for (const player of this.players) {
       const hand = this.create(Hand, \`hand-\${player.seat}\`);
+      // A hand shows its cards to its player alone.
       hand.player = player;
-      hand.contentsVisibleToOwner();
       player.hand = hand;
     }
 
     // Create deck
     this.deck = this.create(Deck, 'deck');
-    this.deck.setOrder('stacking');
 
     // Create a 52-card deck: every rank in the card data, in each suit
     const suits = ['H', 'D', 'C', 'S'] as const;
@@ -450,15 +444,11 @@ export class ${pascal}Game extends Game<${pascal}Game, ${pascal}Player> {
     return this.deck.count(Card) === 0;
   }
 
+  // The highest score wins, and players tied for it share the win.
   override getWinners(): ${pascal}Player[] {
     if (!this.isFinished()) return [];
-    let winner = this.players[0];
-    for (const player of this.players) {
-      if (player.score > winner.score) {
-        winner = player;
-      }
-    }
-    return [winner];
+    const best = Math.max(...this.players.map((player) => player.score));
+    return this.players.filter((player) => player.score === best);
   }
 }
 `;
@@ -491,7 +481,6 @@ export function generateActionsTs(pascal: string): string {
   return `import { Action, type ActionDefinition } from 'boardsmith';
 import type { ${pascal}Game } from './game.js';
 import { Card } from './elements.js';
-import { metrics } from './metrics.js';
 
 // Action.create<${pascal}Game> types every callback by this game: ctx.game is a
 // ${pascal}Game, ctx.player a ${pascal}Player, and each choice arrives as what
@@ -499,14 +488,9 @@ import { metrics } from './metrics.js';
 export function createDrawAction(): ActionDefinition {
   return Action.create<${pascal}Game>('draw')
     .prompt('Draw a card from the deck')
-    .execute((args, ctx) => {
-      const card = ctx.game.deck.first(Card);
-      if (card) {
-        card.putInto(ctx.player.hand);
-        metrics.drawn.add(ctx.game);
-        return { success: true, message: 'Drew a card' };
-      }
-      return { success: false, message: 'No cards left in deck' };
+    // The game ends as the deck runs out, so there is always a card to draw.
+    .execute((_args, ctx) => {
+      ctx.game.deck.first(Card)!.putInto(ctx.player.hand);
     });
 }
 
@@ -519,9 +503,7 @@ export function createPlayAction(): ActionDefinition {
     })
     .execute(({ card }, ctx) => {
       ctx.player.score += card.points;
-      metrics.played.add(ctx.game, card.rank);
       card.remove();
-      return { success: true, message: 'Played a card' };
     });
 }
 `;
@@ -536,7 +518,6 @@ export function generateFlowTs(pascal: string): string {
   type FlowDefinition,
 } from 'boardsmith';
 import type { ${pascal}Game } from './game.js';
-import { Card } from './elements.js';
 
 export function createGameFlow(): FlowDefinition<${pascal}Game> {
   // Player turn: draw a card, then play a card
@@ -551,7 +532,6 @@ export function createGameFlow(): FlowDefinition<${pascal}Game> {
       // The same seat acts again right after drawing. 'continue' says this is
       // still that seat's turn, so undo can reach back over the draw too.
       turnScope: 'continue',
-      skipIf: (ctx) => ctx.player?.hand.count(Card) === 0,
     }),
   );
 
@@ -560,6 +540,7 @@ export function createGameFlow(): FlowDefinition<${pascal}Game> {
   return {
     root: loop({
       name: 'game-loop',
+      // boardsmith-mutate-equivalent: 100 -> 101 -- a safety cap: the deck runs out long before 100 rounds, so no game reaches it
       maxIterations: 100,
       do: eachPlayer({
         name: 'player-turns',
@@ -573,9 +554,21 @@ export function createGameFlow(): FlowDefinition<${pascal}Game> {
 
 export function generateTestTs(pascal: string): string {
   return `import { describe, it, expect } from 'vitest';
-import { createTestGame } from 'boardsmith/testing';
+import { createHeadlessSession, createTestGame, isElementVisible, type TestGame } from 'boardsmith/testing';
 import { ${pascal}Game } from '../src/rules/game.js';
 import { Card } from '../src/rules/elements.js';
+import { gameDefinition } from '../src/rules/index.js';
+import { pointsPlayed } from '../src/sim/index.js';
+
+// Each seat in turn draws, then plays its first card, until the game ends.
+function playToTheEnd(testGame: TestGame<${pascal}Game>): void {
+  while (!testGame.isComplete()) {
+    const seat = testGame.getCurrentPlayer()!.seat;
+    testGame.doAction(seat, 'draw');
+    if (testGame.isComplete()) return;
+    testGame.doAction(seat, 'play', { card: testGame.game.getPlayer(seat)!.hand.first(Card)! });
+  }
+}
 
 // The game builds the deck and deals opening hands in its constructor, so these
 // invariants hold immediately after construction — no setup()/start() needed.
@@ -608,6 +601,56 @@ describe('${pascal}Game', () => {
     expect(player.score).toBe(card.points);
     expect(player.hand.all(Card).length).toBe(5);
   });
+
+  it('seats two to four players', async () => {
+    for (const playerCount of [2, 4]) {
+      await createHeadlessSession(gameDefinition, { playerCount, seed: 'test' }).start();
+    }
+    for (const playerCount of [1, 5]) {
+      await expect(createHeadlessSession(gameDefinition, { playerCount, seed: 'test' }).start()).rejects.toThrow('outside the allowed range');
+    }
+  });
+
+  it('shuffles the deck, so each seed deals its own hands', () => {
+    const hand = (seed: string) => new ${pascal}Game({ playerCount: 2, seed }).getPlayer(1)!.hand.all(Card).map((card) => card.name);
+    expect(hand('one')).not.toEqual(hand('two'));
+  });
+
+  it("shows each player their own hand and nobody else's", () => {
+    const game = new ${pascal}Game({ playerCount: 2, seed: 'test' });
+    const card = game.getPlayer(1)!.hand.first(Card)!;
+    expect(isElementVisible(card, 1)).toBe(true);
+    expect(isElementVisible(card, 2)).toBe(false);
+  });
+
+  it('ends once the deck runs out, won by the highest score', () => {
+    const testGame = createTestGame(${pascal}Game, { playerCount: 2, seed: 'test' });
+    const { game } = testGame;
+    expect(game.getWinners()).toEqual([]);
+    playToTheEnd(testGame);
+    expect(game.deck.count(Card)).toBe(0);
+    const scores = game.players.map((player) => player.score);
+    expect(new Set(scores).size).toBe(scores.length);
+    expect(game.getWinners().map((winner) => winner.score)).toEqual([Math.max(...scores)]);
+  });
+
+  it('lets players tied for the highest score share the win', () => {
+    const testGame = createTestGame(${pascal}Game, { playerCount: 3, seed: 'test' });
+    playToTheEnd(testGame);
+    const [first, second, third] = testGame.game.players;
+    first.score = 9;
+    second.score = 9;
+    third.score = 4;
+    expect(testGame.game.getWinners()).toEqual([first, second]);
+  });
+
+  // The greedy policy \`boardsmith simulate --policy greedy\` plays (src/sim/index.ts).
+  it('has greedy score a play by its card and a draw at nothing', () => {
+    const game = new ${pascal}Game({ playerCount: 2, seed: 'test' });
+    const card = game.getPlayer(1)!.hand.first(Card)!;
+    expect(pointsPlayed(game, { action: 'play', args: { card } })).toBe(card.points);
+    expect(pointsPlayed(game, { action: 'draw', args: {} })).toBe(0);
+  });
 });
 `;
 }
@@ -621,13 +664,9 @@ export function generateMetricsTs(pascal: string): string {
 import { Card } from './elements.js';
 import type { ${pascal}Game } from './game.js';
 
-// What \`boardsmith simulate\` measures and reports. The actions record \`played\`
-// and \`drawn\` as they happen; the simulator reads \`cardsLeft\` and \`score\` once
-// per player when a game ends. Recording does nothing in real play.
-export const metrics = defineMetrics(({ count, sample, finalScore }) => ({
-  /** Cards played, by rank. */
-  played: count({ by: 'category' }),
-  drawn: count(),
+// What \`boardsmith simulate\` measures and reports: the simulator reads \`cardsLeft\`
+// and \`score\` once per player when a game ends.
+export const metrics = defineMetrics(({ sample, finalScore }) => ({
   cardsLeft: sample({ atEnd: (game: ${pascal}Game, player) => player.hand.count(Card) }),
   score: finalScore((game: ${pascal}Game, player) => player.score),
 }));
@@ -635,15 +674,20 @@ export const metrics = defineMetrics(({ count, sample, finalScore }) => ({
 }
 
 function generateSimTs(pascal: string): string {
-  return `import { greedy } from 'boardsmith/sim';
+  return `import { greedy, type PolicyMove } from 'boardsmith/sim';
 import { Card } from '../rules/elements.js';
 import type { ${pascal}Game } from '../rules/game.js';
 
+// What greedy scores a move by: the points of the card it plays. A draw plays
+// none, so greedy draws only when that is all it can do.
+export function pointsPlayed(_game: ${pascal}Game, move: PolicyMove): number {
+  return move.args.card instanceof Card ? move.args.card.points : 0;
+}
+
 // The policies \`boardsmith simulate --policy <name>\` can play a seat with, beside
-// the built-in \`random\` and \`mcts:<level>\`. Greedy plays the card worth the
-// most points; a draw scores 0, so it draws only when that is all it can do.
+// the built-in \`random\` and \`mcts:<level>\`. Greedy plays the card worth the most points.
 export const policies = {
-  greedy: greedy<${pascal}Game>((_game, move) => (move.args.card instanceof Card ? move.args.card.points : 0)),
+  greedy: greedy<${pascal}Game>(pointsPlayed),
 };
 `;
 }
