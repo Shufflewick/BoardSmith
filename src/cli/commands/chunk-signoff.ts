@@ -443,7 +443,7 @@ function transitionProblems(record: { by: string; when: string; status: string }
     return [
       `The gate transition (design/${GATE_TRANSITION_MD}) does not name ${ctx.slug}. It covers only ` +
         `the chunks verified before the gates when it was recorded; a chunk verified since is ` +
-        `signed off with \`boardsmith chunk-signoff ${ctx.slug} ...\`.`,
+        `signed off with \`boardsmith chunk-signoff ${ctx.slug}\` and one of ${SIGNOFF_BASES}.`,
     ];
   }
   const recorded = { By: ctx.transition.by, When: ctx.transition.recorded, Status: entry.status };
@@ -615,7 +615,7 @@ function editorRemedy(path: string, editor: { chunk: ChunkState; commit: ChunkCo
   const reopen = status.startsWith(VERIFIED) ? `Reopen ${slug} with \`boardsmith chunk-reopen ${slug} --reason "<why>"\`, then s` : 'S';
   return (
     `${commitName(editor.commit)} made that edit. ${name}${reopen}ign ${slug} off with ` +
-    `\`boardsmith chunk-signoff ${slug} ...\`: that sign-off accounts for the edit, and this one stands.`
+    `\`boardsmith chunk-signoff ${slug}\` and one of ${SIGNOFF_BASES}: that sign-off accounts for the edit, and this one stands.`
   );
 }
 
@@ -676,7 +676,7 @@ async function assessChunk(dir: string, self: ChunkState, project: ProjectState)
   const rel = relChunkMdPath(slug);
   const resign =
     `Set Status back to built, then record the designer's sign-off with ` +
-    `\`boardsmith chunk-signoff ${slug} ...\`.`;
+    `\`boardsmith chunk-signoff ${slug} --by <designer> --observed <items>\`.`;
   const transitioned = (await readGateTransition(dir)) !== undefined;
   if (parsed.reopened) {
     return {
@@ -743,6 +743,8 @@ interface SignoffOptions {
 const SLUG_REMEDY =
   'Pass the slug of a chunk in this project, which is the name of a directory under ' +
   'design/chunks/ holding a CHUNK.md.';
+
+export const SIGNOFF_BASES = '`--by <designer> --observed <items>`, `--waiver <id>` or `--automated <evidence>`';
 
 const ONE_BASIS =
   'Give exactly one of: --by <designer> with --observed <items> (the designer played it), ' +

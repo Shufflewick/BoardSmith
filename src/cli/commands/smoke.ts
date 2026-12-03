@@ -311,7 +311,7 @@ export function chosenDeals(flags: Omit<SmokeFlags, 'project'>): SmokeDeal[] | u
     if (named === undefined) return undefined;
     const [, flag, sets] = named;
     throw new Error(
-      `\`boardsmith smoke ${flag}\` sets ${sets} the deals \`--seed\` names, and no \`--seed\` was given. ` +
+      `\`${flag}\` sets ${sets} the deals \`--seed\` names, and no \`--seed\` was given. ` +
         `Add \`--seed <seeds...>\`, or leave out \`${flag}\` to walk the spec's own deals.`,
     );
   }

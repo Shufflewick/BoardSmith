@@ -3,7 +3,7 @@ interface ReplayableGame {
   playerCount: number;
 }
 
-function shellArg(arg: string): string {
+export function shellArg(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 

@@ -40,7 +40,7 @@ Read this before you plan your week.
   fires your scheduled events on their due time, and reports presence from the
   seats it has open. It serves your `world.html` -- and only that: a project that
   has not written one is GIVEN one (#170), the same two files
-  `boardsmith init --world` scaffolds, so what you run locally is what production
+  `boardsmith init <name> --world` scaffolds, so what you run locally is what production
   loads. Three controls exist because a person is watching: a **seat
   switcher**, so one author can be several players; **fire due events now**,
   which moves the world's clock forward to the instant the next event was due

@@ -445,8 +445,10 @@ describe('marker write-order — writeRulesStalenessMarker', () => {
     const before = await fs.readFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'));
     const beforeHash = createHash('sha256').update(before).digest('hex');
 
-    await expect(writeRulesStalenessMarker(dir, fixtureRecord())).rejects.toThrow(
-      /boardsmith:rules-staleness:begin[\s\S]*boardsmith:rules-staleness:end/,
+    const rejection = writeRulesStalenessMarker(dir, fixtureRecord());
+    await expect(rejection).rejects.toThrow(/boardsmith:rules-staleness:begin[\s\S]*boardsmith:rules-staleness:end/);
+    await expect(rejection).rejects.toThrow(
+      `re-run \`boardsmith verify-impact-apply --project ${dir} --run-id ${fixtureRecord().runId}\``,
     );
 
     const after = await fs.readFile(join(dir, DESIGN_DIR, 'chunks', SLUG, 'CHUNK.md'));
@@ -1679,7 +1681,10 @@ describe('contradictory / marker — verifyImpactApplyCommand', () => {
     await verifyImpactApplyCommand({ project, runId });
     const printed = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     logSpy.mockRestore();
-    expect(printed).toContain(`boardsmith verify-classify-record --run-id ${runId} --pair-id ${pairId}`);
+    expect(printed).toContain(
+      `boardsmith verify-classify-record --project ${project} --run-id ${runId} --pair-id ${pairId} --label <cosmetic|sharper|contradictory>\n`,
+    );
+    expect(printed).toContain('A sharper or contradictory label also needs --quoted-pass1 <text> --quoted-pass2 <text>.');
   });
 
   it('unclassified: resuming an interrupted classification as cosmetic leaves no stale marker (#830)', async () => {

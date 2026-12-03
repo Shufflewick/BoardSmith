@@ -224,7 +224,7 @@ here.
        which is advisory: in build, the chunk was JUST written to satisfy those exact slices, so a
        mismatch here is precisely the drift this step exists to catch, not a staleness question a
        verify pass has to weigh separately. Once `build` has fixed the code, run
-       `boardsmith verify-example-run` again; the emitted file does not change, so it needs no
+       `boardsmith verify-example-run --chunk <slug>` again; the emitted file does not change, so it needs no
        re-emit.
 
    (h) An `unexecutable` or `example-inconsistent` result is NOT a build failure. Route an
