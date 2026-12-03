@@ -317,18 +317,21 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     else admit(page);
   };
 
-  const receive = (page: RelayPage, data: string) => {
-    if (page.hello === null) {
-      let message: PageMessage<InputValue>;
-      try {
-        message = parsePageMessage(data);
-        if (message.type !== 'hello') throw new Error(`A page's first message to the relay is its hello, got ${data}.`);
-      } catch (error) {
-        page.send({ type: 'refused', reason: error instanceof Error ? error.message : String(error) });
-        throw error;
-      }
-      return hello(page, message);
+  // A page whose hello cannot be read is told why, since it would otherwise wait for a snapshot that never comes.
+  const firstMessage = (page: RelayPage, data: string) => {
+    let message: PageMessage<InputValue>;
+    try {
+      message = parsePageMessage(data);
+      if (message.type !== 'hello') throw new Error(`A page's first message to the relay is its hello, got ${data}.`);
+    } catch (error) {
+      page.send({ type: 'refused', reason: error instanceof Error ? error.message : String(error) });
+      throw error;
     }
+    hello(page, message);
+  };
+
+  const receive = (page: RelayPage, data: string) => {
+    if (page.hello === null) return firstMessage(page, data);
     const message = parsePageMessage(data);
     if (message.type === 'hello') throw new Error('This page already said hello on this connection.');
     if (message.type === 'state') return takeState(page, message.step, message.state);

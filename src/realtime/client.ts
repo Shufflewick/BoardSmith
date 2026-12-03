@@ -117,6 +117,16 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
       held: match === null ? null : heldOf(match),
     });
 
+  const takeStep = (held: Match<State, Input>, { index, step }: Extract<RelayMessage<Input>, { type: 'step' }>) => {
+    const expected = held.base.step + 1 + held.steps.length;
+    if (snapshots === 0 || index !== expected) {
+      throw new Error(`The relay sent step ${index}, but this page expected ${snapshots > 0 ? `step ${expected}` : 'a snapshot of the match'} next.`);
+    }
+    held.steps.push(step);
+    const input = held.seat === null ? null : options.readInput();
+    if (input !== null) send({ type: 'input', step: index + INPUT_DELAY_STEPS, input });
+  };
+
   const receive = (message: RelayMessage<Input>) => {
     if (message.type === 'refused') throw new Error(message.reason);
     if (message.type === 'snapshot') {
@@ -126,21 +136,9 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
       return;
     }
     if (match === null) throw new Error(`The relay sent a ${message.type} message before a snapshot of the match.`);
-    if (message.type === 'capture') {
-      send({ type: 'state', step: message.step, state: stateAfter(options.game, match, message.step) });
-      return;
-    }
-    if (message.type === 'status') {
-      match.status = message.status;
-      return;
-    }
-    const expected = match.base.step + 1 + match.steps.length;
-    if (snapshots === 0 || message.index !== expected) {
-      throw new Error(`The relay sent step ${message.index}, but this page expected ${snapshots > 0 ? `step ${expected}` : 'a snapshot of the match'} next.`);
-    }
-    match.steps.push(message.step);
-    const input = match.seat === null ? null : options.readInput();
-    if (input !== null) send({ type: 'input', step: message.index + INPUT_DELAY_STEPS, input });
+    if (message.type === 'capture') send({ type: 'state', step: message.step, state: stateAfter(options.game, match, message.step) });
+    else if (message.type === 'status') match.status = message.status;
+    else takeStep(match, message);
   };
 
   const lost = () => {
@@ -213,29 +211,27 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
   };
 }
 
-function installed<State, Input extends InputValue>(
-  game: RealtimeGame<State, Input>,
-  held: Match<State, Input> | null,
-  { match, seat, base, steps, status }: Extract<RelayMessage<Input>, { type: 'snapshot' }>,
+type Snapshot<Input extends InputValue> = Extract<RelayMessage<Input>, { type: 'snapshot' }>;
+
+function installed<State, Input extends InputValue>(game: RealtimeGame<State, Input>, held: Match<State, Input> | null, snapshot: Snapshot<Input>): Match<State, Input> {
+  const { match, base } = snapshot;
+  if (base.from === 'setup') return fresh(snapshot, -1, startState(game, match), null);
+  if (base.from === 'held') return kept(held, snapshot, base);
+  const problem = snapshotStateProblem(base, base.state);
+  if (problem !== null) throw new Error(`The relay sent a snapshot this page cannot install: ${problem}.`);
+  return fresh(snapshot, base.step, base.state as State, base.checksum);
+}
+
+function fresh<State, Input extends InputValue>(
+  { match, seat, status, steps }: Snapshot<Input>,
+  step: number,
+  state: State,
+  checksum: number | null,
 ): Match<State, Input> {
-  const fresh = (step: number, state: State, checksum: number | null): Match<State, Input> => ({
-    ...match,
-    seat,
-    status,
-    base: { step, state },
-    steps: [...steps],
-    played: step + 1,
-    previous: state,
-    current: state,
-    checksum,
-    steppedAt: null,
-  });
-  if (base.from === 'setup') return fresh(-1, startState(game, match), null);
-  if (base.from === 'state') {
-    const problem = snapshotStateProblem(base, base.state);
-    if (problem !== null) throw new Error(`The relay sent a snapshot this page cannot install: ${problem}.`);
-    return fresh(base.step, base.state as State, base.checksum);
-  }
+  return { ...match, seat, status, base: { step, state }, steps: [...steps], played: step + 1, previous: state, current: state, checksum, steppedAt: null };
+}
+
+function kept<State, Input extends InputValue>(held: Match<State, Input> | null, { match, seat, status, steps }: Snapshot<Input>, base: HeldState): Match<State, Input> {
   const holds = held === null || held.id !== match.id ? null : heldOf(held);
   if (holds === null || holds.step !== base.step || holds.checksum !== base.checksum) {
     throw new Error(

@@ -7,13 +7,20 @@ import { listFiles } from './source-files.js';
 type PackagedBackend = 'table' | 'world' | 'realtime';
 
 // A world ships ui/world.html and no playerCount, and a real-time game ships no rules.js, so what is checked depends on the backend (#188).
-function packagedBackend(manifest: Record<string, unknown>): PackagedBackend {
+function packagedBackend(manifest: Record<string, unknown>, distDir: string): PackagedBackend {
   const backend = manifest.backend;
-  if (backend === 'table' || backend === 'world' || backend === 'realtime') return backend;
-  throw new Error(
-    'manifest.json must declare a backend of "table", "world" or "realtime". ' +
-      `Got: ${JSON.stringify(backend)}. Rebuild with \`boardsmith build\`.`,
-  );
+  if (backend !== 'table' && backend !== 'world' && backend !== 'realtime') {
+    throw new Error(
+      'manifest.json must declare a backend of "table", "world" or "realtime". ' +
+        `Got: ${JSON.stringify(backend)}. Rebuild with \`boardsmith build\`.`,
+    );
+  }
+  const entry = backend === 'world' ? 'world.html' : 'index.html';
+  if (!existsSync(join(distDir, 'ui', entry))) {
+    throw new Error(`ui/${entry} not found in dist directory. Run \`boardsmith build\` first.`);
+  }
+  assertSeatCount(backend, manifest);
+  return backend;
 }
 
 function assertSeatCount(backend: PackagedBackend, manifest: Record<string, unknown>): void {
@@ -60,15 +67,8 @@ export function readDistDir(distDir: string): Map<string, Uint8Array> {
     throw new Error('manifest.json not found in dist directory. Run `boardsmith build` first.');
   }
 
-  const manifestData = JSON.parse(readFileSync(manifestPath, 'utf-8'));
-  const backend = packagedBackend(manifestData);
+  const backend = packagedBackend(JSON.parse(readFileSync(manifestPath, 'utf-8')), distDir);
   const rules = backend === 'realtime' ? null : rulesBundle(distDir);
-
-  const entry = backend === 'world' ? 'world.html' : 'index.html';
-  if (!existsSync(join(distDir, 'ui', entry))) {
-    throw new Error(`ui/${entry} not found in dist directory. Run \`boardsmith build\` first.`);
-  }
-  assertSeatCount(backend, manifestData);
 
   const fileMap = new Map<string, Uint8Array>();
 
