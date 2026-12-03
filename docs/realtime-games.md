@@ -9,6 +9,11 @@ compares the pages' checksums, and checks the states it hands on.
 
 ## The project
 
+`boardsmith init <name> --realtime` (with `--rulebook <path>` or `--without-rulebook`)
+writes one: the rules entry, the page with keyboard keys and the touch D-pad and
+action button, a test that plays an input log with `playRealtime`, and the smoke
+spec below.
+
 - **Rules.** The rules entry (`src/rules/index.ts`, or `paths.rules`) exports
   the game as `realtimeGame`: `{ seats: { min, max }, setup, step }` from
   `boardsmith/realtime`. `step` takes the state and that step's inputs and
@@ -32,6 +37,20 @@ input at both ends of the range. It fails if the checksums of the state after
 setup and after every step differ. This is a smoke check. Empty inputs reach no
 input-dependent code, so the lint is the reliable guard against `Math.random`
 and fractions.
+
+## The smoke test
+
+`tests/browser/smoke.spec.ts` is one call, `defineRealtimeSmokeTest({ game:
+realtimeGame, controls })` from `boardsmith/testing/browser`. Each control is a
+key as Playwright names it (`{ key: 'Space' }`) or a touch control's selector,
+held at a share of its size (`{ touch: '.bs-touch-dpad', at: { x: 0.5, y: 0.9 } }`).
+`boardsmith smoke` serves the game with `boardsmith dev` and opens two pages,
+seat 1 on a phone-sized touch screen and the next on a desktop. It presses each
+control on seat 1's page in order and fails unless the page sent an input, both
+pages played it, both hold the state `playRealtime` gives for the steps the
+relay sent, and that state differs from the one the same steps give without
+the press. Any page error fails it too. List every control a player has, in an
+order where each press changes the state.
 
 ## What a real-time upload contains
 

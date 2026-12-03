@@ -67,6 +67,10 @@ and it fails the chunk on each of these, so write the tests to meet them now:
   the person who hits it and a test reaches it. A case only the compiler can rule out is an
   exhaustive `never` check, not a comment saying it cannot happen.
 
+Real-time game (`boardsmith.json` `backend` is `"realtime"`): tests play input logs, there are no
+verbs to dispatch, and the smoke spec lists controls, not actions, all as `realtime.md` "Tests"
+says; the rest of this section applies.
+
 **Required output: the smoke test, for any chunk that adds an action or a UI control.** Such a
 chunk adds each new action's name to `actions` in the game's `tests/browser/smoke.spec.ts` (which
 `boardsmith init` writes), in the same change that adds the action. `npx boardsmith smoke`, which

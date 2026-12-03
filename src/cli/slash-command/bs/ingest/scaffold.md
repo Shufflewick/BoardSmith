@@ -8,6 +8,10 @@ empty skeleton compiles and serves, and killing any server this skill starts bef
 Chunk 1 must start from a known-good, verified-compiling baseline — never begin rules work against
 an unscaffolded or uncompiling project.
 
+A real-time game, as `ingest-rules.md` Step 1 chose before this step, adds `--realtime` to
+every `init` line below; `realtime.md` "Choosing the Backend" has the line and what else
+changes.
+
 ## Name Derivation (extracted verbatim from the old `/design-game` skill's Phase 1B)
 
 Ask for the game name first:

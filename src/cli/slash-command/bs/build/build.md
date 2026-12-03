@@ -224,6 +224,9 @@ prohibition is enforced, not just advised.
 
 ### The Action Panel is complete, and the board never disagrees with it
 
+Real-time game (`boardsmith.json` `backend` is `"realtime"`): it has no Action Panel, so this
+section does not apply; its controls follow `realtime.md` "The Page and Its Controls".
+
 The Action Panel is on at all times, and every action a player can take is in the Action Panel. A
 custom board control is IN ADDITION to the panel, never instead of it. The rule runs one way: the
 board may show only state, or offer some of those actions, because a game starts on the automatic

@@ -353,7 +353,9 @@ and a `### Dispatch N` entry (`Work: insert-chunk`) in that chunk's run log, to 
 re-validates dependency order and bumps the sketch version — never edit the ordered chunk list by
 hand), then continue the loop. A persistent world has no bots: it needs no bot-opponent chunk, and
 one its sketch carries is a sketch error to remove the same way, since the world backend refuses a
-`bot`.
+`bot`. A real-time game (`boardsmith.json` `backend` is `"realtime"`) has no bot either
+(`realtime.md` "Bot"): it needs no bot-opponent chunk, and one its sketch carries is removed the
+same way.
 
 **Final acceptance.** The sketch's mandated final-acceptance chunk is the run's last chunk and runs
 through `bs-build-chunk` like any other — its own routing dispatches the coverage check and design-QA

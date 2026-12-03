@@ -27,6 +27,7 @@ import {
   worldScaffoldStatus,
 } from '../lib/world-scaffold.js';
 import { worldEntryFiles } from '../lib/world-entry.js';
+import { realtimeScaffoldFiles } from '../lib/realtime-scaffold.js';
 import { SMOKE_SPEC_PATH } from '../../testing/browser-smoke-verdict.js';
 import { ingestArchiveCommand, rulebookArchivePaths } from './ingest-archive.js';
 import { ingestHookAdvice, installIngestHook } from '../lib/ingest-hook.js';
@@ -44,6 +45,7 @@ export interface InitOptions {
   world?: boolean;
   intoExisting?: boolean;
   sim?: boolean;
+  realtime?: boolean;
 }
 
 interface ProjectScaffold {
@@ -167,6 +169,37 @@ ${worldScaffoldStatus()
   },
 };
 
+const REALTIME_SCAFFOLD: ProjectScaffold = {
+  config: (name) => ({
+    name,
+    backend: 'realtime',
+    displayName: toDisplayName(name),
+    description: 'Move your pawn and paint the board before the others do.',
+    audience: 'casual',
+    tags: ['real-time'],
+  }),
+
+  sources: (config) => realtimeScaffoldFiles(config.displayName),
+
+  printNextSteps: (firstSteps) => {
+    console.log(`
+${styleText('cyan', 'Next steps:')}
+
+${firstSteps.map((step) => `  ${step}`).join('\n')}
+  boardsmith dev
+
+${styleText('dim', 'Open the address it prints in one browser tab per seat: each tab takes the lowest free seat.')}
+
+${styleText('cyan', 'Everything else runs through the same CLI:')}
+
+  ${styleText('dim', 'boardsmith test')}      ${styleText('dim', "- run your game's tests")}
+  ${styleText('dim', 'boardsmith smoke')}     ${styleText('dim', '- press the controls in two browser pages and check both hold the result')}
+  ${styleText('dim', 'boardsmith validate')}  ${styleText('dim', '- run pre-publish checks')}
+  ${styleText('dim', 'boardsmith --help')}    ${styleText('dim', '- see every command')}
+`);
+  },
+};
+
 async function initVersionControl(projectPath: string): Promise<void> {
   try {
     await gitOutput(projectPath, ['init']);
@@ -215,15 +248,22 @@ function refuseConflicts(projectPath: string, name: string, paths: string[]): vo
   );
 }
 
+const KIND_FLAGS = [
+  ['sim', '--sim', 'a table game as a simulator'],
+  ['world', '--world', 'a persistent world'],
+  ['realtime', '--realtime', 'a real-time game'],
+] as const;
+
 function chooseScaffold(options: InitOptions): ProjectScaffold {
-  if (options.sim && options.world) {
+  const chosen = KIND_FLAGS.filter(([key]) => options[key]);
+  if (chosen.length > 1) {
     throw new Error(
-      '--sim cannot be combined with --world: --sim starts a table game as a simulator, and a ' +
-        'persistent world has no simulator. Pass one of them.',
+      `${chosen.map(([, flag]) => flag).join(' and ')} cannot be combined: ` +
+        `${chosen.map(([, flag, starts]) => `${flag} starts ${starts}`).join(', ')}. Pass one of them.`,
     );
   }
-  if (options.world) return WORLD_SCAFFOLD;
-  return options.sim ? SIM_SCAFFOLD : TABLE_SCAFFOLD;
+  const scaffolds = { sim: SIM_SCAFFOLD, world: WORLD_SCAFFOLD, realtime: REALTIME_SCAFFOLD };
+  return chosen.length === 0 ? TABLE_SCAFFOLD : scaffolds[chosen[0][0]];
 }
 
 export async function initCommand(name: string, options: InitOptions = {}): Promise<void> {

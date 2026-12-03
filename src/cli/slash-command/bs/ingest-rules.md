@@ -132,6 +132,11 @@ checks in the current directory, never `**/glob` patterns that search subfolders
 
 ## Step 1: Scaffold + Verify
 
+First choose the backend, before anything is scaffolded, transcribed or asked in the interview:
+`${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md` "Choosing the Backend" says how. A real-time game
+adds `--realtime` to the `init` line; `init` records it as `boardsmith.json` `backend`, which every
+later step reads.
+
 Delegate the entire scaffold-and-verify sequence to `${CLAUDE_SKILL_DIR}/../bs-shared/ingest/scaffold.md`: deriving
 display/project/class names, running `boardsmith init`, verifying the empty skeleton compiles
 (`boardsmith typecheck`) and serves, and killing any server this skill starts before returning. Chunk 1
@@ -293,7 +298,8 @@ one per quarter of the chunk list). The design session that settles the game's l
 all of them: the proposed sketch's `## Design Session` section reads `pending`.
 
 There is no UI strategy to choose. Every game builds its custom board from the first chunk, from
-the design the designer signed off, with the Action Panel always beside it.
+the design the designer signed off, with the Action Panel always beside it. A real-time game has
+no Action Panel; its page and controls follow `${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md`.
 
 ## Step 6: Approval Gate
 

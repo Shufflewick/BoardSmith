@@ -36,7 +36,7 @@ const SHARED_ROOT = 'bs-shared';
 
 const SHARED_DIRS = ['build', 'ingest', 'orchestrate', 'templates', 'aspects', 'verify'];
 
-const SHARED_FILES = ['state-machine.md', 'reporting.md', 'routing.md'];
+const SHARED_FILES = ['state-machine.md', 'reporting.md', 'routing.md', 'realtime.md'];
 
 // Written last so a partial copy carries none; not the package version, which a checkout keeps across pulls.
 const SOURCE_STAMP = join(SHARED_ROOT, 'SOURCE-HASH');
@@ -262,7 +262,7 @@ export async function installClaudeCommand(options: InstallOptions = {}): Promis
   console.log(styleText('gray', 'Each skill reads from a shared reference tree (build/, ingest/,'));
   console.log(
     styleText('gray',
-      'orchestrate/, templates/, aspects/, state-machine.md, reporting.md, routing.md) installed under bs-shared/.'
+      'orchestrate/, templates/, aspects/, state-machine.md, reporting.md, routing.md, realtime.md) installed under bs-shared/.'
     )
   );
   console.log('');

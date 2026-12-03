@@ -18,6 +18,8 @@ import { parseGameOptionFlags } from './dev.js';
 import { readIfExists } from '../lib/read-if-exists.js';
 import { logLines } from '../lib/child-output.js';
 import { projectDirOption } from '../lib/user-path.js';
+import { resolveRealtimeMode } from '../lib/world-project.js';
+import { REALTIME_SMOKE_ANNOTATION, realtimeSmokeSummary, type RealtimeSmokeRecord } from '../../testing/realtime-smoke-log.js';
 
 const SMOKE_DIR = join('.boardsmith', 'smoke');
 
@@ -190,7 +192,21 @@ function firstTest(suites: PlaywrightSuite[]): PlaywrightTest | undefined {
   return undefined;
 }
 
-function passedTest(test: PlaywrightTest): VerifyCheckOutcome {
+const NO_REALTIME_CHECK: VerifyCheckOutcome = {
+  passed: false,
+  summary: `${SMOKE_SPEC_PATH} passed without playing the game: it has no \`defineRealtimeSmokeTest\` call, so nothing pressed a control.`,
+  next: `Make it the one call \`defineRealtimeSmokeTest({ game: realtimeGame, controls: [...] })\` from 'boardsmith/testing/browser', then run the check again.`,
+};
+
+function passedRealtimeTest(test: PlaywrightTest): VerifyCheckOutcome {
+  const recorded = test.annotations?.find((a) => a.type === REALTIME_SMOKE_ANNOTATION)?.description;
+  if (recorded === undefined) return NO_REALTIME_CHECK;
+  const record = JSON.parse(recorded) as RealtimeSmokeRecord;
+  return { passed: true, summary: realtimeSmokeSummary(record), counts: { controls: record.controls.length } };
+}
+
+function passedTest(test: PlaywrightTest, realtime: boolean): VerifyCheckOutcome {
+  if (realtime) return passedRealtimeTest(test);
   const recorded = test.annotations?.find((a) => a.type === SMOKE_ANNOTATION)?.description;
   if (recorded === undefined) {
     return {
@@ -216,10 +232,10 @@ function saidByTheRun(report: PlaywrightReport, test: PlaywrightTest | undefined
   return errors.map((e) => whatItSaid(e.message ?? '')).filter(Boolean);
 }
 
-function verdict(report: PlaywrightReport | undefined, code: number | null, output: string): VerifyCheckOutcome {
+function verdict(report: PlaywrightReport | undefined, code: number | null, output: string, realtime: boolean): VerifyCheckOutcome {
   if (report === undefined) return failedWalk([], code, output);
   const test = firstTest(report.suites);
-  if (test !== undefined && code === 0 && test.results[0]?.status === 'passed') return passedTest(test);
+  if (test !== undefined && code === 0 && test.results[0]?.status === 'passed') return passedTest(test, realtime);
   return failedWalk(saidByTheRun(report, test), code, output);
 }
 
@@ -230,6 +246,7 @@ async function runWalk(
   baseURL: string,
   log: (line: string) => void,
   seeds: readonly SmokeDeal[] | undefined,
+  realtime: boolean,
 ): Promise<VerifyCheckOutcome> {
   const configPath = join(work, 'playwright.config.mjs');
   await fs.writeFile(configPath, playwrightConfig(work, baseURL));
@@ -239,7 +256,7 @@ async function runWalk(
   const walk = started.spawn([join(playwrightTestDir(), 'cli.js'), 'test', '--config', configPath], copy, env, { ownGroup: true });
   logLines(walk.child.stdout!, log);
   const [code] = (await once(walk.child, 'exit')) as [number | null];
-  return verdict(await readPlaywrightReport(join(work, 'report.json')), code, walk.output());
+  return verdict(await readPlaywrightReport(join(work, 'report.json')), code, walk.output(), realtime);
 }
 
 export async function readPlaywrightReport(path: string): Promise<PlaywrightReport | undefined> {
@@ -253,15 +270,21 @@ export async function readPlaywrightReport(path: string): Promise<PlaywrightRepo
   }
 }
 
-function specMissing(projectDir: string): VerifyCheckOutcome | undefined {
+function specMissing(projectDir: string, realtime: boolean): VerifyCheckOutcome | undefined {
   if (existsSync(join(projectDir, SMOKE_SPEC_PATH))) return undefined;
+  const call = realtime
+    ? `import { defineRealtimeSmokeTest } from 'boardsmith/testing/browser'; defineRealtimeSmokeTest({ game: realtimeGame, controls: [/* every control a player has */] });`
+    : `import { defineSmokeTest } from 'boardsmith/testing/browser'; defineSmokeTest({ actions: [/* every action a player can take */] });`;
   return {
     passed: false,
     summary: `This project has no ${SMOKE_SPEC_PATH}, so nothing opens the game in a browser.`,
-    next:
-      `Write it (a new \`boardsmith init\` project has one): \`import { defineSmokeTest } from 'boardsmith/testing/browser'; ` +
-      `defineSmokeTest({ actions: [/* every action a player can take */] });\`, then run \`boardsmith smoke\` again.`,
+    next: `Write it (a new \`boardsmith init\` project has one): \`${call}\`, then run \`boardsmith smoke\` again.`,
   };
+}
+
+function isRealtimeProject(projectDir: string): boolean {
+  const config = join(projectDir, 'boardsmith.json');
+  return existsSync(config) && resolveRealtimeMode(JSON.parse(readFileSync(config, 'utf-8')) as { backend?: unknown });
 }
 
 interface SmokeRun {
@@ -271,7 +294,8 @@ interface SmokeRun {
 
 export async function runSmoke(options: { projectDir: string; log: (line: string) => void; seeds?: readonly SmokeDeal[] }): Promise<SmokeRun> {
   const { projectDir, log } = options;
-  const cannot = specMissing(projectDir) ?? browserProblem(await playwrightChromium());
+  const realtime = isRealtimeProject(projectDir);
+  const cannot = specMissing(projectDir, realtime) ?? browserProblem(await playwrightChromium());
   if (cannot) return { outcome: cannot, pids: [] };
 
   const copy = await freshCopyDir(projectDir);
@@ -282,10 +306,10 @@ export async function runSmoke(options: { projectDir: string; log: (line: string
     await fs.mkdir(work, { recursive: true });
     const spec = await bundleSpec(copy, work);
     if (typeof spec !== 'string') return { outcome: spec, pids: started.pids };
-    const baseURL = await startDev(started, copy, ['--bot-level', 'easy', '--no-watch']);
+    const baseURL = await startDev(started, copy, realtime ? ['--no-watch'] : ['--bot-level', 'easy', '--no-watch']);
     if (typeof baseURL !== 'string') return { outcome: baseURL, pids: started.pids };
     log(`boardsmith dev is serving a fresh copy of the game at ${baseURL}`);
-    return { outcome: await runWalk(started, copy, work, baseURL, log, options.seeds), pids: started.pids };
+    return { outcome: await runWalk(started, copy, work, baseURL, log, options.seeds, realtime), pids: started.pids };
   } finally {
     await started.finish(() => removeCopy(projectDir, copy));
   }
@@ -328,7 +352,14 @@ export async function smokeCommand(options: SmokeFlags): Promise<void> {
   if (!existsSync(configPath)) {
     throw new Error(`boardsmith smoke runs a game project, and ${projectDir} has no boardsmith.json. Run it in the game's directory, or pass --project <dir>.`);
   }
-  requireProjectUi(projectDir, JSON.parse(readFileSync(configPath, 'utf-8')));
+  const config = JSON.parse(readFileSync(configPath, 'utf-8')) as { backend?: unknown };
+  requireProjectUi(projectDir, config);
+  if (resolveRealtimeMode(config) && [options.seed, options.players, options.gameOption, options.steps].some((flag) => flag !== undefined)) {
+    throw new Error(
+      '`--seed`, `--players`, `--game-option` and `--steps` choose the deals of a table game, and this is a real-time game, ' +
+        'which `boardsmith dev` seeds itself. Run `boardsmith smoke` without them.',
+    );
+  }
   const seeds = chosenDeals(options);
   const { outcome } = await runSmoke({ projectDir, log: (line) => console.error(styleText('dim', line)), seeds });
   if (outcome.passed) {

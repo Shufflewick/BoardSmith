@@ -24,7 +24,11 @@ interface WorldProjectConfig extends ProjectConfigBase {
   backend: Extract<GameBackend, 'world'>;
 }
 
-export type ProjectConfig = TableProjectConfig | WorldProjectConfig;
+interface RealtimeProjectConfig extends ProjectConfigBase {
+  backend: Extract<GameBackend, 'realtime'>;
+}
+
+export type ProjectConfig = TableProjectConfig | WorldProjectConfig | RealtimeProjectConfig;
 
 export interface GeneratedFile {
   path: string;
@@ -515,7 +519,7 @@ export function generateScaffoldFiles(config: ProjectConfig, projectPath: string
     { path: '.gitignore', content: generateGitignore() },
   ];
 
-  if (config.backend === 'world') return shared;
+  if (config.backend !== 'table') return shared;
 
   return [...shared, { path: 'src/rules/index.ts', content: generateRulesIndexTs(config) }];
 }

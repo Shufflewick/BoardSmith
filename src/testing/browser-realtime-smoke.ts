@@ -1,0 +1,174 @@
+import { test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+import type { InputValue, RealtimeGame } from '../realtime/game.js';
+import { REALTIME_RELAY_PATH } from '../realtime/protocol.js';
+import {
+  REALTIME_SMOKE_ANNOTATION,
+  RealtimePageLog,
+  controlName,
+  controlProblem,
+  type RealtimeSmokeControl,
+  type RealtimeSmokeRecord,
+} from './realtime-smoke-log.js';
+
+export type { RealtimeSmokeControl } from './realtime-smoke-log.js';
+
+export interface RealtimeSmokeTestOptions<State, Input extends InputValue> {
+  /** The game's `realtimeGame`, which the check plays headless to tell what each control changed. */
+  readonly game: RealtimeGame<State, Input>;
+  /**
+   * Every control a player has, pressed in this order on seat 1's page. Each must change the state when pressed, so
+   * order them so it does: paint before moving onto a painted cell, say.
+   */
+  readonly controls: readonly RealtimeSmokeControl[];
+}
+
+// The relay reads inputs between its steps, so an input it took late lands a step or two late, well inside this margin.
+const SETTLE_STEPS = 20;
+
+// Only stops a page that never answers; every wait ends as soon as what it waits for happens.
+const HUNG_MS = 60_000;
+
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } as const;
+const DESKTOP = { viewport: { width: 1280, height: 800 } } as const;
+
+class Watch {
+  private readonly waiters = new Set<() => void>();
+  readonly problems: string[] = [];
+
+  notify(): void {
+    for (const waiter of [...this.waiters]) waiter();
+  }
+
+  until(done: () => boolean, what: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const check = () => {
+        if (this.problems.length > 0) settle(() => reject(new Error(this.problems.join(' '))));
+        else if (done()) settle(resolve);
+      };
+      const settle = (end: () => void) => {
+        clearTimeout(timer);
+        this.waiters.delete(check);
+        end();
+      };
+      const timer = setTimeout(() => settle(() => reject(new Error(`Waited ${HUNG_MS / 1000}s for ${what}, and it never happened.`))), HUNG_MS);
+      this.waiters.add(check);
+      check();
+    });
+  }
+}
+
+function watchThePage(page: Page, log: RealtimePageLog, watch: Watch): void {
+  const noted = (problem: string) => {
+    watch.problems.push(`${log.name}: ${problem}`);
+    watch.notify();
+  };
+  const read = (run: () => void) => {
+    try {
+      run();
+    } catch (error) {
+      noted(`it and the relay exchanged a message the protocol does not allow: ${(error as Error).message}`);
+    }
+    if (log.problems.length > 0) noted(log.problems.splice(0).join(' '));
+    watch.notify();
+  };
+  page.on('pageerror', (error) => noted(`an uncaught error in the page: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') noted(`a console error: ${message.text()}`);
+  });
+  page.on('response', (response) => {
+    if (response.status() >= 400) noted(`${response.request().method()} ${new URL(response.url()).pathname} was answered ${response.status()}.`);
+  });
+  page.on('websocket', (socket) => {
+    if (new URL(socket.url()).pathname !== REALTIME_RELAY_PATH) return;
+    socket.on('framereceived', (frame) => read(() => log.heard(String(frame.payload))));
+    socket.on('framesent', (frame) => read(() => log.said(String(frame.payload))));
+    socket.on('close', () => noted('it lost the relay.'));
+  });
+}
+
+async function openAPage(context: BrowserContext, name: string, watch: Watch): Promise<{ page: Page; log: RealtimePageLog }> {
+  const page = await context.newPage();
+  const log = new RealtimePageLog(name);
+  watchThePage(page, log, watch);
+  await page.goto('/', { waitUntil: 'commit' });
+  await watch.until(() => log.snapshots > 0, `${name} to be sent the match by the relay`);
+  return { page, log };
+}
+
+async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => Promise<void>): Promise<void> {
+  if ('key' in control) {
+    await page.keyboard.down(control.key);
+    try {
+      await held();
+    } finally {
+      await page.keyboard.up(control.key);
+    }
+    return;
+  }
+  const target = page.locator(control.touch).first();
+  await target.waitFor({ state: 'visible', timeout: HUNG_MS }).catch(() => {
+    throw new Error(`${controlName(control)} is not shown on seat 1's page, a ${PHONE.viewport.width}x${PHONE.viewport.height} touch screen.`);
+  });
+  const box = (await target.boundingBox())!;
+  const at = control.at ?? { x: 0.5, y: 0.5 };
+  const point = { x: box.x + box.width * at.x, y: box.y + box.height * at.y };
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  try {
+    await held();
+  } finally {
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touch.detach();
+  }
+}
+
+async function pressEachControl<State, Input extends InputValue>(
+  options: RealtimeSmokeTestOptions<State, Input>,
+  driver: { page: Page; log: RealtimePageLog },
+  pages: readonly RealtimePageLog[],
+  watch: Watch,
+): Promise<string[]> {
+  const pressed: string[] = [];
+  let since = driver.log.lastStep;
+  for (const control of options.controls) {
+    const name = controlName(control);
+    const before = driver.log.inputs.length;
+    await holdWhile(driver.page, control, () => watch.until(() => driver.log.inputs.length > before, `${driver.log.name} to send an input while ${name} was held`));
+    const lastAsked = () => Math.max(...driver.log.inputs.slice(before));
+    await watch.until(() => driver.log.lastStep >= lastAsked() + SETTLE_STEPS, `the relay to play ${SETTLE_STEPS} steps after ${name} was let go`);
+    const end = lastAsked() + SETTLE_STEPS;
+    await watch.until(() => pages.every((page) => page.checksums.has(end)), `both pages to report their state after step ${end}`);
+    const problem = controlProblem(options.game, driver.log, pages, control, since, end);
+    if (problem !== null) throw new Error(problem);
+    pressed.push('key' in control ? control.key : control.touch);
+    since = end;
+  }
+  return pressed;
+}
+
+async function playTwoPages<State, Input extends InputValue>(browser: Browser, baseURL: string | undefined, options: RealtimeSmokeTestOptions<State, Input>): Promise<RealtimeSmokeRecord> {
+  if (options.controls.length === 0) throw new Error('`controls` in the smoke spec lists no control, so nothing would be pressed. List every control a player has.');
+  const watch = new Watch();
+  const contexts = [await browser.newContext({ baseURL, ...PHONE }), await browser.newContext({ baseURL, ...DESKTOP })];
+  try {
+    const phone = await openAPage(contexts[0], 'the phone page', watch);
+    const desktop = await openAPage(contexts[1], 'the desktop page', watch);
+    if (phone.log.seat !== 1) throw new Error(`The phone page, the first page opened, took ${phone.log.seat === null ? 'no seat' : `seat ${phone.log.seat}`} instead of seat 1.`);
+    const controls = await pressEachControl(options, phone, [phone.log, desktop.log], watch);
+    return { controls, watcherSeat: desktop.log.seat };
+  } finally {
+    for (const context of contexts) await context.close();
+  }
+}
+
+/**
+ * Registers the smoke test for the real-time game `boardsmith dev` serves at the configured base URL. Call it once,
+ * at the top level of `tests/browser/smoke.spec.ts`.
+ */
+export function defineRealtimeSmokeTest<State, Input extends InputValue>(options: RealtimeSmokeTestOptions<State, Input>): void {
+  test('two pages play one match, and each control changes the state both hold', async ({ browser, baseURL }) => {
+    const record = await playTwoPages(browser, baseURL, options);
+    test.info().annotations.push({ type: REALTIME_SMOKE_ANNOTATION, description: JSON.stringify(record) });
+  });
+}

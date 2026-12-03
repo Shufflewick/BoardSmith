@@ -56,9 +56,10 @@ upstream step is exactly what would defeat an independent audit.
    `preGate` has no quote in `{quotedSourcesJson}`: the lens checks the code against the slices
    it was given, as it would for any rule the quotes do not cover.
 2. **Visibility** — a two-seat diff: does any hidden information leak to a seat that should not
-   see it?
+   see it? For a real-time game (`boardsmith.json` `backend` is `"realtime"`): does any secret
+   become knowable before the step that reveals it (`realtime.md` "Visibility")?
 3. **Undo** — does undo (where applicable) restore state cleanly, with no residual leak or
-   desync?
+   desync? A real-time game has no undo, so this lens finds nothing there (`realtime.md` "Undo").
 4. **Constraints** — does the chunk hold the project's own hard constraints (the project
    `CLAUDE.md`'s "Hard constraints" section, recorded in `design/CONSTRAINTS.md`), and is every
    structure it adds to persistent state that grows with players or with time capped? This lens
@@ -189,6 +190,11 @@ different-instants footgun) from `boardsmith/testing`, and check the rendered UI
 visible to a seat that — per the raw slice(s) + RULINGS.md — should not see it, including cases
 where the Visibility Declaration itself is wrong about what should be hidden.
 
+If {gameName}'s boardsmith.json has "backend": "realtime", every page holds the whole state and
+there are no seat views to diff. Instead check what realtime.md "Visibility" names: each secret
+this chunk adds is drawn from revealRandom on the step that reveals it, never from publicRandom or
+setup, and a test shows it is not in the state before that step.
+
 Return exactly: a list of { findingId, lens: 'visibility', description, citation, severity } —
 one entry per leak found (empty array if none).
 ```
@@ -209,6 +215,9 @@ Judgement checks (the only ones you make):
   - Does every undoable action in this chunk restore prior state cleanly, with no residual visible
     state, no desync between engine state and what either seat's view reports, no orphaned
     hidden information exposed by the undo path itself?
+
+If {gameName}'s boardsmith.json has "backend": "realtime", the game has no undo (its capabilities
+declare undo: false): return an empty list.
 
 Return exactly: a list of { findingId, lens: 'undo', description, citation, severity } — one
 entry per defect found (empty array if none).
@@ -355,7 +364,8 @@ two shapes, and a conflict must name a chunk that exists.
 ## Visibility Lens — Real APIs, Cited by Exact Name
 
 The visibility lens must cite the real functions, not describe the check in prose alone
-(per 145-RESEARCH.md "Don't Hand-Roll"):
+(per 145-RESEARCH.md "Don't Hand-Roll"). A real-time game has no seat views, so these do not apply
+to it; its check is `realtime.md` "Visibility".
 
 - `diffPlayerViews(testGame, seatA, seatB)` (`src/testing/view-diff.ts`) — the atomic overload,
   which avoids the WR-02 footgun of diffing two views captured at different game-state instants.

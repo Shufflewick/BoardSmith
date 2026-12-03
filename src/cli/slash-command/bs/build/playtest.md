@@ -138,7 +138,10 @@ click):
 >    a matching card or says "go fish."
 
 **Dev-host affordances, taught once.** Teach the dev-host affordances the human needs at the top
-of the script, in one place, not repeated per numbered step — the literal commands available:
+of the script, in one place, not repeated per numbered step. Real-time game (`boardsmith.json`
+`backend` is `"realtime"`): its dev host has no `--bot`, seat selector or Follow-active-seat, so
+teach the one-page-per-seat way `realtime.md` "Running the Game" gives instead of what follows.
+The literal commands available:
 
 ```
 npx boardsmith dev                    # opens your browser, seats you as seat 1
@@ -194,8 +197,8 @@ Taste check: does anything look off, cramped, or unreadable?
 
 For chunks whose `## Visibility Declaration` is non-empty (hidden information exists — an
 opponent's hand, a face-down card, a secret role), the script includes a second-seat leak
-check: open a second browser tab at the same dev-host URL, use the seat switcher to view the
-other seat, and describe the outcome to look for, not a gesture to perform — "you should NOT see
+check (a real-time game uses `realtime.md` "Visibility" instead): open a second browser tab at
+the same dev-host URL, use the seat switcher to view the other seat, and describe the outcome to look for, not a gesture to perform — "you should NOT see
 the other player's hand — only its back/count." This is a plain visual check; there is no
 dedicated leak-inspector panel in the dev host, only the seat switcher plus looking at what
 renders. For chunks with no hidden information, fill this line with "n/a — no hidden info in
@@ -208,7 +211,9 @@ The sketch's animation chunk (`Milestone: animation`) builds the motion intents 
 each key interaction it builds two or three motion variants (for example a quick slide, an arc
 with a settle, a flip), each registered as its own entry in the game's `src/ui/uis.ts`, so the
 dev host's UI switcher swaps between them live on the same game. The numbered script names each
-interaction and the variants to compare, and asks which one the designer wants.
+interaction and the variants to compare, and asks which one the designer wants. A real-time
+game has no `uis.ts` or UI switcher: its page reads the variant from the address's query
+(`?motion=slide`), and the script gives the address for each.
 
 After the designer chooses, the chosen variant becomes the game's motion, the other variants and
 their `uis.ts` entries are deleted (no dead code), and the choices are recorded in `DESIGN.md`'s
