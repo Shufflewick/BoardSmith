@@ -43,10 +43,7 @@ export interface RelayConnection {
   leave(): void;
 }
 
-/**
- * An input log through the first step pages disagree after, so `playRealtime(game, report)` replays it offline.
- * Its `base` is set when the relay was recovering the match from a state the pages held, rather than from setup.
- */
+// Shaped as an input log so `playRealtime(game, report)` replays it offline.
 export interface DesyncReport extends InputLog<InputValue> {
   readonly step: number;
   readonly pages: readonly DesyncPage[];
@@ -83,10 +80,7 @@ function captureOf(state: unknown): Capture {
 
 const replayed = (page: DesyncPage): page is Compared => 'state' in page && stateChecksum(page.state) === page.checksum;
 
-/**
- * The checksum most pages hold, the tie going to the page that joined first as the platform's host breaks ties,
- * and the first such page whose state played again to that checksum, or null when none did.
- */
+// Ties go to the page that joined first, standing in for the platform's host, who breaks ties there.
 function majorityOf(pages: readonly DesyncPage[]): { readonly checksum: number; readonly agreeing: readonly Compared[] } {
   const counts = new Map<number, number>();
   for (const { checksum } of pages) counts.set(checksum, (counts.get(checksum) ?? 0) + 1);
@@ -103,11 +97,7 @@ function recoveryVote(voters: readonly RelayPage[]): RelayPage {
   return voters.reduce((best, page) => (counts.get(key(page))! > counts.get(key(best))! ? page : best));
 }
 
-/**
- * Stands in for the platform's relay, following the same message format, so like it this never reads an input or a
- * state, only carries, compares and checks them. It plays `match` unless the first pages to say hello come back
- * holding another match, as they do after the dev host restarts: then it recovers that match from them.
- */
+// Like the platform's relay it stands in for, it never reads an input or a state, only carries, compares and checks them.
 export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): number; desynced(report: DesyncReport): void }) {
   const pages = new Set<RelayPage>();
   let phase: Phase = { kind: 'open' };
@@ -384,7 +374,6 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
   const stepMs = () => (phase.kind === 'playing' && inMatch().length > 0 && !status().paused ? 1000 / stepsPerSecond : null);
 
   return {
-    /** How long to wait between steps, or null while the relay should play none: no page is in the match, or it is paused. */
     get stepMs(): number | null {
       return stepMs();
     },

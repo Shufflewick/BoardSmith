@@ -160,7 +160,6 @@ const PROTOCOL_ENTRYPOINTS = [
   },
 ] as const satisfies readonly SurfaceEntrypoint[];
 
-/** Every entrypoint the platform imports at runtime, each fingerprinted by surfaceHash or payloadHash. */
 export const PLATFORM_ENTRYPOINTS = [...SURFACE_ENTRYPOINTS, ...PROTOCOL_ENTRYPOINTS] as const;
 
 // satisfies makes a new message kind refuse to compile until it is added here; each is read back through the parser that receives it.

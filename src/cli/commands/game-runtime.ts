@@ -143,7 +143,7 @@ export async function loadGameDefinition(
   return module.gameDefinition;
 }
 
-/** The rules entry's `realtimeGame`, loaded headless as dev, build and validate check it; the game's page imports the same export. */
+// The game's page imports this same export, so what dev, build and validate check is what players run.
 export async function loadRealtimeGame(
   cwd: string,
   config: { paths?: { rules?: string } },

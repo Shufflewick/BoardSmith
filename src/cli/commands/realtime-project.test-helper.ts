@@ -5,7 +5,6 @@ import { linkGameModules } from '../../testing/installed-modules.test-helper.js'
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import shoveSource from '../../realtime/shove.test-helper.ts?raw';
 
-/** The shove test game as a project's rules entry exports it, for a test to change before writing. */
 export const SHOVE_RULES = shoveSource
   .replace("from './index.js'", "from 'boardsmith/realtime'")
   .replace('export const shove:', 'export const realtimeGame:');
@@ -44,10 +43,6 @@ const TSCONFIG = {
   include: ['src/**/*'],
 };
 
-/**
- * A minimal real-time game project: shove as its rules entry's realtimeGame, and an index.html whose page imports
- * that same export. `rules` replaces the rules entry, as a test of a broken game does.
- */
 export function realtimeProject(rules = SHOVE_RULES): string {
   const dir = tempTree('bs-realtime-project-');
   const files: Record<string, string> = {

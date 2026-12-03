@@ -97,7 +97,6 @@ function publishedGameOptions(list: unknown): unknown[] {
   return (list as Array<{ designerOnly?: true }>).filter((option) => option.designerOnly !== true);
 }
 
-/** A backend and the compiled rules a build derives the manifest from. */
 export type ManifestRules =
   | {
     backend: 'table' | 'world';

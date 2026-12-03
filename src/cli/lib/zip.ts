@@ -51,12 +51,7 @@ function rulesBundle(distDir: string): Uint8Array {
   return rules;
 }
 
-/**
- * The files an upload holds, by the path they have in it: `boardsmith.json` (the manifest), the contents of `ui/` at
- * the root, everything else the build wrote (public files, cover art) where it wrote it, and, for a table or world,
- * the server rules as root `rules.js` beside the rest of `rules/`. A real-time game has no server rules: its
- * simulation is bundled into its page.
- */
+// The one place the upload layout is built, so the platform's upload check and verify's hash agree (docs/realtime-games.md).
 export function readDistDir(distDir: string): Map<string, Uint8Array> {
   if (!existsSync(distDir)) {
     throw new Error(`dist directory not found: ${distDir}\nRun \`boardsmith build\` first.`);

@@ -1,7 +1,6 @@
 import { stateChecksum } from '../../realtime/checksum.js';
 import { runStep, startState, type InputValue, type RealtimeGame, type StepRecord } from '../../realtime/game.js';
 
-/** Steps the smoke check plays at each end of the game's seat range. */
 export const SMOKE_STEPS = 200;
 const SMOKE_SEED = 'boardsmith-validate';
 
@@ -36,11 +35,7 @@ function problemAt(game: RealtimeGame<unknown, InputValue>, seats: number): stri
   );
 }
 
-/**
- * Plays the game twice from one seed with no input at its fewest and most seats, and compares the checksum of the
- * state after setup and every step. Inputs reach no input-dependent code here, so this is a smoke check; the
- * whole-number lint is the reliable guard against Math.random and fractions.
- */
+// With no inputs this reaches no input-dependent code, so the whole-number lint stays the real guard against Math.random.
 export function realtimeSmokeProblems(game: RealtimeGame<unknown, InputValue>): string[] {
   const seatCounts = [...new Set([game.seats.min, game.seats.max])];
   return seatCounts.flatMap((seats) => problemAt(game, seats) ?? []);

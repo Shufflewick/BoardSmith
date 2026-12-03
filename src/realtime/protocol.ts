@@ -49,7 +49,6 @@ export type SnapshotBase =
 
 /** What the relay sends a page. */
 export type RelayMessage<Input extends InputValue> =
-  /** The one way a page takes a state: on joining, late or not, on reconnecting, and to repair a desync. */
   | {
       readonly type: 'snapshot';
       readonly version: typeof REALTIME_PROTOCOL_VERSION;
@@ -62,10 +61,8 @@ export type RelayMessage<Input extends InputValue> =
       readonly status: RelayStatus;
     }
   | { readonly type: 'step'; readonly index: number; readonly step: StepRecord<Input> }
-  /** Asks for the page's state after `step`, to compare pages that disagree or to recover the match after the relay restarts. */
   | { readonly type: 'capture'; readonly step: number }
   | { readonly type: 'status'; readonly status: RelayStatus }
-  /** The relay will not play with this page; it shows the player `reason` and does not reconnect. */
   | { readonly type: 'refused'; readonly reason: string };
 
 export type ControlCommand =
@@ -75,7 +72,6 @@ export type ControlCommand =
 
 /** What a page sends the relay. */
 export type PageMessage<Input extends InputValue> =
-  /** First on every connection: which match, seat and state the page holds, all null for a page that holds none. */
   | {
       readonly type: 'hello';
       readonly version: typeof REALTIME_PROTOCOL_VERSION;
@@ -83,15 +79,9 @@ export type PageMessage<Input extends InputValue> =
       readonly seat: number | null;
       readonly held: HeldState | null;
     }
-  /** A seated page's input. One for a step the relay has already played applies at its next step instead. */
   | { readonly type: 'input'; readonly step: number; readonly input: Input }
-  /**
-   * The checksum of the page's state after each step it ran this frame, the first after step `from`. `snapshot` counts
-   * the snapshots the page has installed on this connection, 1 for the first, so the relay can drop checksums sent
-   * from a state it has since replaced.
-   */
+  // `snapshot` counts snapshots installed on this connection, so the relay can drop checksums from a state it replaced.
   | { readonly type: 'checksums'; readonly snapshot: number; readonly from: number; readonly checksums: readonly number[] }
-  /** The page's state after `step`, answering the relay's capture. */
   | { readonly type: 'state'; readonly step: number; readonly state: unknown }
   | ({ readonly type: 'control' } & ControlCommand);
 

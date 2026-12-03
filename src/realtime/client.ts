@@ -263,8 +263,7 @@ function catchUp<State, Input extends InputValue>(
   ran(checksums);
 }
 
-// Played again from the base rather than kept, so a page holds no old states, and a page whose game is not
-// deterministic shows it by reaching a different state than it had live.
+// Played again rather than kept, so a page whose game is not deterministic shows it by reaching a different state.
 function stateAfter<State, Input extends InputValue>(game: RealtimeGame<State, Input>, match: Match<State, Input>, step: number): State {
   if (step < match.base.step || step >= match.played) {
     const holds = match.played === 0 ? 'has not played a step yet' : `holds only its states after steps ${Math.max(match.base.step, 0)} to ${match.played - 1}`;
