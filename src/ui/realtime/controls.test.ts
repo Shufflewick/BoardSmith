@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { createRealtimeControls } from './controls.js';
+
+const controls = () => createRealtimeControls([
+  { name: 'up', label: 'Up', keys: ['ArrowUp'] },
+  { name: 'paint', label: 'Paint', keys: ['Space'] },
+]);
+
+describe('the resolved input state of a real-time page (#1928)', () => {
+  it('holds a control while any holder holds it, the newest press first', () => {
+    const state = controls();
+    state.hold('key:ArrowUp', 'up');
+    state.hold('panel', 'paint');
+    state.hold('dpad', 'up');
+    expect(state.held.value).toEqual(['up', 'paint']);
+    state.hold('key:ArrowUp', null);
+    expect(state.held.value).toEqual(['up', 'paint']);
+    state.hold('dpad', null);
+    expect(state.held.value).toEqual(['paint']);
+  });
+
+  it('reads a control tapped and let go between two reads once, then not again', () => {
+    const state = controls();
+    state.hold('panel', 'paint');
+    state.hold('panel', null);
+    expect(state.held.value).toEqual([]);
+    expect(state.read()).toEqual(['paint']);
+    expect(state.read()).toEqual([]);
+  });
+
+  it('reads what is held on every read', () => {
+    const state = controls();
+    state.hold('panel', 'up');
+    expect(state.read()).toEqual(['up']);
+    expect(state.read()).toEqual(['up']);
+  });
+
+  it('lets go of what one holder holds, or of everything', () => {
+    const state = controls();
+    state.hold('key:Space', 'paint');
+    state.hold('panel', 'up');
+    state.releaseAll('panel');
+    expect(state.held.value).toEqual(['paint']);
+    state.releaseAll();
+    expect(state.held.value).toEqual([]);
+  });
+
+  it('refuses a control it was not given, naming the ones it has', () => {
+    expect(() => controls().hold('panel', 'jump')).toThrow('There is no real-time control named "jump". The controls are: up, paint.');
+  });
+
+  it('refuses two controls with one name', () => {
+    expect(() => createRealtimeControls([{ name: 'up', label: 'Up', keys: [] }, { name: 'up', label: 'North', keys: [] }]))
+      .toThrow('Two real-time controls are named "up". Give each control its own name.');
+  });
+
+  it('names the control a key holds, and refuses a key given to two controls', () => {
+    expect(controls().keyControl('Space')).toBe('paint');
+    expect(controls().keyControl('KeyQ')).toBeUndefined();
+    expect(() => createRealtimeControls([{ name: 'up', label: 'Up', keys: ['KeyW'] }, { name: 'paint', label: 'Paint', keys: ['KeyW'] }]))
+      .toThrow('The key KeyW holds both "up" and "paint". Give each key to one control.');
+  });
+});

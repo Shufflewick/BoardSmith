@@ -17,6 +17,12 @@ export interface TouchActionButton {
    * or was tapped and let go since the last read, so a tap shorter than a step still counts once.
    */
   read(): boolean;
+  /**
+   * Draw the button as pressed or not from now on, in place of its own touch, which it still reports through
+   * `onChange` and `read()`. For a page whose input comes from more than this button, such as RealtimeShell's
+   * controls, so the button shows what the page holds.
+   */
+  show(pressed: boolean): void;
   /** Release any press and take the control off the page. */
   destroy(): void;
 }
@@ -47,6 +53,7 @@ export function createTouchActionButton(options: TouchActionButtonOptions): Touc
 
   let pressed = false;
   let tapped = false;
+  let shown: boolean | undefined;
 
   function press(value: boolean): void {
     if (value === pressed) return;
@@ -57,7 +64,7 @@ export function createTouchActionButton(options: TouchActionButtonOptions): Touc
   }
 
   function paint(): void {
-    element.style.background = pressed
+    element.style.background = (shown ?? pressed)
       ? 'var(--bs-action-held, rgba(255, 255, 255, 0.85))'
       : 'var(--bs-action-fill, rgba(255, 255, 255, 0.35))';
   }
@@ -83,6 +90,10 @@ export function createTouchActionButton(options: TouchActionButtonOptions): Touc
       const value = pressed || tapped;
       tapped = false;
       return value;
+    },
+    show(value) {
+      shown = value;
+      paint();
     },
     destroy: touch.destroy,
   };

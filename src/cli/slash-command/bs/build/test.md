@@ -392,9 +392,9 @@ here.
 
 ## The A11y Floor — All Five Items (UIQ-03)
 
-Real-time game (`boardsmith.json` `backend` is `"realtime"`): it has no ActionPanel or board
-components to mount, so its floor is the one `realtime.md` "Tests" lists, in place of the five
-items below.
+Real-time game (`boardsmith.json` `backend` is `"realtime"`): its Action Panel is
+`RealtimeShell`'s, which BoardSmith tests, so its floor is the one `realtime.md` "Tests" lists, in
+place of the five items below.
 
 Every `ui: touches|major` chunk's test step runs all five of these, every time, as executable
 tests — never a manual visual pass.

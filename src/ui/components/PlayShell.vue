@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // ShufflewickPub's world e2e specs select on this file's data-testids, so keep their names; classes are free to change.
-import { computed, inject, nextTick, ref, watch } from 'vue';
+import { computed, inject, nextTick, ref, useSlots, watch } from 'vue';
 import ActionPanel, { type AwaitingPlayer } from './auto-ui/ActionPanel.vue';
 import GameHistory, { type HistoryMessage } from './GameHistory.vue';
 import PlayersPanel, { type Player, type PlayerColorMark } from './PlayersPanel.vue';
@@ -49,10 +49,10 @@ const props = withDefaults(defineProps<{
 
   /** May this viewer act right now? See the header: this is not `isMyTurn`. */
   mayAct: boolean;
-  /** The actions the backend enumerated for this seat. */
-  availableActions: string[];
-  /** Those actions' metadata, by name. */
-  actionMetadata: Record<string, EnrichedActionMetadata>;
+  /** The actions the backend enumerated for this seat. Required for the enumerated panel, unused when `#action-panel` is filled. */
+  availableActions?: string[];
+  /** Those actions' metadata, by name. Required with `availableActions`. */
+  actionMetadata?: Record<string, EnrichedActionMetadata>;
   /** Action name to why it is offered but cannot be taken. */
   disabledActions?: Record<string, string>;
   /**
@@ -179,19 +179,23 @@ watch(() => props.isCompact, (compact) => {
   if (!compact && expanded.value) expanded.value = false;
 });
 
+const slots = useSlots();
 const actionController = inject(GAME_CONTEXT_KEYS.actionController, undefined);
-if (!actionController) {
+if (!slots['action-panel'] && (!actionController || !props.availableActions || !props.actionMetadata)) {
   throw new Error(
-    'PlayShell requires the action controller to be provided. ' +
-    'Mount it inside GameShell or WorldShell, which publish it via useTableSeat/useWorldSeat.',
+    'PlayShell has no action panel to show: the enumerated action panel needs the action controller and the ' +
+    'availableActions and actionMetadata props. Mount it inside GameShell or WorldShell, which provide them, ' +
+    'or fill the #action-panel slot with a panel of your own, as RealtimeShell does.',
   );
 }
 
 // Keyed on the start too: the action that just finished can start again inside one flush, and that is a new question (#384).
 const barOpenedForAction = ref(false);
-watch([actionController.currentAction, actionController.actionStartTick], ([action]) => {
-  barOpenedForAction.value = action !== null;
-});
+if (actionController) {
+  watch([actionController.currentAction, actionController.actionStartTick], ([action]) => {
+    barOpenedForAction.value = action !== null;
+  });
+}
 
 const actionBarCollapsed = computed(() =>
   props.actionBarMinimized && !(props.actionBarOpensForActions && barOpenedForAction.value));
@@ -465,8 +469,8 @@ const mobileToggleLabel = computed(() => {
           <template v-else>
             <slot name="action-panel" :board-failed="boardFailed">
               <ActionPanel
-                :available-actions="availableActions"
-                :action-metadata="actionMetadata"
+                :available-actions="availableActions!"
+                :action-metadata="actionMetadata!"
                 :is-action-help-visible="isActionHelpVisible"
                 :disabled-actions="disabledActions"
                 :actions-pending="actionsPending"

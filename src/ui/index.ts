@@ -303,6 +303,8 @@ export type { ColorChoice } from '../session/index.js';
 export type { AnimationEvent } from '../engine/index.js';
 
 export { default as WorldShell } from './world/WorldShell.vue';
+export { default as RealtimeShell } from './realtime/RealtimeShell.vue';
+export type { RealtimeBoardProps, RealtimeControl } from './realtime/controls.js';
 export { useWorld, WORLD_CONTEXT_KEY, type WorldContext } from './world/useWorld.js';
 export { useWorldHost, type WorldHost, type WorldHostOptions } from './world/useWorldHost.js';
 export { useWorldPlay, type WorldPlay } from './world/useWorldPlay.js';

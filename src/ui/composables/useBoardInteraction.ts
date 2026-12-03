@@ -658,5 +658,5 @@ export function useBoardInteraction(): BoardInteraction {
  * component is always rendered inside `<GameShell>`.
  */
 export function tryUseBoardInteraction(): BoardInteraction | undefined {
-  return inject(BOARD_INTERACTION_KEY);
+  return inject(BOARD_INTERACTION_KEY, undefined);
 }

@@ -26,6 +26,7 @@ import {
 ### Core Components
 
 - `GameShell` - Main game container with panels and layout; runs inside a host's iframe
+- `RealtimeShell` - A real-time game's page: joins the match with `startRealtime`, draws the game's `board` component every frame, and puts every one of its `controls` in the Action Panel as a press-and-hold button and on its keys (see realtime-games.md)
 - `GameHistory` - Action history display
 - `PlayersPanel` - Player list and scores
 - `PlayerToken` - A seat's identity token (seat shape, colour, letter or `glyph`), for drawing seat owners on a game's own board
@@ -217,6 +218,8 @@ A face-down pile's cards reach a seat as placeholders whose ids say nothing abou
 
 - `TableBoardProps` - What `GameShell` gives a table's board; declare `defineProps<TableBoardProps>()`
 - `WorldBoardProps` - What `WorldShell` gives a world's board
+- `RealtimeBoardProps<State>` - What `RealtimeShell` gives a real-time board: `view`, `held` and `hold`
+- `RealtimeControl` - One entry of `RealtimeShell`'s `controls`: `{ name, label, keys }`
 - `BoardBaseProps` - What both shells give, for a board that renders in either
 - `DisplayedGameState` - A table board's `state` prop: the seat's frame for the position shown
 - `FormFactor` - A board's `formFactor` prop: `'compact' | 'medium' | 'wide'`

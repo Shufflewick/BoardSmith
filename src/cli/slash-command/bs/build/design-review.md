@@ -128,9 +128,10 @@ written into the project, and gone when the review ends. Delete every screenshot
 returning, the cohesion baseline's included. The next UI chunk's cohesion diff does not read
 them; it re-renders this chunk from its `## Verified Commit Hash` (below).
 
-Real-time game (`boardsmith.json` `backend` is `"realtime"`): there is no GameShell iframe and no
-Action Panel. The theme injection, iframe-resize and `page.frames()` steps below do not apply; open
-the page itself as `realtime.md` "Running the Game" says, and add a phone viewport to the captures.
+Real-time game (`boardsmith.json` `backend` is `"realtime"`): there is no GameShell iframe;
+`RealtimeShell` draws the chrome and Action Panel on the page itself. The theme injection,
+iframe-resize and `page.frames()` steps below do not apply; open the page itself as `realtime.md`
+"Running the Game" says, and add a phone viewport to the captures.
 
 **Theme injection — no toggle UI exists.** There is no button to click. Set the theme by
 injecting it onto the **GameShell iframe's own document**, not by clicking anything:

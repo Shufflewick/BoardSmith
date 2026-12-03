@@ -159,4 +159,17 @@ describe('createTouchDpad (#1901)', () => {
     }));
     expect(pad.held).toBeNull();
   });
+
+  it('draws the direction it is shown in place of its own touch, which it still reports (#1928)', () => {
+    const { pad, changes } = mount();
+    const lit = () => [...pad.element.querySelectorAll<SVGPathElement>('path')]
+      .filter((arm) => arm.style.fill.includes('--bs-dpad-held')).map((arm) => arm.dataset.direction);
+    pad.show('left');
+    expect(lit()).toEqual(['left']);
+    finger('pointerdown', pad.element, 1, 50, 10);
+    expect(changes).toEqual(['up']);
+    expect(lit()).toEqual(['left']);
+    pad.show(null);
+    expect(lit()).toEqual([]);
+  });
 });

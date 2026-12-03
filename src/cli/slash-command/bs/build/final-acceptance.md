@@ -119,8 +119,8 @@ Judgement checks (the only ones you make):
 
 Real-time game (`boardsmith.json` `backend` is `"realtime"`): make them on the page itself, one
 page per seat, as `realtime.md` "Running the Game" says. Themes come from the browser's colour
-scheme, check 4 becomes "every control works from the keyboard", and check 5 uses a phone viewport
-instead of shrinking an iframe.
+scheme, check 4 is every control held from the keyboard, both by its keys and by Space or Enter on
+its focused Action Panel button, and check 5 uses a phone viewport instead of shrinking an iframe.
 
 1. 200% zoom — usable, nothing clips or becomes unreachable.
 2. Compact touch targets — at the `compact` breakpoint tier, every interactive control meets the

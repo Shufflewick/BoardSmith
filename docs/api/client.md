@@ -29,8 +29,8 @@ Import from `boardsmith/client` when you want to:
 
 ### Touch controls
 
-- `createTouchDpad(options?)` - A four-direction touch D-pad, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, destroy }`.
-- `createTouchActionButton({ label, onChange? })` - A round touch button showing the game's label, plain DOM like the D-pad. Returns `{ element, pressed, read, destroy }`.
+- `createTouchDpad(options?)` - A four-direction touch D-pad, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, show, destroy }`.
+- `createTouchActionButton({ label, onChange? })` - A round touch button showing the game's label, plain DOM like the D-pad. Returns `{ element, pressed, read, show, destroy }`.
 - `handedness` - The player's handedness, `'right'` or `'left'`, a setting saved in this browser for every BoardSmith game: `get()`, `set(value)` and `onChange(listener)`.
 
 ### Types
@@ -101,6 +101,12 @@ now. Read input with `read()`, once per sample: it answers the held direction
 or, when none is held, a direction tapped since the last read, so a tap shorter
 than one game step still moves. Restyle the arms with the CSS variables
 `--bs-dpad-fill`, `--bs-dpad-held` and `--bs-dpad-stroke`.
+
+Under `RealtimeShell`, the page's input comes from the shell's one input state,
+not from `read()`: pass `onChange` to the board's `hold` and draw the shell's
+`held` with `show(direction)`, so the pad lights the direction the page holds
+from any key, panel button or touch (see realtime-games.md, The page). The
+action button's `show(pressed)` does the same.
 
 `handedness` is a BoardSmith setting, so a player chooses it once for every
 game. A right-handed player gets movement under the left thumb. The game shows
