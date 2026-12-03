@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configDefaults } from 'vitest/config';
-import { defineGameViteConfig, testClasses } from './index.js';
+import { defineGameViteConfig } from './index.js';
 import { VITEST_EXCLUDES } from './test-files.js';
 import { tempTree } from '../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES } from '../testing/installed-modules.test-helper.js';
@@ -120,7 +120,7 @@ describe('defineGameViteConfig', () => {
   }, 60_000);
 
   function refusal(code: string, id: string): string | undefined {
-    const plugin = testClasses() as unknown as { configResolved: (c: object) => void; transform: (code: string, id: string) => unknown };
+    const plugin = defineGameViteConfig().plugins?.flat().find((p) => p && typeof p === 'object' && 'name' in p && p.name === 'boardsmith:test-classes') as unknown as { configResolved: (c: object) => void; transform: (code: string, id: string) => unknown };
     plugin.configResolved({ root: '/p/game' });
     try {
       plugin.transform(code, id);

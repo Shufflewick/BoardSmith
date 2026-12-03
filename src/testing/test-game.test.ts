@@ -12,7 +12,7 @@ import {
   type GameOptions,
   type ElementJSON,
 } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 
 class FixtureCard extends Card<FixtureGame> {
   rank!: string;
@@ -52,7 +52,7 @@ describe('TestGame.getPlayerView — TEST-01: typed observable state', () => {
   let testGame: TestGame<FixtureGame>;
 
   function makeGame() {
-    return TestGame.create(FixtureGame, { playerCount: 2, seed: 'test-01-seed' });
+    return createTestGame(FixtureGame, { playerCount: 2, seed: 'test-01-seed' });
   }
 
   describe('getPlayerView(seat) returns a PlayerStateView', () => {
@@ -185,7 +185,7 @@ class TST01Game extends Game<TST01Game, Player> {
 
 describe('doAction throw-on-failure (TST-01)', () => {
   it('doAction THROWS when the action is unavailable, naming the action and seat, with an availability trace', () => {
-    const testGame = TestGame.create(TST01Game, { playerCount: 2, seed: 'tst-01-throw' });
+    const testGame = createTestGame(TST01Game, { playerCount: 2, seed: 'tst-01-throw' });
 
     expect(() => testGame.doAction(1, 'notAnAction', {})).toThrow(/notAnAction/);
     try {
@@ -200,7 +200,7 @@ describe('doAction throw-on-failure (TST-01)', () => {
   });
 
   it('tryAction returns { success: false } WITHOUT throwing for the same unavailable action', () => {
-    const testGame = TestGame.create(TST01Game, { playerCount: 2, seed: 'tst-01-try' });
+    const testGame = createTestGame(TST01Game, { playerCount: 2, seed: 'tst-01-try' });
 
     let result: { success: boolean } | undefined;
     expect(() => {
@@ -210,31 +210,10 @@ describe('doAction throw-on-failure (TST-01)', () => {
   });
 
   it('doAction does NOT throw for a valid action and completes normally', () => {
-    const testGame = TestGame.create(TST01Game, { playerCount: 2, seed: 'tst-01-valid' });
+    const testGame = createTestGame(TST01Game, { playerCount: 2, seed: 'tst-01-valid' });
 
     expect(() => testGame.doAction(1, 'pass', {})).not.toThrow();
     expect(testGame.isComplete()).toBe(true);
-  });
-});
-
-class FlowStepGame extends Game<FlowStepGame, Player> {
-  constructor(options: GameOptions) {
-    super(options);
-    this.registerAction(Action.create<FlowStepGame>('pass').execute(() => ({ success: true })));
-    this.setFlow({ root: actionStep({ actions: ['pass'] }) });
-  }
-}
-
-describe('TestGame.getFlowDebugInfo — FLOW-01 passthrough (Phase 123 Plan 03)', () => {
-  it('equals game.getFlowDebugInfo()', () => {
-    const testGame = TestGame.create(FlowStepGame, { playerCount: 2, seed: 'flow-01-passthrough' });
-    const viaTestGame = testGame.getFlowDebugInfo();
-    const viaGame = testGame.game.getFlowDebugInfo();
-
-    // describe() is a fresh closure per call, so toEqual on the whole object would always fail.
-    expect({ phase: viaTestGame.phase, step: viaTestGame.step, path: viaTestGame.path, awaiting: viaTestGame.awaiting })
-      .toEqual({ phase: viaGame.phase, step: viaGame.step, path: viaGame.path, awaiting: viaGame.awaiting });
-    expect(viaTestGame.describe()).toBe(viaGame.describe());
   });
 });
 
@@ -258,7 +237,7 @@ class DisabledChoiceGame extends Game<DisabledChoiceGame, Player> {
 
 describe('TestGame.getActionSpaceWithChoices — FLOW-02 (Phase 123 Plan 03)', () => {
   it('surfaces disabled choices with their reason alongside enabled choices', () => {
-    const testGame = TestGame.create(DisabledChoiceGame, { playerCount: 1, seed: 'flow-02-disabled' });
+    const testGame = createTestGame(DisabledChoiceGame, { playerCount: 1, seed: 'flow-02-disabled' });
 
     const view = testGame.getActionSpaceWithChoices(1);
     const pickFruit = view.actions.find((a) => a.name === 'pickFruit');
@@ -278,7 +257,7 @@ describe('TestGame.getActionSpaceWithChoices — FLOW-02 (Phase 123 Plan 03)', (
   });
 
   it('returns { actions: [] } for an out-of-range seat (no throw)', () => {
-    const testGame = TestGame.create(DisabledChoiceGame, { playerCount: 1, seed: 'flow-02-oob' });
+    const testGame = createTestGame(DisabledChoiceGame, { playerCount: 1, seed: 'flow-02-oob' });
     expect(() => testGame.getActionSpaceWithChoices(99)).not.toThrow();
     expect(testGame.getActionSpaceWithChoices(99)).toEqual({ actions: [] });
   });
@@ -311,10 +290,10 @@ class SeedFixtureGame extends Game<SeedFixtureGame, Player> {
 
 describe('deterministic default seed (TST-02)', () => {
   it('two TestGames created with NO seed option produce identical shuffles', () => {
-    const gameA = TestGame.create(SeedFixtureGame, { playerCount: 1 });
+    const gameA = createTestGame(SeedFixtureGame, { playerCount: 1 });
     const orderA = gameA.game.first(Space, 'deck')!.all(SeedToken).map((t) => t.label);
 
-    const gameB = TestGame.create(SeedFixtureGame, { playerCount: 1 });
+    const gameB = createTestGame(SeedFixtureGame, { playerCount: 1 });
     const orderB = gameB.game.first(Space, 'deck')!.all(SeedToken).map((t) => t.label);
 
     expect(orderA).toEqual(orderB);
@@ -324,13 +303,13 @@ describe('deterministic default seed (TST-02)', () => {
   });
 
   it('testGame.seed returns the resolved seed — fixed literal default when unset', () => {
-    const testGame = TestGame.create(SeedFixtureGame, { playerCount: 1 });
+    const testGame = createTestGame(SeedFixtureGame, { playerCount: 1 });
     expect(testGame.seed).toBeTypeOf('string');
     expect(testGame.seed).not.toMatch(/^test-\d+$/);
   });
 
   it('testGame.seed returns the caller-supplied seed when explicitly set', () => {
-    const testGame = TestGame.create(SeedFixtureGame, { playerCount: 1, seed: 'my-explicit-seed' });
+    const testGame = createTestGame(SeedFixtureGame, { playerCount: 1, seed: 'my-explicit-seed' });
     expect(testGame.seed).toBe('my-explicit-seed');
   });
 });

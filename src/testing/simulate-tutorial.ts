@@ -48,7 +48,7 @@ export interface SimulateTutorialOptions<G extends Game> {
   /**
    * Declared expectation of the seed governing this run.
    *
-   * The game's RNG is seeded once, at `TestGame.create(GameClass, { seed })` —
+   * The game's RNG is seeded once, at `createTestGame(GameClass, { seed })` —
    * an already-started game cannot be reseeded here. If you pass `seed` and it
    * does not match `testGame.seed`, `simulateTutorial` throws immediately
    * (fail-loud: the run would NOT be governed by the seed you named).
@@ -121,7 +121,7 @@ export interface SimulateTutorialResult {
  *
  * @example
  * ```typescript
- * const testGame = TestGame.create(CheckersGame, { playerCount: 2, seed: 'pinned' });
+ * const testGame = createTestGame(CheckersGame, { playerCount: 2, seed: 'pinned' });
  * const result = simulateTutorial(testGame, TUTORIAL_DEF, {
  *   // Called after the tutorial's setup, so it names the pieces setup placed.
  *   scenario: (game) => [
@@ -141,8 +141,8 @@ export function simulateTutorial<G extends Game>(
   if (options.seed !== undefined && options.seed !== testGame.seed) {
     throw new Error(
       `simulateTutorial: options.seed ('${options.seed}') does not match the TestGame's seed ('${testGame.seed}'). ` +
-      `The game's RNG is seeded once, at TestGame.create — pass the seed there ` +
-      `(TestGame.create(GameClass, { seed: '${options.seed}' })) and either drop options.seed or pass the same value.`,
+      `The game's RNG is seeded once, at createTestGame — pass the seed there ` +
+      `(createTestGame(GameClass, { seed: '${options.seed}' })) and either drop options.seed or pass the same value.`,
     );
   }
 

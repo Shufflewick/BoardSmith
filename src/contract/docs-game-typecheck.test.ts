@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { TestGame } from '../testing/index.js';
+import { createTestGame } from '../testing/index.js';
 import type { Game, GameOptions, Player } from '../engine/index.js';
 import { consumerInstall, declaredPeers } from './consumer-install.test-helper.js';
 import { gameTsConfig } from '../cli/lib/game-tsconfig.test-helper.js';
@@ -40,9 +40,7 @@ describe('the game code the docs teach (#511)', () => {
       'src/imports.ts',
       'src/game.ts',
       'src/run.ts',
-      'src/network.ts',
       'src/views.ts',
-      'src/codec.ts',
       'src/history.ts',
     ]);
   });
@@ -74,7 +72,7 @@ describe('the game code the docs teach (#511)', () => {
   }, 180_000);
 
   it('plays the getting-started game to the end it declares, before the loop\'s tripwire', () => {
-    const game = TestGame.create(MyGame, { playerCount: 2, seed: 'getting-started' });
+    const game = createTestGame(MyGame, { playerCount: 2, seed: 'getting-started' });
 
     let draws = 0;
     while (!game.isComplete()) {

@@ -55,7 +55,7 @@ Determinism is therefore already fully covered by `seed` + `randomState`: a
 loaded seed resumes RNG draws from the exact position captured at record
 time, not from a fresh re-seed.
 
-`actionHistory` is also present on the snapshot (`SerializedAction[]`), but
+`actionHistory` is also present on the snapshot (the recorded actions), but
 it exists only to support undo (the undo op reads `runner.actionHistory`) —
 it is NOT needed to reach the target state. A seed file therefore does not
 need to encode a real play history; the tree plus the `flowState`/`sequence`/

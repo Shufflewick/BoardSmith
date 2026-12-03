@@ -75,8 +75,7 @@ headless driving — it wraps `GameRunner` and exposes `doAction` (throws an
 `ActionExecutionError` on failure), `tryAction` (the never-throw escape
 hatch for tests that deliberately exercise the failure path),
 `getPlayerView`, `getFlowState`, and `getSnapshot` without any server or
-transport concerns. `createTestGame(GameClass, options)` is a thin
-convenience wrapper around `TestGame.create`. See
+transport concerns. `createTestGame(GameClass, options)` makes one. See
 [boardsmith/testing](./api/testing.md) for the full surface (assertions,
 `simulateRandomGames`, `ActionBuilder`, etc.) — this guide only covers the
 introspection primitives those utilities are built on.
@@ -378,7 +377,7 @@ const testGame = createTestGame(GoFishGame, {
 });
 ```
 
-If you don't supply a seed, `TestGame.create` uses the fixed literal
+If you don't supply a seed, `createTestGame` uses the fixed literal
 `'test-seed'` — two seedless runs are identical (deterministic by default;
 never `Date.now()`/`Math.random`). Pass an explicit `seed` when you want a
 *different* deterministic run (e.g. comparing two agent strategies against

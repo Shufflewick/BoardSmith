@@ -6,7 +6,7 @@ import { Game, GAME_ROOT_FIELD_AUDIENCE, constructGame, type GameOptions } from 
 import type { TutorialProgress } from '../tutorial/types.js';
 import { Space } from './space.js';
 import { ENGINE_OWNED_GAME_FIELDS, describeEngineFieldShadow } from './engine-owned-fields.js';
-import { TestGame } from '../../testing/test-game.js';
+import { createTestGame, TestGame } from '../../testing/test-game.js';
 import { Action } from '../action/index.js';
 import { actionStep } from '../flow/index.js';
 
@@ -101,7 +101,7 @@ describe('constructGame refuses a subclass that shadows an engine field (#346)',
 
 describe('every hosted path refuses the shadow (#346)', () => {
   it('TestGame (and so GameRunner) refuses it before the game can be played', () => {
-    expect(() => TestGame.create(ShadowsPileGame, { playerCount: 2 })).toThrow('"pile"');
+    expect(() => createTestGame(ShadowsPileGame, { playerCount: 2 })).toThrow('"pile"');
   });
 });
 

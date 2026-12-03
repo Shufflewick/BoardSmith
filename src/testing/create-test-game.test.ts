@@ -9,8 +9,7 @@ import {
   type GameOptions,
   type FlowContext,
 } from '../engine/index.js';
-import { createTestGame } from './test-game.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 
 class CountPlayer extends Player {
   claimed = 0;
@@ -104,14 +103,6 @@ describe('createTestGame', () => {
   it('uses the custom player class the game declares', () => {
     const testGame = createTestGame(CountGame, { playerCount: 2 });
     expect(testGame.game.players[0]).toBeInstanceOf(CountPlayer);
-  });
-
-  it('is exactly TestGame.create — one construction path, not two', () => {
-    const viaFunction = createTestGame(CountGame, { playerCount: 2, seed: 'parity' });
-    const viaStatic = TestGame.create(CountGame, { playerCount: 2, seed: 'parity' });
-    expect(viaFunction.seed).toBe(viaStatic.seed);
-    expect(viaFunction.game.players).toHaveLength(viaStatic.game.players.length);
-    expect(viaFunction.constructor).toBe(viaStatic.constructor);
   });
 
   it('drives a real game through to completion', () => {

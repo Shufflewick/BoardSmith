@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Game, Player, Piece, Space, Action, loop, eachPlayer, actionStep, type GameOptions } from '../index.js';
-import { TestGame } from '../../testing/index.js';
+import { createTestGame } from '../../testing/index.js';
 
 class Tile extends Piece<SweeperGame> {
   mine = false;
@@ -25,7 +25,7 @@ class SweeperGame extends Game<SweeperGame, Player> {
 
 describe('an element query on a game attribute named mine', () => {
   it('offers exactly the tiles whose mine attribute is true', () => {
-    const testGame = TestGame.create(SweeperGame, { playerCount: 2, autoStart: false });
+    const testGame = createTestGame(SweeperGame, { playerCount: 2, autoStart: false });
 
     const choices = testGame.game.getSelectionChoices('defuse', 'tile', testGame.getPlayer(1));
 

@@ -249,7 +249,7 @@ Import from `boardsmith/testing`:
 <!-- typecheck: game src/simulatetutorial-and-asserttutorialcompletes.ts -->
 ```typescript
 import {
-  TestGame,
+  createTestGame,
   simulateTutorial,
   assertTutorialCompletes,
 } from 'boardsmith/testing';
@@ -259,7 +259,7 @@ import type { TutorialScenarioMove } from 'boardsmith/testing';
 **Pattern:**
 
 ```typescript
-const testGame = TestGame.create(MyGame, {
+const testGame = createTestGame(MyGame, {
   playerCount: 2,
   seed: 'pinned-seed',    // reproducible
   tutorialSetup: true,    // applies your game's tutorial board preset
@@ -299,7 +299,7 @@ The tutorial test is a **living regression test** for the game rules it teaches.
 ```typescript
 // RED: mandatory-capture rule removed
 it('break: playerHasCaptures patched to false → tutorial stalls at capture-tip', () => {
-  const testGame = TestGame.create(CheckersGame, {
+  const testGame = createTestGame(CheckersGame, {
     playerCount: 2,
     seed: 'checkers-tutorial-pinned',
     tutorialSetup: true,
@@ -319,7 +319,7 @@ it('break: playerHasCaptures patched to false → tutorial stalls at capture-tip
 ```typescript
 // RED: book-formation rule removed
 it('break (primary): checkForBooks patched to never score → tutorial stalls at book-formed', () => {
-  const testGame = TestGame.create(GoFishGame, {
+  const testGame = createTestGame(GoFishGame, {
     playerCount: 2,
     seed: 'go-fish-tutorial-pinned',
     tutorialSetup: true,

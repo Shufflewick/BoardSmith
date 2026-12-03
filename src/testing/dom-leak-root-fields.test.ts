@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { Game, Player, Space, Action, actionStep, actionTempState, type ElementJSON, type GameOptions } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame } from './test-game.js';
 import { assertNoHiddenInfoLeak, preloadSeatRenderer } from './dom-leak.js';
 
 // Loads the renderer's module graph at collection, outside the first test's timeout (#354).
@@ -28,7 +28,7 @@ class SettingsGame extends Game<SettingsGame, Player> {
 const board = (painted: string) =>
   defineComponent({ name: 'SettingsBoard', setup: () => () => h('div', { class: 'board', 'data-painted': painted }) });
 
-const makeGame = () => TestGame.create(SettingsGame, { playerCount: 2, seed: 'root-fields-leak' });
+const makeGame = () => createTestGame(SettingsGame, { playerCount: 2, seed: 'root-fields-leak' });
 
 describe('assertNoHiddenInfoLeak — the root\'s top-level fields (#1064)', () => {
   it('catches a settings value the game\'s playerView withholds, rendered anyway', async () => {
@@ -72,7 +72,7 @@ class HandleGame extends Game<HandleGame, Player> {
   }
 }
 
-const makeHandleGame = () => TestGame.create(HandleGame, { playerCount: 2, seed: 'root-fields-handles' });
+const makeHandleGame = () => createTestGame(HandleGame, { playerCount: 2, seed: 'root-fields-handles' });
 
 describe('assertNoHiddenInfoLeak — root fields hold no false alarms (#1064)', () => {
   it('accepts another seat\'s temp state holding the id of an element the seat can see', async () => {

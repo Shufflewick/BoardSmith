@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { Game, Player, Action, actionStep, type GameOptions } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame } from './test-game.js';
 import { assertNoHiddenInfoLeak, preloadSeatRenderer } from './dom-leak.js';
 
 // Loads the renderer's module graph at collection, outside the first test's timeout (#354).
@@ -27,7 +27,7 @@ class SecretWordGame extends Game<SecretWordGame, Player> {
 const boardRendering = (word: string) =>
   defineComponent({ name: 'WordBoard', setup: () => () => h('div', { class: 'board', 'data-word': word }) });
 
-const makeGame = () => TestGame.create(SecretWordGame, { playerCount: 2, seed: 'game-root-leak' });
+const makeGame = () => createTestGame(SecretWordGame, { playerCount: 2, seed: 'game-root-leak' });
 
 describe('assertNoHiddenInfoLeak — secrets on the Game root (#908)', () => {
   it('catches a Game attribute withheld from the seat and rendered anyway', async () => {

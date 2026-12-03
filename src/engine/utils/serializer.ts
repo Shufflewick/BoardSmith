@@ -3,22 +3,12 @@ import { encodeValue, decodeValue } from '../element/game-element.js';
 import type { Player } from '../player/player.js';
 import type { SerializedAction } from '../action/types.js';
 
-/**
- * Reference types used in serialized actions
- */
 export type SerializedReference =
   | { __elementRef: string }
   | { __elementId: number }
   | { __playerRef: number };
 
-/**
- * Serialize an action with its arguments. The arguments are written by `encodeValue`, the codec
- * element attributes use.
- *
- * Stamps no timestamp: the entry goes into `actionHistory`, which a snapshot serializes and a
- * replay compares, so two runs of the same seed must produce identical output. A host that wants to
- * know when a move was made records that itself, outside the game's state.
- */
+// No timestamp: a replay compares actionHistory, so two runs of one seed must serialize identically.
 export function serializeAction(
   actionName: string,
   player: Player,
@@ -39,9 +29,6 @@ export function serializeAction(
   return serialized;
 }
 
-/**
- * Deserialize an action and resolve its arguments
- */
 export function deserializeAction(
   serialized: SerializedAction,
   game: Game
@@ -58,9 +45,6 @@ export function deserializeAction(
   };
 }
 
-/**
- * Check if a value is a serialized reference
- */
 export function isSerializedReference(value: unknown): value is SerializedReference {
   if (typeof value !== 'object' || value === null) {
     return false;

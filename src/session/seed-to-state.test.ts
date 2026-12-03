@@ -11,7 +11,7 @@ import {
 } from '../engine/index.js';
 import { executeOp, type GameDefinitionLike } from './stateless-ops.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
-import { TestGame } from '../testing/test-game.js';
+import { createTestGame } from '../testing/test-game.js';
 import { succeeded } from './op-result.test-helper.js';
 import { snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
 
@@ -74,7 +74,7 @@ function handCount(state: unknown): number {
   return (hand?.children ?? []).length;
 }
 
-const testGame = TestGame.create(CounterGame, { playerCount: 1, seed: 'seed-to-state-fixture' });
+const testGame = createTestGame(CounterGame, { playerCount: 1, seed: 'seed-to-state-fixture' });
 testGame.doAction(1, 'draw');
 testGame.doAction(1, 'draw');
 

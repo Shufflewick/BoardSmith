@@ -1,15 +1,7 @@
 export {
-  serializeAction,
-  deserializeAction,
-  isSerializedReference,
-  type SerializedReference,
-} from '../engine/utils/serializer.js';
-
-export {
   createSnapshot,
   createSeatSnapshot,
   createPlayerView,
-  createAllPlayerViews,
   type GameStateSnapshot,
   type PlayerStateView,
   type CheckpointPolicy,

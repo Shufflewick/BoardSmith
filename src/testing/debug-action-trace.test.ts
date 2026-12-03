@@ -11,7 +11,7 @@ import {
   type GameOptions,
   type FlowContext,
 } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame } from './test-game.js';
 import { traceAction, logAvailableActions, diffSnapshots } from './debug.js';
 
 class Token extends Piece<TraceGame> {
@@ -66,7 +66,7 @@ class TraceGame extends Game<TraceGame, Player> {
   }
 }
 
-const newGame = () => TestGame.create(TraceGame, { playerCount: 2 });
+const newGame = () => createTestGame(TraceGame, { playerCount: 2 });
 
 describe('traceAction', () => {
   it('finds an action that is registered on the game', () => {

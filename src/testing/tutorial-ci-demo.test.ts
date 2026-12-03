@@ -8,7 +8,7 @@ import {
   actionStep,
   type GameOptions,
 } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame } from './test-game.js';
 import { simulateTutorial, type TutorialScenarioMove } from './simulate-tutorial.js';
 import { assertTutorialCompletes } from './tutorial-assertions.js';
 import { whenForced } from '../engine/tutorial/predicates.js';
@@ -118,7 +118,7 @@ const WALKTHROUGH: TutorialScenarioMove[] = [
 
 describe('Tutorial CI Demo — criterion #3 proof', () => {
   it('intact rules: tutorial completes and all steps are visited', () => {
-    const testGame = TestGame.create(DemoGame, {
+    const testGame = createTestGame(DemoGame, {
       playerCount: 2,
       playerNames: ['Learner', 'Opponent'],
       seed: 'tutorial-ci-demo-intact',
@@ -158,7 +158,7 @@ describe('Tutorial CI Demo — criterion #3 proof', () => {
       ],
     };
 
-    const brokenGame = TestGame.create(DemoGame, {
+    const brokenGame = createTestGame(DemoGame, {
       playerCount: 2,
       playerNames: ['Learner', 'Opponent'],
       seed: 'tutorial-ci-demo-break1',
@@ -172,7 +172,7 @@ describe('Tutorial CI Demo — criterion #3 proof', () => {
   });
 
   it('break #2 (predicate drift): forced-capture rule removed → simulateTutorial throws', () => {
-    const brokenGame = TestGame.create(DemoGameNoCaptureRule, {
+    const brokenGame = createTestGame(DemoGameNoCaptureRule, {
       playerCount: 2,
       playerNames: ['Learner', 'Opponent'],
       seed: 'tutorial-ci-demo-break2',

@@ -4,7 +4,6 @@ import {
   GameElement,
   type GameOptions,
   type FlowState,
-  type FlowDebugInfo,
   type AnnotatedChoice,
   type ElementJSON,
 } from '../engine/index.js';
@@ -60,7 +59,7 @@ export interface TestGameOptions {
    *
    * @example
    * ```typescript
-   * TestGame.create(CheckersGame, { playerCount: 2, tutorialSetup: true });
+   * createTestGame(CheckersGame, { playerCount: 2, tutorialSetup: true });
    * ```
    */
   [key: string]: unknown;
@@ -138,6 +137,8 @@ export class ActionExecutionError extends Error {
   }
 }
 
+let newTestGame: <G extends Game>(runner: GameRunner<G>, seed: string) => TestGame<G>;
+
 /**
  * A test game wrapper that provides convenient testing utilities.
  *
@@ -148,7 +149,7 @@ export class ActionExecutionError extends Error {
  *
  * @example
  * ```typescript
- * const testGame = TestGame.create(GoFishGame, {
+ * const testGame = createTestGame(GoFishGame, {
  *   playerCount: 2,
  *   seed: 'deterministic',
  * });
@@ -169,7 +170,7 @@ export class TestGame<G extends Game = Game> {
    * The resolved seed this game was constructed with — the fixed literal
    * default (`'test-seed'`) when no `seed` option was supplied, or the
    * caller-supplied `seed` otherwise. Deterministic by default: two
-   * `TestGame.create()` calls with no `seed` option produce identical
+   * `createTestGame()` calls with no `seed` option produce identical
    * shuffles/command history. Include this in bug reports and flaky-test
    * repros for a one-copy-paste deterministic reproduction.
    */
@@ -181,49 +182,9 @@ export class TestGame<G extends Game = Game> {
     this.seed = seed;
   }
 
-  /** Create a new test game instance. */
-  static create<G extends Game>(
-    GameClass: new (options: GameOptions) => G,
-    options: TestGameOptions
-  ): TestGame<G> {
-    // A fixed seed, never Date.now or Math.random, so seedless games repeat exactly.
-    const seed = options.seed ?? 'test-seed';
-    const playerNames = options.playerNames ??
-      Array.from({ length: options.playerCount }, (_, i) => seatDisplayName(i + 1));
-
-    const {
-      playerCount,
-      playerNames: _pn,
-      seed: _s,
-      autoStart: _a,
-      checkpoints,
-      now,
-      ...extraOptions
-    } = options;
-
-    const runner = new GameRunner({
-      GameClass,
-      gameType: GameClass.name.toLowerCase(),
-      gameOptions: {
-        // Seats get boardsmith.json's colours, as a host gives them, unless the test passes its own (#1552).
-        ...projectColorOptions(playerCount),
-        ...extraOptions,
-        playerCount,
-        playerNames,
-        seed,
-      },
-      checkpoints,
-      declaredGameOptions: projectGameOptions(),
-    });
-
-    if (now !== undefined) runner.setNow(now);
-    const testGame = new TestGame(runner, seed);
-
-    if (options.autoStart !== false) {
-      testGame.start();
-    }
-
-    return testGame;
+  // Lets createTestGame, the one way to make a TestGame, reach the private constructor.
+  static {
+    newTestGame = (runner, seed) => new TestGame(runner, seed);
   }
 
   /** Start the game flow and return its initial state. */
@@ -234,18 +195,6 @@ export class TestGame<G extends Game = Game> {
   /** Get the current flow state, or undefined if the game has not started. */
   getFlowState(): FlowState | undefined {
     return this.runner.getFlowState();
-  }
-
-  /**
-   * Get a structured, human- and machine-readable description of the current
-   * flow position (phase, step, path, awaiting seat), the same
-   * {@link FlowDebugInfo} `Game.getFlowDebugInfo()` produces.
-   *
-   * Never throws and never returns `undefined`: when there is no active flow,
-   * `describe()` says so.
-   */
-  getFlowDebugInfo(): FlowDebugInfo {
-    return this.game.getFlowDebugInfo();
   }
 
   /** Check if the game has ended. */
@@ -482,8 +431,6 @@ export class TestGame<G extends Game = Game> {
 /**
  * Create a test game with the given configuration.
  *
- * Convenience function that wraps {@link TestGame.create}.
- *
  * @example
  * ```typescript
  * import { createTestGame } from 'boardsmith/testing';
@@ -503,5 +450,42 @@ export function createTestGame<G extends Game>(
   GameClass: new (options: GameOptions) => G,
   options: TestGameOptions
 ): TestGame<G> {
-  return TestGame.create(GameClass, options);
+  // A fixed seed, never Date.now or Math.random, so seedless games repeat exactly.
+  const seed = options.seed ?? 'test-seed';
+  const playerNames = options.playerNames ??
+    Array.from({ length: options.playerCount }, (_, i) => seatDisplayName(i + 1));
+
+  const {
+    playerCount,
+    playerNames: _pn,
+    seed: _s,
+    autoStart: _a,
+    checkpoints,
+    now,
+    ...extraOptions
+  } = options;
+
+  const runner = new GameRunner({
+    GameClass,
+    gameType: GameClass.name.toLowerCase(),
+    gameOptions: {
+      // Seats get boardsmith.json's colours, as a host gives them, unless the test passes its own (#1552).
+      ...projectColorOptions(playerCount),
+      ...extraOptions,
+      playerCount,
+      playerNames,
+      seed,
+    },
+    checkpoints,
+    declaredGameOptions: projectGameOptions(),
+  });
+
+  if (now !== undefined) runner.setNow(now);
+  const testGame = newTestGame(runner, seed);
+
+  if (options.autoStart !== false) {
+    testGame.start();
+  }
+
+  return testGame;
 }
