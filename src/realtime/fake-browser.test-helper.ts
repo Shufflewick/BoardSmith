@@ -53,9 +53,7 @@ interface FakeWindow {
 export interface FakeBrowser {
   socket(): FakeSocket;
   frame(now: number): void;
-  /** What the page posted to the window that frames it. */
   readonly posted: unknown[];
-  /** Delivers a message to the page's window, from the window that frames it unless `source` names another. */
   message(data: unknown, source?: unknown): void;
 }
 

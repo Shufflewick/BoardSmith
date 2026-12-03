@@ -234,9 +234,7 @@ const listed = (names: readonly string[]) =>
 
 interface Reader {
   readonly kinds: Readonly<Record<string, Kind>>;
-  /** Who reads the message, as in "The relay takes ...". */
   readonly takes: string;
-  /** Who sent it, as the reader names it in a version mismatch. */
   readonly peer: string;
 }
 

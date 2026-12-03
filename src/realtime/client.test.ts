@@ -3,13 +3,13 @@ import {
   CAPTURE_BATCH_STEPS,
   playRealtime,
   RECONNECT_DELAYS_MS,
+  RELAY_ADDRESS_TIMEOUT_MS,
   startRealtime,
   stateChecksum,
   type RealtimeClientOptions,
   type RealtimeView,
   type StepRecord,
 } from './index.js';
-import { RELAY_ADDRESS_TIMEOUT_MS } from './client.js';
 import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_PROTOCOL_VERSION, type SnapshotBase } from './protocol.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
 import type { RealtimeGame } from './index.js';
