@@ -141,7 +141,7 @@ const WORLD_SCAFFOLD: ProjectScaffold = {
       { path: join('src', 'rules', 'elements.ts'), content: generateWorldElementsTs() },
       { path: join('src', 'rules', 'world.ts'), content: generateWorldTs(pascal) },
       { path: join('src', 'rules', 'index.ts'), content: generateWorldRulesIndexTs(config) },
-      { path: join('tests', 'world.test.ts'), content: generateWorldTestTs() },
+      { path: join('tests', 'world.test.ts'), content: generateWorldTestTs(pascal) },
       { path: join('tests', 'a11y.example.test.ts'), content: generateWorldA11yTestTs() },
       { path: SMOKE_SPEC_PATH, content: generateSmokeSpecTs(['tend']) },
       ...worldEntryFiles(String(config.displayName || config.name)),

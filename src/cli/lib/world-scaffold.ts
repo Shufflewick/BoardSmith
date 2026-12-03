@@ -327,7 +327,7 @@ export const gameDefinition: GameDefinition = {
 `;
 }
 
-export function generateWorldTestTs(): string {
+export function generateWorldTestTs(pascal: string): string {
   return `import { describe, expect, it } from 'vitest';
 import {
   createWorld,
@@ -339,6 +339,7 @@ import {
 } from 'boardsmith/world';
 import { createTestWorld, isElementVisible } from 'boardsmith/testing';
 import { gameDefinition } from '../src/rules/index.js';
+import { ${pascal}Game } from '../src/rules/game.js';
 import { PLOT_ROWS, RIPEN_MS, plotPartition, worldGenesis } from '../src/rules/world.js';
 
 /**
@@ -639,7 +640,7 @@ describe('the world', () => {
   });
 
   it('makes each plot visible to its own seat alone', () => {
-    const plot = worldGenesis(new gameDefinition.gameClass({ playerCount: 2, seed: 'test-world' }))[plotPartition(1)]!;
+    const plot = worldGenesis(new ${pascal}Game({ playerCount: 2, seed: 'test-world' }))[plotPartition(1)]!;
     expect(isElementVisible(plot, 1)).toBe(true);
     expect(isElementVisible(plot, 2)).toBe(false);
   });

@@ -12,7 +12,8 @@ vi.setConfig({ testTimeout: 600_000 });
 
 // The first branch of a repository init scaffolded into carries the whole scaffold, and `boardsmith mutate` samples any of its mutants (#1915).
 async function firstBranchScaffold(name: string, options: Pick<InitOptions, 'world' | 'sim'>): Promise<string> {
-  const dir = join(tempTree('bs-init-mutants-'), 'repo');
+  const tree = tempTree('bs-init-mutants-');
+  const dir = join(tree, 'repo');
   mkdirSync(dir);
   git(dir, 'init', '-q', '-b', 'main');
   commitAll(dir, 'init');
