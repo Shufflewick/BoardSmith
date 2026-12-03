@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { createTouchDpad, type DpadDirection, type TouchDpad } from './touch-dpad.js';
+
+const mounted: TouchDpad[] = [];
+
+// The pad spans 0..100 on both axes, centred on (50, 50).
+function mount(): { pad: TouchDpad; changes: (DpadDirection | null)[] } {
+  const changes: (DpadDirection | null)[] = [];
+  const pad = createTouchDpad({ onChange: (direction) => changes.push(direction) });
+  pad.element.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+  document.body.append(pad.element);
+  mounted.push(pad);
+  return { pad, changes };
+}
+
+function finger(type: string, target: EventTarget, id: number, x: number, y: number): PointerEvent {
+  const event = new PointerEvent(type, {
+    bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+// jsdom has no pointer capture; a browser's lost capture is dispatched by hand where a test needs it.
+beforeAll(() => {
+  HTMLElement.prototype.setPointerCapture = () => {};
+});
+
+afterEach(() => {
+  mounted.splice(0).forEach((pad) => pad.destroy());
+});
+
+describe('createTouchDpad (#1901)', () => {
+  it('holds the direction the touch presses, and lets go when it lifts', () => {
+    const { pad, changes } = mount();
+    finger('pointerdown', pad.element, 1, 50, 10);
+    expect(pad.held).toBe('up');
+    expect(pad.read()).toBe('up');
+    finger('pointerup', window, 1, 50, 10);
+    expect(pad.held).toBeNull();
+    expect(changes).toEqual(['up', null]);
+  });
+
+  it('changes direction as the touch slides across the pad, and past its edge', () => {
+    const { pad, changes } = mount();
+    finger('pointerdown', pad.element, 1, 90, 50);
+    finger('pointermove', window, 1, 50, 95);
+    finger('pointermove', window, 1, -40, 60);
+    expect(changes).toEqual(['right', 'down', 'left']);
+  });
+
+  it('holds nothing while the touch rests in the centre', () => {
+    const { pad, changes } = mount();
+    finger('pointerdown', pad.element, 1, 52, 48);
+    expect(pad.held).toBeNull();
+    finger('pointermove', window, 1, 50, 90);
+    expect(changes).toEqual(['down']);
+  });
+
+  it('reports a tap that starts and ends between two reads once, at the next read', () => {
+    const { pad } = mount();
+    expect(pad.read()).toBeNull();
+    finger('pointerdown', pad.element, 1, 10, 50);
+    finger('pointerup', window, 1, 10, 50);
+    expect(pad.held).toBeNull();
+    expect(pad.read()).toBe('left');
+    expect(pad.read()).toBeNull();
+  });
+
+  it('follows only the touch that started on it, so a second finger can work another control', () => {
+    const { pad, changes } = mount();
+    const button = document.body.appendChild(document.createElement('button'));
+    finger('pointerdown', pad.element, 1, 90, 50);
+    finger('pointerdown', button, 2, 400, 400);
+    finger('pointermove', window, 2, 50, 95);
+    finger('pointerup', window, 2, 400, 400);
+    finger('pointerdown', pad.element, 3, 50, 95);
+    expect(pad.held).toBe('right');
+    expect(changes).toEqual(['right']);
+    button.remove();
+  });
+
+  it('lets go, and forgets a tap, when the touch is cancelled', () => {
+    const { pad } = mount();
+    finger('pointerdown', pad.element, 1, 50, 10);
+    finger('pointercancel', window, 1, 50, 10);
+    expect(pad.held).toBeNull();
+    expect(pad.read()).toBeNull();
+  });
+
+  it('lets go when the game goes into the background', () => {
+    const { pad, changes } = mount();
+    finger('pointerdown', pad.element, 1, 50, 10);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+    } finally {
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    }
+    expect(pad.read()).toBeNull();
+    expect(changes).toEqual(['up', null]);
+  });
+
+  it('lets go when it is destroyed, and leaves the page', () => {
+    const { pad, changes } = mount();
+    finger('pointerdown', pad.element, 1, 50, 10);
+    pad.destroy();
+    expect(pad.element.isConnected).toBe(false);
+    expect(pad.read()).toBeNull();
+    finger('pointermove', window, 1, 90, 50);
+    expect(changes).toEqual(['up', null]);
+  });
+
+  it('lets go when it is taken off the page some other way, at the next read', () => {
+    const { pad, changes } = mount();
+    finger('pointerdown', pad.element, 1, 50, 10);
+    pad.element.remove();
+    expect(pad.read()).toBeNull();
+    expect(changes).toEqual(['up', null]);
+  });
+
+  it('lets go when it is taken off the page some other way, at the next move or look at what is held', () => {
+    const moved = mount();
+    finger('pointerdown', moved.pad.element, 1, 50, 10);
+    moved.pad.element.remove();
+    finger('pointermove', window, 1, 10, 50);
+    expect(moved.changes).toEqual(['up', null]);
+
+    const looked = mount();
+    finger('pointerdown', looked.pad.element, 2, 50, 10);
+    looked.pad.element.remove();
+    expect(looked.pad.held).toBeNull();
+    expect(looked.changes).toEqual(['up', null]);
+  });
+
+  it('lets go, and takes the next touch, when it loses the touch it captured', () => {
+    const { pad } = mount();
+    finger('pointerdown', pad.element, 1, 50, 10);
+    finger('lostpointercapture', pad.element, 1, 50, 10);
+    expect(pad.read()).toBeNull();
+    finger('pointerdown', pad.element, 2, 90, 50);
+    expect(pad.held).toBe('right');
+  });
+
+  it('keeps its gestures from scrolling, zooming or opening a menu', () => {
+    const { pad } = mount();
+    expect(pad.element.style.touchAction).toBe('none');
+    expect(finger('pointerdown', pad.element, 1, 50, 10).defaultPrevented).toBe(true);
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    pad.element.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+  });
+
+  it('ignores a mouse button other than the main one', () => {
+    const { pad } = mount();
+    pad.element.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 2, clientX: 50, clientY: 10,
+    }));
+    expect(pad.held).toBeNull();
+  });
+});

@@ -11,3 +11,6 @@ export type {
 export { audioService, type AudioServiceOptions } from './audio.js';
 
 export type { PublicFlowState, GameState } from './types.js';
+
+export { createTouchDpad, type DpadDirection, type TouchDpad, type TouchDpadOptions } from './touch-dpad.js';
+export { handedness, type Handedness } from './handedness.js';
