@@ -413,6 +413,9 @@ a real Android phone:
 ## The smoke test every game has: `tests/browser/smoke.spec.ts`
 
 `boardsmith init` writes it, and `boardsmith smoke` runs it on request (#453).
+A real-time game's spec is a different call, `defineRealtimeSmokeTest`, which
+[realtime-games.md](./realtime-games.md#the-smoke-test) describes; the rest of
+this section is about table games and worlds.
 It plays seeded games for many steps, a sim rather than a fast check, so
 `boardsmith verify` and publish do not run it (#1790). The spec is one call:
 

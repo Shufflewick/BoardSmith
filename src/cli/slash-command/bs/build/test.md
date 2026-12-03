@@ -240,7 +240,9 @@ here.
 
 4. **Random-sim playthrough** — a scripted run of `simulateRandomGames` (from `boardsmith/testing`)
    against the accumulated game, proving it doesn't crash or get stuck with this chunk's rules
-   in place. It is a sim: write it in `tests/<slug>.sim.test.ts` and run it with
+   in place. Real-time game (`boardsmith.json` `backend` is `"realtime"`): write the bounded
+   input-log playthrough `realtime.md` "Tests" describes instead; the rest of this item does not
+   apply. It is a sim: write it in `tests/<slug>.sim.test.ts` and run it with
    `npx boardsmith test --sims tests/<slug>.sim.test.ts`. A test file with any other name that imports
    `simulateRandomGames` fails when it loads, and no other run collects a sim (`boardsmith verify
    --chunk`, its mutation check, `chunk-merge` and publish's `boardsmith verify` all leave it out).
@@ -380,7 +382,8 @@ here.
    action or a UI control, `build/spec.md`), is not part of verify: it plays whole seeded games, so
    it runs only on request, as `npx boardsmith smoke`, in Chromium against `boardsmith dev` served
    from a fresh copy of the project; a machine without the browser gets a failed run telling it to
-   run `npx boardsmith install-browser` once. This step is not done until it exits zero on a
+   run `npx boardsmith install-browser` once. A real-time game's smoke test is the two-page
+   control check `realtime.md` "Tests" describes, run the same way. This step is not done until it exits zero on a
    clean tree; a failure routes the chunk back per "Failures Loop Back to `build`",
    using what each failed check names, and the gate runs again on the new commit. Never report
    this step, the chunk, or the suite as done or green without it: `chunk-signoff` refuses a chunk
@@ -388,6 +391,10 @@ here.
    `npx boardsmith verify --check --chunk <slug>`.
 
 ## The A11y Floor — All Five Items (UIQ-03)
+
+Real-time game (`boardsmith.json` `backend` is `"realtime"`): it has no ActionPanel or board
+components to mount, so its floor is the one `realtime.md` "Tests" lists, in place of the five
+items below.
 
 Every `ui: touches|major` chunk's test step runs all five of these, every time, as executable
 tests — never a manual visual pass.

@@ -151,6 +151,24 @@ exercised rather than assumed. `boardsmith dev --reset` deletes the local world
 and runs genesis again; nothing else deletes it.
 [Persistent worlds](./persistent-worlds.md) is the authoring guide.
 
+#### Starting a real-time game instead
+
+A **real-time game** has no turns: every player's browser runs the same step
+function many times a second, and a relay keeps them in step. It is chosen once,
+when the project is created:
+
+```bash
+boardsmith init my-arcade --realtime --without-rulebook
+cd my-arcade
+npm install
+boardsmith test
+```
+
+That scaffolds `"backend": "realtime"`, a rules entry exporting `realtimeGame`,
+a page with keyboard keys and touch controls, a test that plays an input log,
+and a smoke spec. `boardsmith dev` serves the page; each browser tab that opens
+it takes the next seat. [Real-time games](./realtime-games.md) is the guide.
+
 ### 2. Start Development Server
 
 ```bash

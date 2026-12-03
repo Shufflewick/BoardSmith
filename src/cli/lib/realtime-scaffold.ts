@@ -119,23 +119,33 @@ function generateIndexHtml(displayName: string): string {
       }
       #board {
         display: grid;
-        grid-template-columns: repeat(var(--size), 1fr);
+        grid-template: repeat(var(--size), 1fr) / repeat(var(--size), 1fr);
         gap: 2px;
         width: min(100%, 480px);
         aspect-ratio: 1;
       }
-      .cell { position: relative; background: var(--empty); border-radius: 3px; }
-      .cell.pawn::after {
-        content: '';
-        position: absolute;
-        inset: 20%;
+      .cell {
+        display: grid;
+        place-items: center;
+        background: var(--empty);
+        border-radius: 3px;
+        font-weight: 700;
+      }
+      .cell.pawn::before {
+        content: attr(data-seat);
+        display: grid;
+        place-items: center;
+        width: 70%;
+        aspect-ratio: 1;
         border-radius: 50%;
         background: var(--ink);
+        color: var(--page);
       }
       #touch { display: none; width: min(100%, 480px); justify-content: space-between; align-items: center; }
       #touch.left-handed { flex-direction: row-reverse; }
       @media (pointer: coarse) {
         #touch { display: flex; }
+        #keys { display: none; }
       }
     </style>
   </head>
@@ -219,11 +229,12 @@ startRealtime({
   game: realtimeGame,
   readInput,
   draw: ({ current, seat, status: connection }) => {
-    const pawns = new Set(current.pawns.map(cellIndex));
+    const pawns = new Map(current.pawns.map((pawn, index) => [cellIndex(pawn), String(index + 1)]));
     cells.forEach((cell, index) => {
       const painter = current.cells[index];
       cell.style.background = painter === 0 ? '' : \`var(--seat-\${painter})\`;
       cell.classList.toggle('pawn', pawns.has(index));
+      cell.dataset.seat = pawns.get(index) ?? '';
     });
     const you = seat === null ? 'You are watching.' : \`You are seat \${seat}.\`;
     const painted = scores(current).map((score, index) => \`seat \${index + 1}: \${score}\`).join(', ');

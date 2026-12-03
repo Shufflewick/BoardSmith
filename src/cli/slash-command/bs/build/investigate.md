@@ -40,6 +40,9 @@ names, by exact filename, the docs relevant to this chunk:
 - `node_modules/boardsmith/docs/custom-ui-guide.md` and `node_modules/boardsmith/docs/ui-components.md` — for `ui: touches` or `ui: major`
   chunks (this chunk's CHUNK.md `## ui:` tag).
 - `node_modules/boardsmith/docs/dice-and-scoring.md` — for dice-mechanic chunks.
+- For a real-time game (`boardsmith.json` `backend` is `"realtime"`), the docs `realtime.md`
+  "Choosing the Backend" lists, in place of `core-concepts.md`, `actions-and-flow.md`,
+  `custom-ui-guide.md` and `ui-components.md`.
 - `DESIGN.md` and the theme file it names — for `ui: touches` or `ui: major` chunks. (`DESIGN.md`
   is written by the design session after ingest, which is why `ingest/scaffold.md` could not
   name it.)
