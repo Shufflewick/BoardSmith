@@ -379,4 +379,17 @@ describe('a real-time page that loses its relay', () => {
     expect(tries).toEqual(['first', 'second', 'third']);
     expect(stops).toEqual(['You are no longer seated at this table.']);
   });
+
+  it('tries again when the platform\'s connect hands over a socket that closed while it was authorising', async () => {
+    vi.useFakeTimers();
+    const connect = async () => {
+      const socket = new WebSocket('wss://relay.example/m-1');
+      (socket as unknown as FakeSocket).close();
+      return socket;
+    };
+    const { stops } = page(null, shove, () => {}, connect);
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    expect(FakeSocket.opened).toHaveLength(2);
+    expect(stops).toEqual([]);
+  });
 });

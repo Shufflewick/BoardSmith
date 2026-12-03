@@ -164,7 +164,9 @@ export function startRealtime<State, Input extends InputValue>(options: Realtime
     opened.addEventListener('message', current(heard));
     opened.addEventListener('close', current(guarded(lost)));
     if (opened.readyState === WebSocket.OPEN) hello();
-    else opened.addEventListener('open', current(guarded(hello)));
+    else if (opened.readyState === WebSocket.CONNECTING) opened.addEventListener('open', current(guarded(hello)));
+    // Closed before this page could listen, as a socket the platform authorised slowly can be: it fires no close now.
+    else lost();
   };
 
   const adopt = (opened: WebSocket) => {

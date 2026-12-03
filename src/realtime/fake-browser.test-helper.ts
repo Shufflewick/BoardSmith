@@ -1,7 +1,9 @@
 import { vi } from 'vitest';
 
 export class FakeSocket {
+  static readonly CONNECTING = 0;
   static readonly OPEN = 1;
+  static readonly CLOSED = 3;
   static opened: FakeSocket[] = [];
   readonly sent: unknown[] = [];
   readonly url: string;
@@ -29,6 +31,7 @@ export class FakeSocket {
 
   close(): void {
     this.closed = true;
+    this.readyState = FakeSocket.CLOSED;
     this.emit('close', {});
   }
 
