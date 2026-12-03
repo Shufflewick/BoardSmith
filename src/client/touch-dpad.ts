@@ -1,3 +1,5 @@
+import { followTouch } from './follow-touch.js';
+
 export type DpadDirection = 'up' | 'down' | 'left' | 'right';
 
 export interface TouchDpadOptions {
@@ -45,16 +47,7 @@ function directionAt(rect: DOMRect, x: number, y: number): DpadDirection | null 
 export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
   const element = document.createElement('div');
   element.className = 'bs-touch-dpad';
-  // Players at a keyboard steer with the game's keys, so the pad is left out of the accessibility tree.
-  element.setAttribute('aria-hidden', 'true');
-  Object.assign(element.style, {
-    width: `${SIZE}px`,
-    height: `${SIZE}px`,
-    touchAction: 'none',
-    userSelect: 'none',
-    webkitUserSelect: 'none',
-    webkitTouchCallout: 'none',
-  });
+  Object.assign(element.style, { width: `${SIZE}px`, height: `${SIZE}px` });
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.setAttribute('width', '100%');
@@ -71,7 +64,6 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
   }
   element.append(svg);
 
-  let pointer: number | null = null;
   let held: DpadDirection | null = null;
   let tapped: DpadDirection | null = null;
 
@@ -91,71 +83,28 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
     options.onChange?.(direction);
   }
 
-  function follow(event: PointerEvent): void {
-    if (event.pointerId === pointer && onPage()) hold(directionAt(element.getBoundingClientRect(), event.clientX, event.clientY));
-  }
-  function lift(event: PointerEvent): void {
-    if (event.pointerId === pointer) stop();
-  }
-  function cancel(event: PointerEvent): void {
-    if (event.pointerId === pointer) release();
-  }
-  function hidden(): void {
-    if (document.visibilityState === 'hidden') release();
-  }
-
-  function stop(): void {
-    pointer = null;
-    window.removeEventListener('pointermove', follow);
-    window.removeEventListener('pointerup', lift);
-    window.removeEventListener('pointercancel', cancel);
-    window.removeEventListener('lostpointercapture', cancel);
-    document.removeEventListener('visibilitychange', hidden);
-    hold(null);
-  }
-
-  // Lets go without leaving a tap for the next read, for a touch that ended other than by lifting.
-  function release(): void {
-    stop();
-    tapped = null;
-  }
-
-  // A browser sends no event when the control leaves the page, so each look at it checks.
-  function onPage(): boolean {
-    if (!element.isConnected) release();
-    return element.isConnected;
-  }
-
-  element.addEventListener('pointerdown', (event) => {
-    if (pointer !== null || event.button !== 0) return;
-    event.preventDefault();
-    pointer = event.pointerId;
-    element.setPointerCapture(event.pointerId);
-    window.addEventListener('pointermove', follow);
-    window.addEventListener('pointerup', lift);
-    window.addEventListener('pointercancel', cancel);
-    window.addEventListener('lostpointercapture', cancel);
-    document.addEventListener('visibilitychange', hidden);
-    follow(event);
+  const touch = followTouch(element, {
+    touch: (event) => hold(directionAt(element.getBoundingClientRect(), event.clientX, event.clientY)),
+    end(lifted) {
+      // A touch that ended other than by lifting leaves no tap, even for a read from onChange.
+      if (!lifted) tapped = null;
+      hold(null);
+    },
   });
-  element.addEventListener('contextmenu', (event) => event.preventDefault());
   paint();
 
   return {
     element,
     get held() {
-      onPage();
+      touch.onPage();
       return held;
     },
     read() {
-      onPage();
+      touch.onPage();
       const direction = held ?? tapped;
       tapped = null;
       return direction;
     },
-    destroy() {
-      release();
-      element.remove();
-    },
+    destroy: touch.destroy,
   };
 }

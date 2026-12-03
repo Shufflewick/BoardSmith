@@ -1,5 +1,5 @@
 {
-  "revision": 628,
+  "revision": 629,
   "surfaceHash": "5176558da7be8f50",
   "payloadHash": "a76c3568db6ca001",
   "formatHash": "e7644203601ae348",
@@ -4967,6 +4967,14 @@
       "payloadHash": "a76c3568db6ca001",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/client gains createTouchDpad, a four-direction touch D-pad for games to place over their view, and handedness, a player setting saved for every BoardSmith game; no wire, payload or stored format changes (#1901)."
+    },
+    {
+      "revision": 629,
+      "date": "2026-12-03",
+      "surfaceHash": "5176558da7be8f50",
+      "payloadHash": "a76c3568db6ca001",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith/client gains createTouchActionButton, a labelled touch button for games to place over their view beside the D-pad; no wire, payload or stored format changes (#1902)."
     }
   ]
 }
