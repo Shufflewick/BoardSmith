@@ -158,6 +158,22 @@ describe('boardsmith build empties its output folder, and only a build output fo
     await expect(buildProject(dir, { outDir: out })).rejects.toThrow(/rules\/rules\.js/);
     expect(readFileSync(join(out, 'todo.txt'), 'utf-8')).toBe('keep me');
   });
+
+  it('refuses a folder that merely has a ui folder or a manifest.json, as an unrelated app might', () => {
+    const dir = customRulesProject(false);
+    const app = join(dir, '..', 'webapp');
+    mkdirSync(join(app, 'ui'), { recursive: true });
+    writeFileSync(join(app, 'manifest.json'), JSON.stringify({ name: 'webapp' }));
+    expect(outDirRefusal(dir, app)).toMatch(/does not look like an earlier build output/);
+  });
+
+  it('accepts an earlier real-time build, recognised by its manifest', () => {
+    const dir = customRulesProject(false);
+    const out = join(dir, '..', 'realtime-dist');
+    mkdirSync(join(out, 'ui'), { recursive: true });
+    writeFileSync(join(out, 'manifest.json'), JSON.stringify({ name: 'fixture', backend: 'realtime' }));
+    expect(outDirRefusal(dir, out)).toBeUndefined();
+  });
 });
 
 describe('boardsmith build refuses a linked folder in public/ (#1114)', () => {

@@ -273,6 +273,8 @@ async function buildTableSurfaces(
 
 // A real-time game runs only in its players' browsers, so its page bundles the simulation and there are no server rules to build.
 async function buildRealtimeSurfaces(cwd: string, outDir: string, config: Record<string, unknown>, spinner: Ora): Promise<BuiltSurfaces> {
+  // Loaded first so a game that fails to load leaves the output folder empty rather than unrecognisable as a build.
+  const definition = await loadRealtimeGame(cwd, config, 'build');
   spinner.start('Building the real-time page...');
   await viteBuild({
     root: dirname(realtimePagePath(cwd, config)),
@@ -288,7 +290,6 @@ async function buildRealtimeSurfaces(cwd: string, outDir: string, config: Record
     logLevel: 'warn',
   });
   spinner.succeed('Real-time page built');
-  const definition = await loadRealtimeGame(cwd, config, 'build');
   return {
     rules: { backend: 'realtime', definition },
     artifacts: { tableUi: false, worldUi: false },
@@ -349,8 +350,15 @@ export function buildOutputDir(cwd: string, outDir: string | undefined): string 
   return resolveUserPath(cwd, outDir ?? DEFAULT_OUT_DIR);
 }
 
-// What a build writes, in order, so even a build that stopped part way leaves its folder recognisable; a real-time build has no rules.
-const BUILD_OUTPUT_MARKS = ['rules/rules.js', 'ui', 'manifest.json'];
+// A table or world build writes its rules first, so even one that stopped part way is recognisable; a real-time build has none.
+function looksLikeBuildOutput(dir: string): boolean {
+  if (existsSync(join(dir, 'rules', 'rules.js'))) return true;
+  try {
+    return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf-8')).backend === 'realtime';
+  } catch {
+    return false;
+  }
+}
 
 // Native realpath: on macOS the plain one keeps the typed letter case, so /USERS/me would not match /Users/me.
 export function outDirRefusal(projectDir: string, outDir: string): string | undefined {
@@ -362,8 +370,8 @@ export function outDirRefusal(projectDir: string, outDir: string): string | unde
   if (isSameOrInside(real, realpathSync.native(projectDir))) return 'it is the project folder or a folder holding it.';
   if (real === realpathSync.native(homedir())) return 'it is your home folder.';
   if (!statSync(real).isDirectory()) return 'it is a file, not a folder.';
-  if (readdirSync(real).length > 0 && !BUILD_OUTPUT_MARKS.some((mark) => existsSync(join(real, mark)))) {
-    return `it is not empty and holds none of ${BUILD_OUTPUT_MARKS.join(', ')}, so it does not look like an earlier build output.`;
+  if (readdirSync(real).length > 0 && !looksLikeBuildOutput(real)) {
+    return 'it is not empty and holds neither rules/rules.js nor a real-time manifest.json, so it does not look like an earlier build output.';
   }
   return undefined;
 }
