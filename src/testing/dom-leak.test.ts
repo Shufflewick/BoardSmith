@@ -19,7 +19,7 @@ import {
 import { defineComponent, h, onMounted, type PropType } from 'vue';
 import { useAnnouncer } from '../ui/composables/useAnnouncer.js';
 import { findElementJSONById } from '../session/utils.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 import {
   assertNoHiddenInfoLeak,
   preloadSeatRenderer,
@@ -68,7 +68,7 @@ class CardLeakGame extends Game<CardLeakGame, Player> {
 }
 
 function makeCardLeakGame(): TestGame<CardLeakGame> {
-  return TestGame.create(CardLeakGame, { playerCount: 2, seed: 'dom-leak-01' });
+  return createTestGame(CardLeakGame, { playerCount: 2, seed: 'dom-leak-01' });
 }
 
 function cloneJson<T>(value: T): T {
@@ -154,7 +154,7 @@ class PlayerViewStripGame extends Game<PlayerViewStripGame, Player> {
 }
 
 function makePlayerViewStripGame(): TestGame<PlayerViewStripGame> {
-  return TestGame.create(PlayerViewStripGame, { playerCount: 2, seed: 'dom-leak-02' });
+  return createTestGame(PlayerViewStripGame, { playerCount: 2, seed: 'dom-leak-02' });
 }
 
 describe('assertNoHiddenInfoLeak — static playerView blind spot honored', () => {
@@ -256,7 +256,7 @@ class AriaLeakGame extends Game<AriaLeakGame, Player> {
 }
 
 function makeAriaLeakGame(): TestGame<AriaLeakGame> {
-  return TestGame.create(AriaLeakGame, { playerCount: 2, seed: 'dom-leak-aria-01' });
+  return createTestGame(AriaLeakGame, { playerCount: 2, seed: 'dom-leak-aria-01' });
 }
 
 describe('assertNoHiddenInfoLeak — CR-01 regression: aria-label/alt/title surfaces are scanned', () => {
@@ -372,7 +372,7 @@ class SymmetricDeckGame extends Game<SymmetricDeckGame, Player> {
 }
 
 function makeSymmetricDeckGame(): TestGame<SymmetricDeckGame> {
-  return TestGame.create(SymmetricDeckGame, { playerCount: 2, seed: 'dom-leak-symmetric-01' });
+  return createTestGame(SymmetricDeckGame, { playerCount: 2, seed: 'dom-leak-symmetric-01' });
 }
 
 describe('assertNoHiddenInfoLeak — TOOL-04 (D20): symmetric-deck (identical-named) siblings', () => {
@@ -443,7 +443,7 @@ function prefixBoard(suffix: string, ...announcements: string[]) {
 }
 
 describe('assertNoHiddenInfoLeak — #1720: a visible card whose own name contains a hidden name', () => {
-  const makeGame = () => TestGame.create(PrefixNameGame, { playerCount: 2, seed: 'dom-leak-prefix-01' });
+  const makeGame = () => createTestGame(PrefixNameGame, { playerCount: 2, seed: 'dom-leak-prefix-01' });
 
   it('does not report the visible card drawing its own name', async () => {
     await expect(assertNoHiddenInfoLeak(makeGame(), 2, { component: prefixBoard('') })).resolves.not.toThrow();
@@ -503,7 +503,7 @@ class AdversarialSymmetricGame extends Game<AdversarialSymmetricGame, Player> {
 }
 
 function makeAdversarialSymmetricGame(): TestGame<AdversarialSymmetricGame> {
-  return TestGame.create(AdversarialSymmetricGame, {
+  return createTestGame(AdversarialSymmetricGame, {
     playerCount: 2,
     seed: 'dom-leak-adversarial-01',
   });
@@ -578,7 +578,7 @@ class HexAggregationGame extends Game<HexAggregationGame, Player> {
 }
 
 function makeHexAggregationGame(): TestGame<HexAggregationGame> {
-  return TestGame.create(HexAggregationGame, { playerCount: 2, seed: 'dom-leak-hex-agg-01' });
+  return createTestGame(HexAggregationGame, { playerCount: 2, seed: 'dom-leak-hex-agg-01' });
 }
 
 describe('assertNoHiddenInfoLeak — CR-01 regression: aggregation leak (hidden piece name folded into an ancestor cell/Space surface)', () => {

@@ -11,7 +11,7 @@ import {
   type GameOptions,
   type ElementJSON,
 } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 import { isElementVisible } from './visibility.js';
 
 class FixtureCard extends Card<NoPlayerViewGame> {
@@ -60,7 +60,7 @@ class NoPlayerViewGame extends Game<NoPlayerViewGame, Player> {
 }
 
 function makeNoPlayerViewGame(): TestGame<NoPlayerViewGame> {
-  return TestGame.create(NoPlayerViewGame, { playerCount: 2, seed: 'vis-01-no-playerview' });
+  return createTestGame(NoPlayerViewGame, { playerCount: 2, seed: 'vis-01-no-playerview' });
 }
 
 describe('isElementVisible — no static playerView', () => {
@@ -153,7 +153,7 @@ class WithPlayerViewGame extends Game<WithPlayerViewGame, Player> {
 }
 
 function makeWithPlayerViewGame(): TestGame<WithPlayerViewGame> {
-  return TestGame.create(WithPlayerViewGame, { playerCount: 2, seed: 'vis-01-playerview' });
+  return createTestGame(WithPlayerViewGame, { playerCount: 2, seed: 'vis-01-playerview' });
 }
 
 describe('isElementVisible — static playerView post-transform honored', () => {

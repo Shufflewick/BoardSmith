@@ -9,7 +9,7 @@ import {
   type GameOptions,
   type FlowContext,
 } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 import { ActionBuilder } from './action-builder.js';
 
 class SelectionBuilderGame extends Game<SelectionBuilderGame, Player> {
@@ -49,7 +49,7 @@ class SelectionBuilderGame extends Game<SelectionBuilderGame, Player> {
 }
 
 function makeFixture(): TestGame<SelectionBuilderGame> {
-  return TestGame.create(SelectionBuilderGame, {
+  return createTestGame(SelectionBuilderGame, {
     playerCount: 2,
     seed: 'action-builder-test',
   });

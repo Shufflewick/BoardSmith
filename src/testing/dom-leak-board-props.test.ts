@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { MoveGame } from '../session/move-game.test-helper.js';
 import { TABLE_BOARD_PROP_NAMES, WORLD_BOARD_PROP_NAMES } from '../ui/board-props.test-helper.js';
-import { TestGame } from './test-game.js';
+import { createTestGame } from './test-game.js';
 import { createTestWorld, type TestWorld } from './test-world.js';
 import { vaultBundle } from './test-world.test-helper.js';
 import { preloadSeatRenderer, renderAsSeat } from './dom-leak.js';
@@ -27,7 +27,7 @@ function missing(props: Record<string, unknown>, names: readonly string[]): stri
 
 describe('renderAsSeat hands the board contract (#516)', () => {
   it('gives a table board every TableBoardProps prop', async () => {
-    const game = TestGame.create(MoveGame, { playerCount: 2, seed: 'bs516' });
+    const game = createTestGame(MoveGame, { playerCount: 2, seed: 'bs516' });
     const wrapper = track(await renderAsSeat(game, 1, { component: boardDeclaring(TABLE_BOARD_PROP_NAMES) }));
     const props = wrapper.props() as Record<string, unknown>;
     expect(missing(props, TABLE_BOARD_PROP_NAMES)).toEqual([]);

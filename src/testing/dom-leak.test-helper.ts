@@ -11,7 +11,7 @@ import {
 } from '../engine/index.js';
 import { defineComponent, h, type PropType } from 'vue';
 import { useBoardInteraction } from '../ui/composables/useBoardInteraction.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 
 class SecretCard extends Card<SecretHandGame> {
   rank!: string;
@@ -61,7 +61,7 @@ export class SecretHandGame extends Game<SecretHandGame, Player> {
 }
 
 export function makeSecretHandGame(seed: string): TestGame<SecretHandGame> {
-  return TestGame.create(SecretHandGame, { playerCount: 2, seed });
+  return createTestGame(SecretHandGame, { playerCount: 2, seed });
 }
 
 export interface ViewNode {

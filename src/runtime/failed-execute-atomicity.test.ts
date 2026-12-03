@@ -15,7 +15,7 @@ import {
 import { GameRunner } from './runner.js';
 import { PendingActionManager } from '../session/pending-action-manager.js';
 import { snapshotTree } from '../engine/utils/index.js';
-import { TestGame } from '../testing/test-game.js';
+import { createTestGame, TestGame } from '../testing/test-game.js';
 
 const AUTHOR_REFUSAL = 'The bell has rung. Nothing was changed. Replan next round.';
 
@@ -287,7 +287,7 @@ describe('a second action that throws half-way, with no snapshot taken between (
   });
 
   it('TestGame.tryAction rolls back to the state after the first action', () => {
-    const testGame = TestGame.create(HalfwayGame, { playerCount: 2, seed: 'atomic' });
+    const testGame = createTestGame(HalfwayGame, { playerCount: 2, seed: 'atomic' });
     testGame.doAction(1, 'cleanMove', {});
     const messagesBefore = testGame.game.messages.length;
 

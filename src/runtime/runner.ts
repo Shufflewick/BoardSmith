@@ -974,7 +974,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * whether the action's condition still holds, so the next pick's
    * `refusalToPick` can tell what took it away.
    */
-  notePickTaken(pending: PendingActionState, seat: number): void {
+  private notePickTaken(pending: PendingActionState, seat: number): void {
     pending.conditionHeld = this.failedConditionLabels(pending.actionName, seat).length === 0;
     pending.picksOnOffer = this.picksOnOffer(pending, seat);
   }

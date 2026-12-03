@@ -18,7 +18,7 @@ import {
   mountPlatformShell,
   type BoardComponent,
 } from '../ui/components/GameShell.platform-mount.test-helper.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 import { preloadSeatRenderer, renderAsSeat, shellProvidedKeys, tableShellContext } from './dom-leak.js';
 import { expectSameKeysAsTheShell, KeyProbe, keysProbedIn, namesOf, refusal } from './provided-keys.test-helper.js';
 import { unmountAfterEach } from './unmount-after-each.test-helper.js';
@@ -28,7 +28,7 @@ await preloadSeatRenderer();
 const { track, unmountAll } = unmountAfterEach(leaveIframe);
 
 function moveGame(): TestGame<MoveGame> {
-  return TestGame.create(MoveGame, { playerCount: 2, seed: 'bs406' });
+  return createTestGame(MoveGame, { playerCount: 2, seed: 'bs406' });
 }
 
 async function render<W extends { unmount(): void }>(wrapper: Promise<W>): Promise<W> {
@@ -188,7 +188,7 @@ class ShotGame extends Game<ShotGame, Player> {
 describe('a board mounted once plays the animation events of every frame it is handed (#1805)', () => {
   it("plays each move's events when the test provides its own queue and hands it each seat frame in order", async () => {
     played.length = 0;
-    const game = TestGame.create(ShotGame, { playerCount: 2, seed: 'bs1805' });
+    const game = createTestGame(ShotGame, { playerCount: 2, seed: 'bs1805' });
     const frame = shallowRef(buildPlayerState(game.runner, 1));
     const scope = effectScope();
     const events = scope.run(() => createAnimationEvents({ frame: () => frame.value }))!;

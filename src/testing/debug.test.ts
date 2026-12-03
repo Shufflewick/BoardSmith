@@ -11,7 +11,7 @@ import {
   actionStep,
   type GameOptions,
 } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame } from './test-game.js';
 import { toDebugString, diffSnapshots } from './debug.js';
 
 class DebugFixtureGame extends Game<DebugFixtureGame, Player> {
@@ -40,7 +40,7 @@ class DebugFixtureGame extends Game<DebugFixtureGame, Player> {
 
 describe('toDebugString — flow position (FLOW-01)', () => {
   it('output contains the human-readable flow position', () => {
-    const testGame = TestGame.create(DebugFixtureGame, { playerCount: 2, seed: 'debug-flow-position' });
+    const testGame = createTestGame(DebugFixtureGame, { playerCount: 2, seed: 'debug-flow-position' });
     const output = toDebugString(testGame.game);
 
     expect(output).toContain('Flow position:');
@@ -48,7 +48,7 @@ describe('toDebugString — flow position (FLOW-01)', () => {
   });
 
   it('degrades gracefully to "no active flow" when the flow has not started', () => {
-    const testGame = TestGame.create(DebugFixtureGame, {
+    const testGame = createTestGame(DebugFixtureGame, {
       playerCount: 2,
       seed: 'debug-no-flow',
       autoStart: false,
@@ -62,7 +62,7 @@ describe('toDebugString — flow position (FLOW-01)', () => {
 
 describe('toDebugString — element tree and current player (#913)', () => {
   const output = () =>
-    toDebugString(TestGame.create(DebugFixtureGame, { playerCount: 2, seed: 'debug-913' }).game);
+    toDebugString(createTestGame(DebugFixtureGame, { playerCount: 2, seed: 'debug-913' }).game);
 
   it('prints each element once, under its parent', () => {
     const lines = output().split('\n').filter(line => line.includes('ace-of-spades'));
@@ -96,7 +96,7 @@ describe('toDebugString JSDoc example (#1075)', () => {
     const source = readFileSync(new URL('./debug.ts', import.meta.url), 'utf8');
     const block = source.split('console.log(toDebugString(game, { maxDepth: 1 }));\n')[1].split(' * ```')[0];
     const documented = block.trimEnd().split('\n').map(line => line.replace(/^ \* \/\/ ?/, ''));
-    const game = TestGame.create(MyGame, { playerCount: 2, seed: 'debug-1075' }).game;
+    const game = createTestGame(MyGame, { playerCount: 2, seed: 'debug-1075' }).game;
     const maskIds = (text: string) => text.replace(/id=\d+/g, 'id=#');
     expect(maskIds(documented.join('\n'))).toBe(maskIds(toDebugString(game, { maxDepth: 1 })));
   });

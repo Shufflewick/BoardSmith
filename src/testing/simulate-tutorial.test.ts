@@ -11,7 +11,7 @@ import {
   actionStep,
   type GameOptions,
 } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 import { simulateTutorial } from './simulate-tutorial.js';
 import { assertTutorialCompletes } from './tutorial-assertions.js';
 import type { TutorialDefinition } from '../engine/tutorial/types.js';
@@ -105,7 +105,7 @@ const NO_AUTO_ADVANCE_TUTORIAL: TutorialDefinition = {
 describe('simulateTutorial', () => {
   describe('happy path', () => {
     it('runs a two-step scripted tutorial to completion', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'happy-seed' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'happy-seed' });
       const result = simulateTutorial(testGame, HAPPY_TUTORIAL, {
         scenario: () => [
           { action: 'move', expectStep: 'step-pass' },
@@ -119,7 +119,7 @@ describe('simulateTutorial', () => {
     });
 
     it("runs for the tutorial's learnerSeat (#552)", () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 2, seed: 'happy-seed' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 2, seed: 'happy-seed' });
 
       const result = simulateTutorial(testGame, { ...HAPPY_TUTORIAL, learnerSeat: 2 }, { scenario: () => [] });
 
@@ -129,7 +129,7 @@ describe('simulateTutorial', () => {
     });
 
     it('assertTutorialCompletes does not throw when tutorial completed', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'happy-seed' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'happy-seed' });
       const result = simulateTutorial(testGame, HAPPY_TUTORIAL, {
         scenario: () => [
           { action: 'move' },
@@ -141,7 +141,7 @@ describe('simulateTutorial', () => {
     });
 
     it('records the effective game seed in the result (seed traceability)', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'happy-seed' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'happy-seed' });
       const result = simulateTutorial(testGame, HAPPY_TUTORIAL, {
         scenario: () => [{ action: 'move' }, { action: 'pass' }],
       });
@@ -151,7 +151,7 @@ describe('simulateTutorial', () => {
     });
 
     it('throws an actionable error when options.seed mismatches the TestGame seed', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'game-seed' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'game-seed' });
 
       expect(() =>
         simulateTutorial(testGame, HAPPY_TUTORIAL, {
@@ -163,7 +163,7 @@ describe('simulateTutorial', () => {
 
     it('seed makes the run reproducible: same seed → same result', () => {
       const run1 = () => {
-        const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'pinned' });
+        const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'pinned' });
         return simulateTutorial(testGame, HAPPY_TUTORIAL, {
           scenario: () => [{ action: 'move' }, { action: 'pass' }],
           seed: 'pinned',
@@ -171,7 +171,7 @@ describe('simulateTutorial', () => {
       };
 
       const run2 = () => {
-        const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'pinned' });
+        const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'pinned' });
         return simulateTutorial(testGame, HAPPY_TUTORIAL, {
           scenario: () => [{ action: 'move' }, { action: 'pass' }],
           seed: 'pinned',
@@ -188,7 +188,7 @@ describe('simulateTutorial', () => {
 
   describe('Drift A (gate): scripted action excluded by active gate', () => {
     it('throws when scenario action is blocked by the current step gate', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'drift-a' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'drift-a' });
       const def: TutorialDefinition = {
         learnerSeat: 1,
         steps: [
@@ -204,7 +204,7 @@ describe('simulateTutorial', () => {
     });
 
     it('error message names the blocked action and the step id', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'drift-a' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'drift-a' });
       const def: TutorialDefinition = {
         learnerSeat: 1,
         steps: [
@@ -228,7 +228,7 @@ describe('simulateTutorial', () => {
 
   describe('Drift B (predicate): advanceWhen does not fire when expected', () => {
     it('throws when expectStep is set but predicate does not fire', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'drift-b' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'drift-b' });
       const def: TutorialDefinition = {
         learnerSeat: 1,
         steps: [
@@ -255,7 +255,7 @@ describe('simulateTutorial', () => {
 
   describe('non-completion', () => {
     it('result.completed is false when scenario ends before last step', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'non-complete' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'non-complete' });
       const result = simulateTutorial(testGame, NO_AUTO_ADVANCE_TUTORIAL, {
         scenario: () => [
           { action: 'move' },
@@ -266,7 +266,7 @@ describe('simulateTutorial', () => {
     });
 
     it('assertTutorialCompletes throws when tutorial is not complete', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'non-complete' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'non-complete' });
       const result = simulateTutorial(testGame, NO_AUTO_ADVANCE_TUTORIAL, {
         scenario: () => [
           { action: 'move' },
@@ -279,7 +279,7 @@ describe('simulateTutorial', () => {
 
   describe('validateTutorialDefinition surfaces on call', () => {
     it('throws synchronously when tutorial definition has no steps', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'validate' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'validate' });
       const emptyDef: TutorialDefinition = { learnerSeat: 1, steps: [] };
 
       expect(() =>
@@ -292,7 +292,7 @@ describe('simulateTutorial', () => {
 
   describe('starts the tutorial the way the server does (#914)', () => {
     it('gives the learner the opening turn when the flow would open with another seat', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 2, seed: 'learner-2' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 2, seed: 'learner-2' });
 
       const result = simulateTutorial(testGame, { ...HAPPY_TUTORIAL, learnerSeat: 2 }, {
         scenario: () => [{ action: 'move', expectStep: 'step-pass' }],
@@ -302,7 +302,7 @@ describe('simulateTutorial', () => {
     });
 
     it('does not gate opponent moves, since only the learner has a tutorial', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 2, seed: 'opponent' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 2, seed: 'opponent' });
       const def: TutorialDefinition = { learnerSeat: 1, steps: [{ id: 'step-1', gate: { action: 'move' } }] };
 
       simulateTutorial(testGame, def, {
@@ -316,7 +316,7 @@ describe('simulateTutorial', () => {
     });
 
     it("applies the tutorial's setup before the first step", () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'setup' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'setup' });
 
       const result = simulateTutorial(testGame, {
         ...HAPPY_TUTORIAL,
@@ -327,14 +327,14 @@ describe('simulateTutorial', () => {
     });
 
     it('refuses a game that is already over, as the server does', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'over' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'over' });
       testGame.game.finish([]);
 
       expect(() => simulateTutorial(testGame, HAPPY_TUTORIAL, { scenario: () => [] })).toThrow(/game is over/);
     });
 
     it('builds the scenario from the board setup left, so a setup that replaces elements still passes (#1079)', () => {
-      const testGame = TestGame.create(TokenGame, { playerCount: 1, seed: 'post-setup' });
+      const testGame = createTestGame(TokenGame, { playerCount: 1, seed: 'post-setup' });
       const def: TutorialDefinition = {
         learnerSeat: 1,
         steps: [{ id: 'take-a-token', gate: { action: 'take' } }],
@@ -349,7 +349,7 @@ describe('simulateTutorial', () => {
     });
 
     it('calls the scenario once, after the tutorial has started with setup applied (#1079)', () => {
-      const testGame = TestGame.create(TutSimGame, { playerCount: 1, seed: 'scenario-once' });
+      const testGame = createTestGame(TutSimGame, { playerCount: 1, seed: 'scenario-once' });
       const seen: Array<{ passCount: number; started: boolean }> = [];
 
       simulateTutorial(testGame, {

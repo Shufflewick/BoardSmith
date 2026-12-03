@@ -259,7 +259,7 @@ without a browser at all. See
   animation assertions (`{kind,element,from,to}` traces).
 - **SIM** — `createHeadlessSession` / `boardsmith simulate` for seeded batch
   playthroughs.
-- **FLOW** — `getFlowDebugInfo()`/`describeFlowPosition()` for structured
+- **FLOW** — `testGame.game.getFlowDebugInfo()`/`describeFlowPosition()` for structured
   flow-position introspection instead of manually reading `FlowState`.
 
 Reach for the browser bridge on this page specifically when you need to prove

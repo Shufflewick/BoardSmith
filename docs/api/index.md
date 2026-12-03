@@ -102,9 +102,7 @@ import {
 
 ### Serialization and snapshots
 
-`serializeAction()`, `deserializeAction()`, `isSerializedReference()`,
-`createSnapshot()`, `createPlayerView()` and `createAllPlayerViews()` are not in
-the root entry. Import them from `boardsmith/runtime`; see [Runtime](./runtime.md).
+`createSnapshot()` and `createPlayerView()` are not in the root entry. Import them from `boardsmith/runtime`; see [Runtime](./runtime.md).
 
 ### Types
 

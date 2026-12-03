@@ -9,7 +9,7 @@ import {
   createBoardInteraction,
   useBoardInteraction,
 } from '../ui/composables/useBoardInteraction.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 import { preloadSeatRenderer, renderAsSeat } from './dom-leak.js';
 import { unmountAfterEach } from './unmount-after-each.test-helper.js';
 
@@ -43,7 +43,7 @@ type Board = VueWrapper<InstanceType<typeof SeatBoard>>;
 const { track } = unmountAfterEach();
 
 function moveGame(): TestGame<MoveGame> {
-  return TestGame.create(MoveGame, { playerCount: 2, seed: 'bs390' });
+  return createTestGame(MoveGame, { playerCount: 2, seed: 'bs390' });
 }
 
 async function render(game: TestGame<MoveGame>, seat: number): Promise<Board> {

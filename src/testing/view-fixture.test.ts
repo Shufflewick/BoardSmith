@@ -10,7 +10,7 @@ import {
 } from '../engine/index.js';
 import { assertViewFixtureShape } from './view-fixture.js';
 import { diffPlayerViews } from './view-diff.js';
-import { TestGame } from './test-game.js';
+import { createTestGame } from './test-game.js';
 
 class Token extends Piece<RefGame> {}
 
@@ -107,7 +107,7 @@ class SeatingGame extends Game<SeatingGame, Player> {
 }
 
 describe('a view the engine made is trusted, a copy of one is not (#1181)', () => {
-  const makeGame = () => TestGame.create(SeatingGame, { playerCount: 2, seed: 'view-fixture-1181' });
+  const makeGame = () => createTestGame(SeatingGame, { playerCount: 2, seed: 'view-fixture-1181' });
 
   it('passes a captured view whose game attribute is shaped { seat, name }', () => {
     const testGame = makeGame();

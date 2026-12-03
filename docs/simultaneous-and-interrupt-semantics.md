@@ -208,7 +208,7 @@ Which means, precisely:
   (#494): a seat held for one is closed by the idle action when the step offers
   it, and otherwise its follow-up is dropped and its part ends
   (`GameRunner.closeExpiredHeldSeat`), which the action history records as a
-  seat expiry (`SerializedSeatExpiry`) so a replay closes the seat again and
+  seat expiry (`{ kind: 'seatExpiry' }`) so a replay closes the seat again and
   undo never reaches behind it. The idle action is recorded the same way for
   undo: not undoable, marked `timedOut` (#1788). `boardsmith build` stamps
   `capabilities.timedSteps` from the compiled flow, and `boardsmith validate`

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Action, Game, Piece, Player, Space, actionStep, loop, simultaneousActionStep, type GameOptions } from '../engine/index.js';
 import { createSeatSnapshot } from './index.js';
 import { GameRunner } from './runner.js';
-import { TestGame } from '../testing/test-game.js';
+import { createTestGame, TestGame } from '../testing/test-game.js';
 
 const catalog: Record<string, string[]> = { Scuttlers: ['Drill'] };
 let trace: string[] = [];
@@ -134,7 +134,7 @@ describe('history is encoded only for a submission its checks accept (#1128)', (
   });
 
   it('reaches TestGame.tryAction as a refusal, never a throw', () => {
-    const testGame = TestGame.create(PurchaseGame, { playerCount: 2, seed: 'history-serialize-order' });
+    const testGame = createTestGame(PurchaseGame, { playerCount: 2, seed: 'history-serialize-order' });
     trace = [];
 
     const result = testGame.tryAction(1, 'buy', { unit: 'Unknown', technology: 'Drill' });

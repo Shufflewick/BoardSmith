@@ -9,7 +9,7 @@ import {
   type GameOptions,
   type FlowContext,
 } from '../engine/index.js';
-import { TestGame, ActionExecutionError } from './test-game.js';
+import { createTestGame, TestGame, ActionExecutionError } from './test-game.js';
 import { assertActionFails } from './assertions.js';
 
 class PickGame extends Game<PickGame, Player> {
@@ -44,7 +44,7 @@ class PickGame extends Game<PickGame, Player> {
   }
 }
 
-const newGame = () => TestGame.create(PickGame, { playerCount: 2 });
+const newGame = () => createTestGame(PickGame, { playerCount: 2 });
 
 describe('assertActionFails', () => {
   it('returns the failed result when the action is rejected', () => {

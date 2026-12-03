@@ -214,13 +214,6 @@ export class TestWorld {
     return this.#world.completed;
   }
 
-  /** The durable player id a seat is filed under, which is what every world
-   *  call takes. Exposed because a test asserting on a stored roster or a
-   *  receipt needs the same name the world uses. */
-  playerOf(seat: number): string {
-    return worldSeatPlayer(seat);
-  }
-
   /**
    * WHAT THIS SEAT WOULD BE SENT, right now.
    *

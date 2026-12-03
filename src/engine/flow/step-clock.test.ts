@@ -3,7 +3,7 @@ import { createSnapshot } from '../utils/index.js';
 import { GameRunner } from '../../runtime/runner.js';
 import { MCTSBot } from '../../bot/mcts-bot.js';
 import { Action, type Game, type GameOptions } from '../index.js';
-import { TestGame } from '../../testing/test-game.js';
+import { createTestGame, TestGame } from '../../testing/test-game.js';
 import {
   DeployGame,
   PLAYBACK_MS,
@@ -121,7 +121,7 @@ describe('where a rule may read the step clock', () => {
   });
 
   it('lets a TestGame stamp the instant its opening step opens at', () => {
-    const testGame = TestGame.create(PlaybackGame, { playerCount: 2, now: START });
+    const testGame = createTestGame(PlaybackGame, { playerCount: 2, now: START });
     expect(testGame.runner.performAction('levelUp', 1, {}).success).toBe(false);
 
     testGame.runner.setNow(START + PLAYBACK_MS);

@@ -1802,7 +1802,7 @@ Two things end a hold anyway, by ruling:
   the seat is marked done (`simultaneousActionStep`). No action runs then, so
   the action history
   records a **seat expiry** instead (`{ kind: 'seatExpiry', player, undoable:
-  false }`, a `HistoryEntry` beside the `SerializedAction` entries): a replay
+  false }`, beside the recorded actions): a replay
   of the history closes the seat again at the same point, and undo counts it
   but never reaches behind it, because a closure the host made is not the
   seat's to take back. See `timed` below.

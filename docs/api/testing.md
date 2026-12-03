@@ -24,7 +24,7 @@ import {
 ### Test Game Creation
 
 - `TestGame` - Test game wrapper around `GameRunner`; also exposes `getPlayerView()` (typed observable state) and `action()` (returns an `ActionBuilder`). `doAction()` throws an `ActionExecutionError` (with an actionable `debugActionAvailability` trace) on failure — use `tryAction()` for tests that deliberately exercise the failure path.
-- `createTestGame()` - Convenience function wrapping `TestGame.create()`
+- `createTestGame()` - Creates a `TestGame`, the one way to make one
 - `presetStartOptions(gameDefinition, presetName)` - The options that start a game as `boardsmith dev --preset` starts it, for `createTestGame(GameClass, presetStartOptions(gameDefinition, 'Play as Sheriff'))`: the preset's game options and each seat's player options, colour and bot, as the start op carries them (`playerOptions`, `exclusiveSeats`, `playerIsBot`, `playerConfigs`, `colors`, `colorLabels`), with every other declared game option at its default and a bot level dev's default where the preset gives none. It reads the player options and `colorPalette` from the project's `boardsmith.json`, as dev does, and throws on a preset dev would refuse, one that sets up no seats, and one whose seats the game's `minPlayers` to `maxPlayers` leave out
 - `ActionExecutionError` - Structured error thrown by `doAction()` on failure; carries `actionName`, `playerSeat`, `args`, and the engine `result` for `instanceof` handling in tests
 - `createHeadlessSession(definition, tableOptions, botSeats?)` - Runs a `SnapshotSessionHost` in process over `executeOp`, the host every platform runs, for tests, simulations and agents. Like `createTestGame`, it starts the game with every option the project's `boardsmith.json` declares that `tableOptions.options` leaves out, at its default
@@ -71,7 +71,7 @@ There is one way to run an action and one way to assert it fails:
 
 ### Types
 
-- `TestGameOptions` - Test game creation options (`playerCount`, `playerNames`, `seed`, `autoStart`, `checkpoints`, plus any game-specific constructor options). Every game option the project's `boardsmith.json` declares that is left out is passed at its `default`, as every host starts the game (the nearest `boardsmith.json` at or above the directory the tests run in; outside any game project, and outside BoardSmith's own checkout, `createTestGame` refuses to start rather than leave the options out), so a test plays the configuration players get unless it says otherwise. `checkpoints` is the per-action checkpoint retention policy, applied to the runner rather than passed to the game constructor — without it a test always runs under the unbounded default and cannot exercise the policy the game ships (see `docs/state-size.md`). `seed` defaults to a fixed literal (`'test-seed'`) — never `Date.now()`/`Math.random` — so two seedless `TestGame.create()`/`createTestGame()` calls are deterministic and reproduce identical shuffles/command history. The resolved seed (fixed default or caller-supplied) is exposed via `testGame.seed` and included in `doAction`/`assertActionAvailable` failure messages so a failing run is one copy-paste from a deterministic repro.
+- `TestGameOptions` - Test game creation options (`playerCount`, `playerNames`, `seed`, `autoStart`, `checkpoints`, plus any game-specific constructor options). Every game option the project's `boardsmith.json` declares that is left out is passed at its `default`, as every host starts the game (the nearest `boardsmith.json` at or above the directory the tests run in; outside any game project, and outside BoardSmith's own checkout, `createTestGame` refuses to start rather than leave the options out), so a test plays the configuration players get unless it says otherwise. `checkpoints` is the per-action checkpoint retention policy, applied to the runner rather than passed to the game constructor — without it a test always runs under the unbounded default and cannot exercise the policy the game ships (see `docs/state-size.md`). `seed` defaults to a fixed literal (`'test-seed'`) — never `Date.now()`/`Math.random` — so two seedless `createTestGame()` calls are deterministic and reproduce identical shuffles/command history. The resolved seed (fixed default or caller-supplied) is exposed via `testGame.seed` and included in `doAction`/`assertActionAvailable` failure messages so a failing run is one copy-paste from a deterministic repro.
 - `SimulateRandomGamesOptions`, `ReplayRandomGameOptions`, `SingleGameResult`, `SimulationResults`, `IsResting` - Random simulation types
 - `DebugStringOptions`, `ActionTraceResult`, `ActionTraceDetail` - Debug utility types
 - `TutorialScenarioMove`, `SimulateTutorialOptions`, `SimulateTutorialResult` - Tutorial DSL types
@@ -941,11 +941,11 @@ for why the same seed always replays identically.
 
 When a test or agent needs to know exactly where a game's flow currently is
 — which phase, which named step, how deep into nested `loop()`/`eachPlayer()`
-nodes — use `getFlowDebugInfo()`/`describeFlowPosition()` instead of manually
+nodes — use `testGame.game.getFlowDebugInfo()`/`describeFlowPosition()` instead of manually
 inspecting `FlowState`:
 
 ```typescript
-const info = testGame.getFlowDebugInfo(); // FlowDebugInfo
+const info = testGame.game.getFlowDebugInfo(); // FlowDebugInfo
 console.log(info.describe()); // e.g. "phase 'playing', step 'discard', awaiting seat 1"
 info.phase; // current FlowState.currentPhase
 info.step;  // named step, or the node's type when unnamed

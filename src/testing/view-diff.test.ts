@@ -11,7 +11,7 @@ import {
   type GameOptions,
   type ElementJSON,
 } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 import { diffPlayerViews } from './view-diff.js';
 
 class DiffCard extends Card<DiffGame> {
@@ -70,7 +70,7 @@ class DiffGame extends Game<DiffGame, Player> {
 }
 
 function makeDiffGame(): TestGame<DiffGame> {
-  return TestGame.create(DiffGame, { playerCount: 2, seed: 'view-diff-01' });
+  return createTestGame(DiffGame, { playerCount: 2, seed: 'view-diff-01' });
 }
 
 describe('diffPlayerViews', () => {

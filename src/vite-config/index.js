@@ -97,7 +97,7 @@ const SIM_TOOLS = {
  *
  * @returns {import('vite').Plugin}
  */
-export function testClasses() {
+function testClasses() {
   let root = process.cwd();
   return {
     name: 'boardsmith:test-classes',

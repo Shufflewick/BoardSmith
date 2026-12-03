@@ -13,7 +13,7 @@ import {
   type FlowContext,
   type ElementJSON,
 } from '../engine/index.js';
-import { TestGame } from './test-game.js';
+import { createTestGame, TestGame } from './test-game.js';
 import {
   assertActionAvailable,
   assertActionNotAvailable,
@@ -62,7 +62,7 @@ class AssertionsFixtureGame extends Game<AssertionsFixtureGame, Player> {
 }
 
 function makeFixture(): TestGame<AssertionsFixtureGame> {
-  return TestGame.create(AssertionsFixtureGame, {
+  return createTestGame(AssertionsFixtureGame, {
     playerCount: 2,
     seed: 'assertions-test',
   });
@@ -179,7 +179,7 @@ class BidGame extends Game<BidGame, BidPlayer> {
 }
 
 function makeBidGame(): TestGame<BidGame> {
-  return TestGame.create(BidGame, { playerCount: 2, seed: 'bid-test' });
+  return createTestGame(BidGame, { playerCount: 2, seed: 'bid-test' });
 }
 
 describe('assertActionAvailable — CR-01: simultaneous turns', () => {
@@ -258,7 +258,7 @@ class VisAssertGame extends Game<VisAssertGame, Player> {
 }
 
 function makeVisAssertGame(): TestGame<VisAssertGame> {
-  return TestGame.create(VisAssertGame, { playerCount: 2, seed: 'vis-assert-seed' });
+  return createTestGame(VisAssertGame, { playerCount: 2, seed: 'vis-assert-seed' });
 }
 
 describe('assertHidden / assertVisible', () => {
@@ -338,7 +338,7 @@ class VisAssertPlayerViewGame extends Game<VisAssertPlayerViewGame, Player> {
 
 describe('assertHidden — honors static playerView post-transform', () => {
   it('assertHidden passes for a card that is isVisibleTo()=true but stripped by playerView', () => {
-    const tg = TestGame.create(VisAssertPlayerViewGame, { playerCount: 2, seed: 'vis-assert-pv-seed' });
+    const tg = createTestGame(VisAssertPlayerViewGame, { playerCount: 2, seed: 'vis-assert-pv-seed' });
     const card = tg.game.first(VisAssertStrippedCard, { name: 'stripped-card' })!;
 
     // isVisibleTo says visible, but assertHidden judges the final tree after playerView
@@ -382,7 +382,7 @@ class VisAssertNestedGame extends Game<VisAssertNestedGame, Player> {
 
 describe('assertHidden / assertVisible — judged from the serialized tree without playerView (#909)', () => {
   function cardIn(name: string) {
-    const tg = TestGame.create(VisAssertNestedGame, { playerCount: 2, seed: 'vis-assert-909' });
+    const tg = createTestGame(VisAssertNestedGame, { playerCount: 2, seed: 'vis-assert-909' });
     const card = tg.game.first(VisAssertNestedCard, { name })!;
     const sent = JSON.stringify(tg.game.toJSONForPlayer(1)).includes(`"id":${card.id},`);
     return { card, sent };
