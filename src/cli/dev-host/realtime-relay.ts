@@ -159,33 +159,41 @@ export function createRealtimeRelay(options: { match: MatchIdentity; reveal(): n
     page.send({ type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: page.seat, base: from, steps: stepsAfter(step), status: status() });
   };
 
+  // The seat a page's hello names in the match this relay plays, or null.
+  const claimedSeat = ({ match: holds, seat }: Hello): number | null => (holds?.id === match.id ? seat : null);
+
   // A page that comes back naming its seat takes it from the page holding it, which may be its own old connection not yet seen to close.
-  const takeOver = (seat: number) => {
-    const holder = inMatch().find((other) => other.seat === seat);
+  const takeOver = (seat: number | null) => {
+    const holder = inMatch().find((other) => seat !== null && other.seat === seat);
     if (holder === undefined) return;
     holder.seat = null;
     leave(holder);
     holder.send({ type: 'refused', reason: `This page's seat ${seat} was taken over by a page that came back holding it. Reload the page to join again.` });
   };
 
-  const admit = (page: RelayPage) => {
-    const { match: holds, seat, held } = page.hello!;
-    const same = holds?.id === match.id;
-    if (holds !== null && !same && held !== null) {
-      page.send({ type: 'refused', reason: `This page holds match ${holds.id}, but the relay now plays match ${match.id}. Reload the page to join it.` });
-      return;
-    }
-    if (same && seat !== null) takeOver(seat);
-    page.seat = seatFor(same ? seat : null);
-    if (same && keeps(held)) snapshot(page, { from: 'held', ...held }, held.step);
+  const welcome = (page: RelayPage) => {
+    const { match: holds, held } = page.hello!;
+    if (holds?.id === match.id && keeps(held)) snapshot(page, { from: 'held', ...held }, held.step);
     else if (base === null) snapshot(page, { from: 'setup' }, -1);
     else snapshot(page, { from: 'state', step: base.step, checksum: base.checksum, state: base.state }, base.step);
   };
 
+  const admit = (page: RelayPage) => {
+    const { match: holds, held } = page.hello!;
+    if (holds !== null && holds.id !== match.id && held !== null) {
+      page.send({ type: 'refused', reason: `This page holds match ${holds.id}, but the relay now plays match ${match.id}. Reload the page to join it.` });
+      return;
+    }
+    const wanted = claimedSeat(page.hello!);
+    takeOver(wanted);
+    page.seat = seatFor(wanted);
+    welcome(page);
+  };
+
   const startPlaying = () => {
     phase = { kind: 'playing' };
-    const holdsSeat = (page: RelayPage) => page.hello!.match?.id === match.id && page.hello!.seat !== null;
     const greeted = [...pages].filter((page) => page.hello !== null);
+    const holdsSeat = (page: RelayPage) => claimedSeat(page.hello!) !== null;
     for (const page of [...greeted.filter(holdsSeat), ...greeted.filter((page) => !holdsSeat(page))]) admit(page);
   };
 
