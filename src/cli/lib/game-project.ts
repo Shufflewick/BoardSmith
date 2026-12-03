@@ -114,7 +114,7 @@ export function projectUiProblem(
     const page = realtimePagePath(cwd, config);
     if (existsSync(page)) return undefined;
     return {
-      state: 'none',
+      state: 'broken',
       problem: `A real-time game's page is ${page}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds its index.html.`,
     };
   }

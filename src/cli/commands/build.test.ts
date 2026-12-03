@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import type { GameDefinition } from '../../session/index.js';
 import { createColorOption } from '../../session/colors.js';
 import { Game, Player, type GameOptions } from '../../engine/index.js';
-import { buildOutputDir, deriveManifest, resolveUiBuild } from './build.js';
+import { buildOutputDir, deriveManifest, readBackend, resolveUiBuild, type ManifestRules } from './build.js';
 import { fixedDeployDefinition, watchDeployDefinition } from '../../session/testing/fixtures/timed-step-fixture.js';
 import { leaveNothing } from '../../world/departure.test-helper.js';
 
@@ -33,11 +33,22 @@ function makeWorldDefinition(maxPlayers = 40): GameDefinition {
 
 const PKG = { name: 'fixture', version: '1.0.0' };
 
+// The build reads the backend before it loads the rules, then derives the manifest from both.
+function manifestOf(
+  config: Record<string, unknown>,
+  pkg: Record<string, unknown>,
+  definition: GameDefinition | ManifestRules['definition'],
+  engineRevision: number,
+  artifacts: { tableUi: boolean; worldUi: boolean },
+): Record<string, unknown> {
+  return deriveManifest(config, pkg, { backend: readBackend(config), definition } as ManifestRules, engineRevision, artifacts);
+}
+
 function derive(
   config: Record<string, unknown>,
   gameDefinition: GameDefinition = makeGameDefinition(2, 4),
 ): Record<string, unknown> {
-  return deriveManifest(
+  return manifestOf(
     { backend: 'table', ...config },
     PKG,
     gameDefinition,
@@ -198,7 +209,7 @@ describe('deriveManifest', () => {
 
   it('refuses a manifest that declares no backend, naming both answers', () => {
     expect(() =>
-      deriveManifest(
+      manifestOf(
         { name: 'fixture' },
         PKG,
         makeGameDefinition(2, 4),
@@ -215,7 +226,7 @@ describe('deriveManifest', () => {
   it('refuses a declaration the compiled rules contradict', () => {
     expect(() => derive({ name: 'fixture' }, makeWorldDefinition())).toThrow(/"backend": "table"/);
     expect(() =>
-      deriveManifest(
+      manifestOf(
         { name: 'fixture', backend: 'world' },
         PKG,
         makeGameDefinition(2, 4),
@@ -234,7 +245,7 @@ describe('deriveManifest', () => {
     expect(() => derive({ name: 'fixture', asyncPlay: true })).toThrow(/Unknown key 'asyncPlay'/);
     expect(() => derive({ name: 'fixture', gameOption: [] })).toThrow(/did you mean 'gameOptions'/);
     expect(() =>
-      deriveManifest(
+      manifestOf(
         { name: 'fixture', backend: 'world', joinInProgress: false },
         PKG,
         makeWorldDefinition(),
@@ -253,7 +264,7 @@ describe('deriveManifest', () => {
     };
     const gameDefinition = makeGameDefinition(1, 8);
 
-    const manifest = deriveManifest(config, { version: '2.0.0' }, gameDefinition, 7, { tableUi: true, worldUi: false });
+    const manifest = manifestOf(config, { version: '2.0.0' }, gameDefinition, 7, { tableUi: true, worldUi: false });
 
     expect(manifest.name).toBe('fixture');
     expect(manifest.displayName).toBe('Fixture Game');
@@ -305,7 +316,7 @@ describe('deriveManifest — a world-only bundle', () => {
     config: Record<string, unknown> = worldConfig,
     definition: GameDefinition = makeWorldDefinition(),
     artifacts = { tableUi: false, worldUi: true },
-  ) => deriveManifest(config, PKG, definition, 7, artifacts);
+  ) => manifestOf(config, PKG, definition, 7, artifacts);
 
   it('omits playerCount entirely rather than inventing a seat range', () => {
     expect(deriveWorld()).not.toHaveProperty('playerCount');
@@ -394,7 +405,7 @@ describe('deriveManifest — a world-only bundle', () => {
 
 describe('deriveManifest - the game version', () => {
   it('takes the version from package.json', () => {
-    const manifest = deriveManifest(
+    const manifest = manifestOf(
       { name: 'fixture', backend: 'table' },
       { name: 'fixture', version: '1.1.12' },
       makeGameDefinition(2, 2),
@@ -407,7 +418,7 @@ describe('deriveManifest - the game version', () => {
 
   it('fails the build, naming the file and key, when package.json states no version', () => {
     expect(() =>
-      deriveManifest(
+      manifestOf(
         { name: 'fixture', backend: 'table' },
         { name: 'fixture' },
         makeGameDefinition(2, 2),
@@ -420,7 +431,7 @@ describe('deriveManifest - the game version', () => {
   it('never emits the old 1.0.0 default for a game that states no version', () => {
     let manifest: Record<string, unknown> | undefined;
     try {
-      manifest = deriveManifest(
+      manifest = manifestOf(
         { name: 'fixture', backend: 'table' },
         { name: 'fixture' },
         makeGameDefinition(2, 2),
@@ -435,7 +446,7 @@ describe('deriveManifest - the game version', () => {
 
   it('rejects an empty version string rather than labelling the bundle with nothing', () => {
     expect(() =>
-      deriveManifest(
+      manifestOf(
         { name: 'fixture', backend: 'table' },
         { name: 'fixture', version: '  ' },
         makeGameDefinition(2, 2),
@@ -447,7 +458,7 @@ describe('deriveManifest - the game version', () => {
 
   it('refuses a boardsmith.json that declares a version of its own, even a matching one', () => {
     expect(() =>
-      deriveManifest(
+      manifestOf(
         { name: 'fixture', backend: 'table', version: '1.1.12' },
         { name: 'fixture', version: '1.1.12' },
         makeGameDefinition(2, 2),
@@ -488,7 +499,7 @@ describe('deriveManifest — the world surface', () => {
   const worldDef = makeWorldDefinition();
 
   const derive = (worldUi: boolean) =>
-    deriveManifest(worldConfig, PKG, worldDef, 7, {
+    manifestOf(worldConfig, PKG, worldDef, 7, {
       tableUi: false,
       worldUi,
     });
@@ -502,7 +513,7 @@ describe('deriveManifest — the world surface', () => {
   });
 
   it('leaves a game that is not a world with no world block at all', () => {
-    const manifest = deriveManifest(
+    const manifest = manifestOf(
       { name: 'fixture', backend: 'table' },
       PKG,
       makeGameDefinition(2, 4),
@@ -514,7 +525,7 @@ describe('deriveManifest — the world surface', () => {
 
   it('refuses a world UI in a bundle whose backend is a table, rather than shipping dead bytes', () => {
     expect(() =>
-      deriveManifest(
+      manifestOf(
         { name: 'fixture', backend: 'table' },
         PKG,
         makeGameDefinition(2, 4),
@@ -526,7 +537,7 @@ describe('deriveManifest — the world surface', () => {
 
   it('refuses a table backend that built no table surface', () => {
     expect(() =>
-      deriveManifest(
+      manifestOf(
         { name: 'fixture', backend: 'table' },
         PKG,
         makeGameDefinition(2, 4),

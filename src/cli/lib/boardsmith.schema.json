@@ -31,9 +31,10 @@
       "type": "string",
       "enum": [
         "table",
-        "world"
+        "world",
+        "realtime"
       ],
-      "description": "WHICH BACKEND RUNS THIS GAME, and the only place it is declared. `table` holds the whole element tree resident, snapshots per action, and keeps history, undo, bots and spectators; `world` keeps only named partitions resident, checkpoints what a command dirtied, and runs continuously. Same engine, same element tree, same action system, different storage and checkpoint policy. Required, because a default would be a backend nobody chose. It is declared HERE rather than derived from the compiled rules because `boardsmith dev` has to know which host to start before it loads any rules -- but a declaration that contradicts the code is refused: `boardsmith build` and `boardsmith validate` both check it against `gameDefinition.world` (see src/session/capabilities.ts). What the choice IMPLIES is not written here or anywhere else by hand: build resolves it into the manifest's `capabilities` object, and every reader -- the shell, the CLI, the publishing platform -- reads that object rather than this name."
+      "description": "WHICH BACKEND RUNS THIS GAME, and the only place it is declared. `table` holds the whole element tree resident, snapshots per action, and keeps history, undo, bots and spectators; `world` keeps only named partitions resident, checkpoints what a command dirtied, and runs continuously. Table and world share the engine, element tree and action system, with different storage and checkpoint policy. `realtime` runs the rules entry's `realtimeGame` step function in every player's browser in step with a relay, many steps a second, and ships no server rules. Required, because a default would be a backend nobody chose. It is declared HERE rather than derived from the compiled rules because `boardsmith dev` has to know which host to start before it loads any rules -- but a declaration that contradicts the code is refused: `boardsmith build` and `boardsmith validate` both check it against `gameDefinition.world` or `realtimeGame` (see src/session/capabilities.ts). What the choice IMPLIES is not written here or anywhere else by hand: build resolves it into the manifest's `capabilities` object, and every reader -- the shell, the CLI, the publishing platform -- reads that object rather than this name."
     },
     "displayName": {
       "x-convex-sink": true,

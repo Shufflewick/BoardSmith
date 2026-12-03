@@ -6,6 +6,8 @@ import {
   requireGameProjectManifests,
   resolveRulesDir,
   requireRulesIndex,
+  projectUiProblem,
+  realtimePagePath,
   requireProjectUi,
   tableUiState,
 } from './game-project.js';
@@ -113,6 +115,16 @@ describe('game-project guards', () => {
     it('a world always has its UI, whatever table files it holds', () => {
       touch('src/ui/uis.ts');
       expect(() => requireProjectUi(projectDir, { backend: 'world' })).not.toThrow();
+    });
+
+    it('a real-time game must have its page, index.html where "paths.ui" points or in the project', () => {
+      expect(projectUiProblem(projectDir, { backend: 'realtime' })).toEqual({
+        state: 'broken',
+        problem: `A real-time game's page is ${join(projectDir, 'index.html')}, which does not exist. Create it, or point "paths.ui" in boardsmith.json at the directory that holds its index.html.`,
+      });
+      touch('web/index.html');
+      expect(() => requireProjectUi(projectDir, { backend: 'realtime', paths: { ui: 'web' } })).not.toThrow();
+      expect(realtimePagePath(projectDir, { paths: { ui: 'web' } })).toBe(join(projectDir, 'web', 'index.html'));
     });
   });
 });
