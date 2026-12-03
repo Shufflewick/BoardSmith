@@ -1,22 +1,10 @@
-export interface TouchHandlers {
-  /** The touch that started on the control, at its start and at each move while the control is on the page. */
+interface TouchHandlers {
   touch(event: PointerEvent): void;
-  /** The touch lifted (`true`), or ended some other way (`false`): cancelled, the page hidden, the control gone. */
   end(lifted: boolean): void;
 }
 
-export interface FollowedTouch {
-  /** Whether the control is on the page; ends the touch when it is not, since a browser sends no event for that. */
-  onPage(): boolean;
-  /** End any touch and take the control off the page. */
-  destroy(): void;
-}
-
-/**
- * Makes `element` a touch control that follows the one touch that starts on it, so another finger can work another
- * control, and keeps its gestures from scrolling, zooming or opening a menu.
- */
-export function followTouch(element: HTMLElement, handlers: TouchHandlers): FollowedTouch {
+// Follows the one touch that starts on the control, so another finger can work another control.
+export function followTouch(element: HTMLElement, handlers: TouchHandlers): { onPage(): boolean; destroy(): void } {
   // Players at a keyboard use the game's keys, so touch controls are left out of the accessibility tree.
   element.setAttribute('aria-hidden', 'true');
   Object.assign(element.style, {
@@ -51,6 +39,7 @@ export function followTouch(element: HTMLElement, handlers: TouchHandlers): Foll
     handlers.end(lifted);
   }
 
+  // A browser sends no event when the control leaves the page, so each look at it checks.
   function onPage(): boolean {
     if (!element.isConnected) stop(false);
     return element.isConnected;
