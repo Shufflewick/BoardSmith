@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Command } from 'commander';
+import type { Command, Option } from 'commander';
 import { createProgram } from './cli.js';
 
 // Imported, not read from disk, so `vitest run --changed` links this test to the Markdown it checks (#1370).
@@ -78,6 +78,24 @@ interface Parsed {
   given: Set<string>;
 }
 
+// Reads one option and its value from `words`: a problem, null when the rest cannot be checked, or undefined.
+function readOption(command: Command, word: string, words: string[], whole: boolean, given: Set<string>): string | null | undefined {
+  const [flag, inlineValue] = word.split('=', 2);
+  if (flag.includes('<') || isHelp(flag)) return null;
+  const option = command.options.find((o) => o.long === flag || o.short === flag);
+  if (!option) return `"${command.name()}" has no ${flag} option`;
+  given.add(option.attributeName());
+  const valued = option.required || option.optional;
+  return valued && inlineValue === undefined ? readValue(option, words, whole) : undefined;
+}
+
+function readValue(option: Option, words: string[], whole: boolean): string | null | undefined {
+  if (option.required && !takesValue(words)) return words.length || whole ? `${option.long} needs a value` : null;
+  if (takesValue(words)) words.shift();
+  while (option.variadic && takesValue(words)) words.shift();
+  return undefined;
+}
+
 // Consumes `words` as commander would; returns a problem, or the words it read when there is none.
 function parse(command: Command, words: string[], whole: boolean): string | Parsed | undefined {
   const parsed: Parsed = { positionals: [], given: new Set() };
@@ -87,16 +105,8 @@ function parse(command: Command, words: string[], whole: boolean): string | Pars
       parsed.positionals.push(word);
       continue;
     }
-    const [flag, inlineValue] = word.split('=', 2);
-    if (flag.includes('<') || isHelp(flag)) return undefined;
-    const option = command.options.find((o) => o.long === flag || o.short === flag);
-    if (!option) return `"${command.name()}" has no ${flag} option`;
-    parsed.given.add(option.attributeName());
-    if (inlineValue !== undefined || !(option.required || option.optional)) continue;
-    if (option.required && !words.length && !whole) return undefined;
-    if (option.required && !takesValue(words)) return `${flag} needs a value`;
-    if (takesValue(words)) words.shift();
-    while (option.variadic && takesValue(words)) words.shift();
+    const found = readOption(command, word, words, whole, parsed.given);
+    if (found !== undefined) return found ?? undefined;
   }
   return parsed;
 }
@@ -114,12 +124,15 @@ function missing(command: Command, { positionals, given }: Parsed): string | und
   return missingOption && `"${command.name()}" needs ${missingOption.long}`;
 }
 
+function topLevelProblem(first: string | undefined): string | undefined {
+  return first === undefined || isHelp(first) || first === '--version' ? undefined : `boardsmith has no "${first}" command`;
+}
+
 function problem(program: Command, { text, whole }: Invocation): string | undefined {
   const words = wordsAfterBoardsmith(text);
   const command = subcommand(program, words);
-  if (isHelp(words[0]) || (command === program && words[0] === '--version')) return undefined;
-  if (command === program) return words.length ? `boardsmith has no "${words[0]}" command` : undefined;
-  if (!words.length) return undefined;
+  if (command === program) return topLevelProblem(words[0]);
+  if (!words.length || isHelp(words[0])) return undefined;
   const parsed = parse(command, words, whole);
   if (typeof parsed !== 'object') return parsed;
   // A code span may leave out what a command needs; a command line may not.
