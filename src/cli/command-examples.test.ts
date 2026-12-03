@@ -2,8 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Command, Option } from 'commander';
 import { createProgram } from './cli.js';
 
-// Imported, not read from disk, so `vitest run --changed` links this test to the Markdown it checks (#1370).
-// The migration guide names removed commands on purpose.
+// Imported so `--changed` links this test to the Markdown (#1370); the migration guide names removed commands on purpose.
 const MARKDOWN = import.meta.glob<string>(
   ['/src/cli/slash-command/**/*.md', '/docs/**/*.md', '!/docs/migration-guide.md', '/README.md'],
   { eager: true, import: 'default' },
