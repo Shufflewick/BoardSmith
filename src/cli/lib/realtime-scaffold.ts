@@ -207,7 +207,7 @@ onUnmounted(() => {
   display: grid;
   grid-template: repeat(var(--size), 1fr) / repeat(var(--size), 1fr);
   gap: 2px;
-  width: min(480px, calc(100vw - 32px));
+  width: min(480px, calc(100cqw - 32px));
   aspect-ratio: 1;
 }
 .cell {
@@ -230,7 +230,7 @@ onUnmounted(() => {
 }
 .touch {
   display: none;
-  width: min(480px, calc(100vw - 32px));
+  width: min(480px, calc(100cqw - 32px));
   justify-content: space-between;
   align-items: center;
   --bs-dpad-fill: var(--bsg-surface);

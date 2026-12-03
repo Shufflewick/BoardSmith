@@ -170,6 +170,47 @@ describe('RealtimeShell, a real-time game on the shared chrome (#1928)', () => {
     expect(await step()).toBeNull();
   });
 
+  it('keeps a mouse press on a panel button from taking focus, so Space still reaches the game', async () => {
+    const shell = await joined(1);
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+    button(shell, 'right').element.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
+
+  it('gives Space to the game after a mouse click left a chrome button focused, and to the button when the keyboard focused it', async () => {
+    const shell = await joined(1);
+    const toggle = shell.get('.side-edge').element as HTMLButtonElement;
+    toggle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    toggle.focus();
+    const clicked = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Space' });
+    toggle.dispatchEvent(clicked);
+    expect(clicked.defaultPrevented).toBe(true);
+    expect(await step()).toEqual({ push: true });
+    key('keyup', toggle, 'Space');
+
+    toggle.blur();
+    toggle.focus();
+    const tabbed = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'Space' });
+    toggle.dispatchEvent(tabbed);
+    expect(tabbed.defaultPrevented).toBe(false);
+  });
+
+  it('leaves a watcher\'s keys to the browser', async () => {
+    await joined(null);
+    const arrow = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'ArrowDown' });
+    document.body.dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBe(false);
+  });
+
+  it('takes new controls the game passes, and offers them in the panel', async () => {
+    const shell = await joined(1);
+    await shell.setProps({ controls: [...CONTROLS, { name: 'jump', label: 'Jump', keys: ['KeyJ'] }] });
+    pointer('pointerdown', button(shell, 'jump').element);
+    await nextTick();
+    expect(button(shell, 'jump').attributes('aria-pressed')).toBe('true');
+    expect(board(shell).attributes('data-held')).toBe('jump');
+  });
+
   it('lets go when the touch is cancelled, the page loses focus, or the button leaves the page', async () => {
     const shell = await joined(1);
     pointer('pointerdown', button(shell, 'up').element);

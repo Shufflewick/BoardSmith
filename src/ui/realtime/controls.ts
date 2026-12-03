@@ -19,7 +19,7 @@ export interface RealtimeBoardProps<State> {
   readonly held: readonly string[];
   /**
    * Hold a control from one of the board's own controls, such as a touch D-pad: `holder` names that control, and a
-   * null `control` lets go. Keys, the Action Panel and the board all hold through this one input state.
+   * null `control` lets go. Names starting `key:` and `panel:` are the shell's own. Keys, the Action Panel and the board all hold through this one input state.
    */
   hold(holder: string, control: string | null): void;
 }
@@ -37,7 +37,7 @@ export interface RealtimeControls {
    * is held while any holder holds it, so two ways of pressing it never fight.
    */
   hold(holder: string, control: string | null): void;
-  /** Let go of everything `holder` holds, or of everything when none is named. */
+  /** Let go of everything `holder` holds, or of everything, taps not yet read included, when none is named. */
   releaseAll(holder?: string): void;
   /** The control a key holds, by its `KeyboardEvent.code`, if any. */
   keyControl(code: string): string | undefined;
@@ -85,13 +85,16 @@ export function createRealtimeControls(controls: readonly RealtimeControl[]): Re
       update();
     },
     releaseAll(holder) {
-      if (holder === undefined) holds.clear();
-      else holds.delete(holder);
+      if (holder === undefined) {
+        holds.clear();
+        pressed = [];
+      } else holds.delete(holder);
       update();
     },
     keyControl: (code) => keys.get(code),
     read() {
-      const active = newestFirst([...pressed, ...holds.values()]);
+      // Every press since the last read is newer than the holds from before it, which keep their own order.
+      const active = newestFirst([...holds.values(), ...pressed]);
       pressed = [];
       return active;
     },

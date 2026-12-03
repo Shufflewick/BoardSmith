@@ -12,8 +12,8 @@ const props = defineProps<{
 // Every holder this panel has used, so it lets go of all of them when it leaves the page.
 const holders = new Set<string>();
 function hold(holder: string, control: string | null): void {
-  holders.add(holder);
-  props.hold(holder, control);
+  holders.add(`panel:${holder}`);
+  props.hold(`panel:${holder}`, control);
 }
 onBeforeUnmount(() => {
   for (const holder of holders) props.hold(holder, null);
@@ -30,6 +30,7 @@ function pointerDown(event: PointerEvent, control: string): void {
 function pointerUp(event: PointerEvent): void {
   hold(`pointer:${event.pointerId}`, null);
 }
+// A mouse press takes no focus (mousedown is prevented), so Space and Enter after it still reach the game's keys.
 // Default prevented on both, so the browser makes no click of it and the page's own key handler leaves it alone.
 function keyDown(event: KeyboardEvent, control: string): void {
   if (!ACTIVATES.has(event.code)) return;
@@ -64,6 +65,7 @@ const keyName = (code: string) => code.replace(/^(Key|Digit)/, '');
       :aria-pressed="held.includes(control.name)"
       :aria-keyshortcuts="control.keys.map(keyName).join(' ') || undefined"
       @pointerdown="pointerDown($event, control.name)"
+      @mousedown.prevent
       @pointerup="pointerUp"
       @pointercancel="pointerUp"
       @lostpointercapture="pointerUp"

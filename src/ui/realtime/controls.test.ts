@@ -28,6 +28,22 @@ describe('the resolved input state of a real-time page (#1928)', () => {
     expect(state.read()).toEqual([]);
   });
 
+  it('reads a tap made while another control is held ahead of it, since it was pressed later', () => {
+    const state = controls();
+    state.hold('key:ArrowUp', 'up');
+    state.hold('panel', 'paint');
+    state.hold('panel', null);
+    expect(state.read()).toEqual(['paint', 'up']);
+  });
+
+  it('forgets taps not yet read when it lets go of everything', () => {
+    const state = controls();
+    state.hold('panel', 'paint');
+    state.hold('panel', null);
+    state.releaseAll();
+    expect(state.read()).toEqual([]);
+  });
+
   it('reads what is held on every read', () => {
     const state = controls();
     state.hold('panel', 'up');

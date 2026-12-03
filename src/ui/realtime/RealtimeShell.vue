@@ -26,7 +26,10 @@ const props = defineProps<{
   board: Component;
 }>();
 
-const state = createRealtimeControls(props.controls);
+const state = shallowRef(createRealtimeControls(props.controls));
+watch(() => props.controls, (controls) => {
+  state.value = createRealtimeControls(controls);
+});
 const view = shallowRef<RealtimeView<State> | null>(null);
 // Kept apart from `view`, which changes every frame, so the chrome redraws only when one of these does.
 const seat = ref<number | null>(null);
@@ -37,17 +40,17 @@ const stopped = ref<string | null>(null);
 const mayAct = computed(() => seat.value !== null && status.value === 'playing' && stopped.value === null);
 // Holds only while the player may act, and lets go of everything the moment they may not.
 function hold(holder: string, control: string | null): void {
-  if (control === null || mayAct.value) state.hold(holder, control);
+  if (control === null || mayAct.value) state.value.hold(holder, control);
 }
 watch(mayAct, (may) => {
-  if (!may) state.releaseAll();
+  if (!may) state.value.releaseAll();
 });
 
 const Surface = defineComponent({
   name: 'RealtimeSurface',
   setup: () => () => {
     if (view.value === null) return null;
-    const drawn: RealtimeBoardProps<State> = { view: view.value, held: state.held.value, hold };
+    const drawn: RealtimeBoardProps<State> = { view: view.value, held: state.value.held.value, hold };
     return h(props.board, drawn);
   },
 });
@@ -76,16 +79,37 @@ const toast = useToast();
 
 const INTERACTIVE = 'button, a[href], input, select, textarea, [contenteditable]';
 const ACTIVATES = new Set(['Space', 'Enter', 'NumpadEnter']);
+// The control a pointer last pressed, while it keeps the focus that press gave it. Chrome's :focus-visible cannot
+// tell this apart, since it turns true on the keydown being handled.
+let pointerFocused: Element | null = null;
+const pointerDown = (event: PointerEvent) => {
+  pointerFocused = event.target instanceof Element ? event.target.closest(INTERACTIVE) : null;
+};
+const focusOut = (event: FocusEvent) => {
+  if (event.target === pointerFocused) pointerFocused = null;
+};
+// The control a key holds, unless the key is not the game's: a watcher's or paused page's, one a panel button took,
+// or Space or Enter on a control focused from the keyboard, which activates that control only.
+function gameControl(event: KeyboardEvent): string | undefined {
+  const control = state.value.keyControl(event.code);
+  if (control === undefined || event.defaultPrevented || !mayAct.value) return undefined;
+  const target = event.target instanceof Element ? event.target.closest(INTERACTIVE) : null;
+  return ACTIVATES.has(event.code) && target !== null && target !== pointerFocused ? undefined : control;
+}
+// Keys the game took on their way down; their release is prevented too, so the button a click focused stays still.
+const taken = new Set<string>();
 function keyDown(event: KeyboardEvent): void {
-  const control = state.keyControl(event.code);
-  if (control === undefined || event.defaultPrevented) return;
-  // Space or Enter on a focused button activates that button, never a control as well.
-  if (ACTIVATES.has(event.code) && event.target instanceof Element && event.target.closest(INTERACTIVE) !== null) return;
+  const control = gameControl(event);
+  if (control === undefined) return;
   event.preventDefault();
+  taken.add(event.code);
   hold(`key:${event.code}`, control);
 }
-const keyUp = (event: KeyboardEvent) => hold(`key:${event.code}`, null);
-const blurred = () => state.releaseAll();
+function keyUp(event: KeyboardEvent): void {
+  if (taken.delete(event.code)) event.preventDefault();
+  hold(`key:${event.code}`, null);
+}
+const blurred = () => state.value.releaseAll();
 
 syncReducedMotionClass();
 
@@ -95,9 +119,11 @@ onMounted(() => {
   window.addEventListener('keydown', keyDown);
   window.addEventListener('keyup', keyUp);
   window.addEventListener('blur', blurred);
+  window.addEventListener('pointerdown', pointerDown, true);
+  window.addEventListener('focusout', focusOut, true);
   client = startRealtime({
     game: props.game,
-    readInput: () => props.input(state.read()),
+    readInput: () => props.input(state.value.read()),
     draw: (drawn) => {
       view.value = drawn;
       seat.value = drawn.seat;
@@ -115,6 +141,8 @@ onUnmounted(() => {
   window.removeEventListener('keydown', keyDown);
   window.removeEventListener('keyup', keyUp);
   window.removeEventListener('blur', blurred);
+  window.removeEventListener('pointerdown', pointerDown, true);
+  window.removeEventListener('focusout', focusOut, true);
 });
 </script>
 
