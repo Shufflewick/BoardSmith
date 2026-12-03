@@ -130,6 +130,7 @@ function generateIndexHtml(displayName: string): string {
         background: var(--empty);
         border-radius: 3px;
         font-weight: 700;
+        color: var(--page);
       }
       .cell.pawn::before {
         content: attr(data-seat);
@@ -166,33 +167,34 @@ function generateMainTs(): string {
 import { createTouchActionButton, createTouchDpad, handedness } from 'boardsmith/client';
 import { BOARD_SIZE, cellIndex, realtimeGame, scores, type Direction, type PaintInput } from '../rules/index.js';
 
+// Keyed by event.code, the physical key, so Shift and Caps Lock never change which key is which.
 const KEYS: Readonly<Record<string, Direction>> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-  w: 'up', s: 'down', a: 'left', d: 'right',
+  KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
 };
 
 // The newest key held wins, and a key pressed and let go between two steps still counts once.
-const heldKeys: Direction[] = [];
+const heldKeys: string[] = [];
 let tappedKey: Direction | null = null;
 let paintKey = false;
 let paintTapped = false;
 
 window.addEventListener('keydown', (event) => {
-  const direction = KEYS[event.key];
+  const direction = KEYS[event.code];
   if (direction !== undefined) {
     event.preventDefault();
-    if (!heldKeys.includes(direction)) heldKeys.push(direction);
+    if (!heldKeys.includes(event.code)) heldKeys.push(event.code);
     tappedKey = direction;
-  } else if (event.key === ' ') {
+  } else if (event.code === 'Space') {
     event.preventDefault();
     paintKey = true;
     paintTapped = true;
   }
 });
 window.addEventListener('keyup', (event) => {
-  const direction = KEYS[event.key];
-  if (direction !== undefined) heldKeys.splice(heldKeys.indexOf(direction), 1);
-  else if (event.key === ' ') paintKey = false;
+  const held = heldKeys.indexOf(event.code);
+  if (held !== -1) heldKeys.splice(held, 1);
+  if (event.code === 'Space') paintKey = false;
 });
 window.addEventListener('blur', () => {
   heldKeys.length = 0;
@@ -211,7 +213,8 @@ function readInput(): PaintInput | null {
   // Both touch controls are read every step, so a tap on either is never left over for a later one.
   const touchMove = dpad.read();
   const touchPaint = paintButton.read();
-  const move = heldKeys.at(-1) ?? tappedKey ?? touchMove ?? undefined;
+  const newest = heldKeys.at(-1);
+  const move = (newest === undefined ? undefined : KEYS[newest]) ?? tappedKey ?? touchMove ?? undefined;
   const paint = paintKey || paintTapped || touchPaint;
   tappedKey = null;
   paintTapped = false;
@@ -235,6 +238,7 @@ startRealtime({
       cell.style.background = painter === 0 ? '' : \`var(--seat-\${painter})\`;
       cell.classList.toggle('pawn', pawns.has(index));
       cell.dataset.seat = pawns.get(index) ?? '';
+      cell.textContent = painter === 0 || pawns.has(index) ? '' : String(painter);
     });
     const you = seat === null ? 'You are watching.' : \`You are seat \${seat}.\`;
     const painted = scores(current).map((score, index) => \`seat \${index + 1}: \${score}\`).join(', ');

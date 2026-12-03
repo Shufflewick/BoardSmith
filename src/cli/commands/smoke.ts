@@ -354,13 +354,13 @@ export async function smokeCommand(options: SmokeFlags): Promise<void> {
   }
   const config = JSON.parse(readFileSync(configPath, 'utf-8')) as { backend?: unknown };
   requireProjectUi(projectDir, config);
-  const seeds = chosenDeals(options);
-  if (seeds !== undefined && resolveRealtimeMode(config)) {
+  if (resolveRealtimeMode(config) && [options.seed, options.players, options.gameOption, options.steps].some((flag) => flag !== undefined)) {
     throw new Error(
       '`--seed`, `--players`, `--game-option` and `--steps` choose the deals of a table game, and this is a real-time game, ' +
         'which `boardsmith dev` seeds itself. Run `boardsmith smoke` without them.',
     );
   }
+  const seeds = chosenDeals(options);
   const { outcome } = await runSmoke({ projectDir, log: (line) => console.error(styleText('dim', line)), seeds });
   if (outcome.passed) {
     console.log(styleText('green', outcome.summary));

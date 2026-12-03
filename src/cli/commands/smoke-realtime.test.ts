@@ -33,7 +33,7 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
 
   it('refuses the table deal flags', async () => {
     const dir = await smokeProject(false, {}, { realtime: true });
-    const refused = await spawnCli(['smoke', '--seed', 'x'], dir);
+    const refused = await spawnCli(['smoke', '--players', '3'], dir);
     expect(refused.stderr).toContain('this is a real-time game, which `boardsmith dev` seeds itself');
     expect(refused.code).not.toBe(0);
   });
