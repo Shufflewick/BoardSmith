@@ -23,8 +23,7 @@ export interface RealtimeSmokeTestOptions<State, Input extends InputValue> {
   readonly controls: readonly RealtimeSmokeControl[];
 }
 
-// Steps the relay plays after the last input a press sent before the check reads the state, so an input the relay
-// took late still lands inside it. The relay reads inputs between its steps, so a late one is late by a step or two.
+// The relay reads inputs between its steps, so an input it took late lands a step or two late, well inside this margin.
 const SETTLE_STEPS = 20;
 
 // Only stops a page that never answers; every wait ends as soon as what it waits for happens.

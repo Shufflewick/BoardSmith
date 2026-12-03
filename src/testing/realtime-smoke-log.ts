@@ -26,7 +26,6 @@ export function realtimeSmokeSummary(record: RealtimeSmokeRecord): string {
   );
 }
 
-/** What one page and the relay said to each other, read from the page's socket. */
 export class RealtimePageLog {
   match: MatchIdentity | null = null;
   seat: number | null = null;
@@ -39,7 +38,6 @@ export class RealtimePageLog {
 
   constructor(readonly name: string) {}
 
-  /** The last step this page has been given. */
   get lastStep(): number {
     return (this.base?.step ?? -1) + this.steps.length;
   }
@@ -72,7 +70,6 @@ export class RealtimePageLog {
     else if (message.type === 'checksums') message.checksums.forEach((checksum, offset) => this.checksums.set(message.from + offset, checksum));
   }
 
-  /** The match from its start through step `end`, with `seat`'s inputs after step `since` left out when `without` is set. */
   inputLog(end: number, without?: { readonly seat: number; readonly since: number }): InputLog<InputValue> {
     const first = (this.base?.step ?? -1) + 1;
     const steps = this.steps.slice(0, end - first + 1).map((step, offset) => {
@@ -83,17 +80,12 @@ export class RealtimePageLog {
     return { seed: this.match!.seed, seats: this.match!.seats, ...(this.base === undefined ? {} : { base: this.base }), steps };
   }
 
-  /** Whether any step after `since` through `end` carries an input from `seat`. */
   played(seat: number, since: number, end: number): boolean {
     const first = (this.base?.step ?? -1) + 1;
     return this.steps.some((step, offset) => first + offset > since && first + offset <= end && seat in step.inputs);
   }
 }
 
-/**
- * Why pressing a control on `driver`'s page, from step `since` on, did not change the state every page holds
- * after step `end`, or null when it did.
- */
 export function controlProblem<State, Input extends InputValue>(
   game: RealtimeGame<State, Input>,
   driver: RealtimePageLog,
