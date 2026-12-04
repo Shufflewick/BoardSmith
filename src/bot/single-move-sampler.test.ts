@@ -8,7 +8,7 @@ class Card extends Piece<PeekGame> {
 }
 
 class PeekGame extends Game<PeekGame, Player> {
-  constructor(options: GameOptions & { opponentRank: number }) {
+  constructor(options: GameOptions) {
     super(options);
     this.registerElements([Card, Space]);
     for (const player of this.players) {
@@ -16,7 +16,7 @@ class PeekGame extends Game<PeekGame, Player> {
       hand.player = player;
       hand.contentsVisibleToOwner();
     }
-    this.hand(2).create(Card, 'held', { rank: options.opponentRank });
+    this.hand(2).create(Card, 'held');
 
     this.registerAction(
       Action.create('pass').execute((_args, ctx) => {
@@ -47,7 +47,8 @@ const supposeAFour: DeterminizeSampler = (sandbox) => {
 };
 
 async function playWithStats(opponentRank: number) {
-  const game = new PeekGame({ playerCount: 2, seed: 'peek', elementIdKey: '0000000000001930', opponentRank });
+  const game = new PeekGame({ playerCount: 2, seed: 'peek', elementIdKey: '0000000000001930' });
+  game.hand(2).first(Card)!.rank = opponentRank;
   game.startFlow();
   const bot = new MCTSBot(
     game, PeekGame, 'peek', 1,
