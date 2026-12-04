@@ -38,7 +38,7 @@ export function useMenuCommands(commands: () => readonly MenuCommand[]): void {
   if (!menu) {
     throw new Error(
       'useMenuCommands() was called outside a board. Call it in the setup of the board ' +
-        'GameShell or WorldShell renders (or one renderAsSeat mounts): the menu it adds to is theirs.',
+        'GameShell, WorldShell or RealtimeShell renders (or one renderAsSeat mounts): the menu it adds to is theirs.',
     );
   }
   onScopeDispose(menu.register(commands));

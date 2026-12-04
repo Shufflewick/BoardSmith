@@ -41,9 +41,11 @@ and fractions.
 calls `startRealtime` once, so it plays the same served directly and inside a
 host's frame (see "Running under a host" below). It shares GameShell's chrome
 through `PlayShell`: a row for each seat (`Seat 1` and so on, with the
-viewer's marked), the connection dot, toasts, the shared theme and the Action
-Panel. Player names, presence and a log are not part of it, since the relay
-sends none. The scaffold's `src/ui/main.ts` mounts it with the props below.
+viewer's marked), the connection dot, the controls menu, toasts, the shared
+theme and the Action Panel. Player names, presence, turn status and a log are
+not part of it, since the relay sends none: the drawer and the phone toggle
+name only the players. The scaffold's `src/ui/main.ts` mounts it with the
+props below.
 
 - `controls` lists every control a player has, as `{ name, label, keys }`,
   `keys` being `KeyboardEvent.code` names (`'ArrowUp'`, `'KeyW'`, `'Space'`).
@@ -61,6 +63,59 @@ sends none. The scaffold's `src/ui/main.ts` mounts it with the props below.
   sent never disagree. A touch D-pad or action button from `boardsmith/client`
   reports through `hold` from its `onChange` and draws `held` with its `show()`
   (see [boardsmith/client](./api/client.md#touch-d-pad)).
+
+### Shell options
+
+These work as they do on `GameShell` (see
+[UI Components](./ui-components.md)), so a game moving between the shells keeps
+its panel:
+
+- `seatColors`: each seat's colour, seat 1 first, on its row, its token and the
+  action bar's token. Default: BoardSmith's seat palette. A game that draws
+  seats in its own colours passes the same list its board uses, so the board
+  and the panel agree. It needs a colour for every seat the match has, or the
+  page stops with an error that says so.
+- `playerColorMarks`: `'stripe'` and `'name'` mark each seat card in its colour.
+- `playerOrder`: `'seat'` (the default) or an explicit seat list, seats left
+  out following in seat order. There is no `'turn'`, since a real-time game
+  has no turns.
+- `sidebarStartsCollapsed`: start the sidebar on its rail; the player can still
+  open it.
+- `actionBarStartsCollapsed` and `preferences`: start the action bar down, with
+  each player's Open or Closed pick saved under the game's preferences, which
+  the controls menu also lists. There is no `actionBarOpensForActions`, since a
+  real-time game has no actions to open the bar for.
+
+A board can call `useHideChrome` and `useMenuCommands`, as a table board can.
+
+### Slots
+
+The seat slots get `player` (the seat's `{ seat, name, color }`), `playerSeat`
+(the viewer's seat, or null for a watcher) and `current`, the typed state the
+last step left. `current` changes once a step, not every frame, so a score in
+the panel redraws only when a step changes it.
+
+- `#player-strip-extra`: under each token in the rail and beside it in the
+  phone strip, shown while the panel is collapsed. Leave it out and the strip
+  keeps its usual layout.
+- `#player-stats` and `#player-token-extra`: on each open card.
+- `#sidebar-extra`: under the seat list, given `current` and `players`.
+- `#action-panel`: replaces the control buttons, given `controls`, `held` and
+  `hold`. Hold through `hold`, so keys, this panel and the board share one
+  input state; it must still offer every control.
+
+```vue
+<RealtimeShell
+  :game="realtimeGame" display-name="My Game" :controls="controls" :input="input" :board="Board"
+  :seat-colors="SEAT_COLORS" sidebar-starts-collapsed
+>
+  <template #player-strip-extra="{ player, current }">
+    <span :aria-label="`${player.name} score`">{{ current.scores[player.seat - 1] }}</span>
+  </template>
+</RealtimeShell>
+```
+
+### While nobody can play
 
 The panel shows the controls only while the viewer holds a seat and the match
 is playing. While it is paused or reconnecting, and for a watcher, the panel is

@@ -37,8 +37,8 @@ const props = withDefaults(defineProps<{
   /** The colour treatments each seat card carries. See `PlayersPanel.playerColorMarks`. */
   playerColorMarks?: readonly PlayerColorMark[];
 
-  /** The lines the log shows, oldest first. */
-  messages: HistoryMessage[];
+  /** The lines the log shows, oldest first, or null for a backend that keeps no log, such as a real-time match. */
+  messages: HistoryMessage[] | null;
   /** The line number of `messages[0]`, once a game prunes its log. See `GameHistory`. */
   messageOffset?: number;
   /** What the log says when it is empty, if "No activity yet" would be a lie.
@@ -313,11 +313,12 @@ watch(() => props.mobileExpanded, (open) => {
   sideScrollEl.value.scrollTop = sideScrollEl.value.scrollHeight;
 }, { flush: 'post' });
 
+const drawerName = computed(() => (props.messages === null ? 'players' : 'players and log'));
 const mobileToggleLabel = computed(() => {
-  if (props.mobileExpanded) return 'Hide players and log';
+  if (props.mobileExpanded) return `Hide ${drawerName.value}`;
   return props.unreadLogCount > 0
-    ? `Show players and log, ${props.unreadLogCount} new`
-    : 'Show players and log';
+    ? `Show ${drawerName.value}, ${props.unreadLogCount} new`
+    : `Show ${drawerName.value}`;
 });
 </script>
 
@@ -328,7 +329,7 @@ const mobileToggleLabel = computed(() => {
         ref="sidebarEl"
         class="sidebar"
         :class="{ rail: railed, 'mobile-expanded': expanded }"
-        aria-label="Players and log"
+        :aria-label="messages === null ? 'Players' : 'Players and log'"
         data-testid="bs-seats"
       >
         <button
@@ -399,7 +400,7 @@ const mobileToggleLabel = computed(() => {
           <slot name="sidebar-extra"></slot>
 
           <GameHistory
-            v-if="isCompact || !railed"
+            v-if="messages !== null && (isCompact || !railed)"
             ref="historyPanel"
             :messages="messages"
             :message-offset="messageOffset"
@@ -477,7 +478,7 @@ const mobileToggleLabel = computed(() => {
                 :is-my-turn="mayAct"
                 :completed="completed"
                 :can-undo="canUndo"
-                :messages="messages"
+                :messages="messages ?? []"
                 :current-player-name="currentPlayerName"
                 :current-player-color="currentPlayerColor"
                 :awaiting-players="awaitingPlayers"

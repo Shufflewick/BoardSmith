@@ -168,7 +168,7 @@ right edge. A game whose players rarely need the full cards can start it there:
 ```
 
 `sidebarStartsCollapsed` sets only the starting state, default open, and
-`WorldShell` takes the same prop. The player can still open the sidebar with
+`WorldShell` and `RealtimeShell` take the same prop. The player can still open the sidebar with
 the same button. On phones the sidebar is the one-line strip either way, and
 opening it shows the full players and log as before.
 
