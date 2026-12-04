@@ -33,7 +33,8 @@ if (session) {
   await post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
 
   const takes = [];
-  const scriptIds = new Map();
+  // By script, not path: a component's scoped-style module has the component's own path (#1937).
+  const scriptPaths = new Map();
   let testPath;
   // Concurrent tests' takes overlap, so no test's own share can be told apart.
   let apart = true;
@@ -43,8 +44,8 @@ if (session) {
     for (const script of result) {
       const path = script.url.startsWith('file://') ? fileURLToPath(script.url) : script.url;
       if (!path.startsWith(sourceDir) || path.includes('?')) continue;
-      scriptIds.set(path, script.scriptId);
-      modules[path] = script.functions.flatMap((f) => f.ranges.map((r) => [r.startOffset, r.endOffset, r.count]));
+      scriptPaths.set(script.scriptId, path);
+      modules[script.scriptId] = script.functions.flatMap((f) => f.ranges.map((r) => [r.startOffset, r.endOffset, r.count]));
     }
     takes.push({ test, modules });
   }
@@ -60,9 +61,9 @@ if (session) {
   });
   afterAll(async () => {
     await take(null);
-    const sources = {};
-    for (const [path, scriptId] of scriptIds) sources[path] = (await post('Debugger.getScriptSource', { scriptId })).scriptSource;
-    writeFileSync(outFile(testPath), JSON.stringify({ takes, sources, apart }));
+    const scripts = {};
+    for (const [scriptId, path] of scriptPaths) scripts[scriptId] = { path, source: (await post('Debugger.getScriptSource', { scriptId })).scriptSource };
+    writeFileSync(outFile(testPath), JSON.stringify({ takes, scripts, apart }));
     session.disconnect();
   });
 }
@@ -77,7 +78,7 @@ interface CoveredTest {
 
 interface CoverageFile {
   takes: Array<{ test: CoveredTest | null; modules: Record<string, Range[]> }>;
-  sources: Record<string, string>;
+  scripts: Record<string, { path: string; source: string }>;
   apart: boolean;
 }
 
@@ -155,10 +156,11 @@ export function countsAt(ranges: readonly Range[], offsets: readonly number[]): 
 
 const VITE_NODE_WRAPPER = /^'use strict';async \([^)]*\)=>\{\{/;
 
-function moduleRuns(text: string, takes: CoverageFile['takes'], path: string): Map<number, Array<{ column: number; ran: boolean[] }>> {
+type LineRuns = Map<number, Array<{ column: number; ran: boolean[] }>>;
+
+function scriptRuns(text: string, takes: CoverageFile['takes'], scriptId: string, byLine: LineRuns): void {
   const map = /\/\/# sourceMappingURL=data:application\/json;[^,]*base64,([A-Za-z0-9+/=]+)\s*$/m.exec(text);
-  const byLine = new Map<number, Array<{ column: number; ran: boolean[] }>>();
-  if (!map) return byLine;
+  if (!map) return;
   const mappings = (JSON.parse(Buffer.from(map[1], 'base64').toString('utf-8')) as { mappings: string }).mappings;
   const wrapper = VITE_NODE_WRAPPER.exec(text)?.[0].length ?? 0;
   const lineStarts = [0];
@@ -171,14 +173,12 @@ function moduleRuns(text: string, takes: CoverageFile['takes'], path: string): M
   });
   points.sort((a, b) => a.offset - b.offset);
   const offsets = points.map((p) => p.offset);
-  const ranByTake = takes.map((t) => (t.modules[path] ? countsAt(t.modules[path], offsets) : offsets.map(() => 0)));
+  const ranByTake = takes.map((t) => (t.modules[scriptId] ? countsAt(t.modules[scriptId], offsets) : offsets.map(() => 0)));
   points.forEach(({ line, column }, i) => {
     const entries = byLine.get(line + 1) ?? [];
     entries.push({ column, ran: ranByTake.map((counts) => counts[i] > 0) });
     byLine.set(line + 1, entries);
   });
-  for (const entries of byLine.values()) entries.sort((a, b) => a.column - b.column);
-  return byLine;
 }
 
 export async function readCoverage(coverageDir: string, projectDir: string, testAbsPath: string, testPath: string): Promise<FileCoverage> {
@@ -207,22 +207,25 @@ export async function readCoverage(coverageDir: string, projectDir: string, test
     tests.push(testKeyOf(t.test.name, t.test.line));
   });
   const ranAnywhere = new Map<string, boolean[]>();
-  const positions = new Map<string, ReturnType<typeof moduleRuns>>();
-  const loadedIn = new Map<string, number>();
-  for (const [absPath, text] of Object.entries(file.sources)) {
-    const anyRan = file.takes.map((t) => (t.modules[absPath] ?? []).some((r) => r[2] > 0));
+  const positions = new Map<string, LineRuns>();
+  for (const [scriptId, { path, source }] of Object.entries(file.scripts)) {
+    const anyRan = file.takes.map((t) => (t.modules[scriptId] ?? []).some((r) => r[2] > 0));
     if (!anyRan.some(Boolean)) continue;
-    ranAnywhere.set(projectPath(absPath), anyRan);
-    positions.set(projectPath(absPath), moduleRuns(text, file.takes, absPath));
-    loadedIn.set(projectPath(absPath), anyRan.indexOf(true));
+    const module = projectPath(path);
+    const before = ranAnywhere.get(module);
+    ranAnywhere.set(module, before ? anyRan.map((r, i) => r || before[i]) : anyRan);
+    const byLine = positions.get(module) ?? new Map();
+    scriptRuns(source, file.takes, scriptId, byLine);
+    positions.set(module, byLine);
   }
+  for (const byLine of positions.values()) for (const entries of byLine.values()) entries.sort((a, b) => a.column - b.column);
   const every = tests.map((_, i) => i);
   const summarise = (module: string, ran: boolean[]): PositionRuns => {
     const ranAtAll = ran.some(Boolean);
     const loaded = ran.some((r, i) => r && !testIndex.has(i));
     if (!file.apart && ranAtAll) return { ran: true, loaded, tests: every };
     const ranBy = new Set(ran.flatMap((r, i) => (r && testIndex.has(i) ? [testIndex.get(i)!] : [])));
-    const loader = testIndex.get(loadedIn.get(module)!);
+    const loader = testIndex.get(ranAnywhere.get(module)?.indexOf(true) ?? -1);
     if (loader !== undefined && ranBy.has(loader)) every.slice(loader + 1).forEach((i) => ranBy.add(i));
     return { ran: ranAtAll, loaded, tests: [...ranBy].sort((a, b) => a - b) };
   };
