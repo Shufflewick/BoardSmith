@@ -7,6 +7,31 @@ import sessionDoc from '../../docs/api/session.md';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+// Links package.json and every entry point, so `vitest run --changed` runs this file when anything they export changes; nothing loads (#1931).
+const LINKED = import.meta.glob([
+  '/package.json',
+  '/src/engine/index.ts',
+  '/src/ui/index.ts',
+  '/src/ui/components/auto-ui/index.ts',
+  '/src/ui/components/dice/index.ts',
+  '/src/ui/debug.ts',
+  '/src/session/index.ts',
+  '/src/session/view-patch.ts',
+  '/src/persistence/index.ts',
+  '/src/testing/index.ts',
+  '/src/sim/index.ts',
+  '/src/testing/browser-smoke.ts',
+  '/src/cli/lib/asset-scan.ts',
+  '/src/eslint-plugin/index.ts',
+  '/src/vite-config/index.d.ts',
+  '/src/bot/index.ts',
+  '/src/client/index.ts',
+  '/src/runtime/index.ts',
+  '/src/world/index.ts',
+  '/src/realtime/index.ts',
+  '/src/realtime/protocol.ts',
+]);
+
 type Collisions = Map<string, Map<string, string[]>>;
 
 function entryModule(program: ts.Program, checker: ts.TypeChecker, entry: string, file: string): ts.Symbol {
@@ -131,6 +156,15 @@ function describeCollision(name: string, declarations: Map<string, string[]>): s
   const lines = [...declarations].map(([id, entries]) => `    ${id}  (exported by ${entries.join(', ')})`);
   return `  ${name}\n${lines.join('\n')}`;
 }
+
+describe('the entry points this file checks', () => {
+  it('are each linked above, so a change to one runs this file (#1931)', () => {
+    expect(
+      Object.values(ENTRIES).map((file) => `/${path.relative(ROOT, file).split(path.sep).join('/')}`).filter((file) => !(file in LINKED)),
+      'package.json exports these entry points, but the import.meta.glob at the top of this file does not list them, so `vitest run --changed` would not run this file when one changes. Add them to it.',
+    ).toEqual([]);
+  });
+});
 
 describe('every public type name has one declaration (#367, #369, #374, #375, #376)', () => {
   it('no two entry points export one type name from different declarations', () => {

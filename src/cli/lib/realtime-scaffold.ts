@@ -251,7 +251,8 @@ onUnmounted(() => {
 
 function generateTestTs(): string {
   return `import { describe, expect, it } from 'vitest';
-import { playRealtime, type StepRecord } from 'boardsmith/realtime';
+import { playRealtime } from 'boardsmith/realtime';
+import type { StepRecord } from 'boardsmith/realtime/protocol';
 import { BOARD_SIZE, realtimeGame, scores, type PaintInput } from '../src/rules/index.js';
 
 const seed = 'test';

@@ -7,8 +7,7 @@ import { WebSocket as WsClient } from 'ws';
 import { endsWithTest, spawnDev } from './dev-project.test-helper.js';
 import { freePort } from '../lib/free-port.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
-import { stateChecksum } from '../../realtime/index.js';
-import { REALTIME_PROTOCOL_VERSION, REALTIME_RELAY_PATH, type RelayMessage } from '../../realtime/protocol.js';
+import { REALTIME_PROTOCOL_VERSION, stateChecksum, REALTIME_RELAY_PATH, type RelayMessage } from '../../realtime/protocol.js';
 
 // Each run starts Vite. A hang guard, not a budget.
 vi.setConfig({ testTimeout: 120_000 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { firstDifference, playRealtime, stateChecksum } from './index.js';
+import { firstDifference, playRealtime } from './index.js';
+import { stateChecksum } from './protocol.js';
 import { shove } from './shove.test-helper.js';
 
 const still = { inputs: {}, reveal: 3 };

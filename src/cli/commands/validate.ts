@@ -35,7 +35,8 @@ import { resolveRealtimeMode, resolveWorldMode, WORLD_AUTHORING_DOC } from '../l
 import { GAME_BACKENDS, capabilityContradictions, isGameBackend, maxWatchSecondsProblem, shipsBot, timePerTurnProblem } from '../../session/index.js';
 import { type TableBuild, constructBuild, describeBuild, tableBuilds } from '../../session/capabilities.js';
 import type { GameDefinition } from '../../session/index.js';
-import type { InputValue, RealtimeGame } from '../../realtime/index.js';
+import type { RealtimeGame } from '../../realtime/index.js';
+import type { InputValue } from '../../realtime/protocol.js';
 import { realtimeSmokeProblems, SMOKE_STEPS } from '../lib/realtime-smoke.js';
 import { parseImageInfo } from '../../ui/utils/image.js';
 import {
