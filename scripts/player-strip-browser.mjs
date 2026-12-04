@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { assert, check, openTableSample, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, check, openTableSample, runBrowserRegression, settle, summarise, waitUntil } from './browser-harness.mjs';
 
 const APP = `<script setup lang="ts">
 import { GameShell } from 'boardsmith/ui';
@@ -129,7 +129,7 @@ await runBrowserRegression({ script: 'player-strip-browser.mjs', engines: ['chro
 
     await page.setViewportSize({ width: 390, height: 800 });
     await frame.locator('.mobile-strip__toggle').click();
-    await frame.locator('.sidebar.mobile-expanded').evaluate((sidebar) => Promise.all(sidebar.getAnimations().map((a) => a.finished)));
+    await settle(frame);
     await check("a phone's drawer opened from the desktop rail shows every name, the viewer's (You) and the log (#1935)", async () => {
       const drawer = await frame.locator('.side-scroll').evaluate((root) => {
         const shown = (el) => !!el && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
@@ -143,7 +143,7 @@ await runBrowserRegression({ script: 'player-strip-browser.mjs', engines: ['chro
       assert(drawer.cards > 1 && drawer.hiddenNames === 0 && drawer.you && drawer.log, JSON.stringify(drawer));
     });
     await frame.locator('.mobile-strip__toggle').click();
-    await frame.locator('.sidebar:not(.mobile-expanded)').evaluate((sidebar) => Promise.all(sidebar.getAnimations().map((a) => a.finished)));
+    await settle(frame);
 
     await page.setViewportSize({ width: 375, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
