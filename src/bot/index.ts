@@ -79,7 +79,8 @@ function gameLevel(difficulty: DifficultyLevel, botStrategy: BotStrategy | undef
         `Set levels.${difficulty}.iterations in the game's bot strategy to a whole number from 1 to ${MAX_BOT_ITERATIONS}.`,
     );
   }
-  return level;
+  // A field set to undefined must keep the preset, and a spread would copy the undefined over it.
+  return Object.fromEntries(Object.entries(level ?? {}).filter(([, value]) => value !== undefined));
 }
 
 /**

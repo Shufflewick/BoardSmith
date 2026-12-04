@@ -97,6 +97,12 @@ describe('createBot', () => {
     expect(stats.reduce((sum, stat) => sum + stat.visits, 0)).toBe(DIFFICULTY_PRESETS.easy.iterations);
   });
 
+  it('keeps the preset for a field the game leaves undefined in a level', async () => {
+    const strategy: BotStrategy = { levels: { easy: { iterations: undefined, playoutDepth: 1 } } };
+    const { stats } = await botFor(newRunner(), 1, 'easy', strategy, { seed: 'levels' }).playWithStats();
+    expect(stats.reduce((sum, stat) => sum + stat.visits, 0)).toBe(DIFFICULTY_PRESETS.easy.iterations);
+  });
+
   it('refuses a game level iteration count outside 1 to the most a bot runs', () => {
     for (const iterations of [0, 2.5, MAX_BOT_ITERATIONS + 1]) {
       const strategy: BotStrategy = { levels: { medium: { iterations } } };

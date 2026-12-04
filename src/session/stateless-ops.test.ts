@@ -1134,6 +1134,22 @@ describe('executeOp', () => {
       expect(res.botStalled).toEqual({ seat: 1, reason: 'The bot failed while choosing a move.' });
     });
 
+    it('botSuggest reports the due seat as stalled when the game sets an invalid search size for its level (#1929)', async () => {
+      const badLevelDef: GameDefinitionLike = {
+        ...botGameDef,
+        bot: { ...botGameDef.bot, levels: { medium: { iterations: 0 } } },
+      };
+      const snapshot = await startBotGame();
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const res = succeeded(await executeOp(badLevelDef, botGameOptions, snapshot, null, {
+        type: 'botSuggest',
+        seats: [{ seat: 1 }],
+      }));
+      errors.mockRestore();
+
+      expect(res.botStalled).toEqual({ seat: 1, reason: 'The bot failed while choosing a move.' });
+    });
+
     it('botSuggest answers that its seat waits, with no instant, when candidateMoves lists nothing and no step clock was read (#1715)', async () => {
       const waitingDef: GameDefinitionLike = { ...botGameDef, bot: { candidateMoves: () => [] } };
       const snapshot = await startBotGame();
