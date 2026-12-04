@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { assert, check, openTableSample, runBrowserRegression, summarise, waitUntil } from './browser-harness.mjs';
+import { assert, check, openTableSample, runBrowserRegression, settle, summarise, waitUntil } from './browser-harness.mjs';
 
 const APP = `<script setup lang="ts">
 import { GameShell } from 'boardsmith/ui';
@@ -126,6 +126,24 @@ await runBrowserRegression({ script: 'player-strip-browser.mjs', engines: ['chro
       const { tok, extra } = read.seats[read.actingSeat];
       assert(read.reach <= extra.top - tok.bottom, `the outline reaches ${read.reach}px past the badge, the extra is ${extra.top - tok.bottom}px below`);
     });
+
+    await page.setViewportSize({ width: 390, height: 800 });
+    await frame.locator('.mobile-strip__toggle').click();
+    await settle(frame);
+    await check("a phone's drawer opened from the desktop rail shows every name, the viewer's (You) and the log (#1935)", async () => {
+      const drawer = await frame.locator('.side-scroll').evaluate((root) => {
+        const shown = (el) => !!el && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+        return {
+          cards: root.querySelectorAll('.player-name-row').length,
+          hiddenNames: [...root.querySelectorAll('.player-name-row')].filter((el) => !shown(el)).length,
+          you: shown(root.querySelector('.you-badge')),
+          log: shown(root.querySelector('.sidebar-history')),
+        };
+      });
+      assert(drawer.cards > 1 && drawer.hiddenNames === 0 && drawer.you && drawer.log, JSON.stringify(drawer));
+    });
+    await frame.locator('.mobile-strip__toggle').click();
+    await settle(frame);
 
     await page.setViewportSize({ width: 375, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -171,6 +171,7 @@ const railed = computed({
   get: () => props.sidebarRail,
   set: (value: boolean) => emit('update:sidebarRail', value),
 });
+const railDrawn = computed(() => !props.isCompact && railed.value);
 const expanded = computed({
   get: () => props.mobileExpanded,
   set: (value: boolean) => emit('update:mobileExpanded', value),
@@ -315,7 +316,7 @@ watch(() => props.mobileExpanded, (open) => {
 
 const drawerName = computed(() => (props.messages === null ? 'Players' : 'Players and log'));
 const logLines = computed(() => props.messages ?? []);
-const logShown = computed(() => props.messages !== null && (props.isCompact || !railed.value));
+const logShown = computed(() => props.messages !== null && !railDrawn.value);
 const mobileToggleLabel = computed(() => {
   const name = drawerName.value.toLowerCase();
   if (props.mobileExpanded) return `Hide ${name}`;
@@ -329,7 +330,7 @@ const mobileToggleLabel = computed(() => {
       <aside
         ref="sidebarEl"
         class="sidebar"
-        :class="{ rail: railed, 'mobile-expanded': expanded }"
+        :class="{ rail: railDrawn, 'mobile-expanded': expanded }"
         :aria-label="drawerName"
         data-testid="bs-seats"
       >
@@ -383,7 +384,7 @@ const mobileToggleLabel = computed(() => {
             :player-seat="playerSeat"
             :due-seats="dueSeats"
             :present-seats="presentSeats"
-            :seat-strip="!isCompact && railed"
+            :seat-strip="railDrawn"
             :show-turn-status="showTurnStatus"
             :player-color-marks="playerColorMarks"
           >
@@ -594,13 +595,6 @@ const mobileToggleLabel = computed(() => {
 }
 .sidebar.rail .side-scroll {
   padding: var(--bsg-s2) 0;
-}
-.sidebar.rail :deep(.player-name-row),
-.sidebar.rail :deep(.you-badge) {
-  display: none;
-}
-.sidebar.rail .sidebar-history {
-  display: none;
 }
 
 .side-edge {
@@ -885,8 +879,7 @@ const mobileToggleLabel = computed(() => {
   .stage {
     flex-direction: column;
   }
-  .sidebar,
-  .sidebar.rail {
+  .sidebar {
     position: relative;
     width: 100%;
     flex: none;
