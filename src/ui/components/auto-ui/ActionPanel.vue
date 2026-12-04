@@ -2257,6 +2257,10 @@ button {
     min-width: 0;
   }
 
+  [data-bs-menu-level]:not(:has(> :is(.action-btn-group, .undo-btn) ~ :is(.action-btn-group, .undo-btn) ~ :is(.action-btn-group, .undo-btn))) > :is(.action-btn-group, .undo-btn) {
+    flex-grow: 1;
+  }
+
   [data-bs-menu-level] > .action-btn-group > .action-btn {
     width: 100%;
     min-width: 0;
