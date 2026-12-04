@@ -65,6 +65,24 @@ export function buildActionMetadata(
   return metadata;
 }
 
+// No condition check: a held follow-up runs without its condition, with its published args as knownArgs.
+export function buildSingleActionMetadata(
+  game: Game,
+  player: Player,
+  actionName: string,
+  knownArgs?: Record<string, unknown>
+): ActionMetadata | undefined {
+  const actionDef = game.getAction(actionName);
+
+  if (!actionDef) {
+    console.warn(`[buildSingleActionMetadata] Action "${actionName}" is not registered`);
+    return undefined;
+  }
+
+  const pickMetas = actionDef.selections.map((selection) => buildPickMetadata(game, player, actionName, selection, knownArgs));
+  return baseActionMetadata(actionName, actionDef, pickMetas, { game, player, args: knownArgs ?? {} });
+}
+
 function actionMetadataOf(
   actionName: string,
   actionDef: ActionDefinition,
@@ -80,7 +98,7 @@ function actionMetadataOf(
   };
 }
 
-export function baseActionMetadata(
+function baseActionMetadata(
   actionName: string,
   actionDef: ActionDefinition,
   selections: PickMetadata[],

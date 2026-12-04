@@ -6,7 +6,7 @@ import { Game, Player, Action, actionStep, type GameOptions } from '../../engine
 import type { PlayerGameState } from '../../session/types.js';
 import { createBoardInteraction } from './useBoardInteraction.js';
 import { mountTableWiring, settle, startTable } from './table-wiring.test-helper.js';
-import { buildSingleActionMetadata } from '../../session/utils.js';
+import { buildSingleActionMetadata } from '../../engine/element/action-metadata.js';
 import { useActionController, type EnrichedActionMetadata } from './useActionController.js';
 import { createMockSendAction } from './useActionController.test-helper.js';
 

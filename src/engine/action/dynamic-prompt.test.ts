@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { Game, Piece, Space, Player, Action } from '../index.js';
 import type { GameOptions } from '../index.js';
-import { buildActionMetadata, buildPickMetadata } from '../element/action-metadata.js';
+import { buildActionMetadata, buildPickMetadata, buildSingleActionMetadata } from '../element/action-metadata.js';
 import type { Selection } from './types.js';
-import { buildSingleActionMetadata } from '../../session/utils.js';
 
 class Token extends Piece<PromptGame> {}
 

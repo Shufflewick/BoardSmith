@@ -59,7 +59,7 @@ import { availableActionsForSeat } from '../flow/index.js';
 import { walkFlowNodes } from '../flow/walk-flow-nodes.js';
 import { refuseUnknownFlowKeys } from '../flow/flow-definition-keys.js';
 import { describeFlowPosition } from '../flow/describe-flow-position.js';
-import { buildActionMetadata, buildPickMetadata, evaluatePrompt } from './action-metadata.js';
+import { buildActionMetadata, buildPickMetadata, buildSingleActionMetadata, evaluatePrompt } from './action-metadata.js';
 import type { ActionMetadata, PickMetadata } from '../../types/protocol.js';
 import { devWarn, isDevMode } from '../../utils/dev.js';
 import { SeededRandom, mintSeed, type RandomState } from '../../utils/random.js';
@@ -2023,8 +2023,12 @@ export class Game<
 
   /**
    * Return every action this seat can legally execute right now, each with its
-   * static selection metadata and an `argTemplate`. Plain JSON-serializable
-   * (no element refs); `{ actions: [] }` when the seat has no player.
+   * static selection metadata and an `argTemplate`: the step's actions whose
+   * condition holds, and the follow-up the seat holds, listed once, even when
+   * its condition is false. The follow-up's metadata is built from its
+   * published args, and its `argTemplate` leaves out the picks those args
+   * answer. Plain JSON-serializable (no element refs); `{ actions: [] }` when
+   * the seat has no player.
    *
    * @param seat - 1-indexed.
    */
@@ -2032,13 +2036,18 @@ export class Game<
     const player = this.getPlayer(seat);
     if (!player) return { actions: [] };
 
-    const actionNames = availableActionsForSeat(this.getFlowState(), seat);
+    const flowState = this.getFlowState();
+    const followUp = followUpForSeat(flowState, seat);
+    const actionNames = availableActionsForSeat(flowState, seat).filter((name) => name !== followUp?.action);
+    const metadata = Object.values(buildActionMetadata(this, player, actionNames));
+    const followUpMetadata = followUp && buildSingleActionMetadata(this, player, followUp.action, followUp.args);
+    if (followUpMetadata) metadata.push(followUpMetadata);
 
-    const metadata = buildActionMetadata(this, player, actionNames);
-
-    const actions: ActionSchemaView[] = Object.values(metadata).map((m: ActionMetadata) => {
+    const actions: ActionSchemaView[] = metadata.map((m: ActionMetadata) => {
+      const answered = m === followUpMetadata ? followUp?.args ?? {} : {};
       const argTemplate: ArgTemplate = {};
       for (const sel of m.selections) {
+        if (Object.hasOwn(answered, sel.name)) continue;
         argTemplate[sel.name] = sel.optional ? null : { __required: true };
       }
       return {

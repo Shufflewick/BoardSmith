@@ -2,6 +2,7 @@ import {
   Game,
   Player,
   GameElement,
+  followUpForSeat,
   type GameOptions,
   type FlowState,
   type AnnotatedChoice,
@@ -470,6 +471,8 @@ export class TestGame<G extends Game = Game> {
    * choices depend on an earlier selection (`dependsOn`/`filterBy`) reflects
    * the pre-selection (typically empty or unfiltered) choice set. Use
    * {@link ActionBuilder} to inspect choices after an earlier selection is made.
+   * The one exception is a follow-up the seat holds: its choices are fetched
+   * with its published args, as the seat will take it.
    *
    * @param seat - 1-indexed
    * @returns `{ actions: [] }` for an out-of-range seat (no throw).
@@ -479,6 +482,7 @@ export class TestGame<G extends Game = Game> {
     if (!player) return { actions: [] };
 
     const actionSpace = this.game.getActionSpace(seat);
+    const followUp = followUpForSeat(this.getFlowState(), seat);
 
     return {
       actions: actionSpace.actions.map((actionSchema): ActionChoicesView => ({
@@ -486,7 +490,7 @@ export class TestGame<G extends Game = Game> {
         prompt: actionSchema.prompt,
         selections: actionSchema.selections.map((sel): SelectionChoicesView => ({
           name: sel.name,
-          choices: this.game.getSelectionChoices(actionSchema.name, sel.name, player, {}),
+          choices: this.game.getSelectionChoices(actionSchema.name, sel.name, player, actionSchema.name === followUp?.action ? followUp.args : {}),
         })),
       })),
     };

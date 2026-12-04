@@ -1,5 +1,5 @@
 import { Player, canSeatAct, availableActionsForSeat, followUpForSeat, toPublicFlowState, isSeatUndo, type FlowState, type Game, type ActionDefinition, type PendingActionState, type FollowUpAction, type FollowUpOffer } from '../engine/index.js';
-import { baseActionMetadata, buildActionMetadata, buildPickMetadata } from '../engine/element/action-metadata.js';
+import { buildActionMetadata, buildSingleActionMetadata } from '../engine/element/action-metadata.js';
 import { formatElementCandidates, type AnnotatedCandidate } from '../engine/element/pick-candidates.js';
 import { getActiveTutorialStepView } from '../engine/tutorial/gate.js';
 import { devWarn } from '../utils/dev.js';
@@ -85,23 +85,6 @@ export function pendingActionForSeat(pending: Record<string, unknown>): SeatPend
     stalePicks: s.stalePicks,
     heldPicks: Object.keys(s.collectedArgs),
   };
-}
-
-export function buildSingleActionMetadata(
-  game: Game,
-  player: Player,
-  actionName: string,
-  knownArgs?: Record<string, unknown>
-): ActionMetadata | undefined {
-  const actionDef = game.getAction(actionName);
-
-  if (!actionDef) {
-    console.warn(`[buildSingleActionMetadata] Action "${actionName}" is not registered`);
-    return undefined;
-  }
-
-  const pickMetas = actionDef.selections.map((selection) => buildPickMetadata(game, player, actionName, selection, knownArgs));
-  return baseActionMetadata(actionName, actionDef, pickMetas, { game, player, args: knownArgs ?? {} });
 }
 
 function elementArgLabels(game: Game, player: Player, followUp: FollowUpAction): Record<string, string> {

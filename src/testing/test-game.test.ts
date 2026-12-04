@@ -264,6 +264,61 @@ describe('TestGame.getActionSpaceWithChoices — FLOW-02 (Phase 123 Plan 03)', (
 
 });
 
+class HeldFollowUpGame extends Game<HeldFollowUpGame, Player> {
+  moved = false;
+  pickOpen = false;
+
+  constructor(options: GameOptions) {
+    super(options);
+
+    this.registerAction(
+      Action.create<HeldFollowUpGame>('move')
+        .condition({ 'has not moved': () => !this.moved })
+        .execute(() => {
+          this.moved = true;
+          return { success: true, followUp: { action: 'pick', args: { color: 'red' } } };
+        }),
+    );
+    this.registerAction(
+      Action.create<HeldFollowUpGame>('pick')
+        .condition({ 'pick is open': () => this.pickOpen })
+        .chooseFrom('color', { choices: ['red', 'blue'] })
+        .chooseFrom('shade', { choices: (ctx) => (ctx.args.color === 'red' ? ['crimson', 'scarlet'] : ['navy']) })
+        .execute(() => ({ success: true })),
+    );
+
+    this.setFlow({ root: actionStep({ actions: ['move', 'pick'] }) });
+  }
+}
+
+describe('action-space APIs offer the follow-up a seat holds (#1934)', () => {
+  it('lists the held follow-up once, even when its own condition is false, with only its unanswered picks to submit', () => {
+    const testGame = createTestGame(HeldFollowUpGame, { playerCount: 1, seed: 'held-follow-up' });
+    testGame.doAction(1, 'move');
+
+    const space = testGame.game.getActionSpace(1);
+    expect(space.actions.map((a) => a.name)).toEqual(['pick']);
+    expect(space.actions[0]!.argTemplate).toEqual({ shade: { __required: true } });
+
+    const withChoices = testGame.getActionSpaceWithChoices(1);
+    expect(withChoices.actions.map((a) => a.name)).toEqual(['pick']);
+    const shade = withChoices.actions[0]!.selections.find((s) => s.name === 'shade');
+    expect(shade!.choices.map((c) => c.value)).toEqual(['crimson', 'scarlet']);
+
+    testGame.doAction(1, 'pick', { shade: 'crimson' });
+    expect(testGame.isComplete()).toBe(true);
+  });
+
+  it('lists a held follow-up the step also offers only once', () => {
+    const testGame = createTestGame(HeldFollowUpGame, { playerCount: 1, seed: 'held-follow-up-listed' });
+    testGame.game.pickOpen = true;
+    testGame.doAction(1, 'move');
+
+    expect(testGame.game.getActionSpace(1).actions.map((a) => a.name)).toEqual(['pick']);
+    expect(testGame.getActionSpaceWithChoices(1).actions.map((a) => a.name)).toEqual(['pick']);
+  });
+});
+
 class SeedToken extends Piece<SeedFixtureGame> {
   label!: string;
 }
