@@ -1,5 +1,5 @@
 {
-  "revision": 639,
+  "revision": 640,
   "surfaceHash": "f0401f58c38f872e",
   "payloadHash": "a76c3568db6ca001",
   "formatHash": "e7644203601ae348",
@@ -5055,6 +5055,14 @@
       "payloadHash": "a76c3568db6ca001",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/ui adds RealtimeShell, which puts a real-time game's controls in the Action Panel on the shared chrome; PlayShell takes a filled action-panel slot without an action controller; the touch D-pad and action button gain show(); the real-time scaffold and smoke use them (#1928)"
+    },
+    {
+      "revision": 640,
+      "date": "2026-12-04",
+      "surfaceHash": "f0401f58c38f872e",
+      "payloadHash": "a76c3568db6ca001",
+      "formatHash": "e7644203601ae348",
+      "summary": "assertNoHiddenInfoLeak no longer reports a hidden digit found inside a visible element's own anchor id (#1925)"
     }
   ]
 }

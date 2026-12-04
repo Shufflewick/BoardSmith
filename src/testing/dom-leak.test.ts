@@ -18,6 +18,7 @@ import {
 } from '../engine/index.js';
 import { defineComponent, h, onMounted, type PropType } from 'vue';
 import { useAnnouncer } from '../ui/composables/useAnnouncer.js';
+import { anchorAttrs } from '../ui/composables/useBoardInteraction.js';
 import { findElementJSONById } from '../session/utils.js';
 import { createTestGame, TestGame } from './test-game.js';
 import {
@@ -600,5 +601,67 @@ describe('assertNoHiddenInfoLeak — CR-01 regression: aggregation leak (hidden 
     await expect(
       assertNoHiddenInfoLeak(tg, 2, { gameViewOverride: leaky }),
     ).rejects.toThrow(/hidden-info leak/i);
+  });
+});
+
+class AttackCard extends Card<AnchorIdGame> {
+  attack!: number;
+}
+
+class AnchorIdGame extends Game<AnchorIdGame, Player> {
+  constructor(options: GameOptions) {
+    super(options);
+    this.registerElements([AttackCard]);
+
+    const table = this.create(Space, 'table');
+    table.contentsVisible();
+    const shown = table.create(AttackCard, 'shown', { attack: 0 });
+
+    const deck = this.create(Space, 'deck');
+    deck.contentsHidden();
+    // The hidden attack is a digit of the visible card's id, the collision #1925 reported.
+    deck.create(AttackCard, 'secret', { attack: Number(String(shown.id)[0]) });
+
+    this.registerAction(Action.create<AnchorIdGame>('pass').execute(() => ({ success: true })));
+    this.setFlow({
+      root: loop({ while: () => false, maxIterations: 10, do: eachPlayer({ do: actionStep({ actions: ['pass'] }) }) }),
+    });
+  }
+}
+
+function anchoredTableBoard(extraAttrs: (card: PrefixViewNode) => Record<string, string> = () => ({})) {
+  return defineComponent({
+    props: { gameView: { type: Object as PropType<PrefixViewNode | null>, default: null } },
+    setup(props) {
+      return () => {
+        const table = props.gameView?.children?.find((child) => child.name === 'table');
+        return h(
+          'div',
+          (table?.children ?? []).map((card) => h('div', { ...anchorAttrs({ id: card.id }, 'card'), ...extraAttrs(card) })),
+        );
+      };
+    },
+  });
+}
+
+describe('assertNoHiddenInfoLeak — #1925: a hidden digit inside a visible card\'s anchor id', () => {
+  const makeGame = () => createTestGame(AnchorIdGame, { playerCount: 2, seed: 'dom-leak-anchor-id-01' });
+
+  it('does not report a board that anchors each visible card with anchorAttrs', async () => {
+    await expect(assertNoHiddenInfoLeak(makeGame(), 1, { component: anchoredTableBoard() })).resolves.not.toThrow();
+  });
+
+  it('still reports the hidden value in an anchor attribute that is not a visible element\'s id', async () => {
+    const tg = makeGame();
+    const secret = tg.game.first(AttackCard, { name: 'secret' })!;
+    const board = anchoredTableBoard(() => ({ 'data-element-id': String(secret.attack) }));
+    await expect(assertNoHiddenInfoLeak(tg, 1, { component: board })).rejects.toThrow(/Hidden-info leak: "\d" \(attribute "attack"\)/);
+  });
+
+  it('still reports the hidden value in any other data attribute', async () => {
+    const tg = makeGame();
+    const secret = tg.game.first(AttackCard, { name: 'secret' })!;
+    const board = anchoredTableBoard(() => ({ 'data-next-attack': String(secret.attack) }));
+    await expect(assertNoHiddenInfoLeak(tg, 1, { component: board })).rejects.toThrow(/Hidden-info leak: "\d" \(attribute "attack"\)/);
   });
 });
