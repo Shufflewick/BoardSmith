@@ -264,26 +264,39 @@ describe('TestGame.getActionSpaceWithChoices — FLOW-02 (Phase 123 Plan 03)', (
 
 });
 
+class Paint extends Piece<HeldFollowUpGame> {
+  color!: string;
+}
+
 class HeldFollowUpGame extends Game<HeldFollowUpGame, Player> {
   moved = false;
   pickOpen = false;
+  followUpShade: string | null | undefined = undefined;
 
   constructor(options: GameOptions) {
     super(options);
+    this.registerElements([Paint]);
+    const tray = this.create(Space, 'tray');
+    const red = tray.create(Paint, 'red-paint', { color: 'red' });
+    tray.create(Paint, 'blue-paint', { color: 'blue' });
 
     this.registerAction(
       Action.create<HeldFollowUpGame>('move')
         .condition({ 'has not moved': () => !this.moved })
         .execute(() => {
           this.moved = true;
-          return { success: true, followUp: { action: 'pick', args: { color: 'red' } } };
+          const args = this.followUpShade === undefined ? { paint: red.id } : { paint: red.id, shade: this.followUpShade };
+          return { success: true, followUp: { action: 'pick', args } };
         }),
     );
     this.registerAction(
       Action.create<HeldFollowUpGame>('pick')
         .condition({ 'pick is open': () => this.pickOpen })
-        .chooseFrom('color', { choices: ['red', 'blue'] })
-        .chooseFrom('shade', { choices: (ctx) => (ctx.args.color === 'red' ? ['crimson', 'scarlet'] : ['navy']) })
+        .chooseElement('paint', { elementClass: Paint })
+        .chooseFrom('shade', {
+          prompt: (ctx) => `Choose a shade of ${(ctx.args.paint as Paint | undefined)?.color.toUpperCase() ?? 'paint'}`,
+          choices: (ctx) => ((ctx.args.paint as Paint | undefined)?.color === 'red' ? ['crimson', 'scarlet'] : ['navy']),
+        })
         .execute(() => ({ success: true })),
     );
 
@@ -299,6 +312,7 @@ describe('action-space APIs offer the follow-up a seat holds (#1934)', () => {
     const space = testGame.game.getActionSpace(1);
     expect(space.actions.map((a) => a.name)).toEqual(['pick']);
     expect(space.actions[0]!.argTemplate).toEqual({ shade: { __required: true } });
+    expect(space.actions[0]!.selections.find((s) => s.name === 'shade')!.prompt).toBe('Choose a shade of RED');
 
     const withChoices = testGame.getActionSpaceWithChoices(1);
     expect(withChoices.actions.map((a) => a.name)).toEqual(['pick']);
@@ -307,6 +321,14 @@ describe('action-space APIs offer the follow-up a seat holds (#1934)', () => {
 
     testGame.doAction(1, 'pick', { shade: 'crimson' });
     expect(testGame.isComplete()).toBe(true);
+  });
+
+  it('asks for a pick the follow-up passes as null', () => {
+    const testGame = createTestGame(HeldFollowUpGame, { playerCount: 1, seed: 'held-follow-up-null' });
+    testGame.game.followUpShade = null;
+    testGame.doAction(1, 'move');
+
+    expect(testGame.game.getActionSpace(1).actions[0]!.argTemplate).toEqual({ shade: { __required: true } });
   });
 
   it('lists a held follow-up the step also offers only once', () => {

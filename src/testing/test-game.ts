@@ -483,6 +483,8 @@ export class TestGame<G extends Game = Game> {
 
     const actionSpace = this.game.getActionSpace(seat);
     const followUp = followUpForSeat(this.getFlowState(), seat);
+    const followUpAction = followUp && this.game.getAction(followUp.action);
+    const followUpArgs = followUpAction ? this.game.getActionExecutor().resolveArgs(followUpAction, followUp.args ?? {}, player) : {};
 
     return {
       actions: actionSpace.actions.map((actionSchema): ActionChoicesView => ({
@@ -490,7 +492,7 @@ export class TestGame<G extends Game = Game> {
         prompt: actionSchema.prompt,
         selections: actionSchema.selections.map((sel): SelectionChoicesView => ({
           name: sel.name,
-          choices: this.game.getSelectionChoices(actionSchema.name, sel.name, player, actionSchema.name === followUp?.action ? followUp.args : {}),
+          choices: this.game.getSelectionChoices(actionSchema.name, sel.name, player, actionSchema.name === followUp?.action ? followUpArgs : {}),
         })),
       })),
     };

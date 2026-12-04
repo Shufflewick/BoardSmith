@@ -2047,7 +2047,7 @@ export class Game<
       const answered = m === followUpMetadata ? followUp?.args ?? {} : {};
       const argTemplate: ArgTemplate = {};
       for (const sel of m.selections) {
-        if (Object.hasOwn(answered, sel.name)) continue;
+        if (ownValue(answered, sel.name) != null) continue;
         argTemplate[sel.name] = sel.optional ? null : { __required: true };
       }
       return {

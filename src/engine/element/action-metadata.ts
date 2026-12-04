@@ -65,7 +65,7 @@ export function buildActionMetadata(
   return metadata;
 }
 
-// No condition check: a held follow-up runs without its condition, with its published args as knownArgs.
+// No condition check: a held follow-up runs without its condition, with its published args, resolved, as knownArgs.
 export function buildSingleActionMetadata(
   game: Game,
   player: Player,
@@ -79,8 +79,9 @@ export function buildSingleActionMetadata(
     return undefined;
   }
 
-  const pickMetas = actionDef.selections.map((selection) => buildPickMetadata(game, player, actionName, selection, knownArgs));
-  return baseActionMetadata(actionName, actionDef, pickMetas, { game, player, args: knownArgs ?? {} });
+  const args = game.getActionExecutor().resolveArgs(actionDef, knownArgs ?? {}, player);
+  const pickMetas = actionDef.selections.map((selection) => buildPickMetadata(game, player, actionName, selection, args));
+  return baseActionMetadata(actionName, actionDef, pickMetas, { game, player, args });
 }
 
 function actionMetadataOf(
