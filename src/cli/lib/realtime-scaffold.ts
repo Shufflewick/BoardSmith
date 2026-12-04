@@ -169,10 +169,9 @@ watchEffect(() => {
 });
 const touch = ref<HTMLElement | null>(null);
 const leftHanded = ref(handedness.get() === 'left');
-const stopFollowingHand = handedness.onChange((hand) => (leftHanded.value = hand === 'left'));
+onUnmounted(handedness.onChange((hand) => (leftHanded.value = hand === 'left')));
 onMounted(() => touch.value?.append(dpad.element, paintButton.element));
 onUnmounted(() => {
-  stopFollowingHand();
   dpad.destroy();
   paintButton.destroy();
 });
@@ -260,34 +259,192 @@ const seed = 'test';
 // One step of an input log: each seat's input, and the relay's number for the step.
 const step = (inputs: StepRecord<PaintInput>['inputs']): StepRecord<PaintInput> => ({ inputs, reveal: 0 });
 
+// Seat 1 holding one input for a number of steps.
+const held = (input: PaintInput, steps: number) => Array.from({ length: steps }, () => step({ 1: input }));
+
 const play = (steps: StepRecord<PaintInput>[], seats = 2) => playRealtime(realtimeGame, { seed, seats, steps });
 
 describe('the real-time game', () => {
-  it('starts each seat in its own corner of an unpainted board', () => {
+  it('starts each seat in its own corner of an unpainted 8 by 8 board', () => {
     const state = play([]);
+    expect(state.cells).toHaveLength(64);
     expect(state.pawns).toEqual([{ x: 0, y: 0 }, { x: BOARD_SIZE - 1, y: BOARD_SIZE - 1 }]);
     expect(scores(state)).toEqual([0, 0]);
   });
 
-  it('moves a pawn one cell a step while its direction is held, stopping at the edge', () => {
-    const state = play(Array.from({ length: BOARD_SIZE + 2 }, () => step({ 1: { move: 'right' } })));
-    expect(state.pawns[0]).toEqual({ x: BOARD_SIZE - 1, y: 0 });
+  it('seats up to four, one in each corner, and no more', () => {
+    expect(play([], 4).pawns).toEqual([
+      { x: 0, y: 0 },
+      { x: BOARD_SIZE - 1, y: BOARD_SIZE - 1 },
+      { x: BOARD_SIZE - 1, y: 0 },
+      { x: 0, y: BOARD_SIZE - 1 },
+    ]);
+    expect(() => play([], 5)).toThrow(/2 to 4/);
   });
 
-  it('paints the cell under the pawn for its seat', () => {
-    const state = play([step({ 1: { paint: true } }), step({ 1: { move: 'down', paint: true } }), step({ 2: { paint: true } })]);
-    expect(scores(state)).toEqual([2, 1]);
+  it('moves a pawn one cell a step in the direction held', () => {
+    const state = play([...held({ move: 'down' }, 3), ...held({ move: 'right' }, 2), ...held({ move: 'up' }, 1), ...held({ move: 'left' }, 1)]);
+    expect(state.pawns[0]).toEqual({ x: 1, y: 2 });
+  });
+
+  it('stops a pawn at the edge of the board', () => {
+    expect(play(held({ move: 'right' }, BOARD_SIZE + 2)).pawns[0]).toEqual({ x: BOARD_SIZE - 1, y: 0 });
+    expect(play(held({ move: 'down' }, BOARD_SIZE + 2)).pawns[0]).toEqual({ x: 0, y: BOARD_SIZE - 1 });
+  });
+
+  it('paints the cell under the pawn for its seat, the cells counted row by row from the top left', () => {
+    const state = play([step({ 1: { paint: true } }), step({ 1: { move: 'down', paint: true } }), step({ 1: { move: 'right', paint: true }, 2: { paint: true } })]);
+    expect(scores(state)).toEqual([3, 1]);
+    expect(state.cells[BOARD_SIZE + 1]).toBe(1);
   });
 
   it('keeps a pawn out of a cell another pawn stands in', () => {
-    const toTheCorner = Array.from({ length: BOARD_SIZE }, () => step({ 1: { move: 'right' } }));
-    const state = play([...toTheCorner, ...toTheCorner.map(() => step({ 1: { move: 'down' } }))]);
+    const state = play([...held({ move: 'right' }, BOARD_SIZE), ...held({ move: 'down' }, BOARD_SIZE)]);
     expect(state.pawns[0]).toEqual({ x: BOARD_SIZE - 1, y: BOARD_SIZE - 2 });
   });
 
   it('ignores an input it does not know', () => {
     const state = play([step({ 1: { move: 'sideways' } as unknown as PaintInput, 2: 7 as unknown as PaintInput })]);
     expect(state).toEqual(play([]));
+  });
+});
+`;
+}
+
+function generateControlsTestTs(): string {
+  return `import { describe, expect, it } from 'vitest';
+import { paintInput } from '../src/ui/controls.js';
+
+// The held controls arrive the most recently pressed first.
+describe('the controls', () => {
+  it('send no input while nothing is held', () => {
+    expect(paintInput([])).toBeNull();
+  });
+
+  it('send the most recently pressed direction held', () => {
+    expect(paintInput(['left', 'up'])).toEqual({ move: 'left' });
+  });
+
+  it('send a paint, alone or with a direction', () => {
+    expect(paintInput(['paint'])).toEqual({ paint: true });
+    expect(paintInput(['paint', 'down'])).toEqual({ move: 'down', paint: true });
+  });
+});
+`;
+}
+
+function generateBoardTestTs(): string {
+  return `// @vitest-environment jsdom
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+import { mount } from '@vue/test-utils';
+import { handedness } from 'boardsmith/client';
+import type { RealtimeView } from 'boardsmith/realtime';
+import { BOARD_SIZE, type PaintState } from '../src/rules/index.js';
+import PaintBoard from '../src/ui/PaintBoard.vue';
+
+const cells = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => 0);
+cells[0] = 1; // seat 1 painted the top left cell, then moved right
+cells[1] = 2; // seat 2 painted the cell seat 1 now stands on
+const state: PaintState = { pawns: [{ x: 1, y: 0 }, { x: BOARD_SIZE - 1, y: BOARD_SIZE - 1 }], cells };
+const view: RealtimeView<PaintState> = { previous: state, current: state, alpha: 1, seat: 1, seats: 2, status: 'playing', stepsPerSecond: 10 };
+
+// Attached to the page, as a touch control lets go of a touch once it leaves the page.
+function board(held: readonly string[] = []) {
+  const hold = vi.fn();
+  const wrapper = mount(PaintBoard, { attachTo: document.body, props: { view, held, hold } });
+  return { wrapper, hold };
+}
+
+// jsdom has no pointer capture and no layout, so the D-pad is given a size and a touch is dispatched by hand.
+beforeAll(() => {
+  HTMLElement.prototype.setPointerCapture = () => {};
+});
+
+function touch(element: Element, pointerId: number, clientX = 0, clientY = 0): void {
+  element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId, button: 0, clientX, clientY }));
+}
+
+function touchUpOnDpad(wrapper: ReturnType<typeof board>['wrapper']): void {
+  const dpad = wrapper.get<HTMLElement>('.bs-touch-dpad').element;
+  dpad.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+  touch(dpad, 1, 50, 10);
+}
+
+describe('PaintBoard', () => {
+  it('says each seat\\'s score as text, seat 1 first', () => {
+    const { wrapper } = board();
+    try {
+      expect(wrapper.get('p').text()).toBe('Cells painted: seat 1: 1, seat 2: 1.');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('draws each pawn with its seat, and each painted cell in its painter\\'s colour, with the seat as text where no pawn stands', () => {
+    const { wrapper } = board();
+    try {
+      const drawn = wrapper.findAll<HTMLElement>('.cell').map((cell) => ({
+        pawn: cell.classes('pawn'),
+        seat: cell.attributes('data-seat'),
+        colour: cell.element.style.background,
+        text: cell.text(),
+      }));
+      expect(drawn[0]).toEqual({ pawn: false, seat: undefined, colour: 'var(--bsg-seat-1)', text: '1' });
+      expect(drawn[1]).toEqual({ pawn: true, seat: '1', colour: 'var(--bsg-seat-2)', text: '' });
+      expect(drawn[2]).toEqual({ pawn: false, seat: undefined, colour: '', text: '' });
+      expect(drawn[BOARD_SIZE * BOARD_SIZE - 1]).toEqual({ pawn: true, seat: '2', colour: '', text: '' });
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('holds each touch control through hold', () => {
+    const { wrapper, hold } = board();
+    try {
+      touchUpOnDpad(wrapper);
+      touch(wrapper.get('.bs-touch-action-button').element, 2);
+      expect(hold.mock.calls).toEqual([['touch-dpad', 'up'], ['touch-paint', 'paint']]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('draws the touch controls as held whatever holds them, the keys and the Action Panel included', async () => {
+    const { wrapper } = board(['left', 'paint']);
+    const litArms = () => wrapper.findAll<SVGPathElement>('.bs-touch-dpad path').filter((arm) => arm.element.style.fill.includes('--bs-dpad-held')).map((arm) => arm.attributes('data-direction'));
+    const paintLit = () => wrapper.get<HTMLElement>('.bs-touch-action-button').element.style.background.includes('--bs-action-held');
+    try {
+      expect(litArms()).toEqual(['left']);
+      expect(paintLit()).toBe(true);
+      await wrapper.setProps({ held: [] });
+      expect(litArms()).toEqual([]);
+      expect(paintLit()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('lets go of the touch controls when it leaves the page', () => {
+    const { wrapper, hold } = board();
+    touchUpOnDpad(wrapper);
+    touch(wrapper.get('.bs-touch-action-button').element, 2);
+    hold.mockClear();
+    wrapper.unmount();
+    expect(hold.mock.calls).toEqual([['touch-dpad', null], ['touch-paint', null]]);
+  });
+
+  it('puts the touch controls on the side the player steers with', async () => {
+    const { wrapper } = board();
+    try {
+      expect(wrapper.get('.touch').classes('left-handed')).toBe(false);
+      handedness.set('left');
+      await nextTick();
+      expect(wrapper.get('.touch').classes('left-handed')).toBe(true);
+    } finally {
+      handedness.set('right');
+      wrapper.unmount();
+    }
   });
 });
 `;
@@ -334,6 +491,8 @@ export function realtimeScaffoldFiles(displayName: string): GeneratedFile[] {
     { path: 'src/ui/controls.ts', content: generateControlsTs() },
     { path: 'src/ui/PaintBoard.vue', content: generatePaintBoardVue() },
     { path: 'tests/game.test.ts', content: generateTestTs() },
+    { path: 'tests/controls.test.ts', content: generateControlsTestTs() },
+    { path: 'tests/board.test.ts', content: generateBoardTestTs() },
     { path: SMOKE_SPEC_PATH, content: generateSmokeSpecTs() },
   ];
 }
