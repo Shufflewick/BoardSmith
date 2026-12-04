@@ -1,17 +1,25 @@
 <script setup lang="ts" generic="State, Input extends InputValue">
-import { computed, defineComponent, h, onMounted, onUnmounted, ref, shallowRef, watch, type Component } from 'vue';
+import { computed, defineComponent, h, onMounted, onUnmounted, provide, ref, shallowRef, watch, type Component } from 'vue';
 import { startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeView } from '../../realtime/index.js';
 import type { InputValue } from '../../realtime/protocol.js';
 import PlayShell, { type PlayConnection } from '../components/PlayShell.vue';
+import type { Player, PlayerColorMark } from '../components/PlayersPanel.vue';
+import ControlsMenu from '../components/ControlsMenu.vue';
 import Toast from '../components/Toast.vue';
 import RealtimeControlPanel from './RealtimeControlPanel.vue';
 import { createRealtimeControls, type RealtimeBoardProps, type RealtimeControl } from './controls.js';
 import { useToast } from '../composables/useToast.js';
 import { useLayoutSize } from '../composables/useLayoutSize.js';
+import { useActionBarStart } from '../composables/actionBarStart.js';
+import { HIDE_CHROME_KEY, createHideChrome } from '../composables/hideChrome.js';
+import { MENU_COMMANDS_KEY, createMenuCommands } from '../composables/menuCommands.js';
+import type { PlayerPreferences } from '../player-preferences.js';
+import { DEFAULT_COLOR_PALETTE } from '../../engine/element/seat-defaults.js';
+import { orderSeatsByTurn } from '../../engine/flow/seat-activity.js';
 import { applyTheme } from '../theme.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** The game's `realtimeGame`, from its rules entry. */
   game: RealtimeGame<State, Input>;
   /** What to call the game while the page waits for the relay. */
@@ -25,6 +33,46 @@ const props = defineProps<{
   input(active: readonly string[]): Input | null;
   /** The game's drawing surface, a component taking `RealtimeBoardProps<State>`. */
   board: Component;
+  /**
+   * Each seat's colour, seat 1 first, on its row and token. Pass the colours the board draws seats in, so the two
+   * agree. Default: BoardSmith's seat palette.
+   */
+  seatColors?: readonly string[];
+  /** Marks each seat card with its colour; see GameShell's prop of the same name. Default: none. */
+  playerColorMarks?: readonly PlayerColorMark[];
+  /**
+   * How the players panel orders seats: `'seat'`, or an explicit seat list, seats left out following in seat order.
+   * Default `'seat'`.
+   */
+  playerOrder?: 'seat' | number[];
+  /** Start with the player sidebar collapsed to its rail; the player can still open it. */
+  sidebarStartsCollapsed?: boolean;
+  /** Start with the action bar collapsed; see GameShell's prop of the same name for when a game may. */
+  actionBarStartsCollapsed?: boolean;
+  /** The game's own player preferences from `definePlayerPreferences`, listed in the controls menu. */
+  preferences?: PlayerPreferences;
+}>(), {
+  seatColors: () => DEFAULT_COLOR_PALETTE,
+  playerOrder: 'seat',
+});
+
+/** The seat-panel slots' payload: the seat, the viewer's seat (null for a watcher) and the state the last step left. */
+interface SeatSlotProps {
+  player: Player;
+  playerSeat: number | null;
+  current: State;
+}
+defineSlots<{
+  /** Per-seat content under each token in the rail and beside it in the phone strip. */
+  'player-strip-extra'?(props: SeatSlotProps): unknown;
+  /** Per-seat content on an open card's info column. */
+  'player-stats'?(props: SeatSlotProps): unknown;
+  /** Per-seat content under an open card's token. */
+  'player-token-extra'?(props: SeatSlotProps): unknown;
+  /** Content under the seat list. */
+  'sidebar-extra'?(props: { current: State; players: Player[] }): unknown;
+  /** Replaces the Action Panel's control buttons; hold through `hold`, so keys, panel and board share one input state. */
+  'action-panel'?(props: { controls: readonly RealtimeControl[]; held: readonly string[]; hold: (holder: string, control: string | null) => void }): unknown;
 }>();
 
 const state = shallowRef(createRealtimeControls(props.controls));
@@ -33,6 +81,7 @@ watch(() => props.controls, (controls) => {
 });
 const view = shallowRef<RealtimeView<State> | null>(null);
 // Kept apart from `view`, which changes every frame, so the chrome redraws only when one of these does.
+const current = shallowRef<State | null>(null);
 const seat = ref<number | null>(null);
 const seats = ref(0);
 const status = ref<RealtimeView<State>['status']>('reconnecting');
@@ -56,8 +105,12 @@ const Surface = defineComponent({
   },
 });
 
-const players = computed(() => Array.from({ length: seats.value }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}` })));
-const panelToken = computed(() => (seat.value === null ? null : { seat: seat.value, name: `Seat ${seat.value}` }));
+const players = computed<Player[]>(() => {
+  const all = Array.from({ length: seats.value }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}`, color: props.seatColors[index] }));
+  if (props.playerOrder === 'seat') return all;
+  return orderSeatsByTurn(all.map((player) => player.seat), props.playerOrder).map((seatNumber) => all[seatNumber - 1]!);
+});
+const panelToken = computed(() => players.value.find((player) => player.seat === seat.value) ?? null);
 
 const notice = computed(() => {
   if (stopped.value !== null) return '';
@@ -73,8 +126,12 @@ const connection = computed<PlayConnection>(() => {
 });
 
 const layout = useLayoutSize();
-const sidebarRail = ref(false);
-const actionBarMinimized = ref(false);
+const sidebarRail = ref(props.sidebarStartsCollapsed);
+const { actionBarMinimized, panelPreference } = useActionBarStart(props.actionBarStartsCollapsed, props.preferences);
+const menuCommands = createMenuCommands();
+provide(MENU_COMMANDS_KEY, menuCommands);
+const hideChrome = createHideChrome();
+provide(HIDE_CHROME_KEY, hideChrome);
 const mobileExpanded = ref(false);
 const toast = useToast();
 
@@ -120,11 +177,18 @@ onMounted(() => {
   window.addEventListener('blur', blurred);
   window.addEventListener('pointerdown', pointerDown, true);
   window.addEventListener('focusout', focusOut, true);
+  const colors = props.seatColors.length;
+  if (colors < props.game.seats.max) {
+    stopped.value = `seatColors has ${colors} colour${colors === 1 ? '' : 's'}, but this game seats up to ${props.game.seats.max} players. `
+      + 'Give RealtimeShell one colour for every seat.';
+    return;
+  }
   client = startRealtime({
     game: props.game,
     readInput: () => props.input(state.value.read()),
     draw: (drawn) => {
       view.value = drawn;
+      current.value = drawn.current;
       seat.value = drawn.seat;
       seats.value = drawn.seats;
       status.value = drawn.status;
@@ -147,7 +211,7 @@ onUnmounted(() => {
 
 <template>
   <div class="realtime-shell">
-    <div v-if="seats === 0" class="realtime-shell__connecting">
+    <div v-if="current === null" class="realtime-shell__connecting">
       <h1>{{ displayName }}</h1>
       <p v-if="stopped !== null" role="alert">The game stopped: {{ stopped }}</p>
       <p v-else role="status">Connecting...</p>
@@ -158,14 +222,15 @@ onUnmounted(() => {
       :players="players"
       :player-seat="seat ?? -1"
       :show-turn-status="false"
-      :messages="[]"
-      log-empty-text="A real-time game keeps no log"
+      :player-color-marks="playerColorMarks"
+      :messages="null"
       :may-act="mayAct"
       :board-failed="false"
       :panel-token="panelToken"
       :connection="connection"
       v-model:sidebar-rail="sidebarRail"
       v-model:action-bar-minimized="actionBarMinimized"
+      :chrome-hidden="hideChrome.hidden.value"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="layout.isCompact.value"
     >
@@ -174,8 +239,25 @@ onUnmounted(() => {
         <p class="realtime-shell__notice" role="status" data-testid="bs-realtime-status">{{ notice }}</p>
       </template>
       <template #board><Surface /></template>
+      <template #controls>
+        <ControlsMenu class="actionbar-controls" :has-action-help="false" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
+      </template>
       <template #action-panel>
-        <RealtimeControlPanel :controls="controls" :held="state.held.value" :hold="hold" />
+        <slot name="action-panel" :controls="controls" :held="state.held.value" :hold="hold">
+          <RealtimeControlPanel :controls="controls" :held="state.held.value" :hold="hold" />
+        </slot>
+      </template>
+      <template #sidebar-extra>
+        <slot name="sidebar-extra" :current="current" :players="players"></slot>
+      </template>
+      <template #player-stats="{ player }">
+        <slot name="player-stats" :player="player" :player-seat="seat" :current="current"></slot>
+      </template>
+      <template #player-token-extra="{ player }">
+        <slot name="player-token-extra" :player="player" :player-seat="seat" :current="current"></slot>
+      </template>
+      <template v-if="$slots['player-strip-extra']" #player-strip-extra="{ player }">
+        <slot name="player-strip-extra" :player="player" :player-seat="seat" :current="current"></slot>
       </template>
     </PlayShell>
 

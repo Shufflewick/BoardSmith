@@ -26,7 +26,7 @@ import {
 ### Core Components
 
 - `GameShell` - Main game container with panels and layout; runs inside a host's iframe
-- `RealtimeShell` - A real-time game's page: joins the match with `startRealtime`, draws the game's `board` component every frame, and puts every one of its `controls` in the Action Panel as a press-and-hold button and on its keys (see realtime-games.md)
+- `RealtimeShell` - A real-time game's page: joins the match with `startRealtime`, draws the game's `board` component every frame, and puts every one of its `controls` in the Action Panel as a press-and-hold button and on its keys; takes GameShell's seat-panel slots, seat colours and panel options (see realtime-games.md)
 - `GameHistory` - Action history display
 - `PlayersPanel` - Player list and scores
 - `PlayerToken` - A seat's identity token (seat shape, colour, letter or `glyph`), for drawing seat owners on a game's own board

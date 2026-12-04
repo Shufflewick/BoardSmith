@@ -21,13 +21,14 @@ describe('game log cannot be suppressed by a game', () => {
     expect(shellSource).not.toMatch(/showHistory/);
   });
 
-  it('gates GameHistory only on the player\'s own rail collapse', () => {
-    const match = shellSource.match(/<GameHistory\s+v-if="([^"]+)"/);
-    expect(match, 'GameHistory must still render conditionally on layout only').not.toBeNull();
+  it('gates GameHistory only on a backend with no log and the player\'s own rail collapse', () => {
+    expect(shellSource).toMatch(/<GameHistory\s+v-if="logShown"/);
+    const gate = shellSource.match(/const logShown = computed\(\(\) => (.+)\);/);
+    expect(gate, 'GameHistory must still render conditionally on layout only').not.toBeNull();
     expect(
-      match![1],
-      'the only gate on the log is the viewport / the player\'s own sidebar collapse',
-    ).toBe('isCompact || !railed');
+      gate![1],
+      'the only gates on the log are a backend that keeps none (messages: null) and the viewport / the player\'s own sidebar collapse',
+    ).toBe('props.messages !== null && (props.isCompact || !railed.value)');
   });
 
   it('still mounts the history ref the copy/clear controls depend on', () => {

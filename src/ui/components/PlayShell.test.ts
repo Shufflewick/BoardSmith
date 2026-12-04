@@ -350,3 +350,19 @@ describe('what the board draws (#1589)', () => {
     wrapper.unmount();
   });
 });
+
+describe('the log, which only a backend without one leaves out (#1933)', () => {
+  it('shows a table\'s empty log, and names the log in the drawer and the phone toggle', () => {
+    const wrapper = mountShell({ messages: [] });
+    expect(wrapper.find('.sidebar-history').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="bs-seats"]').attributes('aria-label')).toBe('Players and log');
+    expect(wrapper.get('.mobile-strip__toggle').attributes('aria-label')).toBe('Show players and log');
+  });
+
+  it('draws no log for a backend that has none, and names only the players', () => {
+    const wrapper = mountShell({ messages: null });
+    expect(wrapper.find('.sidebar-history').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="bs-seats"]').attributes('aria-label')).toBe('Players');
+    expect(wrapper.get('.mobile-strip__toggle').attributes('aria-label')).toBe('Show players');
+  });
+});

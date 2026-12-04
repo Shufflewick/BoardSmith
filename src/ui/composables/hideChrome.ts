@@ -29,7 +29,7 @@ export function useHideChrome(hidden: () => boolean): void {
   if (!chrome) {
     throw new Error(
       'useHideChrome() was called outside a board. Call it in the setup of the board ' +
-        'GameShell or WorldShell renders (or one renderAsSeat mounts): the chrome it hides is theirs.',
+        'GameShell, WorldShell or RealtimeShell renders (or one renderAsSeat mounts): the chrome it hides is theirs.',
     );
   }
   onScopeDispose(chrome.register(hidden));
