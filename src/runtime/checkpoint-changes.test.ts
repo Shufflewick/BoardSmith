@@ -43,10 +43,15 @@ class TableGame extends Game<TableGame, Player> {
         row[2] = game.grid.length;
         game.grid = [...game.grid, row];
       }),
+      step('flash', (game) => game.animate('flash', { at: game.hand.all(Card).length })),
       step('pass', () => {}),
+      step('boom', (game) => {
+        game.tally = { boom: 1 };
+        throw new Error('boom');
+      }),
     );
     this.setFlow({
-      root: loop({ while: () => true, maxIterations: 1000, do: eachPlayer({ do: actionStep({ actions: [...MOVES] }) }) }),
+      root: loop({ while: () => true, maxIterations: 1000, do: eachPlayer({ do: actionStep({ actions: [...MOVES, 'flash', 'boom'] }) }) }),
     });
   }
 }
@@ -73,8 +78,8 @@ function play(runner: GameRunner<TableGame>, count: number, offset = 0, moves: r
 
 const reloaded = (snapshot: GameStateSnapshot): GameStateSnapshot => JSON.parse(JSON.stringify(snapshot)) as GameStateSnapshot;
 
-function restoredAt(snapshot: GameStateSnapshot, actionIndex: number): GameRunner<TableGame> {
-  const runner = GameRunner.fromCheckpoint(snapshot, actionIndex, TableGame, { checkpoints: { history: 'full' } });
+function restoredAt(snapshot: GameStateSnapshot, actionIndex: number, discardBufferedAnimations = false): GameRunner<TableGame> {
+  const runner = GameRunner.fromCheckpoint(snapshot, actionIndex, TableGame, { checkpoints: { history: 'full' }, discardBufferedAnimations });
   if (!runner) throw new Error(`no checkpoint at ${actionIndex}`);
   return runner;
 }
@@ -128,6 +133,19 @@ describe('undo checkpoints are stored as changes from one whole tree (#1939)', (
     const snapshot = reloaded(runner.getSnapshot());
     expect(JSON.stringify(restoredAt(snapshot, 6).game.toJSON())).toBe(changed);
     expect(JSON.stringify(restoredAt(snapshot, 5).game.toJSON())).toBe(trees.get(5));
+  });
+
+  it('rolls a failed action after an undo back to the board the undo restored', () => {
+    const runner = newRunner();
+    play(runner, 14, 0, ['flash', 'draw']);
+    const restored = restoredAt(reloaded(runner.getSnapshot()), 7, true);
+    const undone = JSON.stringify(restored.game.toJSON());
+    expect(undone).not.toContain('animationEvents');
+
+    const seat = restored.game.getFlowState()!.currentPlayer!;
+    expect(restored.performAction('boom', seat, {}).success).toBe(false);
+
+    expect(JSON.stringify(restored.game.toJSON())).toBe(undone);
   });
 
   it('refuses to restore a checkpoint whose stored changes no longer rebuild its board', () => {

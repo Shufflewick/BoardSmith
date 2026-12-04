@@ -1342,9 +1342,10 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       GameClass,
       { ...policies, animationFloor },
     );
-    // The kept tree is the one recorded, not the one loaded: the older checkpoints' changes lead back from it.
+    // Kept as recorded, since the older checkpoints' changes lead back from that tree, then refreshed to the board loaded.
     if (runner.checkpointPolicy_.enabled) {
       runner.checkpoints = { baseIndex: window!.baseIndex, older: window!.older.slice(0, actionIndex - window!.baseIndex), head: checkpoint };
+      runner.captureCheckpoint();
     }
     return runner;
   }
