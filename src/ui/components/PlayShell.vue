@@ -879,8 +879,7 @@ const mobileToggleLabel = computed(() => {
   .stage {
     flex-direction: column;
   }
-  .sidebar,
-  .sidebar.rail {
+  .sidebar {
     position: relative;
     width: 100%;
     flex: none;

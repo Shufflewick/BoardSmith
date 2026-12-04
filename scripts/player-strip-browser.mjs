@@ -143,6 +143,7 @@ await runBrowserRegression({ script: 'player-strip-browser.mjs', engines: ['chro
       assert(drawer.cards > 1 && drawer.hiddenNames === 0 && drawer.you && drawer.log, JSON.stringify(drawer));
     });
     await frame.locator('.mobile-strip__toggle').click();
+    await frame.locator('.sidebar:not(.mobile-expanded)').evaluate((sidebar) => Promise.all(sidebar.getAnimations().map((a) => a.finished)));
 
     await page.setViewportSize({ width: 375, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
