@@ -308,24 +308,31 @@ async function loadFixtures(script) {
   }
 }
 
-export async function runBrowserRegression(run, body) {
+// How a run's fixture is served, given the fixture helpers once they load: a real-time scaffold, a table or a world.
+function fixtureServer(run) {
+  if (run.realtime !== undefined) {
+    if (run.realtime !== true || run.table !== undefined || run.fixture !== undefined) {
+      throw new Error(`${run.script}: \`realtime\` is \`true\`, and serves the real-time scaffold alone, with no \`table\` or \`fixture\`.`);
+    }
+    return (fixtures, drive) => fixtures.withFixtureRealtime(drive);
+  }
   const table = run.table === true ? {} : run.table?.files;
   if (run.table !== undefined && (table === null || typeof table !== 'object')) {
     throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> } }\`, not ${JSON.stringify(run.table)}.`);
   }
-  if (run.realtime !== undefined && (run.realtime !== true || run.table !== undefined)) {
-    throw new Error(`${run.script}: \`realtime\` is \`true\`, and a script serves a real-time game or a table, not both.`);
-  }
+  return table ? (fixtures, drive) => fixtures.withFixtureTable(drive, table) : (fixtures, drive) => fixtures.withFixtureWorld(run.fixture, drive);
+}
+
+export async function runBrowserRegression(run, body) {
+  const serve = fixtureServer(run);
   sayWhereOnStop();
-  const { withFixtureWorld, withFixtureTable, withFixtureRealtime } = await loadFixtures(run.script);
+  const fixtures = await loadFixtures(run.script);
   let code = 0;
   for (const [engine, launch] of Object.entries(await launchersFor(run))) {
     results.length = 0;
     engineName = engine;
     console.log(`\n${engine}:`);
-    const drive = ({ hostUrl, fixture }) => body({ launch, engine, hostUrl, fixture });
-    const served = run.realtime ? withFixtureRealtime(drive) : table ? withFixtureTable(drive, table) : withFixtureWorld(run.fixture, drive);
-    code = Math.max(code, await served);
+    code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch, engine, hostUrl, fixture })));
   }
   process.exit(code);
 }
