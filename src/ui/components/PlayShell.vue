@@ -149,8 +149,8 @@ defineSlots<{
   'board-overlays'(): unknown;
   /**
    * The game's own touch controls, such as a D-pad, along the bottom of the board area above the action bar, outside
-   * the zoomed board. Taps pass through the row except on an element that sets `pointer-events: auto`, as
-   * BoardSmith's touch controls do. The board gets room to scroll clear of them.
+   * the zoomed board. Taps pass through the row except on BoardSmith's touch controls and any element that sets
+   * `pointer-events: auto`. The board gets room to scroll clear of them.
    */
   'touch-controls'(): unknown;
   /** Whatever the adapter puts under the seat list. */
@@ -321,9 +321,10 @@ function measureControls(): void {
   const viewport = boardViewportEl.value?.getBoundingClientRect();
   if (!viewport) return;
   const barTop = viewport.bottom - barClearance.value;
-  const controlsTop = touchControlsEl.value?.getBoundingClientRect().top ?? barTop;
+  const controls = touchControlsEl.value?.getBoundingClientRect();
+  const controlsTop = controls?.top ?? barTop;
   drawerRoom.value = controlsTop - viewport.top;
-  touchClearance.value = barTop - controlsTop;
+  touchClearance.value = controls && controls.height > 0 ? barTop - controlsTop : 0;
 }
 watch([boardViewportEl, touchControlsEl], (elements, _previous, onCleanup) => {
   const observer = new ResizeObserver(measureControls);
@@ -713,7 +714,7 @@ const mobileToggleLabel = computed(() => {
   touch-action: none;
   padding: var(--bsg-s1);
   padding-bottom: calc(var(--bsg-panel-reserved) + var(--bsg-touch-clearance));
-  scroll-padding-bottom: max(var(--bsg-panel-max), var(--bsg-bar-clearance));
+  scroll-padding-bottom: calc(max(var(--bsg-panel-max), var(--bsg-bar-clearance)) + var(--bsg-touch-clearance));
 }
 
 .boardregion::after {
@@ -1028,7 +1029,8 @@ const mobileToggleLabel = computed(() => {
     box-shadow: var(--bsg-shadow);
   }
   .drawer-leaves-controls .sidebar.mobile-expanded .side-scroll {
-    max-height: min(60dvh, var(--bsg-drawer-room));
+    /* Never less than a seat card: on a very short screen a usable list beats a clear D-pad. */
+    max-height: min(60dvh, max(var(--bsg-drawer-room), 6rem));
   }
   .game-shell__game {
     --bsg-panel-menu-max: max(var(--bsg-panel-max), 50dvh);
@@ -1099,6 +1101,9 @@ const mobileToggleLabel = computed(() => {
   bottom: calc(var(--bsg-bar-clearance) + var(--bsg-bar-edge) - var(--bsg-bar-edge-drop));
   z-index: 29;
   pointer-events: none;
+}
+.touch-controls :deep(:is(.bs-touch-dpad, .bs-touch-action-button)) {
+  pointer-events: auto;
 }
 
 /* contain: layout confines even a teleported position:fixed modal to this box, so a game cannot escape the board area. */

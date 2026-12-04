@@ -107,12 +107,13 @@ the panel redraws only when a step changes it.
   button from `boardsmith/client` reports through `hold` from its `onChange`
   and draws `held` with its `show()` (see
   [boardsmith/client](./api/client.md#touch-d-pad)). Taps pass through the row
-  except on the controls, which BoardSmith's take for themselves; a control of
-  the game's own sets `pointer-events: auto`. The board gets room to scroll
+  except on BoardSmith's touch controls; a control of the game's own sets
+  `pointer-events: auto`. The board gets room to scroll
   clear of the row. Put touch controls here, not in the board: the match keeps
   running while a phone's player list is open, so the list ends above the
   controls and the action bar, its backdrop leaves them usable, and a tap on
-  the backdrop closes it.
+  the backdrop closes it. On a screen too short for a seat card above the
+  controls, the list covers their top.
 
 ```vue
 <RealtimeShell

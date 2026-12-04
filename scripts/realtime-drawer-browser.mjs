@@ -2,8 +2,11 @@
 // The match keeps running while a phone's player list is open, so its controls must stay usable (#1936).
 import { assert, check, runBrowserRegression, settle, summarise, waitUntil } from './browser-harness.mjs';
 
-// On the short phone the list is taller than the room above the controls.
+// A seat card's height, the least the open list shows however short the screen.
+const LIST_FLOOR = 96;
+// On the short phone the list is taller than the room above the controls; on the tiny one that room is under a card.
 const SHORT = { width: 390, height: 480 };
+const TINY = { width: 390, height: 400 };
 const PHONES = [{ width: 390, height: 844 }, SHORT];
 
 // Each control, where a press lands on it, and whether the page shows it held.
@@ -20,6 +23,24 @@ const shownHeld = (page, selector) => page.locator(selector).evaluate((el) => {
 });
 
 const drawerOpen = (page) => page.locator('.mobile-strip__toggle').evaluate((el) => el.getAttribute('aria-expanded') === 'true');
+
+// Where the open list sits against the touch controls, and how much of it would show without its height cap.
+const listLayout = (page) => page.locator('.side-scroll').evaluate((list) => {
+  const box = list.getBoundingClientRect();
+  const controlsTop = Math.min(...['.bs-touch-dpad', '.bs-touch-action-button'].map((s) => document.querySelector(s).getBoundingClientRect().top));
+  return { top: box.top, bottom: box.bottom, height: box.height, controlsTop, clipped: list.scrollHeight > list.clientHeight };
+});
+
+// The list re-measures a frame after the screen changes size, so wait for it to fit rather than reading once.
+const listFits = ({ top, bottom, height, controlsTop }) =>
+  controlsTop - top >= LIST_FLOOR ? bottom <= controlsTop + 0.5 : height >= LIST_FLOOR - 0.5;
+
+async function openOn(page, viewport) {
+  await page.setViewportSize(viewport);
+  if (!(await drawerOpen(page))) await page.locator('.mobile-strip__toggle').click();
+  await settle(page);
+  return waitUntil(() => listLayout(page), listFits, 5_000);
+}
 
 async function pointOn(page, { selector, at }) {
   const box = await page.locator(selector).boundingBox();
@@ -60,9 +81,7 @@ await runBrowserRegression({ script: 'realtime-drawer-browser.mjs', engines: ['c
 
     for (const viewport of PHONES) {
       const size = `${viewport.width}x${viewport.height}`;
-      await page.setViewportSize(viewport);
-      if (!(await drawerOpen(page))) await page.locator('.mobile-strip__toggle').click();
-      await settle(page);
+      const list = await openOn(page, viewport);
 
       for (const control of CONTROLS) {
         await check(`${size}: with the player list open, ${control.name} takes a press and lets go of it`, async () => {
@@ -78,15 +97,33 @@ await runBrowserRegression({ script: 'realtime-drawer-browser.mjs', engines: ['c
       }
 
       await check(`${size}: the player list never reaches down over the touch controls`, async () => {
-        const { reach, clipped } = await page.locator('.side-scroll').evaluate((el) => ({ reach: el.getBoundingClientRect().bottom, clipped: el.scrollHeight > el.clientHeight }));
-        if (viewport === SHORT) assert(clipped, `at ${size} the whole list fits above the controls, so this check cannot tell whether it would cover them`);
-        const controlsTop = Math.min(...await Promise.all(['.bs-touch-dpad', '.bs-touch-action-button'].map((s) => page.locator(s).evaluate((el) => el.getBoundingClientRect().top))));
-        assert(reach <= controlsTop + 0.5, `the list ends at ${reach}px, below the controls' top at ${controlsTop}px`);
+        if (viewport === SHORT) assert(list.clipped, `at ${size} the whole list fits above the controls, so this check cannot tell whether it would cover them`);
+        assert(list.bottom <= list.controlsTop + 0.5, `the list ends at ${list.bottom}px, below the controls' top at ${list.controlsTop}px`);
       });
     }
 
-    await page.setViewportSize(PHONES[0]);
-    await settle(page);
+    const tiny = await openOn(page, TINY);
+    await check(`${TINY.width}x${TINY.height}: on a phone too short for a seat card above the controls, the list still shows one`, async () => {
+      assert(tiny.controlsTop - tiny.top < LIST_FLOOR, `there is ${tiny.controlsTop - tiny.top}px above the controls, room for a seat card, so this check cannot tell`);
+      assert(tiny.height >= LIST_FLOOR - 0.5, `the list is ${tiny.height}px tall`);
+    });
+
+    await openOn(page, PHONES[0]);
+    await check('390x844: scrolling the board into view keeps it clear of the touch controls as well as the bar', async () => {
+      const room = await page.locator('.boardregion').evaluate((region) => ({
+        scroll: parseFloat(getComputedStyle(region).scrollPaddingBottom),
+        controlsTop: document.querySelector('.bs-touch-dpad').getBoundingClientRect().top,
+        bottom: region.getBoundingClientRect().bottom,
+      }));
+      assert(room.scroll >= room.bottom - room.controlsTop, `the board scrolls into view ${room.scroll}px above its bottom, under the controls, which start ${room.bottom - room.controlsTop}px above it`);
+    });
+    await check('1280x800: a mouse page, which shows no touch controls, gives the board no room for them', async () => {
+      const room = await other.locator('.boardregion').evaluate((region) => ({
+        hidden: getComputedStyle(document.querySelector('.bs-touch-dpad').parentElement).display === 'none',
+        kept: getComputedStyle(region).getPropertyValue('--bsg-touch-clearance').trim(),
+      }));
+      assert(room.hidden && room.kept === '0px', `the board keeps ${room.kept} for controls that are ${room.hidden ? 'hidden' : 'shown'}`);
+    });
     await check('a tap on the backdrop beside the open player list closes it', async () => {
       const below = await page.locator('.side-scroll').evaluate((el) => el.getBoundingClientRect().bottom + 20);
       const point = { x: PHONES[0].width / 2, y: below };

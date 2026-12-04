@@ -254,6 +254,9 @@ onUnmounted(() => {
 <style scoped>
 .touch {
   display: none;
+  box-sizing: border-box;
+  max-width: 512px;
+  margin: 0 auto;
   padding: 0 16px;
   justify-content: space-between;
   align-items: center;
