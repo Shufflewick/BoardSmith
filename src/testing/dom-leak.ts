@@ -6,7 +6,7 @@ import { isEngineRootField, type AnimationEvent, type ElementJSON, type SeatView
 import { PERSIST_KEY } from '../persistence/persistence.js';
 import { isSerializedReference } from '../engine/utils/serializer.js';
 import { HIDDEN_PLACEHOLDER_ATTRIBUTE, isHiddenPlaceholder } from '../engine/element/hidden-placeholder.js';
-import type { BoardInteraction } from '../ui/composables/useBoardInteraction.js';
+import { anchorAttrs, type BoardInteraction } from '../ui/composables/useBoardInteraction.js';
 import type { LiveRegion } from '../ui/composables/useAnnouncer.js';
 import type { TableSeat } from '../ui/composables/useTableSeat.js';
 import type { WorldSeatHost } from '../ui/world/useWorldHost.js';
@@ -1103,6 +1103,7 @@ function rootFieldCandidates(root: SeatViewJSON, seatView: SeatViewJSON): Array<
 interface LeakDetectionData {
   markers: ForbiddenMarker[];
   ownValuesById: Map<number, Set<string>>;
+  visibleIds: Set<string>;
 }
 
 // Exempts only an owner's own values containing the marker, never a whole surface just because ids differ (#1720).
@@ -1115,6 +1116,9 @@ function deriveLeakDetectionData(
 
   const markers: ForbiddenMarker[] = [];
   const ownValuesById = new Map<number, Set<string>>();
+  const visibleIds = new Set(
+    [...nodesById.values()].filter((node) => !isHiddenPlaceholder(node)).map((node) => String(node.id)),
+  );
 
   for (const unfiltered of unredacted) {
     const isRoot = unfiltered.id === finalTree.id;
@@ -1157,7 +1161,7 @@ function deriveLeakDetectionData(
     }
   }
 
-  return { markers: markers.filter((m) => m.value.length > 0), ownValuesById };
+  return { markers: markers.filter((m) => m.value.length > 0), ownValuesById, visibleIds };
 }
 
 // AutoUI renderers write element identity into these attributes, so a leak here would otherwise go unseen.
@@ -1186,14 +1190,17 @@ function findOwningElementId(el: Element): number | undefined {
   return undefined;
 }
 
+const ID_ANCHOR_ATTRIBUTES = new Set(Object.keys(anchorAttrs({ id: 0 })));
+
 // Not a blind text search: short numeric ranks collide with turn counters and scores on any page.
-function collectScopedSurfaceStrings(root: Element): SurfaceString[] {
+// A visible element's id is a cipher of a counter, so its digits say nothing about a hidden value (#1925).
+function collectScopedSurfaceStrings(root: Element, visibleIds: ReadonlySet<string>): SurfaceString[] {
   const surfaces: SurfaceString[] = [];
 
   const visit = (el: Element) => {
     const ownerId = findOwningElementId(el);
     for (const attr of Array.from(el.attributes)) {
-      if (attr.name.startsWith('data-')) {
+      if (attr.name.startsWith('data-') && !(ID_ANCHOR_ATTRIBUTES.has(attr.name) && visibleIds.has(attr.value))) {
         surfaces.push({ value: attr.value, ownerId });
       }
     }
@@ -1337,7 +1344,7 @@ export async function assertNoHiddenInfoLeak(
         'have run), and check that the one handed here is the one the test drove.',
     );
   }
-  const { markers, ownValuesById } = deriveLeakDetectionData(
+  const { markers, ownValuesById, visibleIds } = deriveLeakDetectionData(
     unredacted,
     (await subject.getPlayerView(seat)).state,
   );
@@ -1370,8 +1377,8 @@ export async function assertNoHiddenInfoLeak(
   try {
     // Teleported modal content has none of the board's element ids as ancestors (#1717).
     const surfaces = [
-      ...collectScopedSurfaceStrings(wrapper.element),
-      ...collectScopedSurfaceStrings(modalHost).map((surface) =>
+      ...collectScopedSurfaceStrings(wrapper.element, visibleIds),
+      ...collectScopedSurfaceStrings(modalHost, visibleIds).map((surface) =>
         surface.ownerId === undefined ? { ...surface, source: MODAL_WITHOUT_OWNER } : surface,
       ),
     ];
