@@ -294,8 +294,8 @@ async function loadFixtures(script) {
   try {
     await import('tsx');
     const { withFixtureWorld } = await import('../src/cli/commands/fixture-world.test-helper.ts');
-    const { withFixtureTable } = await import('../src/cli/commands/fixture-table.test-helper.ts');
-    return { withFixtureWorld, withFixtureTable };
+    const { withFixtureRealtime, withFixtureTable } = await import('../src/cli/commands/fixture-table.test-helper.ts');
+    return { withFixtureWorld, withFixtureTable, withFixtureRealtime };
   } catch (thrown) {
     console.error(
       'BoardSmith\'s packages cannot be found from this checkout, so the fixture world cannot be served.\n' +
@@ -313,15 +313,19 @@ export async function runBrowserRegression(run, body) {
   if (run.table !== undefined && (table === null || typeof table !== 'object')) {
     throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> } }\`, not ${JSON.stringify(run.table)}.`);
   }
+  if (run.realtime !== undefined && (run.realtime !== true || run.table !== undefined)) {
+    throw new Error(`${run.script}: \`realtime\` is \`true\`, and a script serves a real-time game or a table, not both.`);
+  }
   sayWhereOnStop();
-  const { withFixtureWorld, withFixtureTable } = await loadFixtures(run.script);
+  const { withFixtureWorld, withFixtureTable, withFixtureRealtime } = await loadFixtures(run.script);
   let code = 0;
   for (const [engine, launch] of Object.entries(await launchersFor(run))) {
     results.length = 0;
     engineName = engine;
     console.log(`\n${engine}:`);
     const drive = ({ hostUrl, fixture }) => body({ launch, engine, hostUrl, fixture });
-    code = Math.max(code, await (table ? withFixtureTable(drive, table) : withFixtureWorld(run.fixture, drive)));
+    const served = run.realtime ? withFixtureRealtime(drive) : table ? withFixtureTable(drive, table) : withFixtureWorld(run.fixture, drive);
+    code = Math.max(code, await served);
   }
   process.exit(code);
 }

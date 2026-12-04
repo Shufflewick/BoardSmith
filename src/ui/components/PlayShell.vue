@@ -115,6 +115,11 @@ const props = withDefaults(defineProps<{
   isCompact?: boolean;
   /** Hide the players panel and the action bar while a board asks (`useHideChrome`). */
   chromeHidden?: boolean;
+  /**
+   * Keep the action bar and `#touch-controls` at full strength and usable while the phone drawer is open, and end
+   * the drawer above them, for a game that keeps running then. A tap on the backdrop still closes the drawer.
+   */
+  drawerLeavesControls?: boolean;
 }>(), {
   showTurnStatus: true,
   unreadLogCount: 0,
@@ -142,6 +147,12 @@ defineSlots<{
    *  tutorial, hint and heatmap. Confined to the board region by construction,
    *  so none of them can cover the action bar. */
   'board-overlays'(): unknown;
+  /**
+   * The game's own touch controls, such as a D-pad, along the bottom of the board area above the action bar, outside
+   * the zoomed board. Taps pass through the row except on an element that sets `pointer-events: auto`, as
+   * BoardSmith's touch controls do. The board gets room to scroll clear of them.
+   */
+  'touch-controls'(): unknown;
   /** Whatever the adapter puts under the seat list. */
   'sidebar-extra'(): unknown;
   /** The game's per-seat content, on the card's info column. */
@@ -301,6 +312,25 @@ const zoomFrameStyle = computed(() => containerZoom.value === 1 ? {} : {
 });
 const boardViewportEl = ref<HTMLElement | null>(null);
 useDrawnBoardElements(tryUseBoardInteraction(), boardViewportEl);
+
+// The space between the drawer's top and the controls, and the controls' height above the bar.
+const touchControlsEl = ref<HTMLElement | null>(null);
+const drawerRoom = ref(0);
+const touchClearance = ref(0);
+function measureControls(): void {
+  const viewport = boardViewportEl.value?.getBoundingClientRect();
+  if (!viewport) return;
+  const barTop = viewport.bottom - barClearance.value;
+  const controlsTop = touchControlsEl.value?.getBoundingClientRect().top ?? barTop;
+  drawerRoom.value = controlsTop - viewport.top;
+  touchClearance.value = barTop - controlsTop;
+}
+watch([boardViewportEl, touchControlsEl], (elements, _previous, onCleanup) => {
+  const observer = new ResizeObserver(measureControls);
+  for (const el of elements) if (el) observer.observe(el);
+  onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
+watch(barClearance, measureControls, { flush: 'post' });
 const historyPanel = ref<InstanceType<typeof GameHistory> | null>(null);
 
 defineExpose({ boardRegionEl, zoomContainerEl, historyPanel });
@@ -325,7 +355,11 @@ const mobileToggleLabel = computed(() => {
 </script>
 
 <template>
-  <div class="game-shell__game" :class="{ 'chrome-hidden': chromeHidden, 'action-bar-collapsed': actionBarCollapsed, 'action-bar-minimized': actionBarMinimized }">
+  <div
+    class="game-shell__game"
+    :class="{ 'chrome-hidden': chromeHidden, 'action-bar-collapsed': actionBarCollapsed, 'action-bar-minimized': actionBarMinimized, 'drawer-leaves-controls': drawerLeavesControls }"
+    :style="{ '--bsg-drawer-room': `${drawerRoom}px`, '--bsg-touch-clearance': `${touchClearance}px` }"
+  >
     <div class="stage">
       <aside
         ref="sidebarEl"
@@ -440,6 +474,7 @@ const mobileToggleLabel = computed(() => {
           </div>
         </main>
         <div class="board-overlays"><slot name="board-overlays"></slot></div>
+        <div v-if="$slots['touch-controls']" ref="touchControlsEl" class="touch-controls"><slot name="touch-controls"></slot></div>
         <div class="game-shell__game-modal-host" id="bs-game-modal"></div>
 
       </div>
@@ -620,6 +655,10 @@ const mobileToggleLabel = computed(() => {
   opacity: 1;
   pointer-events: auto;
 }
+/* Under the touch controls and the action bar, which itself stays under game modals (#1346). */
+.drawer-leaves-controls .scrim {
+  z-index: 28;
+}
 
 .mobile-strip {
   display: none;
@@ -673,7 +712,7 @@ const mobileToggleLabel = computed(() => {
   /* Pinch and pan here are useBoardZoom's: iOS will not let a page turn its own pinch off (#1609). */
   touch-action: none;
   padding: var(--bsg-s1);
-  padding-bottom: var(--bsg-panel-reserved);
+  padding-bottom: calc(var(--bsg-panel-reserved) + var(--bsg-touch-clearance));
   scroll-padding-bottom: max(var(--bsg-panel-max), var(--bsg-bar-clearance));
 }
 
@@ -988,6 +1027,9 @@ const mobileToggleLabel = computed(() => {
     border-bottom: 1px solid var(--bsg-line);
     box-shadow: var(--bsg-shadow);
   }
+  .drawer-leaves-controls .sidebar.mobile-expanded .side-scroll {
+    max-height: min(60dvh, var(--bsg-drawer-room));
+  }
   .game-shell__game {
     --bsg-panel-menu-max: max(var(--bsg-panel-max), 50dvh);
   }
@@ -1047,6 +1089,16 @@ const mobileToggleLabel = computed(() => {
 }
 :where(.board-overlays) > :deep(*) {
   pointer-events: auto;
+}
+
+/* Clear of the bar's toggle, which reaches up out of the bar. */
+.touch-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--bsg-bar-clearance) + var(--bsg-bar-edge) - var(--bsg-bar-edge-drop));
+  z-index: 29;
+  pointer-events: none;
 }
 
 /* contain: layout confines even a teleported position:fixed modal to this box, so a game cannot escape the board area. */

@@ -402,6 +402,25 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
     expect(await step()).toEqual({ move: 'up' });
   });
 
+  it('puts the game\'s touch controls outside the board, holding through the one input state the panel shows (#1936)', async () => {
+    const shell = await joined(1, {
+      slots: {
+        'touch-controls': ((props: { held: readonly string[]; hold: (holder: string, control: string | null) => void }) =>
+          h('div', {
+            class: 'own-touch',
+            'data-held': props.held.join(','),
+            onPointerdown: () => props.hold('touch', 'push'),
+          })) as unknown as Slot,
+      },
+    });
+    expect(shell.get('[data-testid="bs-board"]').find('.own-touch').exists()).toBe(false);
+    pointer('pointerdown', shell.get('.own-touch').element);
+    await nextTick();
+    expect(shell.get('.own-touch').attributes('data-held')).toBe('push');
+    expect(button(shell, 'push').attributes('aria-pressed')).toBe('true');
+    expect(await step()).toEqual({ push: true });
+  });
+
   it('gives #sidebar-extra the current state and the seats', async () => {
     const shell = await joined(1, {
       slots: {

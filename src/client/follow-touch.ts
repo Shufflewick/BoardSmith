@@ -7,7 +7,9 @@ interface TouchHandlers {
 export function followTouch(element: HTMLElement, handlers: TouchHandlers): { onPage(): boolean; destroy(): void } {
   // Players at a keyboard use the game's keys, so touch controls are left out of the accessibility tree.
   element.setAttribute('aria-hidden', 'true');
+  // Takes its own touches even inside a layer that lets the rest through, such as RealtimeShell's touch controls.
   Object.assign(element.style, {
+    pointerEvents: 'auto',
     touchAction: 'none',
     userSelect: 'none',
     webkitUserSelect: 'none',

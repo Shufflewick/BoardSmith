@@ -142,6 +142,14 @@ await runBrowserRegression({ script: 'player-strip-browser.mjs', engines: ['chro
       });
       assert(drawer.cards > 1 && drawer.hiddenNames === 0 && drawer.you && drawer.log, JSON.stringify(drawer));
     });
+    await check("a table game's open drawer still puts its backdrop over the action bar (#1936)", async () => {
+      const top = await frame.locator('[data-testid="bs-actionbar"]').evaluate((bar) => {
+        const box = bar.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return `${hit?.tagName}.${[...(hit?.classList ?? [])].join('.')}`;
+      });
+      assert(top.startsWith('DIV.scrim'), `a tap on the action bar lands on ${top}, not the drawer's backdrop`);
+    });
     await frame.locator('.mobile-strip__toggle').click();
     await settle(frame);
 

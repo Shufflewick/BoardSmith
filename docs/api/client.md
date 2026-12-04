@@ -103,8 +103,8 @@ than one game step still moves. Restyle the arms with the CSS variables
 `--bs-dpad-fill`, `--bs-dpad-held` and `--bs-dpad-stroke`.
 
 Under `RealtimeShell`, the page's input comes from the shell's one input state,
-not from `read()`: pass `onChange` to the board's `hold` and draw the shell's
-`held` with `show(direction)`, so the pad lights the direction the page holds
+not from `read()`: put the pad in the shell's `#touch-controls` slot, pass
+`onChange` to the slot's `hold` and draw its `held` with `show(direction)`, so the pad lights the direction the page holds
 from any key, panel button or touch (see realtime-games.md, The page). The
 action button's `show(pressed)` does the same.
 

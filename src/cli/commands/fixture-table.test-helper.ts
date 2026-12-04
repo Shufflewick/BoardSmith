@@ -16,17 +16,17 @@ interface ServedTable {
 
 type TableFiles = Readonly<Record<string, string>>;
 
-function writeTableFixture(parent: string, files: TableFiles): string {
-  const init = spawnSync(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'init', 'table-fixture', '--without-rulebook'], {
+function writeFixture(parent: string, name: string, flags: readonly string[], files: TableFiles): string {
+  const init = spawnSync(process.execPath, [join(REPO_ROOT, 'bin', 'boardsmith.js'), 'init', name, '--without-rulebook', ...flags], {
     cwd: parent,
     encoding: 'utf8',
     timeout: INIT_WITHIN_MS,
   });
   if (init.status !== 0) {
     const why = init.error ? init.error.message : `it exited with code ${init.status}`;
-    throw new Error(`boardsmith init could not scaffold the table fixture (${why}):\n${init.stdout}${init.stderr}`);
+    throw new Error(`boardsmith init could not scaffold the ${name} (${why}):\n${init.stdout}${init.stderr}`);
   }
-  const dir = join(parent, 'table-fixture');
+  const dir = join(parent, name);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
@@ -35,16 +35,25 @@ function writeTableFixture(parent: string, files: TableFiles): string {
   return dir;
 }
 
-export async function withFixtureTable<T>(body: (served: ServedTable) => Promise<T>, files: TableFiles = {}): Promise<T> {
+export function withFixtureTable<T>(body: (served: ServedTable) => Promise<T>, files: TableFiles = {}): Promise<T> {
+  return withFixtureProject('table-fixture', [], files, body);
+}
+
+/** The scaffold of `boardsmith init --realtime`, served by `boardsmith dev`, which seats the game's fewest players. */
+export function withFixtureRealtime<T>(body: (served: ServedTable) => Promise<T>): Promise<T> {
+  return withFixtureProject('realtime-fixture', ['--realtime'], {}, body);
+}
+
+async function withFixtureProject<T>(name: string, flags: readonly string[], files: TableFiles, body: (served: ServedTable) => Promise<T>): Promise<T> {
   // On macOS the temp root is a symlink, and Vite resolves the project by its real path.
-  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'bs-table-fixture-')));
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), `bs-${name}-`)));
   const started = new Started();
   try {
-    const fixture = writeTableFixture(parent, files);
+    const fixture = writeFixture(parent, name, flags, files);
     const hostUrl = await startDev(started, fixture);
     if (typeof hostUrl !== 'string') throw new Error(`${hostUrl.summary}\n${hostUrl.next}`);
     const interrupted = started.interrupted.then((signal) => {
-      throw new Error(`The table fixture was interrupted (${signal}).`);
+      throw new Error(`The ${name} was interrupted (${signal}).`);
     });
     // A signal after the body has settled must not crash the cleanup as an unhandled rejection.
     interrupted.catch(() => {});

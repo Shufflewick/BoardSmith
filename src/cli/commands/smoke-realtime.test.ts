@@ -18,7 +18,7 @@ function scaffoldWith(path: string, from: string, to: string): Promise<string> {
 
 describe('boardsmith smoke on a real-time game (#1922)', () => {
   it('fails naming a touch control whose press the page never reads', async () => {
-    const dir = await scaffoldWith('src/ui/PaintBoard.vue', "createTouchDpad({ onChange: (direction) => props.hold('touch-dpad', direction) })", 'createTouchDpad()');
+    const dir = await scaffoldWith('src/ui/TouchControls.vue', "createTouchDpad({ onChange: (direction) => props.hold('touch-dpad', direction) })", 'createTouchDpad()');
     const { outcome } = await smokeIn(dir);
     expect(outcome.passed).toBe(false);
     expect(outcome.summary).toContain('the phone page to send an input while the touch control .bs-touch-dpad was held');
