@@ -249,6 +249,14 @@ export const VERIFIED_AGAINST_HEADING = '## Verified Against';
 export const VERIFIED_AGAINST_BEGIN = '<!-- boardsmith:verified-against:begin -->';
 export const VERIFIED_AGAINST_END = '<!-- boardsmith:verified-against:end -->';
 
+// The block is chunk-check's own output, so ledger-check must not read its source paths as cited evidence (#1927).
+export function withoutVerifiedAgainst(chunkText: string): string {
+  const fenced = fencedSectionBody(chunkText, VERIFIED_AGAINST_HEADING, VERIFIED_AGAINST_BEGIN, VERIFIED_AGAINST_END);
+  if (typeof fenced === 'string') return chunkText;
+  const blanked = chunkText.slice(fenced.start, fenced.end).replace(/[^\n]/g, '');
+  return chunkText.slice(0, fenced.start) + blanked + chunkText.slice(fenced.end);
+}
+
 export const VERIFIED_AGAINST_LABELS = Object.freeze([
   'Scope:',
   'Reason:',
