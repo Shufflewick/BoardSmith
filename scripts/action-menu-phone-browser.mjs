@@ -50,6 +50,8 @@ export const gameDefinition: GameDefinition = {
       verb('walk', 'Walk into another room', 'Wander'),
       verb('say', 'Say something to whoever is in the room with you', 'Wander'),
       verb('note', 'Leave a note for another wanderer', 'Wander'),
+      verb('draw', 'Draw a weapon', 'Wander', 'Ford'),
+      verb('stop', 'Stop and take 5 damage', 'Wander', 'Ford'),
       verb('sing', 'Sing by the fire', 'Camp'),
       verb('rest', 'Rest the oxen', 'Camp'),
       verb('cook', 'Cook the evening meal', 'Camp'),
@@ -78,7 +80,8 @@ export default defineComponent({
 
 const TOP = ['haul', 'forage', 'mend'].map((name) => `[data-bs-action="${name}"]`)
   .concat(['Wander', 'Camp', 'Trade'].map((group) => `[data-bs-action-group="${group}"]`));
-const WANDER = ['[data-bs-menu-back]', ...['look', 'walk', 'say', 'note'].map((name) => `[data-bs-action="${name}"]`)];
+const WANDER = ['[data-bs-menu-back]', ...['look', 'walk', 'say', 'note'].map((name) => `[data-bs-action="${name}"]`), '[data-bs-action-group="Ford"]'];
+const FORD = ['draw', 'stop'].map((name) => `[data-bs-action="${name}"]`);
 const CAMP = ['[data-bs-menu-back]', ...['sing', 'rest', 'cook', 'fish', 'pray', 'sleep', 'scout'].map((name) => `[data-bs-action="${name}"]`)];
 const TRADE = ['[data-bs-menu-back]', ...[0, 1, 2, 3, 4].map((i) => `[data-bs-action="trade${i}"]`)];
 const MORE = '[data-testid="bs-actionbar-more"]';
@@ -110,10 +113,17 @@ async function driveThrough({ launch, hostUrl }) {
   try {
     const ready = (page) => waitForAction(page, 'haul');
     const all = Object.values(LEVELS);
-    const player = await onEachPhone(browser, hostUrl, ready, (page, size) => everyLevelInView(surfaceOf(page), size, all));
+    const player = await onEachPhone(browser, hostUrl, ready, async (page, size) => {
+      await everyLevelInView(surfaceOf(page), size, all);
+      if (size === '390x844') await rowShares(surfaceOf(page), size);
+    });
     for (const [viewport, levels] of [[{ width: 360, height: 740 }, all], [{ width: 568, height: 320 }, [LEVELS.trade]]]) {
       const phone = { viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce', storageState: player };
-      await onFreshPage(browser, hostUrl, phone, ready, (page) => everyLevelInView(surfaceOf(page), `${viewport.width}x${viewport.height}`, levels));
+      const size = `${viewport.width}x${viewport.height}`;
+      await onFreshPage(browser, hostUrl, phone, ready, async (page) => {
+        await everyLevelInView(surfaceOf(page), size, levels);
+        if (viewport.width < viewport.height) await rowShares(surfaceOf(page), size);
+      });
     }
     const shortLandscape = { viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', storageState: player };
     await onFreshPage(browser, hostUrl, shortLandscape, ready, (_page, surface) => moreShownUntilTheEnd(surface));
@@ -128,6 +138,46 @@ async function driveThrough({ launch, hostUrl }) {
     await browser.close();
   }
   return summarise('for a menu level in the Action Panel on a phone');
+}
+
+function controlBoxes(surface, selectors) {
+  return surface.locator('[data-testid="bs-actionbar"]').evaluate((bar, selectors) => selectors.map((selector) => {
+    const control = bar.querySelector(selector).closest('.action-btn-group');
+    let row = control.parentElement;
+    while (getComputedStyle(row).display === 'contents') row = row.parentElement;
+    const style = getComputedStyle(row);
+    const box = control.getBoundingClientRect();
+    const rowRight = row.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+    return { left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), width: Math.round(box.width), rowRight: Math.round(rowRight) };
+  }), selectors);
+}
+
+async function rowShares(surface, size) {
+  await check(`${size}: a level of two actions shares the whole row between them`, async () => {
+    await surface.locator('[data-bs-action-group="Wander"]').click();
+    await surface.locator('[data-bs-action-group="Ford"]').click();
+    try {
+      for (const selector of FORD) await surface.locator(selector).waitFor({ timeout: 15_000 });
+      const [draw, stop] = await controlBoxes(surface, FORD);
+      assert(draw.top === stop.top, `the two actions sit on different rows (${draw.top} and ${stop.top})`);
+      assert(Math.abs(draw.width - stop.width) <= 1, `the two actions differ in width (${draw.width} and ${stop.width})`);
+      assert(Math.abs(stop.right - stop.rowRight) <= 1, `the row ends at ${stop.rowRight} but its last action ends at ${stop.right}, leaving the rest empty`);
+    } finally {
+      await surface.locator('[data-bs-menu-back]').click();
+      await surface.locator('[data-bs-menu-back]').click();
+    }
+  });
+  await check(`${size}: the last row of a five-action level keeps the thirds of the rows above it`, async () => {
+    await surface.locator('[data-bs-action-group="Trade"]').click();
+    try {
+      const trades = TRADE.slice(1);
+      for (const selector of trades) await surface.locator(selector).waitFor({ timeout: 15_000 });
+      const widths = (await controlBoxes(surface, trades)).map((box) => box.width);
+      assert(widths.every((width) => Math.abs(width - widths[0]) <= 1), `the actions differ in width: ${widths.join(', ')}`);
+    } finally {
+      await surface.locator('[data-bs-menu-back]').click();
+    }
+  });
 }
 
 async function moreShownUntilTheEnd(surface) {
