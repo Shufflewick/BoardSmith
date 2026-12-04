@@ -39,7 +39,6 @@ export function withFixtureTable<T>(body: (served: ServedTable) => Promise<T>, f
   return withFixtureProject('table-fixture', [], files, body);
 }
 
-/** The scaffold of `boardsmith init --realtime`, served by `boardsmith dev`, which seats the game's fewest players. */
 export function withFixtureRealtime<T>(body: (served: ServedTable) => Promise<T>): Promise<T> {
   return withFixtureProject('realtime-fixture', ['--realtime'], {}, body);
 }

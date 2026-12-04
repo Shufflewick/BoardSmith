@@ -117,10 +117,10 @@ describe('#1514, #1517: the board region reserves one constant row and the rest 
     expect(declaration('.actionbar', 'min-height')).toBe('var(--bsg-panel-reserved)');
   });
 
-  it('lets the player scroll the board clear of the bar, and keeps focus out from under it', () => {
-    expect(declaration('.boardregion::after', 'height')).toBe('max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved))');
+  it('lets the player scroll the board clear of the bar and any touch controls, and keeps focus out from under them', () => {
+    expect(declaration('.boardregion::after', 'height')).toBe('calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved)) + var(--bsg-touch-clearance))');
     expect(declaration('.boardregion::after', 'flex')).toBe('none');
-    expect(declaration('.boardregion', 'scroll-padding-bottom')).toBe('max(var(--bsg-panel-max), var(--bsg-bar-clearance))');
+    expect(declaration('.boardregion', 'scroll-padding-bottom')).toBe('calc(max(var(--bsg-panel-max), var(--bsg-bar-clearance)) + var(--bsg-touch-clearance))');
   });
 
   it('does not feed action-panel measurements into board fitting', () => {

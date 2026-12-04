@@ -713,14 +713,14 @@ const mobileToggleLabel = computed(() => {
   /* Pinch and pan here are useBoardZoom's: iOS will not let a page turn its own pinch off (#1609). */
   touch-action: none;
   padding: var(--bsg-s1);
-  padding-bottom: calc(var(--bsg-panel-reserved) + var(--bsg-touch-clearance));
+  padding-bottom: var(--bsg-panel-reserved);
   scroll-padding-bottom: calc(max(var(--bsg-panel-max), var(--bsg-bar-clearance)) + var(--bsg-touch-clearance));
 }
 
 .boardregion::after {
   content: '';
   flex: none;
-  height: max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved));
+  height: calc(max(0px, var(--bsg-board-tail) - var(--bsg-panel-reserved)) + var(--bsg-touch-clearance));
 }
 
 /* No z-index here: the toggle must out-rank a game modal and the game-over scrim (z-32) that the bar itself sits under (#1346). */
