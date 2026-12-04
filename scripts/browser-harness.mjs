@@ -309,13 +309,16 @@ async function loadFixtures(script) {
 }
 
 // How a run's fixture is served, given the fixture helpers once they load: a real-time scaffold, a table or a world.
-function fixtureServer(run) {
-  if (run.realtime !== undefined) {
-    if (run.realtime !== true || run.table !== undefined || run.fixture !== undefined) {
-      throw new Error(`${run.script}: \`realtime\` is \`true\`, and serves the real-time scaffold alone, with no \`table\` or \`fixture\`.`);
-    }
-    return (fixtures, drive) => fixtures.withFixtureRealtime(drive);
+const fixtureServer = (run) => (run.realtime === undefined ? tableOrWorldServer(run) : realtimeServer(run));
+
+function realtimeServer(run) {
+  if (run.realtime !== true || run.table !== undefined || run.fixture !== undefined) {
+    throw new Error(`${run.script}: \`realtime\` is \`true\`, and serves the real-time scaffold alone, with no \`table\` or \`fixture\`.`);
   }
+  return (fixtures, drive) => fixtures.withFixtureRealtime(drive);
+}
+
+function tableOrWorldServer(run) {
   const table = run.table === true ? {} : run.table?.files;
   if (run.table !== undefined && (table === null || typeof table !== 'object')) {
     throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> } }\`, not ${JSON.stringify(run.table)}.`);
