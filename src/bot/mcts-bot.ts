@@ -249,7 +249,7 @@ export class MCTSBot<G extends Game = Game> {
     }
     this.searchSteps = { made: 0, scored: 0, choseAtRandom: false };
 
-    // Build the redacted sandbox before any listing or hook: run against this.game they would leak opponents' hidden info into the root decision.
+    // Build the redacted sandbox before the search's listings and hooks: run against this.game they would leak opponents' hidden info into the root decision.
     this.rootSnapshot = this.captureSnapshot();
     this.searchGame = this.restoreGame(this.rootSnapshot, this.rootSnapshot.randomState, true);
     this.dropSavedCopies();
@@ -278,8 +278,7 @@ export class MCTSBot<G extends Game = Game> {
     }
     this.lastStallReason = undefined;
 
-    // Under determinization one world offering a single move says nothing about the others, so this fast path is only sound without a sampler (#73).
-    if (allMoves.length === 1 && !this.determinize) {
+    if (allMoves.length === 1 && (!this.determinize || this.realGameOffersOnly(allMoves[0], liveFlowState))) {
       const root = this.createNode(flowState, null, null, allMoves, this.playerIndex, listing.sampled, listing.views);
       return { move: allMoves[0], root };
     }
@@ -781,6 +780,12 @@ export class MCTSBot<G extends Game = Game> {
     const picked = this.candidateMoves(enumerationGame, seat, () => hookViews(list().moves, list().views));
     const views = listed?.views ?? new Map<BotMove, BotMove>();
     return { moves: this.fromHook(picked, views, enumerationGame, seat), sampled: listed?.sampled ?? false, views };
+  }
+
+  // One sampled world offering a single move says nothing about the others (#73), but the real game's list is the seat's own: its action panel shows it (#1930).
+  private realGameOffersOnly(move: BotMove, liveFlowState: FlowState): boolean {
+    const real = this.listSeatMoves(this.game, liveFlowState, this.playerIndex, { sample: false }).moves;
+    return real.length === 1 && this.getMoveKey(real[0]) === this.getMoveKey(move);
   }
 
   private listSeatMoves(enumerationGame: G, flowState: FlowState, seat: number, options: { sample: boolean }): SeatMoves {

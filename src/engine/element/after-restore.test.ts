@@ -193,7 +193,9 @@ describe('afterRestore (#1349)', () => {
             ctx.game.finish([]);
           }),
         );
-        this.setFlow({ root: actionStep({ actions: ['read'], player: (ctx) => ctx.game.getPlayer(1)! }) });
+        // A second move, so the bot searches rather than playing a seat's only move outright (#1930).
+        this.registerAction(Action.create('pass').execute((_args, ctx) => ctx.game.finish([])));
+        this.setFlow({ root: actionStep({ actions: ['read', 'pass'], player: (ctx) => ctx.game.getPlayer(1)! }) });
       }
     }
     const game = new HiddenGame({ playerCount: 2, seed: 'hidden' });

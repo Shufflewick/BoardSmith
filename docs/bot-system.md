@@ -736,6 +736,13 @@ against the sampler rather than swallowed.
   forced move, with the same gates enumeration applies, rather than finding it
   in that world's sampled move list, so a forced move is searched in every world
   that allows it, however many moves its action has (#1391).
+- **A seat's only move costs no search.** When the real game offers the seat
+  exactly one move, and the sampled world offers that same one, the bot plays
+  it without searching. It asks the real game, not a sample, because one world
+  offering a single move says nothing about the others, while the real game's
+  list is what the seat's own action panel shows it (#1930). It counts the real
+  game's moves before `candidateMoves`, which runs only on the seat's own copy,
+  so a hook that narrows several legal moves to one still gets a search.
 - **Costs nothing when absent.** No sampler means no sampling, no per-world
   refresh, and the classic UCT term unchanged. Games without hidden state pay
   for none of this.
