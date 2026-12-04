@@ -249,7 +249,7 @@ export class MCTSBot<G extends Game = Game> {
     }
     this.searchSteps = { made: 0, scored: 0, choseAtRandom: false };
 
-    // Build the redacted sandbox before any listing or hook: run against this.game they would leak opponents' hidden info into the root decision.
+    // Build the redacted sandbox before the search's listings and hooks: run against this.game they would leak opponents' hidden info into the root decision.
     this.rootSnapshot = this.captureSnapshot();
     this.searchGame = this.restoreGame(this.rootSnapshot, this.rootSnapshot.randomState, true);
     this.dropSavedCopies();
