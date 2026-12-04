@@ -115,7 +115,8 @@ async function driveThrough({ launch, hostUrl }) {
     const all = Object.values(LEVELS);
     const player = await onEachPhone(browser, hostUrl, ready, async (page, size) => {
       await everyLevelInView(surfaceOf(page), size, all);
-      if (size === '390x844') await rowShares(surfaceOf(page), size);
+      const { width, height } = page.viewportSize();
+      if (width < height) await rowShares(surfaceOf(page), size);
     });
     for (const [viewport, levels] of [[{ width: 360, height: 740 }, all], [{ width: 568, height: 320 }, [LEVELS.trade]]]) {
       const phone = { viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce', storageState: player };
@@ -154,17 +155,19 @@ function controlBoxes(surface, selectors) {
 
 async function rowShares(surface, size) {
   await check(`${size}: a level of two actions shares the whole row between them`, async () => {
-    await surface.locator('[data-bs-action-group="Wander"]').click();
-    await surface.locator('[data-bs-action-group="Ford"]').click();
+    let entered = 0;
     try {
+      for (const group of ['Wander', 'Ford']) {
+        await surface.locator(`[data-bs-action-group="${group}"]`).click();
+        entered += 1;
+      }
       for (const selector of FORD) await surface.locator(selector).waitFor({ timeout: 15_000 });
       const [draw, stop] = await controlBoxes(surface, FORD);
       assert(draw.top === stop.top, `the two actions sit on different rows (${draw.top} and ${stop.top})`);
       assert(Math.abs(draw.width - stop.width) <= 1, `the two actions differ in width (${draw.width} and ${stop.width})`);
       assert(Math.abs(stop.right - stop.rowRight) <= 1, `the row ends at ${stop.rowRight} but its last action ends at ${stop.right}, leaving the rest empty`);
     } finally {
-      await surface.locator('[data-bs-menu-back]').click();
-      await surface.locator('[data-bs-menu-back]').click();
+      for (; entered > 0; entered -= 1) await surface.locator('[data-bs-menu-back]').click();
     }
   });
   await check(`${size}: the last row of a five-action level keeps the thirds of the rows above it`, async () => {
