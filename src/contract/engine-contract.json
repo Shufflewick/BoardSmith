@@ -1,5 +1,5 @@
 {
-  "revision": 644,
+  "revision": 645,
   "surfaceHash": "f0401f58c38f872e",
   "payloadHash": "a76c3568db6ca001",
   "formatHash": "e7644203601ae348",
@@ -5095,6 +5095,14 @@
       "payloadHash": "a76c3568db6ca001",
       "formatHash": "e7644203601ae348",
       "summary": "A bot with a determinize sampler now plays a seat's only move without searching when the real game offers that one move and the sampled world agrees (#1930), so a forced move such as Cribbage's Go no longer costs a full search. No surface, payload or stored byte changes; published games need no rebuild."
+    },
+    {
+      "revision": 645,
+      "date": "2026-12-04",
+      "surfaceHash": "f0401f58c38f872e",
+      "payloadHash": "a76c3568db6ca001",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith/realtime no longer exports stateChecksum, InputValue or StepRecord; a game page or test imports them from boardsmith/realtime/protocol"
     }
   ]
 }
