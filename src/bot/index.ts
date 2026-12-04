@@ -24,7 +24,8 @@ export type { WorldSample } from './search-copy.js';
  * Create an MCTS bot for a game.
  *
  * @param playerIndex - The seat this bot plays (1-indexed)
- * @param difficulty - A preset name, or a number of search iterations
+ * @param difficulty - A preset name, or a number of search iterations. A
+ *   preset uses the search size `botStrategy.levels` sets for it, if any.
  * @param reproducible - `{ seed }` makes the search pick the same move every
  *   time it is given the same position. The seed also turns off the
  *   difficulty's wall-clock `timeout`, so the search runs exactly the
@@ -53,7 +54,9 @@ export function createBot<G extends Game>(
   reproducible?: { seed: string }
 ): MCTSBot<G> {
   const config: Partial<BotConfig> = {
-    ...(typeof difficulty === 'number' ? { iterations: difficulty } : DIFFICULTY_PRESETS[difficulty]),
+    ...(typeof difficulty === 'number'
+      ? { iterations: difficulty }
+      : { ...DIFFICULTY_PRESETS[difficulty], ...gameLevel(difficulty, botStrategy) }),
     ...(reproducible && { seed: reproducible.seed, timeout: Infinity }),
   };
 
@@ -65,6 +68,18 @@ export function createBot<G extends Game>(
     config,
     botStrategy
   );
+}
+
+function gameLevel(difficulty: DifficultyLevel, botStrategy: BotStrategy | undefined) {
+  const level = botStrategy?.levels?.[difficulty];
+  const iterations = level?.iterations;
+  if (iterations !== undefined && !(Number.isInteger(iterations) && iterations >= 1 && iterations <= MAX_BOT_ITERATIONS)) {
+    throw new Error(
+      `The bot's ${difficulty} level asks for ${iterations} search iterations. ` +
+        `Set levels.${difficulty}.iterations in the game's bot strategy to a whole number from 1 to ${MAX_BOT_ITERATIONS}.`,
+    );
+  }
+  return level;
 }
 
 /**
