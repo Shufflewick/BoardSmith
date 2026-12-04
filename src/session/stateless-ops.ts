@@ -986,7 +986,6 @@ async function handleBotSuggest(
   const botPlayer = due.seat;
 
   const seatLevel = op.seats.find((s) => s.seat === botPlayer)?.level;
-  // def.bot carries the game's MCTS hooks; without it a bot treats resign as an ordinary move and can resign on move one.
   // A bot that throws stalls its own seat, not the session, or a simultaneous round could wait forever (#29).
   let found: Awaited<ReturnType<typeof searchSeat>>;
   try {
@@ -996,6 +995,7 @@ async function handleBotSuggest(
       def.gameType,
       botPlayer,
       parseBotLevel(seatLevel ?? 'medium'),
+      // def.bot carries the game's MCTS hooks; without it a bot treats resign as an ordinary move and can resign on move one.
       def.bot,
     ));
   } catch (error) {
