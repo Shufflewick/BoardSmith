@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Action, Game, Player, actionStep, eachPlayer, loop, type GameOptions } from '../../engine/index.js';
+import { Action, Game, Player, actionStep, checkpointCount, eachPlayer, loop, type GameOptions } from '../../engine/index.js';
 import { executeOp, type GameDefinitionLike } from '../../session/index.js';
 import type { GameStateSnapshot } from '../../runtime/index.js';
 import { MultiplayerHost } from './multiplayer-host.js';
@@ -58,7 +58,7 @@ describe('#504: the dev host keeps full checkpoint history', () => {
 
     expect(last!.actionHistory).toHaveLength(PASSES);
     expect(last!.actionCheckpoints!.baseIndex).toBe(0);
-    expect(last!.actionCheckpoints!.entries).toHaveLength(PASSES + 1);
+    expect(checkpointCount(last!.actionCheckpoints!)).toBe(PASSES + 1);
     expect(debugFlags.has(false)).toBe(true);
   });
 });

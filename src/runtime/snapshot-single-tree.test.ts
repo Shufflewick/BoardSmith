@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Game, Space, Piece, Player, Action, loop, eachPlayer, actionStep } from '../engine/index.js';
-import { snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
+import { createActionCheckpoint, snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
 import { GameRunner, type RunnerCheckpointPolicy } from './runner.js';
 
 class Token extends Piece<BoardGame> {
@@ -57,7 +57,7 @@ describe('a snapshot carries the element tree once (#804)', () => {
     const disabled = playedRunner({ enabled: false }).getSnapshot();
     const { state: _state, ...withoutTree } = disabled;
     // @ts-expect-error a snapshot may not carry the tree in both places
-    const both: GameStateSnapshot = { ...disabled, actionCheckpoints: { baseIndex: 0, entries: [] } };
+    const both: GameStateSnapshot = { ...disabled, actionCheckpoints: { baseIndex: 0, older: [], head: { ...createActionCheckpoint(playedRunner().game) } } };
     // @ts-expect-error a snapshot must carry the tree in one place
     const neither: GameStateSnapshot = withoutTree;
     expect([both, neither]).toHaveLength(2);
@@ -105,7 +105,7 @@ describe('a snapshot carries the element tree once (#804)', () => {
   it('refuses a snapshot that carries no tree at all', () => {
     const disabled = playedRunner({ enabled: false }).getSnapshot();
     const { state: _state, ...withoutTree } = disabled as { state?: unknown };
-    const emptyWindow = { ...withoutTree, actionCheckpoints: { baseIndex: 1, entries: [] } };
+    const emptyWindow = { ...withoutTree, actionCheckpoints: { baseIndex: 1, older: [] } };
 
     expect(() => GameRunner.fromSnapshot(withoutTree as GameStateSnapshot, BoardGame)).toThrow(/no element tree/);
     expect(() => GameRunner.fromSnapshot(emptyWindow as unknown as GameStateSnapshot, BoardGame)).toThrow(/no element tree/);

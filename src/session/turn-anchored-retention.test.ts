@@ -16,6 +16,7 @@ import {
   simultaneousActionStep,
   type BoundaryKeyState,
   type GameOptions,
+  checkpointCount,
 } from '../engine/index.js';
 import type { GameStateSnapshot } from '../runtime/index.js';
 import { runnerFromSnapshot } from './runner-from-snapshot.js';
@@ -119,7 +120,7 @@ describe('#504: turn-anchored checkpoint retention', () => {
       const turnStart = history - moveCountOf(table);
       const window = table.snapshot.actionCheckpoints!;
       expect(window.baseIndex).toBe(turnStart);
-      expect(window.entries).toHaveLength(history - turnStart + 1);
+      expect(checkpointCount(window)).toBe(history - turnStart + 1);
       expect(canUndo(table, currentSeat(table))).toBe(moveCountOf(table) > 0);
     }
     expect(table.snapshot.actionHistory).toHaveLength(500);
@@ -155,7 +156,7 @@ describe('#504: turn-anchored checkpoint retention', () => {
     const short = (await play(shortTurns, 30)).snapshot.actionCheckpoints!;
     const long = (await play(shortTurns, 300)).snapshot.actionCheckpoints!;
     // 30 and 300 are whole rounds, so the windows hold equal trees and differ only by counter digits
-    expect(long.entries).toHaveLength(short.entries.length);
+    expect(checkpointCount(long)).toBe(checkpointCount(short));
     expect(JSON.stringify(long).length).toBeLessThan(JSON.stringify(short).length * 1.01);
   });
 
@@ -164,7 +165,7 @@ describe('#504: turn-anchored checkpoint retention', () => {
     const table = await play(capped, 2);
     expect(moveCountOf(table)).toBe(2);
     const window = table.snapshot.actionCheckpoints!;
-    expect(window.entries).toHaveLength(2);
+    expect(checkpointCount(window)).toBe(2);
     expect(window.baseIndex).toBe(1);
     const seat = currentSeat(table);
     expect(canUndo(table, seat)).toBe(false);
@@ -176,7 +177,7 @@ describe('#504: turn-anchored checkpoint retention', () => {
     const table = await play(shortTurns, 20, { fullHistory: true });
     const window = table.snapshot.actionCheckpoints!;
     expect(window.baseIndex).toBe(0);
-    expect(window.entries).toHaveLength(21);
+    expect(checkpointCount(window)).toBe(21);
   });
 
   it('debugging alone does not keep full history: time travel behind the turn is refused with the reason', async () => {
@@ -191,7 +192,7 @@ describe('#504: turn-anchored checkpoint retention', () => {
   it('a debug session with full history reaches the first action', async () => {
     const dev = { debug: true, fullHistory: true };
     const table = await play(shortTurns, 20, dev);
-    expect(table.snapshot.actionCheckpoints!.entries).toHaveLength(21);
+    expect(checkpointCount(table.snapshot.actionCheckpoints!)).toBe(21);
     succeeded(
       await executeOp(shortTurns, options, table.snapshot, null, { type: 'debugStateAt', actionIndex: 1, player: 1 }, dev),
     );
@@ -200,7 +201,7 @@ describe('#504: turn-anchored checkpoint retention', () => {
   it('`max` still caps a full-history session', async () => {
     const capped: GameDefinitionLike = { ...shortTurns, gameType: 'short-turns-capped', checkpoints: { max: 4 } };
     const table = await play(capped, 20, { fullHistory: true });
-    expect(table.snapshot.actionCheckpoints!.entries).toHaveLength(4);
+    expect(checkpointCount(table.snapshot.actionCheckpoints!)).toBe(4);
   });
 
   it('a simultaneous step keeps the whole step: seat A undoes, then seat B undoes', async () => {
@@ -212,7 +213,7 @@ describe('#504: turn-anchored checkpoint retention', () => {
     table = await order(table, 1);
     const window = table.snapshot.actionCheckpoints!;
     expect(window.baseIndex).toBe(2);
-    expect(window.entries).toHaveLength(4);
+    expect(checkpointCount(window)).toBe(4);
 
     table = await undo(simultaneous, table, 1);
     expect(table.snapshot.actionHistory.map((entry) => entry.player)).toEqual([1, 2, 2]);
@@ -227,7 +228,7 @@ describe('#504: turn-anchored checkpoint retention', () => {
     expect(currentSeat(table)).toBe(2);
     const window = table.snapshot.actionCheckpoints!;
     expect(window.baseIndex).toBe(1);
-    expect(window.entries).toHaveLength(4);
+    expect(checkpointCount(window)).toBe(4);
     expect(canUndo(table, 2)).toBe(true);
 
     table = await undo(continuedTurns, table, 2);
@@ -254,7 +255,7 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
     expect(moveCountOf(table)).toBe(4);
     const window = table.snapshot.actionCheckpoints!;
     expect(window.baseIndex).toBe(3);
-    expect(window.entries).toHaveLength(2);
+    expect(checkpointCount(window)).toBe(2);
     expect(canUndo(table, 1)).toBe(false);
     expect(await refusedUndo(commitTurns, table, 1)).toMatch(/commit is marked notUndoable/);
 
@@ -273,7 +274,7 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
     expect(moveCountOf(table)).toBe(3);
     const window = table.snapshot.actionCheckpoints!;
     expect(window.baseIndex).toBe(2);
-    expect(window.entries).toHaveLength(2);
+    expect(checkpointCount(window)).toBe(2);
     expect(canUndo(table, 1)).toBe(false);
     expect(await refusedUndo(commitTurns, table, 1)).toMatch(/irreversible/);
 
@@ -295,7 +296,7 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
     table = await order(table, 1);
     const window = table.snapshot.actionCheckpoints!;
     expect(window.baseIndex).toBe(4);
-    expect(window.entries).toHaveLength(3);
+    expect(checkpointCount(window)).toBe(3);
 
     expect(canUndo(table, 1)).toBe(true);
     table = await undo(simultaneous, table, 1);
@@ -312,7 +313,7 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
       table = await order(table, seat, 'commit');
       const window = table.snapshot.actionCheckpoints!;
       expect(window.baseIndex).toBe(table.snapshot.actionHistory.length);
-      expect(window.entries).toHaveLength(1);
+      expect(checkpointCount(window)).toBe(1);
 
       const other = seat === 1 ? 2 : 1;
       expect(canUndo(table, seat)).toBe(false);
@@ -334,7 +335,7 @@ describe('#680: the window starts after the last point undo cannot cross', () =>
       }, { fullHistory: true })));
     }
     expect(table.snapshot.actionCheckpoints!.baseIndex).toBe(0);
-    expect(table.snapshot.actionCheckpoints!.entries).toHaveLength(4);
+    expect(checkpointCount(table.snapshot.actionCheckpoints!)).toBe(4);
   });
 });
 

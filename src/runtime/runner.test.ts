@@ -14,6 +14,7 @@ import {
   execute,
   switchOn,
   type FlowContext,
+  checkpointCount,
 } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 import { GameRunner, describeCheckpointAbsence, type RunnerCheckpointPolicy } from './runner.js';
@@ -551,7 +552,8 @@ describe('GameRunner', () => {
       }
 
       const snapshot = runner.getSnapshot();
-      const checkpoints = snapshot.actionCheckpoints?.entries ?? [];
+      const window = snapshot.actionCheckpoints!;
+      const checkpoints = [...window.older, window.head];
       expect(checkpoints.length).toBeGreaterThan(1);
 
       let totalEmbeddedActionEntries = 0;
@@ -561,7 +563,6 @@ describe('GameRunner', () => {
         expect('gameType' in checkpoint).toBe(false);
         expect('seed' in checkpoint).toBe(false);
         expect('actionCheckpoints' in checkpoint).toBe(false);
-        expect(checkpoint.state).toBeDefined();
         totalEmbeddedActionEntries +=
           (checkpoint as { actionHistory?: unknown[] }).actionHistory?.length ?? 0;
       }
@@ -619,20 +620,20 @@ describe('GameRunner', () => {
     it('keeps only the checkpoints back to the current turn start by default (#504)', () => {
       const snapshot = playedRunner(12, {}).getSnapshot();
       expect(snapshot.actionCheckpoints!.baseIndex).toBe(12);
-      expect(snapshot.actionCheckpoints!.entries).toHaveLength(1);
+      expect(checkpointCount(snapshot.actionCheckpoints!)).toBe(1);
     });
 
     it('retains one checkpoint per action with full history — the growth the default bounds', () => {
       const snapshot = playedRunner(12).getSnapshot();
       expect(snapshot.actionCheckpoints).toBeDefined();
       expect(snapshot.actionCheckpoints!.baseIndex).toBe(0);
-      expect(snapshot.actionCheckpoints!.entries).toHaveLength(13);
+      expect(checkpointCount(snapshot.actionCheckpoints!)).toBe(13);
     });
 
     it('keeps only the most recent `max`, dropping the oldest first', () => {
       const snapshot = playedRunner(12, { history: 'full', max: 4 }).getSnapshot();
       const window = snapshot.actionCheckpoints!;
-      expect(window.entries).toHaveLength(4);
+      expect(checkpointCount(window)).toBe(4);
       expect(window.baseIndex).toBe(9);
     });
 
@@ -649,8 +650,8 @@ describe('GameRunner', () => {
     it('pays nothing for the dropped range — no holes, no nulls', () => {
       const serialized = JSON.stringify(playedRunner(40, { history: 'full', max: 3 }).getSnapshot());
       const window = JSON.parse(serialized).actionCheckpoints;
-      expect(window.entries).toHaveLength(3);
-      expect(window.entries.every((e: unknown) => e !== null)).toBe(true);
+      expect(checkpointCount(window)).toBe(3);
+      expect(serialized).not.toContain('null');
     });
 
     it('restores within the retained window and refuses below it, with an actionable reason', () => {
@@ -694,7 +695,7 @@ describe('GameRunner', () => {
         const runner = GameRunner.fromSnapshot(snapshot, LongGame, { checkpoints: { history: 'full', max: 4 } });
         expect(runner.performAction('pass', (runner.actionHistory.length % 2) + 1, {}).success).toBe(true);
         snapshot = runner.getSnapshot();
-        expect(snapshot.actionCheckpoints!.entries).toHaveLength(4);
+        expect(checkpointCount(snapshot.actionCheckpoints!)).toBe(4);
       }
     });
 
@@ -720,14 +721,14 @@ describe('GameRunner', () => {
       const restored = GameRunner.fromSnapshot(snapshot, LongGame);
       const next = restored.getSnapshot();
       expect(next.actionCheckpoints!.baseIndex).toBe(6);
-      expect(next.actionCheckpoints!.entries).toHaveLength(1);
+      expect(checkpointCount(next.actionCheckpoints!)).toBe(1);
       expect(JSON.stringify(next.actionCheckpoints)).not.toContain('null');
     });
 
     it('sheds an inherited window when the policy is disabled, so turning checkpoints off is a fix that works', () => {
       // captureCheckpoint returns before pruning when off, so an inherited window would never be dropped.
       const grown = playedRunner(12).getSnapshot();
-      expect(grown.actionCheckpoints!.entries).toHaveLength(13);
+      expect(checkpointCount(grown.actionCheckpoints!)).toBe(13);
 
       const restored = GameRunner.fromSnapshot(grown, LongGame, {
         checkpoints: { enabled: false },
@@ -744,7 +745,7 @@ describe('GameRunner', () => {
     it('still inherits the window when the policy is re-enabled', () => {
       const grown = playedRunner(12).getSnapshot();
       const restored = GameRunner.fromSnapshot(grown, LongGame, { checkpoints: { history: 'full' } });
-      expect(restored.getSnapshot().actionCheckpoints!.entries).toHaveLength(13);
+      expect(checkpointCount(restored.getSnapshot().actionCheckpoints!)).toBe(13);
     });
   });
 });

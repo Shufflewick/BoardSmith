@@ -9,6 +9,7 @@ import {
   eachPlayer,
   actionStep,
   type GameOptions,
+  checkpointCount,
 } from '../engine/index.js';
 import { GameRunner } from '../runtime/index.js';
 import { assertStateBudget, measureSnapshotSize, projectSnapshotSize } from './state-size.js';
@@ -51,12 +52,12 @@ function play(actions: number, checkpoints?: { max?: number }) {
 }
 
 describe('measureSnapshotSize', () => {
-  it('attributes the bytes to the checkpoints, not the tree', () => {
+  it('counts the tree once, and the checkpoints only for what they add beyond it (#1939)', () => {
     const size = measureSnapshotSize(play(20));
     expect(size.checkpointCount).toBe(21);
-    expect(size.checkpointBytes).toBeGreaterThan(size.treeBytes * 10);
     expect(size.bytesPerCheckpoint).toBeGreaterThan(0);
-    expect(size.totalBytes).toBeGreaterThan(size.checkpointBytes);
+    expect(size.bytesPerCheckpoint).toBeLessThan(size.treeBytes);
+    expect(size.treeBytes + size.checkpointBytes + size.actionHistoryBytes + size.messageLogBytes).toBeLessThan(size.totalBytes);
   });
 
   it('reports zero retained checkpoints for a snapshot that keeps none', () => {
@@ -102,14 +103,14 @@ describe('measureSnapshotSize — one snapshot after many actions (#802)', () =>
     expect(runner.closeExpiredHeldSeat(1, 'pass')).toBeDefined();
     expect(runner.performAction('scout', 2, {}).success).toBe(true);
     const snapshot = runner.getSnapshot();
-    expect(snapshot.actionCheckpoints?.entries).toHaveLength(4);
-    expect(snapshot.actionCheckpoints?.entries.every((entry) => entry != null)).toBe(true);
+    expect(checkpointCount(snapshot.actionCheckpoints)).toBe(4);
   });
 
   it('measures one snapshot taken after many actions', () => {
     const size = measureSnapshotSize(play(20));
     expect(size.checkpointCount).toBe(21);
-    expect(size.bytesPerCheckpoint).toBeGreaterThan(size.treeBytes * 0.9);
+    expect(size.bytesPerCheckpoint).toBeGreaterThan(0);
+    expect(size.bytesPerCheckpoint).toBeLessThan(size.treeBytes);
   });
 });
 

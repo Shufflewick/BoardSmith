@@ -219,6 +219,10 @@ export {
 export type {
   ActionCheckpoint,
   ActionCheckpointWindow,
+  HeadCheckpoint,
+  OlderCheckpoint,
+  ElementRecord,
+  TreeChanges,
   CheckpointAbsence,
   CheckpointPolicy,
   UndoPolicy,

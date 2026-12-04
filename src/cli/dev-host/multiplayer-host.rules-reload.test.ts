@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WebSocket } from 'ws';
+import { checkpointCount } from '../../engine/index.js';
 
 import { tableRulesReloadQueue, type TableRuntime } from '../commands/dev-table-runtime.js';
 import { gateOf } from './rules-reload-queue.js';
@@ -157,7 +158,7 @@ describe('#343: a table dev host reloads its rules on the server', () => {
     expect(outcome?.kind).toBe('restored');
     const window = outcome?.kind === 'restored' && outcome.result.success ? outcome.result.snapshot.actionCheckpoints : undefined;
     expect(window?.baseIndex).toBe(0);
-    expect(window?.entries).toHaveLength(4);
+    expect(checkpointCount(window)).toBe(4);
   }, 30_000);
 
   it('rebuilds the game by replaying its moves when the saved position no longer fits the flow', async () => {

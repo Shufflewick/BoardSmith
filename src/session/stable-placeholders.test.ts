@@ -143,8 +143,8 @@ function refusal(res: { success: boolean; error?: string }): string | undefined 
 }
 
 function realIdOf(envelope: Envelope, name: string): number {
-  const state = (envelope.snapshot as { actionCheckpoints?: { entries: { state: Node }[] }; state?: Node });
-  const tree = state.state ?? state.actionCheckpoints!.entries.at(-1)!.state;
+  const state = (envelope.snapshot as { actionCheckpoints?: { head: { state: Node } }; state?: Node });
+  const tree = state.state ?? state.actionCheckpoints!.head.state;
   return findByName(tree, name)!.id;
 }
 

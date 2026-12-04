@@ -1220,6 +1220,8 @@ export async function computePayloadHash(): Promise<string> {
       // Element ids are keyed by a per-game secret (#447); a fixed key keeps the hashed views identical from run to run.
       elementIdKey: '0123456789abcdef',
     },
+    // Every checkpoint kept, so the stored window below holds older checkpoints as well as the newest.
+    checkpoints: { history: 'full' },
   }) as any;
 
   const game = runner.game as any;
@@ -1316,6 +1318,15 @@ export async function computePayloadHash(): Promise<string> {
     );
   }
 
+  // A host reads the stored checkpoint window (its size check walks it), so a change to how checkpoints are stored moves payloadHash (#1939).
+  const storedCheckpoints = runner.getSnapshot().actionCheckpoints;
+  if (!storedCheckpoints?.older.length) {
+    throw new Error(
+      'The engine-contract fixture\'s snapshot keeps no checkpoint older than the newest, so how older checkpoints '
+      + 'are stored would go unfingerprinted. Fix the fixture.',
+    );
+  }
+
   // A generator that drew differently from the same stored randomState would deal a restored game different cards, so state and next draws are hashed (#483).
   const storedRandomState = runner.getSnapshot().randomState;
   const nextDraws = [game.random(), game.random(), game.random(), game.random()];
@@ -1339,6 +1350,7 @@ export async function computePayloadHash(): Promise<string> {
       flowPosition,
       sequentialViews,
       storedWinners,
+      storedCheckpoints,
       storedRandomState,
       nextDraws,
       worldWire: WORLD_WIRE_FIXTURE,
