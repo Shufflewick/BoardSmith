@@ -166,8 +166,8 @@ boardsmith test
 
 That scaffolds `"backend": "realtime"`, a rules entry exporting `realtimeGame`,
 a page on `RealtimeShell` whose controls are in the Action Panel, on keys and
-on touch controls, a test that plays an input log,
-and a smoke spec. `boardsmith dev` serves the page; each browser tab that opens
+on touch controls, tests of the rules (playing input logs), the controls and
+the board, and a smoke spec. `boardsmith dev` serves the page; each browser tab that opens
 it takes the next seat. [Real-time games](./realtime-games.md) is the guide.
 
 ### 2. Start Development Server

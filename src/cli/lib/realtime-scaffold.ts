@@ -427,10 +427,13 @@ describe('PaintBoard', () => {
 
   it('lets go of the touch controls when it leaves the page', () => {
     const { wrapper, hold } = board();
-    touchUpOnDpad(wrapper);
-    touch(wrapper.get('.bs-touch-action-button').element, 2);
-    hold.mockClear();
-    wrapper.unmount();
+    try {
+      touchUpOnDpad(wrapper);
+      touch(wrapper.get('.bs-touch-action-button').element, 2);
+      hold.mockClear();
+    } finally {
+      wrapper.unmount();
+    }
     expect(hold.mock.calls).toEqual([['touch-dpad', null], ['touch-paint', null]]);
   });
 
