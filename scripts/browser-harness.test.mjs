@@ -61,7 +61,7 @@ describe('#231: the fixture world has one owner', () => {
     const source = read(name);
     expect(source, `${name} must not start its own world host`).not.toContain('startWorldHost');
     expect(source, `${name} must not write its own fixture`).not.toContain('writeWorldFixture');
-    for (const lifetime of ['withFixtureWorld', 'withFixtureTable']) {
+    for (const lifetime of ['withFixtureWorld', 'withFixtureTable', 'withFixtureRealtime']) {
       expect(source, `${name} must not take the fixture lifetime apart`).not.toContain(lifetime);
     }
   });
@@ -113,12 +113,12 @@ describe('#231: the fixture world stops the host before it removes the project',
 
   const table = readFileSync(join(REPO, 'src', 'cli', 'commands', 'fixture-table.test-helper.ts'), 'utf8');
 
-  it('withFixtureTable awaits the stop inside the guard that removes the project', () => {
-    const body = table.slice(table.indexOf('async function withFixtureTable'));
+  it('withFixtureProject, behind withFixtureTable and withFixtureRealtime, awaits the stop inside the guard that removes the project', () => {
+    const body = table.slice(table.indexOf('async function withFixtureProject'));
     const stop = body.indexOf('await started.finish(');
     const remove = body.indexOf('rmSync(parent');
-    expect(stop, 'withFixtureTable must await the host stop').toBeGreaterThan(-1);
-    expect(remove, 'withFixtureTable must remove the fixture').toBeGreaterThan(-1);
+    expect(stop, 'withFixtureProject must await the host stop').toBeGreaterThan(-1);
+    expect(remove, 'withFixtureProject must remove the fixture').toBeGreaterThan(-1);
     expect(
       stop,
       'the stop must be awaited BEFORE the fixture is removed, or the removal races ' +

@@ -294,8 +294,8 @@ async function loadFixtures(script) {
   try {
     await import('tsx');
     const { withFixtureWorld } = await import('../src/cli/commands/fixture-world.test-helper.ts');
-    const { withFixtureTable } = await import('../src/cli/commands/fixture-table.test-helper.ts');
-    return { withFixtureWorld, withFixtureTable };
+    const { withFixtureRealtime, withFixtureTable } = await import('../src/cli/commands/fixture-table.test-helper.ts');
+    return { withFixtureWorld, withFixtureTable, withFixtureRealtime };
   } catch (thrown) {
     console.error(
       'BoardSmith\'s packages cannot be found from this checkout, so the fixture world cannot be served.\n' +
@@ -308,20 +308,34 @@ async function loadFixtures(script) {
   }
 }
 
-export async function runBrowserRegression(run, body) {
+// How a run's fixture is served, given the fixture helpers once they load: a real-time scaffold, a table or a world.
+const fixtureServer = (run) => (run.realtime === undefined ? tableOrWorldServer(run) : realtimeServer(run));
+
+function realtimeServer(run) {
+  if (run.realtime !== true || run.table !== undefined || run.fixture !== undefined) {
+    throw new Error(`${run.script}: \`realtime\` is \`true\`, and serves the real-time scaffold alone, with no \`table\` or \`fixture\`.`);
+  }
+  return (fixtures, drive) => fixtures.withFixtureRealtime(drive);
+}
+
+function tableOrWorldServer(run) {
   const table = run.table === true ? {} : run.table?.files;
   if (run.table !== undefined && (table === null || typeof table !== 'object')) {
     throw new Error(`${run.script}: \`table\` is \`true\` or \`{ files: { <path in the project>: <text> } }\`, not ${JSON.stringify(run.table)}.`);
   }
+  return table ? (fixtures, drive) => fixtures.withFixtureTable(drive, table) : (fixtures, drive) => fixtures.withFixtureWorld(run.fixture, drive);
+}
+
+export async function runBrowserRegression(run, body) {
+  const serve = fixtureServer(run);
   sayWhereOnStop();
-  const { withFixtureWorld, withFixtureTable } = await loadFixtures(run.script);
+  const fixtures = await loadFixtures(run.script);
   let code = 0;
   for (const [engine, launch] of Object.entries(await launchersFor(run))) {
     results.length = 0;
     engineName = engine;
     console.log(`\n${engine}:`);
-    const drive = ({ hostUrl, fixture }) => body({ launch, engine, hostUrl, fixture });
-    code = Math.max(code, await (table ? withFixtureTable(drive, table) : withFixtureWorld(run.fixture, drive)));
+    code = Math.max(code, await serve(fixtures, ({ hostUrl, fixture }) => body({ launch, engine, hostUrl, fixture })));
   }
   process.exit(code);
 }

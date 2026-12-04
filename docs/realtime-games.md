@@ -10,8 +10,8 @@ compares the pages' checksums, and checks the states it hands on.
 ## The project
 
 `boardsmith init <name> --realtime` (with `--rulebook <path>` or `--without-rulebook`)
-writes one: the rules entry, the page on `RealtimeShell` with its controls and a
-board carrying the touch D-pad and action button, a test that plays an input log
+writes one: the rules entry, the page on `RealtimeShell` with its controls, a
+board, the touch D-pad and action button, a test that plays an input log
 with `playRealtime`, and the smoke spec below.
 
 - **Rules.** The rules entry (`src/rules/index.ts`, or `paths.rules`) exports
@@ -58,11 +58,9 @@ props below.
   the most recently pressed first, into the step's input, or null for none.
 - `board` is the game's component, given `RealtimeBoardProps<State>`: `view`
   (the `RealtimeView` to draw, every frame), `held` (the controls held now) and
-  `hold(holder, control)`. Keys, panel buttons and the board's own controls
+  `hold(holder, control)`. Keys, panel buttons and the game's own controls
   all hold through this one input state, so the panel, the board and the input
-  sent never disagree. A touch D-pad or action button from `boardsmith/client`
-  reports through `hold` from its `onChange` and draws `held` with its `show()`
-  (see [boardsmith/client](./api/client.md#touch-d-pad)).
+  sent never disagree.
 
 ### Shell options
 
@@ -104,6 +102,18 @@ the panel redraws only when a step changes it.
 - `#action-panel`: replaces the control buttons, given `controls`, `held` and
   `hold`. Hold through `hold`, so keys, this panel and the board share one
   input state; it must still offer every control.
+- `#touch-controls`: the game's touch controls, given `held` and `hold`, along
+  the bottom of the board area above the action bar. A touch D-pad or action
+  button from `boardsmith/client` reports through `hold` from its `onChange`
+  and draws `held` with its `show()` (see
+  [boardsmith/client](./api/client.md#touch-d-pad)). Taps pass through the row
+  except on BoardSmith's touch controls; a control of the game's own sets
+  `pointer-events: auto`. The board gets room to scroll
+  clear of the row. Put touch controls here, not in the board: the match keeps
+  running while a phone's player list is open, so the list ends above the
+  controls and the action bar, its backdrop leaves them usable, and a tap on
+  the backdrop closes it. On a screen too short for a seat card above the
+  controls, the list covers their top.
 
 ```vue
 <RealtimeShell

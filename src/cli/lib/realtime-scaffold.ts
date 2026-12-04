@@ -98,14 +98,20 @@ function generateIndexHtml(displayName: string): string {
 
 function generateMainTs(displayName: string): string {
   return `import { createApp, h } from 'vue';
-import { RealtimeShell } from 'boardsmith/ui';
-import { realtimeGame } from '../rules/index.js';
+import { RealtimeShell, type RealtimeBoardProps } from 'boardsmith/ui';
+import { realtimeGame, type PaintState } from '../rules/index.js';
 import { CONTROLS, paintInput } from './controls.js';
 import PaintBoard from './PaintBoard.vue';
+import TouchControls from './TouchControls.vue';
 
-// RealtimeShell joins the match, draws PaintBoard every frame, and puts CONTROLS in the Action Panel and on their keys.
+// RealtimeShell joins the match, draws PaintBoard every frame, puts CONTROLS in the Action Panel and on their keys, and
+// keeps TouchControls usable over the board.
 createApp(() =>
-  h(RealtimeShell, { game: realtimeGame, displayName: ${JSON.stringify(displayName)}, controls: CONTROLS, input: paintInput, board: PaintBoard }),
+  h(
+    RealtimeShell,
+    { game: realtimeGame, displayName: ${JSON.stringify(displayName)}, controls: CONTROLS, input: paintInput, board: PaintBoard },
+    { 'touch-controls': ({ held, hold }: Pick<RealtimeBoardProps<PaintState>, 'held' | 'hold'>) => h(TouchControls, { held, hold }) },
+  ),
 ).mount('#app');
 `;
 }
@@ -141,11 +147,9 @@ export function paintInput(active: readonly string[]): PaintInput | null {
 
 function generatePaintBoardVue(): string {
   return `<script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue';
-import { createTouchActionButton, createTouchDpad, handedness } from 'boardsmith/client';
+import { computed } from 'vue';
 import type { RealtimeView } from 'boardsmith/realtime';
 import { BOARD_SIZE, cellIndex, scores, type PaintState } from '../rules/index.js';
-import { heldDirection } from './controls.js';
 
 const props = defineProps<{
   view: RealtimeView<PaintState>;
@@ -159,22 +163,6 @@ const cells = computed(() => {
   return props.view.current.cells.map((painter, index) => ({ painter, pawn: pawns.get(index) ?? 0 }));
 });
 const painted = computed(() => scores(props.view.current).map((score, index) => \`seat \${index + 1}: \${score}\`).join(', '));
-
-// The touch controls hold through the same input state as the keys and the Action Panel, and show what it holds.
-const dpad = createTouchDpad({ onChange: (direction) => props.hold('touch-dpad', direction) });
-const paintButton = createTouchActionButton({ label: 'Paint', onChange: (pressed) => props.hold('touch-paint', pressed ? 'paint' : null) });
-watchEffect(() => {
-  dpad.show(heldDirection(props.held));
-  paintButton.show(props.held.includes('paint'));
-});
-const touch = ref<HTMLElement | null>(null);
-const leftHanded = ref(handedness.get() === 'left');
-onUnmounted(handedness.onChange((hand) => (leftHanded.value = hand === 'left')));
-onMounted(() => touch.value?.append(dpad.element, paintButton.element));
-onUnmounted(() => {
-  dpad.destroy();
-  paintButton.destroy();
-});
 </script>
 
 <template>
@@ -190,7 +178,6 @@ onUnmounted(() => {
         :style="cell.painter > 0 ? { background: \`var(--bsg-seat-\${cell.painter})\` } : undefined"
       >{{ cell.painter > 0 && cell.pawn === 0 ? cell.painter : '' }}</div>
     </div>
-    <div ref="touch" class="touch" :class="{ 'left-handed': leftHanded }"></div>
   </div>
 </template>
 
@@ -227,9 +214,50 @@ onUnmounted(() => {
   background: var(--bsg-ink);
   color: var(--bsg-bg);
 }
+</style>
+`;
+}
+
+function generateTouchControlsVue(): string {
+  return `<script setup lang="ts">
+import { onMounted, onUnmounted, ref, watchEffect } from 'vue';
+import { createTouchActionButton, createTouchDpad, handedness } from 'boardsmith/client';
+import { heldDirection } from './controls.js';
+
+const props = defineProps<{
+  /** The controls held now, the most recently pressed first. */
+  held: readonly string[];
+  hold(holder: string, control: string | null): void;
+}>();
+
+// The touch controls hold through the same input state as the keys and the Action Panel, and show what it holds.
+const dpad = createTouchDpad({ onChange: (direction) => props.hold('touch-dpad', direction) });
+const paintButton = createTouchActionButton({ label: 'Paint', onChange: (pressed) => props.hold('touch-paint', pressed ? 'paint' : null) });
+watchEffect(() => {
+  dpad.show(heldDirection(props.held));
+  paintButton.show(props.held.includes('paint'));
+});
+const touch = ref<HTMLElement | null>(null);
+const leftHanded = ref(handedness.get() === 'left');
+onUnmounted(handedness.onChange((hand) => (leftHanded.value = hand === 'left')));
+onMounted(() => touch.value?.append(dpad.element, paintButton.element));
+onUnmounted(() => {
+  dpad.destroy();
+  paintButton.destroy();
+});
+</script>
+
+<template>
+  <div ref="touch" class="touch" :class="{ 'left-handed': leftHanded }"></div>
+</template>
+
+<style scoped>
 .touch {
   display: none;
-  width: min(480px, calc(100cqw - 32px));
+  box-sizing: border-box;
+  max-width: 512px;
+  margin: 0 auto;
+  padding: 0 16px;
   justify-content: space-between;
   align-items: center;
   --bs-dpad-fill: var(--bsg-surface);
@@ -342,6 +370,7 @@ import { handedness } from 'boardsmith/client';
 import type { RealtimeView } from 'boardsmith/realtime';
 import { BOARD_SIZE, type PaintState } from '../src/rules/index.js';
 import PaintBoard from '../src/ui/PaintBoard.vue';
+import TouchControls from '../src/ui/TouchControls.vue';
 
 const cells = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => 0);
 cells[0] = 1; // seat 1 painted the top left cell, then moved right
@@ -349,10 +378,14 @@ cells[1] = 2; // seat 2 painted the cell seat 1 now stands on
 const state: PaintState = { pawns: [{ x: 1, y: 0 }, { x: BOARD_SIZE - 1, y: BOARD_SIZE - 1 }], cells };
 const view: RealtimeView<PaintState> = { previous: state, current: state, alpha: 1, seat: 1, seats: 2, status: 'playing', stepsPerSecond: 10 };
 
+function board() {
+  return mount(PaintBoard, { props: { view, held: [], hold: vi.fn() } });
+}
+
 // Attached to the page, as a touch control lets go of a touch once it leaves the page.
-function board(held: readonly string[] = []) {
+function touchControls(held: readonly string[] = []) {
   const hold = vi.fn();
-  const wrapper = mount(PaintBoard, { attachTo: document.body, props: { view, held, hold } });
+  const wrapper = mount(TouchControls, { attachTo: document.body, props: { held, hold } });
   return { wrapper, hold };
 }
 
@@ -365,7 +398,7 @@ function touch(element: Element, pointerId: number, clientX = 0, clientY = 0): v
   element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId, button: 0, clientX, clientY }));
 }
 
-function touchUpOnDpad(wrapper: ReturnType<typeof board>['wrapper']): void {
+function touchUpOnDpad(wrapper: ReturnType<typeof touchControls>['wrapper']): void {
   const dpad = wrapper.get<HTMLElement>('.bs-touch-dpad').element;
   dpad.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
   touch(dpad, 1, 50, 10);
@@ -373,34 +406,26 @@ function touchUpOnDpad(wrapper: ReturnType<typeof board>['wrapper']): void {
 
 describe('PaintBoard', () => {
   it('says each seat\\'s score as text, seat 1 first', () => {
-    const { wrapper } = board();
-    try {
-      expect(wrapper.get('p').text()).toBe('Cells painted: seat 1: 1, seat 2: 1.');
-    } finally {
-      wrapper.unmount();
-    }
+    expect(board().get('p').text()).toBe('Cells painted: seat 1: 1, seat 2: 1.');
   });
 
   it('draws each pawn with its seat, and each painted cell in its painter\\'s colour, with the seat as text where no pawn stands', () => {
-    const { wrapper } = board();
-    try {
-      const drawn = wrapper.findAll<HTMLElement>('.cell').map((cell) => ({
-        pawn: cell.classes('pawn'),
-        seat: cell.attributes('data-seat'),
-        colour: cell.element.style.background,
-        text: cell.text(),
-      }));
-      expect(drawn[0]).toEqual({ pawn: false, seat: undefined, colour: 'var(--bsg-seat-1)', text: '1' });
-      expect(drawn[1]).toEqual({ pawn: true, seat: '1', colour: 'var(--bsg-seat-2)', text: '' });
-      expect(drawn[2]).toEqual({ pawn: false, seat: undefined, colour: '', text: '' });
-      expect(drawn[BOARD_SIZE * BOARD_SIZE - 1]).toEqual({ pawn: true, seat: '2', colour: '', text: '' });
-    } finally {
-      wrapper.unmount();
-    }
+    const drawn = board().findAll<HTMLElement>('.cell').map((cell) => ({
+      pawn: cell.classes('pawn'),
+      seat: cell.attributes('data-seat'),
+      colour: cell.element.style.background,
+      text: cell.text(),
+    }));
+    expect(drawn[0]).toEqual({ pawn: false, seat: undefined, colour: 'var(--bsg-seat-1)', text: '1' });
+    expect(drawn[1]).toEqual({ pawn: true, seat: '1', colour: 'var(--bsg-seat-2)', text: '' });
+    expect(drawn[2]).toEqual({ pawn: false, seat: undefined, colour: '', text: '' });
+    expect(drawn[BOARD_SIZE * BOARD_SIZE - 1]).toEqual({ pawn: true, seat: '2', colour: '', text: '' });
   });
+});
 
+describe('TouchControls', () => {
   it('holds each touch control through hold', () => {
-    const { wrapper, hold } = board();
+    const { wrapper, hold } = touchControls();
     try {
       touchUpOnDpad(wrapper);
       touch(wrapper.get('.bs-touch-action-button').element, 2);
@@ -411,7 +436,7 @@ describe('PaintBoard', () => {
   });
 
   it('draws the touch controls as held whatever holds them, the keys and the Action Panel included', async () => {
-    const { wrapper } = board(['left', 'paint']);
+    const { wrapper } = touchControls(['left', 'paint']);
     const litArms = () => wrapper.findAll<SVGPathElement>('.bs-touch-dpad path').filter((arm) => arm.element.style.fill.includes('--bs-dpad-held')).map((arm) => arm.attributes('data-direction'));
     const paintLit = () => wrapper.get<HTMLElement>('.bs-touch-action-button').element.style.background.includes('--bs-action-held');
     try {
@@ -426,7 +451,7 @@ describe('PaintBoard', () => {
   });
 
   it('lets go of the touch controls when it leaves the page', () => {
-    const { wrapper, hold } = board();
+    const { wrapper, hold } = touchControls();
     try {
       touchUpOnDpad(wrapper);
       touch(wrapper.get('.bs-touch-action-button').element, 2);
@@ -438,7 +463,7 @@ describe('PaintBoard', () => {
   });
 
   it('puts the touch controls on the side the player steers with', async () => {
-    const { wrapper } = board();
+    const { wrapper } = touchControls();
     try {
       expect(wrapper.get('.touch').classes('left-handed')).toBe(false);
       handedness.set('left');
@@ -493,6 +518,7 @@ export function realtimeScaffoldFiles(displayName: string): GeneratedFile[] {
     { path: 'src/ui/main.ts', content: generateMainTs(displayName) },
     { path: 'src/ui/controls.ts', content: generateControlsTs() },
     { path: 'src/ui/PaintBoard.vue', content: generatePaintBoardVue() },
+    { path: 'src/ui/TouchControls.vue', content: generateTouchControlsVue() },
     { path: 'tests/game.test.ts', content: generateTestTs() },
     { path: 'tests/controls.test.ts', content: generateControlsTestTs() },
     { path: 'tests/board.test.ts', content: generateBoardTestTs() },

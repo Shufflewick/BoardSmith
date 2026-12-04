@@ -37,7 +37,7 @@ describe('boardsmith init --realtime (#1922)', () => {
   it('declares the real-time backend and exports realtimeGame from the rules entry', () => {
     expect(JSON.parse(readFileSync(join(project, 'boardsmith.json'), 'utf-8')).backend).toBe('realtime');
     expect(readFileSync(join(project, 'src/rules/index.ts'), 'utf-8')).toMatch(/export const realtimeGame: RealtimeGame</);
-    expect(readFileSync(join(project, 'src/ui/main.ts'), 'utf-8')).toMatch(/h\(RealtimeShell, \{ game: realtimeGame,/);
+    expect(readFileSync(join(project, 'src/ui/main.ts'), 'utf-8')).toMatch(/h\(\s*RealtimeShell,\s*\{ game: realtimeGame,/);
   });
 
   it.each([

@@ -73,6 +73,11 @@ defineSlots<{
   'sidebar-extra'?(props: { current: State; players: Player[] }): unknown;
   /** Replaces the Action Panel's control buttons; hold through `hold`, so keys, panel and board share one input state. */
   'action-panel'?(props: { controls: readonly RealtimeControl[]; held: readonly string[]; hold: (holder: string, control: string | null) => void }): unknown;
+  /**
+   * The game's touch controls, such as BoardSmith's D-pad and action button, along the bottom of the board area. They
+   * stay usable while the phone player list is open. Hold through `hold` and draw `held`, as the board does.
+   */
+  'touch-controls'?(props: { held: readonly string[]; hold: (holder: string, control: string | null) => void }): unknown;
 }>();
 
 const state = shallowRef(createRealtimeControls(props.controls));
@@ -233,12 +238,16 @@ onUnmounted(() => {
       :chrome-hidden="hideChrome.hidden.value"
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="layout.isCompact.value"
+      drawer-leaves-controls
     >
       <template #board-overlays>
         <p v-if="stopped !== null" class="realtime-shell__notice realtime-shell__notice--stopped" role="alert">The game stopped: {{ stopped }}</p>
         <p class="realtime-shell__notice" role="status" data-testid="bs-realtime-status">{{ notice }}</p>
       </template>
       <template #board><Surface /></template>
+      <template v-if="$slots['touch-controls']" #touch-controls>
+        <slot name="touch-controls" :held="state.held.value" :hold="hold"></slot>
+      </template>
       <template #controls>
         <ControlsMenu class="actionbar-controls" :has-action-help="false" :preferences="preferences" :panel-preference="panelPreference" :commands="menuCommands.commands.value" />
       </template>

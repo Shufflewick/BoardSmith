@@ -38,10 +38,10 @@ npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>
 `init` refuses `--realtime` with `--world` or `--sim`. It writes `"backend": "realtime"`, a rules
 entry (`src/rules/index.ts`) exporting `realtimeGame` typed with `RealtimeGame`, the page
 (`index.html` and `src/ui/main.ts`, which mounts `RealtimeShell` with the controls in
-`src/ui/controls.ts` and the board `src/ui/PaintBoard.vue`, which carries the touch D-pad and
-touch action button), starter tests (`tests/game.test.ts` plays input logs with
+`src/ui/controls.ts`, the board `src/ui/PaintBoard.vue`, and `src/ui/TouchControls.vue` with the
+touch D-pad and touch action button), starter tests (`tests/game.test.ts` plays input logs with
 `playRealtime`, `tests/controls.test.ts` checks the input the controls send, and
-`tests/board.test.ts` is the board's component test), and the smoke spec (`tests/browser/smoke.spec.ts`). The scaffold's
+`tests/board.test.ts` is the board's and the touch controls' component test), and the smoke spec (`tests/browser/smoke.spec.ts`). The scaffold's
 Verification Sequence runs unchanged: `boardsmith typecheck`, then `npx boardsmith dev --no-open`
 until it prints `Ready! Press Ctrl+C to stop.`, then kill it. Real-time dev does not print the
 "Skipping auto-open" line; the ready line is the one to wait for.
@@ -64,14 +64,15 @@ them do not apply. The Action Panel rule does, in this form:
   `RealtimeShell`'s `controls` (`{ name, label, keys }`). The panel shows it as a press-and-hold
   button that works by mouse, touch, and Space or Enter on the focused button, and its keys hold
   it anywhere on the page. A control the panel does not list is unfinished.
-- **One input state, so the panel and board never disagree.** Keys, panel buttons and the board's
+- **One input state, so the panel and board never disagree.** Keys, panel buttons and the game's
   own touch controls all hold controls through it: the board gets `held` and `hold(holder,
-  control)` (`RealtimeBoardProps`), and a touch control reports through `hold` and draws what
-  `held` says with its `show()`. `RealtimeShell`'s `input(active)` turns the held controls into the
+  control)` (`RealtimeBoardProps`), so does `RealtimeShell`'s `#touch-controls` slot, and a touch
+  control reports through `hold` and draws what `held` says with its `show()`. `RealtimeShell`'s `input(active)` turns the held controls into the
   step's input. The board never keeps a held state or a key handler of its own.
-- **Touch.** On a touch screen the board may add the touch D-pad and touch action button
-  (`createTouchDpad`, `createTouchActionButton`, placed by `handedness`), wired as above. The panel
-  buttons work by touch too.
+- **Touch.** On a touch screen the game may add the touch D-pad and touch action button
+  (`createTouchDpad`, `createTouchActionButton`, placed by `handedness`), wired as above, in
+  `RealtimeShell`'s `#touch-controls` slot, never inside the board: there they stay usable while
+  the phone player list is open. The panel buttons work by touch too.
 - **Design-session mocks** show the board with the Action Panel's control buttons beside it, at
   phone width with any touch controls and at desktop width with the keys on the buttons. Tokens
   and directions work as `ingest/design-session.md` says.
@@ -96,7 +97,7 @@ them do not apply. The Action Panel rule does, in this form:
   state the steps give headless, and that state differs from the one the same steps give without
   the press. It runs on request, as the table smoke test does.
 - **The accessibility floor**: every control is in the Action Panel and has a key, and the smoke
-  spec presses it both ways; a component test of the board, if it adds touch controls, shows each
+  spec presses it both ways; a component test of the touch controls, if the game has any, shows each
   one holds through `hold` and draws `held`; text the player needs (the score, anything the board
   shows) is in the board as text, and `RealtimeShell` already says the seat, the connection and why
   the game stopped; colour never carries information alone; motion respects
