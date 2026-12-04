@@ -184,6 +184,23 @@ function scriptRuns(text: string, takes: CoverageFile['takes'], scriptId: string
   });
 }
 
+function moduleRuns(file: CoverageFile, projectPath: (absPath: string) => string): { ranAnywhere: Map<string, boolean[]>; positions: Map<string, LineRuns> } {
+  const ranAnywhere = new Map<string, boolean[]>();
+  const positions = new Map<string, LineRuns>();
+  for (const [scriptId, { path, source }] of Object.entries(file.scripts)) {
+    const anyRan = file.takes.map((t) => (t.modules[scriptId] ?? []).some((r) => r[2] > 0));
+    if (!anyRan.some(Boolean)) continue;
+    const module = projectPath(path);
+    const before = ranAnywhere.get(module);
+    ranAnywhere.set(module, before ? anyRan.map((r, i) => r || before[i]) : anyRan);
+    const byLine = positions.get(module) ?? new Map();
+    scriptRuns(source, file.takes, scriptId, byLine);
+    positions.set(module, byLine);
+  }
+  for (const byLine of positions.values()) for (const entries of byLine.values()) entries.sort((a, b) => a.column - b.column);
+  return { ranAnywhere, positions };
+}
+
 export async function readCoverage(coverageDir: string, projectDir: string, testAbsPath: string, testPath: string): Promise<FileCoverage> {
   const wroteNothing = new Error(
     `The run that records which game code ${testPath} runs wrote nothing for it, so the mutation check cannot ` +
@@ -209,19 +226,7 @@ export async function readCoverage(coverageDir: string, projectDir: string, test
     testIndex.set(i, tests.length);
     tests.push(testKeyOf(t.test.name, t.test.line));
   });
-  const ranAnywhere = new Map<string, boolean[]>();
-  const positions = new Map<string, LineRuns>();
-  for (const [scriptId, { path, source }] of Object.entries(file.scripts)) {
-    const anyRan = file.takes.map((t) => (t.modules[scriptId] ?? []).some((r) => r[2] > 0));
-    if (!anyRan.some(Boolean)) continue;
-    const module = projectPath(path);
-    const before = ranAnywhere.get(module);
-    ranAnywhere.set(module, before ? anyRan.map((r, i) => r || before[i]) : anyRan);
-    const byLine = positions.get(module) ?? new Map();
-    scriptRuns(source, file.takes, scriptId, byLine);
-    positions.set(module, byLine);
-  }
-  for (const byLine of positions.values()) for (const entries of byLine.values()) entries.sort((a, b) => a.column - b.column);
+  const { ranAnywhere, positions } = moduleRuns(file, projectPath);
   const every = tests.map((_, i) => i);
   const summarise = (module: string, ran: boolean[]): PositionRuns => {
     const ranAtAll = ran.some(Boolean);
