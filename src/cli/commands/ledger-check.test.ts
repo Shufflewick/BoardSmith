@@ -14,6 +14,7 @@ import {
   ledgerCheckCommand,
 } from './ledger-check.js';
 import { checkClaimQuotes } from './claim-quotes.js';
+import { VERIFIED_AGAINST_BEGIN, VERIFIED_AGAINST_END, VERIFIED_AGAINST_HEADING } from './chunk-provenance.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { buildVerifyResult, writeVerifyResult } from '../lib/verify-result.js';
 
@@ -789,6 +790,23 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
     commitAt(dir, '2026-09-23T12:00:00Z');
     expect((await checkClaimQuotes(dir, 'world-shell')).refusals).toEqual([]);
     expect(evidence((await ledgerCheck(dir, 'boardsmith ledger-check')).findings)).toEqual([]);
+  });
+
+  it('reads a gitignored source in the generated Verified Against block as no citation, but flags it cited elsewhere (#1927)', async () => {
+    const dir = await tree({
+      '.gitignore': '.boardsmith/\ndesign/rulebook/source/cards.ts\n',
+      'design/rulebook/source/cards.ts': 'export const CARDS = [];\n',
+      'design/chunks/world-shell/CHUNK.md': [
+        '# Chunk: world-shell', '', 'Status: verified', '',
+        VERIFIED_AGAINST_HEADING, VERIFIED_AGAINST_BEGIN,
+        'Additional source hash: abc123 rulebook/source/cards.ts',
+        VERIFIED_AGAINST_END, '',
+        '## Sign-off', 'Checked against rulebook/source/cards.ts', '',
+      ].join('\n'),
+    });
+    commitAt(dir, '2026-09-23T12:00:00Z');
+    const found = evidence((await ledgerCheck(dir, 'boardsmith ledger-check')).findings);
+    expect(found.map((f) => f.entry)).toEqual(['line 11']);
   });
 
   it('refuses a claim\'s Source path that leaves the project in both checks (#409)', async () => {

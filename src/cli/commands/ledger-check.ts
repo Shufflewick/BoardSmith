@@ -23,6 +23,7 @@ import {
 } from '../lib/project-paths.js';
 import { CHUNK_EVIDENCE_DIR, citedEvidencePaths } from '../lib/cited-evidence.js';
 import { withoutQuotedPassages } from './claim-quotes.js';
+import { withoutVerifiedAgainst } from './chunk-provenance.js';
 import { type ChunkCommit, type PinnedCommit, chunkPins, commitName } from '../lib/chunk-commits.js';
 import { LINE_LOCATION_HINT, type LineRange, fileLines, lineRangeProblem } from '../lib/line-location.js';
 import {
@@ -804,7 +805,7 @@ async function verifiedChunks(projectDir: string): Promise<EvidenceSource[]> {
   const sources: EvidenceSource[] = [];
   for (const slug of await chunkSlugs(projectDir)) {
     const text = await readLedger(projectDir, relChunkMdPath(slug));
-    if (text !== undefined && VERIFIED_STATUS.test(text)) sources.push({ file: relChunkMdPath(slug), text: withoutQuotedPassages(text) });
+    if (text !== undefined && VERIFIED_STATUS.test(text)) sources.push({ file: relChunkMdPath(slug), text: withoutVerifiedAgainst(withoutQuotedPassages(text)) });
   }
   return sources;
 }
