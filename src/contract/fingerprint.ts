@@ -35,6 +35,8 @@ import type {
   WorldSerialized,
 } from '../world/runner.js';
 import type { WorldRunnerOptions } from '../world/definition.js';
+import type { GameRunner } from '../runtime/runner.js';
+import type { ActionCheckpointWindow } from '../engine/utils/snapshot.js';
 
 const FORMAT_FIXTURE_GOLDEN = formatFixtureGolden as unknown as FormatFixture;
 
@@ -1318,14 +1320,7 @@ export async function computePayloadHash(): Promise<string> {
     );
   }
 
-  // A host reads the stored checkpoint window (its size check walks it), so a change to how checkpoints are stored moves payloadHash (#1939).
-  const storedCheckpoints = runner.getSnapshot().actionCheckpoints;
-  if (!storedCheckpoints?.older.length) {
-    throw new Error(
-      'The engine-contract fixture\'s snapshot keeps no checkpoint older than the newest, so how older checkpoints '
-      + 'are stored would go unfingerprinted. Fix the fixture.',
-    );
-  }
+  const storedCheckpoints = storedCheckpointsOf(runner);
 
   // A generator that drew differently from the same stored randomState would deal a restored game different cards, so state and next draws are hashed (#483).
   const storedRandomState = runner.getSnapshot().randomState;
@@ -1363,6 +1358,18 @@ export async function computePayloadHash(): Promise<string> {
       realtimeProtocol: await computeRealtimeProtocol(),
     }),
   );
+}
+
+// A host reads the stored checkpoint window (its size check walks it), so a change to how checkpoints are stored moves payloadHash (#1939).
+function storedCheckpointsOf(runner: GameRunner): ActionCheckpointWindow {
+  const window = runner.getSnapshot().actionCheckpoints;
+  if (!window?.older.length) {
+    throw new Error(
+      'The engine-contract fixture\'s snapshot keeps no checkpoint older than the newest, so how older checkpoints '
+      + 'are stored would go unfingerprinted. Fix the fixture.',
+    );
+  }
+  return window;
 }
 
 function assertSeatThatCannotAct(views: unknown[]): void {

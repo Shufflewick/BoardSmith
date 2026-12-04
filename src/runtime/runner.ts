@@ -466,27 +466,26 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     if (!this.checkpointPolicy_.enabled) return;
 
     const head = createActionCheckpoint(this.game);
-    const chain = this.checkpoints;
-    const headOffset = chain ? len - chain.baseIndex : -1;
-    const lastOffset = chain ? chain.older.length : -1;
-    // The count only moves forward one action at a time, so any other offset means no window to extend.
-    if (!chain || (headOffset !== lastOffset && headOffset !== lastOffset + 1)) {
+    const next = this.checkpoints && this.extendedChain(this.checkpoints, len, head);
+    if (!next) {
       this.checkpoints = startChain(len, head);
       this.openPicks = undefined;
       return;
-    }
-    let next = chain;
-    if (headOffset === lastOffset) {
-      next = replaceHead(chain, head);
-    } else {
-      if (this.openPicks) next = replaceHead(chain, this.openPicks.before);
-      this.openPicks = undefined;
-      next = pushHead(next, head);
     }
 
     const keepFrom = undoReach ?? next.baseIndex;
     const excess = Math.max(keepFrom - next.baseIndex, next.older.length + 1 - this.checkpointPolicy_.max);
     this.checkpoints = excess > 0 ? dropOldest(next, excess) : next;
+  }
+
+  // The count only moves forward one action at a time, so any other step means no window to extend.
+  private extendedChain(chain: CheckpointChain, actionCount: number, head: HeadCheckpoint): CheckpointChain | undefined {
+    const step = actionCount - chain.baseIndex - chain.older.length;
+    if (step === 0) return replaceHead(chain, head);
+    if (step !== 1) return undefined;
+    const before = this.openPicks?.before;
+    this.openPicks = undefined;
+    return pushHead(before ? replaceHead(chain, before) : chain, head);
   }
 
   private undoReach(): number | undefined {

@@ -107,6 +107,18 @@ export function dropOldest(chain: CheckpointChain, count: number): CheckpointCha
   return { baseIndex: chain.baseIndex + count, older: chain.older.slice(count), head: chain.head };
 }
 
+// Undefined when the changes name an element no record holds, or loop back on themselves.
+function rebuiltTree(window: ActionCheckpointWindow, offset: number): SnapshotTree | undefined {
+  const records = recordsOf(window.head.state);
+  for (let i = window.older.length - 1; i >= offset; i--) applyChanges(records, window.older[i].changes);
+  try {
+    return treeOf(records, window.head.state.id);
+  } catch (error) {
+    if (error instanceof BrokenChain) return undefined;
+    throw error;
+  }
+}
+
 /**
  * The checkpoint at action count `index` with its whole tree, rebuilt from the
  * newest tree and checked against the fingerprint it was stored with, or
@@ -121,14 +133,7 @@ export function checkpointWithTree(window: ActionCheckpointWindow | undefined, i
   if (offset === window.older.length) return window.head;
   const checkpoint = window.older[offset];
   if (!checkpoint) return null;
-  const records = recordsOf(window.head.state);
-  for (let i = window.older.length - 1; i >= offset; i--) applyChanges(records, window.older[i].changes);
-  let state: SnapshotTree | undefined;
-  try {
-    state = treeOf(records, window.head.state.id);
-  } catch (error) {
-    if (!(error instanceof BrokenChain)) throw error;
-  }
+  const state = rebuiltTree(window, offset);
   if (state === undefined || fingerprintOf(state) !== checkpoint.fingerprint) {
     throw new Error(
       `The game at action ${index} cannot be restored: the board rebuilt from this saved game does not match the board it recorded there, ` +
