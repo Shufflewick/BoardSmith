@@ -39,8 +39,9 @@ npx boardsmith init <name> --realtime --rulebook <absolute-rulebookPath>
 entry (`src/rules/index.ts`) exporting `realtimeGame` typed with `RealtimeGame`, the page
 (`index.html` and `src/ui/main.ts`, which mounts `RealtimeShell` with the controls in
 `src/ui/controls.ts` and the board `src/ui/PaintBoard.vue`, which carries the touch D-pad and
-touch action button), a starter test (`tests/game.test.ts`) that plays an input log
-with `playRealtime`, and the smoke spec (`tests/browser/smoke.spec.ts`). The scaffold's
+touch action button), starter tests (`tests/game.test.ts` plays input logs with
+`playRealtime`, `tests/controls.test.ts` checks the input the controls send, and
+`tests/board.test.ts` is the board's component test), and the smoke spec (`tests/browser/smoke.spec.ts`). The scaffold's
 Verification Sequence runs unchanged: `boardsmith typecheck`, then `npx boardsmith dev --no-open`
 until it prints `Ready! Press Ctrl+C to stop.`, then kill it. Real-time dev does not print the
 "Skipping auto-open" line; the ready line is the one to wait for.
