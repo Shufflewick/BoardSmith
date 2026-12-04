@@ -5,12 +5,10 @@ import {
   RECONNECT_DELAYS_MS,
   RELAY_ADDRESS_TIMEOUT_MS,
   startRealtime,
-  stateChecksum,
   type RealtimeClientOptions,
   type RealtimeView,
-  type StepRecord,
 } from './index.js';
-import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_PROTOCOL_VERSION, type SnapshotBase } from './protocol.js';
+import { INPUT_DELAY_STEPS, REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_PROTOCOL_VERSION, stateChecksum, type SnapshotBase, type StepRecord } from './protocol.js';
 import { shove, type ShoveInput, type ShoveState } from './shove.test-helper.js';
 import type { RealtimeGame } from './index.js';
 import { fakeBrowser, FakeSocket } from './fake-browser.test-helper.js';

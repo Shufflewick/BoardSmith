@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="State, Input extends InputValue">
 import { computed, defineComponent, h, onMounted, onUnmounted, ref, shallowRef, watch, type Component } from 'vue';
-import { startRealtime, type InputValue, type RealtimeClient, type RealtimeGame, type RealtimeView } from '../../realtime/index.js';
+import { startRealtime, type RealtimeClient, type RealtimeGame, type RealtimeView } from '../../realtime/index.js';
+import type { InputValue } from '../../realtime/protocol.js';
 import PlayShell, { type PlayConnection } from '../components/PlayShell.vue';
 import Toast from '../components/Toast.vue';
 import RealtimeControlPanel from './RealtimeControlPanel.vue';

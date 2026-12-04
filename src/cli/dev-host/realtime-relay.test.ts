@@ -3,17 +3,17 @@ import {
   playRealtime,
   RECONNECT_DELAYS_MS,
   startRealtime,
-  stateChecksum,
-  type InputValue,
   type RealtimeGame,
   type RealtimeView,
-  type StepRecord,
 } from '../../realtime/index.js';
 import {
   REALTIME_PROTOCOL_VERSION,
+  stateChecksum,
   type HeldState,
+  type InputValue,
   type MatchIdentity,
   type RelayMessage,
+  type StepRecord,
 } from '../../realtime/protocol.js';
 import { shove, type ShoveInput, type ShoveState } from '../../realtime/shove.test-helper.js';
 import { fakeBrowser, FakeSocket } from '../../realtime/fake-browser.test-helper.js';

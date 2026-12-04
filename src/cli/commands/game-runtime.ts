@@ -4,7 +4,8 @@ import { build, type Plugin as EsbuildPlugin } from 'esbuild';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 import type { GameDefinition } from '../../session/index.js';
-import type { InputValue, RealtimeGame } from '../../realtime/index.js';
+import type { RealtimeGame } from '../../realtime/index.js';
+import type { InputValue } from '../../realtime/protocol.js';
 import { requireRulesIndex, resolveRulesDir } from '../lib/game-project.js';
 import { withCommandBuildDir } from '../lib/command-build-dir.js';
 import { getProjectContext } from '../lib/project-context.js';

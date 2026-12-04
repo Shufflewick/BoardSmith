@@ -234,8 +234,8 @@ A host answers every request, posting the answer to that frame's window with
 the frame's origin as the target, since the address is a credential. An answer
 the page cannot read stops it with what it takes.
 
-`boardsmith/realtime/protocol` also exports `stateChecksum` and the
-`InputValue` and `StepRecord` types, and has no browser code, so a relay on a
+`stateChecksum` and the `InputValue` and `StepRecord` types are exported only
+from `boardsmith/realtime/protocol`, which has no browser code, so a relay on a
 runtime without the DOM, such as a Cloudflare worker, imports everything it
 needs from it. It typechecks under a consumer's `strict` and
 `noUncheckedIndexedAccess`, so a Nuxt play page can import it too (#1918).

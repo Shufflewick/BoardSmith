@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { shove, type ShoveInput, type ShoveState } from '../../realtime/shove.test-helper.js';
-import type { InputValue, RealtimeGame } from '../../realtime/index.js';
+import type { RealtimeGame } from '../../realtime/index.js';
+import type { InputValue } from '../../realtime/protocol.js';
 import { realtimeSmokeProblems, SMOKE_STEPS } from './realtime-smoke.js';
 
 const asChecked = (game: RealtimeGame<ShoveState, ShoveInput>) => game as unknown as RealtimeGame<unknown, InputValue>;

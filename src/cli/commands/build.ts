@@ -21,7 +21,8 @@ import { parseGameOptionList } from '../../session/game-option-selection.js';
 import { mergePlayerOptions } from '../lib/player-options.js';
 import { readWorldDefinition, type WorldDefinition } from '../../world/index.js';
 import type { GameBackend, GameDefinition } from '../../session/index.js';
-import type { InputValue, RealtimeGame } from '../../realtime/index.js';
+import type { RealtimeGame } from '../../realtime/index.js';
+import type { InputValue } from '../../realtime/protocol.js';
 import {
   GAME_BACKENDS,
   capabilityContradictions,
