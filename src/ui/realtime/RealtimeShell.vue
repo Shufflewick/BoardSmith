@@ -64,15 +64,15 @@ interface SeatSlotProps {
 }
 defineSlots<{
   /** Per-seat content under each token in the rail and beside it in the phone strip. */
-  'player-strip-extra'(props: SeatSlotProps): unknown;
+  'player-strip-extra'?(props: SeatSlotProps): unknown;
   /** Per-seat content on an open card's info column. */
-  'player-stats'(props: SeatSlotProps): unknown;
+  'player-stats'?(props: SeatSlotProps): unknown;
   /** Per-seat content under an open card's token. */
-  'player-token-extra'(props: SeatSlotProps): unknown;
+  'player-token-extra'?(props: SeatSlotProps): unknown;
   /** Content under the seat list. */
-  'sidebar-extra'(props: { current: State; players: Player[] }): unknown;
+  'sidebar-extra'?(props: { current: State; players: Player[] }): unknown;
   /** Replaces the Action Panel's control buttons; hold through `hold`, so keys, panel and board share one input state. */
-  'action-panel'(props: { controls: readonly RealtimeControl[]; held: readonly string[]; hold: (holder: string, control: string | null) => void }): unknown;
+  'action-panel'?(props: { controls: readonly RealtimeControl[]; held: readonly string[]; hold: (holder: string, control: string | null) => void }): unknown;
 }>();
 
 const state = shallowRef(createRealtimeControls(props.controls));
