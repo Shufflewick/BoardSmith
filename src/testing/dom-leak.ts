@@ -1192,6 +1192,10 @@ function findOwningElementId(el: Element): number | undefined {
 
 const ID_ANCHOR_ATTRIBUTES = new Set(Object.keys(anchorAttrs({ id: 0 })));
 
+function isScannedDataAttribute(attr: Attr, visibleIds: ReadonlySet<string>): boolean {
+  return attr.name.startsWith('data-') && !(ID_ANCHOR_ATTRIBUTES.has(attr.name) && visibleIds.has(attr.value));
+}
+
 // Not a blind text search: short numeric ranks collide with turn counters and scores on any page.
 // A visible element's id is a cipher of a counter, so its digits say nothing about a hidden value (#1925).
 function collectScopedSurfaceStrings(root: Element, visibleIds: ReadonlySet<string>): SurfaceString[] {
@@ -1200,7 +1204,7 @@ function collectScopedSurfaceStrings(root: Element, visibleIds: ReadonlySet<stri
   const visit = (el: Element) => {
     const ownerId = findOwningElementId(el);
     for (const attr of Array.from(el.attributes)) {
-      if (attr.name.startsWith('data-') && !(ID_ANCHOR_ATTRIBUTES.has(attr.name) && visibleIds.has(attr.value))) {
+      if (isScannedDataAttribute(attr, visibleIds)) {
         surfaces.push({ value: attr.value, ownerId });
       }
     }
