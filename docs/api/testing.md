@@ -162,6 +162,8 @@ testGame.game.score;      // no JSON parsing required
 
 `view.state` is an `ElementJSON` tree intended for the UI renderer, not for domain assertions — use `testGame.game.<prop>` for game-specific state instead.
 
+`view.flowState.availableActions` lists only the actions the step offers. A follow-up the seat holds is not in it; read that with `followUpForSeat(testGame.getFlowState(), seat)`, or use `testGame.game.getActionSpace(seat)` or `testGame.getActionSpaceWithChoices(seat)`, which list both.
+
 ### Running Individual Actions
 
 <!-- typecheck: game tests/actions.ts -->

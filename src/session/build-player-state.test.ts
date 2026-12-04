@@ -16,7 +16,8 @@ import { createPlayerView } from '../engine/utils/snapshot.js';
 import { GameRunner } from '../runtime/runner.js';
 import { createHeadlessSession } from '../testing/headless-session.js';
 import { initialProgress, nextProgress } from '../engine/tutorial/progress.js';
-import { buildPlayerState, buildActionMetadata, buildSingleActionMetadata } from './utils.js';
+import { buildPlayerState, buildActionMetadata } from './utils.js';
+import { buildSingleActionMetadata } from '../engine/element/action-metadata.js';
 import type { TutorialDefinition } from '../engine/tutorial/types.js';
 import { useActionController, type EnrichedActionMetadata } from '../ui/composables/useActionController.js';
 
