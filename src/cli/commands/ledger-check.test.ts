@@ -14,7 +14,13 @@ import {
   ledgerCheckCommand,
 } from './ledger-check.js';
 import { checkClaimQuotes } from './claim-quotes.js';
-import { VERIFIED_AGAINST_BEGIN, VERIFIED_AGAINST_END, VERIFIED_AGAINST_HEADING } from './chunk-provenance.js';
+import {
+  SCOPE_FULL,
+  VERIFIED_AGAINST_BEGIN,
+  VERIFIED_AGAINST_END,
+  VERIFIED_AGAINST_HEADING,
+  renderVerifiedAgainst,
+} from './chunk-provenance.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { buildVerifyResult, writeVerifyResult } from '../lib/verify-result.js';
 
@@ -793,20 +799,29 @@ describe('ledgerCheck — cited evidence must be in git (#292)', () => {
   });
 
   it('reads a gitignored source in the generated Verified Against block as no citation, but flags it cited elsewhere (#1927)', async () => {
+    const signOffCitation = 'Checked against rulebook/source/cards.ts';
+    const block = renderVerifiedAgainst({
+      scope: SCOPE_FULL,
+      sourceHash: 'a'.repeat(64),
+      additionalSources: [{ sourcePath: 'rulebook/source/cards.ts', sourceHash: 'b'.repeat(64) }],
+      engineRevision: 1,
+      skillsTreeHash: 'c'.repeat(64),
+      citedSlices: [],
+      unresolved: [],
+    });
+    const chunkText = [
+      '# Chunk: world-shell', '', 'Status: verified', '',
+      VERIFIED_AGAINST_HEADING, VERIFIED_AGAINST_BEGIN, block, VERIFIED_AGAINST_END, '',
+      '## Sign-off', signOffCitation, '',
+    ].join('\n');
     const dir = await tree({
       '.gitignore': '.boardsmith/\ndesign/rulebook/source/cards.ts\n',
       'design/rulebook/source/cards.ts': 'export const CARDS = [];\n',
-      'design/chunks/world-shell/CHUNK.md': [
-        '# Chunk: world-shell', '', 'Status: verified', '',
-        VERIFIED_AGAINST_HEADING, VERIFIED_AGAINST_BEGIN,
-        'Additional source hash: abc123 rulebook/source/cards.ts',
-        VERIFIED_AGAINST_END, '',
-        '## Sign-off', 'Checked against rulebook/source/cards.ts', '',
-      ].join('\n'),
+      'design/chunks/world-shell/CHUNK.md': chunkText,
     });
     commitAt(dir, '2026-09-23T12:00:00Z');
     const found = evidence((await ledgerCheck(dir, 'boardsmith ledger-check')).findings);
-    expect(found.map((f) => f.entry)).toEqual(['line 11']);
+    expect(found.map((f) => f.entry)).toEqual([`line ${chunkText.split('\n').indexOf(signOffCitation) + 1}`]);
   });
 
   it('refuses a claim\'s Source path that leaves the project in both checks (#409)', async () => {
