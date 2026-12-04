@@ -176,7 +176,10 @@ function scriptRuns(text: string, takes: CoverageFile['takes'], scriptId: string
   const ranByTake = takes.map((t) => (t.modules[scriptId] ? countsAt(t.modules[scriptId], offsets) : offsets.map(() => 0)));
   points.forEach(({ line, column }, i) => {
     const entries = byLine.get(line + 1) ?? [];
-    entries.push({ column, ran: ranByTake.map((counts) => counts[i] > 0) });
+    const ran = ranByTake.map((counts) => counts[i] > 0);
+    const same = entries.find((e) => e.column === column);
+    if (same) same.ran = same.ran.map((r, t) => r || ran[t]);
+    else entries.push({ column, ran });
     byLine.set(line + 1, entries);
   });
 }

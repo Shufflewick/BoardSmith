@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { promises as fs, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { COVERAGE_SETUP, countsAt, coverageEnv, decodeMappings, readCoverage } from './test-step-coverage.js';
+import { COVERAGE_SETUP, countsAt, coverageEnv, decodeMappings, readCoverage, type FileCoverage } from './test-step-coverage.js';
 import { tempTree } from '../../testing/temp-tree.test-helper.js';
 import { INSTALLED_MODULES } from '../../testing/installed-modules.test-helper.js';
 
@@ -50,7 +50,28 @@ describe('readCoverage: an unreadable coverage file (#1110)', () => {
   });
 });
 
-describe('readCoverage of components with scoped styles (#1937)', () => {
+describe('readCoverage of a module that runs as more than one script (#1937)', () => {
+  const CONFIG = `import { defineConfig } from 'vitest/config';
+import vue from '@vitejs/plugin-vue';
+export default defineConfig({ plugins: [vue()], test: { environment: 'jsdom', include: ['tests/**/*.test.ts'], setupFiles: ['./coverage-setup.mjs'] } });
+`;
+  async function recordCoverage(files: Record<string, string>): Promise<FileCoverage> {
+    const project = realpathSync(tempTree('bs-coverage-scripts-'));
+    for (const [path, text] of Object.entries({ 'vitest.config.ts': CONFIG, 'coverage-setup.mjs': COVERAGE_SETUP, ...files })) {
+      await fs.mkdir(dirname(join(project, path)), { recursive: true });
+      await fs.writeFile(join(project, path), text);
+    }
+    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
+    const coverageDir = join(project, 'coverage');
+    await fs.mkdir(coverageDir);
+    execFileSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['run'], {
+      cwd: project,
+      env: { ...process.env, ...coverageEnv(coverageDir, project) },
+      stdio: 'pipe',
+    });
+    return readCoverage(coverageDir, project, join(project, 'tests/run.test.ts'), 'tests/run.test.ts');
+  }
+
   const component = (name: string, script: string, template: string) => `<script setup lang="ts">
 ${script}
 </script>
@@ -63,23 +84,20 @@ ${script}
 .${name} { color: red; }
 </style>
 `;
-  const files: Record<string, string> = {
-    'vitest.config.ts': `import { defineConfig } from 'vitest/config';
-import vue from '@vitejs/plugin-vue';
-export default defineConfig({ plugins: [vue()], test: { environment: 'jsdom', include: ['tests/**/*.test.ts'], setupFiles: ['./coverage-setup.mjs'] } });
-`,
-    'coverage-setup.mjs': COVERAGE_SETUP,
-    'src/ui/Shown.vue': component('shown', 'const props = defineProps<{ n: number }>();', '<p class="shown">{{ props.n * 2 }}</p>'),
-    'src/ui/Counter.vue': component(
-      'counter',
-      `import { ref } from 'vue';
+
+  it('finds a click handler no test clicks never ran, though a test loaded its component with a scoped style', async () => {
+    const coverage = await recordCoverage({
+      'src/ui/Shown.vue': component('shown', 'const props = defineProps<{ n: number }>();', '<p class="shown">{{ props.n * 2 }}</p>'),
+      'src/ui/Counter.vue': component(
+        'counter',
+        `import { ref } from 'vue';
 const count = ref(0);
 function bump(): void {
   count.value = count.value + 1;
 }`,
-      '<button class="counter" @click="bump">{{ count }}</button>',
-    ),
-    'tests/both.test.ts': `import { it, expect } from 'vitest';
+        '<button class="counter" @click="bump">{{ count }}</button>',
+      ),
+      'tests/run.test.ts': `import { it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import Shown from '../src/ui/Shown.vue';
 it('starts at zero', async () => {
@@ -88,25 +106,26 @@ it('starts at zero', async () => {
 });
 it('shows double', () => { expect(mount(Shown, { props: { n: 2 } }).find('.shown').text()).toBe('4'); });
 `,
-  };
-
-  it('finds a click handler no test clicks never ran, though a test loaded its component', async () => {
-    const project = realpathSync(tempTree('bs-coverage-scoped-'));
-    for (const [path, text] of Object.entries(files)) {
-      await fs.mkdir(dirname(join(project, path)), { recursive: true });
-      await fs.writeFile(join(project, path), text);
-    }
-    await fs.symlink(INSTALLED_MODULES, join(project, 'node_modules'), 'dir');
-    const coverageDir = join(project, 'coverage');
-    await fs.mkdir(coverageDir);
-    execFileSync(join(INSTALLED_MODULES, '.bin', 'vitest'), ['run'], {
-      cwd: project,
-      env: { ...process.env, ...coverageEnv(coverageDir, project) },
-      stdio: 'pipe',
     });
-
-    const coverage = await readCoverage(coverageDir, project, join(project, 'tests/both.test.ts'), 'tests/both.test.ts');
     expect(coverage.runs('src/ui/Counter.vue', 5, 16)).toMatchObject({ ran: false, tests: [] });
     expect(coverage.runs('src/ui/Shown.vue', 6, 26)).toMatchObject({ ran: true, tests: [1] });
+  }, 60_000);
+
+  it('charges code to the test that ran it, though a later test loads the module again', async () => {
+    const coverage = await recordCoverage({
+      'src/game.ts': `export function bump(n: number): number {
+  return n + 1;
+}
+`,
+      'tests/run.test.ts': `import { it, expect, vi } from 'vitest';
+import { bump } from '../src/game.ts';
+it('bumps', () => { expect(bump(1)).toBe(2); });
+it('reloads', async () => {
+  vi.resetModules();
+  expect(typeof (await import('../src/game.ts')).bump).toBe('function');
+});
+`,
+    });
+    expect(coverage.runs('src/game.ts', 2, 9)).toMatchObject({ ran: true, tests: [0] });
   }, 60_000);
 });
