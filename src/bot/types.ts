@@ -266,6 +266,16 @@ export interface BotStrategy {
   uctConstant?: (game: Game, playerIndex: number) => number;
 
   /**
+   * The search size this game wants at each difficulty level, in place of
+   * that level's `DIFFICULTY_PRESETS` values. A level left out keeps the
+   * preset, and a numeric bot level is its own iteration count. Raise
+   * `timeout` with `iterations`, or the clock cuts a larger search short.
+   *
+   * @example `{ medium: { iterations: 600 }, hard: { iterations: 1200, playoutDepth: 5, timeout: 4000 } }`
+   */
+  levels?: { [Level in DifficultyLevel]?: Partial<Pick<BotConfig, 'iterations' | 'playoutDepth' | 'timeout'>> };
+
+  /**
    * Sample a world consistent with the searching seat's information set.
    *
    * Declaring this turns the search into information-set MCTS: a fresh world is

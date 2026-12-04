@@ -171,6 +171,7 @@ describe('installClaudeCommand — real install to temp dir (DIST-01, DIST-02)',
         hintTargetFromMove: true,
         uctConstant: true,
         determinize: true,
+        levels: true,
       };
       for (const hook of Object.keys(hooks)) {
         expect(body).toContain(`\`${hook}\``);

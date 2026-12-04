@@ -10,7 +10,7 @@ import {
   type FlowContext,
 } from '../engine/index.js';
 import { GameRunner } from '../runtime/index.js';
-import { createBot, MCTSBot, DIFFICULTY_PRESETS } from './index.js';
+import { createBot, MCTSBot, DIFFICULTY_PRESETS, MAX_BOT_ITERATIONS, type BotStrategy } from './index.js';
 
 class RaceGame extends Game<RaceGame, Player> {
   scores: Record<number, number> = {};
@@ -82,6 +82,33 @@ describe('createBot', () => {
       };
       expect(bot.config.iterations).toBe(DIFFICULTY_PRESETS[level].iterations);
       expect(bot.config.playoutDepth).toBe(DIFFICULTY_PRESETS[level].playoutDepth);
+    }
+  });
+
+  it('runs the search size the game sets for a level in place of the preset', async () => {
+    const strategy: BotStrategy = { levels: { medium: { iterations: 37, playoutDepth: 1 } } };
+    const { stats } = await botFor(newRunner(), 1, 'medium', strategy, { seed: 'levels' }).playWithStats();
+    expect(stats.reduce((sum, stat) => sum + stat.visits, 0)).toBe(37);
+  });
+
+  it('keeps the preset for a level the game does not set', async () => {
+    const strategy: BotStrategy = { levels: { hard: { iterations: 37 } } };
+    const { stats } = await botFor(newRunner(), 1, 'easy', strategy, { seed: 'levels' }).playWithStats();
+    expect(stats.reduce((sum, stat) => sum + stat.visits, 0)).toBe(DIFFICULTY_PRESETS.easy.iterations);
+  });
+
+  it('keeps the preset for a field the game leaves undefined in a level', async () => {
+    const strategy: BotStrategy = { levels: { easy: { iterations: undefined, playoutDepth: 1 } } };
+    const { stats } = await botFor(newRunner(), 1, 'easy', strategy, { seed: 'levels' }).playWithStats();
+    expect(stats.reduce((sum, stat) => sum + stat.visits, 0)).toBe(DIFFICULTY_PRESETS.easy.iterations);
+  });
+
+  it('refuses a game level iteration count outside 1 to the most a bot runs', () => {
+    for (const iterations of [0, 2.5, MAX_BOT_ITERATIONS + 1]) {
+      const strategy: BotStrategy = { levels: { medium: { iterations } } };
+      expect(() => botFor(newRunner(), 1, 'medium', strategy), String(iterations)).toThrow(
+        `The bot's medium level asks for ${iterations} search iterations`,
+      );
     }
   });
 
