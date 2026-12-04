@@ -98,15 +98,19 @@ here.
          other shell. Mount with `renderAsSeat`, `tableShellContext` or `worldShellContext`.
        - **Mutation: every claim and every test can fail.** The command makes small changes to the
          lines this chunk added (a flipped comparison, a negated condition, a removed statement, a
-         return value replaced), tries a sample of at most 30 of them one at a time, picked with the
-         HEAD commit as seed so a re-run of it tries the same ones, and runs the chunk's test files
-         against each. In a
+         return value replaced), tries a sample of at most 30 of them one at a time, seeded by what
+         the mutants change so a re-run, or a commit that changes no code, tries the same ones, and
+         runs the chunk's test files against each. In a
          `.vue` component that is its `<script>` blocks and the expressions of its template bindings,
          conditions and interpolations; event handlers and loops are not mutated. A test
          that survives every mutant asserts nothing the chunk's code controls, and a claim none of
          whose tests fail under any mutant has no real test; both are findings. A test is judged only by
          the sampled mutants in code it runs: one that runs changed code but none a sampled mutant is in
-         is not judged, nor a claim only such tests cite. A test that reads
+         is not judged, nor a claim only such tests cite. A sample can hold only breaks no test
+         could see, so a test no sampled mutant fails gets up to 30 more mutants of the changed code it
+         runs, the code fewest tests run first; one that passes those too is a finding that lists the
+         breaks it passed under. Look at each: assert the outcome of any that changes what the game
+         does. A test that reads
          source as text (the a11y floor's scans below) can never fail under a mutant, so it is a
          guard (next rule). Mutants are served
          to vitest in memory, never written over the source. A mutant runs against only the test

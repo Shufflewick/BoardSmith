@@ -1632,6 +1632,28 @@ it('claim 2 — tautology', () => { const high = 3; expect(high).toBe(3); });
     }, 60_000);
   });
 
+  it('tries the same sample after a commit that changes only Markdown (#1938)', async () => {
+    await write(project, {
+      'src/rules/values.ts': Array.from({ length: 40 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n',
+    });
+    await commitTests(`import * as values from '../src/rules/values';
+it('claim 1 — a higher offer wins', () => { expect(testGame.doAction(1, 'bid', { high: 3, offer: 4 })).toBe(true); });
+it('claim 2 — every value is there', () => { expect(Object.keys(values)).toHaveLength(40); });
+`);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sampleTried = async () => {
+      logged.mockClear();
+      await testStepCheckCommand('auction', { project });
+      return logged.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('mutant ') && !line.includes('follow-up'));
+    };
+    const before = await sampleTried();
+    await write(project, { 'NOTES.md': 'A note.\n' });
+    git(project, 'add', 'NOTES.md');
+    git(project, 'commit', '-q', '-m', 'notes');
+    expect(before).toHaveLength(30);
+    expect(await sampleTried()).toEqual(before);
+  }, 180_000);
+
   it('fails the step on a static finding without running any mutant', async () => {
     await commitTests(`it('claim 1 and claim 2', () => { expect(resolveBid(3, 4)).toBe(true); });
 `);

@@ -194,6 +194,13 @@ export function sampleMutants<T extends { file: string }>(mutants: readonly T[],
   return mutants.filter((_, i) => picked.has(i));
 }
 
+// Seeded by what the mutants change, not where or in which commit, so a commit that moves no code tries the same ones (#1500, #1938).
+export const mutantSeed = (mutants: readonly Mutant[]): string =>
+  mutants.map((m) => [m.file, m.description, m.change.before, m.change.after].join('\0')).join('\n');
+
+// A sample can hold only mutants no test could catch, so a test it never fails gets more of the code it runs (#1938).
+const FOLLOW_UP_MUTANT_CAP = 30;
+
 // A whole game can give thousands of mutants, each one vitest run of the file; the check stops once every test has failed.
 const PIN_MUTANT_CAP = 100;
 
@@ -800,7 +807,12 @@ async function chunkMutants(
   return { mutants: sampled.map((mutant) => ({ ...mutant, targets: unpinned })), all, sampled: new Set(sampled) };
 }
 
-type Judgement = { kind: 'judged'; sampled: number } | { kind: 'not-judged' } | { kind: 'runs-none' };
+type Judgement = { kind: 'judged'; survived: LocatedMutant[] } | { kind: 'not-judged' } | { kind: 'runs-none' };
+
+interface CodeRun {
+  mutant: LocatedMutant;
+  rank: number;
+}
 
 function coveredTest(coverage: FileCoverage, o: Outcome): number {
   const index = coverage.tests.indexOf(testKeyOf(o.fullName, o.line));
@@ -813,28 +825,90 @@ function coveredTest(coverage: FileCoverage, o: Outcome): number {
   return index;
 }
 
-async function judgeTests(
+// Undefined for a test whose file has no record of what it runs; a lower rank is code fewer tests run.
+async function codeRunByTests(
   dirs: { reach: string; coverage: string },
   projectDir: string,
   testFiles: ChunkTestFile[],
   tests: Outcome[],
-  { all, sampled }: { all: LocatedMutant[]; sampled: ReadonlySet<LocatedMutant> },
-): Promise<Map<string, Judgement>> {
+  all: LocatedMutant[],
+): Promise<Map<string, CodeRun[] | undefined>> {
   const { unrecorded } = await readReach(dirs.reach, projectDir, new Set(tests.map((o) => o.path)));
   const coverage = new Map<string, FileCoverage>();
   for (const file of testFiles.filter((f) => tests.some((o) => o.path === f.path) && !unrecorded.includes(f.path))) {
     coverage.set(file.path, await readCoverage(dirs.coverage, projectDir, file.absPath, file.path));
   }
-  return new Map(tests.map((o): [string, Judgement] => {
+  return new Map(tests.map((o): [string, CodeRun[] | undefined] => {
     const fileCoverage = coverage.get(o.path);
-    if (!fileCoverage) return [testKey(o), { kind: 'judged', sampled: sampled.size }];
+    if (!fileCoverage) return [testKey(o), undefined];
     const index = coveredTest(fileCoverage, o);
-    const runs = all.filter((m) => {
-      const { loaded, tests: by } = fileCoverage.runs(m.file, m.line, m.column);
-      return loaded || by.includes(index);
-    });
-    const inSample = runs.filter((m) => sampled.has(m)).length;
-    return [testKey(o), inSample > 0 ? { kind: 'judged', sampled: inSample } : runs.length > 0 ? { kind: 'not-judged' } : { kind: 'runs-none' }];
+    return [testKey(o), all.flatMap((mutant) => {
+      const { loaded, tests: by } = fileCoverage.runs(mutant.file, mutant.line, mutant.column);
+      if (!loaded && !by.includes(index)) return [];
+      return [{ mutant, rank: by.length > 0 ? by.length : fileCoverage.tests.length + 1 }];
+    })];
+  }));
+}
+
+async function tryInTurn<T>(
+  queues: ReadonlyMap<string, readonly T[]>,
+  limit: number,
+  killed: ReadonlySet<string>,
+  attempt: (item: T, tried: number) => Promise<void>,
+): Promise<Set<T>> {
+  const tried = new Set<T>();
+  while (tried.size < limit) {
+    let ranThisRound = false;
+    for (const [key, queue] of queues) {
+      if (tried.size >= limit) break;
+      if (killed.has(key)) continue;
+      const next = queue.find((item) => !tried.has(item));
+      if (!next) continue;
+      tried.add(next);
+      ranThisRound = true;
+      await attempt(next, tried.size);
+    }
+    if (!ranThisRound) break;
+  }
+  return tried;
+}
+
+async function killFollowUps(
+  run: ApartRunner,
+  input: MutationCheckInput,
+  survivors: Outcome[],
+  runs: ReadonlyMap<string, CodeRun[] | undefined>,
+  sampled: ReadonlySet<LocatedMutant>,
+  killed: Set<string>,
+  summary: MutationSummary,
+): Promise<Set<LocatedMutant>> {
+  const queues = new Map(survivors.flatMap((o) => {
+    const code = runs.get(testKey(o));
+    if (!code?.some((r) => sampled.has(r.mutant))) return [];
+    return [[testKey(o), code.filter((r) => !sampled.has(r.mutant)).sort((a, b) => a.rank - b.rank).map((r) => r.mutant)] as const];
+  }));
+  const limit = Math.min(FOLLOW_UP_MUTANT_CAP, new Set([...queues.values()].flat()).size);
+  const pathOf = new Map(survivors.map((o) => [testKey(o), o.path]));
+  return tryInTurn(queues, limit, killed, async (mutant, tried) => {
+    const paths = new Set([...queues].filter(([key, queue]) => !killed.has(key) && queue.includes(mutant)).map(([key]) => pathOf.get(key)));
+    input.log(`follow-up mutant ${tried}/${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);
+    const failed = await runCounted(run, input.testFiles.filter((f) => paths.has(f.path)), mutant, summary, (o) => o.status === 'failed');
+    failed.forEach((o) => killed.add(testKey(o)));
+  });
+}
+
+function judgeTests(
+  tests: Outcome[],
+  runs: ReadonlyMap<string, CodeRun[] | undefined>,
+  sampled: ReadonlySet<LocatedMutant>,
+  followedUp: ReadonlySet<LocatedMutant>,
+): Map<string, Judgement> {
+  return new Map(tests.map((o): [string, Judgement] => {
+    const code = runs.get(testKey(o));
+    if (!code) return [testKey(o), { kind: 'judged', survived: [...sampled] }];
+    if (!code.some((r) => sampled.has(r.mutant))) return [testKey(o), code.length > 0 ? { kind: 'not-judged' } : { kind: 'runs-none' }];
+    const survived = code.map((r) => r.mutant).filter((m) => sampled.has(m) || followedUp.has(m));
+    return [testKey(o), { kind: 'judged', survived }];
   }));
 }
 
@@ -956,25 +1030,14 @@ async function killPinTests(
     unreadable,
   };
   const killed = new Set<string>();
-  const tried = new Set<PinSite>();
   const limit = Math.min(PIN_MUTANT_CAP, sites.length);
-  while (tried.size < limit) {
-    let ranThisRound = false;
-    for (const [key, queue] of queues) {
-      if (tried.size >= limit) break;
-      if (killed.has(key)) continue;
-      const next = queue.find((s) => !tried.has(s));
-      if (!next) continue;
-      tried.add(next);
-      ranThisRound = true;
-      const mutant = { ...mutantAt(next.path, next.text, next.site), absPath: join(realpathSync(input.projectDir), next.path) };
-      files.add(next.path);
-      input.log(`mutant ${tried.size}/${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);
-      const credited = await runCounted(run, [pin], mutant, summary, (o) => o.failedOnAssertion);
-      credited.forEach((o) => killed.add(testKey(o)));
-    }
-    if (!ranThisRound) break;
-  }
+  const tried = await tryInTurn(queues, limit, killed, async (next, count) => {
+    const mutant = { ...mutantAt(next.path, next.text, next.site), absPath: join(realpathSync(input.projectDir), next.path) };
+    files.add(next.path);
+    input.log(`mutant ${count}/${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);
+    const credited = await runCounted(run, [pin], mutant, summary, (o) => o.failedOnAssertion);
+    credited.forEach((o) => killed.add(testKey(o)));
+  });
   for (const [key, queue] of queues) plan.perTest.get(key)!.tried = queue.filter((s) => tried.has(s)).length;
   return { killed, plan };
 }
@@ -1066,13 +1129,22 @@ function pinSurvivorDetail(file: ChunkTestFile, plan: PinPlan, key: string): str
     `It pins earlier behaviour: ${fix}`;
 }
 
+const LISTED_MUTANTS = 10;
+
+function listMutants(mutants: LocatedMutant[]): string {
+  const listed = mutants.slice(0, LISTED_MUTANTS).map((m) => `${m.file}:${m.line} ${m.description}`).join('; ');
+  return mutants.length > LISTED_MUTANTS ? `${listed}; and ${mutants.length - LISTED_MUTANTS} more` : listed;
+}
+
 function chunkSurvivorDetail(judgement: Exclude<Judgement, { kind: 'not-judged' }>): string {
   const what =
     judgement.kind === 'runs-none'
       ? "This test runs none of the code this chunk changed that a mutant can change, so no break of the chunk's code can fail it. "
-      : `This test passed under all ${judgement.sampled} sampled small breaks of this chunk's code that it runs, so it cannot fail when the code is wrong. `;
+      : `This test passed under ${judgement.survived.length === 1 ? 'the one small break' : `all ${judgement.survived.length} small breaks`} the check tried in this chunk's code that it runs: ${listMutants(judgement.survived)}. ` +
+        'A break that changes no outcome any input can show (a constant moved without carrying any case across a boundary, say) ' +
+        'cannot fail any test, so check each one: where a break changes what the game does, assert that outcome, reached through the game. ';
   return what +
-    'It asserts something the chunk does not control (a value it set up itself, a mock, a constant). Rewrite it ' +
+    'If the test asserts something the chunk does not control (a value it set up itself, a mock, a constant), rewrite it ' +
     'to assert what the game does, or delete it if another test already pins that. A test that scans source ' +
     'as text (the a11y floor\'s colour-literal or asset scan) is a guard: move it to tests/guards/ and take it ' +
     'out of the Spec Manifest (build/test.md "The A11y Floor").';
@@ -1108,8 +1180,11 @@ export async function runMutationCheck(
     const tests = tracked.filter((o) => unpinned.has(o.path));
     const killed = await killTests(run, input, tests, chunk.mutants, summary);
     const survivors = tests.filter((o) => !killed.has(testKey(o)));
-    const judgements = await judgeTests({ reach: reachDir, coverage: coverageDir }, projectDir, input.testFiles, survivors, chunk);
-    const notJudged = survivors.filter((o) => judgements.get(testKey(o))!.kind === 'not-judged').map(testKey);
+    const runs = await codeRunByTests({ reach: reachDir, coverage: coverageDir }, projectDir, input.testFiles, survivors, chunk.all);
+    const followedUp = await killFollowUps(run, input, survivors, runs, chunk.sampled, killed, summary);
+    followedUp.forEach((mutant) => files.add(mutant.file));
+    const judgements = judgeTests(survivors.filter((o) => !killed.has(testKey(o))), runs, chunk.sampled, followedUp);
+    const notJudged = [...judgements].filter(([, judgement]) => judgement.kind === 'not-judged').map(([key]) => key);
     if (notJudged.length > 0) input.log(`Not judged, as no sampled mutant was in code they run: ${notJudged.join(', ')}`);
     const plans = new Map<string, PinPlan>();
     for (const pin of input.testFiles.filter(isPin)) {
@@ -1119,7 +1194,7 @@ export async function runMutationCheck(
       plans.set(pin.path, result.plan);
     }
     summary.files = files.size;
-    return { findings: survivorFindings(input, tracked, killed, chunk.mutants.length, plans, judgements), summary };
+    return { findings: survivorFindings(input, tracked, killed, chunk.mutants.length + followedUp.size, plans, judgements), summary };
   }, () => runner?.stop());
 }
 
@@ -1301,9 +1376,7 @@ export async function runDiffMutationCheck(
       else all.push({ ...mutant, absPath });
     }
   }
-  // Seeded by what the mutants change, not where or in which commit, so the branch tip and the merge commit that lands it try the same ones (#1500).
-  const seed = all.map((m) => [m.file, m.description, m.change.before, m.change.after].join('\0')).join('\n');
-  const mutants = input.every ? all : sampleMutants(all, seed, MUTATE_SAMPLE_SIZE);
+  const mutants = input.every ? all : sampleMutants(all, mutantSeed(all), MUTATE_SAMPLE_SIZE);
   summary.files = new Set(mutants.map((m) => m.file)).size;
   if (mutants.length === 0) return { summary, survivors: [], unreached: [], timedOut: [], equivalent };
 

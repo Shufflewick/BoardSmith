@@ -22,7 +22,7 @@ import {
   findVerbWrappers,
   type SourceFile,
 } from './test-step-ast.js';
-import { runMutationCheck, type MutationSummary } from './test-step-mutation.js';
+import { collectMutants, mutantSeed, runMutationCheck, type MutationSummary } from './test-step-mutation.js';
 import { scriptRegions } from './test-step-sfc.js';
 import { findCodeRun, supportFilesLoaded, type CodeRunContext } from './test-step-code-run.js';
 import { findHandBuiltShellContext } from './test-step-shell-context.js';
@@ -636,7 +636,7 @@ export async function testStepCheckCommand(
       testFiles,
       added,
       claims: liveClaims,
-      seed: (await git(dir, ['rev-parse', 'HEAD'])).trim(),
+      seed: mutantSeed(await collectMutants(dir, added)),
       log: options.json ? () => {} : (line) => console.error(styleText('dim', line)),
     });
     result.mutation = mutation.summary;

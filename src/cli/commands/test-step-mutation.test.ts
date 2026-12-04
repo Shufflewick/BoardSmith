@@ -358,8 +358,37 @@ it('claim 2 — b runs', () => { b(); expect(true).toBe(true); });
       'claim-survives-mutation claim 2',
       `test-survives-mutation ${path} > claim 2 — b runs`,
     ]);
-    expect(result.findings[1].detail).toContain('all 30 sampled small breaks');
+    expect(result.findings[1].detail).toMatch(/^This test passed under all 60 small breaks the check tried in this chunk's code that it runs: src\/two\.ts:5 [^;]+(; src\/two\.ts:5 [^;]+){9}; and 50 more\. /);
     expect(logged).toContain(`Not judged, as no sampled mutant was in code they run: ${path} > claim 1 — a returns its argument`);
+  }, 180_000);
+
+  it('tries more of the code a test runs when no sampled mutant fails it, so a sample of only uncatchable mutants does not blame the test (#1938)', async () => {
+    const source = `const MIDDLE = 400;
+export function facing(x: number): string {
+  return x < MIDDLE ? 'east' : 'west';
+}
+export function spread(): number[] {
+  return [${Array.from({ length: 40 }, (_, i) => i).join(', ')}];
+}
+`;
+    const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/facing.ts': source });
+    const added = new Map([['src/facing.ts', lines(1, 2, 3, 4, 5, 6, 7)]]);
+    const all = await collectMutants(project, added);
+    const catchable = (m: { line: number; description: string }) => m.line === 3 && m.description !== '< -> <=';
+    const seed = Array.from({ length: 200 }, (_, i) => `seed-${i}`).find((s) => {
+      const sample = sampleMutants(all, s, 30);
+      return sample.some((m) => m.line === 1) && !sample.some(catchable);
+    })!;
+    const path = 'tests/facing.test.ts';
+    const testSource = `import { it, expect } from 'vitest';
+import { facing } from '../src/facing';
+it('claim 1 — the start facing', () => { for (const x of [100, 700]) expect(facing(x)).toBe(x < 400 ? 'east' : 'west'); });
+`;
+    const absPath = join(project, path);
+    await fs.mkdir(dirname(absPath), { recursive: true });
+    await fs.writeFile(absPath, testSource);
+    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added, claims: [1], seed, log: () => {} });
+    expect(result.findings).toEqual([]);
   }, 180_000);
 
   it('counts code a test reads but another take ran as code that test runs: load-time code, a module an earlier test loaded, a concurrent test (#1783 review)', async () => {
@@ -404,7 +433,7 @@ describe.concurrent('side by side', () => {
     }
     const added = new Map([['src/t.ts', lines(2)], ['src/u.ts', lines(1)]]);
     const result = await runMutationCheck({ projectDir: project, testFiles, added, claims: [], seed: 'fixture', log: () => {} });
-    const judged = (detail: string) => detail.startsWith('This test passed under all 1 sampled small breaks');
+    const judged = (detail: string) => detail.startsWith("This test passed under the one small break the check tried in this chunk's code that it runs: ");
     expect(result.findings.filter((f) => judged(f.detail)).map((f) => f.subject).sort()).toEqual([
       'tests/concurrent.test.ts > side by side first',
       'tests/concurrent.test.ts > side by side second',
