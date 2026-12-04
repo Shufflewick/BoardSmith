@@ -107,10 +107,10 @@ here.
          whose tests fail under any mutant has no real test; both are findings. A test is judged only by
          the sampled mutants in code it runs: one that runs changed code but none a sampled mutant is in
          is not judged, nor a claim only such tests cite. A sample can hold only breaks no test
-         could see, so a test no sampled mutant fails gets up to 30 more mutants of the changed code it
-         runs, the code fewest tests run first; one that passes those too is a finding that lists the
-         breaks it passed under. Look at each: assert the outcome of any that changes what the game
-         does. A test that reads
+         could see, so the tests that passed under every sampled mutant in code they run share up to 30
+         more mutants of the changed code they run, taking turns, the code fewest tests run first. One
+         that passes those too is a finding that lists the breaks it passed under (a break that timed
+         out is left out). Look at each: assert the outcome of any that changes what the game does. A test that reads
          source as text (the a11y floor's scans below) can never fail under a mutant, so it is a
          guard (next rule). Mutants are served
          to vitest in memory, never written over the source. A mutant runs against only the test

@@ -195,8 +195,10 @@ export function sampleMutants<T extends { file: string }>(mutants: readonly T[],
 }
 
 // Seeded by what the mutants change, not where or in which commit, so a commit that moves no code tries the same ones (#1500, #1938).
-export const mutantSeed = (mutants: readonly Mutant[]): string =>
+const mutantSeed = (mutants: readonly Mutant[]): string =>
   mutants.map((m) => [m.file, m.description, m.change.before, m.change.after].join('\0')).join('\n');
+
+export const sampleChunkMutants = <T extends Mutant>(mutants: readonly T[]): T[] => sampleMutants(mutants, mutantSeed(mutants), CHUNK_SAMPLE_SIZE);
 
 // A sample can hold only mutants no test could catch, so a test it never fails gets more of the code it runs (#1938).
 const FOLLOW_UP_MUTANT_CAP = 30;
@@ -734,7 +736,6 @@ interface MutationCheckInput {
   testFiles: ChunkTestFile[];
   added: ReadonlyMap<string, ReadonlySet<number>>;
   claims: number[];
-  seed: string;
   log: (line: string) => void;
 }
 
@@ -779,8 +780,6 @@ function baselineFindings(testFiles: ChunkTestFile[], baseline: RunResult & { ki
 
 type LocatedMutant = Mutant & { absPath: string };
 
-type TargetedMutant = LocatedMutant & { targets: ReadonlySet<string> };
-
 const isPin = (file: ChunkTestFile) => file.pin === true;
 
 const allLines = (source: string) => new Set(source.split('\n').map((_, i) => i + 1));
@@ -799,12 +798,12 @@ async function chunkMutants(
   input: MutationCheckInput,
   unpinned: ReadonlySet<string>,
   files: Set<string>,
-): Promise<{ mutants: TargetedMutant[]; all: LocatedMutant[]; sampled: Set<LocatedMutant> }> {
-  if (unpinned.size === 0) return { mutants: [], all: [], sampled: new Set() };
+): Promise<{ all: LocatedMutant[]; sampled: Set<LocatedMutant> }> {
+  if (unpinned.size === 0) return { all: [], sampled: new Set() };
   const all = await collectMutants(projectDir, input.added);
-  const sampled = sampleMutants(all, input.seed, CHUNK_SAMPLE_SIZE);
+  const sampled = sampleChunkMutants(all);
   for (const mutant of sampled) files.add(mutant.file);
-  return { mutants: sampled.map((mutant) => ({ ...mutant, targets: unpinned })), all, sampled: new Set(sampled) };
+  return { all, sampled: new Set(sampled) };
 }
 
 type Judgement = { kind: 'judged'; survived: LocatedMutant[] } | { kind: 'not-judged' } | { kind: 'runs-none' };
@@ -880,6 +879,7 @@ async function killFollowUps(
   runs: ReadonlyMap<string, CodeRun[] | undefined>,
   sampled: ReadonlySet<LocatedMutant>,
   killed: Set<string>,
+  timedOut: Set<LocatedMutant>,
   summary: MutationSummary,
 ): Promise<Set<LocatedMutant>> {
   const queues = new Map(survivors.flatMap((o) => {
@@ -893,22 +893,25 @@ async function killFollowUps(
     const paths = new Set([...queues].filter(([key, queue]) => !killed.has(key) && queue.includes(mutant)).map(([key]) => pathOf.get(key)));
     input.log(`follow-up mutant ${tried}/${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);
     const failed = await runCounted(run, input.testFiles.filter((f) => paths.has(f.path)), mutant, summary, (o) => o.status === 'failed');
-    failed.forEach((o) => killed.add(testKey(o)));
+    if (failed === 'timed-out') timedOut.add(mutant);
+    else failed.forEach((o) => killed.add(testKey(o)));
   });
 }
 
+// A mutant that timed out shows nothing about a test, so it is not one the test passed under.
 function judgeTests(
   tests: Outcome[],
   runs: ReadonlyMap<string, CodeRun[] | undefined>,
   sampled: ReadonlySet<LocatedMutant>,
   followedUp: ReadonlySet<LocatedMutant>,
+  timedOut: ReadonlySet<LocatedMutant>,
 ): Map<string, Judgement> {
   return new Map(tests.map((o): [string, Judgement] => {
     const code = runs.get(testKey(o));
-    if (!code) return [testKey(o), { kind: 'judged', survived: [...sampled] }];
-    if (!code.some((r) => sampled.has(r.mutant))) return [testKey(o), code.length > 0 ? { kind: 'not-judged' } : { kind: 'runs-none' }];
-    const survived = code.map((r) => r.mutant).filter((m) => sampled.has(m) || followedUp.has(m));
-    return [testKey(o), { kind: 'judged', survived }];
+    if (code?.length === 0) return [testKey(o), { kind: 'runs-none' }];
+    const tried = code ? code.map((r) => r.mutant).filter((m) => sampled.has(m) || followedUp.has(m)) : [...sampled];
+    const survived = tried.filter((m) => !timedOut.has(m));
+    return [testKey(o), survived.length > 0 ? { kind: 'judged', survived } : { kind: 'not-judged' }];
   }));
 }
 
@@ -993,7 +996,7 @@ async function runCounted(
   mutant: { absPath: string; source: string },
   summary: MutationSummary,
   credit: (outcome: Outcome) => boolean,
-): Promise<Outcome[]> {
+): Promise<Outcome[] | 'timed-out'> {
   const red = await redApart(run, scope.map((f) => f.absPath));
   if (red.length > 0) {
     throw apartError(
@@ -1006,7 +1009,7 @@ async function runCounted(
   summary.mutants++;
   if (result.kind === 'timed-out') {
     summary.timedOut++;
-    return [];
+    return 'timed-out';
   }
   const credited = result.outcomes.filter(credit);
   summary[credited.length > 0 ? 'killed' : 'survived']++;
@@ -1036,7 +1039,7 @@ async function killPinTests(
     files.add(next.path);
     input.log(`mutant ${count}/${limit}: ${mutant.file}:${mutant.line} ${mutant.description}`);
     const credited = await runCounted(run, [pin], mutant, summary, (o) => o.failedOnAssertion);
-    credited.forEach((o) => killed.add(testKey(o)));
+    if (credited !== 'timed-out') credited.forEach((o) => killed.add(testKey(o)));
   });
   for (const [key, queue] of queues) plan.perTest.get(key)!.tried = queue.filter((s) => tried.has(s)).length;
   return { killed, plan };
@@ -1046,18 +1049,19 @@ async function killTests(
   run: ApartRunner,
   input: MutationCheckInput,
   tracked: Outcome[],
-  mutants: TargetedMutant[],
+  sampled: ReadonlySet<LocatedMutant>,
+  timedOut: Set<LocatedMutant>,
   summary: MutationSummary,
 ): Promise<Set<string>> {
   const killed = new Set<string>();
-  for (const [i, mutant] of mutants.entries()) {
+  for (const [i, mutant] of [...sampled].entries()) {
     const remaining = tracked.filter((o) => !killed.has(testKey(o)));
     if (remaining.length === 0) break;
-    const files = input.testFiles.filter((f) => mutant.targets.has(f.path) && remaining.some((o) => o.path === f.path));
-    if (files.length === 0) continue;
-    input.log(`mutant ${i + 1}/${mutants.length}: ${mutant.file}:${mutant.line} ${mutant.description}`);
+    const files = input.testFiles.filter((f) => remaining.some((o) => o.path === f.path));
+    input.log(`mutant ${i + 1}/${sampled.size}: ${mutant.file}:${mutant.line} ${mutant.description}`);
     const failed = await runCounted(run, files, mutant, summary, (o) => o.status === 'failed');
-    failed.forEach((o) => killed.add(testKey(o)));
+    if (failed === 'timed-out') timedOut.add(mutant);
+    else failed.forEach((o) => killed.add(testKey(o)));
   }
   return killed;
 }
@@ -1178,14 +1182,15 @@ export async function runMutationCheck(
     const unpinned = new Set(input.testFiles.filter((f) => !isPin(f)).map((f) => f.path));
     const chunk = await chunkMutants(projectDir, input, unpinned, files);
     const tests = tracked.filter((o) => unpinned.has(o.path));
-    const killed = await killTests(run, input, tests, chunk.mutants, summary);
+    const timedOut = new Set<LocatedMutant>();
+    const killed = await killTests(run, input, tests, chunk.sampled, timedOut, summary);
     const survivors = tests.filter((o) => !killed.has(testKey(o)));
     const runs = await codeRunByTests({ reach: reachDir, coverage: coverageDir }, projectDir, input.testFiles, survivors, chunk.all);
-    const followedUp = await killFollowUps(run, input, survivors, runs, chunk.sampled, killed, summary);
+    const followedUp = await killFollowUps(run, input, survivors, runs, chunk.sampled, killed, timedOut, summary);
     followedUp.forEach((mutant) => files.add(mutant.file));
-    const judgements = judgeTests(survivors.filter((o) => !killed.has(testKey(o))), runs, chunk.sampled, followedUp);
+    const judgements = judgeTests(survivors.filter((o) => !killed.has(testKey(o))), runs, chunk.sampled, followedUp, timedOut);
     const notJudged = [...judgements].filter(([, judgement]) => judgement.kind === 'not-judged').map(([key]) => key);
-    if (notJudged.length > 0) input.log(`Not judged, as no sampled mutant was in code they run: ${notJudged.join(', ')}`);
+    if (notJudged.length > 0) input.log(`Not judged, as no sampled mutant was in code they run, or each one that was timed out: ${notJudged.join(', ')}`);
     const plans = new Map<string, PinPlan>();
     for (const pin of input.testFiles.filter(isPin)) {
       const coverage = await readCoverage(coverageDir, projectDir, pin.absPath, pin.path);
@@ -1194,7 +1199,7 @@ export async function runMutationCheck(
       plans.set(pin.path, result.plan);
     }
     summary.files = files.size;
-    return { findings: survivorFindings(input, tracked, killed, chunk.mutants.length + followedUp.size, plans, judgements), summary };
+    return { findings: survivorFindings(input, tracked, killed, chunk.sampled.size, plans, judgements), summary };
   }, () => runner?.stop());
 }
 

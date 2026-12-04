@@ -8,6 +8,7 @@ import {
   orderPinSites,
   runDiffMutationCheck,
   runMutationCheck,
+  sampleChunkMutants,
   sampleMutants,
   spreadOrder,
   writeRunConfig,
@@ -213,7 +214,6 @@ async function check(project: string, testSource: string, claims = [1, 2]) {
   await fs.mkdir(dirname(testPath), { recursive: true });
   await fs.writeFile(testPath, testSource);
   return runMutationCheck({
-    seed: 'fixture',
     projectDir: project,
     testFiles: [{ path: 'tests/auction.test.ts', absPath: testPath, source: testSource }],
     added: new Map([['src/rules.ts', lines(1, 2, 3)]]),
@@ -249,7 +249,7 @@ it('equal offer', () => { expect(bid(3, 3)).toBe(false); });
     expect(await fs.readFile(join(project, 'src/rules.ts'), 'utf-8')).toBe(RULES);
   }, 60_000);
 
-  it("tries a sample of at most 30 of the chunk's mutants, picked by the seed (#1486)", async () => {
+  it("tries a sample of at most 30 of the chunk's mutants (#1486)", async () => {
     const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/values.ts': MANY_VALUES });
     const testSource = `import { it, expect } from 'vitest';
 import * as values from '../src/values';
@@ -264,7 +264,6 @@ it('claim 1 — every value is its index', () => { for (let i = 0; i < 40; i++) 
       testFiles: [{ path: 'tests/values.test.ts', absPath: testPath, source: testSource }],
       added: new Map([['src/values.ts', MANY_LINES]]),
       claims: [1],
-      seed: 'commit-a',
       log: (line) => logged.push(line),
     });
     expect(result.findings).toEqual([]);
@@ -277,7 +276,7 @@ it('claim 1 — every value is its index', () => { for (let i = 0; i < 40; i++) 
     for (let i = 0; i < 31; i++) files[`src/m${i}.ts`] = `export const v = ${i};\n`;
     const project = await makeProject(files);
     const added = new Map(Array.from({ length: 31 }, (_, i) => [`src/m${i}.ts`, lines(1)] as const));
-    const sampled = new Set(sampleMutants(await collectMutants(project, added), 'commit-a', 30).map((m) => m.file));
+    const sampled = new Set(sampleChunkMutants(await collectMutants(project, added)).map((m) => m.file));
     const left = [...added.keys()].find((f) => !sampled.has(f))!;
     const all = Array.from({ length: 31 }, (_, i) => `import { v as v${i} } from '../src/m${i}';`).join('\n');
     const sources: Record<string, string> = {
@@ -292,7 +291,7 @@ it('claim 1 — every value is its index', () => { for (let i = 0; i < 40; i++) 
       await fs.writeFile(absPath, source);
       testFiles.push({ path, absPath, source });
     }
-    const result = await runMutationCheck({ projectDir: project, testFiles, added, claims: [1, 2, 3], seed: 'commit-a', log: () => {} });
+    const result = await runMutationCheck({ projectDir: project, testFiles, added, claims: [1, 2, 3], log: () => {} });
     expect(result.findings.map((f) => `${f.kind} ${f.subject}`)).toEqual([
       'claim-survives-mutation claim 2',
       'claim-survives-mutation claim 3',
@@ -306,7 +305,7 @@ it('claim 1 — every value is its index', () => { for (let i = 0; i < 40; i++) 
     for (let i = 0; i < 31; i++) files[`src/m${i}.ts`] = `export const v = ${i};\n`;
     const project = await makeProject(files);
     const added = new Map(Array.from({ length: 31 }, (_, i) => [`src/m${i}.ts`, lines(1)] as const));
-    const sampled = new Set(sampleMutants(await collectMutants(project, added), 'commit-a', 30).map((m) => m.file));
+    const sampled = new Set(sampleChunkMutants(await collectMutants(project, added)).map((m) => m.file));
     const b = [...added.keys()].find((f) => !sampled.has(f))!;
     const a = [...sampled][0];
     const path = 'tests/child.test.ts';
@@ -324,25 +323,27 @@ it('claim 1 — both values', () => {
     await fs.mkdir(dirname(absPath), { recursive: true });
     await fs.writeFile(absPath, source);
     const logged: string[] = [];
-    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source }], added, claims: [1], seed: 'commit-a', log: (line) => logged.push(line) });
+    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source }], added, claims: [1], log: (line) => logged.push(line) });
     expect(result.summary).toMatchObject({ mutants: 30, killed: 0, survived: 30 });
     expect(logged.filter((line) => line.includes(`: ${a}:1 `))).toHaveLength(1);
-    expect(logged).toContain(`Not judged, as no sampled mutant was in code they run: ${path} > claim 1 — both values`);
+    expect(logged).toContain(`Not judged, as no sampled mutant was in code they run, or each one that was timed out: ${path} > claim 1 — both values`);
     expect(result.findings).toEqual([]);
   }, 180_000);
 
   it('judges a test only by the sampled mutants in code it runs, so one running only unsampled code is not judged (#1783)', async () => {
-    const source = `export function a(x: number): number {
+    // The sample is seeded by what the mutants change, so b's values are shifted until it leaves out every mutant of a.
+    const sourceFrom = (first: number) => `export function a(x: number): number {
   return x;
 }
 export function b(): number[] {
-  return [${Array.from({ length: 100 }, (_, i) => i).join(', ')}];
+  return [${Array.from({ length: 100 }, (_, i) => first + i).join(', ')}];
 }
 `;
+    const changed = lines(2, 5);
+    const source = Array.from({ length: 100 }, (_, first) => sourceFrom(first))
+      .find((text) => sampleChunkMutants(generateMutants('src/two.ts', text, changed)).every((m) => m.line !== 2))!;
     const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/two.ts': source });
-    const added = new Map([['src/two.ts', lines(2, 5)]]);
-    const all = await collectMutants(project, added);
-    const seed = Array.from({ length: 100 }, (_, i) => `seed-${i}`).find((s) => sampleMutants(all, s, 30).every((m) => m.line !== 2))!;
+    const added = new Map([['src/two.ts', changed]]);
     const path = 'tests/two.test.ts';
     const testSource = `import { it, expect } from 'vitest';
 import { a, b } from '../src/two';
@@ -353,32 +354,34 @@ it('claim 2 — b runs', () => { b(); expect(true).toBe(true); });
     await fs.mkdir(dirname(absPath), { recursive: true });
     await fs.writeFile(absPath, testSource);
     const logged: string[] = [];
-    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added, claims: [1, 2], seed, log: (line) => logged.push(line) });
+    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added, claims: [1, 2], log: (line) => logged.push(line) });
     expect(result.findings.map((f) => `${f.kind} ${f.subject}`)).toEqual([
       'claim-survives-mutation claim 2',
       `test-survives-mutation ${path} > claim 2 — b runs`,
     ]);
     expect(result.findings[1].detail).toMatch(/^This test passed under all 60 small breaks the check tried in this chunk's code that it runs: src\/two\.ts:5 [^;]+(; src\/two\.ts:5 [^;]+){9}; and 50 more\. /);
-    expect(logged).toContain(`Not judged, as no sampled mutant was in code they run: ${path} > claim 1 — a returns its argument`);
+    expect(logged).toContain(`Not judged, as no sampled mutant was in code they run, or each one that was timed out: ${path} > claim 1 — a returns its argument`);
   }, 180_000);
 
   it('tries more of the code a test runs when no sampled mutant fails it, so a sample of only uncatchable mutants does not blame the test (#1938)', async () => {
-    const source = `const MIDDLE = 400;
+    // The sample is seeded by what the mutants change, so spread's values are shifted until it holds MIDDLE's
+    // mutant, which no test can catch, and none of facing's that the test catches.
+    const sourceFrom = (first: number) => `const MIDDLE = 400;
 export function facing(x: number): string {
   return x < MIDDLE ? 'east' : 'west';
 }
 export function spread(): number[] {
-  return [${Array.from({ length: 40 }, (_, i) => i).join(', ')}];
+  return [${Array.from({ length: 40 }, (_, i) => first + i).join(', ')}];
 }
 `;
-    const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/facing.ts': source });
-    const added = new Map([['src/facing.ts', lines(1, 2, 3, 4, 5, 6, 7)]]);
-    const all = await collectMutants(project, added);
+    const changed = lines(1, 2, 3, 4, 5, 6, 7);
     const catchable = (m: { line: number; description: string }) => m.line === 3 && m.description !== '< -> <=';
-    const seed = Array.from({ length: 200 }, (_, i) => `seed-${i}`).find((s) => {
-      const sample = sampleMutants(all, s, 30);
+    const source = Array.from({ length: 200 }, (_, first) => sourceFrom(first)).find((text) => {
+      const sample = sampleChunkMutants(generateMutants('src/facing.ts', text, changed));
       return sample.some((m) => m.line === 1) && !sample.some(catchable);
     })!;
+    const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/facing.ts': source });
+    const added = new Map([['src/facing.ts', changed]]);
     const path = 'tests/facing.test.ts';
     const testSource = `import { it, expect } from 'vitest';
 import { facing } from '../src/facing';
@@ -387,8 +390,26 @@ it('claim 1 — the start facing', () => { for (const x of [100, 700]) expect(fa
     const absPath = join(project, path);
     await fs.mkdir(dirname(absPath), { recursive: true });
     await fs.writeFile(absPath, testSource);
-    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added, claims: [1], seed, log: () => {} });
+    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added, claims: [1], log: () => {} });
     expect(result.findings).toEqual([]);
+  }, 180_000);
+
+  it('does not list a mutant that timed out as one a surviving test passed under (#1938 review)', async () => {
+    const project = await makeProject({
+      'vitest.config.ts': VITEST_CONFIG,
+      'src/count.ts': 'export function count(n: number): number {\n  let i = 0;\n  while (i < n) {\n    i += 1;\n  }\n  return i;\n}\n',
+    });
+    const path = 'tests/count.test.ts';
+    const testSource = `import { it, expect } from 'vitest';
+import { count } from '../src/count';
+it('claim 1 — count runs', () => { count(3); expect(true).toBe(true); });
+`;
+    const absPath = join(project, path);
+    await fs.mkdir(dirname(absPath), { recursive: true });
+    await fs.writeFile(absPath, testSource);
+    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added: new Map([['src/count.ts', lines(4)]]), claims: [1], log: () => {} });
+    expect(result.summary).toMatchObject({ mutants: 2, survived: 1, timedOut: 1 });
+    expect(result.findings[1].detail).toContain("under the one small break the check tried in this chunk's code that it runs: src/count.ts:4 1 -> 2. ");
   }, 180_000);
 
   it('counts code a test reads but another take ran as code that test runs: load-time code, a module an earlier test loaded, a concurrent test (#1783 review)', async () => {
@@ -432,7 +453,7 @@ describe.concurrent('side by side', () => {
       testFiles.push({ path, absPath, source });
     }
     const added = new Map([['src/t.ts', lines(2)], ['src/u.ts', lines(1)]]);
-    const result = await runMutationCheck({ projectDir: project, testFiles, added, claims: [], seed: 'fixture', log: () => {} });
+    const result = await runMutationCheck({ projectDir: project, testFiles, added, claims: [], log: () => {} });
     const judged = (detail: string) => detail.startsWith("This test passed under the one small break the check tried in this chunk's code that it runs: ");
     expect(result.findings.filter((f) => judged(f.detail)).map((f) => f.subject).sort()).toEqual([
       'tests/concurrent.test.ts > side by side first',
@@ -633,8 +654,7 @@ it('claim 3 — the doubled score is shown', () => {
     await fs.writeFile(testPath, testSource);
 
     const result = await runMutationCheck({
-      seed: 'fixture',
-      projectDir: project,
+        projectDir: project,
       testFiles: [{ path: 'tests/result.test.ts', absPath: testPath, source: testSource }],
       added: new Map([['src/ui/Result.vue', lines(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)]]),
       claims: [1, 2, 3],
@@ -662,8 +682,7 @@ it('claim 3 — the doubled score is shown', () => {
       await fs.writeFile(testPath, testSource);
       const logged: string[] = [];
       const result = await runMutationCheck({
-        seed: 'fixture',
-        projectDir: project,
+            projectDir: project,
         testFiles: [{ path: 'tests/pin.test.ts', absPath: testPath, source: testSource, pin: true }],
         added: options.added ?? new Map(),
         claims: [],
@@ -891,8 +910,7 @@ it('a higher offer wins', () => { expect(bid(3, 4)).toBe(true); expect(bid(3, 3)
     async function chunkCheck(files: Record<string, string>, options: { pin?: string; added?: Map<string, Set<number>> }) {
       const project = await makeProject({ 'vitest.config.ts': IN_ORDER, 'src/rules.ts': RULES, ...files });
       return runMutationCheck({
-        seed: 'fixture',
-        projectDir: project,
+            projectDir: project,
         testFiles: Object.entries(files).map(([path, source]) => ({ path, absPath: join(project, path), source, pin: path === options.pin })),
         added: options.added ?? new Map(),
         claims: [],
