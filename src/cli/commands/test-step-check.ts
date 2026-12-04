@@ -636,7 +636,6 @@ export async function testStepCheckCommand(
       testFiles,
       added,
       claims: liveClaims,
-      seed: (await git(dir, ['rev-parse', 'HEAD'])).trim(),
       log: options.json ? () => {} : (line) => console.error(styleText('dim', line)),
     });
     result.mutation = mutation.summary;

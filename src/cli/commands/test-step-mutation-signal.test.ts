@@ -44,7 +44,7 @@ if (process.env.CHECK_KIND === 'scopes') {
     writeFileSync(join(projectDir, 'proof.json'), JSON.stringify([existsSync(outer), existsSync(inner)]));
   }), () => writeFileSync(join(projectDir, 'sync-stopped'), 'stopped'));
 } else {
-  const input = { projectDir, seed: 'fixture', added: new Map([['src/rules.ts', new Set([1])]]), log: () => {} };
+  const input = { projectDir, added: new Map([['src/rules.ts', new Set([1])]]), log: () => {} };
   const run = () => process.env.CHECK_KIND === 'chunk'
     ? runMutationCheck({ ...input, claims: [], testFiles: [{ path: 'tests/busy.test.ts',
         absPath: join(projectDir, 'tests/busy.test.ts'), source: readFileSync(join(projectDir, 'tests/busy.test.ts'), 'utf8') }] })
