@@ -304,23 +304,23 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
   });
 
   it('colours each seat with the colours the game draws its board in', async () => {
-    const shell = await joined(1, { props: { seatColors: ['#111111', '#222222'] } });
+    const shell = await joined(1, { props: { seatColors: ['#111111', '#222222', '#333333', '#444444'] } });
     expect(tokenColors(shell, '.side-scroll .tok')).toEqual(['#111111', '#222222']);
     expect(tokenColors(shell, '[data-testid="bs-actionbar"] .turn-token')).toEqual(['#111111']);
   });
 
-  it('refuses seat colours that leave a seat without one, naming the fix', async () => {
+  it('stops before joining, saying why, when the seat colours leave a seat the game allows without one', async () => {
+    const opened = FakeSocket.opened.length;
     const shell = mount(RealtimeShell, {
-      props: { game: shove, displayName: 'Shove', controls: CONTROLS, input, board: Board, seatColors: ['#111111'] },
+      props: { game: shove, displayName: 'Shove', controls: CONTROLS, input, board: Board, seatColors: ['#111111', '#222222'] },
       attachTo: document.body,
     });
     shells.push(shell);
-    socket().open();
-    socket().receive({ type: 'snapshot', version: REALTIME_PROTOCOL_VERSION, match, seat: 1, base: { from: 'setup' }, steps: [], status: { paused: false, stepsPerSecond: 20 } });
-    const errors: unknown[] = [];
-    shell.vm.$.appContext.config.errorHandler = (error) => errors.push(error);
-    await frame();
-    expect(String(errors[0])).toMatch(/seatColors has 1 colour but the match has 2 seats/);
+    expect(FakeSocket.opened.length).toBe(opened);
+    await nextTick();
+    expect(shell.get('[role="alert"]').text()).toBe(
+      'The game stopped: seatColors has 2 colours, but this game seats up to 4 players. Give RealtimeShell one colour for every seat.',
+    );
   });
 
   it('marks seat cards with their colour and orders seats by an explicit list', async () => {

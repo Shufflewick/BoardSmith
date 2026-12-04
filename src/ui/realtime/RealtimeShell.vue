@@ -106,12 +106,6 @@ const Surface = defineComponent({
 });
 
 const players = computed<Player[]>(() => {
-  if (seats.value > props.seatColors.length) {
-    throw new Error(
-      `seatColors has ${props.seatColors.length} colour${props.seatColors.length === 1 ? '' : 's'} but the match has ${seats.value} seats. `
-      + 'Give RealtimeShell one colour for every seat the game allows.',
-    );
-  }
   const all = Array.from({ length: seats.value }, (_, index) => ({ seat: index + 1, name: `Seat ${index + 1}`, color: props.seatColors[index] }));
   if (props.playerOrder === 'seat') return all;
   return orderSeatsByTurn(all.map((player) => player.seat), props.playerOrder).map((seatNumber) => all[seatNumber - 1]!);
@@ -183,6 +177,12 @@ onMounted(() => {
   window.addEventListener('blur', blurred);
   window.addEventListener('pointerdown', pointerDown, true);
   window.addEventListener('focusout', focusOut, true);
+  const colors = props.seatColors.length;
+  if (colors < props.game.seats.max) {
+    stopped.value = `seatColors has ${colors} colour${colors === 1 ? '' : 's'}, but this game seats up to ${props.game.seats.max} players. `
+      + 'Give RealtimeShell one colour for every seat.';
+    return;
+  }
   client = startRealtime({
     game: props.game,
     readInput: () => props.input(state.value.read()),

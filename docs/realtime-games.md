@@ -73,8 +73,8 @@ its panel:
 - `seatColors`: each seat's colour, seat 1 first, on its row, its token and the
   action bar's token. Default: BoardSmith's seat palette. A game that draws
   seats in its own colours passes the same list its board uses, so the board
-  and the panel agree. It needs a colour for every seat the match has, or the
-  page stops with an error that says so.
+  and the panel agree. It needs a colour for every seat up to the game's
+  `seats.max`, or the page says so and does not join the match.
 - `playerColorMarks`: `'stripe'` and `'name'` mark each seat card in its colour.
 - `playerOrder`: `'seat'` (the default) or an explicit seat list, seats left
   out following in seat order. There is no `'turn'`, since a real-time game
@@ -83,8 +83,9 @@ its panel:
   open it.
 - `actionBarStartsCollapsed` and `preferences`: start the action bar down, with
   each player's Open or Closed pick saved under the game's preferences, which
-  the controls menu also lists. There is no `actionBarOpensForActions`, since a
-  real-time game has no actions to open the bar for.
+  the controls menu also lists. A host cannot seed that pick, since the page
+  takes no init message from it. There is no `actionBarOpensForActions`, since
+  a real-time game has no actions to open the bar for.
 
 A board can call `useHideChrome` and `useMenuCommands`, as a table board can.
 
