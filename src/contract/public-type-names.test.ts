@@ -7,7 +7,7 @@ import sessionDoc from '../../docs/api/session.md';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-// Links package.json and every entry point, so `vitest run --changed` runs this file when one changes; nothing loads (#1931).
+// Links package.json and every entry point, so `vitest run --changed` runs this file when anything they export changes; nothing loads (#1931).
 const LINKED = import.meta.glob([
   '/package.json',
   '/src/engine/index.ts',
@@ -160,7 +160,7 @@ function describeCollision(name: string, declarations: Map<string, string[]>): s
 describe('the entry points this file checks', () => {
   it('are each linked above, so a change to one runs this file (#1931)', () => {
     expect(
-      Object.values(ENTRIES).map((file) => `/${path.relative(ROOT, file)}`).filter((file) => !(file in LINKED)),
+      Object.values(ENTRIES).map((file) => `/${path.relative(ROOT, file).split(path.sep).join('/')}`).filter((file) => !(file in LINKED)),
       'package.json exports these entry points, but the import.meta.glob at the top of this file does not list them, so `vitest run --changed` would not run this file when one changes. Add them to it.',
     ).toEqual([]);
   });
