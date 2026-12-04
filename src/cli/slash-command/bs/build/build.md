@@ -224,8 +224,10 @@ prohibition is enforced, not just advised.
 
 ### The Action Panel is complete, and the board never disagrees with it
 
-Real-time game (`boardsmith.json` `backend` is `"realtime"`): it has no Action Panel, so this
-section does not apply; its controls follow `realtime.md` "The Page and Its Controls".
+Real-time game (`boardsmith.json` `backend` is `"realtime"`): the rule holds, through
+`RealtimeShell`'s controls and its one input state in place of actions and `useBoardInteraction`,
+as `realtime.md` "The Page and Its Controls" says; the rest of this section is about actions and
+picks, which a real-time game has none of.
 
 The Action Panel is on at all times, and every action a player can take is in the Action Panel. A
 custom board control is IN ADDITION to the panel, never instead of it. The rule runs one way: the

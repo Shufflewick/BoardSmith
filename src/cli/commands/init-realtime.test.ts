@@ -37,7 +37,7 @@ describe('boardsmith init --realtime (#1922)', () => {
   it('declares the real-time backend and exports realtimeGame from the rules entry', () => {
     expect(JSON.parse(readFileSync(join(project, 'boardsmith.json'), 'utf-8')).backend).toBe('realtime');
     expect(readFileSync(join(project, 'src/rules/index.ts'), 'utf-8')).toMatch(/export const realtimeGame: RealtimeGame</);
-    expect(readFileSync(join(project, 'src/ui/main.ts'), 'utf-8')).toMatch(/startRealtime\(/);
+    expect(readFileSync(join(project, 'src/ui/main.ts'), 'utf-8')).toMatch(/h\(RealtimeShell, \{ game: realtimeGame,/);
   });
 
   it.each([
@@ -74,9 +74,10 @@ describe('boardsmith init --realtime (#1922)', () => {
     await dev.ended;
   });
 
-  it('passes boardsmith smoke: keyboard and touch on one page change the state both pages hold', async () => {
+  it('passes boardsmith smoke: keys, touch controls and Action Panel buttons on one page change the state both pages hold, the other page in a host\'s frame (#1928)', async () => {
     const { outcome } = await smokeIn(project);
-    expect(outcome.summary).toMatch(/4 controls/);
+    expect(outcome.summary).toContain('seat 2 on a desktop, in a host\'s frame');
+    expect(outcome.summary).toMatch(/Each of 9 controls .*\[data-bs-control="paint"\], \[data-bs-control="right"\], \[data-bs-control="down"\], \[data-bs-control="up"\], \[data-bs-control="left"\]\.$/);
     expect(outcome.passed).toBe(true);
   });
 });

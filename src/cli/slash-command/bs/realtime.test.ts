@@ -36,6 +36,13 @@ describe('the real-time route through the bs- skills (#1922)', () => {
     expect(text).toContain(words);
   });
 
+  it('gives a real-time game the Action Panel, through RealtimeShell, in every step that branches (#1928)', () => {
+    for (const path of ['realtime.md', ...new Set(BRANCHES.map(([file]) => file))]) {
+      expect(flat(read(path)), path).not.toMatch(/no Action ?Panel/i);
+    }
+    expect(flat(ROUTE)).toContain('`RealtimeShell`');
+  });
+
   it('cites only sections realtime.md has', () => {
     const cited = SKILL_FILES.flatMap((path) => [...flat(skillMarkdown(path)).matchAll(/realtime\.md` "([^"]+)"/g)].map((match) => [path, match[1]]));
     expect(cited.length).toBeGreaterThan(BRANCHES.length);

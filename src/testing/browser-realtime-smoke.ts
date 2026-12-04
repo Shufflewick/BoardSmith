@@ -1,7 +1,7 @@
 import { test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import type { InputValue, RealtimeGame } from '../realtime/game.js';
-import { REALTIME_RELAY_PATH } from '../realtime/protocol.js';
+import { REALTIME_BRIDGE_SOURCE, REALTIME_HOST_PARAM, REALTIME_RELAY_PATH, type RelayAddressAnswer } from '../realtime/protocol.js';
 import {
   REALTIME_SMOKE_ANNOTATION,
   RealtimePageLog,
@@ -87,11 +87,28 @@ function watchThePage(page: Page, log: RealtimePageLog, watch: Watch): void {
   });
 }
 
-async function openAPage(context: BrowserContext, name: string, watch: Watch): Promise<{ page: Page; log: RealtimePageLog }> {
+// A page of the game's own origin that frames it as a platform does, answering each relay request with the dev relay.
+const HOST_PATH = '/__boardsmith-smoke-host';
+const HOST_PAGE = `<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><link rel="icon" href="data:,"><style>html, body, iframe { margin: 0; border: 0; width: 100%; height: 100%; display: block; }</style></head>
+<body><iframe src="/?${REALTIME_HOST_PARAM}" title="The game"></iframe><script>
+const frame = document.querySelector('iframe');
+addEventListener('message', (event) => {
+  const request = event.data;
+  if (event.source !== frame.contentWindow || request?.source !== ${JSON.stringify(REALTIME_BRIDGE_SOURCE)} || request.type !== 'relay-request') return;
+  const url = new URL(${JSON.stringify(REALTIME_RELAY_PATH)}, location.href);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  const answer = ${JSON.stringify({ source: REALTIME_BRIDGE_SOURCE, type: 'relay-address' } satisfies Partial<RelayAddressAnswer>)};
+  frame.contentWindow.postMessage({ ...answer, requestId: request.requestId, url: url.href }, location.origin);
+});
+</script></body></html>`;
+
+async function openAPage(context: BrowserContext, name: string, watch: Watch, framed: boolean): Promise<{ page: Page; log: RealtimePageLog }> {
   const page = await context.newPage();
   const log = new RealtimePageLog(name);
   watchThePage(page, log, watch);
-  await page.goto('/', { waitUntil: 'commit' });
+  if (framed) await page.route(`**${HOST_PATH}`, (route) => route.fulfill({ contentType: 'text/html', body: HOST_PAGE }));
+  await page.goto(framed ? HOST_PATH : '/', { waitUntil: 'commit' });
   await watch.until(() => log.snapshots > 0, `${name} to be sent the match by the relay`);
   return { page, log };
 }
@@ -110,6 +127,7 @@ async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => 
   await target.waitFor({ state: 'visible', timeout: HUNG_MS }).catch(() => {
     throw new Error(`${controlName(control)} is not shown on seat 1's page, a ${PHONE.viewport.width}x${PHONE.viewport.height} touch screen.`);
   });
+  await target.scrollIntoViewIfNeeded({ timeout: HUNG_MS });
   const box = (await target.boundingBox())!;
   const at = control.at ?? { x: 0.5, y: 0.5 };
   const point = { x: box.x + box.width * at.x, y: box.y + box.height * at.y };
@@ -152,8 +170,8 @@ async function playTwoPages<State, Input extends InputValue>(browser: Browser, b
   const watch = new Watch();
   const contexts = [await browser.newContext({ baseURL, ...PHONE }), await browser.newContext({ baseURL, ...DESKTOP })];
   try {
-    const phone = await openAPage(contexts[0], 'the phone page', watch);
-    const desktop = await openAPage(contexts[1], 'the desktop page', watch);
+    const phone = await openAPage(contexts[0], 'the phone page', watch, false);
+    const desktop = await openAPage(contexts[1], 'the desktop page, framed by a host', watch, true);
     if (phone.log.seat !== 1) throw new Error(`The phone page, the first page opened, took ${phone.log.seat === null ? 'no seat' : `seat ${phone.log.seat}`} instead of seat 1.`);
     const controls = await pressEachControl(options, phone, [phone.log, desktop.log], watch);
     return { controls, watcherSeat: desktop.log.seat };

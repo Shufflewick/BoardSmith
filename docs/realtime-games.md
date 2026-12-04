@@ -10,9 +10,9 @@ compares the pages' checksums, and checks the states it hands on.
 ## The project
 
 `boardsmith init <name> --realtime` (with `--rulebook <path>` or `--without-rulebook`)
-writes one: the rules entry, the page with keyboard keys and the touch D-pad and
-action button, a test that plays an input log with `playRealtime`, and the smoke
-spec below.
+writes one: the rules entry, the page on `RealtimeShell` with its controls and a
+board carrying the touch D-pad and action button, a test that plays an input log
+with `playRealtime`, and the smoke spec below.
 
 - **Rules.** The rules entry (`src/rules/index.ts`, or `paths.rules`) exports
   the game as `realtimeGame`: `{ seats: { min, max }, setup, step }` from
@@ -23,12 +23,9 @@ spec below.
 - **Seats.** `seats` is the range a host seats the game at. `boardsmith build`
   publishes it as the manifest's `playerCount`. `boardsmith dev` seats
   `seats.min` unless `--players` names a count within the range.
-- **Page.** `index.html`, in `paths.ui` or the project root. Its script imports
-  the same `realtimeGame` export and starts it with `startRealtime`. Build
-  bundles the page and the simulation together. For phones, `createTouchDpad`,
-  `createTouchActionButton` and `handedness` from `boardsmith/client` give the
-  page a touch D-pad and action button whose `read()` is made for `readInput`
-  (see [boardsmith/client](./api/client.md#touch-d-pad)).
+- **Page.** `index.html`, in `paths.ui` or the project root. Its script mounts
+  `RealtimeShell` with the same `realtimeGame` export (see the next section).
+  Build bundles the page and the simulation together.
 
 `boardsmith validate` checks the metadata, types, lint, bundle size and
 required files (`package.json`, the rules entry and the page). It loads the
@@ -38,19 +35,54 @@ setup and after every step differ. This is a smoke check. Empty inputs reach no
 input-dependent code, so the lint is the reliable guard against `Math.random`
 and fractions.
 
+## The page
+
+`RealtimeShell` from `boardsmith/ui` is the page a real-time game mounts. It
+calls `startRealtime` once, so it plays the same served directly and inside a
+host's frame (see "Running under a host" below). It shares GameShell's chrome
+through `PlayShell`: a row for each seat (`Seat 1` and so on, with the
+viewer's marked), the connection dot, toasts, the shared theme and the Action
+Panel. Player names, presence and a log are not part of it, since the relay
+sends none. The scaffold's `src/ui/main.ts` mounts it with the props below.
+
+- `controls` lists every control a player has, as `{ name, label, keys }`,
+  `keys` being `KeyboardEvent.code` names (`'ArrowUp'`, `'KeyW'`, `'Space'`).
+  The Action Panel shows each as a press-and-hold button, with its keys on it
+  at desktop width. A button is held while a mouse button, a touch, or Space or
+  Enter on the focused button holds it, and a tap shorter than a step still
+  counts once. Its keys hold it anywhere on the page, except Space and Enter
+  while a button has focus, which press that button only.
+- `input(active)` turns the controls held now, or pressed since the last step,
+  the most recently pressed first, into the step's input, or null for none.
+- `board` is the game's component, given `RealtimeBoardProps<State>`: `view`
+  (the `RealtimeView` to draw, every frame), `held` (the controls held now) and
+  `hold(holder, control)`. Keys, panel buttons and the board's own controls
+  all hold through this one input state, so the panel, the board and the input
+  sent never disagree. A touch D-pad or action button from `boardsmith/client`
+  reports through `hold` from its `onChange` and draws `held` with its `show()`
+  (see [boardsmith/client](./api/client.md#touch-d-pad)).
+
+The panel shows the controls only while the viewer holds a seat and the match
+is playing. While it is paused or reconnecting, and for a watcher, the panel is
+empty, every hold lets go, and a status line over the board says why. A hold
+also lets go when its touch is cancelled, its button loses focus, or the page
+loses focus. When the game stops, the page says why in text and in a toast.
+
 ## The smoke test
 
 `tests/browser/smoke.spec.ts` is one call, `defineRealtimeSmokeTest({ game:
 realtimeGame, controls })` from `boardsmith/testing/browser`. Each control is a
 key as Playwright names it (`{ key: 'Space' }`) or a touch control's selector,
 held at a share of its size (`{ touch: '.bs-touch-dpad', at: { x: 0.5, y: 0.9 } }`).
+An Action Panel button is a touch control too: `{ touch: '[data-bs-control="up"]' }`.
 `boardsmith smoke` serves the game with `boardsmith dev` and opens two pages,
-seat 1 on a phone-sized touch screen and the next on a desktop. It presses each
+seat 1 on a phone-sized touch screen and the next on a desktop inside a host's
+frame, which answers its relay requests as a platform does. It presses each
 control on seat 1's page in order and fails unless the page sent an input, both
 pages played it, both hold the state `playRealtime` gives for the steps the
 relay sent, and that state differs from the one the same steps give without
-the press. Any page error fails it too. List every control a player has, in an
-order where each press changes the state.
+the press. Any page error fails it too. List every control a player has, each
+way it can be pressed, in an order where each press changes the state.
 
 ## What a real-time upload contains
 

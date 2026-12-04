@@ -7,9 +7,10 @@ the sketch is approved and before the first chunk is built, whenever `DESIGN.md`
 choice: the first chunk already builds the game's own board, in the signed-off design, with the
 Action Panel beside it.
 
-Real-time game (`boardsmith.json` `backend` is `"realtime"`): it has no Action Panel, so every mock
-shows the game page and its controls instead, as `realtime.md` "The Page and Its Controls" says;
-everything else in this file applies.
+Real-time game (`boardsmith.json` `backend` is `"realtime"`): its Action Panel lists its controls
+as press-and-hold buttons, so every mock shows the board with those buttons beside it and any touch
+controls at phone width, as `realtime.md` "The Page and Its Controls" says; everything else in this
+file applies.
 
 The session's output is three things, written only at sign-off: `DESIGN.md`
 (`templates/DESIGN.template.md`), the game's theme file `src/ui/theme.css` that the game's UI

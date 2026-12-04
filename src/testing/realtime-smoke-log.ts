@@ -21,7 +21,7 @@ export const controlName = (control: RealtimeSmokeControl): string =>
 export function realtimeSmokeSummary(record: RealtimeSmokeRecord): string {
   const second = record.watcherSeat === null ? 'a watcher' : `seat ${record.watcherSeat}`;
   return (
-    `Two pages played one match in step, seat 1 on a phone and ${second} on a desktop. Each of ${record.controls.length} controls ` +
+    `Two pages played one match in step, seat 1 on a phone and ${second} on a desktop, in a host's frame. Each of ${record.controls.length} controls ` +
     `pressed on seat 1's page changed the state both pages held: ${record.controls.join(', ')}.`
   );
 }

@@ -84,171 +84,168 @@ function generateIndexHtml(displayName: string): string {
     <title>${escapeHtml(displayName)}</title>
     <link rel="icon" href="data:," />
     <style>
-      :root {
-        color-scheme: light dark;
-        --page: #f6f4ef;
-        --ink: #1d1b18;
-        --empty: #e2ddd3;
-        --seat-1: #c2410c;
-        --seat-2: #1d4ed8;
-        --seat-3: #15803d;
-        --seat-4: #7e22ce;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --page: #17161a;
-          --ink: #ece9e2;
-          --empty: #2c2a31;
-          --seat-1: #fb923c;
-          --seat-2: #60a5fa;
-          --seat-3: #4ade80;
-          --seat-4: #c084fc;
-        }
-      }
       * { margin: 0; box-sizing: border-box; }
       html, body { height: 100%; }
-      body {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 12px;
-        padding: 16px;
-        background: var(--page);
-        color: var(--ink);
-        font: 16px/1.4 system-ui, sans-serif;
-      }
-      #board {
-        display: grid;
-        grid-template: repeat(var(--size), 1fr) / repeat(var(--size), 1fr);
-        gap: 2px;
-        width: min(100%, 480px);
-        aspect-ratio: 1;
-      }
-      .cell {
-        display: grid;
-        place-items: center;
-        background: var(--empty);
-        border-radius: 3px;
-        font-weight: 700;
-        color: var(--page);
-      }
-      .cell.pawn::before {
-        content: attr(data-seat);
-        display: grid;
-        place-items: center;
-        width: 70%;
-        aspect-ratio: 1;
-        border-radius: 50%;
-        background: var(--ink);
-        color: var(--page);
-      }
-      #touch { display: none; width: min(100%, 480px); justify-content: space-between; align-items: center; }
-      #touch.left-handed { flex-direction: row-reverse; }
-      @media (pointer: coarse) {
-        #touch { display: flex; }
-        #keys { display: none; }
-      }
     </style>
   </head>
   <body>
-    <h1>${escapeHtml(displayName)}</h1>
-    <p id="status" role="status">Connecting...</p>
-    <div id="board" aria-hidden="true"></div>
-    <p id="keys">Arrow keys or WASD move. Space paints the cell under you.</p>
-    <div id="touch"></div>
+    <div id="app"></div>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>
 </html>
 `;
 }
 
-function generateMainTs(): string {
-  return `import { startRealtime } from 'boardsmith/realtime';
-import { createTouchActionButton, createTouchDpad, handedness } from 'boardsmith/client';
-import { BOARD_SIZE, cellIndex, realtimeGame, scores, type Direction, type PaintInput } from '../rules/index.js';
+function generateMainTs(displayName: string): string {
+  return `import { createApp, h } from 'vue';
+import { RealtimeShell } from 'boardsmith/ui';
+import { realtimeGame } from '../rules/index.js';
+import { CONTROLS, paintInput } from './controls.js';
+import PaintBoard from './PaintBoard.vue';
 
-// Keyed by event.code, the physical key, so Shift and Caps Lock never change which key is which.
-const KEYS: Readonly<Record<string, Direction>> = {
-  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-  KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
-};
-
-// The newest key held wins, and a key pressed and let go between two steps still counts once.
-const heldKeys: string[] = [];
-let tappedKey: Direction | null = null;
-let paintKey = false;
-let paintTapped = false;
-
-window.addEventListener('keydown', (event) => {
-  const direction = KEYS[event.code];
-  if (direction !== undefined) {
-    event.preventDefault();
-    if (!heldKeys.includes(event.code)) heldKeys.push(event.code);
-    tappedKey = direction;
-  } else if (event.code === 'Space') {
-    event.preventDefault();
-    paintKey = true;
-    paintTapped = true;
-  }
-});
-window.addEventListener('keyup', (event) => {
-  const held = heldKeys.indexOf(event.code);
-  if (held !== -1) heldKeys.splice(held, 1);
-  if (event.code === 'Space') paintKey = false;
-});
-window.addEventListener('blur', () => {
-  heldKeys.length = 0;
-  paintKey = false;
-});
-
-const dpad = createTouchDpad();
-const paintButton = createTouchActionButton({ label: 'Paint' });
-const touch = document.querySelector<HTMLElement>('#touch')!;
-touch.append(dpad.element, paintButton.element);
-const placeControls = () => touch.classList.toggle('left-handed', handedness.get() === 'left');
-placeControls();
-handedness.onChange(placeControls);
-
-function readInput(): PaintInput | null {
-  // Both touch controls are read every step, so a tap on either is never left over for a later one.
-  const touchMove = dpad.read();
-  const touchPaint = paintButton.read();
-  const newest = heldKeys.at(-1);
-  const move = (newest === undefined ? undefined : KEYS[newest]) ?? tappedKey ?? touchMove ?? undefined;
-  const paint = paintKey || paintTapped || touchPaint;
-  tappedKey = null;
-  paintTapped = false;
-  if (move === undefined && !paint) return null;
-  return { ...(move === undefined ? {} : { move }), ...(paint ? { paint } : {}) };
+// RealtimeShell joins the match, draws PaintBoard every frame, and puts CONTROLS in the Action Panel and on their keys.
+createApp(() =>
+  h(RealtimeShell, { game: realtimeGame, displayName: ${JSON.stringify(displayName)}, controls: CONTROLS, input: paintInput, board: PaintBoard }),
+).mount('#app');
+`;
 }
 
-const board = document.querySelector<HTMLElement>('#board')!;
-board.style.setProperty('--size', String(BOARD_SIZE));
-const cells = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => board.appendChild(document.createElement('div')));
-cells.forEach((cell) => cell.classList.add('cell'));
-const status = document.querySelector<HTMLElement>('#status')!;
+function generateControlsTs(): string {
+  return `import type { RealtimeControl } from 'boardsmith/ui';
+import type { Direction, PaintInput } from '../rules/index.js';
 
-startRealtime({
-  game: realtimeGame,
-  readInput,
-  draw: ({ current, seat, status: connection }) => {
-    const pawns = new Map(current.pawns.map((pawn, index) => [cellIndex(pawn), String(index + 1)]));
-    cells.forEach((cell, index) => {
-      const painter = current.cells[index];
-      cell.style.background = painter === 0 ? '' : \`var(--seat-\${painter})\`;
-      cell.classList.toggle('pawn', pawns.has(index));
-      cell.dataset.seat = pawns.get(index) ?? '';
-      cell.textContent = painter === 0 || pawns.has(index) ? '' : String(painter);
-    });
-    const you = seat === null ? 'You are watching.' : \`You are seat \${seat}.\`;
-    const painted = scores(current).map((score, index) => \`seat \${index + 1}: \${score}\`).join(', ');
-    const text = connection === 'playing' ? \`\${you} Cells painted: \${painted}.\` : \`\${you} The game is \${connection}.\`;
-    if (status.textContent !== text) status.textContent = text;
-  },
-  stopped: (error) => {
-    status.textContent = \`The game stopped: \${error.message}\`;
-  },
+// Keys are KeyboardEvent.code names, the physical key, so Shift and Caps Lock never change which key is which.
+export const CONTROLS: readonly RealtimeControl[] = [
+  { name: 'up', label: 'Up', keys: ['ArrowUp', 'KeyW'] },
+  { name: 'down', label: 'Down', keys: ['ArrowDown', 'KeyS'] },
+  { name: 'left', label: 'Left', keys: ['ArrowLeft', 'KeyA'] },
+  { name: 'right', label: 'Right', keys: ['ArrowRight', 'KeyD'] },
+  { name: 'paint', label: 'Paint', keys: ['Space'] },
+];
+
+const DIRECTIONS: readonly Direction[] = ['up', 'down', 'left', 'right'];
+const isDirection = (name: string): name is Direction => DIRECTIONS.some((direction) => direction === name);
+
+/** The direction the page holds: the most recently pressed one, or null. */
+export const heldDirection = (active: readonly string[]): Direction | null => active.find(isDirection) ?? null;
+
+/** One step's input from the controls held now or pressed since the last step, the most recently pressed first. */
+export function paintInput(active: readonly string[]): PaintInput | null {
+  const move = heldDirection(active);
+  const paint = active.includes('paint');
+  if (move === null && !paint) return null;
+  return { ...(move === null ? {} : { move }), ...(paint ? { paint } : {}) };
+}
+`;
+}
+
+function generatePaintBoardVue(): string {
+  return `<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue';
+import { createTouchActionButton, createTouchDpad, handedness } from 'boardsmith/client';
+import type { RealtimeView } from 'boardsmith/realtime';
+import { BOARD_SIZE, cellIndex, scores, type PaintState } from '../rules/index.js';
+import { heldDirection } from './controls.js';
+
+const props = defineProps<{
+  view: RealtimeView<PaintState>;
+  /** The controls held now, the most recently pressed first. */
+  held: readonly string[];
+  hold(holder: string, control: string | null): void;
+}>();
+
+const cells = computed(() => {
+  const pawns = new Map(props.view.current.pawns.map((pawn, index) => [cellIndex(pawn), index + 1]));
+  return props.view.current.cells.map((painter, index) => ({ painter, pawn: pawns.get(index) ?? 0 }));
 });
+const painted = computed(() => scores(props.view.current).map((score, index) => \`seat \${index + 1}: \${score}\`).join(', '));
+
+// The touch controls hold through the same input state as the keys and the Action Panel, and show what it holds.
+const dpad = createTouchDpad({ onChange: (direction) => props.hold('touch-dpad', direction) });
+const paintButton = createTouchActionButton({ label: 'Paint', onChange: (pressed) => props.hold('touch-paint', pressed ? 'paint' : null) });
+watchEffect(() => {
+  dpad.show(heldDirection(props.held));
+  paintButton.show(props.held.includes('paint'));
+});
+const touch = ref<HTMLElement | null>(null);
+const leftHanded = ref(handedness.get() === 'left');
+const stopFollowingHand = handedness.onChange((hand) => (leftHanded.value = hand === 'left'));
+onMounted(() => touch.value?.append(dpad.element, paintButton.element));
+onUnmounted(() => {
+  stopFollowingHand();
+  dpad.destroy();
+  paintButton.destroy();
+});
+</script>
+
+<template>
+  <div class="paint">
+    <p>Cells painted: {{ painted }}.</p>
+    <div class="board" :style="{ '--size': BOARD_SIZE }" aria-hidden="true">
+      <div
+        v-for="(cell, index) in cells"
+        :key="index"
+        class="cell"
+        :class="{ pawn: cell.pawn > 0 }"
+        :data-seat="cell.pawn || undefined"
+        :style="cell.painter > 0 ? { background: \`var(--bsg-seat-\${cell.painter})\` } : undefined"
+      >{{ cell.painter > 0 && cell.pawn === 0 ? cell.painter : '' }}</div>
+    </div>
+    <div ref="touch" class="touch" :class="{ 'left-handed': leftHanded }"></div>
+  </div>
+</template>
+
+<style scoped>
+.paint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+.board {
+  display: grid;
+  grid-template: repeat(var(--size), 1fr) / repeat(var(--size), 1fr);
+  gap: 2px;
+  width: min(480px, calc(100cqw - 32px));
+  aspect-ratio: 1;
+}
+.cell {
+  display: grid;
+  place-items: center;
+  background: var(--bsg-surface-3);
+  border-radius: 3px;
+  font-weight: 700;
+  color: var(--bsg-bg);
+}
+.cell.pawn::before {
+  content: attr(data-seat);
+  display: grid;
+  place-items: center;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--bsg-ink);
+  color: var(--bsg-bg);
+}
+.touch {
+  display: none;
+  width: min(480px, calc(100cqw - 32px));
+  justify-content: space-between;
+  align-items: center;
+  --bs-dpad-fill: var(--bsg-surface);
+  --bs-dpad-held: var(--bsg-accent);
+  --bs-dpad-stroke: var(--bsg-ink-3);
+  --bs-action-fill: var(--bsg-surface);
+  --bs-action-held: var(--bsg-accent);
+  --bs-action-stroke: var(--bsg-ink-3);
+  --bs-action-text: var(--bsg-ink);
+}
+.touch.left-handed { flex-direction: row-reverse; }
+@media (pointer: coarse) {
+  .touch { display: flex; }
+}
+</style>
 `;
 }
 
@@ -301,13 +298,16 @@ import { realtimeGame } from '../../src/rules/index.js';
 
 // The in-browser smoke test, which runs on request. \`boardsmith smoke\` serves this game with
 // \`boardsmith dev\` from a fresh start and opens two pages: seat 1 on a phone-sized touch screen and
-// the next on a desktop. It presses each control below on seat 1's page, in order, and checks that
-// the page sent an input, that both pages played it, and that the state both pages hold after it
-// differs from the state the same steps give without it. Any page error fails it.
+// the next on a desktop, framed by a host page as a platform frames it. It presses each control below
+// on seat 1's page, in order, and checks that the page sent an input, that both pages played it, and
+// that the state both pages hold after it differs from the state the same steps give without it. Any
+// page error fails it.
 //
 // \`key\` is a key as Playwright names it ('Space', 'ArrowRight', 'w'). \`touch\` is a selector for a
-// touch control, held at \`at\` (a share of its width and height, the middle unless given). List every
-// control a player has, in an order where each one changes the state when pressed.
+// touch control or an Action Panel button (\`[data-bs-control="<name>"]\`), held at \`at\` (a share of
+// its width and height, the middle unless given). List every control a player has, each way it can be
+// pressed, in an order where each one changes the state when pressed: seat 1 starts in the top left,
+// so it moves away from the edge before Up and Left.
 defineRealtimeSmokeTest({
   game: realtimeGame,
   controls: [
@@ -315,6 +315,11 @@ defineRealtimeSmokeTest({
     { key: 'ArrowRight' },
     { touch: '.bs-touch-action-button' },
     { touch: '.bs-touch-dpad', at: { x: 0.5, y: 0.9 } },
+    { touch: '[data-bs-control="paint"]' },
+    { touch: '[data-bs-control="right"]' },
+    { touch: '[data-bs-control="down"]' },
+    { touch: '[data-bs-control="up"]' },
+    { touch: '[data-bs-control="left"]' },
   ],
 });
 `;
@@ -324,7 +329,9 @@ export function realtimeScaffoldFiles(displayName: string): GeneratedFile[] {
   return [
     { path: 'src/rules/index.ts', content: generateRulesIndexTs() },
     { path: TABLE_UI_ENTRY, content: generateIndexHtml(displayName) },
-    { path: 'src/ui/main.ts', content: generateMainTs() },
+    { path: 'src/ui/main.ts', content: generateMainTs(displayName) },
+    { path: 'src/ui/controls.ts', content: generateControlsTs() },
+    { path: 'src/ui/PaintBoard.vue', content: generatePaintBoardVue() },
     { path: 'tests/game.test.ts', content: generateTestTs() },
     { path: SMOKE_SPEC_PATH, content: generateSmokeSpecTs() },
   ];

@@ -61,6 +61,23 @@ describe('the action-panel slot (#1160)', () => {
   });
 });
 
+describe('a shell that fills the action panel itself (#1928)', () => {
+  const bare = { boardFailed: false, players: [{ seat: 1, name: 'Seat 1' }], playerSeat: 1, messages: [], mayAct: true };
+
+  it('mounts with no action controller and no enumerated actions, and shows its own panel', () => {
+    const wrapper = mount(PlayShell, {
+      props: bare,
+      slots: { board: () => h('div', 'board'), 'action-panel': () => h('p', { class: 'own-panel' }, 'Up') },
+    });
+    expect(wrapper.find('.own-panel').text()).toBe('Up');
+  });
+
+  it('refuses the enumerated panel without an action controller, naming what to do', () => {
+    expect(() => mount(PlayShell, { props: bare, slots: { board: () => h('div', 'board') } }))
+      .toThrow(/the enumerated action panel needs the action controller.*or fill the #action-panel slot/);
+  });
+});
+
 describe('the layout', () => {
   it('draws the sidebar, the board region and the action bar', () => {
     const wrapper = mountShell();

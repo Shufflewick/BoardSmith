@@ -66,7 +66,7 @@ The rules every Shufflewick repo shares, and which model and reasoning level eac
 # Hard Rules
 - **No Backward Compatibility**: Always pursue the cleanest implementation. No deprecation cycles—remove the bad thing and add the good thing. We're a library in active development, not a legacy system.
 - **Prove Before Fix**: When fixing a bug, never guess at the cause. Always prove the root cause through investigation before attempting a fix.
-- Every UI interaction must work in the Action Panel. One the Custom UI also offers must share its state with the panel through useBoardInteraction, so the two never show different states
+- Every UI interaction must work in the Action Panel. One the Custom UI also offers must share its state with the panel through useBoardInteraction (in a real-time game, through RealtimeShell's one input state of held controls), so the two never show different states
 - **Stop only the processes you started, by their pid. Never by name** (`pkill -f vitest`, `killall node`): every agent on this machine runs vitest, and a kill by name ends all of their runs and any merge in progress. That is what cut `boardsmith test` short in #429.
 
 # Testing

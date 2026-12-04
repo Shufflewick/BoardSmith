@@ -17,6 +17,12 @@ export interface TouchDpad {
    * none is, a direction tapped and let go since the last read, so a tap shorter than a step still counts.
    */
   read(): DpadDirection | null;
+  /**
+   * Draw `direction` as the held arm from now on, in place of the pad's own touch, which it still reports through
+   * `onChange` and `read()`. For a page whose input comes from more than this pad, such as RealtimeShell's controls,
+   * so the pad shows the direction the page holds.
+   */
+  show(direction: DpadDirection | null): void;
   /** Let go of any held direction and take the control off the page. */
   destroy(): void;
 }
@@ -66,10 +72,12 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
 
   let held: DpadDirection | null = null;
   let tapped: DpadDirection | null = null;
+  let shown: DpadDirection | null | undefined;
 
   function paint(): void {
+    const lit = shown === undefined ? held : shown;
     for (const [direction, arm] of arms) {
-      arm.style.fill = direction === held
+      arm.style.fill = direction === lit
         ? 'var(--bs-dpad-held, rgba(255, 255, 255, 0.85))'
         : 'var(--bs-dpad-fill, rgba(255, 255, 255, 0.35))';
     }
@@ -104,6 +112,10 @@ export function createTouchDpad(options: TouchDpadOptions = {}): TouchDpad {
       const direction = held ?? tapped;
       tapped = null;
       return direction;
+    },
+    show(direction) {
+      shown = direction;
+      paint();
     },
     destroy: touch.destroy,
   };

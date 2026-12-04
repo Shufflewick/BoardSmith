@@ -175,4 +175,17 @@ describe('createTouchActionButton (#1902)', () => {
     }));
     expect(button.pressed).toBe(false);
   });
+
+  it('draws the press it is shown in place of its own touch, which it still reports (#1928)', () => {
+    const { button, changes } = mount();
+    const lit = () => button.element.style.background.includes('--bs-action-held');
+    button.show(true);
+    expect(lit()).toBe(true);
+    finger('pointerdown', button.element, 1);
+    finger('pointerup', window, 1);
+    expect(changes).toEqual([true, false]);
+    expect(lit()).toBe(true);
+    button.show(false);
+    expect(lit()).toBe(false);
+  });
 });

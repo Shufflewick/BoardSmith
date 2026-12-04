@@ -298,8 +298,9 @@ one per quarter of the chunk list). The design session that settles the game's l
 all of them: the proposed sketch's `## Design Session` section reads `pending`.
 
 There is no UI strategy to choose. Every game builds its custom board from the first chunk, from
-the design the designer signed off, with the Action Panel always beside it. A real-time game has
-no Action Panel; its page and controls follow `${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md`.
+the design the designer signed off, with the Action Panel always beside it. A real-time game's
+Action Panel holds its controls, through `RealtimeShell`, as
+`${CLAUDE_SKILL_DIR}/../bs-shared/realtime.md` "The Page and Its Controls" says.
 
 ## Step 6: Approval Gate
 
