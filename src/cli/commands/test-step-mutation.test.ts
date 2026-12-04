@@ -364,8 +364,7 @@ it('claim 2 — b runs', () => { b(); expect(true).toBe(true); });
   }, 180_000);
 
   it('tries more of the code a test runs when no sampled mutant fails it, so a sample of only uncatchable mutants does not blame the test (#1938)', async () => {
-    // The sample is seeded by what the mutants change, so spread's values are shifted until it holds MIDDLE's
-    // mutant, which no test can catch, and none of facing's that the test catches.
+    // Spread's values shift the content seed until the sample holds MIDDLE's uncatchable mutant and no catchable one.
     const sourceFrom = (first: number) => `const MIDDLE = 400;
 export function facing(x: number): string {
   return x < MIDDLE ? 'east' : 'west';
