@@ -64,7 +64,6 @@ function newRunner(checkpoints: RunnerCheckpointPolicy = { history: 'full' }): G
   return runner;
 }
 
-/** Plays `count` moves, cycling `moves` from `offset`, and returns the board's text at every action count. */
 function play(runner: GameRunner<TableGame>, count: number, offset = 0, moves: readonly string[] = MOVES): Map<number, string> {
   const trees = new Map([[runner.actionCount, JSON.stringify(runner.game.toJSON())]]);
   for (let i = 0; i < count; i++) {

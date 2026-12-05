@@ -11,7 +11,6 @@ import type {
   TreeChanges,
 } from './snapshot.js';
 
-/** A window without its open picks, which `GameRunner` keeps beside it. */
 export type CheckpointChain = Omit<ActionCheckpointWindow, 'openPicks'>;
 
 type Records = Map<number, ElementRecord>;
@@ -77,12 +76,11 @@ function fieldsOf(checkpoint: ActionCheckpoint): ActionCheckpoint {
   return { flowState, winners, draw, places, sequence, randomState, messageCount };
 }
 
-/** A window of one checkpoint, `head`, at action count `baseIndex`. */
 export function startChain(baseIndex: number, head: HeadCheckpoint): CheckpointChain {
   return { baseIndex, older: [], head };
 }
 
-/** `chain` with `head` captured one action after its newest checkpoint. */
+// For a head captured one action after the newest checkpoint.
 export function pushHead(chain: CheckpointChain, head: HeadCheckpoint): CheckpointChain {
   const previous: OlderCheckpoint = {
     ...fieldsOf(chain.head),
@@ -92,7 +90,7 @@ export function pushHead(chain: CheckpointChain, head: HeadCheckpoint): Checkpoi
   return { baseIndex: chain.baseIndex, older: [...chain.older, previous], head };
 }
 
-/** `chain` with its newest checkpoint replaced by `head`, captured at the same action count. */
+// For a head captured at the newest checkpoint's own action count.
 export function replaceHead(chain: CheckpointChain, head: HeadCheckpoint): CheckpointChain {
   const previous = chain.older.at(-1);
   if (!previous) return { ...chain, head };
@@ -102,7 +100,6 @@ export function replaceHead(chain: CheckpointChain, head: HeadCheckpoint): Check
   return { baseIndex: chain.baseIndex, older: [...chain.older.slice(0, -1), relinked], head };
 }
 
-/** `chain` without its `count` oldest checkpoints. Never drops the newest. */
 export function dropOldest(chain: CheckpointChain, count: number): CheckpointChain {
   return { baseIndex: chain.baseIndex + count, older: chain.older.slice(count), head: chain.head };
 }
@@ -119,14 +116,7 @@ function rebuiltTree(window: ActionCheckpointWindow, offset: number): SnapshotTr
   }
 }
 
-/**
- * The checkpoint at action count `index` with its whole tree, rebuilt from the
- * newest tree and checked against the fingerprint it was stored with, or
- * `null` when the window holds none there (`checkpointAt` says why).
- *
- * Throws, rather than return a different board, when the rebuilt tree does
- * not match.
- */
+// Throws rather than return a board other than the one its fingerprint recorded; null when the window holds none there.
 export function checkpointWithTree(window: ActionCheckpointWindow | undefined, index: number): HeadCheckpoint | null {
   if (!window || index < window.baseIndex) return null;
   const offset = index - window.baseIndex;

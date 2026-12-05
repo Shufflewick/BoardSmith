@@ -555,7 +555,6 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return this.checkpoints && { ...this.checkpoints, ...(this.openPicks && { openPicks: structuredClone(this.openPicks) }) };
   }
 
-  /** The newest checkpoint, when it was captured at the current action count. */
   private get headCheckpoint(): HeadCheckpoint | undefined {
     const chain = this.checkpoints;
     return chain && chain.baseIndex + chain.older.length === this.actionCount ? chain.head : undefined;
