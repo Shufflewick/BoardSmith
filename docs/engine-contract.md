@@ -255,7 +255,8 @@ The shapes it covers are the fields of `PlatformProtocol` in
 `src/contract/protocol-fingerprint.ts`: the executor ops and their parser, op
 results and the state envelope, the top level of a player or spectator view,
 the view patch, the persistence commit, the world engine surface, commands,
-results and refusal codes, and the UI's postMessage wire to the host. The
+results and refusal codes, and the table and world pages' postMessage wire to
+the host. The
 fingerprint reads their types, so a CLI, UI or engine-behaviour change leaves
 it alone. A snapshot and a bot's search position stay opaque: the platform
 carries them without reading inside.
@@ -269,8 +270,11 @@ new version, or when a change rewrites one. Record a new version with:
 boardsmith contract --bump-protocol --summary "<what changed on the wire>"
 ```
 
-A new shape that crosses the wire goes into `PlatformProtocol` as a field,
-which moves the fingerprint and so needs a version of its own.
+The record is a packed file, so a bump also mints an engine revision
+(`--update`). A new shape that crosses the wire goes into `PlatformProtocol`
+as a field, which moves the fingerprint and so needs a version of its own.
+The table page's messages are in `src/ui/tableProtocol.ts`; the `dev-*`
+messages only `boardsmith dev` sends are left out.
 
 ## Protocol: updating the platform
 

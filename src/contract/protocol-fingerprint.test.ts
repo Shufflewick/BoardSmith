@@ -41,8 +41,19 @@ const variants = {
   parserBody: describeSource(BASE.replace("value === 'start' ?", "value === 'start' || value === 'go' ?")),
   snapshotInternals: describeSource(BASE.replace('checkpoints: number[]', 'checkpoints: string[]; nextDraws: number[]')),
   belowViewTopLevel: describeSource(BASE.replace('cards: number[]', 'cards: string[]; deck: number')),
+  parserParameterOptional: describeSource(BASE.replace('parse(value: unknown)', 'parse(value?: unknown)')),
+  constructible: describeSource(BASE.replace('  op: Op;', '  op: Op;\n  host: new (op: Op) => object;')),
   readonlyRecord: describeSource(BASE.replace("player: number }", "player: number; args: Record<string, unknown> }")),
 };
+const arrayParameter = describeSource(BASE.replace('parse(value: unknown)', 'parse(value: unknown, more: unknown[])'));
+const restParameter = describeSource(BASE.replace('parse(value: unknown)', 'parse(value: unknown, ...more: unknown[])'));
+const constructibleTakesMore = describeSource(BASE.replace('  op: Op;', '  op: Op;\n  host: new (op: Op, seat: number) => object;'));
+let unresolved: unknown;
+try {
+  describeSource(`import type { Missing } from './nowhere.js';\n${BASE.replace('  op: Op;', '  op: Op;\n  missing: Missing;')}`);
+} catch (error) {
+  unresolved = error;
+}
 const readonlyRecord = describeSource(BASE.replace("player: number }", "player: number; args: Readonly<Record<string, unknown>> }"));
 
 describe('the platform protocol fingerprint (#1946)', () => {
@@ -52,6 +63,8 @@ describe('the platform protocol fingerprint (#1946)', () => {
     ['an op added to the vocabulary', 'opAdded'],
     ["a field added to a view's top level", 'viewFieldAdded'],
     ["a parameter added to the op parser", 'parserTakesMore'],
+    ["the op parser's parameter turned optional", 'parserParameterOptional'],
+    ['a constructor added to a shape', 'constructible'],
   ] as const)('moves for %s', (_change, variant) => {
     expect(variants[variant]).not.toBe(base);
   });
@@ -64,6 +77,18 @@ describe('the platform protocol fingerprint (#1946)', () => {
     ["a change below a view's top level", 'belowViewTopLevel'],
   ] as const)('stays for %s', (_change, variant) => {
     expect(variants[variant]).toBe(base);
+  });
+
+  it('tells a rest parameter from an array parameter', () => {
+    expect(restParameter).not.toBe(arrayParameter);
+  });
+
+  it("moves for a constructor's parameter added", () => {
+    expect(constructibleTakesMore).not.toBe(variants.constructible);
+  });
+
+  it('refuses a shape whose type it cannot resolve, rather than reading it as any', () => {
+    expect(String(unresolved)).toContain("Cannot find module './nowhere.js'");
   });
 
   it('reads a record and its read-only form as the same wire shape', () => {

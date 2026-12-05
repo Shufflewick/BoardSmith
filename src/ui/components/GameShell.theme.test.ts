@@ -14,26 +14,26 @@ describe('GameShell init theme receiver (consumeInitMessage)', () => {
   beforeEach(cleanup);
 
   it('installs the Slate base token stylesheet when called without a theme override', () => {
-    consumeInitMessage({ type: 'init', seat: 0 }, { applyTheme });
+    consumeInitMessage({ source: 'shufflewick', type: 'init', seat: 0 }, { applyTheme });
     const styleEl = document.getElementById('bsg-tokens');
     expect(styleEl).not.toBeNull();
     expect(styleEl!.textContent).toContain('--bsg-bg');
   });
 
   it('applies a host theme override from init.theme so the resolved token updates', () => {
-    consumeInitMessage({ type: 'init', seat: 0, theme: { '--bsg-accent': '#abc' } }, { applyTheme });
+    consumeInitMessage({ source: 'shufflewick', type: 'init', seat: 0, theme: { '--bsg-accent': '#abc' } }, { applyTheme });
     const resolved = document.documentElement.style.getPropertyValue('--bsg-accent');
     expect(resolved.trim()).toBe('#abc');
   });
 
   it('does not throw when init message has no theme field', () => {
     expect(() =>
-      consumeInitMessage({ type: 'init', seat: 1 }, { applyTheme })
+      consumeInitMessage({ source: 'shufflewick', type: 'init', seat: 1 }, { applyTheme })
     ).not.toThrow();
   });
 
   it('honors data.scheme when present in the init message', () => {
-    consumeInitMessage({ type: 'init', seat: 0, scheme: 'light' }, { applyTheme });
+    consumeInitMessage({ source: 'shufflewick', type: 'init', seat: 0, scheme: 'light' }, { applyTheme });
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 });
@@ -61,7 +61,7 @@ describe('isOriginAllowed — postMessage origin guard (CR-01)', () => {
     const mockApplyTheme = vi.fn();
     const trustedOrigins = ['https://shufflewick.pub'];
     const untrustedOrigin = 'https://attacker.example.com';
-    const data = { type: 'init' as const, seat: 1, theme: { '--bsg-danger': 'lime' } };
+    const data = { source: 'shufflewick' as const, type: 'init' as const, seat: 1, theme: { '--bsg-danger': 'lime' } };
 
     if (isOriginAllowed(untrustedOrigin, trustedOrigins)) {
       consumeInitMessage(data, { applyTheme: mockApplyTheme });
@@ -74,7 +74,7 @@ describe('isOriginAllowed — postMessage origin guard (CR-01)', () => {
     const mockApplyTheme = vi.fn();
     const trustedOrigins = ['https://shufflewick.pub'];
     const trustedOrigin = 'https://shufflewick.pub';
-    const data = { type: 'init' as const, seat: 1, theme: { '--bsg-accent': '#abc' } };
+    const data = { source: 'shufflewick' as const, type: 'init' as const, seat: 1, theme: { '--bsg-accent': '#abc' } };
 
     if (isOriginAllowed(trustedOrigin, trustedOrigins)) {
       consumeInitMessage(data, { applyTheme: mockApplyTheme });

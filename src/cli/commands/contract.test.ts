@@ -182,6 +182,19 @@ const minted = await unmintedAfter({
   'src/contract/engine-contract.json': JSON.stringify({ revision: 2 }),
 });
 
+// Builds a TypeScript program for the protocol fingerprint, so it runs here, where no test timeout applies.
+const repoCheck = await (async () => {
+  process.exitCode = undefined;
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    await createProgram().parseAsync(['node', 'boardsmith', 'contract', '--minted-since', 'HEAD']);
+    return { printed: log.mock.calls.flat().join(''), exitCode: process.exitCode };
+  } finally {
+    log.mockRestore();
+    process.exitCode = undefined;
+  }
+})();
+
 describe('unmintedPackedChanges (#1534)', () => {
   it('names a packed file changed, and one deleted, with no new revision', () => {
     expect(changedAndDeleted).toEqual(['src/gone.ts', 'src/ui.ts']);
@@ -212,16 +225,10 @@ describe('unmintedPackedChanges (#1534)', () => {
     }
   });
 
-  it('is what `boardsmith contract --minted-since` checks in this repository', async () => {
-    process.exitCode = undefined;
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      await createProgram().parseAsync(['node', 'boardsmith', 'contract', '--minted-since', 'HEAD']);
-      expect(log.mock.calls.flat().join('')).toContain('No file the platform packs changed since HEAD');
-    } finally {
-      log.mockRestore();
-    }
-    expect(process.exitCode).toBeUndefined();
+  it('is what `boardsmith contract --minted-since` checks in this repository', () => {
+    expect(repoCheck.printed).toContain('No file the platform packs changed since HEAD');
+    expect(repoCheck.printed).toContain('The platform protocol matches its newest recorded version');
+    expect(repoCheck.exitCode).toBeUndefined();
   });
 });
 
@@ -250,6 +257,11 @@ describe('the platform protocol version (#1946)', () => {
   it('refuses a recorded version rewritten to match a moved protocol', () => {
     const rewritten = { ...VERSION_1, protocolHash: 'p9' };
     expect(protocolProblems([VERSION_1], [rewritten], 'p9').join('\n')).toContain('rewrites version 1');
+  });
+
+  it('passes a recorded version whose keys were reordered', () => {
+    const reordered = { summary: VERSION_1.summary, protocolHash: 'p1', date: VERSION_1.date, version: 1 };
+    expect(protocolProblems([VERSION_1], [reordered], 'p1')).toEqual([]);
   });
 
   it('refuses a recorded version dropped', () => {

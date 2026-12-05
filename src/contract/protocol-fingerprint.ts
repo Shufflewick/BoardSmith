@@ -8,7 +8,7 @@ import type { parseExecutorOp } from '../session/parse-executor-op.js';
 import type { ExecutorOp, OpResultFor, StateEnvelope } from '../session/stateless-ops.js';
 import type { SeatView } from '../session/utils.js';
 import type { ViewPatch } from '../session/view-patch.js';
-import type { PlatformRequestMessage, PlatformResponseMessage } from '../ui/composables/usePlatformTransport.js';
+import type { TableHostMessage, TablePageMessage } from '../ui/tableProtocol.js';
 import type { WorldHostMessage, WorldUiMessage } from '../ui/world/worldProtocol.js';
 import type { WORLD_ENGINE_METHODS, WorldCommand, WorldCommandResult, WorldRefusalCode } from '../world/index.js';
 
@@ -27,8 +27,8 @@ interface PlatformProtocol {
   worldRefusalCode: WorldRefusalCode;
   worldHostMessage: WorldHostMessage;
   worldUiMessage: WorldUiMessage;
-  platformRequest: PlatformRequestMessage;
-  platformResponse: PlatformResponseMessage;
+  tableHostMessage: TableHostMessage;
+  tablePageMessage: TablePageMessage;
 }
 
 // Engine internals the platform carries without reading: a snapshot it stores and hands back (#1947), and a bot's position it passes to a search run on the same bundle.
@@ -43,10 +43,16 @@ const ROOT = dirname(dirname(dirname(SOURCE)));
 function protocolType(source: string): { checker: ts.TypeChecker; program: ts.Program; type: ts.Type } {
   const config = ts.readConfigFile(join(ROOT, 'tsconfig.json'), ts.sys.readFile);
   const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, ROOT);
-  const program = ts.createProgram([source], { ...options, types: [], noEmit: true });
+  const program = ts.createProgram([source], { ...options, noEmit: true });
   const checker = program.getTypeChecker();
-  const declaration = program
-    .getSourceFile(source)
+  const file = program.getSourceFile(source);
+  // A type that stops resolving reads as any, which would fingerprint as a shape nobody wrote.
+  const errors = file === undefined ? [] : program.getSemanticDiagnostics(file);
+  if (errors.length > 0) {
+    const messages = errors.map((error) => ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+    throw new Error(`The platform protocol fingerprint cannot read ${source}: ${messages.join('; ')}`);
+  }
+  const declaration = file
     ?.statements.find((statement): statement is ts.InterfaceDeclaration =>
       ts.isInterfaceDeclaration(statement) && statement.name.text === 'PlatformProtocol');
   if (declaration === undefined) {
@@ -84,12 +90,19 @@ function describer(checker: ts.TypeChecker, program: ts.Program): (type: ts.Type
       .getIndexInfosOfType(type)
       .map((info) => `[${checker.typeToString(info.keyType)}]: ${each(info.type)}`)
       .sort();
-    const calls = type
-      .getCallSignatures()
-      .map((signature) => {
-        const parameters = signature.parameters.map((parameter) => each(checker.getTypeOfSymbol(parameter)));
-        return `(${parameters.join(', ')}) => ${each(signature.getReturnType())}`;
+    const signature = (prefix: string) => (described: ts.Signature) => {
+      const parameters = described.parameters.map((parameter) => {
+        const declaration = parameter.valueDeclaration;
+        const rest = declaration !== undefined && ts.isParameter(declaration) && declaration.dotDotDotToken ? '...' : '';
+        const optional = declaration !== undefined && ts.isParameter(declaration) && checker.isOptionalParameter(declaration) ? '?' : '';
+        return `${rest}${each(checker.getTypeOfSymbol(parameter))}${optional}`;
       });
+      return `${prefix}(${parameters.join(', ')}) => ${each(described.getReturnType())}`;
+    };
+    const calls = [
+      ...type.getCallSignatures().map(signature('')),
+      ...type.getConstructSignatures().map(signature('new ')),
+    ];
     return `{${[...calls, ...indexes, ...properties].join('; ')}}`;
   }
 

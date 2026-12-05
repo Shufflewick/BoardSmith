@@ -137,7 +137,11 @@ export function protocolProblems(
 ): string[] {
   const problems: string[] = [];
   for (const [index, recorded] of base.entries()) {
-    if (JSON.stringify(head[index]) !== JSON.stringify(recorded)) {
+    const now = head[index];
+    const kept = now !== undefined
+      && now.version === recorded.version && now.date === recorded.date
+      && now.protocolHash === recorded.protocolHash && now.summary === recorded.summary;
+    if (!kept) {
       problems.push(
         `This change rewrites version ${recorded.version} of the platform protocol in ${PROTOCOL_PATH}. `
         + 'A recorded version never changes; put it back and record a new one with:\n  ' + BUMP_PROTOCOL,
@@ -170,6 +174,12 @@ export function nextProtocol(
   options: { summary: string; date: string },
 ): PlatformProtocolVersion[] {
   return [...head, { version: (head.at(-1)?.version ?? 0) + 1, date: options.date, protocolHash, summary: options.summary }];
+}
+
+const PROTOCOL_FILE = resolve(CONTRACT_PATH, '../platform-protocol.json');
+
+function readProtocol(): PlatformProtocolVersion[] {
+  return (JSON.parse(readFileSync(PROTOCOL_FILE, 'utf8')) as { history: PlatformProtocolVersion[] }).history;
 }
 
 async function protocolAt(repo: string, ref: string): Promise<PlatformProtocolVersion[]> {
@@ -207,7 +217,8 @@ function reportCheck(contract: EngineContract, diff: ReturnType<typeof diffContr
 
 async function reportMinted(base: string): Promise<void> {
   const repo = resolve(CONTRACT_PATH, '../../..');
-  const problems = protocolProblems(await protocolAt(repo, base), await protocolAt(repo, 'HEAD'), computeProtocolHash());
+  // The record and the fingerprint are both read from the working tree, so an uncommitted bump checks against the shapes it records.
+  const problems = protocolProblems(await protocolAt(repo, base), readProtocol(), computeProtocolHash());
   if (problems.length === 0) {
     console.log(styleText('green', `\n✓ The platform protocol matches its newest recorded version.\n`));
   } else {
@@ -351,8 +362,7 @@ function bumpProtocol(options: ContractOptions): void {
     process.exitCode = 1;
     return;
   }
-  const path = resolve(CONTRACT_PATH, '../platform-protocol.json');
-  const { history } = JSON.parse(readFileSync(path, 'utf8')) as { history: PlatformProtocolVersion[] };
+  const history = readProtocol();
   const protocolHash = computeProtocolHash();
   if (history.at(-1)?.protocolHash === protocolHash) {
     console.error(styleText('yellow', '\nNothing to record: no shape that crosses the wire between a bundle and the platform changed.\n'));
@@ -360,7 +370,8 @@ function bumpProtocol(options: ContractOptions): void {
     return;
   }
   const next = nextProtocol(history, protocolHash, { summary, date: new Date().toISOString().slice(0, 10) });
-  writeFileSync(path, `${JSON.stringify({ history: next }, null, 2)}\n`);
+  writeFileSync(PROTOCOL_FILE, `${JSON.stringify({ history: next }, null, 2)}\n`);
   console.log(styleText('green', `\n✓ Platform protocol version ${history.at(-1)?.version ?? 0} → ${next.at(-1)!.version}`));
-  console.log(styleText('dim', `\nCommit ${PROTOCOL_PATH}.\n`));
+  console.log(styleText('dim', `\nCommit ${PROTOCOL_PATH}. It is a packed file, so the change also mints an engine revision:`));
+  console.log(styleText('dim', '  boardsmith contract --update --summary "<one sentence for the platform team>"\n'));
 }
