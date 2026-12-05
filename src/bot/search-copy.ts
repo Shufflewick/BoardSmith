@@ -31,8 +31,7 @@ export function restoreSeatCopy<G extends Game>(
   const game = constructGame(GameClass, gameOptions as GameOptions);
   game._ctx._searchCopySeat = seat;
 
-  // The seat's filtered log rides along, so rules that read game.messages search the same world.
-  // A search position carries a key of its own, never the host's that minted its ids (#1943).
+  // The seat's log rides along for rules that read game.messages; adoptIds because a search position never carries the key that minted its ids (#1943).
   game.loadSerializedState(snapshotTree(snapshot), { messageLog: snapshot.messageLog ?? [], adoptIds: true });
   adoptSeatView(game, seat);
 

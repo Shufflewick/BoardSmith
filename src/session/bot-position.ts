@@ -34,7 +34,7 @@ export async function searchBotPosition(
   });
 }
 
-/** A seat's search turned into the answer `botSuggest` gives. A bot that throws stalls its own seat, not the session (#29). */
+// A bot that throws stalls its own seat, not the session (#29).
 export async function suggestion(
   seat: number,
   search: () => ReturnType<typeof searchSeat>,
