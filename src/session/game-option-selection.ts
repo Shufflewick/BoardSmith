@@ -37,7 +37,7 @@ export class GameOptionSelectionError extends Error {
   }
 }
 
-/** Whether `error` is a refused selection, read by name: the engine a game's bundle carries throws its own copy's class (#1947). */
+/** Whether `error` is a refused selection, read by name: the engine a game's bundle carries throws its own copy's class. */
 export function isGameOptionSelectionError(error: unknown): error is GameOptionSelectionError {
   return error instanceof Error && error.name === 'GameOptionSelectionError';
 }

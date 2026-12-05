@@ -45,8 +45,7 @@ export function stubExecuteOp(
   return stub as ExecuteOpAdapter;
 }
 
-/** What the engine reports beside a snapshot, for a stubbed `executeOp` whose snapshot is not a real game. */
-export function stubbedGame(status: Partial<GameStatus> = {}): Pick<StateEnvelope, 'status' | 'snapshotSize'> {
+export function stubbedGame(status: Partial<GameStatus> = {}): Pick<StateEnvelope, 'status'> {
   return {
     status: {
       turnBoundary: { key: status.isComplete ? 'complete' : 'stubbed', dueSeats: [] },
@@ -57,17 +56,6 @@ export function stubbedGame(status: Partial<GameStatus> = {}): Pick<StateEnvelop
       yetToMove: [],
       history: { kept: 0, base: 0 },
       ...status,
-    },
-    snapshotSize: {
-      totalBytes: 0,
-      treeBytes: 0,
-      checkpointBytes: 0,
-      checkpointCount: 0,
-      actionHistoryBytes: 0,
-      actionHistoryTrimmed: false,
-      messageLogBytes: 0,
-      observedActionCount: 0,
-      bytesPerCheckpoint: 0,
     },
   };
 }

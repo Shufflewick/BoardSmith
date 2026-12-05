@@ -59,7 +59,7 @@ export class BotRunRefusedError extends Error {
   }
 }
 
-/** Whether `error` is a {@link BotRunRefusedError}, read by name: a host library and the platform may hold different copies of the class (#1947). */
+/** Whether `error` is a {@link BotRunRefusedError}, read by name: a host library and the platform may hold different copies of the class. */
 export function isBotRunRefusedError(error: unknown): error is BotRunRefusedError {
   return error instanceof Error && error.name === 'BotRunRefusedError' && Array.isArray((error as { seats?: unknown }).seats);
 }
@@ -215,11 +215,7 @@ const AFTER_MOVE_FAILURE =
   'That move was made and published. The bots and heatmaps are brought up to date again on the ' +
   'next move, roster change or resume.';
 
-/**
- * The game as the host holds it: the snapshot, which only the engine that wrote
- * it reads, and what that engine reported about it when it wrote it. Always
- * stored and replaced together, so the two never describe different moments.
- */
+// Stored and replaced together, so the snapshot and what its engine reported never describe different moments.
 interface HostedGame {
   snapshot: GameStateSnapshot;
   status: GameStatus;
@@ -241,7 +237,7 @@ export interface PendingSelection {
  * what you were handed and pass it back whole.
  *
  * `snapshot` holds the game for the engine alone; never read inside it, since
- * the engine a game's bundle carries may lay it out differently (#1947).
+ * the engine a game's bundle carries may lay it out differently.
  * `status` is what that engine reported about it: read the game from there.
  *
  * `pendingStates` is each seat's half-finished multi-step selection, keyed by
@@ -251,7 +247,6 @@ export interface PendingSelection {
 export type SnapshotHostState = {
   pendingStates: Record<string, PendingSelection>;
 } & (
-  /** Before the game has started. */
   | { snapshot: null; status: null }
   | { snapshot: GameStateSnapshot; status: GameStatus }
 );

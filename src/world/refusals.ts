@@ -629,7 +629,7 @@ export function ownerOf(error: unknown): WorldRefusalOwner {
 /**
  * Whether `error` is a world refusal with a code this copy knows. Read by name
  * and code, never by class: the engine a game's bundle carries throws its own
- * copy's `WorldRefusal`, which `instanceof` does not recognise (#1947).
+ * copy's `WorldRefusal`, which `instanceof` does not recognise.
  */
 export function isWorldRefusal(error: unknown): error is WorldRefusal {
   if (!(error instanceof Error) || error.name !== "WorldRefusal") return false;

@@ -322,7 +322,7 @@ export interface TurnBoundary {
 /**
  * What a host reads about the game after an op, as plain values. The engine
  * that ran the op reports it, so a host never reads inside `snapshot`, which
- * the engine copy a game's bundle carries may lay out differently (#1947).
+ * the engine copy a game's bundle carries may lay out differently.
  */
 export interface GameStatus {
   turnBoundary: TurnBoundary;
@@ -354,8 +354,12 @@ export interface GameStatus {
 export interface StateEnvelope {
   snapshot: GameStateSnapshot;
   status: GameStatus;
-  /** Where `snapshot`'s bytes are, for a host that refuses or warns about a snapshot past its budget. */
-  snapshotSize: SnapshotSizeMeasurement;
+  /**
+   * Where `snapshot`'s bytes are, for a host that refuses or warns about a
+   * snapshot past its budget. Present only when the host asked with
+   * `hostOptions.measureSnapshot`: measuring serializes the snapshot again.
+   */
+  snapshotSize?: SnapshotSizeMeasurement;
   playerViews: unknown[];
   /**
    * Public observer view: seat 0, no hidden information, no action metadata.
@@ -408,7 +412,6 @@ export interface OpSuccessFields {
         /** What the seat's own view shows of that selection: pick names only, never values. */
         pendingAction: SeatPendingAction;
       }
-    /** The action completed or was dropped. */
     | { pendingState: null; pendingAction: null }
   );
   resolveChoices: {
@@ -609,6 +612,7 @@ type RunnerDef = GameDefinitionLike & {
   readonly randomness: RandomnessPolicy;
   readonly now?: number;
   readonly checkpoints: RunnerCheckpointPolicy & { readonly history: 'turn' | 'full' };
+  readonly measureSnapshot?: boolean;
 };
 
 /**
@@ -626,7 +630,7 @@ export function buildViews(runner: GameRunner, playerCount: number): SeatView[] 
   });
 }
 
-function stateEnvelope(runner: GameRunner, playerCount: number): StateEnvelope {
+function stateEnvelope(runner: GameRunner, playerCount: number, def: Pick<RunnerDef, 'measureSnapshot'>): StateEnvelope {
   // getSnapshot records the op's checkpoint, so it runs before any view reads canUndo (#385).
   const taken = runner.getSnapshot();
   const playerViews = buildViews(runner, playerCount);
@@ -636,7 +640,7 @@ function stateEnvelope(runner: GameRunner, playerCount: number): StateEnvelope {
   return {
     snapshot,
     status: gameStatus(snapshot),
-    snapshotSize: measureSnapshotSize(snapshot),
+    ...(def.measureSnapshot === true ? { snapshotSize: measureSnapshotSize(snapshot) } : {}),
     playerViews,
     spectatorView,
     flowDebugInfo: serializeFlowDebugInfo(runner.game),
@@ -747,7 +751,7 @@ function handleStart(
     if (keepStepClock !== true) runner.game.reopenStepClock();
     return {
       success: true,
-      ...stateEnvelope(runner, gameOptions.playerCount),
+      ...stateEnvelope(runner, gameOptions.playerCount, def),
     };
   }
 
@@ -770,7 +774,7 @@ function handleStart(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
   };
 }
 
@@ -801,7 +805,7 @@ function handleAction(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     followUp: offerFollowUp(game, actionResult.flowState, op.player),
     data: actionResult.data,
     message: actionResult.message,
@@ -824,7 +828,7 @@ function handleExpireSeat(
   }
 
   advanceRunningTutorials(runner.game as Game);
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 async function handleSelectionStep(
@@ -856,7 +860,7 @@ async function handleSelectionStep(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     ...(step.pendingState === null
       ? { pendingState: null, pendingAction: null }
       : { pendingState: step.pendingState, pendingAction: pendingActionForSeat(step.pendingState) }),
@@ -908,7 +912,7 @@ function handleCancelAction(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
   };
 }
 
@@ -937,7 +941,7 @@ function handleUndo(
   // Restored from the checkpoint, never replayed: replay loses pick-time mutations and misplaces the flow.
   if (decision.scope === 'seat') {
     runner.undoSeatAction(op.player);
-    return { success: true, undoScope: 'seat', ...stateEnvelope(runner, gameOptions.playerCount) };
+    return { success: true, undoScope: 'seat', ...stateEnvelope(runner, gameOptions.playerCount, def) };
   }
 
   const restored = runnerFromCheckpoint(def, snapshot, decision.turnStartActionIndex, { discardBufferedAnimations: true });
@@ -951,7 +955,7 @@ function handleUndo(
   return {
     success: true,
     undoScope: 'game',
-    ...stateEnvelope(restored, gameOptions.playerCount),
+    ...stateEnvelope(restored, gameOptions.playerCount, def),
   };
 }
 
@@ -1100,7 +1104,7 @@ function handleStartTutorial(
   const runner = runnerFromSnapshot(snapshot, def);
   const refusal = startTutorial(runner.game as Game, def.tutorial, op.player);
   if (refusal) return errorResult(refusal, 'protocol');
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 type DueBotSeat = { runner: GameRunner; seat: number } | { botStalled?: { seat: number; reason: string } };
@@ -1191,7 +1195,7 @@ function handleRestoreEarlier(
 ): OpResultFor<'restoreEarlier'> {
   const earlier = restoreEarlierSnapshot(snapshot, op.snapshot as GameStateSnapshot, def.gameClass, restorePolicies(def));
   const runner = withHostState(earlier, def);
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 function handleDebugHistory(
@@ -1202,7 +1206,7 @@ function handleDebugHistory(
   const runner = runnerFromSnapshot(snapshot, def);
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     actionHistory: [...runner.actionHistory],
     ...(runner.actionHistoryBase > 0 && { actionHistoryBase: runner.actionHistoryBase }),
   };
@@ -1218,7 +1222,7 @@ function handleDebugStateAt(
   if ('success' in runners) return runners;
   return {
     success: true,
-    ...stateEnvelope(runners.current, gameOptions.playerCount),
+    ...stateEnvelope(runners.current, gameOptions.playerCount, def),
     historicalState: buildPlayerState(runners.at, op.player, { includeActionMetadata: false }),
   };
 }
@@ -1248,7 +1252,7 @@ function handleDebugStateDiff(
 
   return {
     success: true,
-    ...stateEnvelope(current, gameOptions.playerCount),
+    ...stateEnvelope(current, gameOptions.playerCount, def),
     diff: { added, removed, changed, fromIndex: op.fromIndex, toIndex: op.toIndex },
   };
 }
@@ -1273,7 +1277,7 @@ function handleDebugActionTraces(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     traces,
     flowContext: {
       flowAllowedActions,
@@ -1301,7 +1305,7 @@ function handleDebugFlowState(
 
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     pendingAction,
   };
 }
@@ -1318,7 +1322,7 @@ function handleDebugCustomData(
   const runner = runnerFromSnapshot(snapshot, def);
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     customDebug: runner.game.getCustomDebugData(),
   };
 }
@@ -1331,7 +1335,7 @@ function handleDebugDeckView(
   const runner = runnerFromSnapshot(snapshot, def);
   return {
     success: true,
-    ...stateEnvelope(runner, gameOptions.playerCount),
+    ...stateEnvelope(runner, gameOptions.playerCount, def),
     view: (runner.game as Game).toJSON(),
   };
 }
@@ -1346,7 +1350,7 @@ function handleDebugDeckViewAt(
   if ('success' in runners) return runners;
   return {
     success: true,
-    ...stateEnvelope(runners.current, gameOptions.playerCount),
+    ...stateEnvelope(runners.current, gameOptions.playerCount, def),
     view: (runners.at.game as Game).toJSON(),
   };
 }
@@ -1385,7 +1389,7 @@ function handleDebugRewind(
 
   const restored = runnerFromCheckpoint(def, snapshot, op.actionIndex);
   if (!restored) return missingCheckpoint(def, snapshot, op.actionIndex);
-  return { success: true, ...stateEnvelope(restored, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(restored, gameOptions.playerCount, def) };
 }
 
 function handleDebugCommand(
@@ -1399,7 +1403,7 @@ function handleDebugCommand(
   if (!result.success) {
     return errorResult(result.error ?? 'Debug command failed');
   }
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 /**
@@ -1462,6 +1466,8 @@ export interface ExecuteOpHostOptions {
    * Without it, the step opens again at `now`.
    */
   keepStepClock?: boolean;
+  /** Report where the snapshot's bytes are (`snapshotSize`) on every op that runs the game. */
+  measureSnapshot?: boolean;
 }
 
 function handleExitTutorial(
@@ -1485,7 +1491,7 @@ function handleExitTutorial(
     stepId: current?.stepId ?? null,
     status: 'exited',
   });
-  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+  return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
 }
 
 async function runOp(
@@ -1503,7 +1509,13 @@ async function runOp(
     const teachingDisabled = hostOptions?.teachingDisabled ?? false;
     const randomness: RandomnessPolicy = hostOptions?.randomness ?? 'allowed';
     const history = hostOptions?.fullHistory === true ? 'full' : 'turn';
-    const def: RunnerDef = { ...definition, randomness, now: hostOptions?.now, checkpoints: { ...definition.checkpoints, history } };
+    const def: RunnerDef = {
+      ...definition,
+      randomness,
+      now: hostOptions?.now,
+      checkpoints: { ...definition.checkpoints, history },
+      measureSnapshot: hostOptions?.measureSnapshot,
+    };
     const { playerCount } = gameOptions;
     // Checked by name since playerCount < undefined is false, which would pass every bound check (#354).
     if (def.minPlayers === undefined || def.maxPlayers === undefined) {
@@ -1544,7 +1556,7 @@ async function runOp(
         const runner = runnerFromSnapshot(snap, def);
         // The clock can change which actions a seat is offered, not only why one is greyed (#1545).
         runner.game.refreshAwaitingActions();
-        return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
+        return { success: true, ...stateEnvelope(runner, gameOptions.playerCount, def) };
       }
       case 'undo':
         return handleUndo(def, gameOptions, snap, op);

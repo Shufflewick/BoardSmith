@@ -221,6 +221,14 @@ async function startGame(def: GameDefinitionLike, gameOptions: { playerCount: nu
 }
 
 describe('executeOp', () => {
+  it("reports where the snapshot's bytes are only when the host asks, since measuring serializes it again (#1947)", async () => {
+    const quiet = succeeded(await executeOp(botGameDef, botGameOptions, null, null, { type: 'start' }));
+    expect(quiet).not.toHaveProperty('snapshotSize');
+
+    const measured = succeeded(await executeOp(botGameDef, botGameOptions, null, null, { type: 'start' }, { measureSnapshot: true }));
+    expect(measured.snapshotSize?.totalBytes).toBe(new TextEncoder().encode(JSON.stringify(measured.snapshot)).byteLength);
+  });
+
 
   describe('start', () => {
     it('returns success, a truthy snapshot, views per player, and null pendingState', async () => {
