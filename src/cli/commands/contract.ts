@@ -129,43 +129,45 @@ export async function unmintedPackedChanges(repo: string, base: string): Promise
 
 const BUMP_PROTOCOL = 'boardsmith contract --bump-protocol --summary "<what changed on the wire, for the platform team>"';
 
+const sameVersion = (a: PlatformProtocolVersion, b: PlatformProtocolVersion | undefined): boolean =>
+  b !== undefined && a.version === b.version && a.date === b.date && a.protocolHash === b.protocolHash && a.summary === b.summary;
+
 // A recorded version is never rewritten: the platform holds hosts built for it, so moving its shape would let a bundle and a host that disagree both claim it.
+function rewrittenVersions(base: readonly PlatformProtocolVersion[], head: readonly PlatformProtocolVersion[]): string[] {
+  return base
+    .filter((recorded, index) => !sameVersion(recorded, head[index]))
+    .map((recorded) =>
+      `This change rewrites version ${recorded.version} of the platform protocol in ${PROTOCOL_PATH}. `
+      + 'A recorded version never changes; put it back and record a new one with:\n  ' + BUMP_PROTOCOL);
+}
+
+function misnumberedVersions(head: readonly PlatformProtocolVersion[]): string[] {
+  return head.slice(1)
+    .filter((entry, index) => entry.version !== head[index]!.version + 1)
+    .map((entry) => {
+      const previous = head[head.indexOf(entry) - 1]!;
+      return `In ${PROTOCOL_PATH}, version ${entry.version} follows version ${previous.version}. Each version is one more than the last.`;
+    });
+}
+
+function unrecordedShapes(head: readonly PlatformProtocolVersion[], computedHash: string): string[] {
+  const newest = head.at(-1);
+  if (newest === undefined) return [`${PROTOCOL_PATH} records no platform protocol version. Record the first with:\n  ${BUMP_PROTOCOL}`];
+  if (newest.protocolHash === computedHash) return [];
+  return [
+    'A shape that crosses the wire between a game\'s bundle and the platform changed, and platform protocol '
+    + `version ${newest.version} records it as it was. Record a new version so the platform can tell bundles `
+    + 'built before and after it apart:\n  ' + BUMP_PROTOCOL
+    + '\nThe shapes are listed in PlatformProtocol, in src/contract/protocol-fingerprint.ts.',
+  ];
+}
+
 export function protocolProblems(
   base: readonly PlatformProtocolVersion[],
   head: readonly PlatformProtocolVersion[],
   computedHash: string,
 ): string[] {
-  const problems: string[] = [];
-  for (const [index, recorded] of base.entries()) {
-    const now = head[index];
-    const kept = now !== undefined
-      && now.version === recorded.version && now.date === recorded.date
-      && now.protocolHash === recorded.protocolHash && now.summary === recorded.summary;
-    if (!kept) {
-      problems.push(
-        `This change rewrites version ${recorded.version} of the platform protocol in ${PROTOCOL_PATH}. `
-        + 'A recorded version never changes; put it back and record a new one with:\n  ' + BUMP_PROTOCOL,
-      );
-    }
-  }
-  for (const [index, entry] of head.entries()) {
-    const previous = head[index - 1];
-    if (previous !== undefined && entry.version !== previous.version + 1) {
-      problems.push(`In ${PROTOCOL_PATH}, version ${entry.version} follows version ${previous.version}. Each version is one more than the last.`);
-    }
-  }
-  const newest = head.at(-1);
-  if (newest === undefined) {
-    problems.push(`${PROTOCOL_PATH} records no platform protocol version. Record the first with:\n  ${BUMP_PROTOCOL}`);
-  } else if (newest.protocolHash !== computedHash) {
-    problems.push(
-      'A shape that crosses the wire between a game\'s bundle and the platform changed, and platform protocol '
-      + `version ${newest.version} records it as it was. Record a new version so the platform can tell bundles `
-      + 'built before and after it apart:\n  ' + BUMP_PROTOCOL
-      + '\nThe shapes are listed in PlatformProtocol, in src/contract/protocol-fingerprint.ts.',
-    );
-  }
-  return problems;
+  return [...rewrittenVersions(base, head), ...misnumberedVersions(head), ...unrecordedShapes(head, computedHash)];
 }
 
 export function nextProtocol(
@@ -347,18 +349,25 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
   console.log(styleText('dim', '  cd ~/ShufflewickPub && npm run vendor:boardsmith\n'));
 }
 
-function bumpProtocol(options: ContractOptions): void {
+// Prints why the options cannot record a version, or gives the summary to record it with.
+function bumpSummary(options: ContractOptions): string | undefined {
   if (options.update || options.adopt || options.regenerateFormat) {
     console.error(styleText('red', '\n--bump-protocol records a platform protocol version on its own, so it cannot be combined with --update, --adopt or --regenerate-format.\n'));
     console.error('Run each as its own command.\n');
-    process.exitCode = 1;
-    return;
+    return undefined;
   }
-  const summary = (options.summary ?? '').trim();
+  const summary = options.summary?.trim();
   if (!summary) {
     console.error(styleText('red', '\n--summary is required when recording a platform protocol version.\n'));
     console.error('Say what changed on the wire, for the platform team:');
     console.error(styleText('bold', '  boardsmith contract --bump-protocol --summary "Op results carry the seat that acted"\n'));
+  }
+  return summary;
+}
+
+function bumpProtocol(options: ContractOptions): void {
+  const summary = bumpSummary(options);
+  if (!summary) {
     process.exitCode = 1;
     return;
   }
@@ -371,7 +380,7 @@ function bumpProtocol(options: ContractOptions): void {
   }
   const next = nextProtocol(history, protocolHash, { summary, date: new Date().toISOString().slice(0, 10) });
   writeFileSync(PROTOCOL_FILE, `${JSON.stringify({ history: next }, null, 2)}\n`);
-  console.log(styleText('green', `\n✓ Platform protocol version ${history.at(-1)?.version ?? 0} → ${next.at(-1)!.version}`));
+  console.log(styleText('green', `\n✓ Platform protocol version ${next.at(-1)!.version}`));
   console.log(styleText('dim', `\nCommit ${PROTOCOL_PATH}. It is a packed file, so the change also mints an engine revision:`));
   console.log(styleText('dim', '  boardsmith contract --update --summary "<one sentence for the platform team>"\n'));
 }

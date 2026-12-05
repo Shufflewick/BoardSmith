@@ -106,26 +106,38 @@ function describer(checker: ts.TypeChecker, program: ts.Program): (type: ts.Type
     return `{${[...calls, ...indexes, ...properties].join('; ')}}`;
   }
 
-  function describe(type: ts.Type, stack: readonly ts.Type[]): string {
+  function tuple(type: ts.TypeReference, each: (member: ts.Type) => string): string {
+    const flags = (type.target as ts.TupleType).elementFlags;
+    const elements = checker.getTypeArguments(type).map((element, index) =>
+      `${flags[index]! & ts.ElementFlags.Rest ? '...' : ''}${each(element)}${flags[index]! & ts.ElementFlags.Optional ? '?' : ''}`);
+    return `[${elements.join(', ')}]`;
+  }
+
+  // What a type reads as without expanding its members, or undefined when it has members to expand.
+  function leaf(type: ts.Type, stack: readonly ts.Type[], name: string | undefined): string | undefined {
     const seen = stack.indexOf(type);
     if (seen !== -1) return `<cycle ${stack.length - seen}>`;
-    const name = nameOf(type);
     if (name !== undefined && OPAQUE.has(name)) return `opaque ${name}`;
+    return valueLeaf(type, stack);
+  }
+
+  function valueLeaf(type: ts.Type, stack: readonly ts.Type[]): string | undefined {
     if (type.isStringLiteral() || type.isNumberLiteral()) return JSON.stringify(type.value);
     if (type.isUnion()) return [...new Set(type.types.map((member) => describe(member, stack)))].sort().join(' | ');
     if (!(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection))) return checker.typeToString(type);
     if (libraryInterface(type) && !checker.isArrayType(type)) return checker.typeToString(type);
+    return undefined;
+  }
+
+  function describe(type: ts.Type, stack: readonly ts.Type[]): string {
+    const name = nameOf(type);
+    const described = leaf(type, stack, name);
+    if (described !== undefined) return described;
     const inner = [...stack, type];
     const each = (member: ts.Type) => describe(member, inner);
     if (checker.isArrayType(type)) return `Array<${each(checker.getTypeArguments(type as ts.TypeReference)[0]!)}>`;
-    if (checker.isTupleType(type)) {
-      const flags = ((type as ts.TypeReference).target as ts.TupleType).elementFlags;
-      const elements = checker.getTypeArguments(type as ts.TypeReference).map((element, index) =>
-        `${flags[index]! & ts.ElementFlags.Rest ? '...' : ''}${each(element)}${flags[index]! & ts.ElementFlags.Optional ? '?' : ''}`);
-      return `[${elements.join(', ')}]`;
-    }
-    if (name !== undefined && TOP_LEVEL_ONLY.has(name)) return members(type, shallow);
-    return members(type, each);
+    if (checker.isTupleType(type)) return tuple(type as ts.TypeReference, each);
+    return members(type, name !== undefined && TOP_LEVEL_ONLY.has(name) ? shallow : each);
   }
 
   return (type) => describe(type, []);
