@@ -65,6 +65,18 @@ const LIMIT: 3 = 3;
     ]);
     expect(generateMutants('src/score.ts', source, lines(8))[0].source).toContain('const LIMIT: 3 = 4;');
   });
+
+  it("leaves a bot level's search size alone, since only a sim can tell one size from the next (#1941)", () => {
+    const bot = `export const botStrategy = {
+  levels: {
+    medium: { iterations: 600 },
+    hard: { iterations: 1200, playoutDepth: 2, timeout: 16000, 'parallel': 1 },
+  },
+  objectives: { lead: { weight: 3 } },
+};
+`;
+    expect(generateMutants('src/rules/bot.ts', bot, lines(1, 2, 3, 4, 5, 6, 7)).map((m) => `${m.line}: ${m.description}`)).toEqual(['6: 3 -> 4']);
+  });
 });
 
 describe('generateMutants on a single-file component (#425)', () => {

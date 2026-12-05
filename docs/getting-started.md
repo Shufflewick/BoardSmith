@@ -304,7 +304,10 @@ up to 3 files each get one. It is meant to run at every merge, on the ticket's
 own change, so it stays small and fast.
 
 It runs only unit tests, and only the test files that import a sampled mutant's
-file, directly or through other files (`vitest related`); a sim never runs. It
+file, directly or through other files (`vitest related`); a sim never runs.
+So it leaves a bot level's search size alone (a number at
+`levels.<difficulty>.iterations`, `playoutDepth`, `timeout` or `parallel` in
+the bot strategy), since only a sim can tell one size from the next. It
 runs those test files once unchanged first, recording which files each one
 loads, and they must pass; then it runs them against each mutant, all 3 at
 once, stopping a run at the first failing test. A mutant no test notices fails
