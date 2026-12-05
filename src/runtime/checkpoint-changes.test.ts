@@ -168,5 +168,6 @@ describe('undo checkpoints are stored as changes from one whole tree (#1939)', (
     const old = { ...rest, actionCheckpoints: { baseIndex: 0, entries: [{ state: tree }, { state: tree }, { state: tree }] } };
 
     expect(() => GameRunner.fromSnapshot(old as unknown as GameStateSnapshot, TableGame)).toThrow(/older version of BoardSmith.*whole board/s);
+    expect(() => restoredAt(old as unknown as GameStateSnapshot, 1)).toThrow(/older version of BoardSmith.*whole board/s);
   });
 });

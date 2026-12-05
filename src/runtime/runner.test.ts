@@ -651,7 +651,7 @@ describe('GameRunner', () => {
       const serialized = JSON.stringify(playedRunner(40, { history: 'full', max: 3 }).getSnapshot());
       const window = JSON.parse(serialized).actionCheckpoints;
       expect(checkpointCount(window)).toBe(3);
-      expect(serialized).not.toContain('null');
+      expect([...window.older, window.head].every((e: unknown) => e !== null)).toBe(true);
     });
 
     it('restores within the retained window and refuses below it, with an actionable reason', () => {

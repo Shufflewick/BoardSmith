@@ -16,8 +16,9 @@ export interface SnapshotSizeMeasurement {
   /** The element tree (`snapshotTree`), stored once. */
   treeBytes: number;
   /**
-   * What the retained per-action checkpoints add beyond the tree: what each
-   * older one changed, and each one's flow state and counters.
+   * What the retained checkpoints older than the newest add: what each one's
+   * action changed, and its flow state and counters. The newest checkpoint,
+   * and the board held while picks are open, are fixed bytes.
    */
   checkpointBytes: number;
   /** How many checkpoints are retained right now. */
@@ -47,27 +48,26 @@ export interface SnapshotSizeMeasurement {
    */
   observedActionCount: number;
   /**
-   * Average cost of ONE retained checkpoint beyond the tree, in bytes: what a
-   * retained action adds. `0` when nothing is retained (checkpointing disabled).
+   * Average cost of ONE retained checkpoint older than the newest, in bytes:
+   * what a retained action adds. `0` when none is retained.
    */
   bytesPerCheckpoint: number;
 }
 
 /** Measure where a snapshot's bytes actually are. */
 export function measureSnapshotSize(snapshot: GameStateSnapshot): SnapshotSizeMeasurement {
-  const count = checkpointCount(snapshot.actionCheckpoints);
-  const treeBytes = jsonByteLength(snapshotTree(snapshot));
-  const checkpointBytes = count === 0 ? 0 : jsonByteLength(snapshot.actionCheckpoints) - treeBytes;
+  const older = snapshot.actionCheckpoints?.older ?? [];
+  const checkpointBytes = older.length === 0 ? 0 : jsonByteLength(older);
   return {
     totalBytes: jsonByteLength(snapshot),
-    treeBytes,
+    treeBytes: jsonByteLength(snapshotTree(snapshot)),
     checkpointBytes,
-    checkpointCount: count,
+    checkpointCount: checkpointCount(snapshot.actionCheckpoints),
     actionHistoryBytes: jsonByteLength(snapshot.actionHistory),
     actionHistoryTrimmed: (snapshot.actionHistoryBase ?? 0) > 0,
     messageLogBytes: jsonByteLength(snapshot.messageLog),
     observedActionCount: actionCountOf(snapshot),
-    bytesPerCheckpoint: count === 0 ? 0 : Math.round(checkpointBytes / count),
+    bytesPerCheckpoint: older.length === 0 ? 0 : Math.round(checkpointBytes / older.length),
   };
 }
 
@@ -78,8 +78,10 @@ export function measureSnapshotSize(snapshot: GameStateSnapshot): SnapshotSizeMe
  * in says little on its own.
  *
  * Assumes the tree stays roughly the size it is now, and that the measured
- * actions changed as much as later ones will. The tree counts once; each
- * retained checkpoint adds `bytesPerCheckpoint`. With no `maxCheckpoints` it
+ * actions changed as much as later ones will. The tree and the newest
+ * checkpoint count once; each older retained checkpoint adds
+ * `bytesPerCheckpoint`, or a whole tree when the measurement held none older,
+ * since nothing then shows what an action changes. With no `maxCheckpoints` it
  * projects full history, one checkpoint per action, which is what
  * `boardsmith dev` keeps. Pass the most checkpoints the game retains (a
  * hosted table: the longest turn plus one, or the game's `checkpoints.max`)
@@ -107,7 +109,7 @@ export function projectSnapshotSize(
     messageLogBytes?: number;
   },
 ): number {
-  const perCheckpoint = measurement.bytesPerCheckpoint;
+  const perCheckpoint = measurement.bytesPerCheckpoint || measurement.treeBytes;
   const retained = Math.min(actionCount + 1, options?.maxCheckpoints ?? Number.POSITIVE_INFINITY);
   const fixed =
     measurement.totalBytes -
@@ -123,7 +125,7 @@ export function projectSnapshotSize(
   const logBytes =
     options?.messageLogBytes ?? (measurement.messageLogBytes / observed) * actionCount;
 
-  return Math.round(fixed + retained * perCheckpoint + historyBytes + logBytes);
+  return Math.round(fixed + Math.max(0, retained - 1) * perCheckpoint + historyBytes + logBytes);
 }
 
 /**
@@ -150,7 +152,7 @@ export function assertStateBudget(measurement: SnapshotSizeMeasurement, budgetBy
   throw new Error(
     `The saved game state is ${bytes(measurement.totalBytes)}, over the host's budget of ${bytes(budgetBytes)}.\n` +
       `  game tree:      ${bytes(measurement.treeBytes)}\n` +
-      `  checkpoints:    ${measurement.checkpointCount} checkpoints, ${bytes(measurement.checkpointBytes)} beyond the tree\n` +
+      `  checkpoints:    ${measurement.checkpointCount} checkpoints, ${bytes(measurement.checkpointBytes)} in those older than the newest\n` +
       `  action history: ${bytes(measurement.actionHistoryBytes)}\n` +
       `  message log:    ${bytes(measurement.messageLogBytes)}\n` +
       'Shrink the game state (an uncapped message log and named-key objects are the usual causes), ' +

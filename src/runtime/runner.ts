@@ -1299,12 +1299,13 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     GameClass: new (options: GameOptions) => G,
     { discardBufferedAnimations, ...policies }: RestorePolicies & { discardBufferedAnimations?: boolean } = {}
   ): GameRunner<G> | null {
+    // Read first, since it is what refuses a window an older engine wrote.
+    const liveTree = snapshotTree(snapshot);
     const window = snapshot.actionCheckpoints;
     const checkpoint = checkpointWithTree(window, actionIndex);
     if (!checkpoint) return null;
 
     // Taken from the live snapshot, not the checkpoint, so animation ids never regress and no undo caller has to pass it.
-    const liveTree = snapshotTree(snapshot);
     const animationFloor = animationFloorOf(liveTree);
 
     // Clamped: a barrier ahead of the restore point belongs to a timeline this runner no longer has.
