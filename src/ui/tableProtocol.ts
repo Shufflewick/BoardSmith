@@ -3,19 +3,13 @@
 import type { SeatView } from '../session/utils.js';
 import type { ViewPatch } from '../session/view-patch.js';
 
-/** The `source` of every message the host posts to a table page. */
 export const TABLE_HOST_SOURCE = 'shufflewick';
 
-/** The `source` of every message a table page posts to its host. */
 export const TABLE_PAGE_SOURCE = 'shufflewick-game';
 
-/** The seat's view whole, or the patch that turns the view the page holds into it. */
 type GameStateView = { view: SeatView; patch?: undefined } | { patch: ViewPatch; view?: undefined };
 
-/**
- * What the host posts to a table page. The page checks each value before using it, since any
- * frame can post; these say what a host sends.
- */
+// Any frame can post, so the page still checks each value; these say what a host sends.
 export type TableHostMessage =
   | {
       source: typeof TABLE_HOST_SOURCE;
@@ -33,17 +27,14 @@ export type TableHostMessage =
       type: 'game_state';
       winners?: number[];
       isDraw?: boolean;
-      /** Epoch ms on the host clock when the open step times out, or null when it has no deadline. */
       deadlineAt?: number | null;
       watchEndsAt?: number | null;
-      /** Epoch ms on the host clock when the frame was sent. */
       serverNow?: number;
-      /** Epoch ms on the parent page's clock, stamped when the frame came off the socket. */
+      // Stamped by the parent page on its own clock when the frame came off the socket; the rest are host-clock epoch ms.
       receivedAt?: number;
     } & GameStateView)
   | { source: typeof TABLE_HOST_SOURCE; type: 'heartbeat' };
 
-/** What a table page posts to its host. */
 export type TablePageMessage =
   | { source: typeof TABLE_PAGE_SOURCE; type: 'game_ready'; revealsGameOver: true }
   | { source: typeof TABLE_PAGE_SOURCE; type: 'request-state' }
@@ -56,8 +47,7 @@ export type TablePageMessage =
       payload: Record<string, unknown>;
     };
 
-/** What `boardsmith dev` alone posts to a table page. Left out of the platform protocol: no platform sends it. */
+// Only `boardsmith dev` sends these, so they stay out of the platform protocol.
 export type DevBridgeMessage = { source: typeof TABLE_HOST_SOURCE; type: `dev-${string}`; [key: string]: unknown };
 
-/** The host message of type `T`. */
 export type TableHostMessageOf<T extends TableHostMessage['type']> = Extract<TableHostMessage, { type: T }>;
