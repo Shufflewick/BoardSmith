@@ -105,6 +105,46 @@ function demoDelayRefusal(delay: unknown): string | null {
   return `The demo delay must be a whole number of milliseconds from 0 to ${MAX_DEMO_DELAY_MS}, but it is ${shown}.`;
 }
 
+function isObject(value: unknown): value is object {
+  return value !== null && typeof value === 'object';
+}
+
+// Without its turn boundary the host would say nobody owes a move; without winners a won game would read as a draw.
+function readableStatus(status: unknown, say: (typeof SNAPSHOT_SOURCE)[SnapshotSource]): GameStatus {
+  if (!isObject(status)) throw new Error(say.noStatus);
+  const { turnBoundary, history, winners } = status as Partial<GameStatus>;
+  if (typeof turnBoundary?.key !== 'string' || !Array.isArray(turnBoundary.dueSeats) || typeof history?.kept !== 'number') {
+    throw new Error(
+      `${say.given} without its turn boundary or history: without them the host cannot say which ` +
+        `seats owe a move, and would broadcast an empty due-seat set as the answer. ${say.remedy}`,
+    );
+  }
+  if (!Array.isArray(winners)) {
+    throw new Error(
+      `${say.given} without its winners (an empty array when no winner is declared): without ` +
+        `them a won game would be published as a draw. ${say.remedy}`,
+    );
+  }
+  return status as GameStatus;
+}
+
+function restorablePending(key: string, pending: PendingSelection, playerCount: number): [number, PendingSelection] {
+  const seat = Number(key);
+  if (!Number.isInteger(seat) || String(seat) !== key || seat < 1 || seat > playerCount) {
+    throw new Error(
+      `restore was given a pending selection for seat "${key}", but this table has seats ` +
+        `1 to ${playerCount}. The persisted state does not belong to this table.`,
+    );
+  }
+  if (!isObject(pending?.state) || !isObject(pending.action)) {
+    throw new Error(
+      `restore was given a pending selection for seat ${seat} without its state and the action its ` +
+        'view shows. Store the whole value the persist adapter hands you and pass it back.',
+    );
+  }
+  return [seat, pending];
+}
+
 function completesAction(op: Op, res: OpResult): boolean {
   return closesSeat(op) || ('actionComplete' in res && res.actionComplete === true);
 }
@@ -687,27 +727,11 @@ export class SnapshotSessionHost {
     return host;
   }
 
-  // Without a status the host would say nobody owes a move; without winners a won game would read as a draw.
   private checkedGame(game: { snapshot: unknown; status: unknown }, source: SnapshotSource): HostedGame {
     const say = SNAPSHOT_SOURCE[source];
-    if (game.snapshot === null || typeof game.snapshot !== 'object') throw new Error(say.missing);
-    if (game.status === null || typeof game.status !== 'object') throw new Error(say.noStatus);
-    const status = game.status as Partial<GameStatus>;
-    const boundary = status.turnBoundary;
-    if (typeof boundary?.key !== 'string' || !Array.isArray(boundary.dueSeats) || typeof status.history?.kept !== 'number') {
-      throw new Error(
-        `${say.given} without its turn boundary or history: without them the host cannot say which ` +
-          `seats owe a move, and would broadcast an empty due-seat set as the answer. ${say.remedy}`,
-      );
-    }
-    const winners = status.winners;
-    if (!Array.isArray(winners)) {
-      throw new Error(
-        `${say.given} without its winners (an empty array when no winner is declared): without ` +
-          `them a won game would be published as a draw. ${say.remedy}`,
-      );
-    }
-    for (const seat of winners) {
+    if (!isObject(game.snapshot)) throw new Error(say.missing);
+    const status = readableStatus(game.status, say);
+    for (const seat of status.winners) {
       if (!Number.isInteger(seat) || seat < 1 || seat > this.adapters.playerCount) {
         throw new Error(
           `${say.given} naming winner ${JSON.stringify(seat)}, but this table has seats ` +
@@ -715,7 +739,7 @@ export class SnapshotSessionHost {
         );
       }
     }
-    return { snapshot: game.snapshot as GameStateSnapshot, status: status as GameStatus };
+    return { snapshot: game.snapshot as GameStateSnapshot, status };
   }
 
   private restorablePendingStates(
@@ -728,24 +752,7 @@ export class SnapshotSessionHost {
           'adapter hands you and pass it back.',
       );
     }
-    const restored = new Map<number, PendingSelection>();
-    for (const [key, pending] of Object.entries(pendingStates)) {
-      const seat = Number(key);
-      if (!Number.isInteger(seat) || String(seat) !== key || seat < 1 || seat > this.adapters.playerCount) {
-        throw new Error(
-          `restore was given a pending selection for seat "${key}", but this table has seats ` +
-            `1 to ${this.adapters.playerCount}. The persisted state does not belong to this table.`,
-        );
-      }
-      if (typeof pending?.state !== 'object' || pending.state === null || typeof pending.action !== 'object' || pending.action === null) {
-        throw new Error(
-          `restore was given a pending selection for seat ${seat} without its state and the action its ` +
-            'view shows. Store the whole value the persist adapter hands you and pass it back.',
-        );
-      }
-      restored.set(seat, pending);
-    }
-    return restored;
+    return new Map(Object.entries(pendingStates).map(([key, pending]) => restorablePending(key, pending, this.adapters.playerCount)));
   }
 
   // Before the game starts no seat owes a move, and nothing is published but a broadcast asked for.
@@ -1183,7 +1190,7 @@ export class SnapshotSessionHost {
     try {
       do {
         at = this.current;
-        computed = await this.computeVisibleHeatmaps(at?.snapshot ?? null);
+        computed = await this.computeVisibleHeatmaps(at);
       } while (this.current !== at);
     } finally {
       this.heatmapRefresh = null;
@@ -1199,11 +1206,11 @@ export class SnapshotSessionHost {
     if (changed) this.broadcastCurrent();
   }
 
-  private async computeVisibleHeatmaps(at: GameStateSnapshot | null): Promise<Array<[number, HeatmapEntry[]]>> {
+  private async computeVisibleHeatmaps(at: HostedGame | null): Promise<Array<[number, HeatmapEntry[]]>> {
     const computed: Array<[number, HeatmapEntry[]]> = [];
     for (const [seat, transient] of this.transientTeachingState) {
       if (!transient.heatmap?.visible) continue;
-      const res = await this.adapters.executeOp(at, null, { type: 'heatmapToggle', seat, visible: true });
+      const res = await this.adapters.executeOp(at?.snapshot ?? null, null, { type: 'heatmapToggle', seat, visible: true });
       computed.push([seat, res.success && res.heatmapUpdate ? res.heatmapUpdate.entries : []]);
     }
     return computed;
