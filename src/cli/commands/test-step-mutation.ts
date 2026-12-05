@@ -82,10 +82,24 @@ const swapOperator: Mutator = ({ node, tokens }) => {
   return token ? { description: `${operator} -> ${swap}`, edit: [token.range[0], token.range[1], swap] } : undefined;
 };
 
+const BOT_SEARCH_SIZES = new Set(['iterations', 'playoutDepth', 'timeout', 'parallel']);
+
+const propertyName = (node: AstNode | undefined): unknown => {
+  if (node?.type !== 'Property') return undefined;
+  const key = node.key as AstNode;
+  return key.type === 'Identifier' ? key.name : key.value;
+};
+
+// `levels.<difficulty>.<size>` in a bot strategy: mutate runs unit tests only, and only a sim can judge a search size (#1941).
+const isBotSearchSize = (ancestors: AstNode[]): boolean => {
+  const [size, , levels] = ancestors.filter((a) => a.type === 'Property').reverse();
+  return propertyName(levels) === 'levels' && BOT_SEARCH_SIZES.has(propertyName(size) as string);
+};
+
 const changeLiteral: Mutator = (site) => {
   const { node, ancestors } = site;
   const parent = ancestors[ancestors.length - 1];
-  if (ancestors.some((a) => TYPE_CONTEXTS.has(a.type)) || (parent?.type === 'Property' && parent.key === node)) {
+  if (ancestors.some((a) => TYPE_CONTEXTS.has(a.type)) || (parent?.type === 'Property' && parent.key === node) || isBotSearchSize(ancestors)) {
     return undefined;
   }
   if (typeof node.value === 'boolean') {

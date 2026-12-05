@@ -1,5 +1,5 @@
 {
-  "revision": 654,
+  "revision": 655,
   "surfaceHash": "f0401f58c38f872e",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5175,6 +5175,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "A game's bot levels can set parallel, so hard can search one tree, and a simultaneous step's search builds one fewer game copy per step."
+    },
+    {
+      "revision": 655,
+      "date": "2026-12-05",
+      "surfaceHash": "f0401f58c38f872e",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith mutate no longer mutates a bot level's search size (levels.<difficulty>.iterations, playoutDepth, timeout, parallel), which only a sim can judge (#1941)"
     }
   ]
 }
