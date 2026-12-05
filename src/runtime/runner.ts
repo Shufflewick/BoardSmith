@@ -15,8 +15,8 @@ import {
   isSeatExpiry,
   type ActionResult,
   type FlowState,
-  type ActionCheckpoint,
   type ActionCheckpointWindow,
+  type HeadCheckpoint,
   type PendingActionState,
   type CheckpointPolicy,
   type UndoPolicy,
@@ -47,6 +47,7 @@ import type { RandomState } from '../utils/random.js';
 import type { MessageEntry } from '../engine/index.js';
 import { withHeldFollowUp } from '../engine/flow/engine.js';
 import type { OpenPicks, SeatUndoStack, SeatUndoState } from '../engine/utils/snapshot.js';
+import { checkpointWithTree, dropOldest, pushHead, replaceHead, startChain, type CheckpointChain } from '../engine/utils/checkpoint-chain.js';
 import { seatUndoStepStart, treeWithSeatRestored, watchSeatOp, type SeatOp } from './seat-undo.js';
 
 /**
@@ -153,10 +154,10 @@ export interface ActionExecutionResult {
 
 // The restored tree takes the live eviction count, since the log handed back is a slice of the live log (#803).
 function checkpointWithLiveLog(
-  checkpoint: ActionCheckpoint,
+  checkpoint: HeadCheckpoint,
   log: MessageEntry[],
   live: LogEviction,
-): { state: ActionCheckpoint['state']; messageLog: MessageEntry[] } {
+): { state: HeadCheckpoint['state']; messageLog: MessageEntry[] } {
   const state = {
     ...checkpoint.state,
     messagesEvicted: live.messagesEvicted,
@@ -237,9 +238,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     return this.actionHistoryBase + this.actionHistory.length;
   }
 
-  private actionCheckpoints: ActionCheckpoint[] = [];
-
-  private checkpointBaseIndex = 0;
+  private checkpoints: CheckpointChain | undefined;
 
   private openPicks: OpenPicks | undefined;
 
@@ -466,30 +465,27 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     this.dropUnreadHistory(undoReach);
     if (!this.checkpointPolicy_.enabled) return;
 
-    const headOffset = len - this.checkpointBaseIndex;
-    if (headOffset < 0) {
-      this.checkpointBaseIndex = len;
-      this.actionCheckpoints = [createActionCheckpoint(this.game)];
+    const head = createActionCheckpoint(this.game);
+    const next = this.checkpoints && this.extendedChain(this.checkpoints, len, head);
+    if (!next) {
+      this.checkpoints = startChain(len, head);
       this.openPicks = undefined;
       return;
     }
-    const lastOffset = this.actionCheckpoints.length - 1;
-    if (this.openPicks && headOffset !== lastOffset) {
-      if (headOffset > lastOffset) this.actionCheckpoints[lastOffset] = this.openPicks.before;
-      this.openPicks = undefined;
-    }
-    this.actionCheckpoints = this.actionCheckpoints.slice(0, headOffset);
-    this.actionCheckpoints[headOffset] = createActionCheckpoint(this.game);
 
-    const keepFrom = undoReach ?? this.checkpointBaseIndex;
-    const excess = Math.max(
-      keepFrom - this.checkpointBaseIndex,
-      this.actionCheckpoints.length - this.checkpointPolicy_.max,
-    );
-    if (excess > 0) {
-      this.actionCheckpoints = this.actionCheckpoints.slice(excess);
-      this.checkpointBaseIndex += excess;
-    }
+    const keepFrom = undoReach ?? next.baseIndex;
+    const excess = Math.max(keepFrom - next.baseIndex, next.older.length + 1 - this.checkpointPolicy_.max);
+    this.checkpoints = excess > 0 ? dropOldest(next, excess) : next;
+  }
+
+  // The count only moves forward one action at a time, so any other step means no window to extend.
+  private extendedChain(chain: CheckpointChain, actionCount: number, head: HeadCheckpoint): CheckpointChain | undefined {
+    const step = actionCount - chain.baseIndex - chain.older.length;
+    if (step === 0) return replaceHead(chain, head);
+    if (step !== 1) return undefined;
+    const before = this.openPicks?.before;
+    this.openPicks = undefined;
+    return pushHead(before ? replaceHead(chain, before) : chain, head);
   }
 
   private undoReach(): number | undefined {
@@ -548,23 +544,24 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
    * `game.getRandomState()` means a draw was made in the span being rewound.
    */
   randomStateAt(actionIndex: number): RandomState | undefined {
-    return checkpointAt(this.checkpointWindow(), actionIndex).checkpoint?.randomState;
+    return checkpointAt(this.checkpoints, actionIndex).checkpoint?.randomState;
   }
 
   /**
    * The retained checkpoint window, in the shape a snapshot carries it. When it
    * holds nothing at an action index, ask `describeCheckpointAbsence` why.
    */
-  checkpointWindow(): ActionCheckpointWindow {
-    return { baseIndex: this.checkpointBaseIndex, entries: [...this.actionCheckpoints], ...(this.openPicks && { openPicks: structuredClone(this.openPicks) }) };
+  checkpointWindow(): ActionCheckpointWindow | undefined {
+    return this.checkpoints && { ...this.checkpoints, ...(this.openPicks && { openPicks: structuredClone(this.openPicks) }) };
   }
 
-  private get headOffset(): number {
-    return this.actionCount - this.checkpointBaseIndex;
+  private get headCheckpoint(): HeadCheckpoint | undefined {
+    const chain = this.checkpoints;
+    return chain && chain.baseIndex + chain.older.length === this.actionCount ? chain.head : undefined;
   }
 
   private ensureHeadCheckpoint(): void {
-    if (this.checkpointPolicy_.enabled && !this.actionCheckpoints[this.headOffset]) {
+    if (this.checkpointPolicy_.enabled && !this.headCheckpoint) {
       this.captureCheckpoint();
     }
   }
@@ -579,7 +576,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   private restoreHeadCheckpoint(): boolean {
-    const checkpoint = this.actionCheckpoints[this.headOffset];
+    const checkpoint = this.headCheckpoint;
     if (!checkpoint) return false;
     if (!checkpoint.flowState) throw new Error('The checkpoint before the failed action holds no flow state, so the action cannot be rolled back.');
     const { state, messageLog } = checkpointWithLiveLog(checkpoint, this.game.messages ?? [], this.game.logEviction);
@@ -644,7 +641,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
   }
 
   private notePicksOpen(seat: number): void {
-    const before = this.openPicks?.before ?? this.actionCheckpoints[this.headOffset];
+    const before = this.openPicks?.before ?? this.headCheckpoint;
     if (!before) return;
     const seats = this.openPicks?.seats ?? [];
     this.openPicks = { before, seats: seats.includes(seat) ? seats : [...seats, seat] };
@@ -1241,8 +1238,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     // A disabled policy inherits no window, or the carried entries would re-serialize forever and its snapshot size would grow.
     const window = snapshot.actionCheckpoints;
     const usable = runner.checkpointPolicy_.enabled && window !== undefined;
-    runner.checkpointBaseIndex = usable ? window.baseIndex : runner.actionCount;
-    runner.actionCheckpoints = usable ? [...window.entries] : [];
+    runner.checkpoints = usable ? { baseIndex: window.baseIndex, older: window.older, head: window.head } : undefined;
     runner.openPicks = usable ? window.openPicks : undefined;
 
     runner.executeBarrierIndex = snapshot.executeBarrierIndex ?? 0;
@@ -1302,13 +1298,13 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     GameClass: new (options: GameOptions) => G,
     { discardBufferedAnimations, ...policies }: RestorePolicies & { discardBufferedAnimations?: boolean } = {}
   ): GameRunner<G> | null {
+    // Read first, since it is what refuses a window an older engine wrote.
+    const liveTree = snapshotTree(snapshot);
     const window = snapshot.actionCheckpoints;
-    const found = checkpointAt(window, actionIndex);
-    if (!found.checkpoint) return null;
-    const checkpoint = found.checkpoint;
+    const checkpoint = checkpointWithTree(window, actionIndex);
+    if (!checkpoint) return null;
 
     // Taken from the live snapshot, not the checkpoint, so animation ids never regress and no undo caller has to pass it.
-    const liveTree = snapshotTree(snapshot);
     const animationFloor = animationFloorOf(liveTree);
 
     // Clamped: a barrier ahead of the restore point belongs to a timeline this runner no longer has.
@@ -1320,7 +1316,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
     const { animationEvents: _buffered, ...unbuffered } = logged;
     const state = discardBufferedAnimations ? unbuffered : logged;
 
-    return GameRunner.fromSnapshot<G>(
+    const runner = GameRunner.fromSnapshot<G>(
       {
         version: snapshot.version,
         gameType: snapshot.gameType,
@@ -1336,10 +1332,7 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
         sequence: checkpoint.sequence,
         randomState: checkpoint.randomState,
         gameOptions: snapshot.gameOptions,
-        actionCheckpoints: {
-          baseIndex: window!.baseIndex,
-          entries: [...window!.entries.slice(0, actionIndex - window!.baseIndex), { ...checkpoint, state }],
-        },
+        state,
         executeBarrierIndex,
         restoreEpoch: (snapshot.restoreEpoch ?? 0) + 1,
         seatRestoreEpochs: snapshot.seatRestoreEpochs,
@@ -1348,6 +1341,12 @@ export class GameRunner<G extends Game = Game, O extends GameOptions = GameOptio
       GameClass,
       { ...policies, animationFloor },
     );
+    // Kept as recorded, since the older checkpoints' changes lead back from that tree, then refreshed to the board loaded.
+    if (runner.checkpointPolicy_.enabled) {
+      runner.checkpoints = { baseIndex: window!.baseIndex, older: window!.older.slice(0, actionIndex - window!.baseIndex), head: checkpoint };
+      runner.captureCheckpoint();
+    }
+    return runner;
   }
 }
 

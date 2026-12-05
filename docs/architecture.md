@@ -183,9 +183,13 @@ mis-positions the flow. That crashed real games, and is why `fromSnapshot`
 deliberately does not call `start()` or re-run `actionHistory`.
 
 Time-travel — undo, rewind, `debugStateAt` — is likewise restore, not
-replay. The runner captures a per-action **checkpoint** (a full tree copy plus
-flow position, sequence and RNG state) into `snapshot.actionCheckpoints`, and
-those calls restore the checkpoint at the target action count directly.
+replay. The runner captures a per-action **checkpoint** (the tree plus flow
+position, sequence and RNG state) into `snapshot.actionCheckpoints`, and those
+calls restore the checkpoint at the target action count directly. Only the
+newest checkpoint keeps its whole tree; each older one keeps the elements
+that differ from the tree after it, and a restore rebuilds its tree from the
+newest and refuses one that does not match the fingerprint it was stored
+with (#1939).
 
 A seat's undo in a simultaneous step declared `seatUndo: true` (#1526) is a
 restore too, of a part of the game rather than the whole: the seat's own
@@ -199,19 +203,19 @@ appended to the history (`kind: 'seatUndo'`) rather than cutting it back. Such
 a step keeps no checkpoint behind the newest one.
 
 ```typescript
-snapshot.actionCheckpoints  // { baseIndex, entries[] } — a RETAINED WINDOW,
+snapshot.actionCheckpoints  // { baseIndex, older[], head } — a RETAINED WINDOW,
                             // not the whole history
 ```
 
-The cost follows directly from that: a saved game is the tree **plus one tree
-copy per retained action**. A hosted table retains only the current turn (back
+The cost follows directly from that: a saved game is the tree **plus what each
+retained action changed**. A hosted table retains only the current turn (back
 to the oldest point any seat's undo restores), so its saved size does not grow
 with the action count; `boardsmith dev` retains every action for time travel
 (the `fullHistory` host option). `checkpoints: { max }` on the game definition caps either; an
 undo reaching past the retained window is refused with a message naming the
 policy.
 See **[state-size.md](./state-size.md)** — a reader who assumes replay will not
-understand why saved size scales with action count.
+understand why saved size grows with the actions retained.
 
 ### Visibility Control
 

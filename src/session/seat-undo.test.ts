@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { executeOp, type OpResult, type StateEnvelope } from './stateless-ops.js';
 import { flowBoundaryKey, type BoundaryKeyState } from '../engine/index.js';
-import type { GameStateSnapshot } from '../engine/utils/index.js';
+import { snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
 import type { PlayerGameState } from './types.js';
 import { seatUndoDefinition } from './testing/fixtures/seat-undo-fixture.js';
 import { succeeded, refused } from './op-result.test-helper.js';
@@ -32,7 +32,7 @@ async function table() {
       return (last.playerViews[seat - 1] as { state: PlayerGameState }).state;
     },
     packs(seat: number): number {
-      return (last.snapshot.actionCheckpoints!.entries.at(-1)!.state.children!
+      return (snapshotTree(last.snapshot).children!
         .find((c) => c.attributes.seat === seat)!.attributes.packs) as number;
     },
     async act(seat: number, actionName: string): Promise<void> {

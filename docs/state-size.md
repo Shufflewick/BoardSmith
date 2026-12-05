@@ -1,4 +1,4 @@
-# State size: the multiplier
+# State size: the tree, and what each action changes
 
 **Who this is for:** anyone designing a game that will run for more than a few
 dozen actions, and anyone wondering why a game that plays fine locally is
@@ -8,47 +8,56 @@ refused by its host.
 
 ## The sentence that matters
 
-> **Every byte on your game tree is multiplied by the total action count of the
-> game.**
+> **A saved game is the tree once, plus what every retained action changed.**
 
-Not "keep your state small". A multiplier.
+A saved game is not just the board. It also holds the per-action undo
+checkpoints that let undo and time travel restore any point authoritatively
+instead of replaying history (replay cannot reproduce selection-step
+mutations, so it is not an option; see [agent-control.md](./agent-control.md)).
 
-A saved game is not the board. It is **one full copy of the element tree per
-action taken**, the newest of which is the board itself (#804) — the per-action undo checkpoints that let undo
-and time-travel restore any point authoritatively instead of replaying history
-(replay cannot reproduce selection-step mutations, so it is not an option; see
-[agent-control.md](./agent-control.md)).
+Only the newest checkpoint holds the whole element tree, and it is the board
+itself (#804). Each older checkpoint holds the elements that differ from the
+tree after it, each as its own JSON with its children's ids in place of its
+children (#1939), plus its flow position, sequence and RNG state. A move
+stores the moved element and the two containers it left and joined; a shuffle
+stores every element it reissued. A restore rebuilds the older tree from the
+newest and checks it against a fingerprint of the tree it was stored from, so
+a saved game that no longer rebuilds is refused rather than restored wrong.
 
-So, if every checkpoint were kept:
-
-```
-saved size  ≈  tree size  ×  actions in the game
-```
-
-The tree never grows; the saved game would grow on every single action. A 9 KB
-tree is 9 KB at action 1 and 9 KB at action 1000, and nothing you can observe
-while playing suggests a problem, yet keeping every checkpoint makes the
-snapshot at action 1000 9 MB.
-
-That is why a hosted table does not keep them all. **By default a game keeps
-checkpoints only back to the start of the current turn** — the oldest point any
-seat's undo can restore, which is later when an action that cannot be undone
-happened since — and drops everything older. So:
+So:
 
 ```
-saved size  ≈  tree size  ×  (undoable actions in the longest turn + 1)  +  history  +  log
+saved size  ≈  tree size  +  retained actions  ×  (what one action changes  +  flow and RNG state)  +  history  +  log
 ```
 
-flat in the length of the game. Measured on the real engine, a 15x15 grid
-modelled as 225 elements with one action per keystroke reached 5.19 MB after
-190 actions when every checkpoint was kept, which is what the default was
-before #504.
+Before #1939 every checkpoint held a whole tree, and the middle term was
+`retained actions × tree size`. Measured on MERC at 7 seats with every
+action of its first day and a full fight retained (103 checkpoints of a
+60 KB tree), the save went from about 6.5 MB to 561 KB.
+
+What an action changes is what costs now. Every action rewrites the game's
+own record, so state kept in game attributes (`this.round`, a big map on the
+game object) is stored again after every action that changes any of it, and
+an element's whole list of children is stored again when one child moves. A
+container of hundreds of elements that loses one each action costs its id
+list each time.
+
+A hosted table does not keep every checkpoint. **By default a game keeps
+checkpoints only back to the start of the current turn** — the oldest point
+any seat's undo can restore, which is later when an action that cannot be
+undone happened since — and drops everything older. So the retained actions
+are at most the undoable actions in the longest turn plus one, and the saved
+size is flat in the length of the game.
 
 `boardsmith dev` keeps every checkpoint (it passes the `fullHistory` host
 option), because time travel and rewind read them. Turning debugging on does
 not do that by itself: a debug read behind the turn start is refused with the
-reason. A game played there grows as the first formula says; that
-is a development convenience, not what players' saved games weigh.
+reason. A game played there grows by what each action changed; that is a
+development convenience, not what players' saved games weigh.
+
+Saves written before #1939 hold a whole tree in each checkpoint. This version
+refuses to load them, naming why; a table runs the engine revision it was
+saved on until it is republished.
 
 Hosts cap how large a saved game may be. **The number is the host's to publish,
 not this page's to restate** — ShufflewickPub's is
@@ -59,8 +68,8 @@ state a ceiling that had moved by a factor of four.
 ## Three costs that are invisible until measured
 
 - **The message log grows for the life of the game.** `game.messages` is stored
-  once per snapshot (`GameStateSnapshot.messageLog`), so it is no longer
-  multiplied by the checkpoint count — but nothing caps it, and at roughly 90
+  once per snapshot (`GameStateSnapshot.messageLog`), so it is not stored
+  again by each checkpoint — but nothing caps it, and at roughly 90
   bytes per entry a game that narrates every action accumulates that text
   forever. Measured on an 8-seat game with a 6.5 KB model and three narration
   lines per action: 75 KB of log at 325 actions. The same game before the log
@@ -133,14 +142,15 @@ state a ceiling that had moved by a factor of four.
 - **A removed element is still in the saved state.** `remove()` moves an element to
   `game.pile`, and the pile is saved with the game (#655) so a reference to a
   captured piece or a discarded card survives undo and reload. So every
-  removed element is copied into every checkpoint, like any element on the
-  board. A game that creates elements as it goes (a token per action, a card
-  drawn from an endless supply) and removes them later still pays for them on
-  every checkpoint; reuse a fixed set of elements instead, putting them back
-  into a supply space when they leave play.
+  removed element stays in the tree, like any element on the board. A game
+  that creates elements as it goes (a token per action, a card drawn from an
+  endless supply) and removes them later still pays for them for the rest of
+  the game, and the pile's id list grows by one each time; reuse a fixed set
+  of elements instead, putting them back into a supply space when they leave
+  play.
 - **Named-key objects cost about 6× positional arrays.** `{beastLore: 3, …}` is
-  137 bytes where `[3, …]` is 23. Across 8 seats and 325 actions, that single
-  stylistic choice is ~579 KB of saved state.
+  137 bytes where `[3, …]` is 23, in the tree and again in every checkpoint
+  whose action changed that element.
 
 One smaller cost is fixed by the engine: **a shuffled or hidden element carries
 one more number.** `shuffle()` gives every element in the shuffled space a
@@ -229,9 +239,9 @@ checkpoints: { enabled: false }
 **You usually do not need it.** Do not derive one from your game's turn length
 to bound the saved size: the default already keeps exactly the current turn.
 Reach for `max` only when a single turn can run long enough that the turn alone
-threatens the host's budget — a turn of hundreds of small actions over a large
-tree — and you would rather give up undo to the start of such a turn than
-shrink the tree. An undo that reaches past the retained window is refused with
+threatens the host's budget — a turn of hundreds of actions that each change
+much of the tree — and you would rather give up undo to the start of such a
+turn than make each action change less. An undo that reaches past the retained window is refused with
 a message naming the policy:
 
 ```
@@ -319,8 +329,9 @@ it('fits the host state budget for a full game', () => {
 the test. `assertStateBudget` takes it as a required argument for that reason,
 and its failure names the measured size, the budget, and where the bytes went.
 
-`measureSnapshotSize` splits a snapshot into tree, checkpoints, action history
-and message log, and reports `bytesPerCheckpoint` — the multiplier itself.
+`measureSnapshotSize` splits a snapshot into the tree, what the checkpoints add
+beyond it, action history and message log, and reports `bytesPerCheckpoint`,
+what one retained action adds.
 `projectSnapshotSize` extrapolates to a longer game from a measurement taken at
 any point. With no options it projects full history (what `boardsmith dev`
 keeps); pass `{ maxCheckpoints }` with your longest turn plus one, or your

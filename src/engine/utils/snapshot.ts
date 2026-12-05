@@ -1,6 +1,7 @@
 import { PLACES_REMEDY, placesProblem, seatList, serializeForSeat, type Game, type MessageEntry, type SeatViewJSON } from '../element/game.js';
 import { Player } from '../player/player.js';
 import type { HistoryEntry } from '../action/types.js';
+import type { ElementJSON } from '../element/types.js';
 import type { FlowState } from '../flow/types.js';
 import type { TutorialStepView } from '../tutorial/types.js';
 import { SeededRandom, type RandomState } from '../../utils/random.js';
@@ -8,7 +9,7 @@ import { getActiveTutorialStepView } from '../tutorial/gate.js';
 import { canSeatAct, availableActionsForSeat } from '../flow/seat-activity.js';
 
 /** The element tree a snapshot or checkpoint holds: the exact `game.toJSON()` payload. */
-type SnapshotTree = ReturnType<Game['toJSON']>;
+export type SnapshotTree = ReturnType<Game['toJSON']>;
 
 /**
  * Complete game state snapshot for persistence/transmission.
@@ -17,7 +18,7 @@ type SnapshotTree = ReturnType<Game['toJSON']>;
  * admits neither both nor none:
  *
  * - `actionCheckpoints`: a runner that keeps checkpoints refreshes the newest
- *   one to the current state on every snapshot, so that entry IS the tree.
+ *   one (`head`) to the current state on every snapshot, so its tree IS the tree.
  * - `state`: everything else (checkpoints disabled, `createSnapshot`, `createSeatSnapshot`).
  *
  * Read the tree only through {@link snapshotTree}.
@@ -33,9 +34,9 @@ export type GameStateSnapshot = SnapshotFields & (
      * refreshed on every op, though never a pick's (`openPicks`). Undo and rewind
      * restore that entry directly instead of replaying history.
      *
-     * Each entry is a lean `ActionCheckpoint`; the snapshot-wide fields and the
-     * action history are read from the enclosing snapshot. Maintained by
-     * `GameRunner`, never nested. Its newest entry is the snapshot's tree.
+     * The snapshot-wide fields and the action history are read from the
+     * enclosing snapshot. Maintained by `GameRunner`, never nested. Its newest
+     * checkpoint's tree is the snapshot's tree.
      */
     actionCheckpoints: ActionCheckpointWindow;
   }
@@ -246,10 +247,10 @@ export interface SeatUndoState {
 /**
  * How many per-action undo checkpoints a game retains.
  *
- * Each checkpoint is a full copy of the element tree. By default a hosted
- * game keeps them only back to the start of the current turn, the oldest
- * point any seat's undo can restore, so its saved size does not grow with
- * the action count. `boardsmith dev` keeps every one, for time travel
+ * The newest checkpoint holds the whole element tree and each older one what
+ * changed since it. By default a hosted game keeps them only back to the
+ * start of the current turn, the oldest point any seat's undo can restore,
+ * so its saved size does not grow with the action count. `boardsmith dev` keeps every one, for time travel
  * (`RunnerCheckpointPolicy` in `boardsmith/runtime`).
  *
  * Most games declare nothing. `max` is a hard cap on top of that, for a game
@@ -323,16 +324,15 @@ export interface UndoPolicy {
 }
 
 /**
- * A lean per-action checkpoint for undo and debug time travel.
- *
- * Carries only the state that varies per recorded action; `gameType`, `seed`,
+ * What a per-action checkpoint records besides the board, for undo and debug
+ * time travel: the state that varies per recorded action. `gameType`, `seed`,
  * `gameOptions`, `version` and the action-history prefix come from the
  * enclosing `GameStateSnapshot` when `GameRunner.fromCheckpoint` restores it.
+ *
+ * Kept whole on every checkpoint, so reading one (`checkpointAt`) never
+ * rebuilds a board.
  */
 export interface ActionCheckpoint {
-  /** Full element tree state at this action-count boundary (`game.toJSON()`). */
-  state: ReturnType<Game['toJSON']>;
-
   /** Flow engine position at this checkpoint (if flow is active). */
   flowState?: FlowState;
 
@@ -361,9 +361,48 @@ export interface ActionCheckpoint {
   messageCount: number;
 }
 
+/** A checkpoint holding its whole element tree: the newest in a window, and `OpenPicks.before`. */
+export interface HeadCheckpoint extends ActionCheckpoint {
+  /** Full element tree state at this action-count boundary (`game.toJSON()`). */
+  state: SnapshotTree;
+}
+
+/**
+ * A checkpoint older than the newest, holding its tree as the change from the
+ * next newer checkpoint's tree rather than whole.
+ */
+export interface OlderCheckpoint extends ActionCheckpoint {
+  /** Turns the next newer checkpoint's tree into this checkpoint's. */
+  changes: TreeChanges;
+  /**
+   * SHA-256, in hex, of this checkpoint's tree as `JSON.stringify` writes it.
+   * A restore refuses a rebuilt tree that does not match it.
+   */
+  fingerprint: string;
+}
+
+/**
+ * One element of a tree as a flat record: its `toJSON()` object with its
+ * children's ids in place of its children, and on the game's own record the
+ * pile's ids in place of the pile. Keys keep their order, so a rebuilt tree
+ * is the same text.
+ */
+export type ElementRecord = Omit<ElementJSON, 'children'> & { children?: number[]; pile?: number[]; [field: string]: unknown };
+
+/**
+ * The records, keyed by element id, that turn one tree into another: each
+ * element whose record differs, as the other tree holds it, or `null` for an
+ * element the other tree does not hold.
+ */
+export type TreeChanges = Record<string, ElementRecord | null>;
+
 /**
  * The retained window of per-action checkpoints: a contiguous run of action
  * counts, not the whole history.
+ *
+ * Only the newest checkpoint (`head`) holds a whole tree. Each older one
+ * holds the change from the tree after it, so a saved game is one tree plus
+ * what each retained action changed (see `docs/state-size.md`).
  *
  * By default only the current turn is kept, and a game's `checkpoints: { max }`
  * caps it further. `baseIndex` keeps a range pruned by policy distinguishable
@@ -371,15 +410,17 @@ export interface ActionCheckpoint {
  * {@link checkpointAt}, never by raw index arithmetic.
  */
 export interface ActionCheckpointWindow {
-  /** The action count `entries[0]` was captured at. */
+  /** The action count the oldest checkpoint was captured at. */
   baseIndex: number;
-  /** Checkpoints for action counts `baseIndex` .. `baseIndex + entries.length - 1`. */
-  entries: ActionCheckpoint[];
+  /** Checkpoints for action counts `baseIndex` .. `baseIndex + older.length - 1`, oldest first. */
+  older: OlderCheckpoint[];
+  /** The checkpoint for action count `baseIndex + older.length`, the newest. */
+  head: HeadCheckpoint;
   /**
-   * Set while seats have picks open at the newest entry's action count:
+   * Set while seats have picks open at the newest checkpoint's action count:
    * those seats, and the state just before the first of those picks. It
-   * replaces that entry once an action is recorded, since each pick refreshes
-   * the newest entry and undo drops an open action.
+   * replaces the newest checkpoint once an action is recorded, since each
+   * pick refreshes it and undo drops an open action.
    */
   openPicks?: OpenPicks;
 }
@@ -387,7 +428,7 @@ export interface ActionCheckpointWindow {
 /** The seats with picks open at an action count, and the state before the first of them (`ActionCheckpointWindow.openPicks`). */
 export interface OpenPicks {
   seats: number[];
-  before: ActionCheckpoint;
+  before: HeadCheckpoint;
 }
 
 /** Why a checkpoint lookup found nothing — the two cases need different errors. */
@@ -407,13 +448,14 @@ export function checkpointAt(
   window: ActionCheckpointWindow | undefined,
   index: number,
 ): { checkpoint: ActionCheckpoint } | { checkpoint: null; absence: CheckpointAbsence } {
-  if (!window || window.entries.length === 0) {
+  if (!window) {
     return { checkpoint: null, absence: 'uncaptured' };
   }
   if (index < window.baseIndex) {
     return { checkpoint: null, absence: 'pruned' };
   }
-  const entry = window.entries[index - window.baseIndex];
+  const offset = index - window.baseIndex;
+  const entry = offset === window.older.length ? window.head : window.older[offset];
   if (!entry) {
     return { checkpoint: null, absence: 'uncaptured' };
   }
@@ -422,7 +464,7 @@ export function checkpointAt(
 
 /** How many checkpoints a window retains (0 when absent). */
 export function checkpointCount(window: ActionCheckpointWindow | undefined): number {
-  return window?.entries.length ?? 0;
+  return window ? window.older.length + 1 : 0;
 }
 
 /**
@@ -602,17 +644,18 @@ export function createRunnerSnapshot(
   gameType: string,
   actionHistory: HistoryEntry[],
   seed: string | undefined,
-  checkpoints: ActionCheckpointWindow,
+  checkpoints: ActionCheckpointWindow | undefined,
 ): GameStateSnapshot {
-  if (checkpoints.entries.length === 0) return createSnapshot(game, gameType, actionHistory, seed);
+  if (checkpoints === undefined) return createSnapshot(game, gameType, actionHistory, seed);
   return { ...snapshotFields(game, gameType, actionHistory, seed, undefined), actionCheckpoints: checkpoints };
 }
 
 /**
  * The element tree `snapshot` holds; the one way to read it.
  *
- * Throws a readable error for a snapshot that holds the tree twice (written by
- * an older engine) or not at all, rather than restoring a guess.
+ * Throws a readable error for a snapshot an older engine wrote (the tree twice,
+ * or a whole tree in every checkpoint) or one with no tree at all, rather
+ * than restoring a guess.
  */
 export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
   const window = snapshot.actionCheckpoints;
@@ -625,24 +668,28 @@ export function snapshotTree(snapshot: GameStateSnapshot): SnapshotTree {
     }
     return snapshot.state;
   }
-  const newest = window?.entries.at(-1);
-  if (window === undefined || newest === undefined) {
+  if (window !== undefined && 'entries' in window) {
+    throw new Error(
+      'This saved game was written by an older version of BoardSmith, which stored a whole board for every undo step, ' +
+      'and this version cannot load it. Load it with the engine revision it was saved on, or start a new game.',
+    );
+  }
+  if (window?.head === undefined) {
     throw new Error('This saved game holds no element tree (no board state and no checkpoint), so it cannot be loaded.');
   }
-  return newest.state;
+  return window.head.state;
 }
 
 /**
- * Create a lean per-action checkpoint for undo and debug time travel.
+ * Capture the game's per-action checkpoint, with its whole tree, for undo and
+ * debug time travel.
  *
  * Captures only the per-action state; the snapshot-wide fields and the
  * action history are read from the enclosing snapshot by
- * `GameRunner.fromCheckpoint`. Each is still a full copy of the tree, so the
- * retained window (`ActionCheckpointWindow`) and the game's
- * `checkpoints: { max }` policy are what bound the saved size; see
- * `docs/state-size.md`.
+ * `GameRunner.fromCheckpoint`. Once a newer checkpoint is captured, the window
+ * keeps only what changed (`OlderCheckpoint`); see `docs/state-size.md`.
  */
-export function createActionCheckpoint(game: Game): ActionCheckpoint {
+export function createActionCheckpoint(game: Game): HeadCheckpoint {
   const flowState = game.getFlowState();
 
   return {

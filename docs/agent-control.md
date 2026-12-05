@@ -278,9 +278,10 @@ truth is the current element tree; `actionHistory` is a record of what
 happened, and it is never replayed to rebuild state.
 
 Time-travel is built on **per-action checkpoints**: on every recorded
-action the runner captures a full copy of the tree (plus flow position,
+action the runner captures the tree (plus flow position,
 element-sequence counter, and RNG state) into
-`snapshot.actionCheckpoints`. Undo, rewind, and `debugStateAt` all
+`snapshot.actionCheckpoints`, keeping the newest tree whole and each older
+one as what changed from the tree after it. Undo, rewind, and `debugStateAt` all
 restore the checkpoint at the target action count *directly*
 (`GameRunner.fromCheckpoint`) — nothing is re-run.
 
@@ -293,7 +294,7 @@ existed. See `GameRunner.fromSnapshot`'s docstring in
 `src/runtime/runner.ts` for the full rationale.
 
 The direct consequence is a cost that surprises people: a saved game is
-the tree **plus one tree copy per retained action**. A hosted table keeps
+the tree **plus what each retained action changed**. A hosted table keeps
 only the current turn's checkpoints, back to the oldest point any seat's
 undo restores; `boardsmith dev` keeps every one (the `fullHistory` host
 option), which is what time travel reads. `checkpoints: { max }` on the game definition caps

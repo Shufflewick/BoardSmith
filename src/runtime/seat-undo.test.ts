@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Action, Game, Player, sequence, simultaneousActionStep, actionStep, type GameOptions } from '../engine/index.js';
+import { Action, Game, Player, sequence, simultaneousActionStep, actionStep, checkpointCount, type GameOptions } from '../engine/index.js';
 import { snapshotTree } from '../engine/utils/index.js';
 import { GameRunner, type RunnerCheckpointPolicy } from './runner.js';
 import { decideUndo } from '../session/utils.js';
@@ -92,7 +92,7 @@ describe('GameRunner per-seat undo (#1526)', () => {
   it('keeps no checkpoint behind the head while the step is open, however many actions it takes', () => {
     const r = runner();
     for (let i = 0; i < 6; i++) act(r, (i % 2) + 1, i % 4 < 2 ? 'place' : 'confirm');
-    expect(r.getSnapshot().actionCheckpoints?.entries).toHaveLength(1);
+    expect(checkpointCount(r.getSnapshot().actionCheckpoints)).toBe(1);
   });
 
   it("stops a seat's undo at the time its host closed its part of the step", () => {

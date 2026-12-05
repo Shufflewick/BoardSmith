@@ -9,10 +9,13 @@ import {
   eachPlayer,
   actionStep,
   type GameOptions,
+  checkpointCount,
 } from '../engine/index.js';
 import { GameRunner } from '../runtime/index.js';
 import { assertStateBudget, measureSnapshotSize, projectSnapshotSize } from './state-size.js';
 import { createTestGame } from './test-game.js';
+import { createHeadlessSession } from './headless-session.js';
+import { succeeded } from '../session/op-result.test-helper.js';
 
 class Token extends Piece<BudgetGame> {}
 class Board extends Space<BudgetGame> {}
@@ -51,12 +54,12 @@ function play(actions: number, checkpoints?: { max?: number }) {
 }
 
 describe('measureSnapshotSize', () => {
-  it('attributes the bytes to the checkpoints, not the tree', () => {
+  it('counts the tree once, and the checkpoints only for what they add beyond it (#1939)', () => {
     const size = measureSnapshotSize(play(20));
     expect(size.checkpointCount).toBe(21);
-    expect(size.checkpointBytes).toBeGreaterThan(size.treeBytes * 10);
     expect(size.bytesPerCheckpoint).toBeGreaterThan(0);
-    expect(size.totalBytes).toBeGreaterThan(size.checkpointBytes);
+    expect(size.bytesPerCheckpoint).toBeLessThan(size.treeBytes);
+    expect(size.treeBytes + size.checkpointBytes + size.actionHistoryBytes + size.messageLogBytes).toBeLessThan(size.totalBytes);
   });
 
   it('reports zero retained checkpoints for a snapshot that keeps none', () => {
@@ -102,14 +105,51 @@ describe('measureSnapshotSize — one snapshot after many actions (#802)', () =>
     expect(runner.closeExpiredHeldSeat(1, 'pass')).toBeDefined();
     expect(runner.performAction('scout', 2, {}).success).toBe(true);
     const snapshot = runner.getSnapshot();
-    expect(snapshot.actionCheckpoints?.entries).toHaveLength(4);
-    expect(snapshot.actionCheckpoints?.entries.every((entry) => entry != null)).toBe(true);
+    expect(checkpointCount(snapshot.actionCheckpoints)).toBe(4);
   });
 
   it('measures one snapshot taken after many actions', () => {
     const size = measureSnapshotSize(play(20));
     expect(size.checkpointCount).toBe(21);
-    expect(size.bytesPerCheckpoint).toBeGreaterThan(size.treeBytes * 0.9);
+    expect(size.bytesPerCheckpoint).toBeGreaterThan(0);
+    expect(size.bytesPerCheckpoint).toBeLessThan(size.treeBytes);
+  });
+});
+
+class PickGame extends Game<PickGame, Player> {
+  constructor(options: GameOptions) {
+    super(options);
+    this.registerElements([Token, Board]);
+    const board = this.create(Board, 'board');
+    for (let i = 0; i < 30; i++) board.create(Token, `t-${i}`);
+    this.registerActions(
+      Action.create('pass').prompt('Pass').execute(() => ({ success: true })),
+      Action.create('spend').chooseFrom('first', { choices: ['a', 'b'] }).chooseFrom('second', { choices: ['c', 'd'] }).execute(() => {}),
+    );
+    this.setFlow({
+      root: loop({ while: () => true, maxIterations: 200, do: eachPlayer({ do: actionStep({ actions: ['pass', 'spend'] }) }) }),
+    });
+  }
+}
+
+describe('measureSnapshotSize — what the checkpoints add (#1939)', () => {
+  it('counts the board held while picks are open in the fixed bytes, not per checkpoint', async () => {
+    const session = createHeadlessSession({ gameClass: PickGame, gameType: 'pick-game', minPlayers: 2, maxPlayers: 2 }, { playerCount: 2, seed: 'budget' });
+    await session.start();
+    await session.send(1, { type: 'action', actionName: 'pass', player: 1, args: {} });
+    const res = succeeded(await session.send(2, { type: 'selectionStep', actionName: 'spend', selectionName: 'first', value: 'a', player: 2 }));
+    expect(res.snapshot.actionCheckpoints?.openPicks).toBeDefined();
+
+    const size = measureSnapshotSize(res.snapshot);
+
+    expect(size.checkpointBytes).toBeLessThan(size.treeBytes);
+  });
+
+  it('projects each checkpoint it has not seen as a whole tree, when it measured none older than the newest', () => {
+    const size = measureSnapshotSize(play(0));
+    expect(size.checkpointCount).toBe(1);
+
+    expect(projectSnapshotSize(size, 10)).toBeGreaterThanOrEqual(size.totalBytes + 10 * size.treeBytes);
   });
 });
 

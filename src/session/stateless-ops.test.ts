@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Game, Player, Action, actionStep, loop, sequence, execute, simultaneousActionStep, PlayerFacingError, FlowHaltedError, type GameOptions, type TutorialDefinition } from '../engine/index.js';
+import { Game, Player, Action, actionStep, loop, sequence, execute, simultaneousActionStep, PlayerFacingError, FlowHaltedError, checkpointCount, type GameOptions, type TutorialDefinition } from '../engine/index.js';
 import type { BotStrategy } from '../bot/types.js';
 import { executeOp, type GameDefinitionLike, type StateEnvelope } from './stateless-ops.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
@@ -507,7 +507,7 @@ describe('executeOp', () => {
         snapshot = result.snapshot;
       }
 
-      expect(snapshot).toHaveProperty('actionCheckpoints.entries.length', 3);
+      expect(checkpointCount(snapshot.actionCheckpoints)).toBe(3);
       expect(snapshot).toHaveProperty('actionCheckpoints.baseIndex', 6);
 
       const undoResult = await executeOp(
