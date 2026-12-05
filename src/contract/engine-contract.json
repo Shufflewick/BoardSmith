@@ -1,5 +1,5 @@
 {
-  "revision": 655,
+  "revision": 656,
   "surfaceHash": "f0401f58c38f872e",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5183,6 +5183,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith mutate no longer mutates a bot level's search size (levels.<difficulty>.iterations, playoutDepth, timeout, parallel), which only a sim can judge (#1941)"
+    },
+    {
+      "revision": 656,
+      "date": "2026-12-05",
+      "surfaceHash": "f0401f58c38f872e",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "test-step-check ranks code a test reaches only through module load last, even when another test reloads it, so a test's own code is tried first"
     }
   ]
 }
