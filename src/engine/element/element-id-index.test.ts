@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Game, GameElement, Space, Piece, Player, type ElementJSON, type GameOptions } from '../index.js';
 import { TEST_WORLD_ELEMENT_ID_KEY } from './world-element-id-key.test-helper.js';
+import { opaqueElementIds } from './element-ids.js';
 
 class IndexGame extends Game<IndexGame, Player> {
   constructor(options: GameOptions) {
@@ -318,4 +319,23 @@ describe('atId never answers differently from a walk', () => {
       }
     });
   }
+});
+
+describe('a game holding a tree minted under another key (#1943)', () => {
+  it('never gives a new element an id the tree already holds', () => {
+    const minted = new IndexGame({ playerCount: 2, seed: 'bs1943-minted' });
+    const zone = minted.create(Zone, 'zone');
+    zone.create(Card, 'kept');
+    const copy = new IndexGame({ playerCount: 2, seed: 'bs1943-copy' });
+    const nextId = opaqueElementIds(copy.getConstructorOptions().elementIdKey as string).mint(minted._ctx.sequence);
+    const tree = minted.toJSON();
+    tree.children!.find((child) => child.name === 'zone')!.children![0]!.id = nextId;
+
+    copy.loadSerializedState(tree, { adoptIds: true });
+    copy._ctx.sequence = minted._ctx.sequence;
+    const created = copy.create(Card, 'new');
+
+    expect(created.id).not.toBe(nextId);
+    expect(copy.getElementById(nextId)?.name).toBe('kept');
+  });
 });

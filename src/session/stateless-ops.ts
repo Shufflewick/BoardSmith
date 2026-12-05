@@ -22,6 +22,8 @@ import type { RandomnessPolicy } from '../engine/element/game.js';
 import { snapshotTree } from '../engine/utils/index.js';
 import { createBot, parseBotLevel } from '../bot/index.js';
 import { searchSeat } from '../bot/seat-move.js';
+import { searchPositionForSeat, type SearchPosition } from '../bot/search-position.js';
+import { suggestion } from './bot-position.js';
 import { describeMoveForHint, DEST_KEYS } from './move-summary.js';
 import { PERSIST_KEY, PERSIST_PRIVATE_KEY, type PersistCommit } from '../persistence/persistence.js';
 import { PickHandler } from './pick-handler.js';
@@ -103,7 +105,9 @@ export type ExecutorOp =
   | { type: 'cancelAction'; player: number }
   | { type: 'undo'; player: number }
   | { type: 'reoffer' }
-  | { type: 'botSuggest'; seats: Array<{ seat: number; level?: string }> };
+  | { type: 'botSuggest'; seats: Array<{ seat: number; level?: string }> }
+  // The due seat's position goes to another machine to search; its move comes back as an action op.
+  | { type: 'botPosition'; seats: number[] };
 
 /**
  * The ops only `boardsmith dev` sends. `executeOp` runs them: the debug ops
@@ -215,6 +219,7 @@ const READ_ONLY_OP_TYPE_MAP = {
   debugDeckView: true,
   debugDeckViewAt: true,
   botSuggest: true,
+  botPosition: true,
 } as const satisfies Partial<Record<Op['type'], true>>;
 export type ReadOnlyOpType = keyof typeof READ_ONLY_OP_TYPE_MAP;
 export const READ_ONLY_OP_TYPES: ReadonlySet<Op['type']> = new Set(Object.keys(READ_ONLY_OP_TYPE_MAP) as ReadOnlyOpType[]);
@@ -377,6 +382,19 @@ export interface OpSuccessFields {
          */
         botWaiting?: { seat: number; until?: number };
       };
+  /**
+   * The due bot seat and what it may know, for `searchBotPosition` to search
+   * on another machine. When no listed seat is due there is no position and
+   * no stall: the bots have nothing to do.
+   */
+  botPosition:
+    | { botPlayer: number; position: SearchPosition; botStalled?: undefined }
+    | {
+        botPlayer?: undefined;
+        position?: undefined;
+        /** A listed bot seat that was due, but no due seat can move. */
+        botStalled?: { seat: number; reason: string };
+      };
   demoStart: Record<never, never>;
   demoStop: Record<never, never>;
   demoControl: Record<never, never>;
@@ -393,7 +411,7 @@ export interface OpSuccessFields {
  * bot's search and a hint or heatmap change nothing and answer one caller,
  * and the host's lifecycle ops publish through the host itself.
  */
-type StatelessOpType = 'resolveChoices' | 'botSuggest' | 'hint' | 'heatmapToggle' | HostOp['type'];
+type StatelessOpType = 'resolveChoices' | 'botSuggest' | 'botPosition' | 'hint' | 'heatmapToggle' | HostOp['type'];
 
 /**
  * What every success shares. `error` and `errorCode` are named only to say they
@@ -972,52 +990,49 @@ function handleStartTutorial(
   return { success: true, ...stateEnvelope(runner, gameOptions.playerCount) };
 }
 
+type DueBotSeat = { runner: GameRunner; seat: number } | { botStalled?: { seat: number; reason: string } };
+
+function dueBotSeat(def: RunnerDef, snapshot: GameStateSnapshot, botSeats: Set<number>): DueBotSeat {
+  const runner = runnerFromSnapshot(snapshot, def);
+  const flowState = runner.getFlowState();
+  if (!flowState?.awaitingInput || flowState.complete) return {};
+  const due = selectDueBotSeat(flowState, runner.game as Game, botSeats);
+  if (due === undefined) return {};
+  if ('stalled' in due) return { botStalled: due.stalled };
+  return { runner, seat: due.seat };
+}
+
 async function handleBotSuggest(
   def: RunnerDef,
   snapshot: GameStateSnapshot,
   op: Extract<Op, { type: 'botSuggest' }>,
 ): Promise<OpResultFor<'botSuggest'>> {
-  const runner = runnerFromSnapshot(snapshot, def);
-  const flowState = runner.getFlowState();
-  if (!flowState?.awaitingInput || flowState.complete) return { success: true };
-  const due = selectDueBotSeat(flowState, runner.game as Game, new Set(op.seats.map((s) => s.seat)));
-  if (due === undefined) return { success: true };
-  if ('stalled' in due) return { success: true, botStalled: due.stalled };
-  const botPlayer = due.seat;
-
-  const seatLevel = op.seats.find((s) => s.seat === botPlayer)?.level;
-  // A bot that throws stalls its own seat, not the session, or a simultaneous round could wait forever (#29).
-  let found: Awaited<ReturnType<typeof searchSeat>>;
-  try {
-    found = await searchSeat(createBot(
+  const due = dueBotSeat(def, snapshot, new Set(op.seats.map((s) => s.seat)));
+  if (!('runner' in due)) return { success: true, ...due };
+  const { runner, seat } = due;
+  const seatLevel = op.seats.find((s) => s.seat === seat)?.level;
+  return {
+    success: true,
+    ...await suggestion(seat, () => searchSeat(createBot(
       runner.game as Game,
       def.gameClass,
       def.gameType,
-      botPlayer,
+      seat,
       parseBotLevel(seatLevel ?? 'medium'),
       // def.bot carries the game's MCTS hooks; without it a bot treats resign as an ordinary move and can resign on move one.
       def.bot,
-    ));
-  } catch (error) {
-    console.error(`[BoardSmith] Bot for seat ${botPlayer} failed to choose a move:`, error);
-    return { success: true, botStalled: { seat: botPlayer, reason: 'The bot failed while choosing a move.' } };
-  }
-  if ('wait' in found) return { success: true, botWaiting: { seat: botPlayer, ...found.wait } };
-  if ('stall' in found) {
-    return {
-      success: true,
-      botStalled: {
-        seat: botPlayer,
-        reason: found.stall ?? 'The bot had no move it could search from this seat\'s view.',
-      },
-    };
-  }
-  return {
-    success: true,
-    botPlayer,
-    suggestedAction: found.move.action,
-    suggestedArgs: found.move.args as Record<string, unknown>,
+    ))),
   };
+}
+
+function handleBotPosition(
+  def: RunnerDef,
+  snapshot: GameStateSnapshot,
+  op: Extract<Op, { type: 'botPosition' }>,
+): OpResultFor<'botPosition'> {
+  const due = dueBotSeat(def, snapshot, new Set(op.seats));
+  if (!('runner' in due)) return { success: true, ...due };
+  return { success: true, botPlayer: due.seat, position: searchPositionForSeat(due.runner.game as Game, def.gameType, due.seat) };
 }
 
 function runnerFromCheckpoint(
@@ -1457,6 +1472,7 @@ async function runOp(
       case 'heatmapToggle':
         return await handleHeatmapToggle(def, gameOptions, snap, op, teachingDisabled);
       case 'botSuggest':
+      case 'botPosition':
         // Refused up front: an MCTS playout draws thousands of times, and naming the mode makes it fixable.
         if (randomness === 'forbidden') {
           return errorResult(
@@ -1465,7 +1481,7 @@ async function runOp(
             'protocol',
           );
         }
-        return await handleBotSuggest(def, snap, op);
+        return op.type === 'botSuggest' ? await handleBotSuggest(def, snap, op) : handleBotPosition(def, snap, op);
       case 'startTutorial':
         return handleStartTutorial(def, gameOptions, snap, op, teachingDisabled);
       case 'exitTutorial':

@@ -139,6 +139,7 @@ const OP_SENDER = {
   undo: 'seat',
   reoffer: 'host',
   botSuggest: 'host',
+  botPosition: 'host',
   debugHistory: 'seat',
   debugStateAt: 'seat',
   debugStateDiff: 'seat',
