@@ -1,5 +1,5 @@
 {
-  "revision": 658,
+  "revision": 659,
   "surfaceHash": "d61f98f6e327013d",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5207,6 +5207,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/client's createTouchDpad gains an opt-in diagonals mode that holds a vertical and a horizontal direction as one value, and RealtimeShell's hold takes a list of controls; no wire, payload or stored format changes (#1944)."
+    },
+    {
+      "revision": 659,
+      "date": "2026-12-05",
+      "surfaceHash": "d61f98f6e327013d",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith/client's createTouchDpad gains an opt-in arms: 'square' shape that draws four square keys around an empty centre square; no wire, payload or stored format changes (#1945)."
     }
   ]
 }
