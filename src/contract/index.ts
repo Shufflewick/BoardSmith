@@ -1,4 +1,5 @@
 import contract from './engine-contract.json' with { type: 'json' };
+import protocol from './platform-protocol.json' with { type: 'json' };
 
 export interface EngineContractRevision {
   revision: number;
@@ -38,3 +39,20 @@ export interface EngineContract {
 export const ENGINE_CONTRACT: EngineContract = contract as EngineContract;
 
 export const ENGINE_REVISION: number = ENGINE_CONTRACT.revision;
+
+/** One recorded shape of what crosses the wire between a game's bundle and the platform. */
+export interface PlatformProtocolVersion {
+  version: number;
+  date: string;
+  /** The fingerprint `src/contract/protocol-fingerprint.ts` computes. */
+  protocolHash: string;
+  summary: string;
+}
+
+/**
+ * The version of what crosses the wire between a game's bundle and the platform: the table ops,
+ * their results, the views, the view patch, the persistence commit, the world surface and the UI
+ * messages. `boardsmith build` stamps it into a table or world manifest as `platformProtocol`.
+ * Unlike `ENGINE_REVISION`, an engine change that leaves the wire alone does not move it.
+ */
+export const PLATFORM_PROTOCOL_VERSION: number = (protocol.history as PlatformProtocolVersion[]).at(-1)!.version;

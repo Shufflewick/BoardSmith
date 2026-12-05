@@ -1,6 +1,6 @@
 {
-  "revision": 660,
-  "surfaceHash": "d61f98f6e327013d",
+  "revision": 661,
+  "surfaceHash": "470cacb075cd841e",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -5223,6 +5223,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "The real-time smoke check presses the shown copy of a touch control and reports a control it could not look for by its own error, not as not shown."
+    },
+    {
+      "revision": 661,
+      "date": "2026-12-05",
+      "surfaceHash": "470cacb075cd841e",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith exports PLATFORM_PROTOCOL_VERSION, the version of what crosses the wire between a game bundle and the platform; table and world manifests carry it as platformProtocol, and engineRevision stays as information. (#1946)"
     }
   ]
 }

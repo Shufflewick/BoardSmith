@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import type { GameDefinition } from '../../session/index.js';
 import { createColorOption } from '../../session/colors.js';
-import { Game, Player, type GameOptions } from '../../engine/index.js';
+import { Game, Player, PLATFORM_PROTOCOL_VERSION, type GameOptions } from '../../engine/index.js';
 import { buildOutputDir, deriveManifest, readBackend, resolveUiBuild, type ManifestRules } from './build.js';
 import { fixedDeployDefinition, watchDeployDefinition } from '../../session/testing/fixtures/timed-step-fixture.js';
 import { leaveNothing } from '../../world/departure.test-helper.js';
@@ -273,6 +273,12 @@ describe('deriveManifest', () => {
     expect(manifest.engineRevision).toBe(7);
     expect(typeof manifest.buildTime).toBe('string');
     expect(() => new Date(manifest.buildTime as string).toISOString()).not.toThrow();
+  });
+
+  it('stamps the platform protocol version on a table and a world manifest (#1946)', () => {
+    expect(derive({ name: 'fixture' }).platformProtocol).toBe(PLATFORM_PROTOCOL_VERSION);
+    const world = manifestOf({ name: 'fixture', backend: 'world' }, PKG, makeWorldDefinition(), 7, { tableUi: false, worldUi: true });
+    expect(world.platformProtocol).toBe(PLATFORM_PROTOCOL_VERSION);
   });
 
   it('refuses an engineRevision in boardsmith.json, which only the building BoardSmith stamps', () => {

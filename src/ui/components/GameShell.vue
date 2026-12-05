@@ -2,6 +2,7 @@
 import { ref, shallowRef, computed, watch, onMounted, onUnmounted, toRef, nextTick, defineAsyncComponent } from 'vue';
 import { applyTheme } from '../theme.js';
 import { applySafeAreaInsets } from '../safe-area.js';
+import { TABLE_HOST_SOURCE, TABLE_PAGE_SOURCE, type DevBridgeMessage, type TableHostMessage, type TableHostMessageOf, type TablePageMessage } from '../tableProtocol.js';
 import { syncReducedMotionClass } from '../composables/reducedMotion.js';
 import { consumeInitMessage, isOriginAllowed } from './GameShellInit.js';
 import type { PresentationOverlay } from './auto-ui/presentation.js';
@@ -16,6 +17,7 @@ import { turnSequence, orderSeatsByTurn, type SeatActivityState } from '../../en
 import type { BoundaryKeyState } from '../../engine/flow/boundary-key.js';
 import { audioService } from '../../client/audio.js';
 import { applyViewPatch, diffView, patchView, type ViewPatch } from '../../session/view-patch.js';
+import type { SeatView } from '../../session/utils.js';
 import ActionPanel from './auto-ui/ActionPanel.vue';
 import BoardErrorBoundary from './BoardErrorBoundary.vue';
 import ControlsMenu from './ControlsMenu.vue';
@@ -206,21 +208,22 @@ const isMyTurn = computed(() => state.value?.state.isMyTurn ?? false);
 // Changes only with a view of that seat: a board shown the new seat over the old view reads private data that is not there (#1135).
 const playerSeat = ref<number>(-1); // -1 means no seat assigned yet (spectator)
 let seatFromHost = -1;
-let heldView: { flowState?: unknown; state?: Record<string, unknown> } | undefined;
-const requestHostState = () => window.parent.postMessage({ source: 'shufflewick-game', type: 'request-state' }, '*');
+let heldView: SeatView | undefined;
+const postToHost = (message: TablePageMessage) => window.parent.postMessage(message, '*');
+const requestHostState = () => postToHost({ source: TABLE_PAGE_SOURCE, type: 'request-state' });
 
-function patchedView(patch: ViewPatch): typeof heldView {
+function patchedView(patch: ViewPatch): SeatView | undefined {
   try {
-    return applyViewPatch(heldView, patch) as typeof heldView;
+    return applyViewPatch(heldView, patch) as SeatView;
   } catch (error) {
     console.error(error);
     return undefined;
   }
 }
 
-function viewOfFrame(data: Record<string, unknown>): typeof heldView {
-  if (data.patch === undefined) return data.view as typeof heldView;
-  const view = patchedView(data.patch as ViewPatch);
+function viewOfFrame(data: TableHostMessageOf<'game_state'>): SeatView | undefined {
+  if (data.patch === undefined) return data.view;
+  const view = patchedView(data.patch);
   if (view === undefined) requestHostState();
   return view;
 }
@@ -643,7 +646,7 @@ onMounted(async () => {
 
   if (inHost) {
     // Sent first and unconditionally: a cross-origin host cannot see this frame, so only this tells a dead bundle from an idle board.
-    window.parent.postMessage({ source: 'shufflewick-game', type: 'game_ready', revealsGameOver: true }, '*');
+    postToHost({ source: TABLE_PAGE_SOURCE, type: 'game_ready', revealsGameOver: true });
   }
 });
 
@@ -664,8 +667,8 @@ if (inHost) {
     // Any frame or popup can post here; only the host page may drive the shell (#719).
     if (event.source !== window.parent) return;
 
-    const data = event.data;
-    if (!data || data.source !== 'shufflewick') return;
+    if (!event.data || event.data.source !== TABLE_HOST_SOURCE) return;
+    const data = event.data as TableHostMessage | DevBridgeMessage;
 
     if (data.type === 'init') {
       seatFromHost = data.seat;
@@ -810,7 +813,7 @@ watch(
   (revealed) => {
     if (!revealed || gameOverAnnounced) return;
     gameOverAnnounced = true;
-    if (inHost) window.parent.postMessage({ source: 'shufflewick-game', type: 'game_over_shown' }, '*');
+    if (inHost) postToHost({ source: TABLE_PAGE_SOURCE, type: 'game_over_shown' });
     const winnerNames = winnerSeats.value.map((seat) => seatDisplay(players.value, seat).name);
     announcer.announce(announceGameOver(winnerNames, isDraw.value), { assertive: true });
   },

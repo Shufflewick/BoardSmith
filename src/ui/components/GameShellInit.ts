@@ -1,13 +1,6 @@
 import type { applyTheme as ApplyThemeFn } from '../theme.js';
+import type { TableHostMessageOf } from '../tableProtocol.js';
 
-export interface InitMessageData {
-  type: 'init';
-  seat: number;
-  theme?: Record<string, string>;
-  scheme?: 'light' | 'dark' | 'auto';
-  actionPanel?: 'open' | 'closed';
-  [key: string]: unknown;
-}
 
 export interface InitDeps {
   applyTheme: typeof ApplyThemeFn;
@@ -20,7 +13,7 @@ export function isOriginAllowed(origin: string, trustedOrigins: string[] | undef
 }
 
 // applyTheme's allowlist blocks unknown properties, not hostile token values, so the caller must have checked the origin.
-export function consumeInitMessage(data: InitMessageData, deps: InitDeps): void {
+export function consumeInitMessage(data: TableHostMessageOf<'init'>, deps: InitDeps): void {
   const { applyTheme } = deps;
   const overrides = data.theme && typeof data.theme === 'object' ? data.theme : undefined;
   const scheme = data.scheme as 'light' | 'dark' | 'auto' | undefined;

@@ -1,12 +1,13 @@
 import { toCloneablePayload } from '../components/platformRequestClone.js';
 import type { BoundaryKeyState } from '../../engine/flow/boundary-key.js';
 import { ErrorCode } from '../../types/protocol.js';
+import { TABLE_PAGE_SOURCE, type TablePageMessage } from '../tableProtocol.js';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
 export interface PlatformTransportOptions {
   boundaryState: () => BoundaryKeyState | null | undefined;
-  post?: (message: unknown) => void;
+  post?: (message: TablePageMessage) => void;
   timeoutMs?: number;
 }
 
@@ -19,7 +20,7 @@ export interface PlatformTransport {
 
 // A host failure resolves as { success: false, error }: callers branch on success, and a rejection would go unhandled at every call site.
 export function usePlatformTransport(options: PlatformTransportOptions): PlatformTransport {
-  const post = options.post ?? ((message: unknown) => window.parent.postMessage(message, '*'));
+  const post = options.post ?? ((message: TablePageMessage) => window.parent.postMessage(message, '*'));
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
 
   let sequence = 0;
@@ -37,13 +38,7 @@ export function usePlatformTransport(options: PlatformTransportOptions): Platfor
         }
       }, timeoutMs);
       pending.set(requestId, { resolve, timer });
-      post({
-        source: 'shufflewick-game',
-        type: 'server_request',
-        requestId,
-        op,
-        payload: cloneable,
-      });
+      post({ source: TABLE_PAGE_SOURCE, type: 'server_request', requestId, op, payload: cloneable });
     });
   }
 

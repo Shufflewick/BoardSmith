@@ -1,0 +1,10 @@
+{
+  "history": [
+    {
+      "version": 1,
+      "date": "2026-12-05",
+      "protocolHash": "f21452ef45660797537821893ad6db6f9514da2c7a5525aefe40b825e4549dc1",
+      "summary": "The first platform protocol: the executor ops and their parser, op results and the state envelope, the top level of the player and spectator views, the view patch, the persistence commit, the world engine surface, commands, results and refusal codes, and the table and world pages' postMessage wire to the host. (#1946)"
+    }
+  ]
+}
