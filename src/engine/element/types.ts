@@ -124,11 +124,11 @@ export type ElementContext = {
    */
   _seatView?: boolean;
   /**
-   * Internal: true on the bot's search copy of a game. A pick the search makes
-   * is speculative, so a refused one is no player's refused pick and logs
-   * nothing. Not public API.
+   * Internal: on the bot's search copy of a game, the seat whose view it holds.
+   * A pick the search makes is speculative, so a refused one is no player's
+   * refused pick and logs nothing. Not public API.
    */
-  _searchCopy?: boolean;
+  _searchCopySeat?: number;
   /**
    * Internal: the elements the platform has declared partition roots
    * (`Game#definePartition` for a root built in memory, `Game#adoptSubtree`

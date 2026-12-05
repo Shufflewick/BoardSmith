@@ -73,6 +73,11 @@ const botSeats = {
     ),
 };
 
+const seatNumbers = {
+  must: 'a list of whole seat numbers',
+  accepts: (value: unknown) => Array.isArray(value) && value.every((seat) => Number.isInteger(seat)),
+};
+
 const required = <R extends Omit<FieldRule<false>, 'optional'>>(rule: R) => ({ ...rule, optional: false as const });
 const optional = <R extends Omit<FieldRule<true>, 'optional'>>(rule: R) => ({ ...rule, optional: true as const });
 
@@ -108,6 +113,7 @@ const RULES: OpRules = {
   undo: { player: required(seatNumber) },
   reoffer: {},
   botSuggest: { seats: required(botSeats) },
+  botPosition: { seats: required(seatNumbers) },
 };
 
 const OP_TYPES = Object.keys(RULES) as ExecutorOpType[];

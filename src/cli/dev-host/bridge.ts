@@ -239,6 +239,7 @@ const SHAPERS: { [T in Op['type']]: (result: OpResultFor<T>) => Reply } = {
   hint: outcomeOnly,
   heatmapToggle: outcomeOnly,
   botSuggest: outcomeOnly,
+  botPosition: outcomeOnly,
   demoStart: outcomeOnly,
   demoStop: outcomeOnly,
   demoControl: outcomeOnly,

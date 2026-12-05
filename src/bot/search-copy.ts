@@ -19,7 +19,7 @@ export function restoreSeatCopy<G extends Game>(
   randomState: RandomState,
   sample?: (game: G) => void,
 ): G {
-  // Required because element ids are minted under the game's own key, which only these options carry (#447); snapshot.seed is the bot's search seed.
+  // Required for the game's own options; snapshot.seed is the bot's search seed.
   const gameOptions = snapshot.gameOptions;
   if (gameOptions === undefined) {
     throw new Error(
@@ -29,10 +29,10 @@ export function restoreSeatCopy<G extends Game>(
   }
 
   const game = constructGame(GameClass, gameOptions as GameOptions);
-  game._ctx._searchCopy = true;
+  game._ctx._searchCopySeat = seat;
 
-  // The seat's filtered log rides along, so rules that read game.messages search the same world.
-  game.loadSerializedState(snapshotTree(snapshot), { messageLog: snapshot.messageLog ?? [] });
+  // The seat's log rides along for rules that read game.messages; adoptIds because a search position never carries the key that minted its ids (#1943).
+  game.loadSerializedState(snapshotTree(snapshot), { messageLog: snapshot.messageLog ?? [], adoptIds: true });
   adoptSeatView(game, seat);
 
   if (snapshot.sequence !== undefined) {

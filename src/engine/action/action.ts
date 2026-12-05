@@ -825,7 +825,7 @@ export class ActionExecutor {
     const message = selection.unavailable
       ? this.gameUnavailableSentence(selection, value, context, actionName)
       : NO_LONGER_AVAILABLE;
-    if (isDevThrowEnabled() && !this.game._ctx._searchCopy) {
+    if (isDevThrowEnabled() && this.game._ctx._searchCopySeat === undefined) {
       console.warn(`[BoardSmith] ${detail} The player was told: "${message}"`);
     }
     return message;

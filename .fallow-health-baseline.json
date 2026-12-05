@@ -355,7 +355,7 @@
         "count": 1
       },
       "complexity_moderate": {
-        "count": 3
+        "count": 2
       }
     },
     "src/session/utils.ts": {

@@ -582,7 +582,7 @@ function snapshotFields(
   gameType: string,
   actionHistory: HistoryEntry[],
   seed: string | undefined,
-  opts: { forSeat: number | null; reseed: string } | undefined,
+  opts: { forSeat?: number | null; reseed: string } | undefined,
 ): SnapshotFields {
   return {
     version: 1,
@@ -630,6 +630,22 @@ export function createSeatSnapshot(
   seed: string | undefined,
   seat: { forSeat: number | null; reseed: string },
 ): SeatSnapshot {
+  const copySeat = game._ctx._searchCopySeat;
+  if (copySeat !== undefined) {
+    if (copySeat !== seat.forSeat) {
+      throw new Error(
+        `A search copy holds only seat ${copySeat}'s view, so it cannot give ${seat.forSeat === null ? 'the spectator' : `seat ${seat.forSeat}`} theirs. ` +
+          'Take that view from the game the copy was made from.',
+      );
+    }
+    // Already redacted: redacting again would rerun the game's playerView and drop each animation event's seat numbers (#1943).
+    return {
+      ...snapshotFields(game, gameType, [], seed, { reseed: seat.reseed }),
+      actionHistory: [],
+      state: game.toJSON(),
+      hiddenIdRemap: new Map(),
+    };
+  }
   const hiddenIdRemap = new Map<number, number>();
   return {
     ...snapshotFields(game, gameType, [], seed, seat),

@@ -1,6 +1,6 @@
 {
-  "revision": 656,
-  "surfaceHash": "f0401f58c38f872e",
+  "revision": 657,
+  "surfaceHash": "d61f98f6e327013d",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -5191,6 +5191,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "test-step-check ranks code a test reaches only through module load last, even when another test reloads it, so a test's own code is tried first"
+    },
+    {
+      "revision": 657,
+      "date": "2026-12-05",
+      "surfaceHash": "d61f98f6e327013d",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "New executor op botPosition returns the due bot seat's search position (plain JSON holding only that seat's view, with a fresh random state and element id key), and searchBotPosition (boardsmith/session) searches it with a named level and seed, in a browser Worker or anywhere else, answering as botSuggest does so the move goes back through the action op. A bot's seat copy now adopts its tree's ids, and new elements never take an id the tree already holds."
     }
   ]
 }

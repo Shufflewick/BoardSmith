@@ -165,11 +165,18 @@ export function forEachInSubtree(element: GameElement, visit: (element: GameElem
   for (const child of element._t.children) forEachInSubtree(child, visit);
 }
 
+// A tree adopted from another key (loadSerializedState's adoptIds) may already hold the id this key mints next.
+function mintUnheldId(ctx: ElementContext): number {
+  let id = ctx.ids.mint(ctx.sequence++);
+  while (ctx._elementsById.has(id)) id = ctx.ids.mint(ctx.sequence++);
+  return id;
+}
+
 // Ids are sent in pile order, so any id that stayed would show where a card went in or which one left.
 export function reissuePlaceholders(pile: GameElement): void {
   for (const child of pile._t.children) {
     forEachInSubtree(child, (reissued) => {
-      reissued._t.placeholderToken = reissued._ctx.ids.mint(reissued._ctx.sequence++);
+      reissued._t.placeholderToken = mintUnheldId(reissued._ctx);
       markTouchedPartition(reissued);
     });
   }
@@ -423,7 +430,7 @@ export class GameElement<G extends Game = any, P extends Player = any> {
           `game.create(${this.constructor.name}, 'name') or space.create(${this.constructor.name}, 'name').`,
       );
     }
-    const id = this._ctx.ids.mint(this._ctx.sequence++);
+    const id = mintUnheldId(this._ctx);
     this._t = {
       children: [],
       id,

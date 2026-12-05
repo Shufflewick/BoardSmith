@@ -7,7 +7,7 @@
     "src/cli/commands/verify-enumerate.ts:717-724|src/cli/commands/verify-enumerate.ts:831-838",
     "src/session/testing/fixtures/collect-fixture.ts:45-55|src/session/testing/fixtures/collect-turns-fixture.ts:50-60",
     "src/session/testing/fixtures/simultaneous-fixture.ts:24-34|src/session/testing/fixtures/simultaneous-fixture.ts:43-53",
-    "src/engine/element/game-element.ts:837-843|src/engine/element/game-element.ts:891-897",
+    "src/engine/element/game-element.ts:844-850|src/engine/element/game-element.ts:898-904",
     "src/cli/commands/verify-classify.ts:1095-1102|src/cli/commands/verify-classify.ts:513-520",
     "src/ui/components/auto-ui/ActionPanel.vue:1199-1211|src/ui/components/auto-ui/ActionPanel.vue:1304-1316"
   ],

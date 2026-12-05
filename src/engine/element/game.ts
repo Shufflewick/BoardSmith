@@ -4005,13 +4005,18 @@ export class Game<
    * It does not run the elements' `afterRestore` hooks: the caller runs
    * `_afterRestoreSubtree()` once it has also put back the sequence, random
    * state and flow, so every hook sees the whole restored game.
+   *
+   * `adoptIds` takes the tree's ids as they are, though another element id
+   * key minted them: for a bot's search copy, which never holds the host's key.
    */
   loadSerializedState(
     json: ReturnType<Game['toJSON']>,
-    options?: { animationFloor?: AnimationFloor; messageLog?: MessageEntry[] }
+    options?: { animationFloor?: AnimationFloor; messageLog?: MessageEntry[]; adoptIds?: true }
   ): void {
-    // The root is the first element created, so a different root id means the tree was minted under another key.
-    if (json.id !== this._t.id) {
+    if (options?.adoptIds) {
+      this._t.id = json.id;
+    } else if (json.id !== this._t.id) {
+      // The root is the first element created, so a different root id means the tree was minted under another key.
       throw new Error(
         `This game state was minted under a different element id key: its root element has id ` +
           `${json.id}, and this game numbers its root ${this._t.id}. Elements created after this ` +

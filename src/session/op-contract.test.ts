@@ -52,12 +52,13 @@ const EVERY_EXECUTOR_OP: ExecutorOp[] = [
   { type: 'undo', player: 2 },
   { type: 'reoffer' },
   { type: 'botSuggest', seats: [{ seat: 1 }, { seat: 2, level: 'hard' }] },
+  { type: 'botPosition', seats: [1, 2] },
 ];
 
 describe('the op kinds (#530)', () => {
   it('names every executor op and host op type', () => {
     expectTypeOf<ExecutorOp['type']>().toEqualTypeOf<
-      'start' | 'action' | 'expireSeat' | 'selectionStep' | 'resolveChoices' | 'cancelAction' | 'undo' | 'reoffer' | 'botSuggest'
+      'start' | 'action' | 'expireSeat' | 'selectionStep' | 'resolveChoices' | 'cancelAction' | 'undo' | 'reoffer' | 'botSuggest' | 'botPosition'
     >();
     expectTypeOf<HostOp['type']>().toEqualTypeOf<'demoStart' | 'demoStop' | 'demoControl' | 'convertSeatToBot'>();
     expectTypeOf<Extract<DevOp['type'], 'botSuggest'>>().toBeNever();
@@ -95,7 +96,7 @@ describe('parseExecutorOp (#530)', () => {
       ok: false,
       error:
         'An executor op has type "demoStart", which an executor does not run. An executor op\'s type ' +
-        'is one of: start, action, expireSeat, selectionStep, resolveChoices, cancelAction, undo, reoffer, botSuggest.',
+        'is one of: start, action, expireSeat, selectionStep, resolveChoices, cancelAction, undo, reoffer, botSuggest, botPosition.',
     });
     expect(parseExecutorOp({}).ok).toBe(false);
     expect(parseExecutorOp({ type: 7 }).ok).toBe(false);
