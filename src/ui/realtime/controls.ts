@@ -57,15 +57,19 @@ export function createRealtimeControls(controls: readonly RealtimeControl[]): Re
     held.value = newestFirst([...holds.values()].flat());
   };
 
+  const known = (control: string | readonly string[] | null): readonly string[] => {
+    const list = control === null ? [] : [control].flat();
+    const unknown = list.find((name) => !names.has(name));
+    if (unknown !== undefined) {
+      throw new Error(`There is no real-time control named "${unknown}". The controls are: ${[...names].join(', ')}.`);
+    }
+    return list;
+  };
+
   return {
     held,
     hold(holder, control) {
-      const now = control === null ? [] : typeof control === 'string' ? [control] : control;
-      for (const name of now) {
-        if (!names.has(name)) {
-          throw new Error(`There is no real-time control named "${name}". The controls are: ${[...names].join(', ')}.`);
-        }
-      }
+      const now = known(control);
       const before = holds.get(holder) ?? [];
       const kept = before.filter((name) => now.includes(name));
       const added = now.filter((name) => !before.includes(name));
