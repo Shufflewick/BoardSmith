@@ -67,12 +67,13 @@ export function createRealtimeControls(controls: readonly RealtimeControl[]): Re
         }
       }
       const before = holds.get(holder) ?? [];
-      if (before.length === now.length && before.every((name, index) => name === now[index])) return;
-      holds.delete(holder);
-      if (now.length > 0) {
-        holds.set(holder, now);
-        pressed.push(...now.filter((name) => !before.includes(name)));
-      }
+      const kept = before.filter((name) => now.includes(name));
+      const added = now.filter((name) => !before.includes(name));
+      if (added.length === 0 && kept.length === before.length) return;
+      // Only a new press moves the holder to the end of the Map, which is newest.
+      if (now.length === 0 || added.length > 0) holds.delete(holder);
+      if (now.length > 0) holds.set(holder, [...kept, ...added]);
+      pressed.push(...added);
       update();
     },
     releaseAll(holder) {

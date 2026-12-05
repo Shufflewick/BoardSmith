@@ -72,6 +72,27 @@ describe('the resolved input state of a real-time page (#1928)', () => {
     expect(() => state.hold('dpad', ['up', 'jump'])).toThrow('There is no real-time control named "jump".');
   });
 
+  it('ranks a control a holder adds as its newest, and keeps a holder\'s place when it only lets go of some (#1944)', () => {
+    const state = createRealtimeControls(['up', 'down', 'right'].map((name) => ({ name, label: name, keys: [] })));
+    state.hold('dpad', ['right']);
+    state.hold('dpad', ['up', 'right']);
+    expect(state.held.value).toEqual(['up', 'right']);
+    expect(state.read()).toEqual(['up', 'right']);
+    state.hold('key:ArrowDown', 'down');
+    state.hold('dpad', ['up']);
+    expect(state.held.value).toEqual(['down', 'up']);
+  });
+
+  it('takes a list a holder changes and holds again (#1944)', () => {
+    const state = controls();
+    const list = ['up'];
+    state.hold('board', list);
+    list.push('paint');
+    expect(state.held.value).toEqual(['up']);
+    state.hold('board', list);
+    expect(state.held.value).toEqual(['paint', 'up']);
+  });
+
   it('refuses a control it was not given, naming the ones it has', () => {
     expect(() => controls().hold('panel', 'jump')).toThrow('There is no real-time control named "jump". The controls are: up, paint.');
   });
