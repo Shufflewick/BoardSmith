@@ -103,6 +103,21 @@ describe('createBot', () => {
     expect(stats.reduce((sum, stat) => sum + stat.visits, 0)).toBe(DIFFICULTY_PRESETS.easy.iterations);
   });
 
+  it('runs the number of searches the game sets for a level, so hard can search one tree', () => {
+    const strategy: BotStrategy = { levels: { hard: { iterations: 1200, parallel: 1 } } };
+    const bot = botFor(newRunner(), 1, 'hard', strategy) as unknown as { config: { parallel?: number } };
+    expect(bot.config.parallel).toBe(1);
+  });
+
+  it('refuses a game level search count that is not a whole number of at least 1', () => {
+    for (const parallel of [0, 1.5, -2]) {
+      const strategy: BotStrategy = { levels: { hard: { parallel } } };
+      expect(() => botFor(newRunner(), 1, 'hard', strategy), String(parallel)).toThrow(
+        `The bot's hard level asks for ${parallel} searches. Set levels.hard.parallel in the game's bot strategy to a whole number of at least 1.`,
+      );
+    }
+  });
+
   it('refuses a game level iteration count outside 1 to the most a bot runs', () => {
     for (const iterations of [0, 2.5, MAX_BOT_ITERATIONS + 1]) {
       const strategy: BotStrategy = { levels: { medium: { iterations } } };

@@ -72,15 +72,17 @@ export function createBot<G extends Game>(
 
 function gameLevel(difficulty: DifficultyLevel, botStrategy: BotStrategy | undefined) {
   const level = botStrategy?.levels?.[difficulty];
-  const iterations = level?.iterations;
-  if (iterations !== undefined && !(Number.isInteger(iterations) && iterations >= 1 && iterations <= MAX_BOT_ITERATIONS)) {
-    throw new Error(
-      `The bot's ${difficulty} level asks for ${iterations} search iterations. ` +
-        `Set levels.${difficulty}.iterations in the game's bot strategy to a whole number from 1 to ${MAX_BOT_ITERATIONS}.`,
-    );
-  }
+  refuseLevelCount(difficulty, 'iterations', level?.iterations, MAX_BOT_ITERATIONS, 'search iterations', `a whole number from 1 to ${MAX_BOT_ITERATIONS}`);
+  refuseLevelCount(difficulty, 'parallel', level?.parallel, Infinity, 'searches', 'a whole number of at least 1');
   // A field set to undefined must keep the preset, and a spread would copy the undefined over it.
   return Object.fromEntries(Object.entries(level ?? {}).filter(([, value]) => value !== undefined));
+}
+
+function refuseLevelCount(difficulty: DifficultyLevel, field: string, count: number | undefined, most: number, noun: string, allowed: string) {
+  if (count === undefined || (Number.isInteger(count) && count >= 1 && count <= most)) return;
+  throw new Error(
+    `The bot's ${difficulty} level asks for ${count} ${noun}. Set levels.${difficulty}.${field} in the game's bot strategy to ${allowed}.`,
+  );
 }
 
 /**

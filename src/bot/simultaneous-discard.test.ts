@@ -17,11 +17,14 @@ class Card extends Piece<DiscardGame> {
 
 class Hand extends Space<DiscardGame> {}
 
+let gamesBuilt = 0;
+
 class DiscardGame extends Game<DiscardGame, Player> {
   crib!: Space<DiscardGame>;
 
   constructor(options: GameOptions) {
     super(options);
+    gamesBuilt++;
     this.registerElements([Card, Hand]);
 
     const deck = this.create(Space<DiscardGame>, 'deck');
@@ -80,9 +83,11 @@ const newRunner = () => {
 
 type Runner = ReturnType<typeof newRunner>;
 
+const ITERATIONS = 20;
+
 const botFor = (runner: Runner, seat: number) =>
   new MCTSBot(runner.game, DiscardGame, 'discard', seat, {
-    iterations: 20,
+    iterations: ITERATIONS,
     playoutDepth: 2,
     async: false,
     timeout: Infinity,
@@ -117,6 +122,16 @@ describe('a bot in a simultaneous two-card discard', () => {
       expect(runner.game.handOf(seat).count(Card)).toBe(2);
     });
   }
+
+  it('builds one copy of the game per search step for the step, not another for the seat that moved first (#1940)', async () => {
+    const bot = botFor(newRunner(), 1);
+    gamesBuilt = 0;
+
+    await bot.play();
+
+    // Per step: the position the step starts from, and the step as it stood before anyone moved. Plus the search's own root copy.
+    expect(gamesBuilt).toBeLessThanOrEqual(1 + 2 * ITERATIONS);
+  });
 
   it('the second seat still discards after the first has committed, and that closes the round', async () => {
     const runner = newRunner();

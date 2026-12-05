@@ -1,5 +1,5 @@
 {
-  "revision": 653,
+  "revision": 654,
   "surfaceHash": "f0401f58c38f872e",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5167,6 +5167,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "Undo checkpoints are stored as changes from one whole tree (#1939). GameStateSnapshot.actionCheckpoints is now { baseIndex, older, head, openPicks? }: head is the newest checkpoint and the only one holding a whole tree (head.state, which snapshotTree reads); each older checkpoint keeps its flow state, outcome, sequence, RNG state and message count whole, plus changes (element records keyed by id, children as ids, that turn the next newer tree into it) and a SHA-256 fingerprint of its tree that every restore checks, refusing a mismatch. A save in the old { baseIndex, entries } shape is refused on load with a readable error, so a table keeps running the revision it was saved on, and a game's saves shrink only once it is republished on this revision. Platform: the executor's size breakdown (state-budget.ts) reads actionCheckpoints.entries and must move to head.state for the tree and older.length + 1 for the checkpoint count. measureSnapshotSize's checkpointBytes is now what the window adds beyond the tree. The contract fixture now keeps every checkpoint and payloadHash covers the stored window. Measured on MERC at 7 seats with 103 retained checkpoints of a 60 KB tree: about 6.5 MB before, 561 KB after."
+    },
+    {
+      "revision": 654,
+      "date": "2026-12-05",
+      "surfaceHash": "f0401f58c38f872e",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "A game's bot levels can set parallel, so hard can search one tree, and a simultaneous step's search builds one fewer game copy per step."
     }
   ]
 }
