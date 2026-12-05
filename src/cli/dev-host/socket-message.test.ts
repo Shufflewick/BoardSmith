@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { ExecutableOp, ExecuteOpAdapter, OpResult } from '../../session/index.js';
 import { boundaryKeyOfHost } from '../../session/testing/boundary-stamp.js';
+import { stubbedGame } from '../../session/op-result.test-helper.js';
 import { createDevSession } from './bridge.js';
 import { createDevHostConnectionHandler, logMessageFailure } from './connection-handler.js';
 import { pageText } from './socket-message.js';
@@ -114,7 +115,7 @@ describe('#1132: an error message in the dev server log', () => {
         if (op.type !== 'start') throw forging;
         return {
           success: true,
-          snapshot: { flowState: {}, winners: [], actionHistory: [] },
+          snapshot: {}, ...stubbedGame(),
           playerViews: [],
           spectatorView: undefined,
           flowDebugInfo: {},

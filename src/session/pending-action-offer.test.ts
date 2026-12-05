@@ -163,7 +163,7 @@ describe('live session host', () => {
     expect(step.success).toBe(false);
     expect(step.error).toBe("It's not your turn.");
     expect(s.table.readGame().built).toEqual([]);
-    expect(s.table.host.flowState?.currentPlayer).toBe(1);
+    expect(s.table.host.snapshot?.flowState?.currentPlayer).toBe(1);
   });
 });
 

@@ -5,6 +5,8 @@ import { ErrorCode, type ChoiceWithRefs, type MultiSelectBounds, type OrderedLis
 import { canSeatAct, availableActionsForSeat, flowBoundaryKey, PlayerFacingError, toPublicFlowState } from '../engine/index.js';
 import { withDevDetail } from '../engine/action/rules-error.js';
 import { dueSeatOffers, describeRefused } from '../engine/flow/seat-activity.js';
+import { gameStatus } from './game-status.js';
+import { measureSnapshotSize, type SnapshotSizeMeasurement } from '../engine/utils/snapshot-size.js';
 import type { BoundaryKeyState } from '../engine/index.js';
 import type { HeatmapEntry, SerializedFlowDebugInfo, SeatPendingAction, WarningEntry } from './types.js';
 import { validateTutorialDefinition, autoAdvanceTutorial } from '../engine/tutorial/progress.js';
@@ -252,11 +254,98 @@ export interface OpFailure {
 }
 
 /**
+ * The engine's authoritative answer to "whose move is it, and in which turn?",
+ * carried on every broadcast's `meta`.
+ *
+ * **A consumer must never reconstruct this from a player view.** Each per-seat
+ * view carries its own cut of the flow state, holding only that seat's
+ * available actions, so `playerViews[0].flowState` is seat 1's view of the
+ * turn, not the game's. Read `meta`. Likewise, never derive "who is up" from
+ * `flowState.currentPlayer`: it is `undefined` for the entire life of a
+ * simultaneous step.
+ */
+export interface TurnBoundary {
+  /**
+   * The identity of the turn or round this broadcast belongs to.
+   *
+   * **Compared for equality only.** Two different keys tell you the round
+   * moved, never which came first. A consumer that needs ordering keeps its own
+   * counter and advances it when this value changes.
+   *
+   * A re-broadcast (a heatmap toggle, a demo frame, a reconnect) republishes
+   * the key unchanged and must not re-stamp a round clock or re-notify a seat.
+   * The same seats are due on both sides of a 2-seat simultaneous round
+   * boundary, so no comparison of `dueSeats` can substitute for this.
+   */
+  key: string;
+  /**
+   * The seats that owe a move right now, in canonical order. Empty in a
+   * finished game.
+   */
+  dueSeats: number[];
+  /**
+   * Present when the open step is declared `timed: true` on
+   * `actionStep`/`simultaneousActionStep`. Absent when it is not, and in a
+   * finished game.
+   *
+   * The step says nothing about how long it stays open: the host times it with
+   * the table's time per turn, on its own clock. It is republished unchanged
+   * on every broadcast inside the same boundary, so a host arms its deadline
+   * once, when `key` changes, and closes the step when it elapses by
+   * submitting the game's `idleAction` for every seat still due, stamped with
+   * the `key` it armed under. It does not take part in `key`.
+   */
+  timed?: true;
+  /**
+   * Seconds of watching the open timed step started with, as the step reported
+   * when it opened. Absent when it reported none. Resolved once, so it is
+   * republished unchanged inside the same boundary. The host sets the deadline
+   * with `timedStepDeadline`: turn start + min(watch time, boardsmith.json's
+   * `maxWatchSeconds`) + time per turn.
+   */
+  watchSeconds?: number;
+  /**
+   * The host's instant, epoch ms, at which an offer in these views goes out
+   * of date: an action whose `disabled` rule read `game.stepOpenFor()` and was
+   * told "not yet" answers differently then. Absent when no offer waits on the
+   * step clock, and in a finished game.
+   *
+   * Unlike `timed` and `watchSeconds` it can change inside one boundary. A host
+   * arms a timer for it on its own clock, beside the step's deadline, and calls
+   * `SnapshotSessionHost.reoffer` when it comes, which builds the views
+   * again at that instant and publishes them with the next `reofferAt`, if
+   * any. It does not take part in `key`.
+   */
+  reofferAt?: number;
+}
+
+/**
+ * What a host reads about the game after an op, as plain values. The engine
+ * that ran the op reports it, so a host never reads inside `snapshot`, which
+ * the engine copy a game's bundle carries may lay out differently (#1947).
+ */
+export interface GameStatus {
+  turnBoundary: TurnBoundary;
+  isComplete: boolean;
+  /**
+   * The seats the game names as winners: empty for a draw or a game still
+   * running, unless the game overrides `getWinners()` to name a leader mid-game.
+   */
+  winners: number[];
+  /** Whether the game finished as a draw. A finished game with no winners and no draw is a loss for everyone. */
+  isDraw: boolean;
+  /** The seats in each finishing place, best first, tied seats sharing a place: `[]` while the game runs. */
+  places: number[][];
+  /** The due seats of an open simultaneous step that have not moved in it yet; empty outside one. */
+  yetToMove: number[];
+  /** How many actions the kept history holds, and the action number of its first (more than 0 once the front was dropped). */
+  history: { kept: number; base: number };
+}
+
+/**
  * The game after an op, on every op that runs the game (all but a choices
- * query). It holds the state once: the flow state and the winners the game
- * declared are read out of `snapshot` (`snapshot.flowState`,
- * `snapshot.winners`, or `flowStateOf`/`isCompleteOf`/`winnersOf` from
- * `boardsmith/session`), never reported a second time beside it.
+ * query). `snapshot` is the engine's own to read: a host stores it and hands
+ * it back, and reads the game from `status` instead.
  *
  * `playerViews` (indexed by seat - 1) and `spectatorView` are for the host to
  * publish. Neither is a reply to the seat that sent the op: a host shapes its
@@ -264,6 +353,9 @@ export interface OpFailure {
  */
 export interface StateEnvelope {
   snapshot: GameStateSnapshot;
+  status: GameStatus;
+  /** Where `snapshot`'s bytes are, for a host that refuses or warns about a snapshot past its budget. */
+  snapshotSize: SnapshotSizeMeasurement;
   playerViews: unknown[];
   /**
    * Public observer view: seat 0, no hidden information, no action metadata.
@@ -308,10 +400,17 @@ export interface OpSuccessFields {
    */
   expireSeat: Record<never, never>;
   selectionStep: MoveOutcome & {
-    /** The acting seat's half-made selection, or `null` once the action completed or was dropped. */
-    pendingState: Record<string, unknown> | null;
     actionComplete?: boolean;
-  };
+  } & (
+    | {
+        /** The acting seat's half-made selection, for the host to hand back with the seat's next pick. */
+        pendingState: Record<string, unknown>;
+        /** What the seat's own view shows of that selection: pick names only, never values. */
+        pendingAction: SeatPendingAction;
+      }
+    /** The action completed or was dropped. */
+    | { pendingState: null; pendingAction: null }
+  );
   resolveChoices: {
     choices?: ChoiceWithRefs[];
     validElements?: ValidElement[];
@@ -364,11 +463,20 @@ export interface OpSuccessFields {
    * seat is due there is no move and no stall: the bots have nothing to do.
    */
   botSuggest:
-    | { botPlayer: number; suggestedAction: string; suggestedArgs: Record<string, unknown>; botStalled?: undefined; botWaiting?: undefined }
+    | {
+        botPlayer: number;
+        suggestedAction: string;
+        suggestedArgs: Record<string, unknown>;
+        /** The move in words for every seat to read, naming only destination-like args, never element ids. */
+        narration: string;
+        botStalled?: undefined;
+        botWaiting?: undefined;
+      }
     | {
         botPlayer?: undefined;
         suggestedAction?: undefined;
         suggestedArgs?: undefined;
+        narration?: undefined;
         /**
          * A bot seat that was due but could not choose a move: the bot failed, or
          * found nothing it could search from its seat's view. A host reports it and
@@ -527,6 +635,8 @@ function stateEnvelope(runner: GameRunner, playerCount: number): StateEnvelope {
   const snapshot = reofferAt === undefined ? taken : { ...taken, reofferAt };
   return {
     snapshot,
+    status: gameStatus(snapshot),
+    snapshotSize: measureSnapshotSize(snapshot),
     playerViews,
     spectatorView,
     flowDebugInfo: serializeFlowDebugInfo(runner.game),
@@ -747,7 +857,9 @@ async function handleSelectionStep(
   return {
     success: true,
     ...stateEnvelope(runner, gameOptions.playerCount),
-    pendingState: step.pendingState,
+    ...(step.pendingState === null
+      ? { pendingState: null, pendingAction: null }
+      : { pendingState: step.pendingState, pendingAction: pendingActionForSeat(step.pendingState) }),
     actionComplete: step.actionComplete,
     followUp: step.followUp,
     data: step.data,

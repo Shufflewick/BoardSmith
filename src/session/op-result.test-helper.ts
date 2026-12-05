@@ -1,4 +1,4 @@
-import type { ExecutableOp, ExecutorOp, OpFailure, OpResultFor } from './stateless-ops.js';
+import type { ExecutableOp, ExecutorOp, GameStatus, OpFailure, OpResultFor, StateEnvelope } from './stateless-ops.js';
 import type { ExecuteOpAdapter } from './snapshot-session-host.js';
 import { boundaryKeyOf } from './testing/boundary-stamp.js';
 
@@ -43,4 +43,31 @@ export function stubExecuteOp(
   stub: (snapshot: unknown, pendingState: Record<string, unknown> | null, op: ExecutableOp) => Promise<unknown>,
 ): ExecuteOpAdapter {
   return stub as ExecuteOpAdapter;
+}
+
+/** What the engine reports beside a snapshot, for a stubbed `executeOp` whose snapshot is not a real game. */
+export function stubbedGame(status: Partial<GameStatus> = {}): Pick<StateEnvelope, 'status' | 'snapshotSize'> {
+  return {
+    status: {
+      turnBoundary: { key: status.isComplete ? 'complete' : 'stubbed', dueSeats: [] },
+      isComplete: false,
+      winners: [],
+      isDraw: false,
+      places: [],
+      yetToMove: [],
+      history: { kept: 0, base: 0 },
+      ...status,
+    },
+    snapshotSize: {
+      totalBytes: 0,
+      treeBytes: 0,
+      checkpointBytes: 0,
+      checkpointCount: 0,
+      actionHistoryBytes: 0,
+      actionHistoryTrimmed: false,
+      messageLogBytes: 0,
+      observedActionCount: 0,
+      bytesPerCheckpoint: 0,
+    },
+  };
 }

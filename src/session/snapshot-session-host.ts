@@ -1,5 +1,6 @@
 import type {
   ExecutableOp,
+  GameStatus,
   Op,
   OpFailure,
   OpOfType,
@@ -8,21 +9,17 @@ import type {
   OpSuccess,
   ReadOnlyOpType,
   StateEnvelope,
+  TurnBoundary,
 } from './stateless-ops.js';
 import { closesSeat, debugOpRefusal, isReadOnlyOp, type DebugHistoryEntry } from './stateless-ops.js';
-import type { Annotation, FlowState } from '../engine/index.js';
+import type { Annotation } from '../engine/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 import type { HistoryEntry } from '../engine/action/types.js';
-import { dueSeats, type SeatActivityState } from '../engine/flow/seat-activity.js';
-import { flowBoundaryKey, type BoundaryKeyState } from '../engine/flow/boundary-key.js';
-import { timedStepFields, type TimedStepState } from '../engine/flow/timed-step.js';
 import { ErrorCode } from '../types/protocol.js';
-import { describeMoveForNarration } from './move-summary.js';
 import { runsAtOnce, type HostWorkGate } from './host-work-gate.js';
 import { StatePushGate } from './state-push-gate.js';
 import { stampRev, type ViewPatch } from './view-patch.js';
-import type { HeatmapEntry, PlayerGameState, SerializedFlowDebugInfo } from './types.js';
-import { pendingActionForSeat } from './utils.js';
+import type { HeatmapEntry, PlayerGameState, SeatPendingAction, SerializedFlowDebugInfo } from './types.js';
 
 export type { Op, OpResult } from './stateless-ops.js';
 export { StatePushGate, type StatePushGateOptions, type PatchedFrame } from './state-push-gate.js';
@@ -62,6 +59,11 @@ export class BotRunRefusedError extends Error {
   }
 }
 
+/** Whether `error` is a {@link BotRunRefusedError}, read by name: a host library and the platform may hold different copies of the class (#1947). */
+export function isBotRunRefusedError(error: unknown): error is BotRunRefusedError {
+  return error instanceof Error && error.name === 'BotRunRefusedError' && Array.isArray((error as { seats?: unknown }).seats);
+}
+
 interface BotRun {
   done: Promise<void>;
   awaited: boolean;
@@ -83,15 +85,14 @@ function foundAMove(found: OpResultFor<'botSuggest'>): boolean {
   return found.success && found.botPlayer !== undefined && !found.botStalled;
 }
 
-// Stamped with the searched snapshot's key, so a move made on a moved table is refused if its round closed (#700).
+// Stamped with the searched game's key, so a move made on a moved table is refused if its round closed (#700).
 function botMoveOp(
-  searched: unknown,
+  searched: HostedGame,
   player: number,
   actionName: string,
   args: Record<string, unknown>,
 ): Extract<MutatingOp, { type: 'action' }> {
-  const boundaryKey = flowBoundaryKey((searched as { flowState?: BoundaryKeyState } | null)?.flowState);
-  return { type: 'action', actionName, player, args, boundaryKey };
+  return { type: 'action', actionName, player, args, boundaryKey: searched.status.turnBoundary.key };
 }
 
 const MAX_DEMO_HISTORY = 20;
@@ -175,69 +176,22 @@ const AFTER_MOVE_FAILURE =
   'next move, roster change or resume.';
 
 /**
- * The engine's authoritative answer to "whose move is it, and in which turn?",
- * carried on every broadcast's `meta`.
- *
- * **A consumer must never reconstruct this from a player view.** Each per-seat
- * view carries its own cut of the flow state, holding only that seat's
- * available actions, so `playerViews[0].flowState` is seat 1's view of the
- * turn, not the game's. Read `meta`. Likewise, never derive "who is up" from
- * `flowState.currentPlayer`: it is `undefined` for the entire life of a
- * simultaneous step.
+ * The game as the host holds it: the snapshot, which only the engine that wrote
+ * it reads, and what that engine reported about it when it wrote it. Always
+ * stored and replaced together, so the two never describe different moments.
  */
-export interface TurnBoundary {
-  /**
-   * The identity of the turn or round this broadcast belongs to.
-   *
-   * **Compared for equality only.** Two different keys tell you the round
-   * moved, never which came first. A consumer that needs ordering keeps its own
-   * counter and advances it when this value changes.
-   *
-   * A re-broadcast (a heatmap toggle, a demo frame, a reconnect) republishes
-   * the key unchanged and must not re-stamp a round clock or re-notify a seat.
-   * The same seats are due on both sides of a 2-seat simultaneous round
-   * boundary, so no comparison of `dueSeats` can substitute for this.
-   */
-  key: string;
-  /**
-   * The seats that owe a move right now, in canonical order. Empty in a
-   * finished game.
-   */
-  dueSeats: number[];
-  /**
-   * Present when the open step is declared `timed: true` on
-   * `actionStep`/`simultaneousActionStep`. Absent when it is not, and in a
-   * finished game.
-   *
-   * The step says nothing about how long it stays open: the host times it with
-   * the table's time per turn, on its own clock. It is republished unchanged
-   * on every broadcast inside the same boundary, so a host arms its deadline
-   * once, when `key` changes, and closes the step when it elapses by
-   * submitting the game's `idleAction` for every seat still due, stamped with
-   * the `key` it armed under. It does not take part in `key`.
-   */
-  timed?: true;
-  /**
-   * Seconds of watching the open timed step started with, as the step reported
-   * when it opened. Absent when it reported none. Resolved once, so it is
-   * republished unchanged inside the same boundary. The host sets the deadline
-   * with `timedStepDeadline`: turn start + min(watch time, boardsmith.json's
-   * `maxWatchSeconds`) + time per turn.
-   */
-  watchSeconds?: number;
-  /**
-   * The host's instant, epoch ms, at which an offer in these views goes out
-   * of date: an action whose `disabled` rule read `game.stepOpenFor()` and was
-   * told "not yet" answers differently then. Absent when no offer waits on the
-   * step clock, and in a finished game.
-   *
-   * Unlike `timed` and `watchSeconds` it can change inside one boundary. A host
-   * arms a timer for it on its own clock, beside the step's deadline, and calls
-   * {@link SnapshotSessionHost.reoffer} when it comes, which builds the views
-   * again at that instant and publishes them with the next `reofferAt`, if
-   * any. It does not take part in `key`.
-   */
-  reofferAt?: number;
+interface HostedGame {
+  snapshot: GameStateSnapshot;
+  status: GameStatus;
+}
+
+/**
+ * A seat's half-finished multi-step selection: the engine's own `state`, handed
+ * back with the seat's next pick, and the `action` its view shows.
+ */
+export interface PendingSelection {
+  state: Record<string, unknown>;
+  action: SeatPendingAction;
 }
 
 /**
@@ -246,38 +200,21 @@ export interface TurnBoundary {
  * returns it, and {@link SnapshotSessionHost.restore} requires it: store
  * what you were handed and pass it back whole.
  *
- * `snapshot` holds the game, including its flow state and the winners the game
- * declared. Read those with {@link flowStateOf}, {@link isCompleteOf} and
- * {@link winnersOf} rather than storing them a second time: a copy kept beside
- * the snapshot can be saved at a different moment and disagree with it.
+ * `snapshot` holds the game for the engine alone; never read inside it, since
+ * the engine a game's bundle carries may lay it out differently (#1947).
+ * `status` is what that engine reported about it: read the game from there.
  *
  * `pendingStates` is each seat's half-finished multi-step selection, keyed by
  * seat number (a string key, because this value crosses JSON). It is durable
  * state, not UI state: a seat's picks exist only here.
  */
-export interface SnapshotHostState {
-  /** The game, or `null` before it has started. */
-  snapshot: GameStateSnapshot | null;
-  pendingStates: Record<string, Record<string, unknown>>;
-}
-
-/** The whole-game flow state of `state`'s snapshot, or `null` before the game has started. */
-export function flowStateOf(state: Pick<SnapshotHostState, 'snapshot'>): FlowState | null {
-  return state.snapshot?.flowState ?? null;
-}
-
-/** Whether `state`'s game has ended. */
-export function isCompleteOf(state: Pick<SnapshotHostState, 'snapshot'>): boolean {
-  return flowStateOf(state)?.complete ?? false;
-}
-
-/**
- * The seats `state`'s game names as winners: empty for a draw or a game still
- * running, unless the game overrides `getWinners()` to name a leader mid-game.
- */
-export function winnersOf(state: Pick<SnapshotHostState, 'snapshot'>): number[] {
-  return state.snapshot?.winners ?? [];
-}
+export type SnapshotHostState = {
+  pendingStates: Record<string, PendingSelection>;
+} & (
+  /** Before the game has started. */
+  | { snapshot: null; status: null }
+  | { snapshot: GameStateSnapshot; status: GameStatus }
+);
 
 type SnapshotSource = 'restore' | 'op';
 
@@ -285,16 +222,21 @@ const SNAPSHOT_SOURCE = {
   restore: {
     missing: 'restore requires the snapshot of a started game. Store the whole value the persist ' +
       'adapter hands you and pass it back; a game that never started has nothing to restore.',
-    given: 'restore was given a snapshot',
-    remedy: 'The snapshot was not written by this engine; restore what the persist adapter handed you.',
+    noStatus: 'restore was given a snapshot without the status persisted beside it, so the host cannot say ' +
+      'who owes a move or how the game ended. Store the whole value the persist adapter hands you and pass it ' +
+      'back; a state stored by a host before the status existed cannot be restored.',
+    given: 'restore was given a status',
+    remedy: 'Store the whole value the persist adapter hands you, status included, and pass it back.',
     foreign: 'The persisted state does not belong to this table.',
   },
   op: {
     missing: 'executeOp answered a successful op with no snapshot, so there is no game to publish. ' +
       'Return the snapshot executeOp produced.',
-    given: 'executeOp answered with a snapshot',
-    remedy: 'The game was built on an engine older than this host (before engine contract r131), or ' +
-      'the executeOp adapter changed the snapshot; rebuild the game on this engine.',
+    noStatus: 'executeOp answered with a snapshot but no status, so the host cannot say who owes a move or ' +
+      'how the game ended. The game was built on an engine older than this host; rebuild it.',
+    given: 'executeOp answered with a status',
+    remedy: 'The game was built on an engine older than this host, or the executeOp adapter changed ' +
+      'its answer; rebuild the game on an engine that speaks this platform protocol.',
     foreign: 'The game named a winner that is not a seat at this table.',
   },
 } as const;
@@ -356,7 +298,7 @@ export interface BotSeat {
 }
 
 /** What {@link SnapshotSessionHost.restore} takes: the durable state, and what the pages and roster are now. */
-export interface HostRestore extends SnapshotHostState {
+export type HostRestore = SnapshotHostState & {
   /**
    * The views the host last handed `record`, which the pages still show. With
    * them the restore pushes only what differs; without them every seat is
@@ -371,7 +313,7 @@ export interface HostRestore extends SnapshotHostState {
    * corrected it would push every page a second time.
    */
   botSeats: BotSeat[];
-}
+};
 
 /** The game's end and turn boundary, handed beside every record and push. */
 export interface PublishMeta {
@@ -381,10 +323,8 @@ export interface PublishMeta {
   winners: number[];
   isDraw: boolean;
   /**
-   * The seats in each finishing place, best first, tied seats sharing a place
-   * (`GameStateSnapshot.places`): `[]` while the game runs. Absent before the
-   * game starts, and for a snapshot from an older engine that declared no
-   * places.
+   * The seats in each finishing place, best first, tied seats sharing a place:
+   * `[]` while the game runs. Absent before the game starts.
    */
   places?: number[][];
   turnBoundary: TurnBoundary;
@@ -493,29 +433,29 @@ function withoutHostState(state: Record<string, unknown>): Record<string, unknow
 }
 
 export class SnapshotSessionHost {
-  private _snapshot: GameStateSnapshot | null = null;
+  private current: HostedGame | null = null;
 
-  /** The authoritative game snapshot. Restore it via {@link restore}. */
+  /** The authoritative game snapshot, for the engine alone to read. Restore it via {@link restore}. */
   get snapshot(): GameStateSnapshot | null {
-    return this._snapshot;
+    return this.current?.snapshot ?? null;
   }
 
-  /** The whole-game flow state inside {@link snapshot}. */
-  get flowState(): FlowState | null {
-    return flowStateOf(this);
+  /** What the engine reported about {@link snapshot}, or `null` before the game has started. */
+  get status(): GameStatus | null {
+    return this.current?.status ?? null;
   }
 
   /** Whether the game has ended. */
   get isComplete(): boolean {
-    return isCompleteOf(this);
+    return this.status?.isComplete ?? false;
   }
 
   /** The winning seats the game has declared; empty for a draw. */
   get winners(): number[] {
-    return winnersOf(this);
+    return this.status?.winners ?? [];
   }
 
-  private pendingStates = new Map<number, Record<string, unknown>>();
+  private pendingStates = new Map<number, PendingSelection>();
   // Named bot, never AI, so no one reads it as an LLM; code that reads isBot and writes ai* is a regression (ShufflewickPub#28).
   private botSeats: BotSeat[] = [];
   private botRun: BotRun = { done: Promise.resolve(), awaited: false };
@@ -525,7 +465,7 @@ export class SnapshotSessionHost {
   private readonly backgroundWork = new Set<Promise<void>>();
   private readonly reportedRuns = new WeakSet<object>();
   // Asking a stuck seat again at the same state is a loop, so it is skipped until the snapshot changes (#421).
-  private botSeatsHeldBack: { snapshot: unknown; seats: Set<number>; wakeAt?: number } | null = null;
+  private botSeatsHeldBack: { at: HostedGame | null; seats: Set<number>; wakeAt?: number } | null = null;
 
   // Every snapshot change runs one at a time, or two ops on one base would clobber each other; bot searches stay outside (#635).
   private opChain: Promise<unknown> = Promise.resolve();
@@ -606,8 +546,8 @@ export class SnapshotSessionHost {
     if (this.narrationText) state.narration = { text: this.narrationText };
     if (this.lastFlowDebugInfo) state.flowDebugInfo = this.lastFlowDebugInfo;
     // Looked up for this seat only: a seat must never receive another seat's pending selection.
-    const pendingAction = this.pendingStates.get(seat);
-    if (pendingAction) state.pendingAction = pendingActionForSeat(pendingAction);
+    const pending = this.pendingStates.get(seat);
+    if (pending) state.pendingAction = pending.action;
     if (this.demoRunning) {
       state.isDemoRunning = true;
       state.demoControls = {
@@ -642,7 +582,7 @@ export class SnapshotSessionHost {
   setBotSeats(seats: ReadonlyArray<BotSeat>): void {
     const hadBots = this.hasBotPlayers();
     this.botSeats = seats.map((s) => ({ ...s }));
-    if (this.hasBotPlayers() === hadBots || this._snapshot === null || this.disposed) return;
+    if (this.hasBotPlayers() === hadBots || this.current === null || this.disposed) return;
     this.publish('roster');
   }
 
@@ -674,13 +614,13 @@ export class SnapshotSessionHost {
   }
 
   private publishNow(cause: PublishCause): void {
+    const status = this.status;
     const meta: PublishMeta = {
       cause,
       isComplete: this.isComplete,
       winners: this.winners,
-      // Snapshots from engines before r384 have no draw flag, and those games declared no draw.
-      isDraw: this.isComplete && this.snapshot?.draw === true,
-      places: this.snapshot?.places,
+      isDraw: status?.isDraw ?? false,
+      places: status?.places,
       turnBoundary: this.turnBoundary(),
     };
     const views = this.mergedViews();
@@ -708,10 +648,10 @@ export class SnapshotSessionHost {
    * change, say) as well as from the adapter.
    */
   durableState(): SnapshotHostState {
-    return {
-      snapshot: this._snapshot,
-      pendingStates: Object.fromEntries(this.pendingStates),
-    };
+    const pendingStates = Object.fromEntries(this.pendingStates);
+    return this.current === null
+      ? { snapshot: null, status: null, pendingStates }
+      : { snapshot: this.current.snapshot, status: this.current.status, pendingStates };
   }
 
   /**
@@ -719,10 +659,9 @@ export class SnapshotSessionHost {
    * eviction, a worker restart), and publish it once with cause `restore`.
    * Takes the {@link SnapshotHostState} whole:
    *
-   * - `snapshot` must carry its flow state and its winners, or this throws.
-   *   Without the flow state the host would answer "who owes a move?" with the
-   *   empty set; without the winners a finished game would be published with
-   *   no outcome.
+   * - `snapshot` and its `status` must both be there, or this throws. Without
+   *   the status the host could not say who owes a move, or how a finished
+   *   game ended.
    * - `pendingStates` is each seat's in-progress selection, captured with that
    *   snapshot. Without it a player who paused mid-action loses their picks.
    *
@@ -733,11 +672,11 @@ export class SnapshotSessionHost {
    */
   static restore(adapters: SnapshotSessionAdapters, state: HostRestore): SnapshotSessionHost {
     const host = new SnapshotSessionHost(adapters);
-    const snapshot = host.checkedSnapshot(state.snapshot, 'restore');
+    const game = host.checkedGame(state, 'restore');
     host.pendingStates = host.restorablePendingStates(state.pendingStates);
-    host._snapshot = snapshot;
-    host.arrivalBase = snapshot.actionHistoryBase ?? 0;
-    host.arrivalTimes = new Array<undefined>(snapshot.actionHistory.length).fill(undefined);
+    host.current = game;
+    host.arrivalBase = game.status.history.base;
+    host.arrivalTimes = new Array<undefined>(game.status.history.kept).fill(undefined);
     host.botSeats = state.botSeats.map((s) => ({ ...s }));
     if (state.playerViews) host.lastPlayerViews = state.playerViews;
     if (state.spectatorView !== undefined) host.lastSpectatorView = state.spectatorView;
@@ -748,17 +687,20 @@ export class SnapshotSessionHost {
     return host;
   }
 
-  // Without flow state the host would say nobody owes a move; without winners a won game would read as a draw.
-  private checkedSnapshot(snapshot: unknown, source: SnapshotSource): GameStateSnapshot {
+  // Without a status the host would say nobody owes a move; without winners a won game would read as a draw.
+  private checkedGame(game: { snapshot: unknown; status: unknown }, source: SnapshotSource): HostedGame {
     const say = SNAPSHOT_SOURCE[source];
-    if (snapshot === null || typeof snapshot !== 'object') throw new Error(say.missing);
-    const { flowState, winners } = snapshot as Partial<GameStateSnapshot>;
-    if (flowState === null || typeof flowState !== 'object') {
+    if (game.snapshot === null || typeof game.snapshot !== 'object') throw new Error(say.missing);
+    if (game.status === null || typeof game.status !== 'object') throw new Error(say.noStatus);
+    const status = game.status as Partial<GameStatus>;
+    const boundary = status.turnBoundary;
+    if (typeof boundary?.key !== 'string' || !Array.isArray(boundary.dueSeats) || typeof status.history?.kept !== 'number') {
       throw new Error(
-        `${say.given} without its flow state: without it the host cannot say which seats owe a ` +
-          `move, and would broadcast an empty due-seat set as the answer. ${say.remedy}`,
+        `${say.given} without its turn boundary or history: without them the host cannot say which ` +
+          `seats owe a move, and would broadcast an empty due-seat set as the answer. ${say.remedy}`,
       );
     }
+    const winners = status.winners;
     if (!Array.isArray(winners)) {
       throw new Error(
         `${say.given} without its winners (an empty array when no winner is declared): without ` +
@@ -773,12 +715,12 @@ export class SnapshotSessionHost {
         );
       }
     }
-    return snapshot as GameStateSnapshot;
+    return { snapshot: game.snapshot as GameStateSnapshot, status: status as GameStatus };
   }
 
   private restorablePendingStates(
     pendingStates: SnapshotHostState['pendingStates'] | undefined,
-  ): Map<number, Record<string, unknown>> {
+  ): Map<number, PendingSelection> {
     if (pendingStates === null || typeof pendingStates !== 'object') {
       throw new Error(
         'restore requires the pendingStates that were persisted with this snapshot (an ' +
@@ -786,7 +728,7 @@ export class SnapshotSessionHost {
           'adapter hands you and pass it back.',
       );
     }
-    const restored = new Map<number, Record<string, unknown>>();
+    const restored = new Map<number, PendingSelection>();
     for (const [key, pending] of Object.entries(pendingStates)) {
       const seat = Number(key);
       if (!Number.isInteger(seat) || String(seat) !== key || seat < 1 || seat > this.adapters.playerCount) {
@@ -795,30 +737,34 @@ export class SnapshotSessionHost {
             `1 to ${this.adapters.playerCount}. The persisted state does not belong to this table.`,
         );
       }
+      if (typeof pending?.state !== 'object' || pending.state === null || typeof pending.action !== 'object' || pending.action === null) {
+        throw new Error(
+          `restore was given a pending selection for seat ${seat} without its state and the action its ` +
+            'view shows. Store the whole value the persist adapter hands you and pass it back.',
+        );
+      }
       restored.set(seat, pending);
     }
     return restored;
   }
 
+  // Before the game starts no seat owes a move, and nothing is published but a broadcast asked for.
   private turnBoundary(): TurnBoundary {
-    const flowState = this.flowState;
-    const reofferAt = this.isComplete ? undefined : earliest(this._snapshot?.reofferAt, this.heldBackHere()?.wakeAt);
-    return {
-      key: flowBoundaryKey(flowState as BoundaryKeyState | null),
-      dueSeats: this.isComplete ? [] : dueSeats(flowState as SeatActivityState | null),
-      ...timedStepFields(flowState as TimedStepState | null),
-      ...(reofferAt === undefined ? {} : { reofferAt }),
-    };
+    const status = this.status;
+    if (status === null) return { key: 'not-started', dueSeats: [] };
+    const { reofferAt: gameReofferAt, ...boundary } = status.turnBoundary;
+    const reofferAt = status.isComplete ? undefined : earliest(gameReofferAt, this.heldBackHere()?.wakeAt);
+    return { ...boundary, ...(reofferAt === undefined ? {} : { reofferAt }) };
   }
 
   private async apply(
     res: StateEnvelope,
     seat?: number,
-    pending: Record<string, unknown> | null = null,
+    pending: PendingSelection | null = null,
     cause: PublishCause = 'change',
   ): Promise<void> {
-    this._snapshot = this.checkedSnapshot(res.snapshot, 'op');
-    this.noteArrivals(this._snapshot);
+    this.current = this.checkedGame(res, 'op');
+    this.noteArrivals(this.current.status.history);
     this.lastFlowDebugInfo = res.flowDebugInfo;
     if (seat !== undefined) {
       if (pending) this.pendingStates.set(seat, pending);
@@ -831,13 +777,11 @@ export class SnapshotSessionHost {
     await this.persistDurableState();
   }
 
-  private noteArrivals(snapshot: GameStateSnapshot): void {
-    const base = snapshot.actionHistoryBase ?? 0;
+  private noteArrivals({ base, kept: length }: GameStatus['history']): void {
     const dropped = base - this.arrivalBase;
-    if (dropped < 0) this.arrivalTimes = new Array<undefined>(snapshot.actionHistory.length).fill(undefined);
+    if (dropped < 0) this.arrivalTimes = new Array<undefined>(length).fill(undefined);
     else this.arrivalTimes.splice(0, dropped);
     this.arrivalBase = base;
-    const length = snapshot.actionHistory.length;
     if (this.arrivalTimes.length > length) this.arrivalTimes.length = length;
     const now = this.adapters.debug === true ? Date.now() : undefined;
     while (this.arrivalTimes.length < length) this.arrivalTimes.push(now);
@@ -990,7 +934,7 @@ export class SnapshotSessionHost {
     }
 
     if (isReadOnlyOp(op)) {
-      const res = await this.adapters.executeOp(this.snapshot, this.pendingStates.get(seat) ?? null, op);
+      const res = await this.adapters.executeOp(this.snapshot, this.pendingStates.get(seat)?.state ?? null, op);
       if (op.type === 'debugHistory' && res.success && 'actionHistory' in res) {
         return { ...res, actionHistory: this.withArrivalTimes(res.actionHistory, res.actionHistoryBase ?? 0) };
       }
@@ -1077,12 +1021,12 @@ export class SnapshotSessionHost {
     const boundaryBefore = this.turnBoundary().key;
     const res = await this.adapters.executeOp(
       this.snapshot,
-      closing || seat === null ? null : this.pendingStates.get(seat) ?? null,
+      closing || seat === null ? null : this.pendingStates.get(seat)?.state ?? null,
       op,
     );
     if (!res.success) return res;
     if (closing && seat !== null) this.pendingStates.delete(seat);
-    const pending = 'pendingState' in res ? res.pendingState : null;
+    const pending = 'pendingAction' in res && res.pendingAction !== null ? { state: res.pendingState, action: res.pendingAction } : null;
 
     if (seat !== null && completesAction(op, res)) this.#dropHint(seat);
     else if (op.type === 'reoffer') for (const held of [...this.transientTeachingState.keys()]) this.#dropHint(held);
@@ -1090,7 +1034,7 @@ export class SnapshotSessionHost {
     if (replacesPosition(op, res)) this.#forgetReplacedTree();
     else if (seat !== null && undidSeatOnly(res)) this.transientTeachingState.delete(seat);
 
-    const restated = op.type === 'reoffer' && flowBoundaryKey(flowStateOf(res) as BoundaryKeyState | null) === boundaryBefore;
+    const restated = op.type === 'reoffer' && 'status' in res && res.status.turnBoundary.key === boundaryBefore;
     await this.apply(res, seat ?? undefined, pending, restated ? 'republish' : 'change');
     return res;
   }
@@ -1114,11 +1058,11 @@ export class SnapshotSessionHost {
         category: 'protocol',
       };
     }
-    const at = this._snapshot;
-    const res = await this.adapters.executeOp(at, null, op);
+    const at = this.current;
+    const res = await this.adapters.executeOp(at?.snapshot ?? null, null, op);
     if (!res.success) return res;
     // Computed outside the one-at-a-time section, so a move may have landed; turning a heatmap off does not depend on the position.
-    if (this._snapshot !== at && !('heatmapUpdate' in res && !res.heatmapUpdate.visible)) {
+    if (this.current !== at && !('heatmapUpdate' in res && !res.heatmapUpdate.visible)) {
       return {
         success: false,
         error: 'The game moved on while this was being worked out. Ask again for the position as it is now.',
@@ -1203,7 +1147,7 @@ export class SnapshotSessionHost {
    */
   async adoptReloadedRules(carry: (snapshot: unknown) => Promise<RulesReload>): Promise<RulesReload> {
     const adopted = await this.enqueue(async () => {
-      const outcome = await carry(this._snapshot);
+      const outcome = await carry(this.snapshot);
       if (outcome.kind === 'failed') {
         this.stopDemo();
         return outcome;
@@ -1234,13 +1178,13 @@ export class SnapshotSessionHost {
   }
 
   private async computeUntilStillThenStore(): Promise<void> {
-    let at: GameStateSnapshot | null;
+    let at: HostedGame | null;
     let computed: Array<[number, HeatmapEntry[]]>;
     try {
       do {
-        at = this._snapshot;
-        computed = await this.computeVisibleHeatmaps(at);
-      } while (this._snapshot !== at);
+        at = this.current;
+        computed = await this.computeVisibleHeatmaps(at?.snapshot ?? null);
+      } while (this.current !== at);
     } finally {
       this.heatmapRefresh = null;
     }
@@ -1313,20 +1257,12 @@ export class SnapshotSessionHost {
   }
 
   private humanYetToMoveAtOnceWithBots(): boolean {
-    const flowState = this.flowState;
-    if (!flowState?.awaitingPlayers?.length) return false;
-    const humansDue = dueSeats(flowState).filter((seat) => !this.botSeats.some((s) => s.seat === seat));
-    const counts = flowState.simultaneousActionCounts;
-    if (counts) return humansDue.some((seat) => (counts[seat] ?? 0) === 0);
-
-    const history = this._snapshot?.actionHistory ?? [];
-    const moved = new Set(history.slice(Math.max(0, history.length - (flowState.moveCount ?? 0))).map((entry) => entry.player));
-    return humansDue.some((seat) => !moved.has(seat));
+    return (this.status?.yetToMove ?? []).some((seat) => !this.botSeats.some((s) => s.seat === seat));
   }
 
   private heldBackHere(): { seats: Set<number>; wakeAt?: number } | null {
     const held = this.botSeatsHeldBack;
-    return held !== null && held.snapshot === this._snapshot ? held : null;
+    return held !== null && held.at === this.current ? held : null;
   }
 
   // Only the game's own refusal holds a seat back; any other fails the run so callers know to wake the bots (#1527).
@@ -1368,7 +1304,7 @@ export class SnapshotSessionHost {
     const held = this.heldBackHere() ?? { seats: new Set<number>() };
     held.seats.add(seat);
     if (wakeAt !== undefined) held.wakeAt = Math.min(held.wakeAt ?? Infinity, wakeAt);
-    this.botSeatsHeldBack = { snapshot: this._snapshot, ...held };
+    this.botSeatsHeldBack = { at: this.current, ...held };
   }
 
   private heldBackUnmoved(found: OpSuccess<'botSuggest'>): boolean {
@@ -1421,12 +1357,12 @@ export class SnapshotSessionHost {
   // Only the move's commit is held, never the search, so a human op waits at most for one bot move (#635, #700).
   private async botStep(onTableAsItStands: boolean): Promise<BotStep> {
     const seats = this.botSeatsToAsk();
-    if (this.disposed || this.isComplete || seats.length === 0) return 'done';
-    const searched = this._snapshot;
-    const found = await this.adapters.executeOp(searched, null, { type: 'botSuggest', seats });
+    const searched = this.current;
+    if (this.disposed || this.isComplete || seats.length === 0 || searched === null) return 'done';
+    const found = await this.adapters.executeOp(searched.snapshot, null, { type: 'botSuggest', seats });
     const settle = async (): Promise<BotStep> => {
       if (this.disposed || this.isComplete) return 'done';
-      const tableMoved = this._snapshot !== searched;
+      const tableMoved = this.current !== searched;
       if (tableMoved && !(onTableAsItStands && foundAMove(found))) return 'stale';
       if (!found.success) return this.reportRefusedBotMove(found, seats);
       if (this.heldBackUnmoved(found)) return 'again';
@@ -1437,14 +1373,14 @@ export class SnapshotSessionHost {
   }
 
   private async makeBotMove(
-    searched: unknown,
+    searched: HostedGame,
     move: Extract<MutatingOp, { type: 'action' }>,
     seats: Array<{ seat: number }>,
   ): Promise<BotStep> {
     if (!this.botSeats.some((s) => s.seat === move.player) || this.humanYetToMoveAtOnceWithBots()) return 'again';
     const made = await this.commitMutatingOp(move.player, move);
     if (made.success) return 'moved';
-    const tableMoved = this._snapshot !== searched;
+    const tableMoved = this.current !== searched;
     if (tableMoved && refusedForTheMove(made)) return 'stale';
     return this.reportRefusedBotMove(made, seats, move.player, tableMoved);
   }
@@ -1461,9 +1397,10 @@ export class SnapshotSessionHost {
       this.broadcastCurrent();
       while (!this.demoAbort && !this.isComplete && moves < this.MAX_DEMO_MOVES) {
         // The move is made only if the game still stands on this snapshot, so no op or reload can desync narration (#388).
-        const iterSnapshot = this.snapshot;
+        const iterGame = this.current;
+        if (iterGame === null) break;
 
-        const suggestRes = await this.adapters.executeOp(iterSnapshot, null, {
+        const suggestRes = await this.adapters.executeOp(iterGame.snapshot, null, {
           type: 'botSuggest',
           seats: allSeats,
         });
@@ -1479,8 +1416,7 @@ export class SnapshotSessionHost {
 
         const { botPlayer, suggestedAction, suggestedArgs } = suggestRes;
 
-        // Broadcast to every seat, so narration names destination-like args only, never element ids.
-        this.narrationText = describeMoveForNarration(botPlayer, suggestedAction, suggestedArgs as Record<string, unknown>);
+        this.narrationText = suggestRes.narration;
         this.broadcastCurrent();
 
         await this.demoPaceOrPause();
@@ -1493,7 +1429,7 @@ export class SnapshotSessionHost {
           continue;
         }
 
-        const made = await this.heldDemoMove(iterSnapshot, botPlayer, suggestedAction, suggestedArgs);
+        const made = await this.heldDemoMove(iterGame, botPlayer, suggestedAction, suggestedArgs);
         if (made === 'stopped' || made === 'failed') break;
         if (made === 'stale') {
           this.narrationText = null;
@@ -1519,14 +1455,14 @@ export class SnapshotSessionHost {
 
   // Waits behind a pending rules reload, so a move chosen under the old rules is never made on the new ones (#388).
   private heldDemoMove(
-    iterSnapshot: unknown,
+    iterGame: HostedGame,
     botPlayer: number,
     suggestedAction: string,
     suggestedArgs: Record<string, unknown>,
   ): Promise<'moved' | 'stale' | 'stopped' | 'failed'> {
     return new Promise((resolve, reject) => {
       this.hostWork.hold(() =>
-        this.enqueue(() => this.makeDemoMove(iterSnapshot, botPlayer, suggestedAction, suggestedArgs)).then(
+        this.enqueue(() => this.makeDemoMove(iterGame, botPlayer, suggestedAction, suggestedArgs)).then(
           resolve,
           reject,
         ),
@@ -1535,20 +1471,20 @@ export class SnapshotSessionHost {
   }
 
   private async makeDemoMove(
-    iterSnapshot: unknown,
+    iterGame: HostedGame,
     botPlayer: number,
     suggestedAction: string,
     suggestedArgs: Record<string, unknown>,
   ): Promise<'moved' | 'stale' | 'stopped' | 'failed'> {
     if (this.demoAbort) return 'stopped';
-    if (this._snapshot !== iterSnapshot) return 'stale';
+    if (this.current !== iterGame) return 'stale';
 
-    this.demoHistory.push(this.snapshot);
+    this.demoHistory.push(iterGame.snapshot);
 
     this.narrationText = null;
     const execRes = await this.commitMutatingOp(
       botPlayer,
-      botMoveOp(iterSnapshot, botPlayer, suggestedAction, suggestedArgs),
+      botMoveOp(iterGame, botPlayer, suggestedAction, suggestedArgs),
     );
     if (!execRes.success) {
       this.demoHistory.pop();
@@ -1586,7 +1522,7 @@ export class SnapshotSessionHost {
   private async demoRewindOne(): Promise<void> {
     const prev = this.demoHistory.pop();
     if (prev === undefined) return;
-    const res = await this.adapters.executeOp(this._snapshot, null, { type: 'restoreEarlier', snapshot: prev });
+    const res = await this.adapters.executeOp(this.snapshot, null, { type: 'restoreEarlier', snapshot: prev });
     if (!res.success) {
       this.demoHistory.push(prev);
       throw new Error(`The demo could not step back a move: ${res.error}`);

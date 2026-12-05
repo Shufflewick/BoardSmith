@@ -30,7 +30,17 @@ const hostOwned = new Set(HOST_OWNED_GAME_OPTION_KEYS);
  * option's declared `min`/`max` or off its `step`. The message names the option and
  * what would be accepted, so a host can show it to the player as it is.
  */
-export class GameOptionSelectionError extends Error {}
+export class GameOptionSelectionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GameOptionSelectionError';
+  }
+}
+
+/** Whether `error` is a refused selection, read by name: the engine a game's bundle carries throws its own copy's class (#1947). */
+export function isGameOptionSelectionError(error: unknown): error is GameOptionSelectionError {
+  return error instanceof Error && error.name === 'GameOptionSelectionError';
+}
 
 declare const selected: unique symbol;
 
@@ -108,7 +118,7 @@ function assertDeclarableDefault(name: string, def: GameOptionDefinition): void 
   try {
     coerce(name, def, def.default);
   } catch (err) {
-    if (!(err instanceof GameOptionSelectionError)) throw err;
+    if (!isGameOptionSelectionError(err)) throw err;
     throw new Error(
       `This game declares game option "${name}" with default ${JSON.stringify(def.default)}, which its own ` +
         `declaration refuses: ${err.message} Correct the default.`,
@@ -124,7 +134,7 @@ export function assertPresetsSelectable(
     try {
       selectGameOptions(declared, preset.options ?? {});
     } catch (err) {
-      if (!(err instanceof GameOptionSelectionError)) throw err;
+      if (!isGameOptionSelectionError(err)) throw err;
       throw new Error(`This game's preset "${preset.name}" cannot be used: ${err.message} Correct the preset.`);
     }
   }

@@ -38,6 +38,7 @@ export {
   selectGameOptions,
   parseGameOptionList,
   GameOptionSelectionError,
+  isGameOptionSelectionError,
   HOST_OWNED_GAME_OPTION_KEYS,
   type GameOptionSelection,
 } from './game-option-selection.js';

@@ -58,7 +58,7 @@ import {
   type ScheduleCancel,
   type ScheduleRequest,
 } from "./schedule-api.js";
-import { migrationUnavailable, worldRefusal, WorldRefusal } from "./refusals.js";
+import { isWorldRefusal, migrationUnavailable, worldRefusal, type WorldRefusal } from "./refusals.js";
 import {
   applyNoticeWrite,
   NOTICE_SCOPE,
@@ -317,7 +317,7 @@ function declaring<T>(game: Game, action: string, read: () => T): T {
     return game.readingOnly(read);
   } catch (error) {
     // A platform-owned code the game threw itself would charge the platform's park ladder for a game bug.
-    if ((error instanceof WorldRefusal && error.owner === "game") || error instanceof PlayerFacingError) throw error;
+    if ((isWorldRefusal(error) && error.owner === "game") || error instanceof PlayerFacingError) throw error;
     throw failedResultError(action, gameCodeThrew(action, `A .needs() round of action '${action}'`, error));
   }
 }

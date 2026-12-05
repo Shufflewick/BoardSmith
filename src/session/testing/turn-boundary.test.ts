@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createHeadlessSession } from '../../testing/headless-session.js';
 import { SnapshotSessionHost, type SnapshotSessionAdapters } from '../snapshot-session-host.js';
 import { executeOp, type OpResult } from '../stateless-ops.js';
+import { gameStatus } from '../game-status.js';
 import type { GameStateSnapshot } from '../../engine/utils/index.js';
 import { flowBoundaryKey, type BoundaryKeyState } from '../../engine/flow/boundary-key.js';
 import { dueSeats, type SeatActivityState } from '../../engine/flow/seat-activity.js';
@@ -35,10 +36,10 @@ describe('meta.turnBoundary — the engine states the turn boundary', () => {
     expect(session.metas.length).toBeGreaterThan(0);
     expect(session.metas[0].turnBoundary.dueSeats).toEqual([1, 2]);
 
-    const flowState = session.host.flowState as { currentPlayer?: number };
+    const flowState = session.host.snapshot?.flowState as { currentPlayer?: number };
     expect(flowState.currentPlayer).toBeUndefined();
 
-    expect(session.metas[0].turnBoundary.key).toBe(flowBoundaryKey(session.host.flowState as never));
+    expect(session.metas[0].turnBoundary.key).toBe(flowBoundaryKey(session.host.snapshot?.flowState as never));
     expect(session.metas[0].turnBoundary.key).not.toBe('flow:unknown');
   });
 
@@ -138,7 +139,7 @@ describe('meta.turnBoundary — the engine states the turn boundary', () => {
     expect(meta.turnBoundary.key).toBe(flowBoundaryKey({ complete: true }));
   });
 
-  it('case 6b — COMPLETE BEATS AWAITING: the host never names due seats for a game it broadcasts as complete', async () => {
+  it('case 6b — COMPLETE BEATS AWAITING: the engine never names due seats for a game it reports as complete', () => {
     // Hand-built: no engine route reaches complete-while-awaiting today, but the host must hold its half
     const completeButAwaiting: SeatActivityState & BoundaryKeyState = {
       complete: true,
@@ -151,21 +152,12 @@ describe('meta.turnBoundary — the engine states the turn boundary', () => {
     };
     expect(dueSeats(completeButAwaiting)).toEqual([1, 2]);
 
-    const metas: Array<{ isComplete: boolean; turnBoundary: { key: string; dueSeats: number[] } }> = [];
-    const host = new SnapshotSessionHost({
-      playerCount: 2,
-      executeOp: stubExecuteOp(async () => ({
-        success: true,
-        snapshot: { flowState: completeButAwaiting, winners: [1], actionHistory: [] },
-        playerViews: [{}, {}],
-      })),
-      push: () => {}, record: (_views, meta) => metas.push(meta),
-    });
-    await host.start();
+    const snapshot = { flowState: completeButAwaiting, winners: [1], draw: false, places: [[1], [2]], actionHistory: [] };
+    const status = gameStatus(snapshot as unknown as GameStateSnapshot);
 
-    expect(metas.length).toBe(1);
-    expect(metas[0].isComplete).toBe(true);
-    expect(metas[0].turnBoundary.dueSeats).toEqual([]);
+    expect(status.isComplete).toBe(true);
+    expect(status.turnBoundary.dueSeats).toEqual([]);
+    expect(status.yetToMove).toEqual([]);
   });
 
   describe('case 7 — a host restored from a snapshot without its flow state cannot publish a lie', () => {
@@ -194,25 +186,24 @@ describe('meta.turnBoundary — the engine states the turn boundary', () => {
       }).toThrow(/only a getter/);
       expect(host.snapshot).toBeNull();
 
-      const restored = SnapshotSessionHost.restore(adapters, { snapshot, pendingStates: {}, botSeats: [] });
+      const restored = SnapshotSessionHost.restore(adapters, { snapshot, status: started.status, pendingStates: {}, botSeats: [] });
       expect(restored.snapshot).toBe(started.snapshot);
-      expect(restored.flowState).toEqual(started.snapshot.flowState);
+      expect(restored.status).toEqual(started.status);
     });
 
-    it('restore REFUSES a snapshot without a flow state, naming what is missing', async () => {
+    it('restore REFUSES a snapshot stored without its status, naming what is missing', async () => {
       const { adapters, metas, snapshot } = await freshHostAndStartedGame();
-      const { flowState: _dropped, ...withoutFlow } = snapshot;
 
       expect(() =>
-        SnapshotSessionHost.restore(adapters, { snapshot: withoutFlow as GameStateSnapshot, pendingStates: {}, botSeats: [] }),
-      ).toThrow(/flow state/i);
+        SnapshotSessionHost.restore(adapters, { snapshot, pendingStates: {}, botSeats: [] } as never),
+      ).toThrow(/without the status persisted beside it/);
       expect(metas).toEqual([]);
     });
 
     it('a restored host then broadcasts the REAL boundary, not an empty one', async () => {
       const { adapters, metas, started, snapshot } = await freshHostAndStartedGame();
 
-      SnapshotSessionHost.restore(adapters, { snapshot, pendingStates: {}, playerViews: started.playerViews, botSeats: [] });
+      SnapshotSessionHost.restore(adapters, { snapshot, status: started.status, pendingStates: {}, playerViews: started.playerViews, botSeats: [] });
 
       expect(metas.length).toBe(1);
       expect(metas[0].cause).toBe('restore');

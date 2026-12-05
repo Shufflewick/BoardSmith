@@ -21,7 +21,6 @@ import { createNodeWorldClock, type WorldHostClock } from './node-world-clock.js
 import { runsAtOnce, type HostWorkGate } from '../../session/host-work-gate.js';
 import { isReadOnlyOp } from '../../session/stateless-ops.js';
 import { heldClock, type RulesReloadNotice } from './rules-reload-queue.js';
-import { dueSeats, type SeatActivityState } from '../../engine/index.js';
 import { seatDisplayName } from '../../engine/element/seat-defaults.js';
 import type { GameStateSnapshot } from '../../engine/utils/index.js';
 import { selectDesignerGameOptions, type GameOptionSelection } from '../../session/game-option-selection.js';
@@ -848,9 +847,7 @@ export class MultiplayerHost {
   }
 
   private effectiveActiveSeat(): number {
-    const due = this.session
-      ? dueSeats(this.session.host.flowState as SeatActivityState | null)[0]
-      : undefined;
+    const due = this.session?.host.status?.turnBoundary.dueSeats[0];
     const own =
       this.followerClientId !== null ? this.clientSeat.get(this.followerClientId) : undefined;
     return due ?? own ?? 1;

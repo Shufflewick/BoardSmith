@@ -13,6 +13,7 @@ import type { SerializedFlowDebugInfo } from '../../session/types.js';
 import { ErrorCode } from '../../types/protocol.js';
 import { createDevSession, translateOp, shapeResult } from './bridge.js';
 import { boundaryKeyOfHost } from '../../session/testing/boundary-stamp.js';
+import { stubbedGame } from '../../session/op-result.test-helper.js';
 import { getEntries, clearEntries, record } from './log-capture.js';
 import { READ_ONLY_OP_TYPES } from '../../session/stateless-ops.js';
 
@@ -119,6 +120,7 @@ describe('dev host bridge', () => {
   describe('shapeResult', () => {
     const ENVELOPE: StateEnvelope = {
       snapshot: { flowState: { secret: 'snapshot' } } as unknown as GameStateSnapshot,
+      ...stubbedGame(),
       playerViews: [{ state: { secret: 'should-not-appear' } }],
       spectatorView: { state: { secret: 'spectator' } },
       flowDebugInfo: {} as SerializedFlowDebugInfo,
@@ -437,7 +439,7 @@ describe('dev host bridge', () => {
 
     it("a pick's warnings are captured as 'warning' entries sourced by the wireOp", async () => {
       const game: StateEnvelope = {
-        snapshot: { flowState: {}, winners: [], actionHistory: [] } as unknown as GameStateSnapshot,
+        snapshot: {} as unknown as GameStateSnapshot, ...stubbedGame(),
         playerViews: [],
         spectatorView: undefined,
         flowDebugInfo: {} as SerializedFlowDebugInfo,
@@ -476,7 +478,7 @@ describe('dev host bridge', () => {
         if (op.type === 'start') {
           return Promise.resolve({
             success: true,
-            snapshot: { flowState: {}, winners: [], actionHistory: [] } as unknown as GameStateSnapshot,
+            snapshot: {} as unknown as GameStateSnapshot, ...stubbedGame(),
             playerViews: [],
             spectatorView: undefined,
             flowDebugInfo: {} as SerializedFlowDebugInfo,

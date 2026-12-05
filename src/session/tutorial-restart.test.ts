@@ -44,12 +44,12 @@ describe('startTutorial mid-game (#546)', () => {
     const session = createHeadlessSession(def, { playerCount: 2, seed: 'tutorial-restart' });
     await session.start();
     expect((await session.send(1, { type: 'action', actionName: 'pass', player: 1, args: {} })).success).toBe(true);
-    expect(session.host.flowState?.currentPlayer).toBe(2);
+    expect(session.host.snapshot?.flowState?.currentPlayer).toBe(2);
 
     const result = await session.send(1, { type: 'startTutorial', player: 1 });
 
     expect(result.success).toBe(true);
-    expect(session.host.flowState?.currentPlayer).toBe(1);
+    expect(session.host.snapshot?.flowState?.currentPlayer).toBe(1);
     const learner = session.playerState(1);
     expect(learner.isMyTurn).toBe(true);
     expect(learner.availableActions).toEqual(['pass']);
@@ -58,18 +58,18 @@ describe('startTutorial mid-game (#546)', () => {
 
     expect((await session.send(1, { type: 'action', actionName: 'pass', player: 1, args: {} })).success).toBe(true);
     expect(session.readGame().turns).toBe(2);
-    expect(session.host.flowState?.currentPlayer).toBe(2);
+    expect(session.host.snapshot?.flowState?.currentPlayer).toBe(2);
   });
 
   it('starts a tutorial that names seat 2 on seat 2, from a game where seat 1 is to move (#552)', async () => {
     const session = createHeadlessSession(seatTwoDef, { playerCount: 2, seed: 'tutorial-restart' });
     await session.start();
-    expect(session.host.flowState?.currentPlayer).toBe(1);
+    expect(session.host.snapshot?.flowState?.currentPlayer).toBe(1);
 
     const result = await session.send(2, { type: 'startTutorial', player: 2 });
 
     expect(result.success).toBe(true);
-    expect(session.host.flowState?.currentPlayer).toBe(2);
+    expect(session.host.snapshot?.flowState?.currentPlayer).toBe(2);
     const learner = session.playerState(2);
     expect(learner.isMyTurn).toBe(true);
     expect(learner.availableActions).toEqual(['pass']);
@@ -78,7 +78,7 @@ describe('startTutorial mid-game (#546)', () => {
 
     const seats: number[] = [];
     for (let i = 0; i < 4; i++) {
-      const seat = session.host.flowState!.currentPlayer!;
+      const seat = session.host.snapshot!.flowState!.currentPlayer!;
       seats.push(seat);
       expect((await session.send(seat, { type: 'action', actionName: 'pass', player: seat, args: {} })).success).toBe(true);
     }

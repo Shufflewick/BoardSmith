@@ -91,7 +91,7 @@ describe('a reloaded page resumes the follow-up its seat holds', () => {
     await controller.fill('what', 'gold');
     await settle();
 
-    expect(session.host.flowState?.currentPlayer).toBe(2);
+    expect(session.host.snapshot?.flowState?.currentPlayer).toBe(2);
     const history = await session.send(1, { type: 'debugHistory' });
     if (!history.success) throw new Error(history.error);
     expect(historyLabels(history.actionHistory)).toEqual(['scout:1', 'loot:1']);

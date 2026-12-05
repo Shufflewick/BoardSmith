@@ -71,7 +71,7 @@ describe('the session host with a kept history (#997)', () => {
         record: () => {},
         push: () => {},
       },
-      { snapshot, pendingStates: {}, botSeats: [] },
+      { snapshot, status: session.host.status!, pendingStates: {}, botSeats: [] },
     );
     expect(Reflect.get(restored, 'arrivalTimes')).toHaveLength(1);
 

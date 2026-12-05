@@ -6,7 +6,7 @@ import { executeOp, type GameDefinitionLike, type ExecutableOp, type Op, type Op
 import { SnapshotSessionHost, type SeatOp, type SnapshotSessionAdapters } from './snapshot-session-host.js';
 import { BotGame, botGameDef, botGameOptions } from './testing/fixtures/bot-game-fixture.js';
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
-import { stubExecuteOp, succeeded } from './op-result.test-helper.js';
+import { stubbedGame, stubExecuteOp, succeeded } from './op-result.test-helper.js';
 
 class SimpleGame extends Game<SimpleGame, Player> {
   constructor(options: GameOptions) {
@@ -249,7 +249,7 @@ describe('SnapshotSessionHost', () => {
     it('a REJECTED bot move stops that seat LOUDLY — never a silent break that strands every seat', async () => {
       const baseResult = {
         success: true,
-        snapshot: { stubbed: true, flowState: {}, winners: [], actionHistory: [] },
+        snapshot: { stubbed: true }, ...stubbedGame(),
         playerViews: [null, null],
       };
 
@@ -257,7 +257,7 @@ describe('SnapshotSessionHost', () => {
       const adapters: SnapshotSessionAdapters = {
         playerCount: 2,
         executeOp: stubExecuteOp(async (_snap, _pend, op) => {
-          if (op.type === 'start') return { ...baseResult, snapshot: { turn: 0, flowState: {}, winners: [], actionHistory: [] } };
+          if (op.type === 'start') return { ...baseResult, snapshot: { turn: 0 }, ...stubbedGame() };
           if (op.type === 'botSuggest') return { success: true, botPlayer: 2, suggestedAction: 'name', suggestedArgs: {} };
           if (op.type === 'action') {
             botCallCount++;
@@ -291,7 +291,7 @@ describe('SnapshotSessionHost', () => {
         // A restore can land on a bot seat's turn, and no other op will wake the pump
         const baseResult = {
           success: true,
-          snapshot: { stubbed: true, flowState: {}, winners: [], actionHistory: [] },
+          snapshot: { stubbed: true }, ...stubbedGame(),
           playerViews: [],
         };
 
@@ -324,10 +324,11 @@ describe('SnapshotSessionHost', () => {
     );
 
     it('runBotTurns makes each move a search finds, then stops when a search finds none', async () => {
-      const baseSnapshot = { stubbed: true, flowState: {}, winners: [], actionHistory: [] };
+      const baseSnapshot = { stubbed: true };
       const baseResult = {
         success: true,
         snapshot: baseSnapshot,
+        ...stubbedGame(),
         playerViews: [null, null],
       };
 
@@ -338,7 +339,7 @@ describe('SnapshotSessionHost', () => {
         playerCount: 2,
         executeOp: stubExecuteOp(async (_snap, _pend, op) => {
           if (op.type === 'start') {
-            return { ...baseResult, snapshot: { turn: 0, flowState: {}, winners: [], actionHistory: [] } };
+            return { ...baseResult, snapshot: { turn: 0 }, ...stubbedGame() };
           }
           if (op.type === 'botSuggest') {
             botCallCount++;
@@ -346,7 +347,7 @@ describe('SnapshotSessionHost', () => {
             return { success: true };
           }
           if (op.type === 'action' && op.player === 2) {
-            return { ...baseResult, snapshot: { turn: 1, flowState: {}, winners: [], actionHistory: [] } };
+            return { ...baseResult, snapshot: { turn: 1 }, ...stubbedGame() };
           }
           return { ...baseResult };
         }),
@@ -377,7 +378,7 @@ describe('SnapshotSessionHost', () => {
 
       const baseResult = {
         success: true,
-        snapshot: { flowState: {}, winners: [], actionHistory: [] },
+        snapshot: {}, ...stubbedGame(),
         playerViews: [],
       };
 
@@ -416,13 +417,13 @@ describe('SnapshotSessionHost', () => {
 
     function allBotTable(movesToEnd: number, extra: Partial<SnapshotSessionAdapters> = {}) {
       const counts = { botMoves: 0 };
-      const snapshotAt = (complete: boolean) => ({ flowState: { complete }, winners: [], actionHistory: [] });
+      const gameAt = (complete: boolean) => ({ snapshot: { complete }, ...stubbedGame({ isComplete: complete }) });
       const adapters: SnapshotSessionAdapters = {
         playerCount: 2,
         executeOp: stubExecuteOp(async (_snap, _pend, op) => {
           if (op.type === 'botSuggest') return { success: true, botPlayer: 2, suggestedAction: 'go', suggestedArgs: {} };
           if (op.type === 'action' && op.player === 2) counts.botMoves++;
-          return { success: true, snapshot: snapshotAt(counts.botMoves >= movesToEnd), playerViews: [] };
+          return { success: true, ...gameAt(counts.botMoves >= movesToEnd), playerViews: [] };
         }),
         record: () => {}, push: () => {},
         ...extra,
@@ -528,7 +529,7 @@ describe('SnapshotSessionHost', () => {
     it('a successful player action clears the seat\'s in-progress picks and runs without them', async () => {
       const calls: Array<{ type: string; pendingState: Record<string, unknown> | null }> = [];
       const base = {
-        success: true, snapshot: { flowState: {}, winners: [], actionHistory: [] }, pendingState: null, flowState: {}, playerViews: [], isComplete: false, winners: [],
+        success: true, snapshot: {}, ...stubbedGame(), pendingState: null, flowState: {}, playerViews: [], isComplete: false, winners: [],
       };
       const adapters: SnapshotSessionAdapters = {
         playerCount: 2,
@@ -557,7 +558,7 @@ describe('SnapshotSessionHost', () => {
       const calls: Array<{ type: string; pendingState: Record<string, unknown> | null }> = [];
       const base = {
         success: true,
-        snapshot: { flowState: {}, winners: [], actionHistory: [] },
+        snapshot: {}, ...stubbedGame(),
         playerViews: [],
       };
       const adapters: SnapshotSessionAdapters = {
@@ -946,6 +947,7 @@ describe('SnapshotSessionHost', () => {
               botPlayer: 1,
               suggestedAction: 'move',
               suggestedArgs: { direction: 'left' } as Record<string, unknown>,
+              narration: 'Player 1: move',
             };
           }
           return executeOp(botGameDef, opts, snap, pend, op);
@@ -991,9 +993,7 @@ describe('SnapshotSessionHost', () => {
 
       const b1 = broadcastState(broadcastLog, 1, 1);
       expect(b1.isDemoRunning).toBe(true);
-      expect(b1.narration?.text).toBeDefined();
-      // 'direction' is not a destination-like key, so the narration omits it
-      expect(b1.narration!.text).toBe('Player 1: move');
+      expect(b1.narration?.text).toBe('Player 1: move');
 
       const b2 = broadcastState(broadcastLog, 2, 1);
       expect(b2.narration).toBeUndefined();
@@ -1081,31 +1081,6 @@ describe('SnapshotSessionHost', () => {
       await vi.runAllTimersAsync();
 
       expect(vi.getTimerCount()).toBe(0);
-    });
-
-    // Narration names only destination-like args, so hidden ids such as card element ids never reach every seat
-
-    it('demo narration: non-DEST_ARG keys omitted ("Player N: action")', async () => {
-      vi.useFakeTimers();
-
-      const { adapters, broadcastLog } = makeDemoAdapters(botGameOptions, { maxSuggestions: 1 });
-      const host = new SnapshotSessionHost(adapters);
-      host.setBotSeats([{ seat: 1 }]);
-      await host.start();
-      broadcastLog.length = 0;
-
-      await host.handleOp(1, { type: 'demoStart', delay: 0 });
-      await vi.runAllTimersAsync();
-
-      const narrationBroadcast = broadcastLog.find((entry) => {
-        const [views] = entry as [Array<{ state: { narration?: { text: string } } }>, unknown];
-        return views[0]?.state?.narration?.text != null;
-      });
-
-      expect(narrationBroadcast).toBeDefined();
-      const [views] = narrationBroadcast as [Array<{ state: { narration?: { text: string } } }>, unknown];
-      const text = views[0].state.narration!.text;
-      expect(text).toBe('Player 1: move');
     });
 
     async function demoThatThrows(throwOn: 'botSuggest' | 'action') {

@@ -307,12 +307,12 @@ describe('live session host', () => {
     it(`${shape}: undo to the turn start takes the follow-up back with the action that returned it`, async () => {
       const s = await session(raidClass(shape, false));
       expect((await s.act(1, 'scout')).success).toBe(true);
-      expect(s.table.host.flowState?.followUps).toHaveLength(1);
+      expect(s.table.host.snapshot?.flowState?.followUps).toHaveLength(1);
 
       const undone = await s.undo(1);
 
       expect(undone.success).toBe(true);
-      expect(s.table.host.flowState?.followUps).toBeUndefined();
+      expect(s.table.host.snapshot?.flowState?.followUps).toBeUndefined();
       expect(s.table.readGame().scouted).toEqual([]);
     });
   }
@@ -348,24 +348,24 @@ describe('live session host', () => {
     expect((await s.act(1, 'scout')).success).toBe(true);
     expect((await s.pick(1, 'where', 'north', 'loot')).success).toBe(true);
     expect(await s.pick(1, 'what', 'gold')).toMatchObject({ success: true, actionComplete: true });
-    expect(s.table.host.flowState).toMatchObject({ currentPlayer: 1, moveCount: 2 });
+    expect(s.table.host.snapshot?.flowState).toMatchObject({ currentPlayer: 1, moveCount: 2 });
 
     const undone = await s.undo(1);
 
     expect(undone.success).toBe(true);
     expect(s.table.readGame().scouted).toEqual([]);
     expect(s.table.readGame().looted).toEqual([]);
-    expect(s.table.host.flowState).toMatchObject({ currentPlayer: 1, moveCount: 0 });
+    expect(s.table.host.snapshot?.flowState).toMatchObject({ currentPlayer: 1, moveCount: 0 });
   });
 
   it('turn-based: the turn stays with the seat until it takes its follow-up', async () => {
     const s = await session(raidClass('turn', false));
     expect((await s.act(1, 'scout')).success).toBe(true);
-    expect(s.table.host.flowState?.currentPlayer).toBe(1);
+    expect(s.table.host.snapshot?.flowState?.currentPlayer).toBe(1);
 
     expect((await s.pick(1, 'where', 'north', 'loot')).success).toBe(true);
     expect(await s.pick(1, 'what', 'gold')).toMatchObject({ success: true, actionComplete: true });
-    expect(s.table.host.flowState?.currentPlayer).toBe(2);
+    expect(s.table.host.snapshot?.flowState?.currentPlayer).toBe(2);
   });
 });
 

@@ -8,7 +8,6 @@ import {
   type OpResultFor,
 } from '../session/stateless-ops.js';
 import { runnerFromSnapshot } from '../session/runner-from-snapshot.js';
-import { flowBoundaryKey, type BoundaryKeyState } from '../engine/flow/boundary-key.js';
 import type { Game, GameClass } from '../engine/index.js';
 import type { BotSeat, SeatOpType, SeatPush, SnapshotSessionAdapters } from '../session/snapshot-session-host.js';
 import { fillGameOptionDefaults, type GameOptionSelection } from '../session/game-option-selection.js';
@@ -190,7 +189,7 @@ export function createHeadlessSession<G extends Game = Game>(
         SUBMISSION_OP_TYPES.has(op.type) && (op as { boundaryKey?: string }).boundaryKey === undefined;
       const stamped = (
         needsStamp
-          ? { ...op, boundaryKey: flowBoundaryKey(host.flowState as BoundaryKeyState | null) }
+          ? { ...op, boundaryKey: host.status?.turnBoundary.key }
           : op
       ) as OpOfType<T>;
       const result = await host.handleOp(seat, stamped);

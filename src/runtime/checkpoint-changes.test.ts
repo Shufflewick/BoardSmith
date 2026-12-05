@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Game, Space, Piece, Player, Action, loop, eachPlayer, actionStep, type GameOptions } from '../engine/index.js';
 import { snapshotTree, type GameStateSnapshot } from '../engine/utils/index.js';
-import { measureSnapshotSize } from '../testing/state-size.js';
+import { measureSnapshotSize } from '../engine/utils/snapshot-size.js';
 import { GameRunner, type RunnerCheckpointPolicy } from './runner.js';
 
 class Card extends Piece<TableGame> {

@@ -32,11 +32,12 @@ import {
 
 - `SnapshotSessionHost` - Holds one game's snapshot, runs ops on it through an `executeOp` adapter, publishes views and drives bot seats
 - `SnapshotSessionAdapters` - What a host is built with: `playerCount`, `executeOp`, `record`, `push`, and optionally `persist`, `onBackgroundError`, `debug`, `teachingDisabled`, `hostWork`
-- `SnapshotHostState` - The durable state a host hands `persist`: `snapshot` and `pendingStates`
+- `SnapshotHostState` - The durable state a host hands `persist`: `snapshot`, its `status` and `pendingStates`
 - `HostRestore` - What `SnapshotSessionHost.restore` takes: the durable state, the last views and the bot roster
 - `BotSeat` - A seat a bot plays, and how strongly: `{ seat, level? }`
 - `PublishMeta` - Handed beside every record and push: `cause`, `isComplete`, `winners`, `isDraw`, `turnBoundary`
-- `flowStateOf()`, `isCompleteOf()`, `winnersOf()` - Read the flow state, the game's end and its winners out of a snapshot
+- `GameStatus` - What the engine reports about the game after an op: `turnBoundary`, `isComplete`, `winners`, `isDraw`, `places`, `yetToMove`, `history`. Read the game from this, never from inside the snapshot
+- `isBotRunRefusedError()`, `isGameOptionSelectionError()` - Recognise these errors by name, whichever copy of BoardSmith threw them (`isWorldRefusal()` in `boardsmith/world` likewise); `instanceof` misses an error from the engine a game's bundle carries
 - `StatePushGate` - Decides per connection whether a frame is news, and turns it into a patch against the last one sent, for a host that pushes outside `SnapshotSessionHost`
 - `SeatPush` - One seat's push: `{ seat, view }` the first time, then `{ seat, patch }`
 
@@ -131,8 +132,8 @@ if (!result.success) throw new Error(result.error);
 const state = session.playerState(1);
 console.log('Seat 1 may act:', state.isMyTurn);
 
-// The flow state and the end of the game, read off the host.
-console.log(session.host.flowState?.awaitingInput, session.host.isComplete, session.host.winners);
+// Who owes a move and how the game stands, as the engine reported it.
+console.log(session.host.status?.turnBoundary.dueSeats, session.host.isComplete, session.host.winners);
 ```
 
 `send` answers each op with that op's own result; narrow it with
@@ -317,7 +318,7 @@ bot pump; send `convertSeatToBot` for that.
 A host that wakes from hibernation is built with
 `SnapshotSessionHost.restore(adapters, { ...state, playerViews, spectatorView, botSeats })`.
 `state` is the `SnapshotHostState` the `persist` adapter was handed (and
-`host.durableState()` returns): `snapshot` and `pendingStates`. Store it whole.
+`host.durableState()` returns): `snapshot`, `status` and `pendingStates`. Store it whole.
 The views are the ones the host last recorded, which the pages still show.
 `botSeats` is required (`[]` when no bot plays): a restore that left it out
 would publish "no bots" and push every page again once the roster was set.
@@ -325,9 +326,10 @@ would publish "no bots" and push every page again once the roster was set.
 them (a seat that passed between a person and the bot while the host slept),
 and nothing when nothing does.
 
-The snapshot carries the flow state and the winners the game declared, so read
-them through `flowStateOf(state)`, `isCompleteOf(state)` and `winnersOf(state)`
-(all from `boardsmith/session`) instead of storing copies beside it.
+The snapshot is the engine's alone: a game's bundle carries its own engine,
+which may lay it out differently from the BoardSmith the host runs, so never
+read inside it. Read the game from `state.status`, which the engine reported
+when it wrote that snapshot and which is stored and replaced with it.
 
 ### Pushing state from your own host
 
@@ -408,14 +410,15 @@ export async function handle(
 
 `executeOp` returns `OpResultFor<T>` for the op type it was given, so each
 op's result says what it carries. A success that ran the game carries one
-state envelope: `snapshot` (which holds the flow state and winners; read them
-with `flowStateOf`, `isCompleteOf` and `winnersOf`), `playerViews`,
-`spectatorView`, `flowDebugInfo` and `persistCommit`, plus the op's own fields
+state envelope: `snapshot` (the engine's own, never read by a host),
+`status` (the game as plain fields), `snapshotSize` (where the snapshot's bytes
+are), `playerViews`, `spectatorView`, `flowDebugInfo` and `persistCommit`,
+plus the op's own fields
 (`followUp`, `data` and `message` on an `action`). A `resolveChoices` or
 `botSuggest` success carries only its answer and no envelope, because neither
 changes anything and each answers one caller: `choices` and the rest of a pick's
-answer for `resolveChoices`; for `botSuggest`, `botPlayer`, `suggestedAction` and
-`suggestedArgs` when a due bot seat found a move, `botStalled` when it could not
+answer for `resolveChoices`; for `botSuggest`, `botPlayer`, `suggestedAction`,
+`suggestedArgs` and the move's `narration` when a due bot seat found a move, `botStalled` when it could not
 choose, and neither when no bot seat is due (#675):
 
 ```typescript

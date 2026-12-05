@@ -6,7 +6,7 @@ import {
 } from './fixtures/simultaneous-rounds-fixture.js';
 import { SnapshotSessionHost, type SnapshotSessionAdapters } from '../snapshot-session-host.js';
 import type { Op, OpResult } from '../stateless-ops.js';
-import { stubExecuteOp, succeeded, refused } from '../op-result.test-helper.js';
+import { stubbedGame, stubExecuteOp, succeeded, refused } from '../op-result.test-helper.js';
 
 const twoSeats = { playerCount: 2, seed: 'takeover' };
 
@@ -127,7 +127,7 @@ describe('mid-game bot takeover (BSMITH-03)', () => {
   it('case 5b — a re-conversion arriving DURING an in-flight pump is never swallowed', async () => {
     const base = {
       success: true,
-      snapshot: { flowState: {}, winners: [], actionHistory: [] },
+      snapshot: {}, ...stubbedGame(),
       playerViews: [],
     };
     let searches = 0;
@@ -186,7 +186,7 @@ describe('mid-game bot takeover (BSMITH-03)', () => {
     // A bot that always finds a move would loop forever unless the conversion reuses the bounded runBotTurns
     const base = {
       success: true,
-      snapshot: { flowState: {}, winners: [], actionHistory: [] },
+      snapshot: {}, ...stubbedGame(),
       playerViews: [],
     };
     let botCallCount = 0;

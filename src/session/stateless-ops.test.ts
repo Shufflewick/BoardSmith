@@ -1021,9 +1021,10 @@ describe('executeOp', () => {
         seats: [{ seat: 1 }],
       }));
 
-      expect(Object.keys(res).sort()).toEqual(['botPlayer', 'success', 'suggestedAction', 'suggestedArgs']);
+      expect(Object.keys(res).sort()).toEqual(['botPlayer', 'narration', 'success', 'suggestedAction', 'suggestedArgs']);
       expect(res.botPlayer).toBe(1);
       expect(typeof res.suggestedAction).toBe('string');
+      expect(res.narration).toMatch(new RegExp(`^Player 1: ${res.suggestedAction}`));
       expect(res.suggestedArgs).toBeDefined();
     });
 

@@ -164,7 +164,7 @@ describe('move arrival times on the live host (#547)', () => {
         record: () => {},
         push: () => {},
       },
-      { snapshot: session.host.snapshot!, pendingStates: {}, botSeats: [] },
+      { snapshot: session.host.snapshot!, status: session.host.status!, pendingStates: {}, botSeats: [] },
     );
     vi.setSystemTime(2_000);
     await restored.handleOp(1, { type: 'action', actionName: 'pass', player: 1, args: {}, boundaryKey: boundaryKeyOfHost(restored) });

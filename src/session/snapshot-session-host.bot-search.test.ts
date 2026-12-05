@@ -1,26 +1,23 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { executeOp, isReadOnlyOp, STALE_SUBMISSION_MESSAGE, type ExecutableOp, type GameDefinitionLike, type Op, type OpSuccess } from './stateless-ops.js';
+import { executeOp, isReadOnlyOp, STALE_SUBMISSION_MESSAGE, type ExecutableOp, type GameDefinitionLike, type GameStatus, type Op, type OpSuccess } from './stateless-ops.js';
 import { BotRunRefusedError, SnapshotSessionHost, type SeatOp, type SnapshotSessionAdapters } from './snapshot-session-host.js';
 import { boundaryKeyOfHost } from './testing/boundary-stamp.js';
 import { simultaneousRoundsFixtureDefinition } from './testing/fixtures/simultaneous-rounds-fixture.js';
 import { fixedDeployDefinition } from './testing/fixtures/timed-step-fixture.js';
-import { stubExecuteOp, succeeded } from './op-result.test-helper.js';
+import { stubbedGame, stubExecuteOp, succeeded } from './op-result.test-helper.js';
 import { ErrorCode } from '../types/protocol.js';
 import { Action, Game, Player, simultaneousActionStep, type GameOptions } from '../engine/index.js';
 
 interface Snap {
   v: number;
-  flowState: Record<string, unknown>;
-  winners: number[];
-  actionHistory: unknown[];
 }
 
-const snap = (v: number, flowState: Record<string, unknown> = {}): Snap => ({ v, flowState, winners: [], actionHistory: [] });
-const answer = (snapshot: Snap, extra: Record<string, unknown> = {}) => ({
+const snap = (v: number): Snap => ({ v });
+const answer = (snapshot: Snap, status: Partial<GameStatus> = {}) => ({
   success: true,
   snapshot,
+  ...stubbedGame(status),
   playerViews: [null, null],
-  ...extra,
 });
 
 class CommitsUntilAllHaveGame extends Game<CommitsUntilAllHaveGame, Player> {
@@ -49,12 +46,9 @@ const commitsUntilAllHaveDefinition: GameDefinitionLike = {
   maxPlayers: 2,
 };
 
-const seatsOneAndTwoDueAtOnce = {
-  awaitingInput: true,
-  awaitingPlayers: [
-    { playerIndex: 1, availableActions: ['x'], completed: false },
-    { playerIndex: 2, availableActions: ['botMove'], completed: false },
-  ],
+const seatsOneAndTwoDueAtOnce: Partial<GameStatus> = {
+  turnBoundary: { key: 'at-once', dueSeats: [1, 2] },
+  yetToMove: [1, 2],
 };
 
 interface Search {
@@ -96,8 +90,8 @@ function table(endsGame = false) {
     if (op.type === 'hint') return hint(from, op);
     if (op.type === 'action' && op.actionName === 'slow') await new Promise<void>((resolve) => slow.push(resolve));
     humanReads.push(from);
-    if (op.type === 'action' && op.actionName === 'dueWithTheBot') return answer(snap(from + 10, seatsOneAndTwoDueAtOnce));
-    return answer(snap(from + 10, endsGame ? { complete: true } : {}));
+    if (op.type === 'action' && op.actionName === 'dueWithTheBot') return answer(snap(from + 10), seatsOneAndTwoDueAtOnce);
+    return answer(snap(from + 10), { isComplete: endsGame });
   };
   const heatmap = async (from: number, op: Extract<ExecutableOp, { type: 'heatmapToggle' }>) => {
     if (op.visible || holdHeatmapOff.on) await new Promise<void>((release, fail) => heatmaps.push({ from, release, fail }));

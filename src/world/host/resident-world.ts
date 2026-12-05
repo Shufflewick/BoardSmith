@@ -63,7 +63,7 @@ import {
   walkDeclaration,
   applyNoticeWrites,
   worldRefusal,
-  WorldRefusal,
+  isWorldRefusal,
   assertWorldOrder,
   migratedArgs,
   planEviction,
@@ -859,7 +859,7 @@ function rolledBack(error: unknown, command: string): Error {
   const message =
     `${messageOf(error)} Command "${command}" ran and was then rolled back, because the world ` +
     "could not be made durable -- nothing it changed survives, and sending it again is safe.";
-  return error instanceof WorldRefusal
+  return isWorldRefusal(error)
     ? worldRefusal(error.code, message)
     : Object.assign(new Error(message), { name: error instanceof Error ? error.name : "Error" });
 }

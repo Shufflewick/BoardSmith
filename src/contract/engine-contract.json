@@ -1,6 +1,6 @@
 {
-  "revision": 661,
-  "surfaceHash": "470cacb075cd841e",
+  "revision": 662,
+  "surfaceHash": "839b3b4f1f2ff1cd",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
   "history": [
@@ -5231,6 +5231,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith exports PLATFORM_PROTOCOL_VERSION, the version of what crosses the wire between a game bundle and the platform; table and world manifests carry it as platformProtocol, and engineRevision stays as information. (#1946)"
+    },
+    {
+      "revision": 662,
+      "date": "2026-12-05",
+      "surfaceHash": "839b3b4f1f2ff1cd",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "SnapshotSessionHost reads the game only from the status executeOp reports and persists it beside the snapshot (SnapshotHostState gains status; pending selections persist as { state, action }); flowStateOf, isCompleteOf, winnersOf and host.flowState are gone, use host.status; isWorldRefusal, isBotRunRefusedError and isGameOptionSelectionError replace instanceof across engine copies. (#1947)"
     }
   ]
 }
