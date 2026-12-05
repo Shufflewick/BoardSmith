@@ -23,7 +23,7 @@ function mountDiagonal(): { pad: TouchDpad<DpadDirections>; changes: (DpadDirect
   return { pad, changes };
 }
 
-const litArms = (element: HTMLElement) => [...element.querySelectorAll<SVGPathElement>('path')]
+const litArms = (element: HTMLElement) => [...element.querySelectorAll<SVGElement>('[data-direction]')]
   .filter((arm) => arm.style.fill.includes('--bs-dpad-held')).map((arm) => arm.dataset.direction);
 
 function finger(type: string, target: EventTarget, id: number, x: number, y: number): PointerEvent {
@@ -238,5 +238,37 @@ describe('createTouchDpad with diagonals (#1944)', () => {
     finger('pointerdown', pad.element, 1, 90, 10);
     finger('pointercancel', window, 1, 90, 10);
     expect(pad.read()).toBeNull();
+  });
+});
+
+describe('createTouchDpad with square keys (#1945)', () => {
+  function keys(element: HTMLElement): Map<string | undefined, { x: number; y: number; size: number }> {
+    return new Map([...element.querySelectorAll<SVGElement>('[data-direction]')].map((key) => {
+      expect(key.tagName).toBe('rect');
+      const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((name) => Number(key.getAttribute(name)));
+      expect(width).toBe(height);
+      return [key.dataset.direction, { x, y, size: width }];
+    }));
+  }
+
+  it('draws four square keys around an empty centre square, one on each side', () => {
+    const pad = createTouchDpad({ arms: 'square' });
+    mounted.push(pad);
+    const { up, down, left, right } = Object.fromEntries(keys(pad.element));
+    expect(up.y + up.size).toBeLessThan(left.y);
+    expect(down.y).toBeGreaterThan(left.y + left.size);
+    expect(left.x + left.size).toBeLessThan(up.x);
+    expect(right.x).toBeGreaterThan(up.x + up.size);
+    expect([up.x, down.x]).toEqual([left.y, right.y]);
+  });
+
+  it('lights the held key, and holds a diagonal when made with diagonals', () => {
+    const pad = createTouchDpad({ arms: 'square', diagonals: true });
+    pad.element.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    document.body.append(pad.element);
+    mounted.push(pad);
+    finger('pointerdown', pad.element, 1, 90, 10);
+    expect(pad.held).toEqual(['up', 'right']);
+    expect(litArms(pad.element)).toEqual(['up', 'right']);
   });
 });
