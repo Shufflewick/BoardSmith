@@ -29,7 +29,7 @@ Import from `boardsmith/client` when you want to:
 
 ### Touch controls
 
-- `createTouchDpad(options?)` - A four-direction touch D-pad, or with `{ diagonals: true }` an eight-direction one, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, show, destroy }`.
+- `createTouchDpad(options?)` - A four-direction touch D-pad, or with `{ diagonals: true }` an eight-direction one, drawn as pointed arms or with `{ arms: 'square' }` as square keys, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, show, destroy }`.
 - `createTouchActionButton({ label, onChange? })` - A round touch button showing the game's label, plain DOM like the D-pad. Returns `{ element, pressed, read, show, destroy }`.
 - `handedness` - The player's handedness, `'right'` or `'left'`, a setting saved in this browser for every BoardSmith game: `get()`, `set(value)` and `onChange(listener)`.
 
@@ -101,6 +101,12 @@ now. Read input with `read()`, once per sample: it answers the held direction
 or, when none is held, a direction tapped since the last read, so a tap shorter
 than one game step still moves. Restyle the arms with the CSS variables
 `--bs-dpad-fill`, `--bs-dpad-held` and `--bs-dpad-stroke`.
+
+The arms are pointed and meet in an X at the centre. Made with
+`createTouchDpad({ arms: 'square' })`, the pad draws four square keys around
+an empty centre square instead, so the game's own background shows through
+the middle. The shape only changes the drawing: a touch anywhere in the pad
+steers it the same way, and `arms` works with `diagonals`.
 
 By default a touch holds one direction, the one along the nearer axis. Made
 with `createTouchDpad({ diagonals: true })`, the pad splits into eight equal

@@ -5,13 +5,20 @@ export type DpadDirection = 'up' | 'down' | 'left' | 'right';
 /** What a pad made with `diagonals` holds: one direction, or a vertical and a horizontal one together, such as `['up', 'right']`. */
 export type DpadDirections = readonly [DpadDirection] | readonly ['up' | 'down', 'left' | 'right'];
 
-export interface TouchDpadOptions {
+type DpadArms = 'pointed' | 'square';
+
+interface TouchDpadLook {
+  /** `'pointed'` (the default) draws arms meeting in an X at the centre; `'square'` draws four square keys around an empty centre square. */
+  arms?: DpadArms;
+}
+
+export interface TouchDpadOptions extends TouchDpadLook {
   diagonals?: false;
   /** Called each time the held direction changes, with null once nothing is held. */
   onChange?(direction: DpadDirection | null): void;
 }
 
-export interface DiagonalTouchDpadOptions {
+export interface DiagonalTouchDpadOptions extends TouchDpadLook {
   /** A touch in a corner holds the two directions beside it, such as up and right. */
   diagonals: true;
   /** Called each time the held directions change, with null once nothing is held. */
@@ -43,11 +50,16 @@ const SIZE = 144;
 const CENTRE = 0.2;
 // tan(22.5 degrees): a diagonal pad splits the pad into eight equal slices.
 const DIAGONAL_SLOPE = Math.tan(Math.PI / 8);
-const ARMS: Record<DpadDirection, string> = {
+const POINTED_ARMS: Record<DpadDirection, string> = {
   up: 'M36 4h28v30L50 48 36 34z',
   down: 'M36 96h28V66L50 52 36 66z',
   left: 'M4 36v28h30l14-14-14-14z',
   right: 'M96 36v28H66L52 50l14-14z',
+};
+const KEY_SIZE = 30;
+// Each square key's top-left corner: inset 3 so the stroke stays inside the pad, 2 clear of the centre square.
+const SQUARE_KEYS: Record<DpadDirection, readonly [number, number]> = {
+  up: [35, 3], down: [35, 67], left: [3, 35], right: [67, 35],
 };
 // One value for each way a diagonal pad can be held, so a held value compares with ===.
 const ONE: Record<DpadDirection, DpadDirections> = { up: ['up'], down: ['down'], left: ['left'], right: ['right'] };
@@ -78,12 +90,28 @@ function eightWay(dx: number, dy: number): DpadDirections {
 export function createTouchDpad(options?: TouchDpadOptions): TouchDpad;
 export function createTouchDpad(options: DiagonalTouchDpadOptions): TouchDpad<DpadDirections>;
 export function createTouchDpad(options: TouchDpadOptions | DiagonalTouchDpadOptions = {}): TouchDpad | TouchDpad<DpadDirections> {
+  const shape = options.arms ?? 'pointed';
   return options.diagonals
-    ? createPad(eightWay, (held) => held, options.onChange)
-    : createPad(fourWay, (held) => [held], options.onChange);
+    ? createPad(shape, eightWay, (held) => held, options.onChange)
+    : createPad(shape, fourWay, (held) => [held], options.onChange);
+}
+
+function drawArm(shape: DpadArms, direction: DpadDirection): SVGElement {
+  if (shape === 'pointed') {
+    const arm = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    arm.setAttribute('d', POINTED_ARMS[direction]);
+    return arm;
+  }
+  const key = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  const [x, y] = SQUARE_KEYS[direction];
+  for (const [name, value] of Object.entries({ x, y, width: KEY_SIZE, height: KEY_SIZE, rx: 4 })) {
+    key.setAttribute(name, String(value));
+  }
+  return key;
 }
 
 function createPad<Held>(
+  shape: DpadArms,
   heldAt: (dx: number, dy: number) => Held,
   arms: (held: Held) => readonly DpadDirection[],
   onChange: ((held: Held | null) => void) | undefined,
@@ -95,14 +123,13 @@ function createPad<Held>(
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.setAttribute('width', '100%');
   svg.setAttribute('height', '100%');
-  const paths = new Map<DpadDirection, SVGPathElement>();
-  for (const [direction, d] of Object.entries(ARMS) as [DpadDirection, string][]) {
-    const arm = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    arm.setAttribute('d', d);
+  const drawnArms = new Map<DpadDirection, SVGElement>();
+  for (const direction of ['up', 'down', 'left', 'right'] as const) {
+    const arm = drawArm(shape, direction);
     arm.style.stroke = 'var(--bs-dpad-stroke, rgba(0, 0, 0, 0.45))';
     arm.style.strokeWidth = '2';
     arm.dataset.direction = direction;
-    paths.set(direction, arm);
+    drawnArms.set(direction, arm);
     svg.append(arm);
   }
   element.append(svg);
@@ -114,7 +141,7 @@ function createPad<Held>(
   function paint(): void {
     const lit = shown === undefined ? held : shown;
     const litArms = lit === null ? [] : arms(lit);
-    for (const [direction, arm] of paths) {
+    for (const [direction, arm] of drawnArms) {
       arm.style.fill = litArms.includes(direction)
         ? 'var(--bs-dpad-held, rgba(255, 255, 255, 0.85))'
         : 'var(--bs-dpad-fill, rgba(255, 255, 255, 0.35))';
