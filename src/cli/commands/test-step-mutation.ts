@@ -838,7 +838,7 @@ function coveredTest(coverage: FileCoverage, o: Outcome): number {
   return index;
 }
 
-// Undefined for a test whose file has no record of what it runs; a lower rank is code fewer tests run.
+// Undefined for a test whose file has no record of what it runs; a lower rank is code fewer tests run, and code the test reaches only through load ranks last (#1942).
 async function codeRunByTests(
   dirs: { reach: string; coverage: string },
   projectDir: string,
@@ -858,7 +858,7 @@ async function codeRunByTests(
     return [testKey(o), all.flatMap((mutant) => {
       const { loaded, tests: by } = fileCoverage.runs(mutant.file, mutant.line, mutant.column);
       if (!loaded && !by.includes(index)) return [];
-      return [{ mutant, rank: loaded ? fileCoverage.tests.length + 1 : by.length }];
+      return [{ mutant, rank: by.includes(index) ? by.length : fileCoverage.tests.length + 1 }];
     })];
   }));
 }
@@ -980,7 +980,7 @@ function rankPinSites(
   for (const site of sites) {
     const runs = coverage.runs(path, site.line, site.column);
     if (!runs.ran) continue;
-    const rank = changed.has(site.line) ? 0 : runs.tests.length > 0 ? runs.tests.length : coverage.tests.length + 1;
+    const rank = changed.has(site.line) ? 0 : runs.loaded ? coverage.tests.length + 1 : runs.tests.length;
     const ranked = byRank.get(rank) ?? [];
     ranked.push({ path, text, site, loaded: runs.loaded, tests: runs.tests });
     byRank.set(rank, ranked);

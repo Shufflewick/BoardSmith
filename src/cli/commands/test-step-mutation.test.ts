@@ -806,6 +806,28 @@ it('the special rule', () => { expect(special(${sum})).toBe(true); expect(specia
       expect(result.summary.mutants).toBeLessThan(5);
     }, 120_000);
 
+    it('breaks code the tests run before setup that runs at load, even when a test reloads that setup (#1942 review)', async () => {
+      const { result } = await pinCheck(
+        `import { it, expect, vi } from 'vitest';
+import { key } from '../src/keys';
+import '../src/table';
+it('up is ArrowUp', () => { expect(key('up')).toBe('ArrowUp'); });
+it('reloads the table', async () => {
+  expect(key('down')).toBe('ArrowDown');
+  vi.resetModules();
+  // Dynamic import: a fresh copy, so the table's code runs inside this test as well as at load.
+  const { TABLE } = await import('../src/table');
+  expect(TABLE).toHaveLength(150);
+});
+`,
+        {
+          'src/table.ts': `export const TABLE = [${Array.from({ length: 150 }, (_, i) => i).join(', ')}];\n`,
+          'src/keys.ts': "export function key(dir: string): string {\n  return dir === 'up' ? 'ArrowUp' : 'ArrowDown';\n}\n",
+        },
+      );
+      expect(result.findings).toEqual([]);
+    }, 300_000);
+
     it('carries on past a module it cannot read, naming it', async () => {
       const { result, logged } = await pinCheck(
         `import { it, expect } from 'vitest';
