@@ -33,6 +33,7 @@ type SeatMoves = { moves: BotMove[]; sampled: boolean; views: Map<BotMove, BotMo
 const SAVED_COPY_BUDGET_BYTES = 32 * 1024 * 1024;
 
 type TreeMove = { move: BotMove; player: number };
+type SeatStepMove = { move: BotMove; seat: number; before: { randomState: string; sequence: number } };
 type SeatScores = (seat: number) => number;
 
 type SearchMoveOutcome = 'made' | 'refused' | 'refusedAfterChanges';
@@ -102,6 +103,8 @@ export class MCTSBot<G extends Game = Game> {
   // resumeSimultaneousAction applies each co-decider's move to the live game at once, so without this baseline a later co-decider would see earlier picks.
   private simultaneousBaseline?: G;
   private simultaneousSeatGames = new Map<number, G>();
+  // The first move after the baseline starts from the baseline's own position, so its seat's copy is built only when something reads it (#1940).
+  private deferredSeatMove?: SeatStepMove;
   private forcedRootMoves?: BotMove[];
   private preferredRootMoves?: BotMove[];
   private raveTable: Map<string, { visits: number; value: number }> = new Map();
@@ -687,8 +690,7 @@ export class MCTSBot<G extends Game = Game> {
     const rngState = this.searchGame.getRandomState();
     this.searchGame = this.restoreGame(copy === undefined ? this.rootSnapshot : JSON.parse(copy), rngState, sampleWorld);
     this.resumedRandomState = rngState;
-    this.simultaneousBaseline = undefined;
-    this.simultaneousSeatGames.clear();
+    this.startSimultaneousStep(undefined);
   }
 
   // No copy where a move on the way drew randomness or under a sampler: the next step draws differently, so the position would not stand for this node.
@@ -770,7 +772,7 @@ export class MCTSBot<G extends Game = Game> {
 
   private movesFor(game: G, flowState: FlowState, seat: number, options: { sample: boolean }): SeatMoves {
     const enumerationGame: G = this.inPlayedSimultaneousStep(flowState)
-      ? this.simultaneousSeatGames.get(seat) ?? this.simultaneousBaseline!
+      ? this.seatGameInStep(seat) ?? this.simultaneousBaseline!
       : game;
     let listed: SeatMoves | undefined;
     const list = () => (listed ??= this.listSeatMoves(enumerationGame, flowState, seat, options));
@@ -855,8 +857,13 @@ export class MCTSBot<G extends Game = Game> {
 
   private enterSimultaneousStep(flowState: FlowState): void {
     if (this.inPlayedSimultaneousStep(flowState)) return;
-    this.simultaneousBaseline = flowState.awaitingPlayers?.length ? this.cloneSearchGame(this.searchGame!) : undefined;
+    this.startSimultaneousStep(flowState.awaitingPlayers?.length ? this.cloneSearchGame(this.searchGame!) : undefined);
+  }
+
+  private startSimultaneousStep(baseline: G | undefined): void {
+    this.simultaneousBaseline = baseline;
     this.simultaneousSeatGames.clear();
+    this.deferredSeatMove = undefined;
   }
 
   private inPlayedSimultaneousStep(flowState: FlowState): boolean {
@@ -864,20 +871,45 @@ export class MCTSBot<G extends Game = Game> {
   }
 
   // A draw from state another seat changed in the step (a shared deck) can differ from the world's, so the world may refuse later moves listed here.
-  private makeInSeatGame(move: BotMove, seat: number, flowState: FlowState, before: { randomState: string; sequence: number }): boolean {
+  private makeInSeatGame(move: BotMove, seat: number, flowState: FlowState, before: SeatStepMove['before']): boolean {
     if (!this.inPlayedSimultaneousStep(flowState)) return true;
-    const seatGame = this.simultaneousSeatGames.get(seat) ?? this.cloneSearchGame(this.simultaneousBaseline!);
+    if (this.simultaneousSeatGames.size === 0 && !this.deferredSeatMove) {
+      this.deferredSeatMove = { move, seat, before };
+      return true;
+    }
+    const seatGame = this.seatGameInStep(seat) ?? this.cloneSearchGame(this.simultaneousBaseline!);
     this.simultaneousSeatGames.set(seat, seatGame);
+    const failure = this.playInSeatGame(seatGame, { move, seat, before });
+    if (failure === undefined) return true;
+    this.searchSteps.firstFailure ??= failure;
+    return false;
+  }
+
+  private seatGameInStep(seat: number): G | undefined {
+    const deferred = this.deferredSeatMove;
+    if (deferred?.seat === seat) {
+      this.deferredSeatMove = undefined;
+      const seatGame = this.cloneSearchGame(this.simultaneousBaseline!);
+      this.simultaneousSeatGames.set(seat, seatGame);
+      const failure = this.playInSeatGame(seatGame, deferred);
+      if (failure !== undefined) {
+        throw new Error(
+          `The bot's copy of seat ${seat}'s game refused a move its search game accepted from the same position: ${failure}. ` +
+            'This is a BoardSmith bug; please report it with the game that triggered it.',
+        );
+      }
+    }
+    return this.simultaneousSeatGames.get(seat);
+  }
+
+  private playInSeatGame(seatGame: G, { move, seat, before }: SeatStepMove): string | undefined {
     seatGame.setRandomState(before.randomState);
     seatGame._ctx.sequence = before.sequence;
     try {
-      const state = seatGame.continueFlow(move.action, this.rebindArgs(move.args, seatGame), seat);
-      if (state.actionError === undefined) return true;
-      this.searchSteps.firstFailure ??= state.actionError;
+      return seatGame.continueFlow(move.action, this.rebindArgs(move.args, seatGame), seat).actionError;
     } catch (error) {
-      this.searchSteps.firstFailure ??= error instanceof Error ? error.message : String(error);
+      return error instanceof Error ? error.message : String(error);
     }
-    return false;
   }
 
   private cloneSearchGame(game: G): G {
