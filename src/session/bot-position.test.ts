@@ -7,7 +7,7 @@ import type { GameStateSnapshot } from '../runtime/index.js';
 import { executeOp, type OpSuccessFields } from './stateless-ops.js';
 import { searchBotPosition, type SearchPosition } from './bot-position.js';
 import { succeeded, suggestedMoveOp } from './op-result.test-helper.js';
-import { handsDefinition, HandsGame, ValueCard } from './bot-position.test-helper.js';
+import { handsDefinition, HandsGame, PeekingHandsGame, ValueCard } from './bot-position.test-helper.js';
 
 // Bundled for the browser at collection time, so a Node built-in on the search path fails the build (#1943, #354).
 const browserBundle = (await build({
@@ -79,7 +79,7 @@ describe('a bot seat search position (#1943)', () => {
     expect(numbersIn(JSON.parse(JSON.stringify(position))).filter((n) => hiddenIds.includes(n))).toEqual([]);
   });
 
-  it("carries neither the game's random seed nor its element id key", async () => {
+  it("carries neither the game's random seed, its element id key nor its count of created elements", async () => {
     const snapshot = await started();
     const truthOptions = GameRunner.fromSnapshot(snapshot, HandsGame).game.getConstructorOptions();
 
@@ -88,6 +88,7 @@ describe('a bot seat search position (#1943)', () => {
     expect(position.gameOptions?.seed).not.toBe(truthOptions.seed);
     expect(position.gameOptions?.elementIdKey).not.toBe(truthOptions.elementIdKey);
     expect(position.randomState).not.toEqual(snapshot.randomState);
+    expect(position).not.toHaveProperty('sequence');
   });
 
   it('is plain JSON', async () => {
@@ -100,6 +101,16 @@ describe('a bot seat search position (#1943)', () => {
     const found = succeeded(await executeOp(handsDefinition, gameOptions, await started(), null, { type: 'botPosition', seats: [2] }));
 
     expect(found).toEqual({ success: true });
+  });
+
+  it("stalls the due seat, not the op, when the game's restore hooks fail on that seat's view", async () => {
+    const peeking = { ...handsDefinition, gameClass: PeekingHandsGame };
+    const snapshot = succeeded(await executeOp(peeking, gameOptions, null, null, { type: 'start' })).snapshot;
+
+    const found = succeeded(await executeOp(peeking, gameOptions, snapshot, null, { type: 'botPosition', seats: [1] }));
+
+    expect(found.position).toBeUndefined();
+    expect(found.botStalled?.seat).toBe(1);
   });
 });
 
@@ -134,5 +145,11 @@ describe('searching a bot seat position in a separate realm (#1943)', () => {
     expect(first.suggestedAction).toBe('play');
     expect(second).toEqual(first);
     expect(here).toEqual(first);
+  });
+
+  it('refuses a bot level it does not know, naming it', async () => {
+    const position = await positionFor(await started(), [1]);
+
+    await expect(searchBotPosition(handsDefinition, position, 'hardd', 'bs1943-level')).rejects.toThrow('Unknown bot level "hardd"');
   });
 });

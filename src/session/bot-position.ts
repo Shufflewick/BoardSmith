@@ -19,6 +19,7 @@ export type { SearchPosition } from '../bot/search-position.js';
  * @param position - The `position` a `botPosition` op answered with
  * @param level - A bot level: a preset name such as `easy`, or an iteration count
  * @param seed - The search's random seed
+ * @throws {Error} if `level` is not a bot level
  */
 export async function searchBotPosition(
   definition: Pick<GameDefinitionLike, 'gameClass' | 'bot'>,
@@ -26,9 +27,10 @@ export async function searchBotPosition(
   level: string,
   seed: string,
 ): Promise<OpSuccessFields['botSuggest']> {
+  const difficulty = parseBotLevel(level);
   return suggestion(position.seat, () => {
     const game = restoreSearchPosition(definition.gameClass, position);
-    return searchSeat(createBot(game as Game, definition.gameClass, position.gameType, position.seat, parseBotLevel(level), definition.bot, { seed }));
+    return searchSeat(createBot(game as Game, definition.gameClass, position.gameType, position.seat, difficulty, definition.bot, { seed }));
   });
 }
 

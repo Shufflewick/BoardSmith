@@ -1032,7 +1032,13 @@ function handleBotPosition(
 ): OpResultFor<'botPosition'> {
   const due = dueBotSeat(def, snapshot, new Set(op.seats));
   if (!('runner' in due)) return { success: true, ...due };
-  return { success: true, botPlayer: due.seat, position: searchPositionForSeat(due.runner.game as Game, def.gameType, due.seat) };
+  try {
+    return { success: true, botPlayer: due.seat, position: searchPositionForSeat(due.runner.game as Game, def.gameType, due.seat) };
+  } catch (error) {
+    // A seat whose view the game cannot restore stalls alone, as a bot that throws does (#29).
+    console.error(`[BoardSmith] Seat ${due.seat}'s search position could not be built:`, error);
+    return { success: true, botStalled: { seat: due.seat, reason: "The game could not restore this bot seat's view for its search." } };
+  }
 }
 
 function runnerFromCheckpoint(

@@ -62,6 +62,13 @@ export class HandsGame extends Game<HandsGame, Scorer> {
   }
 }
 
+// Reads every card's value on restore without asking whether the seat was told it, so a seat's copy cannot be built.
+export class PeekingHandsGame extends HandsGame {
+  protected override afterRestore(): void {
+    for (const card of this.all(ValueCard)) void card.value;
+  }
+}
+
 const strategy: BotStrategy = {
   levels: { easy: { iterations: 30 } },
   objectives: (_game, seat) => ({
