@@ -1,5 +1,5 @@
 {
-  "revision": 659,
+  "revision": 660,
   "surfaceHash": "d61f98f6e327013d",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5215,6 +5215,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "boardsmith/client's createTouchDpad gains an opt-in arms: 'square' shape that draws four square keys around an empty centre square; no wire, payload or stored format changes (#1945)."
+    },
+    {
+      "revision": 660,
+      "date": "2026-12-05",
+      "surfaceHash": "d61f98f6e327013d",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "The real-time smoke check presses the shown copy of a touch control and reports a control it could not look for by its own error, not as not shown."
     }
   ]
 }
