@@ -437,7 +437,7 @@ describe('TouchControls', () => {
 
   it('draws the touch controls as held whatever holds them, the keys and the Action Panel included', async () => {
     const { wrapper } = touchControls(['left', 'paint']);
-    const litArms = () => wrapper.findAll<SVGPathElement>('.bs-touch-dpad path').filter((arm) => arm.element.style.fill.includes('--bs-dpad-held')).map((arm) => arm.attributes('data-direction'));
+    const litArms = () => wrapper.findAll<SVGElement>('.bs-touch-dpad [data-direction]').filter((arm) => arm.element.style.fill.includes('--bs-dpad-held')).map((arm) => arm.attributes('data-direction'));
     const paintLit = () => wrapper.get<HTMLElement>('.bs-touch-action-button').element.style.background.includes('--bs-action-held');
     try {
       expect(litArms()).toEqual(['left']);

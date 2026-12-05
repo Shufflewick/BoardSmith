@@ -29,7 +29,7 @@ Import from `boardsmith/client` when you want to:
 
 ### Touch controls
 
-- `createTouchDpad(options?)` - A four-direction touch D-pad, or with `{ diagonals: true }` an eight-direction one, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, show, destroy }`.
+- `createTouchDpad(options?)` - A four-direction touch D-pad, or with `{ diagonals: true }` an eight-direction one, drawn as pointed arms or with `{ arms: 'square' }` as square keys, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, show, destroy }`.
 - `createTouchActionButton({ label, onChange? })` - A round touch button showing the game's label, plain DOM like the D-pad. Returns `{ element, pressed, read, show, destroy }`.
 - `handedness` - The player's handedness, `'right'` or `'left'`, a setting saved in this browser for every BoardSmith game: `get()`, `set(value)` and `onChange(listener)`.
 
