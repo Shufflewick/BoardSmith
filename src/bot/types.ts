@@ -270,10 +270,12 @@ export interface BotStrategy {
    * that level's `DIFFICULTY_PRESETS` values. A level left out keeps the
    * preset, and a numeric bot level is its own iteration count. Raise
    * `timeout` with `iterations`, or the clock cuts a larger search short.
+   * The hard preset splits `iterations` across `parallel: 2` searches; set
+   * `parallel: 1` to spend the whole budget on one tree.
    *
-   * @example `{ medium: { iterations: 600 }, hard: { iterations: 1200, playoutDepth: 5, timeout: 4000 } }`
+   * @example `{ medium: { iterations: 600 }, hard: { iterations: 1200, playoutDepth: 5, timeout: 4000, parallel: 1 } }`
    */
-  levels?: { [Level in DifficultyLevel]?: Partial<Pick<BotConfig, 'iterations' | 'playoutDepth' | 'timeout'>> };
+  levels?: { [Level in DifficultyLevel]?: Partial<Pick<BotConfig, 'iterations' | 'playoutDepth' | 'timeout' | 'parallel'>> };
 
   /**
    * Sample a world consistent with the searching seat's information set.

@@ -79,6 +79,13 @@ function gameLevel(difficulty: DifficultyLevel, botStrategy: BotStrategy | undef
         `Set levels.${difficulty}.iterations in the game's bot strategy to a whole number from 1 to ${MAX_BOT_ITERATIONS}.`,
     );
   }
+  const parallel = level?.parallel;
+  if (parallel !== undefined && !(Number.isInteger(parallel) && parallel >= 1)) {
+    throw new Error(
+      `The bot's ${difficulty} level asks for ${parallel} searches. ` +
+        `Set levels.${difficulty}.parallel in the game's bot strategy to a whole number of at least 1.`,
+    );
+  }
   // A field set to undefined must keep the preset, and a spread would copy the undefined over it.
   return Object.fromEntries(Object.entries(level ?? {}).filter(([, value]) => value !== undefined));
 }

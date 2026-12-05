@@ -48,14 +48,14 @@ boardsmith dev --bot 1 --bot-level 50
 | medium | 300 | 3 | 1500ms | - |
 | hard | 500 | 4 | 2000ms | 2 |
 
-A game whose positions offer many moves can set its own search size per level with `levels` in its bot strategy, and every host that builds the bot (the session host, `simulate`, `bot-strength`) uses it. A level left out keeps the table's values. Raise `timeout` with `iterations`, or the clock cuts the larger search short.
+A game whose positions offer many moves can set its own search size per level with `levels` in its bot strategy, and every host that builds the bot (the session host, `simulate`, `bot-strength`) uses it. A level left out keeps the table's values. Raise `timeout` with `iterations`, or the clock cuts the larger search short. Hard splits its iterations across `parallel` searches, so `iterations: 1200` there runs two searches of 600 steps; set `parallel: 1` to search one tree of 1200.
 
 ```typescript
 export const bot: BotStrategy = {
   objectives,
   levels: {
     medium: { iterations: 600 },
-    hard: { iterations: 1200, playoutDepth: 5, timeout: 4000 },
+    hard: { iterations: 1200, playoutDepth: 5, timeout: 4000, parallel: 1 },
   },
 };
 ```
