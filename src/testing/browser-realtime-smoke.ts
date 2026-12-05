@@ -10,6 +10,7 @@ import {
   type RealtimeSmokeControl,
   type RealtimeSmokeRecord,
 } from './realtime-smoke-log.js';
+import { ranOut } from './browser-smoke-clock.js';
 
 export type { RealtimeSmokeControl } from './realtime-smoke-log.js';
 
@@ -123,12 +124,15 @@ async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => 
     }
     return;
   }
-  const target = page.locator(control.touch).first();
-  await target.waitFor({ state: 'visible', timeout: HUNG_MS }).catch(() => {
-    throw new Error(`${controlName(control)} is not shown on seat 1's page, a ${PHONE.viewport.width}x${PHONE.viewport.height} touch screen.`);
+  const notShown = `${controlName(control)} is not shown on seat 1's page, a ${PHONE.viewport.width}x${PHONE.viewport.height} touch screen.`;
+  const target = page.locator(control.touch).filter({ visible: true }).first();
+  await target.waitFor({ state: 'visible', timeout: HUNG_MS }).catch((error: unknown) => {
+    if (ranOut(error)) throw new Error(notShown);
+    throw new Error(`${controlName(control)} could not be looked for on seat 1's page: ${(error as Error).message.split('\n')[0]}`);
   });
   await target.scrollIntoViewIfNeeded({ timeout: HUNG_MS });
-  const box = (await target.boundingBox())!;
+  const box = await target.boundingBox();
+  if (box === null) throw new Error(notShown);
   const at = control.at ?? { x: 0.5, y: 0.5 };
   const point = { x: box.x + box.width * at.x, y: box.y + box.height * at.y };
   const touch = await page.context().newCDPSession(page);
