@@ -10,6 +10,7 @@ import {
   type RealtimeSmokeControl,
   type RealtimeSmokeRecord,
 } from './realtime-smoke-log.js';
+import { ranOut } from './browser-smoke-clock.js';
 
 export type { RealtimeSmokeControl } from './realtime-smoke-log.js';
 
@@ -124,7 +125,8 @@ async function holdWhile(page: Page, control: RealtimeSmokeControl, held: () => 
     return;
   }
   const target = page.locator(control.touch).first();
-  await target.waitFor({ state: 'visible', timeout: HUNG_MS }).catch(() => {
+  await target.waitFor({ state: 'visible', timeout: HUNG_MS }).catch((error: unknown) => {
+    if (!ranOut(error)) throw error;
     throw new Error(`${controlName(control)} is not shown on seat 1's page, a ${PHONE.viewport.width}x${PHONE.viewport.height} touch screen.`);
   });
   await target.scrollIntoViewIfNeeded({ timeout: HUNG_MS });

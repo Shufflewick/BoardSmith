@@ -24,6 +24,14 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     expect(outcome.summary).toContain('the phone page to send an input while the touch control .bs-touch-dpad was held');
   });
 
+  it('reports a touch control it could not look for in the words of why, not as a control not shown (#1955)', async () => {
+    const dir = await scaffoldWith('tests/browser/smoke.spec.ts', "{ touch: '.bs-touch-action-button' },", "{ touch: '.bs-touch-action-button[' },");
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.summary).toContain('.bs-touch-action-button[');
+    expect(outcome.summary).not.toContain('is not shown');
+  });
+
   it('fails naming a control that changes nothing where it is pressed', async () => {
     const dir = await scaffoldWith('tests/browser/smoke.spec.ts', "{ touch: '.bs-touch-action-button' },", "{ touch: '.bs-touch-action-button' },\n    { key: 'Space' },");
     const { outcome } = await smokeIn(dir);
