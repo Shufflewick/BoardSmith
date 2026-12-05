@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createTouchDpad, type DpadDirection, type TouchDpad } from './touch-dpad.js';
+import { createTouchDpad, type DpadDirection, type DpadDirections, type TouchDpad } from './touch-dpad.js';
 
-const mounted: TouchDpad[] = [];
+const mounted: Array<{ destroy(): void }> = [];
 
 // The pad spans 0..100 on both axes, centred on (50, 50).
 function mount(): { pad: TouchDpad; changes: (DpadDirection | null)[] } {
@@ -13,6 +13,18 @@ function mount(): { pad: TouchDpad; changes: (DpadDirection | null)[] } {
   mounted.push(pad);
   return { pad, changes };
 }
+
+function mountDiagonal(): { pad: TouchDpad<DpadDirections>; changes: (DpadDirections | null)[] } {
+  const changes: (DpadDirections | null)[] = [];
+  const pad = createTouchDpad({ diagonals: true, onChange: (directions) => changes.push(directions) });
+  pad.element.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+  document.body.append(pad.element);
+  mounted.push(pad);
+  return { pad, changes };
+}
+
+const litArms = (element: HTMLElement) => [...element.querySelectorAll<SVGPathElement>('path')]
+  .filter((arm) => arm.style.fill.includes('--bs-dpad-held')).map((arm) => arm.dataset.direction);
 
 function finger(type: string, target: EventTarget, id: number, x: number, y: number): PointerEvent {
   const event = new PointerEvent(type, {
@@ -162,8 +174,7 @@ describe('createTouchDpad (#1901)', () => {
 
   it('draws the direction it is shown in place of its own touch, which it still reports (#1928)', () => {
     const { pad, changes } = mount();
-    const lit = () => [...pad.element.querySelectorAll<SVGPathElement>('path')]
-      .filter((arm) => arm.style.fill.includes('--bs-dpad-held')).map((arm) => arm.dataset.direction);
+    const lit = () => litArms(pad.element);
     pad.show('left');
     expect(lit()).toEqual(['left']);
     finger('pointerdown', pad.element, 1, 50, 10);
@@ -171,5 +182,61 @@ describe('createTouchDpad (#1901)', () => {
     expect(lit()).toEqual(['left']);
     pad.show(null);
     expect(lit()).toEqual([]);
+  });
+
+  it('holds one direction at a corner unless it is made with diagonals', () => {
+    const { pad } = mount();
+    finger('pointerdown', pad.element, 1, 95, 15);
+    expect(pad.held).toBe('right');
+  });
+});
+
+describe('createTouchDpad with diagonals (#1944)', () => {
+  it('holds a vertical and a horizontal direction together at a corner, and one direction along an arm', () => {
+    const { pad, changes } = mountDiagonal();
+    finger('pointerdown', pad.element, 1, 50, 10);
+    finger('pointermove', window, 1, 90, 10);
+    finger('pointermove', window, 1, 90, 45);
+    finger('pointermove', window, 1, 10, 90);
+    expect(pad.held).toEqual(['down', 'left']);
+    finger('pointerup', window, 1, 10, 90);
+    expect(changes).toEqual([['up'], ['up', 'right'], ['right'], ['down', 'left'], null]);
+  });
+
+  it('lights both arms of a diagonal, from its own touch or from what it is shown', () => {
+    const { pad } = mountDiagonal();
+    finger('pointerdown', pad.element, 1, 90, 90);
+    expect(litArms(pad.element)).toEqual(['down', 'right']);
+    pad.show(['up', 'left']);
+    expect(litArms(pad.element)).toEqual(['up', 'left']);
+  });
+
+  it('reports a quick diagonal tap once, as both directions, at the next read', () => {
+    const { pad } = mountDiagonal();
+    finger('pointerdown', pad.element, 1, 90, 10);
+    finger('pointerup', window, 1, 90, 10);
+    expect(pad.read()).toEqual(['up', 'right']);
+    expect(pad.read()).toBeNull();
+  });
+
+  it('reads what is held over an earlier tap, and never joins two separate taps into a diagonal', () => {
+    const { pad } = mountDiagonal();
+    finger('pointerdown', pad.element, 1, 90, 10);
+    finger('pointerup', window, 1, 90, 10);
+    finger('pointerdown', pad.element, 2, 10, 50);
+    expect(pad.read()).toEqual(['left']);
+    finger('pointerup', window, 2, 10, 50);
+    finger('pointerdown', pad.element, 3, 50, 10);
+    finger('pointerup', window, 3, 50, 10);
+    finger('pointerdown', pad.element, 4, 90, 50);
+    finger('pointerup', window, 4, 90, 50);
+    expect(pad.read()).toEqual(['right']);
+  });
+
+  it('forgets a diagonal tap when its touch is cancelled', () => {
+    const { pad } = mountDiagonal();
+    finger('pointerdown', pad.element, 1, 90, 10);
+    finger('pointercancel', window, 1, 90, 10);
+    expect(pad.read()).toBeNull();
   });
 });

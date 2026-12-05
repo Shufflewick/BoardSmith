@@ -19,16 +19,17 @@ export interface RealtimeBoardProps<State> {
   readonly held: readonly string[];
   /**
    * Hold a control from one of the board's own controls, such as a touch D-pad: `holder` names that control, and a
-   * null `control` lets go. Names starting `key:` and `panel:` are the shell's own. Keys, the Action Panel and the
-   * board all hold through this one input state.
+   * null `control` lets go. A list holds its controls together, such as a D-pad's diagonal `['up', 'right']`. Names
+   * starting `key:` and `panel:` are the shell's own. Keys, the Action Panel and the board all hold through this one
+   * input state.
    */
-  hold(holder: string, control: string | null): void;
+  hold(holder: string, control: string | readonly string[] | null): void;
 }
 
 // The one input state keys, panel buttons and touch controls all hold through, so the panel, board and input agree.
 export interface RealtimeControls {
   readonly held: Readonly<Ref<readonly string[]>>;
-  hold(holder: string, control: string | null): void;
+  hold(holder: string, control: string | readonly string[] | null): void;
   releaseAll(holder?: string): void;
   keyControl(code: string): string | undefined;
   read(): readonly string[];
@@ -47,26 +48,30 @@ export function createRealtimeControls(controls: readonly RealtimeControl[]): Re
     }
   }
 
-  // Each holder's control, oldest press first, since a Map keeps the order its keys were set in.
-  const holds = new Map<string, string>();
+  // Each holder's controls, oldest press first, since a Map keeps the order its keys were set in.
+  const holds = new Map<string, readonly string[]>();
   let pressed: string[] = [];
   const held = shallowRef<readonly string[]>([]);
   const newestFirst = (list: Iterable<string>) => [...new Set([...list].reverse())];
   const update = () => {
-    held.value = newestFirst(holds.values());
+    held.value = newestFirst([...holds.values()].flat());
   };
 
   return {
     held,
     hold(holder, control) {
-      if (control !== null && !names.has(control)) {
-        throw new Error(`There is no real-time control named "${control}". The controls are: ${[...names].join(', ')}.`);
+      const now = control === null ? [] : typeof control === 'string' ? [control] : control;
+      for (const name of now) {
+        if (!names.has(name)) {
+          throw new Error(`There is no real-time control named "${name}". The controls are: ${[...names].join(', ')}.`);
+        }
       }
-      if ((holds.get(holder) ?? null) === control) return;
+      const before = holds.get(holder) ?? [];
+      if (before.length === now.length && before.every((name, index) => name === now[index])) return;
       holds.delete(holder);
-      if (control !== null) {
-        holds.set(holder, control);
-        pressed.push(control);
+      if (now.length > 0) {
+        holds.set(holder, now);
+        pressed.push(...now.filter((name) => !before.includes(name)));
       }
       update();
     },
@@ -80,7 +85,7 @@ export function createRealtimeControls(controls: readonly RealtimeControl[]): Re
     keyControl: (code) => keys.get(code),
     read() {
       // Every press since the last read is newer than the holds from before it, which keep their own order.
-      const active = newestFirst([...holds.values(), ...pressed]);
+      const active = newestFirst([...[...holds.values()].flat(), ...pressed]);
       pressed = [];
       return active;
     },

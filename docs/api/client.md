@@ -29,7 +29,7 @@ Import from `boardsmith/client` when you want to:
 
 ### Touch controls
 
-- `createTouchDpad(options?)` - A four-direction touch D-pad, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, show, destroy }`.
+- `createTouchDpad(options?)` - A four-direction touch D-pad, or with `{ diagonals: true }` an eight-direction one, plain DOM, so it works over a canvas or inside any UI. Returns `{ element, held, read, show, destroy }`.
 - `createTouchActionButton({ label, onChange? })` - A round touch button showing the game's label, plain DOM like the D-pad. Returns `{ element, pressed, read, show, destroy }`.
 - `handedness` - The player's handedness, `'right'` or `'left'`, a setting saved in this browser for every BoardSmith game: `get()`, `set(value)` and `onChange(listener)`.
 
@@ -40,7 +40,7 @@ Import from `boardsmith/client` when you want to:
 - `GameState` - What a host sends one seat: `{ flowState, state, playerSeat, isSpectator }`, where `state` is the seat's own `PlayerGameState` from `boardsmith/session` (`players`, `view`, `isMyTurn`, `actionMetadata`, `messages`, ...)
 - `PublicFlowState` - What a seat is told of the flow
 - `AudioServiceOptions` - Audio service options
-- `DpadDirection`, `TouchDpad`, `TouchDpadOptions`, `TouchActionButton`, `TouchActionButtonOptions`, `Handedness` - The touch controls' types
+- `DpadDirection`, `DpadDirections`, `TouchDpad`, `TouchDpadOptions`, `DiagonalTouchDpadOptions`, `TouchActionButton`, `TouchActionButtonOptions`, `Handedness` - The touch controls' types
 
 ## Examples
 
@@ -102,11 +102,24 @@ or, when none is held, a direction tapped since the last read, so a tap shorter
 than one game step still moves. Restyle the arms with the CSS variables
 `--bs-dpad-fill`, `--bs-dpad-held` and `--bs-dpad-stroke`.
 
+By default a touch holds one direction, the one along the nearer axis. Made
+with `createTouchDpad({ diagonals: true })`, the pad splits into eight equal
+slices, and a touch in a corner slice holds the two directions beside it.
+Its `onChange`, `held` and `read()` then give `DpadDirections`: one direction,
+such as `['up']`, or a vertical and a horizontal one, such as `['up', 'right']`,
+and `show()` takes the same and lights both arms. A quick diagonal tap reads
+once as both directions; two separate taps between reads read as the later
+one, never as a diagonal.
+
 Under `RealtimeShell`, the page's input comes from the shell's one input state,
 not from `read()`: put the pad in the shell's `#touch-controls` slot, pass
-`onChange` to the slot's `hold` and draw its `held` with `show(direction)`, so the pad lights the direction the page holds
+`onChange` to the slot's `hold` (it takes a diagonal's two directions as one
+list) and draw its `held` with `show(direction)`, so the pad lights the direction the page holds
 from any key, panel button or touch (see realtime-games.md, The page). The
 action button's `show(pressed)` does the same.
+The shell counts every press since the last step, so a slide from Up to
+Right within one step reaches its `input` as both, where `read()` alone gives
+Right.
 
 `handedness` is a BoardSmith setting, so a player chooses it once for every
 game. A right-handed player gets movement under the left thumb. The game shows

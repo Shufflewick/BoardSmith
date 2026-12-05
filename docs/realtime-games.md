@@ -58,7 +58,8 @@ props below.
   the most recently pressed first, into the step's input, or null for none.
 - `board` is the game's component, given `RealtimeBoardProps<State>`: `view`
   (the `RealtimeView` to draw, every frame), `held` (the controls held now) and
-  `hold(holder, control)`. Keys, panel buttons and the game's own controls
+  `hold(holder, control)`, where `control` may be a list held together, such
+  as a diagonal D-pad's `['up', 'right']`. Keys, panel buttons and the game's own controls
   all hold through this one input state, so the panel, the board and the input
   sent never disagree.
 

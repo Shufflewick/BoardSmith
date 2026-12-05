@@ -61,6 +61,17 @@ describe('the resolved input state of a real-time page (#1928)', () => {
     expect(state.held.value).toEqual([]);
   });
 
+  it('holds several controls for one holder together, such as a diagonal on a D-pad (#1944)', () => {
+    const state = controls();
+    state.hold('dpad', ['up', 'paint']);
+    expect(state.held.value).toEqual(['paint', 'up']);
+    state.hold('dpad', ['up']);
+    expect(state.held.value).toEqual(['up']);
+    state.hold('dpad', null);
+    expect(state.read()).toEqual(['paint', 'up']);
+    expect(() => state.hold('dpad', ['up', 'jump'])).toThrow('There is no real-time control named "jump".');
+  });
+
   it('refuses a control it was not given, naming the ones it has', () => {
     expect(() => controls().hold('panel', 'jump')).toThrow('There is no real-time control named "jump". The controls are: up, paint.');
   });
