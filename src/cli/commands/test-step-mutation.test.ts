@@ -415,6 +415,37 @@ it('claim 1 — the start facing', () => { for (const x of [100, 700]) expect(fa
     expect(result.findings).toEqual([]);
   }, 180_000);
 
+  it('tries a test its own code before setup that runs at load, even when a later test reloads that setup (#1942)', async () => {
+    // The table's values shift the content seed until the sample holds only table mutants.
+    const sourceFrom = (first: number) => `export const TABLE = [${Array.from({ length: 100 }, (_, i) => first + i).join(', ')}];
+export function key(dir: string): string {
+  return dir === 'up' ? 'ArrowUp' : 'ArrowDown';
+}
+`;
+    const changed = lines(1, 2, 3, 4);
+    const source = Array.from({ length: 200 }, (_, first) => sourceFrom(first)).find((text) =>
+      sampleChunkMutants(generateMutants('src/keys.ts', text, changed)).every((m) => m.line === 1),
+    )!;
+    const project = await makeProject({ 'vitest.config.ts': VITEST_CONFIG, 'src/keys.ts': source });
+    const path = 'tests/keys.test.ts';
+    const testSource = `import { it, expect, vi } from 'vitest';
+import { key } from '../src/keys';
+it('claim 1 — up is ArrowUp', () => { expect(key('up')).toBe('ArrowUp'); });
+it('reloads the table', async () => {
+  vi.resetModules();
+  // Dynamic import: a fresh copy, so the table's code runs inside this test as well as at load.
+  const { TABLE } = await import('../src/keys');
+  expect(TABLE).toHaveLength(100);
+});
+`;
+    const absPath = join(project, path);
+    await fs.mkdir(dirname(absPath), { recursive: true });
+    await fs.writeFile(absPath, testSource);
+    const added = new Map([['src/keys.ts', changed]]);
+    const result = await runMutationCheck({ projectDir: project, testFiles: [{ path, absPath, source: testSource }], added, claims: [1], log: () => {} });
+    expect(result.findings.map((f) => f.subject)).toEqual([`${path} > reloads the table`]);
+  }, 180_000);
+
   it('does not list a mutant that timed out as one a surviving test passed under (#1938 review)', async () => {
     const project = await makeProject({
       'vitest.config.ts': VITEST_CONFIG,

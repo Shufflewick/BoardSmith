@@ -858,7 +858,7 @@ async function codeRunByTests(
     return [testKey(o), all.flatMap((mutant) => {
       const { loaded, tests: by } = fileCoverage.runs(mutant.file, mutant.line, mutant.column);
       if (!loaded && !by.includes(index)) return [];
-      return [{ mutant, rank: by.length > 0 ? by.length : fileCoverage.tests.length + 1 }];
+      return [{ mutant, rank: loaded ? fileCoverage.tests.length + 1 : by.length }];
     })];
   }));
 }
