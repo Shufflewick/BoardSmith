@@ -28,7 +28,7 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     const dir = await scaffoldWith('tests/browser/smoke.spec.ts', "{ touch: '.bs-touch-action-button' },", "{ touch: '.bs-touch-action-button[' },");
     const { outcome } = await smokeIn(dir);
     expect(outcome.passed).toBe(false);
-    expect(outcome.summary).toContain('.bs-touch-action-button[');
+    expect(outcome.summary).toContain("the touch control .bs-touch-action-button[ could not be looked for on seat 1's page");
     expect(outcome.summary).not.toContain('is not shown');
   });
 
@@ -37,6 +37,17 @@ describe('boardsmith smoke on a real-time game (#1922)', () => {
     const { outcome } = await smokeIn(dir);
     expect(outcome.passed).toBe(false);
     expect(outcome.summary).toMatch(/Pressing the Space key on the phone page sent seat 1's input, but the state after step \d+ is the same as without it/);
+  });
+
+  it('presses the shown touch control when a hidden one matching it comes first on the page', async () => {
+    const dir = await scaffoldWith(
+      'src/ui/TouchControls.vue',
+      '<div ref="touch" class="touch"',
+      '<div class="bs-touch-action-button" hidden></div>\n  <div ref="touch" class="touch"',
+    );
+    const { outcome } = await smokeIn(dir);
+    expect(outcome.summary).not.toContain('is not shown');
+    expect(outcome.passed).toBe(true);
   });
 
   it('refuses the table deal flags', async () => {
