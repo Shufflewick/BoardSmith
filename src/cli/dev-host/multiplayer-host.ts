@@ -237,8 +237,8 @@ function refusedOp(error: string): OpFailure {
 }
 
 function endedGame(result: OpResult): StateEnvelope | null {
-  if (!result.success || !('snapshot' in result)) return null;
-  return result.snapshot.flowState?.complete ? result : null;
+  if (!result.success || !('status' in result)) return null;
+  return result.status.isComplete ? result : null;
 }
 
 function refusedCommit(reason: string): OpFailure {
