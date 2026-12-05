@@ -92,7 +92,7 @@ const propertyName = (node: AstNode | undefined): unknown => {
 
 // `levels.<difficulty>.<size>` in a bot strategy: mutate runs unit tests only, and only a sim can judge a search size (#1941).
 const isBotSearchSize = (ancestors: AstNode[]): boolean => {
-  const [levels, , , , size] = ancestors.slice(-5);
+  const [size, , levels] = ancestors.filter((a) => a.type === 'Property').reverse();
   return propertyName(levels) === 'levels' && BOT_SEARCH_SIZES.has(propertyName(size) as string);
 };
 

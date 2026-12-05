@@ -77,6 +77,16 @@ const LIMIT: 3 = 3;
 `;
     expect(generateMutants('src/rules/bot.ts', bot, lines(1, 2, 3, 4, 5, 6, 7)).map((m) => `${m.line}: ${m.description}`)).toEqual(['6: 3 -> 4']);
   });
+
+  it('leaves a search size alone when its value is an expression rather than a bare number (#1941)', () => {
+    const bot = `export const botStrategy = {
+  levels: {
+    hard: { iterations: 600 as number, timeout: 4 * 1000, playoutDepth: -1 },
+  } satisfies BotStrategy['levels'],
+};
+`;
+    expect(generateMutants('src/rules/bot.ts', bot, lines(1, 2, 3, 4, 5, 6)).map((m) => `${m.line}: ${m.description}`)).toEqual(['3: * -> /']);
+  });
 });
 
 describe('generateMutants on a single-file component (#425)', () => {
