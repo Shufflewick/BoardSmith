@@ -1,5 +1,5 @@
 {
-  "revision": 657,
+  "revision": 658,
   "surfaceHash": "d61f98f6e327013d",
   "payloadHash": "bfa489d904a17f5c",
   "formatHash": "e7644203601ae348",
@@ -5199,6 +5199,14 @@
       "payloadHash": "bfa489d904a17f5c",
       "formatHash": "e7644203601ae348",
       "summary": "New executor op botPosition returns the due bot seat's search position (plain JSON holding only that seat's view, with a fresh random state and element id key), and searchBotPosition (boardsmith/session) searches it with a named level and seed, in a browser Worker or anywhere else, answering as botSuggest does so the move goes back through the action op. A bot's seat copy now adopts its tree's ids, and new elements never take an id the tree already holds."
+    },
+    {
+      "revision": 658,
+      "date": "2026-12-05",
+      "surfaceHash": "d61f98f6e327013d",
+      "payloadHash": "bfa489d904a17f5c",
+      "formatHash": "e7644203601ae348",
+      "summary": "boardsmith/client's createTouchDpad gains an opt-in diagonals mode that holds a vertical and a horizontal direction as one value, and RealtimeShell's hold takes a list of controls; no wire, payload or stored format changes (#1944)."
     }
   ]
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
-import { defineComponent, h, markRaw, nextTick, ref, type PropType, type Slot } from 'vue';
+import { defineComponent, h, markRaw, nextTick, onUnmounted, ref, watchEffect, type PropType, type Slot } from 'vue';
 import RealtimeShell from './RealtimeShell.vue';
 import type { RealtimeControl } from './controls.js';
 import { FakeSocket } from '../../realtime/fake-browser.test-helper.js';
@@ -12,6 +12,7 @@ import { DEFAULT_COLOR_PALETTE } from '../../engine/element/seat-defaults.js';
 import { useHideChrome } from '../composables/hideChrome.js';
 import { useMenuCommands } from '../composables/menuCommands.js';
 import { definePlayerPreferences } from '../player-preferences.js';
+import { createTouchDpad, type DpadDirections } from '../../client/touch-dpad.js';
 
 const CONTROLS: readonly RealtimeControl[] = [
   { name: 'up', label: 'Up', keys: ['ArrowUp'] },
@@ -39,6 +40,31 @@ const Board = markRaw(defineComponent({
     'data-held': props.held.join(','),
     'data-pawn': `${props.view.current.pawns[0].x},${props.view.current.pawns[0].y}`,
   }),
+}));
+
+interface TouchSlot {
+  held: readonly string[];
+  hold(holder: string, control: string | readonly string[] | null): void;
+}
+
+// A game's diagonal touch D-pad: it holds through the shell's input state and lights the newest held vertical and horizontal.
+const DiagonalPad = markRaw(defineComponent({
+  props: {
+    held: { type: Array as PropType<readonly string[]>, required: true },
+    hold: { type: Function as PropType<TouchSlot['hold']>, required: true },
+  },
+  setup(props) {
+    const dpad = createTouchDpad({ diagonals: true, onChange: (directions) => props.hold('touch-dpad', directions) });
+    watchEffect(() => {
+      const vertical = props.held.find((name) => name === 'up' || name === 'down');
+      const horizontal = props.held.find((name) => name === 'left' || name === 'right');
+      const shown: DpadDirections | null = vertical && horizontal ? [vertical, horizontal]
+        : vertical ? [vertical] : horizontal ? [horizontal] : null;
+      dpad.show(shown);
+    });
+    onUnmounted(dpad.destroy);
+    return () => h('div', { ref: (el) => (el as HTMLElement | null)?.append(dpad.element) });
+  },
 }));
 
 let frames: Array<(now: number) => void> = [];
@@ -419,6 +445,29 @@ describe('RealtimeShell takes the shell options GameShell does (#1933)', () => {
     expect(shell.get('.own-touch').attributes('data-held')).toBe('push');
     expect(button(shell, 'push').attributes('aria-pressed')).toBe('true');
     expect(await step()).toEqual({ push: true });
+  });
+
+  it('sends both directions of a quick diagonal tap on a touch D-pad, and lights both arms of a diagonal held by keys (#1944)', async () => {
+    const sampled: (readonly string[])[] = [];
+    const shell = await joined(1, {
+      props: { input: (active: readonly string[]) => (sampled.push(active), input(active)) },
+      slots: { 'touch-controls': ((props: TouchSlot) => h(DiagonalPad, props)) as unknown as Slot },
+    });
+    const pad = shell.get('.bs-touch-dpad').element as HTMLElement;
+    pad.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, button: 0, pointerType: 'touch', clientX: 90, clientY: 10 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1, button: 0, pointerType: 'touch', clientX: 90, clientY: 10 }));
+    await step();
+    expect(sampled.at(-1)).toEqual(['right', 'up']);
+    await step();
+    expect(sampled.at(-1)).toEqual([]);
+
+    key('keydown', document.body, 'ArrowDown');
+    key('keydown', document.body, 'ArrowLeft');
+    await nextTick();
+    const lit = [...pad.querySelectorAll<SVGPathElement>('path')]
+      .filter((arm) => arm.style.fill.includes('--bs-dpad-held')).map((arm) => arm.dataset.direction);
+    expect(lit).toEqual(['down', 'left']);
   });
 
   it('gives #sidebar-extra the current state and the seats', async () => {
