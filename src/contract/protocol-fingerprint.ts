@@ -1,0 +1,134 @@
+import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+import type { PersistCommit } from '../persistence/index.js';
+import type { parseExecutorOp } from '../session/parse-executor-op.js';
+import type { ExecutorOp, OpResultFor, StateEnvelope } from '../session/stateless-ops.js';
+import type { SeatView } from '../session/utils.js';
+import type { ViewPatch } from '../session/view-patch.js';
+import type { PlatformRequestMessage, PlatformResponseMessage } from '../ui/composables/usePlatformTransport.js';
+import type { WorldHostMessage, WorldUiMessage } from '../ui/world/worldProtocol.js';
+import type { WORLD_ENGINE_METHODS, WorldCommand, WorldCommandResult, WorldRefusalCode } from '../world/index.js';
+
+// Every shape that crosses the wire between a game's bundle and the platform. The fingerprint is this interface, expanded.
+interface PlatformProtocol {
+  executorOp: ExecutorOp;
+  parseExecutorOp: typeof parseExecutorOp;
+  opResult: OpResultFor<ExecutorOp['type']>;
+  stateEnvelope: StateEnvelope;
+  seatView: SeatView;
+  viewPatch: ViewPatch;
+  persistCommit: PersistCommit;
+  worldEngineMethods: typeof WORLD_ENGINE_METHODS;
+  worldCommand: WorldCommand;
+  worldCommandResult: WorldCommandResult;
+  worldRefusalCode: WorldRefusalCode;
+  worldHostMessage: WorldHostMessage;
+  worldUiMessage: WorldUiMessage;
+  platformRequest: PlatformRequestMessage;
+  platformResponse: PlatformResponseMessage;
+}
+
+// Engine internals the platform carries without reading: a snapshot it stores and hands back (#1947), and a bot's position it passes to a search run on the same bundle.
+const OPAQUE: ReadonlySet<string> = new Set(['GameStateSnapshot', 'SearchPosition']);
+
+// A view's top level is what the platform reads; what the game puts below it is the game's own business.
+const TOP_LEVEL_ONLY: ReadonlySet<string> = new Set(['PlayerGameState', 'PublicFlowState']);
+
+const SOURCE = fileURLToPath(import.meta.url);
+const ROOT = dirname(dirname(dirname(SOURCE)));
+
+function protocolType(source: string): { checker: ts.TypeChecker; program: ts.Program; type: ts.Type } {
+  const config = ts.readConfigFile(join(ROOT, 'tsconfig.json'), ts.sys.readFile);
+  const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, ROOT);
+  const program = ts.createProgram([source], { ...options, types: [], noEmit: true });
+  const checker = program.getTypeChecker();
+  const declaration = program
+    .getSourceFile(source)
+    ?.statements.find((statement): statement is ts.InterfaceDeclaration =>
+      ts.isInterfaceDeclaration(statement) && statement.name.text === 'PlatformProtocol');
+  if (declaration === undefined) {
+    throw new Error(`The platform protocol fingerprint cannot find the PlatformProtocol interface in ${source}.`);
+  }
+  return { checker, program, type: checker.getTypeAtLocation(declaration.name) };
+}
+
+function nameOf(type: ts.Type): string | undefined {
+  return type.aliasSymbol?.name ?? (type.symbol?.name.startsWith('__') ? undefined : type.symbol?.name);
+}
+
+function describer(checker: ts.TypeChecker, program: ts.Program): (type: ts.Type) => string {
+  // A library class or interface is named rather than expanded, so a TypeScript upgrade cannot move the hash; Record and Readonly still expand.
+  const libraryInterface = (type: ts.Type): boolean =>
+    (type.symbol?.flags ?? 0) & (ts.SymbolFlags.Class | ts.SymbolFlags.Interface)
+      ? (type.symbol.declarations ?? []).some((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()))
+      : false;
+
+  function shallow(type: ts.Type): string {
+    if (type.isUnion()) return [...new Set(type.types.map(shallow))].sort().join(' | ');
+    if (type.flags & ts.TypeFlags.Object) return checker.isArrayType(type) || checker.isTupleType(type) ? 'array' : 'object';
+    return describe(type, []);
+  }
+
+  function members(type: ts.Type, each: (property: ts.Type) => string): string {
+    const properties = checker
+      .getPropertiesOfType(type)
+      .map((property) => {
+        const optional = property.flags & ts.SymbolFlags.Optional ? '?' : '';
+        return `${property.name}${optional}: ${each(checker.getTypeOfSymbol(property))}`;
+      })
+      .sort();
+    const indexes = checker
+      .getIndexInfosOfType(type)
+      .map((info) => `[${checker.typeToString(info.keyType)}]: ${each(info.type)}`)
+      .sort();
+    const calls = type
+      .getCallSignatures()
+      .map((signature) => {
+        const parameters = signature.parameters.map((parameter) => each(checker.getTypeOfSymbol(parameter)));
+        return `(${parameters.join(', ')}) => ${each(signature.getReturnType())}`;
+      });
+    return `{${[...calls, ...indexes, ...properties].join('; ')}}`;
+  }
+
+  function describe(type: ts.Type, stack: readonly ts.Type[]): string {
+    const seen = stack.indexOf(type);
+    if (seen !== -1) return `<cycle ${stack.length - seen}>`;
+    const name = nameOf(type);
+    if (name !== undefined && OPAQUE.has(name)) return `opaque ${name}`;
+    if (type.isStringLiteral() || type.isNumberLiteral()) return JSON.stringify(type.value);
+    if (type.isUnion()) return [...new Set(type.types.map((member) => describe(member, stack)))].sort().join(' | ');
+    if (!(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection))) return checker.typeToString(type);
+    if (libraryInterface(type) && !checker.isArrayType(type)) return checker.typeToString(type);
+    const inner = [...stack, type];
+    const each = (member: ts.Type) => describe(member, inner);
+    if (checker.isArrayType(type)) return `Array<${each(checker.getTypeArguments(type as ts.TypeReference)[0]!)}>`;
+    if (checker.isTupleType(type)) {
+      const flags = ((type as ts.TypeReference).target as ts.TupleType).elementFlags;
+      const elements = checker.getTypeArguments(type as ts.TypeReference).map((element, index) =>
+        `${flags[index]! & ts.ElementFlags.Rest ? '...' : ''}${each(element)}${flags[index]! & ts.ElementFlags.Optional ? '?' : ''}`);
+      return `[${elements.join(', ')}]`;
+    }
+    if (name !== undefined && TOP_LEVEL_ONLY.has(name)) return members(type, shallow);
+    return members(type, each);
+  }
+
+  return (type) => describe(type, []);
+}
+
+// Reads the PlatformProtocol interface declared in `source`; the fingerprint reads the one in this file.
+export function describeProtocol(source: string): string {
+  const { checker, program, type } = protocolType(source);
+  const describe = describer(checker, program);
+  return checker
+    .getPropertiesOfType(type)
+    .map((property) => `${property.name}: ${describe(checker.getTypeOfSymbol(property))}`)
+    .sort()
+    .join('\n');
+}
+
+export function computeProtocolHash(): string {
+  return createHash('sha256').update(describeProtocol(SOURCE)).digest('hex');
+}

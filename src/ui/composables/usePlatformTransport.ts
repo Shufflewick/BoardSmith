@@ -10,9 +10,25 @@ export interface PlatformTransportOptions {
   timeoutMs?: number;
 }
 
+/** What the page posts to its host to run an op. */
+export interface PlatformRequestMessage {
+  source: 'shufflewick-game';
+  type: 'server_request';
+  requestId: string;
+  op: string;
+  payload: Record<string, unknown>;
+}
+
+/** The host's answer to a {@link PlatformRequestMessage}, as the page reads it. */
+export interface PlatformResponseMessage {
+  requestId?: unknown;
+  result?: unknown;
+  [key: string]: unknown;
+}
+
 export interface PlatformTransport {
   request(op: string, payload: Record<string, unknown>): Promise<Record<string, unknown>>;
-  handleResponse(data: { requestId?: unknown; result?: unknown; [key: string]: unknown }): void;
+  handleResponse(data: PlatformResponseMessage): void;
   rejectAll(error: string): void;
   pendingCount(): number;
 }
@@ -37,17 +53,12 @@ export function usePlatformTransport(options: PlatformTransportOptions): Platfor
         }
       }, timeoutMs);
       pending.set(requestId, { resolve, timer });
-      post({
-        source: 'shufflewick-game',
-        type: 'server_request',
-        requestId,
-        op,
-        payload: cloneable,
-      });
+      const message: PlatformRequestMessage = { source: 'shufflewick-game', type: 'server_request', requestId, op, payload: cloneable };
+      post(message);
     });
   }
 
-  function handleResponse(data: { requestId?: unknown; result?: unknown; [key: string]: unknown }): void {
+  function handleResponse(data: PlatformResponseMessage): void {
     const requestId = typeof data.requestId === 'string' ? data.requestId : undefined;
     if (requestId === undefined) return;
     const entry = pending.get(requestId);

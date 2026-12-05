@@ -36,6 +36,7 @@ import type {
 } from '../world/runner.js';
 import type { WorldRunnerOptions } from '../world/definition.js';
 import type { GameRunner } from '../runtime/runner.js';
+import type { SeatView } from '../session/utils.js';
 import type { ActionCheckpointWindow } from '../engine/utils/snapshot.js';
 
 const FORMAT_FIXTURE_GOLDEN = formatFixtureGolden as unknown as FormatFixture;
@@ -1272,8 +1273,7 @@ export async function computePayloadHash(): Promise<string> {
   const openingFlowState = runner.getFlowState();
 
   const seatCount = game.players.length;
-  const published = (): { flowState: unknown; state: Record<string, unknown> }[] =>
-    [buildSpectatorView(runner), ...buildViews(runner, seatCount)] as { flowState: unknown; state: Record<string, unknown> }[];
+  const published = (): SeatView[] => [buildSpectatorView(runner), ...buildViews(runner, seatCount)];
   const seatViews = (): unknown[] =>
     published().map(({ flowState, state }) => {
       const { gameInstanceId, ...rest } = state;

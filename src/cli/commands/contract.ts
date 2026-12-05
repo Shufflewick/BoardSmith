@@ -6,7 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { styleText } from 'node:util';
 
 import { buildFormatFixture, computeFingerprints } from '../../contract/fingerprint.js';
-import type { EngineContract } from '../../contract/index.js';
+import type { EngineContract, PlatformProtocolVersion } from '../../contract/index.js';
+import { computeProtocolHash } from '../../contract/protocol-fingerprint.js';
 import { gitNames, gitOutput } from '../lib/git-output.js';
 import { npmPackedFiles } from '../lib/npm-packed-files.js';
 
@@ -16,12 +17,15 @@ export interface ContractOptions {
   adopt?: boolean;
   regenerateFormat?: boolean;
   mintedSince?: string;
+  bumpProtocol?: boolean;
 }
 
 const CONTRACT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../contract/engine-contract.json',
 );
+
+const PROTOCOL_PATH = 'src/contract/platform-protocol.json';
 
 const FORMAT_FIXTURE_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -123,6 +127,57 @@ export async function unmintedPackedChanges(repo: string, base: string): Promise
   return [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path)).sort();
 }
 
+const BUMP_PROTOCOL = 'boardsmith contract --bump-protocol --summary "<what changed on the wire, for the platform team>"';
+
+// A recorded version is never rewritten: the platform holds hosts built for it, so moving its shape would let a bundle and a host that disagree both claim it.
+export function protocolProblems(
+  base: readonly PlatformProtocolVersion[],
+  head: readonly PlatformProtocolVersion[],
+  computedHash: string,
+): string[] {
+  const problems: string[] = [];
+  for (const [index, recorded] of base.entries()) {
+    if (JSON.stringify(head[index]) !== JSON.stringify(recorded)) {
+      problems.push(
+        `This change rewrites version ${recorded.version} of the platform protocol in ${PROTOCOL_PATH}. `
+        + 'A recorded version never changes; put it back and record a new one with:\n  ' + BUMP_PROTOCOL,
+      );
+    }
+  }
+  for (const [index, entry] of head.entries()) {
+    const previous = head[index - 1];
+    if (previous !== undefined && entry.version !== previous.version + 1) {
+      problems.push(`In ${PROTOCOL_PATH}, version ${entry.version} follows version ${previous.version}. Each version is one more than the last.`);
+    }
+  }
+  const newest = head.at(-1);
+  if (newest === undefined) {
+    problems.push(`${PROTOCOL_PATH} records no platform protocol version. Record the first with:\n  ${BUMP_PROTOCOL}`);
+  } else if (newest.protocolHash !== computedHash) {
+    problems.push(
+      'A shape that crosses the wire between a game\'s bundle and the platform changed, and platform protocol '
+      + `version ${newest.version} records it as it was. Record a new version so the platform can tell bundles `
+      + 'built before and after it apart:\n  ' + BUMP_PROTOCOL
+      + '\nThe shapes are listed in PlatformProtocol, in src/contract/protocol-fingerprint.ts.',
+    );
+  }
+  return problems;
+}
+
+export function nextProtocol(
+  head: readonly PlatformProtocolVersion[],
+  protocolHash: string,
+  options: { summary: string; date: string },
+): PlatformProtocolVersion[] {
+  return [...head, { version: (head.at(-1)?.version ?? 0) + 1, date: options.date, protocolHash, summary: options.summary }];
+}
+
+async function protocolAt(repo: string, ref: string): Promise<PlatformProtocolVersion[]> {
+  const listed = await gitNames(repo, ['ls-tree', '--name-only', ref, '--', PROTOCOL_PATH]);
+  if (listed.length === 0) return [];
+  return (JSON.parse(await gitOutput(repo, ['show', `${ref}:${PROTOCOL_PATH}`])) as { history: PlatformProtocolVersion[] }).history;
+}
+
 function reportCheck(contract: EngineContract, diff: ReturnType<typeof diffContract>): void {
   console.log(styleText('cyan', '\nEngine contract\n'));
   console.log(`  revision        ${contract.revision}`);
@@ -151,7 +206,17 @@ function reportCheck(contract: EngineContract, diff: ReturnType<typeof diffContr
 }
 
 async function reportMinted(base: string): Promise<void> {
-  const unminted = await unmintedPackedChanges(resolve(CONTRACT_PATH, '../../..'), base);
+  const repo = resolve(CONTRACT_PATH, '../../..');
+  const problems = protocolProblems(await protocolAt(repo, base), await protocolAt(repo, 'HEAD'), computeProtocolHash());
+  if (problems.length === 0) {
+    console.log(styleText('green', `\n✓ The platform protocol matches its newest recorded version.\n`));
+  } else {
+    console.error(styleText('red', '\n✗ Platform protocol\n'));
+    for (const problem of problems) console.error(`${problem}\n`);
+    console.error(styleText('dim', 'See docs/engine-contract.md.\n'));
+    process.exitCode = 1;
+  }
+  const unminted = await unmintedPackedChanges(repo, base);
   if (unminted.length === 0) {
     console.log(styleText('green', `\n✓ No file the platform packs changed since ${base} without a new engine revision.\n`));
     return;
@@ -179,13 +244,17 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
     return;
   }
   if (options.mintedSince !== undefined) {
-    if (options.update || options.adopt || options.summary !== undefined || options.regenerateFormat) {
-      console.error(styleText('red', '\n--minted-since only checks, so it cannot be combined with --update, --adopt, --summary or --regenerate-format.\n'));
+    if (options.update || options.adopt || options.summary !== undefined || options.regenerateFormat || options.bumpProtocol) {
+      console.error(styleText('red', '\n--minted-since only checks, so it cannot be combined with --update, --adopt, --summary, --regenerate-format or --bump-protocol.\n'));
       console.error('Record the revision first, commit it, then run the check on its own.\n');
       process.exitCode = 1;
       return;
     }
     await reportMinted(options.mintedSince);
+    return;
+  }
+  if (options.bumpProtocol === true) {
+    bumpProtocol(options);
     return;
   }
   // Regenerating the corpus ends every world holding the old bytes, so it is its own flag, run before the fingerprints refuse the old corpus.
@@ -265,4 +334,33 @@ export async function contractCommand(options: ContractOptions): Promise<void> {
   console.log(`  Summary: ${summary}`);
   console.log(styleText('dim', '\nCommit src/contract/engine-contract.json, then re-vendor on the platform:'));
   console.log(styleText('dim', '  cd ~/ShufflewickPub && npm run vendor:boardsmith\n'));
+}
+
+function bumpProtocol(options: ContractOptions): void {
+  if (options.update || options.adopt || options.regenerateFormat) {
+    console.error(styleText('red', '\n--bump-protocol records a platform protocol version on its own, so it cannot be combined with --update, --adopt or --regenerate-format.\n'));
+    console.error('Run each as its own command.\n');
+    process.exitCode = 1;
+    return;
+  }
+  const summary = (options.summary ?? '').trim();
+  if (!summary) {
+    console.error(styleText('red', '\n--summary is required when recording a platform protocol version.\n'));
+    console.error('Say what changed on the wire, for the platform team:');
+    console.error(styleText('bold', '  boardsmith contract --bump-protocol --summary "Op results carry the seat that acted"\n'));
+    process.exitCode = 1;
+    return;
+  }
+  const path = resolve(CONTRACT_PATH, '../platform-protocol.json');
+  const { history } = JSON.parse(readFileSync(path, 'utf8')) as { history: PlatformProtocolVersion[] };
+  const protocolHash = computeProtocolHash();
+  if (history.at(-1)?.protocolHash === protocolHash) {
+    console.error(styleText('yellow', '\nNothing to record: no shape that crosses the wire between a bundle and the platform changed.\n'));
+    process.exitCode = 1;
+    return;
+  }
+  const next = nextProtocol(history, protocolHash, { summary, date: new Date().toISOString().slice(0, 10) });
+  writeFileSync(path, `${JSON.stringify({ history: next }, null, 2)}\n`);
+  console.log(styleText('green', `\n✓ Platform protocol version ${history.at(-1)?.version ?? 0} → ${next.at(-1)!.version}`));
+  console.log(styleText('dim', `\nCommit ${PROTOCOL_PATH}.\n`));
 }

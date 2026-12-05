@@ -279,8 +279,12 @@ export function createProgram(): Command {
       'Rewrite the committed world-format corpus — a deliberate format break that ends every live world holding the old bytes',
     )
     .option(
+      '--bump-protocol',
+      'Record a new platform protocol version after a change to what crosses the wire between a game bundle and the platform (needs --summary)',
+    )
+    .option(
       '--minted-since <commit>',
-      'Fail when a file the platform packs changed between <commit> and HEAD and HEAD mints no new revision (a step of verify)',
+      'Fail when a file the platform packs changed between <commit> and HEAD and HEAD mints no new revision, or the platform protocol changed without a new version (a step of verify)',
     )
     .action(contractCommand);
 

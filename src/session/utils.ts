@@ -1,4 +1,4 @@
-import { Player, canSeatAct, availableActionsForSeat, followUpForSeat, toPublicFlowState, isSeatUndo, type FlowState, type Game, type ActionDefinition, type PendingActionState, type FollowUpAction, type FollowUpOffer } from '../engine/index.js';
+import { Player, canSeatAct, availableActionsForSeat, followUpForSeat, toPublicFlowState, isSeatUndo, type FlowState, type PublicFlowState, type Game, type ActionDefinition, type PendingActionState, type FollowUpAction, type FollowUpOffer } from '../engine/index.js';
 import { buildActionMetadata, buildSingleActionMetadata } from '../engine/element/action-metadata.js';
 import { formatElementCandidates, type AnnotatedCandidate } from '../engine/element/pick-candidates.js';
 import { getActiveTutorialStepView } from '../engine/tutorial/gate.js';
@@ -528,8 +528,14 @@ export function debuggingOffMessage(requestName: string): string {
     'Debug tools run only in a session whose host turns debugging on, such as `boardsmith dev`.';
 }
 
+/** A published view: a seat's cut of the flow state and its state. A spectator's is seat 0's. */
+export interface SeatView {
+  flowState: PublicFlowState | undefined;
+  state: PlayerGameState;
+}
+
 // Seat 0 is the spectator sentinel: no player holds it, so only mode:'all' contents are visible.
-export function buildSpectatorView(runner: GameRunner): unknown {
+export function buildSpectatorView(runner: GameRunner): SeatView {
   return {
     flowState: toPublicFlowState(runner.getFlowState(), 0),
     state: buildPlayerState(runner, 0, { includeActionMetadata: false }),

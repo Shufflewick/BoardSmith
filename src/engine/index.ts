@@ -2,8 +2,8 @@
 /// <reference path="../ui/global.d.ts" />
 
 // ENGINE_REVISION moves whenever the platform-reachable surface changes; see docs/engine-contract.md.
-export { ENGINE_CONTRACT, ENGINE_REVISION } from '../contract/index.js';
-export type { EngineContract, EngineContractRevision } from '../contract/index.js';
+export { ENGINE_CONTRACT, ENGINE_REVISION, PLATFORM_PROTOCOL_VERSION } from '../contract/index.js';
+export type { EngineContract, EngineContractRevision, PlatformProtocolVersion } from '../contract/index.js';
 
 export {
   GameElement,

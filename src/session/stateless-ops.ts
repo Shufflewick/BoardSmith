@@ -42,6 +42,7 @@ import {
   decideUndo,
   debuggingOffMessage,
   pendingActionForSeat,
+  type SeatView,
 } from './utils.js';
 
 /**
@@ -507,7 +508,7 @@ type RunnerDef = GameDefinitionLike & {
  * its state, with each action's opening element pick answered where the seat
  * sees every candidate, so opening it costs no round trip.
  */
-export function buildViews(runner: GameRunner, playerCount: number): unknown[] {
+export function buildViews(runner: GameRunner, playerCount: number): SeatView[] {
   const flowState = runner.getFlowState();
   const picks = new PickHandler(runner);
   return Array.from({ length: playerCount }, (_, i) => {

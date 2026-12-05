@@ -51,6 +51,8 @@ describe('a real-time game through build and validate', () => {
       playerCount: { min: 1, max: 4 },
       capabilities: { table: false, world: false, undo: false, spectators: true, bots: false, crossSessionState: false, timedSteps: false },
     });
+    // A real-time page speaks REALTIME_PROTOCOL_VERSION, never the table and world protocol (#1946).
+    expect(manifest).not.toHaveProperty('platformProtocol');
   });
 
   it('bundles the page with the simulation and no server rules, which verify and publish can hash', () => {

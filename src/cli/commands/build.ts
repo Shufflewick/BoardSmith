@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path';
 import { build as viteBuild } from 'vite';
 import { styleText } from 'node:util';
 import ora, { type Ora } from 'ora';
-import { ENGINE_REVISION } from '../../contract/index.js';
+import { ENGINE_REVISION, PLATFORM_PROTOCOL_VERSION } from '../../contract/index.js';
 import { loadGameDefinition, loadRealtimeGame, rulesEntrySource } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
@@ -178,6 +178,8 @@ export function deriveManifest(
     buildTime: new Date().toISOString(),
     version,
     engineRevision,
+    // A real-time page speaks REALTIME_PROTOCOL_VERSION instead; after the config spread, so only the building BoardSmith sets it.
+    ...(rules.backend === 'realtime' ? {} : { platformProtocol: PLATFORM_PROTOCOL_VERSION }),
     // Last, after the config spread, so the derived seat range overwrites any stale hand-edited one; absent for a world-only bundle.
     ...(playerCount === undefined ? {} : { playerCount }),
   };
