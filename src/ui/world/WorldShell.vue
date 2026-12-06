@@ -43,7 +43,7 @@
       v-model:mobile-expanded="mobileExpanded"
       :is-compact="isCompact"
     >
-      <template v-if="host.phase.value === 'lost' || host.recovering.value" #board-overlays>
+      <template v-if="host.phase.value === 'lost' || host.recovering.value" #board-notice>
         <p v-if="host.phase.value === 'lost'" class="world-shell__lost" role="alert">
           {{ host.notice.value ?? 'The connection to this world dropped. This is the last view it sent.' }}
         </p>
@@ -227,11 +227,6 @@ defineExpose({ host });
 
 .world-shell__lost,
 .world-shell__recovering {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 20;
   margin: 0;
   padding: 0.75rem 1rem;
   background: var(--bsg-surface);
