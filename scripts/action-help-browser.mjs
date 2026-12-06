@@ -98,10 +98,15 @@ async function checkInsideOutline(frame, width, minTarget) {
 async function checkOpenActionHelp(frame, width) {
   await frame.locator('.action-btn[data-bs-action="play"]').click();
   const trigger = frame.locator(`.config-header ${TALL_TRIGGER}`);
-  await trigger.waitFor({ timeout: 10_000 });
-  const [title, help, cancel] = await Promise.all(
-    [frame.locator('.config-title'), trigger, frame.locator('.cancel-btn')].map((el) => el.boundingBox()),
-  );
+  // The header shows while the cards still load and moves once they arrive, so read its boxes after, all at one moment (#1963).
+  await frame.locator('.selection-input .choice-btn').first().waitFor({ timeout: 10_000 });
+  const { title, help, cancel } = await frame.locator('.config-header').evaluate((header, helpSelector) => {
+    const box = (selector) => {
+      const { x, y, width, height } = header.querySelector(selector).getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    return { title: box('.config-title'), help: box(helpSelector), cancel: box('.cancel-btn') };
+  }, TALL_TRIGGER);
   await check(`at ${width}px, an open action's "?" sits between its prompt and its cancel (#1455)`, async () => {
     assert(help.x >= title.x + title.width, `the "?" covers the prompt: "?" ${JSON.stringify(help)}, prompt ${JSON.stringify(title)}`);
     assert(help.x + help.width <= cancel.x, `the "?" is not before the cancel: "?" ${JSON.stringify(help)}, cancel ${JSON.stringify(cancel)}`);
