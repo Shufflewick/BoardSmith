@@ -6,6 +6,9 @@ import { rulesProject } from '../dev-host/rules-project.test-helper.js';
 import { buildServerBundle, evaluateServerBundle } from './game-runtime.js';
 import { projectRules, validateServerBundle } from './validate.js';
 import { MAX_TABLE_RULES_ENCODED_BYTES } from '../lib/bundle-limits.js';
+
+// The bundle builds these entry points by path; this links these tests to them, loading nothing (#1415).
+import.meta.glob('../../server/*.ts');
 import { TEST_WORLD_ELEMENT_ID_KEY } from '../../engine/element/world-element-id-key.test-helper.js';
 
 const TABLE_RULES = [
@@ -108,6 +111,13 @@ describe('a table server bundle (#1948)', () => {
     const executeOp = bundle.executeOp as (...args: unknown[]) => Promise<unknown>;
     expect(refused).toEqual(await executeOp(bundle.gameDefinition, gameOptions, started.snapshot, null, op, { now: 2 }));
     expect(refused).toMatchObject({ success: false, category: 'bundle' });
+  });
+
+  it("hands the host's session options to the engine", async () => {
+    const plain = await execute({ gameOptions, snapshot: null, op: { type: 'start' }, now: 1 });
+    expect(plain.snapshotSize).toBeUndefined();
+    const measured = await execute({ gameOptions, snapshot: null, op: { type: 'start' }, now: 1, hostOptions: { measureSnapshot: true } });
+    expect(measured.snapshotSize).toEqual(expect.anything());
   });
 
   it('answers a throw as an executor failure rather than throwing', async () => {

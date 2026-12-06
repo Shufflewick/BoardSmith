@@ -1,4 +1,4 @@
-import { executeOp, type ExecutorOp, type GameDefinitionLike, type OpFailure, type OpSuccess } from '../session/index.js';
+import { executeOp, type ExecuteOpHostOptions, type ExecutorOp, type GameDefinitionLike, type OpFailure, type OpSuccess } from '../session/index.js';
 import type { GameStateSnapshot } from '../engine/utils/index.js';
 
 export { executeOp, parseExecutorOp, searchBotPosition } from '../session/index.js';
@@ -10,6 +10,8 @@ export interface TableRequest {
   pendingState?: Record<string, unknown> | null;
   op: ExecutorOp;
   now: number;
+  /** The host's session policy for this op, such as `measureSnapshot`. */
+  hostOptions?: Omit<ExecuteOpHostOptions, 'now'>;
 }
 
 export type TableResult = OpSuccess<ExecutorOp['type']> | OpFailure;
@@ -33,6 +35,7 @@ export function tableExecute(definition: GameDefinitionLike | undefined): (reque
         throw new Error('The rules export no gameDefinition with a gameClass and a gameType, so there is no game to run.');
       }
       const result = await executeOp(definition, request.gameOptions, request.snapshot, request.pendingState ?? null, request.op, {
+        ...request.hostOptions,
         now: request.now,
       });
       return result.success ? result : { ...result, error: sanitizeErrorMessage(result.error) };

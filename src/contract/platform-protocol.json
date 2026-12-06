@@ -15,8 +15,8 @@
     {
       "version": 3,
       "date": "2026-12-06",
-      "protocolHash": "eee5ab75bcee9efa733bf5dcc9c82ddd9cb7ac337715ca0b2f4ae60988e659f8",
-      "summary": "A game's server bundle (rules.js) carries its own engine and requires nothing. A table bundle exports gameDefinition, execute(TableRequest) answering a TableResult, executeOp, parseExecutorOp and searchBotPosition; a world bundle exports gameDefinition and worldChild({ budgets }), which answers each WorldChildRequest with a WorldChildAnswer and reports the world's presence and referral declarations and its actions as data for the host to check. (#1948)"
+      "protocolHash": "b522e55fd12d59f0240465f56c53eff6620c4871599c4e7430c23ec97a8f8fc3",
+      "summary": "A game's server bundle (rules.js) carries its own engine and requires nothing. A table bundle exports gameDefinition, execute(TableRequest) answering a TableResult (TableRequest carries the host's session options), executeOp, parseExecutorOp and searchBotPosition; a world bundle exports gameDefinition and worldChild({ budgets }), which answers each WorldChildRequest with a WorldChildAnswer and reports the world's presence and referral declarations and its actions as data for the host to check. (#1948)"
     }
   ]
 }
