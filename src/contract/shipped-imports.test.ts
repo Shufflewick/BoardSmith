@@ -107,9 +107,11 @@ const workerStarts = (source: string) => ({
   inline: source.match(/\beval: true\b/g)?.length ?? 0,
 });
 
+// Only a worker thread loads a file from the install; a browser Web Worker (the tutorial page's) loads one the game's build wrote.
 const WORKER_HOSTS = SHIPPED_SOURCE.filter((file) => {
-  const starts = workerStarts(readFileSync(join(REPO_ROOT, file), 'utf8'));
-  return starts.all > starts.inline;
+  const source = readFileSync(join(REPO_ROOT, file), 'utf8');
+  const starts = workerStarts(source);
+  return /['"](node:)?worker_threads['"]/.test(source) && starts.all > starts.inline;
 });
 
 const BUNDLE_EXTERNALS = Object.values(bundle.metafile.outputs).flatMap((output) =>
@@ -221,6 +223,7 @@ describe('the published package carries every worker the CLI starts (#401)', () 
   it('starts only workers the build emits', () => {
     expect(WORKER_HOSTS).toContain('src/bot-trainer/parallel-benchmark.ts');
     expect(WORKER_HOSTS).not.toContain('src/cli/lib/sim-workers.ts');
+    expect(WORKER_HOSTS).not.toContain('src/cli/tutorial-host/page.ts');
     expect(workerStarts(readFileSync(join(REPO_ROOT, 'src/cli/lib/sim-workers.ts'), 'utf8'))).toEqual({ all: 1, inline: 1 });
     const unbuilt = WORKER_HOSTS.filter(
       (host) =>

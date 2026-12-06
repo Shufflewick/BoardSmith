@@ -9,9 +9,8 @@ import type {
 import type { GameOptionDefinition } from '../types/protocol.js';
 import type { GamePreset } from '../session/types.js';
 import { assertPresetsSelectable, parseGameOptionList, selectDesignerGameOptions } from '../session/game-option-selection.js';
-import { dealSeatColors, paletteGameOptions } from '../session/colors.js';
-import { seatDisplayName } from '../engine/element/seat-defaults.js';
-import { DEV_BOT_LEVEL, presetSeatSetup, resolveDevPlayerOptions, seatStartOptions, type SeatSetup } from '../cli/lib/player-options.js';
+import { paletteGameOptions } from '../session/colors.js';
+import { presetSeatSetup, resolveDevPlayerOptions, seatedStartOptions, type SeatSetup } from '../cli/lib/player-options.js';
 
 // Cached by text: a simulation starts thousands of test games, and a watch-mode rerun may have edited the file.
 const parsed = new Map<
@@ -33,24 +32,9 @@ export const presetStartOptions: typeof DeclaredPreset = (gameDefinition, name) 
     playerOptions: project?.playerOptions,
     colorPalette: project?.colorPalette,
   });
-  const palette = playerOptions.color.choices;
-  const seats = presetSeatSetup(preset, playerOptions, palette.map((c) => c.value));
+  const seats = presetSeatSetup(preset, playerOptions, playerOptions.color.choices.map((c) => c.value));
   assertSeatCount(name, seats, gameDefinition);
-  const colors = dealSeatColors(seats.map((seat) => seat.color), palette.map((c) => c.value));
-  return {
-    ...selectDesignerGameOptions(project?.declared, { ...preset.options }),
-    playerCount: seats.length,
-    ...seatStartOptions(
-      playerOptions,
-      seats.map((seat, index) => ({
-        ...seat,
-        color: colors[index],
-        botLevel: seat.botLevel ?? DEV_BOT_LEVEL,
-        name: seatDisplayName(index + 1),
-      })),
-      palette,
-    ),
-  };
+  return seatedStartOptions(playerOptions, seats, selectDesignerGameOptions(project?.declared, { ...preset.options }));
 };
 
 function findPreset(presets: readonly GamePreset[] | undefined, name: string): GamePreset {

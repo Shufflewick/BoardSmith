@@ -5,7 +5,7 @@ import { build as viteBuild } from 'vite';
 import { styleText } from 'node:util';
 import ora, { type Ora } from 'ora';
 import { ENGINE_REVISION, PLATFORM_PROTOCOL_VERSION } from '../../contract/index.js';
-import { buildServerBundle, loadGameDefinition, loadRealtimeGame } from './game-runtime.js';
+import { buildServerBundle, buildTutorialSurface, loadGameDefinition, loadRealtimeGame } from './game-runtime.js';
 import { getProjectContext } from '../lib/project-context.js';
 import { buildCli, CLI_ENTRY, CLI_OUTFILE } from '../lib/build-cli.js';
 import { resolveUserPath } from '../lib/user-path.js';
@@ -238,6 +238,7 @@ async function buildTableSurfaces(
   const definition = await withCommandBuildDir(cwd, 'build', (tempDir) =>
     loadGameDefinition(rulesPath, tempDir, context, config.gameOptions),
   );
+  const tutorial = tableUi && (await writeTutorialSurface({ cwd, outDir, rulesPath, context, backend, config, definition }));
   return {
     rules: { backend, definition },
     artifacts: { tableUi, worldUi: hasWorldUi },
@@ -246,8 +247,18 @@ async function buildTableSurfaces(
       'ui/     - User interface bundle',
       ...(hasWorldUi && tableUi ? ['  index.html - the table surface (GameShell)'] : []),
       ...(hasWorldUi ? ['  world.html - the resident-world surface (WorldShell)'] : []),
+      ...(tutorial ? ['  tutorial.html - the tutorial, played in the browser with no server'] : []),
     ],
   };
+}
+
+// Written beside the table page it frames; false when the game has no tutorial to play there.
+async function writeTutorialSurface(
+  args: Omit<Parameters<typeof buildTutorialSurface>[0], 'tempDir'> & { cwd: string; outDir: string },
+): Promise<boolean> {
+  const files = await withCommandBuildDir(args.cwd, 'build', (tempDir) => buildTutorialSurface({ ...args, tempDir }));
+  for (const [file, text] of Object.entries(files ?? {})) writeFileSync(join(args.outDir, 'ui', file), text);
+  return files !== undefined;
 }
 
 // A real-time game runs only in its players' browsers, so its page bundles the simulation and there are no server rules to build.
