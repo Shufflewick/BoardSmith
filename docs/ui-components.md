@@ -102,6 +102,17 @@ number) are optional.
 <PlayerToken :seat="owner.seat" :name="owner.name" :color="gameView.players[owner.seat - 1].color" :glyph="String(owner.seat)" :size="14" />
 ```
 
+The glyph's font size is 42% of `size` by default, which is too small to read
+on a small piece. Set the CSS custom property `--tok-glyph-size` on the token or
+any ancestor to size it yourself; placement and contrast stay BoardSmith's.
+
+```vue
+<PlayerToken class="pawn-token" ... :size="14" />
+<style scoped>
+.pawn-token { --tok-glyph-size: 10px; }
+</style>
+```
+
 #### Keeping seat cards short
 
 Each seat card is a two-column grid: the identity token, then a name row, the
