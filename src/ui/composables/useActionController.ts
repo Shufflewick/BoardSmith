@@ -1528,10 +1528,18 @@ export function useActionController(options: UseActionControllerOptions): UseAct
     return { success: true };
   }
 
-  function uncheckedWhileLoadingRefusal(selection: EnrichedPickMetadata): string | null {
+  function uncheckablePickRefusal(selection: EnrichedPickMetadata): string | null {
     const run = actionSnapshot.value;
-    if (!picksFromChoices(selection) || !run?.choiceFetches.has(selection.name) || run.pickSnapshots.has(selection.name) || getChoices(selection).length > 0) return null;
-    return `Still loading the choices for "${selection.prompt || selection.name}". Try again once they appear.`;
+    if (!options.fetchPickChoices || !run || !picksFromChoices(selection)) return null;
+    if (run.pickSnapshots.has(selection.name) || getChoices(selection).length > 0) return null;
+    return run.choiceFetches.has(selection.name)
+      ? `Still loading the choices for "${selection.prompt || selection.name}". Try again once they appear.`
+      : describeUndescribablePick(selection);
+  }
+
+  function picksAfter(selectionName: string): EnrichedPickMetadata[] {
+    const selections = currentActionMeta.value?.selections ?? [];
+    return selections.slice(selections.findIndex(s => s.name === selectionName) + 1);
   }
 
   function fillValueRefusal(selection: EnrichedPickMetadata, value: unknown): string | null {
@@ -1588,7 +1596,7 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       return { valid: false, error };
     }
 
-    const shapeRefusal = uncheckedWhileLoadingRefusal(selection) ?? fillValueRefusal(selection, value);
+    const shapeRefusal = fillValueRefusal(selection, value);
     if (shapeRefusal !== null) {
       setError(shapeRefusal);
       return { valid: false, error: shapeRefusal };
@@ -1605,8 +1613,10 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       return await fillOnServer(selection, offered);
     }
 
-    if (!refusal) {
+    const refused = uncheckablePickRefusal(selection) ?? refusal;
+    if (!refused) {
       currentArgs.value[selectionName] = offered;
+      for (const later of picksAfter(selectionName)) forgetPickSnapshot(later.name);
 
       if (actionSnapshot.value) {
         const display = labelForPick(selection, offered);
@@ -1623,8 +1633,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       if (nextSel) tryAutoFillSelection(nextSel);
       return { valid: true };
     }
-    setError(refusal);
-    return { valid: false, error: refusal };
+    setError(refused);
+    return { valid: false, error: refused };
   }
 
   async function fillOnServer(selection: EnrichedPickMetadata, value: unknown): Promise<PickValidationResult> {
@@ -1787,10 +1797,8 @@ export function useActionController(options: UseActionControllerOptions): UseAct
       setError(refusal);
       return false;
     }
-    const selections = currentActionMeta.value!.selections;
-    const index = selections.findIndex(s => s.name === selectionName);
     forgetAnswer(selectionName);
-    for (const later of selections.slice(index + 1)) {
+    for (const later of picksAfter(selectionName)) {
       forgetAnswer(later.name);
       forgetPickSnapshot(later.name);
     }

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { useActionController, type ControllerActionResult } from './useActionController.js';
-import type { EnrichedActionMetadata, PickStepResponse } from './useActionControllerTypes.js';
+import type { EnrichedActionMetadata, PickChoicesResult, PickStepResponse } from './useActionControllerTypes.js';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -505,5 +505,75 @@ describe('a pick is refused while its own choices are still loading (#1959)', ()
     await started;
     await flush();
     expect(sendAction).not.toHaveBeenCalled();
+  });
+
+  it('fill refuses a pick whose choices could not be fetched, with nothing else to check it against', async () => {
+    const { controller, choices, started } = controllerWith('take');
+    choices.resolve({ success: false, error: 'The server is busy.' } as never);
+    await started;
+
+    const couldNot = 'Could not find out what "Pick a card" may be, so nothing has been sent. Try the action again.';
+    expect(await controller.fill('card', 99)).toEqual({ valid: false, error: couldNot });
+    expect(controller.currentArgs.value.card).toBeUndefined();
+  });
+
+  it('fill does not check a pick against choices fetched for an earlier answer that has since changed', async () => {
+    const replies = heldCalls<PickChoicesResult>();
+    const controller = useActionController({
+      sendAction: vi.fn(async (): Promise<ControllerActionResult> => ({ success: true })),
+      availableActions: ref(['give']),
+      actionMetadata: ref<Record<string, EnrichedActionMetadata>>({
+        give: {
+          name: 'give',
+          prompt: 'Give',
+          selections: [
+            { name: 'to', type: 'choice', prompt: 'To whom', choices: [{ value: 'ann', display: 'Ann' }, { value: 'bo', display: 'Bo' }] },
+            { name: 'card', type: 'element', prompt: 'Pick a card' },
+          ],
+        },
+      }),
+      isMyTurn: ref(true),
+      autoExecute: false,
+      autoFill: false,
+      playerSeat: ref(0),
+      fetchPickChoices: replies.fn,
+    });
+    const started = controller.start('give');
+    replies.reply(0, { success: true, choices: [{ value: 'ann', display: 'Ann' }, { value: 'bo', display: 'Bo' }] });
+    await started;
+    const toAnn = controller.fill('to', 'ann');
+    await flush();
+    replies.reply(1, { success: true, validElements: [{ id: 1 }, { id: 2 }] });
+    await toAnn;
+
+    void controller.fill('to', 'bo');
+    await flush();
+
+    expect(await controller.fill('card', 1)).toEqual({ valid: false, error: loading });
+  });
+
+  it('a pick the server checks step by step still goes to the server while its choices load', async () => {
+    const choices = deferred<PickChoicesResult>();
+    const pickStep = vi.fn(async (): Promise<PickStepResponse> => ({ success: false, error: 'Not that card.' }));
+    const heldFollowUp = ref<{ action: string } | undefined>({ action: 'take' });
+    const controller = useActionController({
+      sendAction: vi.fn(async (): Promise<ControllerActionResult> => ({ success: true })),
+      availableActions: ref(['take']),
+      actionMetadata: ref(metadata),
+      isMyTurn: ref(true),
+      autoFill: false,
+      playerSeat: ref(0),
+      fetchPickChoices: vi.fn(() => choices.promise),
+      pickStep,
+      heldFollowUp,
+    });
+    const resumed = controller.resumeFollowUp();
+    await flush();
+
+    expect(await controller.fill('card', 99)).toEqual({ valid: false, error: 'Not that card.' });
+    expect(pickStep).toHaveBeenCalledTimes(1);
+
+    choices.resolve({ success: true, validElements: [{ id: 1 }] });
+    await resumed;
   });
 });
