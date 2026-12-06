@@ -10,6 +10,25 @@ export function entryHeadingPattern(kind: string, sep: string, number: string): 
   return new RegExp(`^### ${escapeRegExp(kind)}${sep}(${number})[ \\t]*$`, 'gm');
 }
 
+export interface MalformedHeading {
+  line: number;
+  heading: string;
+  expected: string;
+}
+
+// A heading meant as an entry that the strict pattern rejects would otherwise be skipped without a word (#1967).
+export function malformedEntryHeadings(text: string, kind: string, sep: string): MalformedHeading[] {
+  const strict = new RegExp(entryHeadingPattern(kind, sep, ENTRY_NUMBER).source);
+  const attempt = new RegExp(`^[ \\t]*#+[ \\t]*${escapeRegExp(kind)}${sep}(?![A-Za-z])`);
+  return blankComments(text)
+    .split('\n')
+    .flatMap((heading, index) =>
+      attempt.test(heading) && !strict.test(heading)
+        ? [{ line: index + 1, heading, expected: `### ${kind}${sep}<n>` }]
+        : [],
+    );
+}
+
 export function allocatedNumber(kind: string, id: string): number {
   if (/^\d+$/.test(id)) return Number(id);
   throw new Error(
